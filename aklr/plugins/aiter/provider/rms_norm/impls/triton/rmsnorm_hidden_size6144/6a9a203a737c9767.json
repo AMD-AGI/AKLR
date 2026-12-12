@@ -1,0 +1,128 @@
+{
+  "schema_version": 5,
+  "name": "rmsnorm_hidden_size6144",
+  "contract_id": "rmsnorm@1.0",
+  "description": "aiter's rmsnorm: normalized = input * rsqrt(mean(input**2) + epsilon) * weight, the mean over the hidden axis.",
+  "op_type": "rms_norm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "Scale of each normalized column."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon RMSNorm of bf16 rows of width 6144: normalized = input * rsqrt(sum(input**2) / 6144 + epsilon) * weight,\nthe sum of squares and the scaling in float32, one kernel per row count\n(1, 2 or 32; the schema's workloads are exactly these). Each kernel reads whole rows with\n128-bit buffer loads, and every output element is written once by one program; nothing is atomic.\n\n- 1 row: 384 one-wave programs. Each sums the row's squares in twelve 512-wide slabs with packed bf16 dot\n  products, the reduction replicated in every wave so that no wave waits for another, and writes 16 columns.\n- 2 rows: 96 one-wave programs per row. Each loads the row as three 2048-wide chunks, sums their squares with\n  packed bf16 dot products, and writes 64 columns.\n- 32 rows: 6 two-wave programs per row. Each sums the row in twelve 512-wide tiles, wave-local without LDS,\n  loads the weight while the last tile reduces, and writes 1024 columns.\n\"\"\"\n\nfrom .rmsnorm_m1 import rmsnorm_gluon as _one_row\nfrom .rmsnorm_m2 import rmsnorm_gluon as _two_rows\nfrom .rmsnorm_m32 import rmsnorm_gluon as _thirty_two_rows\n\n\ndef run(*, input, weight, epsilon, normalized):\n    rows = input.shape[0]\n    if rows == 1:\n        _one_row(input, weight, eps=epsilon, output=normalized)\n    elif rows == 2:\n        _two_rows(input, weight, eps=epsilon, output=normalized)\n    else:\n        _thirty_two_rows(input, weight, eps=epsilon, output=normalized)\n"
+      },
+      {
+        "path": "rmsnorm_m1.py",
+        "content": "# Created by OpenAI\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _rmsnorm_decode_kernel(x_ptr, weight_ptr, output_ptr, eps):\n    # Replicate the norm across waves to avoid inter-wave synchronization.\n    # Twelve 512-element slabs need only one FP32 accumulator per lane.\n    input_layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 1, 2]\n    )\n    offsets = gl.arange(0, 512, layout=input_layout)\n    square_sums = gl.full((64, 1, 1), 0, gl.float32, dot_layout)\n    for chunk in gl.static_range(12):\n        values = buffer_load(x_ptr, offsets + chunk * 512, cache=\".ca\")\n        grouped = gl.reshape(values, (64, 1, 8))\n        lhs = gl.convert_layout(grouped, gl.DotOperandLayout(0, dot_layout, 0))\n        rhs = gl.convert_layout(\n            gl.permute(grouped, (0, 2, 1)), gl.DotOperandLayout(1, dot_layout, 0)\n        )\n        # Keep 128-bit BF16 loads and native pair-dot accumulation.\n        square_sums = gl.dot_fma(lhs, rhs, square_sums)\n\n    square_sum = gl.sum(gl.reshape(square_sums, (64,)), 0)\n    inverse_rms = gl.rsqrt(square_sum / 6144 + eps)\n\n    # Each wave writes a disjoint 16-element slice with packed BF16 accesses.\n    output_layout: gl.constexpr = gl.BlockedLayout([2], [64], [1], [0])\n    columns = gl.program_id(0) * 16 + gl.arange(0, 16, layout=output_layout)\n    values = buffer_load(x_ptr, columns, cache=\".ca\").to(gl.float32)\n    weights = buffer_load(weight_ptr, columns, cache=\".ca\").to(gl.float32)\n    result = (values * inverse_rms * weights).to(gl.bfloat16)\n    buffer_store(result, output_ptr, columns, cache=\".wt\")\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    \"\"\"BF16 RMSNorm of one 6144-wide row with FP32 accumulation, into ``output``.\"\"\"\n    assert x.shape == (1, 6144) and weight.shape == (6144,)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous() and eps > 0\n    _rmsnorm_decode_kernel[(384,)](x, weight, output, eps, num_warps=1)\n"
+      },
+      {
+        "path": "rmsnorm_m2.py",
+        "content": "# Created by OpenAI\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _rmsnorm_packed(x_ptr, weight_ptr, output_ptr, eps):\n    tile = gl.program_id(0).to(gl.uint32)\n    row = gl.program_id(1).to(gl.uint32)\n    load_layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [2, 1, 0]\n    )\n    a_layout: gl.constexpr = gl.DotOperandLayout(0, dot_layout, 0)\n    b_layout: gl.constexpr = gl.DotOperandLayout(1, dot_layout, 0)\n    columns = gl.arange(0, 2048, layout=load_layout)\n\n    # Cover the exact row width with coalesced 128-bit buffer loads.\n    x0 = gl.amd.cdna4.buffer_load(x_ptr, row * 6144 + columns)\n    x1 = gl.amd.cdna4.buffer_load(x_ptr, row * 6144 + 2048 + columns)\n    x2 = gl.amd.cdna4.buffer_load(x_ptr, row * 6144 + 4096 + columns)\n    f0 = x0.reshape([256, 1, 8])\n    f1 = x1.reshape([256, 1, 8])\n    f2 = x2.reshape([256, 1, 8])\n    a0 = gl.convert_layout(f0, a_layout)\n    a1 = gl.convert_layout(f1, a_layout)\n    a2 = gl.convert_layout(f2, a_layout)\n    b0 = gl.convert_layout(f0.permute(0, 2, 1), b_layout)\n    b1 = gl.convert_layout(f1.permute(0, 2, 1), b_layout)\n    b2 = gl.convert_layout(f2.permute(0, 2, 1), b_layout)\n\n    # Four independent FP32 accumulators per lane, using packed BF16 dot2.\n    partial = gl.full([256, 1, 1], 0, gl.float32, dot_layout)\n    partial = gl.dot_fma(a0, b0, partial)\n    partial = gl.dot_fma(a1, b1, partial)\n    partial = gl.dot_fma(a2, b2, partial)\n    square_sum = gl.sum(partial.reshape([256]), 0)\n    inverse_rms = gl.rsqrt(square_sum * gl.div_rn(1.0, 6144.0) + eps)\n\n    # Each CTA writes a disjoint 64-element output tile.\n    out_columns = tile * 64 + gl.arange(\n        0, 64, layout=gl.BlockedLayout([2], [64], [1], [0])\n    )\n    out_offsets = row * 6144 + out_columns\n    values = gl.load(x_ptr + out_offsets).to(gl.float32)\n    weights = gl.amd.cdna4.buffer_load(weight_ptr, out_columns).to(gl.float32)\n    result = (values * inverse_rms * weights).to(gl.bfloat16)\n    gl.amd.cdna4.buffer_store(result, output_ptr, out_offsets, cache=\".wt\")\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    \"\"\"Exact-width BF16 RMSNorm with a one-wave, packed-dot reduction, into ``output``.\"\"\"\n    assert x.ndim == 2 and x.shape[1] == 6144\n    assert weight.shape == (6144,)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    rows = x.shape[0]\n    _rmsnorm_packed[(96, rows)](x, weight, output, eps, num_warps=1)\n"
+      },
+      {
+        "path": "rmsnorm_m32.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 hidden-state RMSNorm using independent wave-local reductions on CDNA4.\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _dot_squares(values, accumulator):\n    # Two independent FP32 partials per lane, using packed BF16 dot products.\n    parent: gl.constexpr = accumulator.type.layout\n    matrix = gl.reshape(values, (128, 1, 4))\n    lhs = gl.convert_layout(matrix, gl.DotOperandLayout(0, parent, 0))\n    rhs = gl.convert_layout(\n        gl.permute(matrix, (0, 2, 1)), gl.DotOperandLayout(1, parent, 0)\n    )\n    return gl.dot_fma(lhs, rhs, accumulator)\n\n\n@gluon.jit\ndef _six_partitions(\n    x_ptr, weight_ptr, output_ptr, eps, ROWS: gl.constexpr\n):\n    part = gl.program_id(0)\n    row = gl.program_id(1)\n    gl.assume(part >= 0)\n    gl.assume(part < 6)\n    gl.assume(row >= 0)\n    gl.assume(row < ROWS)\n\n    # The output tile spans both waves. Each 512-value norm tile is replicated\n    # across them, keeping the entire reduction wave-local without LDS.\n    memory_layout: gl.constexpr = gl.BlockedLayout([8], [64], [2], [0])\n    columns = gl.arange(0, 1024, layout=memory_layout)\n    norm_columns = gl.arange(0, 512, layout=memory_layout)\n\n    # Share the bounded 32-bit byte displacements, then use element offsets\n    # relative to the original tensor bases for AMD buffer addressing.\n    row_bytes = row * 12288\n    output_bytes = row_bytes + part * 2048\n    row_offset = row_bytes // 2\n    output_offsets = output_bytes // 2 + columns\n    weight_offsets = part * 1024 + columns\n    accumulator = gl.full(\n        (128, 1, 1),\n        0,\n        gl.float32,\n        gl.BlockedLayout([2, 1, 1], [64, 1, 1], [2, 1, 1], [0, 1, 2]),\n    )\n    for tile in gl.static_range(12):\n        # Prefetch weights near the end of the norm traversal. Load the owned\n        # input tile below, allowing the scheduler to overlap it with reduction.\n        if tile == 11:\n            weight = buffer_load(weight_ptr, weight_offsets)\n        values = buffer_load(x_ptr, row_offset + tile * 512 + norm_columns)\n        accumulator = _dot_squares(values, accumulator)\n    square_sum = gl.sum(gl.reshape(accumulator, (128,)), 0)\n    inverse_rms = gl.rsqrt(square_sum * gl.div_rn(1.0, 6144.0) + eps)\n    owned_values = buffer_load(x_ptr, output_offsets)\n    result = (\n        owned_values.to(gl.float32) * inverse_rms * weight.to(gl.float32)\n    ).to(gl.bfloat16)\n    buffer_store(result, output_ptr, output_offsets, cache=\".wt\")\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    \"\"\"Normalize contiguous BF16 rows of width 6144, with runtime epsilon, into ``output``.\"\"\"\n    assert x.ndim == 2 and x.shape[1] == 6144 and weight.shape == (6144,)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous() and eps > 0\n    _six_partitions[(6, x.shape[0])](\n        x,\n        weight,\n        output,\n        eps,\n        ROWS=x.shape[0],\n        num_warps=2,\n        llvm_fn_attrs=([\"amdgpu-sched-strategy\", \"iterative-ilp\"],),\n    )\n"
+      }
+    ]
+  }
+}
