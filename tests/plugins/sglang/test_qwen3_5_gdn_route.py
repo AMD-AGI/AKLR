@@ -222,14 +222,15 @@ def verify_ops(monkeypatch):
     return group, token, bf16
 
 
-def forward(layer, mode=ForwardMode.DECODE, draft_tokens=4):
+def forward(layer, mode=ForwardMode.DECODE, draft_tokens=4, *, layout=None):
     # a prefill of two fresh sequences of ROWS // 2 tokens; a verify of one request's draft chain
     batch = SimpleNamespace(
         forward_mode=mode,
         extend_seq_lens_cpu=[ROWS // 2] * 2,
         batch_size=2,
         extend_prefix_lens=torch.zeros(2, dtype=torch.int32),
-        spec_info=SimpleNamespace(draft_token_num=draft_tokens, ragged_verify_layout=None),
+        spec_info=SimpleNamespace(draft_token_num=draft_tokens),
+        ragged_verify_layout=layout,
     )
     return GDN_FORWARD(layer, torch.zeros(ROWS, 4096), batch)
 
@@ -416,3 +417,9 @@ def test_other_verifies_stay_on_sglang(sglang, verify_ops, change):
     result = forward(layer, ForwardMode.TARGET_VERIFY, draft_tokens=2 if change == "draft_tokens" else 4)
     assert result is FallbackReason.OUT_OF_CONTRACT
     assert all(op.asked == 0 and not op.calls for op in verify_ops)
+
+
+def test_ragged_batches_skip_uniform_verify_even_with_whole_chain_row_counts(sglang, verify_ops):
+    layer = Layer((Fp8LinearMethod(), UnquantizedLinearMethod(), Fp8LinearMethod()))
+    assert forward(layer, ForwardMode.TARGET_VERIFY, layout=object()) is FallbackReason.OUT_OF_CONTRACT
+    assert all(op.asked == 0 for op in verify_ops)

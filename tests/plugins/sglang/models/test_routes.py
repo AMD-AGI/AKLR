@@ -436,7 +436,9 @@ def k3_tail(monkeypatch):
 
 
 @pytest.fixture(params=KIMI_K3_MOES.values(), ids=KIMI_K3_MOES.keys())
-def k3_moe_route(request):
+def k3_moe_route(request, monkeypatch):
+    # Exercise the tail implementation independently of the serving qualification.
+    monkeypatch.setattr(kimi_k3, "HIP_MOE_QUALIFIED", True)
     return request.param
 
 
@@ -537,14 +539,22 @@ def test_kimi_k3_s_moe_tail_where_this_rank_declines_is_sglang_s(k3_tail, k3_moe
     ids=["the residual on this rank's rows", "the stream left on a rank's rows"],
 )
 def test_kimi_k3_s_moe_tail_on_gfx950_whose_rows_the_next_layers_hold_is_sglang_s(
-    k3_tail, row_stream, residual_rows
+    k3_tail, monkeypatch, row_stream, residual_rows
 ):
     """sglang 1.0.0's row-sharded tail on gfx950 runs on the op's partial sums, padded to 16 rows, where the decoder
     layer hands the residual on this rank's padded rows or the next layers read the stream on them."""
     moe, residual = k3_moe(k3_tail, row_stream=row_stream), torch.zeros(residual_rows, HIDDEN)
+    monkeypatch.setattr(kimi_k3, "HIP_MOE_QUALIFIED", True)
     route = KIMI_K3_MOES["_forward_fused_hip"]
     out = route(moe, torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=residual)
     ((latent, shared, rows, prefix),) = k3_tail.row_tails
     assert out == "sglang's row tail" and rows == 13 and prefix is residual
     assert latent.shape == (16, LATENT) and latent[:13].eq(1).all() and shared[:13].eq(2).all()
     assert k3_tail.rs.asked == 0 and k3_tail.all_reduced == []
+
+
+def test_kimi_hip_moe_stays_on_sglang_until_qualified(k3_tail):
+    route = KIMI_K3_MOES["_forward_fused_hip"]
+    out = route(k3_moe(k3_tail), torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+    assert out is FallbackReason.OUT_OF_CONTRACT
+    assert not k3_tail.set_up and not k3_tail.all_reduced

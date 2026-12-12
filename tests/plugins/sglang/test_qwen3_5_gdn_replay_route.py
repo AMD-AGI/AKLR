@@ -159,10 +159,11 @@ def replay_op(monkeypatch):
     return op
 
 
-def verify(layer, hidden=None):
+def verify(layer, hidden=None, *, layout=None):
     batch = SimpleNamespace(
         forward_mode=ForwardMode.TARGET_VERIFY,
-        spec_info=SimpleNamespace(draft_token_num=4, ragged_verify_layout=None),
+        spec_info=SimpleNamespace(draft_token_num=4),
+        ragged_verify_layout=layout,
         # the request table's rows, which the ring rows need not be
         req_pool_indices=torch.tensor([8, 6, 5], dtype=torch.int64),
     )
@@ -289,3 +290,9 @@ def test_a_declined_call_runs_nothing(sglang, monkeypatch):
     layer = Layer()
     assert verify(layer) is FallbackReason.NO_WORKLOAD
     assert not op.calls and not sglang.gemms and not sglang.quantized and layer.input_proj_calls == 0
+
+
+def test_ragged_batches_skip_replay_even_with_whole_chain_row_counts(sglang, replay_op):
+    layer = Layer()
+    assert verify(layer, layout=object()) is FallbackReason.OUT_OF_CONTRACT
+    assert replay_op.asked == 0 and layer.input_proj_calls == 0

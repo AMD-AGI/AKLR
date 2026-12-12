@@ -46,10 +46,11 @@ _PARTITION_SIZE = 256  # sglang's _AITER_PARTITION_SIZE_ROCM
 _DECODE_PARTITION_BUCKETS = ((4096, 4096 // _PARTITION_SIZE), (32768, 32768 // _PARTITION_SIZE))
 
 
-def _decode_partitions(kv_tokens):
-    """The partitions sglang's decode launches for a batch whose longest KV is at most
-    ``kv_tokens``: the batch's KV token count bounds its longest, read off the host shape (no
-    timed device-to-host read), as sglang reads the longest off its host lengths."""
+@functools.lru_cache(maxsize=1)
+def _decode_partitions(kv_indptr):
+    """SGLang buckets by the longest request. The bench binds a fresh, read-only
+    offsets tensor per workload and warms it before graph capture."""
+    kv_tokens = kv_indptr.diff().max().item()
     return next(
         (partitions for limit, partitions in _DECODE_PARTITION_BUCKETS if kv_tokens <= limit),
         -(-_SERVED_CONTEXT // _PARTITION_SIZE),
@@ -1033,7 +1034,7 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    partitions = _decode_partitions(kv_indices.shape[0])
+    partitions = _decode_partitions(kv_indptr)
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
