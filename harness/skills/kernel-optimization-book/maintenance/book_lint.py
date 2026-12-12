@@ -818,7 +818,9 @@ def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
         toolchain = TOOLCHAIN_RE.search(conditions)
         if not n:
             issues.append(Issue("error", page.rel, line_no, f"{ident} gives no N=<k> or N=?"))
-        found[ident] = Evidence(ident, line_no, n.group(1) if n else None, toolchain.group(1) if toolchain else None)
+        found[ident] = Evidence(
+            ident, line_no, n.group(1) if n else None, toolchain.group(1) if toolchain else None
+        )
     return found, issues
 
 
@@ -1079,7 +1081,12 @@ def check_book_only(page: Page) -> Iterable[Issue]:
                 continue
             match = pattern.search(line)
             if match:
-                yield Issue("error", page.rel, line_no, f"`{match.group(0)}` {what} (CONTRIBUTING.md § What not to write)")
+                yield Issue(
+                    "error",
+                    page.rel,
+                    line_no,
+                    f"`{match.group(0)}` {what} (CONTRIBUTING.md § What not to write)",
+                )
         for match in OWNER_RE.finditer(line):
             if match.group(1) not in UPSTREAM_OWNERS:
                 yield Issue(

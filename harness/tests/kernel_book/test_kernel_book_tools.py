@@ -17,13 +17,12 @@ sys.path.insert(0, str(TOOLS))
 sys.path.insert(1, str(BOOK / "maintenance"))
 import advise  # noqa: E402
 import book_case_kernels  # noqa: E402
-import book_index  # noqa: E402
-import book_lint  # noqa: E402
 import book_sources  # noqa: E402
 
 # Built from parts, so that this file does not hold what it tests for.
 NAME = "ak" + "lr"
 HASH = "c735728b" + "d507cf29"
+
 
 def _checkout(tmp_path, monkeypatch, mapping, definitions):
     """A checkout with a book in it: these kernel definitions (path -> source files) and this mapping of the book's
@@ -891,9 +890,7 @@ def test_the_check_of_the_mapping_names_an_entry_no_text_of_its_folder_resolves(
         "kernel_4.py",
     ]
     # a name of a kernel definition left in a copy is refused as the checkout's name is
-    (book / "tools/cases/a.json").write_text(
-        json.dumps({"sources": {"kernel_4.py": kernel(f"{hip}/two")}})
-    )
+    (book / "tools/cases/a.json").write_text(json.dumps({"sources": {"kernel_4.py": kernel(f"{hip}/two")}}))
     (tmp_path / other).write_text(
         json.dumps({"kernel": {"sources": [{"path": "k.py", "content": "gemm_n64_k512()\n"}]}})
     )

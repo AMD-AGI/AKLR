@@ -456,7 +456,10 @@ def mapped_texts(root: Path) -> dict[str, tuple[str, str]]:
                 except (OSError, ValueError):
                     continue
                 folder = "" if "." in entry else "/"
-                where = (f"{(book_sources.DATA / 'sources').relative_to(REPOSITORY)}/{page}/{entry}{folder}", f"cases/{page}.md")
+                where = (
+                    f"{(book_sources.DATA / 'sources').relative_to(REPOSITORY)}/{page}/{entry}{folder}",
+                    f"cases/{page}.md",
+                )
                 found.setdefault(text_key(raw), where)
                 if not record.get("source"):
                     lines.append((code_lines(raw), where))
@@ -1920,9 +1923,7 @@ def main() -> int:
         whole = case_sources(page)
         carried += bool(whole)
         if not whole:
-            print(
-                "  (no whole kernel is written for this page: what it has is in its `## Code` entries)"
-            )
+            print("  (no whole kernel is written for this page: what it has is in its `## Code` entries)")
         for path, size, what, definition in whole:
             relation = kernel_relation(schema, args.schema, root, definition, by_text)
             if not definition:
