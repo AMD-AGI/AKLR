@@ -2,9 +2,9 @@
 name: fortnightly-release
 description: >-
   The fortnightly release (harness/automations/shepherd). It runs on a timer and on the AKLR-CI run it starts,
-  not through the foreman. Each Thursday that no version was released in the seven days before (every second
-  Thursday, while each release is published within days), or on any day a person asks for a release, a script
-  starts a full AKLR-CI run on main and the run ends. When that run finishes green, a job with no model
+  not through the foreman. Every second Friday at 00:00 Beijing time (followed two days later by the stack
+  upgrade on Sunday at 00:00), or on any day a person asks for a release, a script starts a full AKLR-CI run
+  on main and the run ends. When that run finishes green, a job with no model
   builds the wheel and the source distribution of the commit it validated, checks the wheel, attests where
   both were built and drafts the GitHub Release, the agent writes the notes into the draft, and the approve
   job waits in the environment release-approval until a required reviewer approves it: the publish job then
@@ -13,7 +13,7 @@ description: >-
 
 on:
   schedule:
-    - cron: "0 2 * * 4"
+    - cron: "0 16 * * 4"
   workflow_run:
     workflows: [AKLR-CI]
     types: [completed]
@@ -383,15 +383,15 @@ or `gh`, its answer is here, under `/tmp/gh-aw/agent/release/`:
 | `version` | The version to release, which is the draft release's tag |
 | `commit` | The commit of `main` the green run validated: what the release ships |
 | `previous` | The newest version tag, or null for the first release |
-| `run` | The green `AKLR-CI` run: `id`, `url`, `status`, `conclusion`. Its `url` is the evidence the notes link to |
+| `run` | The green `AKLR-CI` run: `id`, `url`, `status`, `conclusion`. Use its `url` for matching validation reports |
 | `jobs` | `aiter-test`, `sglang-test` and `vllm-test`, each with its result |
 | `reason` | Why the phase is `draft` |
 
 | Field of `perf.json` | What it is |
 |---|---|
 | `site_data` | The commit of the `site-data` branch the numbers were read from, or null when there is no such branch: `models` is then empty and `kernels` null |
-| `models` | One entry for each model, target and engine CI measured end to end: the newest complete run on `commit` or an ancestor of it, with its `run_url`, `aklr_sha`, `image`, `measured_at`, the geomean ratios of AKLR on over AKLR off (`tput_geomean_ratio`, `intvty_geomean_ratio`) and the geomean throughput and interactivity with AKLR off and on |
-| `kernels` | The kernel measurements published for `commit`, or null when none are. `totals`: the contracts, the points measured, the points a kernel serves and the kernels serving them, with the `run_url` of the run that measured them; `exact` says whether the measurement is of the commit itself or of its newest measured ancestor, whose `commit` it gives. `areas`: the same counts for each engine and kind of package (such as `sglang.layers`), with the geomean, lowest and highest speedup over the baseline. `contracts`: the same for each contract, with its status |
+| `models` | One entry for each model, target and engine CI measured end to end: the newest complete measurement from a successful run on `commit` or an ancestor of it, with its `run_url`, `aklr_sha`, `image`, `measured_at`, the geomean ratios of AKLR on over AKLR off (`tput_geomean_ratio`, `intvty_geomean_ratio`) and the geomean throughput and interactivity with AKLR off and on |
+| `kernels` | The latest kernel snapshot published by a successful run for `commit` or an ancestor, or null when none qualifies. `totals`: the contracts, the points measured, the points a kernel serves and the kernels serving them, with the `run_url` of the run that published the snapshot; `exact` says whether the measurement is of the commit itself or of an ancestor, whose `commit` it gives. `areas`: the same counts for each engine and kind of package (such as `sglang.layers`), with the geomean, lowest and highest speedup over the baseline. `contracts`: the same for each contract, with its status |
 | `validation` | One entry for each report under `artifacts/`: its validators, how many points passed, the points demoted, and `matches_commit` |
 
 `perf.json` lists every contract, and `generated-notes.md` is long for a first release: query the one with
