@@ -10,7 +10,13 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM
 
-__all__ = ["DsaSparseMlaDecodeBaseline", "DsaSparseMlaPrefillBaseline", "DsaTopkTransformBaseline"]
+__all__ = [
+    "DsaDcpDecodePrepBaseline",
+    "DsaKvStoreFp8Baseline",
+    "DsaSparseMlaDecodeBaseline",
+    "DsaSparseMlaPrefillBaseline",
+    "DsaTopkTransformBaseline",
+]
 
 
 def _tilelang(q, kv_cache, topk_indices, sm_scale):
@@ -76,3 +82,94 @@ class DsaTopkTransformBaseline(OpBaseline):
             score, lengths, out_page_indices, page_table_size_1, cu_seqlens_q, None
         )
         return {"out_page_indices": out_page_indices}
+
+
+class DsaDcpDecodePrepBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        slots,
+        q_nope,
+        q_rope,
+        q_fp8,
+        q_scale,
+        q_rope_out,
+        cp_world_size=8,
+        storage="row_major",
+        rank=0,
+        local_slots=None,
+        lengths=None,
+    ):
+        """What sglang 0.5.24's forward_triton_dcp_partial runs before its attention kernel on gfx950:
+        dcp_localize_compact's kernel on the slots, then sparse_mla_decode_gfx950's MXFP8 quantization of
+        q, here writing the caller's outputs."""
+        import triton
+        from sglang.kernels.ops.attention.dsa.sparse_mla_decode_gfx950 import _mxfp8_quant_kernel
+        from sglang.srt.layers.attention.dsa.dsa_dcp_sharded import _localize_compact_kernel
+
+        rows = slots.shape[0]
+        heads = q_nope.shape[0] // rows
+        device = q_nope.device
+        # as dcp_localize_compact allocates its own
+        if local_slots is None:
+            local_slots = torch.empty_like(slots)
+        if lengths is None:
+            lengths = torch.empty(rows, dtype=torch.int32, device=device)
+        _localize_compact_kernel[(rows,)](
+            slots,
+            slots.stride(0),
+            local_slots,
+            local_slots.stride(0),
+            lengths,
+            cp_world_size,
+            rank,
+            TOPK=slots.shape[-1],
+        )
+        _mxfp8_quant_kernel[(rows, triton.cdiv(heads, 16))](
+            q_nope,
+            q_fp8,
+            q_scale,
+            q_rope,
+            q_rope_out,
+            # head h of row r is the tensors' row r * heads + h
+            heads * q_nope.stride(0),
+            q_nope.stride(0),
+            heads * q_rope.stride(0),
+            q_rope.stride(0),
+            heads,
+            HB=16,
+        )
+        return {
+            "local_slots": local_slots,
+            "lengths": lengths,
+            "q_fp8": q_fp8,
+            "q_scale": q_scale,
+            "q_rope_out": q_rope_out,
+        }
+
+
+class DsaKvStoreFp8Baseline(OpBaseline):
+    def baseline(
+        self, *, k_nope, k_rope, loc, kv_buffer, cp_world_size=8, storage="row_major", rank=0, no_values=None
+    ):
+        """What sglang 0.5.24's MLATokenToKVPool._write_mla_kv_buffer runs for Kimi-K3.1's fp8_ds_mla rows under
+        DCP: quantize_k_cache_separate with power-of-two scales, then the DCP-sharded scatter that skips slot 0
+        (set_mla_kv_buffer_dcp_sharded_triton's kernel, the rank given here instead of read from sglang)."""
+        from sglang.kernels.ops.kvcache.mla_buffer import _set_mla_kv_buffer_impl
+        from sglang.kernels.ops.quantization.dsa_quant_k_cache import quantize_k_cache_separate
+
+        nope_part, rope_part = quantize_k_cache_separate(k_nope, k_rope, scale_ue8m0=True)
+        _set_mla_kv_buffer_impl(
+            kv_buffer,
+            loc,
+            nope_part,
+            rope_part,
+            reserved_skip_index=0,
+            dcp_world_size=cp_world_size,
+            dcp_rank=rank,
+        )
+        return {
+            "no_values": torch.empty(0, dtype=torch.float32, device=kv_buffer.device)
+            if no_values is None
+            else no_values
+        }

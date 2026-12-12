@@ -284,6 +284,55 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's NoPE indexer tail under DCP 8 at its own head count, a page of keys for this rank
+    PointSpec(
+        contract_id="dsa_indexer_nope_tail@1.0",
+        axes={"n_tokens": 5, "n_heads": 32, "n_pages": 2},
+        dtypes={
+            "key_gate": "bfloat16",
+            "query": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "out_cache_loc": "int64",
+            "index_k_cache": "float8_e4m3fn",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="row_major",
+    ),
+    # the sparse MLA decode's inputs under DCP 8 at the kernel's top-k, a head group: q the column halves of
+    # [nope | rope] heads, a head a row
+    PointSpec(
+        contract_id="dsa_dcp_decode_prep@1.0",
+        axes={"n_rows": 3, "n_heads": 16, "n_queries": 48, "topk": 2048},
+        dtypes={
+            "slots": "int32",
+            "q_nope": "bfloat16",
+            "q_rope": "bfloat16",
+            "local_slots": "int32",
+            "lengths": "int32",
+            "q_fp8": "float8_e4m3fn",
+            "q_scale": "uint8",
+            "q_rope_out": "bfloat16",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
+    ),
+    # the fp8_ds_mla KV write under DCP 8: k_nope and k_rope slices of a wider projection, a small KV buffer
+    PointSpec(
+        contract_id="dsa_kv_store_fp8@1.0",
+        axes={"n_tokens": 40, "n_slots": 16},
+        dtypes={
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "loc": "int64",
+            "kv_buffer": "uint8",
+            "no_values": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
+    ),
     # the DSA indexer's top-k over a short pool: two sequences, rows above and below topk
     PointSpec(
         contract_id="dsa_topk_transform@1.0",
@@ -713,6 +762,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (4, 3, 2, 8, 4, 4, True),
             (3, 2, 1, 5, 3, 2, False),
         )
+    ),
+    # and with the gate's f_b projection and the gated output norm, from the in-projection rows (two heads: 1040
+    # columns)
+    PointSpec(
+        contract_id="kda_chain_verify_gated@1.0",
+        axes={
+            "n_requests": 4,
+            "n_tokens": 12,
+            "n_verify_tokens": 3,
+            "n_heads": 2,
+            "n_slots": 8,
+            "n_lines": 4,
+            "ring_len": 4,
+        },
+        dtypes={
+            "projected": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "f_b_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "norm_weight": "bfloat16",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
     ),
     PointSpec(
         contract_id="gdn_prefill_group_fp8_quant@1.0",
