@@ -120,6 +120,7 @@ safe-outputs:
   add-comment:
     target: ${{ needs.gate.outputs.pr }}
     required-labels: [upgrade-stack]
+    max: 2
   reply-to-pull-request-review-comment:
     target: ${{ needs.gate.outputs.pr }}
     required-labels: [upgrade-stack]
@@ -300,6 +301,8 @@ Each write is one safe-output call. Write the call's JSON object to a file and g
 When this run pushes, call `push_to_pull_request_branch` first. Put its `output_id` in `depends-on` for every
 reply about that fix, for `update_pull_request`, and for any `add_comment` that reports the fix. Resolve only
 a thread whose finding that push fixes, and put the reply's `output_id` in the resolve call's `depends-on`.
+Use at most two `add_comment` calls: one that depends on the push for fix reports, and one with no dependency for
+answers and findings that do not depend on it.
 For a finding you do not fix, reply with the command and output that show why, do not make that reply depend
 on a push, and do not resolve the thread.
 
