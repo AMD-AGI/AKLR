@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "d6e771500070ea81e1f99f22039670f58ec98a20",
- "generated_at": "2026-12-11T09:20:24Z",
+ "commit": "253d62f9bb530239541b832527259d2f8b27241c",
+ "generated_at": "2026-12-12T09:56:00Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -46092,7 +46092,7 @@
    "op_package": "aklr.plugins.aiter.provider.fused_moe",
    "baseline": "aiter's fused_moe, in the environment sglang runs it with",
    "min_speedup": 1.05,
-   "kernels": 42,
+   "kernels": 41,
    "fixed": {
     "hidden_states.dtype": "bfloat16",
     "w1.dtype": "float4_e2m1",
@@ -46113,8 +46113,8 @@
    },
    "group": "aiter.provider.fused_moe",
    "status": "partial",
-   "served": 278,
-   "geomean": 1.309514449667513,
+   "served": 277,
+   "geomean": 1.3091582784158247,
    "points": [
     {
      "dims": {
@@ -48331,35 +48331,6 @@
      "path": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json",
      "speedup": 1.292,
      "microseconds": 704.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "2048",
-      "model_dim": "4096",
-      "n_experts": "32",
-      "topk": "6",
-      "inter_dim": "2048",
-      "global_experts": "256",
-      "expert_mask.dtype": "int32",
-      "num_local_tokens.dtype": "int32",
-      "activation": "silu",
-      "gate_mode": "interleave",
-      "has_expert_mask": "true",
-      "has_num_local_tokens": "true",
-      "has_swiglu_limit": "true",
-      "act_quant": "4",
-      "layout": "gate_up_interleaved"
-     },
-     "reason": "served",
-     "kernel": "fused_moe_interleave_has_expert_mask_has_num_local_tokens_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts32_topk6_inter_dim2048_global_experts256",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_expert_mask_has_num_local_tokens_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts32_topk6_inter_dim2048_global_experts256/bf632f3d14712f5c.json",
-     "speedup": 1.412,
-     "microseconds": 104.0,
      "requires": {
       "flydsl": ">=0.3.2"
      },
@@ -57644,7 +57615,7 @@
    "contract_id": "gdn_decode@1.0",
    "op_type": "qwen3_5",
    "op_package": "aklr.plugins.sglang.models.qwen3_5",
-   "baseline": "SGLang 0.5.23's ROCm decode up to the BF16 input of its output projection",
+   "baseline": "SGLang 1.0.0's ROCm decode up to the BF16 input of its output projection",
    "min_speedup": 1.05,
    "kernels": 12,
    "fixed": {
@@ -58987,7 +58958,7 @@
    "contract_id": "gdn_prefill_core@1.0",
    "op_type": "qwen3_5",
    "op_package": "aklr.plugins.sglang.models.qwen3_5",
-   "baseline": "sglang 0.5.23's Qwen3.8 prefill between the input projections and the gated norm on ROCm: Qwen3_5GatedDeltaNet.forward's split for 3 value heads a key head (B and A made contiguous, Q/K/V concatenated), then GDNAttnBackend.forward_extend: the Triton convolution, the Q/K/V split (the fused split up to 8192 channels, views beyond, as here), the gates and FLA's chunked rule on the slots in place, and with prefix-cache tracking the per-chunk state h at each tracked chunk",
+   "baseline": "sglang 1.0.0's Qwen3.8 prefill between the input projections and the gated norm on ROCm: Qwen3_5GatedDeltaNet.forward's split for 3 value heads a key head (B and A made contiguous, Q/K/V concatenated), then GDNAttnBackend.forward_extend: the Triton convolution, the Q/K/V split (the fused split up to 8192 channels, views beyond, as here), the gates and FLA's chunked rule on the slots in place, and with prefix-cache tracking the per-chunk state h at each tracked chunk",
    "min_speedup": 1.05,
    "kernels": 1,
    "fixed": {
@@ -59979,7 +59950,7 @@
    "contract_id": "gdn_prefill_sigmoid_gate@1.0",
    "op_type": "qwen3_5",
    "op_package": "aklr.plugins.sglang.models.qwen3_5",
-   "baseline": "SGLang 0.5.23's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an extend batch) up to the BF16 input of its output projection",
+   "baseline": "SGLang 1.0.0's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an extend batch) up to the BF16 input of its output projection",
    "min_speedup": 1.05,
    "kernels": 1,
    "fixed": {
@@ -60071,7 +60042,7 @@
    "contract_id": "gdn_replay_verify_token_fp8_quant@1.0",
    "op_type": "qwen3_5",
    "op_package": "aklr.plugins.sglang.models.qwen3_5",
-   "baseline": "SGLang 0.5.23's verify of a Qwen3.8 (qwen4_exp) GDN layer under --enable-linear-replayssm-spec with a BF16 checkpoint, from the projections to out_proj's FP8 input: Qwen3_5GatedDeltaNet.fix_query_key_value_ordering (a head ratio aiter's fused split does not take: B and A made contiguous, Q/K/V concatenated), the indexed conv update writing the deduplicated window, the ReplaySSM circular verify kernel (gdn_backend._replayssm_target_verify, its verify launch), Z's reshape copy, the sigmoid-gated RMSNorm (RMSNormGated) and the per-token FP8 quantization Quark's FP8 out_proj applies to its BF16 input",
+   "baseline": "SGLang 1.0.0's verify of a Qwen3.8 (qwen4_exp) GDN layer under --enable-linear-replayssm-spec with a BF16 checkpoint, from the projections to out_proj's FP8 input: Qwen3_5GatedDeltaNet.fix_query_key_value_ordering (a head ratio aiter's fused split does not take: B and A made contiguous, Q/K/V concatenated), the indexed conv update writing the deduplicated window, the ReplaySSM circular verify kernel (gdn_backend._replayssm_target_verify, its verify launch), Z's reshape copy, the sigmoid-gated RMSNorm (RMSNormGated) and the per-token FP8 quantization Quark's FP8 out_proj applies to its BF16 input",
    "min_speedup": 1.05,
    "kernels": 2,
    "fixed": {
@@ -110093,8 +110064,8 @@
    },
    "group": "aiter.provider.gemm",
    "status": "partial",
-   "served": 453,
-   "geomean": 1.6630240908778358,
+   "served": 437,
+   "geomean": 1.6818728020772393,
    "points": [
     {
      "dims": {
@@ -111125,7 +111096,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111141,7 +111112,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111157,15 +111128,13 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024/ad38f325b185a922.json",
-     "speedup": 1.49,
-     "microseconds": 3.06,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -111175,15 +111144,13 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024/ad38f325b185a922.json",
-     "speedup": 1.49,
-     "microseconds": 3.06,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -111193,15 +111160,13 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024/ad38f325b185a922.json",
-     "speedup": 1.408,
-     "microseconds": 3.22,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -111211,7 +111176,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111227,7 +111192,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111243,7 +111208,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111259,7 +111224,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111275,7 +111240,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111291,7 +111256,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111307,25 +111272,7 @@
       "k": "1024",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024/ad38f325b185a922.json",
-     "speedup": 1.104,
-     "microseconds": 17.4,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "4096",
-      "n": "4096",
-      "k": "1024",
-      "layout": "b_shuffled"
-     },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -111467,15 +111414,13 @@
       "k": "2048",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048/5c97ff66d898f5a1.json",
-     "speedup": 1.312,
-     "microseconds": 6.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -111503,56 +111448,18 @@
       "k": "2048",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048/5c97ff66d898f5a1.json",
-     "speedup": 1.132,
-     "microseconds": 11.4,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
      "dims": {
       "m": "1024",
-      "n": "4096",
-      "k": "2048",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048/5c97ff66d898f5a1.json",
-     "speedup": 1.11,
-     "microseconds": 15.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 2
-    },
-    {
-     "dims": {
-      "m": "2048",
-      "n": "4096",
-      "k": "2048",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048/9edbb71c8e3de59e.json",
-     "speedup": 1.266,
-     "microseconds": 22.4,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 2
-    },
-    {
-     "dims": {
-      "m": "4096",
       "n": "4096",
       "k": "2048",
       "layout": "b_shuffled"
@@ -112039,15 +111946,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.144,
-     "microseconds": 2.81,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -112057,15 +111962,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.137,
-     "microseconds": 2.85,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -112075,15 +111978,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.266,
-     "microseconds": 2.98,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -112093,15 +111994,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.08,
-     "microseconds": 3.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -112111,7 +112010,7 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -112127,15 +112026,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.125,
-     "microseconds": 3.04,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -112145,7 +112042,7 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -112161,101 +112058,13 @@
       "k": "512",
       "layout": "b_shuffled"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "256",
-      "n": "4096",
-      "k": "512",
-      "layout": "b_shuffled"
-     },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "512",
-      "n": "4096",
-      "k": "512",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.123,
-     "microseconds": 5.61,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "1024",
-      "n": "4096",
-      "k": "512",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.19,
-     "microseconds": 7.21,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "2048",
-      "n": "4096",
-      "k": "512",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.53,
-     "microseconds": 9.62,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "4096",
-      "n": "4096",
-      "k": "512",
-      "layout": "b_shuffled"
-     },
-     "reason": "served",
-     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512/a3a340bda94329c4.json",
-     "speedup": 1.068,
-     "microseconds": 16.7,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
      "candidates": 1
     },
     {
@@ -117644,6 +117453,40 @@
     },
     {
      "dims": {
+      "m": "2048",
+      "n": "4096",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "served",
+     "kernel": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048/9edbb71c8e3de59e.json",
+     "speedup": 1.266,
+     "microseconds": 22.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4096",
+      "n": "4096",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_qualified",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "8192",
       "n": "4096",
       "k": "2048",
@@ -119341,162 +119184,6 @@
      "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_dense_index_layer_tp_size8_shuffled_16x16_model_dim6144_n_heads8_q_lora_rank2048_kv_lora_rank512_qk_nope_dim192_v_head_dim256_index_topk2048_n_index_heads32_dense_inter1536/19a0ab02014b6163.json",
      "speedup": 1.679,
      "microseconds": 100.0,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    }
-   ]
-  },
-  {
-   "contract_id": "glm53_embed@1.0",
-   "op_type": "glm53",
-   "op_package": "aklr.plugins.sglang.monokernels.glm53",
-   "baseline": "embeddings: embed_tokens (VocabParallelEmbedding.forward)",
-   "min_speedup": 1.05,
-   "kernels": 1,
-   "fixed": {
-    "model_dim": "6144",
-    "vocab_rows": "19360",
-    "input_ids.dtype": "int64",
-    "embed_weight.dtype": "bfloat16",
-    "embeddings.dtype": "bfloat16",
-    "tp_size": "8"
-   },
-   "measured": {
-    "run_id": "48504052358",
-    "measured_at": "2026-12-10T12:52:15Z",
-    "commit": "ade98337d1003bcc11ba773748868146ca7635c2",
-    "hardware": "MI355X"
-   },
-   "group": "sglang.monokernels.glm53",
-   "status": "ok",
-   "served": 8,
-   "geomean": 1.207041524456725,
-   "points": [
-    {
-     "dims": {
-      "n_tokens": "1"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.084,
-     "microseconds": 11.4,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "2"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.156,
-     "microseconds": 11.1,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "3"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.183,
-     "microseconds": 11.4,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "4"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.228,
-     "microseconds": 11.4,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "5"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.259,
-     "microseconds": 11.6,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "6"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.319,
-     "microseconds": 11.6,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "7"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.239,
-     "microseconds": 12.0,
-     "requires": {
-      "flydsl": ">=0.3.2",
-      "aiter": ">=0.1.21"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "8"
-     },
-     "reason": "served",
-     "kernel": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
-     "language": "flydsl",
-     "path": "aklr/plugins/sglang/monokernels/glm53/impls/flydsl/glm53_embed_tp_size8_model_dim6144_vocab_rows19360/10a931486efc3504.json",
-     "speedup": 1.203,
-     "microseconds": 12.1,
      "requires": {
       "flydsl": ">=0.3.2",
       "aiter": ">=0.1.21"
@@ -136460,7 +136147,7 @@
    "op_package": "aklr.plugins.vllm.models.kimi_k3.all_reduce",
    "baseline": "vLLM's out [n_tokens, hidden_size], the same on every rank",
    "min_speedup": 1.05,
-   "kernels": 6,
+   "kernels": 5,
    "fixed": {
     "n_tokens": "*",
     "inp.dtype": "bfloat16",
@@ -136476,20 +136163,6 @@
     {
      "dims": {
       "hidden_size": "3584",
-      "codec": "bf16"
-     },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "hidden_size": "7168",
       "codec": "bf16"
      },
      "reason": "not_measured",
@@ -217133,9 +216806,9 @@
    "contract_id": "kimi_k3_latent_moe@1.0",
    "op_type": "kimi_k3",
    "op_package": "aklr.plugins.sglang.models.kimi_k3",
-   "baseline": "_forward_fused's single-collective branch (no alt stream, k3_ar_fusion off) before its all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed",
+   "baseline": "_forward_fused_hip's single-collective branch (k3_ar_fusion off) before its all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed",
    "min_speedup": 1.05,
-   "kernels": 5,
+   "kernels": 4,
    "fixed": {
     "model_dim": "7168",
     "latent_dim": "3584",
@@ -217163,8 +216836,8 @@
    },
    "group": "sglang.models.kimi_k3",
    "status": "partial",
-   "served": 43,
-   "geomean": 1.1671663504630336,
+   "served": 36,
+   "geomean": 1.1851830634678426,
    "points": [
     {
      "dims": {
@@ -217667,137 +217340,6 @@
      "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/93a41ee25004793c.json",
      "speedup": 1.077,
      "microseconds": 354.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "48"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.092,
-     "microseconds": 221.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "56"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.092,
-     "microseconds": 235.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "96"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.104,
-     "microseconds": 291.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "112"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.107,
-     "microseconds": 299.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "144"
-     },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "176"
-     },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "192"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.052,
-     "microseconds": 354.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "208"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.051,
-     "microseconds": 354.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "224"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9ff2ca1eb25b3d6a.json",
-     "speedup": 1.055,
-     "microseconds": 358.0,
      "requires": {
       "triton": ">=3.8"
      },
@@ -224136,7 +223678,7 @@
    "contract_id": "kimik3_kda_front@1.0",
    "op_type": "kimik3",
    "op_package": "aklr.plugins.sglang.monokernels.kimik3",
-   "baseline": "sglang 0.5.23's calls for a KDA layer up to o_proj in a DSpark verify step in ring mode, as its decode CUDA graph holds them on gfx950 with this checkpoint (the in-projection unmerged, no alt stream): the attention boundary's read (attn_res_hip), KimiK3DeltaAttention.forward_qkvbfg_fused's three projections (the unquantized linear's apply, then the tiny GEMM twice), KDAAttnBackend._forward_target_verify's convolution and gated delta rule, each a Triton launch, and the gated output norm",
+   "baseline": "sglang's calls for a KDA layer up to o_proj in a DSpark verify step in ring mode, as its decode CUDA graph holds them on gfx950 with this checkpoint (the in-projection unmerged, no alt stream): the attention boundary's read (attn_res_hip), KimiK3DeltaAttention.forward_qkvbfg_fused's three projections (the unquantized linear's apply, then the tiny GEMM twice), KDAAttnBackend._forward_target_verify's convolution and gated delta rule (1.0.0: one HIP launch, _chain_verify, where it takes the call",
    "min_speedup": 1.05,
    "kernels": 15,
    "fixed": {
@@ -224757,7 +224299,7 @@
    "contract_id": "kimik3_mla_front@1.0",
    "op_type": "kimik3",
    "op_package": "aklr.plugins.sglang.monokernels.kimik3",
-   "baseline": "sglang 0.5.23's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context parallelism with the query replicated, as its decode CUDA graph holds them on gfx950: the attention boundary's read (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_ rocm_prepare's fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight) and the absorb's bmm (w_kc_qrep), then the verify's query: the absorbed query and rope concatenated, cast to float8_e4m3fn and its heads repeated to the kernel's (_forward_verify_asm_cprr)",
+   "baseline": "sglang's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context parallelism with the query replicated, as its decode CUDA graph holds them on gfx950: the attention boundary's read (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_rocm_prepare's fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight",
    "min_speedup": 1.05,
    "kernels": 15,
    "fixed": {
@@ -245956,7 +245498,7 @@
    "contract_id": "qsa_prologue_kv_store@1.0",
    "op_type": "qwen4_exp",
    "op_package": "aklr.plugins.sglang.models.qwen4_exp",
-   "baseline": "_prepare, then set_kv_buffer's write at unit scales (HybridLinearKVPool's default): the rotated Q, and both pools as the call leaves them",
+   "baseline": "_prepare, then the MHA pool's set_kv_buffer without scales (the layer router's write): the rotated Q, and both pools as the call leaves them",
    "min_speedup": 1.05,
    "kernels": 4,
    "fixed": {
