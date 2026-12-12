@@ -92,7 +92,7 @@ gfx950 has 8 XCDs of 32 CUs, L2 per XCD. Workgroup ids equal mod 8 share an XCD,
   with the fold you ship (`small_m.md` §4).
 
 Sweep `GROUP_M` densely (1, 2, 3, 4, 6, 8 and past 8) per shape class and after every tile change: neighbouring
-values differed by up to 15.5%, the best ranged from 2 to 6 by shape, and past 8 was never best *(field, E47)*;
+values differed by up to 15.5%, the best ranged from 3 to 6 by shape, and past 8 was never best *(field, E47)*;
 2 against 4 changed sign with K *(field, E40)*. The best group size belongs to the kernel and tile, not the shape.
 
 **How Turbo orders tiles** (GH):
@@ -115,7 +115,7 @@ values differed by up to 15.5%, the best ranged from 2 to 6 by shape, and past 8
   compile-time constant, and a fixed-point reciprocal proven exact over the reachable range for a runtime divisor.
 
 **2D bands:** compare `GM · GN` with the per-XCD concurrent window (32 resident workgroups at one per CU). No 2D band
-beat the best 1D band by more than 2.1–2.5%; 4 × 8 and 2 × 16 never beat one; moving the window start moved a band
+beat the best 1D band by more than 2.1%; 4 × 8 and 2 × 16 never beat one; moving the window start moved a band
 up to 3.0% *(field, E41)*. Race 1D (with GROUP_M 8) against 2D, and check a gap under 3% at several window starts.
 
 **Mechanics:**
@@ -169,7 +169,7 @@ made no difference (within 1.4%) *(field, E52)*, costs 12–14 VGPRs, and on til
 
 **In a 2-stage loop, put the stage barrier before the last K step's final MFMA groups and refill the freed stage
 under them:** against a barrier after the last group with every refill behind it, 0.91–0.95× the time at M 35107
-and 104093 and 2.9–3.6% faster at M 2048, 8192 and 342073; prefetching the next block's first fragments across it added nothing
+and 104093 and 2.9–3.5% faster at M 2048, 8192 and 342073; prefetching the next block's first fragments across it added nothing
 *(field, E24)*. The gain is where the refills go.
 
 In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §3.
@@ -254,7 +254,7 @@ Recorded once; measure before acting.
   net negative with a vector-sum rewrite, and on a dense MXFP4 GEMM's epilogue any relaxation was 2.3% slower
   *(field, E15, E16, E17)*.
 - §3. On other split-K partial GEMMs the fence after up-front loads ranged from −1.5% to +12% *(field, E45)*.
-- §3. On a fused-MoE expert GEMM with hand-placed waits no scheduler strategy paid (1–19% slower) *(field, E36)*.
+- §3. On a fused-MoE expert GEMM with hand-placed waits no scheduler strategy paid (1–20% slower) *(field, E36)*.
 - §3. In `splitk_hgemm`, all of the next stage's DMAs in K step 0 lost up to 5% to half in each of steps 0–1
   *(field, E23)*.
 - §4. Turbo's MXFP4 whole loop races `(vmcnt, lgkmcnt)` `(10, 9)` and `(16, 15)` (the deeper only for K ≥ 8192, at a
@@ -274,8 +274,8 @@ Recorded once; measure before acting.
 "Turbo" is Primus-Turbo.
 
 - E1 [2026-09, gfx950, FlyDSL 0.2.2, N=?, in-process paired A/B, 16 launches per window in both orders, against an inert control arm that read ±0.06–0.31%; output cross-check 0] the same `(wave_m, wave_n)` bijection written three ways on the shipped kernel (16-wide MFMA atom, 2(M)×4(N) waves): the co-resident pair sharing `wave_m` −26.5% (`shipm1`), sharing neither +0.19% against the inert arm (within its floor); the 4(M)×2(N) grid sharing `wave_n` −15.9% (`w4`); for `shipm1` the TCP/TCC request, L2 hit/miss and EA counters agreed within 0.3%, `SQ_INSTS_MFMA` and MFMA busy cycles were identical, and `SQ_WAIT_ANY/SQ_WAVE_CYCLES` went 31.7% → 50.0%; 8 of each wave's 12 `ds_read`s read A; also reported as −25.1 to −26.5% over the balanced and unbalanced cells (gpt-oss-20b grouped per-tensor fp8 GEMM forward (NT), Turbo `grouped_gemm_fp8_tensorwise_flydsl_kernel`, Down cells at B=24)
-- E2 [2026-09, gfx950, FlyDSL 0.2.2, N=12, in-process paired probe: 3 process pairs × both orders × 3 draws per cell] 8 XCDs with GROUP_M = 4 against the 4-XCD, GROUP_M = 8 lead on the dgrad: Down (K=2944, B[g] 8.67 MB) +0.79%, GateUP (K=5760, B[g] 16.96 MB) −1.91%, 11 of 12 reads negative; the tuning run bench read Down's gain as +1.4 to 2.1%; the KernelForge grouped card carries the same two numbers (gpt-oss-20b grouped per-tensor fp8 GEMM dgrad (NN), B=24; Hyperloom 8df49821c:src/kernelforge/knowledge/local_wiki/resources/languages/flydsl/skills/grouped_gemm/flydsl_grouped_scheduling.md:79)
-- E5 [2026-08, gfx950, FlyDSL ?, N=?, isolated kernel A/B at the deployment M of 4096 rows per expert, bitwise-identical outputs] band settings moved between the three kernels of one tuning run: the wgrad winner (identity XCD order, GROUP_M = 2) on the NT forward −2.26%; on the wgrad the winner beat the previous order by 0.78–0.98%, and the NT/NN winner (8 XCDs, GROUP_M = 4) "falls back to REF"; on the NN dgrad, identity order with GROUP_M = 4, the order a KB card then recommended for grouped kernels, −5.72% (gpt-oss-20b down-projection padN, grouped tensorwise fp8, G=32, M=131072, K=N=2944: forward NT, dgrad NN, wgrad TN)
+- E2 [2026-09, gfx950, FlyDSL 0.2.2, N=12, in-process paired probe: 3 process pairs × both orders × 3 draws per cell] 8 XCDs with GROUP_M = 4 against the 4-XCD, GROUP_M = 8 lead on the dgrad: Down (K=2944, B[g] 8.67 MB) +0.79%, GateUP (K=5760, B[g] 16.96 MB) −1.91%, 11 of 12 reads negative; the tuning run bench read Down's gain as +1.4 to 2.1% (gpt-oss-20b grouped per-tensor fp8 GEMM dgrad (NN), B=24)
+- E5 [2026-08, gfx950, FlyDSL ?, N=?, isolated kernel A/B at the deployment M of 4096 rows per expert, bitwise-identical outputs] band settings moved between the three kernels of one tuning run: the wgrad winner (identity XCD order, GROUP_M = 2) on the NT forward −2.26%; on the wgrad the winner beat the previous order by 0.78–0.98%, and the NT/NN winner (8 XCDs, GROUP_M = 4) "falls back to REF"; on the NN dgrad, identity order with GROUP_M = 4, −5.72% (gpt-oss-20b down-projection padN, grouped tensorwise fp8, G=32, M=131072, K=N=2944: forward NT, dgrad NN, wgrad TN)
 - E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] persistent loop of 256 workgroups, time over the loop that strides work ids by the grid, at 1 / 2 / 4 / 8 / 8 / 16 tiles per workgroup (4096×2048×4096, 4096×4096×4096, 8192×4096×4096, 8192×8192×4096, 8192×8192×1024, 16384×8192×2048): a consecutive chunk of work ids per workgroup 1.000 / 1.006 / 1.162 / 1.089 / 1.010 / 1.077; a consecutive chunk of post-remap tiles 1.000 / 1.059 / 1.172 / 1.139 / – / 1.012; the strided loop over one tile per workgroup 1.016 / 1.007 / 0.998 / 0.997 / 1.001 / 0.968 (all but 16 tiles per workgroup no difference); control 1.000 (bf16 persistent GEMM in Triton, 8-XCD remap, GROUP_M 4, 256×128×64 tiles)
 - E10 [2026-08, gfx950, FlyDSL ?, N=5, isolated kernel, 5-round palindrome, bitwise-identical outputs; PMC pass count not stated] 8 XCDs with GROUP_M = 4 on the NN dgrad at the deployment M: balanced +2.95%, heavy skew +2.49%, canonical distribution +0.03%; PMC: `MemUnitStalled` 12.4% → 10.7% (−13.7%) while `TCC_REQ`, `TCP_TCC_READ_REQ` and `TCC_HIT` (76%) did not move (gpt-oss-20b down-projection padN dgrad NN, grouped tensorwise fp8, G=32, M=131072, K=N=2944, B[g] 8.67 MB)
 - E11 [2026-09, gfx950, FlyDSL 0.2.4, N=2, two interleaved in-process sweeps of `num_xcds` over 18 cells] differences of 1–2% changed sign between the sweeps: QKV_dgrad xcd=1 1.76% faster, then 2.3% slower; FC2_fwd xcd=2 0.96% faster, then 2.9% slower; the record calls the 10%-scale effects confirmed: FC1_dgrad and FC1_wgrad xcd=16 14–16% faster than xcd=1, one 32768×4096×3072 cell with `(4,0,16)` 23–25% slower (Turbo MXFP4 dense GEMM, 6 gpt-oss and 12 Llama training shapes)

@@ -238,9 +238,9 @@ tokens (highest at 16384). One run per kernel, against SGLang's path on aiter; n
 
 ## Unverified records
 
-- A record says that, emulated in float64, SGLang's path and the kernels come to 34 to
-  38 dB at this shape against the floor of 30, because they form each 1 × 128 scale as amax × (1/448) where the
-  reference divides, which moves the fp8 codes of values on a rounding tie. It states no GPU run.
+- Emulated in float64 (no GPU run), SGLang's path and the kernels come to 34 to 38 dB at this shape against the floor
+  of 30, because they form each 1 × 128 scale as amax × (1/448) where the reference divides, which moves the fp8 codes
+  of values on a rounding tie.
 
 ## Evidence
 

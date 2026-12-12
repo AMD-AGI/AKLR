@@ -76,7 +76,7 @@ HIP inline-asm microbenchmarks, one wave per SIMD, one accumulator chain, VALU o
   EXEC but do not mask cleanly: depending on the mask they wrote all 64 lanes with partial sums, or only some
   lanes; only EXEC = 0 wrote nothing *(field, E25)* (`../gemm/correctness.md` §6). Rely on EXEC for no MFMA; for a form
   not listed, run the probe first.
-- A bf16 builtin under a divergent `if` in plain HIP, under the half-wave masks, overwrote all masked-off lanes with partial sums and left no lane
+- A bf16 builtin under a divergent `if` in plain HIP, under the half-wave masks, overwrote all masked-off lanes and left no lane
   right *(field, E25)*.
 - Skip MFMA work with a wave-uniform branch, and mask scores with `-inf` (exp2 then gives exactly 0). Per-wave
   classification of diagonal blocks: `gradients.md` §8.
@@ -153,7 +153,7 @@ In FlyDSL: `../flydsl/attention.md` § mfma_layout §5.
 - Two M tiles per wave sharing every K/V fragment halve the operand reads per MAC but double the output state: O is
   `ROWS·D/64` and Q `ROWS·D/128` dwords per lane.
 - *(field, E33)* In aiter's Triton flash-attention forward, doubling rows per wave (32 → 64) lost at every causal
-  shape: 1.30–1.59× the time at 128–512 workgroups, 1.04× at B = 4, S = 8192, D = 64 (occupancy 2 → 1 waves per SIMD),
+  shape: 1.30–1.59× the time at 128–512 workgroups, 1.04× at B = 4, S = 8192, D = 64,
   1.24× at D = 128 with 156 spills (3.11× with `waves_per_eu=1`: lifting the hint does not rescue an over-wide tile);
   non-causal it gained 2.5 % (no difference with `waves_per_eu=1`; small enough to differ by GPU). Price the occupancy step first (`registers_occupancy.md` §3), keep several workgroups per
   CU after halving the tile count, and time causal and non-causal separately.

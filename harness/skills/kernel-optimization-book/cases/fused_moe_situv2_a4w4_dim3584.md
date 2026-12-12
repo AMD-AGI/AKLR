@@ -68,7 +68,7 @@ All speedups and times are one run per kernel, the ruler's settings not recorded
   experts' weight bytes / 6.5 TB/s + 4.2 µs a launch, 2.19 MB an expert in its row for this layer's fp8 form
   (`../moe/INDEX.md` § Bottleneck by regime); with 325 experts touched at 25 tokens and 569 at 56 under uniform routing,
   that is 122–204 µs, and the measured 117.0–194.0 µs are 94–96% of it (6.36–6.46 TB/s at 45–56, against a read-only
-  stream's 6.54–6.64 in the index). A launch read 4.2 µs on the tracer these were timed with; a timer that signals
+  stream's 6.54–6.64 in the index). A launch reads 4.2 µs on a profiled tracer; a timer that signals
   only the timed kernels reads an empty one at about 2.2 µs, more with the grid (`../moe/grouped_sorted_tokens.md` §7).
 - **Stage tiles differ from aiter's tuned table** (copy in the hoisted-fold and per-count kernels): stage 2 is the 128-column tile at
   17–47 where the table names 256; stage 1 is 32 × 64 × 256 at 33–64 where it names 32 × 32 × 256, `w4` at 129–159 where
@@ -80,7 +80,7 @@ All speedups and times are one run per kernel, the ruler's settings not recorded
 - **Plan per token count read lower than plan by range at 8, 10, 16, 40 tokens, within 0.001 at 20, 30, 60** (§ Result). At 16 tokens:
   86.3 µs (per-count, three launches), 87.7 (hoisted-fold, 32-row tile), 83.3 (range-63, 16-row
   tile); the first is 1.4 µs under the second and the baseline 0.9 µs apart between the runs, so on one run each the
-  times do not say whether the fold costs more or less than the head launch there (the two kernels' comments disagree).
+  times do not say whether the fold costs more or less than the head launch there.
 - **The head stops at 255 tokens** (one thread a token, 8-bit packed counts; § Code 2); `run` raises past its range
   (63 or 255). The folded builds need every route in one workgroup: ≤ 16 tokens.
 - **The stage-1 builder is rebuilt by editing its source** (regex on two loads, an insert after an anchor, match
@@ -94,8 +94,6 @@ All speedups and times are one run per kernel, the ruler's settings not recorded
 - **Host work in every call**: six scratch tensors in `run` plus the intermediate in the stage wrappers, which keeps
   two streams apart (`../pitfalls/state_kept_across_calls.md`); graph-replay timing leaves it out
   (`../pitfalls/eager_call_host_time.md`).
-- **Source comments that state a measurement give no run** (the 128-column `nt` tile "0.3-0.5 us under" the 256 one
-  at 20–40 tokens; aiter's stage-1 tile "loses to" 32 × 64 on two K halves).
 
 ## Mechanism
 
@@ -125,9 +123,7 @@ and the valid count, and quantizes only its block's live tokens (and token 0). E
 - The range kernels: up to 16 tokens, one thread a route; stage 1 on a 16-row tile at the head of each 32-row
   block (`sbm32`), stage 2 16 × 128 with row stride 32 (`ms32`).
 - Hoisted-fold: 32-row stage-1 tiles; relaxed workgroup-scope histogram adds; the first two weight tiles issued before
-  the quantize so "the weight stream starts while the hidden rows load" (§ Code 6); its comment says the prologue
-  "costs less than the head launch it removes". The per-count kernel's comment says the opposite from 16 tokens. Neither gives
-  a run.
+  the quantize so "the weight stream starts while the hidden rows load" (§ Code 6).
 
 **Builds by size** (§ Code 1; rows × columns × K, `w<n>` waves per EU, `kw2` K over two wave groups, `nt`
 non-temporal weights):

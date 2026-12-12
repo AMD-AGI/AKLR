@@ -81,7 +81,7 @@ estimate, not a measured time (a speedup is a bound over paired rounds, [triton/
   32,768-token request is two programs of 128 tiles each, the longest request has the longest programs, and the
   speedups there are still 1.303–1.911. One chunk size for all rows took 9–25% off per-row chunk sizes on a FlyDSL
   MLA kernel ([attention/split_kv](../attention/split_kv.md) §4); not built here.
-- **One token: 10 of 77 sizes less than 5% faster, none slower, all at batch 39 or more** (1.031–1.046 at 39, 40, 71, 74, 78,
+- **One token: 10 of 77 sizes less than 5% faster, none slower, all at batch 39 or more** (at 39, 40, 71, 74, 78,
   80, 81, 83, 89, 98; every size from batch 78 up). All 10 use one warp: the row from batch 24 (2 of them) differs from
   the one before in `num_warps` alone (2 → 1). None is on the row from 44 (1.065–1.157), whose 12 tiles a segment need
   86 segments for the table's width while the grid launches 128 a request; 8 on the last row, 16 tiles a segment from
@@ -275,9 +275,9 @@ tokens under the window the attention map read 10.5, 15.2 and 27.5 µs at batch 
 ([attention/INDEX](../attention/INDEX.md) § Route by symptom), where 8 tokens read 10.7, 15.4 and 27.6 µs
 *(field, E2)*. With one token, of 2, 4, 8 and 16 tiles a segment the table's count was fastest at batch 1, 8, 32 and
 64 (at 32, 4 tiles took 12.3% and 16 tiles 25.1% more; at 64, 8 tiles 8.2% more), but at batch 96 its 16 tiles took
-8.7% more than 8, 171.4 against 157.7 µs ([attention/split_kv](../attention/split_kv.md) §5); the grid took 4.3%,
-5.7%, 7.8% and 5.8% more time at batch 8, 32, 64 and 80 than with the request rotated by the segment index, 2.5% at
-44, no more at 16 and 30 ([attention/grid_dispatch](../attention/grid_dispatch.md) §2).
+8.7% more than 8, 171.4 against 157.7 µs ([attention/split_kv](../attention/split_kv.md) §5); the grid took
+5.7%, 7.8% and 5.8% more time at batch 32, 64 and 80 than with the request rotated by the segment index, no more at
+30 ([attention/grid_dispatch](../attention/grid_dispatch.md) §2).
 
 Not timed: a table row against its neighbour at one batch; a rotated grid with several tokens; one warp against
 two with one token; any port; a second GPU.

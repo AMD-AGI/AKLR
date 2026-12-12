@@ -5,7 +5,7 @@ lever: flydsl_authoring_method
 ops: [any]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: "measured N=3 on gfx950, each run again on a second GPU (E3 N=2); refactor guardrails, memory contracts and correctness rows with S lines are source-semantics"
+basis: "measured N=3 on gfx950, each run again on a second GPU (E3 N=2); refactor guardrails, memory rules and correctness rows with S lines are source-semantics"
 sources:
   - cases/fp8_paged_mqa_logits.md
 ---
@@ -14,14 +14,13 @@ sources:
 
 > **Reference (how-to), not a verdict.** The winner is decided by on-box measurement against the kernel's own oracle.
 
-**Path B: you are writing a new `@flyc.kernel`.** For *reading* aiter's shipped kernels see
+**You are writing a new `@flyc.kernel`.** For *reading* aiter's shipped kernels see
 `flydsl_kernel_library.md` and `flydsl_knob_space.md`.
 
 ## The one rule
 
 **Settle structure before parameters, and judge a structure by its best member, not by the config you started
-from.** On one FlyDSL bf16 GEMM n 1024 × k 7168, a split-K MFMA tile beat a dot2 GEMV 1.48× at m 4 and 1.97× at m 8, a gap no
-GEMV knob closes; but the tile's own configs spread 1.43–1.90× over m 1–32, more than the gap between structures at m 1–2
+from.** On one FlyDSL bf16 GEMM n 1024 × k 7168, a split-K MFMA tile beat a dot2 GEMV 1.48× at m 4 and 1.97× at m 8; but the tile's own configs spread 1.43–1.90× over m 1–32, more than the gap between structures at m 1–2
 *(field, E12)*. Before abandoning a structure, try the tile width and ring depth that fit the shape; abandon it when its
 best member still loses by more than its own configs' spread.
 
@@ -133,7 +132,7 @@ swizzled store with a linear load is a correctness bug.**
 - **MFMA selection** (`flydsl.expr.rocdl`) and **software pipelining** (ping-pong buffers, scheduler barriers).
 - **Scheduler tuning**: match `sched_mfma` group counts to the **actual** MFMAs per iteration. A hint table, copied or
   your own, is not reliably better than none: on aiter's fp8 preshuffle GEMM tables ranged from 1.21× faster to 1.09×
-  slower than no hints, by tile and shape *(field, E6)*. Time it against no hints at every shape you serve.
+  slower than no hints, by tile and shape *(field, E6)*. Time it against no hints at every shape you run.
 - **Loop unrolling**: expose ILP; merge loops over one range.
 
 ### Tier 4 — parameters (lowest impact)
@@ -141,8 +140,8 @@ Block size, tile dimensions, unroll factors, `known_block_size` hints. **Tune on
 tuning conclusions are **stale** after any codegen-affecting refactor.
 
 ## Modification rules
-- You may add, remove and fuse `@flyc.kernel` functions and change the `@flyc.jit` wrappers; the **entry point the
-  harness calls** keeps its signature.
+- You may add, remove and fuse `@flyc.kernel` functions and change the `@flyc.jit` wrappers; the **entry point its
+  callers use** keeps its signature.
 - **Do not modify** the shared build system, global flags, test harness or benchmark framework. Per-kernel compile hints
   in your source (`llvm_options` `amdgpu-kernarg-preload-count`, `waves_per_eu`) are part of the kernel; kernarg preload
   gained 2.2–3.8% at some m and nothing at others on one bf16 GEMM *(field, E14)*: time it at your shape.
@@ -157,7 +156,7 @@ tuning conclusions are **stale** after any codegen-affecting refactor.
 | **fp8 `0x80` is NaN in FNUZ**: replace that byte (compare and select), not AND `0x7F`, which flips every negative | gfx950 is OCP: `0x80` is −0, `0x7F` / `0xFF` NaN (S7); applies to FNUZ-encoded data |
 | f32→f16: **clamp to ±65504 first** | otherwise Inf |
 
-**FlyDSL memory contracts**
+**FlyDSL memory rules**
 - Legacy `buffer_ops.buffer_load` / `buffer_store` (`kernels/common/buffer_ops.py`, not in the wheel) take offsets in
   **elements, not bytes**: recompute when dtype, packing or vector width changes.
 - Packed FP8/INT4 reinterpreted as `dtype=T.i32`: divide byte addresses by the new element width.

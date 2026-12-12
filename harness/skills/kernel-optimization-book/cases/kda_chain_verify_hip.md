@@ -62,8 +62,8 @@ two host entries (chains of 5 and of 8 tokens). Related: the recurrence over man
 - **5 tokens against SGLang's own HIP kernel: 1.128–1.393, lowest at 6 requests** *(field, E1)*.
   The 8-token 1.642–3.526 are against two launches, one Triton *(field, E2)*: the two do not compare, and neither
   kernel was timed on the other's baseline.
-- **The FlyDSL window kernel, 9–16 sequences of 5: 1.042–1.191** (13.4 µs at 9 after 9.75 at 8), lowest 1.042
-  at 16, and 1.066 at 13, 14 *(field, E3)*. The band threshold (8 → 32 rows at 22 sequences) was not raced at
+- **The FlyDSL window kernel, 9–16 sequences of 5: 1.042–1.191** (13.4–19.1 µs; 5.52–9.75 at 1–8), lowest 1.042
+  at 16 *(field, E3)*. The band threshold (8 → 32 rows at 22 sequences) was not raced at
   9–21 sequences: try it there first.
 - **The 8-token entry may add a launch:** it copies the convolution input dense when rows are not 8 channels apart or not
   16-byte aligned (SGLang's projections are neither, says the comment); whether measured sizes took the copy is not

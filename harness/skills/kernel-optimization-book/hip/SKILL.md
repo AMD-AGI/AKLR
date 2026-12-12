@@ -51,6 +51,6 @@ HIP kernel; what the kernels do is in the op's index, § Kernels to start from (
   `GPU_FORCE_QUEUE_PROFILING` forced, holds a kernel below ~4 µs at its floor: two kernels that both run under it
   read about the same whatever their real gap, and a gain read where only the faster one is under it is
   smaller than the real gain. Read through a rocprofiler-sdk tracer, with queue
-  profiling not forced, it keeps that floor when the tracer also signals the cache flush; when it signals only
+  profiling not forced, it keeps that floor when the tracer signals the cache flush; when it signals only
   the timed kernels, a one-workgroup empty kernel reads about 2.2 µs, more with the grid
-  (`../pitfalls/profiled_timer_floor.md` E9).
+  (`../pitfalls/profiled_timer_floor.md` E9, E10).

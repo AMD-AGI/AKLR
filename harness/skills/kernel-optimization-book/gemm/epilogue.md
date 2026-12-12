@@ -104,7 +104,7 @@ How to choose:
   *(field, E90)*. Check the tile's C fits LDS (N=7168, K=512, m ≤ 2048: 180224 B against 163840 B, direct only).
 - **Race CShuffle at every tile width, not only `tile_n ≥ 128`**, and name the direct store raced. *(field, E66)* The
   8 B register store took 9.1% longer at m=893 and 38% at m=16384; no difference on 32-column tiles. At K=768 it took
-  69% longer at m=16384 *(field, E67)*. Measure at the largest m served.
+  69% longer at m=16384 *(field, E67)*. Measure at the largest m deployed.
 - **Feeding CShuffle, swap the MFMA operands** (B first): one 8 B LDS write per fragment (64 `ds_write_b16` → 8
   `ds_write2_b64` per wave), no cross-lane op. Take it for the writes saved; time was about even *(field, E68)*.
 
@@ -114,7 +114,7 @@ How to choose:
   wrong. FP4:500-502's cvt → asm swap → `buffer_store` needs an `s_nop 1`. Only `permlane16_swap` was tested.
 - **Use the `llvm.amdgcn.permlane16.swap` / `permlane32.swap` intrinsics, not inline asm**: the hazard recognizer
   cannot see asm *(field, E69)*.
-- With intrinsics, issue order does not reduce `s_nop`s and the order showed no time difference *(field, E70)*; judge by
+- With intrinsics, issue order changed the `s_nop` count but not the time *(field, E70)*; judge by
   time, not `s_nop` count.
 - **Never store the high half of an f32 accumulator as bf16**: truncation costs 5.96–6.03 dB SNR *(field, E71)*. Convert
   with `v_cvt_pk_bf16_f32`; store the high half with `buffer_store_short_d16_hi` where available.
@@ -135,8 +135,8 @@ At one wave per SIMD nothing overlaps the epilogue unless it sits in MFMA shadow
 - **Keep the store out of a G2S phase by default; race the other placement.** One in-order `vmcnt` covers loads and
   stores, so an in-flight store delays operand waits unless counted. FP4 stores in a peeled tail with no fills, paced
   at `_CRATE` lines per MFMA (FP4:776, 1095-1233, 1745); dead accumulators become pack registers (`acc_dead`, FP4:679).
-  - *(field, E79)* Deferring the last LDS-staged C pass into the next tile's K loop (exact `vmcnt`) took 5.6% off at
-    m=6144 on a persistent N=28672 GEMM, 2.0% longer at m=4096, and nothing at most m. Race it per m bucket where the store is large; carry
+  - *(field, E79)* Deferring the last LDS-staged C pass into the next tile's K loop (exact `vmcnt`) took 3.4–5.6% off at
+    m=6144–8192 on a persistent N=28672 GEMM, 2.0% longer at m=4096, ties elsewhere. Race it per m bucket where the store is large; carry
     the pass in LDS (in registers it spilled).
 - The trailing `s_nop` pad after asm MFMAs costs no measurable time *(field, E91)*; keep it.
 
@@ -148,7 +148,7 @@ At one wave per SIMD nothing overlaps the epilogue unless it sits in MFMA shadow
   - *(field, E22)* N=3072, K=512, m ≥ 35107: `sc1` and `nt` both beat the default by 2.5–3.6%.
   - *(field, E81)* decode N=28672, K=512: the sign follows the tile; `sc1` 5.7% and `nt` 5.0% off at m=128.
   - *(field, E82, E83, E85)* N 3584–7168: `sc1` beat the default up to 11.0%; `nt` vs `sc1` varies per bucket.
-  - *(field, E84)* persistent N=28672 head store: default 4.3–8.9% slower than `sc1`; keep it off the default.
+  - *(field, E84)* persistent N=28672 head store: default up to 8.9% slower than `sc1`; keep it off the default.
   - *(field, E86, E77)* N=2048 with 4 B stores, and narrow N=256: no policy beat the default. N 64–128 not raced.
 - **Leave `sc0` (aux=1) out of the race**: no difference from the default wherever timed *(field, E82, E86, E87)*.
 - **Sub-line stores (2–4 B per lane): start from the default and race** *(field, E87)*.

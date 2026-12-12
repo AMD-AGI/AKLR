@@ -299,9 +299,9 @@ the bundle made no difference, the staging alone untested.
 Library kernels XOR the global offsets and copy into an unswizzled view instead. The layout stores (row, c) at column
 `c ^ ((row // per_phase) % max_phase * vec % width)` (S47), so the lane filling LDS column `c` takes global column
 `c ^ ((row // per_phase) % max_phase * vec)` when `max_phase × vec` fits the row *(field, E19)*. **A wrong multiplier
-compiles and loads the wrong chunks** (delivered example: [cases/gated_attention_gluon](../../cases/gated_attention_gluon.md)
+compiles and loads the wrong chunks** (example: [cases/gated_attention_gluon](../../cases/gated_attention_gluon.md)
 §12). Why swizzle: LDS-bound, a row-major 64×64 bf16 MFMA operand ran at 0.46–0.59 of the XOR rate; padding kept B
-within 3% and A at 0.86–0.96; with 32×32×16 operands padded A ran 1.34 of XOR, so measure per instruction shape
+within 3% and A at 0.82–0.96; with 32×32×16 operands padded A ran 1.34 of XOR, so measure per instruction shape
 *(field, E20, E52)*. `gl.bank_conflicts` aborted on AMD *(field, E20)*. Choosing: [layouts.md](layouts.md) §4, §5;
 [../../patterns/lds_bank_conflicts.md](../../patterns/lds_bank_conflicts.md). In one GEMM at m = 16 XOR changed nothing
 *(field, E15)*; whether its reads conflicted without it was not measured.
@@ -399,7 +399,7 @@ against 1417 unrolled; a scale `gl.load`ed at its group added `vmcnt(0)` before 
 **Register look-ahead.** Operands loaded straight into the operand layout (§13) need no LDS; MM64-FP8 rotates up to three
 K steps' operand tuples as loop-carried values ([cases/fp8_moe_gluon_dim3072](../../cases/fp8_moe_gluon_dim3072.md) §5).
 Depth is per token count: at 4 tokens one tuple fewer took 1.0368× and one more 1.0155× ([../tuning.md](../tuning.md)
-E51); the second tuple cost 16–24 VGPRs *(field, E34)*.
+E51); the second tuple cost 16 VGPRs *(field, E34)*.
 
 ## 13. Weight and scale streaming
 

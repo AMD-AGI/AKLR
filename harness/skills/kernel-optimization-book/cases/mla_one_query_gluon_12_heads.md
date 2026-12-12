@@ -40,9 +40,8 @@ token over a long KV are in [triton/attention](../triton/attention.md) §1, §2 
   655,360 rows in all, 7,447 a request at 88 and 2,560 at 256. Lengths are unequal and sum to the table. `run`
   raises a `KeyError` for any other request count.
 - **Accuracy.** `bounded`: `output` is held to an SQNR floor of 20 dB against an fp32 reference, and nothing is
-  asked across runs. Accuracy passed at all 72 sizes. The bound's note puts SGLang's own
-  kernel, which rounds the query and the softmax weights to fp8, at about 27–29 dB on these sizes; this kernel's
-  own SQNR is not recorded.
+  asked across runs. Accuracy passed at all 72 sizes. SGLang's own kernel rounds the query and the softmax
+  weights to fp8; this kernel's own SQNR is not recorded.
 - **Toolchain.** The kernel requires Triton 3.8 or later; the version of the run is not recorded.
 
 ## Counter-signals

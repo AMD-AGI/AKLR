@@ -40,11 +40,11 @@ shape on fp8 operands: [cases/mla_varlen_many_query_rows](mla_varlen_many_query_
 
 ## Counter-signals
 
-- **One sequence of 5120, 6144, 8192 tokens (1.063, 1.159, 1.237) and of 2048 (1.171)** are the lowest
+- **One sequence of 5120, 6144, 8192 tokens (1.063, 1.159, 1.212) and of 2048 (1.171)** are the lowest
   *(field, E1)*. The first three are the mixed grid (§ Mechanism): start there.
 - **2048 tokens: time the 64-row tile against the 32-row one.** A call of at most 2048 tokens takes 32-row tiles.
   Two sequences of 1024 take 54.2 µs (1.551), three 45.3 µs (2.35) on 64-row tiles; one of 2048 takes
-  94.7 µs (1.171), one of 3072 107.0 µs (1.569) *(field, E1)*. The threshold was not raced.
+  94.7 µs (1.171), one of 3072 108.0 µs (1.528) *(field, E1)*. The threshold was not raced.
 - **Unequal sequences: the packed grid is untested.** It is used when under 4/7 of the rectangular grid
   (§ Code 4); no measured size meets the test, so only the rectangular branch was compiled and checked
   ([triton/tuning](../triton/tuning.md) §14). Without it, tiles past a short sequence's end launch and exit after
@@ -170,7 +170,7 @@ The head of `_compact_causal_gate` (under `if COMPACT:`), not a tested path (§ 
 ## Result
 
 Against the baseline of § Applies when, one run *(field, E1)*: 1.551–2.581 with sequences of 1024
-tokens, 1.171–1.571 for one sequence of 2048 to 4096, 1.063–1.237 for one sequence of 5120 to 8192 on the mixed
+tokens, 1.171–1.571 for one sequence of 2048 to 4096, 1.063–1.212 for one sequence of 5120 to 8192 on the mixed
 grid, 1.272 and 1.293 for two sequences in 8192 tokens. Not timed: any pick against another at one size, the
 kernel against the baseline with the gate left out of both, any port.
 

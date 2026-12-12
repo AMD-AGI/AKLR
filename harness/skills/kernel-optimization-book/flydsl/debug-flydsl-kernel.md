@@ -213,7 +213,7 @@ What each form carries across iterations (`compiler/ast_rewriter.py`):
 | `range(a, b, s, init=[...])` | `scf.for` on `index` with explicit `iter_args` | only what you `yield`; rebinding a Python name in the body is not carried | Python `int`, `fx.Int32` or `fx.Int64` |
 
 Python-int bounds do not unroll a `range` loop at trace time; LLVM may unroll it afterwards (a one-load, one-add body had no
-`s_cbranch` left at 15, 16 and 32 trips, kept the loop at 64, 256 and 1024; a larger body moves that line lower *(field, E15)*): count `s_cbranch` in the dumped ISA. A name
+`s_cbranch` left at 15, 16 and 32 trips, kept the loop at 64, 256 and 1024 *(field, E15)*): count `s_cbranch` in the dumped ISA. A name
 rebound in an `init=` body but not yielded, then read after the loop, fails with `operand #0 does not dominate this
 use`. A name that is `None` before a runtime loop, `if`/`else` or `while` and assigned inside it raises
 `TypeError: Variable(s) [...] initialized as None before a dynamic ...` *(field, E15)*: give it a typed initial value

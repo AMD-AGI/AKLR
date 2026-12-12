@@ -53,11 +53,10 @@ the table-driven Qwen3-Next kernel); the library: [triton/kernels/kernel_library
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 - **Row counts between the sizes: the nearest kernel is not a rule.** At 24 rows the 32-row kernel took 16.02–16.23 µs
   against the 16-row one's 15.48–15.59; at 48 rows 23.25–23.50 against the 128-row one's 21.53–21.60; at 3 and 6 the
-  nearest was 0.2–2.3% slower, at 12 and 96 faster *(field, E14)*. The Qwen3.5 64-, 128- and
+  nearest was 0.2–2.2% slower, at 12 and 96 faster *(field, E14)*. The Qwen3.5 64-, 128- and
   256-row kernels need rows a multiple of 8 (a program per 8 rows): check it on the host before another row count.
-- **Qwen3.5 16-row kernel: one compile per pool size.** It passes the pool size as a `gl.constexpr` for a
-  `gl.assume`, so each new pool size compiles again, inside a graph capture too *(field, E15)*: make it a runtime
-  argument ([triton/gdn](../triton/gdn.md) §2, [triton/authoring](../triton/authoring.md) §5).
+- **A pool size passed as a `gl.constexpr` compiles once per pool size**, inside a graph capture too
+  *(field, E15)*: make it a runtime argument ([triton/gdn](../triton/gdn.md) §2, [triton/authoring](../triton/authoring.md) §5).
 - **Dropping the Qwen3.5 per-tap bf16 rounding failed the check.** Qwen3.5's reference rounds each conv tap product, Qwen3-Next's does not
   ([triton/gdn](../triton/gdn.md) §1); a 128-row copy without it came closer to an unrounded reference (values' L2
   0.0155 → 0.0018) and failed the check on values and state, on one input set in two
@@ -147,7 +146,7 @@ c = gl.arange(0, conv_width, layout=conv_layout)
 ```
 
 Not this: the in-conv shift on a tile with more slots than channels: the template at 32 rows (1024 slots, 512
-channels) left `delta_state` wrong on 10 of 10 inputs and was at most 1.5% faster *(field, E7)*. Explained in
+channels) left `delta_state` wrong on 10 of 10 inputs and was at most 1.4% faster *(field, E7)*. Explained in
 [triton/gdn](../triton/gdn.md) §3.
 
 ### 4. Replicated lanes: a barrier before the history shift (Qwen3-Next replicated-lane kernel, 128 and 256 rows)

@@ -59,10 +59,9 @@ The table holds on FlyDSL 0.5.0 *(field, E1)*. The docstring says `FLYDSL_COMPIL
 | `fx.rocdl.BufferCopyLDS32b()`, or `BufferCopyLDS128b()` on gfx950 | `BufferCopyLDS64b()`: raises in 0.3.2; up to 0.3.1 it verified, then failed instruction selection, so no copy happened | 0.3.2, ROCm/FlyDSL#1023 | S12 *(field, E3)* |
 
 - **Raw buffer ops** take the resource `fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(fx.get_iter(t)))` and
-  their offsets as `.ir_value()`; the `!fly.ptr` that `make_buffer_ptr` alone returns fails verification *(field, E2)*.
+  their offsets as `.ir_value()` *(field, E2)*.
 - **A vector load** goes through a pointer with a scalar element type, `fx.PointerType.get(T.f32, Global, 16)` with
-  `ptr_load(..., result_type=T.vec(4, T.f32))`; a vector element type aborts the process in an MLIR assertion
-  (`AlignAttr::getTrivialAlignment`) *(field, E2)*.
+  `ptr_load(..., result_type=T.vec(4, T.f32))` *(field, E2)*.
 - **LDS DMA width.** `BufferCopyLDS32b()` emits `buffer_load_dword ... offen lds` and `BufferCopyLDS128b()`
   `buffer_load_dwordx4 ... offen lds`, each given a wave-uniform LDS base (lane 0's address through
   `readfirstlane`) *(field, E3)*. `BufferCopyLDS64b()` raises `ValueError` on the host and while tracing, but the
@@ -90,8 +89,7 @@ The table holds on FlyDSL 0.5.0 *(field, E1)*. The docstring says `FLYDSL_COMPIL
 - **Block size.** Up to 0.3.0 a static block above 256 lanes without `known_block_size` raised (S17). From 0.3.1
   static block dims set `known_block_size` themselves (ROCm/FlyDSL#965, S18); a runtime `Int32` block gets
   `"amdgpu-flat-work-group-size"="1,256"` *(field, E7)*, and FlyDSL does not check the launch against it: launched
-  with 512 lanes it raised nothing, C was not written, and the error surfaced at the next synchronizing torch call as
-  "unspecified launch failure" *(field, E7)*. Give a kernel launched with a runtime
+  with 512 lanes it raised nothing and C was not written *(field, E7)*. Give a kernel launched with a runtime
   block above 256 lanes a static block or an explicit `known_block_size` (`limits.md`).
 - **Fast `exp2`.** 0.3.2 adds `convert-rocdl-fastmath-ops`, which lowers `afn` f32 `math.exp2` to `rocdl.exp2`
   (ROCm/FlyDSL#1037, S19): `fx.exp2(x, fastmath="fast")` compiles to bare `v_exp_f32`; the default `fx.exp2` adds

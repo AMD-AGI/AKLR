@@ -33,7 +33,7 @@ workgroups and folded on a tagged counter at m 1024, 2048).
   the estimated baseline is 4.46–5.31, near a profiled timer's reading of an empty kernel; then try a fold spread
   over the splits in place of one split that reads 13 planes *(field, E1)*.
 - **N 512 m 256, 512 and N 64 m 2048 (1.046–1.049): time them again first**; one run does not separate a gap that
-  small from noise, and the book calls a gap under 2% a tie (CONTRIBUTING.md § Evidence). N 64 m 512 (0.994): the
+  small from noise, and the book calls a gap of 2–5% small (CONTRIBUTING.md § Evidence). N 64 m 512 (0.994): the
   kernel's own fold rows, which it runs from m 1024 *(field, E1)*.
 - **N 1024 m 256 (0.958), N 384 m 1024 (0.918), N 1280 m 9397 (0.917): no other kernel was measured there**; see the table
   *(field, E2)*. N 384 at m 42–224: [k3_bf16_splitk_narrow_n](k3_bf16_splitk_narrow_n.md).

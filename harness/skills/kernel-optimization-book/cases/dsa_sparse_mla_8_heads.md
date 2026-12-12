@@ -25,8 +25,8 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
   (tokens, 2048) int32, distinct, −1 for none; `sm_scale` fp32; output (tokens, 8, 512) bf16, 0 for a token that reads
   no row. Bit-identical runs; SQNR ≥ 20 dB.
 - (n_tokens, n_slots) = (32, 65536), (128, 262144), (256, 524288), `sm_scale` 0.0625. Compiled per token count; the
-  pool size is a launch argument, but only pools of tokens × 2048 rows were timed. The same kernel serves the steps of
-  speculative decoding at 18–48 tokens: [dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md).
+  pool size is a launch argument, but only pools of tokens × 2048 rows were timed. The steps of speculative decoding at
+  18–48 tokens: [dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md).
 - Not covered: 16 heads
   ([dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md)); another top-k or head count; a q that is not one
   contiguous (tokens, heads, 576) view.

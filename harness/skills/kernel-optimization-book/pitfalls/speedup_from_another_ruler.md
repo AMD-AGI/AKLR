@@ -21,7 +21,7 @@ each), lower-bound speedup over aiter (`../gemm/measurement.md` §1):
 | Kernel | Speedup over aiter, m=1–4096 |
 |---|---|
 | N 512 × K 4096, `b` preshuffled, `a_scale` row-major | faster at all 13 sizes: 5.12–5.20× at m=2–32, 1.46× at m=4096 *(field, E5)* |
-| N 4096 × K 1024, `b` preshuffled | aiter faster at m=128 (0.807×) and m=4096 (0.727×); the kernel faster at m=2048 (1.110×) *(field, E6)* |
+| N 4096 × K 1024, `b` preshuffled | aiter faster at m=128, 256, 1024 (0.807–0.917×) and m=4096 (0.727×); the kernel faster at m=2048 (1.110×) *(field, E6)* |
 | N 4096 × K 512, `b` preshuffled | no difference at m=128, 1.490× at m=2048 *(field, E7)* |
 
 At m=4096 of both N 4096 kernels aiter's tuned table (aiter 0.1.30) dispatches a FlyDSL 256×256×128 tile, so the
@@ -45,8 +45,8 @@ Different rulers, and the description's number is a mean over shapes.
 - **The description's ruler** (AgentKernelArena) alternated the arms three times on one MI355X and averaged
   per-case medians over 13 cases (E3); its baseline call, cache state and input handling are not recorded. Which
   difference makes the gap at each size is not established.
-- **A tuning run's "vs best"** divides by a best scored earlier, possibly on another card; its keep decision, which
-  times the candidate beside the best on one card, does not mix machines.
+- **A tuning run's "vs best"** divides by a best scored earlier, possibly on another card; a paired timing beside
+  the best on one card does not mix machines.
 
 ## How to detect
 
@@ -79,15 +79,14 @@ Recorded once; measure before acting.
 - The description gave one mean per kernel over the 13 cases: 1.7498×, 1.0377× and 1.1744× *(field, E3)*; the
   decorated kernel and launcher functions were textually identical under both rulers (in the N 4096 × K 4096
   kernel the output row stride they capture lost its padding).
-- A tuning run resumed on another MI355X scored two candidates +5.8% and +5.6% over a best scored on the first
-  machine; beside that best on one card they were 1.0006 and 1.0013, under the keep threshold, and were reverted
-  *(field, E4)*. After a move, read candidates by the same-card comparison and re-measure the best before quoting
-  a ratio.
+- A tuning run moved to another MI355X scored two candidates +5.8% and +5.6% over a best scored on the first
+  machine; beside that best on one card they were 1.0006 and 1.0013 *(field, E4)*. After a move, read candidates
+  by the same-card comparison and re-measure the best before quoting a ratio.
 
 ## Evidence
 
 - E3 [2026-10, gfx950, FlyDSL 0.3.2, N=3, AgentKernelArena: baseline and candidate alternating three times on one MI355X, per-case medians, mean over 13 cases] described speedups 1.7498 (N 512 × K 4096, `a_scale` row-major), 1.0377 (N 4096 × K 1024), 1.1744 (N 4096 × K 512); 1.0377–1.7498 over the 15 a8w8 kernels (FlyDSL fp8 blockwise-scaled GEMMs)
-- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=3–5 pairs, an agent tuning run's paired keep test (candidate and best timed alternately on one card, on the per-kernel CUDA-graph timer)] after the run moved from one MI355X node to another, two candidates scored 1.5287 and 1.5266 against the best 1.4451 scored before the move; paired against it: mean 1.0006 (n_tokens 893 1.0000, 2732 1.0013) and 1.0013 (893 1.0002, 2732 1.0024), lower bounds 1.0004 and 1.0007 under the keep threshold 1.0011; both reverted (fp8 × MXFP4 SiTUv2 fused MoE, EP8, 112 local experts, inter 3072, n_tokens 893 and 2732)
+- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=3–5 pairs, an agent tuning run's paired test (candidate and best timed alternately on one card, on the per-kernel CUDA-graph timer)] after the run moved from one MI355X node to another, two candidates scored 1.5287 and 1.5266 against the best 1.4451 scored before the move; paired against it: mean 1.0006 (n_tokens 893 1.0000, 2732 1.0013) and 1.0013 (893 1.0002, 2732 1.0024), lower bounds 1.0004 and 1.0007 (fp8 × MXFP4 SiTUv2 fused MoE, EP8, 112 local experts, inter 3072, n_tokens 893 and 2732)
 - E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=1 4.228, m=2 5.202, m=4 5.123, m=8 5.153, m=16 5.123, m=32 5.150, m=64 4.640, m=128 4.236, m=256 2.962, m=512 3.057, m=1024 2.534, m=2048 1.825, m=4096 1.464; control (the kernel against itself) 0.9998 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 512 × K 4096, `b` preshuffled, `a_scale` row-major, against aiter's `gemm_a8w8_blockscale_bpreshuffle` with the `a_scale` relayout in the timed call, aiter 0.1.30; m=1–4096)
 - E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=1 0.978, m=2 0.992, m=32 1.015, m=64 0.957, m=128 0.807, m=256 0.863, m=512 1.006, m=1024 0.917, m=2048 1.110, m=4096 0.727; control 1.0002 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 4096 × K 1024, `b` preshuffled, against aiter 0.1.30; m=1–4096)
 - E7 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=128 0.990, m=256 1.024, m=512 1.065, m=1024 1.170, m=2048 1.490, m=4096 1.067; control 1.0001 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 4096 × K 512, `b` preshuffled, against aiter 0.1.30; m=1–4096)

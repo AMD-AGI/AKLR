@@ -11,7 +11,7 @@ basis: "measured N=1: the speedups, one run per kernel; the rest is read from th
 measured:
   - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "0.956–2.831; 0.956 at 64 tokens", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 256, 40 token counts from 1 to 256", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.101–2.446", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 512, 8 token counts from 1 to 16384", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.087–3.008 over both intermediate dims; the kernel with a FlyDSL gate-up records none", gpu: MI355X, workload: "fp32 correction bias, intermediate dim 256 (12 counts, 1–16) and 512 (17 counts, 1–32768)", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.087–3.008 over both intermediate dims; the kernel with a FlyDSL gate-up not timed", gpu: MI355X, workload: "fp32 correction bias, intermediate dim 256 (12 counts, 1–16) and 512 (17 counts, 1–32768)", date: "2026-12"}
 ---
 
 # DeepSeek-V2 MoE layer in Gluon with fp8 experts (model dim 6144, 256 routed experts in one group, a shared expert)
@@ -59,16 +59,14 @@ workgroup); a FlyDSL gate-up kernel (fp32 bias, I 512, 4096–32768 tokens, a co
   *(field, E4)*. One schedule, written for 16 tokens. Growing with tokens: grids sized by the routes,
   64 × (8 · tokens + 1) × 6 one-wave gate-up programs and 192 × (8 · tokens + 1) down programs (49536 and 24768 at
   16 tokens, computed); each first reads every token's 8 ids and exits unless its route is its expert's first
-  (§ Code 5); split-K gate-up, so SwiGLU + quantization and the combine are launches of their own (six; the
-  docstring's "Four launches" is the 4-token kernel's, [triton/moe](../triton/moe.md) §12). Not timed which costs
-  the margin. The same counts at I 256 are another kernel, 1.191–1.435 *(field, E3)*.
+  (§ Code 5); split-K gate-up, so SwiGLU + quantization and the combine are launches of their own (six). Not timed
+  which costs the margin. The same counts at I 256 are another kernel, 1.191–1.435 *(field, E3)*.
 - **Lowest at I 512:** 1.087 at 16 tokens and 1.1 at 14 (fp32), 1.101 at 8 tokens (bf16) *(field, E2, E4)*.
 - **16384 tokens, I 512: bf16-bias kernel 1.132 (4070 µs), fp32-bias Gluon kernel 1.504 (3050 µs)** *(field, E2,
   E4)*: the first runs `_up` and `_down_async` on 64-row blocks with four waves, the second `_up_grouped` on 128-row
   blocks with eight. Try the FlyDSL gate-up kernel's launches on the bf16 bias: nothing in them is specific to fp32 (not run).
-- **The FlyDSL gate-up kernel records no speedup, time or accuracy**; a comment says it was "timed faster from 16384
-  tokens". The all-Gluon kernel for those counts measured 1.474–1.59 *(field, E4)*; up to 8192 they differ only in the
-  router's tile.
+- **The FlyDSL gate-up kernel was not timed** (no speedup, time or accuracy). The all-Gluon kernel for those counts
+  measured 1.474–1.59 *(field, E4)*; up to 8192 they differ only in the router's tile.
 - **The dims come from the call, the picks do not.** The 9–16 and FlyDSL gate-up kernels test for the measured shape
   (`decode`, `optimized`: § Code 5, 7) and take their per-size schedules only there; elsewhere they run untimed
   branches ([triton/moe](../triton/moe.md) §12). The 1-token kernel at I 512 asserts model dim 6144.
@@ -103,7 +101,7 @@ bias dtypes):
 | 8193, 12288, 16384 | bf16, 512 | `_router` → `_quant_hidden` (8193 only) → `_select` → the sort's four → `_up` → `_down_async` → `_finish_shared` (12288 another source) |
 | 4096–32768 | fp32, 512 | `_router` → `_quant_hidden` (to 8192) → `_select` → the sort's four → `_up_grouped` → `_down_grouped` → `_finish_shared`; the FlyDSL gate-up kernel from 16384: … → FlyDSL `grouped_up` → `_quant_rows` → `_down_rescale` → `_finish_shared` |
 
-Seven kernels serve both bias dtypes unchanged.
+Seven kernels take both bias dtypes unchanged.
 
 - **The 1-token kernel (268, 865, 864, 96 programs):** `_prepare` computes each expert's logit with
   `v_dot2_f32_bf16` (no MFMA) and stores an order-preserving key of sigmoid + bias; 12 programs quantize the row.
@@ -272,4 +270,4 @@ Not timed: the FlyDSL gate-up kernel; any kernel on another bias dtype, intermed
 - E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.831 (19.5); 2: 2.382 (26.6); 3: 2.088 (32.6); 4: 2.012 (37.0); 5: 1.995 (45.1); 6: 1.78 (51.9); 7: 1.654 (56.6); 8: 1.472 (65.1); 9: 1.277 (76.2); 10: 1.246 (77.6); 11: 1.197 (83.2); 12: 1.16 (86.6); 14: 1.134 (95.4); 16: 1.113 (101.0); 18: 1.288 (113.0); 20: 1.263 (115.0); 22: 1.406 (105.0); 24: 1.222 (124.0); 26: 1.298 (118.0); 28: 1.166 (134.0); 30: 1.243 (127.0); 32: 1.097 (150.0); 36: 1.186 (138.0); 42: 1.107 (163.0); 48: 1.118 (159.0); 60: 1.158 (170.0); 64: 0.956 (206.0); 72: 1.131 (181.0); 84: 1.137 (188.0); 96: 1.136 (192.0); 108: 1.107 (198.0); 120: 1.1 (200.0); 128: 1.047 (220.0); 132: 1.123 (207.0); 144: 1.159 (207.0); 156: 1.202 (212.0); 168: 1.152 (210.0); 180: 1.223 (213.0); 192: 1.217 (215.0); 256: 1.05 (255.0); accuracy passed at all 40 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, bf16 correction bias, intermediate dim 256)
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.446 (24.6); 2: 1.785 (40.3); 4: 1.481 (63.2); 8: 1.101 (105.0); 256: 1.196 (432.0); 8193: 1.264 (2150.0); 12288: 1.215 (3030.0); 16384: 1.132 (4070.0); accuracy passed at all 8 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, bf16 correction bias, intermediate dim 512)
 - E3 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 3.008 (19.3); 2: 2.563 (26.5); 4: 2.088 (36.9); 8: 1.547 (64.7); 9: 1.435 (71.2); 10: 1.335 (78.6); 11: 1.312 (79.2); 12: 1.252 (87.4); 13: 1.219 (90.4); 14: 1.219 (92.9); 15: 1.191 (95.5); 16: 1.211 (97.1); accuracy passed at all 12 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, fp32 correction bias, intermediate dim 256)
-- E4 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.596 (25.3); 2: 1.878 (39.9); 4: 1.551 (61.4); 8: 1.126 (106.0); 9: 1.238 (122.0); 10: 1.244 (126.0); 11: 1.243 (131.0); 12: 1.203 (139.0); 13: 1.171 (147.0); 14: 1.1 (161.0); 15: 1.128 (155.0); 16: 1.087 (172.0); 4096: 1.575 (1080.0); 8192: 1.59 (1700.0); 16384: 1.504 (3050.0); 24576: 1.477 (4520.0); 32768: 1.474 (5890.0); a seventh kernel, with a FlyDSL gate-up, for 4096 / 8192 / 16384 / 24576 / 32768 tokens, records no speedup, time or accuracy; accuracy passed at all 17 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, fp32 correction bias, intermediate dim 512)
+- E4 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.596 (25.3); 2: 1.878 (39.9); 4: 1.551 (61.4); 8: 1.126 (106.0); 9: 1.238 (122.0); 10: 1.244 (126.0); 11: 1.243 (131.0); 12: 1.203 (139.0); 13: 1.171 (147.0); 14: 1.1 (161.0); 15: 1.128 (155.0); 16: 1.087 (172.0); 4096: 1.575 (1080.0); 8192: 1.59 (1700.0); 16384: 1.504 (3050.0); 24576: 1.477 (4520.0); 32768: 1.474 (5890.0); a seventh kernel, with a FlyDSL gate-up, for 4096 / 8192 / 16384 / 24576 / 32768 tokens, was not timed; accuracy passed at all 17 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, fp32 correction bias, intermediate dim 512)

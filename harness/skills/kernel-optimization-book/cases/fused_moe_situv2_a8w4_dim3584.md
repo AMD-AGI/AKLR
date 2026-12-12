@@ -7,9 +7,9 @@ regimes: ["tokens 4-112", "tokens 893-2732", "tokens 6144-16384"]
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
-basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' driver files"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's fused MoE with SiTUv2 on MXFP8 activations, one run per kernel", value: "896 experts, inter 384: 1.038–1.179 at 4–64 tokens; 1.067 at 893, 1.369 at 2732; 1.377–1.594 from 6144 to 16384", gpu: MI355X, workload: "hidden 3584, 896 experts, top-16, inter 384, SiTUv2 (beta 4.0, linear beta 25.0); 17 token counts from 4 to 16384", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with SiTUv2 on MXFP8 activations, one run per kernel", value: "896 experts, inter 384: 1.038–1.179 at 4–64 tokens; 1.127 at 893, 1.334 at 2732; 1.377–1.594 from 6144 to 16384", gpu: MI355X, workload: "hidden 3584, 896 experts, top-16, inter 384, SiTUv2 (beta 4.0, linear beta 25.0); 17 token counts from 4 to 16384", date: "2026-12"}
   - {metric: "speedup over the same baseline with the expert mask, one run per kernel", value: "112 of 896 experts local, inter 3072: 3.586 at 8 tokens, 1.089–1.166 at 12–112; 1.238 at 893, 1.504 at 2732; 1.314–1.415 at 9397 and 16384", gpu: MI355X, workload: "the same layer, 112 local experts of 896 behind a mask, inter 3072; 17 token counts from 8 to 16384", date: "2026-12"}
 ---
 
@@ -17,7 +17,7 @@ measured:
 
 Ten FlyDSL kernels on nine drivers for Kimi-K3's experts with 8-bit activations: all 896 experts at inter 384,
 and 112 local experts of 896 behind a mask at inter 3072. Each driver runs its own
-copies of 24 modules of aiter's FlyDSL two-stage MoE (12 identical in all nine); no aiter import at run time. A route
+copies of 24 modules of aiter's FlyDSL two-stage MoE; no aiter import at run time. A route
 is one (token, expert) pair, 16 a token; a sort block is 32 or 64 sorted rows of one expert. The same layer on MXFP4
 activations, with a head launch instead of a plan table: [cases/fused_moe_situv2_a4w4_dim3584](fused_moe_situv2_a4w4_dim3584.md);
 SGLang's form in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_gluon_dim7168.md).
@@ -26,7 +26,7 @@ SGLang's form in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_
 |---|---|---|---|
 | T1 | 896 experts, inter 384 | 4, 8, 16, 24, 32, 48, 64 | 1.069–1.179 |
 | T2 | the same | 8, 12, 16, 24, 32 | 1.038–1.079 |
-| T3 | the same | 893, 2732 | 1.067, 1.369 |
+| T3 | the same | 893, 2732 | 1.127, 1.334 |
 | T4 | the same (two kernels, one driver) | 6144, 7680, 9397, 15360, 16384; 8192, 8832 | 1.377–1.594 |
 | M1 | 112 of 896 local, inter 3072 | 8, 12, 16, 24, 32 | 3.586; 1.108–1.166 |
 | M2 | the same | 40, 48, 56, 60, 64, 80, 96, 112 | 1.089–1.137 |
@@ -57,7 +57,7 @@ SGLang's form in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_
   (§ Code 1), the fold bound (64 against 32) and unread module copies. The book reads these kernels within 1–6% of a
   read-only stream of the touched weights from 40 tokens (`../moe/INDEX.md` § Bottleneck by regime): little is left
   for a plan change; 2–5% gains differ by GPU (`../moe/few_tokens.md` §2).
-- **896 experts, 893 tokens: 1.067** (T3, 32-row tiles, atomic stage 2) against 1.369 at 2732 (64-row tiles, reduce)
+- **896 experts, 893 tokens: 1.127** (T3, 32-row tiles, atomic stage 2) against 1.334 at 2732 (64-row tiles, reduce)
   *(field, E1)* and 1.238 masked at 893 *(field, E2)*. A 32-row sort block holds 16 routes on average at 893 tokens
   (estimated: 16 · tokens / 896).
 - **Masked, 8 tokens: 3.586 is the baseline's time.** M1 measured 47.3 µs at 8 and 75.9 at 12; the baseline follows
@@ -123,8 +123,7 @@ in its fused sort, the tiles and knobs, SiTUv2 and the dtypes. An expert holds 1
 
 ## Code
 
-Entries 1 and 2 are from T1 (the fold itself is in its copied module's `_fold_sort` and `fold_tokens`); entries 3–6
-from the other drivers.
+Entries 1 and 2 are from T1; entries 3–6 from the other drivers.
 A stage-1 entry is `tile_m`, `tile_n`, `tile_k`, `waves_per_eu`, `b_nt` (weight-load cache modifier; 2 is
 non-temporal in the book's other FlyDSL MoE kernels), `xcd_swizzle`; `_layout2(rows, columns, K, epilogue, …)` is
 stage 2.
@@ -230,7 +229,7 @@ size is in E1 and E2.
 |---|---|---|---|
 | 896 experts, T1 | 4–64 | 1.069 (24) – 1.179 (4) | 27.6–209.0 |
 | T2 | 8–32 | 1.038 (32) – 1.079 (8) | 49.0–146.0 |
-| T3 | 893, 2732 | 1.067, 1.369 | 342.0, 443.0 |
+| T3 | 893, 2732 | 1.127, 1.334 | 326.0, 463.0 |
 | T4 | 6144–16384 | 1.377 (6144) – 1.594 (9397) | 638.0–1300.0 |
 | masked, M1 | 8; 12–32 | 3.586; 1.108–1.166 | 47.3; 75.9–149.0 |
 | M2 | 40–112 | 1.089 (112) – 1.137 (56) | 153.0–263.0 |

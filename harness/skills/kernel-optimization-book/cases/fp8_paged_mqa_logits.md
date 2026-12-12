@@ -92,9 +92,8 @@ reads 4.07–4.18 us and two 1.87–1.88× that, so a prepass kernel adds about 
 - **A shape compiles on its first call** (cached by exact batch, max_blocks, max_seq_len, n_pages): a new pool size first
   seen inside a graph capture compiles there (`../gemm/autotune.md` §6).
 - **Untimed code:** the older kernel's slice body with compile-time bounds; both kernels' tuned slice counts for batch
-  64–256. The older kernel's tuning comments (2–4%, 12%, …) were not on this ruler.
-- **Pool over 254,200 pages (2 GiB):** a descriptor per page; a comment puts it at about 4% at batch 1 (not on this
-  ruler). Only the 262,144-page sizes take it.
+  64–256.
+- **Pool over 254,200 pages (2 GiB):** a descriptor per page. Only the 262,144-page sizes take it.
 - **Another ruler:** the batch ≤ 4 body was reported 1.7×, 2.1×, 2.2× faster at batch 1, 2, 4 *(field, E3)*; lower bounds
   then were 1.041–1.101, 1.211–1.284, 1.272–1.372 *(field, E1)* (`../pitfalls/speedup_from_another_ruler.md`).
 
@@ -204,8 +203,8 @@ compile-time constants, first page-id and key loads before anything else.
 **Several query rows a request (speculative verify), 32 heads: a kernel whose source this book does not carry.** 5 rows share a
 block-table row; baseline aiter on batch × 5 rows with the table repeated inside the timed call. One launch, grid
 (slices, batch) of 4-wave workgroups, slice count a launch argument, about 1,024 workgroups (slices of 16–64 pages, 4
-with one or two requests). Measured *(field, E17)*: 1.457–2.01 at batch 1–5 (8.17–17.1 µs), 1.509–2.33 at 6–11 (25.5–27.9 µs),
-1.911–2.324 at 12–17. Times step at batch 6, 12, 18, where the grid goes from 220 to 264, 484 to 528 and 748 to
+with one or two requests). Measured *(field, E17)*: 1.457–1.99 at batch 1–5 (8.17–17.1 µs), 1.513–2.316 at 6–11 (25.4–28.0 µs),
+1.927–2.324 at 12–17. Times step at batch 6, 12, 18, where the grid goes from 220 to 264, 484 to 528 and 748 to
 792 workgroups, past a multiple of 256 CUs (`../gemm/grid_pricing.md` §1): a slice count that keeps whole rounds was not timed.
 
 ## Result

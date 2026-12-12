@@ -113,10 +113,10 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §2.
   unknown value (`max-occupancy`) is silently ignored and compiles byte-identically *(field, E57)*.
 - Confirm the final ISA changed (§2), then rerun SNR and determinism.
 - A strategy moves a hand-scheduled kernel a few percent either way, and the sign follows the shape: on aiter's
-  FlyDSL fp8 dual-wave forward, `max-memory-clause` with post-RA scheduling was 4.1% faster at one long-S D64 shape,
+  FlyDSL fp8 dual-wave forward, `max-memory-clause` with post-RA scheduling was 4.0% faster at one long-S D64 shape,
   `max-ilp` 2.5% slower at one, `iterative-ilp` up to 11.0% slower *(field, E20)*; without post-RA,
   `max-memory-clause` was 4.4% faster at one shape and 7.4% slower at another *(field, E21)*. No strategy paid on the
-  fp8 dense MLA decode *(field, E22)*. Keep one only where it wins at every served shape (at least one D=64 and one
+  fp8 dense MLA decode *(field, E22)*. Keep one only where it wins at every deployed shape (at least one D=64 and one
   D=128, short and long S), set in that kernel's compile options, not globally.
 - LLVM's SLP vectorizer packs scalar f32 FMAs into `v_pk_fma_f32` / `v_pk_mul_f32`; `slp-threshold=100000` keeps them
   scalar. No general win: on a HIP decode loop without spills it was 6–11% slower in three of four cells
@@ -129,8 +129,7 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §6.
 - Inline-asm results are invisible to the hazard recognizer (`../gemm/correctness.md` §7).
 - LLVM does not see the write of an inline-asm `v_cvt_pk_bf16_f32`: an MFMA reading it in a dependent loop got 1 wait
   state where the ISA requires 2 (Table 38 in `../hardware/gfx950/cdna4/ch07_matrix_arithmetic_instructions.md`), and
-  0 wait states read stale SrcB, in only part of the values when the XDL is busy, so one launch can miss it
-  *(field, E23)*. Prefer a compiler-emitted pack (`fptrunc`). If it must be asm, write
+  0 wait states read stale SrcB *(field, E23)*. Prefer a compiler-emitted pack (`fptrunc`). If it must be asm, write
   `sched_barrier(0); s_nop 1; sched_barrier(0)` before the MFMA: without the second fence the scheduler moved the
   `s_nop` after the MFMA *(field, E23)*. Confirm 2 or more wait states in the ISA, then gate on bitwise determinism.
 - **A clamp can be the hazard carrier.** LLVM inserts no wait before an inline-asm read of an MFMA result (stale reads
@@ -171,7 +170,7 @@ MFMAs fed by a read ring):
   of the preceding GEMM: handing 8 MFMAs to right after the burst was 6.8–7.2% faster at 1 wave per SIMD and within 2%
   at 4 *(field, E31)*. The gain shrinks as waves per SIMD grow.
 - **Dose**: start at the target body's ring depth and time one step below and above; MFMAs past the ring depth bought
-  nothing, and an over-dose lost 4.5% at 2 waves with ring depth 2 *(field, E32)*.
+  ≤2.3%, and an over-dose lost 4.5% at 2 waves with ring depth 2 *(field, E32)*.
 - **Place the hand-off right after the reads it covers**: after the next GEMM it covered nothing, 7.8–8.7% slower at
   1 wave *(field, E61)*.
 - Ask who covers the wait left behind: if the moved MFMAs hid a drain before a barrier, the hand-off was 4.4–9.7%

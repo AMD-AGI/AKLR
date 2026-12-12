@@ -47,22 +47,22 @@ number's conditions.
 
 - Constexprs specialize the configuration, not always the code: compiled 8/16/32/64-row masks vanished once M
   covered the tile, but `range(M)` kept branches at M = 23–128 (42–68 VGPRs) and M = 19 took 74 VGPRs, 66 with a
-  runtime M *(field, E7)*. A key first seen in graph capture compiles there, and the checks these kernels
-  were run under fail a kernel that compiles in a capture: warm every key eagerly *(field, E16)*.
+  runtime M *(field, E7)*. A key first seen in graph capture compiles there, and a variant that compiled in
+  a capture failed a captured check: warm every key eagerly *(field, E16)*.
 - No kernel of the library used `triton.autotune` or `heuristics`; autotune re-times its configs at each new key
   *(field, E16)*. No plain JIT globals ([authoring](authoring.md) §4).
 - All 154 `run`s (a kernel's host entry) are keyword-only, return nothing and call no `synchronize()`, `.item()`, `.cpu()` or
   `.tolist()` *(field, E8)*; implicit syncs untested. `.item()` and `torch.cuda.synchronize()` fail in a global
-  capture *(field, E16)*.
+  capture (`authoring.md` E10).
 - Reset counters, sentinels and padding every call: a pointer-cached output went stale in a CPU test; whether a
   check on replays catches it in general is untested *(field, E8)* ([authoring](authoring.md) §6, §8).
 - In one launch a Gluon last-arriver (acq_rel) and a cooperative-grid barrier passed values across workgroups
-  correctly; a plain spin on a partner in an oversubscribed grid timed out. Two launches beat the tested fold but took
+  correctly; a plain spin on a partner in an oversubscribed grid timed out. Two launches were no slower than the tested fold but took
   1.16× the replay time of a 1–2-token count scan (one run) *(field, E9)* ([authoring](authoring.md) §7).
 - Where runs must give the same bytes, no float atomics: reduce in a fixed order ([numerics](numerics.md) §8).
 - Skipping a reference rounding: in the router (256 tokens) and GDN decode (128 rows) it lowered the error yet failed
   the accuracy check twice; in DeepSeek-V2 (8 tokens) and gated attention (32 rows) it passed twice.
-  A pass is not non-inferiority *(field, E14)*. Compute in fp32: bf16 × a Python float stays bf16
+  A pass is not non-inferiority (`numerics.md` E17). Compute in fp32: bf16 × a Python float stays bf16
   ([numerics](numerics.md) §1).
 - Every tested layout mismatch in an elementwise op, store or load mask (Blocked, Slice, MFMA, DotOperand, Linear)
   failed to compile. Give `arange`, `zeros` and `full` a layout; a Blocked layout's warps multiply to `num_warps`
@@ -84,16 +84,16 @@ number's conditions.
 - Read stderr after compiling inline asm; LLVM pads no hazard inside it ([wave ops](gluon/wave_ops.md) §9).
 - Equal bytes in flight do not give equal rate (programs × warps × 16 B loads per lane): on a 1 GiB stream
   equal-byte groups spread up to 10.4%, and at 3 MB 96×4×8 and 192×1×16 read 0.80× and 0.50× of 384×4×2 (3 runs)
-  *(field, E4)*; in another stream (one run) four 8 MiB configurations stayed within 10% of the median, but 3/4/6 MiB
+  *(field, E4)*; in another stream (one run) 3/4/6 MiB
   384×1×8, 256×1×16, 384×1×16 read 0.868×, 0.744×, 0.854× of four-warp peers *(field, E15)*. At equal bytes the
   256-token router's call time read 1.000, 1.033, 1.260 for programs × look-ahead 256×2, 512×1, 128×4 (one run)
   *(field, E11)*: do not size a small kernel by bytes alone or pool implementations.
 - Router split 4 → 2 (256 tokens) and gated attention KV splits 16 → 8 (32 rows, head tile changed too) lost: B/A
-  0.75, 0.63. Router look-ahead 2 → 1 lost at 256 programs (1.12–1.14× call time); at 512 programs depths 1, 2, 4
-  read about 1.03× of 256 × 2. fp8 GEMM m = 16 `PREFETCH` 5 → 3: B/A 0.87–0.91; a gain at 7 is unresolved, not
+  0.75, 0.63. Router look-ahead 2 → 1 lost at 256 programs; at 512 programs depth 1
+  read 1.033× of 256 × 2. fp8 GEMM m = 16 `PREFETCH` 5 → 3: B/A 0.87–0.91; a gain at 7 is unresolved, not
   absent. No split or depth fits all sizes *(field, E5, E11)* ([tuning](tuning.md) §3–§4).
-- Compare each size with the faster of the kernel it would replace and the baseline. In two A/A studies (four runs per arm) eight
-  runs spanned up to 5.93%, one arm 3.26%, an identical copy's mean 1.3% off *(field, E5)* ([tuning](tuning.md)
+- Compare each size with the faster of the kernel it would replace and the baseline. In two A/A studies (four runs per arm) an
+  identical copy's mean was up to 1.3% off *(field, E5)* (`tuning.md` E3) ([tuning](tuning.md)
   §1–§2). Report both times: a ratio across sizes mixes baseline and candidate changes.
 
 ## Host side and timing

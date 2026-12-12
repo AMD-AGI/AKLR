@@ -390,7 +390,7 @@ difference of about 1 % at these sizes is not resolved by one run of the ruler (
 speedups below are per size, from one run of the ruler, against SGLang's path on aiter; a later run moved 57 of the
 96 sizes by −6.3 % to +7.0 % *(field, E1)*:
 
-| Scenario | ≤ 16 tokens | 32–256 | ≥ 1024 |
+| Layer | ≤ 16 tokens | 32–256 | ≥ 1024 |
 |---|---|---|---|
 | DS256 (DeepSeek, rank intermediate dimension 256) | 1.245 (16) – 2.186 (2) *(field, E1)* | 1.030 (128) – 1.160 (256) | 1.329 (2048) – 1.420 (4096) |
 | DS512 (DeepSeek, rank intermediate dimension 512) | 1.097 (16) – 2.093 (1) *(field, E1)* | 1.043 (256) | 1.152 (1024) – 1.391 (2048) |
@@ -403,7 +403,7 @@ speedups below are per size, from one run of the ruler, against SGLang's path on
 | Q2-E (Qwen2 experts) | 1.208 (8) *(field, E1)* | 1.076 (128) – 1.171 (64) | — |
 
 Each value belongs to the whole implementation at that size; gaps between sizes say nothing about designs. In every
-DeepSeek and MiniMax scenario the smallest ratio sits at 32–256 tokens, where both sides stream nearly every expert
+DeepSeek and MiniMax row the smallest ratio sits at 32–256 tokens, where both sides stream nearly every expert
 (§2), the largest at 1–2 tokens, where the baseline runs 8–11 device operations to these implementations' 3–4
 *(field, E11)* (the link inferred).
 
@@ -412,10 +412,10 @@ DeepSeek and MiniMax scenario the smallest ratio sits at 32–256 tokens, where 
 - **Dead branches.** An implementation grown from a multi-size source keeps paths its token count never takes
   (DS256/m1 a 2-token projection, Q2-R/m256 configurations for 64 and 128 rows); only the branch its constexprs
   select was compiled and checked. Follow your token count's branch before you copy or change a constant.
-- **Scenario constants are baked in, and an entry that checks few of them computes the wrong thing for another
-  scenario without an error**: a routed-weight factor in device code, an ignored expert offset, an expert id read from
+- **Op constants are baked in, and an entry that checks few of them computes the wrong thing for another
+  configuration without an error**: a routed-weight factor in device code, an ignored expert offset, an expert id read from
   too few bits, an ignored `topk` or output dtype, a split rule that holds only for the measured row counts. Re-derive
-  them for another scenario.
+  them for another configuration.
 - **Write every token's row at a 64-expert rank.** About 10 % of tokens have no route to a held expert (estimated,
   uniform routing); their `out` row is zero and must still be written: an MM64-FP4/m1024 copy that skipped them failed
   *(field, E4)*, and an accuracy check whose outputs start as NaN catches it ([authoring.md](authoring.md) §8).

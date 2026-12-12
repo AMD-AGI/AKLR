@@ -52,7 +52,7 @@ The band kernel and the small-m ring kernel both take N 7168 × K 1024 at m ≤ 
   C staged in two halves) read 0.982 *(field, E5)*.
 - **N 2048 × K 2048, m 2048 and 4096 are thin:** 1.071 and 1.041 *(field, E1)*.
 - **N 3584 at m 256, separate A and B ring depths:** an earlier build (64×64, BK 64, A 5 / B 4 slots, C through LDS)
-  gave 2 bad outputs in 20 runs on each of a 16- and a 64-CU stream; the symmetric ring, or C from registers, gave none; cause
+  gave 2 bad outputs in a 20-run probe on 16- and 64-CU streams; the symmetric ring, or C from registers, gave none; cause
   not found *(field, E8)*. Every stage barrier now also waits `lgkmcnt(0)` (the N 3584 kernel's `barrier`), meant so that
   no wave's read of a stage is in flight when another wave refills it; the configuration run now (A 3, B 4 slots at
   BK 128) passed every stress try *(field, E9)*.

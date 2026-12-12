@@ -12,7 +12,7 @@ measured:
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 16, 32; a fixed-scale fp8 intermediate at m 1, 2): one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays, L2 flushed before each call", value: "1.129–5.140 at m 1, 2, 16, 32", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts, gate/up interleaved, SwiGLU limit 10, hidden 7168, top-6, 96 local of 384 experts under an expert mask, intermediate 3072; m 1, 2, 16, 32", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 1–64), the same ruler", value: "1.081–3.808 at m 1, 2, 4, 8, 16, 32, 64; also 1.030 at m 128, which the kernel does not take", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 384; m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code), the same ruler", value: "1.151–3.295 at m 1, 2, 4, 16, 32, 64", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 768; m 1, 2, 4, 16, 32, 64", date: "2026-11-09"}
-  - {metric: "speedup over aiter's fused MoE, one run per kernel, of the inter-384 kernel's GPU code at hidden 5120", value: "129 experts, top-4: 1.239–1.92 at 9 token counts from 5 to 50; 385 experts, top-7: 1.358–2.964 at m 1, 4, 6, 8, 12", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 5120, intermediate 640, 129 experts with top-4 and 385 experts with top-7", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, one run per kernel, of the inter-384 kernel's GPU code at hidden 5120", value: "129 experts, top-4: 1.246–1.927 at 9 token counts from 5 to 50; 385 experts, top-7: 1.408–3.013 at m 1, 4, 6, 8, 12", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 5120, intermediate 640, 129 experts with top-4 and 385 experts with top-7", date: "2026-12"}
   - {metric: "speedup over aiter's fused MoE, one run, of the inter-384 kernel's GPU code with 385 experts and top-7", value: "0.954–1.193 at 9 token counts from 7 to 70; under 1 at m 56 and 70", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 7168, 385 experts, top-7, intermediate 384; m 7, 14, 21, 28, 35, 42, 49, 56, 70", date: "2026-12"}
 ---
 
@@ -42,9 +42,9 @@ inter-384 kernel is the inter-384 kernel without its 64-token cap, for 385 exper
   measured nor checked for accuracy.
 - 385 experts, top-7, inter 384, m 7–70 (steps of 7, no 63): the uncapped inter-384 kernel, weak (§ Counter-signals); from m 84 no
   kernel.
-- Hidden 5120, inter 640 (the uncapped inter-384 kernel unchanged): measured 1.92, 1.571, 1.457, 1.537, 1.38, 1.312, 1.29, 1.239, 1.269 at
-  m 5–50 with 129 experts top-4 (21.2–92.5 µs) and 2.964, 1.814, 1.574, 1.642, 1.358 at m 1, 4, 6, 8, 12 with 385 top-7
-  (12.5–68.3 µs), one run *(field, E13)*. Read from the source: K = 5120 is 10 chunks of 128 per wave; groups of
+- Hidden 5120, inter 640 (the uncapped inter-384 kernel unchanged): measured 1.927, 1.594, 1.478, 1.55, 1.386, 1.316, 1.316, 1.246, 1.269 at
+  m 5–50 with 129 experts top-4 (21.4–93.5 µs) and 3.013, 1.862, 1.643, 1.677, 1.408 at m 1, 4, 6, 8, 12 with 385 top-7
+  (12.4–65.5 µs), one run *(field, E13)*. Read from the source: K = 5120 is 10 chunks of 128 per wave; groups of
   4 routes from 48 routes (m ≥ 15 top-4, m 8, 12 top-7); K halves at m 4 top-7 only; load-ahead depth 10 at m 8;
   non-temporal `w2` at m 4; XCD-grouped stage 2 at m 35, 40, 50.
 - Baseline: aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16` (bf16 activations below 16 rows). Set to 0 (fp8
@@ -63,7 +63,7 @@ inter-384 kernel is the inter-384 kernel without its 64-token cap, for 385 exper
   uniform routing) is 91.5–196.3 µs at m 21–70; the kernel's times are 0.97–1.06 of it and the baseline's 1.01–1.06:
   both near one pass over the weights, a few percent to win. **To try, none timed there:**
   - The inter-384 kernel (takes the shape up to 64 tokens; differs at m 42, 49, 56 by a separate stage-2 module
-    with `waves_per_eu` 6): on 384 experts top-6 it measured 105.0 and 172.0 µs at 192 and 384 routes, against 113.0 and 179.0
+    with `waves_per_eu` 6): on 384 experts top-6 it measured 105.0 and 169.0 µs at 192 and 384 routes, against 113.0 and 179.0
     at 196 and 392 here *(field, E14, E12)*.
   - The picks by exact token count, which no multiple of 7 meets: non-temporal `w2`, depths 10 and 4; a per-load
     policy (cached only where a neighbouring block repeats the expert) was never slower on aiter's stage 2
@@ -143,7 +143,7 @@ stage-1 grid size *(field, E5)* (not re-timed; why so large not established).
   conflicts; stage 1 writes a stage-2 token order (by the first token sharing an expert): +2.4% at m 32 *(field, E5)*;
   routing folded into stage 1, m 16 off aiter: +12.3% *(field, E5)*.
 
-**The uncapped inter-384 kernel against the inter-384 kernel** (96% shared lines): sizes from the call's shapes per cached build, no 64-token
+**The uncapped inter-384 kernel against the inter-384 kernel**: sizes from the call's shapes per cached build, no 64-token
 cap; asserts hidden % 512 == 0 and ≤ 8192, nothing on inter (stage 2 walks K chunks of 128); one module for both
 stages. Thresholds count routes or exact token counts, not the shape: groups of 4 from 48 routes; K halves at m 2, 4;
 depth 10 at m 8, 4 at m 32, else 5 above 256 workgroups; non-temporal `w2` at m 2, 4, 16, 32; XCD-grouped stage 2 from

@@ -122,8 +122,7 @@ Read from aiter `a6c759b1f` source. "A16" is `kernels/gemm_a16w16_gfx950.py` and
   (A16:551); `ht` and `hti` both run the half-tile-interleaved body `gemm_a16w16_hti_gfx950_kernel` (A16:941; chosen
   at A16:1438-1442). The half-tile body takes only 2 stages, `m_waves` 2, `n_waves` ≥ 2 and `k_waves` 1
   (A16:158-164), and an even number of K tiles, at least two, in each split (A16:1558-1567). `sk` is the skinny
-  kernel and `bs` the band kernel (`../../gemm/small_m.md`, scope; `../../analysis/aiter_kernels.json` names the
-  files).
+  kernel and `bs` the band kernel (`../../gemm/small_m.md`, scope).
 - **LDS:** max(`stages`·(`block_m` + `block_n`)·`block_k`·2, `k_waves`·`block_m`·`block_n`·output bytes) within
   163,840 B (A16:185-198); `stages` ≥ 2, at most 16 waves.
 - **What the tuner offers** (`get_flydsl_a16w16_configs`, POL:335): `block_m` 16, 32, 48, 64, 80, 96, 128, 256;
@@ -194,7 +193,7 @@ kernel given `default=` runs that heuristic in production *(field, E3)*.
 
 **aiter does not use it for GEMM:** in 0.1.30.dev236 `tuned_gemm` reads a per-shape CSV tuned offline and times
 nothing at dispatch; the only importer is `ops/flydsl/pa_decode_tuning.py` (paged-attention decode's workgroup
-budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer, never search in the serving path.
+budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer, never search at run time.
 
 ## Failure modes
 

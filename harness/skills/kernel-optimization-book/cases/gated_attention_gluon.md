@@ -53,10 +53,10 @@ Techniques (measured on nine earlier kernels, § Earlier kernels):
 ## Counter-signals
 
 - **Long rows at many rows are the lowest.** Qwen3.5 fp8 at 32768 keys a row: 1.116 (120 rows),
-  1.183 (136), 1.233 (144), 1.235 (192), 1.288 (96), 1.291 (128); bf16 1.239 (144 rows, 32768 keys). Qwen3-Next: 1.234
+  1.183 (136), 1.235 (192), 1.271 (144), 1.288 (96), 1.291 (128); bf16 1.239 (144 rows, 32768 keys). Qwen3-Next: 1.234
   at 128 rows (context 8192), 1.286 at 64 (65536), 1.396 at 128 (16384) *(field, E1, E2, E3)*. The split count follows
   the row count alone: at 64 rows the Qwen3-Next 131072 kernel's attention has 8 programs walk the 65536-key row, 64 tiles each (estimated).
-- **Neighbours on one attention code disagree, one run each:** 120, 128, 136, 144 rows read 533.0, 622.0, 496.0, 545.0 µs at
+- **Neighbours on one attention code disagree, one run each:** 120, 128, 136, 144 rows read 533.0, 622.0, 496.0, 551.0 µs at
   32768 keys a row.
 - **Qwen3.5's fp8 output is a fourth launch** (`_group_fp8_quant`, rows × 16 one-wave programs): fp8 read 17.1, 17.4,
   17.8 µs at 1, 2, 4 rows against bf16's 12.9, 13.3, 13.6 *(field, E1, E2)*, about a launch on a profiled timer
@@ -80,7 +80,7 @@ Techniques (measured on nine earlier kernels, § Earlier kernels):
 - **Qwen3-Next at 256 rows has no kernel** (none built or timed; grids from the source). Start from the Qwen3-Next 131072 kernel's
   attention, which derives 2 splits there (256 × 2 four-wave programs, 1024 × 2 merge programs); on 4 splits it read
   1.396 (112.0 µs) at 128 rows, context 16384 *(field, E3)*. Or the 32-row kernel's (256 × 16 programs) plus a quantizing
-  merge: 1.488 (162.0 µs) at Qwen3.5's 256 rows (8 heads, 4096 keys, four launches) *(field, E1)*. More than 2 splits: the earlier 256-row Qwen3.5 kernel
+  merge: 1.502 (162.0 µs) at Qwen3.5's 256 rows (8 heads, 4096 keys, four launches) *(field, E1)*. More than 2 splits: the earlier 256-row Qwen3.5 kernel
   took at 4 splits 0.7052 times its 2-split call time *(field, E7)* (`../triton/attention.md` §7). The Qwen3-Next
   prologue would launch 256 × 10 programs.
 
@@ -100,8 +100,8 @@ Qwen3.5, speedup (kernel µs), one run *(field, E1, E2)*, by mean keys a row:
 | 8 | its own | 1.934 (21.9) | 1.642 (72.5) | | 2.254 (16.2) | `_grouped_dispatch` 8 × 128 → `_merge_live` 8 × 8 × 4 (4) |
 | 16 | 16-row kernel | 1.975 (26.7) | 1.913 (90.0) | | 2.171 (20.0) | `_dispatch` 16 × 32 → `_merge` 16 × 8 × 4 (1) |
 | 32 | 32-row kernel | 1.776 (44.8) | 1.546 (216.0) | | 1.849 (45.8) | `_paged_attention_split` 32 × 16 → `_merge_output_gate` 32 × 8 × 4 (1) |
-| 64 | its own | 1.409 (64.5) | 1.401 (211.0) at 16384 | | 1.776 (56.4) | `_dispatch` 64 × 9 → `_merge` 64 × 8 × 2 (1) |
-| 96–256 | the 32-row kernel's | 1.318–1.542 | 1.116–1.462 (256 at 24576) | | 1.375–1.532 | rows × 16 → rows × 8 × 2 (1) |
+| 64 | its own | 1.409 (64.5) | 1.401 (211.0) at 16384 | | 1.733 (57.1) | `_dispatch` 64 × 9 → `_merge` 64 × 8 × 2 (1) |
+| 96–256 | the 32-row kernel's | 1.318–1.542 | 1.116–1.398 (256 at 24576) | | 1.375–1.557 | rows × 16 → rows × 8 × 2 (1) |
 
 Qwen3-Next, speedup range over 1–128 rows by maximum context *(field, E3)*: 8192 1.234–3.762, 16384 1.396–3.683,
 65536 1.286–2.93, 131072 1.868–2.627; the Qwen3-Next 131072 kernel read 2.108 (66.8) at 8 rows, the 8192 kernel 2.994 (18.3)

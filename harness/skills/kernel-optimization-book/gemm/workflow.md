@@ -63,7 +63,7 @@ workgroups at n 4096 and took 1.50x the other row's time *(field, E4)*. A path g
 error (`../attention/split_kv.md` §7). Keep the donor's per-m table, not one row for every m.
 
 **A size slower than the baseline is a structure problem, not a tuning one.** Before the next round elsewhere, time
-the kernels covering that size, aiter's among them, and route it to the first that ties.
+the kernels covering that size, aiter's among them, and dispatch it to the first that ties.
 Attainment against the floor does not show this.
 
 In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — reference kernels as a source of parts.
@@ -153,7 +153,7 @@ A race run before steps 1–4 are done may need repeating.
 - LDS stages or prefetch added until occupancy or registers collapse.
 - Every LDS symptom treated as swizzle without checking the write-to-read distance.
 - Tuning one shape until it wins. On a bf16 split-K GEMM at n 1024 k 7168, a per-m table's m=16 row took 1/1.72 of
-  the m=128 row's time at m 16 but 1.93-2.03x at m 128-256, and 1.50x at m 16 with n 4096 *(field, E4)*. Score on the served m range plus a shape across each
+  the m=128 row's time at m 16 but 1.93-2.03x at m 128-256, and 1.50x at m 16 with n 4096 *(field, E4)*. Score on the deployment's m range plus a shape across each
   boundary, and keep a per-shape table.
 - Replacing a measured choice with a model because it agreed on the scored shapes (`autotune.md` §1).
 

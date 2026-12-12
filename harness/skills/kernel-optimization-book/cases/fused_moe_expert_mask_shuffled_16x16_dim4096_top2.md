@@ -107,7 +107,7 @@ local route, a packed-bf16 atomic add otherwise (§ Code 5); rows with no or two
 - **Stage 2**, tiles × 2 × 32: 64 rows × 128 columns, "SPLIT row tiles of BM share one activation tile", next
   activation step in registers under compute; results through LDS as bf16, one 16-byte store or four atomics.
 
-**The grids** (from the file's formulas; tiles are the bound 32 + (routes − 32) // tile rows, not the live tiles):
+**The grids** (from the kernel's formulas; tiles are the bound 32 + (routes − 32) // tile rows, not the live tiles):
 
 | Tokens | Tile rows | Launches | First launch, workgroups | Stage 1, workgroups × threads | Stage 2 |
 |---|---|---|---|---|---|
@@ -133,7 +133,7 @@ plan and under 65536 in the packed word; tiles, load depths, cache policy in `_c
   2 · tokens / 257 rows on average (estimated), 10 at the 1344-token switch and 32 at 4096. Re-derive both from
   the routes per local expert, not from tokens (`../moe/grouped_sorted_tokens.md` §2, §5).
 - **No mask.** Every route is then local, no token has "exactly one local route" unless top-k is 1, and all of
-  `out` goes through atomics; the direct store is what this file adds for a sparse rank.
+  `out` goes through atomics; the direct store is what this kernel adds for a sparse rank.
 
 **Moving to another model dim or local expert count** (read from the source; not built or timed). `run` takes `D`
 from `hidden_states` and `E` from `w1`, both keys of `_build`.

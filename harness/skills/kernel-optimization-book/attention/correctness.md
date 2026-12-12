@@ -38,7 +38,7 @@ For each output (O, LSE, dQ, dK, dV) against an fp32 reference:
   logits, away from the first KV tile, at several spike levels.
 - **Push the spike to failure, not to "enough":** a gate that stopped at spike 24 reported clean on a kernel that
   overflowed beyond it *(field, E4)*.
-- **Prove the gate on known-bad code** (see `ok=false`) and the probe on known-good code (a reading the unmodified
+- **Prove the gate on known-bad code** and the probe on known-good code (a reading the unmodified
   baseline reproduces belongs to the probe).
 
 ## 3. The gate must reach the path under test

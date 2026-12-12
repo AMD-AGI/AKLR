@@ -380,7 +380,7 @@ GH:86-95).
 
 ## small_m §3 Grid size at small M
 
-aiter 0.1.30's tuner (`gemm_a16w16_policy.get_flydsl_a16w16_configs`) has no `tile_m` cap at `max(M, 16)`: at every M
+aiter 0.1.30's tuner (`gemm_a16w16_policy.get_flydsl_a16w16_configs`) has no `tile_m` cap at `max(M, 16)`: at six M
 from 1 to 104 some candidate covers M in one block *(field, E24)*.
 
 One M block pays only with the grid held equal: count tiles × split_k against the 256 CUs. On aiter's ft bf16 kernel

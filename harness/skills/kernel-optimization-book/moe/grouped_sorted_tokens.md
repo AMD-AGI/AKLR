@@ -67,7 +67,7 @@ sources:
 ## 1. What FlyDSL v0.3.2 ships
 
 `kernels/moe/` has three MoE GEMM families for gfx950: `moe_gemm_2stage` (fp8, int8 or int4 weights; stage 2 by
-atomics, or partials plus a reduce), `mxfp_moe` (a4w4 and a8w4, with its own sort contract,
+atomics, or partials plus a reduce), `mxfp_moe` (a4w4 and a8w4, with its own sort interface,
 `mxfp_moe/__init__.py:4-17`) and `moe_2stage_a16wmix` (`a16wmix`: bf16 activations × MXFP4, int4 or bf16 weights);
 the token sort is `moe_sorting_kernel.py`. The baseline aiter's `flydsl_moe1_*` and non-layout `flydsl_moe2_*` rows
 run aiter's *mixed builders* (`mixed_moe_gemm_2stage_common.py`, no longer in v0.3.2), except its bf16-activation rows
@@ -78,7 +78,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
 
 ## 2. How the work is mapped
 
-- **The sort is the contract.** FlyDSL's sort is a counting sort in LDS with one, two (up to 2048 tokens) or four
+- **The sort is the interface.** FlyDSL's sort is a counting sort in LDS with one, two (up to 2048 tokens) or four
   kernels by token count; token ids are packed `(slot << 24) | token`, padding `(topk << 24) | M`; the unit is the
   GEMM's tile-M (`UNIT_SIZE = 32`) (`moe_sorting_kernel.py:3-21`, `:43`). It produces sorted token ids, one expert id
   per M-block and the valid count.
@@ -111,7 +111,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   the live tile count read on the device, or take it out, in the first grouped build.
 - **aiter's mixed builders remap across XCDs before the validity test, and not one-to-one**
   (`mixed_moe_gemm_2stage_common.py:540-574`, stage 2 :3741; test at :727, :3966; the last `grid % 8` tiles get no
-  workgroup). The valid-block bijection beat it by 6.5–26% with 896 experts and 4.2–5.4× with 112 local
+  workgroup). The valid-block bijection beat it by 2.4–26% with 896 experts and 4.2–5.4× with 112 local
   *(field, E50)*. Under expert parallelism do not use its `xcd_swizzle` as it is.
 - **The persistent stage 2 capped at the CU count, with a barrier between tiles, lost to one tile per workgroup.**
   `mxfp_moe` (MXFP4-out epilogue, `gemm2.py:105`) and `moe_2stage_a16wmix` can stride `NUM_CU` workgroups through
@@ -161,7 +161,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §3.
 - **FlyDSL's switch fires early: key it on blocks per expert, not total blocks.** `mxfp_moe` stage 1 streams B
   non-temporally until total M-blocks ≥ experts (`host.py:125-138`), but weights are reused only when one expert has
   two M-blocks. With one M-block per expert non-temporal still won by 4.3–7.9%; cached won by 3.6% at 1.47 blocks per
-  expert *(field, E52)*. Between 1 and 1.5 blocks per expert, race both; a served batch is skewed and repeats blocks
+  expert *(field, E52)*. Between 1 and 1.5 blocks per expert, race both; a real batch is skewed and repeats blocks
   at fewer tokens. Dense small-M coupling with the K tile: `../gemm/small_m.md` §6.
 - **aiter's mixed stage 2 ignores the tuned row's `b_nt`:** a `_bnt2` row loads w2 cached like `_bnt0`
   (`../flydsl/moe.md` § grouped_sorted_tokens §4); restoring `nt` made a call 1.18× faster at 512 tokens
@@ -214,7 +214,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
   3072 the atomic form beat MXFP8 route rows + reduce by 9.4–23.9% with 2 local routes per token, 8.7% with 8, and tied
   with 16 at 16384 tokens *(field, E58, E63)*; at K 384 with 16 local, rows + reduce won by 21.2% at 2732 tokens *(field, E58)*. Route
   rows cost tokens × local routes × model dim of writes and re-reads, a large share where K is small. Race both at the
-  token counts served.
+  token counts deployed.
 - **bf16 route rows lose to the atomic form (4.4–47% at 7 of 8 places), and MXFP8 rows cost accuracy** (31.4 dB against
   53–54 dB) *(field, E58, E63)*.
 - **Keep packed atomics coalesced:** channel-major CShuffle with `e_vec = 2`, 32 lanes over 64 contiguous channels; the
@@ -228,7 +228,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
   known to meet only (a).** Under (b), runs within a few ulps (`grouped_correctness.md` §11), nothing guarantees
   atomics: arrival orders can differ by up to 2 · (k − 1) half-ulps of the largest running sum (estimated), SQNR bounds
   no single element, and more elements give more chances of an outlier. An atomic stage 2 used at only some token
-  counts can fail such a check at those counts alone. Find out which the caller checks; under (b) repeat the call at every token count served, and where
+  counts can fail such a check at those counts alone. Find out which the caller checks; under (b) repeat the call at every token count deployed, and where
   one fails, sum routes in a fixed order at all of them.
 
 In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
@@ -260,7 +260,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
 - Decide on paired, interleaved rounds in one process, repeated in fresh processes: same-arm labels read within
   0.11% and processes moved 0.04–0.32%, yet 1–2% gaps changed winner between GPUs *(field, E62)*. Time both arms
   together rather than against a recorded number.
-- Cover batch sizes on both sides of `experts · tile-M / top-k` tokens: non-temporal W1/W2 was 2.5–5.8% faster up to
+- Cover batch sizes on both sides of `experts · tile-M / top-k` tokens: non-temporal W1/W2 was 1.3–5.8% faster up to
   48.8 rows per local expert, cached faster from 73 (non-temporal W1 cost 17.6–20.0% at 6144–16384 tokens)
   *(field, E62)*. The flip lay about one tile-M of rows per local expert; total M-blocks ≥ experts does not mark it.
 
@@ -302,17 +302,16 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
 
 ## Evidence
 
-`FlyDSL ?`: the run did not print its FlyDSL version. `aiter fork rev ?`: the GLM-5.2 runs used an aiter fork at an
-unrecorded commit. The Kimi-K3 runs installed FlyDSL 0.3.2.
+`FlyDSL ?`: the run did not print its FlyDSL version. The Kimi-K3 runs installed FlyDSL 0.3.2.
 
 - E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] stage 2 alone, tile-N 64 / 128 / 256: 33.28 / 34.53 / 35.56 µs at n_tokens 4 (0.55 routes per expert), 54.40 / 56.51 / 58.57 at 16 (2.2), 67.44 / 69.49 / 73.35 at 64 (8.9), 70.73 / 71.55 / 75.91 at 128 (17.7), 107.82 / 102.29 / 100.52 at 256 (35.5), 160.72 / 148.33 / 142.03 at 512 (70.9); same-arm control 1.0001 (a4w4 MXFP4 × MXFP4 FlyDSL fused MoE in aiter's 16×16 preshuffle, model dim 6144, 65 experts, top-9, inter 2048; atomic stage 2, tile-M 32, K 2048 split over 2 workgroups); over every GPU's runs tile-N 128 over 64 1.037 / 1.031 / 1.021 / 1.001 / 0.952 / 0.927 and 256 over 128 1.034 / 1.037 / 1.057 / 1.060 / 0.973 / 0.949 at n_tokens 4 / 16 / 64 / 128 / 256 / 512
 - E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] stage 1 K split 2 ways across the waves of a block (`k_wave` 2) against the whole K per block: 508.15 against 468.92 µs for the whole call (1.0838); same-arm control 1.0001; `k_wave` 2 gave non-finite output at 16 and 2048 tokens and −30.5 dB at 1536 against the unsplit kernel, bit-identical at 2732 (fused MoE SiTUv2, MXFP8 activations × MXFP4 weights, 896 experts, top-16, model dim 3584 = stage-1 K, inter 384, stage 1 64×128×256, n_tokens 2732); over every GPU's runs 1.090
 - E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] whole call, stage-1 grid N-fastest (hardware order) against M-fastest: 93.29 / 92.88 µs at n_tokens 16, 291.74 / 294.27 at 128, 355.37 / 363.00 at 893 (1.0214), 418.88 / 422.74 at 1536, 480.31 / 484.15 at 2732; same-arm control 1.0001; outputs within the order of the bf16 atomics of each other (fused MoE SiTUv2, MXFP8 × MXFP4, 896 experts, top-16, model dim 3584, inter 384, 6 stage-1 N tiles, stage 1 32×128×256 up to 893 tokens and 64×128×256 above); over every GPU's runs M-fastest over N-fastest 1.020 at 893, 0.996–1.010 elsewhere
-- E7 [2026-09, gfx950, FlyDSL ?, aiter fork rev ?, N=1 pair per tile-N, same batch, MoE decode score] stage 2's fp4 A tile packed at its real width (16 → 8 KB of LDS per workgroup): 1.10187 against 1.10077 at tile-N 64, 1.09246 against 1.09149 at tile-N 128 (GLM-5.2 TP4/EP4 a4w4 MoE decode)
+- E7 [2026-09, gfx950, FlyDSL ?, N=1 pair per tile-N, same batch, MoE decode score] stage 2's fp4 A tile packed at its real width (16 → 8 KB of LDS per workgroup): 1.10187 against 1.10077 at tile-N 64, 1.09246 against 1.09149 at tile-N 128 (GLM-5.2 TP4/EP4 a4w4 MoE decode)
 - E8 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] whole call, stage-2 w2 cached on M-blocks with a same-expert neighbour and non-temporal elsewhere / non-temporal on every block / cached on every block: 33 experts, top-9, inter 2048: 131.69 / 132.22 / 133.99 µs at n_tokens 16 (no block repeated), 142.14 / 142.64 / 144.46 at 64 (none), 146.88 / 147.74 / 149.52 at 96 (2 of 34), 173.72 / 180.19 / 172.60 at 128 (44 of 55), 203.31 / 213.36 / 205.81 at 256 (92 of 92), 580.59 / 612.40 / 580.98 at 2048 (303 of 303, tile-M 64); 128 experts, top-4, inter 768: 182.39 / 180.96 / 184.83 at 512 (none of 128), 246.38 / 246.75 / 245.39 at 1024 (124 of 190); over every GPU's runs, all-non-temporal time over per-block time 1.044 / 1.066 / 1.050 at 128 / 256 / 2048, every other ratio within 2%; same-arm control 1.0013; outputs ≥ 40 dB against the unmodified kernel (aiter's mixed MXFP4 stage 2, a4w4, hidden 6144, tile-M 32, `grid.x` 48, the per-block choice as two guarded copies of the GEMM body)
 - E9 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] whole call, the per-block build (GEMM body emitted twice under a run-time branch) against the plain all-non-temporal build where no block repeats: 131.69 against 132.22 µs at n_tokens 16 and 142.14 against 142.64 at 64 (33 experts, top-9, inter 2048), 182.39 against 180.96 at 512 (128 experts, top-4, inter 768); ratios over every GPU's runs 0.996 / 0.997 / 1.009 (aiter's mixed MXFP4 stage 2, a4w4, hidden 6144, tile-M 32)
 - E10 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] stage-2 w2: bound from a probe that skips the repeated M-blocks (all-non-temporal minus probe) against the gain of caching them (all-non-temporal minus per-block), mean of per-round differences: 30.1 against 7.7 µs at n_tokens 128, 66.4 against 10.2 at 256, 246.0 against 31.5 at 2048 (33 experts, top-9, inter 2048), 36.3 against 1.2 at 1024 (128 experts, top-4, inter 768); with 2 of 34 blocks repeated (96 tokens) 0.33 against 0.63 µs, both inside the noise (aiter's mixed MXFP4 stage 2, a4w4, hidden 6144; the probe's output is wrong by design)
-- E15 [2026-09, gfx950, FlyDSL ?, aiter fork rev ?, N=3 pairs for the merge, same-batch interleaved, MoE decode score under graph replay] launching one sorting phase once more cost +2.29 µs at 64 tokens and +2.41 µs at 128; subtractive probes that shortened its loops read +0.03% each; merging the two phases into one kernel took the score 1.0982 → 1.1124 (+1.08%), every pair positive (GLM-5.2 TP4/EP4 a4w4 MoE decode sorting)
+- E15 [2026-09, gfx950, FlyDSL ?, N=3 pairs for the merge, same-batch interleaved, MoE decode score under graph replay] launching one sorting phase once more cost +2.29 µs at 64 tokens and +2.41 µs at 128; subtractive probes that shortened its loops read +0.03% each; merging the two phases into one kernel took the score 1.0982 → 1.1124 (+1.08%), every pair positive (GLM-5.2 TP4/EP4 a4w4 MoE decode sorting)
 - E20 [2026-10, gfx950, FlyDSL 0.3.2, N=1 (median of 30 calls per arm), per-kernel Kineto time, 1 GiB read flush before each call] a fused MoE sort + MXFP8 quant kernel, one 512-thread workgroup per expert against one wave per expert (8 per workgroup): 936 → 152 workgroups at 40 tokens, 7.26–7.78 → 6.52 µs; 1008 → 224 at 112 tokens, 8.78 → 7.88 µs; that change, which also moved the output zeroing to the kernel start, gained +0.54% (one-sided 95% bounds +0.53…+0.54%, 8 of 8 token counts up) on the whole call under the run's graph timer (896 experts, top-16, model dim 3584, inter 384)
 - E21 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] whole call, stage-1 tile order XCD-local (M-block 8s + x takes every N tile on XCD x) / hardware order / aiter's `xcd_swizzle` 8 (contiguous chunk + `GROUP_M`): 93.57 / 93.30 / 92.67 µs at n_tokens 16 (0.3 routes per expert), 289.54 / 291.73 / 301.57 at 128 (2.3), 349.06 / 355.31 / 399.62 at 893 (15.9), 411.72 / 418.78 / 461.32 at 1536 (27.4), 468.97 / 480.19 / 555.24 at 2732 (48.8); same-arm control 1.0001; outputs within the order of the bf16 atomics of the unmodified kernel's (fused MoE SiTUv2, MXFP8 activations × MXFP4 weights, 896 experts, top-16, model dim 3584, inter 384, 6 stage-1 N tiles of 128, stage 1 32×128×256 up to 893 tokens and 64×128×256 above); over every GPU's runs hardware order over XCD-local 0.998 / 1.006 / 1.014 / 1.027 / 1.050 and `xcd_swizzle` 8 over XCD-local 0.988 / 1.036 / 1.132 / 1.120 / 1.197 at n_tokens 16 / 128 / 893 / 1536 / 2732
 - E23 [2026-10, gfx950, FlyDSL 0.3.2, N=2 sessions, one run of the bench harness (warmup 3, 20 iterations) per arm per session] the v2 stage 2 with its `atomic` epilogue against `reduce` + `moe_reduce`: 1.4022 / 2.3576 against 1.0717 / 1.6639 ms (an earlier session), 1.388 / 2.308 against 1.0556 / 1.6441 ms (a later session) at 9397 / 16384 tokens (fp8-activation × MXFP4 SiTUv2 fused MoE, 896 experts, top-16, inter 384, model dim 3584, stage 2 64×256×128)

@@ -50,9 +50,9 @@ line records a GPU run; statements whose evidence says N=3 were measured on FlyD
 - **Block reduce: keep `WARP_REDUCTIONS`; the block width decides more.** `fx.coop`'s `WARP_REDUCTIONS` writes one
   slot per warp and every thread folds all slots linearly; `RAKING` walks contiguous LDS segments (S4); in 0.5.0
   only `RAKING_COMMUTATIVE_ONLY` and `WARP_REDUCTIONS_NONDETERMINISTIC` need a commutative op. On a one-row-per-
-  workgroup RMSNorm (hidden 6144) a 1024-thread block was 2.17× as fast as 256 threads at 4 rows and took 1.14× as
+  workgroup RMSNorm (hidden 6144) a 1024-thread block was 2.16× as fast as 256 threads at 4 rows and took 1.14× as
   long at 8192: the crossover lies between 4 and 32 workgroups per CU *(field, E28)*. The linear fold was the fastest
-  (its slot reads are LDS broadcasts); the alternatives took up to 1.03× (one-warp fold, per-warp slot reduce),
+  (its slot reads are LDS broadcasts); the alternatives took up to 1.06× (one-warp fold, per-warp slot reduce),
   1.04-1.06× (`RAKING`) and 1.08-1.22× (`RAKING_COMMUTATIVE_ONLY`) *(field, E28)*; gaps of 2-6% can differ by GPU, so time them at your shape. Do not hand-write a slot fold
   expecting a gain.
 

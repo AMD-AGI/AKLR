@@ -19,7 +19,7 @@ sources:
 
 # GEMM in Triton and Gluon (gfx950)
 The Triton side of [`../gemm/`](../gemm/INDEX.md): how the library's 24 Gluon fp8 block-scaled (a8w8 blockwise) GEMMs and two plain-Triton bf16 GEMMs for M ≤ 64 ([kernels/kernel_library.md](kernels/kernel_library.md) §1) are cut by M, how their K loops feed the matrix core, and what was measured on them. The fp8 shapes are named n3072 and n7168 after their N, the bf16 ones by N × K; m or M is the row count of `a`.
-A speedup here is the ruler's value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run per size; repeat runs on unchanged kernels moved most of them *(field, E1)*.
+A speedup here is the ruler's value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run per size; repeat runs on unchanged kernels moved most of them *(field, E9)*.
 ## Route here when
 - You write or tune a Triton or Gluon kernel for an fp8 block-scaled GEMM (fp8 e4m3 operands, fp32 block
   scales, bf16 out) or a bf16 GEMM and want the example kernel closest to your size (§3) or a K loop (§5).
@@ -167,7 +167,7 @@ def run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bi
                           num_warps=1, waves_per_eu=3)
 ```
 Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MFMAs, 48 direct-to-LDS copies, 100 VGPRs, no spill, no `s_barrier`, 32 KiB of LDS at SLOTS 8; not run. The n3072 m = 16 kernel adds `READ_AHEAD` 2, `REFILL_BEFORE` and `EARLY_MFMA`, so its wait is `min(PREFETCH - READ_AHEAD - (0 if REFILL_BEFORE else 1), …)`.
-- **Depth is measured per loop and size, not a universal PREFETCH or byte threshold.** In the n3072 M16 kernel `PREFETCH` 3 against 5 took 1.115–1.146× the time and 4 or 7 were close *(field, E10, E18)*; in the skeleton at N = 4096 P4 took 1.434–1.651× and P7 1.186–1.218× P5, and P8 0.847–0.881× *(field, E25)*. Across N 1024–14336 and PREFETCH 1–11 the knee (smallest depth within 3% of the minimum) ran from 3 to 8, and configurations with below 0.8 MB estimated in flight took 1.68–4.49× their shape's minimum *(field, E25)*: sweep depth at your shape; depth also changes scheduling and registers, so no byte count is shown to be the cause.
+- **Depth is measured per loop and size, not a universal PREFETCH or byte threshold.** In the n3072 M16 kernel `PREFETCH` 3 against 5 took 1.115–1.150× the time and 4 or 7 were close *(field, E10, E18)*; in the skeleton at N = 4096 P4 took 1.434–1.651× and P7 1.186–1.218× P5, and P8 0.847–0.881× *(field, E25)*. Across N 1024–14336 and PREFETCH 1–11 the knee (smallest depth within 3% of the minimum) ran from 3 to 8, and configurations with below 0.8 MB estimated in flight took 1.68–4.49× their shape's minimum *(field, E25)*: sweep depth at your shape; depth also changes scheduling and registers, so no byte count is shown to be the cause.
 - **The read after the wait is synchronized for you; the refill after the read is not.** Membar puts a barrier after
   each `wait_group`, but its AMD filter drops the one between an async copy and a `load_shared_relaxed` read of one
   buffer, so a refill's write-after-read is yours (S9; `gluon/memory.md` §11, §12). By buffer scheme:

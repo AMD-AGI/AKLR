@@ -86,14 +86,13 @@ loads through the band's descriptor and scores it against every entry naming it,
 tiles × two head groups, `../attention/mfma_layout.md` §8), both E8M0 scales 127 − 13, so an accumulator is score ×
 2^−26. `v_cvt_pk_bf16_f32 … clamp` packs a lane's eight values into four bf16 pairs, which the source calls relu. A 16x16x32 bf16 MFMA with the weights in every A row and the packed
 tile as B gives the weighted head sum in every row: no VALU relu, no fma chain, no permlane swap. The 64-head kernel
-and its page's 32-head files do these steps in fp32 with permlane swaps.
+and its page's 32-head kernels do these steps in fp32 with permlane swaps.
 
 **FlyDSL, other batches: a slice walk**: batch × min(256, table pages // 16) 4-wave workgroups, the 64-head page's
 per-page loads and fp32 head sum.
 
 **HIP: 8-wave blocks over page columns** (§ Code 4). Grid (row groups, column blocks), a row group one row or six when
-the batch is a multiple of 6; up to 2 × CUs / row groups column blocks (510–512 on 256 CUs, one round by the source's
-comment). Wave w takes columns w, w + waves, …. The block copies its rows' queries and weights into LDS while each
+the batch is a multiple of 6; up to 2 × CUs / row groups column blocks (510–512 on 256 CUs). Wave w takes columns w, w + waves, …. The block copies its rows' queries and weights into LDS while each
 wave's first page loads; per chunk of 8 columns one load a lane brings the page ids, a ballot lists live entries, and
 per entry the wave issues eight MFMAs before reading any result, starts the next entry's page into a second register
 set and finishes in fp32 (relu, fma, three permlane swaps). A page equal to the one held is not reloaded. Contexts of

@@ -44,7 +44,6 @@ Q2-R router, Q2-E experts, Q2-RE router + experts, then the token count (`Q2-RE/
   at 72 and 80 tokens, 241–254 µs at 88–120 (gate-up workers by bands on the routing's job count, not recorded).
 - **Router at 2232 and 4096 tokens: ties and repeat runs untested** (the 20-repeat run with ties covered 8–256 only
   *(field, E1)*; both passed the ruler's accuracy check). Whether the 8–256 split sums round once is untested.
-- **The measured router + experts kernels target the former float64 reference**; later ones hold no fp64.
 
 ## Mechanism
 
@@ -57,7 +56,6 @@ Q2-R router, Q2-E experts, Q2-RE router + experts, then the token count (`Q2-RE/
 - **Techniques.** A `@gluon.constexpr_function` for grid and geometry (§ Code 3; [triton/tuning](../triton/tuning.md)
   §14), `llvm_fn_attrs` ([triton/tuning](../triton/tuning.md) §9), top-k replayed per CTA ([triton/moe](../triton/moe.md) §4), fp64 router products
   ([triton/numerics](../triton/numerics.md) §5), a one-CTA counting sort with `atomic_scatter_add` ([triton/moe](../triton/moe.md) §6).
-- **Resources** *(field, E3)*: VGPR 41–192 (router), 16–110 (experts), 19–128 (both); LDS up to 130 KiB; no spills.
 
 **Porting** (read from the code; no port was made or timed).
 
@@ -172,7 +170,7 @@ read only. One run each, baseline as in § Applies when *(field, E7)*:
 | 1024, 2048, 4096, 5120, 8192, 10240, 16384 | two, for the same seven counts | 1.095 (142.0), 1.176 (167.0), 1.264 (229.0), 1.339 (245.0), 1.387 (329.0), 1.402 (396.0), 1.563 (534.0); 1.095 (142.0), 1.179 (165.0), 1.283 (228.0), 1.342 (243.0), 1.386 (326.0), 1.404 (392.0), 1.583 (521.0) | 5 up to 2048 tokens, 7 above | a router GEMM, a selection that also quantizes, per-expert prefixes; gate-up and down in one launch up to 2048 tokens, or a route scatter, gate-up, down above; the shared expert's down with the ordered sum |
 
 The two 1024–16384 kernels differ in substance only in a run-time or constexpr token count;
-their speedups differ by at most 1.6 % at a size, inside the 2.03 % median spread of repeat runs.
+their speedups differ by at most 1.5 % at a size, inside the 2.03 % median spread of repeat runs.
 
 ## Evidence
 

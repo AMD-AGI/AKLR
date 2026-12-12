@@ -100,7 +100,7 @@ There is no dQ/dK/dV kernel in v0.3.2.
 
 ## lds §2 Issue transposed reads through the intrinsic, not inline asm
 
-`flydsl.expr.rocdl` re-exports the ROCDL ops (`buffer_ops` is the repo's `kernels/common/buffer_ops.py`, not in the
+`flydsl.expr.rocdl` re-exports the ROCDL ops (`buffer_ops` is FlyDSL's `kernels/common/buffer_ops.py`, not in the
 wheel):
 ```python
 ptr = buffer_ops.create_llvm_ptr(fx.Int64(byte_off), address_space=3)    # !llvm.ptr<3>

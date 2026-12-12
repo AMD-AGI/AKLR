@@ -1,5 +1,5 @@
 ---
-title: "Triton/Gluon numerics on gfx950: the contract, fp8 and MXFP4 quantization, block-scaled accumulation, transcendentals, determinism"
+title: "Triton/Gluon numerics on gfx950: accuracy requirements, fp8 and MXFP4 quantization, block-scaled accumulation, transcendentals, determinism"
 kind: topic
 ops: [gemm, moe, attention, gdn, norm]
 dtypes: [fp8, mxfp4, bf16, fp32]
@@ -54,7 +54,7 @@ Elsewhere: MFMA and scale layouts [gluon/mfma.md](gluon/mfma.md); inline asm [gl
 compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md](moe.md), [attention.md](attention.md),
 [gdn.md](gdn.md); correctness gates [../gemm/correctness.md](../gemm/correctness.md).
 
-## 1. Read the contract first
+## 1. Read the requirements first
 
 | Where | What it fixes |
 |---|---|
@@ -62,8 +62,8 @@ compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md]
 | each output's error bound | a tolerance or an SQNR floor; an integer output (top-k ids, e8m0 bytes) has 0/0 and must equal the reference: two swapped ids of one token failed *(field, E17)* |
 | the reference's docstring | rounding points to inspect, not to copy blindly (below) |
 
-- **Both determinism levels compare runs, not kernels.** Accuracy against the reference is the bound's job. The
-  `bitwise` check ran one input set three times in all *(field, E9)*: a rare race can pass (§8).
+- **Both determinism levels compare runs, not kernels.** Accuracy against the reference is the bound's job. A
+  `bitwise` check that runs one input set three times can pass a rare race *(field, E9)* (§8).
 - **Tolerance** is per element, B = atol + rtol·|y|, y the reference in the output dtype. At 0/0 the output must equal
   the reference: move such a tensor without arithmetic. With one output rounding allowed against the unrounded
   reference, the round-to-nearest bf16 output passed and elements moved one step further failed *(field, E2)*.
@@ -85,7 +85,7 @@ compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md]
 ids of 97 of 256 tokens *(field, E2)*, a Qwen3.5 GDN decode kernel without its per-tap bf16 rounding failed values and
 state *(field, E17)*, though both came closer to an unrounded float64 reference. Dropping one passed three times (GDN
 prefill quantizing the fp32 precursor, DS512 without its router-logit rounding, gated attention keeping fp32 before the
-gate *(field, E24)*): passing is not non-inferiority. Adding one can fail too: a bf16 round trip on each GDN prefill
+gate *(field, E17, E24)*): passing is not non-inferiority. Adding one can fail too: a bf16 round trip on each GDN prefill
 conv tap product hit 12.56 times the bound *(field, E17)*. One input set settles neither way.
 
 **Compute in fp32: a 16-bit tensor is not widened.** A Python float next to a bf16 tensor takes bf16, and bf16 with
@@ -261,8 +261,7 @@ finite inputs, no guarantee for every input or for the top-8.
 an fp32 reference; two Qwen2-MoE kernels do, written against a float64 reference, nudging midpoints so fp64 → fp32 →
 bf16 does not round twice *(field, E9)*.
 
-**P·V in attention.** Plain bf16 P passes the attention bounds (baselines are lossier: sglang's DSA rounds P to fp8,
-about 33 dB against 20). With fp8 V, convert P and V to fp16: E4M3FN converts exactly and fp16 keeps 11 bits of P in
+**P·V in attention.** Plain bf16 P passes the attention bounds (baselines are lossier: sglang's DSA rounds P to fp8). With fp8 V, convert P and V to fp16: E4M3FN converts exactly and fp16 keeps 11 bits of P in
 [2^-14, 1] *(field, E11)*; with bf16 V keep both bf16. A bf16 high + residual stacked as extra MFMA rows keeps about 16
 bits, free where the rows would be padding (8 heads in a 16-row MFMA), twice the MFMA work otherwise *(field, E5)*.
 Per kernel: [attention.md](attention.md) §10.
@@ -313,7 +312,7 @@ Single-instruction asm `v_exp_f32`/`v_rcp_f32` took 1.045× the intrinsic's time
 **FP contraction is on by default** (`TRITON_DEFAULT_FP_FUSION`, S32): `a * b + c` is one `v_fmac_f32`; with
 `enable_fp_fusion=False` a `v_mul_f32` and a `v_add_f32`. A select keeps them apart too: `c += gl.where(m, a * b, 0.0)`.
 Where the reference fixes how a product is rounded, write `gl.fma` for one rounding or `enable_fp_fusion=False` for two
-*(field, E8)*. 42 library kernels pass `False`, none with a comment why *(field, E15)*; §7.
+*(field, E8)*. 42 library kernels pass `False` *(field, E15)*; §7.
 
 **`allow_flush_denorm=True` flushes nothing here**: it sets `denormal-fp-math-f32` to `preserve-sign` (S32), yet the
 compiled transcendentals, division and `.amdhsa_float_denorm_mode_32 3` are unchanged *(field, E12)*.

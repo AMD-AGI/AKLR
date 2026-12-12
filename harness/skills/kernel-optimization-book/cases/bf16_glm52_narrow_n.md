@@ -38,8 +38,7 @@ named by shape: N 128 × K 7168, N 32 × K 7168, N 32 × K 4096 (§ The same str
   ≥ 8 0.565–0.977 *(field, E1)*, N 256 at m 16–1024 0.490–0.970 *(field, E2)*, N 32 at m 16–1024 0.694–1.012
   *(field, E3)*; in the later run N 32 read 1.081 at m 128 *(field, E8)*. These run split-K MFMA paths that,
   all but N 256 at m 1024, first pack `b` into MFMA fragment order on every call, a second launch over the whole
-  weight, though both docstrings say the pack is redone only for a new or changed weight
-  (`../pitfalls/state_kept_across_calls.md`). Packing sizes that still gain: N 32 at m 2048 (1.062) *(field, E3)* and
+  weight (`../pitfalls/state_kept_across_calls.md`). Packing sizes that still gain: N 32 at m 2048 (1.062) *(field, E3)* and
   m 128 in the later run *(field, E8)*.
 - **m = 1 is at aiter's speed in every kernel** (0.993–1.002 *(field, E1, E2, E3)*), and N 32 at m 2: its 4×4×4 MFMA
   path with 16 K partitions on 128 workgroups reads 0.997 *(field, E3)*.
@@ -52,8 +51,8 @@ named by shape: N 128 × K 7168, N 32 × K 7168, N 32 × K 4096 (§ The same str
   was not measured (`../pitfalls/profiled_timer_floor.md`).
 - **Plain Triton: N 32 × K 4096 at m 4 (1.014, 128 programs) is the one size less than 5% faster than aiter**
   *(field, E12)*; from m 104 its time grows to 7.52 µs and 1.073 at m 256 on 2048 programs of four rows. All three
-  kernels' times are flat (4.18–4.7 µs at K 7168, 4.35–4.72 to m 96 at K 4096) near the ~4 µs per-kernel floor of
-  the profiler that measured them ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ratio
+  kernels' times are flat (4.18–4.7 µs at K 7168, 4.35–4.72 to m 96 at K 4096) near a profiler's ~4 µs per-kernel floor
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ruler is not recorded, and the ratio
   grows with the baseline's time. A timer that reads a one-workgroup empty kernel at about 2.2 µs, rising with the
   grid (that page's E9), does not hold such sizes at that floor.
 - **The Triton kernels are built for** bf16 `out = a @ b.T` with no bias at their own (N, K); a port adds its own

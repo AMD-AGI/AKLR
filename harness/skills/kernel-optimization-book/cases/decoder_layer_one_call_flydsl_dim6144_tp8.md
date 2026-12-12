@@ -265,10 +265,10 @@ head.
 
 What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93 µs on a
 queue-profiling ruler, and about 2.2 µs (one workgroup) on a kernel tracer
-([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9;
+([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E6, E9;
 [patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)). One launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to
 back (estimated), a fifth of the 119 µs between the baseline's about 168 µs and the kernel's 48.7 µs at 1 row
-(estimated from the measured speedup and time); calls that launch more than one kernel make it more (an fp8 linear is a
+(estimated from speedup and time); calls that launch more than one kernel make it more (an fp8 linear is a
 quantization and a GEMM). How the gap divides between launches, hand-offs and work was not timed; nor a stage alone, a
 busy GPU, SGLang's path with registered buffers and without the extra norm, more than 8 rows, any port.
 

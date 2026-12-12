@@ -52,7 +52,7 @@ is in [bf16_triton_small_m](bf16_triton_small_m.md).
   GEMM reads 1.27 at N 2624 m = 1024 and about 1.0 at N 6144 × K 3072 m = 16, but still 0.87 and 0.78 at m = 256 and
   4096 *(field, E7)*. A kernel that may not depend on an earlier call cannot keep the copy (`../pitfalls/state_kept_across_calls.md`) and the
   caller hands over only the row-major weight; the preshuffle of `../gemm/datapath.md` §10 pays only when done once.
-  Read `b` in its (n, k) layout. The N 6144 × K 2048 docstring says packed weights are reused; the code packs every call.
+  Read `b` in its (n, k) layout.
 - **At m 2–64 the Triton kernels win where they exist**, reading the unpacked weight once (the N 6144 × K 2048 one
   at m ≤ 16: one N tile per workgroup over all rows, all of K, no split): N 2624 m 2, 4, 8, 64 at 1.077–1.195 *(field, E5)*, N 6144 × K 2048
   m 2–64 at 1.078–1.285 *(field, E6)*. At N 6144 × K 2048 m = 2 the FlyDSL path reads 1.075 *(field, E3)* against
@@ -71,7 +71,7 @@ is in [bf16_triton_small_m](bf16_triton_small_m.md).
     tries m, the next multiple of 16, then the next power of two; aiter 0.1.30 ships rows at m 84 and 96, 16.90 and
     17.84 µs at m 84, `../gemm/small_m.md` §7, its E168); 1.024 at m 48 and 1.066 at m 84 are one run each. At m 36–48
     drop the row split: the asserts hold with K tiles of 128 and up to 8 slots, `b` fetched by one workgroup (not
-    built; on a band kernel at N 7168 × K 768 the split lost 5.0% and 6.2% at m 48 and 64, `../gemm/small_m.md` §3).
+    built; on a band kernel at N 7168 × K 768 the split lost 5.0% and 7.3% at m 48 and 64, `../gemm/small_m.md` §3).
     At m 66–78 split K across workgroups with a wait-free fold (`../gemm/INDEX.md` § By M, m 32–256): at N 7168 × K 4224 96-column
     tiles split 3 ways gained a recorded 5.8–10.4% at m 60–96 ([k3_bf16_band_stream](k3_bf16_band_stream.md) § Mechanism, its
     E11; its fold polls) and read 1.088 (16.1 µs) at m 80; at N 6144 × K 6144 a 4-way

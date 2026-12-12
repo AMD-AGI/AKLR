@@ -35,11 +35,9 @@ two norms, its four `@triton.jit` kernels). Explained in [triton/gemm/small_m_ge
 ## Counter-signals
 
 - **Thinnest: N 2624 × K 6144 M 2, 4, 8 (1.048, 1.070, 1.062), N 6144 × K 2048 M 32 (1.064)** *(field, E2)*.
-- **Other languages: time aiter beside any candidate at N 6144 × K 2048, M 1–32.** In a 2026-11 run the FlyDSL
+- **Other languages: time aiter beside any candidate.** In a 2026-11 run the FlyDSL
   kernels were best at M = 1 (1.191 at N 6144 × K 2048, 1.134 at N 2624 × K 6144) and read 0.360–1.045 at the
-  Triton sizes *(field, E3)*. A 2026-12 run read the FlyDSL N 6144 × K 2048 kernel 0.934 at M 1 and 0.317–0.845 at
-  M 2–64, the Triton one 0.91–0.95 at M 2–32 and 1.081 at 64 (this page's own runs read otherwise, E2): aiter
-  fastest at M 1–32.
+  Triton sizes *(field, E3)*.
 - **M = 1 was not tuned:** both kernels run a 16-row MFMA tile carrying one row. The FlyDSL kernels took 0.975× the
   Triton time at N 6144 × K 2048 (5.86 against 6.01 µs) and 0.933× at N 2624 × K 6144 (7.27 against 7.79 µs), lower
   in every round *(field, E4)* ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §7).
@@ -87,8 +85,8 @@ construction ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §1), i
   ([triton/authoring](../triton/authoring.md) §2).
 - **Warps beyond the tile replicate it:** N 2624 × K 6144, M ≤ 8, 16 × 16 on 4 warps is `warpsPerCTA = [4, 1]`,
   every wave issuing all 192 MFMAs: copy bandwidth, not MFMA parallelism (kept, not separated).
-- **Resources** *(field, E14)*: 7 compiled kernels, `num_warps` 2, 4 or 8, `waves_per_eu` 2 in 6, VGPR 26–106, LDS
-  up to about 148 KiB, `v_mfma_f32_16x16x32_bf16`; every kernel but the split-K reduce holds `buffer_load_dwordx4 … lds`.
+- **Resources** *(field, E14)*: 7 compiled kernels, `num_warps` 2, 4 or 8, `waves_per_eu` 2 in 6,
+  `v_mfma_f32_16x16x32_bf16`; every kernel but the split-K reduce holds `buffer_load_dwordx4 … lds`.
 
 ## Code
 

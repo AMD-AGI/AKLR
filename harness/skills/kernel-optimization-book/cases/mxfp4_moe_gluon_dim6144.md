@@ -46,11 +46,11 @@ start a neighbouring shape from one of them.
 - **Little room under the bound**: MXFP4 rounding of both GEMM inputs alone is 13.45 dB at 256 tokens *(field, E4)*
   against the 10 dB floor; a further error must stay above about 12.6 dB (estimated;
   [moe/grouped_correctness](../moe/grouped_correctness.md) §6).
-- **The scenario is literals.** 256 experts as `(256,)` vectors, top-8 plus shared as `row * 9`, × 2.5 in device
+- **Shapes are literals.** 256 experts as `(256,)` vectors, top-8 plus shared as `row * 9`, × 2.5 in device
   code, 12 router splits in DS256/m8–m16's top-k: a port reads every literal, not only its size's branch
   ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1, [triton/moe](../triton/moe.md) §12).
 - **Branches a size does not take** were not compiled or checked (DS256/m1's 2-token projection and non-peeled
-  top-k). DS256/m4's description lists two launches; a trace shows three
+  top-k). DS256/m4's docstring lists two launches; a trace shows three
   *(field, E5)*.
 - **Not run:** DS256/m4096–m4192's buffer aliasing ([triton/moe](../triton/moe.md) §12); the XCD placement of
   § Code 7 ([triton/moe](../triton/moe.md) §7); the shared expert's combine alone.
@@ -71,8 +71,6 @@ start a neighbouring shape from one of them.
   DS256, 1 and 2 tokens (§1, §3; [../moe/few_tokens.md](../moe/few_tokens.md));
   SwiGLU and requantization in full-K gate-up epilogues ([triton/moe](../triton/moe.md) §7, §8); jobs derived by a
   scan (§4; [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6); down + combine in registers at DS512, 1–2 tokens (§5).
-- **Resources** *(field, E6)*: `num_warps` 1 (57), 2 (8), 4 (51) of 116 compiled-cache records; VGPR 22–280; LDS
-  0–74.8 KiB; no spills.
 - **Two calls, launch by launch** *(field, E5)*. DS256 at 2 tokens: router and quantization (304 programs); selection
   and gate-up (2306); activation and requantization (72); down and weighted combine (768). DS256 at 256 tokens:
   router; selection (top-8, relaxed tickets, quantization); gate-up over expert tiles; down; a fixed-order reduce.
@@ -251,9 +249,6 @@ of the ruler each *(field, E1)* ([triton/tuning](../triton/tuning.md) §1):
   baseline 41.8–42.5 µs *(field, E3)*, which enqueues 8–11 device operations to these kernels' 3–4 *(field, E5)*.
 - **At 256 tokens, bandwidth.** The DS512 call reads about 1.29 GB of weights in 225.5–236.8 µs *(field, E5)*, about
   80–95% of a 6.0–6.8 TB/s stream (estimated), which the baseline pays too.
-- **Tile order changed alone** (DS256 for 1024–3072 tokens, at 2048): mean B/A 1.02654, 95% interval within that
-  run 1.0104–1.0428, every B sample slower in 4 balanced pairs *(field, E16)*; cause unknown
-  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §4).
 - **Other one-constant changes**: [triton/moe](../triton/moe.md) §5.1, §7, §8, §9.
 
 ## Evidence

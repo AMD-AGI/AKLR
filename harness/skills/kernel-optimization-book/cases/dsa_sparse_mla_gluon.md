@@ -70,7 +70,7 @@ of the run-time one.
     19.7 → 25.8 at 40. **Try more, shorter splits** (not timed there): other kernels fill 256 programs with 16 splits of 128 keys at 16
     tokens (11.2 µs, 1.431) and 8 of 256 at 32 (FlyDSL 11.9 µs, 1.67); on aiter's Gluon split-K decode at 8 heads,
     doubling splits under one workgroup per CU took 20–24% off (`../attention/split_kv.md` §5); the speculative-steps
-    op measured 10.7 µs at 12 tokens with 16 splits (192 programs)
+    op measured 10.9 µs at 12 tokens with 16 splits (192 programs)
     ([dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md) § Mechanism).
   - **232–248 tokens, 1.004, 1.005, 0.983 (60.9, 58.7, 60.1 µs):** from 136 tokens a program
     runs 1024 keys in eight steps; time steps 32.3 µs at 120 → 48.0 at 136, then grows to 60.1 at 248 while the
@@ -108,8 +108,6 @@ of the run-time one.
   instruction of the 12–32-token kernels, B/A 0.9970–1.0033 *(field, E9)*.
 - **Raw `vmcnt` waits (8 heads, 128 and 256 tokens)** go stale silently when the copies change: re-derive N from the
   compiled code ([triton/gluon/memory](../triton/gluon/memory.md) §11, [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §8).
-- **The 24-token kernel imports a sibling module relatively:** compile it inside a package
-  ([triton/authoring](../triton/authoring.md) §10).
 
 ## Mechanism
 

@@ -198,7 +198,7 @@ issues the same instructions as 16 and saves none (`gluon/mfma.md` §4).
 
 - **Per-head at 1–2 rows, combined heads in MFMA above** (what the kernels do, not a measured optimum). The 4-row kernel's MFMA branch beat its per-head branch
   1.235–1.248× at 4 rows and 1.975–2.019× at 8; at 1–2 rows the two were within a few per cent either way, unresolved
-  *(field, E2, E16)*. The 1-row kernel runs 4 or 8 heads a program on MFMAs.
+  *(field, E2, E16)*.
 - **Where the gain is.** Up to 32 rows a call reads 2–64 MiB of KV (estimated) and the op runs 3 kernels where the
   baseline runs 7: at about 4 µs per kernel on a Kineto timer, the 4 saved are 16 µs (estimated), 47 %
   of the gain at 32 rows and 86 % or more at 1 to 16 *(field, E9, E15)*; a timer that signals only the timed
@@ -232,7 +232,7 @@ From 16 rows the kernels keep `rows × splits = 512`, nominally two four-wave pr
   chunk, which leaves the last split empty for short rows. No size compares the two.
 - **Where V is gathered is a per-size knob, unablated** (stage 0, 1 or 2 of the producer;
   [attention/gated_attention_launches.md](attention/gated_attention_launches.md) §1). On tile-stream probes async
-  copies ran within −4.3 % to +0.9 % of register loads at 16–32 waves per CU *(field, E14)* but 15–48 % behind at 4
+  copies ran within −4.3 % to +0.8 % of register loads at 16–32 waves per CU *(field, E14)* but 15–48 % behind at 4
   waves per CU with one or two tiles in flight *(field, E21)* (`gluon/memory.md` §8).
 - **`waves_per_eu` is a register choice here, not a grid one** (set 2 at 16 and 32 rows, 3 at 128): at 128 rows it
   traded 164 VGPRs for 84 VGPRs + 63 AGPRs and 113 `v_accvgpr` moves, occupancy 3 either way (LDS allows 2, estimated). Untimed.

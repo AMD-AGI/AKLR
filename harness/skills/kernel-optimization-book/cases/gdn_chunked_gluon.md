@@ -33,7 +33,7 @@ group quantization fused into the output epilogue. Techniques and the Qwen3.5 de
 - **Baseline.** SGLang's `Qwen3_5GatedDeltaNet.forward` / `Qwen3GatedDeltaNet.forward` on many tokens: the chain
   `causal_conv1d_fn`, `fused_gdn_gating`, `chunk_gated_delta_rule`, the norm and the quantization
   (`per_token_group_quant_fp8` in Qwen3.5) *(field, E1)*.
-- **With a bf16 output** (no codes and scales): 25 Qwen3.5 kernels at the same sizes, the same code but the host entry,
+- **With a bf16 output** (no codes and scales): 25 Qwen3.5 kernels, the same code but the host entry,
   measured 1.055–2.541 at their 50 sizes, the lowest 1.055 at 8193 tokens in 5 sequences, then 1.087, 1.095, 1.097 at
   15000 in 3, 8192 in 1, 15360 in 3 *(field, E24)*; nothing else here was measured on them.
 - **Sizes.** A kernel is written for fixed (tokens, sequences) pairs (§ Mechanism); another size has no kernel.
@@ -55,11 +55,11 @@ group quantization fused into the output epilogue. Techniques and the Qwen3.5 de
   them, passed accuracy there *(field, E8)*; a repeat read each within 4.7% at its smallest size *(field, E5)*, no
   accuracy result kept.
 - **Branches no measured size takes were not run;** time and check one before relying on it.
-- **The repack launch is avoidable (cost not measured)**: nine Qwen3.5 kernels copy the projections into grouped order,
-  10 KiB per token each way (estimated); MAP and RSUM read them directly ([triton/gdn](../triton/gdn.md) §7).
+- **A repack launch is avoidable (cost not measured)**: copying the projections into grouped order moves 10 KiB per
+  token each way (estimated); MAP and RSUM read them directly ([triton/gdn](../triton/gdn.md) §7).
 - **Capture and host time.** All 26 replayed from a CUDA graph with new inputs matched the reference (not a test of
-  the zeroing or ragged handling alone); the SGLang integration declines the call while a stream captures (mocked
-  layers) *(field, E11)*, as a length-dependent launch plan must ([triton/authoring](../triton/authoring.md) §8). Run
+  the zeroing or ragged handling alone) *(field, E11)*; a length-dependent launch plan must decline the call while a
+  stream captures ([triton/authoring](../triton/authoring.md) §8). Run
   eager, a launch pays about 1.0 µs of host time per tensor argument (toy kernels), which a graph-replay timer omits
   *(field, E12)*.
 - **Write the conv history after its last reader**, with a barrier where they sit in different waves: committing it

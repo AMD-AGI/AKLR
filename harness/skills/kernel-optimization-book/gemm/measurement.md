@@ -68,7 +68,7 @@ sources:
 - **One process, three or more arms: shuffle the order every rep.** On a power-capped card the slot changes the
   clock: the last slot read +1.3% on a grouped GEMM, and reversing the order moved the "gain" onto the unmodified arm
   *(field, E5)*. Never park the candidate last by habit, and discard the first pass.
-  - A fixed order pinned an A-vs-A pair at +2.2% / −1.9% until shuffled *(field, E6)*.
+  - A fixed order pinned an A-vs-A pair at +2.2% / −1.9% *(field, E6)*.
 - **Add an inert arm** (the candidate switch compiled to the baseline's configuration) and report "candidate minus
   inert": an identical pair read +1.11% in the batch where a candidate read +0.78% *(field, E8)*.
 
@@ -100,7 +100,7 @@ sources:
 ## 4. Noise floors and null controls
 
 - **The floor belongs to a ruler and a cell, and moves between processes.** Measure it in every batch with a
-  same-binary arm read in the same paired rounds, at the cell; never from two reads, which understate the spread 2–5×
+  same-binary arm read in the same paired rounds, at the cell; never from two reads, which understate the spread 1.6–5.3×
   *(field, E15)*.
 - **Report per cell, not only the geometric mean:** between two labels of one binary the geomean stayed within 0.05%
   while one cell read 0.33%
@@ -115,9 +115,9 @@ sources:
 - **Pair the arms by round and judge the paired ratio; the min of N is no steadier than the median** on this timer;
   a planted 1% delay read 1.009–1.010 paired *(field, E48)*. Pairing does not cancel where each arm's tensors sit (§6).
 - **Read each arm on several graph captures and allocations of its inputs.** On aiter's FlyDSL fused MoE no capture
-  was a mode of its own (slowest 1.002–1.013× fastest), and a second allocation read within 2% *(field, E32)*. If
+  was a mode of its own (slowest 1.002–1.013× fastest), and a second allocation read within 2.4% *(field, E32)*. If
   readings split, report both modes; do not average them.
-- **A win count separates a change from placement only from 2% up:** a 2.8% planted delay won every round; at 0.3%
+- **A win count separates a change from placement from 2% up:** a 2.8% planted delay won every round; at 0.3%
   the count matched what the same code on a second allocation reached against itself on a 7.8 µs GEMM *(field, E30)*. Measure a
   same-code count at your kernel first.
 
@@ -126,7 +126,7 @@ sources:
 - **Operands made outside the real path change GEMM time:** all-zero operands ran 155 against 205 µs
   *(field, E20)*; zeros or a constant cut a power-capped GEMM 28% (fp8) and 14% (bf16) *(field, E37)*. Time on
   tensors from the real path; SNR-gate every probe.
-- **Give every arm the same output buffers, pre-warmed:** separate outputs moved aiter's Triton MXFP8 quantizer by 2.5–4.5% at
+- **Give every arm the same output buffers, pre-warmed:** separate outputs moved aiter's Triton MXFP8 quantizer by 2.5–4.4% at
   8192 × 4096 (three offsets) *(field, E49)*. Per-arm allocation in a sweep can hand the win to a placement.
 - **Input placement moves a GEMM too:** where B was allocated moved one binary from 91 to 102 µs and reversed a
   ranking within 2% *(field, E33)*; byte-identical B at different offsets moved Triton GEMMs up to 8%
@@ -196,7 +196,7 @@ Recorded once; measure before acting.
   up to 9% higher than an unprofiled one *(field, E34)*.
 - §4: do not compare readings from different batches, nor correct them with untouched cells. The same binary in a
   later batch moved 3.3% at m=64 (a gap that can differ by GPU); subtracting the other cells' geomean made the error
-  larger; the shortest cells moved most. A same-binary pair in the same rounds differed by 0.03% *(field, E46)*: read
+  larger; the shortest cells moved most. A same-binary pair in the same rounds differed by 0.03–0.08% *(field, E46)*: read
   the candidate and its reference there.
 - §6: swapping arms by copying files biased ~0.4% (idle time, temperature) *(field, E19)*: sleep ~20 s after each
   swap or let a compile separate the arms.

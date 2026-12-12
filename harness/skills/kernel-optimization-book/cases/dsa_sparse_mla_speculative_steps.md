@@ -11,7 +11,7 @@ triton: 3.8.0
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
   - {metric: "speedup over SGLang's tilelang_sparse_fwd, one run per kernel", value: "8 heads: 1.946–2.154 at 1–16 tokens (Gluon); 2.171–2.725 at 20–32 and 1.404–1.455 at 36–48 (FlyDSL)", gpu: MI355X, workload: "fp8 q (tokens, 8, 576) and cache (rows, 576), top-k 2048, bf16 output (tokens, 8, 512); caches of max(65536, 2048 × tokens) rows", date: "2026-12"}
-  - {metric: "speedup over SGLang's triton_sparse_mla_fwd, one run per kernel", value: "8 heads: 1.436–1.594 at 6, 12 tokens (Gluon); 1.66–1.828 at 18–30 and 1.258–1.273 at 36–48 (FlyDSL); 16 heads: 1.383–1.5 at 6, 12 (Gluon); 1.522–1.901 at 18–78 (FlyDSL)", gpu: MI355X, workload: "the same operands with 8 or 16 heads", date: "2026-12"}
+  - {metric: "speedup over SGLang's triton_sparse_mla_fwd, one run per kernel", value: "8 heads: 1.417–1.562 at 6, 12 tokens (Gluon); 1.697–1.883 at 18–30 and 1.267–1.286 at 36–48 (FlyDSL); 16 heads: 1.383–1.5 at 6, 12 (Gluon); 1.522–1.901 at 18–78 (FlyDSL)", gpu: MI355X, workload: "the same operands with 8 or 16 heads", date: "2026-12"}
 ---
 
 # DSA sparse MLA for the steps of speculative decoding: 1–78 tokens, each over its own top-2048, 8 or 16 heads
@@ -37,7 +37,7 @@ with a few lines changed (ring, MFMAs, key sort, merge explained there); the Glu
 
 ## Counter-signals
 
-- **8 heads, 36–48 tokens (weakest: 1.258–1.273 against Triton, 1.404–1.455 against tilelang): try the 4-split
+- **8 heads, 36–48 tokens (weakest: 1.267–1.286 against Triton, 1.404–1.455 against tilelang): try the 4-split
   step.** The 8-head FlyDSL kernel drops from 8 splits to 2 above 32 tokens (72–96 workgroups where 32 tokens fill
   256): 11.9 µs at 32 tokens, 20.4 at 36. The 16-head FlyDSL kernel's 4-split step (§ Code 1) measured 14.2–15.4 µs
   at 36–48 with twice the heads *(field, E1, E2)*; not tried at 8 heads.
@@ -48,8 +48,8 @@ with a few lines changed (ring, MFMAs, key sort, merge explained there); the Glu
   t, t + tokens, …; ids equal mod 8 share an XCD ([gemm/schedule_and_locality](../gemm/schedule_and_locality.md)
   §2). At 128 tokens they share one; at these counts they do not (computed, not observed), so the merge rests on
   the `SC1` scope bits alone.
-- **Gluon sizes, 8.6–11.4 µs for two launches: check the ruler.** They were measured on a profiler with a
-  per-kernel floor of about 4 µs ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
+- **Gluon sizes, 8.6–11.4 µs for two launches: check the ruler.** A profiled timer has a per-kernel floor of about
+  4 µs ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the runs' timer is not recorded.
 - **`sm_scale` is a constexpr in the Gluon kernels:** a new scale builds new binaries, inside a graph capture if it
   first appears there (`../gemm/autotune.md` §6). The FlyDSL kernels take scale × log2 e as a launch argument.
 - **Arms no measured size takes.** The 16-head Gluon kernel is "Scheduled for 8 tokens" but measured at 6 and 12:
@@ -66,16 +66,15 @@ The family *(field, E1, E2)*; "splits" is how many ways a token's 2048 keys are 
 
 | Heads | Tokens | Kernel | Launches | Splits, grid | Speedup (tilelang / Triton) | µs |
 |---|---|---|---|---|---|---|
-| 8 | 1–16 | Gluon | 2 | 64 to 16, 144–256 programs | 1.946–2.154 / 1.594, 1.436 at 6, 12 | 8.6–11.1 |
+| 8 | 1–16 | Gluon | 2 | 64 to 16, 144–256 programs | 1.946–2.154 / 1.562, 1.417 at 6, 12 | 8.6–11.1 |
 | 16 | 6, 12 | Gluon | 2 | 32, 16; 192 programs | — / 1.5, 1.383 | 10.1, 11.4 |
-| 8 | 18–32 | FlyDSL | 1 | 8; 144–256 workgroups | 2.171–2.725 / 1.66–1.828 | 10.1–11.9 |
-| 8 | 36–48 | FlyDSL | 1 | 2; 72–96 workgroups | 1.404–1.455 / 1.258–1.273 | 20.4–20.9 |
+| 8 | 18–32 | FlyDSL | 1 | 8; 144–256 workgroups | 2.171–2.725 / 1.697–1.883 | 10.0–11.9 |
+| 8 | 36–48 | FlyDSL | 1 | 2; 72–96 workgroups | 1.404–1.455 / 1.267–1.286 | 20.4–20.9 |
 | 16 | 18–30 | FlyDSL | 1 | 8; 144–240 workgroups | — / 1.676–1.848 | 10.7–12.4 |
 | 16 | 36–60 | FlyDSL | 1 | 4; 144–240 workgroups | — / 1.644–1.901 | 14.2–17.6 |
 | 16 | 66–78 | FlyDSL | 1 | 2; 132–156 workgroups | — / 1.522–1.541 | 21.1–22.2 |
 
-**FlyDSL.** The 8-head kernel is the 8-head page's with `run` accepting (and ignoring) the replaced kernel's name;
-the 16-head kernel is the 16-head page's with that change and the 4-split step. 8 heads at 18–32 tokens run that page's
+**FlyDSL.** The 8-head kernel is the 8-head page's; the 16-head kernel is the 16-head page's with the 4-split step. 8 heads at 18–32 tokens run that page's
 32-token configuration (8 consecutive splits, grid 8 × tokens); at 36–48 its 128-token one (2 splits, key sort).
 16 heads at 36–60: 512 keys a workgroup, four 32-key chunks a wave; the source's per-split-count switches put 4
 with 8 and 16 for key sort and gather cache policy (no sort, no `SC1`), and with 2 for workgroup order (a token's
@@ -185,8 +184,8 @@ the MFMA's swizzled layouts; the offsets carry its XOR ([triton/gluon/memory](..
 
 ## Result
 
-Per size in E1, E2; ranges in § Mechanism. The same kernel measured nearly the same time against either baseline (8 heads, FlyDSL: 10.6 and 10.7 µs at 24 tokens, 20.8 and 20.9 at 48; Gluon: 9.06 and 9.04 at 6,
-10.6 and 10.5 at 12), so the higher ratios against tilelang's kernel are that baseline's time. The 2.725 at 28
+Per size in E1, E2; ranges in § Mechanism. The same kernel measured nearly the same time against either baseline (8 heads, FlyDSL: 10.6 and 10.6 µs at 24 tokens, 20.8 and 20.9 at 48; Gluon: 9.06 and 9.36 at 6,
+10.6 and 10.9 at 12), so the higher ratios against tilelang's kernel are that baseline's time. The 2.725 at 28
 tokens stands above its neighbours with a kernel time between theirs.
 
 Not timed: FlyDSL against Gluon at one size, a 4-split step at 8 heads, serving slot lists, the 4-split path under

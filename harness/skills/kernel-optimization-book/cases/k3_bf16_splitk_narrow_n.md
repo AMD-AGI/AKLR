@@ -32,12 +32,12 @@ The other kernels, by the names used below:
 - **The N 2112 row-class kernel** (m 8–384 read at run time): the split-K tile of
   [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) folded on a tagged counter, a class per row tile,
   64-column tiles (96 at m 257–384) with K split 7 ways to m 160 and 3 ways to m 384, a tiled path above; its
-  tables also serve N 1536 to m 512 on a skinny path, the N 2048 kernel's ring and fold with m a kernel argument.
+  tables also cover N 1536 to m 512 on a skinny path, the N 2048 kernel's ring and fold with m a kernel argument.
   **The N 1536 row-class kernel** is the same with other tables (§ Counter-signals).
 - **The N 384 kernel** (m 7–256): § N 384.
 
 **Which to run first**, by measured kernel time (one run each; E28–E32): N 2112, the row-class kernel to m 384
-(n2112's folds wait there), n2112 from m 2732. fp32 output: the small-m kernel at even m 2–32 (4.98–6.72 µs against
+(n2112's folds wait there), n2112 from m 2732. fp32 output: the small-m kernel at even m 2–32 (4.98–6.72 µs at m 2–30 against
 the all-m kernel's 5.28–7.87), else the all-m kernel. The two N 2048 kernels share no size; either sends the
 other's to `torch.matmul`.
 
@@ -82,7 +82,7 @@ unrounded; a bf16 `out` or m above 16384 raises.
   | n144 | § Mechanism | 12, 16: 1.013, 1.001 (4.4, 4.56); 60, 64: 0.986, 0.997 (5.32, 5.33) | the m ≤ 112 rows of § Mechanism: 126 workgroups at m 12 and 16, 252 at m 60 and 64. The kernel's time is 4.40–5.36 µs over m 8–64; the estimated baseline time is 8.4 µs at m 8 (1.895), 4.5–5.3 at m 12–32 and 60–64, and 9.9 at m 80 (1.715). E1 read 1.999–2.000 there |
   | n1280 | § Mechanism | 9397: 0.917 (129.0) | unsplit 192×256 (245 workgroups), as in § Mechanism; E3 read 0.962. m 16384 (256×320 unsplit, 256) measured 1.05 (206.0) |
   | N 1024, m 1–128 | § N 1024 and 2048 | 16: 1.034 (6.01); 32: 0.913 (7.42); 64: 0.902 (8.55); 128: 0.825 (11.8) | the whole K on two 8-row M-blocks × 8 columns, 16×8, 16×16 and 32×16 ring tiles, 256 workgroups each; E13 read 1.225, 1.071, 1.129 and 1.069 |
-  | N 1024, m 256–1024 | the waves of a workgroup (eight at m 256) on one ring, K split 4 ways, launch-tagged partials folded by the last split to arrive (its docstring) | 256: 0.958 (12.7) | 64×64 tiles, 64 tiles × 4 splits = 256 workgroups |
+  | N 1024, m 256–1024 | the waves of a workgroup (eight at m 256) on one ring, K split 4 ways, launch-tagged partials folded by the last split to arrive | 256: 0.958 (12.7) | 64×64 tiles, 64 tiles × 4 splits = 256 workgroups |
   | N 512, m 256–1024 | four waves on private two-stage rings, K split across workgroups on different XCDs, which count in on a launch-tagged word (an atomic exchange at split 2, compare-and-swap above); the last to arrive folds | 256: 1.048 (9.19); 512: 1.046 (12.0) | 32×32 tiles split 2 ways (m 256), 64×64 split 4 ways (m 512): 256 workgroups each |
 - **The baseline steps at N 1536** (estimated): 15.3 µs at m 256 to 20.0 at m 260, 20.9 at m 320 to 22.0 at m 325,
   where the padded M of `../gemm/small_m.md` §7 changes (256 to 288, 320 to 352); m 245–255 are the last sizes
@@ -99,7 +99,7 @@ unrounded; a bf16 `out` or m above 16384 raises.
   - fp32 output, m 40–120 and 475: the rotated kernel's K walks (7.8, 9.37 µs at m 50, 80 against
     the all-m kernel's 8.79, 10.7; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: the N 2112 row-class kernel's class for m
     8065–16384 (224×352 tiles) was measured at no size.
-- **Every fold of the six one-file kernels waits on other workgroups:** a late split (another stream on the CUs) runs the
+- **Every fold of n144–n3584 waits on other workgroups:** a late split (another stream on the CUs) runs the
   wait out. Start from a fold that does not wait.
 
   | Kernel | Fold (sizes) | Tag a waiter matches | Poll bound | When the bound is hit | Every split must be resident |
@@ -117,14 +117,13 @@ unrounded; a bf16 `out` or m above 16384 raises.
   scratch is right only while no leftover word equals the launch's tag.
 - **24-bit partials** (n1280 m 56–112, 893 and the 2732 tail; n3584 m 21–56): at most 2⁻¹⁶ of each partial, about
   96 dB under it where partials do not cancel, against a 45 dB bound (computed). Deterministic.
-- **n1280's docstring is stale**: m 16–112 load into registers, m 2732 runs two workgroups a tile, m 16–48 keep fp32.
 - **Code no measured size reaches**: n144's fallbacks; n1280's two-launch split; n1536's branches for m 897–1024,
   2817–4096 and 113–896 (K split 16 at m 113–224, 8 at 225–448); n2112 builds an unlisted m on the next
   listed row (m 113–192 on the m 893 row: 44 workgroups); the row-class kernel's default for m 1057–1152.
 
 ## Mechanism
 
-The six one-file kernels, a kernel per m (the row-class kernels: above). Shared:
+n144–n3584, a kernel per m (the row-class kernels: above). Shared:
 
 - **`mfma_f32_16x16x32_bf16` into fp32** (n768 at m 7: `mfma_f32_4x4x4bf16_1k`).
 - **At m ≤ 112 K is split S ways across workgroups** (S 14 or 7 in n144, 16 in n768 and n1280, 8 in n1536, 7 in
@@ -158,7 +157,7 @@ raises `s_setprio` around its first K step's MFMAs (`../gemm/mainloop.md` §2).
 
 **What each part bought** (each kept step timed beside the one before):
 n144 in-launch fold +5.3–94.0% at m ≤ 112, all changes off +26.2–148.8% *(field, E7)*; n768 6.4–9.7 µs against
-aiter's 10.4–14.8 on its own bench *(field, E8)*; n1280 in-launch reducers +5.2–33.0% at m 16–112, one-round re-tiles +10.0% / +23.0% at m
+aiter's 10.4–14.8 *(field, E8)*; n1280 in-launch reducers +5.2–33.0% at m 16–112, one-round re-tiles +10.0% / +23.0% at m
 9397 / 16384, owner + tail +5.0% at m 2732 (off: m 16384 unchanged *(field, E26)*) *(field, E9)*; n1536 dispatch-
 tagged single-launch fold +33.9–84.9% at m ≤ 112 *(field, E10)*; n2112 flag-gated fold +39.1–82.2% at m ≤ 112, split-major XCD
 order +22.8% at m 893 *(field, E11)*; n3584 224-workgroup split +15.1–76.1%, all off +23.2–125.2% *(field, E12)*.
@@ -249,7 +248,7 @@ over a few candidates per m (`../gemm/autotune.md` §2).
 Kept steps *(field, E20)*: XCD-blocked order m 256 +17.2%; kernarg preload +0.3–1.4%, noise floor 0.4% (`../flydsl/gemm.md` § small_m
 §6; `../flydsl/language/limits.md` § By design); the m 256 split with the 2 × 3 block 9.44–9.47 → 8.48–8.50 µs (on 3
 ring slots 8.55 with 2 × 3, 11.17 with 1 × 6) *(field, E21)*. Fewer workgroups lost at m 35, 70, 140, 154: 120 read
-1.07–1.13, 216–240 read 1.23–1.26 *(field, E25)*. Result: 1.142–1.360 over aiter (16 rounds) *(field, E22)*; in a 2026-12 run 0.923–1.154 *(field, E31)*. Every stress try matched the call alone *(field, E24)*.
+1.00–1.13, 216–240 read 1.23–1.26 *(field, E25)*. Result: 1.142–1.360 over aiter (16 rounds) *(field, E22)*; in a 2026-12 run 0.923–1.154 *(field, E31)*. Every stress try matched the call alone *(field, E24)*.
 
 Counter-signals:
 - **m 7–224 rows come from rows tuned at other m and a short race**, not step-by-step tuning at those m.
@@ -272,7 +271,7 @@ one run on MI355X.
 - E5 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] n2112: m 8 1.059, 12 1.119, 16 1.109, 24 1.582, 32 1.226, 40 1.587, 48 1.346, 56 1.556, 60 1.427, 64 1.446, 80 1.406, 96 1.697, 112 1.547, 893 1.635, 2732 1.044, 9397 1.034, 16384 1.269
 - E6 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] n3584: m 7 1.306, 14 1.229, 21 1.541, 28 1.535, 35 1.627, 42 1.619, 49 1.531, 56 1.763, 70 2.000, 84 1.486, 98 1.685
 - E7 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] n144: one-kernel fold +62.0, 88.7, 94.0, 77.8, 77.0, 57.4, 60.3, 47.2, 48.1, 49.6, 13.9, 7.3, 5.3% at m 8–112 (recorded); LDS-staged large-m loop +32.4, 48.4, 61.6, 66.2% at m 893–16384 (recorded); XCD remap + hand-off +2.4–25.9% at m ≤ 112, +1.1–11.9% at m ≥ 893 (recorded); spread fold +6.1, 12.3, 17.7, 3.0% at m 893–16384 (recorded); all off +26.2–148.8%
-- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=?, the tuning run's own bench, timer not stated] n768 per size, aiter → kernel: m 7 14.48 → 6.41 µs, 14 11.33 → 6.70, 21 10.54 → 6.83, 28 10.94 → 6.96, 35 10.47 → 7.23, 42 10.77 → 7.36, 49 10.41 → 7.71, 56 10.71 → 7.86, 70 10.76 → 8.46, 84 14.84 → 9.16, 98 14.75 → 9.70; the ablation record holds per-step means only
+- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=?, timer not stated] n768 per size, aiter → kernel: m 7 14.48 → 6.41 µs, 14 11.33 → 6.70, 21 10.54 → 6.83, 28 10.94 → 6.96, 35 10.47 → 7.23, 42 10.77 → 7.36, 49 10.41 → 7.71, 56 10.71 → 7.86, 70 10.76 → 8.46, 84 14.84 → 9.16, 98 14.75 → 9.70; per-step means only
 - E9 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] n1280: in-launch reducers +5.2–33.0% at m 16–112 (recorded); re-tiles +10.0 / +23.0% at 9397 / 16384 (recorded); XCD remap + 8-wave pipe +5.1 / +7.1% at 893 / 2732; owner + tail +5.0% at 2732; load order +9.4, 2.7, 2.8, 3.1, 2.1% at m 16–48; 24-bit packing arm failed
 - E10 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] n1536: single-launch fold +33.9–84.9% at m ≤ 112 (recorded); XCD-grouped order + tiles +17.6, 19.2, 3.6, 17.3% at m 893–16384 (recorded); 256 flagged workgroups +4.2–15.6% at m ≤ 112 (recorded); 12-wave split tiles +20.7 / +8.2% at 893 / 2732
 - E11 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] n2112: pipelined kernel + fold +39.1–82.2% at m ≤ 112 (recorded); reducer workgroups +3.9, 3.7, 4.7, 4.7, 5.1, 6.1, 6.9, 9.8% at m 40–112 (recorded); split-major order +22.8% at 893; per-XCD tiles +7.3, 18.1, 4.4% at 2732, 9397, 16384 (recorded); larger tiles +8.3 / +10.5% at 9397 / 16384

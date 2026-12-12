@@ -82,7 +82,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_host_autotune §2.
   1.46–1.49× the MXFP8 kernel's speed *(field, E4)*.
 
 ## 5. Racing configurations when the distribution is unknown
-**The tile size's winner moves inside the served range.** On an MXFP4 fused MoE with balanced routing, BM 128 took 1.15–1.21× BM 32's
+**The tile size's winner moves inside the token range.** On an MXFP4 fused MoE with balanced routing, BM 128 took 1.15–1.21× BM 32's
 time at 4–16 tokens per expert and 0.73–0.87× at 64–256 *(field, E6)*.
 
 **What Turbo's grouped tuners do** (each runs once per static key):

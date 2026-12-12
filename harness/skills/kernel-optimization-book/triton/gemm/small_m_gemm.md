@@ -86,7 +86,7 @@ At M ≤ 16 the N 2624 × K 6144 kernel uses 16 × 16 tiles, `BLOCK_K = 512`, no
 *(field, E4)*, 1.14–1.20× a plain read of its weight at M = 2, 4, 8 *(field, E1)*. This is this kernel's
 configuration, not a rule (§6).
 
-## 6. Split-K under a bitwise contract
+## 6. Split-K under a bitwise requirement
 
 Fewer workgroups than CUs is not a rule for long K: at (M, N, K) = (64, 2624, 12288) split 6 (`BLOCK_N` 64) took
 0.470× the time of an 82-workgroup unsplit kernel (`BLOCK_N` 32) *(field, E13)*. At M = 16 the N 2624 × K 6144
@@ -102,9 +102,9 @@ graph with its per-call scratch *(field, E8)*. The second kernel is one more gra
 
 | N 2624 × K 6144 | launch | time per call |
 |---|---|---|
-| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.62 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under a Kineto timer, that timer's cost per kernel *(field, E9)* (a timer that signals only the timed kernels reads an empty kernel at about 2.2 µs, `../../pitfalls/profiled_timer_floor.md` E9); 1.87 µs more under the device-graph timer *(field, E11)* |
+| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.65 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under a Kineto timer, that timer's cost per kernel *(field, E9)* (a timer that signals only the timed kernels reads an empty kernel at about 2.2 µs, `../../pitfalls/profiled_timer_floor.md` E9); 1.87 µs more under the device-graph timer *(field, E11)* |
 | M = 32 | none: not tuned or measured | — |
-| M ≤ 16 | 16 × 16 tiles, no split (164 workgroups) | 8.01 – 8.39 µs at M = 2 – 8 *(field, E1)* |
+| M ≤ 16 | 16 × 16 tiles, no split (164 workgroups) | 7.98 – 8.40 µs at M = 2 – 8 *(field, E1)* |
 
 **Split count at M = 64.** Swept split ∈ {1, 2, 3, 4, 6, 8, 12} × `BLOCK_N` ∈ {16, 32, 64} (`BLOCK_K=128`, `KROT=0`,
 8 warps, 3 stages, `waves_per_eu=2`, `matrix_instr_nonkdim=16`); all accurate and byte-identical. Split 6 /

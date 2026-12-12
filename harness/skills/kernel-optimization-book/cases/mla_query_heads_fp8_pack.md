@@ -37,8 +37,8 @@ shard, is [cases/mla_cprr_split_kv](mla_cprr_split_kv.md).
   repeat, slice and contiguous copy.
 - **Sizes.** Byte copy: 5 to 480 tokens in steps of 5. Cast: 8 to 64 tokens in steps of 8, 80 to 256 in
   steps of 16, then 320, 352 and 384; every size has 96 heads a token.
-- **Accuracy.** The cast kernel (SGLang's contract) is held to the reference byte for byte, which for the cast tells −0
-  from +0 and one NaN code from another; the byte copy (vLLM's) at tolerance 0, a numeric bound that takes −0 for +0
+- **Accuracy.** The cast kernel is held to the reference byte for byte, which for the cast tells −0
+  from +0 and one NaN code from another; the byte copy at tolerance 0, a numeric bound that takes −0 for +0
   and one NaN for another. Accuracy passed at each of the 119 sizes.
 - **Toolchain.** The byte copy requires FlyDSL 0.4.2 or later, the cast kernel 0.4.0 or later; the version the
   timed runs used is not recorded. This page's `flydsl` field is the book's pin.
@@ -72,7 +72,7 @@ The sizes with the speedup and kernel time, one run each *(field, E1, E2)*; one 
 | Kernel | Tokens | Speedup | Kernel, µs | Workgroups (computed) |
 |---|---|---|---|---|
 | Byte copy | 5, 10, 15 | 2.161, 2.278, 2.497 | 4.42, 4.45, 4.46 | 68, 135, 203 |
-| | 20–80 | 2.617–4.837 | 4.51–4.96 | 270–1,080 |
+| | 20–80 | up to 4.837 | up to 4.96 | 270–1,080 |
 | | 85–240 | 4.855–7.93 | 5.08–7.09 | 1,148–3,240 |
 | | 245–480 | 7.93–9.059 | 7.1–12.0 | 3,308–6,480 |
 | Cast | 8, 16, 24 | 4.556, 4.826, 5.258 | 4.63, 4.7, 4.74 | 1,024, 2,048, 3,072 |
@@ -207,7 +207,7 @@ is held byte for byte.
 
 Nothing was timed for this page. One run per kernel, against the baselines of § Applies when:
 
-- Byte copy *(field, E1)*: 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens, 2.617–4.837 at 20–80, 4.855–7.93
+- Byte copy *(field, E1)*: 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens, 4.837 at 80, 4.855–7.93
   at 85–240 and 7.93–9.059 at 245–480; the kernel's time is 4.42–4.96 µs up to 80 tokens and reaches 11.3 µs at
   480 (12.0 at 470).
 - Cast *(field, E2)*: 4.556, 4.826 and 5.258 at 8, 16 and 24 tokens, 5.619–7.259 at 32–96 and 6.959–7.188

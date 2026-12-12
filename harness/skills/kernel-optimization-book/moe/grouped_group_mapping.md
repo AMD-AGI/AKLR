@@ -146,7 +146,7 @@ Turbo's fp8 kernel uses the SGPR table for G ≤ 8 (`_SGPR_GO_MAX_G`, FP8:97-100
 SGPRs (hipcc reports 106). *(field, E23)* Two `[G+1]` tables fit up to G = 40 and spilled 32 SGPRs at G = 48; two
 G = 32 tables overflow once the kernel's own scalars pass about 40. Read SGPRs and spills at your largest G.
 
-**Per-tile O(G) scan** in a persistent loop: 3–16% at G = 32, 26% to 3.3× at G = 256, worst at K = 512 (E22). Separate
+**Per-tile O(G) scan** in a persistent loop: 3–16% at G = 32, 38% to 3.1× at G = 256, worst at K = 512 (E22). Separate
 it from per-K-step cost with a K sweep (`grouped_tile_pricing.md` §6).
 
 **Do not copy the whole table into every lane:** ≥ G+1 VGPRs a lane. *(field, E23)* 69 VGPRs at G = 64, scratch spill
@@ -181,7 +181,7 @@ Mechanism: `../gemm/datapath.md` §8. What the group dimension adds:
 - The group base `m_start × row_stride` outgrows 32 bits before any group does: through a whole-tensor descriptor
   groups read wrong, silently, once `m_total × row_stride × elem_bytes` reaches 2^32 *(field, E26)*; exactly 2^31
   bf16 elements already loses the last group. Worked out, not measured: 2^32 elements for fp8, 2^30 for fp32; a
-  signed int32 element index overflows at 2^31. If a served shape can reach it:
+  signed int32 element index overflows at 2^31. If a deployed shape can reach it:
   - Fold `m_start × stride × elem_bytes` into the 64-bit base and bound by the group's own span
     `M_g × stride × elem_bytes`, not the cumulative `m_end × stride` (FP8:427-428; `_wgrad_rebase`, FP8:2072-2085).
     *(field, E26)* A cumulative bound returns the next group's rows on a tile's overhang in every group but the first

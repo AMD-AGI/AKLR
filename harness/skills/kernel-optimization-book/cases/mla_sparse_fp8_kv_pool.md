@@ -117,16 +117,13 @@ f16, f32 accumulators, f16 partials of O / l.
   turns indices into addresses four tiles ahead.
 - Lazy running max (moves only past 8 in log2 units); the sink enters once in the merge.
 
-Measured at 128 heads, batch 1–32, pools of 663–4567 pages *(field, E6)*:
-
-| Configuration | 1 | 2 | 4 | 8 | 16 | 32 |
-|---|---|---|---|---|---|---|
-| extra page 2, 8256 indices | 5.081–7.774 | 7.458–8.335 | 6.936–8.049 | 7.393–8.464 | 8.955–9.852 | 10.708–11.045 |
-| extra page 64, 1024 indices | 4.147–4.728 | 4.359–4.76 | 4.202–4.473 | 2.593–2.639 | 3.648–3.733 | 8.764–9.461 |
+Measured at 128 heads, batch 1–32, pools of 663–4567 pages *(field, E6)*: extra page 2 with 8256 indices
+5.081–11.045 (14.6–70.0 µs); extra page 64 with 1024 indices 4.147–4.76 at batch 1–4, 2.593–2.639 at 8, 3.648–3.733
+at 16, 8.764–9.461 at 32.
 
 **The lowest, 2.593–2.639 at batch 8 with 1024 extra indices, is the first batch on the many-group path** (16
-groups): 20.1–20.7 µs against 11.1–12.8 at batch 4 on the few-group path; the 1024-index kernel at 64 heads measured
-its lowest, 2.492–2.934, at the same 16 groups (batch 16). The 8-group threshold was not raced at 16 groups.
+groups): 20.1–20.7 µs against 9.84–12.8 at batch 1–4 on the few-group path; the 1024-index kernel at 64 heads measured
+2.492–2.934 at the same 16 groups (batch 16). The 8-group threshold was not raced at 16 groups.
 
 ## Result
 

@@ -69,7 +69,7 @@ it computes.
 - **Host work in every call**: five scratch tensors allocated per call, so that two streams calling at once do not
   share the route counters (`../pitfalls/state_kept_across_calls.md`), which graph-replay timing leaves out
   (`../pitfalls/eager_call_host_time.md`). One compile per token count.
-- **No record behind** "Per-route stage 1 reads its weights cached at five tokens, non-temporally elsewhere (raced
+- **No measurement behind** "Per-route stage 1 reads its weights cached at five tokens, non-temporally elsewhere (raced
   per M)". Not covered: 256 tokens and more, an expert mask, another top-k, any port, a second GPU.
 
 ## Mechanism

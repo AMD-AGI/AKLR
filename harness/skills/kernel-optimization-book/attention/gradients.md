@@ -98,7 +98,7 @@ Let `A` be the accumulator floats one workgroup holds.
 
 ## 6. Reducing in the producer: the last-arriving workgroup
 - Folding in the last dK/dV workgroup to finish a q tile was correct but lost: *(field, E22)* on a D128 backward
-  1.5–1.8× the time of the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
+  1.5–1.8× the time with the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
 - If built, keep it deterministic: an integer counter with a release, no float atomics, the sum in ascending band
   order.
 - `s_waitcnt` covers only the issuing wave: `s_waitcnt(0)` in every wave → workgroup barrier → the one atomic
@@ -130,7 +130,7 @@ Let `A` be the accumulator floats one workgroup holds.
     3.6% the pipelined reduce still won.
   - Split a knob's effect into body and eviction by running it with and without the co-resident kernel.
     *(field, E34)* A 0.6 ms "ring depth regression" was 0.15 ms body and 0.46 ms evicted reduce.
-  - The tax scales with fold bytes over the body work beside them: 3 unequal chunks instead of 2 gained 1.8% at D64
+  - The tax scales with fold bytes over the body work beside them: unequal chunks instead of equal gained 1.8% at D64
     and lost 1.9% at D128, and 8 slices read 1.35% faster in one round and no better in the next *(field, E35)*.
 
 ## 8. Causal and window masking in the q-loop
@@ -157,7 +157,7 @@ Let `A` be the accumulator floats one workgroup holds.
     bands' zero stores having covered uneven trip counts. Keep q-split at 1.
 
 ## 9. Head dim
-Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was right at D128 and 1.9% slower at D64; band
+Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was D128's setting and 1.9% slower at D64; band
 interleave paid at D128 only (§5); the D128 gap is the workspace (§2).
 
 ## Verify

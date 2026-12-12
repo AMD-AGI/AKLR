@@ -53,7 +53,7 @@ Shared by the three kernels:
   block, no LDS (`../gemm/datapath.md` §10, §7).
 - **K split across the waves of one workgroup**: each wave runs its share of the 32 K blocks into its own
   accumulators; after one barrier the partials are summed through LDS in a fixed wave order. No workspace, no
-  counter, one launch (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4, `../gemm/correctness.md` §8). The cross-workgroup alternative keeps counters between calls (the row-major kernel's Counter-signals).
+  counter, one launch (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4, `../gemm/correctness.md` §8). The cross-workgroup alternative keeps counters between calls (§ Counter-signals).
 - **A through a wave-private LDS area for most sizes**, XOR-swizzled (N 512, 1024) or padded to a 144-byte row
   (N 1536) (`../gemm/datapath.md` §2, §3), filled by DMA in N 512 at m ≥ 1024 and N 1024 at m 128–2048, else from
   registers (`../gemm/datapath.md` §5).

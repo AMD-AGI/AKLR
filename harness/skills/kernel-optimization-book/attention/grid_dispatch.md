@@ -125,7 +125,7 @@ of a split-KV grid is in `split_kv.md` §4.
   your Sq before timing it.
 - **Skip empty segments on the host.** A varlen grid sized by segments × ceil(max_seqlen / BLOCK_M) × heads launches
   workgroups that only exit for every empty segment. Compacting `cu_seqlens` to the non-empty segments cost time at
-  none of 13 places; on aiter's CK varlen forward launching all 64 segments took up to 1.64× as long, in the backward
+  no place measured; on aiter's CK varlen forward launching all 64 segments took up to 1.64× as long, in the backward
   1.03-1.09× (no difference with 32 or more of 64 non-empty) *(field, E50)*. Compact whenever a segment is empty,
   unless the host rewrite sits on the critical path (in a captured graph, compact before capture or on the device).
 

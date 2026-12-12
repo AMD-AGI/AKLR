@@ -36,13 +36,13 @@ measured:
 - **N 4096 × K 256, 512, 1024 at m ≤ 128 (K 1024 also to m 1024): at or near aiter; at the smallest m the kernel sat
   near the timer's floor.** K 256 reads 1.010–1.026 at m ≤ 64 and 1.022 at m = 128 *(field, E1)*. K 512 reads
   0.986–1.000 at m ≤ 128 *(field, E2)*: no K split, one 16×64 tile holds all of K at m ≤ 64 (64 workgroups at m ≤ 16);
-  in one later run it measured 0.988–1.029 at m 1–256 on 4.41–4.65 µs, best 1.006 at m = 2, against an empty kernel's
+  in one later run it measured 0.988–1.029 at m 1–256 on 4.41–4.65 µs, best 1.006 below m = 256, against an empty kernel's
   4.34 µs in E15's run; at m = 1 0.998 on 4.42 µs, a row-major a-scale kernel 1.011 on 4.52 µs *(field, E20)*. K 1024
   is clearly ahead only at m = 2048, 4096 (1.105, 1.110); its four-wave body reads 0.809–1.005 at m = 1, 2 and
   32–1024; its eight-wave split at m = 4, 8, 16 reads 0.998–1.000, 1.073–1.080 the run before *(field, E3, E9)* and
   1.04–1.05 in a paired run where the Kineto and tracer rulers agreed within 0.5% *(field, E15)*. There the kernel
   takes 4.35–4.37 µs, about an empty kernel's 4.34 µs, so the ratio only measures how far aiter sits above that floor.
-  These readings and E19, E20 were taken on timers whose floor was about 4 µs (Kineto, a rocprofiler-sdk tracer); a
+  These readings (Kineto, a rocprofiler-sdk tracer) and E19, E20 were taken on timers whose floor was about 4 µs; a
   timer that reads an empty kernel at about 2.2 µs (`../pitfalls/profiled_timer_floor.md` E9) does not hold such sizes
   at that floor.
 - **N 7168 × K 384 at m ≤ 32 reads 1.020–1.028: aiter runs there.** The kernel's time is flat, 4.23–4.31 µs at

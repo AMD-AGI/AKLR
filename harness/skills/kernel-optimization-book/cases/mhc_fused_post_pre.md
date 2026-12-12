@@ -39,7 +39,7 @@ against the HIP kernel's 8.87, 8.86, 8.94, 9.05, 9.27 (one run each) *(field, E4
 ## Counter-signals
 
 - **T ≤ 64: the smallest margin**, 1.100–1.185 (1.225 at 128, 1.325–1.510 from 256) *(field, E1)*. Over five runs
-  the lowest reading was 1.042 (T 2048, first run), 1.095 in the last three *(field, E2)*. T 1–8 run two
+  the lowest reading was 1.042 (first run), 1.095 in the last three *(field, E2)*. T 1–8 run two
   launches on 4-token rows (table in § Mechanism); hidden 7168 runs T ≤ 4 in one (§ Mechanism, Hidden 7168).
 - **Scalars compile inside the launch.** Each new tuple of the six scalars compiles a kernel pair (Sinkhorn unrolled
   `sinkhorn_iters` times); a tuple first seen inside a CUDA-graph capture compiles there. Compile every variant
@@ -128,7 +128,7 @@ run of the current kernel, one run, ruler not recorded.
 | its time, µs | 8.63 | 8.4 | 8.5 | 8.64 | 8.58 | 8.78 | 9.61 | 10.6 | 12.6 | 17.4 | 28.2 | 48.3 | 86.9 |
 
 All 13 sizes pass accuracy. Hidden 7168 *(field, E4)*: FlyDSL 1.264–1.521 at T 1–128 (7.3–12.3 µs, lowest
-at T 8), HIP 1.243–1.258 at T 1, 2, 4, 7, 8, 16 (8.87–9.27 µs), one run per kernel.
+at T 8), HIP 1.243–1.258 at T 1, 2, 4, 7, 8, 16 (8.86–9.27 µs), one run per kernel.
 
 ## Evidence
 

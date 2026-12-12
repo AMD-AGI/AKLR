@@ -44,7 +44,7 @@ local of 256 experts at inter 2048, and all 256 local at inter 256 or 512. Two k
 
 **1–8 tokens (the per-route kernel)**
 
-- **Inter 256, m 8 (48 routes): 1.178, the per-route kernel's lowest** (own run 2.021) *(field, E24)*. Each route
+- **Inter 256, m 8 (48 routes): 1.178, the per-route kernel's lowest** (own run 2.021) *(field, E24, E17)*. Each route
   sits alone in its 16-row MFMA tile in both stages, 15 of 16 rows discarded; what that costs at these sizes is not
   measured.
 - **m > 8 is not covered.** The path for more than 64 routes (mask-scan launch, routing launch, routes binned per
@@ -69,9 +69,8 @@ local of 256 experts at inter 2048, and all 256 local at inter 256 or 512. Two k
   rounds the same way.
 - **At m 16 several 32-local workgroups store the same activation rows**: same bytes from the same bf16 row, so no
   reader sees a mixed row (code read).
-- **Copies of aiter's FlyDSL code (dbd8bf5bd)** in the 32-local, 64-local and inter-512 kernels: imports, environment
-  reads and a few host-side lines edited; the 32-local kernel carries eight edited copies of aiter's stage builders
-  (about 1.1 MB of its 1.7 MB). A later aiter fix reaches them only by copying it in.
+- **Copies of aiter's FlyDSL code (dbd8bf5bd)** in the 32-local, 64-local and inter-512 kernels: a later aiter fix
+  reaches them only by copying it in.
 - **Shapes are fixed in the code**: inter-256 asserts hidden 4096, inter 256, ≤ 1536 routes, no mask; inter-512
   hard-codes 256 experts, top-6, hidden 4096, inter 512; 32-local assumes 32 of 256, hidden 4096, inter 2048, ≤ 256
   tokens, builders for the five measured m only; 64-local asserts hidden = 16 × global experts, ≤ 64 local.

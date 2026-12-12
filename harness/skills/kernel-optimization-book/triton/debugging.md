@@ -309,7 +309,7 @@ the 64-head path still reads ([cases/dsa_sparse_mla_gluon](../cases/dsa_sparse_m
 ([attention.md](attention.md) §4). Read the host rule and every constexpr branch a constant feeds before changing it,
 and guard combinations with `gl.static_assert` (`gl.static_assert(TILES == 1 or PANEL_CACHE)`).
 
-**A launch never returns** (a spin on a flag nobody sets): only the harness's timeout stops it *(field, E3)*. Run the
+**A launch never returns** (a spin on a flag nobody sets): only a timeout stops it *(field, E3)*. Run the
 launches yourself under `timeout -k 5 <s>` with a host sync after each.
 
 **A GPU memory access fault** comes from the kernel that faulted, not the one that wrote out of bounds: a store into
@@ -350,7 +350,7 @@ check while `AMDGCN_USE_BUFFER_OPS` is on, the default (S27) *(field, E1)*; each
 (§4). Turning `AMDGCN_USE_BUFFER_OPS` off changes plain-Triton code and the cache key; its host effect is not
 measured. A replayed graph pays none of this; eager calls pay it per launch. The ruler's timer ([tuning.md](tuning.md)
 §1) sums the device durations of a call's kernels in graph replay from a profiler; under Kineto a one-wave kernel read
-4.22–4.48 µs, a floor that varies by process, and 6–12 µs kernels read their own time + 0.93–1.15 µs *(field, E1,
+4.17–4.48 µs, a floor that varies by process, and 6–12 µs kernels read their own time + 0.93–1.15 µs *(field, E1,
 E16)* ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
 
 ## 9. Measured a different build
@@ -360,14 +360,12 @@ E16)* ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
   environment (S10). A stale binary comes from a stage override (§1) or a run that never imported your file
   ([measured_a_different_build.md](../pitfalls/measured_a_different_build.md)).
 - **Which Triton ran.** Record Triton, torch, ROCm and FlyDSL versions with every result, and check after installing
-  aiter that the image's Triton (3.8.0) is still installed. The setup these kernels ran under silently skips a kernel
-  whose stated Triton requirement is not met, and kernels stating none ran on whatever was installed *(field, E2)*.
+  aiter that the image's Triton (3.8.0) is still installed.
 - **Same version, another build.** The image's Triton 3.8.0 is built from another tree than the PyPI wheel (§4's
   padded assertion sits at `:1364` in the image, `:1379` in the wheel) *(field, E12)*: confirm compile-only findings
   on the image.
-- **The baseline's aiter** is part of the measurement. Pin it: the setup here installs one aiter commit (dbd8bf5, later
-  v0.1.29) over the sglang image's (285579b6 in v0.5.23; e7d2453f2 in v0.5.22), while a kernel replacing a path inside
-  sglang or vLLM is timed against its image's aiter. Check `direct_url.json` and print
+- **The baseline's aiter** is part of the measurement. Pin it, and time a kernel that replaces a path inside sglang or vLLM
+  against its image's aiter (285579b6 in sglang v0.5.23, e7d2453f2 in v0.5.22). Check `direct_url.json` and print
   `importlib.metadata.version("amd-aiter")` with results. Install with
   `AITER_USE_SYSTEM_TRITON=1 pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@<commit>"`, or aiter's
   setup swaps in its own Triton.
@@ -396,7 +394,7 @@ Check, in order, against the ruler ([tuning.md](tuning.md) §1):
    not agree. Drop the first reading *(field, E1)*.
 2. **The flush.** Read a 1 GiB buffer, do not write one: in eager probes, after a write flush plain loads streamed at 0.49–0.79 of
    their rate after a read flush, while `.cg` loads were not slowed, inflating `.cg` over plain to 1.40–2.22× from
-   1.04–1.12× *(field, E17)*. Unhinted, a read-flushed stream ran 9–19% below a hot one at 64–192 MB and within 1.4% at
+   1.04–1.12× *(field, E17)*. Unhinted, a read-flushed stream ran 9–18% below a hot one at 64–192 MB and within 1.4% at
    512 MB–1 GiB *(field, E18)*.
 3. **Graph replay against eager.** An eager loop of a short kernel times Triton's host path (§8).
 4. **The floor.** Under Kineto every kernel read about 4.1 µs or more (§8); under a rocprofiler-sdk collector see

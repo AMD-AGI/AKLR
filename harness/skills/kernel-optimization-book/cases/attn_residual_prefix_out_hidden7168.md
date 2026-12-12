@@ -63,11 +63,11 @@ vLLM's form and the 14-wave token body two of them share with it:
   | 4, plain | 1.112 (9.38) | 1.119 (9.5) | 1.121 (9.72) | 0.89 (147.0) | 0.91 (287.0) |
   | 4, bank write | 1.111 (9.82) | 1.119 (10.0) | 1.111 (10.4) | 0.911 (158.0) | 0.929 (310.0) |
 
-  The add form reads 0.974–1.02 at 320–384 and 0.79–0.983 at 8192, 16384 with 1–4 rows.
+  The add form reads 0.974–1.02 at 320–384 (1–2 rows) and 0.79–0.983 at 8192, 16384 (1–4).
 - **Why 320–384: the grid passes 256 workgroups, and with 1–4 rows the baseline does not step.** Past 128 tokens
   (the kernel's one threshold) there is no helper and one 14-wave workgroup a token, the same code to 16384 (§ Code
   1). The 1-row plain kernel read 4.48–4.68 µs at 8–256 tokens and 6.76 at 320; all 21 variants step
-  ×1.44–1.56 from 256 to 320, as do the 8-row split and 14-wave add kernels with 8 rows (9.3 to 12.6 µs, 9.23 to 14.3)
+  ×1.44–1.56 from 256 to 320; the 8-row split and 14-wave add kernels step too (9.3 to 12.6 µs, 9.23 to 14.3)
   *(field, E1)*. Plain and with the bank write, the baseline (estimated as speedup × kernel time) grows ×1.12–1.23 over that step with 1–4 rows
   and ×1.59–1.70 with 5–7: 1–4 rows fall from 1.215–1.435 to 0.962–1.142. A second round of the 256 CUs is
   estimated at one workgroup a CU (registers not read; at 72 or fewer two 14-wave workgroups fit a CU:

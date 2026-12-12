@@ -179,8 +179,7 @@ The kernels prescale by an exact power of two and pass `1.0`: `even, odd = gl.sp
   registers, so one instance packs one byte; it needs 2 or more elements per thread on the last axis. The store
   width follows the layout: 32 values per thread per run give one `global_store_dwordx4` (compiled).
 - **Signs.** Converting the signed values, or the magnitudes and OR-ing the two sign bits back after `& 119`, gave
-  the same byte, −0 included, with signs from the fp32 bit patterns *(field, E4)*; `x < 0` for signs (two DeepSeek-V2
-  kernels) loses −0.
+  the same byte, −0 included, with signs from the fp32 bit patterns *(field, E4)*; `x < 0` for signs loses −0.
 - **Two converts into one register**: the ISA asks for a NOP or another write between them (S57); back to back
   gave right bytes in a probe *(field, E4)*, but the kernels write one byte per fresh register.
 - The scale exponent, NaN guards and rounding: [numerics.md](../numerics.md) §3; feeding `mfma_scaled`: [mfma.md](mfma.md).
@@ -242,7 +241,7 @@ the lane-bits 4–5 and `convert_layout` rows are read from the source:
 
 ## 6. Ballots, lane reads and the scalar unit
 ### 6.1 Ballot
-MiniMax-M2's ballot is `_ballot` of §2.5 without the `s_nop`: `"=s,v"`, `dtype=gl.uint64`.
+The ballot is §2.5's `_ballot`: `"=s,v"`, `dtype=gl.uint64`.
 
 - **Per register slot.** Each instance compares one register: bit L of the result is the element lane L holds in that
   register. Lay the ballot axis on the 64 lanes, one element per lane (`BlockedLayout([1], [64], …)`; DSA: one

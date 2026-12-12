@@ -68,8 +68,7 @@ was read.
   ([triton/numerics](../triton/numerics.md) §8).
 - **The rounding points are the kernels' own.** They quantize both expert inputs to MXFP4 per 32, round each route's
   weighted contribution to bf16 (the 1-token kernel: each K-128 half, § Code 2), round the routed sum, then add the
-  gated shared rows; the 1-token and fused-shared kernels quantize silu(gate) · up without a bf16 rounding first. How little room
-  the 11 dB floor leaves: § Unverified records.
+  gated shared rows; the 1-token and fused-shared kernels quantize silu(gate) · up without a bf16 rounding first.
 - **Two selections that must agree.** In the 1-token and fused-shared kernels one program publishes the routes and every
   gate-up program recomputes them (§ Code 1); change both copies together ([triton/moe](../triton/moe.md) §5.3).
 - **Scratch that shares storage.** The 256-token kernel (and the 9216-token kernel at 10240 and 14336) keeps partials in the first
@@ -276,14 +275,6 @@ them. The layouts are written for K 256 or 512 and N 64 or 128 ([triton/moe](../
 The speedups and times are in § Mechanism's two tables, one run each against the op's baseline, the ruler's
 settings not recorded *(field, E1, E2)*: first op 2.906 at 1 token falling to 1.181 at 128, then 1.403–1.553 from 1024;
 second op 1.427 and 1.357 (Gluon), 1.119–1.325 (FlyDSL). Nothing else was timed.
-
-## Unverified records
-
-- A note on the first op's accuracy bound says that the routed experts' MXFP4 activations bring `out` to 13 to 16 dB
-  on its test inputs, where SGLang's small-M kernel, which keeps them in bf16, comes to about 48 dB, and that a
-  result without the shared expert, with it ungated, or with its gate and up rows swapped falls to 1 to 9 dB from
-  4 tokens on. A note on the second op's bound gives 24 to 35 dB for kernels and under 3 dB without the shared
-  expert. Neither states a run.
 
 ## Evidence
 

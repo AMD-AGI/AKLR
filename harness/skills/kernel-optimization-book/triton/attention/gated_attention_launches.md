@@ -72,7 +72,7 @@ The nine kernels' staging (the case page's kernels: its §4, §5, §12):
   returns and read it back as the P·V operand *(field, E13)*. Every producer staging V in LDS, padded or swizzled,
   reads it with gfx950's transposing `ds_read_b64_tr_b8` *(field, E8)* (`../../attention/lds.md` §1).
 - **Cache bits are chosen per size** (V `.cg` at 32 and 64 rows, K `.cg` at 64; `.cs` / `.cg` / `.cv` / `.wt` on DSA
-  partials and panels); without V's `.cg` at 32 rows or K's at 64 the call ran 0.6–1.9% faster *(field, E7)*: test them
+  partials and panels); without V's `.cg` at 32 rows or K's at 64 the call ran 0.6–2.0% faster *(field, E7)*: test them
   at your size (`../gluon/memory.md` §6, `../tuning.md` §11).
 
 ## 2. The gate and fp8 group quantization in the merge launch

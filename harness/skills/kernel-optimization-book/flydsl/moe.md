@@ -94,7 +94,7 @@ page reads from, are in `../cases/fused_moe_shuffled_16x16_few_tokens.md` §8.
 | `moe_sorting_kernel.py` | token sort by expert | — | — |
 
 `moe_gemm_2stage` has f16/bf16/f32 outputs. `mxfp_moe` stage 1 fuses gate+up, SiLU and an fp4 re-quantization of
-the intermediate, with its own sorting contract (`cumsum` plus `m_indices`, `mxfp_moe/__init__.py:4-17`).
+the intermediate, with its own sorting input (`cumsum` plus `m_indices`, `mxfp_moe/__init__.py:4-17`).
 `moe_2stage_a16wmix` issues one K=32 MFMA per K step on gfx950, two K=16 elsewhere
 (`moe_2stage_a16wmix/utils.py:26-38`).
 

@@ -39,8 +39,8 @@ Re-time the baseline at the version the call site runs: aiter a6c759b1f takes 20
 older aiter of E1 took 71.6 µs *(field, E2)*.
 
 An id mismatch between the router and aiter here is tie order (aiter differs from float64 only on tied scores)
-*(field, E2)*; whether tie order may differ is the caller's rule, and this op's rule (lower expert first, compared
-in order) makes it an error.
+*(field, E2)*; whether tie order may differ is the caller's rule; where the op breaks ties toward the lower expert,
+it is an error.
 
 ## Root cause
 

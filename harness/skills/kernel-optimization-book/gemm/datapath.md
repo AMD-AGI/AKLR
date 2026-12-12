@@ -222,8 +222,8 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §8.
   Turbo runs NN and TN with no transposed copy (`S2RLoaderTr`, GH:1831-1963).
 - The lane→element map stays inside each 16-lane group, but each lane's own 8-byte-aligned address picks the row
   (`tr_b8`: lane l, byte b from byte l mod 8 of the row read by group lane 2b + ⌊(l mod 16)/8⌋) *(field, E34)*.
-- *(field, E25)* Do not replace four `ds_read_b64_tr_b8` with two `ds_read_b128` at the same addresses: they collide on
-  banks (grouped GEMM wgrad speed score, higher is faster, 0.971 → 0.566). Instruction and layout change together.
+- *(field, E25)* Do not replace four `ds_read_b64_tr_b8` with two `ds_read_b128` at the same addresses
+  (grouped GEMM wgrad speed score, higher is faster, 0.971 → 0.566). Instruction and layout change together.
 - A transpose-read operand costs more LDS instructions per MAC (8 B against 16 B per read); an MXFP8 NT grouped GEMM ran
   an estimated 11–14% faster per K iteration than an fp8 TN one (other differences too).
 

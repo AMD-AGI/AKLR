@@ -71,8 +71,8 @@ grids, wave counts; evaluated on a CPU).
 - **Two kernels at a size are one run each, not a ranking**: 2.873 vs 2.346 (keys, 256 tokens), 4.31 vs 3.687
   (second op, 64) *(field, E1, E2)*.
 - **Keys alone, 1–64 tokens: time does not move with size**, 8.6–9.2 µs, two launches each *(field, E1)*. On a
-  profiler with a per-kernel floor of about 4 µs ([triton/tuning](../triton/tuning.md) §1), which these values were
-  taken on, the ratio there counts launches (estimated); a kernel tracer reads an empty kernel at about 2.2 µs
+  profiler with a per-kernel floor of about 4 µs ([triton/tuning](../triton/tuning.md) §1) the ratio there would count
+  launches (E1 does not record the ruler); a kernel tracer reads an empty kernel at about 2.2 µs
   (`../pitfalls/profiled_timer_floor.md` E9).
 - **Cache past 2^31 − 2 bytes (> 254,200 pages) not exercised.** Measured sizes have 1 to 256 pages. Buffer stores at
   32-bit offsets drop silently past 2^31 − 2 bytes ([triton/gluon/memory](../triton/gluon/memory.md) §3); gate the

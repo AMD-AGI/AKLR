@@ -139,7 +139,7 @@ quantization: [../numerics.md](../numerics.md) §1, §3. A compiled tile: §3.
   `0x7F7F7F7F`.
 - **Mixed formats** (S6) run at the F8 rate; give an fp8 operand `k_width` 16 (§5) *(field, E5)*.
 - **Upcast instead**: `gl.amd.cdna4.scaled_upcast(w, s, gl.bfloat16, axis=1)` takes raw E8M0 bytes already expanded
-  over each 32-group (S6; otherwise wrong *(field, E5)*). Upcast + bf16 GEMM beat quantize + scaled GEMM only at
+  over each 32-group (S6; otherwise wrong *(field, E5)*). Upcast + bf16 GEMM beat quantize + scaled GEMM at
   M ≤ 16 on one-wave tiles (0.823–0.863×, the saved quantize launch) and lost from M = 128 *(field, E15)* and on most
   other tiles *(field, E19)*, one run each; the two compute different targets, X·dequant(W) against
   quant(X)·dequant(W).

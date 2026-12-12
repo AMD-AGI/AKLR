@@ -56,7 +56,7 @@ Of 193 measured sizes at N 3648, 68 are under 1 and 102 less than 5% faster than
   rows).
 - **N 3648, m 48–120: 0.884–1.031 over 18 sizes in every kernel, 15 under 1, no cause named** (per kernel in
   § Result and E3). Four kernels measured 15.4–16.5 µs at m 80 and 17.7–19.1 at m 120; the baseline (estimated here and
-  below as speedup × kernel time) 15.4–15.6 and 18.1–18.2 *(field, E3)*. At N 3584 three kernels measured 1.078–1.203
+  below as speedup × kernel time) 15.4–15.6 and 18.1–18.2 *(field, E3)*. At N 3584 three kernels measured 0.964–1.203
   at m 70–128.
 - **N 3648, m 3000 and up:** 0.969–1.041 over ten sizes of the run-time entry, seven under 1 (m 4096–7688 below).
 - **N 1536 × K 1536, m ≤ 100:** 0.943–1.011 on the band kernel at m 8–100 (1.065 at m 2), 1.039–1.047 at m 4–32 on the tile kernel (1.043 at

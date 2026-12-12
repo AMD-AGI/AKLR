@@ -82,8 +82,7 @@ and what `gl.convert_layout` costs. Moving data: `memory.md`; MFMA: `mfma.md`; t
 | `DistributedLinearLayout(reg_bases, lane_bases, warp_bases, block_bases, shape)` (S10) | one basis per bit of the register, lane and wave index; coordinates are the XOR of the set bits' bases; a zero basis is a copy | ownerships no BlockedLayout expresses: copy layouts (§6.4), scale tiles (`../../cases/a8w8_gluon_n3072_n7168.md` §10), MX scales (§3) |
 - A BlockedLayout covers `size_per_thread × threads_per_warp × warps_per_cta` per dimension: `BlockedLayout([1, 8], [8,
   8], [4, 1], [1, 0])` covers 32×64; on 64×64 it gains a register basis, on 16×64 waves 2 and 3 copy waves 0 and 1.
-  Lane and wave copies are masked out of stores and atomics (S33) and their waves idle (MM256-FP4's
-  combine at 4096 tokens idles 2 of 4); register copies are not for atomics, which counted every copy (`buffer_store` wrote twice in 8 of 153
+  Lane and wave copies are masked out of stores and atomics (S33) and their waves idle; register copies are not for atomics, which counted every copy (`buffer_store` wrote twice in 8 of 153
   cases, `gl.store` once) *(field, E1)*. Copies placed on purpose keep reductions wave-local (§6.7).
 - **Build index vectors in a slice of the layout the data must land in**: `gl.arange(0, BN, gl.SliceLayout(0, L))` for
   columns, `SliceLayout(1, L)` for rows, broadcast back with `[None, :]` / `[:, None]`: the load lands in `L` with no
@@ -346,7 +345,7 @@ Compiled with K = 2048, N = 256, `num_warps=4`, pointers 16-byte aligned; instru
 Loading in the operand layout removes every LDS round trip and barrier from the loop but gives up coalescing of the
 weight (64-byte runs instead of 128), which a preshuffled weight restores (§6.3). Timed, `CONVERT_B=1` took
 0.67–0.96× the all-zeros time at BN = 64 on two shapes (0.67 at 1024 rows, not this 16-row tile), but 1.44× at
-BN = 64 on a flushed N 16384 × K 8192 weight and 1.15–1.18× at BN = 256 *(field, E23, E29)*: instruction counts do not
+BN = 64 on a flushed N 16384 × K 8192 weight and 0.82–1.18× at BN = 256 *(field, E23, E29)*: instruction counts do not
 isolate a conversion's cost; time the variants at your BN and shape.
 ## Evidence
 

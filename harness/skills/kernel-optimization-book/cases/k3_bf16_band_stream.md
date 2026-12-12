@@ -62,12 +62,12 @@ in two row blocks at m 161–640.
   m 80–336 at K 4224 measured 1.053 (22.7) at m 160. K 4224 at m 480, 1.028 (38.0), is the band kernel
   of [bf16_large_m_whole_k_tiles](bf16_large_m_whole_k_tiles.md): 64 bands of 112 columns, 4 workgroups a band.
 - **Less than 3% faster in the one-run measurement** (repeat counts in § Result):
-  - k768 at m 8–64, 96 and 112: 0.994–1.027 *(field, E1)*, on the skinny, ring and small-tile paths; the kernel's
-    author notes that aiter is tuned for this shape. Sizes this close cross 3% between runs: m 32 read 1.002 in
-    one run, 1.029 and 1.038 in the two arms of another, on the same final ISA *(field, E1)*.
+  - k768 at m 8–64, 96 and 112: 0.994–1.027 *(field, E1)*, on the skinny, ring and small-tile paths. Sizes this
+    close cross 3% between runs: m 32 read 1.002 in one run, 1.029 and 1.038 in the two arms of another, on the same
+    final ISA *(field, E1)*.
   - k1536 at m 32 (1.005), 893 (1.025) and 16384 (0.999) *(field, E2)*; k3584 at 16384 (0.945) *(field, E4)*; k4224
     at 2732 (1.020) and 16384 (0.935) *(field, E5, E6)*. At m 16384 all three run the persistent 256×256 grid.
-- **k4224 at m 56–112: a split-K fold on flags whose tag does not change between calls.** The last split polls flag
+- **A split-K fold on flags whose tag does not change between calls.** The last split polls flag
   words (a fixed constant XOR the tile index XOR `split << 16`) in a `torch.empty` workspace, at most 65536 polls
   with `s_sleep 1`, stores NaN if a producer has not arrived, and clears the flags with plain stores. With another
   stream on the CUs a late split runs the polls out and this call stores NaN; a flag word is also read before the
@@ -287,7 +287,7 @@ tiles of their bands (cached, not `nt`) into LDS nobody reads, 18–36 loads a t
 - E15 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] n18432: port +7.5–113.4% (recorded); 72-column blocks + A first +0.1–17.2%, +17.2% at m 112 (recorded); line-aligned block + strip −0.4 to +3.1%
 - E16 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench against the starting kernel, as recorded] n20480: its one kept step, the n18432 design at N 20480, +7.9–42.9% over the starting kernel
 - E17 [2026-10, gfx950, FlyDSL 0.3.2, N=?, same-process paired bench] k4224 persistent grid against the version before: outputs bitwise equal, +1.4% at m 9397, +2.6% at m 16384
-- E18 [2026-10, gfx950, FlyDSL 0.3.2, N=?, the tuning run's own bench, timer not stated] k1792: split-K 2 in one launch with a flag hand-off 9.89 µs at m 7 to 15.76 µs at m 98 against 6.13–11.55 µs for the single-pass kernel
+- E18 [2026-10, gfx950, FlyDSL 0.3.2, N=?, timer not stated] k1792: split-K 2 in one launch with a flag hand-off 9.89 µs at m 7 to 15.76 µs at m 98 against 6.13–11.55 µs for the single-pass kernel
 - E19 [2026-11, gfx950, FlyDSL 0.3.2, N=16, one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays with L2 flushed before each call, one MI355X, aiter 0.1.21.dev66+gdbd8bf5bd] N 4096 × K 2048: 1.372, 1.407, 1.395, 1.434, 1.449, 1.362, 1.297, 1.118 at m 1, 2, 4, 8, 16, 32, 64, 128; accuracy passed
 - E20 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the ruler of E19] N 6144 × K 1536: 1.592, 1.579, 1.567, 1.546, 1.491, 1.486, 1.427, 1.449 at m 1, 2, 4, 8, 16, 32, 64, 128; accuracy passed
 - E21 [2026-11, gfx950, FlyDSL 0.3.2, N=20, eager and op-level CUDA-graph stress on one MI355X, each try compared byte for byte with an eager call alone] N 4096 × K 2048 and N 6144 × K 1536, every size: streams limited to 16 and 64 CUs; a second concurrent call on the same inputs; one captured graph replayed on the same inputs, 20 tries each; one graph replayed 24 times with three input sets rotated into its buffers; two calls at once on two streams with different inputs, unrestricted and both on the same 64 CUs, 20 tries each: 0 tries differ

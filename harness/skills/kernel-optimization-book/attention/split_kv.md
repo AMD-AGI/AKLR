@@ -36,8 +36,7 @@ sources:
 > With few query rows per head against a long KV (decode), the grid comes from splitting the KV range: a producer
 > writes one partial output and LSE per split, and a combine merges them. FlyDSL's forward does this with a second
 > launch (`flash_attn_gfx950.py:1010-1016`); its MLA decode takes the partial buffers as arguments
-> (`mla_fwd_decode.py:63-64`). Kernel deltas are time (negative = faster); decode-step benchmark deltas are score
-> (positive = better).
+> (`mla_fwd_decode.py:63-64`). Kernel deltas are time (negative = faster).
 
 ## Route here when
 - An attention call with few query rows per head is a producer plus a combine, and the pair is a visible share of
@@ -65,8 +64,8 @@ sources:
 - On the MLA decode (online merge), one wave per (row, head) made the call 17% slower than 256 lanes at 32 partials
   and was 5.7% faster than 512 at 4 partials *(field, E60)*.
 - Too few combine workgroups: split the value dimension into disjoint column slices, each its own workgroup
-  (bit-identical; each recomputes the weights from the LSE column). 2–8 slices took 12–39% off at 96–1536
-  unsliced workgroups (2 slices 3.4% at 224 with 32 partials), cost 4–47% at 6144, and lost at every 12288 total *(field, E61)*: keep unsliced × slices at or under 6144 workgroups (24 per
+  (bit-identical; each recomputes the weights from the LSE column). 2–8 slices took 11–39% off at 96–1536
+  unsliced workgroups (2 slices with 32 partials: 3.4% at 224, none at 1536), cost 4–47% at 6144, and lost at every 12288 total *(field, E61)*: keep unsliced × slices at or under 6144 workgroups (24 per
   CU), the largest total that gained. Re-measure behind your producer.
 
 ## 2. Merging producer and combine: a persistent, cooperative rendezvous
@@ -124,10 +123,10 @@ order, so the output bits do not depend on who merged *(field, E64)*.
   loads over the splits adds about one memory round trip per split. On sglang's Triton split-K DSA decode the fold's
   tail was 36.2 µs at 64 splits (about 0.56 µs per split) against 4.3–4.8 µs for a separate reduce, 3.71× the time of
   split + reduce, and no difference at 2 *(field, E66)*. On the FlyDSL MLA decode of §2 the last-arrival merge lost
-  10.5% at 15 splits and 5.0% at 8 and won 5.2% at 2 *(field, E68)*. At 15–64 splits keep a separate reduce or let
+  10.6% at 15 splits and 5.0% at 8 and won 5.2% at 2 *(field, E68)*. At 15–64 splits keep a separate reduce or let
   every split merge a slice (§2); at 8 the fold lost on both kernels; at 4 time both; at 2 it tied or won.
 - **The producer pays for the reduce**: its registers sit on the whole producer and its tail is exposed. The fold made
-  the Triton producer 5.87× slower at 64 splits, with VGPRs up to 512 and spills *(field, E66)*. Compare with
+  the Triton producer 5.9× slower at 64 splits, with VGPRs up to 512 and spills *(field, E66)*. Compare with
   producer plus separate reduce.
 - **No agent-scope fence in the epilogue; its price grows with the workgroups fencing at once**: a release cost 0.4 µs
   at 64 CTAs and 3.5–8.5 µs at 512 *(field, E66)*; release + acquire 6% at 8 workgroups and 45–76% at 256 on a FlyDSL
@@ -181,11 +180,11 @@ order, so the output bits do not depend on who merged *(field, E64)*.
   one CTA per CU doubling the splits down to one 64-key tile took 20–24% off; past it, halving the splits was 14%
   faster *(field, E72)*. Race split counts on both sides of one CTA per CU.
 - **Tiles per split jump at divisibility boundaries**: 2048 → 2053 keys (1 → 2 tiles per split) took 25–29% more;
-  within a tile count a key more or less made no difference *(field, E73)*. Pick splits so the served key count lands
+  within a tile count a key more or less made no difference *(field, E73)*. Pick splits so the production key count lands
   just under a multiple of splits × BLOCK_K, and check the index load width in the ISA for odd counts.
 - **An output that is not a reduction splits with zero merge.** Index-score logits split along KV write disjoint
   columns, bit-identical. On aiter's Gluon fp8 MQA logits (32 heads) 33 rows × 156001 keys ran 16.1× faster at 48
-  splits (6.2 workgroups per CU), 1 row 132× at 1024 splits, and every step up to 6 per CU gained 9–11%; one split per
+  splits (6.2 workgroups per CU), 1 row 132× at 1024 splits, and steps from 2 to 6 per CU gained 9–11%; one split per
   16384 keys left 13.5× on the table at 1 row *(field, E74)*. Sweep until keys per split or a launcher switch stops it, and
   again at another head count (a split's fixed cost grows with the heads, estimated;
   `../cases/fp8_paged_mqa_logits.md` § Mechanism).
@@ -199,7 +198,7 @@ order, so the output bits do not depend on who merged *(field, E64)*.
   *(field, E75)*: equal slopes, so what is left is the 4 µs intercept gap, not bandwidth. Refit after any split-count
   change (the line held only between them).
 - A grid-fixed sweep of real tiles prices a tile only where padding tiles are cheap: with every chunk's data removed
-  the call still took 72–84% of its time *(field, E75)*. Read the intercept first; where it is a large share, a bytes
+  the call still took 70–83% of its time *(field, E75)*. Read the intercept first; where it is a large share, a bytes
   fit misleads.
 - A plain gather shows what the pattern allows (in Triton, random 512 B rows ran 33% faster than 576 B rows, and
   aligning those did not help *(field, E27)*), but is no ceiling: a tuned producer beat it by 5.9–9.5% *(field, E28)*.
@@ -278,8 +277,7 @@ Recorded once on kernels not in the book; measure before acting on them.
 A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
 (`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
 `FlyDSL ?`. `Triton`, `Gluon` or `HIP` in place of FlyDSL: the line measured a kernel of the same kind written in that
-language, or bare graph nodes. "Decode-step score" is that tuning run's ruler: the geomean over c8/c10/c14 of `BASE_US` /
-(one decode step of absorb BMM + sparse-MLA producer and combine). The FlyDSL decode producer and combine are aiter's
+language, or bare graph nodes. The FlyDSL decode producer and combine are aiter's
 `sparse_mla_decode` / `mla_decode_combine` (GLM-5.2 TP4/EP4, H=16, topk 2048, fp8 KV in 576 B rows; MI355X, 256 CUs).
 
 

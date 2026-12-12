@@ -55,15 +55,15 @@ A row's label names the kernel in every table below; a name in code font is a fu
 
 The four GEMMs share the device kernel in a header (GEMM 19360's differs in the K-split fold, §5) and keep N, K,
 the m limit and the tile table in the entry file. Every entry file ends with a macro expanding `TORCH_EXTENSION_NAME` before `TORCH_LIBRARY`, then
-`m.def("run(…) -> ()", &run)`; `run` writes the tensors its schema marks `!`. All eleven take
+`m.def("run(…) -> ()", &run)`; `run` writes the tensors its signature marks `!`. All eleven take
 `at::hip::getCurrentHIPStream()`; no `run` synchronizes or reads a result back.
 
-| Kernel | Schema of `run` | `TORCH_CHECK`ed | Not checked | Device guard, launch | Allocated per call |
+| Kernel | Signature of `run` | `TORCH_CHECK`ed | Not checked | Device guard, launch | Allocated per call |
 |---|---|---|---|---|---|
 | GEMM (all four) | `(Tensor a, Tensor b, bool trans_b, Tensor? bias, ScalarType? out_dtype, Tensor(a!) out)` | `trans_b`, no bias, bf16 out, shapes against N and K, bf16, contiguity, one device, m ≤ 256 (128 at K 4096); m 0 returns | — | none; stream's device checked against `a`'s; `gemm_kernel<C><<<dim3(C::G), dim3(C::T), 0, stream>>>` | with K split, one uninitialized `at::empty` int64: flag words then fp32 planes |
 | quant 128, quant 32 | `(Tensor x, Tensor(a!) quantized, Tensor(b!) scales)` | nothing | everything: inputs must be contiguous, hidden a multiple of the group | none | nothing |
 | logits | `(q, kv_cache, weights, context_lens, block_tables, Tensor(a!) logits, int page_size, bool preshuffled)` | page 64, preshuffled keys, one 32-head query a row, contiguity | dtypes and devices; a page id's range (a page loads from the pool's base + page id · 8448) | `OptionalHIPGuardMasqueradingAsCUDA`; `hipLaunchKernelGGL` with one `Params` by value; `C10_HIP_CHECK(hipGetLastError())` | nothing; reads `multiProcessorCount` |
-| verify 5, verify 8 | 16 tensors, `float scale`, three `float?` gates; six `Tensor(a!)`; verify 8 adds an unread `str storage` | dtype and device of each (`check_tensor`), shapes, unit inner strides, 16-byte-aligned channel octets, ring sizes, contiguous output, gate arguments, int32 range, 2–8 tokens (`launch_steps`) | the index vectors' upper bound | guard; `<<<grid, dim3(256), 0, stream>>>` with a params struct; `C10_HIP_CHECK` | nothing; verify 8 copies unaligned convolution rows dense |
+| verify 5, verify 8 | 16 tensors, `float scale`, three `float?` gates; six `Tensor(a!)` | dtype and device of each (`check_tensor`), shapes, unit inner strides, 16-byte-aligned channel octets, ring sizes, contiguous output, gate arguments, int32 range, 2–8 tokens (`launch_steps`) | the index vectors' upper bound | guard; `<<<grid, dim3(256), 0, stream>>>` with a params struct; `C10_HIP_CHECK` | nothing; verify 8 copies unaligned convolution rows dense |
 | top-k | `(score, lengths, page_table_size_1, cu_seqlens_q, Tensor(a!) out_page_indices)` | output 2048 wide, contiguity | dtypes and devices; lengths must be within the table's width | guard; `hipLaunchKernelGGL`; `C10_HIP_CHECK` on memset and launch | above 16,384 scores a row, one byte tensor, 165,120 bytes a row |
 | mHC | 18 arguments: seven inputs, five floats, an int, `Tensor? norm_weight`, four `Tensor(a!)`–`Tensor(d!)` | nothing | everything: `norm_weight` required; hidden 7168 a literal | none; `<<<…>>>` twice | two fp32 `at::empty`: (112, tokens, 32) partials, (112, tokens) sums of squares |
 

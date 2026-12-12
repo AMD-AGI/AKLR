@@ -38,7 +38,7 @@ every number looks normal. On FlyDSL 0.5.0 a bf16 GEMV (m=1, k=7168) edited to r
 1. **The harness overwrites the tree.** A remote-run wrapper rsynced the local repository over the remote one
    before every call, `*.py` not excluded (S1): remote edits were replaced by the local HEAD.
 2. **The process imports another tree.** An editable install pointing at another checkout, or the `PYTHONPATH`
-   order, decides what loads (`import aiter` loads the first `flydsl` on the path, S2); a GLM-5.2 server imported
+   order, decides what loads (`import aiter` loads the first `flydsl` on the path, S2); a server imported
    sglang from a checkout the edits never reached (S5).
 3. **A cache returns an earlier binary**: `../flydsl/debug-flydsl-kernel.md` § What the cache key sees.
 4. **Another venv or FlyDSL version** (`../flydsl/language/version_notes.md` § Behaviour that changes without an
@@ -93,7 +93,7 @@ cited: 0.5.0 and 0.3.2). Measured on FlyDSL 0.5.0, MI355X: a bf16 GEMV (E1) and 
 
 - E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] K steps edited from 14 to 7 (half of B read, cannot be correct) after the launcher's first call, through a module global or a closure dict mutated in place, under a launch cache keyed by argument signatures: edited over unedited 0.9996 / 0.9999 (n=896) and 1.0002 / 1.0005 (n=8192), SNR 47.4–47.6 dB (n=896) and 131.8 dB (n=8192) as before the edit; the same edit with the launcher rebuilt, a new closure dict or a new closure int: SNR 2.7 dB (n=896), 3.0 dB (n=8192), time 0.992 (n=896, 4.324 against 4.356 µs, no difference) and 0.541 (n=8192, 11.01 against 20.34 µs); full-K SNR 47.9 / 131.8 dB; control 1.0000 / 1.0005 (bf16 dot2 GEMV, m=1, k=7168, n=896 and 8192: 224 and 2048 workgroups)
 - E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, cache and dump files counted in child processes with their own folders, run again on a second GPU] with the build in the disk cache, a `FLYDSL_DUMP_IR=1` run wrote 1 final ISA and added 0 cache entries (m=64); three configs of one builder (m=4, 64, 128) gave 1 kernel name, aiter's FlyDSL hgemm 3; an in-place ×2 edit of the output with the earlier build cached read SNR −0.0003 dB (m=64); plain-built over dump-built: 1.0001 (m=1), 0.9993 (m=4), 1.0000 (m=64), 1.0004 (m=128), no difference; control 1.0004 (FlyDSL bf16 GEMM N=1024 K=7168: dot GEMV at m=1, split-K-over-waves MFMA tile at m=4–128)
-- S1 `sync()` rsyncs `REPO_LOCAL` over the remote tree and runs before every command; the exclude list keeps `*.py`
+- S1 it rsyncs the local tree over the remote tree before every command; the exclude list keeps `*.py`
 - S2 `import aiter` imports whatever flydsl is first on `PYTHONPATH`; aiter's FlyDSL a8w8 kernel then failed under 0.2.4 and 0.4.0
 - S5 the server imports `sglang` from a separate checkout, not from the tree the edits are rsynced to (2026-09)
 - S7 ROCm/aiter@e7d2453f2:requirements.txt:24 `flydsl==0.3.4.1`; `lmsysorg/sglang:v0.5.22-rocm10-mi35x` is built with `AITER_COMMIT=e7d2453f2` and installs that file (history step 94); nothing later installs FlyDSL

@@ -48,7 +48,7 @@ and is wrong from 17 tokens (its 12-token schedule projects rows 0–15 only, `p
 - **Baseline.** SGLang's `KimiK3MoE._forward_fused` up to its all-reduce (0.5.22, 0.5.23) on aiter: merged front GEMM,
   shared `SituAndMul` and down GEMM, `biased_grouped_topk`, `fused_moe` at `per_1x32` with `Situv2`. The expert step
   alone in FlyDSL: [cases/fused_moe_situv2_a8w4_dim3584](fused_moe_situv2_a8w4_dim3584.md).
-- **Sizes.** 47 token counts 1–256. 4096, 5120, 6144, 8192 are named sizes of the op with no kernel.
+- **Sizes.** 47 token counts 1–256; no kernel at 4096, 5120, 6144, 8192.
 - **Accuracy.** `bounded`: SQNR ≥ 20 dB on `latent`, 30 dB on `shared`; nothing asked across runs
   ([triton/numerics](../triton/numerics.md) §1). Triton 3.8 or later.
 

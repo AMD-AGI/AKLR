@@ -55,11 +55,11 @@ Kernel files: `../flydsl/kernels/flydsl_kernel_library.md`; MoE GEMMs: `../moe/I
 | State | Layout for GLM-5.2's decode | Barrier between the GPUs at each launch | Consumer's system-scope acquire |
 |---|---|---|---|
 | Baseline `dbd8bf5` | compact | yes | per tile, in every wave |
-| r3 (E8) | direct fixed slots | yes | per wave, after the workgroup barrier |
-| r4 (E9) | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
+| Fixed slots (E8) | direct fixed slots | yes | per wave, after the workgroup barrier |
+| Parity halves (E9) | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
 | `ROCm/aiter@790fae18f` | compact (fixed slots only at 8 GPUs × 48 experts, S4) | fixed-slot path only (S4) | not read |
 
-r3 and r4 are not upstream.
+Rows 2–3 are not upstream.
 
 - **A packed layout waits for every GPU's counts.** With a fixed region per expert a producer claims a row with one
   system-scope atomic on the destination's counter (S5) and writes without waiting. `MegaMoEV2` uses fixed slots only
@@ -72,7 +72,7 @@ r3 and r4 are not upstream.
 - **A system-scope acquire per wave**: issue it once per workgroup, in order **wait for the plan's flag, acquire, then
   the workgroup barrier** (S9). After the barrier from one wave leaves the others reading stale lines; in every wave it
   is the per-wave cost again. With the barrier gone and the acquire per workgroup the dispatch went from 37.4 to 19.4 µs
-  per layer, +4.72% throughput *(field, E9)*; with both commits EP8 trailed TP8 by 15% instead of 22.5% *(field, E10)*.
+  per layer, +4.72% throughput *(field, E9)*; with both changes EP8 trailed TP8 by 15% instead of 22.5% *(field, E10)*.
 
 ## 3. Changes that did not move it
 
@@ -95,11 +95,11 @@ r3 and r4 are not upstream.
 - E1 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2 per aiter's pin, N=3 (median of three after a discarded warm-up; the first EP8 repeat was a cold outlier), sglang serving bench, 32 prompts, 1024 in / 256 out, concurrency 14, EAGLE 5 steps / 6 draft tokens, simulated acceptance length 3.61, decode reserve 256 tokens per GPU] TP8/EP1 1372.68 output tok/s, TPOT 7.13 ms; tuned EP8 `MegaMoEV2` 1089.03 tok/s, 9.21 ms (https://github.com/ROCm/aiter/issues/5322)
 - E2 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=3, E1's protocol, patched aiter and sglang] TP8/EP1 1372.10 tok/s, 7.18 ms; EP8 1063.75 tok/s, 9.40 ms
 - E3 [2026-09, gfx950, FlyDSL 0.3.2, N=?, one GPU, a MoE minibench: aiter's `flydsl_moe_stage1`/`stage2` with FP4 activations and FP4 weights, replayed from a CUDA graph, 75 layers at M = concurrency and at M = 6 × concurrency, concurrency not recorded (the tool's default is 10)] EP8 shape 8112 µs, TP8 shape 7946 µs; the report's bandwidth column does not follow from its bytes and times and is not used
-- E4 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing of the whole operator per layer; the tool is not named in the cited lines (the issue's validation runs `test_mega_moe_v2.py --network glm52 --max-tok-per-rank 256`)] 1 → 96 tokens per GPU: 2.2× the time
-- E5 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, `tune_mega_moe_v2.py --sweep dispatch-cu`, aiter version and token counts not recorded] best `num_dispatch_cu` 1.1% faster than the default; at 32 tokens per GPU the default was best
-- E6 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, `test_mega_moe_v2.py` operator timing, token count not recorded; that timing's noise 0.64% at 84 tokens] six dispatch geometries for hidden size 6144: stage-1 times within 0.31% of each other, no different from no rule
+- E4 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing of the whole operator per layer] 1 → 96 tokens per GPU: 2.2× the time
+- E5 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, a sweep of the dispatch CU count, aiter version and token counts not recorded] best `num_dispatch_cu` 1.1% faster than the default; at 32 tokens per GPU the default was best
+- E6 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing, token count not recorded; that timing's noise 0.64% at 84 tokens] six dispatch geometries for hidden size 6144: stage-1 times within 0.31% of each other, no different from no rule
 - E7 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing, token count not recorded] `payload_chunk_rows`: stage 1 65% slower
-- E8 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate, scored against the best recorded in an earlier batch of runs, not a paired arm; the same commit measured 1053.33 and 1063.08 in two sessions), the tuning run's ruler (E1's workload; three warm-ups, median of 3, of the middle 3 of 5 when the spread exceeds 3%; spread 0.92%), the version r3 and r4 ran not recorded] direct fixed-slot dispatch for GLM-5.2 and other changes in the same patch: 1063.08 → 1114.86 tok/s, +4.87%
+- E8 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate, scored against the best recorded in an earlier batch of runs, not a paired arm; the same commit measured 1053.33 and 1063.08 in two sessions), the tuning run's ruler (E1's workload; three warm-ups, median of 3, of the middle 3 of 5 when the spread exceeds 3%; spread 0.92%), the aiter version not recorded] direct fixed-slot dispatch for GLM-5.2 and other changes in the same patch: 1063.08 → 1114.86 tok/s, +4.87%
 - E9 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate), E8's ruler; the per-layer dispatch time from operator timing, N=?] parity halves without the launch barrier, acquire per workgroup: 1114.86 → 1167.52 tok/s, +4.72%; dispatch 37.4 → 19.4 µs per layer
 - E10 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate), E8's ruler; TP8/EP1 from E2, a separate measurement and protocol] EP8 1063.08 → 1167.52 tok/s against TP8/EP1's 1372.10
 - E11 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per arm), E8's ruler, a subtractive probe] GEMM1 K 24 → 2 steps: 1167 → 1308 tok/s, TPOT 8.27 → 7.29 ms

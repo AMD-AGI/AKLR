@@ -44,9 +44,9 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
   256 · (1 − (255/256)^tokens) experts at 3.34 MB) gives a two-launch kernel 12.5, 16.4, 23.9 and 37.6 µs; the
   baseline's own 12.2 and 14.8 µs at 8 and 16 tokens are under it, so the estimate does not carry to this ruler as it
   stands.
-- **256–1536 tokens, less than 5% faster: 1.021–1.042 at 256–384, 1.005–1.033 at 448–1024, 1.018–1.04 at
-  1088–1536** *(field, E1)*. Three launches; every load on the default cache policy (`_ld4`, `_ld1` pass no
-  `aux`); an expert holds 1 to 6 rows on average (tokens / 256), its weights read once a call. Try, in order (none
+- **256–1088 tokens, less than 5% faster: 1.021–1.042 at 256–384, 1.005–1.033 at 448–1024, 1.024 at 1088**
+  *(field, E1)*. Three launches; every load on the default cache policy (`_ld4`, `_ld1` pass no `aux`); an expert
+  holds 1 to 4 rows on average (tokens / 256), its weights read once a call. Try, in order (none
   timed on this kernel; numbers are the cited cards'):
   1. **Non-temporal weight loads.** With one block per expert they won 5.6% and 7.9% in stage 1 of aiter's MXFP4
      fused MoE at 512 and 1024 tokens (hidden 6144, 128 experts, top-4, inter 768) and 4.3% at 2048 on hidden
@@ -55,7 +55,7 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
      3.3% while an expert held one block, and cost 3–20% above (§8 there, its E62); a read-only HIP kernel over the
      touched experts' bytes ran 1.10–1.12× faster with them (`../patterns/memory_bound.md` § Symptom).
   2. **Two launches instead of three.** A one-workgroup empty launch reads about 2.2 µs on a tracer that signals only
-     the timed kernels, more for larger grids, about 4.2 µs under profiling (`../pitfalls/profiled_timer_floor.md` E9); folding the sort into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
+     the timed kernels, more for larger grids, about 4.4 µs under profiling (`../pitfalls/profiled_timer_floor.md` E9); folding the sort into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
      256; `../moe/few_tokens.md` §1, its E12 and E14); a sort, quantization and zeroing launch took 6.9–9.7 µs on a
      513-expert, top-11 layer of this hidden and inter (`../moe/grouped_sorted_tokens.md` §7, its E47). The small
      plan's stage 1 quantizes inline when `_dec_config`'s first value is 0.

@@ -150,11 +150,11 @@ alike ([authoring.md](authoring.md) §5): `config: gl.constexpr = _shape_config(
 on the host to size the grid.
 
 - **Prefetch depth and split are size-specific.** At the table's sizes the kernel's own split was the fastest of
-  three *(field, E7, E8, E9, E10, E12)*, but at m = 64 of the same GEMM depth 4 → 6 was not reliably faster
+  three *(field, E7, E8, E12)*, but at m = 64 of the same GEMM depth 4 → 6 was not reliably faster
   *(field, E51, E53)*, and in a separate gated-attention comparison doubling the split ranged from +3.257% to −21.82%
   call time by row count *(field, E52)*. At each size try half and double of each split and the depth ±2.
-- **Count the grid against the 256 CUs, but measure neighbours.** In the table the fastest tested grids were 256 to
-  512 four-wave programs, not a general optimum *(field, E52)*: one workgroup per CU where two were best lost 37% (with
+- **Count the grid against the 256 CUs, but measure neighbours.** The fastest tested grids were 256 to
+  1024 four-wave programs, not a general optimum *(field, E7, E8, E52)*: one workgroup per CU where two were best lost 37% (with
   the narrower head tile), one per two CUs
   where one was best lost 25% *(field, E7, E8)*. Thousands of one-wave programs moved less: halving 2306 cost
   0.4–2.7% *(field, E11, E54)*.
@@ -167,8 +167,8 @@ on the host to size the grid.
   §6).
 - **Starting point at small token or row counts** (not an optimum): 256 or 512 four-wave programs, then neighbours
   and depth; router look-ahead 2 → 4 saved 3% at 256 tokens (one run) *(field, E48)*, fp8 GEMM m = 16 `PREFETCH` 3
-  lost 9.5–13% of speedup *(field, E9, E10)*.
-- **At a size of several dispatch rounds** (M ≥ 1024) these knobs moved little: tile order 1.2–2.1% (fp8 GEMM
+  lost 9.5–13% of speedup *(field, E8, E9, E10)*.
+- **At a size of several dispatch rounds** (M ≥ 1024) these knobs moved little: tile order 0.95–2.3% (fp8 GEMM
   m = 4096), removing `waves_per_eu` 0.0–0.15% (MM256-FP4 gate-up, 8192 tokens) *(field, E3, E25)*. Tile by M: [gemm.md](gemm.md) §3, §7, [moe.md](moe.md) §2,
   [gluon/mfma.md](gluon/mfma.md) §4; occupancy: §8.
 
@@ -177,7 +177,7 @@ on the host to size the grid.
 On a 1 GiB Gluon stream (`buffer_load`, `.cg`, 16 B per lane) the bandwidth followed the bytes in flight (programs ×
 waves × independent loads per lane × 1 KiB per wave-load), not the program count *(field, E12)*
 ([gluon/memory.md](gluon/memory.md) §7), except one-wave programs with 8 loads, 12–23% slower at 2 and 4 MiB *(field, E55)*. Up to
-2 MiB in flight the rate grows nearly in proportion (1.16–1.17 TB/s at 0.5, 3.87–3.88 at 2), a loaded latency of about
+2 MiB in flight the rate grows nearly in proportion (1.16–1.17 TB/s at 0.5, 3.73–3.93 at 2), a loaded latency of about
 0.45–0.55 µs (estimated); 7.1–7.2 TB/s at the top. More loads per wave cost registers: `U` = 1, 2, 4, 8 loads per lane
 compile to that many `buffer_load_dwordx4 … sc0 nt` and 22, 38, 70, 140 VGPRs:
 
@@ -294,8 +294,7 @@ When to try it:
   256 programs 13% slower *(field, E13)*;
 - the natural count sits just above a tier (512 / N rounded down to 8: 256, 168, 128, 96, 80, 72, 64). Even a small cut
   can cost: a GDN decode template ([gdn.md](gdn.md) §1–2) forced from 138 and 131 to 128 VGPRs spilled 9 and 20 and ran
-  1.60× slower *(field, E13)*. FlyDSL attention: `../attention/registers_occupancy.md` §2. No A/B here shows a cap
-  helping: measure every cap.
+  1.60× slower *(field, E13)*. FlyDSL attention: `../attention/registers_occupancy.md` §2. Measure every cap.
 
 Read the compiled count (`debugging.md`) at every size the setting applies to; the library's settings per family are
 each size's search result ([kernels/kernel_library.md](kernels/kernel_library.md) §5–§14).
@@ -367,7 +366,7 @@ with and without `.cg` at each size; stores unhinted unless an A/B says otherwis
 Workgroups are dealt to the 8 XCDs round-robin, each with its own L2 (`../gemm/schedule_and_locality.md` §2): 8
 programs reading the same chunk finished 1.8 to 2.1× sooner with ids congruent mod 8 *(field, E24)*
 ([gluon/memory.md](gluon/memory.md) §14). In kernels the effect was small: dropping the m=4096 fp8 GEMM's grouped tile
-order cost 1.2–2.1% *(field, E3, E25)*; removing a permutation where each tile has one reader did nothing (§5). On the
+order cost 0.95–2.3% *(field, E3, E25)*; removing a permutation where each tile has one reader did nothing (§5). On the
 N 6144 × K 2048 bf16 GEMM at M ≤ 16 the remap won cold and lost warm (`gemm/small_m_gemm.md` §3). Remap when several
 programs read the same data, time it cold and warm, and keep it a permutation of the grid at every grid size.
 

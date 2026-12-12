@@ -55,9 +55,8 @@ with `_N` and `_K` changed. Two are Gluon kernels, the N 6144 one and the N 2048
   1.124)** *(field, E1)*: a profile's row panel must divide m (static assert, no masked panel), so an odd m runs
   the one-row profile on 256 × m programs (2816–3840 at m 11–15, against 1.452 and 1.461 at 12 and 14).
 - **The Gluon kernels' best sizes, 4.18–4.55 µs, sit near a profiled clock's ~4 µs for an empty kernel**
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)) *(field, E1)*; they were measured on a
-  profiler with a per-kernel floor of about 4 µs, so the ratio says how far the baseline sits above that reading. A
-  kernel tracer reads an empty kernel at about 2.2 µs (E9 there).
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)) *(field, E1)*: if the ruler had that floor,
+  the ratio says how far the baseline sits above it (E1 does not record the ruler). A kernel tracer reads an empty kernel at about 2.2 µs (E9 there).
 - **The code objects cannot be read or ported**, and those that split K keep their counters between calls (§
   Mechanism). Unexplained steps: 2.184 at m 154 between 1.603 and 1.607 at N 2048 × K 7168 (10.7, 10.8, 12.0 µs)
   *(field, E1)*; at N 7168 × K 2048 the time steps 8.42 → 10.9 µs from m 182 to 196, where the table changes code

@@ -7,7 +7,6 @@ triton: 3.8.0
 basis: source-semantics
 sources:
   - cases/bf16_triton_small_m.md
-  - cases/dsa_sparse_mla_gluon.md
   - cases/fp8_moe_gluon_dim3072.md
   - cases/gated_attention_gluon.md
   - cases/gdn_chunked_gluon.md
@@ -74,7 +73,7 @@ implementations, not of the languages.
 ## 3. The kernel's files
 
 - **Sizes**: the list of sizes it is written for. **Source files**: a small Python package, `kernel.py` (`run`) plus
-  helpers imported relatively (`from .adapter import validate_inputs`); no kernel imports another's files.
+  helpers imported relatively; no kernel imports another's files.
 - **Triton version.** State the Triton a kernel needs. Triton 3.7.0 lacks `gl.clamp`, `gl.aggregate_replace`, `gl.expect_zero`, `gl.amd.slice`, `llvm_fn_attrs` and `gl.amd.cdna4`'s
   `compute_efficient_padded_shared_layout` and `scaled_upcast` (S8); under it none of the 11 N 3072 fp8 GEMM kernels
   from m = 16 up compiles *(field, E20)*. Require 3.8 for every Gluon kernel you have not run with 3.7.0: 12 kernels
@@ -169,7 +168,7 @@ pointers into a buffer you carve (§6); put such ints in `do_not_specialize`.
 | Where | One more launch costs |
 |---|---|
 | A replayed CUDA graph (as SGLang replays its decode steps) | 1.82–1.84 µs of replay time per chained trivial kernel, in a bare CUDA graph *(field, E13)* |
-| The ruler's timer ([tuning.md](tuning.md) §1) | a one-workgroup empty kernel reads about 2.2 µs, more with the grid, where the timer signals only the timed kernels ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9–E10); read through Kineto no kernel read below about 4.2 µs *(field, E13)* |
+| The ruler's timer ([tuning.md](tuning.md) §1) | a one-workgroup empty kernel reads about 2.2 µs, more with the grid, where the timer signals only the timed kernels ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9–E10); read through Kineto one trivial kernel's median was 4.23 µs *(field, E13)* |
 | An eager call | 6.25 µs + 1.00 µs per tensor + 0.12 µs per int argument of host time *(field, E13)* ([debugging.md](debugging.md) §8) |
 
 Host time lengthens an eager call only while the GPU finishes kernels faster than Python issues them *(field, E13)*;
@@ -353,8 +352,8 @@ print(k.metadata.shared, k.asm["amdgcn"].count("v_mfma_f32_16x16x32_bf16"))    #
 
 Check and time the kernel on one GPU at each of its sizes: every output against the op's reference, every call
 captured as in §8, the time against the op's baseline and against the kernel it would replace. A size counts on its own
-speedup, not the mean: a plain-Triton RMSNorm read 1.023–1.029 at its 7 sizes of 3–18 tokens, under the
-bar ([tuning.md](tuning.md) §1), and 1.04 or more at the others *(field, E17)*.
+speedup, not the mean: a plain-Triton RMSNorm read 1.023–1.029 at its 7 sizes of 3–18 tokens and
+1.04 or more at the others *(field, E17)*.
 
 **Failed sizes.** A failure at one size (wrong, no build, crash, hang, not faster) fails that size only: fix it or drop
 it from the kernel's list (§3), then check again.
@@ -377,7 +376,7 @@ Correctness: bitwise or within each output's error bound, as the op requires ([n
 | It is not faster than the baseline | the speed ([tuning.md](tuning.md)) | — |
 
 **A/B a variant** as a copy with the one change, alternated with the original on one idle GPU (A, B, A, B, at least
-four runs per arm): the same kernel's speedup moved by 0.4–3.2% between sessions *(field, E19)*; [tuning.md](tuning.md) §2.
+four runs per arm): the same kernel's speedup moved by 0.4–3.2% between runs *(field, E19)*; [tuning.md](tuning.md) §2.
 
 ## Evidence
 

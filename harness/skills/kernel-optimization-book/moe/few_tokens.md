@@ -118,8 +118,8 @@ write it.
 ## Counter-signals
 
 - **1 and 2 tokens.** The same-shape kernel built for every token count, with no sort, one set of workgroups per
-  route and a fixed-order stage 2, read 2.437 and 1.958 over aiter at 1 and 2 tokens; as built it loses at 4
-  and 16 tokens (more launches, and a weight repack per call) *(field, E6)*, a loss of that build, not of the per-route structure (S7).
+  route and a fixed-order stage 2, read 2.437 and 1.958 over aiter at 1 and 2 tokens; a build that adds launches and repacks its weights per call loses at 4
+  and 16 tokens *(field, E6)*, a loss of that build, not of the per-route structure (S7).
   Per-route costs weight traffic: m · k / (E · (1 − (1 − k/E)^m)) times the sorted structure's under uniform
   routing, 1.13 at 8 and 1.65 at 32 tokens here (estimated). A two-launch per-route path at 4–16 tokens is not measured: time it.
 - **4 tokens, and 128 or more.** With only its token list extended the folded kernel read 0.955 over aiter at 4
@@ -136,7 +136,7 @@ write it.
 - **A separate counting sort** is untested; aiter's FlyDSL one (`aiter/ops/flydsl/moe_sorting.py`) replaces
   `moe_sorting_fwd`, not `aiter.mxfp4_moe_sort` (S2).
 - **What aiter runs there:** its inline-quantizing `f16in` stage 1 at 4–128 tokens, pre-quantized at 1 and 2 (S6).
-- **Output that must be bitwise reproducible.** The atomic stage 2 changed 19,000–22,000 of 49,152 output elements
+- **Output that must be bitwise reproducible.** The atomic stage 2 changed 19,150–22,346 of 49,152 output elements
   across 8 calls at 8 tokens; a fixed-order stage 2 (the per-route kernel above) was bit-identical at 1–16 tokens *(field, E6)*. Use one there
   (`grouped_sorted_tokens.md` §6, `../gemm/correctness.md` §8) and price it at your token count.
 

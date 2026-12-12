@@ -54,8 +54,8 @@ lost), port the kernels they describe and aiter's own, time them side by side; e
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
-is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and route a workload
-to it as soon as it wins there. The loop allows three rounds in a row without a new best before it changes mode.
+is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and use it for a
+workload as soon as it wins there.
 
 **From the first round that gains under 3% over the best so far, for the rest of the run:** the book no longer
 chooses the route. Design the structure from your own evidence (trace, final ISA, counters, each workload's floor).

@@ -39,8 +39,7 @@ m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
   *(field, E1)*; 1.010–1.038 and 1.021–1.123 in other runs *(field, E2)*; 1.018–1.037, then 0.964–1.034 in two
   repeats *(field, E17)*. These sizes run a 16-column one-wave tile on 96 workgroups for 256 CUs
   (code read): the grid is under half a round. A retune of the three largest m buckets did not pay: 14 and 12 of 17
-  sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*; the paired ablation bench still
-  scores that version as the best.
+  sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*.
 - **N 200064 × K 256, m 11, 12, 13: 1.097, 1.082, 1.067**, the end of the one-wave row (16.9 µs at m 1 growing to
   18.3 at m 13); m 14–16 run `torch.matmul` (1.001–1.004) *(field, E21)*. The steps
   between m 32, 34, 48, 51, 64, 67 are on one row of the table: they are the baseline's.
@@ -96,7 +95,7 @@ m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
   112 workgroups), 32×32 (m 32, 224), 32×64 (m 64, 224). At m ≤ 16 and 64 B's LDS rows come from permuted columns
   so a lane stores 8 adjacent columns as one 16 B write. Stress gave the output of the
   call alone at every size *(field, E16)*.
-- **N 3584 × K 512:** aiter's FlyDSL HGEMM at split-K 1, from copies of aiter's files at dbd8bf5bd and a 39-line
+- **N 3584 × K 512:** aiter's FlyDSL HGEMM at split-K 1, from copies of aiter's files at dbd8bf5bd and a
   wrapper that chooses the tile (32×32, K tile 256, m 32 and 64; 32×64, K tile 128, B through LDS, m 128). It passes
   null in the bias, semaphore and signal slots, bound only with split-K > 1 and `HAS_BIAS` (S8). Knobs:
   `../flydsl/kernels/flydsl_knob_space.md`.

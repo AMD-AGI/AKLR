@@ -133,7 +133,7 @@ They permute different things. Name them apart.
   NN reuses an N stripe of `B[K,N]`, not an A slab.
 - A 2D band (a 6-wide `group_n` column band over a group's 16 M blocks) took 3.0–7.7 % less time than GROUP_M 2 but
   matched GROUP_M 8 at K 2944 and took 2.2 % more at K 11520 *(field, E54)*: race it against 1D bands of several widths, not only the row pair.
-- *(field, E22)* bf16 forward/dgrad: GROUP_M 1/2/4/8 within 1 % once the XCD band deal was in.
+- *(field, E22)* bf16 forward/dgrad: GROUP_M 1/2/4/8 within 1.3 % once the XCD band deal was in.
 
 ## 5. Longest-first inside a wave
 - M-split tiles do the same MFMA work, so order changes are estimated at 0 where every dispatch round was full.

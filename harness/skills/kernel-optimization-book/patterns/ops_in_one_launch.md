@@ -1,5 +1,5 @@
 ---
-title: "Ops in one launch: two or more ops in a row with a launch and a stored intermediate between them, and how the delivered kernels hand the value on"
+title: "Ops in one launch: two or more ops in a row with a launch and a stored intermediate between them, and how the kernels hand the value on"
 kind: pattern
 signals: ["a chain of calls whose time stays near one launch's reading per kernel while the work grows",
   "a speedup over a chain of calls that equals the ratio of the launch counts",
@@ -73,7 +73,7 @@ cost: [patterns/launch_floor_small_m](launch_floor_small_m.md); this page is abo
   (`../cases/gated_attention_gluon.md` § Counter-signals); a routing sort as its own graph
   node: 3.9–6.0 µs on the timer, 2.8–5.8 µs back to back *(field, E8)*
   (`../cases/fused_moe_shuffled_16x16_few_tokens.md` § Result). Both readings are from timers whose floor is about
-  4 µs; a timer that signals only the timed kernels reads an empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9).
+  4 µs; a timer that signals only the timed kernels reads an empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9, E10).
 - **The clock sets its size.** A chained trivial kernel added 4.04–4.08 µs on a queue-profiling timer, 1.77–1.84 µs on
   a bare graph replay *(field, E5)* (`../pitfalls/profiled_timer_floor.md`).
 
@@ -143,7 +143,7 @@ One table per place the value passes. Launches: baseline → kernel. Speedups ar
 | Batched GEMM → sigmoid gate | 2 → 1 | the accumulator, gated before the store | 2.462–3.829 *(field, E2)* | gate vs gate launch not timed | `../cases/bmm_bf16_output_gate_gluon.md` § Counter-signals, § Mechanism |
 | Causal MLA → output gate | 2 → 1 | the attention row in registers | 1.063–2.581 *(field, E2)* | baseline also rounds q, k, v to fp8 | `../cases/mla_causal_output_gate_gluon.md` § Mechanism, § Counter-signals |
 | Gated attention, many tokens: norm, RoPE, KV → attention → gate → fp8 | chain → 3 | the attention program gates, stores, quantizes | fp8 out 1.112–1.927, bf16 out 1.088–1.817 *(field, E2)* | bf16 output still quantizes into scratch | `../cases/gated_attention_many_tokens_gluon.md` § Mechanism, § Counter-signals |
-| GatedDeltaNet chunked → gated RMSNorm → fp8 | 5 → 5–8 | norm and quant fused in the last launch | Qwen3.5 0.997–2.638 *(field, E14)* | an avoidable repack launch | `../cases/gdn_chunked_gluon.md` § Mechanism, § Counter-signals |
+| GatedDeltaNet chunked → gated RMSNorm → fp8 | 5 → 5–8 | norm and quant fused in the last launch | 0.997–2.638 *(field, E14)* | an avoidable repack launch | `../cases/gdn_chunked_gluon.md` § Mechanism, § Counter-signals |
 | Grouped GEMM → MXFP8 quant | 1 → 1 | K split 4 ways; programs seeing four launch tags add and run the epilogue | 1.544–1.951 *(field, E2)* | a store that "raced in testing" | `../cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md` § Mechanism, § Counter-signals |
 | DSA indexer prep: projections → LayerNorm, RoPE, Hadamard, fp8 | chain → 2 | the query program finishes whole heads after the last MFMA | 1.843–2.953 *(field, E2)* | up to 512 tokens, fp32 partials and a second launch | `../cases/dsa_indexer_prepare_gluon_dim6144.md` § Mechanism |
 | MoE gate-up → SwiGLU/SiTU → quant | no activation launch | gate-up epilogue holding the whole K of matching gate and up rows | — | else a launch of its own (Rule out first) | `../cases/mxfp4_latent_moe_gluon_dim7168.md` § Mechanism; `../cases/fp8_moe_gluon_dim6144_experts160.md` § Mechanism |
@@ -178,7 +178,7 @@ One table per place the value passes. Launches: baseline → kernel. Speedups ar
 | Case | Launches | Where the value is | Speedup | Watch for | Case page |
 |---|---|---|---|---|---|
 | MXFP4 fused MoE: routing sort, zeroing → stage 1; 8–64 tokens | 3 → 2 | each stage-1 workgroup rebuilds its part of the sort in LDS | 3.5–6.4 µs saved, 6–12%, on the implementation it was ported from, one run per arm *(field, E7)* | from 128 tokens the replicated sort grows (estimated) | `../cases/fused_moe_shuffled_16x16_few_tokens.md` § Result, § Counter-signals |
-| MXFP4 MoE SiTUv2: head → stage 1; up to 16 tokens | 3 → 2 | the head's work at every workgroup's entry | folded 1.064–1.16; head launch 1.028–1.06 at 20–60 *(field, E1)* | one file's comment: from 16 tokens the repeated prologue costs more | `../cases/fused_moe_situv2_a4w4_dim3584.md` § Mechanism, § Counter-signals |
+| MXFP4 MoE SiTUv2: head → stage 1; up to 16 tokens | 3 → 2 | the head's work at every workgroup's entry | folded 1.064–1.16; head launch 1.028–1.06 at 20–60 *(field, E1)* | a source comment: from 16 tokens the repeated prologue costs more | `../cases/fused_moe_situv2_a4w4_dim3584.md` § Mechanism, § Counter-signals |
 | MXFP4 MoE clamped SwiGLU: routing → stage 1; up to 128 tokens | aiter's → 1 → 0 | each workgroup rebuilds the sort for its blocks | +12.7% to +4.9%; folded +5.2% to +0.8%; a step may bundle more *(field, E9)* | at 256 tokens a launch stays | `../cases/fused_moe_interleave_swiglu.md` § Mechanism |
 | MoE at a few tokens: top-k → gate-up | no selection launch | each program recomputes its route's expert | — | "two selections that must agree"; toy timings only | `../cases/mxfp4_moe_gluon_dim4096.md` § Counter-signals; `../cases/mxfp4_moe_gluon_dim6144.md` § Mechanism, § Counter-signals |
 | MLA one query: split plan → partials | 2 | every wave finds its split in the launch | — | vs a host plan not timed | `../cases/mla_one_query_fp8_pool_96_heads.md` § Mechanism, § Result |

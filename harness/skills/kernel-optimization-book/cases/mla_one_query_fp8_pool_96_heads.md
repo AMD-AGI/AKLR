@@ -177,7 +177,7 @@ The one-round kernel's `launch_all` and `launch`: the three tensors are new in e
 
 ## Result
 
-Per size in E1–E3. 2-D-table kernel: lowest 3.449 at batch 5, highest 8.76 at batch 24 (pools of 1.048–1.050 million
+Per size in E1–E3. 2-D-table kernel: 3.449–8.76 over batch 5–40 (pools of 1.048–1.050 million
 pages); 4.052 at batch 8 to 9.178 at batch 24 (760,149 pages). Flat-table kernel: 5.383 at batch 8 to 18.858 at 24.
 One-round kernel: 1.705 at batch 1 down to 1.323 at 20, DMA-ring kernel: 1.29–1.413 over batch 24–64, both at
 23,678 rows a request (longer requests: § Counter-signals).

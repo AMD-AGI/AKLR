@@ -142,8 +142,7 @@ there (§ Counter-signals; one run each).
   sums its squares in element order, the wave by DPP, the four waves through LDS as (w0 + w1) + (w2 + w3); fp32
   denormals flushed; `epsilon` a run-time double. It has no grid-stride path: the grid is the token count at every
   size. Its source comment states it bit-identical to aiter's HIP path; why each step: [hip/memory_bound](../hip/memory_bound.md) §3.
-- **Resources** *(field, E5)*: 6 compiled kernels, 4 warps, VGPR 49–79, 16 B of
-  LDS. They load with `buffer_load_dwordx4`, no `global_load`.
+- **Resources** *(field, E5)*: 16 B of LDS.
 
 ## Code
 

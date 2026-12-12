@@ -52,9 +52,8 @@ rows of one expert, the last padded.
   - **The sort head runs in every workgroup before its tile:** an LDS-atomic histogram of 513 experts, a workgroup
     scan, and in a live workgroup one more scan per 256 routes (3 passes at 48–64 tokens, 4 at 72–80, 5 at 96).
 - **The measured times follow the touched bytes, and the baseline's do too.** The estimate (`../moe/INDEX.md`
-  § Bottleneck by regime: touched experts' weights, 3.34 MB an expert, at 6.5 TB/s plus two launches of 4.2 µs, the
-  per-kernel floor of the profiler the times were measured on)
-  gives 30.3, 50.4, 179.0, 206.3, 216.8, 225.6, 239.3 µs at 4, 8, 48, 64, 72, 80, 96 tokens; the kernel measured 0.96,
+  § Bottleneck by regime: touched experts' weights, 3.34 MB an expert, at 6.5 TB/s plus two launches of 4.2 µs, a
+  profiled timer's per-kernel floor) gives 30.3, 50.4, 179.0, 206.3, 216.8, 225.6, 239.3 µs at 4, 8, 48, 64, 72, 80, 96 tokens; the kernel measured 0.96,
   1.04, 1.01, 0.97, 0.99, 0.98, 1.01 of it, 0.94–1.04 at all 17 sizes (estimated). The baseline (speedup × kernel time) is
   0.96–1.06 of it: a kernel exactly at the estimate would read 1.02–1.06 at 48–96 tokens. From 64 to 72 tokens
   kernel and baseline step 14.0 and 14.6 µs where bytes account for 10.5. The kernel's lead at 48–96, 8.5–12.9 µs
