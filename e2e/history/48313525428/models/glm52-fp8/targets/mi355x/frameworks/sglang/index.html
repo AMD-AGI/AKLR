@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeepSeek-V4.1-Flash MXFP4 · vllm · Daily end-to-end performance</title><style>
+<title>GLM-5.2 FP8 · sglang · Daily end-to-end performance</title><style>
 :root { color-scheme:dark; --fg:#e6edf7; --muted:#8a97ad; --line:#1e2a40; --edge:#2b3d5c; --bg:#070b14; --panel:#0e1525; --panel2:#121b2e; --cyan:#22d3ee; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; }
 * { box-sizing: border-box; }
 body { margin:0; min-height:100vh; font:14px/1.55 "Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; color:var(--fg); background:radial-gradient(1200px 500px at 15% -10%,#123a5a55,transparent 60%) no-repeat,radial-gradient(900px 400px at 100% 0,#3b1d6a44,transparent 60%) no-repeat,var(--bg); }
@@ -56,7 +56,7 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 </style>
 <script>
 (function () {
-  var root = document.documentElement, titles = {"en": "DeepSeek-V4.1-Flash MXFP4 · vllm · Daily end-to-end performance", "zh": "DeepSeek-V4.1-Flash MXFP4 · vllm · 端到端性能"};
+  var root = document.documentElement, titles = {"en": "GLM-5.2 FP8 · sglang · Daily end-to-end performance", "zh": "GLM-5.2 FP8 · sglang · 端到端性能"};
   function syncButtons() {
     document.querySelectorAll("[data-set-lang]").forEach(function (button) {
       button.setAttribute("aria-pressed", String(button.dataset.setLang === root.dataset.lang));
@@ -132,20 +132,20 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 </script></head>
 <body>
 <div class="page" data-page="en" lang="en">
-<header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · vllm · Daily end-to-end performance</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Daily end-to-end performance</a> · generated 2026-12-11T06:22:48Z</div></header>
+<header><div class="top"><h1>GLM-5.2 FP8 · sglang · Daily end-to-end performance</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Daily end-to-end performance</a> · generated 2026-12-12T15:54:50Z</div></header>
 <main>
-<p class="card">Throughput geomean over matched pairs, enabled / disabled: <strong class="" style="font-size:24px">0.996× (-0.4%)</strong> · 2/2 matched pairs</p>
+<p class="card">Throughput geomean over matched pairs, enabled / disabled: <strong class="delta good" style="font-size:24px">1.328× (+32.8%)</strong> · 5/5 matched pairs</p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Workload</th><th>Concurrency</th><th>Off total tok/s/GPU</th><th>On total tok/s/GPU</th><th>Throughput Δ</th><th>Off P90 tok/s/user</th><th>On P90 tok/s/user</th><th>Interactivity Δ</th></tr></thead>
-<tbody><tr><td>8k1k</td><td>1</td><td>2933.4</td><td>2920.1</td><td class="">-0.5%</td><td>716.5</td><td>714.1</td><td class="">-0.3%</td></tr><tr><td>8k1k</td><td>32</td><td>13046.0</td><td>12996.8</td><td class="">-0.4%</td><td>94.3</td><td>93.8</td><td class="">-0.5%</td></tr></tbody></table></div>
-<p class="muted">2026-12-09 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/1fad6494820db7e586929e5a8c732b8da02dd164"><code>1fad649482</code></a> · <code>vllm/vllm-openai-rocm:v0.34.0-rocm100@sha256:3cb773d23f063afa86291ef75773cdd486154ddea94c213300f4ed7cc42b7af1</code> · aklr-48313525428-1-sweep-3-b594c4bd9-r6rbw · AMD Instinct MI355X · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/48313525428">run 48313525428</a></p></main></div>
+<tbody><tr><td>8k1k</td><td>1</td><td>117.5</td><td>164.6</td><td class="delta good">+40.1%</td><td>107.9</td><td>152.1</td><td class="delta good">+41.0%</td></tr><tr><td>8k1k</td><td>2</td><td>181.3</td><td>283.3</td><td class="delta good">+56.3%</td><td>82.3</td><td>129.8</td><td class="delta good">+57.8%</td></tr><tr><td>8k1k</td><td>8</td><td>552.1</td><td>729.9</td><td class="delta good">+32.2%</td><td>64.1</td><td>85.8</td><td class="delta good">+33.8%</td></tr><tr><td>8k1k</td><td>16</td><td>916.2</td><td>1096.1</td><td class="delta good">+19.6%</td><td>53.1</td><td>62.9</td><td class="delta good">+18.5%</td></tr><tr><td>8k1k</td><td>48</td><td>1550.3</td><td>1847.3</td><td class="delta good">+19.2%</td><td>30.1</td><td>35.8</td><td class="delta good">+18.9%</td></tr></tbody></table></div>
+<p class="muted">2026-12-09 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/1fad6494820db7e586929e5a8c732b8da02dd164"><code>1fad649482</code></a> · <code>lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5</code> · aklr-48313525428-1-sweep-1-668f8fbdf4-sjc4m · AMD Instinct MI355X · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/48313525428">run 48313525428</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
-<header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · vllm · 端到端性能</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← 端到端性能</a> · 生成于 2026-12-11T06:22:48Z</div></header>
+<header><div class="top"><h1>GLM-5.2 FP8 · sglang · 端到端性能</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← 端到端性能</a> · 生成于 2026-12-12T15:54:50Z</div></header>
 <main>
-<p class="card">匹配点对的吞吐几何平均，开启 / 关闭：<strong class="" style="font-size:24px">0.996× (-0.4%)</strong> · 2/2 对匹配测量点</p>
+<p class="card">匹配点对的吞吐几何平均，开启 / 关闭：<strong class="delta good" style="font-size:24px">1.328× (+32.8%)</strong> · 5/5 对匹配测量点</p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>负载</th><th>并发</th><th>关闭 总 tok/s/GPU</th><th>开启 总 tok/s/GPU</th><th>吞吐变化</th><th>关闭 P90 tok/s/user</th><th>开启 P90 tok/s/user</th><th>交互速度变化</th></tr></thead>
-<tbody><tr><td>8k1k</td><td>1</td><td>2933.4</td><td>2920.1</td><td class="">-0.5%</td><td>716.5</td><td>714.1</td><td class="">-0.3%</td></tr><tr><td>8k1k</td><td>32</td><td>13046.0</td><td>12996.8</td><td class="">-0.4%</td><td>94.3</td><td>93.8</td><td class="">-0.5%</td></tr></tbody></table></div>
-<p class="muted">2026-12-09 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/1fad6494820db7e586929e5a8c732b8da02dd164"><code>1fad649482</code></a> · <code>vllm/vllm-openai-rocm:v0.34.0-rocm100@sha256:3cb773d23f063afa86291ef75773cdd486154ddea94c213300f4ed7cc42b7af1</code> · aklr-48313525428-1-sweep-3-b594c4bd9-r6rbw · AMD Instinct MI355X · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/48313525428">运行 48313525428</a></p></main></div>
+<tbody><tr><td>8k1k</td><td>1</td><td>117.5</td><td>164.6</td><td class="delta good">+40.1%</td><td>107.9</td><td>152.1</td><td class="delta good">+41.0%</td></tr><tr><td>8k1k</td><td>2</td><td>181.3</td><td>283.3</td><td class="delta good">+56.3%</td><td>82.3</td><td>129.8</td><td class="delta good">+57.8%</td></tr><tr><td>8k1k</td><td>8</td><td>552.1</td><td>729.9</td><td class="delta good">+32.2%</td><td>64.1</td><td>85.8</td><td class="delta good">+33.8%</td></tr><tr><td>8k1k</td><td>16</td><td>916.2</td><td>1096.1</td><td class="delta good">+19.6%</td><td>53.1</td><td>62.9</td><td class="delta good">+18.5%</td></tr><tr><td>8k1k</td><td>48</td><td>1550.3</td><td>1847.3</td><td class="delta good">+19.2%</td><td>30.1</td><td>35.8</td><td class="delta good">+18.9%</td></tr></tbody></table></div>
+<p class="muted">2026-12-09 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/1fad6494820db7e586929e5a8c732b8da02dd164"><code>1fad649482</code></a> · <code>lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5</code> · aklr-48313525428-1-sweep-1-668f8fbdf4-sjc4m · AMD Instinct MI355X · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/48313525428">运行 48313525428</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>
