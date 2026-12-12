@@ -339,6 +339,8 @@ def _gdn_forward(self, hidden_states, forward_batch):
     elif forward_batch.forward_mode == ForwardMode.EXTEND:
         run = _prefill
     elif forward_batch.forward_mode == ForwardMode.TARGET_VERIFY:
+        if forward_batch.ragged_verify_layout is not None:
+            return FallbackReason.OUT_OF_CONTRACT
         run = _verify
     else:
         return FallbackReason.OUT_OF_CONTRACT
@@ -756,8 +758,7 @@ def _verify(layer, hidden_states, hidden, forward_batch, backend):
     if (
         getattr(spec, "draft_token_num", None) != _DRAFT_TOKENS
         or rows % _DRAFT_TOKENS
-        # tree drafts, ragged chains and multi-item scoring take other kernels
-        or getattr(spec, "ragged_verify_layout", None) is not None
+        # tree drafts and multi-item scoring take other kernels
         or getattr(metadata, "retrieve_parent_token", None) is not None
         or backend.mis_metadata is not None
         # the requests' own buffer rows (pipeline parallelism)
@@ -837,7 +838,6 @@ def _replay_verify(layer, hidden_states, hidden, forward_batch, backend):
     if (
         getattr(spec, "draft_token_num", None) != _DRAFT_TOKENS
         or rows % _DRAFT_TOKENS
-        or getattr(spec, "ragged_verify_layout", None) is not None
         or getattr(metadata, "retrieve_parent_token", None) is not None
         or backend.mis_metadata is not None
         or pp_spec_stable_rows_enabled()

@@ -114,6 +114,7 @@ SGLANG_READS = {
         "expert_distribution_recorder_mode",
         "kv_cache_dtype",
         "enable_hisparse",
+        "enable_unified_memory",
         "qsa_indexer_dtype",
         "speculative_adaptive",
         "context_length",
@@ -496,6 +497,8 @@ SPEC = MonoSpec(
             # HiSparse maps the logical KV slots to device rows; the launches
             # write raw slots
             "enable_hisparse": frozenset({False}),
+            # The GDN launch indexes physical state directly with the request table's slots.
+            "enable_unified_memory": frozenset({False}),
             # aklr: the launches read and write bf16 compressed index keys (SGLang
             # 0.5.23 also offers fp8 ones)
             "qsa_indexer_dtype": frozenset({"auto", "bfloat16"}),

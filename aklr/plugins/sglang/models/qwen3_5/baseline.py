@@ -22,6 +22,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_DIM
+from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, decode_partitions
 
 __all__ = [
     "GatedAttentionDecodeBaseline",
@@ -40,20 +41,6 @@ __all__ = [
 # (--context-length): 131072 here, half of Qwen3.5's 262144-token default, which launches
 # fewer of them
 _SERVED_CONTEXT = 131072
-_PARTITION_SIZE = 256  # sglang's _AITER_PARTITION_SIZE_ROCM
-# sglang 1.0.0 launches fewer for a batch whose longest KV is short (its decode partition
-# buckets, SGLANG_AITER_DECODE_PARTITION_BUCKETS, on by default): (most KV tokens, partitions)
-_DECODE_PARTITION_BUCKETS = ((4096, 4096 // _PARTITION_SIZE), (32768, 32768 // _PARTITION_SIZE))
-
-
-def _decode_partitions(kv_tokens):
-    """The partitions sglang's decode launches for a batch whose longest KV is at most
-    ``kv_tokens``: the batch's KV token count bounds its longest, read off the host shape (no
-    timed device-to-host read), as sglang reads the longest off its host lengths."""
-    return next(
-        (partitions for limit, partitions in _DECODE_PARTITION_BUCKETS if kv_tokens <= limit),
-        -(-_SERVED_CONTEXT // _PARTITION_SIZE),
-    )
 
 
 def _prefill_normalized(
@@ -1033,7 +1020,7 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    partitions = _decode_partitions(kv_indices.shape[0])
+    partitions = decode_partitions(kv_indptr, _SERVED_CONTEXT)
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -1056,7 +1043,7 @@ def _gated_attention(
         unit,
         unit,
         None,
-        _PARTITION_SIZE,
+        PARTITION_SIZE,
     )
     fused_sigmoid_mul(attended, gate, inplace=True)
     return attended
