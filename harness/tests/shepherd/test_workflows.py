@@ -1363,7 +1363,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
         in prompt
     )
-    assert "| `NOT_RUN` | Take the change and its copies back to `old` |" in prompt
+    assert (
+        "| `NOT_RUN` | Take the change and its copies back to `old`; when the two GPUs ran and only disagreed"
+        in prompt
+    )
     assert "the check could not tell the old text from the new" in prompt and "`old_expect`" in prompt
     assert (
         "(a validate claim's `ruler`, a script's from the script; never a command or a tool's name)" in prompt

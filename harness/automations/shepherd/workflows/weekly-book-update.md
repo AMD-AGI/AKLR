@@ -441,22 +441,21 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    old number, and one within the spread of the window's own runs of that kernel is noise: a kernel whose numbers all
    moved less is left, and so is a size whose kernel time sits near either ruler's floor
    (`pitfalls/profiled_timer_floor.md`): it keeps its number, with a sentence that a reading at that floor does not
-   hold on another timer (as `cases/a8w8_n4096_k_sweep.md` says), and no "all" or "none" is drawn from it. Count
-   drifted numbers above the floors alone. A refresh takes a kernel whole: once one number the page gives for it moved
-   by 8% or more, the new run is an evidence line of its own, with the values the page states for it and the
-   conditions its source records ("not recorded" for the others, never inferred from what merged before it); a speedup
-   and its kernel time at a size are one reading. Where the window changed the ruler (a timer and its floor), a move
-   from the old numbers to `main`'s is the ruler's as much as the kernel's: say so, citing the pull request that
-   changed it; a sentence that names a measurement's timer says what its evidence line records, or else gives the
-   kernel times; and recheck each conclusion the old ruler's floor drew. Every number the page gives for that kernel
-   and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth worked out from a time) is
-   rewritten from it, with the front matter's `title`, `regimes` and `measured`; a conclusion that still holds stays,
-   one the new run turns is a correction (the corrections table), and the old line stays whole while anything cites
-   it. A number of an older run on another ruler is that run's dated record, not a copy: leave it with its line. As
-   `CONTRIBUTING.md` says, a number of one run of a kernel the page gives stays where it is with `N=1`, and a record
-   of a kernel no page shows, or of a tool the reader cannot get, goes under `## Unverified records`, the same way for
-   every such kernel. Take the pages with the most drifted numbers first. What a refresh removes counts toward the
-   cut, what it adds against it.
+   hold on another timer, and no "all" or "none" is drawn from it. Count drifted numbers above the floors alone. A
+   refresh takes a kernel whole: once one number the page gives for it moved by 8% or more, the new run is an evidence
+   line of its own, with the values the page states for it and the conditions its source records ("not recorded" for
+   the others, never inferred from what merged before it); a speedup and its kernel time at a size are one reading.
+   Where the window changed the ruler (a timer and its floor), a move from the old numbers to `main`'s is the ruler's
+   as much as the kernel's: say so, citing the pull request that changed it; a sentence that names a measurement's
+   timer says what its evidence line records, or else gives the kernel times; and recheck each conclusion the old
+   ruler's floor drew. Every number the page gives for that kernel and every conclusion drawn from them (a count, an
+   "all" or "none", a bound, a bandwidth worked out from a time) is rewritten from it, with the front matter's
+   `title`, `regimes` and `measured`; a conclusion that still holds stays, one the new run turns is a correction (the
+   corrections table), and the old line stays whole while anything cites it. A number of an older run on another ruler
+   is that run's dated record, not a copy: leave it with its line. As `CONTRIBUTING.md` says, a number of one run of a
+   kernel the page gives stays where it is with `N=1`, and a record of a kernel no page shows, or of a tool the reader
+   cannot get, goes under `## Unverified records`, the same way for every such kernel. Take the pages with the most
+   drifted numbers first. What a refresh removes counts toward the cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
@@ -556,12 +555,13 @@ each run's values, and `date`, `platform` and `ruler` when, on what and how the 
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
+| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the month of `date` (`YYYY-MM`), the GPU and the versions from `platform`, N=2 GPUs, how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
-| `NOT_RUN` | Take the change and its copies back to `old` |
+| `NOT_RUN` | Take the change and its copies back to `old`; when the two GPUs ran and only disagreed, you may rewrite them to what both measured, as for `FAIL` |
 
-A page that taking a change back leaves over its cut is cut elsewhere on the same page. In `update` write a
-manifest only for a new claim; with none, write no manifest and run no check.
+A page that taking a change back leaves over its cut is cut elsewhere on the same page, and a change it leaves over
+the budget elsewhere in the book; the corrections table follows the texts you leave. In `update` write a manifest only
+for a new claim; with none, write no manifest and run no check.
 
 A rewrite that states something the GPUs did not measure is a new claim: write it as above while `final` is false;
 when `final` is true take it back instead. When this run writes no new claim, the pull request is made ready
@@ -570,8 +570,8 @@ claim that did not pass is not made ready, and the run fails.
 
 ## Before the pull request
 
-Run each of these from the repository's root, and open the pull request only when all of them pass. `<base>` is
-`git merge-base HEAD origin/main`, the `main` your branch started from (`main` moves while an update waits):
+Run each of these from the repository's root, and open the pull request only when all of them pass. `<base>` is `git
+merge-base HEAD origin/main`, the `main` your branch started from:
 
 - `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --weekly
   --corrections /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, words or bytes, and fewer prose
