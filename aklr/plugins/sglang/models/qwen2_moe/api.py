@@ -11,6 +11,7 @@ from aklr.plugins.sglang.models.qwen2_moe.contract import (
     QWEN2_MOE_FP8_ROUTER_EXPERTS,
     QWEN2_MOE_MXFP4_MOE,
     QWEN2_MOE_MXFP4_ROUTER_EXPERTS,
+    QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL,
     QWEN2_MOE_ROUTER,
 )
 
@@ -19,6 +20,7 @@ __all__ = [
     "qwen2_moe_fp8_router_experts",
     "qwen2_moe_mxfp4_moe",
     "qwen2_moe_mxfp4_router_experts",
+    "qwen2_moe_mxfp4_router_experts_prefill",
     "qwen2_moe_router",
 ]
 
@@ -82,6 +84,20 @@ def qwen2_moe_mxfp4_router_experts(
 ): ...
 
 
+@api(QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL)
+def qwen2_moe_mxfp4_router_experts_prefill(
+    hidden_states,
+    router_weight,
+    shared_gate_weight,
+    w1,
+    w1_scale,
+    w2,
+    w2_scale,
+    topk=10,
+    intermediate_pad=0,
+): ...
+
+
 @sglang_route("sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock.forward", versions=("0.5.22", "0.5.23"))
 def _forward(self, hidden_states, forward_batch=None, defer_finalize=False):
     """The whole block, its BF16 shared expert apart from the MXFP4 experts (sglang's path for
@@ -132,24 +148,38 @@ def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
         defer_finalize
         # a quantized tuple
         or not torch.is_tensor(hidden_states)
-        or moe_blocks.runtime_falls_back()
+        or moe_blocks.masks_padded_rows()
+        or moe_blocks.runtime_falls_back(allow_breakable=True)
         or _block_falls_back(self)
     ):
         return FallbackReason.OUT_OF_CONTRACT
     experts, topk = self.experts, self.topk.topk_config.top_k
-    if moe_blocks.experts_format(experts) == "QuarkW4A4MXFp4MoE":
-        return qwen2_moe_mxfp4_router_experts(
-            hidden_states=hidden_states,
-            router_weight=self.gate.weight,
-            shared_gate_weight=self.shared_expert_gate.weight,
-            w1=experts.w13_weight,
-            w1_scale=experts.w13_weight_scale,
-            w2=experts.w2_weight,
-            w2_scale=experts.w2_weight_scale,
-            topk=topk,
+    mxfp4 = moe_blocks.experts_format(experts) == "QuarkW4A4MXFp4MoE"
+    # a breakable prefill graph records prefill chunks: of these ops only the MXFP4 prefill op is meant for it
+    in_graph = moe_blocks.in_breakable_cuda_graph()
+    if in_graph and not mxfp4:
+        return FallbackReason.OUT_OF_CONTRACT
+    if mxfp4:
+        mxfp4_args = {
+            "hidden_states": hidden_states,
+            "router_weight": self.gate.weight,
+            "shared_gate_weight": self.shared_expert_gate.weight,
+            "w1": experts.w13_weight,
+            "w1_scale": experts.w13_weight_scale,
+            "w2": experts.w2_weight,
+            "w2_scale": experts.w2_weight_scale,
+            "topk": topk,
             # sglang's loader pads the intermediate size to aiter's alignment and hands aiter the width
-            intermediate_pad=getattr(experts, "intermediate_pad", 0) or 0,
-        )
+            "intermediate_pad": getattr(experts, "intermediate_pad", 0) or 0,
+        }
+        # verify batches and prefill chunks are separate ops: the first lists its token counts, the second takes any
+        if in_graph:
+            return qwen2_moe_mxfp4_router_experts_prefill(**mxfp4_args)
+        out = qwen2_moe_mxfp4_router_experts(**mxfp4_args)
+        if not isinstance(out, FallbackReason):
+            return out
+        prefill = qwen2_moe_mxfp4_router_experts_prefill(**mxfp4_args)
+        return out if isinstance(prefill, FallbackReason) else prefill
     expert_args = {
         "hidden_states": hidden_states,
         "shared_gate_weight": self.shared_expert_gate.weight,
@@ -190,6 +220,7 @@ def _block_falls_back(block) -> bool:
         # the experts op indexes w1 by the router's ids over every expert, not this rank's
         get_parallel().moe_ep_size != 1
         or block.num_fused_shared_experts != 1
+        or _gates_fall_back(block)
         or moe_blocks.topk_falls_back(block.topk, scoring_func="softmax", biased=False)
         or moe_blocks.experts_fall_back(block.experts, ("Fp8MoEMethod", "QuarkW4A4MXFp4MoE"))
     )
@@ -199,11 +230,9 @@ def _unfused_block_falls_back(block) -> bool:
     """Whether the block runs other than as qwen2_moe_mxfp4_moe takes it: its shared expert a
     BF16 Qwen2MoeMLP apart from the experts, gated by sigmoid(hidden_states gate^T) as
     sglang's fused gate adds it, its experts Quark's MXFP4 on aiter over every routed expert."""
-    import torch
     from sglang.srt.models import qwen2_moe
     from sglang.srt.runtime_context import get_forward, get_parallel
 
-    gate = block.shared_expert_gate
     return (
         # w1 holds every routed expert, the router's ids index it
         get_parallel().moe_ep_size != 1
@@ -211,14 +240,27 @@ def _unfused_block_falls_back(block) -> bool:
         or get_forward().sp_active
         or block.num_fused_shared_experts != 0
         or block.shared_expert is None
-        or type(gate) is not torch.nn.Linear
-        or gate.bias is not None
         # sglang hands the shared expert's add to its LoRA MoE dispatch
         or qwen2_moe._SGLANG_EXPERIMENTAL_LORA_OPTI
-        or _bf16_linear_falls_back(block.gate, "ReplicatedLinear")
+        or _gates_fall_back(block)
         or _shared_expert_falls_back(block.shared_expert)
         or moe_blocks.topk_falls_back(block.topk, scoring_func="softmax", biased=False)
         or moe_blocks.experts_fall_back(block.experts, ("QuarkW4A4MXFp4MoE",))
+    )
+
+
+def _gates_fall_back(block) -> bool:
+    """Whether the block's router or its shared expert's gate does other than multiply by its
+    weight as stored, which is all the ops take of them: the router sglang's plain bf16
+    ReplicatedLinear, the shared gate the torch.nn.Linear sglang builds on a GPU, neither with a
+    bias (a LoRA layer wraps the router in another class, its weight attribute the base layer's)."""
+    import torch
+
+    shared_gate = block.shared_expert_gate
+    return (
+        _bf16_linear_falls_back(block.gate, "ReplicatedLinear")
+        or type(shared_gate) is not torch.nn.Linear
+        or shared_gate.bias is not None
     )
 
 
