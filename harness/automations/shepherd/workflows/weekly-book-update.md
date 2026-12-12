@@ -39,7 +39,7 @@ inlined-imports: true
 runs-on: aklr-shepherd
 timeout-minutes: 120
 max-turns: 400
-max-ai-credits: 3000
+max-ai-credits: 8000
 model: Claude-Opus-5.5
 
 concurrency:
@@ -194,6 +194,7 @@ jobs:
     timeout-minutes: 140
   safe_outputs:
     needs: [gate, residue]
+    if: needs.agent.result == 'success' && needs.residue.result == 'success'
   residue:
     needs: [gate, agent, detection]
     runs-on: ubuntu-latest
@@ -405,16 +406,28 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 ## Order of the work
 
 1. **Subtract first: the week's cut.** Until the book is at its target size, one page and 2% of the prose words a
-   week: `book_budget.py --check origin/main --weekly` holds the change to it. Merge, compress or remove the pages
-   `budget.txt` lists over a cap. Move the references of a merged or removed page with
-   `maintenance/book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv`, the table written there, not
-   under `maintenance/`. A page over a cap that you edit is cut by 10% with it; one whose change is the `sources`
-   `book_index.py` writes, or the links and `§n` `book_redirect.py` moves (a link's text too), is not edited.
-   Before you remove or merge a page, list what only it carries (a design, a kernel, a shape or M range, a
-   counter-signal, the one index row that routes to it) and move each to a page that stays, or keep the page;
-   after it, every range of the op's `INDEX.md` that routed to it routes to a page that covers it. The ISA
-   transcriptions under `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no
-   candidate still makes its cut.
+   week: `book_budget.py --check origin/main --weekly` holds the change to it. Cut in this order, least lost first,
+   and say in the body which of these each cut is:
+   1. the same fact on several pages: keep it on one, and cite it from the others;
+   2. history and process: what was delivered or withdrawn, and how it was done then;
+   3. what is out of date: a kernel no longer here, and what is left over of a conclusion the GPU check turned
+      after it was narrowed;
+   4. last, an unverified record (one run, or a kernel or tool that is not here) that has been in the book four
+      weeks or more (`git blame`) and that no GPU check confirmed or could run: such records are where new
+      knowledge comes from, and a record removed is lost.
+
+   A page over a cap that you edit is cut in what it is over: over its words, remove 1.5 words there for each you
+   add; over its title, bring the title under 25 words and leave the text; over the Evidence share, merge
+   duplicate evidence lines (the same size measured twice, the same value on two lines), never squeeze values into
+   a range, and when the share is still over, say in the front matter's `split:` what to split. A page whose
+   change is the `sources` `book_index.py` writes, the links and `§n` `book_redirect.py` moves (a link's text
+   too), or a shorter title, is not edited. Move the references of a merged or removed page with
+   `maintenance/book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv`, the table written there, not under
+   `maintenance/`. Before you remove or merge a page, list what only it carries (a design, a kernel, a shape or M range,
+   a counter-signal, the one index row that routes to it) and move each to a page that stays, or keep the page; after
+   it, every range of the op's `INDEX.md` that routed to it routes to a page that covers it. The ISA transcriptions
+   under `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no candidate still makes
+   its cut.
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
@@ -473,8 +486,9 @@ List each of these in the pull request's body, under its own heading, and write 
 - **A claim a GPU must confirm that you cannot write a test for** with the entries below: listed in the body for
   a person, and kept out of the pages.
 
-A candidate about a defect of a kernel serving today is left out: not verified, not written into a page, not
-listed in the body. Neither of the lists above names a defect of a kernel, or whose kernel it is.
+The defect of a kernel serving today is left out: not verified, not written into a page, not listed in the body.
+What it teaches may go in, as a condition anyone can meet (an output plane nothing reads is not written), naming
+no kernel and no configuration. Neither of the lists above names a defect of a kernel, or whose kernel it is.
 
 ## Claims a GPU must confirm
 
@@ -534,16 +548,20 @@ claim that did not pass is not made ready, and the run fails.
 
 Run each of these from the repository's root, and open the pull request only when all of them pass:
 
-- `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check origin/main --weekly`: no
-  growth in pages, words or bytes; the week's cut; 1.5 prose words removed for each one added; two pages removed
-  for each page added.
+- `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check origin/main --weekly
+  --corrections /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, words or bytes; the week's cut;
+  1.5 prose words removed for each one added; two pages removed for each page added; each page over a cap cut in
+  what it is over. A correction, a narrowing, a retraction or a qualifier is never held back for words: list each
+  in that table, one a line, tab-separated, `<page> <narrow|correct|retract|qualify> <old text> <new text>` (the
+  texts as in `main` and in your commit, each on one line), and the budget leaves its words out. Every line of the
+  table is in the body with its source; a line that is none of these four is a cut you did not make.
 - `book_lint.py --errors-only` and `book_index.py --check`, under the same folder, and
   `python3 harness/scripts/kernel_book/book_sources.py --check`.
 - `python3 -I harness/automations/shepherd/scripts/book_verify.py uncovered --base origin/main`: no kernel
   delivered today that a case page covered is left with none (a removed page's kernels go to the pages that stay,
   in their mappings and their text). A script after this run refuses a pull request that leaves one.
-- `pre-commit run --files <the files you changed that are still there>`. `/tmp/gh-aw/agent/lint-env/bin` holds the `python` and
-  `pre-commit` for it: put that folder first on `PATH` and set
+- `pre-commit run --files <the files you changed that are still there>`. `/tmp/gh-aw/agent/lint-env/bin` holds the
+  `python` and `pre-commit` for it: put that folder first on `PATH` and set
   `PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed.
 
 A command has ten minutes; start a longer one in the background.
@@ -586,6 +604,7 @@ points (`harness/scripts/kernel_book/points.jsonl`) is refused whole, with every
   adds one.
 - Name a defect of a kernel serving today, in a page or in the body.
 - Open a second pull request, an issue or a comment.
+- Start a sub-agent: one agent does the run, within the run's AI credits.
 - Merge or approve; make the pull request ready for review except as The update says.
 - Commit a test, or name one in a page.
 - Read, print or ask for a key or a secret's value.

@@ -1229,7 +1229,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False
-    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 5000
+    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 10000
 
     outputs = front["safe-outputs"]
     assert set(outputs) - BUILT_IN_OUTPUTS == {
@@ -1430,3 +1430,74 @@ def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the
     written = read_workflow_source(BOOK)[0]["jobs"]["incomplete"]
     assert written == read_workflow_source(UPGRADE)[0]["jobs"]["incomplete"]
     assert written["if"] in jobs["incomplete"]["if"] and "incomplete" in jobs["doctor"]["needs"]
+
+
+STATUS_FUNCTIONS = re.compile(r"\b(?:always|success|failure|cancelled)\(\)")
+
+
+def job_runs(job, results, outputs):
+    """Whether GitHub Actions starts `job` given its needs' results and outputs: an `if` with no status function
+    holds only when every need succeeded."""
+    needs = job.get("needs") or []
+    needs = [needs] if isinstance(needs, str) else needs
+    expression = str(job.get("if") or "").strip().removeprefix("${{").removesuffix("}}")
+    if not STATUS_FUNCTIONS.search(expression) and any(results[name] != "success" for name in needs):
+        return False
+    if not expression:
+        return True
+    python = re.sub(r"needs\.\*\.result", "ALL", expression)
+    python = re.sub(r"needs\.(\w+)\.result", r"R('\1')", python)
+    python = re.sub(r"needs\.(\w+)\.outputs\.(\w+)", r"O('\1', '\2')", python)
+    python = python.replace("!cancelled()", "True").replace("always()", "True")
+    python = python.replace("&&", " and ").replace("||", " or ")
+    scope = {
+        "R": lambda name: results[name],
+        "O": lambda name, key: outputs.get(name, {}).get(key, ""),
+        "ALL": [results[name] for name in needs],
+        "contains": lambda haystack, needle: needle in haystack,
+        "True": True,
+    }
+    return bool(eval(python, {"__builtins__": {}}, scope))  # noqa: S307 - the lock's own expressions
+
+
+@pytest.mark.parametrize(
+    ("case", "agent", "residue", "types", "writes", "doctor"),
+    [
+        ("a whole opening run", "success", "success", "create_pull_request", True, False),
+        (
+            "an opening run cut off by max-turns or max-ai-credits",
+            "failure",
+            None,
+            "create_pull_request",
+            False,
+            True,
+        ),
+        ("an update cut off after its push", "failure", None, "push_to_pull_request_branch", False, True),
+        ("a run whose residue step refuses it", "success", "failure", "create_pull_request", False, True),
+    ],
+)
+def test_a_run_cut_off_or_refused_writes_nothing_and_starts_the_doctor(
+    case, agent, residue, types, writes, doctor
+):
+    jobs = yaml.safe_load((LOCKS / f"{BOOK}.lock.yml").read_text())["jobs"]
+    results = {"pre_activation": "success", "activation": "success", "gate": "success", "agent": agent}
+    outputs = {
+        "gate": {"phase": "open"},
+        "agent": {"output_types": types},
+        "detection": {"detection_success": "true"},
+    }
+    for name in ("detection", "residue", "safe_outputs", "push_refused", "incomplete", "doctor"):
+        if not job_runs(jobs[name], results, outputs):
+            results[name] = "skipped"
+        elif name == "residue" and residue:
+            results[name] = residue
+        elif name == "push_refused":
+            results[name] = "failure"  # it fails whenever it runs
+        else:
+            results[name] = "success"
+    assert (results["safe_outputs"] == "success") is writes, case
+    assert (results["doctor"] != "skipped") is doctor, case
+    hand_over = next(
+        step for step in jobs["agent"]["steps"] if step.get("name") == "Hand the claims to the GPU check"
+    )
+    assert "always()" not in str(hand_over.get("if", "")), "a cut-off run hands no claims to the GPU check"
