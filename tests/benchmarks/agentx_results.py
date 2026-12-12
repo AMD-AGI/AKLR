@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AgentX result payloads the AgentX tests share."""
 
 from __future__ import annotations

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Report failures reach the actual workflow check without GPU or network access."""
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 # See https://pre-commit.com/hooks.html for more hooks
 
 # Install
-# 1. pip install -r requirements.txt
+# 1. pip install -r requirements/lint.txt
 # 2. pre-commit install
 repos:
   - repo: local
@@ -73,6 +73,11 @@ repos:
         entry: python3 scripts/lint/check_no_comments.py
         language: system
         files: ^(aklr/core/validation/.*|scripts/lint/check_tests_scope)\.py$
+      - id: copyright-header
+        name: SPDX and AMD copyright header on Python files
+        entry: python3 scripts/lint/check_copyright.py
+        language: system
+        files: ^(aklr|tests|scripts)/.*\.py$
       - id: env-docs
         name: docs/env.md matches aklr/core/platform/env.py
         entry: python3 scripts/lint/gen_env_docs.py --check

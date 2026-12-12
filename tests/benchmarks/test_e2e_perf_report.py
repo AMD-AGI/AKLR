@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AKLR on / off pairing, the index and group pages, and publishing to site-data's e2e/ section."""
 
 from __future__ import annotations
