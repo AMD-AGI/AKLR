@@ -10,6 +10,7 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
     python maintenance/book_budget.py --against main          # the change since a revision: totals, words in and out
     python maintenance/book_budget.py --check main            # exit 1 if the change grows the book or a page over a cap
     python maintenance/book_budget.py --check main --weekly   # ... or shrinks the book less than a week's cut
+    python maintenance/book_budget.py --check main --corrections corrections.tsv   # ... with its corrections free
     python maintenance/book_budget.py --json budget.json      # the counts, per page too
 
 `--check` holds a change to these, against the revision it names:
@@ -20,11 +21,20 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
   counted pages, and every word of a counted page git does not track yet), and each page it adds goes with
   `PAGES_PER_NEW_PAGE` pages it removes;
 - a page goes over no cap it was under (`CASE_WORDS` for a case page, `CARD_WORDS` for any other page;
-  `TITLE_WORDS` for a title; `EVIDENCE_SHARE` of a page's prose under `## Evidence`); a page over a cap does not
-  grow in what that cap measures, and one the change edits (git's diff names it, but for the case pages of its
-  `sources`, which book_index.py writes, the links book_redirect.py moves, their text and `§n` with them, and a
-  title made shorter) shrinks by `SHRINK_ON_EDIT`; a page
-  the change adds is under every cap. The entry pages and the indexes have no word cap.
+  `TITLE_WORDS` for a title; `EVIDENCE_SHARE` of a page's prose under `## Evidence`), and a page over a cap does
+  not grow in what that cap measures; a page the change adds is under every cap. The entry pages and the indexes
+  have no word cap;
+- a page over a cap that the change edits (git's diff names it, but for the case pages of its `sources`, which
+  book_index.py writes, the links book_redirect.py moves, their text and `§n` with them, and a title made shorter)
+  is cut in what it is over: over its words, the change removes `REMOVE_PER_ADD` times the words it adds there;
+  over its title, the title comes under `TITLE_WORDS`; over the Evidence share, the share drops, or the page's
+  front matter says `split:` why its evidence lines are not duplicates and what to split.
+
+A correction is never held back for words. `--corrections` names a table, one a line, tab-separated:
+`<page> <kind> <old text> <new text>`, the kind one of narrow, correct, retract, qualify, the texts as in the
+revision and in the working tree (white space between words is free). The budget is checked on the book with each
+correction undone, so its words count against no cap, no cut and no ratio; a line that names a page or a text
+that is not there is an error.
 """
 
 from __future__ import annotations
@@ -48,7 +58,6 @@ CASE_WORDS = 3500
 CARD_WORDS = 7000
 TITLE_WORDS = 25
 EVIDENCE_SHARE = 0.5
-SHRINK_ON_EDIT = 0.10
 WEEKLY_PAGES = 1
 WEEKLY_CUT = 0.02
 TARGET_PAGES = 160
@@ -76,6 +85,7 @@ class PageSize:
     evidence: int
     title: int
     size: int
+    split: bool = False  # the front matter's `split:` says what to split
 
     @property
     def cap(self) -> int | None:
@@ -126,6 +136,7 @@ def measure(path: str, text: str) -> PageSize:
         evidence=evidence,
         title=words(title.group(1).strip("'\"")) if title else 0,
         size=len(text.encode("utf-8")),
+        split=bool(front and SPLIT_RE.search(front.group(1))),
     )
 
 
@@ -218,9 +229,15 @@ def _not_an_edit(rev: str, name: str) -> bool:
 def words_in_and_out(rev: str) -> tuple[int, int]:
     """Prose and code words the working tree adds and removes against `rev`, by git's word diff of the counted
     pages; every word of a counted page git does not track yet is added."""
+    by_page = word_diff(rev)
+    return sum(a for a, _ in by_page.values()), sum(r for _, r in by_page.values())
+
+
+def word_diff(rev: str) -> dict[str, tuple[int, int]]:
+    """The words each counted page gains and loses against `rev`, as words_in_and_out counts them."""
     prefix = _book_prefix()
     diff = _git("diff", "--word-diff=porcelain", "--no-color", "-U0", rev, "--", prefix)
-    added = removed = 0
+    by_page: dict[str, list[int]] = {}
     path = ""
     for line in diff.splitlines():
         if line.startswith("+++ ") or line.startswith("--- "):
@@ -230,13 +247,58 @@ def words_in_and_out(rev: str) -> tuple[int, int]:
             continue
         if not counted(path):
             continue
-        if line.startswith("+"):
-            added += words(line[1:])
-        elif line.startswith("-"):
-            removed += words(line[1:])
+        if line[:1] in "+-":
+            by_page.setdefault(path, [0, 0])[line[0] == "-"] += words(line[1:])
     for rel in untracked():
-        added += words((SKILL_ROOT / rel).read_text(encoding="utf-8", errors="replace"))
-    return added, removed
+        by_page.setdefault(rel, [0, 0])[0] += words(
+            (SKILL_ROOT / rel).read_text(encoding="utf-8", errors="replace")
+        )
+    return {path: (added, removed) for path, (added, removed) in by_page.items()}
+
+
+KINDS = ("narrow", "correct", "retract", "qualify")
+SPLIT_RE = re.compile(r"^split:[ \t]*\S", re.MULTILINE)
+
+
+@dataclass
+class Correction:
+    page: str
+    kind: str
+    old: str
+    new: str
+
+
+def read_corrections(path: Path) -> tuple[list[Correction], list[str]]:
+    """The corrections a table names, and what is wrong with its lines."""
+    found, wrong = [], []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        cells = line.split("\t")
+        if len(cells) != 4 or cells[1] not in KINDS:
+            wrong.append(f"{path.name}:{number}: not <page> <{'|'.join(KINDS)}> <old> <new>, tab-separated")
+            continue
+        found.append(Correction(*cells))
+    return found, wrong
+
+
+def _loose(text: str) -> re.Pattern:
+    """`text` with any white space between its words."""
+    return re.compile(r"\s+".join(re.escape(part) for part in text.split()))
+
+
+def undone(text: str, corrections: list[Correction]) -> tuple[str, list[str]]:
+    """The page's text with each of its corrections taken back to its old text, and the corrections not found."""
+    missing = []
+    for fix in corrections:
+        if not fix.new.strip():
+            continue  # a retraction removes words: nothing to give back
+        match = _loose(fix.new).search(text)
+        if not match:
+            missing.append(f"{fix.page}: the {fix.kind} text is not in the page: {fix.new[:80]}")
+            continue
+        text = text[: match.start()] + fix.old + text[match.end() :]
+    return text, missing
 
 
 @dataclass
@@ -276,8 +338,15 @@ def describe(t: Totals) -> list[str]:
     return lines
 
 
-def check(old: dict[str, PageSize], new: dict[str, PageSize], weekly: bool, rev: str) -> list[str]:
-    """What the working tree breaks of the budget against `rev`'s pages."""
+def check(
+    old: dict[str, PageSize],
+    new: dict[str, PageSize],
+    weekly: bool,
+    rev: str,
+    exempt: dict[str, tuple[int, int]] | None = None,
+) -> list[str]:
+    """What the working tree breaks of the budget against `rev`'s pages; `exempt` holds, per page, the words its
+    corrections add and remove, which no rule counts (`new` measures those pages with the corrections undone)."""
     t_old, t_new = totals(old), totals(new)
     broken = []
     for what, before, after in (
@@ -296,7 +365,11 @@ def check(old: dict[str, PageSize], new: dict[str, PageSize], weekly: bool, rev:
             broken.append(
                 f"prose words {t_old.prose} -> {t_new.prose}: a week cuts {WEEKLY_CUT:.0%} until {TARGET_WORDS}"
             )
-    added, removed = words_in_and_out(rev)
+    by_page = word_diff(rev)
+    for path, (fixed_in, fixed_out) in (exempt or {}).items():
+        added, removed = by_page.get(path, (0, 0))
+        by_page[path] = (max(added - fixed_in, 0), max(removed - fixed_out, 0))
+    added, removed = sum(a for a, _ in by_page.values()), sum(r for _, r in by_page.values())
     if added and removed < REMOVE_PER_ADD * added:
         broken.append(f"words added {added}, removed {removed}: remove {REMOVE_PER_ADD}x what you add")
     new_pages = sorted(set(new) - set(old))
@@ -318,17 +391,59 @@ def check(old: dict[str, PageSize], new: dict[str, PageSize], weekly: bool, rev:
         was_over, now, then = before.over(), page.measures(), before.measures()
         newly = [reason for what, reason in reasons.items() if what not in was_over]
         grown = [reason for what, reason in reasons.items() if what in was_over and now[what] > then[what]]
-        shrunk = page.prose + page.code <= (1 - SHRINK_ON_EDIT) * (before.prose + before.code)
         if newly:
             broken.append(f"{path} goes over a cap: {'; '.join(newly)}")
         if grown:
             broken.append(f"{path} is over a cap and the change grows it: {'; '.join(grown)}")
-        if path in changed and not newly and not grown and not shrunk:
+        added, removed = by_page.get(path, (0, 0))
+        if path not in changed or newly or grown or not (added or removed):
+            continue  # not edited, already refused, or edited by its corrections alone
+        # a page over a cap is cut in what it is over
+        if "words" in reasons and removed < REMOVE_PER_ADD * added:
             broken.append(
-                f"{path} is over a cap ({'; '.join(reasons.values())}) and the change cuts it by less than "
-                f"{SHRINK_ON_EDIT:.0%}"
+                f"{path} is over its words ({reasons['words']}) and the change adds {added} words there and removes "
+                f"{removed}: remove {REMOVE_PER_ADD}x what you add on it"
+            )
+        if "title" in reasons:
+            broken.append(f"{path} is edited and its title is over the cap ({reasons['title']}): shorten it")
+        if "evidence" in reasons and not now["evidence"] < then["evidence"] and not page.split:
+            broken.append(
+                f"{path} is edited and over the Evidence share ({reasons['evidence']}): merge duplicate evidence "
+                "lines, or say in its front matter's `split:` what to split"
             )
     return broken
+
+
+def with_corrections_undone(
+    new: dict[str, PageSize], rev: str, table: Path | None
+) -> tuple[dict[str, PageSize], dict[str, tuple[int, int]], list[str]]:
+    """The pages measured with the table's corrections undone, the words each page's corrections add and remove,
+    and what is wrong with the table."""
+    if table is None:
+        return new, {}, []
+    corrections, wrong = read_corrections(table)
+    base, exempt = dict(new), {}
+    prefix = _book_prefix()
+    for page in sorted({fix.page for fix in corrections}):
+        fixes = [fix for fix in corrections if fix.page == page]
+        path = SKILL_ROOT / page
+        if page not in new or not path.is_file():
+            wrong.append(f"{page}: a correction of a page that is not in the book")
+            continue
+        try:
+            before = _git("show", f"{rev}:{prefix}/{page}")
+        except subprocess.CalledProcessError:
+            before = ""
+        wrong += [
+            f"{page}: the {fix.kind}'s old text is not in {rev}: {fix.old[:80]}"
+            for fix in fixes
+            if fix.old.strip() and not _loose(fix.old).search(before)
+        ]
+        text, missing = undone(path.read_text(encoding="utf-8"), fixes)
+        wrong += missing
+        base[page] = measure(page, text)
+        exempt[page] = (sum(words(fix.new) for fix in fixes), sum(words(fix.old) for fix in fixes))
+    return base, exempt, wrong
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -341,6 +456,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--weekly", action="store_true", help="with --check: also hold the change to a week's cut"
+    )
+    parser.add_argument(
+        "--corrections", type=Path, help="with --check: the table of corrections the budget leaves free"
     )
     parser.add_argument("--json", type=Path, help="also write the counts here")
     args = parser.parse_args(argv)
@@ -365,7 +483,13 @@ def main(argv: list[str] | None = None) -> int:
             f"pages added {len(set(new) - set(old))}, removed {len(set(old) - set(new))}"
         )
         if args.check:
-            broken = check(old, new, args.weekly, rev)
+            base, exempt, wrong = with_corrections_undone(new, rev, args.corrections)
+            if exempt:
+                print(
+                    f"corrections on {len(exempt)} page(s): {sum(a for a, _ in exempt.values())} words added and "
+                    f"{sum(r for _, r in exempt.values())} removed outside the budget"
+                )
+            broken = wrong + check(old, base, args.weekly, rev, exempt)
             for line in broken:
                 print(f"BUDGET: {line}")
             status = 1 if broken else 0

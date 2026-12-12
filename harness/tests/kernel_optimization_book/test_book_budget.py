@@ -86,3 +86,68 @@ def test_a_page_whose_title_alone_is_made_shorter_was_not_edited(monkeypatch):
     monkeypatch.setattr(book_budget, "_git", fake_git(diffs))
     monkeypatch.setattr(book_budget, "counted", lambda rel: True)
     assert book_budget.edited("main") == {"cases/b.md", "cases/c.md"}
+
+
+def page(path, prose=1000, title=10, evidence=100, split=False):
+    return book_budget.PageSize(path, prose, 0, evidence, title, prose * 6, split)
+
+
+def check_one(monkeypatch, before, after, added, removed, exempt=None):
+    """The budget's verdict on one edited page, the rest of the book a large page the change cuts."""
+    rest = page("gemm/rest.md", prose=900_000)
+    monkeypatch.setattr(book_budget, "edited", lambda rev: {after.path})
+    monkeypatch.setattr(
+        book_budget, "word_diff", lambda rev: {after.path: (added, removed), "gemm/rest.md": (0, 40_000)}
+    )
+    new_rest = page("gemm/rest.md", prose=860_000)
+    return book_budget.check(
+        {after.path: before, rest.path: rest}, {after.path: after, rest.path: new_rest}, True, "main", exempt
+    )
+
+
+def test_a_page_over_its_title_alone_has_its_title_shortened_and_its_text_left(monkeypatch):
+    before = page("cases/a.md", title=40)
+    assert check_one(monkeypatch, before, page("cases/a.md", prose=1001, title=24), 3, 2) == []
+    (line,) = check_one(monkeypatch, before, page("cases/a.md", prose=1001, title=40), 3, 2)
+    assert "title is over the cap" in line
+
+
+def test_a_page_over_its_evidence_share_lowers_it_or_says_what_to_split(monkeypatch):
+    before = page("cases/b.md", prose=3000, evidence=1800)
+    merged = page("cases/b.md", prose=2900, evidence=1700)
+    assert check_one(monkeypatch, before, merged, 0, 100) == []
+    reworded = page("cases/b.md", prose=3000, evidence=1800)  # its share is where it was
+    (line,) = check_one(monkeypatch, before, reworded, 20, 20)
+    assert "`split:`" in line
+    marked = page("cases/b.md", prose=3000, evidence=1800, split=True)
+    assert check_one(monkeypatch, before, marked, 20, 20) == []
+
+
+def test_a_page_over_its_words_loses_one_and_a_half_words_for_each_it_gains(monkeypatch):
+    before = page("cases/c.md", prose=4000)
+    assert check_one(monkeypatch, before, page("cases/c.md", prose=3950), 100, 150) == []
+    (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=3990), 100, 110)
+    assert "remove 1.5x what you add on it" in line
+    (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=4020), 120, 100)
+    assert "grows it" in line
+
+
+def test_a_correction_may_add_words_to_a_page_over_its_words(monkeypatch):
+    before = page("cases/d.md", prose=4000)
+    # 60 words a correction added and 20 it took out; the base page (correction undone) is unchanged
+    assert (
+        check_one(monkeypatch, before, page("cases/d.md", prose=4000), 60, 20, {"cases/d.md": (60, 20)}) == []
+    )
+
+
+def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refused(tmp_path):
+    table = tmp_path / "corrections.tsv"
+    table.write_text(
+        "gemm/x.md\tnarrow\tThe fold always wins.\tThe fold wins at m 64 and above on MI355X.\n"
+        "gemm/x.md\tguess\ta\tb\n"
+    )
+    fixes, wrong = book_budget.read_corrections(table)
+    assert [fix.kind for fix in fixes] == ["narrow"] and len(wrong) == 1
+    text = "Intro.\nThe fold wins at m 64 and\nabove on MI355X. Then more.\n"
+    assert book_budget.undone(text, fixes) == ("Intro.\nThe fold always wins. Then more.\n", [])
+    assert book_budget.undone("Nothing here.\n", fixes)[1]

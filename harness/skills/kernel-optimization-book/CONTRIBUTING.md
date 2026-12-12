@@ -198,10 +198,13 @@ this skill, its language folders included.
   up; `maintenance/book_gaps.py` collects them) are the next pages to write. Kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others.
 - **Size**: `python maintenance/book_budget.py --check <revision>` holds a change: the book does not grow, a case
-  page stays under 3,500 words of prose and any other page under 7,000, a title under 25 words, `## Evidence` at
-  most half a page; a page over a cap that a change edits shrinks by 10%. The lint splits a page over 600 lines and
-  holds a case page to 300. Each `SKILL.md` stays at most 150 lines and 12,000 bytes: the optimization loop puts it
-  into every round's prompt.
+  page stays under 3,500 words of prose and any other page under 7,000, a title under 25 words, `## Evidence` at most
+  half a page. A page over a cap that a change edits is cut in what it is over: over its words, 1.5 words go for each
+  one added there; over its title, the title comes under 25; over the Evidence share, duplicate evidence lines are
+  merged until the share drops, or the front matter's `split:` says what to split. A correction, narrowing, retraction
+  or qualification is never held back for words (`--corrections`). The lint splits a page over 600 lines and holds a
+  case page to 300. Each `SKILL.md` stays at most 150 lines and 12,000 bytes: the optimization loop puts it into every
+  round's prompt.
 
 ## Scripts
 
