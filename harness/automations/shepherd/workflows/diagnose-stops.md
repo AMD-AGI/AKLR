@@ -21,6 +21,10 @@ on:
 imports: [shared/shepherd.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 30
 
@@ -41,6 +45,9 @@ jobs:
     detection-gate: status-only
     if: always() && inputs.issue != '' && needs.doctor_verdict.result != 'success'
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read

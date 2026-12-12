@@ -2,7 +2,8 @@
 
 shepherd optimizes AKLR kernels on request, with nobody watching: a team member asks in a GitHub issue, a GPU
 node does the work, and the results come back as draft pull requests for a person to review and merge. It also
-upgrades AKLR's stack and releases AKLR every two weeks. It runs on
+maintains selected shepherd pull requests on request, and upgrades AKLR's stack and releases AKLR every two
+weeks. It runs on
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw).
 
 ## Requesting work
@@ -22,6 +23,39 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
 - **Resume**: remove and re-add `shepherd` without editing to continue an `idle`, `needs-owner`, or
   `needs-doctor` request.
 - **Stop**: close the issue to delete its batches and give up its GPU node. Open pull requests stay.
+
+## Maintaining pull requests
+
+Foreman also accepts a request to maintain one pull request and starts the `maintain-pull-requests` playbook.
+The playbook currently handles only open, same-repository pull requests authored by `aklr-shepherd[bot]` and
+labeled `upgrade-stack`.
+
+A request comes from one of these sources:
+
+- A new top-level pull request comment that mentions `@aklr-shepherd` anywhere, for example
+  `@aklr-shepherd`, `@aklr-shepherd fix the CI failures` or `请 @aklr-shepherd 看一下`. Edited comments and
+  review comments do not start it.
+- A manual Foreman run with its `pr` input set to the pull request number.
+
+The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`. A comment
+author also needs write, maintain or admin permission on the repository. The gate binds the comment by its ID
+and checks the comment and bound head again before `safe_outputs` starts. A bare `@aklr-shepherd` or a manual run
+maintains the whole pull request; other text narrows the run to what it asks. A question or analysis gets
+one reply and no other write. The run repairs CI failures only when the comment asks for it, reading the
+bound head's job logs through GitHub's MCP server.
+
+The playbook binds the pull request's current head and reads its reviews, comments and review threads through
+GitHub's MCP server, limited to this repository. It installs the trusted `babysit-pr`, `root-cause-fix`,
+`tdd` and `upgrade-stack` skills from `main`. gh-aw applies a push first, then replies, body updates and fix
+comments that depend on that push, then resolves that depend on their replies. A later push to the pull request
+can still race with comments and thread resolutions. Unfixed findings get evidence and stay open. The push's
+activation comment and run summary carry the real commit link. It never approves, merges, enables auto-merge,
+force-pushes or opens a replacement pull request.
+
+`fortnightly-stack-upgrade` remains the owner of automatic `AKLR-CI` follow-up for these pull requests: it
+repairs red runs, writes green-run evidence, marks the pull request ready and sends the green notification. A
+maintenance request handles the pull request's current state once and leaves those automatic steps to that
+workflow.
 
 ## What happens to a request
 
@@ -79,13 +113,17 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 - **GitHub App**: login `aklr-shepherd[bot]` with write access to issues, pull requests, contents, actions, and
   workflows (the stack upgrade needs workflows write because a merge of `main` into its pull request's branch
   can carry CI's files).
-- **Environment**: before the first release, a repository admin creates the environment `release-approval`
-  under Settings → Environments with Required reviewers; publishing is refused while it has none.
-- **Secrets**: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the private key the
-  spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
-- **Variables**: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS` (`ssh-keyscan` keys
-  for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS` (JSON list, e.g.
-  `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and upgrade pin theirs).
+- **Environments**: a repository admin creates two under Settings → Environments.
+  - `shepherd`, restricted to the `main` branch, holds the secrets and variables below. The jobs that read
+    them run in it with `deployment: false`, so no deployments are recorded.
+  - `release-approval`, with Required reviewers, before the first release; publishing is refused while it has
+    none. Only the release's `approve` job runs in it.
+- **Secrets** of `shepherd`: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the
+  private key the spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
+- **Variables** of `shepherd`: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS`
+  (`ssh-keyscan` keys for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS`
+  (JSON list, e.g. `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and
+  upgrade pin theirs).
 
 ### Spur cluster
 

@@ -26,6 +26,10 @@ concurrency:
 imports: [shared/shepherd.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 55
 
@@ -155,6 +159,9 @@ jobs:
     timeout-minutes: 75
   gate:
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 20
     permissions:
       contents: read
@@ -200,6 +207,9 @@ jobs:
     detection-gate: status-only
     if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 15
     permissions:
       contents: read

@@ -39,6 +39,10 @@ on:
 imports: [shared/shepherd.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 120
 max-ai-credits: -1
@@ -166,6 +170,9 @@ jobs:
     needs: [gate]
     if: needs.gate.outputs.phase == 'validate' && inputs.trial != true
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -315,6 +322,9 @@ jobs:
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure') && needs.approve.result != 'failure'
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
