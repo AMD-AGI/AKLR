@@ -2,6 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import importlib
+import importlib.abc
+import importlib.util
 import json
 import logging
 import sys
@@ -122,6 +124,37 @@ def test_installed_follows_an_editable_install_to_its_source(site, tmp_path):
     url = {"url": source.as_uri(), "dir_info": {"editable": True}}
     site("aklr_fake_pkg", "aklr-fake-pkg", "1.0", url, source=source)
     assert installed("aklr_fake_pkg").version == "1.0"
+
+
+class EditableFinder(importlib.abc.MetaPathFinder):
+    """An editable install's finder, as setuptools appends it to ``sys.meta_path``: ``name`` from ``source``."""
+
+    def __init__(self, name: str, source: Path):
+        self.name, self.source = name, source
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname != self.name:
+            return None
+        init = self.source / fullname / "__init__.py"
+        return importlib.util.spec_from_file_location(
+            fullname, init, submodule_search_locations=[str(init.parent)]
+        )
+
+
+def test_a_checkout_root_on_the_path_does_not_hide_an_editable_install(site, tmp_path, monkeypatch):
+    # sglang's image: the editable sglang behind its finder, the working directory /sgl-workspace holding sglang/
+    source = tmp_path / "src"
+    url = {"url": source.as_uri(), "dir_info": {"editable": True}}
+    site("aklr_fake_pkg", "aklr-fake-pkg", "1.0", url, source=source)
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(source)])
+    sys.meta_path.append(EditableFinder("aklr_fake_pkg", source))
+    workdir = tmp_path / "workdir"
+    (workdir / "aklr_fake_pkg").mkdir(parents=True)
+    monkeypatch.syspath_prepend(str(workdir))
+    importlib.invalidate_caches()
+    assert importlib.util.find_spec("aklr_fake_pkg").origin is None
+    assert installed("aklr_fake_pkg").version == "1.0"
+    assert unmet({"aklr_fake_pkg": "1.0"}, "sglang") is None
 
 
 def test_a_module_its_distribution_did_not_install_is_not_installed(site, tmp_path, monkeypatch):

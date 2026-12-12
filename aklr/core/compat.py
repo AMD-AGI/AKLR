@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import importlib.abc
+import importlib.machinery
 import importlib.util
 import inspect
 import json
@@ -87,11 +88,16 @@ class Installed:
 
 def installed(name: str) -> Installed | None:
     """The package ``import name`` would load, from the distribution it was installed by (``DISTRIBUTIONS``);
-    None if there is none, or the module that import finds belongs to no such distribution or to more than one."""
+    None if there is none, or the module that import finds belongs to no such distribution or to more than one.
+    A directory of that name without ``__init__.py`` on ``sys.path`` (a namespace package: sglang's image starts
+    in /sgl-workspace, its checkout's root) does not hide the package a later finder loads the name's modules from
+    (an editable install's)."""
     try:
         spec = importlib.util.find_spec(name)
     except (ImportError, ValueError):
         return None
+    if spec is not None and spec.origin is None:
+        spec = _package_behind_namespace(name)
     if spec is None or spec.origin is None:
         return None
     origin = Path(spec.origin).resolve()
@@ -110,6 +116,21 @@ def installed(name: str) -> Installed | None:
     commit, dirty = _scm(dist.version)
     vcs_commit = direct.get("vcs_info", {}).get("commit_id")
     return Installed(name, dist.metadata["Name"], dist.version, vcs_commit or commit, dirty)
+
+
+def _package_behind_namespace(name: str) -> importlib.machinery.ModuleSpec | None:
+    """The first package ``name`` with a module of its own that a ``sys.meta_path`` finder offers."""
+    for finder in sys.meta_path:
+        find = getattr(finder, "find_spec", None)
+        if find is None:
+            continue
+        try:
+            spec = find(name, None)
+        except (ImportError, ValueError):
+            continue
+        if spec is not None and spec.origin is not None:
+            return spec
+    return None
 
 
 def _direct_url(dist: Distribution) -> dict[str, Any]:
