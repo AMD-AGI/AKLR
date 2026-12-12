@@ -649,4 +649,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's MoE block shrunk: 4 tokens choosing 4 of 8 routed experts, the shared one in the ninth slot, as
+    # vLLM holds them for aiter
+    PointSpec(
+        contract_id="minimax_m3_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
+    ),
 )
