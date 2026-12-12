@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=1
 measured:
-  - {metric: "speedup over aiter's fused MoE, per token count", value: "257 experts inter 256: all-m 0.137–2.489 (at least 3% faster at m 1, 2 only), fold 1.079–1.113 (m 8–64), large-m 1.246–1.800 (m 512–4096)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, MXFP4 activations, hidden 6144, top-9; m 1–4096", date: "2026-11-09"}
+  - {metric: "speedup over aiter's fused MoE, per token count", value: "257 experts inter 256: all-m 0.137–2.489 (faster at m 1, 2 only), fold 1.079–1.113 (m 8–64), large-m 1.246–1.800 (m 512–4096)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, MXFP4 activations, hidden 6144, top-9; m 1–4096", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count", value: "65 experts inter 2048: all-m 0.811–1.316, mid-m 1.123–1.193 (m 4–128), large-m 1.230–1.365 (m 256, 2048, 4096); 33 experts: 0.973–1.670", gpu: MI355X, workload: "the same, 65 or 33 experts, inter 2048", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count", value: "257 experts inter 512: fold 1.049 (m 32), large-m 1.069–1.668 (m 512–4096)", gpu: MI355X, workload: "the same, 257 experts, inter 512; earlier builds, same GPU code", date: "2026-11-09"}
 ---
@@ -37,18 +37,18 @@ At 512 tokens and more with 257 experts start from the 257/256 or 257/512 large-
 - Yardstick: aiter's `fused_moe` per token count; where two kernels of a layer cover a count, the faster is the
   other's yardstick. By § Result *(field, E1, E4, E5, E6, E7, E8)*:
 
-  | Layer | At least 3% faster | Less than 3% faster, or not measured |
-  |---|---|---|
-  | 257 experts, inter 256 | m 1, 2 (all-m); m 8–64 (fold; m 32 measured 1.025 in one run, § Result); m 512–4096 (large-m) | m 4, 128, 256 |
-  | 257 experts, inter 512 | m 32 (fold: 1.049); m 512–4096 (large-m) | m 64, 128; m 1–16 and 256 not measured (§ Counter-signals) |
-  | 65 experts, inter 2048 | m 1, 2, 1024 and m 4 (1.031) (all-m); m 4–128 (mid-m); m 256, 2048, 4096 (large-m) | m 512 |
-  | 33 experts, inter 2048 | m 1, 2, 4, 64–4096 | m 8, 16, 32 |
+  | Layer | Over 5% faster | 2–5% faster | Within 2%, slower, or not measured |
+  |---|---|---|---|
+  | 257 experts, inter 256 | m 1, 2 (all-m); m 8–64 (fold; m 32 measured 1.025 in one run, § Result); m 512–4096 (large-m) | – | m 4, 128, 256 |
+  | 257 experts, inter 512 | m 512–4096 (large-m) | m 32, 64 (fold) | m 128; m 1–16 and 256 not measured (§ Counter-signals) |
+  | 65 experts, inter 2048 | m 1, 2, 1024 (all-m); m 4–128 (mid-m); m 256, 2048, 4096 (large-m) | m 512 (all-m) | – |
+  | 33 experts, inter 2048 | m 1, 2, 4, 64–4096 | m 8, 32 | m 16 |
 
 ## Counter-signals
 
 **By size: what is weak, what the source runs there**
 
-- **257 experts, inter 256, m 4, 128, 256: no kernel is 3% faster.** The all-m kernel reads 0.137, 0.314, 0.855
+- **257 experts, inter 256, m 4, 128, 256: no kernel beats aiter.** The all-m kernel reads 0.137, 0.314, 0.855
   *(field, E1)*; the fold kernel starts at 8, the large-m at 512. At m 4, 16, 128, 512 and 1024 it repacks `w1`,
   `w2` and their scales into a record layout on every call (two extra launches): about 0.64 GB read and as much
   written per call (estimated; `../moe/grouped_host_autotune.md` §4); those five read 0.137–0.431, its other counts
@@ -65,10 +65,10 @@ At 512 tokens and more with 257 experts start from the 257/256 or 257/512 large-
 | 32–256 | none: this book does not carry the 257/512 fold kernel, and the 257/512 large-m kernel raises below 512; the all-m kernel takes the inter dim from the call, and at inter 256 it measured 0.74, 0.81, 0.306 and 0.835 at m 32, 64, 128 and 256 *(field, E22)* | m 32: the fold kernel's earlier build 1.049 and 1.040 in two runs, and 1.043 in a separate run of the fold kernel, with no other kernel of the layer measured there; m 64: that build 1.025 (181.7 µs against aiter's 186.2); m 128: the large-m kernel's earlier build 1.014 (203.9 against 207.0 µs) *(field, E5, E20, E6)* | m 256; the 257/256 fold kernel (m 8–64) at inter 512: it is built for inter 256 only (code read) |
 | 1–16 | none; the all-m kernel takes the inter dim from the call | nothing for this layer. At inter 256 the all-m kernel measured 2.454 and 1.987 at m 1 and 2 and 0.106, 0.935 and 0.18 at m 4, 8 and 16, and the fold kernel 1.139 and 1.099 at m 8 and 16 *(field, E22)*: at m 4 no kernel of 257 experts measured at or over aiter | the all-m kernel at inter 512. At m 1 and 2 its stage 2 then quantizes 8 values a lane, not 4 (the `else` of `FUSED_QUANT4 and I <= 256`), a branch no measured size runs; at m 4 and 16 it repacks the weights on every call at any inter dim (code read) |
 
-- **33 experts, m 8, 16, 32 less than 3% faster; m 2, 4, 64 near it**: latest 1.021, 0.973, 1.022 (m 4 1.052, m 64 1.053)
+- **33 experts, m 8, 16, 32 within 5% of aiter; m 2, 4, 64 small in some runs**: latest 1.021, 0.973, 1.022 (m 4 1.052, m 64 1.053)
   *(field, E1)*, the run before 1.024, 0.967, 1.018 (1.031, 1.031) *(field, E17)*; five earlier runs per count in
-  E2 *(field, E2)*. Which clear 3% depends on the run read (m 1 read 0.921 in one of five and 1.258–1.279 in four).
-- **65 experts, m 512: no newer kernel is built for it; the all-m kernel crosses 3% between runs** (1.020 latest,
+  E2 *(field, E2)*. The band depends on the run read (m 1 read 0.921 in one of five and 1.258–1.279 in four).
+- **65 experts, m 512: no newer kernel is built for it; the all-m kernel's gain varies between runs** (1.020 latest,
   1.007 before, 1.012–1.147 in five earlier) *(field, E1, E17, E2)*. At m 2 and 4 it reads 1.085 and 1.031 latest,
   1.050 and 0.979 before, and 0.794–1.049 at m 2 across five earlier runs *(field, E1, E17, E2)*. Elsewhere the
   mid-m and large-m kernels cover it (its own 0.811–1.012 there).
@@ -221,26 +221,26 @@ _OWNED = {256: 2048, 2048: 2048, 4096: 2048}
 ## Result
 
 **The three all-m kernels** (latest run) **and the 257/256 fold kernel** (its one, earlier run) *(field, E1)*.
-Bold: at least 3% faster. "–": not built for that count.
+Bold: over 5% faster. "–": not built for that count.
 
 | Kernel | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 257 experts, inter 256, all-m | **2.489** | **2.016** | 0.137 | 0.925 | 0.180 | 0.820 | 0.813 | 0.314 | 0.855 | 0.372 | 0.431 | 0.793 | 0.741 |
 | 257 experts, inter 256, fold | – | – | – | **1.113** | **1.079** | **1.112** | **1.094** | – | – | – | – | – | – |
 | 33 experts | **1.272** | **1.109** | **1.052** | 1.021 | 0.973 | 1.022 | **1.053** | **1.186** | **1.237** | **1.285** | **1.670** | **1.090** | **1.072** |
-| 65 experts, all-m | **1.316** | **1.085** | **1.031** | 0.984 | 0.965 | 0.998 | 1.012 | 0.898 | 0.958 | 1.020 | **1.238** | 0.868 | 0.811 |
+| 65 experts, all-m | **1.316** | **1.085** | 1.031 | 0.984 | 0.965 | 0.998 | 1.012 | 0.898 | 0.958 | 1.020 | **1.238** | 0.868 | 0.811 |
 
 In one later run the fold kernel measured 1.139, 1.099, 1.025, 1.106 (32.9, 48.0, 76.0, 93.4 µs)
 *(field, E22)*; a later paired check on two GPUs read 1.030 at m 32 (`../moe/few_tokens.md` §2).
 
 **The five newer kernels' earlier builds** (FlyDSL 0.3.2, aiter 0.1.21.dev66+gdbd8bf5bd, torch 2.11.0+rocm10.0.0;
 the first of two runs, the second in its evidence line). The 257/512 large-m kernel itself read 1.061,
-1.161, 1.425, 1.649 *(field, E18)*. Bold: at least 3% faster.
+1.161, 1.425, 1.649 *(field, E18)*. Bold: over 5% faster.
 
 | Kernel | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 | 4096 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 257 experts, inter 256, large-m *(field, E4)* | – | – | – | – | – | – | – | **1.246** | **1.505** | **1.587** | **1.800** |
-| 257 experts, inter 512, fold *(field, E5)* | – | – | – | **1.049** | 1.025 | – | – | – | – | – | – |
+| 257 experts, inter 512, fold *(field, E5)* | – | – | – | 1.049 | 1.025 | – | – | – | – | – | – |
 | 257 experts, inter 512, large-m *(field, E6)* | – | – | – | – | – | 1.014 | – | **1.069** | **1.161** | **1.409** | **1.668** |
 | 65 experts, mid-m *(field, E7)* | **1.193** | **1.135** | **1.123** | **1.156** | **1.179** | **1.152** | – | – | – | – | – |
 | 65 experts, large-m *(field, E8)* | – | – | – | – | – | – | **1.230** | – | – | **1.365** | **1.276** |

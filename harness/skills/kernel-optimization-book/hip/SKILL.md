@@ -15,7 +15,7 @@ allowed-tools: Read Edit Bash Grep Glob Agent
 | Task | Read |
 |---|---|
 | A kernel to start from: a case page with a HIP kernel | § Case pages with HIP kernels |
-| What the case pages' HIP kernels are made of, by construct: entry and checks, launches, LDS and barriers, wave-level builtins, memory access, atomics and tags across workgroups, arithmetic | `delivered_kernels.md` |
+| What the case pages' HIP kernels are made of, by construct: entry and checks, launches, LDS and barriers, wave-level builtins, memory access, atomics and tags across workgroups, arithmetic | `hip/kernels_by_construct.md` |
 | A memory-bound kernel (norm, elementwise) against AITER | `memory_bound.md`; RMSNorm and add + RMSNorm in plain Triton at the same hidden size: `../cases/rmsnorm_triton_hidden6144.md` |
 | Cache bits, waits and hazards of an instruction | `../hardware/gfx950/memory_and_sync.md` |
 | What makes a kernel fast whatever its language (op packages, symptoms, cases) | `../SKILL.md` |

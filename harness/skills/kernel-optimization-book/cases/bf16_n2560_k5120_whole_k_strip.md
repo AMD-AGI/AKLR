@@ -94,4 +94,4 @@ Measured once, in one process; do not act on it without measuring: § Unverified
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, one run of 6.5 h, the kernel timed beside hipBLASLt in one process on the graph timer with the cache flushed, 8 paired rounds, stress check passed] N=2560 K=5120 bf16, m 1–16384 (FlyDSL bf16 GEMM)
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, one run, the kernel timed beside hipBLASLt in one process on the graph timer with the cache flushed, 8 paired rounds, stress check passed] N=2560 K=5120 bf16, m 1–16384 (FlyDSL bf16 GEMM)

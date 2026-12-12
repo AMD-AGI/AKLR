@@ -81,8 +81,8 @@ loop in `mainloop.md` §11, the store in `epilogue.md` §5.
 ## 1. Measure it the way the model step runs it
 
 - **Time B cold, as a step that touches each weight once reads it**; one replayed weight stays partly in the 256 MB
-  MALL/L2. The same kernel read 2.7–22% faster replayed than flushed at m ≤ 8,
-  and 22–39% at m=64 on a 12.25 MiB B
+  MALL/L2. The same kernel read 2.3–22% faster replayed than flushed at m ≤ 8,
+  and 23–39% at m=64 on a 12.25 MiB B
   *(field, E148)*.
 - **Rotate enough copies of B that the rotated bytes exceed the 256 MB MALL**; aiter's `run_perftest` automatic
   count did *(field, E149)*.
@@ -127,24 +127,24 @@ behaved like the 2 MiB rows, and on the o_proj row (8, 6144, 16384) the optimum 
 
 - **Count real workgroups against the 256-CU dispatch round before anything else:** 264 workgroups took 31–40% more
   time than 256 for 3% more work *(field, E154)*. Empty workgroups appended at the tail of a 1D grid cost nothing;
-  interleaved in the rows of a 2D grid they cost 34% where two workgroups fit a CU (256 → 264, K=7168; no
+  interleaved in the rows of a 2D grid they cost 32% where two workgroups fit a CU (256 → 264, K=7168; no
   difference at other grids) *(field, E154)*. Pad at the tail
   of a 1D grid, and time the grids around a full round on the binary you ship
   (`../pitfalls/measured_a_different_build.md`; arithmetic in `grid_pricing.md` §1).
 - **"Fewer tiles than CUs" is necessary for starvation, not sufficient:** 208 workgroups of 16-column tiles beat 416
-  and 832 narrower ones by 22% and 61% at N=3328; narrowing paid only far below a round (64 of 256) *(field, E154)*.
+  and 832 narrower ones by 21% and 57% at N=3328; narrowing paid only far below a round (64 of 256) *(field, E154)*.
   Between ~200 and 256 race them.
 - **On a wide N, cover M with one M-block: `tile_m = align_up(M, 16)`**: each M-block re-streams all of B (one beat
   two or three by 1.27–1.76× at N=38720) *(field, E155)*. This holds while N / tile_n fills several rounds; at or below
   one round, race M-splits that keep the grid at one round. Make the tuner's `tile_m` filter able to produce
   `align_up(M, 16)` for every M.
 - **On a narrow N, at a one-round grid, more small M-blocks with wider N tiles beat fewer tall M-blocks with
-  4–8-column tiles** (18–24% at N=1024, m=16 and 64; 34% at N=512, m=64),
+  4–8-column tiles** (16–22% at N=1024, m=16 and 64; 35% at N=512, m=64),
   as much the wider tile's gain as the
   split's; it reverses once the split pushes the grid past one round (19.82 against 13.39 µs) *(field, E182)*. Count
   workgroups against 256 CUs first, then race the M splits that keep the grid at one round.
-- **On short K, race two XCD-paired M-blocks against one: the sign flips with m and K** (won 4.7% at m=112, lost
-  6.2% at m=64, K=768) *(field, E183)*. At K=768 keep one M-block at m=64; elsewhere time it at your m.
+- **On short K, race two XCD-paired M-blocks against one: the sign flips with m and K** (won 3.7% at m=112, lost
+  7.3% at m=64, K=768) *(field, E183)*. At K=768 keep one M-block at m=64; elsewhere time it at your m.
 - **Odd tile widths can be the only way to reach a full round** (N=6144: `tile_n` 48 with split-K 2, 96 with 4 or 192
   with 8; aiter's catalog has none), but they lost on other rows in deployment. Race them.
 - **Do not prune tile candidates with a traffic model at small M: count the grid first.** A tile moving 18.9 MB on 32
@@ -239,8 +239,8 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   at most `block_k / 32` K-waves.
 - **Race the number of N-waves, odd counts included:** 3 N-waves beat 2 by 2.5–3.5% or tied, 2 never won *(field, E179)*.
 - **At small m, race the number of waves that split K inside a workgroup, down to 2, holding the bytes in flight per
-  CU:** 4 waves beat or tied 8 everywhere (up to 13%), 2 beat 8 by 14–26% at N=512, and below 4 it depends on loads in
-  flight per wave (2 beat 4 by up to 5.8% and lost by up to 31%) *(field, E187)*; 2 waves without a K split tied 4 splitting it
+  CU:** 4 waves beat or tied 8 everywhere (up to 19%), 2 beat 8 by 13–26% at N=512, and below 4 it depends on loads in
+  flight per wave (2 beat 4 by up to 5.8% and lost by up to 33%) *(field, E187)*; 2 waves without a K split tied 4 splitting it
   *(field, E188)*. When you cut waves, raise the slots per wave so bytes in flight stay the same, and judge each count
   at its best depth.
 - **For a row-major (N, K) B, race `block_k` together with the stage count:** at 2 stages and m=8 256 beat 128 by 5–28%
@@ -248,7 +248,7 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   winner moves with m and with the depth the LDS budget leaves.
 - **Count LDS per workgroup (stages × (block_m + block_n) × block_k × 2 B for a shared ring) against the grid before
   adding a stage:** every step that left fewer workgroups resident than the grid cost 10–23% *(field, E181, E190)*.
-  Where the grid stayed resident, 2 → 3 stages paid 9.4–25% on long K loops (and lost 2.5% at one place) and further
+  Where the grid stayed resident, 2 → 3 stages paid 9.5–25% on long K loops (and lost 4.2% at one place) and further
   stages nothing
   *(field, E190)*. Private rings per wave: 2 → 6 slots took 9.47 → 5.53 µs at m=8 and nothing at m 64–128
   *(field, E191)*. Sweep stages with the tile and judge a tile at its best depth.
@@ -277,7 +277,7 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   - Long K per workgroup, B cold: dropping `nt` cost up to 9.3% at m=1, nothing at m=128 *(field, E193)*.
   - Short K: on a read-once 80 MB B at K=256 `nt` cost 16–17% *(field, E195)*. "Read once" does not decide the bit.
   - The K block moved the size, not the sign *(field, E196)*.
-  - `nt` on A and B together cost 15% at m=16 to 70% at m=128 *(field, E194)*.
+  - `nt` on A and B together cost 15% at m=16 to 65% at m=128 *(field, E194)*.
   - `nt` on A cost 4.2% at m=32 *(field, E197)*: A wants to stay cached.
   - C store: `nt` cost 3.8% at m=98 and nothing below *(field, E198)*. Default to no bits on C; race them with C as
     resident as in deployment.
@@ -290,7 +290,7 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   `k_start = (block · R) mod k_iters`. Grouped: `k_start = ((index >> log2 G) · R) mod k_iters`. Each won somewhere:
   - grouped (`(bid >> 3) mod k_loops`) beat none by up to 15% and per block by up to 8.2% on one-strip-a-CU kernels
     at m 1–32 *(field, E201)*; evenly spaced starts (R=4 over 32 blocks) beat adjacent ones by 5.0% at m=1 *(field, E204)*;
-  - per block beat none by 7.7–14% at m 16–64 on a per-wave K-line ring *(field, E202)* and by 18–42% on a split-K 8
+  - per block beat none by 7.1–14% at m 16–64 on a per-wave K-line ring *(field, E202)* and by 17–49% on a split-K 8
     kernel at N=6144, K=16384 *(field, E203)*;
   - count the distinct starts a form produces: a grouped form with 4 starts was as slow as none *(field, E202)*. Keep R
     coprime with the loop count;

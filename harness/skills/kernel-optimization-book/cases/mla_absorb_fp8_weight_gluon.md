@@ -56,10 +56,9 @@ panel (value, 16 heads, 128 and 256 tokens); 8-head panel (value, 8 heads, 256 t
   schedule; the 8-head panel kernel a 128-token function); only the measured branch was checked and timed
   ([triton/tuning](../triton/tuning.md) §14).
 - **Fast paths depend on the tensors:** the 128-token panel kernel adds a packing launch and `torch.empty` buffers
-  when a K stride is not 1 or a stride/offset is not a multiple of 8 (16 for the weight); the 8-head panel kernel
-  takes its 256-program path only at strides (4096, 512, 1) and (131072, 512, 1), else the grouped path with no
-  message (§ Code 4); the 8-wave panel and query kernels switch on the K stride. Which path the runs took is not
-  recorded.
+  when a K stride is not 1 or a stride/offset is not a multiple of 8 (16 for the weight); a fast path keyed on exact
+  strides sends any other view of the same shape to another path with no message (§ Code 4); the 8-wave panel and
+  query kernels switch on the K stride. Check which path a timed call took; these runs' is not recorded.
 - **The query kernel is two launches and an allocation:** a bf16 buffer per call, then `q_cat.copy_` casts to fp8
   (query rounded to bf16, then fp8); 10.5 µs is the whole entry *(field, E2)*. A kernel storing fp8 itself was not
   built.
@@ -155,10 +154,9 @@ operand, the scale applied after.
     product = partial * scale[:, None]
 ```
 
-### 4. The fast path keyed on literal strides
+### 4. A fast path keyed on exact strides
 
-The 8-head panel kernel, the end of the host function; anything else runs `_project_grouped_strided` (entry 1's
-design, 32-row tiles).
+The 8-head panel kernel, the end of the host function; any other call runs entry 1's design in 32-row tiles.
 
 ```python
     dense_prefill = (
@@ -169,8 +167,7 @@ design, 32-row tiles).
     )
 ```
 
-Not this as a guarantee of the fast path: a view of the same shape with other strides runs the grouped kernel, which
-no run is known to have timed.
+Not this as a guarantee of the fast path: a view of the same shape with other strides takes the other path, untimed.
 
 ### 5. The schedule by token count, the bf16 rotation, the cast after the launch
 

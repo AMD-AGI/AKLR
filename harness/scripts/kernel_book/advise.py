@@ -2063,16 +2063,16 @@ def main() -> int:
             f"This task's own kernel [{mine_language}], {own_verdict}: any other kernel is judged against that."
         )
     if own_verdict and weak_runs(schema):
-        pattern = BOOK / "patterns" / "delivered_kernel_under_bar.md"
+        pattern = BOOK / "patterns" / "slower_than_baseline_at_some_sizes.md"
         own_page = case_of(schema)
         has_row = bool(own_page) and pattern.is_file() and own_page in pattern.read_text()
         print(
             f"  under {WON}: {weak_runs(schema)} ("
             + (
-                "patterns/delivered_kernel_under_bar.md has rows of this task's case page: read whether one is of "
+                "patterns/slower_than_baseline_at_some_sizes.md has rows of this task's case page: read whether one is of "
                 "this kernel's sizes; its § Rule out first applies to any)"
                 if has_row
-                else "patterns/delivered_kernel_under_bar.md has no row of this task's case page: its causes are "
+                else "patterns/slower_than_baseline_at_some_sizes.md has no row of this task's case page: its causes are "
                 "those of other kernels, its § Rule out first applies to any)"
             )
         )

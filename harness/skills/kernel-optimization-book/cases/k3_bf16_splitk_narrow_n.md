@@ -100,21 +100,15 @@ unrounded; a bf16 `out` or m above 16384 raises.
     the all-m kernel's 8.79, 10.7; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: the N 2112 row-class kernel's class for m
     8065–16384 (224×352 tiles) was measured at no size.
 - **Every fold of n144–n3584 waits on other workgroups:** a late split (another stream on the CUs) runs the
-  wait out. Start from a fold that does not wait.
-
-  | Kernel | Fold (sizes) | Tag a waiter matches | Poll bound | When the bound is hit | Every split must be resident |
-  |---|---|---|---|---|---|
-  | n144 | last split (m ≤ 112); every split waits for all, each fragment's owner folds (m ≥ 893) | one NaN bit pattern, the same every call | none | the wave spins on | yes: at m ≤ 112 the XCD remap can dispatch the folding split before its producers (grid ≤ 256 asserted); at m ≥ 893 every split waits for all |
-  | n768 | reducer workgroups appended to the grid (m 14–98) | a fixed constant ^ `split<<16` ^ sub-tile, the same every call | 65536 polls, `s_sleep 1` | stores NaN | no |
-  | n1280 | appended reducers (m 16–112, 893); owner + tail (2732) | the same every call | 65536 | stores NaN | no |
-  | n1536 | every workgroup folds its share after all arrive (m ≤ 112, 893, 2732) | this launch's `dispatch.id ^ queue.ptr` | 2²² polls, `s_sleep 0` | sums whatever the slots hold and stores it | yes, 256 workgroups |
-  | n2112 | last split (8–32), appended reducers (40–112), each of 4 splits folds a quarter (893) | the same every call | 65536 | stores NaN | at m 893 (220) |
-  | n3584 | each of 4 splits folds a quarter of the tile's rows (21–98) | the same every call | 65536 | stores NaN | each tile's 4 splits (224 workgroups in all) |
-
-  A grid not resident at once turns these waits into a hang (n144), NaN, or a silently wrong sum (n1536); an idle
-  GPU hides it (`../gemm/small_m.md` §4). Where the tag is the same every call, the `torch.empty` workspace relies on
-  the previous call's clear. The row-class, N 384 and all-m kernels wait for no workgroup; their `torch.empty`
-  scratch is right only while no leftover word equals the launch's tag.
+  wait out. Start from a fold that does not wait. What a waiting fold risks follows from its design:
+  - *Who folds.* A split that waits for the others needs them dispatched before it or resident with it: an XCD
+    remap can dispatch the folder first. A fold by every split once all arrive needs the whole grid resident; one by
+    each split of a tile, that tile's splits. Reducer workgroups appended to the grid start after their producers.
+  - *A wait that runs out.* With no poll bound, a grid not resident at once hangs; a bound that stores NaN gives NaN;
+    one that sums whatever the slots hold gives a silently wrong sum. An idle GPU hides all three
+    (`../gemm/small_m.md` §4).
+  - *The tag.* A tag the same every call makes the `torch.empty` workspace rely on the previous call's clear; a
+    launch tag (dispatch id XOR queue pointer) is right only while no leftover word equals it.
 - **24-bit partials** (n1280 m 56–112, 893 and the 2732 tail; n3584 m 21–56): at most 2⁻¹⁶ of each partial, about
   96 dB under it where partials do not cancel, against a 45 dB bound (computed). Deterministic.
 - **Code no measured size reaches**: n144's fallbacks; n1280's two-launch split; n1536's branches for m 897–1024,
@@ -179,8 +173,8 @@ tagv = _vector.FromElementsOp(T.vec(2, T.i32), [tag_lo, tag_hi]).result
 buffer_store(tagv, ws_rsrc, grp_i32 + fx.Index(s_idx) * 2, cpol=CPOL_SYS)  # this split's slot
 ```
 
-Not this: a split that polls another split's flag until it appears, as every fold in the table under
-§ Counter-signals does; with part of the grid not resident that ends in a hang, NaN or a wrong sum.
+Not this: a split that polls another split's flag until it appears, as the waiting folds of
+§ Counter-signals do; with part of the grid not resident that ends in a hang, NaN or a wrong sum.
 
 ## Result
 

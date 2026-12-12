@@ -104,13 +104,13 @@ carry a NaN differently, so inject one into K and one into V once. Remove the pr
 Zeros can mean *the write went somewhere else*: rule that out before you debug the compute.
 
 ### Wrong stride
-A wrong output stride (such as `stride_out_seq`) sends every store with a non-zero index along that axis to the
+A wrong output stride sends every store with a non-zero index along that axis to the
 wrong address, while index 0 lands right: print `output.stride()` and the intermediates' strides.
 
 ### Partition slot versus partition index
 If the reduce kernel reads partials from slots `0 .. n-1` (**`part_z`**, counted from the first live partition), write
 each partition to its slot, not its absolute index. Only a sliding window shorter than the context catches the
-mistake: 58–100% of rows exactly zero with zero-filled scratch, 10–74% non-finite with `torch.empty` scratch
+mistake; on a Triton kernel 58–100% of rows exactly zero with zero-filled scratch, 10–74% non-finite with `torch.empty`
 *(field, E12)* (so also §1).
 
 ### The intermediate was never written
@@ -143,14 +143,14 @@ Fill every input with `1.0`: the PV output is then exactly `1.0`.
 query.fill_(1.0); key_cache.fill_(1.0); value_cache.fill_(1.0)
 ```
 
-**Know its blind spot.** Any convex combination of *some* V rows gives exactly 1.0: all-1s output was bit-exact for
-V/P and Q/K misalignment, a skipped tile, a softmax that never rescales and a wrong block-table entry, while random
+**Know its blind spot.** Any convex combination of *some* V rows gives exactly 1.0: on a Triton kernel all-1s output was bit-exact for
+V/P and Q/K misalignment, a skipped tile, a softmax that never rescales and a wrong block-table entry; random
 inputs put the misalignments at −0.4 to −2.9 dB *(field, E13)*.
 All-1s clears normalization (a merge that does not divide by the softmax sum gave −85 dB); clear layout, addressing and
 dropped partitions with random Q/K/V whose V rows differ by token and by head.
 
 ### Single-partition isolation
-Force `max_context_partition_num=1` to bypass the reduce kernel (workflow step 3).
+Force `max_context_partition_num=1` to bypass the reduce kernel.
 
 ### A bound or address baked from a host integer
 A shape-derived Python `int` folded into the IR (a `num_records_bytes`, a stride) through a channel the launch cache

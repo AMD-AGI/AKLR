@@ -43,7 +43,7 @@ Kernel files: `../flydsl/kernels/flydsl_kernel_library.md`; MoE GEMMs: `../moe/I
 - EP8 with `MegaMoEV2` served 20.7–22.5% fewer output tok/s than TP8/EP1 *(field, E1)* *(field, E2)*.
 - **The GEMM shapes were not the difference**: aiter's two-stage MoE kernel on one GPU, EP8 shape 2.1% slower
   *(field, E3)*; `MegaMoEV2`'s own GEMMs were not compared.
-- **Most of the gap is not in an isolated timing of the dispatch**: the dispatch was about 2.6 ms of an ~8 ms per-cycle
+- **Most of the gap is not in an isolated timing of the dispatch**: the dispatch was about 2.8 ms of an ~8 ms per-cycle
   gap (estimated). After §2 EP8 was still about 3.9 ms per cycle behind (estimated, arms timed in different
   sessions) *(field, E11)*.
 - **`MegaMoEV2`'s time grows far slower than its tokens** (2.2× from 1 to 96) *(field, E4)*.

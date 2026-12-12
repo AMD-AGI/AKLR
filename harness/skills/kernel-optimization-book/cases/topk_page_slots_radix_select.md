@@ -43,7 +43,7 @@ Scores from [cases/fp8_paged_mqa_logits](fp8_paged_mqa_logits.md); attention ove
 - **HIP: 1, 6, 7, 12, 16 sequences measured 1.048, 1.044, 1.022, 1.039, 1.004** *(field, E2)*, under 5% faster than
   the baseline, one run each, the ruler's settings not recorded (none under 1). What to try (none timed):
   - *The ruler first*: kernel and baseline in paired runs at 1, 6, 7, 12, 16 with 5 and 18 beside them and an empty
-    kernel for the floor (`../patterns/delivered_kernel_under_bar.md` § Rule out first). The baseline reads 37.9,
+    kernel for the floor (`../patterns/slower_than_baseline_at_some_sizes.md` § Rule out first). The baseline reads 37.9,
     37.4, 37.9, 36.4 µs at 3–6 sequences, falling with one more row: one run's spread, or a step of its own. At 16 the
     kernel takes 44.5 µs, as at 18 (1.112): the baseline moved, not the kernel.
   - *One stream operation less*: run the refine in the scatter launch by a row's last slice to arrive (its own launch

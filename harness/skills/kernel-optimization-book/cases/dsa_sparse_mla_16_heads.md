@@ -10,7 +10,7 @@ flydsl: 0.3.2
 basis: measured N=1
 measured:
   - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, one-sided lower bound of the per-round time ratio, per size", value: "1.291–1.768 at all 36 sizes", gpu: "MI355X", workload: "16 heads, fp8 q (tokens, 16, 576) and KV pool (slots, 576), top-2048, bf16 output (tokens, 16, 512); tokens 1, 2, 4, 8, 12, 16, 24, 32 and 40–256 in steps of 8, pools of max(65536, 2048 × tokens) rows", date: "2026-11-10"}
-  - {metric: "speedup over the Triton (Gluon) kernel of the same op, at the sizes where that kernel is at least 3% faster than sglang's; same run, one-sided lower bound per size", value: "1.025–1.454 at the 27 sizes that have one", gpu: "MI355X", workload: "the same operands, the 27 token counts other than 12, 24, 56 and 136–176", date: "2026-11-10"}
+  - {metric: "speedup over the Triton (Gluon) kernel of the same op, at the 27 sizes where that bound is recorded; same run, one-sided lower bound per size", value: "1.025–1.454 at the 27 sizes that have one", gpu: "MI355X", workload: "the same operands, the 27 token counts other than 12, 24, 56 and 136–176", date: "2026-11-10"}
   - {metric: "speedup over sglang's tilelang_sparse_fwd, one run", value: "1.879–1.958 at 1–32 tokens except 2.06 at 24; 1.416 and 1.475 at 40 and 48; 1.818–2.037 at 56–96; 2.325–2.755 at 104–128; 2.088–2.224 at 136–192; 2.611–3.09 at 200–256", gpu: "MI355X", workload: "the same operands and token counts, every size over a 262144-slot pool", date: "2026-12"}
 ---
 
@@ -29,12 +29,11 @@ ring, the key sort and the fp8 MFMAs holds here unless this page says otherwise.
 - Sizes: (n_tokens, n_slots) with n_slots = max(65536, 2048 · n_tokens), `sm_scale` 0.0625: all 36, n_tokens 1, 2, 4, 8,
   12, 16, 24, 32 and 40–256 in steps of 8. The kernel is compiled per token count and takes the pool's size as a launch
   argument.
-- Yardstick at each size: the faster of the baseline, sglang 0.5.22's `triton_sparse_mla_decode_splitk`, and a Triton
-  (Gluon) kernel of the same op, which counts at the sizes where it measured at least 3% faster than the baseline: in
-  the run of § Result at 27 of the 36, all but 12, 24, 56 and 136–176 tokens.
+- Compared against: the baseline, sglang 0.5.22's `triton_sparse_mla_decode_splitk`, at every size, and a Triton
+  (Gluon) kernel of the same op at 27 of the 36, all but 12, 24, 56 and 136–176 tokens (§ Result).
 - Measured later, one run each *(field, E7)*: the Gluon kernel's seven single-size kernels (1, 2, 4, 8, 16, 32 and
-  64 tokens) 1.251–1.589; its kernel for the other 29 sizes less than 3% faster at 9 of them (12, 24, 56, 136–168
-  and 184: 0.679, 0.834, 1.016, 1.014–1.029, 1.029).
+  64 tokens) 1.251–1.589; its kernel for the other 29 sizes 0.679 and 0.834 at 12 and 24, within 2% at 56, 136
+  and 144 (1.014–1.016), 1.025–1.076 at the rest.
 - Not covered: the draft steps of speculative decoding, a q that is not one contiguous (tokens, 16, 576) view,
   another top-k or head count.
 
@@ -195,11 +194,10 @@ slots; speedups) *(field, E1)*:
 
 One run on an MI355X with FlyDSL 0.3.2, the kernel, the baseline and the Gluon kernel timed in the same rounds:
 CUDA-graph replays with a 1 GiB read flush before each call, 16 rounds per size; a speedup is the one-sided lower bound
-of the per-round time ratio, as on the 8-head page. "Gluon kernel" is the Triton (Gluon) kernel of the same op, at the
-sizes where it measured at least 3% faster than the baseline (§ Applies when); elsewhere the baseline is the yardstick
-*(field, E2)*.
+of the per-round time ratio, as on the 8-head page. "Gluon kernel" is the Triton (Gluon) kernel of the same op, its
+bound recorded at 27 of the 36 sizes (§ Applies when) *(field, E2)*.
 
-| tokens | splits | bound over baseline | bound over the Gluon kernel | sizes where the baseline is the yardstick |
+| tokens | splits | bound over baseline | bound over the Gluon kernel | sizes with no Gluon bound |
 |---|---|---|---|---|
 | 1–8 | 16 | 1.376–1.690 | 1.025–1.076 | – |
 | 12–32 | 8 | 1.558–1.768 | 1.100–1.304 | 12, 24 |

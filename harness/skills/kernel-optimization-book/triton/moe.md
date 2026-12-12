@@ -421,8 +421,8 @@ DeepSeek and MiniMax row the smallest ratio sits at 32–256 tokens, where both 
   *(field, E4)*, and an accuracy check whose outputs start as NaN catches it ([authoring.md](authoring.md) §8).
 - **Buffer ops stop at 2 GiB from one base** (a buffer load read 0 past 2 GiB *(field, E4)*; [gluon/memory.md](gluon/memory.md) §3).
   Guard every buffer base, not only the router's: a routes × H scratch crosses 2 GiB at a larger token count or H.
-- **A written launch list can be short.** DS256/m4's description lists two launches, a trace shows three
-  *(field, E11)*: count launches from a trace or the host function.
+- **Count launches from a trace or the host function,** not a written list: the lists differed from the trace at 7
+  sizes *(field, E11)*.
 - **A worst-case grid reaches entries no route fills.** Initialize the sentinels (MM256-FP4/m16384 fills `Sorted`
   with the route count) and the tails in an earlier launch of the same call: without its fill MM256-FP4/m64 crashed
   *(field, E4)*.

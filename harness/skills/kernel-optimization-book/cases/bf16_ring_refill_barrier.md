@@ -217,8 +217,8 @@ source's expressions evaluated for every m of a row; an MI355X has 256 CUs.
 - The four-wave builder emits its MFMAs in program order and places the stage's DMA issues and the next K step's
   LDS reads at fixed fractions of the stage's MFMAs (the pairs (0.2, 1.8) and (0.3, 0.9) of its rows;
   `../gemm/mainloop.md` §3).
-- The module docstring gives that builder m 193..512, 1024 and 1345..2048; the table gives it every m of 513–1024
-  as well, and gives m 1692–1792 to a plain 192×192 split-2 tile.
+- Read which builder an m runs from the kernel's per-m table, not from a docstring (m 1692–1792: a plain 192×192
+  split-2 tile).
 - All three ring barriers wait `vmcnt(N) lgkmcnt(0)`, as in the kernels above. An m above 3073 runs the last row,
   256×288 tiles with no split, which no measured size timed.
 - **What is written in for this shape.** `_N`, `_K`, the strip's 9 columns and the rows of `_CONFIGS`, whose tiles

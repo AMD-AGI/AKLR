@@ -113,7 +113,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 | A kernel and its baseline of a few µs read about the same, near 4 µs | `pitfalls/profiled_timer_floor.md`; `gemm/small_m.md` §1 |
 | Outputs that differ between runs | `gemm/correctness.md` §3, §8 |
 | A change wins on some shapes and loses on others | `gemm/autotune.md` §1–2; `patterns/shape_divergence.md` |
-| A kernel slower than its baseline, or barely faster, at some sizes | `patterns/delivered_kernel_under_bar.md` |
+| A kernel slower than its baseline, or barely faster, at some sizes | `patterns/slower_than_baseline_at_some_sizes.md` |
 
 ## Rules that hold everywhere
 

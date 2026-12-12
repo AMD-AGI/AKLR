@@ -54,7 +54,7 @@ Baseline: the router as `tgemm.mm` on fp32 activations, then `moe_fused_gate` an
   × model dim) crosses it at a larger token count or model dim ([triton/moe](../triton/moe.md) §12).
 - **Knobs measured:** removing `waves_per_eu` 3 at MM256-FP4/m8192 left 1.441 → 1.440 *(field, E7)*. `.cg` on the
   weights was faster in every pair at MM64-FP4/m128–m256 (each weight read once) and 17% slower at MM256-FP4/m16384
-  (re-read), in one run *(field, E8)*. MM256-FP4/m4–m16 passes `enable_fp_fusion=False` at 16 tokens only, unexplained.
+  (re-read), in one run *(field, E8)*.
 - **The bound leaves little room:** MXFP4 on both GEMM inputs alone measured 13.2 dB at 128 tokens against the 10 dB
   floor *(field, E9)*; any further independent error must stay above about 12.8 dB (estimated)
   ([moe/grouped_correctness](../moe/grouped_correctness.md) §6).

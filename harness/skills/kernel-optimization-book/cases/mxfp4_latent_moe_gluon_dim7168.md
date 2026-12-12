@@ -27,11 +27,11 @@ of one expert that one GEMM program takes. Neighbours: fp8 experts with their ow
 [cases/fused_moe_interleave_swiglu_hidden7168](fused_moe_interleave_swiglu_hidden7168.md).
 
 The Gluon schedules come in four sets: the exact 1–16 set (1–2, 4, 8, 12, 16 tokens), the catch-all 1–16 set (the
-same with a `run` that gives any other count up to 16 to the 12-token schedule, and an unguarded 16-token front no
-size runs; run at 5, 6, 10, 15), the exact 32–256 set (32, 64, 128, 256 rows) and the padding set (the same with a
-`run` that pads to the next of those rows and a K-split front at 256; run at 33 counts from 18 to 240). The exact
-sets take only their own counts (`KeyError` else); the padding set any up to 256; the catch-all set raises for none
-and is wrong from 17 tokens (its 12-token schedule projects rows 0–15 only, `pid_m = 0` in `_m12_linear`).
+same with a `run` that gives any other count up to 16 to the 12-token schedule; run at 5, 6, 10, 15), the exact
+32–256 set (32, 64, 128, 256 rows) and the padding set (the same with a `run` that pads to the next of those rows and
+a K-split front at 256; run at 33 counts from 18 to 240). The exact sets take only their own counts; the padding set
+any up to 256. An entry that sends any count to one schedule must reject counts above the rows its grid covers: a
+front of one 16-row tile leaves rows from 17 unprojected, with no error.
 
 ## Applies when
 
@@ -80,9 +80,8 @@ All values here are one run per kernel, the ruler's settings not recorded *(fiel
   256 rows; the 4-token gate-up decodes its program id as 8 tiles then 4 with no assert. The 16-token schedule keeps a
   route index in a byte (≤ 16 tokens); the 64-row one asserts 1024 routes. Routing rule and SiTU constants are device
   code. Another shape computes the wrong thing where no assert stands ([triton/moe](../triton/moe.md) §12).
-- **Host knobs that reach no device code**: the 12-token class's `front_k_first`, `max_scale`, `shortlist`,
-  `row_owned`, `up_scale_word`, `normalize_weights` arrive as parameters no body reads; `_set_fp16_saturation(x,
-  SATURATE)` sets the bit whatever `SATURATE` is. Read the device function before tuning a host flag.
+- **Read the device function before tuning a host flag:** a flag can arrive as a parameter no body reads, or a
+  helper set its bit whatever the argument (read from these sources).
 - **Only the 16-token front guards its K-split partials against overflow** (§ Code 8). The 12-token (8 parts), 32-row
   (4), padded 256-row (4), the shared half at 128/256 rows and the wave-split fronts at 1–8 tokens add unchecked (no
   overflowing input was run).

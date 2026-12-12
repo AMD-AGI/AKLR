@@ -70,8 +70,8 @@ fold](fused_moe_shuffled_16x16_few_tokens.md), [fused_moe_interleave_swiglu](fus
   with those below.
 - **Row order within an expert is arrival order** (atomics) in the atomic-gather kernel and above 512 tokens in the
   other three; no sum depends on it (read from the source); bitwise repeatability across runs was not checked.
-- **The bf16 atomic add into `out` is never reached:** a row has one real id and the mask's last slot, so one local
-  route or none; the atomic-gather kernel passes the constant 1 for the count.
+- **A store suffices at one local route a row or none** (one real id and the mask's last slot); the bf16 atomic add
+  of § Code 7 is for more routes, and untested.
 - **Built for at most 64 experts on the rank** (route counts one expert a lane, 64-bit ballots) and at most 1024 mask
   entries (`_route_masked` takes the prefix sum one entry a thread of 1024).
 - **Built and measured only at the listed sizes**, none above 8192 tokens; each kernel carries paths no measured size

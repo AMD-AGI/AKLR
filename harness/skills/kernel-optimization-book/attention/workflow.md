@@ -73,8 +73,7 @@ issued MFMA FLOPs   = Σ over kernels of (MFMA instructions per trip × trips ×
 causal-exact FLOPs  = the scored convention (5 GEMMs for bwd, attended fraction only)
 redundancy          = issued / causal-exact − 1
 ```
-- A causally trimmed D=64 backward issued only 3.1% more than causal-exact: that caps every "fewer MFMA" idea there;
-  go to Step 4.
+- The redundancy caps every "fewer MFMA" idea: at a few percent, go to Step 4.
 - With redundancy to remove, audit droppable GEMMs and global correction terms first (`gradients.md` §7).
 - Redundancy that buys a constraint is not free: a deterministic two-kernel backward recomputes S and dP (7
   GEMM-equivalents against 5); removing it needs float atomics or a per-trip dQ partial store (`gradients.md` §1–§4).

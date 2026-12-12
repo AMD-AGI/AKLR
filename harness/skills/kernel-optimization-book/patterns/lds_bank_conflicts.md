@@ -34,8 +34,8 @@ sources:
    `../flydsl/kernels/flydsl_authoring_method.md`). An XOR inside a vector scrambles its lanes.
 3. **Not LDS:** `lgkmcnt` also counts scalar loads; keep `s_load`s out of that window (`gemm/datapath.md` §4).
 4. **Co-resident wave mapping.** With 8 waves, waves w and w + 4 share a SIMD, so the `wave_id → (wave_m, wave_n)`
-   bijection decides whether they read the same A or B fragment. On memory- or mixed-bound bf16 GEMMs it was a free
-   choice (≤ 0.30% at 7 places) *(field, E2)* *(field, E3)*; on one grouped fp8 kernel the
+   bijection decides whether they read the same A or B fragment. On memory- or mixed-bound bf16 GEMMs (one a HIP kernel) it was a free
+   choice (≤ 0.30% at 7 places) *(field, E2, E3)*; on one grouped fp8 kernel the
    pairing on the same fragment of the heavier operand ran ~25% slower with only `SQ_WAIT_ANY / SQ_WAVE_CYCLES` moving
    (`gemm/schedule_and_locality.md` §1); the cause is not established. Near the MFMA bound or on an fp8 grouped
    kernel, write both bijections, state the mapping explicitly, and time them.
@@ -55,8 +55,8 @@ sources:
 ## Candidate techniques
 
 - **XOR swizzle on 16-byte slots**, one key function for writer and reader (`gemm/datapath.md` §2). Build it first: on
-  a four-wave bf16 LDS-ring GEMM (key `row % 8`; N 3072, K 1024 and 4096, M 512–4096) turning it off cost 1.11–1.33× *(field, E4)*. A different swizzle is
-  not automatically better: race it.
+  a four-wave bf16 LDS-ring GEMM (key `row % 8`; N 3072, K 1024 and 4096, M 512–4096) turning it off cost 1.11–1.33× *(field, E4)*. Race another swizzle
+  against it.
 - **More write-to-read distance** for cause 1 (`../flydsl/guides.md` § lds-optimization, Method 3; S20); with little
   VGPR headroom moving the write paid where inserting work lost on one register-full kernel (`gemm/schedule_and_locality.md` §5): race both.
 - **Padding** when a small stride bump removes the conflict (`gemm/datapath.md` §3; Method 2), by whole 16-byte slots

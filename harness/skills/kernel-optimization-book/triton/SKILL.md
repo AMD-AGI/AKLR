@@ -128,6 +128,5 @@ number's conditions.
 - E11 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1–3, the ruler (Kineto), 4 rounds per arm] Qwen2 router, 256 tokens 1.000/1.033/1.260; DS256, 2 tokens, split 4 → 2 1.004× (unresolved), 1.011× and 1.017× (resolved)
 - E12 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler's timer (Kineto)] 85 of 85 calls flushed; 1 GiB over a 4 GiB flush 0.992–1.000; flushed/hot 1.19–1.28× (64–192 MB), 1.00–1.01× (512–1024 MB); Gluon eager probe (4 runs) 1.10–1.22×, 0.99–1.01×; HBM reads not measured
 - E13 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, in-process timing] BLOCK_K 128, 8 warps, KROT 0 over 256, 4, 1, hot: 1.08–1.13× (the N 6144 × K 2048 bf16 GEMM)
-- E14 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, accuracy checked against the op's reference twice per variant, one input set] Qwen2 router, GDN decode: 2 of 2 failed; gated attention scale relative L2 0.003233 → 0.003269
 - E15 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, 1 GiB bf16 Gluon stream, 12 timing blocks] paired 95% intervals 0.8665–0.8692, 0.7437–0.7452, 0.8539–0.8546; A/A within ±1%
 - E16 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, capture probes and captured checks against the reference] a variant that compiled in the capture failed the captured check; a new autotune key re-timed 3 configs, 0 compiles

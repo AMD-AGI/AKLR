@@ -63,7 +63,7 @@ is in [bf16_triton_small_m](bf16_triton_small_m.md).
   - **What runs** (read from the source): one launch of 256 workgroups, K split only over a workgroup's four waves. m 36–60: K tiles of 256,
     4-slot ring, 128 strips of 48 columns, two workgroups a strip on 32-row tiles (18, 21 and 24 live rows at m 36, 42, 48).
     m 66–96: K tiles of 128, 5 slots, 48-row tiles (33–39 live at m 66–78).
-  - **The time steps with the table row** (`../patterns/delivered_kernel_under_bar.md` § Likely causes, cause
+  - **The time steps with the table row** (`../patterns/slower_than_baseline_at_some_sizes.md` § Likely causes, cause
     2): 11.1 µs at m 30 (one 32-row tile), 12.7–13.5 at m 36–60, 15.3–16.7 at m 66–96. The baseline (estimated,
     speedup × time) moves less at m 36 and 66 (−0.5, +0.9 µs against the kernel's +1.6, +1.8) and more at m 54 and 84
     (+3.5, +1.1), which is why m 54 reads 1.261 and m 84–96 1.066–1.091.
