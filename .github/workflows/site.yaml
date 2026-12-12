@@ -6,7 +6,7 @@ name: AKLR-site
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] reads only main's code and the site-data branch, never the triggering run's artifacts or code
     # Workflow names, not file names. workflow_run uses main's copy of this file.
-    workflows: [AKLR-agentx-ci, AKLR-CI, AKLR-e2e-perf-ci, AKLR-site-render]
+    workflows: [AKLR-agentx-ci, AKLR-CI, AKLR-e2e-perf-ci, AKLR-site-render, AKLR-crystal-site-data]
     # completed, not success: a run whose targets failed may still have published.
     types: [completed]
     # The triggering run's head branch: PR runs never deploy.
@@ -32,6 +32,10 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.name == 'AKLR-site-render' ||
+      github.event.workflow_run.name == 'AKLR-crystal-site-data' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'workflow_dispatch' ||
+       github.event.workflow_run.event == 'schedule' && vars.AKLR_CRYSTAL_SITE_DATA_ENABLED == 'true') ||
       contains(fromJSON('["AKLR-agentx-ci", "AKLR-e2e-perf-ci"]'), github.event.workflow_run.name) &&
       contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event) ||
       github.event.workflow_run.name == 'AKLR-CI' && github.event.workflow_run.event == 'push'
