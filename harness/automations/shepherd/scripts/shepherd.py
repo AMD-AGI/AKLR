@@ -54,6 +54,9 @@ STARTS = 3
 STARTED = re.compile(r"(.+) #([0-9]+)")
 WAITS = "the request waits for a node"
 MAINTENANCE_COMMAND = "@aklr-shepherd"
+MAINTENANCE_MENTION = re.compile(
+    rf"(?<![A-Za-z0-9_.@-]){re.escape(MAINTENANCE_COMMAND)}(?![A-Za-z0-9_-])", re.IGNORECASE
+)
 PR_NUMBER = re.compile(r"[1-9][0-9]*")
 WORKFLOWS = {"node": "shepherd-spur.yml", "doctor": "diagnose-stops.lock.yml", "foreman": "foreman.lock.yml"}
 ENTRY = (
@@ -133,7 +136,24 @@ class Shepherd:
             return pull
         return None
 
-    def gate_pull_request(self, pr, actor, members):
+    def comment_refusal(self, pull, comment_id, members):
+        found = json.loads(gh("api", f"repos/{self.repository}/issues/comments/{int(comment_id)}"))
+        author = found.get("user") or {}
+        requested = (
+            str(found.get("id")) == comment_id
+            and found.get("issue_url") == pull["issue_url"]
+            and author.get("type") == "User"
+            and author.get("login") in members
+            and not author["login"].endswith("[bot]")
+            and MAINTENANCE_MENTION.search(found.get("body") or "")
+            and found.get("created_at")
+            and found["created_at"] == found.get("updated_at")
+        )
+        if not requested:
+            return f"comment {comment_id} is not a member's unedited request on #{pull['number']}"
+        return None
+
+    def gate_pull_request(self, pr, actor, members, comment_id=None):
         refused = {"due": False, "pr": None, "head": None}
         if actor != SHEPHERD_APP_LOGIN and actor not in members:
             return {**refused, "reason": f"{actor} is neither {SHEPHERD_APP_LOGIN} nor a member"}
@@ -143,15 +163,22 @@ class Shepherd:
         if pull is None:
             reason = f"#{pr} is not an open stack upgrade pull request of {SHEPHERD_APP_LOGIN}"
             return {**refused, "reason": reason}
+        reason = comment_id and self.comment_refusal(pull, comment_id, members)
+        if reason:
+            return {**refused, "reason": reason}
         head = pull["head"]["sha"]
-        return {"due": True, "pr": pull["number"], "head": head, "reason": f"#{pr} is eligible"}
+        accepted = {"due": True, "pr": pull["number"], "head": head, "reason": f"#{pr} is eligible"}
+        return accepted | ({"comment_id": comment_id} if comment_id else {})
 
-    def check_head(self, pr, head):
+    def check_head(self, pr, head, members, comment_id=None):
         pull = self.maintained_pull(pr)
         if pull is None:
             raise ValueError(f"#{pr} is no longer an open stack upgrade pull request of {SHEPHERD_APP_LOGIN}")
         if pull["head"]["sha"] != head:
             raise ValueError(f"#{pr} moved from {head} to {pull['head']['sha']}")
+        reason = comment_id and self.comment_refusal(pull, comment_id, members)
+        if reason:
+            raise ValueError(reason)
         return {"pr": pull["number"], "head": head}
 
     def load(self, issue):
@@ -333,7 +360,7 @@ class Shepherd:
             command = (
                 event.get("action") == "created"
                 and (event.get("issue") or {}).get("pull_request")
-                and (event.get("comment") or {}).get("body") == MAINTENANCE_COMMAND
+                and MAINTENANCE_MENTION.search((event.get("comment") or {}).get("body") or "")
                 and event["comment"]["user"].get("type") == "User"
                 and not event["comment"]["user"]["login"].endswith("[bot]")
             )
@@ -351,6 +378,8 @@ class Shepherd:
                 return {"due": False, "refused": f"{login}, who {role}, is not a member"}
         if self.maintained_pull(pr) is None:
             return {"due": False, "why": f"#{pr} is not a pull request the shepherd maintains"}
+        if name == "issue_comment":
+            return {"due": True, "pr": pr, "comment_id": str(int(event["comment"]["id"]))}
         return {"due": True, "pr": pr}
 
     @staticmethod
@@ -1673,9 +1702,16 @@ def main(argv=None):
             command.add_argument("--event-name", required=True)
         if name in ("enter", "gate-pr"):
             command.add_argument("--actor", required=True, help="who started the run")
-            command.add_argument("--members", required=True, help="the members' logins, a JSON list")
         if name in ("enter", "gate-pr", "check-head"):
+            command.add_argument(
+                "--members",
+                required=name != "check-head",
+                default="[]",
+                help="the members' logins, a JSON list",
+            )
             command.add_argument("--pr", required=name != "enter", help="the pull request to maintain")
+        if name in ("gate-pr", "check-head"):
+            command.add_argument("--comment-id", help="the comment that asked for this maintenance")
         if name == "check-head":
             command.add_argument("--head", required=True, help="the head the run is bound to")
         if name in ("enter", "observe"):
@@ -1727,23 +1763,26 @@ def main(argv=None):
             raise ValueError("--pr is a pull request's number")
         if getattr(args, "pr", None) and getattr(args, "issue", None):
             raise ValueError("a run takes an issue or a pull request, not both")
+        if getattr(args, "comment_id", None) and not PR_NUMBER.fullmatch(args.comment_id):
+            raise ValueError("--comment-id is a comment's number")
         if args.command == "start":
             for number in (*args.node, args.doctor, args.doctor_run):
                 if number and not re.fullmatch(r"[0-9]+", number):
                     raise ValueError("start takes issue and run numbers")
         if getattr(args, "run", None) and not re.fullmatch(r"[0-9]+", args.run):
             raise ValueError("--run is a run's number")
-        if args.command == "enter":
+        if args.command in ("enter", "gate-pr", "check-head"):
             members = read_members(args.members)
+        if args.command == "enter":
             if not members:
                 raise ValueError("the variable SHEPHERD_ALLOWED_USERS is not a JSON list of logins")
             event = json.loads(Path(args.event).read_text()) if args.event else {}
         if args.command == "node":
             result = shepherd.node(args.issue)
         elif args.command == "gate-pr":
-            result = shepherd.gate_pull_request(args.pr, args.actor, read_members(args.members))
+            result = shepherd.gate_pull_request(args.pr, args.actor, members, args.comment_id)
         elif args.command == "check-head":
-            result = shepherd.check_head(args.pr, args.head)
+            result = shepherd.check_head(args.pr, args.head, members, args.comment_id)
         elif args.command == "start":
             result = shepherd.start(args.node, args.doctor, args.doctor_run, args.foreman)
         else:

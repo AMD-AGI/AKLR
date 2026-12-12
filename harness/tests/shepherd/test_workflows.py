@@ -18,7 +18,7 @@ MAINTAIN = "maintain-pull-requests"
 RELEASE, UPGRADE = "fortnightly-release", "fortnightly-stack-upgrade"
 PR_COMMAND = (
     "github.event_name != 'issue_comment' || (github.event.action == 'created' && "
-    "github.event.issue.pull_request && github.event.comment.body == '@aklr-shepherd' && "
+    "github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') && "
     "github.event.comment.user.type == 'User')"
 )
 ISSUE_PASS = "github.event_name != 'issue_comment' && !inputs.pr"
@@ -287,8 +287,10 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
         assert on["bots"] == [APP]
         if name == MAINTAIN:
             pr = on["workflow_dispatch"]["inputs"]["pr"]
-            assert on["workflow_dispatch"]["inputs"] == {"pr": pr}
+            comment = on["workflow_dispatch"]["inputs"]["comment_id"]
+            assert on["workflow_dispatch"]["inputs"] == {"pr": pr, "comment_id": comment}
             assert (pr["type"], pr["required"]) == ("string", True)
+            assert (comment["type"], comment.get("required", False)) == ("string", False)
             continue
         issue = on["workflow_dispatch"]["inputs"]["issue"]
         assert issue["type"] == "string" and issue.get("required", False) is (name == PLAYBOOK)
@@ -331,6 +333,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     assert (
         'jq -r ".pr // empty"' in enter["run"]
         and jobs["gate"]["outputs"]["pr"] == "${{ steps.enter.outputs.pr }}"
+        and jobs["gate"]["outputs"]["comment_id"] == "${{ steps.enter.outputs.comment_id }}"
     )
     gate_progress = next(
         step for step in jobs["gate"]["steps"] if '"$SHEPHERD" progress' in step.get("run", "")
@@ -342,6 +345,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     hand = front["steps"][0]
     assert hand["if"] == "needs.gate.outputs.pr == ''"
     assert "The pull request: `${{ needs.gate.outputs.pr }}`" in prompt
+    assert "`${{ needs.gate.outputs.comment_id }}`" in prompt
     assert "shepherd.py handover" in hand["run"] and "--playbook" not in hand["run"]
     assert front["safe-outputs"]["report-failure-as-issue"] is False
     record = jobs["answer_request"]

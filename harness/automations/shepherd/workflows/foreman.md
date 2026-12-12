@@ -5,7 +5,8 @@ description: >-
   stops the issue's request and looks at the requests; its agent starts, for each request that needs work,
   the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the
   agent does it itself, opens a draft pull request for what it changed and answers its owner. A member's
-  exact `@aklr-shepherd` comment on a maintained pull request starts pull request maintenance instead.
+  new comment that mentions `@aklr-shepherd` on a maintained pull request starts pull request maintenance
+  instead.
 
 on:
   issues:
@@ -26,7 +27,7 @@ on:
 
 if: >-
   (github.event_name != 'issue_comment' || (github.event.action == 'created' &&
-  github.event.issue.pull_request && github.event.comment.body == '@aklr-shepherd' &&
+  github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
   github.event.comment.user.type == 'User')) &&
   (github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd'))
 
@@ -158,7 +159,7 @@ jobs:
     if: >-
       (!inputs.pr || github.ref == 'refs/heads/main') && (github.event_name != 'issue_comment' ||
       (github.event.action == 'created' &&
-      github.event.issue.pull_request && github.event.comment.body == '@aklr-shepherd' &&
+      github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
       github.event.comment.user.type == 'User'))
     runs-on: aklr-shepherd
     timeout-minutes: 20
@@ -167,6 +168,7 @@ jobs:
     outputs:
       due: ${{ steps.enter.outputs.due }}
       pr: ${{ steps.enter.outputs.pr }}
+      comment_id: ${{ steps.enter.outputs.comment_id }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
@@ -201,6 +203,7 @@ jobs:
             ${ISSUE:+--issue "$ISSUE"} ${PR:+--pr "$PR"} --main-sha "$main_sha")
           echo "$entered"
           echo "pr=$(jq -r ".pr // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
+          echo "comment_id=$(jq -r ".comment_id // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
           jq -e '.due' <<< "$entered" > /dev/null && echo due=true >> "$GITHUB_OUTPUT" || true
       - name: Rewrite the progress comments and status labels
         if: github.event_name != 'issue_comment' && !inputs.pr
@@ -276,9 +279,11 @@ You are the foreman of the shepherd of ${{ github.repository }}, in workflow run
 
 ## A pull request command
 
-The pull request: `${{ needs.gate.outputs.pr }}` (empty: this run is for requests). When it is set, call
-`maintain_pull_requests` once with `pr` set to that string and nothing else. Read no inbox and do no
-request's work. Then end with a short report. The workflow is `maintain-pull-requests`.
+The pull request: `${{ needs.gate.outputs.pr }}` (empty: this run is for requests). Its comment:
+`${{ needs.gate.outputs.comment_id }}` (empty: a manual run). When the pull request is set, call
+`maintain_pull_requests` once with `pr` set to that string, `comment_id` set to the comment's string when it
+is not empty, and nothing else. Read no inbox, no comment and do no request's work. Then end with a short
+report. The workflow is `maintain-pull-requests`.
 
 ## Requests
 

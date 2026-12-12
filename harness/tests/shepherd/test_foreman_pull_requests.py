@@ -9,11 +9,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 REPOSITORY, MAIN = "AMD-AGI/AKLR", "a" * 40
 BOT, BOUND_SHA, LATER_SHA = "aklr-shepherd[bot]", "fc967b24ee6f565b7f1f6cb147f2e242df1bbbad", "e" * 40
+ISSUE_URL = f"https://api.github.com/repos/{REPOSITORY}/issues/644"
 
 
 def upgrade_pull(**changes):
     pull = {
         "number": 644,
+        "issue_url": ISSUE_URL,
         "state": "open",
         "user": {"login": "aklr-shepherd[bot]", "type": "Bot"},
         "base": {"ref": "main", "repo": {"full_name": REPOSITORY}},
@@ -33,7 +35,7 @@ def comment(body="@aklr-shepherd", author="ann", kind="User", sender="ann", acti
         issue["pull_request"] = {"url": f"https://api.github.com/repos/{REPOSITORY}/pulls/644"}
     return {
         "action": action,
-        "comment": {"body": body, "user": {"login": author, "type": kind}},
+        "comment": {"id": 9001, "body": body, "user": {"login": author, "type": kind}},
         "issue": issue,
         "repository": {"full_name": REPOSITORY},
         "sender": {"login": sender, "type": "User"},
@@ -85,16 +87,17 @@ def foreman(shepherd):
     return enter
 
 
-def test_a_members_exact_comment_routes_an_eligible_stack_upgrade_pull_request(foreman):
-    assert foreman("issue_comment", comment()) == {"due": True, "pr": "644"}
+def test_a_members_mention_routes_an_eligible_stack_upgrade_pull_request(foreman):
+    event = comment(body="  \n请@AKLR-Shepherd修复 CI。")
+    assert foreman("issue_comment", event) == {"due": True, "pr": "644", "comment_id": "9001"}
     assert foreman.calls == [("api", f"repos/{REPOSITORY}/pulls/644")]
 
 
 @pytest.mark.parametrize(
     ("event", "actor"),
     [
-        (comment(body="@aklr-shepherd please"), "ann"),
-        (comment(body=" @aklr-shepherd"), "ann"),
+        (comment(body="please fix"), "ann"),
+        (comment(body="@aklr-shepherd-bot please"), "ann"),
         (comment(action="edited"), "ann"),
         (comment(pull=False), "ann"),
         (comment(author="mallory"), "ann"),
@@ -103,9 +106,9 @@ def test_a_members_exact_comment_routes_an_eligible_stack_upgrade_pull_request(f
         (comment(kind="Bot"), "ann"),
         (comment(author="ann[bot]", kind="User"), "ann"),
     ],
-    ids=["more-text", "leading-space", "edited", "issue", "author", "sender", "actor", "bot", "bot-login"],
+    ids=["no-mention", "longer-login", "edited", "issue", "author", "sender", "actor", "bot", "bot-login"],
 )
-def test_a_comment_that_is_not_a_human_members_exact_command_reads_no_pull_request(foreman, event, actor):
+def test_a_comment_that_is_not_a_human_members_mention_reads_no_pull_request(foreman, event, actor):
     assert foreman("issue_comment", event, actor=actor)["due"] is False and foreman.calls == []
 
 

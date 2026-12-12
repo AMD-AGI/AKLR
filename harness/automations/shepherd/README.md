@@ -32,11 +32,16 @@ labeled `upgrade-stack`.
 
 A request comes from one of these sources:
 
-- A new top-level pull request comment whose whole text is exactly `@aklr-shepherd`. Edited comments,
-  review comments and comments with other text do not start it.
+- A new top-level pull request comment that mentions `@aklr-shepherd` anywhere, for example
+  `@aklr-shepherd`, `@aklr-shepherd fix the CI failures` or `请 @aklr-shepherd 看一下`. Edited comments and
+  review comments do not start it.
 - A manual Foreman run with its `pr` input set to the pull request number.
 
-The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`.
+The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`. The gate
+binds the comment by its ID and checks it again before any write. A bare `@aklr-shepherd` or a manual run
+maintains the whole pull request; other text narrows the run to what it asks. A question or analysis gets
+one reply and no other write. The run repairs CI failures only when the comment asks for it, reading the
+bound head's job logs through GitHub's MCP server.
 
 The playbook binds the pull request's current head and reads its reviews, comments and review threads through
 GitHub's MCP server, limited to this repository. It installs the trusted `babysit-pr`, `root-cause-fix`,

@@ -44,7 +44,7 @@ def test_maintenance_reads_only_this_repository_through_github_mcp():
     github = front["tools"]["github"]
     assert github == {
         "mode": "local",
-        "toolsets": ["pull_requests"],
+        "toolsets": ["pull_requests", "actions"],
         "min-integrity": "approved",
         "allowed-repos": "${{ github.repository }}",
         "trusted-users": TRUSTED_BOTS,
@@ -52,7 +52,14 @@ def test_maintenance_reads_only_this_repository_through_github_mcp():
     assert '"repos": [ "${{ github.repository }}" ]' in " ".join(lock_text.split())
     assert ",".join(TRUSTED_BOTS) in lock_text
     compiled = " ".join(lock_text.split())
-    for text in ("pull_request_read", "get_reviews", "get_comments", "get_review_comments", "pageInfo"):
+    for text in (
+        "pull_request_read",
+        "get_reviews",
+        "get_comments",
+        "get_review_comments",
+        "pageInfo",
+        "get_job_logs",
+    ):
         assert text in compiled
     assert "totalCount" in compiled and "total_count" in compiled and "report_incomplete" in compiled
 
@@ -149,7 +156,12 @@ def test_maintenance_uses_the_shepherd_cli_to_gate_and_check_the_bound_head():
     for command in (gate["run"], check["run"]):
         assert '"$SHEPHERD"' in command and '--config "$POLICY"' in command
     assert "gate-pr" in gate["run"] and '--pr "$PR"' in gate["run"]
-    assert '--actor "$GITHUB_TRIGGERING_ACTOR"' in gate["run"] and '--members "$MEMBERS"' in gate["run"]
+    assert '--actor "$GITHUB_TRIGGERING_ACTOR"' in gate["run"]
     assert (
         "check-head" in check["run"] and '--pr "$PR"' in check["run"] and '--head "$HEAD_SHA"' in check["run"]
     )
+    for command in (gate["run"], check["run"]):
+        assert '--comment-id "$COMMENT_ID"' in command and '--members "$MEMBERS"' in command
+    assert gate["env"]["COMMENT_ID"] == "${{ inputs.comment_id }}"
+    assert check["env"]["COMMENT_ID"] == "${{ needs.gate.outputs.comment_id }}"
+    assert jobs["gate"]["outputs"]["comment_id"] == "${{ steps.decide.outputs.comment_id }}"
