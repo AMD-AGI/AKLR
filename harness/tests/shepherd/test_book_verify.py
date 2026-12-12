@@ -288,7 +288,7 @@ def test_a_claims_copies_are_checked_and_stand_or_fall_with_it(bv, book, tmp_pat
     assert bv.residue(path, results, book) == ["c1 (FAIL): its new text is still in patterns/x.md"]
 
 
-def test_the_results_hold_the_platform_the_runs_saw(bv, tmp_path):
+def test_the_results_hold_the_platform_the_date_and_the_ruler_of_the_runs(bv, tmp_path):
     path = write_manifest(tmp_path / "v", [claim()])
     results = bv.run(
         path,
@@ -300,6 +300,7 @@ def test_the_results_hold_the_platform_the_runs_saw(bv, tmp_path):
         platform=lambda: {"gpu": "AMD Instinct MI355X", "rocm": "7.1"},
     )
     assert results["platform"] == {"gpu": "AMD Instinct MI355X", "rocm": "7.1"}
+    assert len(results["date"]) == 10 and "L2 cache flushed" in results["ruler"]["validate"]
 
 
 T2_C1 = [1.351, 1.333, 1.223, 1.153, 1.139, 1.148, 1.134, 1.254, 1.289, 1.312]  # 12-11, GPU 1 of v3-115

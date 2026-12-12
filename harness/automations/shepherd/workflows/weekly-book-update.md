@@ -244,12 +244,14 @@ jobs:
             git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch
           fi
           python3 -I "$VERIFY" outside --base "$before"
-          python3 -I "$VERIFY" forbidden --base origin/main
-          python3 -I "$VERIFY" uncovered --base origin/main
+          # the main the pull request started from: main may have moved since it opened
+          base=$(git merge-base "$before" origin/main)
+          python3 -I "$VERIFY" forbidden --base "$base"
+          python3 -I "$VERIFY" uncovered --base "$base"
           if [[ $PHASE == update ]]; then
             gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
             python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
-              --results "$RUNNER_TEMP/results/results.json" --base origin/main
+              --results "$RUNNER_TEMP/results/results.json" --base "$base"
           fi
   push_refused:
     needs: [agent, detection, safe_outputs]
@@ -405,9 +407,9 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 
 ## Order of the work
 
-1. **Subtract first.** A week's change leaves the book smaller than it found it, by no set amount:
-   `book_budget.py --check origin/main --weekly` refuses one that does not. Cut in this order, least lost first,
-   and say in the body which of these each cut is:
+1. **Subtract first.** A week's change leaves the book smaller than it found it, by no set amount: `book_budget.py
+   --check <base> --weekly` (`<base>`: Before the pull request) refuses one that does not. Cut in this order, least
+   lost first, and say in the body which of these each cut is:
    1. the same fact on several pages: keep it on one, with its evidence, and cite it from the others;
    2. history and process: what was delivered or withdrawn, and how it was done then;
    3. what is out of date: a kernel no longer here, and what is left over of a conclusion the GPU check turned
@@ -435,19 +437,21 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    times moved by 8% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before it
    stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a run
    inside the window. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the
-   old number, and one within the spread of the window's own runs of that kernel is noise: leave the number. A refresh
-   takes its section whole: the new run is an evidence line of its own, with the values the section states and the
-   conditions its source records ("not recorded" for the others, never inferred from what merged before it); a speedup
-   and its kernel time at a size are one reading, never one old and one new. Where the window changed the ruler (a
-   timer and its floor), a move from the old numbers to `main`'s is the ruler's as much as the kernel's: say so, and
-   recheck each conclusion the old ruler's floor drew. Every number of the section and every conclusion drawn from
-   them (a count, an "all" or "none", a bound, a bandwidth worked out from a time) is rewritten from it, with the
-   front matter's `title`, `regimes` and `measured`; a conclusion that still holds stays, one the new run turns is a
-   correction (step 1's table), and the old line goes when nothing cites it. A number of an older run on another ruler
-   is that run's dated record, not a copy: leave it with its line. As `CONTRIBUTING.md` says, a number of one run of a
-   kernel the page gives stays where it is with `N=1`, and a record of a kernel no page shows, or of a tool the reader
-   cannot get, goes under `## Unverified records`, the same way for every such kernel. Take the pages with the most
-   drifted numbers first. What a refresh removes counts toward the cut, what it adds against it.
+   old number, and one within the spread of the window's own runs of that kernel is noise: leave the number, as one
+   whose kernel time sits near the timer's floor (`pitfalls/profiled_timer_floor.md`), which moves with the timer more
+   than with the kernel. A refresh takes its section whole: the new run is an evidence line of its own, with the
+   values the section states and the conditions its source records ("not recorded" for the others, never inferred from
+   what merged before it); a speedup and its kernel time at a size are one reading, never one old and one new. Where
+   the window changed the ruler (a timer and its floor), a move from the old numbers to `main`'s is the ruler's as
+   much as the kernel's: say so, and recheck each conclusion the old ruler's floor drew. Every number of the section
+   and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth worked out from a time) is
+   rewritten from it, with the front matter's `title`, `regimes` and `measured`; a conclusion that still holds stays,
+   one the new run turns is a correction (the corrections table), and the old line goes when nothing cites it. A
+   number of an older run on another ruler is that run's dated record, not a copy: leave it with its line. As
+   `CONTRIBUTING.md` says, a number of one run of a kernel the page gives stays where it is with `N=1`, and a record
+   of a kernel no page shows, or of a tool the reader cannot get, goes under `## Unverified records`, the same way for
+   every such kernel. Take the pages with the most drifted numbers first. What a refresh removes counts toward the
+   cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
@@ -531,20 +535,21 @@ A script:
 - prints, last, one line `BOOK_VERIFY {"values": {...}}`;
 - writes nothing outside a temporary folder, and runs in well under 30 minutes.
 
-Before the run ends, `python3 -I harness/automations/shepherd/scripts/book_verify.py check --manifest
-/tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main` must print nothing; run each script's parts
-that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write. Leave room on a
-page over a cap that you edit: the update writes the GPUs' values into its evidence lines, and
+When you wrote a manifest, before the run ends `python3 -I harness/automations/shepherd/scripts/book_verify.py check
+--manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>` must print nothing; run each script's
+parts that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write. Leave room, on a
+page over a cap that you edit and in the whole change: the update writes the GPUs' values into its evidence lines, and
 a change taken back adds its old words again.
 
 ## The update
 
-The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim, its status
-and each run's values, and `platform` what the runs ran on; `phase.json`'s `check_run` is the GPU check's run.
+The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim, its status and
+each run's values, and `date`, `platform` and `ruler` when, on what and how the runs measured; `phase.json`'s
+`check_run` is the GPU check's run.
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
+| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
 | `NOT_RUN` | Take the change and its copies back to `old` |
 
@@ -558,11 +563,12 @@ claim that did not pass is not made ready, and the run fails.
 
 ## Before the pull request
 
-Run each of these from the repository's root, and open the pull request only when all of them pass:
+Run each of these from the repository's root, and open the pull request only when all of them pass. `<base>` is
+`git merge-base HEAD origin/main`, the `main` your branch started from (`main` moves while an update waits):
 
-- `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check origin/main --weekly
+- `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --weekly
   --corrections /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, words or bytes, and fewer prose
-  words than `main` has;
+  words than `<base>` has;
   1.5 prose words removed for each one added; two pages removed for each page added; each page over a cap cut in
   what it is over. A correction, a narrowing, a retraction or a qualifier is never held back for words: list each
   in that table, one a line, tab-separated, `<page> <narrow|correct|retract|qualify> <old text> <new text>` (the
@@ -570,7 +576,7 @@ Run each of these from the repository's root, and open the pull request only whe
   table is in the body with its source; a line that is none of these four is a cut you did not make.
 - `book_lint.py --errors-only` and `book_index.py --check`, under the same folder, and
   `python3 harness/scripts/kernel_book/book_sources.py --check`.
-- `python3 -I harness/automations/shepherd/scripts/book_verify.py uncovered --base origin/main`: no kernel
+- `python3 -I harness/automations/shepherd/scripts/book_verify.py uncovered --base <base>`: no kernel
   delivered today that a case page covered is left with none (a removed page's kernels go to the pages that stay,
   in their mappings and their text). A script after this run refuses a pull request that leaves one.
 - `pre-commit run --files <the files you changed that are still there>`. `/tmp/gh-aw/agent/lint-env/bin` holds the

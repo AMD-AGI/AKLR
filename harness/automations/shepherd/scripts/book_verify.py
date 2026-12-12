@@ -34,8 +34,8 @@ holds for a list when it holds for every element; `op` is one of >=, <=, >, <, =
 
 A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
 completed and missed one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or disagreed with
-the other, or a claim the time limit left unstarted. `results.json` also holds the platform the runs saw (the GPU,
-ROCm, torch, aiter, FlyDSL) for the evidence lines.
+the other, or a claim the time limit left unstarted. `results.json` also holds, for the evidence lines, the date, the
+platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and how a validate claim was timed (`ruler`).
 """
 
 import argparse
@@ -65,6 +65,15 @@ TOLERANCE, MAX_TOLERANCE = 0.04, 0.10
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
 KINDS = ("validate", "script")
 VALIDATE_VALUES = ("speedup", "candidate_ms", "opponent_ms")
+# How a validate claim's values are timed, in words, for the evidence lines the update writes: the bench's clock
+# (aklr/core/utils/testing.py, bench_cudagraph) and its speedup (the bench's Comparison), with the kernel time this
+# script keeps (the median of the trials).
+VALIDATE_RULER = (
+    "each call's kernel time from a kernel trace in a CUDA graph of about 20 ms of calls replayed 10 times, the L2 "
+    "cache flushed before each call and the flush left out, the median call; the kernel and the baseline in a random "
+    "order in each of three trials on new inputs; the speedup the geometric mean of the trials' baseline / kernel "
+    "time ratios, the kernel time the median of the trials"
+)
 # a size whose speedups on the two GPUs fall on both sides of one of these is a tie, not a faster or a slower size
 TIE_BOUNDS = (1.0, 1.05)
 SCRIPT_LINE = "BOOK_VERIFY "
@@ -496,10 +505,19 @@ def run(
                 thread.join()
 
     probed = platform()
+    date = time.strftime("%Y-%m-%d", time.gmtime())
 
     def write(final):
         """results.json as it stands: after every run, so a job stopped from outside keeps what had finished."""
-        results = {"gpus": gpus, "minutes": minutes, "platform": probed, "claims": {}, "complete": final}
+        results = {
+            "date": date,
+            "gpus": gpus,
+            "minutes": minutes,
+            "platform": probed,
+            "ruler": {"validate": VALIDATE_RULER},
+            "claims": {},
+            "complete": final,
+        }
         for claim in claims:
             status, reason = judge(claim, runs[claim["id"]])
             results["claims"][claim["id"]] = {

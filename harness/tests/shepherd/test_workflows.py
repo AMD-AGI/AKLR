@@ -1308,9 +1308,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
     residue_run = "\n".join(step.get("run", "") for step in residue["steps"])
     assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
-    assert '"$VERIFY" forbidden --base origin/main' in residue_run and "|| true" not in residue_run
+    assert 'base=$(git merge-base "$before" origin/main)' in residue_run and "|| true" not in residue_run
+    assert '"$VERIFY" forbidden --base "$base"' in residue_run
     assert '"$VERIFY" outside --base "$before"' in residue_run
-    assert '"$VERIFY" uncovered --base origin/main' in residue_run
+    assert '"$VERIFY" uncovered --base "$base"' in residue_run
     (phase_step,) = [
         step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
     ]
@@ -1351,18 +1352,22 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
 
     prompt = " ".join(prompt.split())
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
-    assert "book_budget.py --check origin/main --weekly" in prompt
+    assert "book_budget.py --check <base> --weekly" in prompt and "--check origin/main" not in prompt
+    assert "--base origin/main" not in prompt
+    assert "`<base>` is `git merge-base HEAD origin/main`, the `main` your branch started from" in prompt
     assert "A week's change leaves the book smaller than it found it, by no set amount" in prompt
     assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
     assert "it belongs under `## Unverified records`" not in prompt
     assert (
-        "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main"
+        "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
         in prompt
     )
     assert "| `NOT_RUN` | Take the change and its copies back to `old` |" in prompt
     assert "the check could not tell the old text from the new" in prompt and "`old_expect`" in prompt
-    assert "(described, never as a command or a tool's name)" in prompt
+    assert (
+        "(a validate claim's `ruler`, a script's from the script; never a command or a tool's name)" in prompt
+    )
     assert "with none, write no manifest and run no check" in prompt
     assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt
     assert "- Commit a test, or name one in a page." in prompt
