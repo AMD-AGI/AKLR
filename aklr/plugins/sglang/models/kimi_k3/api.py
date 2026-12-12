@@ -124,6 +124,10 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     return _latent_moe_block(self, hidden_states, prefix_sum, hip=False)
 
 
+# Enable after an ops-off/on serving run qualifies the gfx950 tails on SGLang 1.0.0.
+HIP_MOE_QUALIFIED = False
+
+
 @sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused_hip", versions=("1.0.0",))
 def _forward_fused_hip(self, hidden_states, *, prefix_sum):
     """_forward_fused as sglang runs it on gfx950 (KimiK3MoEHipMixin): the op's partial sums, then the tail the
@@ -131,6 +135,8 @@ def _forward_fused_hip(self, hidden_states, *, prefix_sum):
     with the next layer's attention read or the fused latent tail. The tail on this rank's eighth of the rows by
     kimi_k3_reduce_scatter and kimi_k3_all_gather is taken as on _forward_fused, but for a block whose residual
     the decoder layer handed on this rank's rows or whose stream the next layers read on them."""
+    if not HIP_MOE_QUALIFIED:
+        return FallbackReason.OUT_OF_CONTRACT
     return _latent_moe_block(self, hidden_states, prefix_sum, hip=True)
 
 

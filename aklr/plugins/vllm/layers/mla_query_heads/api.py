@@ -34,4 +34,10 @@ def _get_mla_padded_q(num_heads, q, target_heads=None):
         or not q.is_contiguous()
     ):
         return FallbackReason.OUT_OF_CONTRACT
+    from vllm.v1.attention.backends.mla.rocm_aiter_mla import AiterMLAHelper
+
+    # With general decode padding (0.35), the same arguments can come from CPRR
+    # and ordinary decode. Leave both to vLLM until the latter is qualified.
+    if hasattr(AiterMLAHelper, "resolve_padded_mla_num_heads"):
+        return FallbackReason.OUT_OF_CONTRACT
     return mla_query_heads(q, out_heads=target_heads)
