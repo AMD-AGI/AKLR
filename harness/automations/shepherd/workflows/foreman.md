@@ -160,11 +160,8 @@ jobs:
     if: needs.gate.outputs.due == 'true'
     timeout-minutes: 65
   gate:
-    if: >-
-      (!inputs.pr || github.ref == 'refs/heads/main') && (github.event_name != 'issue_comment' ||
-      (github.event.action == 'created' &&
-      github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
-      github.event.comment.user.type == 'User'))
+    needs: [pre_activation]
+    if: needs.pre_activation.outputs.activated == 'true' && (!inputs.pr || github.ref == 'refs/heads/main')
     runs-on: aklr-shepherd
     environment:
       name: shepherd

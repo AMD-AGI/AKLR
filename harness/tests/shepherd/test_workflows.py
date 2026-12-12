@@ -22,7 +22,7 @@ PR_COMMAND = (
     "github.event.comment.user.type == 'User')"
 )
 ISSUE_PASS = "github.event_name != 'issue_comment' && !inputs.pr"
-GATE = f"(!inputs.pr || github.ref == 'refs/heads/main') && ({PR_COMMAND})"
+GATE = "needs.pre_activation.outputs.activated == 'true' && (!inputs.pr || github.ref == 'refs/heads/main')"
 SKILLS = {RELEASE: "release", UPGRADE: "upgrade-stack"}
 MODEL = "Claude-Opus-5.5"
 APP = "aklr-shepherd[bot]"
@@ -318,7 +318,8 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     assert "github.event.issue.number" in jobs["concurrency"]["group"]
     jobs = jobs["jobs"]
     assert "contains(github.event.issue.labels.*.name, 'shepherd')" in jobs["pre_activation"]["if"]
-    assert jobs["gate"]["if"].strip() == GATE and PR_COMMAND in jobs["pre_activation"]["if"]
+    assert jobs["gate"]["needs"] == "pre_activation"
+    assert " ".join(jobs["gate"]["if"].split()) == GATE and PR_COMMAND in jobs["pre_activation"]["if"]
     gate_names = [step.get("name") or step.get("uses", "") for step in jobs["gate"]["steps"]]
     assert gate_names.index("Start from an empty workspace") < next(
         index for index, name in enumerate(gate_names) if "create-github-app-token" in name
