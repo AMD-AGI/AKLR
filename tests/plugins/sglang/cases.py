@@ -1177,6 +1177,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Qwen3.8's ReplaySSM commit shrunk: two layers, one key head of two value heads, a ring of 8
+    PointSpec(
+        contract_id="gdn_replay_commit@1.0",
+        axes={
+            "n_layers": 2,
+            "n_sequences": 3,
+            "n_slots": 8,
+            "n_replay_rows": 4,
+            "ring_len": 8,
+            "n_v_heads": 2,
+            "n_k_heads": 1,
+            "key_dim": 128,
+            "value_dim": 128,
+        },
+        dtypes={
+            "checkpoint": "bfloat16",
+            "ring_d": "bfloat16",
+            "ring_d_lo": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_k_lo": "bfloat16",
+            "ring_g": "float32",
+            "state_indices": "int32",
+            "replay_indices": "int64",
+            "write_pos": "int32",
+            "cache_base": "int32",
+            "is_flush": "int8",
+            "accept_lens": "int32",
+            "track_indices": "int64",
+            "track_steps": "int64",
+            "folded": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Qwen3-Next's GDN shrunk: two key heads, so that the grouped projections differ from
     # contiguous ones
     PointSpec(
