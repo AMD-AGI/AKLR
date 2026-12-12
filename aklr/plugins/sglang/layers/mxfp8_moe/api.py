@@ -81,7 +81,7 @@ def _fused_moe_mxfp8_native(
 
 def _expert_parallel_size() -> int:
     """The ranks of SGLang's expert-parallel group."""
-    from sglang.srt.distributed import get_moe_expert_parallel_world_size
+    from sglang.srt.distributed.parallel_state import get_moe_expert_parallel_world_size
 
     return get_moe_expert_parallel_world_size()
 
