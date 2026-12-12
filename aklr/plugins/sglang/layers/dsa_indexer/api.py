@@ -78,7 +78,7 @@ def dsa_indexer_key_prepare(
 ): ...
 
 
-@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("0.5.23",))
+@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("1.0.0",))
 def _forward_cuda(
     self, x, q_lora, positions, forward_batch, layer_id, return_indices=True, use_cuda_graph=True
 ):
@@ -86,7 +86,8 @@ def _forward_cuda(
     _store_index_k_cache, _get_logits_head_gate) as the op (dsa_indexer_prepare_fp8 with
     block-fp8 wq_b and wk), then sglang's scores and top-k. sglang keeps every other branch: the
     key-only one (routed on _forward_cuda_k_only), its gfx950 fused decode, the graph split ops,
-    the fused writers, dual streams and CP."""
+    the fused writers, dual streams and CP; and the index keys and head gates it prepares other
+    than the op (sglang 1.0.0's _keys_elsewhere, a bf16 head gate)."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -97,6 +98,9 @@ def _forward_cuda(
     if (
         hidden is None
         or not isinstance(q_lora, torch.Tensor)
+        or _keys_elsewhere(self, indexer)
+        # the model's index_bf16_head_gate: the head gate projected in bf16, the op's in fp32
+        or self.bf16_head_gate
         or _module_falls_back(self, ("wq_b", "wk", "weights_proj"))
         or _batch_falls_back(indexer, forward_batch)
         or indexer.is_graph_dsa_split_op_surface(forward_batch)
@@ -154,7 +158,7 @@ def _forward_cuda(
 
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._forward_cuda_k_only",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_cuda_k_only(
     self,
@@ -171,7 +175,8 @@ def _forward_cuda_k_only(
 ):
     """_forward_cuda_k_only's standard branch with its keys (_get_k_bf16,
     _store_index_k_cache) as the op, then sglang's select-all top-k on zero logits. The graph
-    split ops' calls (num_tokens) and the fused writers' branches stay on sglang."""
+    split ops' calls (num_tokens), the fused writers' branches and the keys sglang 1.0.0 prepares or
+    stores other than the op (_keys_elsewhere) stay on sglang."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
 
@@ -181,6 +186,7 @@ def _forward_cuda_k_only(
         num_tokens is not None
         or hidden is None
         or not (mode.is_extend_without_speculative() or mode.is_decode_or_idle())
+        or _keys_elsewhere(self, indexer)
         or _module_falls_back(self, ("wk",))
         or _batch_falls_back(indexer, forward_batch)
         # sglang would make it contiguous on the batch itself
@@ -210,6 +216,13 @@ def _forward_cuda_k_only(
         topk_result[: raw_topk_result.shape[0]] = raw_topk_result
         return None
     return raw_topk_result
+
+
+def _keys_elsewhere(module, indexer) -> bool:
+    """Whether sglang 1.0.0 prepares or stores the layer's index keys other than the ops: not
+    Hadamard-rotated (the model's index_apply_hadamard off), MXFP4 (--enable-dsa-fp4-indexer), or
+    each DCP rank's shard of them (index-K sharded over the DCP ranks)."""
+    return not module.apply_hadamard or module.fp4_index_k or indexer.dsa_shards_index_k()
 
 
 def _hidden_bf16(x):

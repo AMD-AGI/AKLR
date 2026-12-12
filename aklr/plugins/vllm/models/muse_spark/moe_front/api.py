@@ -38,7 +38,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_front.contract import MUSE_SPARK_MO
 __all__ = ["Front", "committed_rows", "forget", "front", "muse_spark_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _WHAT = "Muse Spark MoE front"
 _ID = MUSE_SPARK_MOE_FRONT.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"
@@ -259,7 +259,8 @@ def _agrees_with_vllm(moe, hidden_states, pooled, topk_weights, topk_ids) -> boo
 )
 def _compute_routing(self, hidden_states, router_logits, indices_type, *, input_ids=None, is_padding=None):
     """Inside a served front's ``routing()``: the routes the front's op computed, no launch. Anywhere else, vLLM's
-    routing kernel."""
+    routing kernel. vLLM 0.35.0's routes set ahead of the call (``set_precomputed_routes``) belong to a step whose
+    stream vLLM keeps by token, which the MoE scope hands to vLLM whole: no served front is open then."""
     if not _ROUTINGS:
         return FallbackReason.OUT_OF_CONTRACT
     served = _ROUTINGS[-1]

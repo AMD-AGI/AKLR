@@ -3,10 +3,11 @@
 
 """What vLLM runs on every rank: the router's logits as ``MuseSparkMoE._router_logits`` computes them (from 16
 rows the bf16x3 GEMM on the router's planes where its configs tile the router, else ``GateLinear``'s fp32 router
-GEMM on gfx950 where it takes the shape and the rows, else ``F.linear`` in fp32), the pooler as ``MuseSparkTorchLinearMethod.apply`` runs it (``F.linear``), and ``MuseSparkRouter``'s routing kernel
+GEMM on gfx950 where it takes the shape and the rows, else ``F.linear`` in fp32), the pooler as vLLM 0.35.0 projects it (``pooling_projection``), and ``MuseSparkRouter``'s routing kernel
 (``fused_muse_spark_routing``). No collective: every rank computes all of it."""
 
 from aklr.core.contract.baseline import DistOpBaseline
+from aklr.plugins.vllm.models.muse_spark.baseline import pooling_projection
 
 __all__ = ["MuseSparkMoeFrontBaseline"]
 
@@ -63,7 +64,7 @@ class MuseSparkMoeFrontBaseline(DistOpBaseline):
             logits = rocm_fp32_router_gemm(x.contiguous(), router_weight)
         else:
             logits = F.linear(x.float(), router_weight)
-        result = F.linear(x, pool_weight)
+        result = pooling_projection(x, pool_weight)
         weights, ids = fused_muse_spark_routing(
             logits,
             expert_bias,

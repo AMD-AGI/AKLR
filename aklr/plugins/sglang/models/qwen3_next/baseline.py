@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on ROCm between Qwen3GatedDeltaNet's input projections and
+"""What sglang 1.0.0 runs on ROCm between Qwen3GatedDeltaNet's input projections and
 out_proj: the grouped Q/K/V/Z and B/A unpack, the indexed convolution, the gated delta
 recurrence (packed decode, or chunked prefill), FusedRMSNormGated, then the AITER
 per-1x128 FP8 quantization that the block-FP8 out_proj applies to its BF16 input.
@@ -236,7 +236,8 @@ class Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
         width, kv_width = heads * head_dim, kv_heads * head_dim
         query_gate, key, value = projected_qkv.split([2 * width, kv_width, kv_width], dim=-1)
         query, gate = torch.chunk(query_gate.view(rows, heads, -1), 2, dim=-1)
-        query, gate = query.reshape(rows, -1), gate.reshape(rows, -1)
+        # the gate stays a [rows, heads, head_dim] view of qkv_proj's output, as sglang hands it
+        query = query.reshape(rows, -1)
         query = gemma_rmsnorm(query.reshape(-1, head_dim), q_norm_weight, eps).view(rows, -1)
         key = gemma_rmsnorm(key.reshape(-1, head_dim), k_norm_weight, eps).view(rows, -1)
         rotary_embedding(positions, query, key, head_dim, cos_sin_cache, True)
@@ -279,7 +280,8 @@ class Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
             None,
             _PARTITION_SIZE,
         )
-        gated = fused_sigmoid_mul(attended, gate)
+        # in place, as sglang gates the attention output
+        gated = fused_sigmoid_mul(attended, gate, inplace=True)
         quantize = aiter.get_hip_quant(aiter.QuantType.per_1x128)
         quantized, factors = quantize(gated, quant_dtype=aiter.dtypes.fp8)
         return {"values": quantized.view(rows, heads, head_dim), "scales": factors}

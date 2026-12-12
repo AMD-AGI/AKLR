@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs where the padded head count is no multiple of the query's and the rows are dense
+"""What vLLM 0.34.0 and 0.35.0 run where the padded head count is no multiple of the query's and the rows are dense
 (``AiterMLAHelper.get_mla_padded_q``, ``v1/attention/backends/mla/rocm_aiter_mla.py``): torch's ``repeat`` along
 the head dim, then a contiguous copy of the first out_heads heads; both allocate."""
 

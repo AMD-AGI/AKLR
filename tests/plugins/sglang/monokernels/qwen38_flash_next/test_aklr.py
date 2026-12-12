@@ -2,8 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """AKLR's changes to the vendored Qwen3.8-Flash-Next monokernel (``VENDORED.md``): concurrency 1 and 2 only,
-the GDN and PLE states read from SGLang 0.5.23's request pool, and every SGLang name the package reads present in
-the installed SGLang."""
+the GDN and PLE states read through SGLang 1.0.0's layer router, and every SGLang name the package reads present
+in the installed SGLang."""
 
 import ast
 import importlib.util
@@ -33,46 +33,32 @@ def test_the_launches_take_one_or_two_requests():
     assert q38.WIDTHS == (4, 8)
 
 
-def test_the_target_and_the_draft_are_registered_on_0_5_23():
+def test_the_target_and_the_draft_are_registered_on_1_0_0():
     for arch, module in (("Qwen4ExpForConditionalGeneration", "spec"), ("Qwen4ExpForCausalLMMTP", "draft")):
         path, versions = monokernels.SPECS[arch]
         assert path == f"aklr.plugins.sglang.monokernels.qwen38_flash_next.{module}:SPEC"
-        assert versions == ("0.5.23",)
+        assert versions == ("1.0.0",)
 
 
-def test_the_states_come_from_the_request_pool_without_a_layer_router(monkeypatch):
-    """SGLang 0.5.23's KV pool has no layer_router: the GDN and PLE states are the request pool's, by layer id."""
-    asked = []
-    rtp = SimpleNamespace(
-        mamba2_layer_cache=lambda layer_id: asked.append(("gdn", layer_id)) or "gdn cache",
-        short_conv_layer_cache=lambda layer_id: asked.append(("ple", layer_id)) or "ple state",
-        short_conv_layer_intermediate_cache=lambda layer_id: (
-            asked.append(("iple", layer_id)) or "ple scratch"
-        ),
-    )
-    from sglang.srt.model_executor import forward_context
-
-    monkeypatch.setattr(forward_context, "get_req_to_token_pool", lambda: rtp)
-    kvp = SimpleNamespace()
-    assert R.gdn_cache(kvp, 4) == "gdn cache"
-    assert R.ple_states(kvp, 1) == ("ple state", "ple scratch")
-    assert asked == [("gdn", 4), ("ple", 1), ("iple", 1)]
-
-
-def test_a_kv_pool_with_a_layer_router_is_read_through_it():
-    """SGLang 1.0 (upstream's): the layer router of the KV pool."""
+def test_the_states_are_read_through_the_kv_pools_layer_router():
+    """SGLang 1.0.0 (upstream's): the GDN state and the PLE short-conv states by the layer router of the KV pool,
+    which waits for a layer-wise load-back, as SGLang's GDN backend and Qwen4-Exp's PLE read them."""
     view = SimpleNamespace(
         mamba2_layer_cache=lambda i: ("gdn", i),
         layer_cache=lambda i: ("ple", i),
         layer_intermediate_cache=lambda i: ("iple", i),
     )
+    parts = []
     kvp = SimpleNamespace(
         layer_router=SimpleNamespace(
-            read=lambda layer_id, part: SimpleNamespace(view=view, view_layer_id=layer_id + 100)
+            read=lambda layer_id, part: (
+                parts.append(part) or SimpleNamespace(view=view, view_layer_id=layer_id + 100)
+            )
         )
     )
     assert R.gdn_cache(kvp, 4) == ("gdn", 104)
     assert R.ple_states(kvp, 1) == (("ple", 101), ("iple", 101))
+    assert parts == ["state", "short_conv"]
 
 
 def _reads():

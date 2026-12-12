@@ -119,7 +119,7 @@ def _packed(q, k, v, heads, dim):
 @vllm_route(
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention._forward",
     "vllm.models.kimi_k3.amd.kda.fused_recurrent_kda",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.34.0", "0.35.0", "0.32.1rc1.dev276"),
 )
 def _fused_recurrent_kda(
     q,
@@ -145,11 +145,13 @@ def _fused_recurrent_kda(
     are in kimi_k3_kda_decode_spec's contract; returns what vLLM's does: the output [1, n, heads, dim] (out when given)
     and the state. The non-speculative decodes of a mixed batch (one-dimensional ssm_state_indices) stay with vLLM.
 
-    Where vLLM 0.34.0 reaches it (kda.py, KimiK3DeltaAttention._forward): the speculative rows of a step that also
-    holds a prefill, always; those of a speculative-only step only where use_aiter_decode is off (aiter's Gluon spec
-    decode takes them first: a float32 recurrent state, VLLM_ROCM_USE_AITER, CDNA4, aiter.ops.triton.attention.kda
-    importable), and where decode_backend "latency_specialized" does not run the step (its K1 MonoKernel serves the
-    KDA layers of a pure spec-verify step). It serves uniform windows only: kda.py passes uniform_sequence_length
+    Where vLLM 0.34.0 and 0.35.0 reach it (kda.py, KimiK3DeltaAttention._forward): the speculative rows of a step
+    that also holds a prefill, always; those of a speculative-only step only where aiter's Gluon spec decode does not
+    take them first (use_aiter_decode off: it needs a float32 recurrent state, VLLM_ROCM_USE_AITER, CDNA4,
+    aiter.ops.triton.attention.kda importable; on vLLM 0.35.0 also skipped where the states' slots are no whole number
+    of rows apart and aiter does not declare supports_unaligned_state_stride), and where decode_backend
+    "latency_specialized" does not run the step (its K1 MonoKernel serves the KDA layers of a pure spec-verify
+    step). It serves uniform windows only: kda.py passes uniform_sequence_length
     None for rows of different lengths, under adaptive verification (enable_adaptive_verification), and where token
     padding makes the batch longer than the windows, and those calls go back to vLLM."""
     window = uniform_sequence_length

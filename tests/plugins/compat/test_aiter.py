@@ -3,11 +3,14 @@
 
 import functools
 import gc
+import json
 import weakref
+from pathlib import Path
 from types import ModuleType
 
 import pytest
 
+from aklr.core.compat import REGISTRY
 from aklr.plugins.compat.aiter import keep_all_fp4_prefill_mqa_logits_kernels, keep_fp4_prefill_kernels_as
 
 
@@ -36,3 +39,12 @@ def test_a_copy_of_the_module_keeps_its_kernels_as_aiters_module_does(original, 
     copy = fp4_prefill(32)
     keep_fp4_prefill_kernels_as(copy, fp4_prefill(original))
     assert copy.compile_pa_mqa_logits_fp4_prefill.cache_parameters()["maxsize"] == kept
+
+
+def test_the_patch_is_due_on_the_stack_s_aiter_under_each_framework_s_release():
+    """SGLang 1.0.0's image edits the file itself (docker/rocm.Dockerfile) and aiter-test installs stack.json's AITER
+    over it; vLLM 0.35.0's image ships that AITER as it is: on each, the cache is still bounded at 32."""
+    stack_aiter = "@" + json.loads((Path(__file__).parents[3] / "stack.json").read_text())["aiter"]
+    (patch,) = [p for p in REGISTRY.patches() if p.id == "aiter.fp4_prefill_mqa_logits.keep_all_kernels"]
+    assert {"sglang": ("1.0.0",), "aiter": (stack_aiter,)} in patch.requires
+    assert {"vllm": ("0.35.0",), "aiter": (stack_aiter,)} in patch.requires

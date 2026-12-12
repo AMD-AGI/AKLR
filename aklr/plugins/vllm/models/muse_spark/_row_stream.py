@@ -59,7 +59,7 @@ change. vLLM writes new weights into the parameters' memory in place (``reload_w
 engines' ``update_weights``), which leaves the tensor, its memory and its version counter as they were, so the
 copies are dropped at the event, not by looking at the weights: at the start of a reload and of a weight transfer
 (before the first write), at vLLM's own hook for "the target's weights were replaced"
-(``GPUModelRunner.reset_lora_state``, which a reload and the end of a weight transfer call) and where the worker
+(``GPUModelRunner.on_target_weights_replaced``, which a reload and the end of a weight transfer call) and where the worker
 zeroes the weights (``weights_changed``, from the routes on them in api.py). vLLM calls each on every worker between the same two steps, so the ranks drop alike. A second guard for
 what reaches the weights another way: a step reads the copies only while every QKV and ``o_proj`` weight is still
 the tensor, the memory and the version it was gathered from. Without the copies the attention keeps its
@@ -319,13 +319,15 @@ def _plan(stream: _Stream, n: int) -> Rows | None:
 
 def _served_model(model) -> bool:
     """Whether ``model`` is Muse Spark's text model as the row-kept forward mirrors it: one pipeline stage, no
-    monokernel, every layer a gated attention with a row-parallel ``o_proj`` and an MoE between a replicated pooler
+    monokernel, a stream vLLM does not keep by token itself (vLLM 0.35.0's ``token_shard_min_tokens``), every layer a gated attention with a row-parallel ``o_proj`` and an MoE between a replicated pooler
     and unpooler, not sequence-parallel, of a hidden size ROW_STREAM_ROWS has. The projections the row-kept layer
     calls (QKV, ``o_proj``, the pooler, the unpooler) are vLLM's own classes: under ``--enable-lora`` a targeted
     one is a wrapper, whose adapter the layer's GEMM alone would drop."""
     ok = (
         type(model).__name__ == "MuseSparkModel"
         and getattr(model, "mono", None) is None
+        # vLLM 0.35.0 keeps the stream by token across the TP ranks itself from this many rows
+        and not getattr(model, "token_shard_min_tokens", 0)
         and getattr(model, "fuse_across_layers", False)
         and model.start_layer == 0
         and model.end_layer == len(model.layers)
@@ -366,7 +368,8 @@ def _vllms_own(layer, name: str) -> bool:
 
 def forward(model, input_ids, positions, intermediate_tensors, inputs_embeds, linear):
     """``MuseSparkModel.forward`` with the stream kept by rows, or None where vLLM's own forward runs: a step below
-    ROW_STREAM_ROWS' rows, a graph capture, another configuration, a row bucket the start-up check did not pass. In
+    ROW_STREAM_ROWS' rows, a graph capture, another configuration, a row bucket the start-up check did not pass, a
+    step whose MoE vLLM runs on its decode MoE (``MuseSparkMoE.decode_moe``, vLLM 0.35.0). In
     vLLM's memory profile run (a forward without attention) it runs that check and returns None. ``linear(layer,
     rows)`` is vLLM's own projection of the pooler or unpooler ``layer``."""
     if ROUTE_ID in env.disabled_contracts() or intermediate_tensors is not None:
@@ -404,6 +407,12 @@ def forward(model, input_ids, positions, intermediate_tensors, inputs_embeds, li
             _check_buckets(vllm, model, stream, first_rows, ids.device, linear)
         return None
     if stream.verdicts.get(n.bit_length()) is not True:
+        return None
+    moe = model.layers[0].feed_forward
+    decode_moe = getattr(moe, "decode_moe", None)
+    if decode_moe is not None and decode_moe.kernels(moe, n) is not None:
+        # vLLM 0.35.0's decode MoE runs the step's MoE layers on kernels of its own, which the row-kept layer
+        # (vLLM's runner on all the rows) does not call: the same for every layer and on every rank
         return None
     rows = _plan(stream, n)
     if rows is None:

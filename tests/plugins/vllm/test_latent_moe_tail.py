@@ -568,14 +568,14 @@ def front(monkeypatch, vllm_tp):
     return fake
 
 
-def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+def test_the_front_routes_are_one_group_on_vllm_0_35_0():
     assert sorted(FRONT_ROUTES) == [
         "FusedMoERouter.select_experts",
         "GateLinear.forward",
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.35.0",)}
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():
@@ -607,8 +607,9 @@ def test_a_served_layer_hands_the_ops_outputs_to_vllms_calls(front):
         {"num_fused_shared_experts": 1},
         {"eplb_state": object()},
         {"e_score_correction_bias": None},
+        {"masks_padding": True},
     ],
-    ids=["softmax", "unnormalized", "groups", "fused_shared", "eplb", "no_bias"],
+    ids=["softmax", "unnormalized", "groups", "fused_shared", "eplb", "no_bias", "masks_padding"],
 )
 def test_a_router_that_is_not_the_ops_keeps_the_layer_with_vllm(front, change):
     moe = front_layer(**change)
@@ -663,6 +664,27 @@ def test_a_step_that_would_not_take_the_ops_outputs_stays_with_vllm(front, monke
         is FallbackReason.OUT_OF_CONTRACT
     )
     assert front.calls == []
+
+
+@pytest.mark.parametrize(
+    ("stream_off", "threshold", "rows", "is_served"),
+    [(False, 256, 6, True), (True, 256, 6, False), (False, 4, 6, False)],
+    ids=["gate_and_projection_calls", "stream_off", "rows_past_the_stream_threshold"],
+)
+def test_vllms_merged_front_takes_the_ops_outputs_only_where_it_calls_the_gate_and_projection(
+    front, vllm_tp, stream_off, threshold, rows, is_served
+):
+    """vLLM 0.35.0's merged front (the layer's merged_front_weight) calls the gate and the latent projection as the
+    stock path does below VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD rows with the shared experts' stream on; at
+    other rows up to 4096 one GEMM and aiter's epilogue compute them, which ask no route: the layer stays vLLM's."""
+    envs = sys.modules["vllm"].envs
+    envs.VLLM_DISABLE_SHARED_EXPERTS_STREAM = stream_off
+    envs.VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD = threshold
+    moe = front_layer()
+    moe.merged_front_weight = torch.zeros(1)
+    out = FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(rows, HIDDEN).to(BF16))
+    assert (out == "vLLM's output") is is_served
+    assert len(front.calls) == int(is_served)
 
 
 def test_the_front_kernels_waits_last_as_long_as_vllm_lets_a_step_run(front, vllm_tp):

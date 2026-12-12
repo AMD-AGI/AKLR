@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs for a Qwen3.8 QSA layer's prologue on HIP: forward_prepare_fused_gate's fused Gemma QK
+"""What sglang 1.0.0 runs for a Qwen3.8 QSA layer's prologue on HIP: forward_prepare_fused_gate's fused Gemma QK
 norm and gate split, the rotary module's Triton mRoPE with three position rows (MRotaryEmbedding.forward_triton)
-or its torch RoPE with one (forward_native, the MTP draft layer's), and, for the KV-store op, the hybrid pool's
-set_kv_buffer as QwenSparseAttnBackend calls it: K and V divided in place by the unit scales, cast to the pool's
-dtype and stored by sglang's store kernel."""
+or its torch RoPE with one (forward_native, the MTP draft layer's), and, for the KV-store op, the MHA pool's
+set_kv_buffer as QwenSparseAttnBackend's write through the pool's layer router calls it: without scales, K and V
+cast to the pool's dtype and stored by sglang's store kernel."""
 
 from types import SimpleNamespace
 
@@ -104,8 +104,8 @@ class QsaPrologueKvStoreBaseline(OpBaseline):
         input_storage="row_major",
         rotated_query=None,
     ):
-        """_prepare, then set_kv_buffer's write at unit scales (HybridLinearKVPool's default): the rotated Q, and
-        both pools as the call leaves them."""
+        """_prepare, then the MHA pool's set_kv_buffer without scales (the layer router's write): the rotated Q,
+        and both pools as the call leaves them."""
         from sglang.srt.mem_cache.memory_pool import _set_kv_buffer_impl
 
         rows, kv_heads, head_dim = projected_key.shape
@@ -116,9 +116,6 @@ class QsaPrologueKvStoreBaseline(OpBaseline):
         value_rows = projected_value
         store_dtype = key_cache.dtype
         if key_rows.dtype != key_cache.dtype:
-            # in place, as sglang does: dividing by 1 leaves the values as they came
-            key_rows.div_(1.0)
-            value_rows.div_(1.0)
             key_rows, value_rows = key_rows.to(key_cache.dtype), value_rows.to(key_cache.dtype)
             # sglang's pools store FP8 as bytes
             store_dtype = torch.uint8
