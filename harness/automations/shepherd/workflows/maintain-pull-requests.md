@@ -272,6 +272,12 @@ comments must number its `total_count`. When either history is incomplete, call 
 write nothing else. A thread's `id` is the `thread_id` for resolving it. The numeric comment ID for a reply is
 the number after `#discussion_r` in the thread's first comment `html_url`.
 
+The gateway may filter feedback from unapproved authors and add a `[Filtered]` notice. With any such notice,
+treat the history as partial. If it hides the bound comment or other input you need, or the thread counts above
+are incomplete, call `report_incomplete`, say that filtered feedback left the history incomplete, and write
+nothing else. Otherwise state the limited coverage in the answer that does not depend on a push, or in the
+run summary or `noop` when there is no such answer. Never claim that all feedback was covered.
+
 Under `/tmp/gh-aw/agent/maintenance/`, `status.json` holds the bound head's `AKLR-CI` run and GPU jobs,
 `green`, `conflict`, `behind`, `draft` and `reviewers`.
 
