@@ -20,6 +20,7 @@ ROOT = HERE.parent
 WORKER = HERE / "campaign-runner"
 sys.path[:0] = [str(HERE), str(WORKER)]
 import campaign_io  # noqa: E402
+from release import SHEPHERD_APP_LOGIN, UPGRADE_BRANCH_PATTERN, UPGRADE_LABEL  # noqa: E402
 from spur import Spur, Unreached  # noqa: E402
 
 WORKFLOW = ROOT / "workflows/optimize-and-deliver-kernels.md"
@@ -52,6 +53,8 @@ DOCTOR = timedelta(hours=1)
 STARTS = 3
 STARTED = re.compile(r"(.+) #([0-9]+)")
 WAITS = "the request waits for a node"
+MAINTENANCE_COMMAND = "@aklr-shepherd"
+PR_NUMBER = re.compile(r"[1-9][0-9]*")
 WORKFLOWS = {"node": "shepherd-spur.yml", "doctor": "diagnose-stops.lock.yml", "foreman": "foreman.lock.yml"}
 ENTRY = (
     'd=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 '
@@ -84,6 +87,16 @@ def clipped(value, limit):
     return value[:limit] if isinstance(value, str) else ""
 
 
+def read_members(given):
+    try:
+        members = json.loads(given)
+    except ValueError:
+        return []
+    if isinstance(members, list) and all(isinstance(login, str) and login for login in members):
+        return members
+    return []
+
+
 class Shepherd:
     def __init__(self, config):
         self.config = config
@@ -104,6 +117,42 @@ class Shepherd:
         with open(self.state / ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
+
+    def maintained_pull(self, pr):
+        pull = json.loads(gh("api", f"repos/{self.repository}/pulls/{int(pr)}"))
+        head_repository = (pull["head"].get("repo") or {}).get("full_name")
+        if (
+            pull["state"] == "open"
+            and pull["user"]["login"] == SHEPHERD_APP_LOGIN
+            and pull["base"]["ref"] == "main"
+            and pull["base"]["repo"]["full_name"] == self.repository
+            and head_repository == self.repository
+            and UPGRADE_BRANCH_PATTERN.fullmatch(pull["head"]["ref"])
+            and UPGRADE_LABEL in {label["name"] for label in pull["labels"]}
+        ):
+            return pull
+        return None
+
+    def gate_pull_request(self, pr, actor, members):
+        refused = {"due": False, "pr": None, "head": None}
+        if actor != SHEPHERD_APP_LOGIN and actor not in members:
+            return {**refused, "reason": f"{actor} is neither {SHEPHERD_APP_LOGIN} nor a member"}
+        if not PR_NUMBER.fullmatch(pr):
+            return {**refused, "reason": f"{pr!r} is not a pull request number"}
+        pull = self.maintained_pull(pr)
+        if pull is None:
+            reason = f"#{pr} is not an open stack upgrade pull request of {SHEPHERD_APP_LOGIN}"
+            return {**refused, "reason": reason}
+        head = pull["head"]["sha"]
+        return {"due": True, "pr": pull["number"], "head": head, "reason": f"#{pr} is eligible"}
+
+    def check_head(self, pr, head):
+        pull = self.maintained_pull(pr)
+        if pull is None:
+            raise ValueError(f"#{pr} is no longer an open stack upgrade pull request of {SHEPHERD_APP_LOGIN}")
+        if pull["head"]["sha"] != head:
+            raise ValueError(f"#{pr} moved from {head} to {pull['head']['sha']}")
+        return {"pr": pull["number"], "head": head}
 
     def load(self, issue):
         path = self.state / "requests" / f"{int(issue)}.json"
@@ -229,7 +278,9 @@ class Shepherd:
         self.save(record)
         return {"stopped": True}
 
-    def enter(self, name, event, actor, members, issue, main_sha):
+    def enter(self, name, event, actor, members, issue, main_sha, pr=None):
+        if name == "issue_comment" or pr:
+            return self.enter_pull_request(name, event, actor, members, pr)
         if name == "issues":
             if event["repository"]["full_name"] != self.repository:
                 raise ValueError(f"the event is of {event['repository']['full_name']}, not {self.repository}")
@@ -271,6 +322,36 @@ class Shepherd:
         if change:
             change(event)
         return self.observe(main_sha)
+
+    def enter_pull_request(self, name, event, actor, members, pr):
+        if os.environ.get("GITHUB_REF") != "refs/heads/main":
+            return {"due": False, "why": "a pull request is maintained only from main"}
+        who = [("started this run", actor)]
+        if name == "issue_comment":
+            if event["repository"]["full_name"] != self.repository:
+                raise ValueError(f"the event is of {event['repository']['full_name']}, not {self.repository}")
+            command = (
+                event.get("action") == "created"
+                and (event.get("issue") or {}).get("pull_request")
+                and (event.get("comment") or {}).get("body") == MAINTENANCE_COMMAND
+                and event["comment"]["user"].get("type") == "User"
+                and not event["comment"]["user"]["login"].endswith("[bot]")
+            )
+            if not command:
+                return {"due": False, "why": "not a pull request maintenance command"}
+            pr = str(int(event["issue"]["number"]))
+            who += [
+                ("caused the event", event["sender"]["login"]),
+                ("wrote the command", event["comment"]["user"]["login"]),
+            ]
+        elif name != "workflow_dispatch":
+            raise ValueError(f"the foreman takes a pull request only by hand or by {MAINTENANCE_COMMAND}")
+        for role, login in who:
+            if login not in members:
+                return {"due": False, "refused": f"{login}, who {role}, is not a member"}
+        if self.maintained_pull(pr) is None:
+            return {"due": False, "why": f"#{pr} is not a pull request the shepherd maintains"}
+        return {"due": True, "pr": pr}
 
     @staticmethod
     def live(record):
@@ -1582,14 +1663,21 @@ def main(argv=None):
         "start",
         "logs",
         "progress",
+        "gate-pr",
+        "check-head",
     ):
         command = sub.add_parser(name)
         command.add_argument("--config", required=True)
         if name == "enter":
             command.add_argument("--event", help="the event's payload ($GITHUB_EVENT_PATH)")
             command.add_argument("--event-name", required=True)
+        if name in ("enter", "gate-pr"):
             command.add_argument("--actor", required=True, help="who started the run")
             command.add_argument("--members", required=True, help="the members' logins, a JSON list")
+        if name in ("enter", "gate-pr", "check-head"):
+            command.add_argument("--pr", required=name != "enter", help="the pull request to maintain")
+        if name == "check-head":
+            command.add_argument("--head", required=True, help="the head the run is bound to")
         if name in ("enter", "observe"):
             command.add_argument("--main-sha", required=True, help="the base branch's commit of this pass")
             command.add_argument(
@@ -1635,6 +1723,10 @@ def main(argv=None):
             raise ValueError("the base branch's commit is not a SHA")
         if getattr(args, "issue", None) and not re.fullmatch(r"[0-9]+", args.issue):
             raise ValueError("--issue is an issue's number")
+        if args.command != "gate-pr" and getattr(args, "pr", None) and not PR_NUMBER.fullmatch(args.pr):
+            raise ValueError("--pr is a pull request's number")
+        if getattr(args, "pr", None) and getattr(args, "issue", None):
+            raise ValueError("a run takes an issue or a pull request, not both")
         if args.command == "start":
             for number in (*args.node, args.doctor, args.doctor_run):
                 if number and not re.fullmatch(r"[0-9]+", number):
@@ -1642,26 +1734,23 @@ def main(argv=None):
         if getattr(args, "run", None) and not re.fullmatch(r"[0-9]+", args.run):
             raise ValueError("--run is a run's number")
         if args.command == "enter":
-            try:
-                members = json.loads(args.members)
-            except ValueError:
-                members = None
-            if (
-                not isinstance(members, list)
-                or not members
-                or not all(isinstance(m, str) and m for m in members)
-            ):
+            members = read_members(args.members)
+            if not members:
                 raise ValueError("the variable SHEPHERD_ALLOWED_USERS is not a JSON list of logins")
             event = json.loads(Path(args.event).read_text()) if args.event else {}
         if args.command == "node":
             result = shepherd.node(args.issue)
+        elif args.command == "gate-pr":
+            result = shepherd.gate_pull_request(args.pr, args.actor, read_members(args.members))
+        elif args.command == "check-head":
+            result = shepherd.check_head(args.pr, args.head)
         elif args.command == "start":
             result = shepherd.start(args.node, args.doctor, args.doctor_run, args.foreman)
         else:
             with shepherd.locked():
                 if args.command == "enter":
                     result = shepherd.enter(
-                        args.event_name, event, args.actor, members, args.issue, args.main_sha
+                        args.event_name, event, args.actor, members, args.issue, args.main_sha, args.pr
                     )
                 elif args.command == "observe":
                     result = shepherd.observe(args.main_sha, args.issue)

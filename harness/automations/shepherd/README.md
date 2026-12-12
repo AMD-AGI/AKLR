@@ -2,7 +2,8 @@
 
 shepherd optimizes AKLR kernels on request, with nobody watching: a team member asks in a GitHub issue, a GPU
 node does the work, and the results come back as draft pull requests for a person to review and merge. It also
-upgrades AKLR's stack and releases AKLR every two weeks. It runs on
+maintains selected shepherd pull requests on request, and upgrades AKLR's stack and releases AKLR every two
+weeks. It runs on
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw).
 
 ## Requesting work
@@ -22,6 +23,33 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
 - **Resume**: remove and re-add `shepherd` without editing to continue an `idle`, `needs-owner`, or
   `needs-doctor` request.
 - **Stop**: close the issue to delete its batches and give up its GPU node. Open pull requests stay.
+
+## Maintaining pull requests
+
+Foreman also accepts a request to maintain one pull request and starts the `maintain-pull-requests` playbook.
+The playbook currently handles only open, same-repository pull requests authored by `aklr-shepherd[bot]` and
+labeled `upgrade-stack`.
+
+A request comes from one of these sources:
+
+- A new top-level pull request comment whose whole text is exactly `@aklr-shepherd`. Edited comments,
+  review comments and comments with other text do not start it.
+- A manual Foreman run with its `pr` input set to the pull request number.
+
+The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`.
+
+The playbook binds the pull request's current head and reads its reviews, comments and review threads through
+GitHub's MCP server, limited to this repository. It installs the trusted `babysit-pr`, `root-cause-fix`,
+`tdd` and `upgrade-stack` skills from `main`. gh-aw applies its writes only after the bound head is still
+current: a push first, then replies, body updates and fix comments that depend on that push, then resolves
+that depend on their replies. Unfixed findings get evidence and stay open. The push's activation comment and
+run summary carry the real commit link. It never approves, merges, enables auto-merge, force-pushes or opens a
+replacement pull request.
+
+`fortnightly-stack-upgrade` remains the owner of automatic `AKLR-CI` follow-up for these pull requests: it
+repairs red runs, writes green-run evidence, marks the pull request ready and sends the green notification. A
+maintenance request handles the pull request's current state once and leaves those automatic steps to that
+workflow.
 
 ## What happens to a request
 
