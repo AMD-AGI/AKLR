@@ -65,7 +65,9 @@ def tensors(ranks=1):
 def sglang(monkeypatch):
     """The op replaced by a recording one; SGLang's runtime guards that keep a MoE on SGLang off, its switch
     of the fused SwiGLU-quantize (``sglang.srt.environ``, read at each call) as ``fused`` says, and the size
-    of its expert-parallel group (``sglang.srt.distributed``) as ``ranks`` says."""
+    of its expert-parallel group as ``ranks`` says, where SGLang 0.5.23 has it: in
+    ``sglang.srt.distributed.parallel_state`` only, since the package's star import leaves out the deprecated
+    ``get_moe_expert_parallel_world_size``."""
     op, fused, ranks = Op(), [False], [RANKS]
     monkeypatch.setattr(api, "mxfp8_moe_swiglu_oai", op)
     monkeypatch.setattr(api.moe_blocks, "runtime_falls_back", lambda: False)
@@ -73,8 +75,11 @@ def sglang(monkeypatch):
     environ.envs = SimpleNamespace(SGLANG_MINIMAX_M3_FUSED_SWIGLU_MXFP8=SimpleNamespace(get=lambda: fused[0]))
     monkeypatch.setitem(sys.modules, environ.__name__, environ)
     distributed = ModuleType("sglang.srt.distributed")
-    distributed.get_moe_expert_parallel_world_size = lambda: ranks[0]
+    parallel_state = ModuleType("sglang.srt.distributed.parallel_state")
+    parallel_state.get_moe_expert_parallel_world_size = lambda: ranks[0]
+    distributed.parallel_state = parallel_state
     monkeypatch.setitem(sys.modules, distributed.__name__, distributed)
+    monkeypatch.setitem(sys.modules, parallel_state.__name__, parallel_state)
     return SimpleNamespace(op=op, fused=fused, ranks=ranks)
 
 
