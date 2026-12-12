@@ -110,10 +110,9 @@ Of 193 measured sizes at N 3648, 68 are under 1 and 102 less than 5% faster than
   ISA not checked, no such run recorded.
 - **Two launches at the largest m:** the run-time entry at m 8705–10816 and above 13056 (§ Code 3): 0.993, 0.979 at
   m 16000, 16384; the N 3584 entry in four ranges: 1.018 at m 8300, 1.11 and 1.078 at m 16000, 16384.
-- **Unlisted m gets `_default_cfg`, untimed** (a 64-column tile of 16–128 rows on 1×2 waves, K split 4 to m 128,
-  unsplit from m 257): in the m 4–64 and N 1536 tile entries, the m 80–336 entry, the four-wave entry outside
-  m 4096–8191 (`_RT_RANGE`), the two N 3584 entries above m 16384 (`_n3584_index` returns `None`). The m 320–16384
-  entry and the exchange-tree kernel send it to `torch.matmul`.
+- **An m with no table row runs an untimed default** (a 64-column tile of 16–128 rows on 1×2 waves, K split 4 to
+  m 128, unsplit from m 257) in most entries; the m 320–16384 entry and the exchange-tree kernel send it to
+  `torch.matmul`. Time an m before relying on the kernel there.
 - **Scratch is `torch.empty` per call:** a stale counter word is reset by compare-and-swap; one whose upper 56
   bits equal this launch's 55-bit tag would be counted on; untested (`../gemm/wait_free_fold.md` § Counter-signals).
 - **The exchange-tree kernel's share fold waits up to 2000 ticks**; how often was not counted. Timed on its card beside the
@@ -187,7 +186,7 @@ the waves, K / K tile / split ≥ the ring depth, `(STAGES − 2)` stages of DMA
 tile and option is a table entry to re-derive, with no timing of the alternatives recorded.
 - **Moving to another N.** N is a table key with K: `_RT_CLASSES`, `_SK_CLASSES`, `_RT_RANGE`, `_RT_CHUNK` in `run`
   of the run-time entry, (m, N, K) rows in every entry, `_BAND_CLASSES` in the band entry; the exchange-tree kernel's
-  `_launcher` takes its table only on `n == 3648 and k == 7168`. A miss gets `_default_cfg` (the first of its BN
+  `_launcher` takes its table only on `n == 3648 and k == 7168`. A miss gets a default tile (the first of its BN
   list that divides N) or, in the exchange-tree kernel, `torch.matmul`.
 - **Strip** (`_build`): a grid of `_CUS = 256`; strip t starts at `t * SW + min(t, WIDE)`, `SW = n //
   256`, the first `WIDE = n % 256` one column wider, under `assert SW + (WIDE > 0) <= TILE_N and SW >= 1` (16).

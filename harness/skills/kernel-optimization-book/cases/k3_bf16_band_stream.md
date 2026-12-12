@@ -52,9 +52,8 @@ in two row blocks at m 161–640.
   µs of it, less only at m 80 (52.4 against 53.1 µs) *(field, E26)*. In the split-K tile: a
   K-start stagger (+0.2–8.4% on k1792 at m ≥ 35 *(field, E9)*); at m 97–128 the unsplit 80-column tile of m ≤ 96,
   without planes (20 MiB at split 2).
-- **The tile-class kernel at m 641–1024 runs an untimed default**: `_default_cfg` gives 128×64 tiles on 2 waves, K
-  unsplit, B `sc0`: 1,920 and 2,560 workgroups, 7.5 and 10 rounds (`../gemm/grid_pricing.md` §1); above 1024,
-  chunks of 1024 rows.
+- **The tile-class kernel at m 641–1024 is untimed**: those m have no class and fall back to a default tile; above
+  1024, chunks of 1024 rows.
 - **Other kernels, fastest at a size yet less than 5% faster** (speedup (kernel µs), one run
   *(field, E27)*). k3584: m 40 1.04 (11.8), m 48 1.04 (12.1), m 96 1.031 (16.0), rows 42, 48 and 96 of
   its band table; the baseline moved (estimated 12.3, 12.6, 16.5 µs; 15.4, 17.7 at m 56, 80). k4224: m 35 1.047
