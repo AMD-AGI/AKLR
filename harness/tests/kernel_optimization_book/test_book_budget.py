@@ -123,6 +123,27 @@ def test_a_page_over_its_evidence_share_lowers_it_or_says_what_to_split(monkeypa
     assert check_one(monkeypatch, before, marked, 20, 20) == []
 
 
+def test_cutting_the_prose_of_a_page_over_its_evidence_share_is_no_growth(monkeypatch):
+    before = page("cases/e.md", prose=3000, evidence=1700)
+    cut = page("cases/e.md", prose=2900, evidence=1700)  # 100 words of prose outside Evidence removed
+    (line,) = check_one(monkeypatch, before, cut, 0, 100)
+    assert "`split:`" in line and "grows it" not in line
+    assert (
+        check_one(monkeypatch, before, page("cases/e.md", prose=2900, evidence=1700, split=True), 0, 100)
+        == []
+    )
+    # under the share before, over it after the cut: the same
+    under = page("cases/f.md", prose=3000, evidence=1450)
+    assert (
+        check_one(monkeypatch, under, page("cases/f.md", prose=2800, evidence=1450, split=True), 0, 200) == []
+    )
+    # more evidence words is growth
+    (line,) = check_one(
+        monkeypatch, before, page("cases/e.md", prose=3000, evidence=1750, split=True), 50, 80
+    )
+    assert "grows it" in line
+
+
 def test_a_page_over_its_words_loses_one_and_a_half_words_for_each_it_gains(monkeypatch):
     before = page("cases/c.md", prose=4000)
     assert check_one(monkeypatch, before, page("cases/c.md", prose=3950), 100, 150) == []

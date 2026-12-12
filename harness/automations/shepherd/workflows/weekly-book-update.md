@@ -437,21 +437,22 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    times moved by 8% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before it
    stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a run
    inside the window. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the
-   old number, and one within the spread of the window's own runs of that kernel is noise: leave the number, as one
-   whose kernel time sits near the timer's floor (`pitfalls/profiled_timer_floor.md`), which moves with the timer more
-   than with the kernel. A refresh takes its section whole: the new run is an evidence line of its own, with the
-   values the section states and the conditions its source records ("not recorded" for the others, never inferred from
-   what merged before it); a speedup and its kernel time at a size are one reading, never one old and one new. Where
-   the window changed the ruler (a timer and its floor), a move from the old numbers to `main`'s is the ruler's as
-   much as the kernel's: say so, and recheck each conclusion the old ruler's floor drew. Every number of the section
-   and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth worked out from a time) is
-   rewritten from it, with the front matter's `title`, `regimes` and `measured`; a conclusion that still holds stays,
-   one the new run turns is a correction (the corrections table), and the old line goes when nothing cites it. A
-   number of an older run on another ruler is that run's dated record, not a copy: leave it with its line. As
-   `CONTRIBUTING.md` says, a number of one run of a kernel the page gives stays where it is with `N=1`, and a record
-   of a kernel no page shows, or of a tool the reader cannot get, goes under `## Unverified records`, the same way for
-   every such kernel. Take the pages with the most drifted numbers first. What a refresh removes counts toward the
-   cut, what it adds against it.
+   old number, and one within the spread of the window's own runs of that kernel is noise: a kernel whose numbers all
+   moved less is left, and so is a size whose kernel time sits near the timer's floor
+   (`pitfalls/profiled_timer_floor.md`), which moves with the timer. A refresh takes a kernel whole: once one number
+   the page gives for it moved by 8% or more, the new run is an evidence line of its own, with the values the page
+   states for it and the conditions its source records ("not recorded" for the others, never inferred from what merged
+   before it); a speedup and its kernel time at a size are one reading. Where the window changed the ruler (a timer
+   and its floor), a move from the old numbers to `main`'s is the ruler's as much as the kernel's: say so, citing the
+   pull request that changed it, and recheck each conclusion the old ruler's floor drew. Every number the page gives
+   for that kernel and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth worked out
+   from a time) is rewritten from it, with the front matter's `title`, `regimes` and `measured`; a conclusion that
+   still holds stays, one the new run turns is a correction (the corrections table), and the old line stays whole
+   while anything cites it. A number of an older run on another ruler is that run's dated record, not a copy: leave it
+   with its line. As `CONTRIBUTING.md` says, a number of one run of a kernel the page gives stays where it is with
+   `N=1`, and a record of a kernel no page shows, or of a tool the reader cannot get, goes under `## Unverified
+   records`, the same way for every such kernel. Take the pages with the most drifted numbers first. What a refresh
+   removes counts toward the cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 

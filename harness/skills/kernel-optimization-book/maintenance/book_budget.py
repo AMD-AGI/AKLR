@@ -376,8 +376,14 @@ def check(
             broken.append(f"{path} is new and over a cap: {'; '.join(reasons.values())}")
             continue
         was_over, now, then = before.over(), page.measures(), before.measures()
-        newly = [reason for what, reason in reasons.items() if what not in was_over]
-        grown = [reason for what, reason in reasons.items() if what in was_over and now[what] > then[what]]
+        # an Evidence share raised by cutting the prose around it, its evidence no longer, is not the page growing
+        cut = {"evidence"} if page.evidence <= before.evidence else set()
+        newly = [reason for what, reason in reasons.items() if what not in was_over and what not in cut]
+        grown = [
+            reason
+            for what, reason in reasons.items()
+            if what in was_over and now[what] > then[what] and what not in cut
+        ]
         if newly:
             broken.append(f"{path} goes over a cap: {'; '.join(newly)}")
         if grown:
