@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Write the whole kernels of the case pages under cases/sources/<page>/ from the kernel definitions they come from.
+"""Write the whole kernels behind the book's case pages under sources/<page>/ from the kernel definitions they come from.
 
-    python maintenance/book_sources.py [page ...]   # the mapped kernels of these pages; of every page when none is named
-    python maintenance/book_sources.py --check      # write nothing: does every mapped entry resolve?
+    python harness/scripts/kernel_book/book_sources.py [page ...]   # the mapped kernels of these pages; of every page when none is named
+    python harness/scripts/kernel_book/book_sources.py --check      # write nothing: does every mapped entry resolve?
 
-A kernel delivered in the checkout this book is kept in is not copied into git. A case page's file
-`analysis/cases/<page>.json` says under `sources`, per entry of `cases/sources/<page>/`, which kernel definition the
+These are AKLR's own tools: the book (harness/skills/kernel-optimization-book) does not depend on them, and its
+pages name none of these files. A delivered kernel is not copied into git. The file `cases/<page>.json` beside this
+script says under `sources`, per entry of `sources/<page>/`, which kernel definition the
 entry comes from: by the folder it is delivered in, from the checkout's root, and what its source says, never by the
 definition's file name (a hash of its content, which changes whenever the kernel is measured or delivered anew):
 
@@ -34,11 +35,9 @@ and the page's other entries are still written.
 entry's folder holds its anchor (and stores its size), the definition holds no source, the text one of the entry's
 `replace` pairs changes is gone (the kernel was delivered anew: read the hand change again), or a file it would
 write still names the checkout or a kernel definition; otherwise it prints how many entries of how many pages
-resolve. `analysis/advise.py` calls `write` for every page it lists, each time. Git ignores the folders written
-(`cases/sources/.gitignore`). Needs no GPU.
-
-For a copy of the book that is read with no checkout above it, run the script with no page first: it writes every
-mapped kernel, and the copy then takes `cases/sources/` along with the pages.
+resolve. `advise.py` calls `write` for every page it lists, each time. Git ignores the folders written
+(`sources/.gitignore`). Needs no GPU. A file of the mapping may not name a definition file by its hashed name
+(`--check` reports one): the name changes whenever the kernel is measured or delivered anew.
 """
 
 from __future__ import annotations
@@ -51,7 +50,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-BOOK = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+BOOK = HERE.parents[1] / "skills" / "kernel-optimization-book"
+# The mapping (cases/) and the written kernels (sources/) are kept here, beside the tools, not in the book.
+DATA = HERE
 
 # What names the checkout a kernel was delivered in, in a comment, a message or an identifier, and what replaces it:
 # applied line by line. A line that imports the checkout is left as it is, for the check to name: such a kernel
@@ -92,17 +94,17 @@ def checkout() -> Path:
     raise Unresolved("no checkout above the book")
 
 
-def mapping(book: Path | None = None) -> dict[str, dict[str, dict]]:
+def mapping(data: Path | None = None) -> dict[str, dict[str, dict]]:
     """Per case page, per entry of its folder, the definition the entry comes from: the `sources` of the page's file
-    `analysis/cases/<page>.json`."""
-    book = book or BOOK
+    `cases/<page>.json`."""
+    data = data or DATA
     found = {}
-    for path in sorted((book / "analysis" / "cases").glob("*.json")):
+    for path in sorted((data / "cases").glob("*.json")):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             entries = record.get("sources")
         except (ValueError, AttributeError) as error:
-            raise Unresolved(f"analysis/cases/{path.name} is not a JSON object: {error}") from None
+            raise Unresolved(f"cases/{path.name} is not a JSON object: {error}") from None
         if entries is not None:
             found[path.stem] = entries
     return found
@@ -221,7 +223,7 @@ def located(root: Path, record: dict) -> Path:
 
 
 def entry_files(root: Path, page: str, entry: str, record: dict, lenient: bool = False) -> dict[str, str]:
-    """The files of one mapped entry: their paths under cases/sources/<page>/, each with its text. Strict as the
+    """The files of one mapped entry: their paths under sources/<page>/, each with its text. Strict as the
     check is, unless `lenient`: then a file that still names the checkout or a kernel definition is returned as it
     is."""
     name = f"{page}/{entry}"
@@ -264,18 +266,18 @@ def entry_files(root: Path, page: str, entry: str, record: dict, lenient: bool =
     return files
 
 
-def committed_folders(book: Path | None = None) -> frozenset[str]:
-    """The folders of cases/sources/ that hold committed kernels, by page: the ones its `.gitignore` excepts
+def committed_folders(data: Path | None = None) -> frozenset[str]:
+    """The folders of sources/ that hold committed kernels, by page: the ones its `.gitignore` excepts
     (`!/<page>/`)."""
-    ignore = (book or BOOK) / "cases" / "sources" / ".gitignore"
+    ignore = (data or DATA) / "sources" / ".gitignore"
     lines = ignore.read_text("utf-8").splitlines() if ignore.is_file() else []
     return frozenset(line[2:].strip("/") for line in lines if line.startswith("!/"))
 
 
-def generated_in_committed(page: str, book: Path | None = None) -> frozenset[str]:
+def generated_in_committed(page: str, data: Path | None = None) -> frozenset[str]:
     """The files of a committed folder that are written, not committed: the ones its `.gitignore` names one by one
     (`/<page>/<file>`), as paths under the folder."""
-    ignore = (book or BOOK) / "cases" / "sources" / ".gitignore"
+    ignore = (data or DATA) / "sources" / ".gitignore"
     lines = ignore.read_text("utf-8").splitlines() if ignore.is_file() else []
     prefix = f"/{page}/"
     return frozenset(line[len(prefix) :].strip("/") for line in lines if line.startswith(prefix))
@@ -295,7 +297,7 @@ def write_atomically(target: Path, data: bytes) -> None:
 
 
 def write(page: str) -> list[Path]:
-    """Write the mapped kernels of a case page under cases/sources/<page>/ and return the files written: none for a
+    """Write the mapped kernels of a case page under sources/<page>/ and return the files written: none for a
     page the mapping does not list, whose folder is left alone. The folder then holds the entries that resolve and
     nothing else: a copy written earlier of an entry that no longer resolves or is no longer mapped is removed, also
     when the page's mapping is now empty. In a committed folder (`committed_folders`) only written files go (the
@@ -314,7 +316,7 @@ def write(page: str) -> list[Path]:
             files.update(entry_files(root, page, entry, record, lenient=True))
         except Unresolved as error:
             wrong.append(str(error))
-    folder = BOOK / "cases" / "sources" / page
+    folder = DATA / "sources" / page
     written = []
     for path, text in files.items():
         target = folder / path
@@ -335,6 +337,67 @@ def write(page: str) -> list[Path]:
     if wrong:
         raise Unresolved("; ".join(wrong))
     return written
+
+
+# The mapping and the points beside it never name a kernel by its definition's file name or a hash of it: that name
+# changes whenever the kernel is measured or delivered anew, and a mapping that holds it breaks the next time.
+KERNEL_FILE_NAMES = (
+    ("names a kernel definition file", re.compile(r"[0-9a-f]{16}\.json\b")),
+    (
+        "is the hash of a kernel definition file",
+        re.compile(r"(?<![\w.@-])(?=[0-9]*[a-f])[0-9a-f]{16}(?![\w-])"),
+    ),
+    (
+        "is the content hash of a delivered kernel",
+        re.compile(r"\b(?:flydsl|triton|gluon|hip|tilelang):[a-z][a-z0-9_]*:[0-9a-f]{12}\b"),
+    ),
+    ("maps a kernel by its definition's file name", re.compile(r'"definition"\s*:')),
+)
+SOURCE_KEYS = {"kernel", "source", "replace"}
+KERNEL_KEYS = {"dir", "anchor", "at"}
+
+
+def kernel_name_issues(data: Path | None = None) -> list[str]:
+    """The data files beside these tools (cases/*.json, points.jsonl) that name a kernel definition by its file name
+    or a hash, and the entries of cases/<page>.json `sources` that do not name their kernel by folder, anchor and
+    size."""
+    data = data or DATA
+    issues = []
+    for path in sorted([*(data / "cases").glob("*.json"), *data.glob("*.jsonl")]):
+        rel = path.relative_to(data).as_posix()
+        for line_no, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for what, pattern in KERNEL_FILE_NAMES:
+                found = pattern.search(line)
+                if found:
+                    issues.append(
+                        f"{rel}:{line_no}: `{found.group(0)}` {what}, a name that changes when the kernel is "
+                        "measured or delivered anew: name the kernel by its folder and a line of its source"
+                    )
+                    break
+    for path in sorted((data / "cases").glob("*.json")):
+        try:
+            sources = json.loads(path.read_text(encoding="utf-8")).get("sources") or {}
+        except (ValueError, AttributeError):
+            continue  # `mapping` names a file it cannot read
+        for entry, record in sources.items() if isinstance(sources, dict) else ():
+            kernel = record.get("kernel") if isinstance(record, dict) else None
+            wrong = (
+                not isinstance(record, dict)
+                or set(record) - SOURCE_KEYS
+                or not isinstance(kernel, dict)
+                or set(kernel) - KERNEL_KEYS
+                or not isinstance(kernel.get("dir"), str)
+                or kernel["dir"].endswith(".json")
+                or not isinstance(kernel.get("anchor", []), list)
+                or not all(isinstance(line, str) and line for line in kernel.get("anchor", []))
+                or not isinstance(kernel.get("at", {}), dict)
+            )
+            if wrong:
+                issues.append(
+                    f'cases/{path.name}: `sources.{entry}` is not {{"kernel": {{"dir", "anchor", "at"}}, "source", '
+                    '"replace"}: name the kernel by its folder and a line of its source'
+                )
+    return issues
 
 
 def unresolved(pages: list[str]) -> list[str]:
@@ -371,10 +434,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"UNRESOLVED {error}")
         return 1
     pages = args.pages or sorted(table)
-    wrong = [f"{page}: no `sources` in analysis/cases/{page}.json" for page in pages if page not in table]
+    wrong = [f"{page}: no `sources` in cases/{page}.json" for page in pages if page not in table]
     files = 0
     if args.check:
-        wrong += unresolved(pages)
+        wrong += kernel_name_issues() + unresolved(pages)
     else:
         for page in pages:
             try:
@@ -386,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     if wrong:
         return 1
     entries = sum(len(table[page]) for page in pages)
-    done = "resolve" if args.check else f"written under cases/sources/ in {files} files"
+    done = "resolve" if args.check else f"written under {DATA / 'sources'} in {files} files"
     print(f"{entries} entries of {len(pages)} pages {done}")
     return 0
 

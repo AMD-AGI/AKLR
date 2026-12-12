@@ -23,18 +23,18 @@ repos:
       - id: check-ast
       - id: check-case-conflict
       - id: check-added-large-files
-        # the kernel optimization book's map of measured places: one record a line, 3 MB
-        exclude: ^harness/skills/kernel-optimization-book/analysis/points\.jsonl$
+        # the map of measured places beside the kernel optimization book: one record a line, 3 MB
+        exclude: ^harness/scripts/kernel_book/points\.jsonl$
       - id: check-merge-conflict
       - id: debug-statements
       - id: detect-private-key
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.12
     hooks:
-      # The kernel optimization book's case pages keep whole kernels as they were measured.
+      # The whole kernels behind the kernel optimization book's case pages are kept as they were measured.
       - id: ruff-check
         args: ["--fix"]
-        exclude: &book_case_kernels ^harness/skills/kernel-optimization-book/cases/sources/
+        exclude: &book_case_kernels ^harness/scripts/kernel_book/sources/
       - id: ruff-format
         exclude: *book_case_kernels
   - repo: https://github.com/shellcheck-py/shellcheck-py

@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 import os
@@ -16,6 +17,7 @@ LOCKS = REPOSITORY / ".github/workflows"
 FOREMAN, PLAYBOOK, DOCTOR = "foreman", "optimize-and-deliver-kernels", "diagnose-stops"
 MAINTAIN = "maintain-pull-requests"
 RELEASE, UPGRADE = "fortnightly-release", "fortnightly-stack-upgrade"
+BOOK, VERIFY = "weekly-book-update", "book-gpu-verify"
 PR_COMMAND = (
     "github.event_name != 'issue_comment' || (github.event.action == 'created' && "
     "github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') && "
@@ -128,7 +130,9 @@ def test_a_workflow_and_its_imports_set_nothing_twice_but_the_network_allow_list
 
 
 def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
-    assert [path.stem for path in SOURCES] == sorted([FOREMAN, PLAYBOOK, DOCTOR, MAINTAIN, RELEASE, UPGRADE])
+    assert [path.stem for path in SOURCES] == sorted(
+        [FOREMAN, PLAYBOOK, DOCTOR, MAINTAIN, RELEASE, UPGRADE, BOOK]
+    )
     assert not list(LOCKS.glob("*.md")) and not list((SHEPHERD / "workflows").glob("*.lock.yml"))
     assert sorted(path.name for path in LOCKS.glob("*.lock.yml")) == [
         f"{path.stem}.lock.yml" for path in SOURCES
@@ -277,7 +281,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     assert "`answer_request`" in prompt and "An ordinary task" in prompt
     started = outputs["dispatch-workflow"]["workflows"]
     assert sorted(started) == sorted(
-        path.stem for path in SOURCES if path.stem not in (FOREMAN, RELEASE, UPGRADE)
+        path.stem for path in SOURCES if path.stem not in (FOREMAN, RELEASE, UPGRADE, BOOK)
     )
     lock = (LOCKS / f"{FOREMAN}.lock.yml").read_text()
     for name in started:
@@ -1269,7 +1273,10 @@ def test_the_locks_are_what_the_sources_compile_to():
 def test_a_job_names_only_steps_and_jobs_it_has():
     for path in (
         LOCKS / NODE_FILE,
-        *(LOCKS / f"{name}.lock.yml" for name in (FOREMAN, PLAYBOOK, DOCTOR, MAINTAIN, RELEASE, UPGRADE)),
+        *(
+            LOCKS / f"{name}.lock.yml"
+            for name in (FOREMAN, PLAYBOOK, DOCTOR, MAINTAIN, RELEASE, UPGRADE, BOOK)
+        ),
     ):
         for name, job in yaml.safe_load(path.read_text())["jobs"].items():
             text = json.dumps(job)
@@ -1279,3 +1286,380 @@ def test_a_job_names_only_steps_and_jobs_it_has():
             where = f"{path.name}: {name}"
             assert set(re.findall(r"steps\.([A-Za-z0-9_-]+)\.", text)) <= steps, where
             assert set(re.findall(r"needs\.([A-Za-z0-9_-]+)\.", text)) <= needs, where
+
+
+def book_week_script():
+    spec = importlib.util.spec_from_file_location("book_week", SHEPHERD / "scripts/book_week.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+BOOK_DIR = "harness/skills/kernel-optimization-book"
+
+
+def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone():
+    script = book_week_script()
+    front, prompt = load_resolved_workflow(BOOK)
+    mine, _ = read_workflow_source(BOOK)
+    assert mine["imports"] == ["shared/shepherd.md"] and front["model"] == MODEL
+    on = front[True]
+    assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
+    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * 0"]
+    # a GPU check cancelled after its fallback wrote results still hands them on
+    assert on["workflow_run"] == {
+        "workflows": [VERIFY],
+        "types": ["completed"],
+        "branches": ["main"],
+        "conclusion": [*WORKFLOW_RUN_CONCLUSIONS, "cancelled"],
+    }
+    assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
+    assert set(front["permissions"].values()) == {"read"}
+    assert front["tools"]["github"] is False
+    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 5000
+
+    outputs = front["safe-outputs"]
+    assert set(outputs) - BUILT_IN_OUTPUTS == {
+        "create-pull-request",
+        "push-to-pull-request-branch",
+        "update-pull-request",
+        "mark-pull-request-as-ready-for-review",
+    }
+    pull, push = outputs["create-pull-request"], outputs["push-to-pull-request-branch"]
+    assert pull["labels"] == [script.LABEL] and pull["branch-prefix"] == script.BRANCH_PREFIX
+    assert (pull["max"], pull["base-branch"], pull["draft"]) == (1, "main", True)
+    allowed = pull["allowed-files"]
+    assert allowed[:2] == [f"{BOOK_DIR}/SKILL.md", f"{BOOK_DIR}/profile.md"]
+    assert allowed[-2:] == [
+        "harness/scripts/kernel_book/cases/*.json",
+        "harness/scripts/kernel_book/points.jsonl",
+    ]
+    topics = {path.name for path in (REPOSITORY / BOOK_DIR).iterdir() if path.is_dir()}
+    assert {entry.split("/")[-2] for entry in allowed[2:-2]} == topics - {"maintenance", "analysis"}
+    spec = importlib.util.spec_from_file_location("book_verify", SHEPHERD / "scripts/book_verify.py")
+    verify_script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verify_script)
+    assert list(verify_script.ALLOWED) == allowed  # the residue step refuses what the safe outputs would
+    assert all(entry.endswith("/**") for entry in allowed[2:-2])
+    target = "${{ needs.gate.outputs.pr }}"
+    assert push["allowed-files"] == allowed and push["target"] == target
+    assert push["required-labels"] == [script.LABEL] and push["fallback-as-pull-request"] is False
+    for output in (pull, push):
+        assert output["protected-files"] == {"policy": "blocked"} and "allow-workflows" not in output
+        assert not {"reviewers", "assignees"} & set(output)
+    assert pull["fallback-as-issue"] is False
+    assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
+    assert outputs["mark-pull-request-as-ready-for-review"] == {
+        "target": target,
+        "required-labels": [script.LABEL],
+    }
+
+    jobs = load_compiled_lock(BOOK)["jobs"]
+    assert set(jobs) == {
+        "pre_activation", "activation", "gate", "agent", "detection", "residue", "safe_outputs", "push_refused",
+        "incomplete", "doctor", "conclusion",
+    }  # fmt: skip
+    (config,) = {
+        step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+        for step in jobs["safe_outputs"]["steps"]
+        if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+    }
+    handlers = json.loads(config)
+    assert set(handlers) - {"noop", "report_incomplete", "report_missing_data", "report_missing_tool"} == {
+        "create_pull_request",
+        "push_to_pull_request_branch",
+        "update_pull_request",
+        "mark_pull_request_as_ready_for_review",
+        "create_report_incomplete_issue",
+    }
+    for name in ("create_pull_request", "push_to_pull_request_branch"):
+        assert (
+            handlers[name]["allowed_files"] == allowed
+            and handlers[name]["protected_files_policy"] == "blocked"
+        )
+    for job_name, job in jobs.items():
+        if job_name not in ("safe_outputs", "conclusion"):
+            assert set((job.get("permissions") or {}).values()) <= {"read"}, job_name
+
+    gate, agent, doctor, residue = (jobs[job_name] for job_name in ("gate", "agent", "doctor", "residue"))
+    assert "needs" not in gate and gate["runs-on"] == "aklr-shepherd"
+    assert set(gate["outputs"]) == {"decided", "phase", "since", "until", "branch", "pr", "round", "final"}
+    decide_step = next(step for step in gate["steps"] if step.get("id") == "phase")
+    assert "${{" not in decide_step["run"]
+    assert '"$BOOK_WEEK" phase "${given[@]}")' in decide_step["run"]
+    assert 'gh run download "$VERIFY_RUN" -n book-verify-results' in decide_step["run"]
+    assert '"$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")' in decide_step["run"]
+    assert "needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'" in agent["if"]
+    assert set(jobs["safe_outputs"]["needs"]) >= {"gate", "residue"}
+    assert set(doctor["needs"]) == set(jobs) - {"doctor", "conclusion", "pre_activation"}
+    assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
+    residue_run = "\n".join(step.get("run", "") for step in residue["steps"])
+    assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
+    assert 'base=$(git merge-base "$before" origin/main)' in residue_run and "|| true" not in residue_run
+    assert '"$VERIFY" forbidden --base "$base"' in residue_run
+    assert '"$VERIFY" outside --base "$before"' in residue_run
+    assert '"$VERIFY" uncovered --base "$base"' in residue_run
+    (phase_step,) = [
+        step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
+    ]
+    assert phase_step["env"]["TYPES"] == "${{ needs.agent.outputs.output_types }}"
+    for phase, types, refused in (
+        ("update", "push_to_pull_request_branch,create_pull_request", True),
+        ("update", "push_to_pull_request_branch,update_pull_request", False),
+        ("open", "create_pull_request", False),
+        ("open", "create_pull_request,mark_pull_request_as_ready_for_review", True),
+    ):
+        done = subprocess.run(
+            ["bash", "-c", phase_step["run"]],
+            env={**os.environ, "PHASE": phase, "TYPES": types},
+            capture_output=True,
+        )
+        assert (done.returncode != 0) is refused, (phase, types)
+    refused = jobs["push_refused"]
+    assert set(refused["needs"]) == {"agent", "detection", "safe_outputs"} and refused["permissions"] == {}
+    assert "needs.safe_outputs.outputs.push_commit_sha == ''" in refused["if"]
+    (checkout,) = [step for step in residue["steps"] if "actions/checkout" in step.get("uses", "")]
+    assert (
+        checkout["with"]["ref"]
+        == "${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || github.sha }}"
+    )
+    assert residue["runs-on"] == "ubuntu-latest" and set(residue["needs"]) == {"gate", "agent", "detection"}
+
+    (handover,) = [step for step in agent["steps"] if step.get("name") == "Hand the week over"]
+    assert handover["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
+    assert handover["env"]["STATE_DIR"] == "/tmp/gh-aw/agent/book-weekly"
+    assert '"$TOOLS/book_weekly.py" prs --since "$since" --until "$until"' in handover["run"]
+    assert '"$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"' in handover["run"]
+    assert 'gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"' in handover["run"]
+    assert "|| true" not in handover["run"]
+    for name in ("book_weekly.py", "book_budget.py", "book_redirect.py", "book_lint.py", "book_index.py"):
+        assert (REPOSITORY / BOOK_DIR / "maintenance" / name).exists(), name
+    (upload,) = [step for step in agent["steps"] if step.get("name") == "Upload the claims"]
+    assert upload["with"]["name"] == "book-verify" and upload["if"] == "steps.claims.outputs.upload == 'true'"
+
+    prompt = " ".join(prompt.split())
+    assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
+    assert "book_budget.py --check <base> --weekly" in prompt and "--check origin/main" not in prompt
+    assert "--base origin/main" not in prompt
+    assert "`<base>` is `git merge-base HEAD origin/main`, the `main` your branch started from" in prompt
+    assert "A week's change leaves the book smaller than it found it, by no set amount" in prompt
+    assert "one page and 2%" not in prompt and "target size" not in prompt
+    assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
+    assert "it belongs under `## Unverified records`" not in prompt
+    assert (
+        "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
+        in prompt
+    )
+    assert (
+        "| `NOT_RUN` | Take the change and its copies back to `old`; when the two GPUs ran and only disagreed"
+        in prompt
+    )
+    assert "the check could not tell the old text from the new" in prompt and "`old_expect`" in prompt
+    assert (
+        "(a validate claim's `ruler`, a script's from the script; never a command or a tool's name)" in prompt
+    )
+    assert "with none, write no manifest and skip `book_verify.py check`" in prompt
+    assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt
+    assert "- Commit a test, or name one in a page." in prompt
+    assert "- Name a defect of a kernel serving today, in a page or in the body." in prompt
+    assert "Defects of kernels serving today" not in prompt and "serving kernels' defects" not in prompt
+    assert "book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv" in prompt
+    assert "Write `check:`, a test case's or a script's path, or a run into an evidence line" in prompt
+    assert (
+        "- Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere."
+        in prompt
+    )
+    assert "A page names a kernel by what it computes" in prompt and "withdrawn, not carried" not in prompt
+    for lesson in (
+        "A page removed with what only it carried.",
+        "A reason nobody counted.",
+        "A number its evidence line does not record.",
+        "Other people's failures in the body.",
+    ):
+        assert lesson in prompt
+    assert "A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell" in prompt
+    assert "the new run is an evidence line of its own" in prompt
+    assert "what `main` keeps for the kernel now, since the GPUs time `main` as it is" in prompt
+    assert "An evidence line is kept with its values or removed whole" in prompt
+    assert "a claim's `ties` lists those of 1.0 and 1.05 alone. Write what the results hold" in prompt
+    assert "search the book for every page, index row, title and front matter field that says it" in prompt
+
+
+def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_on():
+    workflow = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())
+    assert workflow["name"] == VERIFY and workflow["permissions"] == {"contents": "read"}
+    assert workflow[True] == {
+        "workflow_run": {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]}
+    }
+    plan, gpu, report = (workflow["jobs"][name] for name in ("plan", "gpu", "report"))
+    assert plan["if"] == "github.event.workflow_run.conclusion == 'success'"
+    assert gpu["runs-on"] == "aklr-safe" and gpu["needs"] == "plan"
+    assert gpu["env"]["AKLR_GPU_PRIORITY"] == "medium"
+    assert (
+        gpu["env"]["TIMEOUT_MINUTES"] >= 120
+        and gpu["env"]["SAFE_TIMEOUT_MINUTES"] > gpu["env"]["TIMEOUT_MINUTES"]
+    )
+    (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
+    assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS"
+    pack = next(
+        step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
+    )
+    assert pack["env"]["HEAD_SHA"] == "${{ needs.plan.outputs.head }}" and '>> "$GITHUB_ENV"' in pack["run"]
+    assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
+    assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
+    assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
+    assert "secrets." not in (LOCKS / f"{VERIFY}.yaml").read_text()
+    fallback = workflow["jobs"]["fallback"]
+    assert fallback["needs"] == ["plan", "gpu"] and "needs.gpu.result != 'success'" in fallback["if"]
+    fallback_run = "\n".join(step.get("run", "") for step in fallback["steps"])
+    assert "the GPU job ended $GPU_RESULT before it wrote results" in fallback_run
+    assert report["needs"] == ["plan", "gpu", "fallback"]
+    uploads = [
+        step
+        for job in (plan, gpu, fallback)
+        for step in job["steps"]
+        if "upload-artifact" in step.get("uses", "")
+    ]
+    assert {step["with"]["name"] for step in uploads} == {"book-verify-results"}
+    assert report["permissions"] == {"actions": "read", "pull-requests": "write"}
+    plan_run = next(step for step in plan["steps"] if step.get("id") == "plan")["run"]
+    assert "MAX_ROUNDS" in plan_run and workflow["env"]["MAX_ROUNDS"] == str(book_week_script().MAX_ROUNDS)
+
+
+def test_the_opening_runs_corrections_table_reaches_the_update_through_every_path():
+    front = read_workflow_source(BOOK)[0]
+    handed = next(step for step in front["post-steps"] if step.get("id") == "claims")["run"]
+    assert '[[ ! -f $STATE_DIR/corrections.tsv ]] || cp "$STATE_DIR/corrections.tsv" "$verify/"' in handed
+    taken = front["steps"][0]["run"]
+    assert 'mv "$STATE_DIR/results/corrections.tsv" "$STATE_DIR/"' in taken
+    jobs = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())["jobs"]
+    for job in ("plan", "gpu", "fallback"):
+        runs = "\n".join(step.get("run", "") for step in jobs[job]["steps"])
+        assert "corrections.tsv" in runs, job
+
+
+def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
+    """A SaFE pod checks out the run's commit, main's, with no claims: the step body takes the head and the claims
+    BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""
+    gpu = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())["jobs"]["gpu"]
+    (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
+    body = run["run"]
+    start = body.index('if [[ $(git rev-parse HEAD) != "$BOOK_HEAD" ]]')
+    preamble = body[start : body.index("echo '::group::Install")]
+
+    def git(*args, cwd):
+        return subprocess.run(
+            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git("init", "-q", cwd=origin)
+    (origin / "page.md").write_text("main\n")
+    git("add", ".", cwd=origin)
+    git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-m", "main", cwd=origin)
+    main = git("rev-parse", "HEAD", cwd=origin)
+    (origin / "page.md").write_text("the book pull request\n")
+    git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-am", "head", cwd=origin)
+    head = git("rev-parse", "HEAD", cwd=origin)
+    claims = tmp_path / "claims"
+    claims.mkdir()
+    (claims / "manifest.json").write_text('{"claims": []}')
+    packed = subprocess.run(["tar", "-czC", str(claims), "."], check=True, capture_output=True).stdout
+    env = {
+        **os.environ,
+        "AKLR_REPO": str(origin),
+        "BOOK_HEAD": head,
+        "BOOK_CLAIMS": base64.b64encode(packed).decode(),
+    }
+    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: main's commit, fetched alone
+    pod.mkdir()
+    git("init", "-q", cwd=pod)
+    git("fetch", "-q", str(origin), main, cwd=pod)
+    git("checkout", "-q", "--detach", main, cwd=pod)
+    subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env=env, check=True)
+    assert git("rev-parse", "HEAD", cwd=pod) == head and (pod / ".book-verify/manifest.json").is_file()
+    # a runner's own GPUs: the workspace is the head, with its claims, and needs no repository
+    (pod / ".book-verify/manifest.json").write_text('{"claims": [1]}')
+    subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env={**env, "AKLR_REPO": ""}, check=True
+    )
+    assert (pod / ".book-verify/manifest.json").read_text() == '{"claims": [1]}'
+
+
+def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():
+    jobs = load_compiled_lock(BOOK)["jobs"]
+    written = read_workflow_source(BOOK)[0]["jobs"]["incomplete"]
+    assert written == read_workflow_source(UPGRADE)[0]["jobs"]["incomplete"]
+    assert written["if"] in jobs["incomplete"]["if"] and "incomplete" in jobs["doctor"]["needs"]
+
+
+STATUS_FUNCTIONS = re.compile(r"\b(?:always|success|failure|cancelled)\(\)")
+
+
+def job_runs(job, results, outputs):
+    """Whether GitHub Actions starts `job` given its needs' results and outputs: an `if` with no status function
+    holds only when every need succeeded."""
+    needs = job.get("needs") or []
+    needs = [needs] if isinstance(needs, str) else needs
+    expression = str(job.get("if") or "").strip().removeprefix("${{").removesuffix("}}")
+    if not STATUS_FUNCTIONS.search(expression) and any(results[name] != "success" for name in needs):
+        return False
+    if not expression:
+        return True
+    python = re.sub(r"needs\.\*\.result", "ALL", expression)
+    python = re.sub(r"needs\.(\w+)\.result", r"R('\1')", python)
+    python = re.sub(r"needs\.(\w+)\.outputs\.(\w+)", r"O('\1', '\2')", python)
+    python = python.replace("!cancelled()", "True").replace("always()", "True")
+    python = python.replace("&&", " and ").replace("||", " or ")
+    scope = {
+        "R": lambda name: results[name],
+        "O": lambda name, key: outputs.get(name, {}).get(key, ""),
+        "ALL": [results[name] for name in needs],
+        "contains": lambda haystack, needle: needle in haystack,
+        "True": True,
+    }
+    return bool(eval(python, {"__builtins__": {}}, scope))  # noqa: S307 - the lock's own expressions
+
+
+@pytest.mark.parametrize(
+    ("case", "agent", "residue", "types", "writes", "doctor"),
+    [
+        ("a whole opening run", "success", "success", "create_pull_request", True, False),
+        (
+            "an opening run cut off by max-turns or max-ai-credits",
+            "failure",
+            None,
+            "create_pull_request",
+            False,
+            True,
+        ),
+        ("an update cut off after its push", "failure", None, "push_to_pull_request_branch", False, True),
+        ("a run whose residue step refuses it", "success", "failure", "create_pull_request", False, True),
+    ],
+)
+def test_a_run_cut_off_or_refused_writes_nothing_and_starts_the_doctor(
+    case, agent, residue, types, writes, doctor
+):
+    jobs = yaml.safe_load((LOCKS / f"{BOOK}.lock.yml").read_text())["jobs"]
+    results = {"pre_activation": "success", "activation": "success", "gate": "success", "agent": agent}
+    outputs = {
+        "gate": {"phase": "open"},
+        "agent": {"output_types": types},
+        "detection": {"detection_success": "true"},
+    }
+    for name in ("detection", "residue", "safe_outputs", "push_refused", "incomplete", "doctor"):
+        if not job_runs(jobs[name], results, outputs):
+            results[name] = "skipped"
+        elif name == "residue" and residue:
+            results[name] = residue
+        elif name == "push_refused":
+            results[name] = "failure"  # it fails whenever it runs
+        else:
+            results[name] = "success"
+    assert (results["safe_outputs"] == "success") is writes, case
+    assert (results["doctor"] != "skipped") is doctor, case
+    hand_over = next(
+        step for step in jobs["agent"]["steps"] if step.get("name") == "Hand the claims to the GPU check"
+    )
+    assert "always()" not in str(hand_over.get("if", "")), "a cut-off run hands no claims to the GPU check"

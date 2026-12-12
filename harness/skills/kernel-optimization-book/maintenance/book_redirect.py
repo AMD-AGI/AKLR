@@ -8,18 +8,18 @@ Each line of the table, tab-separated, says where a page or one of its sections 
     old.md          -            the page was removed with nothing in its place
 
     python maintenance/book_redirect.py --dry-run   # the references it would rewrite, and those it cannot
-    python maintenance/book_redirect.py             # rewrite them in every page and in analysis/points.jsonl
+    python maintenance/book_redirect.py             # rewrite them in every page and in the measured points
 
 Rewritten, outside fenced code: a Markdown link and a path alone in a code span (resolved from the citing page as
 maintenance/book_lint.py resolves it, to a page that is there or that the table moves), with the `§n` after it; the
-`page` of analysis/points.jsonl. A removed case page's analysis/cases/<page>.json is deleted. Not rewritten, and
-listed, so that a person fixes them: a `§n` of a page that went elsewhere and whose sections the table renumbers but
-not that one (a page that stays keeps the numbers of the sections it keeps), a reference to a removed page, a
-section list or range (`§3–5`, `§2–§4`, `§3, §7`) of a page that went elsewhere, a list, range or subsection
-(`§3.2`) that takes in a section the table moves, an evidence line `- S<n> page.md:<line>`, which
-maintenance/book_reanchor.py moves, one `- S<n> page.md:` with no line, and the analysis/cases/<page>.json of a case
-page that went elsewhere, whose kernels and contracts go into the new page's by hand. Run maintenance/book_index.py
-and maintenance/book_lint.py after it.
+`page` of the measured points kept beside the book. A removed case page's mapping to its kernels, kept beside the
+book too, is deleted. Not rewritten, and listed, so that a person
+fixes them: a `§n` of a page that went elsewhere and whose sections the table renumbers but not that one (a page
+that stays keeps the numbers of the sections it keeps), a reference to a removed page, a section list or range
+(`§3–5`, `§2–§4`, `§3, §7`) of a page that went elsewhere, a list, range or subsection (`§3.2`) that takes in a
+section the table moves, an evidence line `- S<n> page.md:<line>`, which maintenance/book_reanchor.py moves, one
+`- S<n> page.md:` with no line, and the mapping of a case page that went elsewhere, whose kernels and contracts go
+into the new page's by hand. Run maintenance/book_index.py and maintenance/book_lint.py after it.
 """
 
 from __future__ import annotations
@@ -34,8 +34,10 @@ from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 TABLE = SKILL_ROOT / "maintenance" / "redirects.tsv"
-POINTS = SKILL_ROOT / "analysis" / "points.jsonl"
-CASE_MAPS = SKILL_ROOT / "analysis" / "cases"
+# the measured points and the case pages' mappings to kernels, beside the book with the tools that read them
+KERNEL_BOOK = SKILL_ROOT.parent.parent / "scripts" / "kernel_book"
+POINTS = KERNEL_BOOK / "points.jsonl"
+CASE_MAPS = KERNEL_BOOK / "cases"
 
 FENCE_RE = re.compile(r"^[ \t]*```.*?^[ \t]*```[^\n]*$", re.MULTILINE | re.DOTALL)
 # a link or a path alone in a code span, then an optional section reference
@@ -232,14 +234,14 @@ def rewrite_points(table: Table, result: Result, write: bool) -> None:
         page = point.get("page")
         if page in table.pages:
             if table.pages[page] is None:
-                result.unresolved.append(f"analysis/points.jsonl: a point of {page}, which was removed")
+                result.unresolved.append(f"kernel_book/points.jsonl: a point of {page}, which was removed")
             else:
                 point["page"] = table.pages[page]
                 changed += 1
                 line = json.dumps(point, ensure_ascii=False)
         lines.append(line)
     if changed:
-        result.rewritten.append(f"analysis/points.jsonl: {changed} points moved")
+        result.rewritten.append(f"kernel_book/points.jsonl: {changed} points moved")
         if write:
             POINTS.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -271,14 +273,14 @@ def main(argv: list[str] | None = None) -> int:
         if not old.startswith("cases/") or not mapping.is_file():
             continue
         if new is None:
-            result.rewritten.append(f"analysis/cases/{mapping.name}: deleted ({old} removed)")
+            result.rewritten.append(f"kernel_book/cases/{mapping.name}: deleted ({old} removed)")
             if not args.dry_run:
                 mapping.unlink()
         else:
             # its kernels and contracts are not to be lost: the new page's entries and rows take them by hand
             result.unresolved.append(
-                f"analysis/cases/{mapping.name}: {old} went to {new}: merge its sources and contracts into "
-                f"analysis/cases/{Path(new).stem}.json by hand, then delete it"
+                f"kernel_book/cases/{mapping.name}: {old} went to {new}: merge its sources and contracts into "
+                f"kernel_book/cases/{Path(new).stem}.json by hand, then delete it"
             )
     print(f"{len(result.rewritten)} rewritten, {len(result.unresolved)} left for a person")
     for line in result.rewritten:

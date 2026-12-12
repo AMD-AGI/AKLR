@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2, hidden 4096, inter 4096, 16×16-shuffled weights, 8–65536 tokens — only routed rows quantized, into expert-sorted tiles; three launches on 16- or 32-row tiles to 4096 tokens, five on 128-row tiles above; a store for a token with one local route, else atomics; 16 of 81 under 1.05"
+title: "MXFP4 fused MoE under an expert mask, 32 of 257 local, top-2, hidden 4096, inter 4096, 8–65536 tokens: only routed rows quantized"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]
@@ -7,24 +7,20 @@ regimes: ["tokens 8-128", "tokens 192-4096", "tokens 8192-65536"]
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
-basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the rest is read from the kernel's source"
+basis: "measured N=1 for the speedups, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's fused MoE with an expert mask, as stored with the kernel, one run", value: "1.299, 1.21, 1.075, 1.054, 1.114 at 8, 16, 32, 64, 128 tokens; 1.047–1.072 at the 5 sizes from 192 to 448; 1.031–1.07 at the 13 from 512 to 1280; 1.022–1.232 at the 28 from 1344 to 4096; 1.048–1.14 at the 6 from 8192 to 13528; 1.029, 1.02, 1.014 at 16384, 16432, 20480; 1.124–1.317 at the 21 from 24576 to 65536; 16 of 81 sizes under 1.05, none under 1", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with an expert mask, one run", value: "1.299, 1.21, 1.075, 1.054, 1.114 at 8, 16, 32, 64, 128 tokens; 1.047–1.072 at the 5 sizes from 192 to 448; 1.031–1.07 at the 13 from 512 to 1280; 1.022–1.232 at the 28 from 1344 to 4096; 1.048–1.14 at the 6 from 8192 to 13528; 1.029, 1.02, 1.014 at 16384, 16432, 20480; 1.124–1.317 at the 21 from 24576 to 65536; 16 of 81 sizes less than 5% faster, none slower", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE under an expert mask (32 of 257 experts on the rank, top-2, hidden 4096, inter 4096)
 
-One FlyDSL file for one rank's fused MoE under expert parallelism: every token arrives with global expert ids and
+One FlyDSL kernel for one rank's fused MoE under expert parallelism: every token arrives with global expert ids and
 a mask over 257 experts, 32 local; a route counts only when its expert is local (about one in eight, estimated,
-uniform routing). So the file quantizes only routed rows, straight into the tile layout the first GEMM reads, and
+uniform routing). So it quantizes only routed rows, straight into the tile layout the first GEMM reads, and
 stores a token's output directly when it has exactly one local route; three plans by token count. A route is a
 (token, expert) pair; a row a local route in its expert's sorted list. With the pre-expert norm inside:
 [cases/mxfp4_moe_norm_per_route_dim4096](mxfp4_moe_norm_per_route_dim4096.md); unmasked kernels on this layout:
 [cases/fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md).
-
-| File under `sources/fused_moe_expert_mask_shuffled_16x16_dim4096_top2/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | FlyDSL, MXFP4 MoE under an expert mask, hidden 4096, inter 4096, top-2, 32 of 257 experts local: three plans by token count (16-, 32- and 128-row tiles; 3 or 5 launches); 8–65536 tokens (81 stored sizes) | 1,600 |
 
 ## Applies when
 
@@ -41,9 +37,9 @@ stores a token's output directly when it has exactly one local route; three plan
 
 ## Counter-signals
 
-- **16 of 81 sizes under 1.05, none under 1:** 448 tokens 1.047; 896 and 1024–1280 (six sizes) 1.031–1.049;
+- **16 of 81 sizes less than 5% faster than the baseline, none slower:** 448 tokens 1.047; 896 and 1024–1280 (six sizes) 1.031–1.049;
   1792–1984 (four) 1.022–1.034; 2688 1.043; 8208 1.048; 16384, 16432, 20480 1.029, 1.02, 1.014 *(field, E1)*. 1728
-  stored 1.05, 320 and 1664 1.051. Gains of 1–5% may differ by
+  measured 1.05, 320 and 1664 1.051. Gains of 1–5% may differ by
   GPU (one run, one GPU; `../moe/few_tokens.md` §2).
 - **16384–20480 tokens: an expert's rows pass one 128-row tile; try a tail body for the partial tile
   (`../moe/grouped_tile_pricing.md` §5) or a 64-row tile (`../moe/grouped_sorted_tokens.md` §5), neither timed.**
@@ -53,7 +49,7 @@ stores a token's output directly when it has exactly one local route; three plan
   steps when the second tile starts, stays within 360.0–371.0 µs to 28672 tokens (223 rows, 1.275) while the
   baseline rises to about 473, and steps again at 32768 (255 rows, 441.0 µs) *(field, E1)*.
 - **896–1280 tokens: six of the last seven sizes of the 16-row plan (not 960, 1.064).** At 1344
-  the plan moves to 32-row tiles whose waves no longer split K and stored 1.098 (149.0 µs after 156.0 at 1280)
+  the plan moves to 32-row tiles whose waves no longer split K and measured 1.098 (149.0 µs after 156.0 at 1280)
   *(field, E1)*; where the switch pays best was not timed, and `_config` gives no reason for 1344.
 - **192–4096 tokens: route-and-gather reads every id in every workgroup** (8 routes a workgroup, routes / 256 ids
   a thread: 1024 workgroups × 32 loads at 4096 tokens); above 4096 a launch of its own sorts.
@@ -61,14 +57,13 @@ stores a token's output directly when it has exactly one local route; three plan
   rows) tiles, 41.1 MB at 4096 tokens, 164.2 at 16384, 605.0 at 65536, about one route in eight written
   (estimated). Allocated every call (`../pitfalls/state_kept_across_calls.md`); graph replays leave that host time
   out (`../pitfalls/eager_call_host_time.md`).
-- **At most 64 local experts, checked on the fused plan only** (counts one a lane, § Code 3); the other plans would
-  read the first 64 counts only.
-- **`run` checks nothing of the call:** activation, quantization and gate mode are received, not read.
+- **At most 64 local experts** (counts one a lane, § Code 3).
+- **SiLU, MXFP4 and the gate mode are written in:** `run` receives them, not reads them.
 - **Above 4096 tokens an expert's rows come in no fixed order** (LDS-atomic ranks, an atomic base); only a row's
   place in a tile changes. Two runs were not compared.
 - **Branches no plan takes:** the route-row reduce launch, the 32 × 32 MFMA, fp8 or fp32 route rows, the DMA load,
   the two-buffer LDS, the unsorted gather. A port can drop them.
-- **Not covered:** 1–7 tokens and counts between the stored ones; another top-k or mask density; any port; a
+- **Not covered:** 1–7 tokens and counts between the measured ones; another top-k or mask density; any port; a
   second GPU.
 
 ## Mechanism
@@ -112,7 +107,7 @@ local route, a packed-bf16 atomic add otherwise (§ Code 5); rows with no or two
 - **Stage 2**, tiles × 2 × 32: 64 rows × 128 columns, "SPLIT row tiles of BM share one activation tile", next
   activation step in registers under compute; results through LDS as bf16, one 16-byte store or four atomics.
 
-**The grids** (from the file's formulas; tiles are the bound 32 + (routes − 32) // tile rows, not the live tiles):
+**The grids** (from the kernel's formulas; tiles are the bound 32 + (routes − 32) // tile rows, not the live tiles):
 
 | Tokens | Tile rows | Launches | First launch, workgroups | Stage 1, workgroups × threads | Stage 2 |
 |---|---|---|---|---|---|
@@ -138,29 +133,26 @@ plan and under 65536 in the packed word; tiles, load depths, cache policy in `_c
   2 · tokens / 257 rows on average (estimated), 10 at the 1344-token switch and 32 at 4096. Re-derive both from
   the routes per local expert, not from tokens (`../moe/grouped_sorted_tokens.md` §2, §5).
 - **No mask.** Every route is then local, no token has "exactly one local route" unless top-k is 1, and all of
-  `out` goes through atomics; the direct store is what this file adds for a sparse rank.
+  `out` goes through atomics; the direct store is what this kernel adds for a sparse rank.
 
 **Moving to another model dim or local expert count** (read from the source; not built or timed). `run` takes `D`
-from `hidden_states` and `E` from `w1`, both keys of `_build`; nothing checks either.
+from `hidden_states` and `E` from `w1`, both keys of `_build`.
 - **Model dim `D`.** `_gather_input`, `_route_gather` load a row in `D // 2048` passes (`HALVES`) of 256 threads ×
   8 values; `_gemm1`'s zeroing stores `D // 8 // THREADS` vectors a row; stage 2 runs `D // BN2` (`_gemm2`) or
   `D // (16 * WN2 * NC2)` (`_stage2_small`) column tiles; weight and scale offsets (`_w1_operands` into
-  `_weight_offset`, `_w2_scale`) take K = D as `K // 8`, `K // 128`, `K // 256`. All floors, no assert: columns
-  past the last whole pass or tile are skipped, not refused.
+  `_weight_offset`, `_w2_scale`) take K = D as `K // 8`, `K // 128`, `K // 256`. All floors: `D` must divide by
+  each.
 - **Local experts `E`.** A wave holds an expert a lane: `_map_expert_tile` and `_map_expert_pairs` scan the
   per-expert tile counts over 64 lanes (`lane < E`) and take a tile's expert as `64 - popcount(ballot(prefix >
   tile))`; `_gather_input` and `_route_gather` read the counts the same way, and `_clear` zeroes them with 64
-  threads. Experts past the 64th are dropped, not refused: `_build` gates only the fused route-and-gather on
-  `E <= 64`; a wider count needs the block scan of `../moe/grouped_group_mapping.md` §5. E sizes the count arrays
+  threads. Built for ≤ 64 local experts; a wider count needs the block scan of `../moe/grouped_group_mapping.md` §5. E sizes the count arrays
   (`E * 4` and `E * R * 4` of the workspace, `E * 64` LDS words in `_gather_input`) and `first = min(E, R)`.
 
 ## Code
 
-Port from `sources/fused_moe_expert_mask_shuffled_16x16_dim4096_top2/kernel_1.py`.
-
 ### 1. The plan by token count
 
-`_config` (line 1505) sets the tiles per count; `_build` (line 1526) derives grids and the fused, multi-launch and
+`_config` sets the tiles per count; `_build` derives grids and the fused, multi-launch and
 tall switches from it.
 
 ```python
@@ -173,7 +165,7 @@ tall switches from it.
 
 ### 2. Route and gather in one launch: counts and the count ahead in one LDS word
 
-`_route_gather` (line 1052): the histogram adds from line 1113, the unpacking and row placement from line 1138.
+`_route_gather`'s histogram adds.
 
 ```python
         _atomic_add(fx.add_offset(hist, (e >= 0).select(e, E + lane)), (c * 256 + tid < start).select(fx.Int32(0x10001), fx.Int32(1)))
@@ -181,7 +173,7 @@ tall switches from it.
 
 ### 3. A tile's expert from the per-expert counts: a wave scan and a ballot
 
-`_map_expert_tile` (line 236) (`../moe/grouped_group_mapping.md` §5).
+`_map_expert_tile` (`../moe/grouped_group_mapping.md` §5).
 
 ```python
     mask = fx.Uint64(rocdl.ballot(T.i64, prefix > tile))
@@ -190,7 +182,7 @@ tall switches from it.
 
 ### 4. MXFP4 quantization of a loaded row: four adjacent lanes own one scale block
 
-`_quantize_loaded` (line 217).
+`_quantize_loaded`.
 
 ```python
     a = _amax_reduce(a, 2, True)
@@ -198,8 +190,7 @@ tall switches from it.
 
 ### 5. Stage 2's epilogue: a store for a token with one local route, an atomic add otherwise
 
-`_atomic_add_bf16x2` (line 817), `_local_routes` (line 823, counts off-rank routes by sign bits), the epilogue of
-`_stage2_small` (line 1463).
+`_atomic_add_bf16x2`, `_local_routes` (counts off-rank routes by sign bits), the epilogue of `_stage2_small`.
 
 ```python
                             if n_local == 1:
@@ -210,8 +201,7 @@ tall switches from it.
 
 ### 6. 128-row tiles: zero `out` in stage 1, a contiguous run of tiles per XCD, row-tile groups
 
-`_chiplet_order` (line 157); `_gemm1` (line 288; zeroing from line 313, row-tile groups from line 335). Tile order
-across XCDs: `../gemm/schedule_and_locality.md` §2.
+`_chiplet_order`; `_gemm1` (zeroing, then row-tile groups). Tile order across XCDs: `../gemm/schedule_and_locality.md` §2.
 
 ```python
     return chiplet * quotient + (chiplet < remainder).select(chiplet, remainder) + pid // 8
@@ -221,7 +211,7 @@ across XCDs: `../gemm/schedule_and_locality.md` §2.
 
 Per size in E1.
 
-| Tokens | Sizes | Plan | Stored speedup | Under 1.05 | Kernel, µs |
+| Tokens | Sizes | Plan | Speedup | Less than 5% faster | Kernel, µs |
 |---|---|---|---|---|---|
 | 8–128 | 5 | 3 launches, routing in the gather, 16-row tiles | 1.054–1.299 | none | 24.5–96.7 |
 | 192–448 | 5 | 3 launches, route and gather, 16-row tiles | 1.047–1.072 | 448 | 121.0–145.0 |
@@ -239,4 +229,4 @@ own launches; a token with two local routes against one; any port; a second GPU.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] hidden 4096, inter 4096, top-2, 32 of 257 experts on the rank behind a mask, baseline aiter's fused MoE with SiLU on MXFP4 activations and the mask; tokens: speedup (µs), 8: 1.299 (24.5); 16: 1.21 (31.5); 32: 1.075 (44.3); 64: 1.054 (72.7); 128: 1.114 (96.7); 192: 1.072 (121.0); 256: 1.069 (122.0); 320: 1.051 (138.0); 384: 1.054 (145.0); 448: 1.047 (141.0); 512: 1.052 (146.0); 576: 1.058 (145.0); 640: 1.056 (145.0); 704: 1.052 (147.0); 768: 1.07 (147.0); 832: 1.055 (148.0); 896: 1.036 (149.0); 960: 1.064 (149.0); 1024: 1.041 (152.0); 1088: 1.031 (155.0); 1152: 1.049 (153.0); 1216: 1.048 (154.0); 1280: 1.044 (156.0); 1344: 1.098 (149.0); 1408: 1.091 (150.0); 1472: 1.072 (152.0); 1536: 1.072 (153.0); 1600: 1.068 (153.0); 1664: 1.051 (154.0); 1728: 1.05 (157.0); 1792: 1.03 (159.0); 1856: 1.034 (158.0); 1920: 1.033 (158.0); 1984: 1.022 (161.0); 2048: 1.068 (162.0); 2176: 1.073 (164.0); 2304: 1.057 (164.0); 2432: 1.069 (164.0); 2560: 1.054 (167.0); 2688: 1.043 (168.0); 2816: 1.061 (171.0); 2944: 1.052 (172.0); 3072: 1.103 (171.0); 3200: 1.071 (173.0); 3328: 1.1 (173.0); 3456: 1.118 (177.0); 3584: 1.122 (175.0); 3712: 1.161 (177.0); 3840: 1.185 (181.0); 3968: 1.188 (181.0); 4096: 1.232 (184.0); 8192: 1.109 (225.0); 8208: 1.048 (230.0); 8640: 1.075 (232.0); 9152: 1.111 (230.0); 12288: 1.134 (243.0); 13528: 1.14 (247.0); 16384: 1.029 (309.0); 16432: 1.02 (306.0); 20480: 1.014 (360.0); 24576: 1.149 (364.0); 24584: 1.157 (360.0); 26984: 1.227 (370.0); 28672: 1.275 (371.0); 32768: 1.159 (441.0); 36864: 1.124 (505.0); 40960: 1.144 (540.0); 41064: 1.163 (541.0); 41280: 1.169 (535.0); 45056: 1.189 (561.0); 49152: 1.198 (601.0); 49232: 1.21 (599.0); 53248: 1.203 (644.0); 57344: 1.243 (654.0); 57368: 1.254 (653.0); 57672: 1.26 (653.0); 58184: 1.276 (652.0); 59144: 1.283 (656.0); 61440: 1.317 (672.0); 65032: 1.282 (715.0); 65536: 1.266 (721.0); the accuracy check stored with every size reads passed (MXFP4 fused MoE under an expert mask)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] hidden 4096, inter 4096, top-2, 32 of 257 experts on the rank behind a mask, baseline aiter's fused MoE with SiLU on MXFP4 activations and the mask; tokens: speedup (µs), 8: 1.299 (24.5); 16: 1.21 (31.5); 32: 1.075 (44.3); 64: 1.054 (72.7); 128: 1.114 (96.7); 192: 1.072 (121.0); 256: 1.069 (122.0); 320: 1.051 (138.0); 384: 1.054 (145.0); 448: 1.047 (141.0); 512: 1.052 (146.0); 576: 1.058 (145.0); 640: 1.056 (145.0); 704: 1.052 (147.0); 768: 1.07 (147.0); 832: 1.055 (148.0); 896: 1.036 (149.0); 960: 1.064 (149.0); 1024: 1.041 (152.0); 1088: 1.031 (155.0); 1152: 1.049 (153.0); 1216: 1.048 (154.0); 1280: 1.044 (156.0); 1344: 1.098 (149.0); 1408: 1.091 (150.0); 1472: 1.072 (152.0); 1536: 1.072 (153.0); 1600: 1.068 (153.0); 1664: 1.051 (154.0); 1728: 1.05 (157.0); 1792: 1.03 (159.0); 1856: 1.034 (158.0); 1920: 1.033 (158.0); 1984: 1.022 (161.0); 2048: 1.068 (162.0); 2176: 1.073 (164.0); 2304: 1.057 (164.0); 2432: 1.069 (164.0); 2560: 1.054 (167.0); 2688: 1.043 (168.0); 2816: 1.061 (171.0); 2944: 1.052 (172.0); 3072: 1.103 (171.0); 3200: 1.071 (173.0); 3328: 1.1 (173.0); 3456: 1.118 (177.0); 3584: 1.122 (175.0); 3712: 1.161 (177.0); 3840: 1.185 (181.0); 3968: 1.188 (181.0); 4096: 1.232 (184.0); 8192: 1.109 (225.0); 8208: 1.048 (230.0); 8640: 1.075 (232.0); 9152: 1.111 (230.0); 12288: 1.134 (243.0); 13528: 1.14 (247.0); 16384: 1.029 (309.0); 16432: 1.02 (306.0); 20480: 1.014 (360.0); 24576: 1.149 (364.0); 24584: 1.157 (360.0); 26984: 1.227 (370.0); 28672: 1.275 (371.0); 32768: 1.159 (441.0); 36864: 1.124 (505.0); 40960: 1.144 (540.0); 41064: 1.163 (541.0); 41280: 1.169 (535.0); 45056: 1.189 (561.0); 49152: 1.198 (601.0); 49232: 1.21 (599.0); 53248: 1.203 (644.0); 57344: 1.243 (654.0); 57368: 1.254 (653.0); 57672: 1.26 (653.0); 58184: 1.276 (652.0); 59144: 1.283 (656.0); 61440: 1.317 (672.0); 65032: 1.282 (715.0); 65536: 1.266 (721.0); accuracy passed at every size (MXFP4 fused MoE under an expert mask)

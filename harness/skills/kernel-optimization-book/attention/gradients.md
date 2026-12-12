@@ -98,7 +98,7 @@ Let `A` be the accumulator floats one workgroup holds.
 
 ## 6. Reducing in the producer: the last-arriving workgroup
 - Folding in the last dK/dV workgroup to finish a q tile was correct but lost: *(field, E22)* on a D128 backward
-  1.5–1.8× the time of the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
+  1.5–1.8× the time with the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
 - If built, keep it deterministic: an integer counter with a release, no float atomics, the sum in ascending band
   order.
 - `s_waitcnt` covers only the issuing wave: `s_waitcnt(0)` in every wave → workgroup barrier → the one atomic
@@ -130,7 +130,7 @@ Let `A` be the accumulator floats one workgroup holds.
     3.6% the pipelined reduce still won.
   - Split a knob's effect into body and eviction by running it with and without the co-resident kernel.
     *(field, E34)* A 0.6 ms "ring depth regression" was 0.15 ms body and 0.46 ms evicted reduce.
-  - The tax scales with fold bytes over the body work beside them: 3 unequal chunks instead of 2 gained 1.8% at D64
+  - The tax scales with fold bytes over the body work beside them: unequal chunks instead of equal gained 1.8% at D64
     and lost 1.9% at D128, and 8 slices read 1.35% faster in one round and no better in the next *(field, E35)*.
 
 ## 8. Causal and window masking in the q-loop
@@ -157,7 +157,7 @@ Let `A` be the accumulator floats one workgroup holds.
     bands' zero stores having covered uneven trip counts. Keep q-split at 1.
 
 ## 9. Head dim
-Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was right at D128 and 1.9% slower at D64; band
+Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was D128's setting and 1.9% slower at D64; band
 interleave paid at D128 only (§5); the D128 gap is the workspace (§2).
 
 ## Verify
@@ -200,7 +200,7 @@ the numbers.
 - E17 [2026-08, gfx950, FlyDSL ?, N=3, ?] the same interleave on D64 full causal read flat three times (−0.14%; 5.9721 against 5.9479; 5.7127 ms / 8.046 J against 5.7035 / 8.023) (gpt-oss D64 fused backward; reported 2026-08-28, unverified)
 - E18 [2026-08, gfx950, FlyDSL ?, N=2, a probe, each read in its own process, arms alternating; energy per pass and UMC activity points] partial writes non-temporal against cached: 5.7364 / 5.7545 against 5.7021 / 5.7278 ms, UMC 25 → 27 (+1.3 GB), wall +0.45%; partial reads cached against non-temporal: 0.1 J more per pass, UMC unchanged (gpt-oss D64 fused backward, B=4 S=8192 Hq64/Hkv8; measured 2026-08-20, unverified)
 - E19 [2026-08, gfx950, FlyDSL ?, N=?, `band_ring` clamps the fold's read footprint (dQ wrong, the same loads issued); energy per pass and UMC points] 268 MB 7.662 J / 17 UMC; 1.07 GB 8.101 / 26; 2.14 GB 8.132 / 27; 4.29 GB 8.127 / 27 (gpt-oss D64 fused backward; unverified)
-- E20 [2026-08, gfx950, FlyDSL ?, N=?, tuning run score, one reading] ILV=64: 5.6965 ms, "+18.7%", an artefact: the 8.6 GB slice overflowed the 32-bit num_records and the partial writes were dropped (gpt-oss D128 fused backward)
+- E20 [2026-08, gfx950, FlyDSL ?, N=?, tuning run score, one reading] ILV=64: 5.6965 ms, "+18.7%", an artefact: the 8.6 GB slice overflowed the 32-bit num_records and the partial writes were dropped (D128 fused attention backward)
 - E21 [2026-08, gfx950, FlyDSL ?, N=2, two sessions per arm] ring opened on the window: workspace 16 GiB → 1.25 GiB; dkdv 0.4214 → 0.4137, dqred 0.1332 → 0.1328 ms, recorded as +1.4% over two sessions, dQ bit-identical; the same change ported to another tree, together with band interleave turned off, read 0.6168 → 0.6053 ms on the windowed B4 shape (gpt-oss D64 sliding-window (W=128) backward; the port: Primus-Turbo 9c58dc31)
 - E22 [2026-08, gfx950, FlyDSL ?, N=?, the tuning run's own-process warm min-of-N probe against the deployed base] in-body last-arriver fold (q_split 1 body, a per-(batch, q-block, kv-head) i32 counter, one lane announcing after the last head with `s_waitcnt(0)` as the release, the last arriver folding the block in its own epilogue in ascending-band fp32): correct (dQ 48.2 dB, deterministic) but 5.886 ms at fold depth 8 against the deployed base's 3.19 ms; with the band interleave turned off 4.67 ms, "still 1.5x base"; the round puts the loss on workgroup count: thousands of small reduce workgroups keep thousands of requests in flight, a handful of fat body workgroups in their epilogue keep tens (llama D128 backward l70b = 1/64/8/8192/128)
 - E23 [2026-07, gfx950, FlyDSL ?, N=3, tuning run score: mean conv TF/s over four Sq on the fast-exp path, gates SNR ≥ 34 and determinism] dropping the B-GEMM and its rho/R correction from dq: 704.2 → 772.4 (+9.7%), scored +9.81% (770.7 / 765.0 / 773.0 against 703.9); accuracy cost ~0.2 dB (Meta hd64 varlen backward, dq kernel)

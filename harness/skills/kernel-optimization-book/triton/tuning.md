@@ -46,13 +46,13 @@ the compiled kernel: `debugging.md`; loads, LDS and pipelines: `gluon/memory.md`
 ## Route here when
 
 - A kernel is correct at its sizes and you want it faster there.
-- You must decide whether a change helped, or whether a gap between two stored speedups means anything.
+- You must decide whether a change helped, or whether a gap between two measured speedups means anything.
 - You are choosing a split count, a prefetch depth, a grid, `num_warps`, `waves_per_eu`, a launch option or a cache
   hint, or copying one from an existing kernel.
 - Elsewhere: writing the kernel (`authoring.md`), the closest existing kernel (`kernels/kernel_library.md`), what
   the op allows numerically (`numerics.md`).
 
-## 1. The ruler: what a stored speedup is and how far it moves
+## 1. The ruler: what a speedup is and how far it moves
 
 "The ruler" is the one measurement behind every speedup of these Triton and Gluon pages, defined here only. It gives
 one speedup per size: a rounded one-sided lower bound on the geometric mean of paired-round time ratios against the
@@ -62,24 +62,22 @@ kernels' device durations, flush excluded (rocprofiler-sdk or, here, Kineto); th
 paired rounds, is "the ruler's timer" (4–10% above the same kernels replayed without the flush *(field, E35)*).
 One warm-up round, then rounds each timing one kernel call and one baseline call and recording log(baseline /
 kernel); after 16 rounds it stops if the bounds lie on one side of every threshold, else runs 32. The speedup is the
-one-sided Student-t lower bound of the mean log ratio, exponentiated, at α = 0.05 split over the two looks, stored to
+one-sided Student-t lower bound of the mean log ratio, exponentiated, at α = 0.05 split over the two looks, rounded to
 3 decimals. A run also checks the outputs against the op's accuracy requirement at every size
-([authoring.md](authoring.md) §11). A "stored" speedup is the one a reference run recorded (the ruler on a second
-MI355X over all the library's kernels). "The bar": these runs counted a size as won from 1.03 (after 2026-11-12 from
-1.05).
+([authoring.md](authoring.md) §11). Speedups on these pages are one run of the ruler per kernel.
 
 - **A bound, not a mean:** at 16 rounds and exp(mean) = 1.45, a log-ratio SD of 0.01 gives 1.442, of 0.05 1.412.
-- **Compare speedup at the same size.** One compiled kernel stored 1.116, 1.129 and 1.292 at m = 2, 4 and 8
-  *(field, E1)* (m a runtime argument, S6): the stored values do not say which side moved. Compare at one size and
+- **Compare speedup at the same size.** One compiled kernel measured 1.116, 1.129 and 1.292 at m = 2, 4 and 8
+  *(field, E1)* (m a runtime argument, S6): the ratios do not say which side moved. Compare at one size and
   report both times.
-- **Equal sizes are not equal workloads:** one GDN source stored 1.444 and 1.370 on two 16384-token inputs split
+- **Equal sizes are not equal workloads:** one GDN kernel measured 1.444 and 1.370 on two 16384-token inputs split
   differently *(field, E37)*. Compare on one input distribution.
-- **The trivial-launch slope under the ruler was about 4 µs** (Kineto) *(field, E35)*; the kernel tracer since it
+- **The trivial-launch slope under the ruler was about 4 µs** (Kineto) *(field, E35)*; a kernel tracer that
   signals only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more for a larger grid
   ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9, E10). A call's empirical budget (an
   estimate, not a proven bound) is its launch count times the floor of the timer that judges it, the baseline's
   likewise, so where both sit on it launch counts set the ratio (one size tested): a GDN decode against a five-launch
-  baseline stored 2.47 against 5/2 on the ruler *(field, E36)*. Read both sides' times, not only their ratio.
+  baseline measured 2.47 against 5/2 on the ruler *(field, E36)*. Read both sides' times, not only their ratio.
 
 How far the number moves with no change to the kernel:
 
@@ -87,13 +85,13 @@ How far the number moves with no change to the kernel:
 |---|---|
 | One kernel timed 3 times in a row on one idle MI355X | 0.9–2.8% *(field, E2)* |
 | The 4 runs of one arm, kernel unchanged | 0.07% to 2.6% over 11 sessions, up to 8.3% in two repeats *(field, E3)* |
-| The same sources at the same size in two reference runs | median 2.2%, p90 6.3% *(field, E4)* |
-| One re-measurement of each of the 154 kernels against its stored value | 84 of the 106 that replace a whole SGLang function within ±3% *(field, E5)* |
+| The same kernel at the same size in two runs of the ruler | median 2.2%, p90 6.3% *(field, E4)* |
+| Each of the 154 kernels in one later run against an earlier one | 84 of the 106 that replace a whole SGLang function within ±3% *(field, E5)* |
 
-- Compare a candidate only with A runs interleaved with it (§2); a few percent between stored speedups of different
+- Compare a candidate only with A runs interleaved with it (§2); a few percent between speedups of different
   runs or kernels means nothing.
-- **Leave a margin over the bar:** sizes near it stored values on both sides across nine runs; the fp8 GEMM's m ≤ 64
-  sizes moved 4.0 to 11.8% between runs *(field, E4)*.
+- **Time a gain under 5% again before relying on it:** such sizes read on both sides of 3% across nine runs; the fp8
+  GEMM's m ≤ 64 sizes moved 4.0 to 11.8% between runs *(field, E4)*.
 - **The baseline's build is part of the ruler.** An aiter-backed baseline moved 13.3% at one size between two aiter
   builds *(field, E46)*: install the aiter a ratio was measured against before comparing with it. With identical
   baseline times it cancels: B/A of the ratios matched A/B of the call times within 0.2% *(field, E3)*.
@@ -152,11 +150,11 @@ alike ([authoring.md](authoring.md) §5): `config: gl.constexpr = _shape_config(
 on the host to size the grid.
 
 - **Prefetch depth and split are size-specific.** At the table's sizes the kernel's own split was the fastest of
-  three *(field, E7, E8, E9, E10, E12)*, but at m = 64 of the same GEMM depth 4 → 6 was not reliably faster
+  three *(field, E7, E8, E12)*, but at m = 64 of the same GEMM depth 4 → 6 was not reliably faster
   *(field, E51, E53)*, and in a separate gated-attention comparison doubling the split ranged from +3.257% to −21.82%
   call time by row count *(field, E52)*. At each size try half and double of each split and the depth ±2.
-- **Count the grid against the 256 CUs, but measure neighbours.** In the table the fastest tested grids were 256 to
-  512 four-wave programs, not a general optimum *(field, E52)*: one workgroup per CU where two were best lost 37% (with
+- **Count the grid against the 256 CUs, but measure neighbours.** The fastest tested grids were 256 to
+  1024 four-wave programs, not a general optimum *(field, E7, E8, E52)*: one workgroup per CU where two were best lost 37% (with
   the narrower head tile), one per two CUs
   where one was best lost 25% *(field, E7, E8)*. Thousands of one-wave programs moved less: halving 2306 cost
   0.4–2.7% *(field, E11, E54)*.
@@ -169,8 +167,8 @@ on the host to size the grid.
   §6).
 - **Starting point at small token or row counts** (not an optimum): 256 or 512 four-wave programs, then neighbours
   and depth; router look-ahead 2 → 4 saved 3% at 256 tokens (one run) *(field, E48)*, fp8 GEMM m = 16 `PREFETCH` 3
-  lost 9.5–13% of speedup *(field, E9, E10)*.
-- **At a size of several dispatch rounds** (M ≥ 1024) these knobs moved little: tile order 1.2–2.1% (fp8 GEMM
+  lost 9.5–13% of speedup *(field, E8, E9, E10)*.
+- **At a size of several dispatch rounds** (M ≥ 1024) these knobs moved little: tile order 0.95–2.3% (fp8 GEMM
   m = 4096), removing `waves_per_eu` 0.0–0.15% (MM256-FP4 gate-up, 8192 tokens) *(field, E3, E25)*. Tile by M: [gemm.md](gemm.md) §3, §7, [moe.md](moe.md) §2,
   [gluon/mfma.md](gluon/mfma.md) §4; occupancy: §8.
 
@@ -179,7 +177,7 @@ on the host to size the grid.
 On a 1 GiB Gluon stream (`buffer_load`, `.cg`, 16 B per lane) the bandwidth followed the bytes in flight (programs ×
 waves × independent loads per lane × 1 KiB per wave-load), not the program count *(field, E12)*
 ([gluon/memory.md](gluon/memory.md) §7), except one-wave programs with 8 loads, 12–23% slower at 2 and 4 MiB *(field, E55)*. Up to
-2 MiB in flight the rate grows nearly in proportion (1.16–1.17 TB/s at 0.5, 3.87–3.88 at 2), a loaded latency of about
+2 MiB in flight the rate grows nearly in proportion (1.16–1.17 TB/s at 0.5, 3.73–3.93 at 2), a loaded latency of about
 0.45–0.55 µs (estimated); 7.1–7.2 TB/s at the top. More loads per wave cost registers: `U` = 1, 2, 4, 8 loads per lane
 compile to that many `buffer_load_dwordx4 … sc0 nt` and 22, 38, 70, 140 VGPRs:
 
@@ -208,8 +206,8 @@ grids of a multi-wave program per CU or more: smaller grids were over-predicted 
 ## 5. What did not move the ratio, on the sizes measured
 
 One change on one size, 4 runs per arm: not equivalence proofs. The m = 16 GEMM, the 2-token GDN decode and the
-8-token router sat near the ruler's launch floor of about 4 µs (§1; the kernel tracer since it signals only the timed
-kernels no longer holds such sizes there): "no loss", not "no effect"; re-test above the floor before dropping a knob.
+8-token router sat near the ruler's launch floor of about 4 µs (§1; a kernel tracer that signals only the timed
+kernels does not hold such sizes there): "no loss", not "no effect"; re-test above the floor before dropping a knob.
 
 | Change | Size (kernel) | B/A | Call µs, A → B |
 |---|---|---|---|
@@ -246,7 +244,7 @@ registers and LDS (`../gemm/grid_pricing.md` §1, §4; symptoms: `../patterns/lo
 | Qwen3.5 GDN prefill with 16 value heads (5 kernels), sequential phase | one to 8 sequences | value block chosen so sequences × 16 heads × 128 / BV reaches 256 at the larger of the kernel's sequence counts | 256 at the several-sequence sizes except 160 at five sequences and 192 at three; 128 at one sequence |
 | fp8 block-scaled GEMM | m = 1 to 64 | one narrow N tile per program | 768 × 1 (m ≤ 4), 192 × 2 (8), 192 / 384 / 768 × 1 (16 / 32 / 64); N=7168: 448 × 1 to 224 × 4 (`gemm.md`) |
 
-- **Across the GDN prefill kernels stored speedups are not monotonic in program count** (128 to 512 programs)
+- **Across the GDN prefill kernels speedups are not monotonic in program count** (128 to 512 programs)
   *(field, E33)*; a cost of under-filling is not measured here.
 - A Qwen2 experts kernel schedules a device-counted list in 16-program route tiles and 256-program cohorts; a CPU run of
   its scheduling covered 16,384 nonzero configurations without missing or duplicate work (coverage, not speed) *(field, E50)*.
@@ -296,8 +294,7 @@ When to try it:
   256 programs 13% slower *(field, E13)*;
 - the natural count sits just above a tier (512 / N rounded down to 8: 256, 168, 128, 96, 80, 72, 64). Even a small cut
   can cost: a GDN decode template ([gdn.md](gdn.md) §1–2) forced from 138 and 131 to 128 VGPRs spilled 9 and 20 and ran
-  1.60× slower *(field, E13)*. FlyDSL attention: `../attention/registers_occupancy.md` §2. No A/B here shows a cap
-  helping: measure every cap.
+  1.60× slower *(field, E13)*. FlyDSL attention: `../attention/registers_occupancy.md` §2. Measure every cap.
 
 Read the compiled count (`debugging.md`) at every size the setting applies to; the library's settings per family are
 each size's search result ([kernels/kernel_library.md](kernels/kernel_library.md) §5–§14).
@@ -369,7 +366,7 @@ with and without `.cg` at each size; stores unhinted unless an A/B says otherwis
 Workgroups are dealt to the 8 XCDs round-robin, each with its own L2 (`../gemm/schedule_and_locality.md` §2): 8
 programs reading the same chunk finished 1.8 to 2.1× sooner with ids congruent mod 8 *(field, E24)*
 ([gluon/memory.md](gluon/memory.md) §14). In kernels the effect was small: dropping the m=4096 fp8 GEMM's grouped tile
-order cost 1.2–2.1% *(field, E3, E25)*; removing a permutation where each tile has one reader did nothing (§5). On the
+order cost 0.95–2.3% *(field, E3, E25)*; removing a permutation where each tile has one reader did nothing (§5). On the
 N 6144 × K 2048 bf16 GEMM at M ≤ 16 the remap won cold and lost warm (`gemm/small_m_gemm.md` §3). Remap when several
 programs read the same data, time it cold and warm, and keep it a permutation of the grid at every grid size.
 
@@ -380,12 +377,12 @@ waves, 1024) for a small grid, an estimate *(field, E26)*), stream time (unique 
 6.6–6.8 with `nt` loads *(field, E22, E34)*; below 64 MB a plain read under the ruler's timer was slower, 1.04–1.11 TB/s
 at 4.5 MiB *(field, E44)*, while whole GEMM calls read 15.7–25 MB in about 6 µs *(field, E36)*), the bytes-in-flight
 latency floor (§4), and the timer's floor per launch (§1: about 4 µs on the ruler's timer *(field, E35)*, about 2.2 µs
-and more by the grid on the kernel tracer since it signals only the timed kernels). The matrix cores ran bf16 `mfma`
+and more by the grid on a kernel tracer that signals only the timed kernels). The matrix cores ran bf16 `mfma`
 at 2447–2468 TFLOP/s, e4m3 `mfma_scaled` at 4899–4934 and e2m1 at 9382–9591 in the 16 × 16 shape; 32 × 32 within 1% for bf16 and fp8
 *(field, E26)* ([gluon/mfma.md](gluon/mfma.md) §1).
 
-The m = 16 fp8 GEMM's MFMA (0.16 µs) and stream (1.05 µs) budgets (estimated) are far under its 4.21–4.33 µs on the
-ruler's earlier timer: that timer's launch floor (about 4 µs) is 94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
+The m = 16 fp8 GEMM's MFMA (0.16 µs) and stream (1.05 µs) budgets (estimated) are far under its 4.21–4.33 µs on a
+timer whose launch floor (about 4 µs) is 94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
 dominates *(field, E36, E45)*. Tune a floor-bound size in its launch count (§1), a stream-bound one in its bytes and
 hints (§11), a latency-bound one per §3, §4, §10, a compute-bound one from its tile and MFMA shape ([gemm.md](gemm.md)
 §3, [gluon/mfma.md](gluon/mfma.md) §4; untested here).
@@ -404,7 +401,7 @@ launch passes 2). Resolve the branch before you copy a constant.
 
 **What changes as M grows**, by family (details in `gemm.md`, `moe.md`, `attention.md`, `gdn.md`):
 
-| Family | As the size grows | Stored speedup |
+| Family | As the size grows | Speedup |
 |---|---|---|
 | fp8 block-scaled GEMM, N=3072 (15 kernels, one per size) | m ≤ 64: one- or two-wave programs over narrow N tiles, 4 of the 12 K groups to all of them in flight; 128 to 256: four-wave tiles with a 4-slot LDS ring; ≥ 1024: four-wave tiles, single-buffered | 1.307–1.435 at m ≤ 64; 1.199, 1.477 at 256, 128; 1.191–1.486 from 1024 *(field, E27)* |
 | fp8 block-scaled GEMM, N=7168 (9 kernels) | 448 one-wave programs at M ≤ 8; 224 programs of 2 to 4 waves at 16 to 64; four-wave at 128 and 256 | 1.664–1.840 at M ≤ 32; 1.488 at 64; 1.114–1.138 at 128 and 256 *(field, E27)* |
@@ -424,14 +421,14 @@ there ([moe.md](moe.md) §2). A weight-bytes/time estimate there is a hypothesis
 
 ## Evidence
 
-"The ruler" and "the ruler's timer" are §1's; in these lines the kernels' durations were read from Kineto. "Reference runs" are the ruler's
-runs on a second MI355X over all of the library's kernels (§1).
+"The ruler" and "the ruler's timer" are §1's; in these lines the kernels' durations were read from Kineto. "Runs of the ruler" timed
+all of the library's kernels on a second MI355X.
 
-- E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler (Kineto), stored speedup against the op's baseline] the plain-Triton N 6144 × K 2048 bf16 GEMM stored 1.116, 1.129 and 1.292 at m = 2, 4 and 8, one compiled kernel running all three
+- E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler (Kineto), speedup against the op's baseline] the plain-Triton N 6144 × K 2048 bf16 GEMM measured 1.116, 1.129 and 1.292 at m = 2, 4 and 8, one compiled kernel running all three
 - E2 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, three consecutive runs per kernel] A-vs-A, max ÷ min of the exponential of the mean log ratio over the three runs: fp8 GEMM (N=3072, m = 16) 2.39%, and 2.77% over three runs timed in the rounds of the kernel it would replace (1.4784, 1.4386, 1.4749); Qwen2 router (256 tokens) 0.91%; Qwen3.5 GDN decode (2 tokens) 1.73% (2.4222, 2.4105, 2.4522); DS256 (2 tokens) 0.94%
 - E3 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 (the A-vs-A check: N=3), the ruler (Kineto) on one GPU, 4 alternated runs per arm] an identical copy against the original at 7 sizes, max ÷ min of an arm's 4 runs: 0.07% (fp8 GEMM N=3072, m = 4096), 0.12% (fp8 GEMM, m = 64), 2.39% (fp8 GEMM N=3072, m = 16; 2.55% in an A-only session), 0.95% (Qwen2 router, 256 tokens), 2.03% (GDN decode, 2 tokens), 1.16% (DeepSeek-V2 MoE, 2 tokens), 2.14% (Qwen2 router, 8 tokens); the router at 8 tokens, A arms 1.2029–1.2228 and 1.1998–1.2263; m = 16 session means 1.4507, 1.4642, 1.4722, 1.4536 (four sessions, one job); the copy's mean ratio off by at most 1.31% (m = 16; 0.01–0.41% elsewhere); B/A of the mean ratios and A/B of the mean call times within 0.20% over 8 pairs; `group_m` 4 → 1 at m = 4096: 25.65 → 25.96 µs (+1.2%), every B call time above every A, while identical copies separated in 0 of 7 sessions; at m = 16 and 4096: the ruler's timer alone 4.229 and 25.74 µs, the ruler 4.296 and 25.65, a hot eager loop 20.76 and 27.59, a flushed eager loop 6.16 and 29.2; two repeats of the A-vs-A check: the copy's mean ratio off by at most 0.75% at m = 16 and 0.87% at the other 6 sizes, single-session spreads up to 8.33% (router, 8 tokens), `group_m` 4 → 1 +0.95% and +2.34% with every B call time above every A, identical copies separated in 0 of 7 and 1 of 7 sessions
-- E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 to 8 reference runs per size, reference runs of the ruler (Kineto), stored speedup against the op's baseline] the absolute log ratio between any two stored values of the same sources at the same size: median 2.2%, p90 6.3%, p95 8.1%, 17.5% of pairs above 5% (1314 pairs over the 122 Triton/Gluon sizes with two or more runs); per-family median 0.9% plain-Triton GEMM and RMSNorm, 2.0% Qwen3.5 GDN prefill, 2.3% DeepSeek-V2, 2.4% MiniMax-M2 FP8, 2.6% MiniMax-M2 MXFP4, 2.7% Qwen3.5 GDN decode, 3.1% fp8 GEMM, 3.7% Qwen2-MoE; 9 sizes stored values on both sides of 1.03, and 3 stored exactly 1.030 in the last run (add + RMSNorm at 4 tokens, DSA with 64 heads at 8, DS256 at 128); the 12 fp8 GEMM sizes at m ≤ 64 with two or more runs moved 4.0–11.8% (max ÷ min over 3–7 runs) (nine reference runs)
-- E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, each kernel at its lowest size, the aiter build not recorded] against its stored value: the kernels that replace a whole SGLang function 84 of 106 within ±3%, 94 within ±5%, family medians 0.9911 to 1.06 (Qwen2-MoE fp8 router + experts); fp8 GEMM 0.9848 to 1.11 (median 1.005); bf16 GEMM and RMSNorm (4 kernels) 0.9971 to 1.03 (the library's 154 kernels)
+- E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 to 8 runs of the ruler (Kineto) per size, speedup against the op's baseline] the absolute log ratio between any two values of the same kernel at the same size: median 2.2%, p90 6.3%, p95 8.1%, 17.5% of pairs above 5% (1314 pairs over the 122 Triton/Gluon sizes with two or more runs); per-family median 0.9% plain-Triton GEMM and RMSNorm, 2.0% Qwen3.5 GDN prefill, 2.3% DeepSeek-V2, 2.4% MiniMax-M2 FP8, 2.6% MiniMax-M2 MXFP4, 2.7% Qwen3.5 GDN decode, 3.1% fp8 GEMM, 3.7% Qwen2-MoE; 9 sizes read on both sides of 1.03 across runs; the 12 fp8 GEMM sizes at m ≤ 64 with two or more runs moved 4.0–11.8% (max ÷ min over 3–7 runs) (nine runs)
+- E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, each kernel at its lowest size, the aiter build not recorded] one later run against an earlier one: the kernels that replace a whole SGLang function 84 of 106 within ±3%, 94 within ±5%, family medians 0.9911 to 1.06 (Qwen2-MoE fp8 router + experts); fp8 GEMM 0.9848 to 1.11 (median 1.005); bf16 GEMM and RMSNorm (4 kernels) 0.9971 to 1.03 (the library's 154 kernels)
 - E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler (Kineto) on one GPU] runs of one size took 14.9–22.3 s (16.7 warm, 17.7 cold, 22.3 with the kernel it would replace timed in the same rounds) and 15.3–17.7 s in the other run (178 earlier ablation runs: 15 to 25 s); two runs of the fp8 GEMM at m = 16 started together on device 0 read 0.80 and 1.04, then 0.83 and 0.95, against 1.42–1.47 alone; lower bound against the exponential of the mean log ratio: 1.4720 → 1.47, 0.8572 → 0.80, 1.1586 → 1.04; the fp8 GEMM at m = 16 with `PREFETCH` 5 → 3, timed in the rounds of the original (one run): 16 rounds as against the baseline, B/A 0.8814, equal to the recomputed time ratio, while B passed against the baseline; same-round B/A of the fp8 GEMM with `group_m` 4 → 1 at m = 4096: 0.9812, 95% half-width 0.080%, 16 rounds (fp8 GEMM N=3072 at m = 16 and 4096)
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, 4 alternated runs per arm] KV splits 16 → 8: mean ratio 1.790 → 1.129 (0.631), call 44.18 → 69.77 µs, pairs 0.627–0.634; 16 → 32: 1.791 → 1.693 (0.945), 44.10 → 46.56 µs, all 4 B runs below all 4 A runs; the head tile went from 16 to 8 rows in both; an earlier batch of runs read 0.633 and 0.949 (Qwen3.5 gated attention decode, 32 rows)
 - E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, 4 alternated runs per arm] split-K 4 → 2: 1.927 → 1.441 (0.7476), 9.906 → 13.29 µs, pairs 0.743–0.755; 4 → 8: 1.915 → 1.864 (0.9732), 9.971 → 10.25 µs, pairs 0.961–0.986, every B below every A, upper 95% bound 0.989; look-ahead 2 → 1: 1.917 → 1.699 (0.8865), 10.01 → 11.28 µs, pairs 0.880–0.892, every pair slower, grid 256 × 4 in both; speedup lost by the smaller value: router split 2 25.2%, gated-attention splits 8 36.7% (512 → 256 programs), look-ahead 1 11.4%, fp8 GEMM m = 16 `PREFETCH` 3 9.5%; by the larger: split 8 2.7%, gated-attention splits 32 5.7%, `PREFETCH` 7 none (1.013) (Qwen2 router, 256 tokens, 256 programs × 4 warps)
@@ -453,18 +450,18 @@ runs on a second MI355X over all of the library's kernels (§1).
 - E24 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, a standalone Gluon probe: 2048 programs × 4 warps, 8 readers per chunk, a 1 GiB read before each launch, 3 rounds; hardware ids read by spinning probes] 64 KB chunks 21.3–21.6 µs with consecutive ids against 11.7–12.1 µs with ids congruent mod 8 (medians 1.78–1.80×, single rounds from 1.76); 512 KB chunks 154.4–160.5 against 74.1–76.8 µs (medians 2.09–2.12×, single rounds up to 2.17); one reader per chunk 0.98–1.01×; every program on XCC pid mod 8 in 15 launches of 4096 programs; 256 CUs, XCC ids 0–7 with 32 CUs each
 - E25 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler (Kineto) on one GPU, 4 alternated runs per arm] `group_m` 4 → 1: 1.351 → 1.325 (0.981), 25.38 → 25.87 µs (+1.9%), single runs A 25.36–25.40, B 25.85–25.88 µs; an earlier batch of runs read 25.84 → 26.31 µs; two other runs: call-time ratio 1.013 and 1.021, speedup ratio 0.988 and 0.978; MM256-FP4 gate-up, 8192 tokens, `waves_per_eu` removed: call-time ratio 0.9985 and 1.000, speedup ratio 1.004 and 0.9996 (fp8 GEMM N=3072, m = 4096)
 - E26 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, a standalone Gluon MFMA probe: one-wave programs, 2 waves per SIMD on all 1024 SIMDs, chained MFMAs] TFLOP/s at 16 × 16 and 32 × 32: bf16 2447–2468 and 2435–2452, e4m3 `mfma_scaled` 4899–4934 and 4907–4949, e2m1 9382–9591 and 9026–9341; 32 × 32 over 16 × 16: bf16 0.991–0.999, fp8 0.996–1.000, e4m3 1.000–1.003, fp32 0.997–1.002, e2m1 0.956–0.976; bf16 rate at P one-wave programs over 2048 programs 0.0627–0.0634, 0.1250–0.1256, 0.2496–0.2509, 0.4985–0.5003, 0.9896–0.9918 at P = 64, 128, 256, 512, 1024
-- E27 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] fp8 GEMM N=3072: 1.307 (m = 4) to 1.435 (m = 8) at m ≤ 64, 1.477 at 128, 1.199 at 256, 1.191 (m = 1024) to 1.486 (m = 8193) from 1024; N=7168: 1.664 (M = 1) to 1.840 (M = 8) at M ≤ 32, 1.488 at 64, 1.114 and 1.138 at 128 and 256 (each value from the last of three reference runs that measured its kernel)
-- E28 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] bf16 GEMMs 1.048 (N 2624 × K 6144, m = 2) to 1.292 (N 6144 × K 2048, m = 8); RMSNorm 1.006 (4 tokens) to 1.212 (2048 tokens), add + RMSNorm 1.024 to 1.093 (two reference runs)
-- E29 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] MoE sizes (DeepSeek-V2, MiniMax-M2 FP8 and MXFP4, Qwen2-MoE experts and router + experts): ≤ 16 tokens 1.097 (DS512, 16 tokens) to 4.115 (MM256-FP8, 1 token), 34 sizes; 32 to 256 tokens 1.030 (DS256, 128) to 1.275 (MM64-FP4, 64), 23 sizes; ≥ 1024 tokens 1.152 (DS512, 1024) to 1.785 (MM64-FP8, 16384), 32 sizes (the 89 sizes of the DeepSeek-V2 and MiniMax-M2 kernels and of the Qwen2-MoE experts and router + experts kernels, each value from the last reference run that measured its kernel); by family DeepSeek-V2 1.030 to 2.186, MiniMax FP8 1.102 to 4.115, MiniMax MXFP4 1.178 to 3.633, Qwen2-MoE (router, router + experts, experts) 1.063 to 1.967
-- E30 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] DSA 64 heads 1.030 (8 tokens) to 2.188 (24 tokens); 8 heads 1.050 (256 tokens) to 1.196 (128 tokens) (two reference runs)
-- E31 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler (Kineto), stored speedup against the op's baseline] Qwen3.5 gated attention decode 2.182 (1 row), 1.699, 1.671, 1.803, 1.708, 1.789 (2, 4, 8, 16, 32 rows), 1.401, 1.204, 1.066 (64, 128, 256 rows)
-- E32 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] Qwen3.5 GDN decode 2.336 (16 rows) to 2.507 (2 rows) at ≤ 16 rows; 1.282 (256) to 1.651 (32) at 32 to 256 rows (three reference runs)
-- E33 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, reference runs of the ruler (Kineto), stored speedup against the op's baseline] the 15 Qwen3.5 GDN prefill kernels, one kernel per item, as tokens / sequences, programs of the sequential phase from the grids, stored value: 512/1 128 2.638 and 1024/2 512 1.889; 1024/1 256 2.423; 16384/2 256 1.339; 16384/2 256 1.444; 10000/1 128 1.188; 1025/1 128 2.256; 16384/1 128 1.741; 5000/1 128 1.199 and 15000/3 384 1.198; 8192/1 128 1.193; 15361/8 and 16384/8 256 1.454 and 1.475; 2048/1 128 2.092; 512/2 256 2.629; 2049/2 and 4096/2 256 1.374 and 1.452; 4097/3 192 1.029 and 8192/4 256 1.424; 8193/5 160 0.997 and 15360/8 256 1.473; each value from the last of five reference runs that measured its kernel
+- E27 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] fp8 GEMM N=3072: 1.307 (m = 4) to 1.435 (m = 8) at m ≤ 64, 1.477 at 128, 1.199 at 256, 1.191 (m = 1024) to 1.486 (m = 8193) from 1024; N=7168: 1.664 (M = 1) to 1.840 (M = 8) at M ≤ 32, 1.488 at 64, 1.114 and 1.138 at 128 and 256 (each value from the last of three runs that measured its kernel)
+- E28 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] bf16 GEMMs 1.048 (N 2624 × K 6144, m = 2) to 1.292 (N 6144 × K 2048, m = 8); RMSNorm 1.006 (4 tokens) to 1.212 (2048 tokens), add + RMSNorm 1.024 to 1.093 (two runs)
+- E29 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] MoE sizes (DeepSeek-V2, MiniMax-M2 FP8 and MXFP4, Qwen2-MoE experts and router + experts): ≤ 16 tokens 1.097 (DS512, 16 tokens) to 4.115 (MM256-FP8, 1 token), 34 sizes; 32 to 256 tokens 1.030 (DS256, 128) to 1.275 (MM64-FP4, 64), 23 sizes; ≥ 1024 tokens 1.152 (DS512, 1024) to 1.785 (MM64-FP8, 16384), 32 sizes (the 89 sizes of the DeepSeek-V2 and MiniMax-M2 kernels and of the Qwen2-MoE experts and router + experts kernels, each value from the last run that measured its kernel); by family DeepSeek-V2 1.030 to 2.186, MiniMax FP8 1.102 to 4.115, MiniMax MXFP4 1.178 to 3.633, Qwen2-MoE (router, router + experts, experts) 1.063 to 1.967
+- E30 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] DSA 64 heads 1.030 (8 tokens) to 2.188 (24 tokens); 8 heads 1.050 (256 tokens) to 1.196 (128 tokens) (two runs)
+- E31 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler (Kineto), speedup against the op's baseline] Qwen3.5 gated attention decode 2.182 (1 row), 1.699, 1.671, 1.803, 1.708, 1.789 (2, 4, 8, 16, 32 rows), 1.401, 1.204, 1.066 (64, 128, 256 rows)
+- E32 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] Qwen3.5 GDN decode 2.336 (16 rows) to 2.507 (2 rows) at ≤ 16 rows; 1.282 (256) to 1.651 (32) at 32 to 256 rows (three runs)
+- E33 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, runs of the ruler (Kineto), speedup against the op's baseline] the 15 Qwen3.5 GDN prefill kernels, one kernel per item, as tokens / sequences, programs of the sequential phase from the grids, speedup: 512/1 128 2.638 and 1024/2 512 1.889; 1024/1 256 2.423; 16384/2 256 1.339; 16384/2 256 1.444; 10000/1 128 1.188; 1025/1 128 2.256; 16384/1 128 1.741; 5000/1 128 1.199 and 15000/3 384 1.198; 8192/1 128 1.193; 15361/8 and 16384/8 256 1.454 and 1.475; 2048/1 128 2.092; 512/2 256 2.629; 2049/2 and 4096/2 256 1.374 and 1.452; 4097/3 192 1.029 and 8192/4 256 1.424; 8193/5 160 0.997 and 15360/8 256 1.473; each value from the last of five runs that measured its kernel
 - E34 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, a standalone Gluon stream reading S = 64 MB to 1 GiB after the previous launch, a 1 GiB read or a 1 GiB write, eager launches timed by events] after a 1 GiB read, `.cg` over none 1.039–1.074, 1.090–1.104, 1.059–1.088, 1.108–1.115, 1.099–1.117 at 64, 128, 192, 512, 1024 MB (192 MB below 128 MB in every run; the 1 GiB gain above the 64 MB one by 3.2–6.0 points, 3.2 in the run where 64 MB gained 7.4%); no hint 4.43–4.50 TB/s at 64 MB and 5.97–6.02 at 1 GiB, `.cg` 6.61–6.67 at 1 GiB; the ruler's flush kernel compiled to 4 vector loads of its buffer and 1 store per program, to its sums tensor
 - E35 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=5, the ruler's timer (Kineto), chains of 1 to 32 trivial one-warp Gluon kernels] per added kernel 4.04–4.07 µs with GPU_FORCE_QUEUE_PROFILING=1 and 4.05–4.08 without, in 5 runs; in the last run one kernel 4.21 µs (4.31 unforced) beside a 169.5 µs flush; that timer against an independent Kineto sum of the same kernels replayed without the flush 4.21 / 3.82 to 130.16 / 124.81 µs (4–10% above; 4.06 against 3.90 µs per kernel); torch kernels 4.17–4.19 µs; the N 2624 × K 6144 split-K GEMM at m = 64 12.57 µs with its reduce and 8.37 without; a bare CUDA graph 1.815 and 1.844 µs per extra kernel
 - E36 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, the ruler (Kineto) on one GPU, per-run median call times; 4 runs of the ruler per kernel in each run, 2 for add + RMSNorm and for each size of the N 6144 × K 2048 bf16 GEMM] add + RMSNorm at its 7 sizes, 4 to 256 tokens: candidate 4.07–4.24, baseline 4.19–4.72 µs; fp8 GEMM N=3072 m = 16 (1 launch) 4.21–4.33 µs; Qwen3.5 GDN decode 2 tokens (2 launches, baseline 5) 8.55–8.87 against 21.20–21.78 µs, ratio 2.44–2.51, mean speedup 2.470–2.474 against 5/2; Qwen2 router 8 tokens (2 launches) 8.33–8.51 µs; the floor slope measured beside them 4.029–4.066 µs; per-launch excess of the run means 0.181–0.237 (GEMM), 0.273–0.345 (GDN), 0.140–0.171 (router) µs, single runs up to 0.41; DS256, 2 tokens (4 launches) 19.00–19.17 µs (runs 18.85–19.34), 2.79–3.09 µs above 4 floors; the N 6144 × K 2048 bf16 GEMM (25.17 MB of weight) 5.94–5.98, 5.95–6.00, 6.04–6.09, 6.34–6.37 µs at m = 2, 4, 8, 16, and the N=7168 fp8 GEMM at m = 64 6.24–6.36 µs for 15.74 MB moved, 2.48–2.52 TB/s
-- E37 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler (Kineto), stored speedup against the op's baseline] byte-identical GDN prefill sources at 16384 tokens in 2 sequences, 4 slots, 3 starts: 1.444 where the longest allowed sequence is 10000, 1.370 where it is 8192 (the first sequence takes the longest allowed length, the others the rest), one run
-- E38 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler (Kineto), stored speedup against the op's baseline] Qwen3-Next GDN prefill, a kernel with constexpr token and sequence counts against its twin with runtime counts at the same size: 0.1% (tokens/sequences 4096/1; 13312/13 and 15360/15) to 2.4% (3072/3) apart over 11 sizes, the constexpr kernel ahead at 6 and the runtime one at 5; one run
+- E37 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler (Kineto), speedup against the op's baseline] byte-identical GDN prefill sources at 16384 tokens in 2 sequences, 4 slots, 3 starts: 1.444 where the longest allowed sequence is 10000, 1.370 where it is 8192 (the first sequence takes the longest allowed length, the others the rest), one run
+- E38 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler (Kineto), speedup against the op's baseline] Qwen3-Next GDN prefill, a kernel with constexpr token and sequence counts against its twin with runtime counts at the same size: 0.1% (tokens/sequences 4096/1; 13312/13 and 15360/15) to 2.4% (3072/3) apart over 11 sizes, the constexpr kernel ahead at 6 and the runtime one at 5; one run
 - E39 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, a standalone Gluon LDS probe: 2048 one-wave programs read a 64 × 64 bf16 LDS tile 2048 times as an MFMA operand] XOR-swizzled over plain row-major time for operands 0 and 1: 0.584 and 0.567, 0.588 and 0.570 (532.9 and 511.7 against 906.8 and 898.5 µs), 0.583 and 0.571, 0.578 and 0.572
 - E40 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, in-process timing of the plain-Triton N 6144 × K 2048 bf16 GEMM at m = 64, weight hot or after a 1 GiB read flush] the source's tier (BLOCK_K 128, 8 warps, KROT 0) over the re-tuned one: 1.054–1.082 flushed, 1.080–1.128 hot; re-tuned tier 8.53–8.78 µs flushed, 6.99–7.05 µs hot
 - E41 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, standalone Gluon probes, 3 to 5 runs each] `v_mfma` per wave on a 32 × 256 tile 8 at 4 warps, 4 at 8; on a 32 × 32 tile 4 and 4; an LDS loop with 147,456 B per workgroup (one per CU), 256 programs: 276.2–277.2 µs at 4 warps, 267.0–267.4 µs at 8 (1.033–1.037×); two accumulators alternated on a chain of dependent bf16 [16, 16, 32] MFMAs, 1024 one-wave programs: 1.020–1.029× (499.5–504.7 against 509.3–519.4 µs, 5 runs), the accumulators alternating in 17 of 17 MFMAs; the 1 GiB stream of E12 at 3 MB in flight, measured ÷ predicted from its curve: 384 × 4 × U = 2 0.944–0.952, 768 × 2 × U = 2 0.938–0.949, 96 × 4 × U = 8 0.757–0.766, 192 × 1 × U = 16 0.471–0.472; 192 × 1 × U = 32 (6 MB) 1505–1521 GB/s
@@ -472,7 +469,7 @@ runs on a second MI355X over all of the library's kernels (§1).
 - E43 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto), 4 rounds; compiled VGPRs] at 32 rows the template's own state load first 8.39 µs, moved after the first wait 10.28 µs (B/A 0.81), 160 VGPRs each, no spill, its other sizes 0.997–1.006; early minus late state-load VGPRs at 1, 32, 128, 256 rows: 7, 0, 77, 12 (a Qwen3-Next GDN decode template)
 - E44 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, the ruler's timer (Kineto)] a plain Gluon `.cg` read stream, first run: 4.5 MiB 4.24 µs (1.11 TB/s), 14 MiB 4.55 µs (3.23), 16 MiB 4.57 µs (3.67), 25.17 MB 5.59 µs (4.50), 32.2 MB 6.97 µs (4.63), 32 MiB 7.06 µs (4.76); over the 4 runs 25–34 MB at 4.48–4.83 TB/s, 14–16 MiB at 3.16–3.72, 4.5 MiB at 1.04–1.11 (4.24–4.64 µs for the smaller streams); 64 MB not tested
 - E45 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, the ruler (Kineto) on one GPU; routing simulated from the ruler's input distributions, 5 seeds] MM256-FP4 top 8, 64 tokens: experts touched 77.2% on average, 74.6% least, 495.3 MB of their weights; the kernel 99.09–101.7 µs (4.87–5.00 TB/s), baseline 127.0–127.8 µs (3.88–3.90 TB/s), speedup 1.249–1.285; floors (launches × the slope 4.03–4.07 µs, FLOP ÷ 4923 TFLOP/s, bytes ÷ 4.5 TB/s, 6.0 above 64 MB) against the call: the m = 16 GEMM's launch floor 94–96% of 4.25–4.27 µs, the MM64-FP4 layer at 256 tokens stream 80.22 of 103.20–104.92 µs (76–78%), the m = 4096 GEMM stream 8.04 and MFMA 7.85 of 25.36–25.38 µs (32%)
-- E46 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, the image's Python alternated with a venv holding the reference runs' pinned aiter, 3 rounds] the baseline (aiter `gemm_a16w16`), image / pinned: 7.02 / 7.23, 6.97 / 7.20, 7.02 / 7.95 (13.3%), 7.50 / 7.16 (4.5%), 7.58 / 7.65, 9.28 / 9.64 µs at m = 2, 4, 8, 16, 32, 64; the candidate within 0.1–1.7% (the plain-Triton N 6144 × K 2048 bf16 GEMM)
+- E46 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, the image's Python alternated with a venv with the aiter the ruler's runs pinned, 3 rounds] the baseline (aiter `gemm_a16w16`), image / pinned: 7.02 / 7.23, 6.97 / 7.20, 7.02 / 7.95 (13.3%), 7.50 / 7.16 (4.5%), 7.58 / 7.65, 9.28 / 9.64 µs at m = 2, 4, 8, 16, 32, 64; the candidate within 0.1–1.7% (the plain-Triton N 6144 × K 2048 bf16 GEMM)
 - E47 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, 7 A/B pairs, 5 alternated rounds per arm and timer] against the ruler's B/A, eager hot, eager flushed and graph replay without the flush missed by more than 1% on 6, 4 and 5 pairs; the ruler's timer alone (Kineto kernel sum) came within 0.9% on 6, with m = 16 `PREFETCH` 5 → 3 at 0.9299 (A/B times 4.487/4.825 µs); another fixed input set moved the routed kernels' B/A by 0.04% (DS256, 0.9984 → 0.9980) and 1.5% (MM64-FP4, 0.9784 → 0.9635); the fastest of 8 configurations of the N 6144 × K 2048 bf16 GEMM hot and flushed identical at m = 16 and 64, at m = 32 different by 0.8% with the ruler favouring the hot pick; at m = 64 the source's tier (BLOCK_K 128, 8 warps, KROT 0) over the re-tuned one 1.079 flushed and 1.125 hot
 - E48 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, 4 alternated runs per arm] at 64, 128 and 256 tokens the fastest measured of half, own and double split had 512, 256 and 256 four-wave programs; at 64 tokens double 8.356 against 8.414 µs, pairs 0.979–1.001, not resolved; at 256 tokens look-ahead 4 against 2: 9.583 against 9.883 µs (Qwen2 router)
 - E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, cold-cache device-graph timing, 32 random balanced confirmation pairs per comparison, family-corrected 99% intervals with A/A and order controls] (M, N, K) = (64, 2624, 6144), bf16: split 1/2/3/4/6/8/12 × BN 16/32/64 with BM 64, BK 128, NXCD 8, KROT 0, 8 warps, 3 stages, `waves_per_eu` 2, MFMA 16; 3 input seeds pass the full-output accuracy check and 100 bitwise repeats per configuration and seed, timing on seed 12011 only; the pilot picked BN 32 for splits 1/2/3 and BN 64 for 4/6/8/12; time over split 6: split 1/2/3/8/12 1.744/1.242/1.085/1.215/1.178, split 6 faster; split 4 1.095 (interval 1.068–1.123), short of the decision margin the A/A pilot set (about 6.9%), not resolved; whole minus partial 1.868 µs (interval 1.466–2.269) (the N 2624 × K 6144 bf16 GEMM, split + reduce)

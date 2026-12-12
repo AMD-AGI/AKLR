@@ -1,5 +1,5 @@
 ---
-title: "bf16 batched GEMM (bmm) at m 8–112: N 512 × K 128 with B stored (K, N), batch 96, and N 128 × K 512 with B stored (N, K), batch 12 — one launch, a batch element's tile per workgroup with its whole K in LDS, C stored from registers, per-m tables for the DMA wait and the wave layout"
+title: "bf16 batched GEMM, m 8–112, N 512 × K 128 (batch 96) and N 128 × K 512 (batch 12) — one launch, whole K in LDS"
 kind: case
 ops: [bmm]
 dtypes: [bf16]
@@ -16,12 +16,10 @@ measured:
 # bf16 batched GEMM at m 8–112, N 512 × K 128 and N 128 × K 512: one launch, the whole K in LDS
 
 Two FlyDSL kernels, one independent GEMM per batch element `i`, each built for m 8, 12, 16, 24, 32, 40, 48, 56, 60,
-64, 80, 96 and 112 ("m" is the rows of `a[i]`):
-
-| File under `sources/bmm_bf16_one_launch/` | Kernel |
-|---|---|
-| `kernel_1.py`, "the first kernel" | FlyDSL, N 512 × K 128, `b` stored (batch, K, N), batch 96: `out[i] = a[i] @ b[i]`. Replaces `torch.bmm(a, b)` (SGLang, an MLA layer's absorbed weight products); aiter has no batched GEMM for this `b` layout |
-| `kernel_2.py`, "the second kernel" | FlyDSL, N 128 × K 512, `b` stored (batch, N, K), batch 12: `out[i] = a[i] @ b[i].T`. Replaces aiter's CK batched bf16 GEMM (`aiter.ops.batched_gemm_op_bf16.batched_gemm_bf16_CK`) |
+64, 80, 96 and 112 ("m" is the rows of `a[i]`). The first (N 512 × K 128, batch 96), `out[i] = a[i] @ b[i]` with `b`
+stored (batch, K, N), replaces `torch.bmm(a, b)` (SGLang, an MLA layer's absorbed weight products; aiter has no
+batched GEMM for this layout); the second (N 128 × K 512, batch 12), `out[i] = a[i] @ b[i].T`, replaces aiter's CK
+batched bf16 GEMM.
 
 Both are one launch with no workspace. A FlyDSL bmm of the second shape is the kernel
 [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) times to show a ruler's floor.
@@ -45,11 +43,10 @@ Both are one launch with no workspace. A FlyDSL bmm of the second shape is the k
   `../patterns/launch_floor_small_m.md` E1): read `b` as the caller stores it. Keep kernel-argument preload
   (`amdgpu-kernarg-preload-count` 6; not timed on these two) and the workgroup decode to masks and divisions by
   constants (`../gemm/schedule_and_locality.md` §2).
-- **On a profiled clock the margin reads smaller:** the kernel read the earlier tracer's floor, about 4 µs; 1.14× at
-  m 8 on it against 1.51× back to back at N 128 × K 512 (`../pitfalls/profiled_timer_floor.md` E5). The ruler's timer,
-  since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
-  (the same page, E9, E10). Time an empty kernel beside both arms, and time back to back. The second table of § Result,
-  timed on the earlier tracer, is at its floor.
+- **On a profiled clock the margin reads smaller:** the kernel read a profiler's floor, about 4 µs
+  (`../pitfalls/profiled_timer_floor.md` E5). A tracer that signals
+  only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid (the same page, E9,
+  E10). Time an empty kernel beside both arms, and time back to back. The second table of § Result is at that floor.
 - **Whole K in LDS does not scale with K or the tile.** LDS a workgroup is K × 128 B + rows × K × 2 B (first) and
   (tile rows + tile columns) × K × 2 B (second): the first layout at K 512 passes 160 KiB above 96 rows, the second's
   32 × 32 tile needs 256 KiB at K 2048 (estimated). Count LDS against the workgroups a CU must hold
@@ -148,7 +145,7 @@ N 512 at batch 96 is 768 workgroups, three to a CU, hence the p / 256 tables and
   multiple of 32, `_KSPLIT` values divide K / 32. None checked.
 - **Tile width or thread count.** `kwait` assumes 256 threads × 16 B = 32 K-rows of a 64-column tile = one K step;
   keep that or rewrite `kwait` (no assert).
-- **m.** For a new m compute `MB`, start from the delivered m with the same `MB`, then race `_A_FIRST_M`, `_KSPLIT`
+- **m.** For a new m compute `MB`, start from the built m with the same `MB`, then race `_A_FIRST_M`, `_KSPLIT`
   with and without skew, the allowed layout, and the remap.
 - **Batch.** Rotation and slot delay do nothing on a grid of one round or less.
 
@@ -159,13 +156,11 @@ and add a wider tier where 32 × 32 passes a round. The entry rejects `trans_b` 
 
 ## Code
 
-The delivered files with the kernel function and one error message renamed. `tid` the thread, `wid` its wave, `pid`
-the workgroup.
+`tid` the thread, `wid` its wave, `pid` the workgroup.
 
 ### 1. First kernel: the constants, the per-m tables and the plan `_build` makes of them
 
-`kernel_1.py`: constants from line 19, the tables from line 34 (§ Mechanism), `_build` at line 92. `REMAP` and `SKEW`
-switch off without a message:
+The constants, the tables (§ Mechanism) and `_build`. `REMAP` and `SKEW` switch off without a message:
 
 ```python
     REMAP = m in _REMAP_M and GRID % _CUS == 0
@@ -174,7 +169,7 @@ switch off without a message:
 
 ### 2. First kernel: workgroup to (batch element, column tile), with and without the remap
 
-`kernel_1.py`, line 128. The two masks are valid only at 8 tiles (§ Mechanism, Porting the first kernel).
+The two masks are valid only at 8 tiles (§ Mechanism, Porting the first kernel).
 
 ```python
             t = arith_d.addi(arith_d.muli(cu, i32(GRID // _CUS)), slot)
@@ -184,7 +179,7 @@ switch off without a message:
 
 ### 3. First kernel: B's swizzle, B's fill and the K-split wait
 
-`kernel_1.py`: `_b_swz` line 71, `issue_b` line 180, `kwait` line 231 (`../gemm/datapath.md` §4, §5).
+`_b_swz`, `issue_b` and `kwait` (`../gemm/datapath.md` §4, §5).
 
 ```python
 def _b_swz(row):
@@ -198,7 +193,7 @@ def _b_swz(row):
 
 ### 4. First kernel: the transposing read of B
 
-`kernel_1.py`, `b_frag`, line 253 (`../gemm/datapath.md` §9).
+`b_frag` (`../gemm/datapath.md` §9).
 
 ```python
             lo = rocdl.ds_read_tr16_b64(
@@ -208,7 +203,7 @@ def _b_swz(row):
 
 ### 5. First kernel: which wave owns what, per m
 
-`kernel_1.py`, from line 434: the dispatch to `paired`, `rows4` and `mixed`; idle waves still join every K-split wait.
+The dispatch to `paired`, `rows4` and `mixed`; idle waves still join every K-split wait.
 
 ```python
             elif const_expr(KSPLIT > 1):
@@ -219,7 +214,7 @@ def _b_swz(row):
 
 ### 6. Second kernel: the tiers and the rule that picks one
 
-`kernel_2.py`, tiers from line 29, `_pick` line 35 (`../gemm/small_m.md` §3, `../gemm/grid_pricing.md` §1).
+The tiers and `_pick` (`../gemm/small_m.md` §3, `../gemm/grid_pricing.md` §1).
 
 ```python
 def _pick(batch, m):
@@ -231,7 +226,7 @@ def _pick(batch, m):
 
 ### 7. Second kernel: K panels, the order of the DMA rounds and the two wait counts
 
-`kernel_2.py`, from line 127 (`../gemm/correctness.md` §4).
+`WAIT_COUNT` (`../gemm/correctness.md` §4).
 
 ```python
     WAIT_COUNT = {
@@ -242,7 +237,7 @@ def _pick(batch, m):
 
 ### 8. Second kernel: the swizzle, a DMA round and a fragment read
 
-`kernel_2.py`: `swz_key` line 213, `dma_round` line 217, `load_frag` line 239.
+`swz_key`, `dma_round` and `load_frag`.
 
 ```python
         def swz_key(row):
@@ -270,15 +265,14 @@ N 128 × K 512, `b` stored (N, K), batch 12, against aiter's CK batched bf16 GEM
 | Kernel, µs | 4.33 | 4.33 | 4.33 | 4.34 | 4.35 | 4.35 | 4.35 | 4.35 | 4.34 | 4.35 | 4.35 | 4.36 | 4.36 |
 | aiter CK / kernel | 1.12 | 1.13 | 1.14 | 1.18 | 1.18 | 1.20 | 1.21 | 1.22 | 1.23 | 2.21 | 2.23 | 2.24 | 2.25 |
 
-The second kernel reads 4.33–4.36 µs at every m (the earlier tracer's floor of about 4 µs, `../pitfalls/profiled_timer_floor.md`;
-no empty kernel was timed in these runs; the ruler's timer since it signals only the timed kernels no longer holds a kernel
-there), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
+The second kernel reads 4.33–4.36 µs at every m (a profiler's floor of about 4 µs, `../pitfalls/profiled_timer_floor.md`;
+no empty kernel was timed in these runs), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
 at m 8, 64 and 112 (the same page, E5). The first kernel's outputs are bitwise equal to `torch.bmm`'s; the second's
-differ from its baseline's by at most 0.25, SNR 82 dB or more *(field, E1, E2)*. Stored with the kernels, one later
-run each: `kernel_1.py` 1.303–1.534 and `kernel_2.py` 1.104–2.24 at 13 sizes each, none under 1.05 *(field, E3)*.
+differ from its baseline's by at most 0.25, SNR 81.8 dB or more *(field, E1, E2)*. One later run of each kernel: the
+first 1.303–1.534 and the second 1.104–2.24 at 13 sizes each *(field, E3)*.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.5.0, N=1, paired readings of the library's graph timer (the call replayed in a CUDA graph, the cache flushed before each call), 8 rounds after one discarded, kernel and baseline in one process on one GPU] N 512 × K 128, `b` stored (K, N), batch 96, m 8 / 12 / 16 / 24 / 32 / 40 / 48 / 56 / 60 / 64 / 80 / 96 / 112, µs: `torch.bmm` 6.10 / 6.16 / 6.15 / 6.73 / 6.57 / 7.28 / 7.08 / 8.46 / 8.56 / 8.07 / 8.90 / 9.82 / 9.63; kernel 4.27 / 4.20 / 4.44 / 4.54 / 4.92 / 4.92 / 5.24 / 5.82 / 5.70 / 5.76 / 6.27 / 6.93 / 7.19; ratio 1.34–1.50; outputs bitwise equal to `torch.bmm`'s at every size (FlyDSL bf16 bmm against `torch.bmm`)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.5.0, N=1, paired readings of a graph timer (the call replayed in a CUDA graph, the cache flushed before each call), 8 rounds after one discarded, kernel and baseline in one process on one GPU] N 512 × K 128, `b` stored (K, N), batch 96, m 8 / 12 / 16 / 24 / 32 / 40 / 48 / 56 / 60 / 64 / 80 / 96 / 112, µs: `torch.bmm` 6.10 / 6.16 / 6.15 / 6.73 / 6.57 / 7.28 / 7.08 / 8.46 / 8.56 / 8.07 / 8.90 / 9.82 / 9.63; kernel 4.27 / 4.20 / 4.44 / 4.54 / 4.92 / 4.92 / 5.24 / 5.82 / 5.70 / 5.76 / 6.27 / 6.93 / 7.19; ratio 1.34–1.50; outputs bitwise equal to `torch.bmm`'s at every size (FlyDSL bf16 bmm against `torch.bmm`)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.5.0, aiter 0.1.30, N=1, the ruler of E1] N 128 × K 512, `b` stored (N, K), batch 12, m 8 / 12 / 16 / 24 / 32 / 40 / 48 / 56 / 60 / 64 / 80 / 96 / 112, µs: aiter's CK batched bf16 GEMM 4.86 / 4.89 / 4.93 / 5.09 / 5.14 / 5.20 / 5.26 / 5.32 / 5.33 / 9.59 / 9.71 / 9.77 / 9.81; kernel 4.33 / 4.33 / 4.33 / 4.34 / 4.35 / 4.35 / 4.35 / 4.35 / 4.34 / 4.35 / 4.35 / 4.36 / 4.36; ratio 1.12–1.23 at m 8–60, 2.21–2.25 at m 64–112; outputs within 0.25 of the baseline's, SNR 81.8 dB or more (FlyDSL bf16 bmm against aiter's CK batched GEMM)
-- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 8: 1.372 (4.37); 12: 1.413 (4.38); 16: 1.372 (4.5); 24: 1.454 (4.65); 32: 1.354 (4.91); 40: 1.452 (5.02); 48: 1.361 (5.24); 56: 1.506 (5.65); 60: 1.534 (5.58); 64: 1.416 (5.69); 80: 1.378 (6.45); 96: 1.346 (7.29); 112: 1.303 (7.42); `kernel_2.py`, m: speedup (µs): 8: 1.104 (4.43); 12: 1.107 (4.46); 16: 1.114 (4.45); 24: 1.152 (4.44); 32: 1.159 (4.42); 40: 1.179 (4.43); 48: 1.186 (4.42); 56: 1.197 (4.44); 60: 1.196 (4.45); 64: 2.158 (4.44); 80: 2.24 (4.42); 96: 2.199 (4.45); 112: 2.209 (4.45); the accuracy check stored with every size reads passed
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] the first kernel, m: speedup (µs): 8: 1.372 (4.37); 12: 1.413 (4.38); 16: 1.372 (4.5); 24: 1.454 (4.65); 32: 1.354 (4.91); 40: 1.452 (5.02); 48: 1.361 (5.24); 56: 1.506 (5.65); 60: 1.534 (5.58); 64: 1.416 (5.69); 80: 1.378 (6.45); 96: 1.346 (7.29); 112: 1.303 (7.42); the second kernel, m: speedup (µs): 8: 1.104 (4.43); 12: 1.107 (4.46); 16: 1.114 (4.45); 24: 1.152 (4.44); 32: 1.159 (4.42); 40: 1.179 (4.43); 48: 1.186 (4.42); 56: 1.197 (4.44); 60: 1.196 (4.45); 64: 2.158 (4.44); 80: 2.24 (4.42); 96: 2.199 (4.45); 112: 2.209 (4.45); accuracy passed at every size

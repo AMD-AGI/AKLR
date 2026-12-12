@@ -24,7 +24,7 @@ ladder) are defined once, in `measurement.md` §1.
   built, on `preshuffle_gemm`: tiling, the 2-stage LDS ping-pong, the XOR swizzle, `hot_loop_scheduler`, direct
   and CShuffle epilogues, B preshuffle, register budget. `../flydsl/guides.md` § lds-optimization and
   `../flydsl/guides.md` § prefetch-data-load cover the general LDS and prefetch transformations.
-- **Primus-Turbo's FlyDSL GEMMs** (`primus_turbo/flydsl/{gemm,utils}` at main `7615a5a2`), built for large-M
+- **Primus-Turbo's FlyDSL GEMMs** (`AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/{gemm,utils}`), built for large-M
   shapes. Their comments record why each choice was made, and the cards cite them by file and line.
 - **Measured FlyDSL GEMM work**, marked `*(field, E<n>)*`: what moved wall time and what did not.
 
@@ -42,7 +42,7 @@ Numbers marked `*(field, E<n>)*` are measured values; `E<n>` names the line unde
 
 | You are… | Read |
 |---|---|
-| looking for a kernel to start from at your dtype, N × K and M | § Kernels to start from: the case page nearest to your shape, and the whole kernels it carries |
+| looking for a kernel to start from at your dtype, N × K and M | § Kernels to start from: the case page nearest to your shape |
 | building your first FlyDSL GEMM, or learning how the pieces fit | `../flydsl/guides.md` § gemm-optimization, then `workflow.md` |
 | starting work on a GEMM, or deciding what to do next | `workflow.md` |
 | about to choose a tile, split-K or boundary body, or wanting the ceiling of an idea | `grid_pricing.md` |
@@ -59,7 +59,7 @@ Numbers marked `*(field, E<n>)*` are measured values; `E<n>` names the line unde
 
 ## Kernels to start from
 
-A run starts from a whole kernel a case page carries (`../SKILL.md` § The book over a run). § Case pages below names
+A run starts from the nearest case page (`../SKILL.md` § The book over a run). § Case pages below names
 every case page of a dense or batched GEMM with the shapes and the M it covers: a page that states your N × K is the
 start. § By M says, for a bf16 shape no page states, which structure to port and time first at each M.
 
@@ -79,18 +79,10 @@ at your shape, not a result.
 ### Case pages
 
 Every case page of a dense or batched GEMM, by dtype. A row says what the page's title says: the shapes, the M the
-page covers, the language its kernels are written in and their structure. A page's own table lists the whole kernels it carries under `cases/sources/<page>/`
-(`python maintenance/book_sources.py <page>`, run from the book's folder with the page's file name without `.md`,
-writes them; where that script is not in the checkout, a file is the `kernel.sources` of the definition
-`analysis/cases/<page>.json` names for it; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
-file, of `kernel.py` in a folder (a package: import it with its parent folder on the path); its signature names the
-op's operands and it is called with them by keyword. Where a page's table says a file is one source of a kernel, it
-names the entry beside it. A HIP kernel is a folder with a `kernel.hip`, built as a torch extension whose op is
-`run` (`../hip/SKILL.md` § Build and timing). A range of sizes in a row is the span of the sizes the page's
-kernels stored or measured, not every size in it: the page's § Applies when lists them.
+page covers, the language its kernels are written in and their structure. A range of sizes in a row is the span of
+the sizes the page's kernels were measured at, not every size in it: the page's § Applies when lists them.
 
-For a task's own shapes, `python analysis/advise.py <schema.json>` lists the nearest of these pages
-(`../SKILL.md` § Start with the task's numbers). By hand, where no row states your N × K: among the pages of your
+Where no row states your N × K: among the pages of your
 dtype and B layout that cover your M, take the one whose N and K are the fewest octaves from yours
 (|log2 of the N ratio| + |log2 of the K ratio|). A row with your two numbers the other way round is another shape:
 its tiles divide another N and its K loop another K.
@@ -105,19 +97,19 @@ its tiles divide another N and its K loop another K.
 | very wide N: N 19360 × K 6144, N 25256 × K 8192, N 62080 and N 124160 × K 4096 | 1–256; 1–128 at N 62080 and N 124160 | HIP; N 19360 × K 6144 also in FlyDSL | the weight read once: a run of B rows per workgroup, B and A in two LDS DMA rings filled by different waves, the product computed transposed, K split in two on one XCD past m 64; the FlyDSL kernel is a column strip | `../cases/bf16_hip_weight_stream_wide_n.md` |
 | N 6144 × K 2048; N 2624 × K 6144 | 2–64; 2–8 and 64 | plain Triton | one N tile per workgroup over all rows of `a`, the row-major weight read once with `.cg`, N tiles in runs per XCD; split-K 6 with a fixed-order reduce kernel at N 2624 × K 6144, M 64 | `../cases/bf16_triton_small_m.md` |
 | N 2560 × K 5120 | 1–16384 | FlyDSL (no kernel kept: unverified) | one tiled kernel with a per-m table; at m ≤ 8 a 10-column strip of B per workgroup, whole K per workgroup through a four-stage LDS ring, one wave each, no K split | `../cases/bf16_n2560_k5120_whole_k_strip.md` |
-| N 3648 × K 7168 and N 3584 × K 7168; N 1536 × K 1536 | 1–16384; 2–600 | FlyDSL | one entry over tables of tile classes: a column strip per CU at m ≤ 32 (N 3648; the N 3584 text splits K 4 ways from m 1), K split 2–4 ways with the last split to arrive folding on a launch-tagged counter to m 960, four-wave tiles above; N 1536 × K 1536 on whole-K column bands | `../cases/bf16_n3648_k7168_tile_classes.md` |
+| N 3648 × K 7168 and N 3584 × K 7168; N 1536 × K 1536 | 1–16384; 2–600 | FlyDSL | one entry over tables of tile classes: a column strip per CU at m ≤ 32 (N 3648; the N 3584 kernel splits K 4 ways from m 1), K split 2–4 ways with the last split to arrive folding on a launch-tagged counter to m 960, four-wave tiles above; N 1536 × K 1536 on whole-K column bands | `../cases/bf16_n3648_k7168_tile_classes.md` |
 | N 256–2048 × K 4096, and later kernels built from the same designs for other N, K and m | 1–4096 | FlyDSL | K split over waves or workgroups, folded in a fixed order | `../cases/bf16_k4096_splitk_hgemm.md` |
 | narrow N (32–256) × K 6144; N 64 × K 4096; in plain Triton N 32 × K 4096, N 32 × K 7168 and N 128 × K 7168 | 2–4096; 4–128 at N 64 × K 4096; 1–256 in plain Triton | FlyDSL, plain Triton | whole dot products per wave or workgroup at M ≤ 8, split-K with a fixed-order fold at M ≥ 2048; N 64 × K 4096 with the whole K in one workgroup; the same structure in plain Triton | `../cases/bf16_glm52_narrow_n.md` |
 | wide N (2624–6144) × K 2048–6144 | 1–4096 | FlyDSL | one wave per output column on the unpacked weight at M ≤ 2; a weight repack per call loses above; N 6144 × K 4096 at m 6–96 on a column strip per workgroup with no repack | `../cases/bf16_glm52_wide_n.md` |
 | N 7168 × K 768–4224, N 18432 / 20480 × K 1536 / 7168; N 4096 × K 2048 and N 6144 × K 1536 at m 1–128 | 1–128, 893–16384 | FlyDSL | one column band of B per workgroup at m ≤ 112, a tiled 8-wave grid that turns persistent at m 9397 and 16384 | `../cases/k3_bf16_band_stream.md` |
-| N 144–3584 × K 7168 | 1–600, 893–16384 | FlyDSL | split-K folds that wait at N 1280–3584, withdrawn; tiled grids at m ≥ 893; a fold that does not wait at N 1024 and 2048 (m 1–128) and at N 384 (m 256) | `../cases/k3_bf16_splitk_narrow_n.md` |
-| N 1536 × K 7168 | 1–16384 | FlyDSL | which delivered text holds which m band: split-K folds that wait, withdrawn; per-wave LDS rings or per-shape split-K rows to m 512; four-wave tiles with m a kernel argument above; the sizes under 1.05 and what to try there | `../cases/bf16_n1536_k7168_m_bands.md` |
-| N 64, 144, 384, 512, 1024 and 1280 × K 7168 | 1–16384 | FlyDSL | which delivered text holds which m band at each N: K split 14 ways with a last split that waits (N 144), the whole K over a workgroup's waves (N 1024 to m 128), K split across XCDs with a fold that does not wait (N 512, N 64 from m 1024); the sizes under 1.05 and what to try there | `../cases/bf16_narrow_n_k7168_m_bands.md` |
-| N 6144 and N 6288 × K 7168; N 7168 × K 768, 1792 and 3584 | 1–16384 | FlyDSL | which delivered text holds which m band at each shape: a kernel per m whose last split waits, withdrawn (N 6144), four-wave tile rows from m 7680 (N 6288), skinny, per-wave-ring and tiled builders per m (K 768), column bands with L2-prefetch workgroups (K 3584); the sizes under 1.05 and what to try there | `../cases/bf16_n6144_n6288_k7168_n7168_short_k_m_bands.md` |
-| N 2304 × K 1536 and N 7168 × K 1536 | 1–16384 | FlyDSL | which delivered text holds which m band at each N: whole-K column bands with m a kernel argument to m 480 (N 2304) or 768 (N 7168), four-wave tiles with m a kernel argument above, a kernel per m on one file at N 2304; the sizes under 1.05 and what to try there | `../cases/bf16_k1536_n2304_n7168_m_bands.md` |
-| N 6016–8448 × K 7168; N 7168 × K 35840; N 6144 × K 30720 | 8–112, 893–16384; 1–640 at K 30720 | FlyDSL | in-launch split-K folds that wait, withdrawn; a 4-wave AGPR tile at large m; at K 30720 the fold is a second launch | `../cases/k3_bf16_splitk_wide_n.md` |
+| N 144–3584 × K 7168 | 1–600, 893–16384 | FlyDSL | split-K folds that wait at N 1280–3584; tiled grids at m ≥ 893; a fold that does not wait at N 1024 and 2048 (m 1–128) and at N 384 (m 256) | `../cases/k3_bf16_splitk_narrow_n.md` |
+| N 1536 × K 7168 | 1–16384 | FlyDSL | which kernel is fastest in which m band: split-K folds that wait; per-wave LDS rings or per-shape split-K rows to m 512; four-wave tiles with m a kernel argument above; the sizes less than 5% faster than the baseline and what to try there | `../cases/bf16_n1536_k7168_m_bands.md` |
+| N 64, 144, 384, 512, 1024 and 1280 × K 7168 | 1–16384 | FlyDSL | which kernel is fastest in which m band at each N: K split 14 ways with a last split that waits (N 144), the whole K over a workgroup's waves (N 1024 to m 128), K split across XCDs with a fold that does not wait (N 512, N 64 from m 1024); the sizes less than 5% faster than the baseline and what to try there | `../cases/bf16_narrow_n_k7168_m_bands.md` |
+| N 6144 and N 6288 × K 7168; N 7168 × K 768, 1792 and 3584 | 1–16384 | FlyDSL | which kernel is fastest in which m band at each shape: a kernel per m whose last split waits (N 6144), four-wave tile rows from m 7680 (N 6288), skinny, per-wave-ring and tiled builders per m (K 768), column bands with L2-prefetch workgroups (K 3584); the sizes less than 5% faster than the baseline and what to try there | `../cases/bf16_n6144_n6288_k7168_n7168_short_k_m_bands.md` |
+| N 2304 × K 1536 and N 7168 × K 1536 | 1–16384 | FlyDSL | which kernel is fastest in which m band at each N: whole-K column bands with m a kernel argument to m 480 (N 2304) or 768 (N 7168), four-wave tiles with m a kernel argument above, a kernel per m on one file at N 2304; the sizes less than 5% faster than the baseline and what to try there | `../cases/bf16_k1536_n2304_n7168_m_bands.md` |
+| N 6016–8448 × K 7168; N 7168 × K 35840; N 6144 × K 30720 | 8–112, 893–16384; 1–640 at K 30720 | FlyDSL | in-launch split-K folds that wait; a 4-wave AGPR tile at large m; at K 30720 the fold is a second launch | `../cases/k3_bf16_splitk_wide_n.md` |
 | short K or large M only: N 1536 × K 128, N 163840 × K 256, N 2304 × K 1536, N 3072 × K 512; N 7168 and 3584 × K 512 at m 2–128; N 200064 × K 256 at m 1–128 | 1–14, 2–128, 893–16384, 35107–342073 | FlyDSL | the whole K in one tile or one workgroup's waves, persistent grids at the largest M; at N 200064 A staged once in LDS | `../cases/k3_bf16_short_k_large_m.md` |
-| N 2048–28672 × K 512–2048; on other texts N 7168 × K 768–4224 and N 8192 × K 1024 | 256–4096, N 6144 × K 1536 stops at m 1024; on the other texts 1–16384 at N 7168 × K 768 and K 1536 (K 1536 on two texts close to the page's `kernel_5/`), 2–600 at N 7168 × K 1024, 1792 and 4224, 7–6248 at N 8192 × K 1024 | FlyDSL | whole-K MFMA tiles fed by LDS DMA rings on one round of 224–256 workgroups, persistent where the tiles outnumber the CUs, no split-K; the other texts: tile classes with m a kernel argument, a column band of B per workgroup at N 7168 × K 1024–4224 below m 1024; a kernel per m at N 8192 × K 1024 | `../cases/bf16_large_m_whole_k_tiles.md` |
+| N 2048–28672 × K 512–2048; on other kernels N 7168 × K 768–4224 and N 8192 × K 1024 | 256–4096, N 6144 × K 1536 stops at m 1024; on the other kernels 1–16384 at N 7168 × K 768 and K 1536, 2–600 at N 7168 × K 1024, 1792 and 4224, 7–6248 at N 8192 × K 1024 | FlyDSL | whole-K MFMA tiles fed by LDS DMA rings on one round of 224–256 workgroups, persistent where the tiles outnumber the CUs, no split-K; the other kernels: tile classes with m a kernel argument, a column band of B per workgroup at N 7168 × K 1024–4224 below m 1024; a kernel per m at N 8192 × K 1024 | `../cases/bf16_large_m_whole_k_tiles.md` |
 
 **fp8.** Block scales unless the row says otherwise.
 

@@ -1,5 +1,5 @@
 ---
-title: "Kineto can drop the kernels a HIP graph launches; a timer that reads kernel times from it finds no records at all, a serving profile a partial trace"
+title: "Kineto can drop the kernels a HIP graph launches: a timer reading kernel times from it finds no records, a serving profile a partial trace"
 kind: pitfall
 scope: [torch profiler (Kineto) traces of HIP-graph replays, the per-kernel CUDA-graph timer read through Kineto and harnesses that call it, sglang /start_profile with CUDA graphs on]
 gens: [gfx950]
@@ -15,18 +15,17 @@ sources:
 
 Two forms, both silent about which kernels went missing.
 
-- **The per-kernel CUDA-graph timer, when it read through Kineto (`../gemm/measurement.md` §1), found no records:**
-  `RuntimeError: Kineto recorded no kernels for a single call`, raised while sizing a measurement (S1). A harness
-  that does not catch it loses the arm: in one bf16 GEMM tuning run 3 of 14 paired timings, on both arms, were
-  recorded as performance reverts *(field, E1)*; in another a change was reverted after two correctness runs
-  aborted with it while one on the base passed *(field, E2)*.
+- **The per-kernel CUDA-graph timer, when it read through Kineto (`../gemm/measurement.md` §1), found no records**
+  and raised while sizing a measurement (S1). A harness that does not catch it loses the arm: in one bf16 GEMM tuning
+  run 3 of 14 paired timings, on both arms, were counted as losses *(field, E1)*; in another two correctness runs of
+  a change aborted with it while one on the base passed *(field, E2)*.
 - **A serving profile is a partial trace that loads fine.** With CUDA graphs on, sglang's `/start_profile`
   recorded for one request about 2 ms of kernel time per 28.4 ms step and no MoE kernel; for four requests, kernel
   time equal to the step period *(field, E3)*.
 
 ## Root cause
 
-- A fix's diagnosis traces it to Kineto's roctracer backend (torch 2.10 and 2.11, Kineto `pytorch/kineto@7a731b6`): stopping a profiling window
+- In Kineto's roctracer backend (torch 2.10 and 2.11, Kineto `pytorch/kineto@7a731b6`), stopping a profiling window
   waits only for the correlation ids of direct kernel launches, for at most 50 ms; `hipGraphLaunch` reports none,
   so a window of graph replays stops at once and records that arrive later are lost. Under full CPU load with eight
   GPUs timing it hit about 0.5% of processes *(field, E4)*; on a node where other processes profiled at the same
@@ -42,7 +41,7 @@ Two forms, both silent about which kernels went missing.
 
 - **Tell a tracer fault from a kernel fault by what is missing.** Put a kernel of your own in every captured call
   (as the timer's L2 flush is) and count it per replay. No device record at all is the tracer. A count short but
-  not zero can be a partly late window as well as a failing kernel ("expected 56 L2 flushes per replay, got 54"
+  not zero can be a partly late window as well as a failing kernel (56 L2 flushes expected per replay, 54 counted
   *(field, E6)*): measure again before calling it either.
 - **In a profile read for kernel shares**, check the trace is complete first: kernel time per step against the
   step's wall period, the count of a kernel known to run once per replay, the names you expect.
@@ -71,12 +70,12 @@ Two forms, both silent about which kernels went missing.
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL ?, N=14, paired candidate / incumbent timing of a tuning run whose harness called the per-kernel CUDA-graph timer (Kineto) directly] timings 7 and 11 (candidate arm) and 14 (incumbent arm) of 14 paired timings crashed with "Kineto recorded no kernels for a single call" and were recorded as performance reverts (bf16 GEMM, N 768 × K 7168)
-- E2 [2026-10, gfx950, FlyDSL ?, N=3, the harness's correctness invocations] with the change, 2 of 2 invocations stopped on "Kineto recorded no kernels for a single call" on all three N 2112 rows; on the base, 1 of 1 passed all 12 rows (Kimi-K3 bf16 GEMMs, small-N group)
+- E1 [2026-10, gfx950, FlyDSL ?, N=14, paired candidate / incumbent timing of a tuning run whose harness called the per-kernel CUDA-graph timer (Kineto) directly] timings 7 and 11 (candidate arm) and 14 (incumbent arm) of 14 paired timings found no kernel records and were counted as losses (bf16 GEMM, N 768 × K 7168)
+- E2 [2026-10, gfx950, FlyDSL ?, N=3, the harness's correctness invocations] with the change, 2 of 2 invocations stopped on the timer finding no kernel records on all three N 2112 rows; on the base, 1 of 1 passed all 12 rows (Kimi-K3 bf16 GEMMs, small-N group)
 - E3 [2026-10, gfx950, torch 2.9.1+rocm7.2.0, N=1, sglang /start_profile over 30 scheduler steps, CUDA graphs on] 1 request: 6846 kernels, 61.2 ms of kernel time over a 875.8 ms span, no kernel with "moe" in its name, step period 28.4 ms; 4 requests: 89007 kernels, 1205.2 ms over a 1253.2 ms span, 13800 MoE kernels; 60 graph launches in each trace (Kimi-K3 DSPARK decode, TP0 trace; counts recomputed from the traces)
-- E4 [2026-10, gfx950, torch with Kineto's roctracer backend, N=?, 8 GPUs timing in parallel with every core busy] "Kineto recorded no kernels for a single call" in about 0.5% of processes with the patched timer and with a variant that made the stop wait, by the count recorded with the patch (the per-kernel CUDA-graph timer, through Kineto, on bf16 GEMMs)
+- E4 [2026-10, gfx950, torch with Kineto's roctracer backend, N=?, 8 GPUs timing in parallel with every core busy] no kernel records in about 0.5% of processes with the timer and with a variant that made the stop wait (the per-kernel CUDA-graph timer, through Kineto, on bf16 GEMMs)
 - E5 [2026-10, gfx950, FlyDSL ?, N=9, a script calling the per-kernel CUDA-graph timer (Kineto) directly with no retry, nine fresh processes] 473 calls, 0 faults (bf16 GEMM, N 768 × K 7168, the candidate of E1's timing 7)
-- E6 [2026-10, gfx950, FlyDSL ?, N=?, paired timing of a tuning run on the per-kernel CUDA-graph timer (Kineto)] a timing stopped on "expected 56 L2 flushes per replay, got 54" (a bf16 GEMM tuning run)
-- E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3 runs without the waits and 2 with them, the closing paired timing of a tuning run on the per-kernel CUDA-graph timer (Kineto), nodes shared with other runs' timing] without waits, every run ended "the reviewed kernel could not be timed … BENCH CRASHED" with "Kineto recorded no kernels for a single call" and "(failed in each of 3 fresh processes)": twice on one GEMM (incumbent arm), once on another (candidate arm); with the sizing step of S1 retried after waits of 0, 15, 30, 60 and 120 s, both closing timings completed on the node where one had just failed (bf16 split-K GEMMs, N 6144 × K 16384, a small-M and a large-M run)
+- E6 [2026-10, gfx950, FlyDSL ?, N=?, paired timing of a tuning run on the per-kernel CUDA-graph timer (Kineto)] a timing stopped on 54 of 56 expected L2 flushes counted in a replay (a bf16 GEMM tuning run)
+- E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3 runs without the waits and 2 with them, the closing paired timing of a tuning run on the per-kernel CUDA-graph timer (Kineto), nodes shared with other runs' timing] without waits, every run's closing timing found no kernel records in each of 3 fresh processes: twice on one GEMM (incumbent arm), once on another (candidate arm); with the sizing step of S1 retried after waits of 0, 15, 30, 60 and 120 s, both closing timings completed on the node where one had just failed (bf16 split-K GEMMs, N 6144 × K 16384, a small-M and a large-M run)
 - E8 [2026-10, gfx950, FlyDSL 0.3.2, torch 2.11.0+rocm10.0.0, N=? (about 15 checks of 5–60 tries), the sizing step of S1 or the whole per-kernel CUDA-graph timer (Kineto) in fresh processes, a node shared with other tuning runs] in a loop over the whole timer a plain `x.mul_(1.0)` faulted in 13 of 40 readings and a FlyDSL GEMM in 49 of 168; the sizing step on `torch.mul` faulted in 0 of 30 to 14 of 20 tries per check, on the GEMM in 7 of 20, 11 of 25 and 10 of 25; in one paired check `torch.mul` 13 of 20 against the GEMM 16 of 20; later `torch.mul` passed in none of ~400 polls of 5–10 tries over 10 minutes while 16–26 other processes profiled or benchmarked on the host (bf16 GEMM, N 6144 × K 16384, m 1–128)
 - S1 the per-kernel CUDA-graph timer read through Kineto, as it stood in 2026-10: its sizing step captures a flush and one call in a graph, replays it once and then 6 times under the profiler, and raises when no device record came back

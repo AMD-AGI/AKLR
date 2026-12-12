@@ -42,8 +42,7 @@ aiter dbd8bf5's builder (`kernels/splitk_hgemm.py`). aiter 0.1.30.dev236 has ano
 section), with no `b_to_lds`.
 
 **On the dbd8bf5 builder set `b_to_lds=True`.** At the same tile and 2 stages, B through LDS took 21% less time
-than B straight to registers at N=K=4096, M 32 and half the time at M 2048; it was never slower, and made no
-difference only where the call is launch-bound (N 3584, K 512, M 32–64, about 4.4 µs) *(field, E1)*.
+than B straight to registers at N=K=4096, M 32 and half the time at M 2048; it was never slower *(field, E1)*.
 
 | Argument | Default | What it is |
 |---|---|---|
@@ -123,8 +122,7 @@ Read from aiter `a6c759b1f` source. "A16" is `kernels/gemm_a16w16_gfx950.py` and
   (A16:551); `ht` and `hti` both run the half-tile-interleaved body `gemm_a16w16_hti_gfx950_kernel` (A16:941; chosen
   at A16:1438-1442). The half-tile body takes only 2 stages, `m_waves` 2, `n_waves` ≥ 2 and `k_waves` 1
   (A16:158-164), and an even number of K tiles, at least two, in each split (A16:1558-1567). `sk` is the skinny
-  kernel and `bs` the band kernel (`../../gemm/small_m.md`, scope; `../../analysis/aiter_kernels.json` names the
-  files).
+  kernel and `bs` the band kernel (`../../gemm/small_m.md`, scope).
 - **LDS:** max(`stages`·(`block_m` + `block_n`)·`block_k`·2, `k_waves`·`block_m`·`block_n`·output bytes) within
   163,840 B (A16:185-198); `stages` ≥ 2, at most 16 waves.
 - **What the tuner offers** (`get_flydsl_a16w16_configs`, POL:335): `block_m` 16, 32, 48, 64, 80, 96, 128, 256;
@@ -195,7 +193,7 @@ kernel given `default=` runs that heuristic in production *(field, E3)*.
 
 **aiter does not use it for GEMM:** in 0.1.30.dev236 `tuned_gemm` reads a per-shape CSV tuned offline and times
 nothing at dispatch; the only importer is `ops/flydsl/pa_decode_tuning.py` (paged-attention decode's workgroup
-budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer, never search in the serving path.
+budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer, never search at run time.
 
 ## Failure modes
 
@@ -216,8 +214,8 @@ budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] B through LDS over B straight to registers, same tile, 2 stages: 0.792 at N=K=4096, M 32 (16.4 against 20.8 µs, 32×32×256 w1×2×1); 0.836 at N 3584, K 512, M 128 (32×64×128 w1×4×1); 0.903 at N=K=8192, M 64 (41.7 against 46.3 µs, 32×32×256 w1×2×1); 0.492 at N=K=4096, M 2048 (69.2 against 140.8 µs, 128×128×64 w2×2×1); 1.003 and 1.000 at N 3584, K 512, M 32 and 64 (4.4 µs, 32×32×256 w1×2×1; no difference); control 1.000 (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder, bf16) check: checks/flydsl__kernels__flydsl_knob_space__01_bf16_fp16_hgemm_flydsl_hgemm_aiter_ops_f/check_1.py
-- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes, run again on a second GPU] on the same builder (M 16–272, N 512, K 512–1024, bf16 unless named): `b_to_lds` False runs with 2 stages and raises with 3, True runs with 3; fp16 in and out runs; 16 waves (4×4×1, tile 128×128×64) run, 17 (17×1×1) and 32 (4×4×2) raise; tile 32×64×64 with 4 waves runs, 16×64×64 with 4 waves and 64×64×64 with 16 waves raise; 256×256×64 with 2 stages and split 1 runs, `tile_k` 128, 3 stages or split 2 raise (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder) check: checks/flydsl__kernels__flydsl_knob_space__01_bf16_fp16_hgemm_flydsl_hgemm_aiter_ops_f/check_1.py
-- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, source read by the test case, run again on a second GPU] aiter 0.1.30.dev236: 0 GEMM modules import `flydsl.autotune`, 1 module of any op does (`ops/flydsl/pa_decode_tuning.py`); `tuned_gemm.py` reads its config with `pd.read_csv` and references neither autotune nor do_bench; 338 FlyDSL rows in the shipped tuned GEMM CSVs (332 a8w8_bpreshuffle, 6 bf16); FlyDSL `Autotuner.resolve_config` returns the cached, artifact or default config unless `FLYDSL_AUTOTUNE` is set (aiter and FlyDSL source) check: checks/flydsl__kernels__flydsl_knob_space__05_flydsl_s_built_in_autotuner/check_1.py
-- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes against an fp32 reference, run again on a second GPU] 0 of 5 N-tail calls raised, all within 0.0044 relative of an fp32 reference: N 200 with `block_n` 128 under `ft`, `ht` and `ft` split-K 2 (M 64, K 1024), N 1000 with `block_n` 64 (M 64, K 1024; M 16, K 7168); control N 192 with `block_n` 64 runs (aiter 0.1.30.dev236 `flydsl_hgemm`, gfx950 a16w16 kernel, bf16) check: checks/flydsl__kernels__flydsl_knob_space__06_failure_modes/check_1.py
-- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, bitwise repeats, run again on a second GPU] repeats of 100 calls on the same tensors not bitwise equal to the first, at M 1 / N 1024 / K 7168, M 16 / N 1024 / K 8192, M 64 / N 4096 / K 4096 and M 256 / N 8192 / K 8192, bf16 and fp32 out: split-K 1 and split-K 2 without a bias 0 everywhere; split-K 2 with a bias 94–100 (bf16) and 76–100 (fp32) at M 1, 0–3 (bf16) and 100 (fp32) at M 16, 0–1 at M 64, 100 at M 256; split-K 3 without a bias 23–42 (bf16) and 19–39 (fp32) at M 1, 75–100 elsewhere; split-K 4 and 8 76–100 everywhere; timing control split-K 1 against itself 1.000 (aiter 0.1.30.dev236 `flydsl_hgemm`, `policy` `ft`) check: checks/flydsl__kernels__flydsl_knob_space__06_failure_modes/check_1.py
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] B through LDS over B straight to registers, same tile, 2 stages: 0.792 at N=K=4096, M 32 (16.4 against 20.8 µs, 32×32×256 w1×2×1); 0.836 at N 3584, K 512, M 128 (32×64×128 w1×4×1); 0.903 at N=K=8192, M 64 (41.7 against 46.3 µs, 32×32×256 w1×2×1); 0.492 at N=K=4096, M 2048 (69.2 against 140.8 µs, 128×128×64 w2×2×1); control 1.000 (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder, bf16)
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes, run again on a second GPU] on the same builder (M 16–272, N 512, K 512–1024, bf16 unless named): `b_to_lds` False runs with 2 stages and raises with 3, True runs with 3; fp16 in and out runs; 16 waves (4×4×1, tile 128×128×64) run, 17 (17×1×1) and 32 (4×4×2) raise; tile 32×64×64 with 4 waves runs, 16×64×64 with 4 waves and 64×64×64 with 16 waves raise; 256×256×64 with 2 stages and split 1 runs, `tile_k` 128, 3 stages or split 2 raise (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder)
+- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, source read, run again on a second GPU] aiter 0.1.30.dev236: 0 GEMM modules import `flydsl.autotune`, 1 module of any op does (`ops/flydsl/pa_decode_tuning.py`); `tuned_gemm.py` reads its config with `pd.read_csv` and references neither autotune nor do_bench; 338 FlyDSL rows in the shipped tuned GEMM CSVs (332 a8w8_bpreshuffle, 6 bf16); FlyDSL `Autotuner.resolve_config` returns the cached, artifact or default config unless `FLYDSL_AUTOTUNE` is set (aiter and FlyDSL source)
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes against an fp32 reference, run again on a second GPU] 0 of 5 N-tail calls raised, all within 0.0044 relative of an fp32 reference: N 200 with `block_n` 128 under `ft`, `ht` and `ft` split-K 2 (M 64, K 1024), N 1000 with `block_n` 64 (M 64, K 1024; M 16, K 7168); control N 192 with `block_n` 64 runs (aiter 0.1.30.dev236 `flydsl_hgemm`, gfx950 a16w16 kernel, bf16)
+- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, bitwise repeats, run again on a second GPU] repeats of 100 calls on the same tensors not bitwise equal to the first, at M 1 / N 1024 / K 7168, M 16 / N 1024 / K 8192, M 64 / N 4096 / K 4096 and M 256 / N 8192 / K 8192, bf16 and fp32 out: split-K 1 and split-K 2 without a bias 0 everywhere; split-K 2 with a bias 94–100 (bf16) and 76–100 (fp32) at M 1, 0–3 (bf16) and 100 (fp32) at M 16, 0–1 at M 64, 100 at M 256; split-K 3 without a bias 23–42 (bf16) and 19–39 (fp32) at M 1, 75–100 elsewhere; split-K 4 and 8 76–100 everywhere; timing control split-K 1 against itself 1.000 (aiter 0.1.30.dev236 `flydsl_hgemm`, `policy` `ft`)

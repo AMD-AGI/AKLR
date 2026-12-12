@@ -49,9 +49,9 @@ It checks the starting kernel with AKLR, records AKLR's baseline times and write
 schema starts from torch. Any other needs `--starting-kernel <kernel.py>`, or `--starting-kernel <dir>` for a kernel
 of several files: every `*.py` in the directory, `kernel.py` among them.
 
-Which kernel to start from: ask the book. `python harness/skills/kernel-optimization-book/analysis/advise.py <the
-schema's json>` lists, in its part 2, the case pages written for the op with the whole kernels they carry
-(`cases/sources/<page>/`), and in part 3 the kernels delivered for the op's other shapes. Pass the nearest as
+Which kernel to start from: ask the book. `python harness/scripts/kernel_book/advise.py <the
+schema's json>` lists, in its part 2, the case pages written for the op with the whole kernels behind them
+(`harness/scripts/kernel_book/sources/<page>/`), and in part 3 the kernels delivered for the op's other shapes. Pass the nearest as
 `--starting-kernel`, with `--kernel-backend` set to its language (`flydsl`, `triton` or `gluon`): the loop then starts
 from a kernel that already ran on this GPU. The starting kernel has to pass AKLR on every workload, so one written for
 another shape may need the sizes written into it changed first; its case page lists them. A HIP kernel cannot be a

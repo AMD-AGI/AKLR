@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with one expert a token (top-1), 256 experts, hidden 4096, inter 512, 16×16-shuffled weights, 8–65536 tokens — no combine and no atomic into `out`; up to 384 tokens two or three launches whose workgroups each sort the rows in LDS, above a prep launch and two tiled GEMMs"
+title: "MXFP4 fused MoE, top-1 of 256, hidden 4096, inter 512, 8–65536 tokens: no combine or atomic into `out`; LDS row sorts to 384 tokens"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]
@@ -7,9 +7,9 @@ regimes: ["tokens 8-384", "tokens 448-4096", "tokens 8192-65536"]
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
-basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the forced tile sizes and the second readings are the cited cards', N=3; the rest is read from the kernel's source"
+basis: "measured N=1 for the speedups, one run; the forced tile sizes and the second readings are the cited cards', N=3; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's fused MoE, as stored with the kernel, one run", value: "0.796–1.525 over 68 sizes; 25 of 68 sizes under 1.05, 4 of them under 1 (§ Result)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU on separate gate and up rows, MXFP4 activations, hidden 4096, 256 experts, top-1, inter 512; 68 token counts from 8 to 65536", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, one run", value: "0.796–1.525 over 68 sizes; 4 sizes under 1 (§ Result)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU on separate gate and up rows, MXFP4 activations, hidden 4096, 256 experts, top-1, inter 512; 68 token counts from 8 to 65536", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE with one expert a token (top-1, 256 experts, hidden 4096, inter 512)
@@ -19,10 +19,6 @@ weighted result straight into the token's output row, so there is no atomic into
 route-sum launch. Up to 384 tokens every workgroup sorts the rows by expert in its own LDS; above, one launch sorts
 and quantizes and two tiled GEMMs follow. Several routes a token:
 [cases/fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md).
-
-| File under `sources/fused_moe_top1_shuffled_16x16_dim4096/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1/` (2 files, entry `kernel.py`) | FlyDSL, top-1 MoE, hidden 4096, 256 experts, inter 512: `kernel.py` (1,124 lines) with both plans, and its buffer-descriptor helpers (`buffer_ops.py`, 368 lines); 8–65536 tokens (68 stored sizes) | 1,492 |
 
 ## Applies when
 
@@ -36,23 +32,21 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
 - **Sizes.** 68 token counts: 8, 16, 32, 64, 128, every 64 from 192 to 2048, every 128 from 2176 to 4096, and 17
   counts from 8192 to 65536.
 - **Accuracy.** `bounded`: SQNR of at least 10 dB against a float32 reference with the rounding points above; the
-  LDS-atomic order decides only where a row sits in a tile. Every stored size reads passed. FlyDSL 0.3.2 or later.
+  LDS-atomic order decides only where a row sits in a tile. Every measured size passed. FlyDSL 0.3.2 or later.
 
 ## Counter-signals
 
 - **8–64 tokens, under the baseline (0.868, 0.865, 0.796, 0.861 at 14.0, 17.1, 31.3, 43.9 µs)** *(field, E1)*.
-  1.05 needs 11.6, 14.1, 23.7 and 36.0 µs, 17–24% less time (estimated: stored speedup × kernel time, over 1.05).
   In the source, two launches at 8 and 16 tokens (up to 256 workgroups of 512 threads, up to 512 of 256), each
   workgroup first running a counting sort of all rows in LDS, six barriers, before it loads a weight; from 17
   tokens a quantization launch precedes them. Try first: **read the baseline.** The book's estimate
   (`../moe/INDEX.md` § Bottleneck by regime: touched experts' bytes at 6.5 TB/s plus 4.2 µs a launch;
-  256 · (1 − (255/256)^tokens) experts at 3.34 MB) gives a two-launch kernel 12.5, 16.4, 23.9 and 37.6 µs, under
-  what 1.05 needs at none of the four (at 32 tokens over it by 0.2 µs); the baseline's own 12.2 and 14.8 µs at 8 and 16 tokens are under
-  it too, so the estimate does not carry to the stored ruler as it stands.
-- **256–1536 tokens, under 1.05: 1.021–1.042 at 256–384, 1.005–1.033 at 448–1024, 1.018–1.04 at 1088–1536**
-  *(field, E1)*. 1.05 needs 0.8–2.8% less time at 256–384, 1.6–4.3% (2.2–6.4 µs) at 448–1024, 1.0–3.0% at
-  1088–1536 (estimated as above). Three launches; every load on the default cache policy (`_ld4`, `_ld1` pass no
-  `aux`); an expert holds 1 to 6 rows on average (tokens / 256), its weights read once a call. Try, in order (none
+  256 · (1 − (255/256)^tokens) experts at 3.34 MB) gives a two-launch kernel 12.5, 16.4, 23.9 and 37.6 µs; the
+  baseline's own 12.2 and 14.8 µs at 8 and 16 tokens are under it, so the estimate does not carry to this ruler as it
+  stands.
+- **256–1088 tokens, less than 5% faster: 1.021–1.042 at 256–384, 1.005–1.033 at 448–1024, 1.024 at 1088**
+  *(field, E1)*. Three launches; every load on the default cache policy (`_ld4`, `_ld1` pass no `aux`); an expert
+  holds 1 to 4 rows on average (tokens / 256), its weights read once a call. Try, in order (none
   timed on this kernel; numbers are the cited cards'):
   1. **Non-temporal weight loads.** With one block per expert they won 5.6% and 7.9% in stage 1 of aiter's MXFP4
      fused MoE at 512 and 1024 tokens (hidden 6144, 128 experts, top-4, inter 768) and 4.3% at 2048 on hidden
@@ -60,23 +54,22 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
      (`../moe/grouped_sorted_tokens.md` §4, its E52). On an fp8 × MXFP4 fused MoE W1 gained 2.5–5.8% and W2 up to
      3.3% while an expert held one block, and cost 3–20% above (§8 there, its E62); a read-only HIP kernel over the
      touched experts' bytes ran 1.10–1.12× faster with them (`../patterns/memory_bound.md` § Symptom).
-  2. **Two launches instead of three.** A one-workgroup empty launch reads about 2.2 µs on the ruler's timer since it
-     signals only the timed kernels, more for larger grids, and read about 4.2 µs on the earlier tracer
-     (`../pitfalls/profiled_timer_floor.md` E9); folding the sort into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
+  2. **Two launches instead of three.** A one-workgroup empty launch reads about 2.2 µs on a tracer that signals only
+     the timed kernels, more for larger grids, about 4.4 µs under profiling (`../pitfalls/profiled_timer_floor.md` E9); folding the sort into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
      256; `../moe/few_tokens.md` §1, its E12 and E14); a sort, quantization and zeroing launch took 6.9–9.7 µs on a
      513-expert, top-11 layer of this hidden and inter (`../moe/grouped_sorted_tokens.md` §7, its E47). The small
      plan's stage 1 quantizes inline when `_dec_config`'s first value is 0.
-  3. **Move the 384-token switch** (`_DEC_MAX`): the stored time steps 9.0 µs from 384 to 448 tokens, against 3.0
+  3. **Move the 384-token switch** (`_DEC_MAX`): the measured time steps 9.0 µs from 384 to 448 tokens, against 3.0
      and 5.0 µs over the 64 tokens before and after, and the speedup falls from 1.037 to 1.011.
-  4. **Port the delivered two-launch kernel for 513 experts, top-11 at this hidden and inter**, whose weight loads
-     are non-temporal (`_NT = 2`): at equal touched weight bytes its stored times are 8–17% under this kernel's at
+  4. **Port the two-launch kernel for 513 experts, top-11 at this hidden and inter**, whose weight loads
+     are non-temporal (`_NT = 2`): at equal touched weight bytes its measured times are 8–17% under this kernel's at
      128–1024 tokens (estimated by interpolation), on 112–342 rows against 128–1024. Its expert count, top-k and
      token table are literals: `fused_moe_shuffled_16x16_dim4096_experts513_top11.md`.
 - **Second readings** (FlyDSL 0.5.0, graph replays, cache flushed, N=3, a second GPU): `../moe/grouped_measurement.md`
-  §5, its E13: 187.6–188.2 µs at 8192 tokens, the baseline at 1.203–1.209 of it (stored 187.0, 1.215); 28.54–28.67
+  §5, its E13: 187.6–188.2 µs at 8192 tokens, the baseline at 1.203–1.209 of it (one run: 187.0, 1.215); 28.54–28.67
   µs at 512 with skewed routing, the baseline at 1.494–1.502. §1 there, its E28: 135.2 and 172.3 µs at 512 and 4096
-  (stored 134.0, 172.0), 102.2 at 512 with half the tokens on one expert. Routed evenly, no size under 1.05 has a
-  second speedup.
+  (one run: 134.0, 172.0), 102.2 at 512 with half the tokens on one expert. Routed evenly, no size less than 5%
+  faster has a second speedup.
 - **Tile picks** (forced, balanced, N=3, a second GPU; `../moe/grouped_host_autotune.md` §5, its E6). At 1024 and
   4096 tokens 64-row tiles tied the 32-row ones (1.015, 1.004 of their time), 128-row took 1.207 and 1.149: tile
   height is not where the time goes at 1024. At 16384 64-row took 0.856 of the 32-row time; 128-row over 64-row
@@ -85,12 +78,11 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
   4096 and 16384 or is the pick from 40000: the step to 1.215 at 8192 and 1.331 at 8256 *(field, E1)* is
   unexplained.
 - **Shapes are literals.** `_D` 4096, `_I` 512, `_E` 256 are module constants, `run` reads only the row count, and
-  an expert id is masked to 8 bits (`& 255`): an id of 256 or more is taken for another expert without an error.
-  `run` reads none of activation, quantization, gate mode or mask.
+  expert ids must be below 256 (masked to 8 bits, `& 255`). `run` reads none of activation, quantization, gate mode or mask.
 - **Top-1 is the design**: with two routes a token the second store would replace the first.
 - **The launcher is a jitted function called in every call**, the workspace one `torch.empty` a call: graph-replay
   timing leaves that host time out (`../pitfalls/eager_call_host_time.md`).
-- **Not covered, not timed:** 1–7 tokens and counts between the stored ones; an expert mask; any port; the two
+- **Not covered, not timed:** 1–7 tokens and counts between the measured ones; an expert mask; any port; the two
   plans against each other; a 16-row tile.
 
 ## Mechanism
@@ -143,18 +135,16 @@ preshuffle's offsets, the 384-token switch, the thresholds of `_config`.
   values; the assert is `NI · W · 256 == K`, `W ≥ 4` and, with pre-quantized rows, NI even. The scale read is
   stricter (read from the source, not run): a wave loads the word at scale byte `wave · 16 + lane group · 4` and
   picks byte `(2i + u) & 3`, and the quantizer packs 16 groups, 512 K values, into each 16-byte block, so each wave
-  must span exactly 512 K values: NI = 2, W = K / 512, here W = 8. The assert would also pass W = 4, whose waves
-  would read other K's scales. With rows quantized inline (8 and 16 tokens) only the assert binds.
+  must span exactly 512 K values: NI = 2, W = K / 512, here W = 8. With rows quantized inline (8 and 16 tokens) only the assert binds.
 - **Several routes a token:** stage 2 needs a sum over routes (`../moe/grouped_sorted_tokens.md` §6).
 
 ## Code
 
-Port from `sources/fused_moe_top1_shuffled_16x16_dim4096/kernel_1/kernel.py`. `_ld1`, `_ld4`, `_st` are buffer
-loads and stores at a byte offset; `_lds_ld`, `_lds_st`, `_lds_add` an LDS word, the add returning the old value.
+`_ld1`, `_ld4`, `_st` are buffer loads and stores at a byte offset; `_lds_ld`, `_lds_st`, `_lds_add` an LDS word, the add returning the old value.
 
 ### 1. The plans by token count, and tiles placed by XCD
 
-`_dec_config` and `_config` (lines 1018, 1024; `_DEC_MAX` at 1015), `_xcd_block` (line 140). Not this: the picks
+`_dec_config`, `_config` and `_xcd_block`. Not this: the picks
 at another expert count, which are stated in rows an expert (tokens / 256 here).
 
 ```python
@@ -169,7 +159,7 @@ at another expert count, which are stated in rows an expert (tokens / 256 here).
 
 ### 2. The prep launch: workgroup 0 writes the tile list and scatters the rows
 
-`_prep_kernel`, from line 206; the LDS words from byte 1024 are the per-expert cursors. Sort launch against
+`_prep_kernel`; the LDS words from byte 1024 are the per-expert cursors. Sort launch against
 per-workgroup sort: `../moe/few_tokens.md` §2.
 
 ```python
@@ -182,7 +172,7 @@ per-workgroup sort: `../moe/few_tokens.md` §2.
 
 ### 3. The sort every workgroup runs up to 384 tokens
 
-`_route_all` (line 612). Every workgroup repeats it, where the kernel is under the baseline at 8–64 tokens.
+`_route_all`. Every workgroup repeats it, where the kernel is under the baseline at 8–64 tokens.
 
 ```python
     for k in range_constexpr(P):
@@ -194,7 +184,7 @@ per-workgroup sort: `../moe/few_tokens.md` §2.
 
 ### 4. Stage 2 up to 384 tokens: one store a row, and a workgroup walking units
 
-`store` in `_down_dec_kernel` (line 966); the persistent loop from line 1003. With more than one route a token the
+`store` in `_down_dec_kernel`, and its persistent loop. With more than one route a token the
 second store replaces the first.
 
 ```python
@@ -210,9 +200,9 @@ second store replaces the first.
 
 ## Result
 
-aiter's time over the kernel's, as stored with the kernel, one run, ruler settings not stored *(field, E1)*:
+aiter's time over the kernel's, one run, ruler settings not recorded *(field, E1)*:
 
-| Tokens | Plan | Stored speedup | Kernel, µs |
+| Tokens | Plan | Speedup | Kernel, µs |
 |---|---|---|---|
 | 8–64 | sort in every workgroup | 0.796–0.868 | 14.0–43.9 |
 | 128–384 | the same | 1.021–1.076 | 67.8–120.0 |
@@ -227,4 +217,4 @@ From 1088 to 4096 tokens the time grows 156.0 to 172.0 µs for 3.8 times the tok
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] hidden 4096, 256 experts, top-1, inter 512, baseline aiter's fused MoE with SiLU and MXFP4 activations; 68 sizes, tokens: speedup (µs), 8: 0.868 (14.0); 16: 0.865 (17.1); 32: 0.796 (31.3); 64: 0.861 (43.9); 128: 1.065 (67.8); 192: 1.076 (86.9); 256: 1.021 (98.7); 320: 1.042 (117.0); 384: 1.037 (120.0); 448: 1.011 (129.0); 512: 1.007 (134.0); 576: 1.033 (135.0); 640: 1.018 (140.0); 704: 1.019 (146.0); 768: 1.005 (150.0); 832: 1.006 (150.0); 896: 1.01 (151.0); 960: 1.013 (154.0); 1024: 1.009 (154.0); the 32 sizes from 1088 to 4096: 1.018–1.149 (156.0–172.0), 1088: 1.024 (156.0), 4096: 1.114 (172.0); 8192: 1.215 (187.0); 8256: 1.331 (187.0); 8640: 1.336 (189.0); 9152: 1.358 (189.0); 10712: 1.364 (195.0); 16384: 1.345 (234.0); 24584: 1.492 (282.0); 28864: 1.486 (299.0); 49984: 1.448 (450.0); 57352: 1.511 (480.0); 57416: 1.504 (483.0); 57664: 1.493 (495.0); 57672: 1.487 (489.0); 58184: 1.481 (497.0); 59144: 1.464 (508.0); 65032: 1.513 (533.0); 65536: 1.525 (535.0); 25 sizes under 1.05, 4 of them under 1; the accuracy check stored with every size reads passed (MXFP4 fused MoE, top-1, hidden 4096)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] hidden 4096, 256 experts, top-1, inter 512, baseline aiter's fused MoE with SiLU and MXFP4 activations; 68 sizes, tokens: speedup (µs), 8: 0.868 (14.0); 16: 0.865 (17.1); 32: 0.796 (31.3); 64: 0.861 (43.9); 128: 1.065 (67.8); 192: 1.076 (86.9); 256: 1.021 (98.7); 320: 1.042 (117.0); 384: 1.037 (120.0); 448: 1.011 (129.0); 512: 1.007 (134.0); 576: 1.033 (135.0); 640: 1.018 (140.0); 704: 1.019 (146.0); 768: 1.005 (150.0); 832: 1.006 (150.0); 896: 1.01 (151.0); 960: 1.013 (154.0); 1024: 1.009 (154.0); the 32 sizes from 1088 to 4096: 1.018–1.149 (156.0–172.0), 1088: 1.024 (156.0), 4096: 1.114 (172.0); 8192: 1.215 (187.0); 8256: 1.331 (187.0); 8640: 1.336 (189.0); 9152: 1.358 (189.0); 10712: 1.364 (195.0); 16384: 1.345 (234.0); 24584: 1.492 (282.0); 28864: 1.486 (299.0); 49984: 1.448 (450.0); 57352: 1.511 (480.0); 57416: 1.504 (483.0); 57664: 1.493 (495.0); 57672: 1.487 (489.0); 58184: 1.481 (497.0); 59144: 1.464 (508.0); 65032: 1.513 (533.0); 65536: 1.525 (535.0); 4 sizes under 1; accuracy passed at every size (MXFP4 fused MoE, top-1, hidden 4096)

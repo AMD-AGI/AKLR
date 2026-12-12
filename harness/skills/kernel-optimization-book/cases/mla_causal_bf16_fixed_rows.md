@@ -1,5 +1,5 @@
 ---
-title: "Causal MLA over a paged bf16 KV pool, 8 query tokens per request, 96 heads — one wave per (request, query token, 16 heads) with a fast path for requests of exactly 8 KV rows, the only input its benchmark sizes give; any other request walks its rows serially in the same wave"
+title: "Counter-example: causal bf16 MLA, paged KV, 8 query tokens a request, 96 heads — fast path assumes exactly 8 KV rows; other lengths run serially"
 kind: case
 ops: [mla]
 dtypes: [bf16]
@@ -24,14 +24,6 @@ at its 11 benchmark sizes *(field, E1)* and was 4.6–8.7× slower than it at 2.
 KV rows per request *(field, E2)*. The trap is
 [pitfalls/degenerate_points](../pitfalls/degenerate_points.md); the card on splitting a long KV range over
 workgroups, which this kernel does not do, is [attention/split_kv](../attention/split_kv.md).
-
-The kernels this page describes are written whole under `sources/mla_causal_bf16_fixed_rows/` from the delivered
-files (CONTRIBUTING.md § Code), changed only where a comment, a message or an identifier named the repository they
-were delivered in or the kernel's own entry there.
-
-| File under `sources/mla_causal_bf16_fixed_rows/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | FlyDSL, causal, bf16 KV cache behind a block table, query length 8, 96 heads, page size 1, output and LSE; batch 1–14 (11 sizes) | 251 |
 
 ## Applies when
 
@@ -171,12 +163,11 @@ On a benchmark size's inputs the kernel was 1.4–1.6× faster than the baseline
 4.6–8.7× slower *(field, E2)*. The kernel and the baseline passed the accuracy check
 in both arms.
 
-**Stored with the carried kernels**, one later run each, the ruler's settings not stored *(field, E3)*: `kernel_1.py`
-1.265–2.365 at its 11 sizes, none under 1.05. These are over the baseline of that run; the values above are this
-page's own runs.
+**One later run** *(field, E3)*: 1.265–2.365 at the 11 sizes, at least 5% faster at every size, over the
+baseline of that run.
 
 ## Evidence
 
 - E1 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of baseline aiter dbd8bf5), N=1, lower-bound speedup over aiter's `mla_gluon` per size, one run] the FlashMLA kernel at batch 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14 (pool pages = page table width = 8 × batch): 2.556, 2.435, 1.250, 1.262, 1.248, 1.680, 1.666, 1.666, 1.651, 1.893, 1.860
 - E2 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=60 rounds per batch, the kernel and the baseline (aiter's `mla_gluon`) alternating every round with the order swapped on odd rounds, a 1 GiB write before each call, CUDA-event time per call, median; both checked against the reference under the bounds output 1e-2, lse 1e-3] the FlashMLA kernel: at a benchmark size's inputs (8 KV rows per request), batch 4 / 8: kernel 7.6 / 9.6 µs, baseline 10.3 / 15.2; at the same batches with each request's length drawn uniformly from 512–8192 rows (2.9K–7.3K per request), batch 4 / 8: kernel 1690.5 / 1710.5 µs, baseline 195.2 / 373.3; both passed in both arms (bf16 FlashMLA decode, 96 heads, 8 query tokens, page size 1)
-- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with the carried kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, batch, n_pages, table_width, n_offsets: speedup (µs): (1, 8, 8, 2): 2.317 (4.56); (2, 16, 16, 3): 2.365 (4.65); (3, 24, 24, 4): 1.265 (4.78); (4, 32, 32, 5): 1.265 (4.91); (5, 40, 40, 6): 1.292 (5.03); (6, 48, 48, 7): 1.694 (6.07); (7, 56, 56, 8): 1.671 (6.27); (8, 64, 64, 9): 1.676 (6.38); (10, 80, 80, 11): 1.676 (6.61); (12, 96, 96, 13): 1.902 (7.88); (14, 112, 112, 15): 1.869 (8.21); the accuracy check stored with every size reads passed
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] the FlashMLA kernel, batch, n_pages, table_width, n_offsets: speedup (µs): (1, 8, 8, 2): 2.317 (4.56); (2, 16, 16, 3): 2.365 (4.65); (3, 24, 24, 4): 1.265 (4.78); (4, 32, 32, 5): 1.265 (4.91); (5, 40, 40, 6): 1.292 (5.03); (6, 48, 48, 7): 1.694 (6.07); (7, 56, 56, 8): 1.671 (6.27); (8, 64, 64, 9): 1.676 (6.38); (10, 80, 80, 11): 1.676 (6.61); (12, 96, 96, 13): 1.902 (7.88); (14, 112, 112, 15): 1.869 (8.21); accuracy passed at every size

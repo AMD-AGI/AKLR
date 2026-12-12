@@ -139,7 +139,7 @@ quantization: [../numerics.md](../numerics.md) §1, §3. A compiled tile: §3.
   `0x7F7F7F7F`.
 - **Mixed formats** (S6) run at the F8 rate; give an fp8 operand `k_width` 16 (§5) *(field, E5)*.
 - **Upcast instead**: `gl.amd.cdna4.scaled_upcast(w, s, gl.bfloat16, axis=1)` takes raw E8M0 bytes already expanded
-  over each 32-group (S6; otherwise wrong *(field, E5)*). Upcast + bf16 GEMM beat quantize + scaled GEMM only at
+  over each 32-group (S6; otherwise wrong *(field, E5)*). Upcast + bf16 GEMM beat quantize + scaled GEMM at
   M ≤ 16 on one-wave tiles (0.823–0.863×, the saved quantize launch) and lost from M = 128 *(field, E15)* and on most
   other tiles *(field, E19)*, one run each; the two compute different targets, X·dequant(W) against
   quant(X)·dequant(W).
@@ -288,7 +288,7 @@ past `(64 / nonK) · k_width` registers repeat along K (S32). The docstring's "e
 ## 7. Operand formats in memory
 
 All ways the library loads an operand with no conversion: [layouts.md](layouts.md) §6.3; streaming weights and scales:
-[memory.md](memory.md) §13. KB is the bytes of a stored weight row (K for fp8, K/2 for fp4), KG the stored 32-groups
+[memory.md](memory.md) §13. KB is the bytes of a stored weight row (K for fp8, K/2 for fp4), KG its 32-groups
 per row, padded to a multiple of 8 (rows to 256).
 
 **Preshuffled weights.** In aiter's `shuffle_weight(w, layout=(16, 16))` (S64), byte `(n, k)` of expert `e` is at
@@ -303,7 +303,7 @@ per 16-byte run, one `global_load_dword` per scale word. Other ways:
 - load in the operand layout and prove it with `assert_trivial=True` (S42);
 - load each scale's enclosing word and shift out its byte, `(scale_words >> scale_shift).to(gl.uint8)`;
 - load whole scale words, split with two `gl.join` levels and permute back
-  ([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §9); only reshaped is wrong (0.94
+  ([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §8); only reshaped is wrong (0.94
   *(field, E5)*);
 - staged in LDS: give the `SharedLinearLayout`'s lowest offset bits to the scale layout's register bits, so
   `.load(scale_layout)` is one `ds_read_b32` instead of four `ds_read_u8`.
@@ -428,7 +428,7 @@ Triton paths are `triton-lang/triton@c01b677`. "The library" is the set of kerne
 - E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=12, CUDA events, 1 GiB read before each call, arms rotated every round] bf16 activations × MXFP4 weight, upcast + bf16 GEMM over quantize + scaled GEMM: on 4096 × 4096 one-wave 16×16×512 tiles the upcast GEMM over the scaled GEMM alone 1.035 / 1.041 / 1.059 at M = 1 / 2 / 16, the quantize launch 3.6–4.0 µs; on 16×32×256 two-wave and 64×128×128 four-wave tiles 1.106–1.876 at every M on 4096 × 4096 and 4096 × 7168; on 7168 × 2048 two-wave 0.923 / 0.934 / 0.988 at M = 1 / 2 / 16 and 0.908 at M = 64, four-wave 1.447–1.658 (Gluon microbenchmarks)
 - E20 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 seeds, outputs against a float64 reference, masked memory poisoned] e2m1 `mfma_scaled` [16,16,128], K = 256, masked scale bytes loaded with a fill F: with the operand masked as well, F = 0, 1, 128, 200, 254 and no `other` bitwise equal to F = 127 on the kept outputs, F = 255 every output NaN when K groups were masked; with only one row's scale masked, F = 127 exact, 0 or no `other` that row wrong, 128 and 200 taken as the scale, 254 inf, 255 NaN (test kernels)
 - E21 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 repeats per trip count, outputs against an exact reference] 91 configurations of independent `mfma_scaled` chains in a register-resident loop: `None` scales on constant operands wrong at trip counts 1, 2, 3 and 7: the four-chain kernel in e4m3 and e2m1, a second kernel in e2m1 at 1, 2, 4 and 8 chains and in e4m3 at 8 only, on [16,16,128] and [32,32,64]; 32 cycles of padding fixed e4m3 but not e2m1 in the four-chain kernel, and neither in the second; right with all 37 scale-tensor configurations, with operands loaded from memory, and at trip counts 8, 9, 16 and 64 (test kernels)
-- E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one GPU run: CUDA events after a 1 GiB read, 15 rounds per arm on 8 output buffers, arms rotated; A/A 0.997–1.002] 1024 four-warp programs streaming bf16 keys, FMA + `gl.sum` time over the padded bf16 MFMA's: at R = 1 query row 0.936 (head dim 64), 0.966 (128), 0.969 and 0.978 (256 on 256- and 64-key tiles); first ≥ 1.05 at R = 8 for head dim 64 and 128 (1.522, 1.868), at R = 4 for 256 on 64-key tiles (1.074), at R = 2 for 256 on 256-key tiles (1.255, the FMA kernel at 356 VGPRs) (Gluon microbenchmark)
+- E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one GPU run: CUDA events after a 1 GiB read, 15 rounds per arm on 8 output buffers, arms rotated; A/A 0.997–1.002] 1024 four-warp programs streaming bf16 keys, FMA + `gl.sum` time over the padded bf16 MFMA's: at R = 1 query row 0.936 (head dim 64), 0.966 (128), 0.969 and 0.978 (256 on 256- and 64-key tiles); first 5% or more at R = 8 for head dim 64 and 128 (1.522, 1.868), at R = 4 for 256 on 64-key tiles (1.074), at R = 2 for 256 on 256-key tiles (1.255, the FMA kernel at 356 VGPRs) (Gluon microbenchmark)
 - E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one GPU run: CUDA events after a 512 MiB read, 15 rounds per arm on two output buffers, arms rotated; A/A 0.997–1.006] 4096 × 4096 MXFP4 weight, `mfma_scaled` [16,16,128] on MXFP4 activations over a VALU dot after `scaled_upcast` of the weight, the same grid, tile and weight bytes per arm: 16-column one-wave tiles (256 programs) with `BK` 256 0.767 at M = 1; 64-column four-wave tiles (64 programs) 1.075 / 0.985 at M = 1 / 2 (Gluon microbenchmark)
 - E24 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one GPU run: CUDA events, 15 rounds per arm on two output buffers, arm order balanced; A/A 0.9995–1.0013; about 9 µs of launch in each reading pulls ratios toward 1] one dependent chain of 16384 `mfma_scaled` steps per one-wave program, random operands and scales loaded before the loop, time over `None` scales: 1.0209–1.0320 in six of seven settings (e4m3 and e2m1, [16,16,128] and [32,32,64], 1 to 32 programs per CU), 0.9581 in the seventh (e2m1 [16,16,128], 1 per CU); a `volatile` scale load inside the loop compiled to the load before it in all 9 settings tried (Gluon microbenchmark)
 - S1 triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUTransforms/MfmaGroup.cpp:142 version-4 table: bf16 16x16x32 kBase 8 and the older 16x16x16 (:186-187), OCP fp8 only 32x32x16 and 16x16x32 (:205-243), fp32 16x16x4 and 32x32x2 (:149-151), the scaled 16x16x128 and 32x32x64 (:262-268), keyed as fp4 × fp4 for any F8F6F4 pair (:32-36); `MfmaIntrinsic::get` fails unless an entry's K equals the requested K (:303-321)

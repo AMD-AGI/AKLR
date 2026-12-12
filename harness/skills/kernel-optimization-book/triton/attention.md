@@ -23,8 +23,8 @@ sources:
 Two attention ops with one query token per sequence, as Gluon kernels for MI355X, one per batch size: DSA sparse MLA
 (8 kernels), each token attending the 2048 fp8 KV rows its top-k slots name, and Qwen3.5 gated attention (9 kernels),
 8 query heads sharing one fp8 KV head, the output gate and fp8 group quantization fused in
-([kernels/kernel_library.md](kernels/kernel_library.md) §1). The nine Qwen3.5 kernels measured here were rebuilt
-since; the delivered ones are on `../cases/gated_attention_gluon.md` (§ Mechanism).
+([kernels/kernel_library.md](kernels/kernel_library.md) §1). Other Qwen3.5 kernels of the op:
+`../cases/gated_attention_gluon.md` (§ Mechanism).
 
 ## Route here when
 
@@ -44,7 +44,7 @@ since; the delivered ones are on `../cases/gated_attention_gluon.md` (§ Mechani
 | a head tile when a row serves many heads | choose it with the split count, per size: 64 heads won at 24 tokens and lost at 12, 16 and 32 (one session; at 16 on the 24-token kernel) *(field, E5, E18)* | 4 |
 | to gather rows by slot | 32-bit `buffer_load` offsets reach every row of a pool within 2^31 − 2 bytes; 16 bytes per lane, masked lanes read 0 | 5 |
 | a gathered tile in swizzled LDS through async copies | XOR the global column offsets with the consumer's swizzle, copy into a linear alias of the buffer | 8: [launches](attention/gated_attention_launches.md) §1 |
-| GQA with one KV head | per-head programs at 1–2 rows, 8 heads combined in one MFMA above; MFMA faster at the measured 4 and 8 rows (1.235–2.019×), not a general crossover *(field, E2, E16)* | 6 |
+| GQA with one KV head | per-head programs at 1–2 rows, 8 heads combined in one MFMA above; MFMA faster at the measured 4 and 8 rows (1.235–2.019×), not a general crossover *(field, E2)* (`attention/gated_attention_launches.md` E16) | 6 |
 | fp8 QK | the scaled MFMA with unit scales on fp8 q (DSA 64 heads); the bf16 MFMA on K upcast from fp8 (exact) against bf16 q | 10 |
 | P·V precision | bf16 P; fp16 P with exact fp16 V for 11 bits where P ≥ 2^−14; bf16 hi + lo P for about 16 | 10 |
 | work after attention (gate, quantization) | in the merge launch, where the merged row is in registers | 9: [launches](attention/gated_attention_launches.md) §2 |
@@ -72,11 +72,10 @@ against 9 for `gl.exp(x)` (`numerics.md` §6); no size compares the two.
 - **Every split writes a record, empty or not:** max −inf, denominator 0 and numerator 0, which the merge weighs by
   exp(−inf) = 0. Scratch from `torch.empty` then needs no zeroing, and a graph replay with other lengths reads no
   stale record (run on the 32-row Qwen3.5 and 24-token DSA kernels) *(field, E13)*; read lengths and slots on the device, the configuration from the batch shape. Some
-  delivered kernels store nothing for an empty split and merge only the records the row's length implies
+  kernels store nothing for an empty split and merge only the records the row's length implies
   (`../cases/gated_attention_gluon.md` § Counter-signals).
 - **Lay the records out for both launches:** numerators `[rows, heads, splits, 256]` bf16 and statistics
-  `[rows, heads, splits, 2]` fp32 (Qwen3.5's; the earlier 32-row kernel stored 16 bytes per lane, the delivered one
-  from the MFMA layout; `../cases/gated_attention_gluon.md` §2,
+  `[rows, heads, splits, 2]` fp32 (Qwen3.5's, written from the MFMA layout; `../cases/gated_attention_gluon.md` §2,
   `../cases/dsa_sparse_mla_gluon.md` §2).
 - **Guard the running max in the producer as well as in the merge.** DSA marks an unused slot −1 and its reference
   outputs 0 for a token that reads no row: a kernel must survive empty tiles, splits and tokens. Take the
@@ -169,7 +168,7 @@ traced *(field, E15)*. The 8-token kernel and the three 8-head kernels add a `q.
 
 ## 6. Qwen3.5 gated attention, one query token, 8 heads per KV head: op, sizes, launches
 
-§6–§12's Qwen3.5 rows describe the nine kernels measured then; the delivered ones:
+§6–§12's Qwen3.5 rows describe the nine kernels measured here; the case page's:
 `../cases/gated_attention_gluon.md` § Mechanism.
 
 The op is the body of sglang 0.5.22's `Qwen3_5AttentionDecoderLayer.self_attention` with one query token per
@@ -186,7 +185,7 @@ fp8 group quantization; §9).
 | 1 | one program per (row, head, split), fp32 multiply-adds, no MFMA | 256 × 4 | 32 × 64 | 2 | 1,024 | 130 | 2.182 |
 | 2 | the same attention code as 1 row | 512 × 4 | 32 × 64 | 2 | 1,024 | 130 | 1.699 |
 | 4 | all 8 heads in a 16-row MFMA; K and V gathered into registers; fp16 P·V | 128 × 4 | 32 × 64 | 2 | 32,768 | 182 | 1.671 |
-| 8 | async K and V into LDS, no V copy left outstanding at the pre-QK wait *(field, E16)*; bf16 hi + lo P (§10) | 256 × 4 | 32 × 64 | 2 | 34,816 | 125 | 1.803 |
+| 8 | async K and V into LDS, no V copy left outstanding at the pre-QK wait (`attention/gated_attention_launches.md` E16); bf16 hi + lo P (§10) | 256 × 4 | 32 × 64 | 2 | 34,816 | 125 | 1.803 |
 | 16 | K into registers, V through padded LDS; bf16 partials | 512 × 4 | 32 × 64 | 2 | 16,624 | 136 | 1.708 |
 | 32 | as 16 rows, with a 16-row head tile | 512 × 4 | 16 × 128 | 2 | 33,264 | 188 | 1.789 |
 | 64 | the same attention code as 32 rows; 8-row head tile | 512 × 4 | 8 × 128 | 4 | 33,264 | 192 | 1.401 |
@@ -199,25 +198,24 @@ issues the same instructions as 16 and saves none (`gluon/mfma.md` §4).
 
 - **Per-head at 1–2 rows, combined heads in MFMA above** (what the kernels do, not a measured optimum). The 4-row kernel's MFMA branch beat its per-head branch
   1.235–1.248× at 4 rows and 1.975–2.019× at 8; at 1–2 rows the two were within a few per cent either way, unresolved
-  *(field, E2, E16)*. The delivered 1-row kernel runs 4 or 8 heads a program on MFMAs.
+  *(field, E2)* (`attention/gated_attention_launches.md` E16).
 - **Where the gain is.** Up to 32 rows a call reads 2–64 MiB of KV (estimated) and the op runs 3 kernels where the
-  baseline runs 7: at about 4 µs per kernel on the ruler's timer then (Kineto), the 4 saved are 16 µs (estimated), 47 %
-  of the gain at 32 rows and 86 % or more at 1 to 16 *(field, E9, E15)*; the ruler's timer, since it signals only the timed
-  kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
-  (`../pitfalls/profiled_timer_floor.md` E9, E10), and no longer holds a kernel at 4 µs. At 256 rows the partials kernel ran 6.76–6.85 TB/s against
+  baseline runs 7: at about 4 µs per kernel on a Kineto timer, the 4 saved are 16 µs (estimated), 47 %
+  of the gain at 32 rows and 86 % or more at 1 to 16 *(field, E9, E15)*; a timer that signals only the timed
+  kernels reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
+  (`../pitfalls/profiled_timer_floor.md` E9, E10), and does not hold a kernel at 4 µs. At 256 rows the partials kernel ran 6.76–6.85 TB/s against
   the baseline's 3.699–3.715 (profiled unflushed on replacement-drawn slots: not like for like, no gather bound)
   *(field, E14)*, and measured 1.066 *(field, E3)*. In a Triton toy with one row 55× longer than seven others, 4 fixed
   splits per row took 4.806–8.356× as long as 62 equal chunks; the long-row tail was not measured on Qwen3.5 kernels
   *(field, E14)*.
-- **Copy a kernel only at its own size.** The 256-row kernel's prologue writes Q and the gate interleaved as `uint32`
-  pairs; its attention, which also accepts 128 rows, reads them as contiguous rows: at 128 rows it raised no error and
-  its values sat at −1.3 dB against a 15 dB bound *(field, E13)*.
+- **Copy a kernel only at its own size.** A kernel built for one size may accept another and return wrong values
+  without an error.
 
 ## 7. Qwen3.5: the split count by rows
 
 From 16 rows the kernels keep `rows × splits = 512`, nominally two four-wave producers per CU:
 `splits = 32 if rows <= 16 else (16 if rows <= 32 else 8)`, `tile = 128 if rows >= 32 else 64`, grid
-`(rows, splits)`; 128 and 256 rows continue with 4 and 2 splits. The delivered kernels do not keep it
+`(rows, splits)`; 128 and 256 rows continue with 4 and 2 splits. The case page's kernels do not keep it
 (`../cases/gated_attention_gluon.md` §9). At 32 rows, the head tile changing with the split count *(field, E4)*:
 
 | Splits at 32 rows | Programs ÷ CUs | Mean tiles per split (estimated) | Speedup vs baseline | Call time | Speedup ÷ unmodified |
@@ -234,7 +232,7 @@ From 16 rows the kernels keep `rows × splits = 512`, nominally two four-wave pr
   chunk, which leaves the last split empty for short rows. No size compares the two.
 - **Where V is gathered is a per-size knob, unablated** (stage 0, 1 or 2 of the producer;
   [attention/gated_attention_launches.md](attention/gated_attention_launches.md) §1). On tile-stream probes async
-  copies ran within −4.3 % to +0.9 % of register loads at 16–32 waves per CU *(field, E14)* but 15–48 % behind at 4
+  copies ran within −4.3 % to +0.8 % of register loads at 16–32 waves per CU *(field, E14)* but 15–48 % behind at 4
   waves per CU with one or two tiles in flight *(field, E21)* (`gluon/memory.md` §8).
 - **`waves_per_eu` is a register choice here, not a grid one** (set 2 at 16 and 32 rows, 3 at 128): at 128 rows it
   traded 164 VGPRs for 84 VGPRs + 63 AGPRs and 113 `v_accvgpr` moves, occupancy 3 either way (LDS allows 2, estimated). Untimed.
@@ -248,7 +246,7 @@ groups, the wait before QK, pre-swizzled offsets and cache bits:
 ## 9. Qwen3.5: the gate and fp8 group quantization in the merge launch
 
 The finish launch (the gate, the fp8 quantization per group of 128 channels, the reference's rounding points):
-[attention/gated_attention_launches.md](attention/gated_attention_launches.md) §2. The delivered kernels gate in the
+[attention/gated_attention_launches.md](attention/gated_attention_launches.md) §2. The case page's kernels gate in the
 merge and quantize in a fourth launch (`../cases/gated_attention_gluon.md` § Counter-signals).
 
 ## 10. Precision of QK, P·V and the partials
@@ -277,7 +275,7 @@ All passed the accuracy check *(field, E1, E3)*; compiled MFMAs as listed *(fiel
 - **Hi + lo P: the residual as extra MFMA rows.** Split each probability into a bf16 high part and a bf16 residual,
   stack them as row pairs, run one P·V MFMA on twice the head rows and add each pair at the end. It costs no
   instruction only where the rows would be padding: 8 heads on the 16-row MFMA (the 8-row Qwen3.5 kernel: row 2h holds
-  head h's high part, 2h + 1 its residual), or 16 heads on `[32, 32, 16]` (8-token DSA). A delivered form with a
+  head h's high part, 2h + 1 its residual), or 16 heads on `[32, 32, 16]` (8-token DSA). A form with a
   second residual: `../cases/gated_attention_gluon.md` §3.
 - **Partials in bf16 halve the numerator traffic** at one more rounding (the statistics stay fp32): a stand-in about
   doubled the error against float64 *(field, E13)*.
@@ -315,10 +313,9 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0). "The ruler" is the o
 - E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=5, N chained trivial Gluon kernels timed by the wall time of CUDA-graph replays with CUDA events (gaps included) and by the ruler's timer (Kineto, queue profiling forced), least-squares slope over N] one more chained kernel in a bare replayed graph: 1.766–1.771 µs in four runs, 1.815 µs (grid 1) and 1.844 µs (grid 256) in the fifth; on the ruler's timer 4.045–4.065 µs per added kernel; the reduce kernel of the N 2624 × K 6144 bf16 GEMM's split-K added 4.2 µs (12.57 against 8.37 µs) (trivial one-wave kernels, grids 1 and 256)
 - E11 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, probe: 2048 one-wave programs, a 64 × 64 fp32 accumulator, 4096 chained MFMAs, median of 7 rounds × 3 launches] bf16 `mfma` 2447–2468 TFLOP/s at [16, 16, 32] and 2435–2452 at [32, 32, 16], e4m3 `mfma_scaled` with unit scales 4899–4934 at [16, 16, 128] and 4907–4949 at [32, 32, 64], ratio 1.999–2.004 and 2.008–2.020; an earlier probe 2448–2451 and 4922–4923 (Gluon probe kernel)
 - E12 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, probe: 2048 programs × 4 warps, 8 readers per chunk, a 1 GiB read before each launch, median of 9 launches, 3 alternated rounds per run] readers with program ids congruent mod 8 against consecutive ids, per round: 64 KB chunks 11.7–12.1 against 21.3–21.6 µs, 512 KB chunks 74.1–76.8 against 154.4–160.5 µs; the median of the 3 rounds' ratios 1.790, 1.781 and 1.797 (64 KB) and 2.121, 2.085 and 2.102 (512 KB) in the three runs, the lowest single round 1.765 and 2.066; program i ran on XCD i mod 8 on the default stream in every grid probed (on a new stream the mapping rotates by a constant); an earlier probe 1.78 and 2.12 (Gluon probe kernel)
-- E13 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, kernels run on the GPU: the unmodified kernels and ablated copies whole against a float64 copy of the op's reference, stand-in Triton and Gluon kernels against torch or float64] Qwen3.5 32 rows, rows of 1–4096 keys: records merged in float64 within 5.04e-4 of the float64 softmax (rows of 2049–4096 keys); 209 empty splits, each max −inf, denominator 0, numerator 0; no max guard, values 36.09 dB and scales 50.87 dB (bounds 15, 20); without the bf16 rounding of the attention output and the gated product 35.13 dB, 2060 of 65,536 codes changed, mismatches against the reference 2155 → 2545. DSA 24 tokens: output within 1.84e-3 (bf16 rounding of the reference alone 1.76e-3); −1 tails over tiles, a split, a single key and a whole token: 0 non-finite values, the all −1 token exactly 0, 55.71 dB (bound 20); both guards removed: that token NaN in every head and channel, and the accuracy check on the ruler's distinct slots still passes; at 32 tokens with only the producer guard removed: NaN in the token whose first split has two empty tiles, no other. Both kernels: bitwise over 20 runs; NaN- and zero-filled scratch bitwise equal; a graph captured on one set of slots or lengths and replayed on another equal to eager. The 256-row kernel at 128 rows: no error, values −1.31 dB (the 128-row kernel 34.96 dB, the 256-row one at 256 rows 34.73 dB). All 9 prologues with unit scales: key and value caches equal the reference's chain bitwise (0 of 130,816 bytes); without the bf16 rounding before RoPE 948 key bytes differ, before the fp8 store 1028. Stand-ins: P·V: largest relative error of fp16 P 4.865e-4 over P ≥ 2^−14 (282 of 131,072 values below), of bf16 hi + lo P 7.606e-6; a port of sglang's DSA kernel (p × 448 in e4m3), N(0, 1) inputs, 64 heads: 36.57 and 36.54 dB at 8 and 32 tokens; a float64 emulation of Qwen3.5's baseline 22.33, 22.44 and 22.62 dB at 1, 8 and 32 rows; bf16 P: 54.3 dB (DSA) and 38.7 dB (Qwen3.5 values); bf16 partials with fp32 statistics in a split-K merge: error against float64 8.0e-4 → 1.51e-3 (DSA, 8 splits) and 7.5e-4 → 1.79e-3 (Qwen3.5, 16 splits); one fp8 [64, 128] tile in 8192 B of LDS read for QK through `.permute((1, 0))` and for P·V: within 1.756e-3 of torch; V in `compute_efficient_padded_shared_layout` at TILE 32 and 64, read with `ds_read_b64_tr_b8`: P·V within an absolute 1.9e-6 of torch
+- E13 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, kernels run on the GPU: the unmodified kernels and ablated copies whole against a float64 copy of the op's reference, stand-in Triton and Gluon kernels against torch or float64] Qwen3.5 32 rows, rows of 1–4096 keys: records merged in float64 within 5.04e-4 of the float64 softmax (rows of 2049–4096 keys); 209 empty splits, each max −inf, denominator 0, numerator 0; no max guard, values 36.09 dB and scales 50.87 dB (bounds 15, 20); without the bf16 rounding of the attention output and the gated product 35.13 dB, 2060 of 65,536 codes changed, mismatches against the reference 2155 → 2545. DSA 24 tokens: output within 1.84e-3 (bf16 rounding of the reference alone 1.76e-3); −1 tails over tiles, a split, a single key and a whole token: 0 non-finite values, the all −1 token exactly 0, 55.71 dB (bound 20); both guards removed: that token NaN in every head and channel, and the accuracy check on the ruler's distinct slots still passes; at 32 tokens with only the producer guard removed: NaN in the token whose first split has two empty tiles, no other. Both kernels: bitwise over 20 runs; NaN- and zero-filled scratch bitwise equal; a graph captured on one set of slots or lengths and replayed on another equal to eager. All 9 prologues with unit scales: key and value caches equal the reference's chain bitwise (0 of 130,816 bytes); without the bf16 rounding before RoPE 948 key bytes differ, before the fp8 store 1028. Stand-ins: P·V: largest relative error of fp16 P 4.865e-4 over P ≥ 2^−14 (282 of 131,072 values below), of bf16 hi + lo P 7.606e-6; a port of sglang's DSA kernel (p × 448 in e4m3), N(0, 1) inputs, 64 heads: 36.57 and 36.54 dB at 8 and 32 tokens; a float64 emulation of Qwen3.5's baseline 22.33, 22.44 and 22.62 dB at 1, 8 and 32 rows; bf16 P: 54.3 dB (DSA) and 38.7 dB (Qwen3.5 values); bf16 partials with fp32 statistics in a split-K merge: error against float64 8.0e-4 → 1.51e-3 (DSA, 8 splits) and 7.5e-4 → 1.79e-3 (Qwen3.5, 16 splits); one fp8 [64, 128] tile in 8192 B of LDS read for QK through `.permute((1, 0))` and for P·V: within 1.756e-3 of torch; V in `compute_efficient_padded_shared_layout` at TILE 32 and 64, read with `ds_read_b64_tr_b8`: P·V within an absolute 1.9e-6 of torch
 - E14 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, Triton probes timed by CUDA-graph replay or kernel time without a flush; a tile stream in GB/s, median of rounds; the router by the ruler, 4 alternated rounds] At 256 Qwen3.5 rows (512 MiB of K and V per call, slots drawn with replacement) the partials kernel 78.6, 78.3, 78.9 and 79.42 µs (6.83, 6.85, 6.80 and 6.76 TB/s) and the baseline's paged attention 144.8, 145.0, 145.1 and 144.53 µs (3.71, 3.70, 3.70 and 3.71 TB/s), against a flushed gather of a random permutation of 256-byte rows at 5.40, 5.37, 5.11 and 5.12 TB/s; 8 rows, one 55× longer than the others, 4 splits per row (32 programs) 51.19, 50.95, 51.21 and 50.74 µs against 7.34, 6.56, 6.13 and 10.56 µs for 62 equal chunks (6.97×, 7.76×, 8.36×, 4.81×), replayed; a 16384-program 1-D grid: program id against start rank, correlation 0.997–0.998, and 256 jobs 40× longer than the rest finished in 178.2, 178.4, 178.1 and 180.1 µs on the lowest ids against 243.4, 243.5, 243.6 and 244.7 µs on the highest; a 64 × 64 bf16 tile stream at 1024 and 2048 programs: async copies 5.50–5.93 TB/s, register-only loads 5.61–6.01, async over register-only 0.957–0.987 at 2048 programs and 0.983–1.008 at 1024 (two async modes); an 8-token MoE router with register loads in place of async copies 8.417 against 8.383, 8.410 against 8.421, 8.422 against 8.295 and 8.667 against 8.595 µs (B/A 1.004, 0.999, 1.015, 1.008) (the Qwen3.5 256-row kernel; the rest toy Triton and Gluon kernels)
 - E15 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, each kernel at its size: 40 runs compared byte by byte, launches traced, kernel time as the sum of Kineto kernel durations, median of 5; sources scanned for atomics] all 17 kernels (8 DSA, 9 Qwen3.5) byte-identical over 40 runs, none with an atomic, semaphore or spin; the DSA producer and merge grids, warps and `waves_per_eu` of §3 at all 8 kernels; Qwen3.5 3 kernels at all 9 row counts against the baseline's 7, device time 15.6, 21.4, 20.6, 20.3, 26.9 and 43.7 µs against 28.8, 29.6, 30.8, 37.2, 45.6 and 77.8 µs at 1, 2, 4, 8, 16 and 32 rows in the newer run, the older within 1 µs
-- E16 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 runs for the 4-row kernel's branches at 2 and 8 rows, N=2 for the unmodified 2-row kernel against its replacement and for the 8- and 128-row group comparisons, N=6 at 256 rows; 4 pairs per run in a fixed A/B order, the ruler; ISA of the compiled launches] no same-size A/A, so no mean-difference uncertainty. GQA: at 8 rows the same kernel's branches, per-head over MFMA 1.975–2.019 (MFMA 27.74–28.11 against per-head 55.08–55.89 µs); at 2 rows MFMA over per-head 1.025–1.067; a replacement MFMA attention source over the unmodified 2-row kernel 0.988–1.005 (the merge changes too); every timed arm accurate. Commit groups, one over two: 8 rows 22.33–22.35 against 21.93–21.94 µs (about 1.019); 128 rows 138.9–139.2 against 118.7–119.2 µs (run means 1.167–1.169); 256 rows 1.102–1.108 over 6 runs and 24 pairs (the 4 runs of E5 among them), accuracy passed in 5 of the 6 runs. Compiled pre-QK waits: the 8-row kernel (its early-V switch on) `vmcnt(4)` with two groups and `vmcnt(0)` with one, no LDS-direct copy outstanding in either; 128 and 256 rows `vmcnt(8)` and `vmcnt(0)`, 8 and 0 copies outstanding
 - E18 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=6 counterbalanced rounds per arm in one session (3 forward, 3 reverse), the ruler, paired-log 99% t CIs of call time] 27 arms (54 kernels) compiled, every timed arm accurate. DSA 64 heads, modified over unmodified: 96/128/512 producers against 192/256/256 at 12/16/32 tokens 1.414/1.456/1.098; the 64-head over the 32-head tile 1.154 at 12 tokens and 1.222 at 16 (17.58 against 14.39 µs; both arms the 24-token kernel run at 16 tokens with correctly sized packed statistics, 64 heads on 128 producers against 32 on 256, since the 16-token kernel's own 64-head path needs 164,848 B of LDS); 32 over 64 heads 0.9737 at 32 tokens (21.67 against 22.25 µs). Qwen3.5, doubled splits over unmodified 0.7863/0.8142/0.9731/0.7818/0.7052 at 4/8/64/128/256 rows; at 16 rows half 1.441, double 1.033. CIs in §3, §4 and §7
 - E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=12 randomized timing blocks in one session, 78 configurations with 7 same-kernel duplicate controls per block, paired-log 95% CIs] synthetic gathers of distinct random fp8 rows at 256- and 576-byte strides (the 576-byte rows read 512 bytes), 4 warps per program, U = 1, 2, 4 or 8 independent 16-byte loads per lane: U8 over U1 3.171× and 2.959× at 256 programs (CIs 3.1698–3.1729 and 2.9568–2.9613), 1.825× and 1.718× at 512, 1.172× and 1.109× at 1024; the matched contiguous bf16 stream 2.240 → 7.073 TB/s; all 78 configurations accurate; the compiled stream and gather issue U `dwordx4` loads before the wait, no scratch; duplicate-control CIs within ±1% (Gluon probe kernels)
 - E20 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, E12's probe (8 readers per chunk, 4 warps, a 1 GiB read before each launch, median of 9 launches), 7 alternated rounds, both arms one binary] consecutive ids over ids congruent mod 8: 64 KB chunks at 2048 programs 1.776 (22.20 against 12.48 µs), as in E12; 16 KB chunks at 2048 programs 1.309 (9.36 against 7.16 µs); 64 KB chunks at 1024 programs 1.536 (Gluon probe kernel)

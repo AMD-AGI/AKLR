@@ -1,5 +1,5 @@
 ---
-title: "Sparse MLA of sglang's DSA backend with one query token per sequence, 8 heads, fp8 q and 576-byte KV rows, top-2048, at 32, 128 and 256 tokens — a wave-private buffer-to-LDS ring feeds fp8 MFMAs; 8, 2 or 1 splits per token, merged inside the launch by the last split to arrive"
+title: "DSA sparse MLA in FlyDSL, 8 heads, one query per sequence, fp8, top-2048, 32, 128 and 256 tokens — wave-private LDS ring; last-arriving split merges in-launch"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]
@@ -11,7 +11,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, one-sided lower bound of the per-round time ratio, per size, measured on an earlier build of this kernel", value: "1.642 / 1.592 / 1.265 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "8 heads, fp8 q (tokens, 8, 576) and KV pool (slots, 576), top-2048, bf16 output (tokens, 8, 512); (n_tokens, n_slots) = (32, 65536), (128, 262144), (256, 524288)", date: "2026-11-09"}
   - {metric: "speedup over the older Triton (Gluon) kernel of the same op (the yardstick at 256 tokens; at 32 and 128 tokens a newer Gluon kernel is faster than it), same run, one-sided lower bound per size, measured on an earlier build of this kernel", value: "1.536 / 1.319 / 1.198 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same three sizes", date: "2026-11-09"}
-  - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, as stored with the kernel in its delivered form, one run", value: "1.67 / 1.595 / 1.28 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same operands and three sizes, sm_scale 0.0625", date: "2026-12"}
+  - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, the current build, one run", value: "1.67 / 1.595 / 1.28 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same operands and three sizes, sm_scale 0.0625", date: "2026-12"}
 ---
 
 # Sparse MLA decode for sglang's DSA backend, 8 heads: one launch, splits merged by the last to arrive
@@ -19,19 +19,15 @@ measured:
 One FlyDSL kernel for the sparse MLA decode of sglang's DSA backend at 8 heads (GLM-5.2, TP8), built for three
 sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv_pool.md](mla_sparse_fp8_kv_pool.md).
 
-| File under `sources/dsa_sparse_mla_8_heads/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | FlyDSL, 8 heads, key dim 576, the top 2048 keys; 32, 128 and 256 tokens over pools of 65536–524288 slots | 816 |
-
 ## Applies when
 
 - Row-major q (tokens, 8, 576) and pool (n_slots, 576) float8_e4m3fn, unscaled (512 latent + 64 RoPE values); top-k
   (tokens, 2048) int32, distinct, −1 for none; `sm_scale` fp32; output (tokens, 8, 512) bf16, 0 for a token that reads
   no row. Bit-identical runs; SQNR ≥ 20 dB.
 - (n_tokens, n_slots) = (32, 65536), (128, 262144), (256, 524288), `sm_scale` 0.0625. Compiled per token count; the
-  pool size is a launch argument, but only pools of tokens × 2048 rows were timed. The same kernel serves the steps of
-  speculative decoding at 18–48 tokens: [dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md).
-- Stored too at 1–512 tokens, untimed here. Not covered: 16 heads
+  pool size is a launch argument, but only pools of tokens × 2048 rows were timed. The steps of speculative decoding at
+  18–48 tokens: [dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md).
+- Not covered: 16 heads
   ([dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md)); another top-k or head count; a q that is not one
   contiguous (tokens, heads, 576) view.
 - Yardstick: the faster of sglang 0.5.22's `triton_sparse_mla_decode_splitk` and the fastest Gluon kernel of the op.
@@ -55,14 +51,12 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
 - **Half of every MFMA is padding:** 8 heads fill 8 of 16 MFMA columns of both GEMMs.
 - **P·V is on the legacy fp8 MFMA** (the bf16 cycle count for the same K, `../attention/mfma_layout.md` §8); only QK's
   latent part uses the wide-K form. P is scaled by 2^8 before fp8, so a weight keeps a normal e4m3 value down to 2^−14
-  of the running max and rounds to zero under about 2^−18 (unscaled: 2^−6 and 2^−10). An input where a wave's other
-  keys score about 12.5 or more below one key whose latent values are zero misses 20 dB: about 12 dB at a gap of 12, 0
-  dB from 13 (estimated, CPU model). sglang's kernel multiplies P by 448 and meets the same limit within 1.75×.
+  of the running max and rounds to zero under about 2^−18 (unscaled: 2^−6 and 2^−10).
 - **Measured on an earlier build.** All this page's times, bounds and stress results are of an earlier build; the
   kernel differs in P's 2^8 scale and in the launch arguments above. At the three pools the bucket width is unchanged
-  (16384 slots at 128 tokens, 8192 at 256). The delivered form has one stored run: 1.67, 1.595, 1.28, times 11.9,
+  (16384 slots at 128 tokens, 8192 at 256). The current build has one run: 1.67, 1.595, 1.28, times 11.9,
   27.7, 47.6 µs, within 3% of the earlier medians *(field, E7)*; the stress runs were not repeated on it. FlyDSL 0.3.2
-  only, pinned over the image's 0.3.4.1 (`../pitfalls/measured_a_different_build.md`).
+  only (`../pitfalls/measured_a_different_build.md`).
 - **The merge under stress:** byte-equal to the call alone on 16- and 64-CU streams, beside a second call, in a
   replayed graph, 20 tries each, no hang *(field, E2)*; two calls on two streams, unrestricted and on the same 64 CUs,
   none differing *(field, E4)*. Nothing beyond two concurrent calls, no other resident kernel. No workgroup waits for
@@ -74,10 +68,6 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
   its E5); an 8-head decode timed with it on FlyDSL 0.5.0: 1.020, 1.013, 1.002, 1.000 at 1, 8, 32, 128 tokens, no
   difference (`../attention/split_kv.md` §3, its E67). One graph per size replayed 24 times over three input sets
   matched eager calls *(field, E3)*; inside a model's graph (pool memory written by other kernels) not run.
-- **Two queues can share a tag:** equal tags when the dispatch-id difference is δ = (b − a) · H2 · H1⁻¹ mod 2^56 for
-  queue addresses a, b; a flag buffer moved between such queues would merge early with no error. Not checked: δ for
-  ROCm's queues, δ = 0 cases (a queue recreated at one address; a graph replayed on another stream), and whether
-  `llvm.amdgcn.queue.ptr` is non-zero and distinct per queue on this build.
 - **Cross-XCD visibility rests on `SC1` scope bits, not fences** (clean across XCDs in another decode kernel,
   `../attention/split_kv.md` §2, its E64; the ISA does not say which L2 case gfx950 is,
   `../hardware/gfx950/memory_and_sync.md` §2). The flush and the graph test's copies mean no test here is known to
@@ -94,7 +84,7 @@ of LDS a workgroup).
 | 128 tokens | 2 | 256 | 8 | in the launch |
 | 256 tokens | 1 | 512 | 16 | none |
 
-Features switch by split count at compile time (`kernel_1.py` from line 106): split-fastest workgroup order and a
+Features switch by split count at compile time: split-fastest workgroup order and a
 two-half last chunk at 8 splits; the key sort, ballot validity and `SC1` gathers at 2 and 1; `v_readlane` addressing,
 a peeled first chunk and side-by-side maxima and sums at 2; all of a chunk's `ds_bpermute`s in flight at 1.
 
@@ -103,12 +93,12 @@ a peeled first chunk and side-by-side maxima and sums at 2; all of a chunk's `ds
 ```
 
 **DMA ring.** Two slots; each wave owns a 32-row region of each, rows pitched 592 B (576 + 16: a K or Vᵀ read's rows
-start in distinct bank groups; `RP`, line 21). A chunk is 18 `buffer_load … lds` of 16 B a lane plus a 19th on 32
+start in distinct bank groups; `RP`). A chunk is 18 `buffer_load … lds` of 16 B a lane plus a 19th on 32
 lanes, filling the region in byte order (`../attention/split_kv.md` §7); a lane on a row's pad gets an offset past the
-pool, so the buffer returns zeros and fetches nothing (line 212; `../hardware/gfx950/memory_and_sync.md` §2–3). Rows
+pool, so the buffer returns zeros and fetches nothing (`../hardware/gfx950/memory_and_sync.md` §2–3). Rows
 come by `ds_bpermute`, or `v_readlane` from the third chunk at 2 splits; index −1 reads row 0 scored −inf. Chunks 0
-and 1 go first (line 496); chunk c computes while c + 1 lands, and once c's slot reads have returned
-(`s_waitcnt lgkmcnt(0)`, line 410) the DMA of c + 2 goes out before the last 16 P·V MFMAs. No workgroup barrier in
+and 1 go first; chunk c computes while c + 1 lands, and once c's slot reads have returned
+(`s_waitcnt lgkmcnt(0)`) the DMA of c + 2 goes out before the last 16 P·V MFMAs. No workgroup barrier in
 the loop: each wave waits on its own `vmcnt`.
 
 ```python
@@ -129,8 +119,7 @@ output, stored `SC1`.
 
 **Split merge inside the launch** (32, 128 tokens). Wave w holds heads 2w, 2w + 1; each (token, wave) has a 64-bit
 arrival word on its own 128-byte line: low byte the mask of splits that published, the other 56 bits the launch's tag,
-`dispatch.id` · H1 + queue address · H2 (odd H1, H2), so on one queue two dispatches share a tag only 2^56 apart
-(`kernel_1.py` from line 32; tag at line 619).
+`dispatch.id` · H1 + queue address · H2 (odd H1, H2), so on one queue two dispatches share a tag only 2^56 apart.
 
 1. Each wave loads its word (`SC1`), then stores its heads' normalized bf16 partials and (max, sum) write-through.
 2. If the word carries this tag and every other split's bit, the wave merges at once and does not publish.
@@ -179,4 +168,4 @@ No ablation separates the merge, the ring, the fp8 q or the key sort.
 - E4 [2026-11, gfx950, FlyDSL 0.3.2, N=20, two calls at once on two streams, each on its own input set and outputs, each byte-compared with an eager call alone] the earlier build of this kernel, at each of the three sizes, with the two streams unrestricted and with both on the same first 64 CUs, 20 tries each, 0 differ
 - E5 [2026-11, gfx950, Gluon, N=1, a separate run of the ruler of E1] speedups over the baseline of the newer Gluon kernels: the one for 32 tokens at (32, 65536) 1.226; the one for 128 and 256 tokens at (128, 262144) 1.343 and at (256, 524288) 0.99; accuracy passed
 - E6 [2026-11, gfx950, Gluon, N=1, a repeat measurement, ruler not stated in the record] speedups over the baseline of the three older Gluon kernels: at (32, 65536) 1.062, at (128, 262144) 1.196, at (256, 524288) 1.05; accuracy passed
-- E7 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over sglang's `triton_sparse_mla_decode_splitk` and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the kernel as delivered (`kernel_1.py`), `sm_scale` 0.0625; (tokens, slots): speedup (µs): (32, 65536): 1.67 (11.9); (128, 262144): 1.595 (27.7); (256, 524288): 1.28 (47.6); the accuracy check stored with every size reads passed
+- E7 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over sglang's `triton_sparse_mla_decode_splitk` and the kernel time, one run; the ruler's settings not recorded] the current build, `sm_scale` 0.0625; (tokens, slots): speedup (µs): (32, 65536): 1.67 (11.9); (128, 262144): 1.595 (27.7); (256, 524288): 1.28 (47.6); accuracy passed at every size

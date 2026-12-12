@@ -73,15 +73,14 @@ issued MFMA FLOPs   = Σ over kernels of (MFMA instructions per trip × trips ×
 causal-exact FLOPs  = the scored convention (5 GEMMs for bwd, attended fraction only)
 redundancy          = issued / causal-exact − 1
 ```
-- A causally trimmed D=64 backward issued only 3.1% more than causal-exact: that caps every "fewer MFMA" idea there;
-  go to Step 4.
+- The redundancy caps every "fewer MFMA" idea: at a few percent, go to Step 4.
 - With redundancy to remove, audit droppable GEMMs and global correction terms first (`gradients.md` §7).
 - Redundancy that buys a constraint is not free: a deterministic two-kernel backward recomputes S and dP (7
   GEMM-equivalents against 5); removing it needs float atomics or a per-trip dQ partial store (`gradients.md` §1–§4).
 
 ## Step 4 — price the stall pool, then hide latency
 - Price the stall pool by source (barrier, wait counters, LDS return, prologue/epilogue) before touching the schedule
-  (`attribution.md` §3, §6): eight unpriced rounds of scheduling returned 0.4–4.0% in total *(field, E10)*.
+  (`attribution.md` §3, §6): eight unpriced rounds of scheduling arms read +0.4–4.0% *(field, E10)*.
 - **When co-resident waves already fill the MFMA shadow** (no bare VALU between MFMAs, MFMA busy near 100%), reordering
   inside a wave is worth about zero *(field, E11, E16)*. Two workgroups per CU do not fill it by themselves: in a microbenchmark
   interleaving exps gained 7–12% where the clustered order left the pipe 62–92% busy *(field, E29)*. Count `naked_work` first

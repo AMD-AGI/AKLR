@@ -22,58 +22,40 @@ gens: [gfx950, gfx942]
 What makes a kernel fast on AMD GPUs, by op and by symptom. The op cards (`gemm/`, `moe/`, `attention/`) come from
 FlyDSL kernels: their mechanisms carry to other languages, their numbers were measured on FlyDSL code unless a
 sentence says otherwise (re-derive them: § Rules that hold everywhere). Kernel code is in the cases (`cases/`,
-FlyDSL, Triton, Gluon and HIP kernels; whole kernels under `cases/sources/`): a page that needs code points to an
-entry of a case's `## Code`, as `cases/<page>.md §<n>`. How to write it in a language is in that language's folder:
+FlyDSL, Triton, Gluon and HIP kernels): a page that needs code points to an entry of a case's `## Code`, as
+`cases/<page>.md §<n>`. How to write it in a language is in that language's folder:
 `flydsl/SKILL.md` (with the FlyDSL side of each op card in `flydsl/<op>.md`), `triton/SKILL.md`, `hip/SKILL.md`.
 
 Paths below are relative to this folder, except those starting with `aiter/` or `csrc/`, relative to aiter's.
 File and line citations are to ROCm/FlyDSL `v0.3.2`, AMD-AGI/Primus-Turbo `7615a5a2` (`ca1fdd67` in `moe/`) and
-ROCm/aiter `dbd8bf5`. A task runs aiter 0.1.30: there, find a cited aiter name with grep, not by its line.
+ROCm/aiter `dbd8bf5`. On aiter 0.1.30, find a cited aiter name with grep, not by its line.
 
 ## Start with the task's numbers
 
-Before a plan or a line of kernel code, ask the book about the task's own shapes:
+Before a plan or a line of kernel code, read what the book has for the task's own shapes: the op's index (§ By
+task) names the case page per dtype and shape, and the comparisons measured near it.
 
-    python analysis/advise.py <schema.json> [--times <times.json>]
-
-Run it from this folder with absolute file paths. A copy of the book read with no checkout starts at § By task
-instead: the op's index names the case page per shape, and `cases/sources/` holds its kernels.
-The tool prints, for the op and workloads of the task's schema:
-
-1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels on
-   the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload is to it;
-2. the case pages of the op and dtype nearest to these shapes, and the whole kernels each carries under
-   `cases/sources/`: the run starts from those (§ The book over a run);
-3. the sizes the task's own kernel (if any) stores under 1.05; the op's other delivered texts, each with the
-   page that carries it or states its shape; which to race first at which sizes;
-4. the comparisons measured near these shapes, each with its page.
-
-- Spend the rounds on the sizes under 1.05, then on those farthest from their floor; a speedup over the baseline
-  does not say what is left. The floor is the probes' time, not a bound (at small m real kernels read under it):
-  stop on a workload only near what you measured at its shape, a kernel that only reads the call's bytes and
-  aiter's own kernels of the op (part 3), on one ruler. An op without a floor gets the task's stored times.
+- Spend the rounds on the sizes where the kernel is slower than its baseline or less than 5% faster, then on those
+  farthest from what their bytes and MFMAs allow; a speedup over the baseline does not say what is left.
 - A decision measured near this shape: start from the winner among the arms raced, then confirm it with a paired
-  reading at your shape. One not listed is open: build and time both; another shape's page decides nothing.
-- A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` has a test case: it was
-  measured again on a second GPU. A marked number without one was not: take it as a hypothesis, as is
-  everything under a page's `## Unverified records`.
+  reading at your shape. One not measured near it is open: build and time both; another shape's page decides nothing.
+- A number marked *(field, E<n>)* whose evidence line says N=1 or N=?, and everything under a page's
+  `## Unverified records`, is a hypothesis.
 
 ## The book over a run
 
-**The first candidate is a kernel a case carries.** When part 2 lists whole kernels of the task's op
-(`cases/sources/<page>/`), read its page's `## Counter-signals` (hazards too), then run the nearest before writing
-your own: as it is where the page says sizes come from the call, else changed as it lists. A file marked the task's
-own kernel is run once, for the ruler. Keep its language unless the task fixes another: a FlyDSL rewrite of a
-delivered Gluon kernel timed slower (`cases/fp8_moe_gluon_dim3072.md`).
+**The first candidate is the kernel the nearest case describes.** Read its page's `## Counter-signals` (hazards
+too), then build it from its `## Code` before writing your own. Keep its language unless the task fixes another: a
+FlyDSL rewrite of a Gluon kernel timed slower (`cases/fp8_moe_gluon_dim3072.md`).
 
-**While rounds still gain a lot:** read the cases `advise.py` lists (when a structure applies, why it is fast, what
-lost), port the other kernels they describe and aiter's own (part 3), time them side by side; each round rereads
-the page's `## Counter-signals` (its `KB:` line: § How to look things up).
+**While rounds still gain a lot:** read the op's other cases (when a structure applies, why it is fast, what
+lost), port the kernels they describe and aiter's own, time them side by side; each round rereads the page's
+`## Counter-signals` (its `KB:` line: § How to look things up).
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
-is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and route a workload
-to it as soon as it wins there. The loop allows three rounds in a row without a new best before it changes mode.
+is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and use it for a
+workload as soon as it wins there.
 
 **From the first round that gains under 3% over the best so far, for the rest of the run:** the book no longer
 chooses the route. Design the structure from your own evidence (trace, final ISA, counters, each workload's floor).
@@ -82,8 +64,8 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 - A sentence saying a route lost or gained nothing was measured on another structure, shape or placement: it does
   not close the route here, nor does one lost comparison in an earlier round of this run. Build it and time it.
 - A round that does not beat the best is reverted, its kernel files with it. Before it ends, save an unfinished
-  structure's sources and a note (time per workload, the cost it still pays, the next step) under
-  `forge_experiments/wip/<name>/`, which is not reverted; a later round reads that folder first.
+  structure's sources and a note (time per workload, the cost it still pays, the next step) in a folder the revert
+  does not touch; a later round reads that folder first.
 
 ## How to look things up
 
@@ -131,7 +113,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 | A kernel and its baseline of a few µs read about the same, near 4 µs | `pitfalls/profiled_timer_floor.md`; `gemm/small_m.md` §1 |
 | Outputs that differ between runs | `gemm/correctness.md` §3, §8 |
 | A change wins on some shapes and loses on others | `gemm/autotune.md` §1–2; `patterns/shape_divergence.md` |
-| A delivered kernel under its baseline, or under 1.05, at some sizes | `patterns/delivered_kernel_under_bar.md` |
+| A kernel slower than its baseline, or barely faster, at some sizes | `patterns/slower_than_baseline_at_some_sizes.md` |
 
 ## Rules that hold everywhere
 

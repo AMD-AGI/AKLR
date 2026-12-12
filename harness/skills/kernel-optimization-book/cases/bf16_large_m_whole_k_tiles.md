@@ -1,45 +1,39 @@
 ---
-title: "bf16 GEMM at m 256–4096, N 2048–28672 × K 512–2048 — whole-K MFMA tiles fed by LDS DMA rings on one round of 224–256 workgroups, persistent where the tiles outnumber the CUs, no split-K; plus four delivered texts of N 7168 × K 768–1792 and N 8192 × K 1024 for other m"
+title: "bf16 GEMM at m 256–4096, five shapes of N 2048–28672 — whole-K tiles on LDS DMA rings, one round or persistent, no split-K"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
-regimes: ["M 256-1024", "M 2048-4096", "M 1-255 and above 4096 (the four texts for other m)"]
+regimes: ["M 256-1024", "M 2048-4096", "M 1-255 and above 4096 (the four kernels for other m)"]
 accuracy: bitwise
 gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=1
 measured:
-  - {metric: "speedup over aiter's tuned bf16 GEMM, per size", value: "1.164–1.816; all 5 sizes at or above 1.03", gpu: MI355X, workload: "N 7168 × K 512, m 256, 512, 1024, 2048, 4096", date: "2026-11-09"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, per size", value: "1.164–1.816", gpu: MI355X, workload: "N 7168 × K 512, m 256, 512, 1024, 2048, 4096", date: "2026-11-09"}
   - {metric: "speedup over aiter's tuned bf16 GEMM, per size", value: "1.156–1.257 at m 256–1024; m 2048 (0.999) and 4096 (0.982) left to aiter", gpu: MI355X, workload: "N 6144 × K 1536, measured on an earlier build with the same kernel code, m 256, 512, 1024, 2048, 4096", date: "2026-11-09"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run per delivery", value: "0.974–1.248; 20 of 72 sizes under 1.05: m 2–16 (0.993–1.033), 120 (1.049), 204–256 (1.015–1.047), 480 (0.974); kernel time 4.55–15.9 µs", gpu: MI355X, workload: "N 7168 × K 1024, the column-band text that reads m at run time (`kernel_5/`), m 2–600 (72 sizes in two deliveries)", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, one run per size", value: "0.974–1.248; 20 of 72 sizes less than 5% faster: m 2–16 (0.993–1.033), 120 (1.049), 204–256 (1.015–1.047), 480 (0.974); kernel time 4.55–15.9 µs", gpu: MI355X, workload: "N 7168 × K 1024, the column-band kernel that reads m at run time, m 2–600 (72 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at m 256–4096: whole-K tiles on one round, persistent past it
 
-> **Which aiter.** E1–E10 are against aiter `dbd8bf5`; E11–E15 do not say which. A task runs aiter 0.1.30, whose
-> tuned tables name FlyDSL kernels at many GEMM shapes: time the baseline at your shape.
+> **Which aiter.** E1–E10 are against aiter `dbd8bf5`; E11–E15 do not say which. aiter 0.1.30's tuned tables name
+> FlyDSL kernels at many GEMM shapes: time the baseline at your shape.
 
 Five FlyDSL kernels for `out = a @ b.T` at m 256–4096 ("m" is M), one per (N, K), each on the builder of an earlier
 kernel: N 2048 × K 2048 that of N 512 × K 4096 ([bf16_k4096_splitk_hgemm.md](bf16_k4096_splitk_hgemm.md)); N 3584 ×
 K 512 that of N 2304 × K 1536 and N 28672 × K 512 that of N 3072 × K 512
 ([k3_bf16_short_k_large_m.md](k3_bf16_short_k_large_m.md)); N 7168 × K 512 the two builders of N 7168 × K 768, and
-N 6144 × K 1536 the tiled builder of N 7168 × K 1536 ([k3_bf16_band_stream.md](k3_bf16_band_stream.md)). The
-N 6144 × K 1536 kernel is not carried. `kernel_5/`–`kernel_8/` are four other delivered texts inside this page's N
-and K, for other m and of other designs, each the best stored at its sizes under 1.05 (§ Counter-signals).
+N 6144 × K 1536 the tiled builder of N 7168 × K 1536 ([k3_bf16_band_stream.md](k3_bf16_band_stream.md)).
 
-| File under `sources/bf16_large_m_whole_k_tiles/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | N 2048 × K 2048, m 256–4096: 256 workgroups, each XCD a box of tiles; m 256 K over 4 waves + a prefetch wave, m 512–4096 one whole-K tile on a shared 3–5 stage ring, fenced ping-pong | 463 |
-| `kernel_2.py` | N 3584 × K 512, m 256–4096: one whole-K tile per workgroup, 224 or 256 workgroups, B first in the MFMA, K loop reading one step ahead | 1,039 |
-| `kernel_3.py` | N 7168 × K 512, m 256–4096: one tile on 4 or 8 waves at m 256, 512; an eight-wave pipeline on 256-column tiles from m 1024, persistent (448 tiles on 256) at m 4096 | 956 |
-| `kernel_4.py` | N 28672 × K 512, m 256–4096: 256-column tiles on eight waves; from m 1024 a persistent grid of 256 walking head tiles and tail items | 726 |
-| `kernel_5/` (3 files, entry `kernel.py`) | N 7168 × K 1024, 1792, 4224, m 1–1023 at run time (stored m 2–600): one column band of B per workgroup over all K (`band.py`), ten band classes by m; also N 7168 × K 1536 (eight classes, then `tiled.py` at m 1024–16384) | 2,637 |
-| `kernel_6.py` | N 8192 × K 1024, m 7–6248, a kernel per m: one whole-K tile per workgroup from a 30-row table, 16×32 to 256×256 tiles, no persistent grid | 641 |
-| `kernel_7/` (4 files, entry `kernel.py`) | N 7168 × K 768, m 1–16384 at run time: whole-K column tiles to m 64 (`small.py`), a four-stage ring tile to m 512 (`hgemm.py`), four-wave tiles above (`tiled.py`) | 2,971 |
-| `kernel_8/` (3 files, entry `kernel.py`) | N 7168 × K 1024 (also K 1536, 1792, 4224), m 4–64, a kernel per m: 16×32 to 64×32 tiles on a 4–8 stage ring, K not split at K 1024–1792 | 1,611 |
+Four other kernels inside this page's N and K cover other m with other designs: the band kernel (N 7168 × K 1024,
+1536, 1792, 4224, m read at run time: one column band of B per workgroup over all K, then a tiled path at K 1536 from
+m 1024), the N 8192 kernel (K 1024, a build per m from a 30-row table of whole-K tiles), the K 768 kernel (N 7168, m
+read at run time: a whole-K path to m 64, aiter's HGEMM on a four-stage ring to m 512, a tiled path above) and the
+small-m ring kernel (N 7168 × K 1024–4224, m 4–64, a build per m on a 4–8 stage ring). § Counter-signals gives the
+sizes where they were less than 5% faster than aiter.
 
-`kernel_5/` and `kernel_8/` both take N 7168 × K 1024 at m ≤ 64: run `kernel_5/` first (4.62–5.52 µs at m 20–60
-against `kernel_8/`'s 4.98–5.94 at m 24–64; within 0.2 µs at m 8 and 16) *(field, E11, E14)*.
+The band kernel and the small-m ring kernel both take N 7168 × K 1024 at m ≤ 64: run the band kernel first (4.62–5.52
+µs at m 20–60 against 4.98–5.94 at m 24–64; within 0.2 µs at m 8 and 16) *(field, E11, E14)*.
 
 ## Applies when
 
@@ -47,8 +41,8 @@ against `kernel_8/`'s 4.98–5.94 at m 24–64; within 0.2 µs at m 8 and 16) *(
   repeatable: each output is one MFMA chain over K in a fixed order (plus a fixed-order fold of four K waves at
   N 2048 × K 2048, m 256); no split-K across workgroups, no atomics.
 - K is left whole: from m 256 the output tiles alone fill a round of the GPU.
-- Yardstick: aiter's tuned bf16 GEMM, a size won from 1.03. All 23 sizes of the five kernels reach it in § Result and
-  in a separate run (1.034–1.798) *(field, E10)*.
+- Yardstick: aiter's tuned bf16 GEMM. All 23 sizes of the five kernels were at least 3% faster in § Result and in a
+  separate run (1.034–1.798) *(field, E10)*.
 
 ## Counter-signals
 
@@ -58,8 +52,8 @@ against `kernel_8/`'s 4.98–5.94 at m 24–64; within 0.2 µs at m 8 and 16) *(
   C staged in two halves) read 0.982 *(field, E5)*.
 - **N 2048 × K 2048, m 2048 and 4096 are thin:** 1.071 and 1.041 *(field, E1)*.
 - **N 3584 at m 256, separate A and B ring depths:** an earlier build (64×64, BK 64, A 5 / B 4 slots, C through LDS)
-  gave 2 bad outputs in 20 runs on each of a 16- and a 64-CU stream; the symmetric ring, or C from registers, gave none; cause
-  not found *(field, E8)*. Every stage barrier now also waits `lgkmcnt(0)` (`kernel_2.py`, `barrier`), meant so that
+  gave 2 bad outputs in a 20-run probe on 16- and 64-CU streams; the symmetric ring, or C from registers, gave none; cause
+  not found *(field, E8)*. Every stage barrier now also waits `lgkmcnt(0)` (the N 3584 kernel's `barrier`), meant so that
   no wave's read of a stage is in flight when another wave refills it; the configuration run now (A 3, B 4 slots at
   BK 128) passed every stress try *(field, E9)*.
 - **Stress, every size of the five kernels:** 16- and 64-CU streams, a concurrent second call, a graph replayed 24
@@ -74,67 +68,69 @@ against `kernel_8/`'s 4.98–5.94 at m 24–64; within 0.2 µs at m 8 and 16) *(
   N, m and build (`../gemm/epilogue.md` §3, §5). Moving N 28672's store into the next tile's K loop lost (§4 there).
 - **Fallback:** at N 2048 × K 2048, N 3584 and N 6144 × K 1536 an m outside the tables goes to `torch.matmul`; at
   N 28672, m < 256.
-- **Other m: where `kernel_5/`–`kernel_8/` store under 1.05** *(field, E11, E12, E13, E14)*: 20 of `kernel_5/`'s
-  72 sizes at K 1024, 25 of `kernel_6.py`'s 98, 7 of `kernel_7/`'s 75, 5 of `kernel_8/`'s 7. Estimated baseline =
-  stored speedup × kernel time.
+- **Other m: where the four other kernels were less than 5% faster** (one run per size) *(field, E11, E12, E13,
+  E14)*: 20 of the band kernel's 72 sizes at K 1024, 25 of the N 8192 kernel's 98, 7 of the K 768 kernel's 75, 5 of
+  the small-m ring kernel's 7. Estimated baseline = speedup × kernel time.
 
-| File, shape | m | What runs | Stored speedup (kernel µs) | Est. baseline µs |
+| Kernel, shape | m | What runs | Speedup (kernel µs) | Est. baseline µs |
 |---|---|---|---|---|
-| `kernel_5/`, N 7168 × K 1024 | 2–16 | 16×32 tiles, 224 two-wave workgroups | 0.993, 1.011, 1.019, 1.033 at m 2, 8, 12, 16 (4.55–4.69) | 4.64–4.77 |
+| band, N 7168 × K 1024 | 2–16 | 16×32 tiles, 224 two-wave workgroups | 0.993, 1.011, 1.019, 1.033 at m 2, 8, 12, 16 (4.55–4.69) | 4.64–4.77 |
 | | 120 | class to 128: 64×64, two workgroups a band, 224 of eight waves | 1.049 (6.79) | 7.12; 8.93 at m 132 |
 | | 204–256 | class to 256: 128×64, two a band | 1.015–1.047 (8.64–9.35); K 1792 m 256: 1.021 (14.3) | 9.05–9.51; K 1792: 14.6 |
 | | 480 | class to 512: 128×128, four a band, 256 of 16 waves | 0.974 (13.1); K 1792: 0.997 (19.2) | 12.8; K 1792: 19.1 |
 | the same classes, N 7168 × K 1536 | 95; 145–155, 180–192, 256 | class to 96; class to 256; class to 512 | 1.044 (8.89); 1.017–1.034 (10.7–10.9), 0.973–0.988 (11.3–11.5), 1.031 (12.8); the 21 other sizes of m 130–255 1.299–1.578 | 9.28; 11.03–11.09, 11.14–11.21, 13.2; 16.32–16.63 at the others |
-| `kernel_6.py`, N 8192 × K 1024 | 21–28 | 32×32 tiles, 256 workgroups of four waves | 1.021, 1.02, 1.03 (4.94–4.97) | 5.04–5.10 |
+| N 8192, K 1024 | 21–28 | 32×32 tiles, 256 workgroups of four waves | 1.021, 1.02, 1.03 (4.94–4.97) | 5.04–5.10 |
 | | 104–128 | 64×64, 256 of eight waves | 1.049, 1.044, 1.04, 1.049, 1.041, 1.021 at m 104, 105, 112, 120, 126, 128 (6.75–7.29) | 7.08–7.44 |
 | | 196–208 | row to 256: 128×64, 256 of eight waves | 1.021, 1.029, 1.04, 1.048 at m 196, 200, 203, 208 (9.0–9.15) | 9.34–9.43 |
-| | 385–480 | row to 512: 128×128, 256 of eight waves | 1.042–1.049 at all 10 stored m (12.1–12.6) | 12.64–13.22 |
+| | 385–480 | row to 512: 128×128, 256 of eight waves | 1.042–1.049 at all 10 measured m (12.1–12.6) | 12.64–13.22 |
 | | 1339 | row to 1536: 192×256, two stages, 224 workgroups | 1.023 (25.9) | 26.5 |
 | | 5160 | row to 5632: 224×256, 768 workgroups in 3 rounds | 1.045 (76.5); 1.05 (76.1) at m 5133 | 79.9 |
-| `kernel_7/`, N 7168 × K 768 | 1 | `small.py`: 16×32 tiles, 224 one-wave workgroups | 1.042 (4.38) | 4.56 |
-| | 70–90 | `hgemm.py`, class to 128: 64×64, 224 of four waves | 1.049, 1.046, 1.049, 1.046 at m 70, 75, 85, 90 (5.49–5.57) | 5.76–5.83 |
-| | 260 | `hgemm.py`, class to 512: 128×128 of eight waves | 1.045 (9.59); 9.45–10.2 µs flat at m 260–480 | 10.02 |
-| | 2100 | `tiled.py`, class to 2304: 256×256 tiles, 252 workgroups | 1.03 (23.1) | 23.8 |
-| `kernel_8/`, N 7168 × K 1024 | 4–16; 32; 64 | 16×32 … 64×32 tiles, 224 workgroups | 1.015–1.032; 1.017; 1.009 (5.94) | 4.50–4.62; 5.10; 5.99 |
+| K 768, N 7168 | 1 | whole-K path: 16×32 tiles, 224 one-wave workgroups | 1.042 (4.38) | 4.56 |
+| | 70–90 | HGEMM path, class to 128: 64×64, 224 of four waves | 1.049, 1.046, 1.049, 1.046 at m 70, 75, 85, 90 (5.49–5.57) | 5.76–5.83 |
+| | 260 | HGEMM path, class to 512: 128×128 of eight waves | 1.045 (9.59); 9.45–10.2 µs flat at m 260–480 | 10.02 |
+| | 2100 | tiled path, class to 2304: 256×256 tiles, 252 workgroups | 1.03 (23.1) | 23.8 |
+| small-m ring, N 7168 × K 1024 | 4–16; 32; 64 | 16×32 … 64×32 tiles, 224 workgroups | 1.015–1.032; 1.017; 1.009 (5.94) | 4.50–4.62; 5.10; 5.99 |
 
 - **Reading the table:** the estimated baseline moves in steps of m; sizes under a baseline step are the weak ones.
-  At N 7168 × K 1536 from m 145 and at m 32 and 64 of `kernel_8/` the baseline moved, not the kernel; at m 204–256
-  of `kernel_5/` the kernel did (7.8 → 9.35 µs over the class to 256 from m 132, the estimated baseline 8.93 → 9.49),
-  and at K 1536 m 95, near the top of the class to 96 (8.89 µs against 8.6 at m 90); at m 70–90 of `kernel_7/`
-  neither: its class to 128 stores 1.046–1.064 at every m 65–125. At K 1536 it is low at the
+  At N 7168 × K 1536 from m 145 and at m 32 and 64 of the small-m ring kernel the baseline moved, not the kernel; at
+  m 204–256 of the band kernel the kernel did (7.8 → 9.35 µs over the class to 256 from m 132, the estimated baseline 8.93 → 9.49),
+  and at K 1536 m 95, near the top of the class to 96 (8.89 µs against 8.6 at m 90); at m 70–90 of the K 768 kernel
+  neither: its class to 128 measured 1.046–1.064 at every m 65–125. At K 1536 it is low at the
   m aiter's lookup pads to 160 and 192 (`../gemm/small_m.md` §7; an inference). A new row or class costs a step:
   12.8 → 15.3 µs from m 256 to 260 at N 7168 × K 1536, whose table has no class between 256 and 512. At m ≤ 16 the
   4.38–4.69 µs readings sit near a profiled timer's empty-kernel floor (`../pitfalls/profiled_timer_floor.md`).
 - **What to try at those sizes** (none timed at the size named) *(field, E11, E12, E13, E14, E15)*:
-  - N 7168 × K 1024, m 32 and 64: `kernel_5/` (4.71 µs at m 30, 5.52 at m 60), 0.3–0.4 µs under `kernel_8/`.
-  - N 7168, m 193–384: the m 80–336 text (row blocks of 64×112 or 96×112 tiles on 256 workgroups): 1.07 (8.76) at
-    m 240 of K 1024 against `kernel_5/`'s 1.025 (9.12); 1.191 (8.86) at m 336 of K 768 against `kernel_7/`'s 1.093
-    (9.66) at m 335; 1.172 (14.6) at m 336 of K 1536 against 1.059–1.072 (16.0) at m 335 and 340. It has rows at seven m only.
+  - N 7168 × K 1024, m 32 and 64: the band kernel (4.71 µs at m 30, 5.52 at m 60), 0.3–0.4 µs under the small-m
+    ring kernel.
+  - N 7168, m 193–384: a kernel built for m 80–336 (row blocks of 64×112 or 96×112 tiles on 256 workgroups): 1.07
+    (8.76) at m 240 of K 1024 against the band kernel's 1.025 (9.12); 1.191 (8.86) at m 336 of K 768 against the
+    K 768 kernel's 1.093 (9.66) at m 335; 1.172 (14.6) at m 336 of K 1536 against 1.059–1.072 (16.0) at m 335 and 340. It has rows at seven m only.
   - N 7168 × K 1536, m 260–315: add the K 1024/1792/4224 tables' class to 320,
-    `(320, (80, 128, 64, 8, 3, 4, 4, (1, 8, 1), 1, 112, 1, 0, 0))`; with it m 256 → 260 stored 9.35 → 10.6 µs at
-    K 1024, without it 12.8 → 15.3 here. To m 240 start from the band classes (lower µs at 10 of the 12 shared m,
-    m 64 among them: 7.49–7.62 against `kernel_8/`'s 7.67), but at m 80 and 96 the one-file K 1536 text (aiter's
-    HGEMM at split-K 1) stores 8.42 and 8.76 against their 8.56 and 8.96.
-  - N 7168 × K 1024, m 129–192 and 385–512: `kernel_6.py`'s rows (80×64, 96×64, 128×128 tiles) stored 7.47–8.21 µs
-    at m 133–192 and 12.6 at m 480 on the wider N 8192, against `kernel_5/`'s 7.8–8.48 and 13.1.
-  - N 7168 × K 768, m 65–128: `small.py`'s whole-K tiles instead of `hgemm.py`; `kernel_3.py` under
-    `sources/bf16_n3648_k7168_tile_classes/` stored 1.075 (5.59) at m 96 on 32×64 tiles, 336 workgroups, no lower
-    than `kernel_7/`'s 5.59 at m 95.
-- **Other delivered texts of these shapes, best stored under 1.05** (not carried) *(field, E12, E15)*:
+    `(320, (80, 128, 64, 8, 3, 4, 4, (1, 8, 1), 1, 112, 1, 0, 0))`; with it m 256 → 260 measured 9.35 → 10.6 µs
+    at K 1024, without it 12.8 → 15.3 here. To m 240 start from the band classes (lower µs at 10 of the 12 shared m,
+    m 64 among them: 7.49–7.62 against the small-m ring kernel's 7.67), but at m 80 and 96 a K 1536 kernel of aiter's
+    HGEMM at split-K 1 measured 8.42 and 8.76 against their 8.56 and 8.96.
+  - N 7168 × K 1024, m 129–192 and 385–512: the N 8192 kernel's rows (80×64, 96×64, 128×128 tiles) measured
+    7.47–8.21 µs at m 133–192 and 12.6 at m 480 on the wider N 8192, against the band kernel's 7.8–8.48 and 13.1.
+  - N 7168 × K 768, m 65–128: the whole-K path instead of the HGEMM path; the exchange-tree kernel of
+    [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) measured 1.075 (5.59) at m 96 on 32×64 tiles,
+    336 workgroups, no lower than the K 768 kernel's 5.59 at m 95.
+- **Other kernels of these shapes, less than 5% faster at some sizes** (source this book does not carry)
+  *(field, E12, E15)*:
 
-| Text | Nearest carried file | Sizes under 1.05 and what runs there |
+| Kernel | Nearest kernel above | Sizes less than 5% faster and what runs there |
 |---|---|---|
-| N 7168 × K 1536, two texts (m 1–16384 / 325–380; m 1–8192 / 35–315) | `kernel_5/`, 100% / 98% | `kernel_5/` less the K 1024/1792/4224 band tables (the second sends m 769–1023 to `tiled.py`). First: 0.999 (17.8) at m 475 (class to 512), 1.017 (37.8) at m 2100 (256×256 tiles, 252 workgroups) |
-| N 2304 × K 1536, m 1–16384 | `kernel_7/`, 85% | 1.032, 0.991 at m 1, 16 (16-column bands, K over four waves, 144 workgroups); 1.025–1.046 at m 80–96 (three workgroups a 32-column band, 216 in all) |
-| N 7168 × K 768–4224, m 80–336 | `kernel_8/`, 89% | rows at seven m, default elsewhere: 1.028 (9.84) at m 100 of K 1792, 1.015 (10.9) at m 160 of K 1536 |
-| N 2304 × K 1536 and N 3072 × K 512, m 4096–8191 | `kernel_7/`, 95% | 0.973 (31.8) at m 4712, 0.995 (32.4) at m 5120 on the class for 5120 rows (160×288, 256 workgroups), after 1.096 at m 4704 on 224×192 |
-| the same two and N 7168 × K 768, m 4624–16384 | `kernel_7/`, 94% | rows at m 7680, 8192, 10240, 16384 only: m 4624–7688 run the default (128×64 tiles, 1,332–2,196 workgroups) and store 0.342–0.525; N 3072 × K 512 stores 1.025 (30.7) and 1.044 (51.6) on its rows for m 8192 and 16384 |
-| N 7168 × K 768, m 8–16384 | `kernel_3.py`, 54% | K over a workgroup's waves to m 32: 1.01, 1.038, 1.023 at m 8, 24, 32; 48×32 and 64×32 tiles at m 40 and 56: 1.044, 1.04 |
-| N 2304 × K 1536, m 893–16384 | `kernel_2.py`, 85% | 1.034 (53.6) at m 9397 (448×192 tiles, 252 workgroups) |
+| N 7168 × K 1536, two kernels (m 1–16384 / 325–380; m 1–8192 / 35–315) | band | the band kernel less the K 1024/1792/4224 band tables (the second sends m 769–1023 to the tiled path). First: 0.999 (17.8) at m 475 (class to 512), 1.017 (37.8) at m 2100 (256×256 tiles, 252 workgroups) |
+| N 2304 × K 1536, m 1–16384 | K 768 | 1.032, 0.991 at m 1, 16 (16-column bands, K over four waves, 144 workgroups); 1.025–1.046 at m 80–96 (three workgroups a 32-column band, 216 in all) |
+| N 7168 × K 768–4224, m 80–336 | small-m ring | rows at seven m, default elsewhere: 1.028 (9.84) at m 100 of K 1792, 1.015 (10.9) at m 160 of K 1536 |
+| N 2304 × K 1536 and N 3072 × K 512, m 4096–8191 | K 768 | 0.973 (31.8) at m 4712, 0.995 (32.4) at m 5120 on the class for 5120 rows (160×288, 256 workgroups), after 1.096 at m 4704 on 224×192 |
+| the same two and N 7168 × K 768, m 4624–16384 | K 768 | rows at m 7680, 8192, 10240, 16384 only: m 4624–7688 run the default (128×64 tiles, 1,332–2,196 workgroups) at 0.342–0.525; N 3072 × K 512 measured 1.025 (30.7) and 1.044 (51.6) on its rows for m 8192 and 16384 |
+| N 7168 × K 768, m 8–16384 | N 7168 × K 512 | K over a workgroup's waves to m 32: 1.01, 1.038, 1.023 at m 8, 24, 32; 48×32 and 64×32 tiles at m 40 and 56: 1.044, 1.04 |
+| N 2304 × K 1536, m 893–16384 | N 3584 | 1.034 (53.6) at m 9397 (448×192 tiles, 252 workgroups) |
 
 ## Mechanism
 
-Shared by `kernel_1.py`–`kernel_4.py`:
+Shared by the N 2048, N 3584, N 7168 × K 512 and N 28672 kernels:
 - **One output tile per workgroup over all of K.** A and B go to LDS by `buffer_load_dwordx4 … lds` into XOR-swizzled
   rows, through 2–5 stage rings shared by the workgroup's waves with one barrier per K block; `mfma_f32_16x16x32_bf16`
   accumulates in fp32 (`../gemm/datapath.md` §2, §5; `../gemm/mainloop.md` §5).
@@ -181,31 +177,32 @@ tiles, one each. m 1024: one 256×256 head and one 192×256 tail item per workgr
 same B panels. m 2048: 768 heads in three rounds then 256 tail items of 128×256. m 4096: 1792 tiles, seven rounds.
 From m 1024 odd workgroups of each XCD sleep 1–3 × `s_sleep 32` to put C stores out of phase.
 
-**N 6144 × K 1536** (not carried): 256 workgroups in launch order, B first, C staged in LDS and stored `sc1`; 64×96,
+**N 6144 × K 1536**: 256 workgroups in launch order, B first, C staged in LDS and stored `sc1`; 64×96,
 128×96 and 128×192 tiles at m 256, 512, 1024.
 
-**Porting.** `kernel_2.py`–`kernel_4.py` hold N and K as literals `_N`, `_K` and do not check the call's; only m is
-read. `kernel_1.py` runs only where m is a `_ROUTE` key and `(n, k) == (2048, 2048)`, and a row must give 8 XCD boxes
-with power-of-two sides and K tiles per wave (excludes K 1536 at BK 64). `kernel_3.py` hard-codes 256 CUs (`_CUS`);
-`kernel_4.py` reads the CU count, except m 1024's fixed plan. A port to another N or K re-derives: the tile of every m
-(one round of 224–256 workgroups), `kernel_1.py`'s XCD box per m, `_N`/`_K`, and the ring's LDS, stages × (tile rows +
+**Porting.** The N 3584, N 7168 × K 512 and N 28672 kernels hold N and K as literals `_N`, `_K` and do not check
+the call's; only m is read. The N 2048 kernel runs only where m is a `_ROUTE` key and `(n, k) == (2048, 2048)`, and a row must give 8 XCD boxes
+with power-of-two sides and K tiles per wave (excludes K 1536 at BK 64). The N 7168 × K 512 kernel hard-codes 256 CUs (`_CUS`);
+the N 28672 kernel reads the CU count, except m 1024's fixed plan. A port to another N or K re-derives: the tile of every m
+(one round of 224–256 workgroups), the N 2048 kernel's XCD box per m, `_N`/`_K`, and the ring's LDS, stages × (tile rows +
 tile columns) × BK × 2 B, within a CU's 160 KiB; wait counts stay within `vmcnt`'s 63.
 
-**`kernel_5/`–`kernel_8/`** (read, not timed here): a class or row, not the m, fixes the tile. `kernel_5/` and
-`kernel_7/` take m at run time and run the class top's tile (rows past m read as zero); `kernel_6.py` and `kernel_8/`
-build for the exact m. `kernel_5/` is the entry of [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md)
-with N 7168 band tables (§ Mechanism there has `band.py`, `tiled.py` and the split-K tile); `kernel_7/` adds
-`small.py` (A and B over all K into LDS in 12 chunks of 64) and `hgemm.py`, aiter's HGEMM at split-K 1. None calls
-`torch.matmul`; `kernel_5/` raises above m 1023 at K 1024, 1792, 4224; a shape their tables lack gets an untimed
-default split-K configuration. E9's stress runs are not of these four; outside `tiled.py` their rings refill after a `vmcnt`-only wait
-and a bare `s_barrier`, except `band.py`'s `gpu.barrier()`, which FlyDSL emits with an `lgkmcnt(0)` wait
+**The four other kernels** (read, not timed here): a class or row, not the m, fixes the tile. The band and K 768
+kernels take m at run time and run the class top's tile (rows past m read as zero); the N 8192 and small-m ring
+kernels build for the exact m. The band kernel is the family of
+[bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) with N 7168 band tables (§ Mechanism there has the
+band path, the tiled path and the split-K tile); the K 768 kernel adds the whole-K path (A and B over all K into LDS
+in 12 chunks of 64) and the HGEMM path, aiter's HGEMM at split-K 1. None calls `torch.matmul`; the band kernel raises
+above m 1023 at K 1024, 1792, 4224; a shape their tables lack gets an untimed
+default split-K configuration. E9's stress runs are not of these four; outside the tiled path their rings refill after a `vmcnt`-only
+wait and a bare `s_barrier`, except the band path's `gpu.barrier()`, which FlyDSL emits with an `lgkmcnt(0)` wait
 (`bf16_ring_refill_barrier.md` §1, `../flydsl/gemm.md` § datapath §4).
 
 ## Code
 
 ### 1. The plan per m, what a row must satisfy, and the XCD box (N 2048 × K 2048)
 
-`kernel_1.py`, `_ROUTE` and the checks in `_build_gemm`; the XCD remap follows them. Each m has its tile, K split,
+The N 2048 kernel's `_ROUTE` and the checks in `_build_gemm`; the XCD remap follows them. Each m has its tile, K split,
 ring depth, XCD box and K stagger:
 
 ```python
@@ -222,7 +219,7 @@ Tiles against one round: `../gemm/grid_pricing.md` §1; tile order across XCDs: 
 
 ### 2. One step of the ping-pong ring: refill, read ahead and multiply in fenced segments (N 2048 × K 2048, m 512–4096)
 
-`kernel_1.py`, `step`: each step multiplies the fragments read in the step before, refills their stage and reads
+The N 2048 kernel's `step`: each step multiplies the fragments read in the step before, refills their stage and reads
 the next stage's fragments, cut into `DSEG` fenced segments.
 
 ```python
@@ -239,7 +236,7 @@ Scheduling fences: `../gemm/schedule_and_locality.md` §3; waits around LDS DMA:
 
 ### 3. A contiguous run of tiles per XCD, and the persistent walk (N 7168 × K 512, m 1024–4096)
 
-`kernel_3.py`, `_build_pipe`: `tile_coords` gives each XCD a contiguous run of tiles in `GROUP_M`-row groups;
+The N 7168 × K 512 kernel's `_build_pipe`: `tile_coords` gives each XCD a contiguous run of tiles in `GROUP_M`-row groups;
 workgroup `pid` walks tiles `pid`, `pid + 256`, … and starts the next tile's first K stage before the current
 tile's last block.
 
@@ -255,7 +252,7 @@ Persistent tiles per workgroup: `../gemm/grid_pricing.md` §10.
 
 ### 4. The per-m tables, the grid and the head and tail plan (N 28672 × K 512)
 
-`kernel_4.py`, the module tables and the head of `_launcher`. `_plan(m, G, TM, GM)` returns `(H, P, TM_T, TM0,
+The N 28672 kernel's module tables and the head of `_launcher`. `_plan(m, G, TM, GM)` returns `(H, P, TM_T, TM0,
 BN0)`: `H` head tiles in rounds of `G`, then tail items of `TM_T` rows; with `G` 256 it gives `(768, 8, 128, 1536,
 48)` at m 2048 and no tail at m 4096.
 
@@ -281,8 +278,8 @@ call, against aiter's tuned `gemm_a16w16`, one MI355X, FlyDSL 0.3.2; every size 
 | N 28672 × K 512 *(field, E4)* | 1.339, 1.408, 1.298, 1.452, 1.173 |
 | N 6144 × K 1536 *(field, E5)* | 1.257, 1.172, 1.156; m 2048, 4096 left to aiter |
 
-`kernel_5/`–`kernel_8/` were not run for this page; their values (E11–E15) are stored with the kernels, one run per
-delivery, the ruler's settings not stored.
+The four other kernels were not run for this page; their values (E11–E15) are one run per size, the ruler's
+settings not recorded.
 
 ## Evidence
 
@@ -298,9 +295,9 @@ flushed before each call, one MI355X, aiter 0.1.21.dev66+gdbd8bf5bd.
 - E7 [2026-11, gfx950, FlyDSL 0.3.2, N=3, a CUDA-graph timer, medians of 3–9 readings (first run) and of 4 (later run), `torch.matmul` re-timed in the same runs] N 6144 × K 1536 at m 2048: 256×192, 128×192, 128×96, 128×256, 256×128 and 128×128 tiles at 2–4 stages read 38.35–55.89 µs against `torch.matmul` 33.97–34.07; later the 256×192 two-stage row with A first, read order and `soffset` 36.91 against 34.08
 - E8 [2026-11, gfx950, FlyDSL 0.3.2, N=20, a stress check of the call under contention against the call alone, and a 20-run probe per condition on streams limited to 16 and 64 CUs] N 3584 × K 512, m 256, an earlier build (64×64, BK 64, A 5 / B 4 slots, C staged through LDS): the stress check failed on 16 CUs, and the probe gave 2 bad runs, with and without the row guard; the symmetric ring, separate depths with C from registers, 32×112 with separate depths, and m 1024 either way gave 0; cause not found; the `lgkmcnt(0)` fence on every stage barrier was kept afterwards, and the probe was not rerun with it
 - E9 [2026-11, gfx950, FlyDSL 0.3.2, N=20, eager and op-level CUDA-graph stress on one MI355X, each try compared byte for byte with an eager call alone] the N 2048 × K 2048 build of E1 and the N 3584 × K 512, N 7168 × K 512, N 28672 × K 512 and N 6144 × K 1536 kernels, every size: streams limited to 16 and 64 CUs; a second concurrent call on the same inputs; one captured graph replayed on the same inputs, 20 tries each; one graph replayed 24 times with three input sets rotated into its buffers; two calls at once on two streams with different inputs, unrestricted and both on the same 64 CUs, 20 tries each: 0 tries differ, no hang
-- E10 [2026-11, gfx950, FlyDSL 0.3.2, N=?, a separate run; ruler not stated in the record] at m 256, 512, 1024, 2048, 4096: N 2048 × K 2048 1.212, 1.234, 1.225, 1.059, 1.034; N 3584 × K 512 1.590, 1.519, 1.356, 1.531, 1.387; N 7168 × K 512 1.155, 1.370, 1.798, 1.351, 1.265; N 28672 × K 512 1.350, 1.481, 1.285, 1.432, 1.157; N 6144 × K 1536 at m 256, 512, 1024: 1.258, 1.175, 1.165; all 23 sizes at or above 1.03, accuracy passed at each
-- E11 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, stored with four deliveries of `kernel_5/`, one run each] baseline aiter's tuned bf16 GEMM; N 7168 × K 1024, 72 sizes at m 2–600, 20 under 1.05 and 2 under 1.0; m: speedup (µs): 2: 0.993 (4.69); 8: 1.011 (4.63); 12: 1.019 (4.55); 16: 1.033 (4.62); 20: 1.16 (4.62); 28: 1.196 (4.64); 30: 1.196 (4.71); 44: 1.095 (5.11); 52: 1.248 (5.25); 56: 1.223 (5.34); 60: 1.247 (5.52); 68: 1.093 (6.2); 108: 1.059 (6.64); 112: 1.056 (6.73); 116: 1.06 (6.78); 120: 1.049 (6.79); 124: 1.056 (6.86); 128: 1.059 (6.88); 132: 1.145 (7.8); 192: 1.061 (8.48); 204: 1.047 (8.64); 220: 1.034 (8.89); 236: 1.026 (9.1); 240: 1.025 (9.12); 244: 1.022 (9.22); 256: 1.015 (9.35); 260: 1.089 (10.6); 300: 1.072 (11.0); 480: 0.974 (13.1); 600: 1.126 (15.9); N 7168 × K 1792: 256: 1.021 (14.3); 260: 1.117 (15.9); 480: 0.997 (19.2); accuracy passed at every size
-- E12 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, stored with the four deliveries of the two N 7168 × K 1536 texts, one run each] baseline aiter's tuned bf16 GEMM; the second text's 52 sizes at m 35–315, m: speedup (µs): 90: 1.073 (8.6); 95: 1.044 (8.89); 130: 1.578 (10.4); 144: 1.544 (10.7); 145: 1.034 (10.7); 150: 1.021 (10.8); 155: 1.017 (10.9); 176: 1.459 (11.2); 180: 0.988 (11.3); 185: 0.983 (11.4); 190: 0.977 (11.4); 192: 0.973 (11.5); 195: 1.419 (11.5); 205: 1.394 (11.8); 255: 1.299 (12.8); 256: 1.031 (12.8); 260: 1.075 (15.3); 315: 1.071 (15.9); its 18 sizes at m 1–8192: 64: 1.038 (7.49); the first text's 60 sizes at m 1–16384: 64: 1.035 (7.62); 80: 1.073 (8.56); 96: 1.054 (8.96); 320: 1.07 (15.7); 384: 1.08 (16.5); 475: 0.999 (17.8); 2100: 1.017 (37.8); its 13 sizes at m 325–380: 335: 1.059 (16.0); 340: 1.072 (16.0); accuracy passed at every size
-- E13 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, stored with `kernel_6.py`, one run] baseline aiter's tuned bf16 GEMM; N 8192 × K 1024, 98 sizes at m 7–6248, 25 under 1.05, none under 1.0; m: speedup (µs): 7: 1.554 (4.6); 21: 1.021 (4.94); 24: 1.02 (4.97); 28: 1.03 (4.95); 104: 1.049 (6.75); 105: 1.044 (6.81); 112: 1.04 (6.89); 120: 1.049 (6.95); 126: 1.041 (7.07); 128: 1.021 (7.29); 133: 1.22 (7.47); 184: 1.133 (8.14); 192: 1.134 (8.21); 196: 1.021 (9.15); 200: 1.029 (9.13); 203: 1.04 (9.04); 208: 1.048 (9.0); 385: 1.045 (12.1); 416: 1.042 (12.2); 480: 1.049 (12.6); 1339: 1.023 (25.9); 5133: 1.05 (76.1); 5160: 1.045 (76.5); 6248: 1.085 (91.9); accuracy passed at every size
-- E14 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, stored with the two deliveries of `kernel_7/` and three of `kernel_8/`, one run each] baseline aiter's tuned bf16 GEMM; `kernel_7/`, N 7168 × K 768, 75 sizes at m 1–16384, 7 under 1.05, none under 1.0; m: speedup (µs): 1: 1.042 (4.38); 65: 1.056 (5.49); 70: 1.049 (5.49); 75: 1.046 (5.51); 85: 1.049 (5.54); 90: 1.046 (5.57); 95: 1.054 (5.59); 115: 1.064 (5.82); 120: 1.052 (5.88); 125: 1.056 (5.98); 260: 1.045 (9.59); 265: 1.073 (9.53); 315: 1.109 (9.56); 335: 1.093 (9.66); 480: 1.097 (10.2); 2100: 1.03 (23.1); 16384: 1.091 (143.0); `kernel_8/`, N 7168 × K 1024, 7 sizes: 4: 1.015 (4.43); 8: 1.032 (4.46); 16: 1.018 (4.54); 24: 1.101 (4.98); 32: 1.017 (5.01); 48: 1.056 (5.46); 64: 1.009 (5.94); at N 7168 × K 1536: 64: 1.028 (7.67); accuracy passed at every size
-- E15 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, stored with the deliveries of the texts not carried, one run each] baseline aiter's tuned bf16 GEMM; m: speedup (µs): N 2304 × K 1536, m 1–16384: 1: 1.032 (4.31); 16: 0.991 (4.5); 80: 1.046 (5.48); 85: 1.041 (5.51); 95: 1.025 (5.65); 96: 1.03 (5.66); the m 80–336 text: 240: 1.07 (8.76) at K 1024; 336: 1.191 (8.86) at K 768; 100: 1.028 (9.84) at K 1792; at K 1536 160: 1.015 (10.9); 336: 1.172 (14.6); the m 4096–8191 text at N 2304 × K 1536: 4704: 1.096 (29.5); 4712: 0.973 (31.8); 5120: 0.995 (32.4); the m 4624–16384 text: its 27 sizes on the default configuration 0.342–0.525; at N 3072 × K 512 8192: 1.025 (30.7); 16384: 1.044 (51.6); the one-file N 7168 × K 768 text: 8: 1.01 (4.61); 24: 1.038 (4.66); 32: 1.023 (4.65); 40: 1.044 (4.78); 56: 1.04 (5.1); the one-file N 7168 × K 1536 text (aiter's HGEMM at split-K 1): 80: 1.053 (8.42); 96: 1.053 (8.76); the one-file N 2304 × K 1536 text: 9397: 1.034 (53.6); the single-file text carried by the N 3648 × K 7168 page, at N 7168 × K 768: 96: 1.075 (5.59); accuracy passed at every size named
+- E10 [2026-11, gfx950, FlyDSL 0.3.2, N=?, a separate run; ruler not stated in the record] at m 256, 512, 1024, 2048, 4096: N 2048 × K 2048 1.212, 1.234, 1.225, 1.059, 1.034; N 3584 × K 512 1.590, 1.519, 1.356, 1.531, 1.387; N 7168 × K 512 1.155, 1.370, 1.798, 1.351, 1.265; N 28672 × K 512 1.350, 1.481, 1.285, 1.432, 1.157; N 6144 × K 1536 at m 256, 512, 1024: 1.258, 1.175, 1.165; accuracy passed at each
+- E11 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, one run per size] the band kernel against aiter's tuned bf16 GEMM; N 7168 × K 1024, 72 sizes at m 2–600, 20 less than 5% faster, 2 slower; m: speedup (µs): 2: 0.993 (4.69); 8: 1.011 (4.63); 12: 1.019 (4.55); 16: 1.033 (4.62); 20: 1.16 (4.62); 28: 1.196 (4.64); 30: 1.196 (4.71); 44: 1.095 (5.11); 52: 1.248 (5.25); 56: 1.223 (5.34); 60: 1.247 (5.52); 68: 1.093 (6.2); 108: 1.059 (6.64); 112: 1.056 (6.73); 116: 1.06 (6.78); 120: 1.049 (6.79); 124: 1.056 (6.86); 128: 1.059 (6.88); 132: 1.145 (7.8); 192: 1.061 (8.48); 204: 1.047 (8.64); 220: 1.034 (8.89); 236: 1.026 (9.1); 240: 1.025 (9.12); 244: 1.022 (9.22); 256: 1.015 (9.35); 260: 1.089 (10.6); 300: 1.072 (11.0); 480: 0.974 (13.1); 600: 1.126 (15.9); N 7168 × K 1792: 256: 1.021 (14.3); 260: 1.117 (15.9); 480: 0.997 (19.2); accuracy passed at every size
+- E12 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, one run per size] the two N 7168 × K 1536 kernels against aiter's tuned bf16 GEMM; the second kernel's 52 sizes at m 35–315, m: speedup (µs): 90: 1.073 (8.6); 95: 1.044 (8.89); 130: 1.578 (10.4); 144: 1.544 (10.7); 145: 1.034 (10.7); 150: 1.021 (10.8); 155: 1.017 (10.9); 176: 1.459 (11.2); 180: 0.988 (11.3); 185: 0.983 (11.4); 190: 0.977 (11.4); 192: 0.973 (11.5); 195: 1.419 (11.5); 205: 1.394 (11.8); 255: 1.299 (12.8); 256: 1.031 (12.8); 260: 1.075 (15.3); 315: 1.071 (15.9); its 18 sizes at m 1–8192: 64: 1.038 (7.49); the first kernel's 60 sizes at m 1–16384: 64: 1.035 (7.62); 80: 1.073 (8.56); 96: 1.054 (8.96); 320: 1.07 (15.7); 384: 1.08 (16.5); 475: 0.999 (17.8); 2100: 1.017 (37.8); its 13 sizes at m 325–380: 335: 1.059 (16.0); 340: 1.072 (16.0); accuracy passed at every size
+- E13 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, one run per size] the N 8192 kernel against aiter's tuned bf16 GEMM; K 1024, 98 sizes at m 7–6248, 25 less than 5% faster, none slower; m: speedup (µs): 7: 1.554 (4.6); 21: 1.021 (4.94); 24: 1.02 (4.97); 28: 1.03 (4.95); 104: 1.049 (6.75); 105: 1.044 (6.81); 112: 1.04 (6.89); 120: 1.049 (6.95); 126: 1.041 (7.07); 128: 1.021 (7.29); 133: 1.22 (7.47); 184: 1.133 (8.14); 192: 1.134 (8.21); 196: 1.021 (9.15); 200: 1.029 (9.13); 203: 1.04 (9.04); 208: 1.048 (9.0); 385: 1.045 (12.1); 416: 1.042 (12.2); 480: 1.049 (12.6); 1339: 1.023 (25.9); 5133: 1.05 (76.1); 5160: 1.045 (76.5); 6248: 1.085 (91.9); accuracy passed at every size
+- E14 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, one run per size] baseline aiter's tuned bf16 GEMM; the K 768 kernel, N 7168, 75 sizes at m 1–16384, 7 less than 5% faster, none slower; m: speedup (µs): 1: 1.042 (4.38); 65: 1.056 (5.49); 70: 1.049 (5.49); 75: 1.046 (5.51); 85: 1.049 (5.54); 90: 1.046 (5.57); 95: 1.054 (5.59); 115: 1.064 (5.82); 120: 1.052 (5.88); 125: 1.056 (5.98); 260: 1.045 (9.59); 265: 1.073 (9.53); 315: 1.109 (9.56); 335: 1.093 (9.66); 480: 1.097 (10.2); 2100: 1.03 (23.1); 16384: 1.091 (143.0); the small-m ring kernel, N 7168 × K 1024, 7 sizes: 4: 1.015 (4.43); 8: 1.032 (4.46); 16: 1.018 (4.54); 24: 1.101 (4.98); 32: 1.017 (5.01); 48: 1.056 (5.46); 64: 1.009 (5.94); at N 7168 × K 1536: 64: 1.028 (7.67); accuracy passed at every size
+- E15 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, N=1, one run per size, kernels whose source this book does not carry] baseline aiter's tuned bf16 GEMM; m: speedup (µs): N 2304 × K 1536, m 1–16384: 1: 1.032 (4.31); 16: 0.991 (4.5); 80: 1.046 (5.48); 85: 1.041 (5.51); 95: 1.025 (5.65); 96: 1.03 (5.66); the m 80–336 kernel: 240: 1.07 (8.76) at K 1024; 336: 1.191 (8.86) at K 768; 100: 1.028 (9.84) at K 1792; at K 1536 160: 1.015 (10.9); 336: 1.172 (14.6); the m 4096–8191 kernel at N 2304 × K 1536: 4704: 1.096 (29.5); 4712: 0.973 (31.8); 5120: 0.995 (32.4); the m 4624–16384 kernel: its 27 sizes on the default configuration 0.342–0.525; at N 3072 × K 512 8192: 1.025 (30.7); 16384: 1.044 (51.6); the N 7168 × K 768 kernel for m 8–16384: 8: 1.01 (4.61); 24: 1.038 (4.66); 32: 1.023 (4.65); 40: 1.044 (4.78); 56: 1.04 (5.1); an N 7168 × K 1536 kernel of aiter's HGEMM at split-K 1: 80: 1.053 (8.42); 96: 1.053 (8.76); the N 2304 × K 1536 kernel for m 893–16384: 9397: 1.034 (53.6); the exchange-tree kernel of the N 3648 × K 7168 page, at N 7168 × K 768: 96: 1.075 (5.59); accuracy passed at every size named

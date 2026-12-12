@@ -3,12 +3,16 @@
 
 Two sources, each written as JSON lines of candidates (`source`, `kind`, `where`, `text`, `signals`, `state`):
 
-- `prs`: the pull requests merged into the repository in a window, read through `gh` (GET only). From each: the
+- `prs`: the pull requests merged into the repository's main in a window, read through `gh` (GET only); a window of
+  `PR_LIMIT` or more is refused rather than read in part. From each: the
   sections of its description that say what it gave up or did not run (Tradeoffs, Not run, Risk, Tried and left
   out, Known limits, Review fixes); its inline review threads with the author's reply, classed as accepted
   ("Fixed in", "Confirmed", ...), declined ("Kept", "Pre-existing", ...) or unanswered; its own fix and revert
   commits (squashed away on main, kept on the pull request); and the later commits on main that fix or revert
-  files it changed, found by the files, since a follow-up rarely names the pull request it fixes.
+  files it changed, found by the files, since a follow-up rarely names the pull request it fixes, once however many
+  of the window's pull requests it follows (`follows`). The measurement bot's pull requests are read by title,
+  with the files they changed and their commit on main (`files`, `commit`). A pull request's files are gh's first
+  100 and, past those, its commit's on main.
 - `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
   agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
   what was measured; operator messages (forge-say); the validator's findings and demotions
@@ -36,6 +40,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -60,6 +65,10 @@ FIX_SUBJECT_RE = re.compile(
     r"^(fix|revert)\b|\bwithdraw|\bdrop\b.*\b(under|no faster|ties)|follow-ups? from|from .*review",
     re.IGNORECASE,
 )
+# The measurement bot's pull requests (stored speedups and times): read by title alone. Every other pull request,
+# another bot's or app's included (shepherd's deliveries), is read whole.
+MEASUREMENT_RE = re.compile(r"^perf: measurements\b")
+PR_LIMIT = 1000  # gh's --limit: a window this full may have lost some, and a later window starts after it
 SIGNAL_WORDS = (
     "silently",
     "stale",
@@ -132,8 +141,27 @@ def candidate(source: str, kind: str, where: str, text: str, state: str = "", **
 # ---------------------------------------------------------------------------------------------------- pull requests
 
 
+class WindowTooFull(Exception):
+    """A window with more merged pull requests than gh lists at once."""
+
+
+GH_ATTEMPTS, GH_BACKOFF_SECONDS = 3, 20
+
+
+def run_gh(args: tuple[str, ...], cwd: Path | None) -> str:
+    """gh's output, tried GH_ATTEMPTS times: a large search through GitHub's GraphQL API fails now and then and
+    passes when asked again. The last failure is raised with what gh said."""
+    for attempt in range(1, GH_ATTEMPTS + 1):
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=cwd)
+        if done.returncode == 0:
+            return done.stdout
+        if attempt < GH_ATTEMPTS:
+            time.sleep(GH_BACKOFF_SECONDS * attempt)
+    raise subprocess.CalledProcessError(done.returncode, ["gh", *args], done.stdout, done.stderr)
+
+
 def gh_json(*args: str, cwd: Path | None = None):
-    out = subprocess.run(["gh", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
+    out = run_gh(args, cwd)
     if not out.strip():
         return []
     try:
@@ -227,6 +255,25 @@ def follow_ups(repo_dir: Path, merged_at: str, files: list[str], number: int) ->
     return found
 
 
+# gh's `files` of a pull request are its first 100
+GH_FILES = 100
+
+
+def pr_files(repo_dir: Path, pr: dict) -> list[str]:
+    """The files a merged pull request changed: gh's list, or past its first GH_FILES all of them, from the
+    pull request's commit on main when the clone has it."""
+    files = [f["path"] for f in pr.get("files") or []]
+    oid = (pr.get("mergeCommit") or {}).get("oid", "")
+    if len(files) < GH_FILES or not oid:
+        return files
+    out = subprocess.run(
+        ["git", "-C", str(repo_dir), "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", oid],
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.splitlines() if out.returncode == 0 and out.stdout.strip() else files
+
+
 def main_ref(repo_dir: Path) -> str:
     """The checkout's main: origin's, another remote's fetched copy, or the local branch."""
     for ref in ("origin/main", "gh/main", "main"):
@@ -241,10 +288,10 @@ def main_ref(repo_dir: Path) -> str:
 
 
 def collect_prs(
-    since: str, until: str | None, repo: str, repo_dir: Path, ledger: Path | None
+    since: str, until: str | None, repo: str, repo_dir: Path, ledger: Path | None, base: str = "main"
 ) -> tuple[list[dict], list[dict]]:
-    """The candidates of the window's pull requests that `ledger` does not list, and the ledger's lines for those
-    read, to add once the candidates are written."""
+    """The candidates of the window's pull requests into `base` that `ledger` does not list, and the ledger's lines
+    for those read, to add once the candidates are written."""
     window = f"merged:>={since}" + (f" merged:<={until}" if until else "")
     prs = gh_json(
         "pr",
@@ -253,26 +300,37 @@ def collect_prs(
         repo,
         "--state",
         "merged",
+        "--base",
+        base,
         "--search",
         window,
         "--limit",
-        "500",
+        str(PR_LIMIT),
         "--json",
-        "number,title,author,mergedAt,body,files",
+        "number,title,author,mergedAt,body,files,mergeCommit",
     )
+    if len(prs) >= PR_LIMIT:
+        raise WindowTooFull(
+            f"{len(prs)} pull requests merged into {base} from {since} to {until or 'now'}: gh lists at most "
+            f"{PR_LIMIT}, so some may be missing; read a shorter window"
+        )
     done = set()
     if ledger and ledger.is_file():
         done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
-    rows, read = [], []
+    rows, read, followed = [], [], {}
     for pr in sorted(prs, key=lambda p: p["number"]):
         number, author = pr["number"], (pr.get("author") or {}).get("login", "")
         if number in done:
             continue
         read.append({"pr": number, "merged": pr["mergedAt"]})
         url = f"https://github.com/{repo}/pull/{number}"
-        files = [f["path"] for f in pr.get("files") or []]
-        if (pr.get("author") or {}).get("is_bot") or author.startswith("app/") or author.endswith("[bot]"):
-            rows.append(candidate("pr", "measurement", url, pr["title"], files=len(files), pr=number))
+        files = pr_files(repo_dir, pr)
+        if MEASUREMENT_RE.match(pr["title"]):
+            # the title says nothing of what was measured: the files and the commit on main do
+            commit = (pr.get("mergeCommit") or {}).get("oid", "")[:10]
+            rows.append(
+                candidate("pr", "measurement", url, pr["title"], files=files, commit=commit, pr=number)
+            )
             continue
         for title, text in body_sections(pr.get("body") or ""):
             if text:
@@ -300,12 +358,15 @@ def collect_prs(
                     candidate("pr", "fix-commit", f"{url}/commits/{commit['sha'][:10]}", message, pr=number)
                 )
         for sha, message in follow_ups(repo_dir, pr["mergedAt"], files, number):
+            if sha in followed:
+                # a commit that changes the files of several of the window's pull requests is one candidate
+                followed[sha]["follows"].append(number)
+                continue
             kind = "revert" if message.lower().startswith("revert") else "follow-up"
-            rows.append(
-                candidate(
-                    "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=number
-                )
+            followed[sha] = candidate(
+                "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=[number]
             )
+            rows.append(followed[sha])
     return rows, read
 
 
@@ -537,6 +598,9 @@ def main(argv: list[str] | None = None) -> int:
     prs.add_argument(
         "--repo-dir", type=Path, default=SKILL_ROOT, help="a checkout with main, for the follow-ups"
     )
+    prs.add_argument(
+        "--base", default="main", help="the branch the pull requests were merged into (default: main)"
+    )
     prs.add_argument("--ledger", type=Path, help="skip the pull requests listed here, and add those read")
     prs.add_argument("--out", type=Path, required=True)
     forge = sub.add_parser("forge", help="forge-loop campaigns' records")
@@ -548,7 +612,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "prs":
         if not args.repo:
             args.repo = gh_json("repo", "view", "--json", "nameWithOwner", cwd=args.repo_dir)["nameWithOwner"]
-        rows, read = collect_prs(args.since, args.until, args.repo, args.repo_dir, args.ledger)
+        try:
+            rows, read = collect_prs(args.since, args.until, args.repo, args.repo_dir, args.ledger, args.base)
+        except WindowTooFull as error:
+            print(f"book_weekly.py prs: {error}", file=sys.stderr)
+            return 1
         out = args.out / "prs.jsonl"
         if args.ledger:
             # the pull requests the ledger skips keep the candidates an earlier run wrote here

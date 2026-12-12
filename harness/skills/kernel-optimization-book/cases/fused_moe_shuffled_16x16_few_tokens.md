@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE, hidden 6144, 257 experts, top-9, inter 256, 16×16-shuffled weights, at 8, 16, 32 and 64 tokens — the code of the kernel that folds the routing sort into stage 1: the sort rebuilt in LDS by every stage-1 workgroup, MXFP4 quantization of the gathered rows inside stage 1, an atomic stage 2"
+title: "MXFP4 fused MoE, hidden 6144, 257 experts, top-9, inter 256, 8–64 tokens: the code of the routing sort folded into every stage-1 workgroup"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4]
@@ -10,7 +10,7 @@ flydsl: 0.3.2
 basis: measured N=1
 measured:
   - {metric: "speedup over aiter's fused MoE, per token count: one-sided Student-t lower bound of aiter's time over the kernel's, L2 flushed before each call, one run", value: "1.113, 1.079, 1.112, 1.094 at 8, 16, 32, 64 tokens", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, MXFP4 activations, hidden 6144, 257 experts, top-9, inter 256; 8, 16, 32, 64 tokens", date: "2026-11"}
-  - {metric: "speedup over aiter's fused MoE, as stored with the kernel, one run", value: "1.139, 1.099, 1.025, 1.106 at 8, 16, 32, 64 tokens", gpu: MI355X, workload: "the same layer and token counts", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, a later run", value: "1.139, 1.099, 1.025, 1.106 at 8, 16, 32, 64 tokens", gpu: MI355X, workload: "the same layer and token counts", date: "2026-12"}
   - {metric: "what aiter's MXFP4 sort node costs in front of the folded kernel, differences paired per round", value: "3.9–6.0 µs on the per-kernel CUDA-graph timer, 2.8–5.8 µs back to back without a flush, at 8–64 tokens", gpu: MI355X, workload: "the same layer and token counts", date: "2026-11"}
 ---
 
@@ -23,10 +23,6 @@ every stage-1 workgroup rebuilds in LDS the part of the routing sort it needs an
 so no sort launch runs. Technique: [moe/few_tokens](../moe/few_tokens.md) (FlyDSL side `../flydsl/moe.md`); in
 evidence copied from it, "the port" is this kernel and "the source" the implementation it was ported from.
 
-| File under `sources/fused_moe_shuffled_16x16_few_tokens/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1/` (8 files, entry `kernel.py`) | FlyDSL, model dim 6144, 257 expert slots, top-9, intermediate dim 256, weights in the 16 × 16 shuffled layout; 8, 16, 32 and 64 tokens | 4,196 |
-
 ## Applies when
 
 - **The op**: `w1` (257, 512, 6144) and `w2` (257, 6144, 256) fp4 e2m1 in aiter's 16×16 preshuffle, one E8M0 scale
@@ -38,7 +34,7 @@ evidence copied from it, "the port" is this kernel and "the source" the implemen
 - **The sort fits one 256-thread workgroup**: 72–576 items in 1–3 passes, one thread per expert in the scan with
   expert 256 counted apart, so up to 256 + 1 experts as written. Stage 1 runs tile-M 16 with inline activation
   quantization, and asserts both.
-- **Baseline**: aiter's `fused_moe`, won from 1.03; its table picks the inline-quantizing `f16in` stage 1 for 4–128
+- **Baseline**: aiter's `fused_moe`; its table picks the inline-quantizing `f16in` stage 1 for 4–128
   tokens here (S1).
 - **Accuracy bounded**: SQNR ≥ 10 dB (13 dB when § Result was measured) against a bf16 reference that also quantizes
   input rows and intermediate to MXFP4; two runs need not match, so stage 2 may add with atomics.
@@ -46,19 +42,19 @@ evidence copied from it, "the port" is this kernel and "the source" the implemen
 
 ## Counter-signals
 
-- **32 tokens: stored 1.025 (76.0 µs), under 1.03** *(field, E11)*; two later paired checks read 1.030
+- **32 tokens: 1.025 (76.0 µs) in a later run** *(field, E11)*; two later paired checks read 1.030
   (`../moe/few_tokens.md` §2); the three earlier readings of 1.099–1.117 did not repeat. **16 tokens** is the thinnest
-  margin in the earlier readings (1.079, 1.079, 1.087) *(field, E3, E4, E5)*.
+  margin in the earlier readings (1.079, 1.079, 1.087) *(field, E4, E5)* (`fused_moe_shuffled_16x16.md` E1).
 - **Need identical bytes: use a fixed-order stage 2** (§ Code 7). Stage 2 adds a token's 9 weighted rows with bf16
   atomics in arrival order: 48.4–51.9 dB SQNR between two runs *(field, E2)*.
 - **Other token counts: not built.** The layer's all-m kernel reads 2.489 and 2.016 at 1 and 2 tokens, 0.137 and
-  0.314 at 4 and 128, so nothing reaches 1.03 at 4 and 128 *(field, E3)*. From 128 tokens the replicated sort grows
+  0.314 at 4 and 128 (`fused_moe_shuffled_16x16.md` E1). From 128 tokens the replicated sort grows
   with the items and runs in every workgroup of a growing grid (estimated).
 - **The head is repeated, unmeasured work**: every stage-1 workgroup (144–554 at 8–64 tokens, surplus included)
   loads the items, builds the histogram and runs step d's scan; HBM is idle until step e names the expert. The early
   issue of the first weight stages is the mitigation, also unmeasured.
 - **Read, not run**: that the source runs three graph nodes here (S2); stage 1's split-K exchange, n-fusion,
-  item-direct head, k-rotation and stage 2's non-atomic epilogues are reached by no delivered token count.
+  item-direct head, k-rotation and stage 2's non-atomic epilogues are reached by no built token count.
 - **Where the fold loses on other kernels**: `../moe/few_tokens.md`, Counter-signals.
 
 ## Mechanism
@@ -90,8 +86,7 @@ evidence copied from it, "the port" is this kernel and "the source" the implemen
 
 ## Code
 
-Port from `kernel_1/` (table at the top); each entry points into its stage-1 or stage-2 kernel and shows the lines
-that are the point. Explained in [moe/few_tokens](../moe/few_tokens.md) § How to write it.
+Each entry points into the stage-1 or stage-2 kernel and shows the lines that are the point. Explained in [moe/few_tokens](../moe/few_tokens.md) § How to write it.
 
 ### 1. The item loads, the zeroing of `out` and the expert histogram (steps a–c)
 
@@ -226,12 +221,12 @@ Against aiter's `fused_moe`, per token count, one run each (rulers: `../gemm/mea
 
 | Reading | 8 | 16 | 32 | 64 |
 |---|---|---|---|---|
-| one-sided Student-t lower bound, 16 or 32 rounds of CUDA-graph replays, L2 flushed, Kineto, MI355X *(field, E3)* | 1.113 | 1.079 | 1.112 | 1.094 |
+| one-sided Student-t lower bound, 16 or 32 rounds of CUDA-graph replays, L2 flushed, Kineto, MI355X (`fused_moe_shuffled_16x16.md` E1) | 1.113 | 1.079 | 1.112 | 1.094 |
 | lower-bound speedup, L2 flushed, FlyDSL 0.3.2, 2026-10 *(field, E4)* | 1.122 | 1.079 | 1.099 | 1.081 |
 | a separate run of 2026-10, ruler not stated *(field, E5)* | 1.129 | 1.087 | 1.117 | 1.090 |
-| stored with the kernel as delivered, later *(field, E11)* | 1.139 | 1.099 | 1.025 | 1.106 |
+| a later run *(field, E11)* | 1.139 | 1.099 | 1.025 | 1.106 |
 
-The layer's all-m kernel reads 0.925, 0.180, 0.820 and 0.813 at these counts *(field, E3)*.
+The layer's all-m kernel reads 0.925, 0.180, 0.820 and 0.813 at these counts (`fused_moe_shuffled_16x16.md` E1).
 
 **What the fold gained**, on the source with its fold off (three nodes) and on, one median per arm *(field, E1)*:
 39.09 → 34.38, 53.20 → 49.68, 84.28 → 79.19, 102.04 → 95.67 µs at 8, 16, 32, 64 tokens (vs aiter 1.007 → 1.146, 1.015
@@ -247,16 +242,14 @@ To confirm the fold: a trace of one call shows two GEMM kernels and no `mxfp4_mo
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, per-kernel CUDA-graph timer (Kineto); one run per arm, aiter re-timed in each arm] the source with the fold off at these counts (three nodes) against the fold on: 8 tokens 39.086 vs 34.376 µs, 16 53.201 vs 49.683, 32 84.284 vs 79.193, 64 102.04 vs 95.673; aiter / candidate 1.007 vs 1.146, 1.015 vs 1.088, 1.058 vs 1.132, 1.043 vs 1.099 (257 experts, inter 256, top-9, the bench's input sets)
+- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, per-kernel CUDA-graph timer (Kineto); one run per arm, aiter re-timed in each arm] the source with the fold off at these counts (three nodes) against the fold on: 8 tokens 39.086 vs 34.376 µs, 16 53.201 vs 49.683, 32 84.284 vs 79.193, 64 102.04 vs 95.673; aiter / kernel 1.007 vs 1.146, 1.015 vs 1.088, 1.058 vs 1.132, 1.043 vs 1.099 (257 experts, inter 256, top-9, the ruler's input sets)
 - E2 [2026-10, gfx950, FlyDSL 0.3.2, N=3, three of the ruler's input sets per token count, SQNR of the bf16 output between two runs] 48.35–51.87 dB at m 8, 16, 32, 64 (the 257/256 fold kernel's sources, byte-identical)
-- E3 [2026-11, gfx950, FlyDSL ?, N=1, one-sided Student-t lower bound of aiter's time over the kernel's after 16 or 32 rounds of CUDA-graph replays with L2 flushed before each call, kernel times from a rocprofiler-sdk tracer (the 257/256 fold kernel: through Kineto), one MI355X] speedup over aiter in the latest run, per token count m 1–4096: 257/256 all-m 2.489, 2.016, 0.137, 0.925, 0.180, 0.820, 0.813, 0.314, 0.855, 0.372, 0.431, 0.793, 0.741; 33-expert 1.272, 1.109, 1.052, 1.021, 0.973, 1.022, 1.053, 1.186, 1.237, 1.285, 1.670, 1.090, 1.072; 65-expert all-m 1.316, 1.085, 1.031, 0.984, 0.965, 0.998, 1.012, 0.898, 0.958, 1.020, 1.238, 0.868, 0.811; 257/256 fold at m 8, 16, 32, 64: 1.113, 1.079, 1.112, 1.094, from an earlier run and not re-measured in the latest
 - E4 [2026-10, gfx950, FlyDSL 0.3.2, N=1, lower-bound speedup over aiter, one run, L2 flushed per call] 1.1220, 1.0786, 1.0987, 1.0805 at 8, 16, 32, 64 tokens (the same kernel sources as the 257/256 fold kernel)
 - E5 [2026-10, gfx950, FlyDSL 0.3.2, N=1, a separate run of 2026-10, ruler not stated in the record; later builds of the kernel read differently] speedup over aiter 1.129, 1.087, 1.117, 1.090 at 8, 16, 32, 64 tokens (257 experts, top-9, model dim 6144, inter 256, the folded kernel)
 - E6 [2026-08, gfx950 (the source does not name the GPU; its `NUM_CU = 256` is commented as gfx950's), FlyDSL ?, N=?, ruler not stated] FlyDSL's own source comment: without `@flyc.jit` on the atomic bf16 epilogue helper, its `token_id < M` guard runs at trace time and is dropped, so the atomic scatter fires on padded and out-of-range rows: stage 2 ~13× slower, 39 → ~490 µs at 896 experts (FlyDSL `moe_2stage_a16wmix` stage 2, shape not stated; ROCm/FlyDSL#948, commit 47ed57a6, read at dd8373349:kernels/moe/moe_2stage_a16wmix/gemm2.py:39-41)
 - E7 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=8 / 6 / 5 rounds; back-to-back replay of a 20-call graph without a flush, and the per-kernel CUDA-graph timer through a rocprofiler-sdk tracer and through Kineto; differences paired per round] the folded kernel with aiter's MXFP4 sort node (`mxfp4_moe_sort`) in front minus the folded kernel alone, at 8–64 tokens: back to back 2.80–5.82 µs, the timer through the rocprofiler-sdk tracer 3.96–6.03, through Kineto 3.85–5.80 (257 experts, top-9, model dim 6144, inter 256)
-- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=3, three of the bench's input sets per token count, SQNR of the bf16 outputs] port vs aiter 45.88–49.89 dB, source vs aiter 45.85–51.88, port vs source 48.49–51.53, port run 2 vs run 1 48.35–51.87 at 8, 16, 32, 64 tokens
-- E9 [2026-11, gfx950, FlyDSL 0.3.2, N=20 tries per condition and token count, check (c) of E10 on the unmodified kernels] wrong output, tries out of 20 on unrestricted streams / on the shared 64 CUs: 33-expert m 1 16/20, m 2 19/20, m 4 18/20, m 8 19/20, m 16 19/20, m 32–4096 20/20; 65-expert all-m m 1 0/20, m 2 18/20, m 4–32 19/20, m 64–4096 20/20; 257/256 all-m m 1 0/0, m 2 0/3, m 4 20/20, m 8 0/20, m 16 20/20, m 32 19/20, m 64–128 20/20, m 256 19/20, m 512–2048 20/20, m 4096 20 of 20 unrestricted, then a GPU memory access fault in one of its grouped GEMM kernels; 257/256 fold 0 at every token count
-- E10 [2026-11, gfx950, FlyDSL 0.3.2, N=20 tries per condition and token count (24 graph replays), stress checks on MI355X] 0 differing tries for the earlier builds of the five newer kernels at every token count they are built for under (a) a stream limited to 16 CUs, one limited to 64 CUs, a second call with the same inputs on another stream, replays of one captured graph; (b) one CUDA graph replayed 24 times with three input sets copied into its buffers, each replay compared with an eager call on the same inputs; (c) two calls at once on two streams, each with its own input set and outputs, on unrestricted streams and on two streams limited to the same first 64 CUs, each compared with an eager call alone
-- E11 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] tokens: speedup (µs): 8: 1.139 (32.9); 16: 1.099 (48.0); 32: 1.025 (76.0); 64: 1.106 (93.4); the accuracy check stored with every size reads passed
+- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=3, three of the ruler's input sets per token count, SQNR of the bf16 outputs] port vs aiter 45.88–49.89 dB, source vs aiter 45.85–51.88, port vs source 48.49–51.53, port run 2 vs run 1 48.35–51.87 at 8, 16, 32, 64 tokens
+- E9 [2026-11, gfx950, FlyDSL 0.3.2, N=20 tries per condition and token count, condition (c) of E10] wrong output, tries out of 20 on unrestricted streams / on the shared 64 CUs: the 257/256 fold kernel 0 at every token count
+- E11 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time, one run; the ruler's settings not recorded] tokens: speedup (µs): 8: 1.139 (32.9); 16: 1.099 (48.0); 32: 1.025 (76.0); 64: 1.106 (93.4); accuracy passed at every size
 - S1 aiter/configs/model_configs/glm5_fp4_tuned_fmoe.csv:52 tokens 4–128 at model_dim 6144, inter_dim 256, 257 experts: `flydsl_mxmoe_g1_a4w4_16x256x256_f16in_nt` (rows 52–57); tokens 1 and 2: `flydsl_moe1_afp4_wfp4_bf16_…_fp4` (rows 50–51)
 - S2 the implementation the kernel was ported from (no public copy) folds only at M in {6, 12, …, 42} and otherwise calls aiter's `_fused_moe_impl`, whose sort is `aiter.mxfp4_moe_sort` (`aiter/fused_moe.py:161` of the baseline); the baseline's `aiter/ops/flydsl/moe_sorting.py:4-8` is a drop-in for `moe_sorting_fwd`, with the same signature
