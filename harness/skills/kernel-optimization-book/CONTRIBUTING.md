@@ -90,7 +90,8 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   - `single-observation`: seen once. Such a page does not say "always" or "never".
 - **A measured number carries its conditions.** In the text, mark it *(field, E1)*, the only accepted form (not
   *(field)* alone, `*field:*` or *(field: …)*); a number another page measured cites its line there, as
-  (`<page>.md` E1). Under `## Evidence` at the end of the page, give one line per mark:
+  (`<page>.md` E1). The sentence gives the line's value, range, unit and conditions, or what it works out from
+  them and how. Under `## Evidence` at the end of the page, give one line per mark:
 
   ```
   - E1 [2026-09, gfx950, FlyDSL ?, N=?, run_perftest cold-L2] 34.1 → 5.0 µs with split-K 12 (1×32×6144)
@@ -107,7 +108,7 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   `unverified` in its line. `S` lines cite public source of other
   repositories as `file:line`; a line about source with no public copy says what that source does and cites
   nothing. Code the reader needs is an entry of that kernel's case page (§ Code).
-- **A record of a kernel or tool that is not here** goes under `## Unverified records`, before `## Evidence`: a
+- **A record of a kernel no page shows, or of a tool the reader cannot get,** goes under `## Unverified records`, before `## Evidence`: a
   reader takes it as a hypothesis. A number measured once on a kernel the page shows (a case's one run per kernel)
   stays where it is, says `N=1`, and supports no "always" or "never". Between
   two arms a gap under 2% is a tie, and a gap of 2–5% is small and to be timed at the reader's own shape.

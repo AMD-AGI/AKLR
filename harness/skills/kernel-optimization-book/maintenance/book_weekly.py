@@ -11,7 +11,8 @@ Two sources, each written as JSON lines of candidates (`source`, `kind`, `where`
   commits (squashed away on main, kept on the pull request); and the later commits on main that fix or revert
   files it changed, found by the files, since a follow-up rarely names the pull request it fixes, once however many
   of the window's pull requests it follows (`follows`). The measurement bot's pull requests are read by title,
-  with the files they changed and their commit on main (`files`, `commit`).
+  with the files they changed and their commit on main (`files`, `commit`). A pull request's files are gh's first
+  100 and, past those, its commit's on main.
 - `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
   agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
   what was measured; operator messages (forge-say); the validator's findings and demotions
@@ -254,6 +255,25 @@ def follow_ups(repo_dir: Path, merged_at: str, files: list[str], number: int) ->
     return found
 
 
+# gh's `files` of a pull request are its first 100
+GH_FILES = 100
+
+
+def pr_files(repo_dir: Path, pr: dict) -> list[str]:
+    """The files a merged pull request changed: gh's list, or past its first GH_FILES all of them, from the
+    pull request's commit on main when the clone has it."""
+    files = [f["path"] for f in pr.get("files") or []]
+    oid = (pr.get("mergeCommit") or {}).get("oid", "")
+    if len(files) < GH_FILES or not oid:
+        return files
+    out = subprocess.run(
+        ["git", "-C", str(repo_dir), "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", oid],
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.splitlines() if out.returncode == 0 and out.stdout.strip() else files
+
+
 def main_ref(repo_dir: Path) -> str:
     """The checkout's main: origin's, another remote's fetched copy, or the local branch."""
     for ref in ("origin/main", "gh/main", "main"):
@@ -304,7 +324,7 @@ def collect_prs(
             continue
         read.append({"pr": number, "merged": pr["mergedAt"]})
         url = f"https://github.com/{repo}/pull/{number}"
-        files = [f["path"] for f in pr.get("files") or []]
+        files = pr_files(repo_dir, pr)
         if MEASUREMENT_RE.match(pr["title"]):
             # the title says nothing of what was measured: the files and the commit on main do
             commit = (pr.get("mergeCommit") or {}).get("oid", "")[:10]

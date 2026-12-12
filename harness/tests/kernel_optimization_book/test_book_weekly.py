@@ -97,6 +97,28 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
     assert json.dumps(rows)
 
 
+def test_a_pull_request_past_ghs_first_files_is_read_from_its_commit_on_main(tmp_path):
+    run = lambda *args: subprocess.run(
+        ["git", "-C", str(tmp_path), *args], check=True, capture_output=True, text=True
+    )
+    run("init", "-q")
+    for i in range(book_weekly.GH_FILES + 5):
+        (tmp_path / f"m{i}.json").write_text("{}")
+    run("add", ".")
+    run("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-m", "perf: measurements")
+    oid = run("rev-parse", "HEAD").stdout.strip()
+    listed = [{"path": f"m{i}.json"} for i in range(book_weekly.GH_FILES)]
+    pr = {"files": listed, "mergeCommit": {"oid": oid}}
+    assert len(book_weekly.pr_files(tmp_path, pr)) == book_weekly.GH_FILES + 5
+    assert book_weekly.pr_files(tmp_path, {"files": listed[:3], "mergeCommit": {"oid": oid}}) == [
+        "m0.json",
+        "m1.json",
+        "m2.json",
+    ]
+    # a commit the clone does not have: gh's list
+    assert len(book_weekly.pr_files(tmp_path, {"files": listed, "mergeCommit": {"oid": "0" * 40}})) == 100
+
+
 def test_a_later_fix_of_several_pull_requests_files_is_one_candidate(github, monkeypatch):
     github["pulls"] += [merged(n, f"feat: {n}", "ann") for n in (3, 4, 5)]
     fix = ("1745bb91d1", "fix(gemm): the waits of three kernels are bounded")

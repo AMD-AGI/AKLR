@@ -408,13 +408,13 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 1. **Subtract first.** A week's change leaves the book smaller than it found it, by no set amount:
    `book_budget.py --check origin/main --weekly` refuses one that does not. Cut in this order, least lost first,
    and say in the body which of these each cut is:
-   1. the same fact on several pages: keep it on one, and cite it from the others;
+   1. the same fact on several pages: keep it on one, with its evidence, and cite it from the others;
    2. history and process: what was delivered or withdrawn, and how it was done then;
    3. what is out of date: a kernel no longer here, and what is left over of a conclusion the GPU check turned
       after it was narrowed;
-   4. last, an unverified record (one run, or a kernel or tool that is not here) that has been in the book four
-      weeks or more (`git blame`) and that no GPU check confirmed or could run: such records are where new
-      knowledge comes from, and a record removed is lost.
+   4. last, an unverified record (one run, a kernel no page shows, a tool the reader cannot get) that has been
+      in the book four weeks or more (`git blame`) and that no GPU check confirmed or could run: such records are
+      where new knowledge comes from, and a record removed is lost.
 
    A page over a cap that you edit is cut in what it is over: over its words, remove 1.5 words there for each you
    add; over its title, bring the title under 25 words and leave the text; over the Evidence share, merge
@@ -431,21 +431,28 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
-4. **Refresh drifted numbers, a few pages a week.** Where a measurement candidate shows that a page's speedups
-   or times moved by 4% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before
-   it stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a
-   run inside the window. A move under 4%, or within the spread of the window's own runs of that kernel, is noise:
-   leave the number. A refresh takes its section whole: check every number in it and every conclusion drawn from
-   them (a count, an "all" or "none", a bound, a bandwidth worked out from a time), rewrite those that moved by 4%
-   or more and each conclusion they change, and the front matter's `title`, `regimes` and `measured` with them; a
-   conclusion that still holds stays. As `CONTRIBUTING.md` says, a number of one run of a kernel the page gives
-   stays where it is with `N=1`, and a record of a kernel or tool that is not here goes under
-   `## Unverified records`, the same way for every such kernel. Take the pages with the most drifted numbers
-   first. What a refresh removes counts toward the cut, what it adds against it.
+4. **Refresh drifted numbers, a few pages a week.** Where a measurement candidate shows that a page's speedups or
+   times moved by 8% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before it
+   stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a run
+   inside the window. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the
+   old number, and one within the spread of the window's own runs of that kernel is noise: leave the number. A refresh
+   takes its section whole: the new run is an evidence line of its own, with the values the section states and the
+   conditions its source records ("not recorded" for the others, never inferred from what merged before it); a speedup
+   and its kernel time at a size are one reading, never one old and one new. Where the window changed the ruler (a
+   timer and its floor), a move from the old numbers to `main`'s is the ruler's as much as the kernel's: say so, and
+   recheck each conclusion the old ruler's floor drew. Every number of the section and every conclusion drawn from
+   them (a count, an "all" or "none", a bound, a bandwidth worked out from a time) is rewritten from it, with the
+   front matter's `title`, `regimes` and `measured`; a conclusion that still holds stays, one the new run turns is a
+   correction (step 1's table), and the old line goes when nothing cites it. A number of an older run on another ruler
+   is that run's dated record, not a copy: leave it with its line. As `CONTRIBUTING.md` says, a number of one run of a
+   kernel the page gives stays where it is with `N=1`, and a record of a kernel no page shows, or of a tool the reader
+   cannot get, goes under `## Unverified records`, the same way for every such kernel. Take the pages with the most
+   drifted numbers first. What a refresh removes counts toward the cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
-Every change has its source in the pull request's body: the pull request and commit, or the review thread.
+Every change has its source in the pull request's body: the pull request and commit, or the review thread; a cut
+has its kind and, for a duplicate, the page that keeps it.
 
 ## What earlier changes to the book got wrong
 
@@ -458,6 +465,8 @@ Each of these reached a pull request once; do not repeat them.
   of what it delivered or withdrew.
 - **This repository's commits in a page**, in any form (`main <sha>`, a pinned revision): the lint misses some.
   A page cites another repository at a commit; this one never.
+- **A number its evidence line does not record.** A number beside *(field, E<n>)* is one line E<n> records, or
+  worked out from its values, saying how.
 - **One place corrected, its copies left.** Before you correct a statement, search the book for every page, index
   row, title and front matter field that says it, and correct them all in the same change.
 - **A source of another framework, version or kernel.** Check that the source is about the framework, the version
@@ -510,6 +519,9 @@ has ended. The tests are thrown away after: they are never committed, and no pag
 | `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/, from the repository's root>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
 | `expect` | What the values must show: `[{"value": "speedup", "op": "range", "bound": [1.13, 1.35]}]`. `range` is for a stated number or range: the values must span it, each end within 4% (`tolerance`, at most 0.1). Otherwise `op` is one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
 | `old_expect` | When your change replaces a number, what the `old` numbers would show, in the same form. A claim that meets its `old_expect` too is not confirmed: the check could not tell the old text from the new |
+
+A refresh's claim takes, in `where`, the sizes that moved by 8% or more; its bounds are `main`'s values for them and
+its `old_expect` the page's. A record moved out of `## Unverified records` is a new claim.
 
 A script:
 - measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's

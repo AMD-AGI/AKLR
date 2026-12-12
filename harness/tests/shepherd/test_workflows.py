@@ -1379,10 +1379,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "A page removed with what only it carried.",
         "A reason nobody counted.",
         "Half a section refreshed.",
+        "A number its evidence line does not record.",
         "Other people's failures in the body.",
     ):
         assert lesson in prompt
-    assert "A move under 4%, or within the spread of the window's own runs of that kernel, is noise" in prompt
+    assert "A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell" in prompt
+    assert "the new run is an evidence line of its own" in prompt
     assert "what `main` keeps for the kernel now, since the GPUs time `main` as it is" in prompt
     assert "An evidence line is kept with its values or removed whole" in prompt
     assert "is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold" in prompt
