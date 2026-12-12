@@ -250,7 +250,7 @@
         "eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.391,
+      "speedup": 1.301,
       "microseconds": 625.0
     },
     {
@@ -265,8 +265,8 @@
         "eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.588,
-      "microseconds": 675.0
+      "speedup": 1.455,
+      "microseconds": 682.0
     }
   ],
   "layout_variants": {
