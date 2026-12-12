@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2560_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2560,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 7168
+      }
+    },
+    {
+      "axes": {
+        "m": 8192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "_shared_qkv.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 TP8 BF16 matrix multiplication on gfx950. Qkv.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _dot_4096(x_ptrs, w_ptrs, BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr):\n    acc = tl.zeros((BLOCK_N, BLOCK_M), tl.float32)\n    for _ in range(0, 4096, 64):\n        acc = tl.dot(tl.load(w_ptrs), tl.load(x_ptrs), acc)\n        x_ptrs += 64\n        w_ptrs += 64\n    return acc\n\n\n@triton.jit\ndef _dot_k_loop(\n    a_ptrs, b_ptrs, BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, USE_CG_B: tl.constexpr\n):\n    K: tl.constexpr = 4096\n    BLOCK_K: tl.constexpr = 256\n    acc = tl.zeros((BLOCK_M, BLOCK_N), tl.float32)\n    for _ in range(0, K, BLOCK_K):\n        a = tl.load(a_ptrs)\n        if USE_CG_B:\n            b = tl.load(b_ptrs, cache_modifier=\".cg\")\n        else:\n            b = tl.load(b_ptrs)\n        acc = tl.dot(a, b, acc)\n        a_ptrs += BLOCK_K\n        b_ptrs += BLOCK_K\n    return acc\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2560, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nQwen3.5's attention qkv_proj (and gated delta-net in_proj_qkvz), eight shards.\n\nAt M = 8192, 256 programs of 8 waves each own 128 rows x 640 columns: pid // 32 picks a group of\n8 row tiles, pid mod 8 the row tile in it and (pid mod 32) // 8 the 640-column slab. The slab is\ncomputed as three tiles in turn, columns 512-639 (128 wide), then 0-255 and 256-511 (256 wide);\nfor each, K is walked in 64 steps of 64 with MFMA via tl.dot into an FP32 accumulator\n(columns x rows), x being loaded again per tile. The 128-wide tile is stored transposed with .cs,\neach 256-wide tile as two 128-column halves with .wt.\nAt M = 7168, rows 0-3071 and rows 3072-7167 are two launches. Rows 0-3071: 240 programs of 8 waves\neach own 128 rows x 256 columns (row tiles grouped 4 at a time), K in 64 steps of 64, stored as\ntwo 128-column halves with .cs. Rows 3072-7167: 256 programs of 8 waves each compute a 128 x 64\ntile in columns 2048-2559, with K split into halves walked together (32 steps of 64) and the two\naccumulators added, then a 128 x 256 tile (of other rows) in columns 0-2047 with K in 64 steps\nof 64; both are stored with .cs. All loops use num_stages = 3.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 7168, 8192).\n\"\"\"\n\nfrom ._shared_qkv import _dot_4096\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_N_MXFP4_QKV_M256 = tl.constexpr(2560)\n_K = tl.constexpr(4096)\n\n\n@triton.jit\ndef _gemm_n640(x_ptr, w_ptr, out_ptr, CLAMP: tl.constexpr):\n    pid = tl.program_id(0)\n    group = pid // 32\n    tile = pid % 32\n    pid_m = group * 8 + tile % 8\n    pid_n = tile // 8\n    offs_m = tl.max_contiguous(pid_m * 128 + tl.arange(0, 128), 128)\n    load_m = tl.minimum(offs_m, 8190 if CLAMP else 8191)\n    offs_k = tl.arange(0, 64)\n    offs_n = tl.max_contiguous(pid_n * 640 + 512 + tl.arange(0, 128), 128)\n    x_ptrs = x_ptr + load_m[None, :] * 4096 + offs_k[:, None]\n    w_ptrs = w_ptr + offs_n[:, None] * 4096 + offs_k[None, :]\n    acc = _dot_4096(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=128)\n    tl.store(\n        out_ptr + offs_m[:, None] * 2560 + offs_n[None, :], tl.trans(acc), cache_modifier=\".cs\"\n    )\n    offs_n = tl.max_contiguous(pid_n * 640 + tl.arange(0, 256), 256)\n    x_ptrs = x_ptr + load_m[None, :] * 4096 + offs_k[:, None]\n    w_ptrs = w_ptr + offs_n[:, None] * 4096 + offs_k[None, :]\n    acc = _dot_4096(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=256)\n    result = tl.permute(tl.reshape(acc, (2, 128, 128)), (1, 2, 0))\n    result0, result1 = tl.split(result)\n    offs_half = pid_n * 640 + tl.arange(0, 128)\n    out_ptrs = out_ptr + offs_half[:, None] + offs_m[None, :] * 2560\n    tl.store(out_ptrs, result0.to(tl.bfloat16), cache_modifier=\".wt\")\n    tl.store(out_ptrs + 128, result1.to(tl.bfloat16), cache_modifier=\".wt\")\n    offs_n += 256\n    x_ptrs = x_ptr + load_m[None, :] * 4096 + offs_k[:, None]\n    w_ptrs = w_ptr + offs_n[:, None] * 4096 + offs_k[None, :]\n    acc = _dot_4096(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=256)\n    result = tl.permute(tl.reshape(acc, (2, 128, 128)), (1, 2, 0))\n    result0, result1 = tl.split(result)\n    offs_half += 256\n    out_ptrs = out_ptr + offs_half[:, None] + offs_m[None, :] * 2560\n    tl.store(out_ptrs, result0.to(tl.bfloat16), cache_modifier=\".wt\")\n    tl.store(out_ptrs + 128, result1.to(tl.bfloat16), cache_modifier=\".wt\")\n\n\ndef _launch_8w3s(kernel, grid, x, weight, out, **meta):\n    kernel[grid](x, weight, out, num_warps=8, num_stages=3, matrix_instr_nonkdim=16, **meta)\n\n\ndef project_m8192(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert weight_k == k == 4096 and n == 2560\n    _launch_8w3s(_gemm_n640, (256,), x, weight, out, CLAMP=m == 8191)\n\n\n@triton.jit\ndef _dot_full(x_ptrs, w_ptrs, BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr):\n    acc = tl.zeros((BLOCK_N, BLOCK_M), tl.float32)\n    for _ in range(0, _K, 64):\n        acc = tl.dot(tl.load(w_ptrs), tl.load(x_ptrs), acc)\n        x_ptrs += 64\n        w_ptrs += 64\n    return acc\n\n\n@triton.jit\ndef _store_128x256(out, acc, offs_m, base_n, CACHE: tl.constexpr):\n    panels = tl.permute(tl.reshape(acc, (2, 128, 128)), (1, 2, 0))\n    panel0, panel1 = tl.split(panels)\n    half_n = base_n + tl.arange(0, 128)\n    dst = out + half_n[:, None] + offs_m[None, :] * _N_MXFP4_QKV_M256\n    tl.store(dst, panel0.to(tl.bfloat16), cache_modifier=CACHE)\n    tl.store(dst + 128, panel1.to(tl.bfloat16), cache_modifier=CACHE)\n\n\n@triton.jit\ndef _gemm_8k(x, weight, out, CLAMP: tl.constexpr):\n    raw_pid = tl.program_id(0)\n    pid = raw_pid % 2 * 128 + raw_pid // 2 if CLAMP else raw_pid\n    group = pid // 32\n    lane = pid % 32\n    offs_m = (group * 8 + lane % 8) * 128 + tl.arange(0, 128)\n    offs_m = tl.max_contiguous(tl.multiple_of(offs_m, 128), 128)\n    load_m = tl.minimum(offs_m, 8190) if CLAMP else offs_m\n    slab_n = lane // 8 * 640\n    offs_k = tl.arange(0, 64)\n    offs_n = slab_n + 512 + tl.arange(0, 128)\n    x_ptrs = x + load_m[None, :] * _K + offs_k[:, None]\n    w_ptrs = weight + offs_n[:, None] * _K + offs_k[None, :]\n    narrow_acc = _dot_full(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=128)\n    tl.store(\n        out + offs_m[:, None] * _N_MXFP4_QKV_M256 + offs_n[None, :],\n        tl.trans(narrow_acc).to(tl.bfloat16),\n        cache_modifier=\".cs\",\n    )\n    for band in tl.static_range(0, 2):\n        base_n = slab_n + band * 256\n        offs_n = base_n + tl.arange(0, 256)\n        x_ptrs = x + load_m[None, :] * _K + offs_k[:, None]\n        w_ptrs = weight + offs_n[:, None] * _K + offs_k[None, :]\n        wide_acc = _dot_full(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=256)\n        _store_128x256(out, wide_acc, offs_m, base_n, CACHE=\".wt\")\n\n\ndef project_m8191(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> torch.Tensor:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert k == weight_k == 4096 and n == 2560\n    storage_m = triton.cdiv(m, 128) * 128\n    out = torch.empty((storage_m, n), dtype=torch.bfloat16, device=x.device)\n    _gemm_8k[256,](\n        x, weight, out, CLAMP=m == 8191, num_warps=8, num_stages=3, matrix_instr_nonkdim=16\n    )\n    return out[:m]\n\n\n_EPILOGUES = {\"wide\": 0, \"native\": 1, \"m_split\": 2}\n\n\n_GRID_MODES = {\"flat\": 0, \"3d\": 1, \"2d\": 2, \"2d_t\": 3}\n\n\n@triton.jit\ndef _dot_half_k_pair(x_ptrs, w_ptrs, BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr):\n    x_hi = x_ptrs + 2048\n    w_hi = w_ptrs + 2048\n    acc_lo = tl.zeros((BLOCK_N, BLOCK_M), tl.float32)\n    acc_hi = tl.zeros((BLOCK_N, BLOCK_M), tl.float32)\n    for _ in range(0, 2048, 64):\n        acc_lo = tl.dot(tl.load(w_ptrs), tl.load(x_ptrs), acc_lo)\n        acc_hi = tl.dot(tl.load(w_hi), tl.load(x_hi), acc_hi)\n        x_ptrs += 64\n        w_ptrs += 64\n        x_hi += 64\n        w_hi += 64\n    return (acc_lo, acc_hi)\n\n\n@triton.jit\ndef _gemm(\n    x_ptr,\n    w_ptr,\n    out_ptr,\n    M: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    GROUP_M: tl.constexpr,\n    GRID_MODE: tl.constexpr,\n    EPILOGUE: tl.constexpr,\n    STORE_CACHE: tl.constexpr,\n    PADDED_M: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n):\n    grid_m = tl.cdiv(M, BLOCK_M)\n    grid_n: tl.constexpr = 2560 // BLOCK_N\n    if GRID_MODE == 1:\n        pid_m = tl.program_id(0) + GROUP_M * tl.program_id(2)\n        pid_n = tl.program_id(1)\n    elif GRID_MODE >= 2:\n        if GRID_MODE == 3:\n            group = tl.program_id(0)\n            in_group = tl.program_id(1)\n        else:\n            in_group = tl.program_id(0)\n            group = tl.program_id(1)\n        pid_m = group * GROUP_M + in_group % GROUP_M\n        pid_n = in_group // GROUP_M\n    else:\n        pid = tl.program_id(0)\n        group_width = GROUP_M * grid_n\n        if grid_m % GROUP_M == 0:\n            group = pid // group_width\n            in_group = pid % group_width\n            pid_m = group * GROUP_M + in_group % GROUP_M\n            pid_n = in_group // GROUP_M\n        else:\n            full_groups: tl.constexpr = grid_m // GROUP_M\n            full_group_pids: tl.constexpr = full_groups * group_width\n            if pid < full_group_pids:\n                group = pid // group_width\n                in_group = pid % group_width\n                pid_m = group * GROUP_M + in_group % GROUP_M\n                pid_n = in_group // GROUP_M\n            else:\n                tail_group: tl.constexpr = grid_m - full_groups * GROUP_M\n                tail_pid = pid - full_group_pids\n                pid_m = full_groups * GROUP_M + tail_pid % tail_group\n                pid_n = tail_pid // tail_group\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    offs_k = tl.arange(0, BLOCK_K)\n    offs_m = tl.max_contiguous(tl.multiple_of(offs_m, BLOCK_M), BLOCK_M)\n    offs_n = tl.max_contiguous(tl.multiple_of(offs_n, BLOCK_N), BLOCK_N)\n    w_ptrs = w_ptr + offs_n[:, None] * 4096 + offs_k[None, :]\n    load_m = tl.minimum(offs_m, M - 1) if PADDED_M else offs_m\n    x_ptrs = x_ptr + offs_k[:, None] + load_m[None, :] * 4096\n    acc = tl.zeros((BLOCK_N, BLOCK_M), tl.float32)\n    for _ in range(0, 4096, BLOCK_K):\n        w = tl.load(w_ptrs)\n        if M % BLOCK_M == 0 or PADDED_M:\n            x = tl.load(x_ptrs)\n        else:\n            x = tl.load(x_ptrs, mask=offs_m[None, :] < M, other=0.0)\n        acc = tl.dot(w, x, acc)\n        w_ptrs += BLOCK_K\n        x_ptrs += BLOCK_K\n    if EPILOGUE == 2:\n        result = tl.reshape(acc, (BLOCK_N, 2, BLOCK_M // 2))\n        result = tl.permute(result, (0, 2, 1))\n        result0, result1 = tl.split(result)\n        offs_half_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 2)\n        out_ptrs0 = out_ptr + offs_n[:, None] + offs_half_m[None, :] * 2560\n        tl.store(out_ptrs0, result0.to(tl.bfloat16), cache_modifier=STORE_CACHE)\n        tl.store(\n            out_ptrs0 + BLOCK_M // 2 * 2560, result1.to(tl.bfloat16), cache_modifier=STORE_CACHE\n        )\n    elif EPILOGUE == 1:\n        result = tl.reshape(acc, (2, BLOCK_N // 2, BLOCK_M))\n        result = tl.permute(result, (1, 2, 0))\n        result0, result1 = tl.split(result)\n        offs_half = pid_n * BLOCK_N + tl.arange(0, BLOCK_N // 2)\n        out_ptrs0 = out_ptr + offs_half[:, None] + offs_m[None, :] * 2560\n        out_ptrs1 = out_ptrs0 + BLOCK_N // 2\n        if M % BLOCK_M == 0 or PADDED_M:\n            tl.store(out_ptrs0, result0.to(tl.bfloat16), cache_modifier=STORE_CACHE)\n            tl.store(out_ptrs1, result1.to(tl.bfloat16), cache_modifier=STORE_CACHE)\n        else:\n            mask = offs_m[None, :] < M\n            tl.store(out_ptrs0, result0.to(tl.bfloat16), mask=mask, cache_modifier=STORE_CACHE)\n            tl.store(out_ptrs1, result1.to(tl.bfloat16), mask=mask, cache_modifier=STORE_CACHE)\n    else:\n        result = tl.trans(acc).to(tl.bfloat16)\n        out_ptrs = out_ptr + offs_m[:, None] * 2560 + offs_n[None, :]\n        if M % BLOCK_M == 0 or PADDED_M:\n            tl.store(out_ptrs, result, cache_modifier=STORE_CACHE)\n        else:\n            tl.store(out_ptrs, result, mask=offs_m[:, None] < M, cache_modifier=STORE_CACHE)\n\n\n@triton.jit\ndef _store_n256(out_ptr, acc, offs_m, base_n, CACHE: tl.constexpr):\n    result = tl.reshape(acc, (2, 128, 128))\n    result = tl.permute(result, (1, 2, 0))\n    result0, result1 = tl.split(result)\n    offs_n = base_n + tl.arange(0, 128)\n    out0 = out_ptr + offs_n[:, None] + offs_m[None, :] * 2560\n    tl.store(out0, result0.to(tl.bfloat16), cache_modifier=CACHE)\n    tl.store(out0 + 128, result1.to(tl.bfloat16), cache_modifier=CACHE)\n\n\n@triton.jit\ndef _gemm_4096(x_ptr, w_ptr, out_ptr):\n    pid = tl.program_id(0)\n    offs_k = tl.arange(0, 64)\n    narrow_pid = pid % 4 * 64 + pid // 4\n    narrow_group = narrow_pid // 32\n    narrow_lane = narrow_pid % 32\n    narrow_m = (narrow_group * 4 + narrow_lane % 4) * 128 + tl.arange(0, 128)\n    narrow_m = tl.max_contiguous(tl.multiple_of(narrow_m, 128), 128)\n    narrow_n = 2048 + narrow_lane // 4 * 64 + tl.arange(0, 64)\n    narrow_n = tl.max_contiguous(tl.multiple_of(narrow_n, 64), 64)\n    x_ptrs = x_ptr + narrow_m[None, :] * 4096 + offs_k[:, None]\n    w_ptrs = w_ptr + narrow_n[:, None] * 4096 + offs_k[None, :]\n    acc_lo, acc_hi = _dot_half_k_pair(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=64)\n    tl.store(\n        out_ptr + narrow_m[:, None] * 2560 + narrow_n[None, :],\n        tl.trans(acc_lo + acc_hi).to(tl.bfloat16),\n        cache_modifier=\".cs\",\n    )\n    group = pid // 32\n    lane = pid % 32\n    wide_m = group * 4 + lane % 4\n    offs_m = wide_m * 128 + tl.arange(0, 128)\n    load_m = tl.max_contiguous(tl.minimum(offs_m, 4095), 128)\n    wide_n = lane // 4\n    offs_n = wide_n * 256 + tl.arange(0, 256)\n    offs_n = tl.max_contiguous(tl.multiple_of(offs_n, 256), 256)\n    x_ptrs = x_ptr + load_m[None, :] * 4096 + offs_k[:, None]\n    w_ptrs = w_ptr + offs_n[:, None] * 4096 + offs_k[None, :]\n    acc = _dot_4096(x_ptrs, w_ptrs, BLOCK_M=128, BLOCK_N=256)\n    _store_n256(out_ptr, acc, offs_m, wide_n * 256, CACHE=\".cs\")\n\n\ndef _launch_4096(x, weight, out):\n    _gemm_4096[256,](x, weight, out, num_warps=8, num_stages=3, matrix_instr_nonkdim=16)\n\n\ndef _launch_tiled(\n    x,\n    weight,\n    out,\n    grid,\n    *,\n    rows,\n    tile=(128, 128, 64),\n    group=2,\n    mapping=\"flat\",\n    epilogue=\"wide\",\n    store=\".cs\",\n    padded_m=False,\n    warps=4,\n    stages=2,\n    waves=0,\n    scheduler=\"\",\n):\n    block_m, block_n, block_k = tile\n    _gemm[grid](\n        x,\n        weight,\n        out,\n        M=rows,\n        BLOCK_M=block_m,\n        BLOCK_N=block_n,\n        BLOCK_K=block_k,\n        GROUP_M=group,\n        GRID_MODE=_GRID_MODES[mapping],\n        EPILOGUE=_EPILOGUES[epilogue],\n        STORE_CACHE=store,\n        PADDED_M=padded_m,\n        num_warps=warps,\n        num_stages=stages,\n        waves_per_eu=waves,\n        matrix_instr_nonkdim=16,\n        llvm_fn_attrs=scheduler,\n    )\n\n\ndef project_m7168(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert weight_k == k\n    _launch_tiled(\n        x,\n        weight,\n        out,\n        (240,),\n        rows=3072,\n        tile=(128, 256, 64),\n        group=4,\n        epilogue=\"native\",\n        store=\".cs\",\n        warps=8,\n        stages=3,\n        scheduler=\"amdgpu-sched-strategy=max-memory-clause\",\n    )\n    _launch_4096(x[3072:], weight, out[3072:])\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    7168: project_m7168,\n    8192: project_m8192,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}

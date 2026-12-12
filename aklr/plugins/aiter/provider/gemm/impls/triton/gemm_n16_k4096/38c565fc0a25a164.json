@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      }
+    },
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 4095
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 1024, 2048 and 4095 each program runs two waves and owns 16 whole output rows (all 16\ncolumns); the tile index is a fixed permutation of the program id within each group of 64.\nx rows and the 16 weight rows are read in K steps with num_stages = 3 software pipelining, each\nstep is a tl.dot on 16 x 16 MFMA into a 16 x 16 FP32 accumulator, and the tile is stored as\nBF16 at row pitch 16.\nAt M = 1024: 64 programs; K is walked in 16 steps of 256 in order.\nAt M = 2048: 128 programs; K is walked in 16 steps of 256 in order; x loads are marked\nevict-first and weight loads evict-last.\nAt M = 4095: 256 programs; K is walked in 8 steps of 512 in order; in the last tile the x\nloads of row 4095 are masked to zero and the store is masked to rows < 4095.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 1024, 2048, 4095).\n\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_MAX_ILP = \"amdgpu-sched-strategy=max-ilp\"\n\n\n@triton.jit\ndef _gemm_kernel_m1024(\n    x,\n    weight,\n    out,\n    M: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    MASK_M: tl.constexpr,\n    SWIZZLE: tl.constexpr,\n    K_STAGGER: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    if SWIZZLE == 3:\n        pid = pid & ~63 | (pid & 15) << 2 | pid >> 4 & 3\n    elif SWIZZLE == 4:\n        low = pid & 63\n        mixed = (low & 3) << 4 | low >> 2\n        pid = pid & ~63 | mixed + 1 & 63\n    elif SWIZZLE == 8:\n        low = pid & 63\n        pid = pid & ~63 | low ^ low >> 1 ^ low >> 2 ^ low >> 3 ^ low >> 4 ^ low >> 5\n    elif SWIZZLE == 14:\n        low = pid & 63\n        pid = pid & ~63 | (low << 1 | low >> 5) & 63\n    elif SWIZZLE == 97:\n        pid = pid * 97 % 320\n    rows = pid * BLOCK_M + tl.arange(0, BLOCK_M)\n    cols = tl.arange(0, 16)\n    k = tl.arange(0, BLOCK_K)\n    x_ptrs = x + rows[:, None] * 4096 + k[None, :]\n    w_ptrs = weight + k[:, None] + cols[None, :] * 4096\n    acc = tl.zeros((BLOCK_M, 16), tl.float32)\n    if K_STAGGER:\n        for iteration in range(4096 // BLOCK_K):\n            k_start = (iteration ^ 15 * tl.program_id(0) & 15) * BLOCK_K\n            a = tl.load(x + rows[:, None] * 4096 + k_start + k[None, :])\n            b = tl.load(weight + k_start + k[:, None] + cols[None, :] * 4096)\n            acc = tl.dot(a, b, acc)\n    else:\n        for _ in range(4096 // BLOCK_K):\n            if MASK_M:\n                a = tl.load(x_ptrs, mask=rows[:, None] < M, other=0.0)\n            else:\n                a = tl.load(x_ptrs)\n            b = tl.load(w_ptrs)\n            acc = tl.dot(a, b, acc)\n            x_ptrs += BLOCK_K\n            w_ptrs += BLOCK_K\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if MASK_M:\n        tl.store(out_ptrs, acc, mask=rows[:, None] < M)\n    else:\n        tl.store(out_ptrs, acc)\n\n\ndef project_m1024(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    bm, bk, warps, waves, swizzle, mask = (16, 256, 2, 0, 3, False)\n    _gemm_kernel_m1024[triton.cdiv(m, bm),](\n        x,\n        weight,\n        out,\n        M=m,\n        BLOCK_M=bm,\n        BLOCK_K=bk,\n        MASK_M=mask,\n        SWIZZLE=swizzle,\n        K_STAGGER=False,\n        num_warps=warps,\n        num_stages=3,\n        waves_per_eu=waves,\n        matrix_instr_nonkdim=16,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-ilp\",\n    )\n\n\n_DIRECT_PLANS_M4095 = {\n    3073: dict(block_m=32, block_k=512, row_order=26, masked=True),\n    4095: dict(\n        block_m=16,\n        block_k=512,\n        row_order=3,\n        masked=True,\n        llvm_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n    ),\n    4096: dict(\n        block_m=16,\n        block_k=512,\n        row_order=3,\n        masked=False,\n        llvm_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n    ),\n    4097: dict(block_m=32, block_k=512, row_order=14, masked=True),\n    5120: dict(block_m=16, block_k=256, waves_per_eu=1, row_order=97, masked=False),\n    6144: dict(block_m=16, block_k=256, waves_per_eu=1, row_order=8, masked=False),\n    7168: dict(block_m=16, block_k=256, row_order=4, masked=False),\n}\n\n\n@triton.jit\ndef _gemm_kernel_m4095(\n    x,\n    weight,\n    out,\n    M: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    MASK_M: tl.constexpr,\n    SWIZZLE: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    if SWIZZLE == 3:\n        pid = pid & ~63 | (pid & 15) << 2 | pid >> 4 & 3\n    elif SWIZZLE == 4:\n        low = pid & 63\n        mixed = (low & 3) << 4 | low >> 2\n        pid = pid & ~63 | mixed + 1 & 63\n    elif SWIZZLE == 8:\n        low = pid & 63\n        pid = pid & ~63 | low ^ low >> 1 ^ low >> 2 ^ low >> 3 ^ low >> 4 ^ low >> 5\n    elif SWIZZLE == 14:\n        low = pid & 63\n        pid = pid & ~63 | (low << 1 | low >> 5) & 63\n    elif SWIZZLE == 26:\n        low = pid & 31\n        pid = pid & ~31 | (low << 1 | low >> 4) & 31\n    elif SWIZZLE == 97:\n        pid = (pid * 97 + 64) % 320\n    rows = pid * BLOCK_M + tl.arange(0, BLOCK_M)\n    cols = tl.arange(0, 16)\n    k = tl.arange(0, BLOCK_K)\n    x_ptrs = x + rows[:, None] * 4096 + k[None, :]\n    w_ptrs = weight + k[:, None] + cols[None, :] * 4096\n    acc = tl.zeros((BLOCK_M, 16), tl.float32)\n    for _ in range(4096 // BLOCK_K):\n        if MASK_M:\n            a = tl.load(x_ptrs, mask=rows[:, None] < M, other=0.0)\n        else:\n            a = tl.load(x_ptrs)\n        b = tl.load(w_ptrs)\n        acc = tl.dot(a, b, acc)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if MASK_M:\n        tl.store(out_ptrs, acc, mask=rows[:, None] < M)\n    else:\n        tl.store(out_ptrs, acc)\n\n\ndef _launch_direct(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    m: int,\n    *,\n    block_m: int,\n    block_k: int,\n    row_order: int,\n    masked: bool,\n    num_warps: int = 2,\n    waves_per_eu: int = 0,\n    llvm_attrs: str = \"\",\n) -> None:\n    _gemm_kernel_m4095[triton.cdiv(m, block_m),](\n        x,\n        weight,\n        out,\n        M=m,\n        BLOCK_M=block_m,\n        BLOCK_K=block_k,\n        MASK_M=masked,\n        SWIZZLE=row_order,\n        num_warps=num_warps,\n        num_stages=3,\n        waves_per_eu=waves_per_eu,\n        matrix_instr_nonkdim=16,\n        llvm_fn_attrs=llvm_attrs,\n    )\n\n\n@triton.jit\ndef _reduce_split_k_kernel(\n    partial,\n    out,\n    N_ELEMENTS: tl.constexpr,\n    SPLIT_K: tl.constexpr,\n    BLOCK: tl.constexpr,\n    MASK: tl.constexpr,\n    INTERLEAVE: tl.constexpr,\n    BASE: tl.constexpr,\n    PARTIAL_STRIDE: tl.constexpr,\n):\n    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    acc = tl.zeros((BLOCK,), tl.float32)\n    for split in range(SPLIT_K):\n        if INTERLEAVE:\n            tile = offsets // 128\n            inner = offsets % 128\n            partial_ptrs = partial + BASE + tile * (128 * SPLIT_K) + split * 128 + inner\n        else:\n            partial_ptrs = partial + BASE + split * PARTIAL_STRIDE + offsets\n        if MASK:\n            acc += tl.load(partial_ptrs, mask=offsets < N_ELEMENTS, other=0.0)\n        else:\n            acc += tl.load(partial_ptrs)\n    if MASK:\n        tl.store(out + offsets, acc, mask=offsets < N_ELEMENTS)\n    else:\n        tl.store(out + offsets, acc)\n\n\n@triton.jit\ndef _split_k_kernel(\n    x,\n    weight,\n    partial,\n    M: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    SPLIT_K: tl.constexpr,\n    MASK_M: tl.constexpr,\n    REDIRECT_LAST: tl.constexpr,\n    ROW_SWIZZLE: tl.constexpr,\n    INTERLEAVE: tl.constexpr,\n    BASE: tl.constexpr,\n    PARTIAL_STRIDE: tl.constexpr,\n):\n    row_pid = tl.program_id(0)\n    if ROW_SWIZZLE == 5:\n        low = row_pid & 31\n        row_pid = row_pid & ~31 | low ^ (low & 3) << 3\n    rows = row_pid * BLOCK_M + tl.arange(0, BLOCK_M)\n    load_rows = tl.minimum(rows, M - 1) if REDIRECT_LAST else rows\n    split = tl.program_id(1)\n    cols = tl.arange(0, 16)\n    k = split * (4096 // SPLIT_K) + tl.arange(0, BLOCK_K)\n    x_ptrs = x + load_rows[:, None] * 4096 + k[None, :]\n    w_ptrs = weight + k[:, None] + cols[None, :] * 4096\n    acc = tl.zeros((BLOCK_M, 16), tl.float32)\n    for _ in range(4096 // SPLIT_K // BLOCK_K):\n        if MASK_M:\n            a = tl.load(x_ptrs, mask=rows[:, None] < M, other=0.0)\n        else:\n            a = tl.load(x_ptrs)\n        b = tl.load(w_ptrs)\n        acc = tl.dot(a, b, acc)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    linear = rows[:, None] * 16 + cols[None, :]\n    if INTERLEAVE:\n        tile = linear // 128\n        inner = linear % 128\n        partial_ptrs = partial + BASE + tile * (128 * SPLIT_K) + split * 128 + inner\n    else:\n        partial_ptrs = partial + BASE + split * PARTIAL_STRIDE + linear\n    if MASK_M:\n        tl.store(partial_ptrs, acc, mask=rows[:, None] < M)\n    else:\n        tl.store(partial_ptrs, acc)\n\n\ndef _launch_split(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    m: int,\n    *,\n    block_m: int,\n    block_k: int,\n    split_k: int,\n    gemm_warps: int,\n    reduce_block: int,\n    reduce_warps: int,\n    gemm_waves: int = 0,\n    row_order: int = 0,\n    interleave: bool = False,\n    base: int = 0,\n    stride_padding: int = 0,\n    llvm_attrs: str = \"\",\n    pad_last_row: bool = False,\n) -> None:\n    physical_m = m + int(pad_last_row)\n    n_elements = physical_m * 16\n    partial_stride = n_elements + stride_padding\n    if interleave:\n        partial = torch.empty(\n            (base + triton.cdiv(n_elements, 128) * 128 * split_k,),\n            dtype=torch.float32,\n            device=x.device,\n        )\n    else:\n        partial = torch.empty(\n            (base + split_k * partial_stride,), dtype=torch.float32, device=x.device\n        )\n    _split_k_kernel[triton.cdiv(physical_m, block_m), split_k](\n        x,\n        weight,\n        partial,\n        M=m,\n        BLOCK_M=block_m,\n        BLOCK_K=block_k,\n        SPLIT_K=split_k,\n        MASK_M=not pad_last_row and m % block_m != 0,\n        REDIRECT_LAST=pad_last_row,\n        ROW_SWIZZLE=row_order,\n        INTERLEAVE=interleave,\n        BASE=base,\n        PARTIAL_STRIDE=partial_stride,\n        num_warps=gemm_warps,\n        num_stages=3,\n        matrix_instr_nonkdim=16,\n        waves_per_eu=gemm_waves,\n        llvm_fn_attrs=llvm_attrs,\n    )\n    _reduce_split_k_kernel[triton.cdiv(n_elements, reduce_block),](\n        partial,\n        out,\n        N_ELEMENTS=n_elements,\n        SPLIT_K=split_k,\n        BLOCK=reduce_block,\n        MASK=n_elements % reduce_block != 0,\n        INTERLEAVE=interleave,\n        BASE=base,\n        PARTIAL_STRIDE=partial_stride,\n        num_warps=reduce_warps,\n    )\n\n\ndef project_m4095(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    split_plan = None\n    if split_plan is not None:\n        _launch_split(x, weight, out, m, **split_plan)\n        return\n    direct_plan = _DIRECT_PLANS_M4095.get(m)\n    if direct_plan is None:\n        direct_plan = dict(block_m=16, block_k=512, row_order=0, masked=True)\n    _launch_direct(x, weight, out, m, **direct_plan)\n\n\nclass _DirectPlan(NamedTuple):\n    launch_m: int\n    block_m: int = 16\n    block_k: int = 256\n    num_warps: int = 2\n    waves_per_eu: int = 0\n    row_order: int = 0\n    redirect_tail: bool = False\n    constrain_tile_range: bool = False\n    llvm_attrs: str = _MAX_ILP\n\n\n_DIRECT_PLANS_M2048 = {\n    1024: _DirectPlan(launch_m=1024, row_order=1, constrain_tile_range=True),\n    1025: _DirectPlan(launch_m=1040, redirect_tail=True, constrain_tile_range=True),\n    2047: _DirectPlan(launch_m=2048, row_order=1, redirect_tail=True, constrain_tile_range=True),\n    2048: _DirectPlan(launch_m=2048, row_order=1, constrain_tile_range=True),\n    3072: _DirectPlan(launch_m=3072, waves_per_eu=3, row_order=2, constrain_tile_range=True),\n    3073: _DirectPlan(launch_m=3088, waves_per_eu=3, row_order=2, redirect_tail=True),\n}\n\n\n@triton.jit\ndef _direct_gemm(\n    x,\n    weight,\n    out,\n    VALID_M: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    ROW_ORDER: tl.constexpr,\n    REDIRECT_TAIL: tl.constexpr,\n    MASK_TAIL: tl.constexpr,\n    IDENTITY_MOD: tl.constexpr,\n    NUM_TILES: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    tile = pid\n    if ROW_ORDER == 1:\n        tile = tile & ~63 | (tile & 15) << 2 | tile >> 4 & 3\n    elif ROW_ORDER == 2:\n        tile = tile & ~63 | (tile & 3) << 4 | tile >> 2 & 15\n    if IDENTITY_MOD:\n        tile %= NUM_TILES\n    output_rows = tile * BLOCK_M + tl.arange(0, BLOCK_M)\n    input_rows = tl.minimum(output_rows, VALID_M - 1) if REDIRECT_TAIL else output_rows\n    cols = tl.arange(0, 16)\n    k = tl.arange(0, BLOCK_K)\n    acc = tl.zeros((BLOCK_M, 16), tl.float32)\n    x_ptrs = x + input_rows[:, None] * 4096 + k[None, :]\n    w_ptrs = weight + k[:, None] + cols[None, :] * 4096\n    for _ in range(4096 // BLOCK_K):\n        if MASK_TAIL:\n            a = tl.load(\n                x_ptrs,\n                mask=output_rows[:, None] < VALID_M,\n                other=0.0,\n                eviction_policy=\"evict_first\",\n            )\n        else:\n            a = tl.load(x_ptrs, eviction_policy=\"evict_first\")\n        acc = tl.dot(a, tl.load(w_ptrs, eviction_policy=\"evict_last\"), acc)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    out_ptrs = out + output_rows[:, None] * 16 + cols[None, :]\n    if MASK_TAIL:\n        tl.store(out_ptrs, acc, mask=output_rows[:, None] < VALID_M)\n    else:\n        tl.store(out_ptrs, acc)\n\n\ndef _run_direct(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, m: int, plan: _DirectPlan\n) -> None:\n    num_tiles = triton.cdiv(plan.launch_m, plan.block_m)\n    mask_tail = plan.launch_m == m and m % plan.block_m != 0\n    _direct_gemm[num_tiles,](\n        x,\n        weight,\n        out,\n        VALID_M=m,\n        BLOCK_M=plan.block_m,\n        BLOCK_K=plan.block_k,\n        ROW_ORDER=plan.row_order,\n        REDIRECT_TAIL=plan.redirect_tail,\n        MASK_TAIL=mask_tail,\n        IDENTITY_MOD=plan.constrain_tile_range,\n        NUM_TILES=num_tiles,\n        num_warps=plan.num_warps,\n        num_stages=3,\n        waves_per_eu=plan.waves_per_eu,\n        matrix_instr_nonkdim=16,\n        llvm_fn_attrs=plan.llvm_attrs,\n    )\n\n\ndef project_m2048(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    plan = _DIRECT_PLANS_M2048.get(m)\n    if plan is None:\n        plan = _DirectPlan(launch_m=m, block_k=512, llvm_attrs=\"\")\n    _run_direct(x, weight, out, m, plan)\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    1024: project_m1024,\n    2048: project_m2048,\n    4095: project_m4095,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}
