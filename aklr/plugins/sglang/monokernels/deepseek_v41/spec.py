@@ -2079,10 +2079,7 @@ class _Built:
             return {}
         # aklr: SGLang 1.0.0's peer / group shards (``e.peer``) hold rows other than this
         # TP rank's slice, so the TP all-reduce below would not reassemble them
-        if any(
-            e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None
-            for e in embeds
-        ):
+        if any(e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None for e in embeds):
             return {}
         dim = embeds[0].dim
         out = torch.empty(
