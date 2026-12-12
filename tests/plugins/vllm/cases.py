@@ -5,6 +5,22 @@
 
 from aklr.core.contract.spec import PointSpec
 
+# MiniMax-M3's MSA attention: bf16 queries and output, the fp8 index and KV caches, int32 tables
+_MSA_DTYPES = {
+    "q": "bfloat16",
+    "index_q": "float8_e4m3fn",
+    "index_k_cache": "float8_e4m3fn",
+    "k_cache": "float8_e4m3fn",
+    "v_cache": "float8_e4m3fn",
+    "index_block_table": "int32",
+    "block_table": "int32",
+    "seq_lens": "int32",
+    "k_scale": "float32",
+    "v_scale": "float32",
+    "out": "bfloat16",
+    "topk_ids": "int32",
+}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # Kimi-K3's attention residual shrunk: a layer folding the pending output into the prefix,
@@ -647,6 +663,41 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         axes={"n_tokens": 3, "n_heads": 12, "head_dim": 32},
         dtypes={"q": "float8_e4m3fn", "out": "float8_e4m3fn"},
         attrs={"out_heads": 16},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's MSA attention at TP4 (16 query heads, one KV and one index head), its tables shrunk to 4 blocks of
+    # 128 tokens: two requests of a speculative verify step (four rows each), then a prefill of two requests
+    PointSpec(
+        contract_id="minimax_m3_msa_decode@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 8,
+        },
+        dtypes=_MSA_DTYPES,
+        attrs={"query_len": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="minimax_m3_msa_prefill@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_starts": 3,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 4,
+        },
+        dtypes={**_MSA_DTYPES, "query_start": "int32"},
+        attrs={},
         layout_variant_name="row_major",
     ),
 )
