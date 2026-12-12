@@ -24,7 +24,7 @@ flowchart TD
 在仓库根目录执行：
 
 ```bash
-python3 -m pip install -r requirements.txt
+python3 -m pip install -r requirements/lint.txt
 python3 -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 PYTHONPATH=benchmarks/kernels python3 -m kernels_report --help
 ```

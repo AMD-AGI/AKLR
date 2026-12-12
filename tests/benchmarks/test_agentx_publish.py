@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Publishing a run replaces only its targets in site-data/agentx, and only main publishes."""
 
 from __future__ import annotations

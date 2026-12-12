@@ -16,8 +16,10 @@ from aklr.core.validation.validators import (
     AuditValidator,
     BenchValidator,
     Progress,
+    SanitizeValidator,
     ValidationScope,
     Validator,
+    VerifyValidator,
 )
 
 __all__ = ["DEFAULT_REPORT_DIR", "main"]
@@ -87,6 +89,9 @@ def main(argv: Sequence[str]) -> int:
                     for first, _, last in [part.partition("-")]
                     for index in range(int(first), int(last or first) + 1)
                 ]
+            if validator_type in (SanitizeValidator, VerifyValidator):
+                validators.append(validator_type(indices))
+                continue
             if not indices:
                 raise ValueError("no visible device and no --devices")
             validators.append(

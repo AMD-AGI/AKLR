@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Plan skips a group only when its run key matches a complete published result."""
 
 from __future__ import annotations

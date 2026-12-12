@@ -82,8 +82,12 @@ For reference: [aklr/plugins/aiter/README.md](../aklr/plugins/aiter/README.md) (
 
 ```bash
 pytest tests                                                # unit tests
-python -m aklr validate --validators audit,bench --devices 0-7  # full validation
+bash .github/scripts/install_validation_deps.sh ~/.aklr-tools  # pinned Volta, rocJITsu, rj_waitcheck
+export PATH=~/.aklr-tools/bin:$PATH
+python -m aklr validate --devices 0-7                           # full validation: audit, bench, sanitize, verify
 ```
+
+Validation runs four validators: `audit` checks the kernel code against the rules; `bench` checks results against the reference and times the kernel against the baseline; `sanitize` runs each launch under rocJITsu and checks its waits with `rj_waitcheck` (`clean`, `rejected` or `unchecked`); `verify` has Volta run workgroup 0 of each launch symbolically on the compiled ISA (`proved`, `rejected` or `unchecked`). Verify's VR1 leaves write-after-write LDS conflicts unchecked, since Volta judges them when written and blind to their values; sanitize decides them when the word is read, by its values. Details: [aklr/plugins/README.md](../aklr/plugins/README.md#validation-and-tests).
 
 ## Contributing
 
