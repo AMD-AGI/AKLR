@@ -1471,7 +1471,6 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     for lesson in (
         "A page removed with what only it carried.",
         "A reason nobody counted.",
-        "Half a section refreshed.",
         "A number its evidence line does not record.",
         "Other people's failures in the body.",
     ):

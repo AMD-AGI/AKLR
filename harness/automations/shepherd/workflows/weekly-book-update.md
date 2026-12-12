@@ -437,8 +437,9 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 4. **Refresh drifted numbers, a few pages a week.** Where a measurement candidate shows that a page's speedups or
    times moved by 8% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before it
    stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a run
-   inside the window. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the
-   old number, and one within the spread of the window's own runs of that kernel is noise: a kernel whose numbers all
+   inside the window: `python3 harness/scripts/kernel_book/book_case_kernels.py --stored <page>` gives it per kernel
+   the page maps. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the old
+   number, and one within the spread of the window's own runs of that kernel is noise: a kernel whose numbers all
    moved less is left, and so is a size whose kernel time is under twice an empty kernel's on either ruler
    (`pitfalls/profiled_timer_floor.md`): it keeps its number, with a sentence that a reading at that floor does not
    hold on another timer, and no "all" or "none" is drawn from it. Count drifted numbers above the floors alone. A
@@ -485,8 +486,6 @@ Each of these reached a pull request once; do not repeat them.
 - **A reason nobody counted.** A body said nearly all of a page's numbers had drifted when most had not, and
   that pages were over a cap they were under. A count, share or cap in the body is one a tool printed or you
   counted.
-- **Half a section refreshed.** Two numbers changed and the conclusions drawn from the old ones stayed beside
-  them (Order of the work, 4).
 - **Other people's failures in the body.** A list in the body named what went wrong in other pull requests. A
   pull request is cited as the source of a change; what it teaches is written as a condition, never as its
   failure or its author's.
