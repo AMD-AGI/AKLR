@@ -509,11 +509,10 @@ no kernel and no configuration. Neither of the lists above names a defect of a k
 ## Claims a GPU must confirm
 
 A change that states a measured number, a speed order, a correct or wrong result, or a hang is confirmed on a GPU
-before the pull request is ready. A statement that source or the ISA settles (`basis: source-semantics`) cites
-the line and needs no GPU; a number moved to another page, or a sentence shortened, with its numbers unchanged
-is no new claim. For each such change write a claim, and when it needs one a test, into
-`/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs them on a CI GPU node, each on two GPUs, once this run
-has ended. The tests are thrown away after: they are never committed, and no page names them.
+before the pull request is ready. A statement that source or the ISA settles (`basis: source-semantics`) cites the
+line and needs no GPU; a number moved to another page, or a sentence shortened, with its numbers unchanged is no new
+claim. For each such change write a claim, and when it needs one a test, into `/tmp/gh-aw/agent/book-weekly/verify/`;
+book-gpu-verify runs them on a CI GPU node, each on two GPUs, once this run has ended.
 
 `verify/manifest.json` is `{"claims": [...]}`, at most 40 (`{"claims": []}` when there is none), each:
 
@@ -555,7 +554,7 @@ each run's values, and `date`, `platform` and `ruler` when, on what and how the 
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the month of `date` (`YYYY-MM`), the GPU and the versions from `platform`, N=2 GPUs, how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
+| `PASS` | Keep the change and its copies. Numbers taken from a run on `main` stay as you wrote them, and that run's evidence line ends with what confirmed them: two GPUs, the month of `date` (`YYYY-MM`), the GPU, the versions `platform` gives for the page's language and its baseline, within the claim's tolerance at the sizes checked. A change no run on `main` measured gives the GPUs' values in an evidence line of its own: those conditions, N=2 GPUs, how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
 | `NOT_RUN` | Take the change and its copies back to `old`; when the two GPUs ran and only disagreed, you may rewrite them to what both measured, as for `FAIL` |
 
