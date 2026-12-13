@@ -13,8 +13,8 @@ bound, every entry past the expanded pages -1 as after vLLM's fill of the whole 
 
 Then the DCP merge route (``mla_dcp_combine``, around vLLM's ``dcp_a2a_lse_reduce``): what it cannot take goes back
 to vLLM, alike on every rank; inside a graph capture, a head width no eager call set up is vLLM's (the op serves
-graph captures only); a width's verdict at its set-up is kept, a group on two hosts and a micro-batched step are
-vLLM's. Its launch, its check and its warm-up need the group's GPUs, so none is run here."""
+graph captures only); a width's verdict at its set-up is kept, a group on two hosts, a device of fewer CUs than the
+launch's workgroups and a micro-batched step are vLLM's. Its launch, its check and its warm-up need the group's GPUs, so none is run here."""
 
 import sys
 import types
@@ -271,11 +271,13 @@ def merge_args(width=128, **changed):
 
 @pytest.fixture
 def group_of_8(monkeypatch):
-    """torch.distributed's default group as vLLM's TP8 sets it up, rank 0's; an object gather over the CPU group
-    finds every rank's object as this rank's (the gathers it ran in ``gathered``)."""
+    """torch.distributed's default group as vLLM's TP8 sets it up, rank 0's, outside a graph capture; an object
+    gather over the CPU group finds every rank's object as this rank's (the gathers it ran in ``gathered``). The
+    route's widths start and end unset, as in a new process."""
     monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
     monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: W)
     monkeypatch.setattr(torch.distributed, "get_rank", lambda group=None: 0)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     gathered = []
 
     def all_gather_object(objects, obj, group=None):
@@ -283,7 +285,9 @@ def group_of_8(monkeypatch):
         objects[:] = [obj] * len(objects)
 
     monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
-    return gathered
+    dcp_combine.forget()
+    yield gathered
+    dcp_combine.forget()
 
 
 @pytest.mark.parametrize(
@@ -336,12 +340,24 @@ def test_a_group_on_more_than_one_host_leaves_the_width_vllms(group_of_8, monkey
     """The kernel opens its peers' memory over HIP IPC: ranks on two hosts leave the width vLLM's at its set-up."""
 
     def two_hosts(objects, obj, group=None):
-        objects[:] = [(f"host{r // 4}", obj[1]) for r in range(len(objects))]
+        objects[:] = [(f"host{r // 4}", *obj[1:]) for r in range(len(objects))]
 
     monkeypatch.setattr(torch.distributed, "all_gather_object", two_hosts)
     args = merge_args(is_lse_base_on_e=False)
     assert MERGE(**args) is FallbackReason.OUT_OF_CONTRACT
     assert MERGE(**args) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_a_device_of_fewer_cus_than_the_launchs_workgroups_leaves_the_width_vllms(group_of_8, monkeypatch):
+    """The launch's workgroups poll each other's puts, so all of them must be resident at once: a device of fewer
+    CUs (a partitioned GPU) leaves the width vLLM's at its set-up, before any launch."""
+    monkeypatch.setattr(dcp_combine.kimi_k3_vllm_dcp_combine, "fallback_reason", lambda **call: None)
+    monkeypatch.setattr(
+        torch.cuda, "get_device_properties", lambda device: types.SimpleNamespace(multi_processor_count=32)
+    )
+    assert MERGE(**merge_args()) is FallbackReason.OUT_OF_CONTRACT
+    assert MERGE(**merge_args()) is FallbackReason.OUT_OF_CONTRACT
+    assert len(group_of_8) == 1
 
 
 def test_a_micro_batched_step_is_vllms(group_of_8, monkeypatch):

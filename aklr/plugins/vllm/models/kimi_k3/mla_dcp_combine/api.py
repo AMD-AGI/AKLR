@@ -20,7 +20,9 @@ against vLLM's own merge on seeded partials, LSE and masks, and a call at each r
 serve at that width, which warms those Points for the graph captures (vLLM makes no eager call at a capture's rows).
 A check out of its bound leaves the width vLLM's on every rank. Inside a graph capture a width not set up is vLLM's.
 The ranks put their partials in each other's memory over HIP IPC, so a group whose ranks are not all on one host
-leaves the width vLLM's at its set-up; a step run as micro-batches (dual-batch overlap: two merges may be in flight
+leaves the width vLLM's at its set-up, and so does a rank whose device has fewer CUs than the launch's workgroups
+(a partitioned GPU): they poll each other's puts, on every rank, so all of them must be resident at once, one a CU
+(the launch runs alone on vLLM's stream). A step run as micro-batches (dual-batch overlap: two merges may be in flight
 at once, the kernel's mailbox serves one) is vLLM's. Over the group's CPU group the ranks agree on the row counts the
 set-up serves, and, at each call in a graph capture, on the dispatcher's verdict before any launch: a rank that
 declines makes every rank's merge vLLM's. A width's verdict at its set-up (a decline too) is kept for the process.
@@ -41,7 +43,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.mla_dcp_combine.contract import KIMI_K3_VLLM_DCP_COMBINE
 
-__all__ = ["kimi_k3_vllm_dcp_combine"]
+__all__ = ["forget", "kimi_k3_vllm_dcp_combine"]
 
 _LOGGER = logging.getLogger(__name__)
 _SAID: set[str] = set()
@@ -49,6 +51,8 @@ _SAID: set[str] = set()
 # rank), else why not
 _WIDTHS: dict[tuple, FallbackReason | None] = {}
 _HEAD_DIMS = (128, 512)
+# the launch's workgroups (its kernel's grid): each waits on puts others make, so a device holds them all at once
+_WORKGROUPS = 256
 # the worst head's relative L2 distance to vLLM's merge at the check: both round a float32 merge to bf16 once
 _CHECK_REL = 0.01
 _CHECK_SEED = 3301  # plus the rank
@@ -77,6 +81,13 @@ def _say(message: str, once: str | None = None) -> None:
         _SAID.add(once)
     if not dist.is_initialized() or dist.get_rank() == 0:
         _LOGGER.warning("aklr DCP combine %s", message)
+
+
+def forget() -> None:
+    """Forget each head width's verdict and the lines logged: the next call sets its width up again, as in a new
+    process. For tests, never under a running model."""
+    _WIDTHS.clear()
+    _SAID.clear()
 
 
 def _declines(cp_attn_out, lse, cp_group, return_lse, seq_lens, query_start_loc, out) -> str | None:
@@ -170,7 +181,6 @@ def _dcp_a2a_lse_reduce(
     if why is not None:
         _say(f"declines: {why}", once=why)
         return FallbackReason.OUT_OF_CONTRACT
-    call = _call(cp_attn_out, cp_attn_lse, seq_lens, query_start_loc, is_lse_base_on_e, out)
     width = cp_attn_out.shape[2]
     key = (cp_attn_out.shape[1], width, bool(is_lse_base_on_e))
     if key not in _WIDTHS:
@@ -180,12 +190,15 @@ def _dcp_a2a_lse_reduce(
                 once=f"c{width}",
             )
             return FallbackReason.NOT_WARMED
+        call = _call(cp_attn_out, cp_attn_lse, seq_lens, query_start_loc, is_lse_base_on_e, out)
         _WIDTHS[key] = _set_up(call, cp_group)
     if _WIDTHS[key] is not None:
         return _WIDTHS[key]
     if not torch.cuda.is_current_stream_capturing():
         _say("serves graph captures only: an eager step's merge is vLLM's", once="eager")
         return FallbackReason.OUT_OF_CONTRACT
+    # the op's arguments (out allocated where vLLM passes none) only for a call that may launch
+    call = _call(cp_attn_out, cp_attn_lse, seq_lens, query_start_loc, is_lse_base_on_e, out)
     # a launch waits on every rank's: every rank's dispatcher must serve this call, or none launches
     agreed = _agreed(kimi_k3_vllm_dcp_combine.fallback_reason(**call), cp_group)
     if agreed is not None:
@@ -252,16 +265,24 @@ def _set_up(call: dict, cp_group) -> FallbackReason | None:
     the op's, else why not."""
     width = call["partials"].shape[2]
     mine = [r for r in _committed_rows(call["partials"].shape[1], width) if _serves(_scratch(call, r))]
-    # each rank's host and served row counts, before any launch: the kernel opens its peers' memory over HIP IPC
+    cus = torch.cuda.get_device_properties(call["partials"].device).multi_processor_count if mine else 0
+    # each rank's host, served row counts and CUs, before any launch: the kernel opens its peers' memory over HIP IPC
     seen = [None] * cp_group.world_size
-    dist.all_gather_object(seen, (socket.gethostname(), mine), group=cp_group.cpu_group)
-    if len({host for host, _ in seen}) > 1:
+    dist.all_gather_object(seen, (socket.gethostname(), mine, cus), group=cp_group.cpu_group)
+    if len({host for host, _, _ in seen}) > 1:
         _say(f"declines {width}-value merges: the group's ranks are on more than one host", once=f"h{width}")
         return FallbackReason.OUT_OF_CONTRACT
-    served = [r for r in mine if all(r in rows for _, rows in seen)]
+    served = [r for r in mine if all(r in rows for _, rows, _ in seen)]
     if not served:
         _say(f"declines {width}-value merges: the op serves no row count of them", once=f"n{width}")
         return FallbackReason.NO_WORKLOAD
+    if min(c for _, _, c in seen) < _WORKGROUPS:
+        _say(
+            f"declines {width}-value merges: a rank's device has {min(c for _, _, c in seen)} CUs, fewer than the "
+            f"launch's {_WORKGROUPS} workgroups, which wait on each other's puts",
+            once=f"u{width}",
+        )
+        return FallbackReason.OUT_OF_CONTRACT
     rows = call["partials"].shape[0] if call["partials"].shape[0] in served else served[0]
     if not _check(call, cp_group, rows):
         return FallbackReason.INACCURATE
