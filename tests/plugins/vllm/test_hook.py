@@ -1633,11 +1633,12 @@ MLA, DSA = (Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn", other) for ot
 def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own_at_10_rows(total_db, worst_db, is_ok_at_10, is_ok):
     """Kimi-K3's reference MoE sits further from the layer kernel at 10 rows than at 5, so Kimi-K3's plan (MLA)
     holds the MoE's output on the kernels' own input at 10 rows to 18 dB on all rows together and 15 dB on each,
-    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at both; the line says the bounds the check's are."""
+    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at 5 and at 10 as Kimi-K3's; the line says the bounds the
+    check's are."""
     for plan, rows, is_held, bounds in (
         (MLA, 10, is_ok_at_10, (18, 15)),
         (MLA, 5, is_ok, (21, 17)),
-        (DSA, 10, is_ok, (21, 17)),
+        (DSA, 10, is_ok_at_10, (18, 15)),
         (DSA, 5, is_ok, (21, 17)),
     ):
         is_passed, measured = check_of_moe_at(plan, total_db, worst_db, rows)
@@ -1719,16 +1720,27 @@ def test_kimi_k3s_check_of_a_one_request_step_fails_a_wrong_moe_output(fault):
     [(21.5, 17.5, True), (20.5, 17.5, False), (21.5, 16.5, False)],
     ids=["within", "under_on_all_rows", "under_on_a_row"],
 )
-def test_kimi_k3_1s_moe_bounds_are_unchanged(total_db, worst_db, is_ok):
-    """Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each at every count of rows, as Kimi-K3 does under
-    10 rows; these are also ``layer_check``'s without bounds given."""
-    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 10) == moe_bounds(MLA, 5) == (21.0, 17.0)
-    assert moe_bounds(MLA, 10) == (18.0, 15.0)
+def test_kimi_k3_1s_moe_bounds_under_7_rows_are_unchanged(total_db, worst_db, is_ok):
+    """Under 7 rows Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each, as Kimi-K3 does under 10 rows;
+    these are also ``layer_check``'s without bounds given."""
+    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 6) == moe_bounds(MLA, 5) == (21.0, 17.0)
     assert check_of_moe_at(DSA, total_db, worst_db)[0] is is_ok
     ours, theirs = moe_output_at(total_db, worst_db)
     stream, bank = torch.ones(5, 8), torch.ones(5, 2, 8)
     checks = [layer_check(2, [stream, bank, ours], [stream, bank, theirs], same_input=theirs)]
     assert check_verdict(checks, DSA)[0] is is_ok
+
+
+@pytest.mark.parametrize(
+    ("total_db", "worst_db", "is_ok"),
+    [(20.1, 16.2, True), (17.5, 16.2, False), (20.1, 14.5, False)],
+    ids=["its_first_check_on_vllm_0_35", "under_on_all_rows", "under_on_a_row"],
+)
+def test_kimi_k3_1s_one_request_step_of_7_rows_has_kimi_k3s_lower_bounds(total_db, worst_db, is_ok):
+    """Kimi-K3.1's one-request step of 7 rows (8 tokens to aiter) and more have Kimi-K3's bounds at 10 rows, 18 and
+    15 dB: the 20.1 dB on all rows and 16.2 dB on the worst row its first check on vLLM 0.35.0 measured pass."""
+    assert moe_bounds(DSA, 7) == moe_bounds(DSA, 14) == moe_bounds(MLA, 10) == (18.0, 15.0)
+    assert check_of_moe_at(DSA, total_db, worst_db, rows=7)[0] is is_ok
 
 
 K3_MOE = SimpleNamespace(

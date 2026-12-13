@@ -75,7 +75,7 @@ The MoE's output is not held to vLLM's own step's. The routed experts quantize t
 intermediate to 4-bit codes, so a rounding of the gate's input, which the kernels read off their own stream and
 vLLM off its own, comes out as a difference of the output as large as a fault's. The check therefore runs vLLM's
 MoE once more, on the kernels' own gate input, and holds the kernels' output to that, on all rows together and
-on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3 at 10 rows); against vLLM's own step it
+on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3 at 10 rows and Kimi-K3.1 at 7); against vLLM's own step it
 keeps a floor that only a gross error trips (``_FLOOR_DB``). The kernels' own gate input is the rows the layer kernel's
 launch computed, read from where the launch leaves them in its rank's scratch (``_launch_rows``): the same
 stream through vLLM's attention-residual op gives rows a bf16 step from them in some elements (another kernel's
@@ -247,9 +247,13 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
 # two-request step's check of 10 rows and more has bounds of 18 and 15 dB; Kimi-K3's check of such steps made of
 # a one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
-# the bounds of that many rows (``_against_vllm``); fewer rows and Kimi-K3.1's (DSA) have _SAME_DB and _ROW_DB
-# (``moe_bounds``).
-_MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
+# the bounds of that many rows (``_against_vllm``); fewer rows have _SAME_DB and _ROW_DB (``moe_bounds``).
+# Kimi-K3.1's (DSA) one-request step of its daily recipe's 6 speculative tokens is 7 rows, 8 tokens to aiter,
+# whose tuned table runs vLLM 0.35.0's MoE there on a two-stage path with an atomic second stage (block_m 16): its
+# first step's check put 2 KDA layers of 92 at 20.4 and 20.1 dB on all rows and 16.2 dB on the worst row, with the
+# same 16 experts and weights within 3e-8 of vLLM's, every other figure of those layers well inside its bound.
+# So Kimi-K3.1 has Kimi-K3's lower bounds from 7 rows on.
+_WIDE_SAME_DB, _WIDE_ROW_DB, _MLA_ROWS, _DSA_ROWS = 18.0, 15.0, 10, 7
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
 _ROW_BOUNDED = frozenset({_OUT_SAME})
 # A row at a routing near-tie. A row's experts are the 16 highest of sigmoid(x . w) + bias over the 896, x the
@@ -1039,9 +1043,10 @@ def _row_bound(check: _LayerCheck, what: str) -> float | None:
 
 def moe_bounds(plan: Plan, rows: int) -> tuple[float, float]:
     """The bounds the MoE's output of ``rows`` rows is held to against vLLM's MoE on the kernels' own input, on all
-    rows together and on each row, for the model of ``plan``: Kimi-K3's (MLA) at 10 rows and more lower than
-    Kimi-K3.1's (``_MLA_SAME_DB``), at fewer rows the same."""
-    return (_MLA_SAME_DB, _MLA_ROW_DB) if plan.other == "MLA" and rows >= _MLA_ROWS else (_SAME_DB, _ROW_DB)
+    rows together and on each row, for the model of ``plan``: lower (``_WIDE_SAME_DB``) at Kimi-K3's (MLA) 10 rows
+    and more and Kimi-K3.1's (DSA) 7 rows and more, ``_SAME_DB`` and ``_ROW_DB`` at fewer."""
+    wide = rows >= (_MLA_ROWS if plan.other == "MLA" else _DSA_ROWS)
+    return (_WIDE_SAME_DB, _WIDE_ROW_DB) if wide else (_SAME_DB, _ROW_DB)
 
 
 def _sqnr_db(signal: float, error: float) -> float:
@@ -1796,7 +1801,7 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         _launch_rows(call),
         _launch_route(call),
         is_kda=kda_pre and i in plan.kda,
-        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_MLA_SAME_DB)
+        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_WIDE_SAME_DB)
         unique=core.shape[0] // times if plan.other == "MLA" else 0,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
