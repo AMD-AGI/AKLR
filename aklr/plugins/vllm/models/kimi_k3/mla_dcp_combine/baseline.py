@@ -38,6 +38,9 @@ class KimiK3VllmDcpCombineBaseline(DistOpBaseline):
         from vllm.distributed.parallel_state import get_tp_group
         from vllm.v1.attention.ops.dcp import dcp_a2a_lse_reduce
 
+        if tp_size == 1:
+            # vLLM runs no merge on one rank (a DCP group of one has no shard to combine)
+            raise NotImplementedError("vLLM's DCP merge runs on a group of two ranks or more")
         if not dist.is_initialized() or dist.get_world_size() != tp_size:
             raise NotImplementedError(f"vLLM's DCP merge needs a group of {tp_size} ranks")
         _vllm_tp(tp_size, partials.device)

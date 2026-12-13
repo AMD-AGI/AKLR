@@ -7,6 +7,7 @@ writes it), and the all-reduce of the shared output. vLLM's TP group is set up o
 first call."""
 
 import contextlib
+import datetime
 import os
 import tempfile
 
@@ -36,15 +37,47 @@ def _short_rpc_base():
         del os.environ["VLLM_RPC_BASE_PATH"]
 
 
+# a rank's wait on the others at the group's store: for its connection, and at each read of a key a peer has yet
+# to write (aiter's IPC handles, at the group's set-up and after each graph capture)
+_STORE_WAIT = datetime.timedelta(seconds=120)
 # the TCPStore that stands in for the default process group's store in this process (_tcp_default_store)
 _TCP = []
 
 
+def _group_store(world):
+    """A TCPStore of torch.distributed's default group, whose ranks are processes of one host: rank 0 hosts it on
+    a free local port, which the others get over the group and connect to. Every rank calls it at the same point.
+    A rank's connection and its reads give up after ``_STORE_WAIT``. The ranks tell each other how theirs went
+    before any goes on: where rank 0 could host none or a rank could not connect, every rank raises."""
+    rank, store, port, failure = dist.get_rank(), None, [None], None
+    try:
+        if rank == 0:
+            store = dist.TCPStore(
+                "127.0.0.1", 0, world, is_master=True, timeout=_STORE_WAIT, wait_for_workers=False
+            )
+            port = [store.port]
+    except Exception as e:  # noqa: BLE001 -- every rank must still reach the collectives
+        failure = f"{type(e).__name__}: {e}"
+    dist.broadcast_object_list(port, src=0, device="cpu")
+    try:
+        if rank != 0 and port[0] is not None:
+            store = dist.TCPStore("127.0.0.1", port[0], world, is_master=False, timeout=_STORE_WAIT)
+    except Exception as e:  # noqa: BLE001 -- as above
+        failure = f"{type(e).__name__}: {e}"
+    failures = [None] * world
+    dist.all_gather_object(failures, failure)
+    if any(failures):
+        which = "; ".join(f"rank {r}: {why}" for r, why in enumerate(failures) if why)
+        raise RuntimeError(f"the group's TCP store could not be set up ({which})")
+    return store
+
+
 def _tcp_default_store():
     """aiter's custom all-reduce (vLLM 0.35.0's TP all-reduce on ROCm) swaps its IPC handles over the default process
-    group's store and asserts it is a TCPStore; AKLR's ranks meet over a FileStore. A TCPStore on this host, its port
-    passed over that store, stands in for the default store from here on in this process (aiter reads it at each
-    buffer pool it builds). A default store that is a TCPStore already is kept."""
+    group's store and asserts it is a TCPStore; AKLR's ranks meet over a FileStore. The group's own TCPStore
+    (``_group_store``) stands in for the default store from vLLM's TP group's set-up on, for the process's life, as
+    long as that group's (aiter reads the store at each buffer pool it builds, after each graph capture too). A
+    default store that is a TCPStore already is kept. Every rank calls it at the same point."""
     if _TCP:
         return
     c10d = dist.distributed_c10d
@@ -54,14 +87,7 @@ def _tcp_default_store():
     if isinstance(inner, dist.TCPStore):
         _TCP.append(store)
         return
-    rank, world = dist.get_rank(), dist.get_world_size()
-    if rank == 0:
-        tcp = dist.TCPStore("127.0.0.1", 0, world, True, wait_for_workers=False)
-        store.set("aklr_kimi_k3_vllm_tp_tcp_port", str(tcp.port))
-    else:
-        tcp = dist.TCPStore(
-            "127.0.0.1", int(store.get("aklr_kimi_k3_vllm_tp_tcp_port").decode()), world, False
-        )
+    tcp = _group_store(dist.get_world_size())
     _TCP.append(tcp)
     c10d._get_default_store = lambda: tcp
 
