@@ -349,12 +349,16 @@ not what is computed, so it has no contract and no `aklr validate`.
 
 ## Validation and tests
 
-Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
+Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:
 
 - audit: checks the kernel code against the rules, for example that it keeps no state between calls and does not modify read-only inputs.
 - bench: draws several sets of inputs from the contract, and compares the kernel's results with the reference for correctness and with the baseline for performance. After a PR merges, CI writes these results into its JSON files; at runtime, only kernels that passed and are faster than SGLang are used.
+- sanitize: checks compiled kernels with dynamic and static sanitizers — [rocJITsu](https://github.com/ROCm/rocm-systems/tree/develop/emulation/rocjitsu) replays launches to catch LDS races (including value-aware write-after-write) and register hazards, and `rj_waitcheck` checks code objects statically for missing `s_waitcnt` hazards. Each check is `clean`, `rejected` (fails validation), or `unchecked` (fails nothing, e.g. when a tool is missing or cannot run a launch).
+- verify: runs [Volta](https://github.com/francois141/ptx_verifier) symbolically on compiled ISA to check LDS read-write races, barrier epochs, pending register reads, and LDS/global bounds. Each rule is `proved`, `rejected` (fails validation), or `unchecked` (fails nothing; LDS write-after-write conflicts are left unchecked for `sanitize` to decide).
 
-In CI, audit always runs, and bench needs the PR to carry the `ci:gpu` label (a push to main always qualifies). Validation does not run the model, so it does not check routes: check a route by running the model with the plugin on (step 7 of the plugin tutorial).
+Install the pinned `sanitize` and `verify` tools with `bash .github/scripts/install_validation_deps.sh <prefix>` and put `<prefix>/bin` on `PATH`; without them both validators leave paths unchecked.
+
+In CI, audit always runs, and bench, sanitize and verify need the PR to carry the `ci:gpu` label (a push to main always qualifies). Validation does not run the model, so it does not check routes: check a route by running the model with the plugin on (step 7 of the plugin tutorial).
 
 Unit tests:
 

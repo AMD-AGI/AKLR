@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Sweep outcomes and CI summaries without launching a GPU container."""
 
 from __future__ import annotations

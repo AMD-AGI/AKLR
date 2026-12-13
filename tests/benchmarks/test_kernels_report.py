@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """The kernels section of the Pages site: benchmarks/kernels/kernels_report."""
 
 from __future__ import annotations
