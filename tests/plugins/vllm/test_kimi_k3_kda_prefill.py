@@ -13,6 +13,7 @@ import pytest
 import torch
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.kimi_k3.kda_prefill import api as kda_api
@@ -37,9 +38,10 @@ def test_the_route_takes_vllms_parameters():
     assert list(inspect.signature(CHUNK_KDA_PREFILL).parameters) == VLLM_PARAMETERS
 
 
-def vllm_call(direct_out, seqlens=(5, 3)):
+def vllm_call(direct_out, seqlens=(5, 3), conv=CONV):
     """A fused-backend call as kda.py makes it: [1, T, H, D] views, beta a column slice of the
-    fused projection, the recurrent state in pages shared with the convolution state."""
+    fused projection, the recurrent state in pages shared with the convolution state (``conv``
+    columns of it a page)."""
     gen = torch.Generator().manual_seed(0)
     tokens = sum(seqlens)
 
@@ -47,7 +49,7 @@ def vllm_call(direct_out, seqlens=(5, 3)):
         return (torch.randn(*shape, generator=gen) * scale).to(torch.bfloat16)
 
     projection = randn(tokens, HEADS * DIM + HEADS)
-    pages = torch.randn(SLOTS, HEADS * DIM * DIM + CONV, generator=gen)
+    pages = torch.randn(SLOTS, HEADS * DIM * DIM + conv, generator=gen)
     out = torch.empty(1, tokens + 2, HEADS, DIM, dtype=torch.bfloat16)
     return dict(
         q=randn(1, tokens, HEADS, DIM),
@@ -191,10 +193,10 @@ def test_a_shape_served_last_time_skips_the_question_until_dispatch_declines_it(
 CK_SLOTS, NULL = 5, 0
 
 
-def checkpoint_call(offsets, rows, seqlens=(5, 3)):
+def checkpoint_call(offsets, rows, seqlens=(5, 3), conv=CONV):
     call, _ = vllm_call(direct_out=True, seqlens=seqlens)
     gen = torch.Generator().manual_seed(1)
-    pages = torch.randn(CK_SLOTS, HEADS * DIM * DIM + CONV, generator=gen)
+    pages = torch.randn(CK_SLOTS, HEADS * DIM * DIM + conv, generator=gen)
     cache = pages[:, : HEADS * DIM * DIM].view(CK_SLOTS, HEADS, DIM, DIM)
     call.update(
         state_cache=cache,
@@ -277,3 +279,106 @@ def test_a_drawn_snapshot_point_is_inside_its_sequence():
                 assert int(lengths.min()) >= workload["axes"]["n_tokens"] // workload["axes"]["n_seqs"]
                 assert bool((inputs["checkpoint_chunks"].long() * 64 < lengths).all())
     assert several
+
+
+# the route warms an op's committed workloads once a layer shape (its state pages' pitch among it): every test of the
+# warm-up has state pages of a pitch of its own
+CONVS = itertools.count(CONV + 1)
+
+
+def committed(monkeypatch, tmp_path, contract, workloads, heads=HEADS):
+    """The op's committed schemas, as the route reads them: one of ``heads`` heads of DIM, its workloads (n_tokens,
+    n_seqs)."""
+    path = tmp_path / "schema.json"
+    path.write_text(
+        json.dumps(
+            {
+                "contract_id": contract.contract_id,
+                "axes": {
+                    "n_heads": {"type": "const", "value": heads},
+                    "head_dim": {"type": "const", "value": DIM},
+                },
+                "workloads": [{"axes": {"n_tokens": n, "n_seqs": s}} for n, s in workloads],
+            }
+        )
+    )
+    monkeypatch.setattr(kda_api, "committed_schema_paths", lambda directory: [path])
+
+
+def test_the_first_call_runs_each_committed_workload_of_its_rows_once_on_rows_of_its_own(
+    monkeypatch, tmp_path
+):
+    """A layer's first call runs the op once on each committed workload of at most its rows, before its own call, on
+    rows of its own: dense rows of the workload's tokens, its sequences in equal parts, state pages of the layer's
+    pitch but not the layer's. So the kernels' first launch of each committed shape, which compiles it, comes with
+    the first prefill (vLLM's profile run), not with the first request of that shape. Later calls warm nothing."""
+    from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL
+
+    committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL, [(4, 1), (6, 2), (64, 1)])
+    warmed = [(4, 1), (6, 2)]
+    op = Op()
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill", op)
+    call, pages = vllm_call(direct_out=True, conv=next(CONVS))
+    CHUNK_KDA_PREFILL(**call)
+    *warm, own = op.calls
+    assert [(args[0].shape[0], args[8].shape[0]) for args, _ in warm] == warmed
+    for (args, kwargs), (n, seqs) in zip(warm, warmed, strict=True):
+        q, k, v, raw_g, raw_beta, _, _, state_cache, state_indices, has_initial_state, cu_seqlens = args
+        assert all(t.shape == (n, HEADS, DIM) and t.is_contiguous() for t in (q, k, v, raw_g))
+        assert raw_beta.shape == (n, HEADS) and raw_beta.is_contiguous()
+        assert state_cache.shape == (seqs, HEADS * DIM, DIM)
+        assert state_cache.stride(0) == pages.stride(0) and state_cache.data_ptr() != pages.data_ptr()
+        assert state_indices.tolist() == list(range(seqs)) and not has_initial_state.any()
+        assert cu_seqlens[0] == 0 and cu_seqlens[-1] == n and len(cu_seqlens) == seqs + 1
+        assert kwargs["lower_bound"] == call["lower_bound"] and kwargs["out"] is None
+    assert own[0][0].data_ptr() == call["q"].data_ptr()
+    CHUNK_KDA_PREFILL(**call)
+    assert len(op.calls) == len(warm) + 2
+
+
+def test_a_call_of_more_rows_warms_the_workloads_between(monkeypatch, tmp_path):
+    """A layer whose first call was short (no profile run before the first request): a later call of more rows warms
+    the committed workloads past the rows warmed so far, up to its own."""
+    from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL
+
+    committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL, [(4, 1), (64, 1), (512, 1)])
+    op = Op()
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill", op)
+    conv = next(CONVS)
+    CHUNK_KDA_PREFILL(**vllm_call(direct_out=True, conv=conv)[0])
+    CHUNK_KDA_PREFILL(**vllm_call(direct_out=True, seqlens=(40, 30), conv=conv)[0])
+    assert [args[0].shape[0] for args, _ in op.calls] == [4, 8, 64, 70]
+
+
+def test_while_exporting_nothing_is_warmed(monkeypatch, tmp_path):
+    """An export records every call dispatch sees: the warm-up's would be calls the model never made."""
+    from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL
+
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL, [(4, 1)])
+    op = Op()
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill", op)
+    CHUNK_KDA_PREFILL(**vllm_call(direct_out=True, conv=next(CONVS))[0])
+    assert [args[0].shape[0] for args, _ in op.calls] == [8]
+
+
+def test_the_snapshot_op_warms_its_own_workloads_with_no_snapshot_taken(monkeypatch, tmp_path):
+    """A call with snapshots warms the snapshot op's committed workloads: each with its chunks all 0 (no snapshot
+    taken) and staging rows of its own."""
+    from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL_CHECKPOINT
+
+    committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL_CHECKPOINT, [(64, 1), (128, 2), (4096, 1)])
+    op = SnapshotOp()
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill_checkpoint", op)
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill", unasked)
+    call, _ = checkpoint_call([64, 0], [1, NULL], seqlens=(70, 66), conv=next(CONVS))
+    CHUNK_KDA_PREFILL(**call)
+    *warm, own = op.calls
+    rows = (HEADS * DIM, DIM)
+    assert [(args[0].shape[0], args[11].tolist(), tuple(args[12].shape)) for args, _ in warm] == [
+        (64, [0], (1, *rows)),
+        (128, [0, 0], (2, *rows)),
+    ]
+    assert all(args[11].dtype == torch.int32 and args[12].dtype == torch.float32 for args, _ in warm)
+    assert own[0][0].data_ptr() == call["q"].data_ptr()

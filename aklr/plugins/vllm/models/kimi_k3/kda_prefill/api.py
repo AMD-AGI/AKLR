@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import functools
+import json
 
 import torch
 
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
@@ -81,6 +83,9 @@ _SERVED: set[tuple] = set()
 # layer: each layer's snapshot copy is queued on that stream before the next layer's kernel writes them; never kept
 # from inside a graph capture
 _STAGING: dict[tuple, torch.Tensor] = {}
+# the most rows a layer shape's committed workloads were run at (``_warm``), by (op, device, heads, head_dim, the
+# state pages' pitch)
+_WARMED: dict[tuple, int] = {}
 
 
 @functools.cache
@@ -149,6 +154,54 @@ def _null_block_id():
     except ImportError:
         return 0
     return NULL_BLOCK_ID
+
+
+def _workloads(contract, n_heads, head_dim):
+    """(n_tokens, n_seqs) of each committed workload of ``contract`` for ``n_heads`` heads of ``head_dim``, fewest
+    tokens first."""
+    found = set()
+    for path in committed_schema_paths(op_dir(contract.op_package)):
+        schema = json.loads(path.read_text())
+        axes = schema["axes"]
+        if schema["contract_id"] == contract.contract_id and (
+            axes["n_heads"].get("value"),
+            axes["head_dim"].get("value"),
+        ) == (n_heads, head_dim):
+            found.update((w["axes"]["n_tokens"], w["axes"]["n_seqs"]) for w in schema["workloads"])
+    return sorted(found)
+
+
+def _warm(op, contract, common, options):
+    """``op`` run once on each committed workload of at most this call's rows not run yet for the layer's shape: the
+    first launch of a committed shape compiles its kernels (some 180 ms a shape on MI355X, every rank's step waiting
+    on it), so it comes with the first prefill, vLLM's profile run, not with the first request of that shape. Each
+    on rows of its own: dense rows of its tokens, its sequences in equal parts from empty states, state pages of the
+    layer's pitch (the layout its schema takes) but not the layer's, and for the snapshot op no snapshot taken."""
+    q, state = common[0], common[7]
+    n_tokens, n_heads, head_dim = q.shape
+    key = (contract.contract_id, q.device, n_heads, head_dim, state.stride(0))
+    done = _WARMED.get(key, 0)
+    if n_tokens <= done:
+        return
+    _WARMED[key] = n_tokens
+    for n, seqs in _workloads(contract, n_heads, head_dim):
+        if done < n <= n_tokens:
+            rows = [torch.zeros((n, *t.shape[1:]), dtype=t.dtype, device=t.device) for t in common[:5]]
+            pages = torch.empty(seqs * state.stride(0), dtype=state.dtype, device=state.device)
+            sequences = [
+                pages.as_strided((seqs, *state.shape[1:]), state.stride()),
+                torch.arange(seqs, dtype=common[8].dtype, device=q.device),
+                torch.zeros(seqs, dtype=common[9].dtype, device=q.device),
+                torch.tensor(
+                    [i * n // seqs for i in range(seqs + 1)], dtype=common[10].dtype, device=q.device
+                ),
+            ]
+            if contract is KIMI_K3_KDA_PREFILL_CHECKPOINT:
+                sequences += [
+                    torch.zeros(seqs, dtype=torch.int32, device=q.device),
+                    torch.empty((seqs, *state.shape[1:]), dtype=torch.float32, device=q.device),
+                ]
+            op(*rows, *common[5:7], *sequences, **{**options, "out": None})
 
 
 def _contiguous_stand_in(x):
@@ -245,6 +298,19 @@ def _chunk_kda_prefill(
         scale = k.shape[-1] ** -0.5
     memo = (q.shape, q.stride(), q.dtype, raw_beta.stride(), state_cache.shape, state_cache.stride(),
             cu_seqlens.shape, checkpoint_offsets is None, scale, lower_bound, out is None)  # fmt: skip
+    # not while exporting: the export would record the warm-up's calls, which the model never made
+    if not env.AKLR_EXPORT:
+        op, contract = (
+            (kimi_k3_kda_prefill, KIMI_K3_KDA_PREFILL)
+            if checkpoint_offsets is None
+            else (kimi_k3_kda_prefill_checkpoint, KIMI_K3_KDA_PREFILL_CHECKPOINT)
+        )
+        layer = [q[0], k[0], v[0], raw_g[0], raw_beta[0], A_log, g_bias.view(n_heads, head_dim),
+                 state_cache.view(state_cache.shape[0], n_heads * head_dim, head_dim), state_indices,
+                 has_initial_state, cu_seqlens]  # fmt: skip
+        _warm(
+            op, contract, layer, {"state_storage": "strided_rows", "scale": scale, "lower_bound": lower_bound}
+        )
     if memo in _DECLINED:
         return _DECLINED[memo]
     # served last time: skip the question and its stand-ins, dispatch asks again anyway
