@@ -414,13 +414,12 @@ def served_rows() -> tuple[frozenset[int], frozenset[int]]:
     kimi_k3_kda_pre).
 
     The route takes the rows kimi_k3_layer_post's committed schemas hold: a one-request step's and a two-request
-    step's of each model (Kimi-K3's recipe verifies 5 tokens a request, Kimi-K3.1's 7). A KDA layer's attention is
-    kimi_k3_kda_pre's launch at a one-request step alone, a count no smaller taken count divides: the two
-    launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more rows the
-    layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA layer
-    does."""
+    step's of each model (Kimi-K3's recipe verifies 5 tokens a request, Kimi-K3.1's 7). A KDA layer's
+    attention is kimi_k3_kda_pre's launch at the taken rows kimi_k3_kda_pre's committed schemas hold too; at the
+    others the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
+    layer does."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
-    return post, frozenset(r for r in post & kda if not any(s < r and not r % s for s in post))
+    return post, post & kda
 
 
 @functools.cache
