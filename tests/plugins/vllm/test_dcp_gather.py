@@ -13,7 +13,8 @@ bound, every entry past the expanded pages -1 as after vLLM's fill of the whole 
 
 Then the DCP merge route (``mla_dcp_combine``, around vLLM's ``dcp_a2a_lse_reduce``): what it cannot take goes back
 to vLLM, alike on every rank; inside a graph capture, a head width no eager call set up is vLLM's (the op serves
-graph captures only). Its launch, its check and its warm-up need the group's GPUs, so none is run here."""
+graph captures only); a width's verdict at its set-up is kept, a group on two hosts and a micro-batched step are
+vLLM's. Its launch, its check and its warm-up need the group's GPUs, so none is run here."""
 
 import sys
 import types
@@ -258,7 +259,9 @@ def merge_args(width=128, **changed):
     args = {
         "cp_attn_out": torch.zeros(ROWS, HEADS, width, dtype=torch.bfloat16),
         "cp_attn_lse": torch.zeros(ROWS, 128)[:, :HEADS],
-        "cp_group": types.SimpleNamespace(world_size=W, ranks=list(range(W)), rank_in_group=0),
+        "cp_group": types.SimpleNamespace(
+            world_size=W, ranks=list(range(W)), rank_in_group=0, cpu_group=None
+        ),
         "seq_lens": torch.ones(2, dtype=torch.int32),
         "query_start_loc": torch.tensor([0, 5, 10], dtype=torch.int32),
         "out": torch.zeros(ROWS, HEADS // W, width, dtype=torch.bfloat16),
@@ -268,10 +271,19 @@ def merge_args(width=128, **changed):
 
 @pytest.fixture
 def group_of_8(monkeypatch):
-    """torch.distributed's default group as vLLM's TP8 sets it up, rank 0's."""
+    """torch.distributed's default group as vLLM's TP8 sets it up, rank 0's; an object gather over the CPU group
+    finds every rank's object as this rank's (the gathers it ran in ``gathered``)."""
     monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
     monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: W)
     monkeypatch.setattr(torch.distributed, "get_rank", lambda group=None: 0)
+    gathered = []
+
+    def all_gather_object(objects, obj, group=None):
+        gathered.append(obj)
+        objects[:] = [obj] * len(objects)
+
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    return gathered
 
 
 @pytest.mark.parametrize(
@@ -310,12 +322,35 @@ def test_in_a_graph_capture_a_head_width_no_eager_call_set_up_is_vllms(group_of_
 
 
 @pytest.mark.parametrize("width", [128, 512])
-def test_a_head_width_the_op_serves_no_row_count_of_is_vllms_and_set_up_at_no_call(
-    group_of_8, monkeypatch, width
-):
-    """No GPU here: the dispatcher serves no row count, so an eager call sets nothing up (the next one asks again),
-    and a capture after it finds the width not set up."""
+def test_a_head_width_the_op_serves_no_row_count_of_is_vllms_for_the_process(group_of_8, monkeypatch, width):
+    """No GPU here: the dispatcher serves no row count, so the first eager call (one gather of the ranks' hosts and
+    row counts) leaves the width vLLM's, and later calls, a capture's too, take that verdict without asking again."""
     assert MERGE(**merge_args(width)) is FallbackReason.NO_WORKLOAD
     assert MERGE(**merge_args(width)) is FallbackReason.NO_WORKLOAD
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    assert MERGE(**merge_args(width)) is FallbackReason.NOT_WARMED
+    assert MERGE(**merge_args(width)) is FallbackReason.NO_WORKLOAD
+    assert len(group_of_8) == 1
+
+
+def test_a_group_on_more_than_one_host_leaves_the_width_vllms(group_of_8, monkeypatch):
+    """The kernel opens its peers' memory over HIP IPC: ranks on two hosts leave the width vLLM's at its set-up."""
+
+    def two_hosts(objects, obj, group=None):
+        objects[:] = [(f"host{r // 4}", obj[1]) for r in range(len(objects))]
+
+    monkeypatch.setattr(torch.distributed, "all_gather_object", two_hosts)
+    args = merge_args(is_lse_base_on_e=False)
+    assert MERGE(**args) is FallbackReason.OUT_OF_CONTRACT
+    assert MERGE(**args) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_a_micro_batched_step_is_vllms(group_of_8, monkeypatch):
+    """A step run as micro-batches (dual-batch overlap) may have two merges in flight at once: vLLM's."""
+    context = types.SimpleNamespace(ubatch_slices=[slice(0, 5), slice(5, 10)])
+    forward_context = types.ModuleType("vllm.forward_context")
+    forward_context.is_forward_context_available = lambda: True
+    forward_context.get_forward_context = lambda: context
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.forward_context", forward_context)
+    assert MERGE(**merge_args()) is FallbackReason.OUT_OF_CONTRACT
+    assert not group_of_8

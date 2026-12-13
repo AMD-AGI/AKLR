@@ -19,6 +19,11 @@ serving it sets the width up, on every rank at once: its kernel runtime (peer bu
 against vLLM's own merge on seeded partials, LSE and masks, and a call at each row count the op's committed schemas
 serve at that width, which warms those Points for the graph captures (vLLM makes no eager call at a capture's rows).
 A check out of its bound leaves the width vLLM's on every rank. Inside a graph capture a width not set up is vLLM's.
+The ranks put their partials in each other's memory over HIP IPC, so a group whose ranks are not all on one host
+leaves the width vLLM's at its set-up; a step run as micro-batches (dual-batch overlap: two merges may be in flight
+at once, the kernel's mailbox serves one) is vLLM's. Over the group's CPU group the ranks agree on the row counts the
+set-up serves, and, at each call in a graph capture, on the dispatcher's verdict before any launch: a rank that
+declines makes every rank's merge vLLM's. A width's verdict at its set-up (a decline too) is kept for the process.
 ``AKLR_DISABLE=kimi_k3_vllm_dcp_combine@1.0`` hands every call to vLLM."""
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import socket
 
 import torch
 import torch.distributed as dist
@@ -39,8 +45,9 @@ __all__ = ["kimi_k3_vllm_dcp_combine"]
 
 _LOGGER = logging.getLogger(__name__)
 _SAID: set[str] = set()
-# by head width, once its first eager call is past: None where the op takes it (set up on every rank), else why not
-_WIDTHS: dict[int, FallbackReason | None] = {}
+# by (heads, head width, base_e), once its first eager call is past: None where the op takes it (set up on every
+# rank), else why not
+_WIDTHS: dict[tuple, FallbackReason | None] = {}
 _HEAD_DIMS = (128, 512)
 # the worst head's relative L2 distance to vLLM's merge at the check: both round a float32 merge to bf16 once
 _CHECK_REL = 0.01
@@ -104,7 +111,26 @@ def _declines(cp_attn_out, lse, cp_group, return_lse, seq_lens, query_start_loc,
         or not out.is_contiguous()
     ):
         return f"out {tuple(out.shape)} {out.dtype} is not this rank's heads of the merge, dense"
+    if _micro_batched():
+        return "the step runs as micro-batches: two merges may be in flight at once"
     return None
+
+
+def _micro_batched() -> bool:
+    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching), as on every rank."""
+    try:
+        from vllm.forward_context import get_forward_context, is_forward_context_available
+    except ImportError:
+        return False
+    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
+
+
+def _agreed(local: FallbackReason | None, cp_group) -> FallbackReason | None:
+    """The group's verdict, every rank at the same point: None where every rank's is None, else the first rank's,
+    in rank order, that is not. Over the group's CPU group (no launch). Collective."""
+    reasons = [None] * cp_group.world_size
+    dist.all_gather_object(reasons, None if local is None else local.value, group=cp_group.cpu_group)
+    return next((FallbackReason(r) for r in reasons if r is not None), None)
 
 
 def _call(partials, lse, seq_lens, query_start_loc, base_e, out) -> dict:
@@ -146,30 +172,29 @@ def _dcp_a2a_lse_reduce(
         return FallbackReason.OUT_OF_CONTRACT
     call = _call(cp_attn_out, cp_attn_lse, seq_lens, query_start_loc, is_lse_base_on_e, out)
     width = cp_attn_out.shape[2]
-    if width not in _WIDTHS:
+    key = (cp_attn_out.shape[1], width, bool(is_lse_base_on_e))
+    if key not in _WIDTHS:
         if torch.cuda.is_current_stream_capturing():
             _say(
                 f"declines {width}-value merges in a graph capture: set up at an eager call first",
                 once=f"c{width}",
             )
             return FallbackReason.NOT_WARMED
-        reason = _set_up(call, cp_group)
-        if reason is FallbackReason.NO_WORKLOAD:
-            # nothing set up: a later eager call asks again
-            return reason
-        _WIDTHS[width] = reason
-    if _WIDTHS[width] is not None:
-        return _WIDTHS[width]
+        _WIDTHS[key] = _set_up(call, cp_group)
+    if _WIDTHS[key] is not None:
+        return _WIDTHS[key]
     if not torch.cuda.is_current_stream_capturing():
         _say("serves graph captures only: an eager step's merge is vLLM's", once="eager")
         return FallbackReason.OUT_OF_CONTRACT
-    merged = kimi_k3_vllm_dcp_combine(**call)
-    if isinstance(merged, FallbackReason):
+    # a launch waits on every rank's: every rank's dispatcher must serve this call, or none launches
+    agreed = _agreed(kimi_k3_vllm_dcp_combine.fallback_reason(**call), cp_group)
+    if agreed is not None:
         _say(
-            f"declines {cp_attn_out.shape[0]} rows of {width} values: {merged.value}",
-            once=f"{width} {merged}",
+            f"declines {cp_attn_out.shape[0]} rows of {width} values: {agreed.value}",
+            once=f"{width} {agreed}",
         )
-    return merged
+        return agreed
+    return _served(call)
 
 
 @functools.cache
@@ -221,11 +246,19 @@ def _scratch(call: dict, rows: int, gen=None) -> dict:
 
 
 def _set_up(call: dict, cp_group) -> FallbackReason | None:
-    """Set the call's head width up on every rank (collective), at its first eager call: where the op serves some
-    row count of that width (with the call's attributes), its kernel runtime, the check against vLLM's merge and the
-    warm-up of every row count it serves. None where the width is the op's, else why not."""
+    """Set the call's head width up on every rank (collective), at its first eager call: where the group is on one
+    host and the op serves some row count of that width (with the call's attributes) on every rank, its kernel
+    runtime, the check against vLLM's merge and the warm-up of every row count it serves. None where the width is
+    the op's, else why not."""
     width = call["partials"].shape[2]
-    served = [r for r in _committed_rows(call["partials"].shape[1], width) if _serves(_scratch(call, r))]
+    mine = [r for r in _committed_rows(call["partials"].shape[1], width) if _serves(_scratch(call, r))]
+    # each rank's host and served row counts, before any launch: the kernel opens its peers' memory over HIP IPC
+    seen = [None] * cp_group.world_size
+    dist.all_gather_object(seen, (socket.gethostname(), mine), group=cp_group.cpu_group)
+    if len({host for host, _ in seen}) > 1:
+        _say(f"declines {width}-value merges: the group's ranks are on more than one host", once=f"h{width}")
+        return FallbackReason.OUT_OF_CONTRACT
+    served = [r for r in mine if all(r in rows for _, rows in seen)]
     if not served:
         _say(f"declines {width}-value merges: the op serves no row count of them", once=f"n{width}")
         return FallbackReason.NO_WORKLOAD
