@@ -39,6 +39,7 @@ include = ["aklr", "aklr.*"]
 "aklr.plugins" = [
     "*/*/*/impls/*/*/*.json",
     "*/*/*/*.hip",
+    "sglang/speculative/*.hip",
     "sglang/monokernels/*/*/*/*.hip",
     "sglang/monokernels/deepseek_v4_pro/gfx950/*.cuh",
     "sglang/monokernels/deepseek_v4_pro/gfx950/*.hip",

@@ -57,6 +57,34 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | `deepseek_v41/fused.py` `post_combine_norm`, `prewarm_tail`; `draft.py` `_build` | the fused draft tail's verdict compares its streams and combine with SGLang's `hc_post` and `mhc_combine`, as `post_combine`'s does (upstream compares them with `_post_combine`, the kernel `post_combine` checks), and is made on seeded random rows when the draft is built, as `fused.prewarm` makes the target's (upstream makes it at the first eager call, a capture's warm-up) |
 | `deepseek_v41/gfx950/attention/compressor.py` `finish_loads` | the RoPE loads a row issues before it knows whether it completes take position max(pos - 1, 0): at position 0 upstream's index is negative, an unsigned buffer offset some 4 GiB past the table |
 
+### DeepSeek-V4.1-Flash decode at TP 4, concurrency 1 (ROCm/ATOM parity)
+
+On SGLang 1.0.0, `deepseek_v41/`, `common/` and `speculative/` also carry a decode path tuned for TP 4 at
+concurrency 1 (8K in, 1K out, DSpark), much of it ported from ROCm/ATOM's DeepSeek-V4 mono kernels (MIT; each
+file names what it takes). It is **not bitwise** SGLang's or upstream's: sum orders change in the attention
+combine, the router norm, the MoE down and the sharded seams, and the index top-k returns the same set in another
+order (gsm8k 0.966, as without it). Each piece has a switch whose default is the measured best; the other value
+gives back the previous code. Measured on MI355X (e2e_perf's fixed 8K/1K, TP 4, concurrency 1): 2049.5 -> ~2660
+tokens/s/GPU, P90 interactivity 1003.5 -> ~1340.
+
+| switch (`SGLANG_AMD_MONO_`) | default | change |
+|---|---|---|
+| `DSV41_LAYER`, `DSV41_LAYER_CAP`, `DSV41_LAYER_F0` | 1 | a layer's K1 and K2 as one launch (`layer.py`), also a DSpark-captured layer and a layer with no post owed (ATOM's f0 layers) |
+| `DSV41_ILAYER`, `DSV41_CFUSE`, `DSV41_KSEL` | 1, 1, 2 | an index source's layer as one launch with its compressor; its top-512 scored (FP4) and selected inside the launch (`common/select.py`, a radix select with LDS compaction), no K2i or SGLang top-k |
+| `DSV41_SHARD`, `SHV2` | 2, 3 | ATOM's sharded seams: a rank reduces, norms and quantizes its quarter of the hidden row and puts it to every rank (attention and FFN seams, fused index layers too) |
+| `DSV41_SENT`, `SENT`, `QSENT` | 1, 3, 1 | the TP partials and hand-offs as sentinel words polled in place (no flag, no fence) |
+| `DSV41_SX8`, `DSV41_ISX8`, `X8V`, `X8L`, `XQN` | 1, 1, 2, 1, 1 | the slices hand `wqkv_a` and the MoE their MXFP8 input directly (no norm stage); the MoE's x8 rows quantized by the router CTAs |
+| `DSV41_RED_FOLD`, `DSV41_COMP_C1` | 1 | the MoE's TP partials summed in the next K1's slices; a ratio-1 source's compressor in K1 |
+| `CH`, `FATT`, `FKP`, `KA` | 2, 16, 1, 1 | the attention combine two heads a unit; the fused layer's split attention CTAs placed from CTA 16; kernel arguments reloaded (fewer SGPR spills) |
+| `RPRE` | 1 | the router's gate rows in flight through x's wait (ATOM's route and top-k) |
+| `IQT`, `IQIP`, `KTAG`, `ITP`, `WQBL`, `CDW` | 1 | the index query as tagged words the scorers poll; the top-k entries as tagged pairs; the select's row bound and page row loaded ahead; `wq_b` after the scoring; only the scorers that reach the step's new keys wait for them |
+| `PSLEEP` | 1 | `s_sleep` units between re-polls (`common/sync.py`, every monokernel: was 4) |
+| `TLG` | 0 | the select polls the scores as tagged words: measured 1% slower, off |
+
+`speculative/step_boundary.py`, `verify_tail.py` and `deepseek_v41/head.py` (`AKLR_SGL_STEP_BOUNDARY`,
+`AKLR_SGL_VERIFY_TAIL`, on by default) fuse a step's boundary copies and the verify tail's argmax and metadata
+into single launches (`speculative/*.hip`). The `TMP-` marked switches not listed are kept for measurement.
+
 ## Qwen3.8-Flash-Next (`qwen38_flash_next/`)
 
 `qwen38_flash_next/` (the target verify in 13 launches and the MTP draft in one, gfx950, TP 1) is sgl-amd-mono's at

@@ -5,6 +5,8 @@
 # atom/models/deepseek_v41/mono/kernels/moe.py
 """Run routing, the shared and routed experts, and the TP reduction of one V4.1 layer."""
 
+import os as _os  # TMP-BW
+
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 from aiter.ops.flydsl.kernels import buffer_ops as bo
@@ -28,6 +30,7 @@ from aklr.plugins.sglang.monokernels.common.mx import (
 from aklr.plugins.sglang.monokernels.common.ops import (
     CM_DEV,
     CM_NT,
+    KEY_LEAST,
     ballot,
     bf16_pair,
     bf16_round,
@@ -35,6 +38,8 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     bf_lo,
     butterfly,
     div_rn,
+    dpp_i32,
+    f32_key,
     fp8_pack4,
     fresh,
     hw_exp2,
@@ -42,9 +47,13 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     lane_gather,
     lanes_below,
     popcount,
+    read_lane_i32,
     row_sum,
     rsrc,
     sum_partials,
+    uniform,
+    wave_max_i32,
+    wave_sort_ascending,
 )
 from aklr.plugins.sglang.monokernels.common.plan import (
     BLOCKS,
@@ -53,12 +62,15 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     first_task,
     pair_layout,
 )
-from aklr.plugins.sglang.monokernels.common.stamps import stamp
+from aklr.plugins.sglang.monokernels.common.stamps import stamp, stamp_val, stamp_w01, stamp_wave  # TMP-TL
 from aklr.plugins.sglang.monokernels.common.sync import (
     preg,
     publish,
     dreg,
+    put_sent,
+    sent_word,
     sreg,
+    sum_sent,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages import moe_plan as mplan
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.dims import UG_PART
@@ -148,7 +160,7 @@ def scratch_layout(key: MoeBuild) -> dict[str, tuple[int, int]]:
         "x8": tokens * X8_WORDS // 2,
         "x8s": tokens * HIDDEN // 32 // 2,
         # a token's four MXFP8 regions written (plain words): ``stage_xq``
-        "x8rdy": tokens,
+        "x8rdy": X8C * tokens,  # TMP-X8C
         "logit": tokens * experts * ROUTER_PARTS,
         "route": ROUTE_COPIES * tokens * 2 * topk,
         "smid": tokens * d.sh_inter,
@@ -264,6 +276,52 @@ def put_mxfp8_group_vllm(c, words_mb, codes_mb, t, g, v, amax):
     st_dev(code, c[codes_mb], t * (HIDDEN // 32) + g)
 
 
+XQN = int(_os.environ.get("SGLANG_AMD_MONO_XQN", "1"))  # TMP-XQN
+X8L = int(_os.environ.get("SGLANG_AMD_MONO_X8L", "1"))  # TMP-X8L
+# TMP-X8C: X8RDY copies; CTA b polls copy b % X8C (every CTA polls X8RDY: one copy
+# a hot line whose re-polls queue behind each other)
+X8C = int(_os.environ.get("SGLANG_AMD_MONO_X8C", "1"))
+
+
+@flyc.jit
+def put_x8rdy(c, t, tid):
+    """TMP-X8C: token t's X8RDY in every copy, a copy a thread (past a drain)."""
+    if tid < X8C:
+        c["put"](c["x8rdy"], tid * c["S"] + t, 1)
+
+
+def _xq_words(ys, amax, vllm):
+    """TMP-XQN: a lane's 8 values as two FP8 words under one of ``stage_xq``'s rules, and the code."""
+    if vllm:
+        code = vllm_mx_code(amax)
+        inv = ((254 - code) << 23).bitcast(fx.Float32)
+    else:
+        code = code_ceil(fx.max(amax, fx.Float32(1e-10)) * fx.Float32(1.0 / FP8_MAX))
+        inv = rcp_pow2(code)
+    words = [fp8_pack4(*[clamp_fp8(ys[4 * h + i] * inv) for i in range(4)]) for h in range(2)]
+    return fx.Vector.from_elements(words, fx.Int32), code
+
+
+@flyc.jit
+def xq_norm_put(c, t, col, ys, live):
+    """TMP-XQN: the norm's 8 bf16 values ``ys`` of token t at columns col .. col + 8
+    straight into X8R / X8 (``stage_xq``'s two rules), a group of 32 over 4 lanes."""
+    amax = abs(ys[0])
+    for y in ys[1:]:
+        amax = fx.max(amax, abs(y))
+    amax = butterfly(amax, (1, 2), fx.max)
+    g = col // 32
+    q = (col % 32) // 8
+    wr, cr = _xq_words(ys, amax, False)
+    wv, cv = _xq_words(ys, amax, True)
+    if live:
+        st_dev(wr, c["x8r"], t * X8_WORDS + g * 8 + 2 * q)
+        st_dev(wv, c["x8"], t * X8_WORDS + g * 8 + 2 * q)
+        if q == 0:
+            st_dev(cr, c["x8rs"], t * (HIDDEN // 32) + g)
+            st_dev(cv, c["x8s"], t * (HIDDEN // 32) + g)
+
+
 # ---------------------------------------------------------------- router
 ROUTER_K = HIDDEN // ROUTER_PARTS
 ROUTER_UNITS = ROUTER_K // 4  # a router task's 4-column units a token (``router_x_normed``)
@@ -280,6 +338,23 @@ def router_weights(c, task):
         router_weight_loads(
             c["args"]["gate_w"], tile0 + i, part, c["lane"], c["wave"], CM_NT
         )
+        for i in range(tiles)
+    ]
+
+
+def router_prefetch(gate_w, rs, bid, lane, wave):  # TMP-RPRE
+    """``router_weights`` of CTA ``bid``'s router task, issued at the FFN's start (a CTA
+    without one: out-of-range loads, no traffic). One task a CTA at most."""
+    assert rs.router_tasks <= BLOCKS
+    task = first_task(bid, rs.router0)
+    live = task < rs.router_tasks
+    task = live.select(task, fx.Int32(0))
+    nbytes = live.select(fx.Int64(0xFFFFFFFF), fx.Int64(0))
+    tiles = rs.router_tiles
+    tile0 = task % rs.router_group_tasks // ROUTER_PARTS * tiles
+    part = task % ROUTER_PARTS
+    return [
+        router_weight_loads(gate_w, tile0 + i, part, lane, wave, CM_NT, nbytes)
         for i in range(tiles)
     ]
 
@@ -315,6 +390,7 @@ def stage_router(c, task, wvs):
         ]
     else:
         xs = router_x_normed(c, dot_norm, part, g0, per)
+    stamp(c, 75)  # TMP-TL
     for (t0, n), xvs in zip(tiles, xs):
         for i in range_constexpr(tiles_a_task):
             router_tile_mfma(wvs[i], xvs, lane, wave, red + i * WAVES * 256)
@@ -340,33 +416,41 @@ def router_x_normed(c, dn, part, g0, per):
     taking the rstd of the group's tokens w, w + 8, .. (LDS past the x tile) in the
     same poll; the MFMA operands then read from LDS."""
     s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
+    stamp_w01(c, 41, 42, 4)  # TMP-TL
     xl = c["rxl"]
     rs_lds = xl + per * lds_row(ROUTER_K // 2)
     units = per * ROUTER_UNITS
     rounds = -(-units // THREADS)
-    us = [fx.min(tid + THREADS * i, units - 1) for i in range(rounds)]
+    if const_expr(RPX == 1):  # TMP-RPX
+        us = [fx.min((tid + 256) % 512 + THREADS * i, units - 1) for i in range(rounds)]
+    else:
+        us = [fx.min(tid + THREADS * i, units - 1) for i in range(rounds)]
     cols = [part * ROUTER_K + u % ROUTER_UNITS * 4 for u in us]
     # the norm weights, which no wait decides: issued first
     gws = [
         fx.Vector(bo.buffer_load(rsrc(dn["w"]), col // 2, vec_width=2, dtype=T.i32))
         for col in cols
     ]
+    stamp_w01(c, 43, 44, 4)  # TMP-TL
     waves_tokens = -(-per // WAVES)
     specs = []
     for k in range_constexpr(waves_tokens):
-        tok = fx.min(plus(g0, wave + WAVES * k), s - 1)
+        tok = fx.min(plus(g0, _rpx_j(wave, k)), s - 1)  # TMP-RPX
         specs += lssq_specs(dn["lssq"], tok, lane)
     for u, col in zip(us, cols):
         tok = fx.min(plus(g0, u // ROUTER_UNITS), s - 1)
         # two pairs from an even one: 16-byte aligned, inside one run of a dual region
         specs.append((dn["lin"], (tok * HIDDEN + col) // 2, 2))
-    got = c["poll"](specs)
+    got = c["poll"](specs, sleep=RPS) if const_expr(RPS) else c["poll"](specs)  # TMP-RPS
+    stamp(c, 74)  # TMP-TL
+    stamp_wave(c, 54, 62)  # TMP-TL
     per_tok = len(lssq_specs(dn["lssq"], 0, lane))
     for k in range_constexpr(waves_tokens):
         r = lin_rstd(lane, got[k * per_tok : (k + 1) * per_tok])
-        j = wave + WAVES * k
+        j = _rpx_j(wave, k)  # TMP-RPX
         put_lds_live(rs_lds + j, r.bitcast(fx.Int32), (lane == 0) & (j < per))
     gpu.barrier()
+    stamp(c, 78)  # TMP-TL
     e = waves_tokens * per_tok
     for i in range_constexpr(rounds):
         u = us[i]
@@ -382,6 +466,7 @@ def router_x_normed(c, dn, part, g0, per):
         at = u // ROUTER_UNITS * lds_row(ROUTER_K // 2) + u % ROUTER_UNITS * 2
         fx.ptr_store(fx.Vector.from_elements(out, fx.Int32), xl + at)
     gpu.barrier()
+    stamp(c, 79)  # TMP-TL
     xs = []
     for j0 in range(0, per, TILE):
         n = min(TILE, per - j0)
@@ -396,6 +481,12 @@ def router_x_normed(c, dn, part, g0, per):
             ]
         )
     return xs
+
+
+def _rpx_j(wave, k):  # TMP-RPX
+    if RPX == 2:
+        return (wave + 4) % WAVES
+    return wave + WAVES * k
 
 
 @flyc.jit
@@ -420,7 +511,45 @@ def _score(x):
 
 
 @flyc.jit
-def stage_route(c, t):
+def route_scores(c, t):
+    """Token t's scores, an expert a thread over every wave: its router parts polled
+    and summed in part order (f32, vLLM's gate) -> score; the biased value's order
+    key (``f32_key``, NaN as -inf) -> LDS ``red`` at the expert, the unbiased score
+    (NaN as 0) ``experts`` past."""
+    tid, red = c["tid"], c["red"]
+    experts = c["rs"].experts
+    assert experts <= THREADS and ROUTER_PARTS == 4
+    ts = t - t % RDUP if const_expr(RDUP) else t  # TMP-RD
+    if tid < experts:
+        # the bias in flight before the logits' wait
+        bias = ld_f32(c["args"]["bias"], tid)
+        got = c["poll"](
+            [(c["logit"], (ts * experts + tid) * ROUTER_PARTS + h, 2) for h in (0, 2)]
+        )
+        parts = got[0] + got[1]
+        tot = fx.Float32(0.0)
+        for p in range_constexpr(ROUTER_PARTS):
+            tot = tot + parts[p].bitcast(fx.Float32)
+        sc = _score(tot)
+        # aiter's NaN guards: a NaN score weighs 0 and never wins
+        biased = sc + bias
+        biased = fx.isnan(biased).select(fx.Float32(float("-inf")), biased)
+        fx.ptr_store(f32_key(biased).bitcast(fx.Float32), red + tid)
+        fx.ptr_store(fx.isnan(sc).select(fx.Float32(0.0), sc), red + (experts + tid))
+
+
+ROUTE_OLD = _os.environ.get("SGLANG_AMD_MONO_ROUTE_OLD", "0") == "1"  # TMP-RO
+
+
+def stage_route(c, t):  # TMP-RO
+    if const_expr(ROUTE_OLD):
+        stage_route_old(c, t)
+    else:
+        stage_route_new(c, t)
+
+
+@flyc.jit
+def stage_route_old(c, t):  # TMP-RO
     """vLLM's topk_hash_softplus_sqrt for token t on wave 0 (f32 logits)."""
     lane, wave = c["lane"], c["wave"]
     experts, topk = c["rs"].experts, c["rs"].topk
@@ -431,9 +560,10 @@ def stage_route(c, t):
         bias = [ld_f32(a["bias"], lane + 64 * i) for i in range(ept)]
         # each logit's router part sums, added in part order (vLLM's gate: f32 out)
         assert ROUTER_PARTS == 4
+        ts = t - t % RDUP if const_expr(RDUP) else t
         got = c["poll"](
             [
-                (c["logit"], (t * experts + lane + 64 * i) * ROUTER_PARTS + h, 2)
+                (c["logit"], (ts * experts + lane + 64 * i) * ROUTER_PARTS + h, 2)
                 for i in range(ept)
                 for h in (0, 2)
             ]
@@ -493,7 +623,132 @@ def stage_route(c, t):
 
 
 @flyc.jit
+def stage_route_new(c, t):
+    """vLLM's topk_hash_softplus_sqrt for token t (adapted from ROCm/ATOM's
+    ``stage_route``): the scores on every wave (``route_scores``), the top-k on wave 0
+    from each lane's sorted keys, a round's winner popping its lane's head."""
+    lane, wave, red = c["lane"], c["wave"], c["red"]
+    experts, topk = c["rs"].experts, c["rs"].topk
+    route_scores(c, t)
+    gpu.barrier()
+    stamp(c, 72)  # TMP-TL
+    if wave == 0:
+        ept = experts // 64
+        vals = [
+            fx.ptr_load(red + (lane + 64 * i)).bitcast(fx.Int32) for i in range(ept)
+        ]
+        idxs = [fx.Int32(lane + 64 * i) for i in range(ept)]
+        for p, q in c["rs"].sort_net:
+            sw = vals[p] < vals[q]
+            vals[p], vals[q] = sw.select(vals[q], vals[p]), sw.select(vals[p], vals[q])
+            idxs[p], idxs[q] = sw.select(idxs[q], idxs[p]), sw.select(idxs[p], idxs[q])
+        # round k's winner: the lowest lane holding the wave's max head, which then
+        # pops its head (a lane run out takes KEY_LEAST: 64 ept >= topk, so a live
+        # entry wins every round)
+        assert 64 * ept >= topk
+        ids = []
+        for k in range_constexpr(topk):
+            best = wave_max_i32(vals[0])
+            win = fx.Int32(fmath.cttz(ballot(vals[0] == best)))
+            ids.append(read_lane_i32(idxs[0], win))
+            popped = lane == win
+            reach = min(ept, topk - k)
+            for j in range_constexpr(reach - 1):
+                vals[j] = popped.select(vals[j + 1], vals[j])
+                idxs[j] = popped.select(idxs[j + 1], idxs[j])
+            if const_expr(reach == ept):
+                vals[ept - 1] = popped.select(fx.Int32(KEY_LEAST), vals[ept - 1])
+        my_id = ids[0]
+        for k in range_constexpr(1, topk):
+            my_id = (lane == k).select(ids[k], my_id)
+        # lane k's winner's unbiased score, the k winners' summed in top-k order
+        my_w = fx.Float32(fx.ptr_load(red + (experts + my_id)))
+        total = fx.Float32(0.0)
+        for k in range_constexpr(topk):
+            total = total + read_lane_i32(my_w.bitcast(fx.Int32), k).bitcast(fx.Float32)
+        scale = fx.Float32(SCALE) / fx.max(total, fx.Float32(1e-20))
+        stamp(c, 73)  # TMP-TL
+        if lane < topk:
+            for r in range_constexpr(ROUTE_COPIES):
+                at = (r * c["S"] + t) * 2 * topk + lane
+                c["put"](c["route"], at, my_id)
+                c["put"](c["route"], at + topk, my_w * scale)
+    gpu.barrier()
+
+
+WAVE_ROUTE_PICKS = 64  # a step's picks at most for ``load_route_wave``: a lane of wave 0
+
+
 def load_route(c, tab):
+    """The route table in LDS ``tab``: ``load_route_wave`` for a step's picks a lane
+    of one wave (one token tile), else ``load_route_bitmaps``; both lay out the same
+    words."""
+    rs = c["rs"]
+    if const_expr(rs.picks <= WAVE_ROUTE_PICKS and not rs.multi and not ROUTE_OLD):  # TMP-RO
+        load_route_wave(c, tab)
+    else:
+        load_route_bitmaps(c, tab)
+
+
+@flyc.jit
+def load_route_wave(c, tab):
+    """``load_route_bitmaps``' table for a step's picks a lane of wave 0, with one
+    barrier (adapted from ROCm/ATOM's ``load_route_wave``): wave 0 polls the picks'
+    ids, a pick a lane, wave 1 their weights, and wave 0 alone lays out the rest
+    from a sort of its lanes (``wave_route_table``)."""
+    s, tid, wave = c["S"], c["tid"], c["wave"]
+    lane = tid & 63
+    rs = c["rs"]
+    topk = rs.topk
+    n = s * topk
+    assert n <= WAVE_ROUTE_PICKS and 2 * WAVE_ROUTE_PICKS <= THREADS
+    # thread tid's route word: wave 0 lane p pick p's id, wave 1 lane p its weight;
+    # past wave 1 the last word, re-read and not stored
+    pk = fx.min(lane, n - 1)
+    word = pk // topk * (2 * topk) + pk % topk
+    word = (tid < 64).select(word, (tid < 128).select(word + topk, fx.Int32(2 * n - 1)))
+    copy_at = c["bid"] % ROUTE_COPIES * (2 * n)
+    got = c["poll"]([(c["route"], copy_at + word, 1)])
+    if (tid < 128) & (lane < n):
+        fx.ptr_store(got[0][0], tab + word)
+    if wave == 0:
+        wave_route_table(got[0][0], lane < n, lane, n, rs, tab)
+    gpu.barrier()
+
+
+@flyc.jit
+def wave_route_table(ids, mine, lane, n, rs, tab):
+    """The route table ``load_route_bitmaps`` lays out, for a step's ``n`` picks a
+    lane of one wave (lane p's pick p of expert ``ids`` where ``mine``): the picks'
+    (expert, pick) keys sorted ascending are the pick order, a slot's picks by token
+    ascending; a slot starts where the expert changes (adapted from ROCm/ATOM's
+    ``route.wave_route_table``, one token tile)."""
+    valid = popcount(ballot(mine))
+    key = mine.select(ids * 64 + lane, fx.Int32(rs.experts * 64))
+    key = wave_sort_ascending(key, lane, 32 if n <= 32 else 64)
+    e, pick = key >> 6, key & 63
+    mine = lane < valid
+    # the previous position's expert (DPP wave_shr:1; lane 0 takes none)
+    e_prev = dpp_i32(key, 0x138) >> 6
+    start = mine & ((lane == 0) | (e != e_prev))
+    starts = ballot(start)
+    n_u = popcount(starts)
+    below = lanes_below(starts, lane)
+    slot = start.select(below, below - 1)
+    if mine:
+        fx.ptr_store(pick, tab + (rs.order0 + lane))
+        fx.ptr_store(slot, tab + (2 * n + 1 + rs.max_u + pick))
+    if start:
+        fx.ptr_store(e, tab + (2 * n + 1 + slot))
+        fx.ptr_store(lane, tab + (rs.first0 + slot))
+        fx.ptr_store(slot, tab + (rs.expert_slot0 + e))
+    if lane == 0:
+        fx.ptr_store(n_u, tab + 2 * n)
+        fx.ptr_store(valid, tab + (rs.first0 + n_u))
+
+
+@flyc.jit
+def load_route_bitmaps(c, tab):
     """Load every token's (ids, weights) into LDS ``tab`` and build the union U and its pick order."""
     s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
     rs = c["rs"]
@@ -608,23 +863,31 @@ def _silu_mul(g, u):
     return act * u
 
 
+SHUP = int(_os.environ.get("SGLANG_AMD_MONO_SHUP", "0"))  # TMP-SHUP
+
+
 @flyc.jit
-def stage_shared(c, task, gops, t0, n):
-    """Shared expert gate / up rows 16 task .. for tokens t0 .. t0 + n -> silu x up -> SMID."""
+def stage_shared(c, task, gops, t0, n, uops=None):
+    """Shared expert gate / up rows 16 task .. for tokens t0 .. t0 + n -> silu x up -> SMID
+    (``uops``: the up rows' loads already in flight, else issued after the gate's GEMV)."""
     tid, red, d = c["tid"], c["red"], c["d"]
     a = c["args"]
     rows = None if isinstance(n, int) else n
+    stamp(c, 81)  # TMP-TL
     gemv_fp8_mfmas(c, HIDDEN, c["xl"], c["xsl"], red, gops, rows=rows)
     gpu.barrier()
+    stamp(c, 82)  # TMP-TL
     gate = fx.Float32(0.0)
     if tid < ROWS * n:
         gate = row_sum(red, tid % ROWS, tid // ROWS)
     gpu.barrier()
-    uops = gemv_fp8_loads(
-        c, a["sgu"], a["sgu_s"], HIDDEN, d.shared_tasks + task, row_major=True
-    )
+    if const_expr(uops is None):
+        uops = gemv_fp8_loads(
+            c, a["sgu"], a["sgu_s"], HIDDEN, d.shared_tasks + task, row_major=True
+        )
     gemv_fp8_mfmas(c, HIDDEN, c["xl"], c["xsl"], red, uops, rows=rows)
     gpu.barrier()
+    stamp(c, 83)  # TMP-TL
     if tid < ROWS * n:
         r = tid % ROWS
         t = plus(t0, tid // ROWS)
@@ -633,6 +896,7 @@ def stage_shared(c, task, gops, t0, n):
         c["put"](c["smid"], t * d.sh_inter + task * ROWS + r, v)
         fx.ptr_store(v, c["pair"] + tid)
     gpu.barrier()
+    stamp(c, 84)  # TMP-TL
     if task % 2 == 1:
         smid_quant(c, task, t0, n)
     gpu.barrier()
@@ -674,15 +938,24 @@ def gemv_fp4_pair(c, w, ws, e, n_rows, k, rg0, ks, xl, xsl, scale_cols, col):
     rounds = ug_rounds(k, ks, slices)
     accs = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range(2)]
     # rounds whose loads are in flight past the one computing
-    ahead = slices // 2
+    ahead = max(1, slices // 2)
     ops = [
         fp4_pair_loads(c, w, ws, e, n_rows, k, rg0, scale_cols, *rounds[q])
         for q in range(min(ahead, len(rounds)))
     ]
+    # halves: the next 4-step round's loads issued before this one computes
+    early = slices == 2
     for r in range_constexpr(len(rounds)):
         sc0, st0, n, sc_steps = rounds[r]
         sv, avs = ops[r]
-        fx.ptr_store(sv, sl + lane * (sc_steps // 2))
+        if const_expr(early and r + ahead < len(rounds)):
+            ops.append(
+                fp4_pair_loads(
+                    c, w, ws, e, n_rows, k, rg0, scale_cols, *rounds[r + ahead]
+                )
+            )
+        if const_expr(sc_steps > 0):
+            fx.ptr_store(sv, sl + lane * (sc_steps // 2))
         sas = [
             [
                 lds_u8(
@@ -697,7 +970,7 @@ def gemv_fp4_pair(c, w, ws, e, n_rows, k, rg0, ks, xl, xsl, scale_cols, col):
             for t in range(2)
         ]
         accs = fp4_pair_mfma(c, k, xl, xsl, st0, n, avs, sas, accs, col)
-        if const_expr(r + ahead < len(rounds)):
+        if const_expr(not early and r + ahead < len(rounds)):
             ops.append(
                 fp4_pair_loads(
                     c, w, ws, e, n_rows, k, rg0, scale_cols, *rounds[r + ahead]
@@ -718,31 +991,41 @@ def ug_rounds(k, ks, slices):
     blocks = k // 128 // 8
     if slices == 4:
         return [(fx.Int32(8 * i) + ks * 2,) * 2 + (2, 2) for i in range(blocks)]
+    if slices == 1:
+        return [(fx.Int32(8 * i),) * 2 + (8, 8) for i in range(blocks)]
     assert slices == 2
-    rounds = [
-        (fx.Int32(16 * r) + ks * 8, fx.Int32(16 * r) + ks * 8, 8, 8)
-        for r in range(blocks // 2)
-    ]
+    # a block's 8 steps in two 4-step rounds, the first loading its scales
+    rounds = []
+    for r in range(blocks // 2):
+        b0 = fx.Int32(16 * r) + ks * 8
+        rounds += [(b0, b0, 4, 8), (b0, b0 + 4, 4, 0)]
     if blocks % 2:
         last = (blocks - 1) * 8
         rounds.append((fx.Int32(last), fx.Int32(last) + ks * 4, 4, 8))
     return rounds
 
 
-def fp4_pair_loads(c, w, ws, e, n_rows, k, rg0, scale_cols, sc0, st0, n, sc_steps):
+def fp4_pair_loads(
+    c, w, ws, e, n_rows, k, rg0, scale_cols, sc0, st0, n, sc_steps, nbytes=None
+):
     """Issue a round's loads for ``gemv_fp4_pair``: scales and both tiles' weight operands."""
     lane = c["lane"]
-    block = (e * n_rows + rg0 * 16) // 32 * (scale_cols * 8)
-    words = sc_steps // 2
-    sv = bo.buffer_load(
-        rsrc(ws),
-        block + 32 * sc0 + lane * words,
-        vec_width=words,
-        dtype=T.i32,
-        cache_modifier=CM_NT,
-    )
-    sv = fx.Vector(sv) if words > 1 else fx.Int32(sv)
-    return sv, [fp4_tile_weights(c, w, e, n_rows, k, rg0 + t, st0, n) for t in range(2)]
+    sv = None
+    if sc_steps:
+        block = (e * n_rows + rg0 * 16) // 32 * (scale_cols * 8)
+        words = sc_steps // 2
+        sv = bo.buffer_load(
+            rsrc(ws, nbytes),
+            block + 32 * sc0 + lane * words,
+            vec_width=words,
+            dtype=T.i32,
+            cache_modifier=CM_NT,
+        )
+        sv = fx.Vector(sv) if words > 1 else fx.Int32(sv)
+    return sv, [
+        fp4_tile_weights(c, w, e, n_rows, k, rg0 + t, st0, n, nbytes=nbytes)
+        for t in range(2)
+    ]
 
 
 def scale_block_loads(c, ws, first_row, scale_cols):
@@ -796,7 +1079,7 @@ def lds_u8(ptr, i):
     return (fx.ptr_load(ptr + i // 4) >> (i % 4 * 8)) & 0xFF
 
 
-def fp4_tile_weights(c, w, e, n_rows, k, rg, st0, blk, k_real=None):
+def fp4_tile_weights(c, w, e, n_rows, k, rg, st0, blk, k_real=None, nbytes=None):
     """Issue the weight loads of expert e's tile rg, K steps st0 .. st0 + blk."""
     lane = c["lane"]
     base = e * n_rows * (k // 2) // 4  # dwords: expert e
@@ -808,7 +1091,7 @@ def fp4_tile_weights(c, w, e, n_rows, k, rg, st0, blk, k_real=None):
             at = real.select(lane * 4, lane % 16 * 4)
         else:
             at = lane * 4
-        v = fp4_tile_load(rsrc(w), base, rg, k, st0 + i, at)
+        v = fp4_tile_load(rsrc(w, nbytes), base, rg, k, st0 + i, at)
         if const_expr(past):
             v = real.select(v, fx.Vector.filled(4, 0, fx.Int32))
         out.append(v)
@@ -975,24 +1258,54 @@ def load_x8_rows(c, words_mb, codes_mb, xl, xsl, token_of, live):
     """Wait on each token's X8RDY, then load its MXFP8 row into LDS."""
     tid = c["tid"]
     if tid < TILE:
-        c["poll"]([(c["x8rdy"], token_of(fx.min(tid, live - 1)), 1)])
+        c["poll"](
+            [(c["x8rdy"], c["bid"] % X8C * c["S"] + token_of(fx.min(tid, live - 1)), 1)]
+        )  # TMP-X8C
     gpu.barrier()
-    for mb, width, dst in ((words_mb, X8_WORDS, xl), (codes_mb, HIDDEN // 32, xsl)):
-        quads = width // 4
-        for i in range_constexpr(-(-TILE * quads // THREADS)):
-            q = tid + THREADS * i
-            row = q // quads
-            if (q < TILE * quads) & (row < live):
+    stamp(c, 64)  # TMP-TL
+    if const_expr(X8L):  # TMP-X8L
+        # every load in flight before any store, no branch: a load under a branch
+        # waited for its store (a round trip a load); rows past ``live`` copy row live - 1
+        assert isinstance(c["S"], int)
+        rows = tile_rows(c["S"])
+        ops = []
+        for mb, width, dst in ((codes_mb, HIDDEN // 32, xsl), (words_mb, X8_WORDS, xl)):
+            quads = width // 4
+            n = rows * quads
+            for i in range_constexpr(-(-n // THREADS)):
+                q = tid + THREADS * i
+                if const_expr(THREADS * (i + 1) > n):
+                    q = fx.min(q, fx.Int32(n - 1))
+                row = q // quads
                 v = fx.Vector(
                     bo.buffer_load(
                         rsrc(c[mb].value),
-                        token_of(row) * width + q % quads * 4,
+                        token_of(fx.min(row, live - 1)) * width + q % quads * 4,
                         vec_width=4,
                         dtype=T.i32,
                         cache_modifier=CM_DEV,
                     )
                 )
-                fx.ptr_store(v, dst + (row * lds_row(width) + q % quads * 4))
+                ops.append((v, dst + (row * lds_row(width) + q % quads * 4)))
+        for v, at in ops:
+            fx.ptr_store(v, at)
+    else:
+        for mb, width, dst in ((words_mb, X8_WORDS, xl), (codes_mb, HIDDEN // 32, xsl)):
+            quads = width // 4
+            for i in range_constexpr(-(-TILE * quads // THREADS)):
+                q = tid + THREADS * i
+                row = q // quads
+                if (q < TILE * quads) & (row < live):
+                    v = fx.Vector(
+                        bo.buffer_load(
+                            rsrc(c[mb].value),
+                            token_of(row) * width + q % quads * 4,
+                            vec_width=4,
+                            dtype=T.i32,
+                            cache_modifier=CM_DEV,
+                        )
+                    )
+                    fx.ptr_store(v, dst + (row * lds_row(width) + q % quads * 4))
     gpu.barrier()
 
 
@@ -1056,6 +1369,126 @@ def ug_epilogue(c, part0, idx, first, count):
                 st_dev(word, c["mid"], at)
             if (i == 0) & (t < count):
                 st_dev(code, c["mids"], mid_code_index(d, row, part))
+
+
+UGD = int(_os.environ.get("SGLANG_AMD_MONO_UGD", "0"))  # TMP-UGD
+UGDA = int(_os.environ.get("SGLANG_AMD_MONO_UGDA", "0"))  # TMP-UGD
+
+
+def ug_seg(c, task):
+    """TMP-UGD: one-tile ug task ``task``'s (expert, part0, first, count, col), its slot
+    clamped into U (a task past U: its loads out of range, its pass skipped)."""
+    s, lane, tab, rs = c["S"], c["lane"], c["tab"], c["rs"]
+    u = fx.min(task // rs.ug_parts, rs.n_union(tab, s) - 1)
+    first = rs.slot_first(tab, u)
+    count = rs.slot_first(tab, u + 1) - first
+    pick = rs.pick_at(tab, first + fx.min(lane % 16, count - 1))
+    e = rs.union_expert(tab, s, u)
+    return e, task % rs.ug_parts * rs.ug_groups, first, count, pick // rs.topk
+
+
+def ug2_begin(c, segs, live2):
+    """TMP-UGD: the two tasks' pass state, the first rounds' loads issued."""
+    a, d, rs = c["args"], c["d"], c["rs"]
+    assert rs.ug_groups == 1 and rs.ug_parts == d.inter_real // UG_PART
+    slices = rs.ug_k_slices
+    infos = [ug_wave_pair(c, seg[1]) for seg in segs]
+    rounds = ug_rounds(HIDDEN, infos[0][2], slices)
+    st = {
+        "segs": segs,
+        "infos": infos,
+        "rounds": rounds,
+        "ahead": UGDA if UGDA else max(1, slices // 2),
+        "nb2": live2.select(fx.Int64(0xFFFFFFFF), fx.Int64(0)),
+        "ops": [],
+    }
+    first = len(rounds) if UGD == 2 else 2 * len(rounds)
+    for g in range_constexpr(min(st["ahead"], first)):
+        st["ops"].append(ug2_issue(c, st, g))
+    return st
+
+
+def ug2_issue(c, st, g):
+    """TMP-UGD: the loads of the pass's round ``g`` (task g // rounds)."""
+    a, d = c["args"], c["d"]
+    nr = len(st["rounds"])
+    i, r = g // nr, g % nr
+    return fp4_pair_loads(
+        c,
+        a["w13"],
+        a["w13_s"],
+        st["segs"][i][0],
+        2 * d.inter,
+        HIDDEN,
+        st["infos"][i][1],
+        HIDDEN // 32,
+        *st["rounds"][r],
+        nbytes=None if i == 0 else st["nb2"],
+    )
+
+
+def ug2_seg(c, st, i):
+    """TMP-UGD: task i's rounds (the next rounds' loads, the second task's too, issued
+    as they go), then its RED partials and epilogue."""
+    lane, wave, red = c["lane"], c["wave"], c["red"]
+    rs = c["rs"]
+    sl = c["wsl"] + wave * wsl_words(c["d"])
+    rounds, ahead, ops = st["rounds"], st["ahead"], st["ops"]
+    nr = len(rounds)
+    e, part0, first, count, col = st["segs"][i]
+    p, rg0, ks, real = st["infos"][i]
+    accs = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range(2)]
+    if const_expr(UGD == 2 and i > 0):
+        for g in range_constexpr(nr, nr + min(ahead, nr)):
+            ops.append(ug2_issue(c, st, g))
+    for r in range_constexpr(nr):
+        g = i * nr + r
+        sc0, st0, n, sc_steps = rounds[r]
+        sv, avs = ops[g]
+        if const_expr(sc_steps > 0):
+            fx.ptr_store(sv, sl + lane * (sc_steps // 2))
+        sas = [
+            [
+                lds_u8(
+                    sl,
+                    scale_index(
+                        t * 16 + lane % 16, (st0 + j) * 4 + lane // 16, HIDDEN // 32
+                    )
+                    - 128 * sc0,
+                )
+                for j in range(n)
+            ]
+            for t in range(2)
+        ]
+        accs = fp4_pair_mfma(c, HIDDEN, c["xl"], c["xsl"], st0, n, avs, sas, accs, col)
+        if const_expr(g + ahead < 2 * nr and (UGD != 2 or (g + ahead) // nr == i)):
+            ops.append(ug2_issue(c, st, g + ahead))
+    if const_expr(i > 0):
+        # the first task's epilogue done reading RED
+        gpu.barrier()
+    for t in range_constexpr(2):
+        slot = ug_red_slot(rs, p, wave % 2, ks, t)
+        fx.ptr_store(accs[t], red + (slot * 64 + lane) * 4)
+    gpu.barrier()
+    cols = rs.tile_picks
+    for pas in range_constexpr(0, rs.ug_groups * cols * UG_PART, THREADS):
+        ug_epilogue(c, part0, pas + c["tid"], first, count)
+
+
+@flyc.jit
+def stage_ug2(c, t1, t2):
+    """TMP-UGD: one-tile ug tasks t1 and t2 in one pass, t2's first rounds' loads in
+    flight through t1's epilogue (t2 past U: no traffic, its pass skipped)."""
+    rs, s, tab = c["rs"], c["S"], c["tab"]
+    nu = rs.n_union(tab, s)
+    if t1 // rs.ug_parts < nu:
+        live2 = t2 // rs.ug_parts < nu * (0 if UGD == 3 else 1)
+        st = ug2_begin(c, [ug_seg(c, t1), ug_seg(c, t2)], live2)
+        ug2_seg(c, st, 0)
+        if const_expr(UGD != 3):
+            if live2:
+                ug2_seg(c, st, 1)
+    gpu.barrier()
 
 
 # ---------------------------------------------------------------- down
@@ -1284,6 +1717,8 @@ def down_combine(c, task, j, t0, n):
             routed = bf16_round(routed + bf16_round(v * w))
         fx.ptr_store(bf16_round(routed + shared), c["pair"] + tid)
     gpu.barrier()
+    sent = c.get("sffn") is not None
+    span = c.get("shard_span")
     if tid < ROWS * n // 2:
         rp = tid % (ROWS // 2)
         tl = tid // (ROWS // 2)
@@ -1294,8 +1729,24 @@ def down_combine(c, task, j, t0, n):
         own = c["own"]
         for p in range_constexpr(d.tp):
             dst = preg(c["peer_addr"](p), c["ffn_off"], "ffn")
-            if const_expr(own is None):
+            if const_expr(sent and span is not None):
+                # aklr shard: to the column's owner alone (``MonoBuild.shard_f``)
+                if col // span == p:
+                    put_sent(
+                        preg(c["peer_addr"](p), c["sffn"], "sffn"),
+                        region_pair(c["rank"], t, s, col),
+                        sent_word(bf16_pair(v0, v1).bitcast(fx.Int32)),
+                    )
+            elif const_expr(sent):
+                put_sent(
+                    preg(c["peer_addr"](p), c["sffn"], "sffn"),
+                    region_pair(c["rank"], t, s, col),
+                    sent_word(bf16_pair(v0, v1).bitcast(fx.Int32)),
+                )
+            elif const_expr(own is None):
                 c["put_bf"](dst, 2 * region_pair(c["rank"], t, s, col), [v0, v1])
+                if const_expr(BWDUP & 2):  # TMP-BW
+                    c["put_bf"](preg(c["alt_addr"](p), c["ffn_off"], "ffn"), 2 * region_pair(c["rank"], t, s, col), [v0, v1])  # TMP-BW
             else:
                 # token parallel: to the row's owner alone, at its row there
                 if t // own == p:
@@ -1403,11 +1854,13 @@ def run_down_y(c):
     while unit < total:
         # -1: none taken yet
         if unit >= 0:
+            stamp(c, 71)  # TMP-TL
             if unit < routed:
                 down_y_unit(c, unit, sl)
             if unit >= routed:
                 shared_down_unit(c, unit - routed)
         unit = take_down_unit(c)
+    stamp(c, 70)  # TMP-TL
     per_cta = down_y_cta_pairs(s)
     first = c["bid"] * per_cta
     for pas in range_constexpr(0, per_cta, THREADS):
@@ -1611,6 +2064,8 @@ def down_y_combine(c, idx, live):
     s, d = c["S"], c["d"]
     topk = c["rs"].topk
     per_task = s * (ROWS // 2)
+    sent = c.get("sffn") is not None
+    span = c.get("shard_span")
     if live:
         task = idx // per_task
         rem = idx % per_task
@@ -1629,12 +2084,35 @@ def down_y_combine(c, idx, live):
         own = c["own"]
         for p in range_constexpr(d.tp):
             dst = preg(c["peer_addr"](p), c["ffn_off"], "ffn")
-            if const_expr(own is None):
+            if const_expr(sent and span is not None):
+                # aklr shard: to the column's owner alone (``MonoBuild.shard_f``)
+                if col // span == p:
+                    put_sent(
+                        preg(c["peer_addr"](p), c["sffn"], "sffn"),
+                        region_pair(c["rank"], t, s, col),
+                        sent_word(bf16_pair(v0, v1).bitcast(fx.Int32)),
+                    )
+            elif const_expr(sent):
+                put_sent(
+                    preg(c["peer_addr"](p), c["sffn"], "sffn"),
+                    region_pair(c["rank"], t, s, col),
+                    sent_word(bf16_pair(v0, v1).bitcast(fx.Int32)),
+                )
+            elif const_expr(own is None):
                 c["put_bf"](dst, 2 * region_pair(c["rank"], t, s, col), [v0, v1])
+                if const_expr(BWDUP & 2):  # TMP-BW
+                    c["put_bf"](preg(c["alt_addr"](p), c["ffn_off"], "ffn"), 2 * region_pair(c["rank"], t, s, col), [v0, v1])  # TMP-BW
             else:
                 if t // own == p:
                     pair = region_pair(c["rank"], t - p * own, own, col)
                     c["put_bf"](dst, 2 * pair, [v0, v1])
+
+
+BWDUP = int(_os.environ.get("SGLANG_AMD_MONO_BWDUP", "0"))  # TMP-BW
+RDUP = int(_os.environ.get("SGLANG_AMD_MONO_ROUTE_DUP", "0"))  # TMP-RD
+RPS = int(_os.environ.get("SGLANG_AMD_MONO_RPS", "0"))  # TMP-RPS
+RPX = int(_os.environ.get("SGLANG_AMD_MONO_RPX", "0"))  # TMP-RPX
+RPRE = int(_os.environ.get("SGLANG_AMD_MONO_RPRE", "1"))  # TMP-RPRE
 
 
 # ---------------------------------------------------------------- loaders
@@ -1676,13 +2154,18 @@ def reduce_pair(c, task, idx):
     """Thread ``idx``'s column pair of token ``idx // (RED_COLS // 2)``."""
     s, tp = c["S"], c["d"].tp
     a = c["args"]
+    sent = c.get("sffn") is not None
     if idx < s * RED_COLS // 2:
         t = idx // (RED_COLS // 2)
         col = task * RED_COLS + 2 * (idx % (RED_COLS // 2))
-        own = preg(c["sym"], c["ffn_off"], "ffn")
-        acc0, acc1 = sum_partials(
-            c["poll"], own, lambda src: region_pair(src, t, s, col), tp
-        )
+        if const_expr(sent):
+            own = preg(c["sym"], c["sffn"], "sffn")
+            acc0, acc1 = sum_sent(own, lambda src: region_pair(src, t, s, col), tp)
+        else:
+            own = preg(c["sym"], c["ffn_off"], "ffn")
+            acc0, acc1 = sum_partials(
+                c["poll"], own, lambda src: region_pair(src, t, s, col), tp
+            )
         bo.buffer_store(acc0.to(fx.BFloat16), rsrc(a["out"]), t * HIDDEN + col)
         bo.buffer_store(acc1.to(fx.BFloat16), rsrc(a["out"]), t * HIDDEN + col + 1)
 
@@ -1783,26 +2266,75 @@ def moe_context(s, rs, lds, mb, bases, layout, scratch, args, rank, sym, copies=
     return c
 
 
+UGP = int(_os.environ.get("SGLANG_AMD_MONO_UGP", "0"))  # TMP-UGP
+UGW = int(_os.environ.get("SGLANG_AMD_MONO_UGW", "0"))  # TMP-UGW
+
+
+def ug_rank(rs, bid, s, late):
+    """TMP-UGP: one token tile, CTA ``bid``'s first ug task: the CTAs free of other
+    MoE work first, then the gate and router CTAs, the xq CTAs, the route CTAs last
+    (they reach the ug stage last); a shared-unit CTA ``BLOCKS - shared_units`` up."""
+    free = BLOCKS - rs.shared_units
+    at = first_task(bid, rs.ug0)
+    seen, order = set(), []
+    groups = list(late) + [(rs.router0, rs.router_tasks), (XQ0, s), (rs.route0, s)]
+    for lo, n in groups:
+        for b in range(lo, lo + n):
+            a0 = (b - rs.ug0) % BLOCKS
+            if a0 < free and a0 not in seen:
+                seen.add(a0)
+                order.append(a0)
+    # runs of consecutive at, in priority order
+    runs = []
+    for a0 in order:
+        if runs and runs[-1][0] + runs[-1][1] == a0:
+            runs[-1][1] += 1
+        else:
+            runs.append([a0, 1])
+    before = fx.Int32(0)
+    for a0, n in runs:
+        before = before + fx.min(fx.max(at - a0, fx.Int32(0)), fx.Int32(n))
+    rank = at - before
+    off = free - len(order)
+    for a0, n in runs:
+        rank = ((at >= a0) & (at < a0 + n)).select(at + (off - a0), rank)
+        off += n
+    return (at < free).select(rank, at)
+
+
 @flyc.jit
-def run_moe(c, key, bid, before_ug=None):
+def run_moe(c, key, bid, before_ug=None, reduce=True, router_pre=None, ug_late=()):
     """The MoE stages, in order (``before_ug``: work for this CTA once its shared
-    expert's unit is done, off the routing's path)."""
+    expert's unit is done, off the routing's path; ``reduce`` False: the TP partials
+    stay in the FFN region for the next launch to sum)."""
     s, tid = key.tokens, c["tid"]
     router_tasks = c["rs"].router_tasks
     route0, shared0 = c["rs"].route0, c["rs"].shared0
     shared_tasks = c["d"].shared_tasks
     ug_tasks = c["rs"].max_u * c["rs"].ug_parts
-    for t in range(first_task(bid, XQ0), s, BLOCKS):
+    # TMP-XQN: the norm quantizes its own rows (not under token parallel: gathered rows)
+    xqn = XQN and c["own"] is None
+    for t in range(first_task(bid, XQ0), 0 if xqn else s, BLOCKS):  # TMP-XQN
         await_x(c, [t])
+        stamp(c, 63)  # TMP-TL
         stage_xq(c, t)
-        publish(c["put"], c["x8rdy"], t, 1, tid == 0)
+        stamp(c, 89)  # TMP-TL
+        if const_expr(X8C > 1):  # TMP-X8C
+            rocdl.s_waitcnt(vmcnt=0)
+            gpu.barrier()
+            put_x8rdy(c, t, tid)
+        else:
+            publish(c["put"], c["x8rdy"], t, 1, tid == 0)
     stamp(c, 19)
     multi = len(token_tiles(s)) > 1
     # reading the seam (``router_reads_seam``), the router waits for the slices alone
     dot_norm = c.get("dot_norm")
     for task in range(first_task(bid, c["rs"].router0), router_tasks, BLOCKS):
         # the gate rows in flight through x's wait
-        wvs = router_weights(c, task)
+        if const_expr(router_pre is None):
+            wvs = router_weights(c, task)
+        else:  # TMP-RPRE
+            wvs = router_pre
         if const_expr(dot_norm is None):
             await_x(c, list(range(s)))
         stage_router(c, task, wvs)
@@ -1821,8 +2353,16 @@ def run_moe(c, key, bid, before_ug=None):
             c, a["sgu"], a["sgu_s"], HIDDEN, unit % shared_tasks, row_major=True
         )
         if const_expr(not multi):
-            load_x8_rows(c, "x8", "x8s", c["x8l"], c["x8sl"], lambda j: j, s)
-            stage_shared(c, unit, gops, 0, s)
+            if const_expr(SHUP):  # TMP-SHUP
+                # one token tile: the up rows' loads in flight too (ATOM's shared_unit)
+                uops = gemv_fp8_loads(
+                    c, a["sgu"], a["sgu_s"], HIDDEN, shared_tasks + unit, row_major=True
+                )
+                load_x8_rows(c, "x8", "x8s", c["x8l"], c["x8sl"], lambda j: j, s)
+                stage_shared(c, unit, gops, 0, s, uops)
+            else:
+                load_x8_rows(c, "x8", "x8s", c["x8l"], c["x8sl"], lambda j: j, s)
+                stage_shared(c, unit, gops, 0, s)
         else:
             t0 = unit // shared_tasks * TILE
             n = fx.min(fx.Int32(TILE), s - t0)
@@ -1842,19 +2382,44 @@ def run_moe(c, key, bid, before_ug=None):
             task = stage_ug_tile(c, task, ug_total)
     else:
         # one token tile: every task placed; shared-unit CTAs reach ug late, so take none (``ug0``)
-        loaded = fx.Int32(0)
         free = BLOCKS - c["rs"].shared_units
-        at = first_task(bid, c["rs"].ug0)
-        for task in range(at, (at < free).select(fx.Int32(ug_tasks), at), free):
-            if loaded == 0:
-                # X8R first: it is ready long before the routing
+        if const_expr(UGP):  # TMP-UGP
+            at = ug_rank(c["rs"], bid, s, ug_late)
+        else:
+            at = first_task(bid, c["rs"].ug0)
+        if const_expr(UGD):  # TMP-UGD
+            if at < free:
                 load_x8_rows(c, "x8r", "x8rs", c["x8rl"], c["x8rsl"], lambda j: j, s)
                 load_route(c, c["tab"])
-            loaded = fx.Int32(1)
-            stage_ug(c, task)
-        if loaded == 0:
-            # no ug task here: the down stage still reads the route table
-            load_route(c, c["tab"])
+                stamp(c, 76)  # TMP-TL
+                stage_ug2(c, at, at + free)
+            else:
+                load_route(c, c["tab"])
+            for task in range(
+                at + (1 if UGD == 3 else 2) * free,
+                (at < free).select(fx.Int32(ug_tasks), at),
+                free,
+            ):
+                stage_ug(c, task)
+        else:
+            loaded = fx.Int32(0)
+            for task in range(at, (at < free).select(fx.Int32(ug_tasks), at), free):
+                if loaded == 0:
+                    # X8R first: it is ready long before the routing
+                    load_x8_rows(
+                        c, "x8r", "x8rs", c["x8rl"], c["x8rsl"], lambda j: j, s
+                    )
+                    load_route(c, c["tab"])
+                    stamp(c, 76)  # TMP-TL
+                loaded = fx.Int32(1)
+                if const_expr(UGW):  # TMP-UGW: the wave an SGPR (ATOM's ``cu``)
+                    stage_ug(c | {"wave": uniform(c["tid"] >> 6)}, task)
+                else:
+                    stage_ug(c, task)
+            if loaded == 0:
+                # no ug task here: the down stage still reads the route table
+                load_route(c, c["tab"])
+        stamp_val(c, 80, lambda: c["rs"].n_union(c["tab"], s))  # TMP-TL
     stamp(c, 24)
     assert BLOCKS < DOWN_TASKS <= 2 * BLOCKS
     if const_expr(down_y(c["rs"])):
@@ -1870,8 +2435,9 @@ def run_moe(c, key, bid, before_ug=None):
     stamp(c, 25)
     # token parallel: this rank's rows' sums alone, ``out`` from its first row
     cr = c if const_expr(c["own"] is None) else c["own_view"]
-    for task in range(first_task(bid, RED0), RED_TASKS, BLOCKS):
-        stage_reduce(cr, task)
+    if const_expr(reduce):
+        for task in range(first_task(bid, RED0), RED_TASKS, BLOCKS):
+            stage_reduce(cr, task)
     stamp(c, 26)
 
 

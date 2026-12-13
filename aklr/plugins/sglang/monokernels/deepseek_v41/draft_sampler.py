@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A sampled DSpark draft's Markov block in two launches a step (``gfx950/markov``), offered
-through SGLang's draft sampler entry; checked against SGLang's ``draft_markov_block`` before
-capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0`` keeps SGLang's steps."""
+"""A sampled DSpark draft's Markov block in one launch (``gfx950/markov``'s
+``markov_sample_block``; ``SGLANG_AMD_MONO_DSV41_MARKOV_ONE=0``, or CTAs that are not all
+resident: two launches a step), offered through SGLang's draft sampler entry; checked against
+SGLang's ``draft_markov_block`` before capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0``
+keeps SGLang's steps."""
 
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import torch
 _LOGGER = logging.getLogger(__name__)
 
 ENV = "SGLANG_AMD_MONO_DSV41_MARKOV"
+ONE_ENV = "SGLANG_AMD_MONO_DSV41_MARKOV_ONE"
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
@@ -125,9 +128,20 @@ def _mxfp8_weight(weight: torch.Tensor, chunk: int = 4096):
     return q, codes
 
 
-def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
+def head_takes_mxfp8(rows: int, lm_head) -> bool:
+    """aklr: whether ``_mxfp8_head`` serves ``rows`` from its cached copy: the draft's tail then
+    hands it the normed rows' MXFP8 (``fused.post_combine_norm(quant=True)``)."""
+    return (
+        _MXFP8_HEAD
+        and 0 < rows <= DRAFT_HEAD_MXFP8_ROWS
+        and lm_head.__dict__.get("_mono_mxfp8_head") is not None
+    )
+
+
+def _mxfp8_head(hidden: torch.Tensor, lm_head, mx=None) -> torch.Tensor | None:
     """``project_through_lm_head`` from the MXFP8 copy, or None where it does not apply
-    (knob off, wider steps, a quantized or non-bf16 head, SGLang's own head dtype)."""
+    (knob off, wider steps, a quantized or non-bf16 head, SGLang's own head dtype). ``mx``
+    (aklr): ``hidden``'s MXFP8 (e4m3, E8M0 codes), as ``mxfp8_operand`` makes it."""
     if not _MXFP8_HEAD or not 0 < hidden.shape[0] <= DRAFT_HEAD_MXFP8_ROWS:
         return None
     from sglang.srt.runtime_context import get_spec
@@ -152,6 +166,8 @@ def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
         aiter_mxfp8_blockscaled_linear,
     )
 
+    if mx is not None and mx[0].numel() == hidden.numel():
+        return aiter_mxfp8_blockscaled_linear(mx[0].view(hidden.shape), *cache, input_scale=mx[1])
     return aiter_mxfp8_blockscaled_linear(hidden.to(torch.bfloat16), *cache)
 
 
@@ -237,11 +253,25 @@ class _Sampler:
             group.cpu_group, group.rank_in_group, group.world_size, device
         )
         self.ops = markov.ops()
+        size = group.world_size
+        # aklr: the whole block in one launch, its CTAs waiting on each other: every CTA resident
+        self.one = (
+            os.environ.get(ONE_ENV, "1") != "0"
+            and size & (size - 1) == 0
+            and bool(self.ops.markov_block_resident(part, device.index or 0))
+        )
 
     def block(self, base_logits, anchor, temps, noise, out, step_logits):
         """Every step of a [bs, gamma, padded] base logits block: tokens to ``out``
         ([bs * gamma]), the step logits to ``step_logits`` ([bs, gamma, padded])."""
         x = self.exchange
+        if self.one:
+            self.ops.markov_sample_block(
+                base_logits, self.embed, self.head, anchor, step_logits, temps,
+                noise.offset, int(noise.key), self.vocab_start, x.part, out, self.gamma,
+                x.tok, x.calls, x.peers, x.rank, self.deadline_s,
+            )  # fmt: skip
+            return
         for s in range(self.gamma):
             self.ops.markov_sample_step(
                 base_logits[:, s], self.embed, self.head, anchor,
@@ -283,7 +313,7 @@ class _Sampler:
 
         x_post_hc = model.collapse_hc_head(hidden_states)
         normed = tail[1].view_as(x_post_hc)
-        logits = _mxfp8_head(normed, model.lm_head)
+        logits = _mxfp8_head(normed, model.lm_head, tail[2] if len(tail) > 2 else None)
         if logits is None:
             logits = project_through_lm_head(normed, model.lm_head)
         if not model._opt_markov_w2_tp_shard:
@@ -410,7 +440,8 @@ def _factory(
     if group.rank_in_group == 0:
         _LOGGER.info(
             "DSpark draft: the sampled Markov block in the gfx950 kernels at batch "
-            "sizes 1 to %d",
+            "sizes 1 to %d (%s)",
             top,
+            "one launch" if sampler.one else "two launches a step",
         )
     return lambda bs: sampler.step if 1 <= bs <= top else None

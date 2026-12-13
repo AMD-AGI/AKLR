@@ -100,12 +100,19 @@ class K2iRunner:
             self._kernels[rows, page8] = build_k2i(rows, page8)
         return self._kernels[rows, page8]
 
+    @staticmethod
+    def needs_plan(rows: int, per_req: int) -> bool:
+        """aklr: whether a FULL or producer layer reads the walk plan: not for one piece,
+        whose tasks the scorer takes from its CTA index (``index_plan.one_piece``)."""
+        return not ip.one_piece(rows, per_req)
+
     def walk_plan(
         self, *, ratio: int, bounds: torch.Tensor, rows: int, per_req: int
     ) -> None:
         """Lay out the step's FULL walk plan for compress ratio ``ratio`` from device bounds.
 
-        Once a step and ratio, before its first FULL or producer layer, which both read it."""
+        Once a step and ratio, before its first FULL or producer layer, which both read it
+        (``needs_plan``)."""
         fill_walk_plan_device(
             bounds=bounds,
             owners=self.owners[per_req - 1],
@@ -132,8 +139,8 @@ class K2iRunner:
     ):
         """An index source's top-512 of each row (``kind`` in KINDS).
 
-        FULL and producer layers read the step's walk plan of ``ratio``; a producer returns its
-        candidate blocks for the step's REINDEX layers."""
+        FULL and producer layers read the step's walk plan of ``ratio`` (``needs_plan``); a
+        producer returns its candidate blocks for the step's REINDEX layers."""
         assert kind in KINDS, kind
         _check(
             rows=rows, per_req=per_req, query=query, page_table=page_table,
@@ -198,8 +205,11 @@ class K2iRunner:
             rows=rows, query=query, plane=plane, plan=self.plans[ratio], itab=page_table,
             itab_stride=page_table.stride(0), itab_len=page_table.shape[1],
             ibatch=self.owners[per_req - 1], ishift=3, ibound=bounds, lstride=width,
-            reindex=0,
+            reindex=0, one_piece=int(ip.one_piece(rows, per_req)),
         )  # fmt: skip
+        from aklr.plugins.sglang.monokernels.deepseek_v41.spec import _dump_ilog  # TMP-DUMP
+
+        _dump_ilog(self.ilog, bounds, rows, width)  # TMP-DUMP
         return self.ilog[: rows * width].view(rows, width)
 
     def score_candidates(
@@ -230,13 +240,13 @@ class K2iRunner:
         self._score(
             rows=rows, query=query, plane=plane, plan=self.plans[1], itab=self.cand_table,
             itab_stride=ip.TOPK_BLOCKS, itab_len=ip.TOPK_BLOCKS, ibatch=owners, ishift=0,
-            ibound=lens, lstride=COMPACT, reindex=1,
+            ibound=lens, lstride=COMPACT, reindex=1, one_piece=0,
         )  # fmt: skip
         return self.ilog[: rows * COMPACT].view(rows, COMPACT), lens, ids
 
     def _score(
         self, *, rows, query, plane, plan, itab, itab_stride, itab_len, ibatch, ishift,
-        ibound, lstride, reindex,
+        ibound, lstride, reindex, one_piece,
     ) -> None:  # fmt: skip
         q_fp4, q_scale, weights = query
         # aklr: the plane names its byte layout (``spec._index_plane``)
@@ -245,7 +255,7 @@ class K2iRunner:
             self.kernel(rows, page8),
             q_fp4.data_ptr(), q_scale.data_ptr(), weights.data_ptr(), payload.data_ptr(), scale.data_ptr(),
             plan.data_ptr(), itab.data_ptr(), itab_stride, itab_len, ibatch.data_ptr(), ishift,
-            ibound.data_ptr(), self.ilog.data_ptr(), lstride, reindex,
+            ibound.data_ptr(), self.ilog.data_ptr(), lstride, reindex, one_piece,
             torch.cuda.current_stream(),
         )  # fmt: skip
 

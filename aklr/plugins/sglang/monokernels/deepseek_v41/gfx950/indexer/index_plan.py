@@ -36,6 +36,12 @@ def score_chunks(bound):
     return sel(scored(bound), cdiv(bound, CHUNK), 0)
 
 
+def one_piece(rows, per_req):
+    """aklr: whether a step's rows are one walk piece (one request of at most WALK_ROWS rows),
+    whose walk plan the scorer derives from its CTA index (``score_fp4._one_piece_task``)."""
+    return rows == per_req and rows <= WALK_ROWS
+
+
 def fill_walk_plan(*, bounds, owners, plan):
     """The FP4 plane's FULL-layer score tasks of a step, on the host.
 

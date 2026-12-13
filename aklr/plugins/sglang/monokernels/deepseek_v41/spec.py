@@ -174,6 +174,7 @@ SGLANG_READS = {
         "low_ratio_req_indices",
         "raw_out_loc",
         "c2_out_loc",
+        "c1_out_loc",
     ),
     "srt/layers/attention/deepseek_v4_backend_hip_radix.py": (
         "forward_low_ratio_sources",
@@ -387,8 +388,9 @@ NUMERICS = Numerics(
         "k1.normed.max_abs": 0.0,
         # its qr: q_norm's sum of squares in another order, so bf16 flips
         "k1.qr.rel": 4e-3,
-        # K2: the attention core output, wo_a's MXFP8 output and wo_b's partial
-        "k2.attn_out.cosine": 0.9998,
+        # K2: the attention core output (MXFP8, as ROCm/ATOM's XO), wo_a's MXFP8 output
+        # and wo_b's partial
+        "k2.attn_out.cosine": 0.999,
         "k2.wo_a.rel": 5e-3,
         "k2.wo_b.rel": 1e-3,
         # the FFN launch (K2 runs the same stages)
@@ -750,24 +752,29 @@ def _weights(copies: dict, tables: list, layer, i: int) -> _Layer:
 
 
 def _comp_weights(a, i: int) -> dict | None:
-    """A ratio-2 KV source's compressor tensors as K1 reads them (in place), or None
-    where K1 cannot run it (SGLang's then runs between K1 and K2)."""
+    """A ratio-2 (or ratio-1) KV source's compressor tensors as K1 reads them (in
+    place), or None where K1 cannot run it (SGLang's then runs between K1 and K2)."""
     comp, ix = getattr(a, "compressor", None), getattr(a, "indexer", None)
+    r = getattr(a, "compress_ratio", 0)
     if not (
         comp is not None
-        and a.compress_ratio == 2
-        and getattr(comp, "use_fused_gate", False)
         and getattr(comp, "use_fused_compress", False)
+        and (
+            (r == 2 and getattr(comp, "use_fused_gate", False))
+            or (r == 1 and _COMP_C1 and getattr(comp, "wkv", None) is not None)
+        )
     ):
         return None
     bf = torch.bfloat16
-    # the real / imag interleaved view SGLang's c2 reads (a view: freqs_cis is contiguous)
+    # the real / imag interleaved view SGLang's c1 / c2 read (a view: freqs_cis is contiguous)
     freqs = torch.view_as_real(a.freqs_cis).flatten(-2)
-    out = dict(
-        w=comp.wkv_gate.weight, nw=comp.norm.weight, eps=float(comp.norm.eps),
-        freqs=freqs,
-    )  # fmt: skip
-    want = {"w": ((1024, 5120), bf), "nw": ((512,), bf), "freqs": (None, torch.float32)}
+    w = comp.wkv_gate.weight if r == 2 else comp.wkv.weight
+    out = dict(w=w, nw=comp.norm.weight, eps=float(comp.norm.eps), freqs=freqs, r=r)
+    want = {
+        "w": ((1024 if r == 2 else 512, 5120), bf),
+        "nw": ((512,), bf),
+        "freqs": (None, torch.float32),
+    }
     if ix is not None and ix.owns_k:
         out |= dict(wk=ix.wk.weight, kn=ix.k_norm.weight, keps=float(ix.k_norm.eps))
         want |= {"wk": ((128, 512), bf), "kn": ((128,), bf)}
@@ -821,6 +828,68 @@ def _check_engram_kv(kv, ref) -> None:
         )  # fmt: skip
 
 
+# SGLANG_AMD_MONO_DSV41_LAYER: a layer with nothing between its K1 and K2 runs as one
+# launch (``DSV41MonoRunner.layer``)
+_LAYER_FUSE = os.environ.get("SGLANG_AMD_MONO_DSV41_LAYER", "1") == "1"
+# SGLANG_AMD_MONO_DSV41_LAYER_CAP: a DSpark-captured layer fuses too, its seam writing the capture
+_LAYER_CAP = os.environ.get("SGLANG_AMD_MONO_DSV41_LAYER_CAP", "1") == "1"
+# SGLANG_AMD_MONO_DSV41_COMP_C1: a ratio-1 KV source's compressor (``wkv``, c1) in K1 too
+_COMP_C1 = os.environ.get("SGLANG_AMD_MONO_DSV41_COMP_C1", "1") == "1"
+# SGLANG_AMD_MONO_DSV41_COMP_CHECK: on eager steps, K1's compressor rows against
+# SGLang's (``forward_low_ratio_sources`` rerun into the same caches), logged
+_COMP_CHECK = os.environ.get("SGLANG_AMD_MONO_DSV41_COMP_CHECK") == "1"
+# aklr: a FULL index source's top-512 in its K2 (``DSV41MonoRunner.k2(isel=)``) on a one-piece
+# step: 1 selects from K2i's logits (no SGLang top-k launch), 2 also scores in K2 (no K2i)
+_KSEL = int(os.environ.get("SGLANG_AMD_MONO_DSV41_KSEL", "2"))
+# aklr: an index source with a compressor as one launch too, its compressor in the launch
+_CFUSE = os.environ.get("SGLANG_AMD_MONO_DSV41_CFUSE", "1") == "1"
+
+
+def _fuses(runner, L, M, tok_par=False, folds=True, captured=False) -> bool:
+    """Whether layer ``L`` runs as one launch: no indexer or compressor between its
+    K1 and K2, a post owed into it (or none, aklr ``f0_on``), not token parallel (a
+    DSpark capture too, where ``_LAYER_CAP``)."""
+    return (
+        _LAYER_FUSE
+        and (folds or getattr(runner, "f0_on", False))
+        and (_LAYER_CAP or not captured)
+        and not L.index
+        and not tok_par
+        and runner.layer_ok(M)
+    )
+
+
+def _ifuses(runner, L, M, tok_par=False, folds=True, captured=False) -> bool:
+    """aklr: whether index source ``L`` may run as one launch (``DSV41MonoRunner.layer(isel=)``):
+    its compressor (if any, ``_CFUSE``) in the launch where ``_cfuse`` takes it, its index query
+    K1's (``iq_fused``), its top-k scored and selected in its K2 part (``_KSEL`` 2) -- where
+    ``_select`` hands it the ``isel``."""
+    return (
+        _LAYER_FUSE
+        and _KSEL == 2
+        and folds
+        and (_LAYER_CAP or not captured)
+        and L.index
+        and (L.module.self_attn.compressor is None or _CFUSE)
+        and L.k1.iq_w is not None
+        and not tok_par
+        and runner.iq_fused(M, tok_par)
+        and runner.ilayer_ok(M)
+    )
+
+
+_cfuse_seen = set()  # TMP-CFLOG
+
+
+def _cfuse(runner, L, plan, backend, forward_batch, M, tok_par):
+    """aklr: an ``_ifuses`` index source's compressor for its one launch: () without one,
+    ``_comp_args``' tuple where the launch runs it, None where it cannot (two launches)."""
+    if L.module.self_attn.compressor is None:
+        return ()
+    comp = _comp_args(runner, L, plan, backend, forward_batch, M, tok_par)
+    return comp if comp is not None and runner.ilayer_ok(M, comp) else None
+
+
 def _launch(
     runner,
     L,
@@ -831,10 +900,13 @@ def _launch(
     prev_pre,
     capture=None,
     tok_par=False,
+    defer_red=False,
+    shard_f=False,
 ):
     """K1, then K2, of layer ``L``: the previous layer's pending post (x, residual,
     post, comb) and pre in; K2's (x, residual, post, comb, pre) out, this layer's
-    post pending. With no post owed (x None) the residual arrives settled: the
+    post pending (``defer_red``: its x left to the next launch, a folding K1, as the
+    MoE's TP partials -- ``DSV41MonoRunner.k2``). With no post owed (x None) the residual arrives settled: the
     first layer's broadcast embedding (no pre: copy 0), an Engram layer's
     residual, or a draft stage's input."""
     from sglang.srt.model_executor.forward_context import (
@@ -870,21 +942,60 @@ def _launch(
         residual = residual.contiguous()  # the broadcast embedding may be a view
         if prev_pre is None:
             prev_pre = runner.first_pre[:M]
+    aux = None if capture is None else capture(L, M)
+    if _fuses(runner, L, M, tok_par, x is not None, aux is not None):
+        return runner.layer(
+            L.k1, L.k2, L.ffn, x, residual, post, comb, prev_pre, pos, slot,
+            L.swa, L.swa_block, keys, L.comp, L.comp_block, defer_red=defer_red,
+            aux=aux, shard_f=shard_f,
+        )  # fmt: skip
+    late, early = None, False
+    cf = (
+        _cfuse(runner, L, plan, backend, forward_batch, M, tok_par)
+        if _ifuses(runner, L, M, tok_par, x is not None, aux is not None)
+        else None
+    )
+    if cf is not None:
+        # aklr: the top-k's arguments first; where the step selects it in K2 (``_KSEL`` 2),
+        # K1 and K2 run as one launch (its compressor in it); else the selection's launches
+        # wait for K1 (``late``)
+        early = True
+        late = _select(
+            runner=runner, L=L, plan=plan, backend=backend, positions=positions,
+            pos=pos, forward_batch=forward_batch, M=M, comp_done=bool(cf), tok_par=tok_par,
+            defer=True,
+        )  # fmt: skip
+        if isinstance(late, dict) and late["ksel"] == 2:
+            if cf and (L.i, M) not in _cfuse_seen:  # TMP-CFLOG
+                _cfuse_seen.add((L.i, M))
+                logger.info("aklr: layer %d at %d rows: its compressor in its one launch", L.i, M)
+            return runner.layer(
+                L.k1, L.k2, L.ffn, x, residual, post, comb, prev_pre, pos, slot,
+                L.swa, L.swa_block, keys, L.comp, L.comp_block, defer_red=defer_red,
+                aux=aux, isel=late, shard_f=shard_f, cfuse=cf or None,
+            )  # fmt: skip
     comp = _comp_args(runner, L, plan, backend, forward_batch, M, tok_par)
     runner.k1(
         L.k1, x, residual, post, comb, prev_pre, pos, slot, L.swa, L.swa_block,
-        keys, index=L.index, tok_par=tok_par,
-        aux=None if capture is None else capture(L, M), comp=comp,
+        keys, index=L.index, tok_par=tok_par, aux=aux, comp=comp,
     )  # fmt: skip
-    if L.index:
-        _select(
+    if comp is not None and _COMP_CHECK and not torch.cuda.is_current_stream_capturing():
+        _comp_check(runner, L, backend, positions, forward_batch, M)
+    isel = None
+    if late is not None:
+        # ``_select`` ran before K1: its dict (``_KSEL`` 1) or its launches past K1
+        isel = late() if callable(late) else late
+    elif L.index and not early:
+        isel = _select(
             runner=runner, L=L, plan=plan, backend=backend, positions=positions,
             pos=pos, forward_batch=forward_batch, M=M, comp_done=comp is not None,
+            tok_par=tok_par,
         )  # fmt: skip
     # K2 reads K1's outputs from the runner's buffers
     return runner.k2(
         L.k2, L.ffn, M, pos, L.swa, L.swa_block, L.comp, L.comp_block,
-        slot=slot, keys=keys, index=L.index, tok_par=tok_par,
+        slot=slot, keys=keys, index=L.index, tok_par=tok_par, defer_red=defer_red,
+        isel=isel,
     )  # fmt: skip
 
 
@@ -925,7 +1036,8 @@ def _comp_args(runner, L, plan, backend, forward_batch, M, tok_par):
         and req is not None
         and req.shape[0] >= M
         and req.dtype == torch.int64
-        and runner.comp_ok(M, per_req, tok_par, L.k1.iq_w is not None)
+        and runner.comp_ok(M, per_req if L.cw["r"] == 2 else 1, tok_par, L.k1.iq_w is not None)
+        and not (L.cw["r"] == 1 and tok_par)
     ):
         return None
     key = ("comp", L.i)
@@ -934,7 +1046,53 @@ def _comp_args(runner, L, plan, backend, forward_batch, M, tok_par):
     bound = plan.state[key]
     if bound is None:
         return None
-    return (per_req, "wk" in L.cw, bound)
+    r = L.cw["r"]
+    # ratio 1 has no pairs: a verify block's rows are independent, as a decode step's
+    return (per_req if r == 2 else 1, "wk" in L.cw, bound, r)
+
+
+_comp_seen = {}
+
+
+def _comp_check(runner, L, backend, positions, forward_batch, M):
+    """SGLANG_AMD_MONO_DSV41_COMP_CHECK: K1's V4 records and index keys of this step's
+    rows against SGLang's own compressor rerun into the same caches (its rows land on
+    the same slots), the differing bytes logged."""
+    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
+
+    core, pool = backend.forward_metadata.core_metadata, get_token_to_kv_pool()
+    c1 = L.cw["r"] == 1
+    raw = core.raw_out_loc[:M].long()
+    iloc = (core.c1_out_loc if c1 else core.c2_out_loc)[:M].long()
+    rec = raw if c1 else raw >> 1
+    rec = rec[(rec > 0) & ((raw > 0) if c1 else (iloc > 0))]
+    blk = L.comp_block
+
+    def grab():
+        out = {"rec": L.comp[torch.unique(rec // blk)].clone()} if rec.numel() else {}
+        if "wk" in L.cw:
+            il = iloc[iloc > 0]
+            pages = torch.unique(il // 64)
+            out["pay"] = pool.get_index_k_fp4_payload_buffer(L.i).view(torch.uint8)[pages].clone()
+            out["sc"] = pool.get_index_k_fp4_scale_buffer(L.i).view(torch.uint8)[pages].clone()
+        return out
+
+    mine = grab()
+    backend.forward_low_ratio_sources(
+        layer=L.module.self_attn, x=runner.normed[:M], q_lora=None, positions=positions,
+        forward_batch=forward_batch, run_indexer=False,
+    )  # fmt: skip
+    ref = grab()
+    n = _comp_seen.get(L.i, 0) + 1
+    _comp_seen[L.i] = n
+    if n <= 4 or n % 50 == 0:
+        diff = {k: int((mine[k] != ref[k]).sum()) for k in mine}
+        tot = {k: mine[k].numel() for k in mine}
+        logger.warning(
+            "monokernel comp check: layer %d r%d step %d rows %d (records %d, keys %d):"
+            " differing bytes %s of %s",
+            L.i, L.cw["r"], n, M, rec.numel(), int((iloc > 0).sum()), diff, tot,
+        )  # fmt: skip
 
 
 def _comp_bind(L, meta, req, pool):
@@ -945,16 +1103,21 @@ def _comp_bind(L, meta, req, pool):
     from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.runner import slot_words
 
     core, cw = meta.core_metadata, L.cw
-    raw, iloc = core.raw_out_loc, core.c2_out_loc
-    state = pool.get_attention_compress_states(L.i)
-    ring = state.kv_score_buffer.kv_score
+    c1 = cw["r"] == 1
+    raw = core.raw_out_loc
+    iloc = core.c1_out_loc if c1 else core.c2_out_loc
     reasons = []
+    if c1:
+        ring, ring_size = None, 1  # flash_c1_decode_kernel: no pairs
+    else:
+        state = pool.get_attention_compress_states(L.i)
+        ring, ring_size = state.kv_score_buffer.kv_score, int(state.ring_size)
+        if not (ring.dtype == torch.float32 and ring.is_contiguous() and ring.shape[-1] == 1024):
+            reasons.append(f"a ring of {tuple(ring.shape)} {ring.dtype}")
     if pool.uniform_fp8 or pool.get_extra_key_layout(L.i) != KVLayout.V4:
         reasons.append("the compressed cache is not V4")
-    if not (ring.dtype == torch.float32 and ring.is_contiguous() and ring.shape[-1] == 1024):
-        reasons.append(f"a ring of {tuple(ring.shape)} {ring.dtype}")
     if iloc is None or iloc.dtype != torch.int64 or raw is None or not raw.is_contiguous():
-        reasons.append("no int64 c2_out_loc / raw_out_loc")
+        reasons.append("no int64 c%d_out_loc / raw_out_loc" % cw["r"])
     wk = cw.get("wk")
     if wk is not None and not (
         pool.low_ratio_index_k_is_split(L.i)
@@ -974,16 +1137,17 @@ def _comp_bind(L, meta, req, pool):
     ptr = lambda t: 0 if t is None else t.data_ptr()  # noqa: E731
     return (
         cw["w"].data_ptr(), cw["nw"].data_ptr(), cw["freqs"].data_ptr(), req.data_ptr(),
-        raw.data_ptr(), iloc.data_ptr(), ring.data_ptr(), L.comp.data_ptr(),
+        raw.data_ptr(), iloc.data_ptr(), ptr(ring), L.comp.data_ptr(),
         L.comp.stride(0), ptr(wk), ptr(cw.get("kn")), ptr(pay), ptr(scale),
-        slot_words(raw), int(state.ring_size), L.comp_block, _f32_bits(cw["eps"]),
+        slot_words(raw), ring_size, L.comp_block, _f32_bits(cw["eps"]),
         _f32_bits(cw.get("keps", 0.0)),
     )  # fmt: skip
 
 
 def _select(
-    *, runner, L, plan, backend, positions, pos, forward_batch, M, comp_done=False
-) -> None:
+    *, runner, L, plan, backend, positions, pos, forward_batch, M, comp_done=False,
+    tok_par=False, defer=False,
+):
     """An index source between K1 and K2.
 
     A KV source's compressor runs on K1's normed input, as SGLang's low-ratio path
@@ -994,11 +1158,20 @@ def _select(
     captured variant's answer under a graph): every row in order where SGLang scores
     nothing, else SGLang's top-k of K2i's logits (``K2iRunner.select``) -- every layer
     of a FULL step, or on a two-level step the candidate source (``producer``) and the
-    layers after it, inside its blocks (``reindex``)."""
+    layers after it, inside its blocks (``reindex``).
+
+    aklr (``_KSEL``): a FULL layer of a one-piece step leaves its top-k to its K2 -> the
+    ``isel`` for ``DSV41MonoRunner.k2``; None where the top-k is done here. ``defer`` (aklr,
+    ``_ifuses``: called before K1, its compressor in K1 or none, K1's index query): the
+    launches that read K1's outputs are returned as a callable to run past K1 instead."""
     from sglang.kernels.ops.attention.dsv4 import topk_transform_paged
     from sglang.srt.layers.attention.dsv4.low_ratio_backend_hip import (
         low_ratio_decode_rows_are_identity,
         low_ratio_decode_rows_fit_candidate_span,
+    )
+
+    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.indexer.index_plan import (
+        one_piece,
     )
 
     attn, r = L.module.self_attn, L.ratio
@@ -1065,18 +1238,112 @@ def _select(
     )  # fmt: skip
     # split by request: this rank's rows only, the others' from the exchange
     ranges = runner.index_ranges(M, per_req)
-    ref = None
-    if ranges is not None and runner.k2i_check is not None:
-        ref = tuple(t[:M] for t in runner.index_ref)
-        _select_rows(runner.k2i_check, "check ", 0, M, raw=ref[0], page=ref[1], **rows)
-    lo, hi = (0, M) if ranges is None else ranges[runner.rank]
-    if runner.index_check_mode == "full":
-        lo, hi = 0, M
-    _select_rows(runner.k2i, "", lo, hi, raw=raw_idx, page=page_idx, **rows)
-    if ranges is not None and runner.index_exchange is not None:
-        runner.index_exchange(raw_idx, page_idx, ranges)
-        if ref is not None:
-            runner.index_exchange.compare((raw_idx, page_idx), ref, M, ranges[runner.rank])
+    if (
+        _KSEL
+        and kind == "full"
+        and cols is not None
+        and not tok_par
+        and ranges is None
+        and runner.k2i_check is None
+        and runner.index_check_mode != "full"
+        and one_piece(M, per_req)
+    ):
+        return _k2_select(
+            runner.k2i, M=M, per_req=per_req, ratio=r, query=query, plane=L.plane,
+            page_table=meta.page_table[:M], bounds=bounds[:M], raw=raw_idx[:M],
+        )  # fmt: skip
+
+    def rest():
+        ref = None
+        if ranges is not None and runner.k2i_check is not None:
+            ref = tuple(t[:M] for t in runner.index_ref)
+            _select_rows(runner.k2i_check, "check ", 0, M, raw=ref[0], page=ref[1], **rows)
+        lo, hi = (0, M) if ranges is None else ranges[runner.rank]
+        if runner.index_check_mode == "full":
+            lo, hi = 0, M
+        _select_rows(runner.k2i, "", lo, hi, raw=raw_idx, page=page_idx, **rows)
+        if ranges is not None and runner.index_exchange is not None:
+            runner.index_exchange(raw_idx, page_idx, ranges)
+            if ref is not None:
+                runner.index_exchange.compare((raw_idx, page_idx), ref, M, ranges[runner.rank])
+
+    if defer:
+        return rest
+    rest()
+
+
+def _ksel2_ok(*, runner, L, plan, backend, forward_batch, M, tok_par) -> bool:
+    """aklr (SHARD 2): whether ``_select`` hands index source ``L`` a ``_KSEL`` 2 ``isel`` on
+    this step (its K1 and K2 one launch), asked before the previous layer's launch: the same
+    tests as ``_select``'s, without its side effects."""
+    from sglang.srt.layers.attention.dsv4.low_ratio_backend_hip import (
+        low_ratio_decode_rows_are_identity,
+        low_ratio_decode_rows_fit_candidate_span,
+    )
+
+    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.indexer.index_plan import (
+        one_piece,
+    )
+
+    ix, r = L.module.self_attn.indexer, L.ratio
+    if _KSEL != 2 or ix is None or tok_par:
+        return False
+    if low_ratio_decode_rows_are_identity(backend=backend, forward_batch=forward_batch, ratio=r):
+        return False
+    fits = low_ratio_decode_rows_fit_candidate_span(backend=backend, forward_batch=forward_batch)
+    if not fits and (ix.is_candidate_source or ix.uses_candidates):
+        return False
+    per_req = plan.key.tokens_per_request
+    return (
+        fits
+        and _topk_cols(backend, r) is not None
+        and runner.index_ranges(M, per_req) is None
+        and runner.k2i_check is None
+        and runner.index_check_mode != "full"
+        and one_piece(M, per_req)
+    )
+
+
+_DUMP = {"n": 0}
+
+
+def _dump_ilog(ilog, bounds, M, width):  # TMP-DUMP
+    import os
+
+    d = os.environ.get("AKLR_DUMP_ILOG")
+    if not d or _DUMP["n"] >= 400 or torch.distributed.get_rank() != 0:
+        return
+    torch.cuda.synchronize()
+    b = bounds[:M].clone()
+    if int(b.max()) < 8000:
+        return
+    os.makedirs(d, exist_ok=True)
+    torch.save({"ilog": ilog.view(-1)[: M * width].view(M, width).clone().cpu(), "bounds": b.cpu()},
+               f"{d}/il_{_DUMP['n']:04d}.pt")
+    _DUMP["n"] += 1
+
+
+def _k2_select(k2i, *, M, per_req, ratio, query, plane, page_table, bounds, raw) -> dict:
+    """``_select``'s ``isel`` (``_KSEL``): K2i's logits now (1) or K2's scoring's arguments (2)."""
+    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.indexer.runner import _check
+
+    _check(
+        rows=M, per_req=per_req, query=query, page_table=page_table, bounds=bounds,
+        raw_out=raw, page_out=raw,
+    )  # fmt: skip
+    width = min(page_table.shape[1] * 64, k2i.bound_max)
+    if _KSEL == 1:
+        k2i.score(
+            rows=M, per_req=per_req, ratio=ratio, query=query, plane=plane,
+            page_table=page_table, bounds=bounds,
+        )  # fmt: skip
+    payload, scale, page8 = plane
+    return dict(
+        ksel=_KSEL, page8=bool(page8), ilog=k2i.ilog, lstride=width, bounds=bounds,
+        itab=page_table, itab_stride=page_table.stride(0), raw_out=raw, query=query,
+        payload=payload, scale=scale, ibatch=k2i.owners[per_req - 1],
+        itab_len=page_table.shape[1],
+    )  # fmt: skip
 
 
 # aklr: SGLang's one-block top-k (``topk_main_kernel`` at level 1) takes rows up to this many
@@ -1100,7 +1367,11 @@ def _select_rows(
     """``_select``'s top-512 of rows [lo, hi) into ``raw`` / ``page`` with ``k2i``; the
     step's walk plan and candidates under ``tag`` in ``plan.state``."""
     r = ratio
-    if kind != "reindex" and (tag + "k2i plan", r) not in plan.state:
+    if (
+        kind != "reindex"
+        and k2i.needs_plan(hi - lo, per_req)
+        and (tag + "k2i plan", r) not in plan.state
+    ):
         # the step's walk plan of this ratio: its FULL and producer layers share it
         k2i.walk_plan(ratio=r, bounds=bounds[lo:hi], rows=hi - lo, per_req=per_req)
         plan.state[tag + "k2i plan", r] = True
@@ -1230,24 +1501,33 @@ class _Built:
 
         m = self.model
         self._warm_normal_moe()
-        x = (
-            input_embeds
-            if input_embeds is not None
-            else embed(m.embed_tokens, input_ids)
-        )
+        # aklr: a verify step's embedding, its mHC broadcast and the Engram rows in one launch
+        head = self._verify_head(input_ids, forward_batch) if input_embeds is None else None
+        if head is not None:
+            streams, staged = head
+            x = streams[:, 0]
+        else:
+            x = (
+                input_embeds
+                if input_embeds is not None
+                else embed(m.embed_tokens, input_ids)
+            )
         # the compressor caches each step's rotary tables on the batch
         for attr in ("freqs_cis_c4", "freqs_cis_c128"):
             if hasattr(forward_batch, attr):
                 delattr(forward_batch, attr)
         hash_ids = None
         engram_rows = {}
-        if m.engram_hasher is not None:
+        if head is not None:
+            engram_rows = self._engram_rows(None, staged=staged)
+        elif m.engram_hasher is not None:
             hash_ids = m.engram_hasher(input_ids, forward_batch)
             engram_rows = self._engram_rows(hash_ids)
         engram_kv = self._engram_kv(engram_rows)
         aux = None if m.dspark_layers_to_capture is None else []
         plan.state["dspark_aux"] = aux
-        pending, pre = (None, hc_broadcast(x, m.hc_mult), None, None), None
+        pending = (None, streams if head is not None else hc_broadcast(x, m.hc_mult), None, None)
+        pre = None
         plan.state["tok_par"] = self.runner.tok_par(x.shape[0])
         tok_par = plan.state["tok_par"]
         fuse = fused.enabled()
@@ -1267,11 +1547,19 @@ class _Built:
                 defer = fuse and not (tok_par and aux is None)
             else:
                 defer = nxt.engram is None or fuse
-            hidden, pre, post = self._layer(
-                self._layers[i], plan, positions, forward_batch, pending, pre, defer
+            # the next layer's K1 (or fused layer) folds this x: it sums the MoE's
+            # partials itself
+            red = nxt is not None and nxt.engram is None
+            shard = red and self._shard_next(
+                i + 1, pending[1].shape[0], tok_par, plan=plan, forward_batch=forward_batch
             )
+            hidden, pre, post = self._layer(
+                self._layers[i], plan, positions, forward_batch, pending, pre, defer, red,
+                shard,
+            )  # fmt: skip
             pending = post if defer else (None, hidden, None, None)
         last = m.layers[m.end_layer - 1]
+        got = None
         if pending[0] is None:
             residual = pending[1]
             if tok_par and aux is None:
@@ -1280,9 +1568,13 @@ class _Built:
             # mhc_combine widens x on load: no f32 copy first
             combined = mhc_combine(residual.flatten(1), pre, m.hc_mult, residual.dtype)
         else:
-            residual, combined = fused.post_combine(last, pending, pre, m.hc_mult)
+            got = fused.post_combine_norm(last, pending, pre, m.hc_mult, m.norm)
+            if got is None:
+                residual, combined = fused.post_combine(last, pending, pre, m.hc_mult)
+            else:
+                residual = got[0]
         pre_hc_head = residual.flatten(1)
-        hidden = m.norm(combined)
+        hidden = m.norm(combined) if got is None else got[2]
         if aux is None:
             return hidden, pre_hc_head
         packed = self._packed[: hidden.shape[0]]
@@ -1354,14 +1646,21 @@ class _Built:
         slices = self._engram_slices()
         if slices is None:
             return {}
+        L, T = stack.shape[:2]
+        n = slices[keys[0]][0].shape[0]
+        proj = self._engram_proj(L, n, stack.device) if "all" in slices else None
+        if proj is not None:
+            x = stack.view(L, T, -1)
+            w, sc, shuffled = slices["all"]
+            if proj.takes(x, w, sc):
+                kv = proj(x, w, sc, shuffled)  # [L, T, tp n]
+                return {k: kv[j] for j, k in enumerate(keys)}
         from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import (
             aiter_mxfp8_blockscaled_linear,
         )
         from sglang.srt.distributed import get_tp_group
 
-        L, T = stack.shape[:2]
         rows = stack.view(L * T, -1)
-        n = slices[keys[0]][0].shape[0]
         if L * T <= ENGRAM_ONE_GEMM_ROWS.get(r.tp, 0) and "all" in slices:
             w, sc, shuffled = slices["all"]
             # [L T, L n]: layer j's rows times layer j's slice on the diagonal
@@ -1385,6 +1684,30 @@ class _Built:
             kv = every.view(r.tp, T, L, n).permute(2, 1, 0, 3)
         kv = kv.contiguous()  # [L, T, tp, n]
         return {k: kv[j].view(T, r.tp * n) for j, k in enumerate(keys)}
+
+    def _engram_proj(self, layers: int, n: int, device):
+        """The one-launch projection and exchange (``gfx950/engram_proj``), made on the
+        first eager step every rank reaches here (collective); None where it does not serve
+        (SGLANG_AMD_MONO_DSV41_ENGRAM_PROJ=0, off gfx950, inside a capture before it is made).
+        Each rank's kv is read before its next layer's all-reduce, which every peer's next
+        launch follows: one buffer serves every step."""
+        proj = getattr(self, "_engram_proj_obj", False)
+        if proj is not False:
+            return proj
+        from sglang.srt.runtime_context import get_parallel
+
+        from .gfx950 import engram_proj
+
+        group = get_parallel().tp_group
+        if not engram_proj.usable(device, group.world_size):
+            self._engram_proj_obj = None
+            return None
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        self._engram_proj_obj = engram_proj.EngramProj(
+            group.cpu_group, group.rank_in_group, group.world_size, device, layers, n
+        )
+        return self._engram_proj_obj
 
     def _engram_slices(self) -> dict | None:
         """This rank's rows of each Engram layer's wkv weight and scales, by hash layer
@@ -1435,7 +1758,58 @@ class _Built:
         self._engram_slice_views = out
         return out
 
-    def _engram_rows(self, hash_ids) -> dict:
+    def _engram_layers(self) -> list:
+        m = self.model
+        return [
+            m.layers[i].engram
+            for i in range(m.start_layer, m.end_layer)
+            if m.layers[i].engram is not None
+        ]
+
+    def _verify_head(self, input_ids, forward_batch, meta=None):
+        """``head.verify_head``'s (streams, staged rows) where it serves a verify step, else None: the
+        one the step's metadata launch made (``glue.metadata.VERIFY_HEAD``, ``meta`` its arguments)
+        where it did."""
+        import sys
+
+        from sglang.kernels.ops.quantization.fp4_fake_quant import FP8_BLOCK_SIZE
+
+        from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag, metadata
+        from aklr.plugins.sglang.monokernels.deepseek_v41.head import verify_head
+
+        if meta is None:
+            got = metadata.take_verify_head(input_ids)
+            if got is not None:
+                return got
+
+        m = self.model
+        hasher = m.engram_hasher
+        full = m.embed_tokens.__dict__.get(FULL_EMBEDDING)
+        mode = forward_batch.forward_mode
+        if (
+            hasher is None
+            or full is None
+            or not flag("SGLANG_AMD_MONO_DSV41_HEAD", "1")
+            or not flag("SGLANG_AMD_MONO_DSV41_ENGRAM_ONE", "1")
+            or not mode.is_target_verify()
+            or getattr(forward_batch, "ragged_verify_layout", None) is not None
+            or forward_batch.spec_info is None
+        ):
+            return None
+        engrams = self._engram_layers()
+        embeds = [e.embed for e in engrams]
+        if not embeds or any(e.tp_size == 1 or e._shared or e.rows <= 0 for e in embeds):
+            return None
+        mm_pad_shift = sys.modules[type(hasher).__module__].MM_PAD_SHIFT_VALUE
+        if metadata.VERIFY_HEAD is None:  # aklr: from the next verify graph on
+            metadata.VERIFY_HEAD = lambda fb, mt: self._verify_head(fb.input_ids, fb, mt)
+        return verify_head(
+            input_ids, forward_batch.positions, forward_batch.req_pool_indices, hasher,
+            int(forward_batch.spec_info.draft_token_num), full, m.hc_mult,
+            [(e.layer_hash_index, b) for e, b in zip(engrams, embeds)], FP8_BLOCK_SIZE, mm_pad_shift, meta=meta,
+        )  # fmt: skip
+
+    def _engram_rows(self, hash_ids, staged=None) -> dict:
         """Every Engram layer's rows of the step by hash layer, staged ahead of the
         layers as ROCm/ATOM does.
 
@@ -1450,28 +1824,27 @@ class _Built:
         )
         from sglang.srt.runtime_context import get_parallel
 
-        m = self.model
-        engrams = [
-            m.layers[i].engram
-            for i in range(m.start_layer, m.end_layer)
-            if m.layers[i].engram is not None
-        ]
+        engrams = self._engram_layers()
         embeds = [e.embed for e in engrams]
-        if not embeds or hash_ids.shape[0] == 0:
+        if staged is None and (not embeds or hash_ids.shape[0] == 0):
             return {}
-        if any(e.tp_size == 1 or e._shared for e in embeds):
+        if staged is None and any(e.tp_size == 1 or e._shared for e in embeds):
             return {}
         dim = embeds[0].dim
-        out = torch.empty(
-            (len(engrams), *hash_ids.shape[:1], hash_ids.shape[-1], dim),
-            dtype=torch.bfloat16,
-            device=hash_ids.device,
-        )
+        out = staged
+        if out is None:
+            out = torch.empty(
+                (len(engrams), *hash_ids.shape[:1], hash_ids.shape[-1], dim),
+                dtype=torch.bfloat16,
+                device=hash_ids.device,
+            )
         from aklr.plugins.sglang.monokernels.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
         from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
 
         # SGLANG_AMD_MONO_DSV41_ENGRAM_ONE=1: every layer's rows in one launch, ids read in place
-        if (
+        if staged is not None:
+            engrams_gathered = True
+        elif (
             flag("SGLANG_AMD_MONO_DSV41_ENGRAM_ONE", "1")  # aklr: on by default
             and len(engrams) <= MAX_LAYERS
             and all(e.rows > 0 for e in embeds)
@@ -1519,17 +1892,42 @@ class _Built:
         return {e.layer_hash_index: out[k] for k, e in enumerate(engrams)}
 
     def _layer(
-        self, L, plan, positions, forward_batch, pending_post, prev_pre, defer_post
-    ):
+        self, L, plan, positions, forward_batch, pending_post, prev_pre, defer_post,
+        defer_red=False, shard_f=False,
+    ):  # fmt: skip
         """One layer: the previous layer's pending post (x, residual, post, comb)
         and pre in; the fused boundary's outputs out."""
         self._warm_normal_moe()
         out = _launch(
             self.runner, L, plan, positions, forward_batch, pending_post, prev_pre,
             capture=lambda L, M: self._capture(plan, L, M),
-            tok_par=plan.state["tok_par"],
+            tok_par=plan.state["tok_par"], defer_red=defer_red, shard_f=shard_f,
         )  # fmt: skip
         return _boundary_out(L.module, defer_post, *out)
+
+    def _shard_next(self, j, M, tok_par, plan=None, forward_batch=None) -> bool:
+        """aklr: whether a fused layer's FFN seam before layer ``j`` may shard
+        (``DSV41MonoRunner.layer(shard_f=)``): layer ``j`` runs as one launch without an
+        indexer and captures nothing, so its attention seam takes the sharded columns."""
+        r = self.runner
+        if not (getattr(r, "shard_on", False) and r.shard_ok(M)):
+            return False
+        targets = self.model.dspark_layers_to_capture
+        L = self._layers[j]
+        if targets is not None and L.i in targets:
+            return False
+        if _fuses(r, L, M, tok_par):
+            return True
+        if not (r.shard_idx and _ifuses(r, L, M, tok_par)):
+            return False
+        # an index source shards only where ``_select`` takes its one-launch path
+        from sglang.srt.model_executor.forward_context import get_attn_backend
+
+        backend = get_attn_backend()
+        return _cfuse(r, L, plan, backend, forward_batch, M, tok_par) is not None and _ksel2_ok(
+            runner=r, L=L, plan=plan, backend=backend, forward_batch=forward_batch,
+            M=M, tok_par=tok_par,
+        )  # fmt: skip
 
     def _gather_rows(self, tensors: list) -> list:
         """A token-parallel step's ``tensors``, every row from its owner (each rank
@@ -1646,7 +2044,8 @@ def _build(model, hf_config, ctx) -> _Built:
 
         per_reqs = {1, get_spec().speculative_num_draft_tokens or 1}
         k1 |= {
-            (fold, True, L.k1.iq_w is not None, n, "wk" in L.cw)
+            (fold, True, L.k1.iq_w is not None, n if L.cw["r"] == 2 else 1, "wk" in L.cw)
+            + ((1,) if L.cw["r"] == 1 else ())
             for L in layers.values()
             if L.cw is not None
             for fold in (True, False)
@@ -1657,9 +2056,34 @@ def _build(model, hf_config, ctx) -> _Built:
     widths = list(ctx.widths)
     start = len(widths) * p.tp_rank // p.tp_size
     for m in widths[start:] + widths[:start]:
-        runner.precompile(
-            m, k1=k1, k2=k2, k2i=k2i, tok_par=runner.tok_par(m), k2i_page8=k2i_page8
+        layer = (
+            {L.ratio > 0 for L in layers.values() if not L.index}
+            if _LAYER_FUSE and not runner.tok_par(m) and runner.layer_ok(m)
+            else ()
         )
+        # aklr: an index source as one launch (``_ifuses``), its compressor in it (``_cfuse``)
+        ilayer = (
+            _LAYER_FUSE
+            and _KSEL == 2
+            and k2i
+            and not runner.tok_par(m)
+            and any(
+                L.index
+                and (L.module.self_attn.compressor is None or _CFUSE)
+                and L.k1.iq_w is not None
+                for L in layers.values()
+            )
+        )
+        ilayer_comp = {
+            v[3:5] + (v[5] if len(v) > 5 else 2,)
+            for v in k1
+            if len(v) > 3 and v[0] and v[2]
+        } if _CFUSE else set()  # fmt: skip
+        runner.precompile(
+            m, k1=k1, k2=k2, k2i=k2i, tok_par=runner.tok_par(m), k2i_page8=k2i_page8,
+            red_fold=True, layer=layer, ksel=_KSEL if k2i else 0, ilayer=ilayer,
+            ilayer_comp=ilayer_comp,
+        )  # fmt: skip
     glue.prewarm(device)
     fused.prewarm(model)
     return _Built(model, runner, layers)

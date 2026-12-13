@@ -65,9 +65,11 @@ def _post_combine_kernel(
 
 @triton.jit
 def _post_combine_norm_kernel(
-    X, R, POST, COMB, PRE, OUT, Y, NW, N, H, EPS, HC: tl.constexpr, BLOCK: tl.constexpr
-):
-    # _post_combine_kernel a row a program, then the RMSNorm of its combine (the draft's last norm)
+    X, R, POST, COMB, PRE, OUT, Y, NW, N, XQ, XS, H, EPS, HC: tl.constexpr, BLOCK: tl.constexpr,
+    QUANT: tl.constexpr,
+):  # fmt: skip
+    # _post_combine_kernel a row a program, then the RMSNorm of its combine (the draft's last norm);
+    # QUANT: the normed row's MXFP8 too, as ``_mxfp8_quant_kernel`` makes it (aklr)
     m = tl.program_id(0)
     h = tl.arange(0, BLOCK)
     live = h < H
@@ -81,7 +83,17 @@ def _post_combine_norm_kernel(
     y = tl.where(live, yb.to(tl.float32), 0.0)
     rstd = tl.rsqrt(tl.sum(y * y, 0) / H + EPS)
     w = tl.load(NW + h, mask=live, other=0.0).to(tl.float32)
-    tl.store(N + m * H + h, (y * rstd * w).to(tl.bfloat16), mask=live)
+    nb = (y * rstd * w).to(tl.bfloat16)
+    tl.store(N + m * H + h, nb, mask=live)
+    if QUANT:
+        v = tl.reshape(nb.to(tl.float32), (BLOCK // 32, 32))
+        amax = tl.maximum(tl.max(tl.abs(v), axis=1), 1e-30)
+        sb = tl.ceil(tl.log2(amax / 448.0)) + 127.0
+        sb = tl.minimum(tl.maximum(sb, 0.0), 254.0)
+        q = tl.clamp(v / tl.exp2(sb - 127.0)[:, None], -448.0, 448.0)
+        tl.store(XQ + m * H + h, tl.reshape(q, (BLOCK,)).to(XQ.dtype.element_ty), mask=live)
+        g = tl.arange(0, BLOCK // 32)
+        tl.store(XS + m * (H // 32) + g, sb.to(tl.uint8), mask=g < H // 32)
 
 
 @triton.jit
@@ -152,10 +164,11 @@ def _post_combine(x, residual, post, comb, pre):
     return out, y
 
 
-def post_combine_norm(layer, pending, pre, hc: int, norm):
+def post_combine_norm(layer, pending, pre, hc: int, norm, quant: bool = False):
     """``post_combine`` and ``norm`` (an RMSNorm with ``weight`` / ``variance_epsilon``) of its
     combine in one launch -> (streams, combine, normed), or None (the caller keeps the separate
-    launches): the normed rows must stay within bf16 rounding of ``norm(combine)`` on every rank."""
+    launches): the normed rows must stay within bf16 rounding of ``norm(combine)`` on every rank.
+    ``quant`` (aklr): (streams, combine, normed, (e4m3, E8M0 codes)) with the normed rows' MXFP8."""
     from sglang.kernels.ops.layernorm.mhc import mhc_combine
 
     from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
@@ -172,11 +185,12 @@ def post_combine_norm(layer, pending, pre, hc: int, norm):
         and eps is not None
         and w.dtype == torch.bfloat16
         and w.numel() == residual.shape[2]
+        and (not quant or residual.shape[2] % 32 == 0)
     ):
         return None
 
     def why():
-        out, y, n = _post_combine_norm(x, residual, post, comb, pre, w, eps)
+        out, y, n = _post_combine_norm(x, residual, post, comb, pre, w, eps)[:3]
         # aklr: against SGLang's post and combine, as ``post_combine``'s verdict, not its kernel
         want_out = layer.hc_post(x, residual, post, comb)
         want_y = mhc_combine(want_out.flatten(1), pre, hc, want_out.dtype)
@@ -189,20 +203,23 @@ def post_combine_norm(layer, pending, pre, hc: int, norm):
 
     if not agreed("post_combine_norm", why):
         return None
-    return _post_combine_norm(x, residual, post, comb, pre, w, eps)
+    got = _post_combine_norm(x, residual, post, comb, pre, w, eps, quant)
+    return got if quant else got[:3]
 
 
-def _post_combine_norm(x, residual, post, comb, pre, w, eps):
+def _post_combine_norm(x, residual, post, comb, pre, w, eps, quant=False):
     m, hc, h = residual.shape
     out = torch.empty_like(residual)
     y = torch.empty((m, h), dtype=residual.dtype, device=residual.device)
     n = torch.empty_like(y)
+    xq = torch.empty((m, h), dtype=torch.float8_e4m3fn, device=y.device) if quant else n
+    xs = torch.empty((m, h // 32), dtype=torch.uint8, device=y.device) if quant else n
     if m:
         _post_combine_norm_kernel[(m,)](
-            x, residual, post, comb, pre, out, y, w, n, h, float(eps), HC=hc,
-            BLOCK=triton.next_power_of_2(h),
+            x, residual, post, comb, pre, out, y, w, n, xq, xs, h, float(eps), HC=hc,
+            BLOCK=triton.next_power_of_2(h), QUANT=quant,
         )  # fmt: skip
-    return out, y, n
+    return out, y, n, (xq, xs) if quant else None
 
 
 def _post_gate(x, residual, post, comb, kv, engram, input_ids):

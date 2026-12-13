@@ -112,12 +112,28 @@ class KernArgs:
     hoisted to the kernel entry: an argument stays in SGPRs only while the stage that loaded it runs.
     """
 
-    def __init__(self, params):
+    def __init__(self, params=()):
+        self.bind(params)
+
+    def bind(self, params):
+        """Lay out ``params``: (name, bytes) pairs, or a ``@flyc.kernel`` whose annotations give them. A kernel
+        body takes its ``KernArgs`` from the enclosing scope, so it can be built first and bound after the kernel
+        is defined."""
+        if not isinstance(params, (list, tuple)):
+            import inspect
+
+            fn = getattr(params, "_func", None) or params
+            params = [
+                (n, {"Int64": 8, "Int32": 4}[getattr(p.annotation, "__name__", p.annotation)])
+                for n, p in inspect.signature(fn).parameters.items()
+            ]
+            assert params and params[0][0] != "self", fn
         self.offs, off = {}, 0
         for name, nb in params:
             off = -(-off // nb) * nb
             self.offs[name] = (off, nb)
             off += nb
+        return self
 
     def __call__(self, *names):
         from types import SimpleNamespace
@@ -204,6 +220,79 @@ def butterfly(v, offsets, op=_add):
 
 def wave_max(v):
     return fx.coop.warp_reduce(v, fx.ReductionOp.MAX, width=64)
+
+
+def dpp_i32(x, ctrl):
+    """DPP ``ctrl`` of an i32 (every row and bank; a lane reading outside its row
+    takes 0)."""
+    return fx.Int32(update_dpp_i32(fx.Int32(0), fx.Int32(x), ctrl, 0xF, 0xF, True))
+
+
+def wave_max_i32(v):
+    """The whole wave's signed max of an Int32, in every lane: each 16-lane row
+    rotated by 8, 4, 2 and 1 (DPP ``row_ror``, folded into v_max_i32), then the rows
+    crossed by the permlane swaps. The whole wave must be active."""
+    v = fx.Int32(v)
+    for r in (8, 4, 2, 1):
+        v = fx.max(v, dpp_i32(v, 0x120 + r))
+    for off in (16, 32):
+        v = xred(v, off, fx.max)
+    return v
+
+
+KEY_LEAST = -(2**31)  # an order key below every f32's (``f32_key``)
+
+
+def f32_key(v):
+    """An order-preserving signed 32-bit key of an f32 (larger float, larger key): a
+    negative float's magnitude bits flipped."""
+    b = fx.Float32(v).bitcast(fx.Int32)
+    return (b < fx.Int32(0)).select(b ^ fx.Int32(0x7FFFFFFF), b)
+
+
+def _swap_min_max(x, off):
+    a, b = permlane_swap(off, x, x)
+    return fx.min(a, b), fx.max(a, b)
+
+
+def wave_sort_ascending(x, lane, size):
+    """The wave's i32 keys sorted ascending in lane order within each run of ``size``
+    (32 or 64) lanes: a bitonic network in its flip form, partners by DPP within a
+    row and the permlane swaps across rows."""
+    k = 2
+    while k <= size:
+        low = (lane & (k // 2)) == 0
+        if k == 2:
+            p = dpp_i32(x, 0xB1)  # lane ^ 1
+        elif k == 4:
+            p = dpp_i32(x, 0x1B)  # quad mirror: lane ^ 3
+        elif k == 8:
+            p = dpp_i32(x, 0x141)  # half-row mirror: lane ^ 7
+        else:
+            p = dpp_i32(x, 0x140)  # row mirror: lane ^ 15
+            if k >= 32:
+                a, b = permlane_swap(16, p, p)
+                p = ((lane & 16) != 0).select(a, b)  # lane ^ 31
+            if k == 64:
+                a, b = permlane_swap(32, p, p)
+                p = ((lane & 32) != 0).select(a, b)  # lane ^ 63
+        x = low.select(fx.min(x, p), fx.max(x, p))
+        j = k // 4
+        while j >= 1:
+            low = (lane & j) == 0
+            if j >= 16:
+                mn, mx = _swap_min_max(x, j)
+            elif j >= 4:
+                # the lower lane's partner j above it (row_shl), the upper's j below
+                mn = fx.min(x, dpp_i32(x, 0x100 + j))
+                mx = fx.max(x, dpp_i32(x, 0x110 + j))
+            else:
+                p = dpp_i32(x, 0xB1 if j == 1 else 0x4E)  # lane ^ 1, lane ^ 2
+                mn, mx = fx.min(x, p), fx.max(x, p)
+            x = low.select(mn, mx)
+            j //= 2
+        k *= 2
+    return x
 
 
 def wave_umax(v):

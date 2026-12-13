@@ -28,13 +28,14 @@ def _k0s(part, lane, wave):
     ]
 
 
-def router_weight_loads(w, task, part, lane, wave, w_cm=0):
-    """Issue a router tile's weight loads (``w_cm``: their cache policy)."""
+def router_weight_loads(w, task, part, lane, wave, w_cm=0, nbytes=None):
+    """Issue a router tile's weight loads (``w_cm``: their cache policy; ``nbytes``:
+    the buffer's bytes, 0 making every load an out-of-range one that reads nothing)."""
     row = task * ROWS + lane % 16
     return [
         fx.Vector(
             bo.buffer_load(
-                rsrc(w),
+                rsrc(w, nbytes),
                 (row * HIDDEN + k0) // 2,
                 vec_width=4,
                 dtype=T.i32,

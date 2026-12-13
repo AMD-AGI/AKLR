@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A KV source's ratio-2 compressor in K1: SGLang's ``_low_ratio_compress_fused`` on a
-decode or static-verify step, which otherwise runs after K1 (``spec._select``).
+"""A KV source's ratio-2 (or ratio-1) compressor in K1: SGLang's
+``_low_ratio_compress_fused`` on a decode or static-verify step, which otherwise runs
+after K1 (``spec._select``).
 
 - ``gemm``: ``project_fused``, K1's normed input against ``wkv_gate`` [1024, 5120] bf16
   (kv, then score) in f32: 64 column tiles x 3 K splits, a task a CTA in q's wait
@@ -12,6 +13,10 @@ decode or static-verify step, which otherwise runs after K1 (``spec._select``).
   pair in the ring instead) and, where the layer owns its index keys, ``wk``,
   ``k_norm``, RoPE and the FP4 index key of ``flash_index_k_split_kernel`` at
   ``c2_out_loc`` (> 0 only on a completing row).
+
+Ratio 1 (``c["comp_r"]``): ``wkv`` [512, 5120] only (32 column tiles, 96 tasks), and
+the finish is ``flash_c1_decode_kernel``'s row: the projection rounded to bf16, RMSNorm,
+RoPE at pos, the FP4 fake quant, the V4 record at ``raw_out_loc``; no ring, no pool.
 
 Close to SGLang's, not bit for bit: the projection and ``wk`` sum in other orders than
 hipBLASLt's GEMMs."""
@@ -34,6 +39,8 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     hw_rsq,
     mfma_bf16,
     rsrc,
+    uniform,
+    uniform64,
     xshfl,
 )
 from aklr.plugins.sglang.monokernels.common.plan import first_task
@@ -63,6 +70,15 @@ LAT = 0  # LDS words of the finish: the latent, then the index key
 KEY = DIM
 
 
+def tiles_of(r: int) -> int:
+    """The projection's 16-column tiles at compress ratio r (ratio 1: kv only)."""
+    return (COLS if r == 2 else DIM) // 16
+
+
+def tasks_of(r: int) -> int:
+    return tiles_of(r) * KSPLITS
+
+
 def comp_scratch(s: int) -> dict:
     """CPART [KSPLITS][s][COLS] f32 partials, then CPRDY: a flag a GEMM task."""
     part = KSPLITS * s * COLS * 4
@@ -78,10 +94,11 @@ def _push(c, region, i, words):
                 c["mb"].put_words(c["comp_dsts"][region][p], i, words)
 
 
-def _split(task):
+def _split(task, r=2):
     """A GEMM task's column tile, K split and the split's [lo, hi) steps."""
-    ks = task // TILES
-    return task % TILES, ks, ks * STEPS // KSPLITS, (ks + 1) * STEPS // KSPLITS
+    tiles = tiles_of(r)
+    ks = task // tiles
+    return task % tiles, ks, ks * STEPS // KSPLITS, (ks + 1) * STEPS // KSPLITS
 
 
 def _k(c, lo, j):
@@ -112,9 +129,11 @@ def _x_loads(c, a, lo, rows, t0, nb=0xFFFFFFFF):
 
 
 def _task(c, base):
+    r = c.get("comp_r", 2)
+    n = tasks_of(r)
     task = first_task(c["bid"], base)
-    nb = (task < GEMM_TASKS).select(fx.Int64(0xFFFFFFFF), fx.Int64(0))
-    return _split(fx.min(task, GEMM_TASKS - 1)), nb
+    nb = (task < n).select(fx.Int64(0xFFFFFFFF), fx.Int64(0))
+    return _split(fx.min(task, n - 1), r), nb
 
 
 def gemm_rows(c, a, base, rows, t0):
@@ -148,7 +167,7 @@ def stage_gemm(c, a, task, rows, t0, ops):
     (``ops``: its weights and rows, ``gemm_operands``): the 8 waves' MFMA chains to
     LDS, summed in wave order to CPART, then CPRDY."""
     lane, wave, tid, lds = c["lane"], c["wave"], c["tid"], c["xl"]
-    ct, ks, lo, hi = _split(task)
+    ct, ks, lo, hi = _split(task, c.get("comp_r", 2))
     row = lane % 16
     tiles = -(-rows // 16)
     wvs, xs = ops
@@ -208,6 +227,12 @@ def _pair(c, row, col):
         )
         out = [v[0], v[1]] if out is None else [out[0] + v[0], out[1] + v[1]]
     return out
+
+
+def _cm(c):
+    """aklr: a launch whose own CTAs read the finish's rows (``layer.build_mono_layer``'s
+    fused index source) stores them at device scope."""
+    return CM_DEV if c.get("comp_dev", False) else 0
 
 
 def _ring_pair(a, rrow, col):
@@ -308,11 +333,13 @@ def stage_index_key(c, a, L, wks):
                 _push(c, "cig", at + 32 + lane32 // 16, [exps[0] | (exps[1] << 8)])
             page, slot = iloc // PLANE_PAGE, iloc % PLANE_PAGE
             pay = page * (4 * PLANE_PAGE * 16) + slot * 16
+            cm = _cm(c)
             for h in range_constexpr(2):
                 bo.buffer_store(
                     fx.Int8(bytes_[h]),
                     rsrc(a["comp_ipay"]),
                     pay + (2 * h + lane32 // 16) * (PLANE_PAGE * 16) + lane32 % 16,
+                    cache_modifier=cm,
                 )
             if lane32 % 16 == 0:
                 at = page * (4 * PLANE_PAGE) + (slot % 16) * 4 + slot // 16
@@ -322,6 +349,7 @@ def stage_index_key(c, a, L, wks):
                         fx.Int8(exps[h]),
                         rsrc(a["comp_iscale"]),
                         at + (2 * h + first) * PLANE_PAGE,
+                        cache_modifier=cm,
                     )
 
 
@@ -339,13 +367,16 @@ def finish_loads(c, a, t, t0, per_req, owns_k):
         loc=ld_i32(a["comp_loc"], a["comp_loc_words"] * tg),
         nw=[c["ldbf"](a["comp_nw"], d0 + i) for i in range(2)],
     )  # fmt: skip
-    ring = a["comp_ring_size"]
-    wo = pos % ring
-    rrow = req * ring + (wo == 0).select(ring - 1, wo - 1)
-    L |= dict(wo=wo, ko=_ring_pair(a, rrow, d0), so=_ring_pair(a, rrow, DIM + d0))
+    r = c.get("comp_r", 2)
+    if const_expr(r == 2):
+        ring = a["comp_ring_size"]
+        wo = pos % ring
+        rrow = req * ring + (wo == 0).select(ring - 1, wo - 1)
+        L |= dict(wo=wo, ko=_ring_pair(a, rrow, d0), so=_ring_pair(a, rrow, DIM + d0))
     # aklr: a row at position 0 (padding, a capture's warmup) uses none of these loads but issues them, and a
     # negative index is an unsigned buffer offset some 4 GiB past the table: it loads position 0's instead
-    fb = fx.max(pos - 1, 0) * ROPE_D + 2 * fx.max(tx - NOPE_T, 0)
+    # (ratio 1: c1's RoPE at pos itself)
+    fb = fx.max(pos - (r - 1), 0) * ROPE_D + 2 * fx.max(tx - NOPE_T, 0)
     L |= dict(fre=ld_f32(a["comp_freqs"], fb), fim=ld_f32(a["comp_freqs"], fb + 1))
     if const_expr(owns_k):
         lane32 = lane % 32
@@ -354,7 +385,8 @@ def finish_loads(c, a, t, t0, per_req, owns_k):
             c["ldbf"](a["comp_kn"], i)
             for i in (2 * lane32, 2 * lane32 + 1, IDX // 2 + 2 * lane32, IDX // 2 + 2 * lane32 + 1)
         ]  # fmt: skip
-        ifb = (pos & fx.Int32(-2)) * ROPE_D + 2 * lane32
+        # flash_index_k_split_kernel's RoPE at pos & ~(ratio - 1)
+        ifb = fx.max(pos & fx.Int32(-r), 0) * ROPE_D + 2 * lane32
         L |= dict(ifre=ld_f32(a["comp_freqs"], ifb), ifim=ld_f32(a["comp_freqs"], ifb + 1))
     return L
 
@@ -362,14 +394,38 @@ def finish_loads(c, a, t, t0, per_req, owns_k):
 @flyc.jit
 def stage_finish(c, a, t, t0, per_req, wks):
     """Row t (step row t0 + t) once every GEMM task published: flash_c2_decode_kernel's
-    row (``flash_c2_decode_kernel<Verify>`` for per_req > 1), then its index key where
-    ``wks`` (``wk_weights``) is given."""
-    tid, lane, wave, red, lds = c["tid"], c["lane"], c["wave"], c["red"], c["xl"]
+    row (``flash_c2_decode_kernel<Verify>`` for per_req > 1; ratio 1:
+    flash_c1_decode_kernel's), then its index key where ``wks`` (``wk_weights``) is
+    given."""
+    tid = c["tid"]
     L = finish_loads(c, a, t, t0, per_req, wks is not None)
-    if tid < GEMM_TASKS:
-        c["mb"].poll([(c["cprdy"], fx.min(tid, GEMM_TASKS - 1), 1)])
+    ntasks = tasks_of(c.get("comp_r", 2))
+    if tid < ntasks:
+        c["mb"].poll([(c["cprdy"], fx.min(tid, ntasks - 1), 1)])
     gpu.barrier()
     stamp(c, 44)
+    if const_expr(c.get("comp_r", 2) == 1):
+        _finish_c1(c, a, L, wks)
+    else:
+        _finish_c2(c, a, L, per_req, wks)
+    gpu.barrier()
+    stamp(c, 47)
+
+
+@flyc.jit
+def _finish_c1(c, a, L, wks):
+    """flash_c1_decode_kernel's row: the projection as SGLang's bf16 ``wkv`` output,
+    then the shared tail at ``raw_out_loc`` (> 0: a live row)."""
+    tg, d0, loc = L["tg"], L["d0"], L["loc"]
+    kn = _pair(c, tg, d0)
+    stg = [bf16_round(kn[0]), bf16_round(kn[1])]
+    if loc > 0:
+        _finish_tail(c, a, L, stg, loc, wks)
+
+
+@flyc.jit
+def _finish_c2(c, a, L, per_req, wks):
+    tid = c["tid"]
     tg, tx, d0, pos, req, loc = (L[k] for k in ("tg", "tx", "d0", "pos", "req", "loc"))
     mine = tid < FT
     ring = a["comp_ring_size"]
@@ -402,76 +458,109 @@ def stage_finish(c, a, t, t0, per_req, wks):
             s0 = up.select(fx.Float32(1.0), e)
             s1 = up.select(e, fx.Float32(1.0))
             stg.append(bf16_round((ko[i] * s0 + kn[i] * s1) / (fx.Float32(1.0) + e)))
-        ssq = butterfly(stg[0] * stg[0] + stg[1] * stg[1], (32, 16, 8, 4, 2, 1))
-        if (lane == 0) & mine:
-            fx.ptr_store(ssq, red + wave)
-        gpu.barrier()
-        tot = ((fx.ptr_load(red + 0) + fx.ptr_load(red + 1)) + fx.ptr_load(red + 2)) + (
-            fx.ptr_load(red + 3)
+        _finish_tail(c, a, L, stg, loc >> 1, wks)
+
+
+@flyc.jit
+def _finish_tail(c, a, L, stg, out_loc, wks):
+    """A live row's latent ``stg`` (bf16-valued f32, dims d0, d0 + 1 of this thread)
+    on: RMSNorm, RoPE of dims 448.., the FP4 fake quant, the V4 record at ``out_loc``,
+    then the index key where ``wks`` is given."""
+    tid, lane, wave, red, lds = c["tid"], c["lane"], c["wave"], c["red"], c["xl"]
+    tg, tx, d0 = L["tg"], L["tx"], L["d0"]
+    mine = tid < FT
+    ssq = butterfly(stg[0] * stg[0] + stg[1] * stg[1], (32, 16, 8, 4, 2, 1))
+    if (lane == 0) & mine:
+        fx.ptr_store(ssq, red + wave)
+    gpu.barrier()
+    tot = ((fx.ptr_load(red + 0) + fx.ptr_load(red + 1)) + fx.ptr_load(red + 2)) + (
+        fx.ptr_load(red + 3)
+    )
+    nf = hw_rsq(tot * fx.Float32(1.0 / DIM) + a["comp_eps"])
+    out = [
+        bf16_round((stg[i] * nf) * L["nw"][i]) for i in range(2)
+    ]
+    if mine:
+        for i in range_constexpr(2):
+            fx.ptr_store(out[i].bitcast(fx.Int32), lds + (LAT + d0 + i))
+    # RoPE of the tail at the position the latent stands for
+    is_rope = tx >= NOPE_T
+    fre, fim = L["fre"], L["fim"]
+    re = bf16_round(out[0] * fre - out[1] * fim)
+    im = bf16_round(out[0] * fim + out[1] * fre)
+    v = [is_rope.select(re, out[0]), is_rope.select(im, out[1])]
+    # FP4 fake quant over 16 elements (8 threads), its scale E4M3
+    amax = butterfly(fx.max(abs(v[0]), abs(v[1])), (1, 2, 4), fx.max)
+    raw = fx.min(
+        fx.max(amax * fx.Float32(1.0 / 6.0), fx.Float32(2.0**-9)), fx.Float32(448.0)
+    )
+    scale = fp8_roundtrip(raw, raw)[0]
+    sinv = fx.Float32(1.0) / scale
+    v = [_fake_kv(v[i], scale, sinv) for i in range(2)]
+    # the V4 record: e4m3 nope with a UE8M0 scale a 64-block (32 threads), bf16 rope
+    amax = butterfly(fx.max(abs(v[0]), abs(v[1])), (1, 2, 4, 8, 16), fx.max)
+    rcode = ceil_exp(
+        div_rn(
+            fx.max(amax, fx.Float32(1e-4)), fx.Float32(448.0), fx.Float32(1.0 / 448.0)
         )
-        nf = hw_rsq(tot * fx.Float32(1.0 / DIM) + a["comp_eps"])
-        out = [
-            bf16_round((stg[i] * nf) * L["nw"][i]) for i in range(2)
-        ]
-        if mine:
-            for i in range_constexpr(2):
-                fx.ptr_store(out[i].bitcast(fx.Int32), lds + (LAT + d0 + i))
-        # RoPE of the tail at the position the latent stands for
-        is_rope = tx >= NOPE_T
-        fre, fim = L["fre"], L["fim"]
-        re = bf16_round(out[0] * fre - out[1] * fim)
-        im = bf16_round(out[0] * fim + out[1] * fre)
-        v = [is_rope.select(re, out[0]), is_rope.select(im, out[1])]
-        # FP4 fake quant over 16 elements (8 threads), its scale E4M3
-        amax = butterfly(fx.max(abs(v[0]), abs(v[1])), (1, 2, 4), fx.max)
-        raw = fx.min(
-            fx.max(amax * fx.Float32(1.0 / 6.0), fx.Float32(2.0**-9)), fx.Float32(448.0)
-        )
-        scale = fp8_roundtrip(raw, raw)[0]
-        sinv = fx.Float32(1.0) / scale
-        v = [_fake_kv(v[i], scale, sinv) for i in range(2)]
-        # the V4 record: e4m3 nope with a UE8M0 scale a 64-block (32 threads), bf16 rope
-        amax = butterfly(fx.max(abs(v[0]), abs(v[1])), (1, 2, 4, 8, 16), fx.max)
-        rcode = ceil_exp(
-            div_rn(
-                fx.max(amax, fx.Float32(1e-4)), fx.Float32(448.0), fx.Float32(1.0 / 448.0)
-            )
-        )
-        inv = mx_mul(rcode)
-        q0, q1 = clamp_fp8(v[0] * inv), clamp_fp8(v[1] * inv)
-        word = fp8_pack4(q0, q1, xshfl(q0, 1), xshfl(q1, 1))
-        rope_word = (
-            fx.Vector.from_elements(v, fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)[0]
-        )
-        out_loc = loc >> 1
-        blk = a["comp_block"]
-        base = a["comp_pool"] + fx.Int64(out_loc // blk) * fx.Int64(a["comp_pool_stride"])
-        off = out_loc % blk
-        rec = base + fx.Int64(off * DATA)
-        if mine & (tx % 32 == 0) & (tx < NOPE_T):
-            fx.ptr_store(rcode.bitcast(fx.Float32), red + 8 + tx // 32)
-        gpu.barrier()
-        stamp(c, 45)
-        if mine:
-            at = tg * REC_WORDS
-            if tx < NOPE_T:
-                if tx % 2 == 0:
+    )
+    inv = mx_mul(rcode)
+    q0, q1 = clamp_fp8(v[0] * inv), clamp_fp8(v[1] * inv)
+    word = fp8_pack4(q0, q1, xshfl(q0, 1), xshfl(q1, 1))
+    rope_word = (
+        fx.Vector.from_elements(v, fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)[0]
+    )
+    blk = a["comp_block"]
+    base = a["comp_pool"] + fx.Int64(out_loc // blk) * fx.Int64(a["comp_pool_stride"])
+    off = out_loc % blk
+    rec = base + fx.Int64(off * DATA)
+    if mine & (tx % 32 == 0) & (tx < NOPE_T):
+        fx.ptr_store(rcode.bitcast(fx.Float32), red + 8 + tx // 32)
+    gpu.barrier()
+    stamp(c, 45)
+    dev = c.get("comp_dev", False)
+    # buffer stores at device scope need a wave-uniform base: the row's block
+    ub = rsrc(uniform64(base)) if dev else None
+    uoff = uniform(off) if dev else None
+    if mine:
+        at = tg * REC_WORDS
+        if tx < NOPE_T:
+            if tx % 2 == 0:
+                if const_expr(dev):
+                    bo.buffer_store(
+                        word, ub, uoff * (DATA // 4) + tx // 2, cache_modifier=CM_DEV
+                    )
+                else:
                     gstore(rec + fx.Int64(2 * tx), word, words=1)
-                    _push(c, "cpg", at + tx // 2, [word])
+                _push(c, "cpg", at + tx // 2, [word])
+        else:
+            if const_expr(dev):
+                bo.buffer_store(
+                    rope_word,
+                    ub,
+                    uoff * (DATA // 4) + NOPE // 4 + (tx - NOPE_T),
+                    cache_modifier=CM_DEV,
+                )
             else:
                 gstore(rec + fx.Int64(NOPE + 4 * (tx - NOPE_T)), rope_word, words=1)
-                _push(c, "cpg", at + NOPE // 4 + (tx - NOPE_T), [rope_word])
-            if tx == 0:
-                sc = base + fx.Int64(blk * DATA + off * 8)
-                words = record_scales(red)
+            _push(c, "cpg", at + NOPE // 4 + (tx - NOPE_T), [rope_word])
+        if tx == 0:
+            sc = base + fx.Int64(blk * DATA + off * 8)
+            words = record_scales(red)
+            if const_expr(dev):
+                bo.buffer_store(
+                    fx.Vector.from_elements(words, fx.Int32),
+                    ub,
+                    blk * (DATA // 4) + uoff * 2,
+                    cache_modifier=CM_DEV,
+                )
+            else:
                 gstore(sc, fx.Vector.from_elements(words, fx.Int32), words=2)
-                _push(c, "cpg", at + DATA // 4, words)
-        if const_expr(wks is not None):
-            gpu.barrier()
-            stamp(c, 46)
-            stage_index_key(c, a, L, wks)
-    gpu.barrier()
-    stamp(c, 47)
+            _push(c, "cpg", at + DATA // 4, words)
+    if const_expr(wks is not None):
+        gpu.barrier()
+        stamp(c, 46)
+        stage_index_key(c, a, L, wks)
 
 
 @flyc.jit
@@ -480,7 +569,7 @@ def run_gemm(c, a, own, t0, base, ops):
     norms published (XRDY, unless ``ops`` holds the rows already)."""
     assert GEMM_TASKS <= BLOCKS
     task = first_task(c["bid"], base)
-    if task < GEMM_TASKS:
+    if task < tasks_of(c.get("comp_r", 2)):
         gpu.barrier()
         if const_expr(ops[1] is None):
             if c["tid"] < 2 * own:

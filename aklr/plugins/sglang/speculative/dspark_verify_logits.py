@@ -78,6 +78,7 @@ class _State:
         self.fusing = None  # the buffer whose argmax the running tail hook may take off the shards
         self.fused = False  # a captured graph left the buffer unwritten
         self.step = None  # (bs, armed) of the static step about to run
+        self.exchange = None  # the one-launch argmax's peer buffers (``_shard_argmax_hip``), where it runs
 
 
 _STATE = _State()
@@ -171,6 +172,12 @@ def _allocate(processor, lm_head, buf) -> None:
     _STATE.shards = torch.empty((base.shape[0], part), dtype=lm_head.weight.dtype, device=buf.device)
     _STATE.start = start
     _STATE.valid = max(0, min(part, processor.vocab_size - start))
+    from aklr.plugins.sglang.speculative import _shard_argmax_hip as one
+
+    group = get_parallel().tp_group
+    if one.usable(buf.device, group.world_size):
+        # collective: every rank's eager run before the captures comes here
+        _STATE.exchange = one.Exchange(group.cpu_group, group.rank_in_group, group.world_size, buf.device)
 
 
 def _fill(logits) -> None:
@@ -314,6 +321,9 @@ def _tail_argmax(logits):
     from sglang.srt.runtime_context import get_parallel
 
     _STATE.fusing = None
+    shard = _STATE.shards[: logits.shape[0]]
+    if _STATE.exchange is not None and _STATE.exchange.takes(shard):
+        return _STATE.exchange.argmax(shard, valid=_STATE.valid, start=_STATE.start)
     return shard_argmax(
         _STATE.shards[: logits.shape[0]],
         valid=_STATE.valid,

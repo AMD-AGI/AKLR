@@ -8,6 +8,8 @@ for its own wq_b, the same as ``mxfp8_operand``'s), the head weights (``iw``:
 RoPE, the FP4 fake-quant, the FP4 query in the MQA-logits layout). The indexer
 is replicated: every rank computes every head."""
 
+import os as _os
+
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 import numpy as np
@@ -20,13 +22,17 @@ from flydsl.expr.typing import T
 from aklr.plugins.sglang.monokernels.common.ops import (
     CM_DEV,
     bf16_round,
+    bf_hi,
+    bf_lo,
     butterfly,
     div_rn,
     mfma_bf16,
     row_sum,
     rsrc,
+    xshfl,
 )
 from aklr.plugins.sglang.monokernels.common.plan import first_task
+from aklr.plugins.sglang.monokernels.common.stamps import stamp  # TMP-TL
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import ld_f32, plus
 
 from .device import BLOCKS, WAVES, ld_i32
@@ -47,6 +53,12 @@ FP4_AMAX_FLOOR = 6 * 2.0**-126
 INV6 = float(np.float32(1.0 / 6.0))  # Triton's fp32 constant
 E2M1_EDGES = (0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0)
 QS_ROW = 4 * 16 * 4  # a token's q_scale bytes: [1, 4, 16, 4]
+# TMP-IQT: the fused index layer's query, scales and head weights also as tagged pairs
+# (``IQT``), a token's: its E2M1 words [head][16], its scale bytes [32-group][head],
+# its head weights (f32 bits); its scorers poll them (no IQD flag, no reload)
+IQT = int(_os.environ.get("SGLANG_AMD_MONO_IQT", "1"))
+IQT_Q, IQT_S = HEADS * DIM // 8, (DIM // 32) * HEADS
+IQT_ROW = IQT_Q + IQT_S + HEADS
 
 
 def iq_chains(s: int):
@@ -151,24 +163,46 @@ def stage_iw(c, x, w, out, scale, t0, n, ht, lds, push=None):
 # ---------------------------------------------------------------- iq
 
 
-def iq_weights(c, w, ws, task, chains):
+def iq_inplace(s: int) -> bool:
+    """aklr (ROCm/ATOM's ``iq_in_place``): an s-row index query (one token tile) is
+    quantized by its GEMV's group tasks -- a CTA two 16-row tasks, one 32-dim FP4 group
+    of a head -- with no ``run_iquant`` stage and no second hand-off."""
+    return iq_chains(s) is not None and s <= 16 and IQIP
+
+
+IQIP = _os.environ.get("SGLANG_AMD_MONO_IQIP", "1") != "0"  # TMP-IQIP
+IQ_GROUP_TASKS = IQ_TASKS // 2  # 128: a (head, 32-dim group) a CTA
+
+
+def iq_weights(c, w, ws, task, chains, group=False):
     """This wave's chain's weight operands, a batch of IQ_BATCH steps at a time
     (waves past the chains read through a zero-size buffer), in the layout of K1's
-    other weights (``shuffled``)."""
+    other weights (``shuffled``). ``group`` (``iq_inplace``): ``task`` is a group
+    task, waves 0 .. nch the first 16-row task's chains, nch .. 2 nch the second's
+    (CTAs past the groups read nothing)."""
     wave = c["wave"]
-    nb = (wave < len(chains)).select(fx.Int64(0xFFFFFFFF), fx.Int64(0))
+    nch = len(chains)
+    if const_expr(group):
+        ok = (wave < 2 * nch) & (task < IQ_GROUP_TASKS)
+        row0 = (2 * task + wave // nch) * ROWS
+        cw = wave % nch
+    else:
+        ok = wave < nch
+        row0 = task * ROWS
+        cw = wave
+    nb = ok.select(fx.Int64(0xFFFFFFFF), fx.Int64(0))
     r_w, r_ws = rsrc(w, nb), rsrc(ws, nb)
 
     def step(i):
         sts = [ch[i] for ch in chains]
         if const_expr(len(chains) == 1):
             return fx.Int32(sts[0] if sts[0] is not None else 0)
-        return (wave == 0).select(fx.Int32(sts[0] or 0), fx.Int32(sts[1] or 0))
+        return (cw == 0).select(fx.Int32(sts[0] or 0), fx.Int32(sts[1] or 0))
 
     def batch(b0):
         return [
             _step_load(
-                c, r_w, r_ws, Q_RANK, task * ROWS, step(i), shuffled=c["shuffled"]
+                c, r_w, r_ws, Q_RANK, row0, step(i), shuffled=c["shuffled"]
             )
             for i in range(b0, min(b0 + IQ_BATCH, len(chains[0])))
         ]
@@ -211,6 +245,53 @@ def stage_iq(c, task, chains, batch, xl, xsl, iq, t0, n):
     gpu.barrier()
 
 
+@flyc.jit
+def stage_iq_group(c, a, group, chains, batch, xl, xsl, n):
+    """aklr (ROCm/ATOM's ``iq_group_fp4``, ``iq_inplace``): group task ``group`` -- head
+    group // 4, dims 32 (group % 4) .. -- its two 16-row tasks' chains on waves 0 .. 2
+    nch, their sums bf16 as ``stage_iq`` stores them, then ``stage_iquant``'s RoPE and
+    FP4 for the group: a thread a (token, dim pair), a token's group 16 lanes."""
+    tid, lane, wave, red = c["tid"], c["lane"], c["wave"], c["red"]
+    nch, steps = len(chains), len(chains[0])
+    cw = wave % nch
+    h, g = group // (DIM // 32), group % (DIM // 32)
+    rp, tl = tid % 16, tid // 16
+    p = g * 16 + rp
+    # the rope operands before the GEMV's sums (a token's position, the tables)
+    rope = iq_rope(a, fx.min(tl, n - 1), p, a["num_pos"])
+    acc = fx.Vector.filled(4, 0.0, fx.Float32)
+    for b0 in range_constexpr(0, steps, IQ_BATCH):
+        ops = batch(b0)
+        for i in range_constexpr(b0, min(b0 + IQ_BATCH, steps)):
+            sts = [ch[i] for ch in chains]
+            if const_expr(all(st is None for st in sts)):
+                continue
+            live = None
+            if const_expr(any(st is None for st in sts)):
+                live = (cw == 0).select(
+                    fx.Int32(int(sts[0] is not None)), fx.Int32(int(sts[1] is not None))
+                ) == 1
+            st = (cw == 0).select(fx.Int32(sts[0] or 0), fx.Int32(sts[-1] or 0))
+            acc = _step_mfma(c, IQ_STEPS, xl, xsl, st, ops[i - b0], acc, live, n)
+    fx.ptr_store(acc, red + (wave * 64 + lane) * 4)
+    gpu.barrier()
+    if tid < 16 * n:
+        # rows 2 (rp % 8), + 1 of the half's task: its chains' accumulators in order
+        r = 2 * (rp % 8)
+        w0 = (rp // 8) * nch
+
+        def rsum(rr):
+            tot = fx.Float32(0.0)
+            for k in range_constexpr(nch):
+                at = ((w0 + k) * 64 + 16 * (rr // 4) + tl) * 4 + rr % 4
+                tot = tot + fx.ptr_load(red + at)
+            return tot
+
+        v0, v1 = bf16_round(rsum(r)), bf16_round(rsum(r + 1))
+        _iquant_pair(c, a, rope, v0, v1, tl, h, p)
+    gpu.barrier()
+
+
 # ---------------------------------------------------------------- iquant
 
 
@@ -244,13 +325,26 @@ def stage_iquant(c, a, iq, t, h, num_pos):
     )  # fmt: skip
     v0 = (w << 16).bitcast(fx.Float32)
     v1 = (w & fx.Int32(-65536)).bitcast(fx.Float32)
-    # RoPE (GPT-J pairs) on dims 64 ..: an out-of-table position reads entry 0
+    _iquant_pair(c, a, iq_rope(a, t, lane, num_pos), v0, v1, t, h, lane)
+
+
+def iq_rope(a, t, p, num_pos):
+    """Token t's (cos, sin) of head dim pair ``p`` (RoPE, GPT-J pairs, on dims 64 ..:
+    an out-of-table position reads entry 0)."""
     pos = ld_i32(a["pos"], 2 * t)
     pos = ((pos >= 0) & (pos < num_pos)).select(pos, fx.Int32(0))
-    j = fx.max(lane - DIM // 4, 0)
+    j = fx.max(p - DIM // 4, 0)
     cs = ld_f32(a["cos_sin"], pos * ROPE + j)
     sn = ld_f32(a["cos_sin"], pos * ROPE + ROPE // 2 + j)
-    tail = lane >= DIM // 4
+    return cs, sn
+
+
+@flyc.jit
+def _iquant_pair(c, a, rope, v0, v1, t, h, p):
+    """Token t, head h's dim pair ``p`` (bf16 values v0, v1; a 32-group the 16 lanes
+    of p // 16): RoPE, the FP4 fake-quant, the FP4 code and the group's scale byte."""
+    cs, sn = rope
+    tail = p >= DIM // 4
     # separate products and sums, as the Triton kernel compiles
     re = bf16_round(v0 * cs - v1 * sn)
     im = bf16_round(v0 * sn + v1 * cs)
@@ -291,18 +385,32 @@ def stage_iquant(c, a, iq, t, h, num_pos):
     se = fx.min(fx.max(se, fx.Int32(1)), fx.Int32(254))
     sinv = _pow2_bits(254 - se)
     byte = _e2m1_code(v0 * sinv) | (_e2m1_code(v1 * sinv) << 4)
+    if const_expr("iqt" in c):  # TMP-IQT
+        # the group's 16 bytes from its 16 lanes: a word a 4 lanes, two words a store
+        rp = p % 16
+        w = fx.Int32(byte) << (8 * (rp % 4))
+        w = w | xshfl(w, 1)
+        w = w | xshfl(w, 2)
+        w2 = xshfl(w, 4)
+        if rp % 8 == 0:
+            c["mb"].put_words(c["iqt"], t * IQT_ROW + h * 16 + p // 4, [w, w2])
+        if rp == 0:
+            c["mb"].put_words(c["iqt"], t * IQT_ROW + IQT_Q + (p // 16) * HEADS + h, [se])
+    # aklr: the fused index layer (``iqd``) scores the query in the same launch
+    cm = CM_DEV if const_expr("iqd" in c) else 0
     bo.buffer_store(
-        fx.Int8(byte), rsrc(a["iq_out"]), (t * HEADS + h) * (DIM // 2) + lane
-    )
+        fx.Int8(byte), rsrc(a["iq_out"]), (t * HEADS + h) * (DIM // 2) + p,
+        cache_modifier=cm,
+    )  # fmt: skip
     # the scale byte of 32-group g at [t, 0, g, h % 16, h // 16]
-    if lane % 16 == 0:
-        g = lane // 16
+    if p % 16 == 0:
+        g = p // 16
         at = t * QS_ROW + g * 64 + (h % 16) * 4
-        bo.buffer_store(fx.Int8(se), rsrc(a["iqs_out"]), at + h // 16)
+        bo.buffer_store(fx.Int8(se), rsrc(a["iqs_out"]), at + h // 16, cache_modifier=cm)
         if h < 16:
             # the head groups this head count lacks stay zero
             for hg in range_constexpr(HEADS // 16, 4):
-                bo.buffer_store(fx.Int8(0), rsrc(a["iqs_out"]), at + hg)
+                bo.buffer_store(fx.Int8(0), rsrc(a["iqs_out"]), at + hg, cache_modifier=cm)
 
 
 # ---------------------------------------------------------------- drivers
@@ -402,17 +510,128 @@ def run_iw_reduce(c, a, rows, base, n_ctas, row0=0, push=None):
                     .bitcast(fx.Int32)[0]
                 )
                 row = plus(row0, plus(t0, r))
-                bo.buffer_store(word, rsrc(a["iw_out"]), (row * HEADS + 16 * ht + h) // 2)
+                bo.buffer_store(
+                    word, rsrc(a["iw_out"]), (row * HEADS + 16 * ht + h) // 2,
+                    cache_modifier=CM_DEV if const_expr("iqd" in c) else 0,
+                )  # fmt: skip
                 if const_expr(push is not None):
                     push(row, 16 * ht + h, ws[0], ws[1])
             gpu.barrier()
+            if const_expr("iqd" in c):
+                from .front import publish
+
+                publish(c, c["iqd"], iquant_tasks(rows) + pair)
+                stamp(c, 88)  # TMP-TL
+
+
+def iquant_tasks(s: int) -> int:
+    """``run_iquant``'s tasks at s rows (a wave a (token, head))."""
+    return -(-s * HEADS // WAVES)
+
+
+def iqd_query(s: int) -> int:
+    """The query's IQD flags at s rows: ``run_iquant``'s tasks, or in place the groups."""
+    return IQ_GROUP_TASKS if iq_inplace(s) else iquant_tasks(s)
+
+
+def iqd_flags(s: int) -> int:
+    """aklr: the fused index layer's IQD flags at s rows -- the query's (``iqd_query``),
+    then ``run_iw_direct``'s heads: the query its scorers wait on."""
+    return iqd_query(s) + HEADS
+
+
+IWD_GROUP = 2 * WAVES  # rows a ``run_iw_direct`` load round: two a wave
+
+
+def cta_rank(bid, ranges):
+    """aklr: CTA ``bid``'s index in the CTA ranges ``[(first, count), ..]`` laid end to
+    end, or BLOCKS for a CTA in none (a stage's tasks placed off its slow CTAs)."""
+    r = fx.Int32(BLOCKS)
+    off = 0
+    for first, count in ranges:
+        r = ((bid >= first) & (bid < first + count)).select(bid - (first - off), r)
+        off += count
+    return r
+
+
+@flyc.jit
+def run_iw_direct(c, a, rows, base, xrdy=False, ranges=None):
+    """aklr (ROCm/ATOM's ``stage_iw``): head h's weights of every row on CTA base + h, a
+    row a wave: lane l holds the head's weight elements 512 j + 8 l (j < 10) in
+    registers, takes the row's same elements at device scope (every CTA saw the rows'
+    XRDY in the wqkv stage), and the wave sums the products. -> ``iw_out`` bf16(bf16(dot)
+    scale) [T, HEADS], then IQD's flag of the head. Not SGLang's summation order.
+    ``xrdy``: poll the rows' XRDY first (a CTA that ran no wqkv wait, ``MonoBuild.sx8``)."""
+    tid, lane, wave = c["tid"], c["lane"], c["wave"]
+    nj = HIDDEN // IW_SPLIT
+    h0 = first_task(c["bid"], base) if ranges is None else cta_rank(c["bid"], ranges)
+    for h in range(h0, HEADS, BLOCKS):
+        wv = [
+            fx.Vector(
+                bo.buffer_load(
+                    rsrc(a["iw_w"]),
+                    (h * HIDDEN + j * IW_SPLIT + 8 * lane) // 2,
+                    vec_width=4,
+                    dtype=T.i32,
+                )
+            )
+            for j in range(nj)
+        ]
+        if const_expr(xrdy):
+            if tid < 2 * rows:
+                c["mb"].poll([(c["xrdy"], fx.min(tid, 2 * rows - 1), 1)])
+            gpu.barrier()
+        for g0 in range_constexpr(0, rows, IWD_GROUP):
+            ts = [g0 + wave + WAVES * i for i in range(2) if g0 + WAVES * i < rows]
+            xs = []
+            for t in ts:
+                tc = fx.min(t, rows - 1)
+                xs.append(
+                    [
+                        fx.Vector(
+                            bo.buffer_load(
+                                rsrc(a["normed_out"]),
+                                (tc * HIDDEN + j * IW_SPLIT + 8 * lane) // 2,
+                                vec_width=4,
+                                dtype=T.i32,
+                                cache_modifier=CM_DEV,
+                            )
+                        )
+                        for j in range(nj)
+                    ]
+                )
+            for i in range_constexpr(len(ts)):
+                accs = [fx.Float32(0.0) for _ in range(4)]
+                for j in range_constexpr(nj):
+                    for e in range_constexpr(4):
+                        xw, ww = xs[i][j][e], wv[j][e]
+                        accs[e] = accs[e] + bf_lo(xw) * bf_lo(ww)
+                        accs[e] = accs[e] + bf_hi(xw) * bf_hi(ww)
+                acc = (accs[0] + accs[1]) + (accs[2] + accs[3])
+                acc = butterfly(acc, (1, 2, 4, 8, 16, 32))
+                t = ts[i]
+                if (lane == 0) & (t < rows):
+                    v = bf16_round(bf16_round(acc) * a["iw_scale"])
+                    bo.buffer_store(
+                        v.to(fx.BFloat16), rsrc(a["iw_out"]), t * HEADS + h,
+                        cache_modifier=CM_DEV,
+                    )  # fmt: skip
+                    if const_expr("iqt" in c):  # TMP-IQT
+                        c["mb"].put_words(
+                            c["iqt"], t * IQT_ROW + IQT_Q + IQT_S + h, [v.bitcast(fx.Int32)]
+                        )
+        from .front import publish
+
+        if const_expr("iqt" not in c):  # TMP-IQT
+            publish(c, c["iqd"], iqd_query(rows) + h)
+        stamp(c, 88)  # TMP-TL
 
 
 @flyc.jit
 def run_iquant(c, a, s):
     """Every (token, head), a wave each, once its head's 8 IQ tasks published."""
     lane, wave = c["lane"], c["wave"]
-    for k in range(first_task(c["bid"], 0), -(-s * HEADS // WAVES), BLOCKS):
+    for k in range(first_task(c["bid"], 0), iquant_tasks(s), BLOCKS):
         u = k * WAVES + wave
         if u < s * HEADS:
             t, h = u // HEADS, u % HEADS
@@ -421,6 +640,11 @@ def run_iquant(c, a, s):
                     [(c["iqrdy"], (t // 16) * IQ_TASKS + h * (DIM // ROWS) + lane, 1)]
                 )
             stage_iquant(c, a, c["iq"], t, h, a["num_pos"])
+        if const_expr("iqd" in c):
+            from .front import publish
+
+            publish(c, c["iqd"], k)
+    stamp(c, 87)  # TMP-TL
 
 
 @flyc.jit

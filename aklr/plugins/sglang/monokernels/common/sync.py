@@ -28,6 +28,7 @@ from aklr.plugins.sglang.monokernels.common.plan import NUMA_RUN, dual_word
 POLL_MAX = 12  # mailbox specs polled per batch (bounds live registers)
 MASK_OOB = 0x7FFFFFF0  # a masked poll's buffer size (bytes): its skipped loads' offset
 CHECK_POLLS = 64  # a pending wait checks its deadline and the failure flags this often
+POLL_SLEEP = int(__import__("os").environ.get("SGLANG_AMD_MONO_PSLEEP", "1"))  # TMP-PS 4: s_sleep units between re-polls (64 clocks each): eases L2 traffic
 
 
 def _first_load(load_all, first):
@@ -37,7 +38,7 @@ def _first_load(load_all, first):
 
 
 @flyc.jit
-def _spin(load_all, pending, guarded=True, first=None):
+def _spin(load_all, pending, guarded=True, first=None, sleep=POLL_SLEEP):
     """Re-issue ``load_all`` until ``pending`` clears (``first``: the first load's
     words, issued already).
 
@@ -50,7 +51,7 @@ def _spin(load_all, pending, guarded=True, first=None):
     if const_expr(g is None or not guarded):
         v = _first_load(load_all, first)
         while pending(v):
-            rocdl.s_sleep(1)
+            rocdl.s_sleep(sleep)
             v = load_all()
         return v
     site = g.next_site()
@@ -64,7 +65,7 @@ def _spin(load_all, pending, guarded=True, first=None):
         t0 = fx.Int64(0)
         polls = fx.Int32(0)
         while pending(v):
-            rocdl.s_sleep(1)
+            rocdl.s_sleep(sleep)
             v = load_all()
             polls = uniform(polls + 1)
             if (polls & (CHECK_POLLS - 1)) == 0:
@@ -84,7 +85,7 @@ def _spin(load_all, pending, guarded=True, first=None):
         t0 = guard.clock()
         deadline = deadline_of()
         while armed & (stop == 0):
-            rocdl.s_sleep(1)
+            rocdl.s_sleep(sleep)
             v = load_all()
             late = (guard.clock() - t0) > deadline
             stop = late.select(fx.Int32(1), stopped().select(fx.Int32(2), fx.Int32(0)))
@@ -93,7 +94,7 @@ def _spin(load_all, pending, guarded=True, first=None):
     t0 = fx.Int64(0)
     polls = fx.Int32(0)
     while pending(v) & (stop == 0):
-        rocdl.s_sleep(1)
+        rocdl.s_sleep(sleep)
         v = load_all()
         polls = polls + 1
         if (polls & (CHECK_POLLS - 1)) == 0:
@@ -224,14 +225,16 @@ class Mailbox:
             vals += [fx.Int32(w), self.tag]
         self._store(a, i * 2, fx.Vector.from_elements(vals, fx.Int32))
 
-    def poll(self, specs, batch=POLL_MAX):
+    def poll(self, specs, batch=POLL_MAX, sleep=POLL_SLEEP):
         """Poll the pairs in ``specs`` (one space) until every tag is current; return the value words."""
         if const_expr(len(specs) == 0):
             return []
         if const_expr(len(specs) > batch):
-            return self.poll(specs[:batch], batch) + self.poll(specs[batch:], batch)
+            return self.poll(specs[:batch], batch, sleep) + self.poll(
+                specs[batch:], batch, sleep
+            )
         load_all, pending, unpack = self._batch(specs)
-        return unpack(_spin(load_all, pending))
+        return unpack(_spin(load_all, pending, sleep=sleep))
 
     def poll_masked(self, specs, gap=1, limit=POLL_MAX):
         """``poll(specs)`` (one batch) whose re-polls skip the specs already current:
@@ -367,30 +370,35 @@ def put_sent(a, i, word):
     bo.buffer_store(fx.Int32(word), rsrc(a.value), i, cache_modifier=_SCOPE_CM[a.space])
 
 
-def poll_sent(a, idxs, lives=None, rearm=True):
+def load_sent(a, idxs):
+    """Words ``idxs`` of sentinel region ``a`` (one load each, ``poll_sent``'s)."""
+    cm = _SCOPE_CM[a.space]
+    base = a.value
+    return fx.Vector.from_elements(
+        [
+            fx.Int32(
+                bo.buffer_load(
+                    rsrc(base),
+                    fx.Int32(i),
+                    vec_width=1,
+                    dtype=T.i32,
+                    cache_modifier=cm,
+                )
+            )
+            for i in idxs
+        ],
+        fx.Int32,
+    )
+
+
+def poll_sent(a, idxs, lives=None, rearm=True, first=None):
     """Words ``idxs`` of this rank's sentinel region ``a`` once none is SENT,
     re-armed unless ``rearm`` is off (the caller's ``rearm_sent`` then). A dead
     index (``lives``) is neither waited for nor re-armed. A read consumes the
-    word: one thread a word."""
-    cm = _SCOPE_CM[a.space]
-    base = a.value
+    word: one thread a word. ``first``: the first load's words, issued already."""
 
     def load_all():
-        return fx.Vector.from_elements(
-            [
-                fx.Int32(
-                    bo.buffer_load(
-                        rsrc(base),
-                        fx.Int32(i),
-                        vec_width=1,
-                        dtype=T.i32,
-                        cache_modifier=cm,
-                    )
-                )
-                for i in idxs
-            ],
-            fx.Int32,
-        )
+        return load_sent(a, idxs)
 
     def pending(v):
         bad = None
@@ -401,7 +409,7 @@ def poll_sent(a, idxs, lives=None, rearm=True):
             bad = b if bad is None else bad | b
         return bad
 
-    v = _spin(load_all, pending)
+    v = _spin(load_all, pending, first=first)
     if const_expr(rearm):
         rearm_sent(a, idxs, lives)
     return [v[e] for e in range(len(idxs))]
@@ -424,6 +432,19 @@ def rearm_sent(a, idxs, lives=None):
 def _rearm(base, i, live, cm):
     if live:
         bo.buffer_store(fx.Int32(SENT), rsrc(base), fx.Int32(i), cache_modifier=cm)
+
+
+def sum_sent(own, word_of, tp, first=None, rearm=True):
+    """The ``tp`` ranks' bf16 pair partials, word ``word_of(src)`` of sentinel region
+    ``own``, re-armed (unless ``rearm`` is off) and summed in fp32 in rank order (as
+    ``ops.sum_partials``)."""
+    ws = poll_sent(own, [word_of(src) for src in range(tp)], rearm=rearm, first=first)
+    acc0, acc1 = bf2_f32(ws[0])
+    for e in range_constexpr(1, tp):
+        lo, hi = bf2_f32(ws[e])
+        acc0 = acc0 + lo
+        acc1 = acc1 + hi
+    return acc0, acc1
 
 
 def sent_ix(src, col, t, s, width):

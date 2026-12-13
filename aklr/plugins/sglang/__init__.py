@@ -56,6 +56,8 @@ def _register() -> None:
             dspark_step_logits,
             dspark_verify_logits,
             dsv41_glue,
+            step_boundary,
+            verify_tail,
         )
     if layer_routes or capture_only:
         hook.install()

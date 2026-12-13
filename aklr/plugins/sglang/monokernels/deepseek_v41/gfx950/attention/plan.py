@@ -161,6 +161,9 @@ def front_scratch(s: int, d: Dims) -> dict:
             # tagged words: e4m3 words, then an i32 code a group
             ("qx8", s * Q_RANK // 4 * PAIR),
             ("qx8s", s * Q_RANK // 32 * PAIR),
+            # ``MonoBuild.sx8``: the slices' X8 rows as tagged words, then their codes
+            ("x8p", s * HIDDEN // 4 * PAIR),
+            ("x8sp", s * HIDDEN // 32 * PAIR),
             # an index source's ``index_query``: bf16 IQ, a flag a (token tile, 16-column task)
             ("iq", s * 4096 * 2),
             ("iqrdy", cdiv(s, 16) * 256 * PAIR),
@@ -173,11 +176,14 @@ def back_scratch(s: int, d: Dims, start: int = 0) -> dict:
     nchunk = cdiv(KEYS, chunk_keys(d, s))
     return byte_layout(
         [
-            ("part", s * nchunk * d.heads * HEAD_DIM * 2),  # bf16 partials
-            ("pstat", s * nchunk * d.heads * 8),  # (max, sum) f32
+            # bf16 partials (sized for a tagged word of two each), then the (max, sum) f32
+            # (sized for two tagged words)
+            ("part", s * nchunk * d.heads * HEAD_DIM // 2 * PAIR),
+            ("pstat", s * nchunk * d.heads * 2 * PAIR),
             ("srdy", s * nchunk * PAIR),
-            ("xo", s * d.q_rows * 2),  # bf16: wo_a reads it unquantized
-            ("crdy", s * d.heads // 8 * PAIR),
+            # the attention output's MXFP8 as tagged words (ROCm/ATOM's XO), then its codes
+            ("xo8", s * d.q_rows // 4 * PAIR),
+            ("xo8s", s * d.q_rows // 32 * PAIR),
             # wo_a's MXFP8 output as tagged words (a word of four codes, a scale word)
             ("x8b", s * d.o_rows // 4 * PAIR),
             ("x8bs", s * d.o_rows // 32 * PAIR),

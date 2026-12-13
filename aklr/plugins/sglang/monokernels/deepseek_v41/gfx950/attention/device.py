@@ -12,7 +12,7 @@ from flydsl.expr.typing import T, as_ir_value
 
 from aklr.plugins.sglang.monokernels.common.ops import bf16_pair, rsrc
 from aklr.plugins.sglang.monokernels.common.plan import NUMA_RUN, dual_word
-from aklr.plugins.sglang.monokernels.common.sync import _spin
+from aklr.plugins.sglang.monokernels.common.sync import POLL_SLEEP, _spin
 
 # the execution model: one CTA a CU of an MI355X, all resident
 BLOCKS = 256
@@ -21,12 +21,17 @@ WAVES = THREADS // 64
 
 # gfx95x cache policy bits: SC0 = 1, SC1 = 16 (device scope), NT = 2 (read once)
 CM_DEV = 16
+XCDS = 8  # CTA b runs on XCD b % XCDS (the dispatcher's round robin)
 
 FP8_MAX = 448.0
 FP8, FP4 = 0, 4  # f8f6f4 MFMA operand formats
 FLT_MIN = 1.1754943508222875e-38
 
 POLL_MAX = 12  # mailbox pairs polled a batch
+
+# the fused layer's row a token of this launch's window records (K1's to its attention):
+# the record's 144 data words, then its two scale words, padded to 16 bytes
+KV_ROW = 148
 
 
 # ----------------------------------------------------------------------------- memory
@@ -154,12 +159,14 @@ class Mailbox:
             vals += [fx.Int32(w), self.tag]
         self._store(base, i * 2, fx.Vector.from_elements(vals, fx.Int32))
 
-    def poll(self, specs, batch=POLL_MAX):
+    def poll(self, specs, batch=POLL_MAX, sleep=POLL_SLEEP):
         """Poll the pairs in ``specs`` until every tag is current; return the value words."""
         if const_expr(len(specs) == 0):
             return []
         if const_expr(len(specs) > batch):
-            return self.poll(specs[:batch], batch) + self.poll(specs[batch:], batch)
+            return self.poll(specs[:batch], batch, sleep) + self.poll(
+                specs[batch:], batch, sleep
+            )
         tag = self.tag
 
         def load_all():
@@ -185,7 +192,7 @@ class Mailbox:
                 bad = bad | (v[e] != tag)
             return bad
 
-        v = _spin(load_all, pending)
+        v = _spin(load_all, pending, sleep=sleep)
         outs, e = [], 0
         for _, _, n in specs:
             outs.append([v[e + 2 * q] for q in range(n)])

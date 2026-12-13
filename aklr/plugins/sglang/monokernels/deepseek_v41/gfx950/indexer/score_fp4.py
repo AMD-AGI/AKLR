@@ -28,14 +28,17 @@ from flydsl.expr import range_constexpr, rocdl
 from flydsl.expr.typing import Int32, T, as_ir_value
 
 from aklr.plugins.sglang.monokernels.common.mx import FP4, mfma_scaled
+from aklr.plugins.sglang.monokernels.common.stamps import stamp  # TMP-TLF
 from aklr.plugins.sglang.monokernels.common.ops import (
     CM_DEV,
     global_load,
     ld_i32,
     permlane_swap,
     rsrc,
+    uniform,
 )
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, WAVES
+from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, WAVES, cdiv
+from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB, POLL_SLEEP, _spin_masked
 
 from . import index_plan as ip
 
@@ -109,6 +112,30 @@ def _lds_barrier():
     fx.memory_fence(ordering=fx.AtomicOrdering.Acquire, syncscope="workgroup")
 
 
+def _dev_row(a, u, tok, q_units, qs_units, w_units, is_w, wu):
+    """aklr: ``_stage_rows``' 16 B of unit u of row ``tok`` written by this launch (the fused
+    index layer's K1 part): past the CU's and the XCD's caches, a load a buffer, the lanes of
+    the others reading past it (zeros)."""
+    parts = (
+        (a["iq"], u < q_units, (tok * q_units + u) * 4),
+        (a["iqs"], (u >= q_units) & (u < w_units), (tok * qs_units + u - q_units) * 4),
+        (a["iw"], is_w, tok * (ip.HEADS // 2) + (wu // 2) * 4),
+    )
+    acc = None
+    for base, on, off in parts:
+        v = fx.Vector(
+            bo.buffer_load(
+                rsrc(base, MASK_OOB),
+                on.select(off, fx.Int32(MASK_OOB // 4)),
+                vec_width=4,
+                dtype=T.i32,
+                cache_modifier=CM_DEV,
+            )
+        )
+        acc = v if acc is None else fx.Vector.from_elements([acc[e] | v[e] for e in range(4)], fx.Int32)
+    return acc
+
+
 @flyc.jit
 def _stage_rows(c, lead, span, first_keys=None):
     """Stage the piece's rows and bounds (0 past the span) into LDS, once a CTA, from ROW_WAVES.
@@ -123,6 +150,8 @@ def _stage_rows(c, lead, span, first_keys=None):
     # the branch's result needs a value of its type before it
     zero4 = fx.Vector.filled(4, 0, fx.Int32)
     init = ([zero4] * 4 + [fx.Int32(0)]) * DEPTH + [fx.Int32(0)] * DEPTH
+    # a branch promotes the dict's bools to values: the choice made outside, as a function
+    dev_row = _dev_row if const_expr(c.get("dev", False)) else None
     if tid < ROW_WAVES * 64:
         u = fx.min(tid, ROW_WORDS // 4 - 1)
         # bf16 weights: two units read one 16 B line of 8 heads, each widening its half (exact)
@@ -131,21 +160,24 @@ def _stage_rows(c, lead, span, first_keys=None):
         got = []
         for r in range_constexpr(ip.WALK_ROWS):
             tok = lead + fx.min(fx.Int32(r), span - 1)
-            byte = (u < q_units).select(
-                a["iq"] + fx.Int64(tok * (q_units * 16) + u * 16),
-                (u < w_units).select(
-                    a["iqs"] + fx.Int64(tok * (qs_units * 16) + (u - q_units) * 16),
-                    a["iw"] + fx.Int64(tok * (ip.HEADS * 2) + (wu // 2) * 16),
-                ),
-            )
-            got.append(
-                fx.ptr_load(
-                    fx.inttoptr(
-                        fx.PointerType.get(T.i32, fx.AddressSpace.Global, 16), byte
+            if const_expr(dev_row is not None):
+                got.append(dev_row(a, u, tok, q_units, qs_units, w_units, is_w, wu))
+            else:
+                byte = (u < q_units).select(
+                    a["iq"] + fx.Int64(tok * (q_units * 16) + u * 16),
+                    (u < w_units).select(
+                        a["iqs"] + fx.Int64(tok * (qs_units * 16) + (u - q_units) * 16),
+                        a["iw"] + fx.Int64(tok * (ip.HEADS * 2) + (wu // 2) * 16),
                     ),
-                    result_type=fx.Vector.make_type(4, fx.Int32),
                 )
-            )
+                got.append(
+                    fx.ptr_load(
+                        fx.inttoptr(
+                            fx.PointerType.get(T.i32, fx.AddressSpace.Global, 16), byte
+                        ),
+                        result_type=fx.Vector.make_type(4, fx.Int32),
+                    )
+                )
         bounds = [
             (fx.Int32(r) < span).select(
                 ld_i32(a["ibound"], lead + fx.min(fx.Int32(r), span - 1)), fx.Int32(0)
@@ -169,6 +201,100 @@ def _stage_rows(c, lead, span, first_keys=None):
     elif const_expr(first_keys is not None):
         init = first_keys()
     return init
+
+
+# TMP-IQT: K1's tagged rows (``index_query.IQT``): a token's E2M1 words, scale bytes
+# [32-group][head], head weights (f32 bits), as (word, tag) pairs
+IQT_Q, IQT_S = ip.HEADS * ip.DIM // 8, (ip.DIM // 32) * ip.HEADS
+IQT_ROW = IQT_Q + IQT_S + ip.HEADS
+IQT_ROWS = 2  # rows a thread polls (a group of 152 threads a row pair)
+TLG_ROW = 32 * 512  # TMP-TLG: a row's tagged logit pairs (``layer.SEL_PER * THREADS``)
+
+
+@flyc.jit
+def _stage_rows_tagged(c, lead, span):
+    """aklr (TMP-IQT): ``_stage_rows`` straight off K1's tagged pairs, each 16 B unit
+    polled until current (its re-polls only the late ones'): no IQD flag, no reload.
+    Thread (unit u, row pair k) of 152 x 3; a unit is up to four 2-pair specs."""
+    tid, lds = c["tid"], c["rows_lds"]
+    base, tag = c["iqt"], c["iqt_tag"]
+    q_units, qs_units = ip.HEADS * ip.DIM // 32, ip.HEADS * 2 // 4
+    w_units = q_units + qs_units
+    n_units = ROW_WORDS // 4
+    u, grp = tid % n_units, tid // n_units
+    is_qs = (u >= q_units) & (u < w_units)
+    uq = fx.max(u - q_units, 0)
+    o_q = 4 * u
+    o_s = IQT_Q + (uq // 4) * ip.HEADS + 4 * (uq % 4)
+    o_w = IQT_Q + IQT_S + 4 * fx.max(u - w_units, 0)
+    o0 = (u < q_units).select(o_q, is_qs.select(o_s, o_w))
+    rel = [o0, o0 + 2, o0 + ip.HEADS // 2, o0 + ip.HEADS // 2 + 2]
+    specs = []  # (pair index, live)
+    for k in range_constexpr(IQT_ROWS):
+        r = grp * IQT_ROWS + k
+        row_live = (grp * IQT_ROWS < ip.WALK_ROWS) & (r < span)
+        tok = lead + fx.min(r, span - 1)
+        for j in range_constexpr(4):
+            live = row_live if j < 2 else (row_live & is_qs)
+            specs.append((tok * IQT_ROW + rel[j], live))
+    res = rsrc(base, MASK_OOB)
+
+    def load(prev):
+        ws, dones = [], []
+        for e, (i, live) in enumerate(specs):
+            dead = live.select(fx.Int32(0), fx.Int32(1)) == 1
+            if const_expr(prev is None):
+                done = dead
+            else:
+                done = dead | ((prev[4 * e + 1] == tag) & (prev[4 * e + 3] == tag))
+            dones.append(done)
+            ws.append(
+                fx.Vector(
+                    bo.buffer_load(
+                        res,
+                        done.select(fx.Int32(MASK_OOB // 4), i * 2),
+                        vec_width=4,
+                        dtype=T.i32,
+                        cache_modifier=CM_DEV,
+                    )
+                )
+            )
+        if const_expr(prev is not None):
+            rocdl.sched_barrier(0)
+        words = []
+        for e in range_constexpr(len(specs)):
+            for q in range_constexpr(4):
+                if const_expr(prev is None):
+                    words.append(ws[e][q])
+                else:
+                    words.append(dones[e].select(prev[4 * e + q], ws[e][q]))
+        return fx.Vector.from_elements(words, fx.Int32)
+
+    def pending(v):
+        bad = None
+        for e, (_, live) in enumerate(specs):
+            b = live & ((v[4 * e + 1] != tag) | (v[4 * e + 3] != tag))
+            bad = b if bad is None else bad | b
+        return bad
+
+    v = _spin_masked(load, pending, POLL_SLEEP)
+    if grp * IQT_ROWS < ip.WALK_ROWS:
+        for k in range_constexpr(IQT_ROWS):
+            r = grp * IQT_ROWS + k
+            e0 = 16 * k
+            lo = [v[e0 + 0], v[e0 + 2], v[e0 + 4], v[e0 + 6]]
+            hi = [v[e0 + 8], v[e0 + 10], v[e0 + 12], v[e0 + 14]]
+            live = r < span
+            words = [
+                live.select(lo[e] | (hi[e] << 8), fx.Int32(0)) for e in range(4)
+            ]
+            fx.ptr_store(
+                fx.Vector.from_elements(words, fx.Int32),
+                lds + (r * ROW_WORDS + u * 4),
+            )
+    if tid < ip.WALK_ROWS:
+        b = (tid < span).select(ld_i32(c["args"]["ibound"], lead + fx.min(tid, span - 1)), fx.Int32(0))
+        fx.ptr_store(b, lds + (BOUNDS_AT + tid))
 
 
 def _rows(c, rows):
@@ -308,7 +434,12 @@ def _step(c, rows, outs, kv, kvs, st, after_mfmas):
         p = [per_tile[nt][r] for nt in range(4)]
         lo = _swap_add(32, p[0], p[2])
         hi = _swap_add(32, p[1], p[3])
-        bo.buffer_store(_swap_add(16, lo, hi), outs[r], key, cache_modifier=CM_DEV)
+        v = _swap_add(16, lo, hi)
+        if const_expr("ilt" in c):  # TMP-TLG: (logit, tag) pairs the select polls
+            pair = fx.Vector.from_elements([v.bitcast(fx.Int32), c["ilt_tag"]], fx.Int32)
+            bo.buffer_store(pair, outs[r], key * 2, cache_modifier=CM_DEV)
+        else:
+            bo.buffer_store(v, outs[r], key, cache_modifier=CM_DEV)
 
 
 @flyc.jit
@@ -320,13 +451,22 @@ def _walk(c, lead, trow, count, step_of, init, rows_n):
     a = c["args"]
     rows = _rows(c, rows_n)
     # a row's buffer ends at its bound, so stores past it are dropped
-    outs = [
-        rsrc(
-            a["ilog"] + fx.Int64(lead + r) * fx.Int64(a["lstride"]) * 4,
-            rows[r][0] * fx.Int32(4),
-        )
-        for r in range(rows_n)
-    ]
+    if const_expr("ilt" in c):  # TMP-TLG
+        outs = [
+            rsrc(
+                c["ilt"] + fx.Int64(lead + r) * fx.Int64(TLG_ROW * 8),
+                fx.min(rows[r][0], fx.Int32(TLG_ROW)) * fx.Int32(8),
+            )
+            for r in range(rows_n)
+        ]
+    else:
+        outs = [
+            rsrc(
+                a["ilog"] + fx.Int64(lead + r) * fx.Int64(a["lstride"]) * 4,
+                rows[r][0] * fx.Int32(4),
+            )
+            for r in range(rows_n)
+        ]
     # names bound out here must not be rebound in the loop, or the rewriter carries them as state
     trips = count // DEPTH
     for j, state in range(0, fx.Int64(trips), 1, init=init):
@@ -360,11 +500,12 @@ def _walk(c, lead, trow, count, step_of, init, rows_n):
 
 
 @flyc.jit
-def stage_iscore4(c, lead, span, ch0, ch1, rows):
+def stage_iscore4(c, lead, span, ch0, ch1, rows, wait=None):
     """Chunks [ch0, ch1) of the piece of ``span`` tokens from ``lead``, a wave holding ``rows``.
 
     A WALK_ROWS piece issues its first keys after the rows' barrier, since before it each SIMD
-    pair's younger wave waits behind the older one's; a REINDEX token (``rows`` 1) issues before."""
+    pair's younger wave waits behind the older one's; a REINDEX token (``rows`` 1) issues before.
+    ``wait`` (aklr): the rows' producer's, in this launch; the first keys go out before it."""
     wave = c["wave"]
     s_lo = ch0 * (ip.CHUNK // ip.STEP)
     nt = rows > 1
@@ -385,7 +526,17 @@ def stage_iscore4(c, lead, span, ch0, ch1, rows):
     else:
         trow = lead
     pages = [_page(c, trow, step_of(fx.Int32(k))) for k in range(2 * DEPTH)]
-    if const_expr(rows > 1):
+    if const_expr(wait is not None):
+        assert rows > 1
+        init = _first_keys(c, pages, nt)
+        if const_expr("iqt" in c):  # TMP-IQT
+            _stage_rows_tagged(c, lead, span)
+        else:
+            wait()
+            _stage_rows(c, lead, span)
+        _lds_barrier()
+        stamp(c, 90)  # TMP-TLF
+    elif const_expr(rows > 1):
         _stage_rows(c, lead, span)
         _lds_barrier()
         init = _first_keys(c, pages, nt)
@@ -403,15 +554,18 @@ def stage_iscore4(c, lead, span, ch0, ch1, rows):
     count = older.select(fx.min(split, steps), fx.max(steps - split, 0))
     if count > 0:
         _walk(c, lead, trow, count, step_of, init, rows)
+    if const_expr(wait is not None):
+        stamp(c, 91)  # TMP-TLF
 
 
 @flyc.jit
 def run_scores4(c, s, bid):
     """The FP4 score stage: this CTA's task, if any.
 
-    A FULL layer's is its ``iplan`` row (lead, span, ch0, ch1; span 0 for none); a REINDEX
-    layer's comes from the CTA index alone (``index_plan.reindex_split``) and stops at the
-    token's bound, read with the first keys."""
+    A FULL layer's is its ``iplan`` row (lead, span, ch0, ch1; span 0 for none), or with
+    ``one_piece`` set its CTA index's share of the step's one piece; a REINDEX layer's comes
+    from the CTA index alone (``index_plan.reindex_split``) and stops at the token's bound,
+    read with the first keys."""
     a = c["args"]
     _read_all(a.values())
     if a["reindex"] != 0:
@@ -419,7 +573,30 @@ def run_scores4(c, s, bid):
         if bid < s * per:
             ch0, ch1 = ip.reindex_chunks(bid % per, per)
             stage_iscore4(c, bid // per, fx.Int32(1), ch0, ch1, 1)
+    elif a["one_piece"] != 0:
+        _one_piece_task(c, s, bid)
     else:
         task = _sload4(a["iplan"] + fx.Int64(bid) * 16)
         if task[1] > 0:
             stage_iscore4(c, task[0], task[1], task[2], task[3], ip.WALK_ROWS)
+
+
+def one_piece_ctas(c, s):
+    """aklr: a one-piece step's (chunks, scoring CTAs): CTAs 0 .. k score."""
+    a = c["args"]
+    need = fx.Int32(0)
+    for r in range_constexpr(s):
+        need = fx.max(need, ip.score_chunks(ld_i32(a["ibound"], r)))
+    need = uniform(need)
+    return need, cdiv(need, fx.max(cdiv(need, BLOCKS), fx.Int32(1)))
+
+
+@flyc.jit
+def _one_piece_task(c, s, bid):
+    """aklr: a FULL layer's task when the step's rows are one piece (one request of at most
+    WALK_ROWS rows, ``index_plan.one_piece``): the walk plan's, from the CTA index alone --
+    the piece's chunks split evenly at the smallest width that fits BLOCKS -- so no walk-plan
+    launch runs."""
+    need, k = one_piece_ctas(c, s)
+    if bid < k:
+        stage_iscore4(c, fx.Int32(0), fx.Int32(s), bid * need // k, (bid + 1) * need // k, ip.WALK_ROWS)

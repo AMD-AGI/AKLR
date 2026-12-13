@@ -35,6 +35,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
 from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
 from aklr.plugins.sglang.monokernels.deepseek_v41 import draft_sampler, fused
 from aklr.plugins.sglang.monokernels.deepseek_v41 import spec as target
+from aklr.plugins.sglang.monokernels.deepseek_v41.glue import metadata
 
 EXPERTS, TOPK, UG_GROUPS = 128, 3, 1  # the draft's route; a FP4 group an ug task
 WINDOW, SWA_WIDTH = 128, 192  # a row's window index slots: the window + the block
@@ -201,6 +202,8 @@ class _Draft:
 
         lm = self.lm
         x = input_embeds
+        if x is None:  # aklr: the block metadata's launch embedded the tokens
+            x = metadata.take_draft_embed(input_ids)
         if x is None:  # ``forward_embed``, from the target's whole table
             if lm.embed_tokens is None:
                 raise ValueError(
@@ -209,14 +212,20 @@ class _Draft:
                 )
             x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
             x = x.repeat(1, lm.hc_mult, 1)
+            full = lm.embed_tokens.__dict__.get(target.FULL_EMBEDDING)
+            if full is not None and metadata.DRAFT_EMBED is None:  # aklr: from the next block on
+                metadata.DRAFT_EMBED = (full, lm.hc_mult)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
         # combine (``fused.post_combine``)
         pending, pre = (None, x, None, None), None
         fuse = fused.enabled()
+        M = x.shape[0]
         for j, L in enumerate(self.stages):
+            nxt = self.stages[j + 1] if j + 1 < len(self.stages) else None
             out = target._launch(
-                self.runner, L, plan, positions, forward_batch, pending, pre
-            )
+                self.runner, L, plan, positions, forward_batch, pending, pre,
+                defer_red=nxt is not None,
+            )  # fmt: skip
             defer = j + 1 < len(self.stages) or fuse
             x, pre, post = target._boundary_out(L.module, defer, *out)
             pending = post if defer else (None, x, None, None)
@@ -227,16 +236,17 @@ class _Draft:
             got = None
             if DRAFT_TAIL:
                 got = fused.post_combine_norm(
-                    self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm
-                )
+                    self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm,
+                    quant=draft_sampler.head_takes_mxfp8(M, lm.lm_head),
+                )  # fmt: skip
             if got is None:
                 _, x = fused.post_combine(
                     self.stages[-1].module, pending, pre, lm.hc_mult
                 )
             else:
                 # the draft sampler's base logits read ``normed`` (``draft_sampler._Sampler.step``)
-                _, x, normed = got
-                lm.__dict__[TAIL_KEY] = (x, normed)
+                _, x, normed = got[:3]
+                lm.__dict__[TAIL_KEY] = (x, normed, got[3] if len(got) > 3 else None)
         return LogitsProcessorOutput(next_token_logits=None, hidden_states=x)
 
 
@@ -269,7 +279,15 @@ def _build(model, hf_config, ctx) -> _Draft:
     start = len(widths) * p.tp_rank // p.tp_size
     for m in widths[start:] + widths[:start]:
         # K1 with and without an owed post; K2 on the window: no index source, no top-k
-        runner.precompile(m, k1={(False, False), (True, False)}, k2={(False, False)})
+        runner.precompile(
+            m, k1={(False, False), (True, False)}, k2={(False, False)},
+            red_fold=len(model.stages) > 1,
+            layer=(
+                {False}
+                if len(model.stages) > 1 and target._fuses(runner, stages[1], m)
+                else ()
+            ),
+        )  # fmt: skip
     draft_sampler.install(model, ctx.deadline_s)
     if DRAFT_TAIL:
         fused.prewarm_tail(model.stages[-1], model.stages[-1].norm, model.hc_mult)  # aklr

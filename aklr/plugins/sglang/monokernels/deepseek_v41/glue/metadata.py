@@ -67,6 +67,16 @@ SGLANG_READS = {
 
 # the backend whose init_forward_metadata_in_graph runs
 _IN_GRAPH = contextvars.ContextVar("mono_dsv41_in_graph", default=None)
+# aklr: its forward batch
+_GRAPH_FB = contextvars.ContextVar("mono_dsv41_graph_batch", default=None)
+# aklr: the target's ``(forward_batch, meta) -> (y, rows) or None`` (``spec._verify_head``): a verify
+# graph's metadata launch runs the head too, for the forward to take
+VERIFY_HEAD = None
+_STAGED_HEAD: tuple | None = None
+# aklr: the draft's whole embedding table and HC streams (``draft._build`` sets them): a
+# draft block's metadata launch embeds its tokens too, for the draft forward to take
+DRAFT_EMBED: tuple | None = None
+_STAGED_EMBED: tuple | None = None
 # scratch the top-k planner leaves unwritten: dtype and shape only
 _UNWRITTEN = ("topk_metadata", "topk_metadata_chunks")
 
@@ -129,8 +139,42 @@ def _verify_meta_kernel(
     NEG_W: tl.constexpr,
     BLOCK: tl.constexpr,
 ):
-    row = tl.program_id(0)
-    blk = tl.program_id(1)
+    _verify_meta(tl.program_id(0), tl.program_id(1), SEQ, REQ, LOC, R2T, MAP, L32, L64, NEG, SWA, PT, PT1, PT2, C128_PI, rows, r2t_stride, map_n, num_cols, topk, QO, W, PAGE, C128P, W128, BPP1, BPP2, NEG_W, BLOCK)
+
+
+@triton.jit
+def _verify_meta(
+    row,
+    blk,
+    SEQ,
+    REQ,
+    LOC,
+    R2T,
+    MAP,
+    L32,
+    L64,
+    NEG,
+    SWA,
+    PT,
+    PT1,
+    PT2,
+    C128_PI,
+    rows,
+    r2t_stride,
+    map_n,
+    num_cols,
+    topk,
+    QO: tl.constexpr,
+    W: tl.constexpr,
+    PAGE: tl.constexpr,
+    C128P: tl.constexpr,
+    W128: tl.constexpr,
+    BPP1: tl.constexpr,
+    BPP2: tl.constexpr,
+    NEG_W: tl.constexpr,
+    BLOCK: tl.constexpr,
+):
+    # aklr: a (row, page-table block) program's body, ``head._verify_head_kernel`` runs it too
     b = row // QO
     req = tl.load(REQ + b).to(tl.int64)
     casual = (tl.load(SEQ + b) + QO + (row % QO - QO + 1)).to(tl.int32)
@@ -274,10 +318,12 @@ def _fused(backend, raw, inputs):
     swa = torch.empty((rows, w), **i32)
     c128_pi = torch.empty((rows, w128), **i32)
     t = dict(zip(_I32, l32)) | dict(zip(_I64, l64)) | dict(zip(_NEG, neg))
+    global _STAGED_HEAD
+    _STAGED_HEAD = None
     if rows:
         block = min(1024, triton.next_power_of_2(max(num_cols, 1)))
         grid = (rows, max(1, triton.cdiv(num_cols, block)))
-        _verify_meta_kernel[grid](
+        margs = (
             raw.seq_lens,
             raw.req_pool_indices,
             raw.out_cache_loc,
@@ -296,6 +342,8 @@ def _fused(backend, raw, inputs):
             mapping.shape[0],
             num_cols,
             backend.index_topk,
+        )
+        mconst = dict(
             QO=qo,
             W=w,
             PAGE=page,
@@ -305,8 +353,14 @@ def _fused(backend, raw, inputs):
             BPP2=bpp2,
             NEG_W=neg_w,
             BLOCK=block,
-            num_warps=4,
         )
+        fb, head = _GRAPH_FB.get(), None
+        if VERIFY_HEAD is not None and fb is not None and flag("SGLANG_AMD_MONO_DSV41_HEAD_META"):
+            head = VERIFY_HEAD(fb, (margs, mconst, rows, grid[1]))
+        if head is None:
+            _verify_meta_kernel[grid](*margs, **mconst, num_warps=4)
+        else:
+            _STAGED_HEAD = (fb.input_ids, head)
     core = hip.DSV4AttnMetadata(
         page_size=page,
         raw_out_loc=raw.out_cache_loc,
@@ -392,10 +446,57 @@ def _verify_metadata(orig, self, raw_metadata, *args, **kwargs):
 
 def _in_graph(orig, self, forward_batch, *args, **kwargs):
     token = _IN_GRAPH.set(self)
+    fb = _GRAPH_FB.set(forward_batch)
     try:
         return orig(self, forward_batch, *args, **kwargs)
     finally:
+        _GRAPH_FB.reset(fb)
         _IN_GRAPH.reset(token)
+
+
+def take_verify_head(input_ids):
+    """The verify forward's ``head.verify_head`` (y, rows) its metadata launch made, or None."""
+    global _STAGED_HEAD
+    got, _STAGED_HEAD = _STAGED_HEAD, None
+    if got is None or not isinstance(input_ids, torch.Tensor):
+        return None
+    ids, out = got
+    if input_ids.data_ptr() != ids.data_ptr() or input_ids.shape != ids.shape:
+        return None
+    return out
+
+
+def _draft_embed(n: int, dev):
+    """The graph's draft block ids and the table to embed them in the metadata launch, or None."""
+    ids = getattr(_GRAPH_FB.get(), "input_ids", None)
+    if DRAFT_EMBED is None or ids is None or not flag("SGLANG_AMD_MONO_DSV41_DRAFT_HEAD"):
+        return None
+    table, hc = DRAFT_EMBED
+    if not (
+        isinstance(ids, torch.Tensor)
+        and ids.dim() == 1
+        and ids.shape[0] == n
+        and ids.device == dev
+        and ids.is_contiguous()
+        and ids.dtype in (torch.int32, torch.int64)
+        and table.dim() == 2
+        and table.is_contiguous()
+        and table.device == dev
+    ):
+        return None
+    return ids, table, hc
+
+
+def take_draft_embed(input_ids: torch.Tensor):
+    """The draft forward's ``forward_embed`` rows [n, hc, hidden] its metadata launch wrote, or None."""
+    global _STAGED_EMBED
+    got, _STAGED_EMBED = _STAGED_EMBED, None
+    if got is None or not isinstance(input_ids, torch.Tensor):
+        return None
+    ids, x = got
+    if input_ids.data_ptr() != ids.data_ptr() or input_ids.shape != ids.shape:
+        return None
+    return x
 
 
 def _slots(kind: int, t: torch.Tensor):
@@ -469,8 +570,65 @@ def _block_meta_kernel(
     HAS_SLOTS: tl.constexpr,
     BLOCK: tl.constexpr,
 ):
+    _block_meta(
+        tl.program_id(0), tl.program_id(1), SEQ, REQ, R2T, MAP, LOC, VALID, L32, SWA, PT,
+        n, r2t_stride, num_cols, map_n, QO, W, TW, TW_BLOCK, PAGE, HAS_VALID, HAS_SLOTS,
+        BLOCK,
+    )  # fmt: skip
+
+
+@triton.jit
+def _block_meta_embed_kernel(
+    SEQ, REQ, R2T, MAP, LOC, VALID, L32, SWA, PT, n, r2t_stride, num_cols, map_n,
+    IDS, EMB, X, hidden, nb_meta,
+    QO: tl.constexpr, W: tl.constexpr, TW: tl.constexpr, TW_BLOCK: tl.constexpr,
+    PAGE: tl.constexpr, HAS_VALID: tl.constexpr, HAS_SLOTS: tl.constexpr,
+    BLOCK: tl.constexpr, HC: tl.constexpr, BLOCK_E: tl.constexpr,
+):  # fmt: skip
+    # aklr: the draft block's metadata, and its tokens' embeddings repeated over the HC
+    # streams (``forward_embed``), in one launch
     q = tl.program_id(0)
     blk = tl.program_id(1)
+    if blk < nb_meta:
+        _block_meta(
+            q, blk, SEQ, REQ, R2T, MAP, LOC, VALID, L32, SWA, PT, n, r2t_stride,
+            num_cols, map_n, QO, W, TW, TW_BLOCK, PAGE, HAS_VALID, HAS_SLOTS, BLOCK,
+        )  # fmt: skip
+    else:
+        offs = (blk - nb_meta) * BLOCK_E + tl.arange(0, BLOCK_E)
+        mask = offs < hidden
+        tok = tl.load(IDS + q).to(tl.int64)
+        x = tl.load(EMB + tok * hidden + offs, mask=mask)
+        for h in tl.static_range(HC):
+            tl.store(X + (q.to(tl.int64) * HC + h) * hidden + offs, x, mask=mask)
+
+
+@triton.jit
+def _block_meta(
+    q,
+    blk,
+    SEQ,
+    REQ,
+    R2T,
+    MAP,
+    LOC,
+    VALID,
+    L32,
+    SWA,
+    PT,
+    n,
+    r2t_stride,
+    num_cols,
+    map_n,
+    QO: tl.constexpr,
+    W: tl.constexpr,
+    TW: tl.constexpr,
+    TW_BLOCK: tl.constexpr,
+    PAGE: tl.constexpr,
+    HAS_VALID: tl.constexpr,
+    HAS_SLOTS: tl.constexpr,
+    BLOCK: tl.constexpr,
+):
     i = q // QO
     req = tl.load(REQ + i)
     rp = req.to(tl.int64)
@@ -558,9 +716,13 @@ def _draft_fused(
     swa = torch.empty((n, tw), **i32)
     pt = torch.empty((n, num_cols), **i32)
     slots = out_cache_loc.shape[0] == n
+    global _STAGED_EMBED
+    _STAGED_EMBED = None
+    emb = _draft_embed(n, dev) if n else None
     if n:
         block = min(1024, triton.next_power_of_2(max(num_cols, 1)))
-        _block_meta_kernel[(n, max(1, triton.cdiv(num_cols, block)))](
+        nb = max(1, triton.cdiv(num_cols, block))
+        args = (
             seq_lens,
             req_pool_indices,
             r2t,
@@ -574,6 +736,8 @@ def _draft_fused(
             r2t.stride(0),
             num_cols,
             mapping.shape[0],
+        )
+        meta = dict(
             QO=block_size,
             W=w,
             TW=tw,
@@ -583,6 +747,16 @@ def _draft_fused(
             HAS_SLOTS=slots,
             BLOCK=block,
         )
+        if emb is None:
+            _block_meta_kernel[(n, nb)](*args, **meta)
+        else:
+            ids, table, hc = emb
+            hidden, be = table.shape[1], 1024
+            x = torch.empty((n, hc, hidden), dtype=table.dtype, device=dev)
+            _block_meta_embed_kernel[(n, nb + triton.cdiv(hidden, be))](
+                *args, ids, table, x, hidden, nb, **meta, HC=hc, BLOCK_E=be
+            )
+            _STAGED_EMBED = (ids, x)
     core = hip.DSV4AttnMetadata(
         page_size=page,
         raw_out_loc=out_cache_loc,
@@ -614,6 +788,8 @@ def _draft_fused(
 
 
 def _draft_block_metadata(orig, self, *args, **kwargs):
+    global _STAGED_EMBED
+    _STAGED_EMBED = None
     if args or not _draft_inputs_ok(self, **kwargs):
         return orig(self, *args, **kwargs)
     if agreed(

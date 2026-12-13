@@ -15,6 +15,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import lds_
 from .device import THREADS, WAVES, fp8x8_bf16, mfma_scaled, pow2, tile_map
 
 RED = WAVES * 64 * 4  # one task's accumulators in ``red`` (f32)
+SENT = int(__import__("os").environ.get("SGLANG_AMD_MONO_SENT", "3"))  # TMP-SENT
 
 
 def _steps(c, nsteps, split, tiled):
@@ -270,18 +271,42 @@ def rows_loads(
     return out
 
 
-def rows_polls(c, words_mb, codes_mb, words, groups, t0, n):
+@flyc.jit
+def _lead_poll(c, spec, lead):  # TMP-SENT
+    if lead:
+        c["mb"].poll([spec])
+
+
+def rows_polls(
+    c, words_mb, codes_mb, words, groups, t0, n, sentinel=False, strides=None, offs=(0, 0)
+):
     """``rows_loads`` of rows published as tagged pairs (``Mailbox.put_words``):
-    each 16 B item polled until current, so the data is its own flag."""
+    each 16 B item polled until current, so the data is its own flag. ``strides``
+    / ``offs``: the rows' pitch and first word (default: ``words`` / ``groups``
+    apart, from 0). ``sentinel``: a thread's first item polled alone until
+    current, then every item (fewer bytes a retry while the rows are late)."""
     tid = c["tid"]
     specs, rounds = [], []
-    for base, width in ((words_mb, words), (codes_mb, groups)):
+    strides = (words, groups) if strides is None else strides
+    for base, width, stride, off in (
+        (words_mb, words, strides[0], offs[0]),
+        (codes_mb, groups, strides[1], offs[1]),
+    ):
         wq, rpr, r = span_items(width, n)
         row0, col = tile_map(tid, wq)
         for i in range(r):
-            at = (t0 + fx.min(row0 + rpr * i, n - 1)) * width + col * 4
+            at = (t0 + fx.min(row0 + rpr * i, n - 1)) * stride + off + col * 4
             specs += [(base, at, 2), (base, at + 2, 2)]
         rounds.append(r)
+    if const_expr(sentinel and SENT == 3):
+        # TMP-SENT: a wave's lane 0 polls its first item alone
+        _lead_poll(c, specs[0], tid % 64 == 0)
+    elif const_expr(sentinel and SENT == 4):
+        # TMP-SENT: the CTA's thread 0 polls its first item alone, the others at a barrier
+        _lead_poll(c, specs[0], tid == 0)
+        gpu.barrier()
+    elif const_expr(sentinel and SENT == 1):
+        c["mb"].poll(specs[:1])
     got = c["mb"].poll(specs)
     items = [
         fx.Vector.from_elements(got[2 * i] + got[2 * i + 1], fx.Int32)

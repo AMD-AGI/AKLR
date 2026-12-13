@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The DSpark draft's sampled Markov steps on gfx950 (``markov.hip``): a step's bias
-GEMV, scores, Gumbel-max pick and the ranks' bests swapped in two launches, every
+GEMV, scores, Gumbel-max pick and the ranks' bests swapped in two launches, or every
+step of a block in one launch of resident CTAs (``markov_sample_block``), every
 rank's token alike without a collective."""
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ MAX_SEQUENCES = 4
 BLOCK_ROWS = 64
 # a sequence's 16 packet slots of 16 B (markov.hip's SLOTS)
 EXCHANGE_BYTES = MAX_SEQUENCES * 16 * 16
+# markov_sample_block's part slots past them: a 16 B packet a sequence and CTA
+# (markov.hip's PART_POLLS x THREADS CTAs at most)
+PART_BYTES = MAX_SEQUENCES * 1024 * 16
 
 
 @functools.cache
@@ -36,9 +40,13 @@ class Exchange:
         from aklr.plugins.sglang.monokernels.common.peer import PeerBuffer
 
         self.rank, self.size = rank, size
-        self._buffer = PeerBuffer(EXCHANGE_BYTES, group, rank, size, device)
+        self._buffer = PeerBuffer(
+            EXCHANGE_BYTES + PART_BYTES, group, rank, size, device
+        )
         self._buffer.bytes.zero_()
         self.peers = self._buffer.addresses.cpu()
+        # this rank's part slots (uncached, as the exchange's)
+        self.part = self._buffer.bytes[EXCHANGE_BYTES:]
         self.calls = torch.zeros(MAX_SEQUENCES, dtype=torch.int32, device=device)
         self.tok = torch.zeros(MAX_SEQUENCES, dtype=torch.int64, device=device)
 

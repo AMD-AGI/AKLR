@@ -21,6 +21,8 @@ from .attention.index_query import DIM as IQ_DIM
 from .attention.index_query import HEADS as IQ_HEADS
 from .attention.index_query import fused as iq_fused
 from .attention.plan import DATA, HEAD_DIM, KEYS, Q_RANK, TOPK, WINDOW, Dims
+from .layer import PRO as LAYER_PRO  # TMP-PRO
+from .layer import SLICES
 from .layer import (
     EPOCH_WORDS,
     HIDDEN,
@@ -30,10 +32,15 @@ from .layer import (
     build_mono_k1,
     NO_COMP,
     build_mono_k2,
+    build_mono_layer,
     comp_fits,
+    ilayer_fits,
     iw_split_fits,
+    sx8_fits,
+    layer_fits,
     parse_delay,
     peer_half_bytes,
+    sent_offsets,
     scratch_bytes,
     scratch_layout,
     scratch_plan,
@@ -87,7 +94,7 @@ __all__ = [
 
 HC = 4
 # below this many rows an ug task takes one FP4 group (``route_at``)
-FINE_UG_ROWS = 7
+FINE_UG_ROWS = int(os.environ.get("SGLANG_AMD_MONO_FINE_UG_ROWS", "7"))  # TMP-UG
 RECORD = DATA + 8  # a token's KV record: 576 B of data, then 8 B of scales
 _LOG2E = 1.4426950408889634
 # a wait's deadline until the framework sets one from its watchdog timeout
@@ -295,6 +302,23 @@ class K2Weights(msgspec.Struct):
             raise RuntimeError(f"K2 cos_sin: {tuple(cs.shape)} {cs.dtype}")
 
 
+def _tl_probe(r):  # TMP-TL
+    import time  # TMP-TL
+
+    out = os.environ["TL_OUT"]  # TMP-TL
+    tag = f"r{r.rank}_{'d' if r.route['experts'] != EXPERTS else 't'}"  # TMP-TL
+    while not os.path.exists(out + ".go"):  # TMP-TL
+        time.sleep(2)  # TMP-TL
+    torch.cuda.set_device(r.device)  # TMP-TL
+    ws = os.environ.get("TL_W")  # TMP-TL: widths to save (all)
+    if os.environ.get("TL_R", str(r.rank)) != str(r.rank):  # TMP-TL: the ranks to save
+        return
+    for k in range(int(os.environ.get("TL_N", "40"))):  # TMP-TL
+        for w in [w for w in r._scratch if not ws or str(w) in ws.split(",")]:  # TMP-TL
+            torch.save(r.timeline(w).cpu(), f"{out}/{tag}_w{w}_{k}.pt")  # TMP-TL
+        time.sleep(0.3)  # TMP-TL
+
+
 class DSV41MonoRunner:
     """The mono decode runner of one TP rank (``group``: gloo, for the peer handle exchange).
 
@@ -341,6 +365,29 @@ class DSV41MonoRunner:
         # the index head weights split over CTAs (``index_query.run_iw_split``) on every
         # index source; on the compressor's layers with it regardless
         self.iw_split_on = os.environ.get("SGLANG_AMD_MONO_DSV41_IW_SPLIT", "1") == "1"  # aklr: on by default
+        # aklr: an index source without a compressor as one launch (``layer(isel=)``)
+        self.ilayer_on = os.environ.get("SGLANG_AMD_MONO_DSV41_ILAYER", "1") == "1"
+        # K2 leaves its MoE's TP partials in the peer buffer where the next launch is a
+        # folding K1, which sums them in its slices (``k2(defer_red=)``); aklr: on by default
+        self.red_fold_on = os.environ.get("SGLANG_AMD_MONO_DSV41_RED_FOLD", "1") == "1"
+        # aklr, SGLANG_AMD_MONO_DSV41_LAYER_F0 (ROCm/ATOM's f0 layers): a layer with no post
+        # owed (the first, past an Engram write, a draft's first stage) as one launch too
+        self.f0_on = os.environ.get("SGLANG_AMD_MONO_DSV41_LAYER_F0", "1") == "1"
+        # the sublayers' TP partials as sentinel words, not tagged pairs (``MonoBuild.sent``)
+        self.sent_on = os.environ.get("SGLANG_AMD_MONO_DSV41_SENT", "1") == "1"
+        # the slices hand wqkv_a its MXFP8 input directly, no norm stage (``MonoBuild.sx8``)
+        self.sx8_on = os.environ.get("SGLANG_AMD_MONO_DSV41_SX8", "1") == "1"
+        # (rows, x's address) of the K2 that left its partials for the next K1
+        self._red_deferred = None
+        # aklr, SGLANG_AMD_MONO_DSV41_SHARD: fused layers' seams on this rank's columns
+        # (``MonoBuild.shard_a`` / ``shard_f``); a sharded FFN seam's partials are owed to
+        # the next launch's sharded attention seam
+        # ("2": the fused index sources' too; "3": the FFN seams alone, their R_new
+        # gathered to every rank for the next launch's unsharded attention seam)
+        shard = os.environ.get("SGLANG_AMD_MONO_DSV41_SHARD", "2")
+        self.shard_on, self.shard_idx = shard in ("1", "2", "3"), shard == "2"
+        self.shard_gather = shard == "3"
+        self._shard_pending = False
         # the index sources' rows split by request across ranks (``index_rows``): "1", or
         # "emulate" (timing only: a rank scores its own rows and exchanges nothing)
         self.index_split = os.environ.get("SGLANG_AMD_MONO_DSV41_INDEX_SPLIT", "0")
@@ -399,6 +446,10 @@ class DSV41MonoRunner:
         half = peer_half_bytes(tp)
         self.peer = PeerBuffer(2 * half + guard.FLAG_BYTES, group, rank, tp, dev)
         self.peer.bytes.zero_()
+        # every sentinel word starts unwritten (``MonoBuild.sent``)
+        so = sent_offsets(tp)
+        for h in (0, half):
+            self.peer.bytes[h + so["sattn"] : h + half].fill_(0xFF)
         # the index sources' rows from their owner ranks (``index_rows``), collective
         self.index_exchange = None
         # SGLANG_AMD_MONO_DSV41_INDEX_SPLIT_CHECK=1: a replicated selection beside the split
@@ -416,6 +467,10 @@ class DSV41MonoRunner:
         self._kernels: dict = {}
         # the index sources' indexer (``enable_k2i``): the target's runner only
         self.k2i = None
+        if os.environ.get("TL_OUT"):  # TMP-TL
+            import threading  # TMP-TL
+
+            threading.Thread(target=_tl_probe, args=(self,), daemon=True).start()  # TMP-TL
 
     def enable_k2i(self, bound_max: int):
         """K2i's buffers and builds, for column bounds up to ``bound_max`` (the
@@ -483,14 +538,14 @@ class DSV41MonoRunner:
     def timeline(self, tokens: int) -> torch.Tensor:
         """The last launch's stage marks at this width: int64 [BLOCKS, TL_POINTS],
         100 MHz ticks (SGLANG_AMD_MONO_TIMELINE=1 builds only)."""
-        from aklr.plugins.sglang.monokernels.common.stamps import TL_POINTS
+        from aklr.plugins.sglang.monokernels.common.stamps import TL_POINTS, TL_SLOTS
 
         lay = scratch_layout(tokens, self.tp, True, **self.route_at(tokens))
         off, n = lay["timeline"]
         return (
             self.scratch(tokens)[off : off + n]
             .view(torch.int64)
-            .view(BLOCKS, TL_POINTS)
+            .view(BLOCKS * TL_SLOTS, TL_POINTS)
         )
 
     def tok_par(self, tokens: int) -> bool:
@@ -551,18 +606,23 @@ class DSV41MonoRunner:
         tok_par: bool = False,
         comp: int = 0,
         comp_k: bool = False,
+        pend_peer: bool = False,
+        comp_r: int = 2,
     ):
         """K1 at this width; it writes K2's key table unless the layer is an index
         source (whose top-k comes after K1). ``iq``: the index query too, where
         ``iq_fused``; ``comp``: a KV source's compressor, ``comp`` rows a request
-        (``comp_k``: and its index keys)."""
+        (``comp_k``: and its index keys; ``comp_r``: its compress ratio); ``pend_peer``:
+        the owed x from the previous K2's MoE partials (``k2(defer_red=)``)."""
         iq = iq and self.iq_fused(tokens, tok_par)
         iw_split = bool(
             iq
             and (self.iw_split_on or comp)
             and iw_split_fits(tokens, self.tp, tok_par)
         )
-        key = (tokens, "k1", fold, index, iq, tok_par, comp, comp_k, iw_split)
+        comp_r = comp_r if comp else 2
+        sx8 = self.sx8_on and not index and not tok_par and sx8_fits(tokens)
+        key = (tokens, "k1", fold, index, iq, tok_par, comp, comp_k, iw_split, pend_peer, comp_r, sx8)
         if key not in self._kernels:
             no_capture(f"K1 width {tokens}")
             self._kernels[key] = build_mono_k1(
@@ -580,7 +640,11 @@ class DSV41MonoRunner:
                     iq=iq,
                     comp=comp,
                     comp_k=comp_k,
+                    comp_r=comp_r,
                     iw_split=iw_split,
+                    pend_peer=pend_peer,
+                    sent=self.sent_ok(tok_par),
+                    sx8=sx8,
                     **(self.k1_delay if index else {}),
                     **self.route_at(tokens),
                 )
@@ -596,21 +660,79 @@ class DSV41MonoRunner:
         k2i: bool = False,
         tok_par: bool = False,
         k2i_page8: bool = False,
+        layer=(),
+        red_fold: bool = False,
+        ksel: int = 0,
+        ilayer: bool = False,
+        ilayer_comp=(),
     ) -> None:
         """Allocate this width's scratch and compile its launches without running them.
 
-        K1 for each (fold, index, iq[, comp, comp_k]) in ``k1``, K2 for each
-        (compressed, index) in ``k2``, the FFN launch, and K2i (``enable_k2i`` first)."""
+        K1 for each (fold, index, iq[, comp, comp_k[, comp_r]]) in ``k1``, K2 for each
+        (compressed, index) in ``k2``, the fused layer for each compressed in ``layer``
+        (``layer_ok`` first), the FFN launch, and K2i (``enable_k2i`` first)."""
         self.scratch(tokens)
         kernels = [
             self.k1_kernel(
                 tokens, *v[:3], tok_par=tok_par, comp=v[3] if len(v) > 3 else 0,
-                comp_k=len(v) > 4 and v[4],
+                comp_k=len(v) > 4 and v[4], comp_r=v[5] if len(v) > 5 else 2,
             )
             for v in sorted(k1)
-            if len(v) < 4 or self.comp_ok(tokens, v[3], tok_par, v[2])
+            if len(v) < 4
+            or (self.comp_ok(tokens, v[3], tok_par, v[2]) and not (tok_par and v[5:] == (1,)))
         ]  # fmt: skip
         kernels += [self.k2_kernel(tokens, *v, tok_par=tok_par) for v in sorted(k2)]
+        if ksel and not tok_par:  # aklr: an index source's K2 selecting its top-k
+            kernels += [
+                self.k2_kernel(tokens, v[0], True, False, dr, ksel, k2i_page8)
+                for v in sorted(k2)
+                if v[1]
+                for dr in (False, True)
+                if not dr or (red_fold and self.red_fold_ok(tokens, tok_par))
+            ]  # fmt: skip
+        if red_fold and self.red_fold_ok(tokens, tok_par):
+            # ``k2(defer_red=)`` and the folding K1 after it
+            kernels += [
+                self.k1_kernel(
+                    tokens, *v[:3], comp=v[3] if len(v) > 3 else 0,
+                    comp_k=len(v) > 4 and v[4], pend_peer=True,
+                    comp_r=v[5] if len(v) > 5 else 2,
+                )
+                for v in sorted(k1)
+                if v[0] and (len(v) < 4 or self.comp_ok(tokens, v[3], tok_par, v[2]))
+            ]  # fmt: skip
+            kernels += [self.k2_kernel(tokens, *v, defer_red=True) for v in sorted(k2)]
+        kernels += [self.layer_kernel(tokens, c) for c in sorted(layer)]
+        if layer and self.f0_on:
+            # aklr: the fused layers with no post owed (``layer(x=None)``)
+            kernels += [
+                self.layer_kernel(tokens, c, False, dr, fold=False)
+                for c in sorted(layer)
+                for dr in (False, True)
+                if not dr or (red_fold and self.red_fold_ok(tokens, tok_par))
+            ]
+        if layer and red_fold and self.red_fold_ok(tokens, tok_par):
+            kernels += [
+                self.layer_kernel(tokens, c, pp, dr)
+                for c in sorted(layer)
+                for pp, dr in ((True, True), (True, False), (False, True))
+            ]
+        if ilayer and ksel == 2 and not tok_par and self.ilayer_ok(tokens):
+            # aklr: an index source without a compressor as one launch (``layer(isel=)``)
+            combos = [(False, False)]
+            if red_fold and self.red_fold_ok(tokens, tok_par):
+                combos += [(True, True), (True, False), (False, True)]
+            kernels += [
+                self.layer_kernel(tokens, True, pp, dr, True, k2i_page8) for pp, dr in combos
+            ]
+            # aklr: with its compressor, for each (comp, comp_k, comp_r) in ``ilayer_comp``
+            kernels += [
+                self.layer_kernel(tokens, True, pp, dr, True, k2i_page8, comp=n, comp_k=ck, comp_r=cr)
+                for n, ck, cr in sorted(ilayer_comp)
+                if self.comp_ok(tokens, n, False, True)
+                and self.ilayer_ok(tokens, (n, ck, None, cr))
+                for pp, dr in combos
+            ]  # fmt: skip
         if ffn:
             kernels.append(self.ffn_kernel(tokens))
         if k2i:
@@ -631,15 +753,49 @@ class DSV41MonoRunner:
                     fault_site=self.fault_site,
                     fault_after=self.fault_after,
                     timeline=self.timeline_on,
+                    sent=self.sent_ok(False),
                     **self.route_at(tokens),
                 )
             )
         return self._kernels[key]
 
+    def sent_ok(self, tok_par: bool) -> bool:
+        """Whether a launch's TP partials are sentinel words (``MonoBuild.sent``)."""
+        return self.sent_on and self.tp > 1 and not tok_par
+
+    def shard_ok(self, tokens: int) -> bool:
+        """aklr: whether fused layers of this width may shard their seams (``layer(shard_f=)``)."""
+        return (
+            self.shard_on
+            and self.tp > 1
+            and SLICES % self.tp == 0
+            and self.sent_ok(False)
+            and self.red_fold_ok(tokens)
+            and self.sx8_on
+            and sx8_fits(tokens)
+            and not LAYER_PRO
+        )
+
+    def _no_shard(self, what: str) -> None:
+        if self._shard_pending:
+            self._shard_pending = False
+            raise RuntimeError(f"DSv4.1 mono: {what} after a sharded FFN seam")
+
+    def red_fold_ok(self, tokens: int, tok_par: bool = False) -> bool:
+        """Whether K2 may leave its MoE partials to the next K1 (``k2(defer_red=)``)."""
+        return self.red_fold_on and self.tp > 1 and not tok_par
+
     def k2_kernel(
-        self, tokens: int, compressed: bool = True, index: bool = False, tok_par=False
+        self,
+        tokens: int,
+        compressed: bool = True,
+        index: bool = False,
+        tok_par=False,
+        defer_red: bool = False,
+        ksel: int = 0,
+        kp8: bool = False,
     ):
-        key = (tokens, "k2", compressed, index, tok_par)
+        key = (tokens, "k2", compressed, index, tok_par, defer_red, ksel, kp8)
         if key not in self._kernels:
             no_capture(f"K2 width {tokens}")
             self._kernels[key] = build_mono_k2(
@@ -654,8 +810,100 @@ class DSV41MonoRunner:
                     fault_after=self.fault_after,
                     timeline=self.timeline_on,
                     tok_par=tok_par,
+                    defer_red=defer_red,
+                    sent=self.sent_ok(tok_par),
+                    ksel=ksel if index else 0,
+                    kp8=kp8 and bool(ksel) and index,
                     **self.route_at(tokens),
                 )
+            )
+        return self._kernels[key]
+
+    def _layer_build(
+        self, tokens: int, compressed: bool, pend_peer=False, defer_red=False,
+        index: bool = False, kp8: bool = False, shard_a: bool = False, shard_f: bool = False,
+        shard_g: bool = False, resg_in: bool = False, fold: bool = True, comp: int = 0,
+        comp_k: bool = False, comp_r: int = 2,
+    ) -> MonoBuild:  # fmt: skip
+        """``index`` (aklr): an index source (``ilayer_fits``), its top-k scored and
+        selected in the launch (``ksel`` 2; ``kp8``: 8-slot pages); ``comp``, ``comp_k``,
+        ``comp_r``: its compressor in the launch, as ``k1_kernel``'s."""
+        extra = (
+            dict(
+                index=True, iq=True, ksel=2, kp8=kp8, comp=comp, comp_k=comp_k, comp_r=comp_r,
+                iw_split=iw_split_fits(tokens, self.tp, False),
+                # TMP-ISX8: the slices hand wqkv_a its input in the fused index layer too
+                sx8=self.sx8_on and sx8_fits(tokens)
+                and os.environ.get("SGLANG_AMD_MONO_DSV41_ISX8", "1") == "1",
+            )  # fmt: skip
+            if index
+            else dict(sx8=self.sx8_on and sx8_fits(tokens))
+        )
+        return MonoBuild(
+            tokens,
+            self.tp,
+            compressed=compressed,
+            shuffled=self.shuffled,
+            fault_site=self.fault_site,
+            fault_after=self.fault_after,
+            timeline=self.timeline_on,
+            fused=True,
+            fold=fold,
+            pend_peer=pend_peer,
+            defer_red=defer_red,
+            sent=self.sent_ok(False),
+            shard_a=shard_a,
+            shard_f=shard_f,
+            shard_g=shard_g,
+            resg_in=resg_in,
+            **extra,
+            **self.route_at(tokens),
+        )
+
+    def layer_ok(self, tokens: int) -> bool:
+        """Whether a layer without an indexer runs as one launch at this width
+        (``layer``, ``build_mono_layer``)."""
+        return self.supports(tokens) and layer_fits(self._layer_build(tokens, True))
+
+    def ilayer_ok(self, tokens: int, cfuse: tuple | None = None) -> bool:
+        """aklr: whether an index source runs as one launch at this width, its top-k
+        selected in it (``layer(isel=)``, ``ilayer_fits``); ``cfuse``: with its
+        compressor, ``k1(comp=)``'s tuple."""
+        per_req, comp_k, _, comp_r = (0, False, None, 2) if cfuse is None else cfuse
+        return (
+            self.ilayer_on
+            and self.supports(tokens)
+            and self.iq_fused(tokens)
+            and self.iw_split_on
+            and ilayer_fits(
+                self._layer_build(
+                    tokens, True, index=True, comp=per_req, comp_k=comp_k, comp_r=comp_r
+                )
+            )
+        )
+
+    def layer_kernel(
+        self, tokens: int, compressed: bool = True, pend_peer=False, defer_red=False,
+        index: bool = False, kp8: bool = False, shard_a: bool = False, shard_f: bool = False,
+        shard_g: bool = False, resg_in: bool = False, fold: bool = True, comp: int = 0,
+        comp_k: bool = False, comp_r: int = 2,
+    ):  # fmt: skip
+        """``pend_peer``: its owed x from the previous launch's MoE partials;
+        ``defer_red``: its own MoE's partials left to the next launch (RED_FOLD);
+        ``index``, ``kp8``, ``shard_a``, ``shard_f``, ``shard_g``, ``resg_in``, ``comp``,
+        ``comp_k``, ``comp_r``: ``_layer_build``'s; ``fold`` False (aklr, ``f0_on``): no
+        post owed."""
+        key = (
+            tokens, "layer", compressed, pend_peer, defer_red, index, kp8, shard_a, shard_f,
+            shard_g, resg_in, fold, comp, comp_k, comp_r,
+        )  # fmt: skip
+        if key not in self._kernels:
+            no_capture(f"fused layer width {tokens}")
+            self._kernels[key] = build_mono_layer(
+                self._layer_build(
+                    tokens, compressed, pend_peer, defer_red, index, kp8, shard_a, shard_f,
+                    shard_g, resg_in, fold, comp, comp_k, comp_r,
+                )  # fmt: skip
             )
         return self._kernels[key]
 
@@ -763,7 +1011,7 @@ class DSV41MonoRunner:
         index: bool = False,
         tok_par: bool = False,
         aux: torch.Tensor | None = None,  # [>= M, 5120] bf16, any row stride: a capture
-        comp: tuple | None = None,  # (rows a request, owns_k, ``layer.COMP_ARGS*``)
+        comp: tuple | None = None,  # (rows a request, owns_k, ``layer.COMP_ARGS*``, ratio)
     ):
         """Run K1: the pending post, this layer's attention seam and the attention front.
 
@@ -779,6 +1027,8 @@ class DSV41MonoRunner:
             raise RuntimeError(f"DSv4.1 mono decode: {M} rows")
         bf, f32 = torch.bfloat16, torch.float32
         fold = x is not None
+        self._no_shard("K1")
+        pend_peer = self._take_deferred(x, M)
         want = {
             "residual": (residual, HC * HIDDEN, bf),
             "pre": (pre, HC, f32),
@@ -832,9 +1082,9 @@ class DSV41MonoRunner:
             else (0, 0, 0)
         )
         iw_bits = struct.unpack("<i", struct.pack("<f", w.iw_scale))[0]
-        per_req, comp_k, comp_args = (0, False, NO_COMP) if comp is None else comp
+        per_req, comp_k, comp_args, comp_r = (0, False, NO_COMP, 2) if comp is None else comp
         _run_compiled(
-            self.k1_kernel(M, fold, index, iq, tok_par, per_req, comp_k),
+            self.k1_kernel(M, fold, index, iq, tok_par, per_req, comp_k, pend_peer, comp_r),
             residual.data_ptr(),
             x.data_ptr(),
             post.data_ptr(),
@@ -909,14 +1159,25 @@ class DSV41MonoRunner:
         keys: tuple | None = None,
         index: bool = False,
         tok_par: bool = False,
+        defer_red: bool = False,
+        isel: dict | None = None,
     ):
         """Run K2 on K1's outputs: attention back, TP reduce, FFN seam, MoE and all-reduce.
 
         ``comp`` None: a window-only layer. ``index``: an index source; K2 first builds
-        the key table from ``keys``, whose top-k the indexer selected after K1."""
+        the key table from ``keys``, whose top-k the indexer selected after K1.
+        ``defer_red`` (where ``red_fold_ok``): the MoE's TP partials stay in the peer
+        buffer, ``out`` is not written, and the next launch must be K1 (or the fused
+        layer) folding this ``out`` (it sums the partials itself). ``isel`` (aklr, an
+        index source, ``spec._select``): K2 selects the top-512 itself from K2i's logits
+        (``ksel`` 1) or scores them first (2), into ``raw_out`` and ``keys``' page indices."""
         M = rows
         if not self.supports(M):
             raise RuntimeError(f"DSv4.1 mono decode: {M} rows")
+        if self._red_deferred is not None:
+            raise RuntimeError("DSv4.1 mono: a K2 left its MoE partials to no K1")
+        self._no_shard("K2")
+        defer_red = defer_red and self.red_fold_ok(M, tok_par)
         residual = self.res_mid[:M]
         post, comb, pre = self.post_a[:M], self.comb_a[:M], self.pre_a[:M]
         if outs is None:
@@ -950,8 +1211,22 @@ class DSV41MonoRunner:
         else:  # unread
             table = (self.klen, self.klen, self.klen, self.no_topk, self.no_topk_lens)
         slot_ptr, *key_ptrs = (t.data_ptr() for t in table)
+        if isel is None:
+            ksel, kp8 = 0, False
+            z = self.klen.data_ptr()
+            iargs = (z, 0, z, z, 0, z, z, z, z, z, z, z, 0)
+        else:
+            ksel, kp8 = isel["ksel"], isel["page8"]
+            iargs = tuple(
+                v.data_ptr() if isinstance(v, torch.Tensor) else int(v)
+                for v in (
+                    isel["ilog"], isel["lstride"], isel["bounds"], isel["itab"],
+                    isel["itab_stride"], isel["raw_out"], *isel["query"],
+                    isel["payload"], isel["scale"], isel["ibatch"], isel["itab_len"],
+                )
+            )  # fmt: skip
         _run_compiled(
-            self.k2_kernel(M, compressed, index, tok_par),
+            self.k2_kernel(M, compressed, index, tok_par, defer_red, ksel, kp8),
             self.q.data_ptr(),
             swa.data_ptr(),
             swa.stride(0),
@@ -1001,6 +1276,235 @@ class DSV41MonoRunner:
             self.peer.addresses.data_ptr(),
             self.rank,
             self.epoch.data_ptr(),
+            *iargs,
             torch.cuda.current_stream(),
         )
+        if defer_red:
+            self._red_deferred = (M, out.data_ptr())
+        return outs
+
+    def _take_deferred(self, x: torch.Tensor | None, rows: int) -> bool:
+        """Whether K1's owed ``x`` is the deferred K2's ``out`` (``k2(defer_red=)``),
+        clearing the deferral; a K1 with no post owed starts a new chain."""
+        got, self._red_deferred = self._red_deferred, None
+        if got is None or x is None:
+            return False
+        if got != (rows, x.data_ptr()):
+            raise RuntimeError("DSv4.1 mono: K1 folds another x than the deferred K2's")
+        return True
+
+    def layer(
+        self,
+        k1w: K1Weights,
+        aw: K2Weights,
+        w: FFNWeights,
+        x: torch.Tensor | None,
+        residual: torch.Tensor,
+        post: torch.Tensor | None,
+        comb: torch.Tensor | None,
+        pre: torch.Tensor,
+        pos: torch.Tensor,
+        slot: torch.Tensor,
+        swa: torch.Tensor,
+        swa_block: int,
+        keys: tuple,
+        comp: torch.Tensor | None,
+        comp_block: int,
+        outs: tuple | None = None,
+        defer_red: bool = False,
+        aux: torch.Tensor | None = None,
+        isel: dict | None = None,
+        shard_f: bool = False,
+        cfuse: tuple | None = None,
+    ):
+        """K1 and K2 of a layer without an indexer as one launch (``layer_ok``), on
+        ``k1``'s inputs; returns ``k2``'s (x, residual, post, comb, pre). As ``k1``,
+        it sums a deferred launch's MoE partials itself; ``defer_red``: as ``k2``'s;
+        ``aux``: as ``k1``'s, a DSpark capture. ``isel`` (aklr, ``ilayer_ok``): an index
+        source without a compressor, ``k2``'s ``isel`` of ``ksel`` 2: the launch scores
+        and selects its top-k past its K1 part; ``cfuse`` (aklr, ``k1(comp=)``'s tuple): its
+        compressor in its K1 part as well. ``shard_f`` (aklr, where ``shard_ok``): its
+        FFN seam on this rank's columns, the next launch a fused layer without an indexer
+        (``spec._shard_next``) whose attention seam takes the rest."""
+        M = residual.shape[0]
+        index = isel is not None
+        owed, self._shard_pending = self._shard_pending, False
+        shard_a, resg_in = owed and not self.shard_gather, owed and self.shard_gather
+        if not (self.ilayer_ok(M, cfuse) and isel["ksel"] == 2 if index else self.layer_ok(M)):
+            raise RuntimeError(f"DSv4.1 mono fused layer: {M} rows")
+        if cfuse is not None and not index:
+            raise RuntimeError("DSv4.1 mono fused layer: a compressor without an indexer")
+        per_req, comp_k, comp_args, comp_r = (0, False, NO_COMP, 2) if cfuse is None else cfuse
+        bf, f32 = torch.bfloat16, torch.float32
+        fold = x is not None
+        if not (fold or self.f0_on):
+            raise RuntimeError("the fused layer folds the pending post")
+        pend_peer = self._take_deferred(x, M)
+        defer_red = defer_red and self.red_fold_ok(M)
+        if owed and (
+            (index and not self.shard_idx) or aux is not None or not pend_peer or not fold
+        ):
+            raise RuntimeError("DSv4.1 mono: a sharded FFN seam before an unsharded layer")
+        shard_f = shard_f and defer_red and (not index or self.shard_idx) and self.shard_ok(M)
+        shard_g = shard_f and self.shard_gather
+        if outs is None:
+            outs = self._outs(M, residual)
+        out, res_out, post_out, comb_out, pre_out = outs
+        want = {
+            "residual": (residual, HC * HIDDEN, bf),
+            "pre": (pre, HC, f32),
+            "out": (out, HIDDEN, bf),
+            "res_out": (res_out, HC * HIDDEN, bf),
+            "post_out": (post_out, HC, f32),
+            "comb_out": (comb_out, HC * HC, f32),
+            "pre_out": (pre_out, HC, f32),
+        }
+        if fold:
+            want |= {
+                "x": (x, HIDDEN, bf),
+                "post": (post, HC, f32),
+                "comb": (comb, HC * HC, f32),
+            }
+        check_rows("fused layer", M, self.device, want)
+        if not fold:  # unread: the seam takes the residual as it is
+            x = post = comb = residual
+        for name, t, dtypes in (
+            ("positions", pos, (torch.int64,)),
+            ("slots", slot, SLOT_DTYPES),
+        ):
+            if not (t.dtype in dtypes and t.numel() >= M and t.is_contiguous()):
+                raise RuntimeError(f"fused layer {name}: {tuple(t.shape)} {t.dtype}")
+        if aux is not None and not (
+            aux.dtype == bf
+            and aux.shape[0] >= M
+            and aux.shape[-1] == HIDDEN
+            and aux.stride(-1) == 1
+            and aux.stride(0) % 8 == 0
+            and aux.device == self.device
+        ):
+            raise RuntimeError(
+                f"fused layer aux: {tuple(aux.shape)} {aux.stride()} {aux.dtype}"
+            )
+        check_cache("fused layer SWA cache", swa, swa_block)
+        compressed = comp is not None
+        if compressed:
+            check_cache("fused layer compressed cache", comp, comp_block)
+        else:  # unread: the window's keys only
+            comp, comp_block = swa, swa_block
+        for name, t, width in zip(
+            ("window slots", "window lengths", "top-k slots", "top-k lengths"),
+            keys,
+            ((self.route["swa_width"],), None, (TOPK,), None),
+        ):
+            if not (
+                t is not None
+                and t.dtype == torch.int32
+                and t.is_contiguous()
+                and t.shape[0] >= M
+                and (width is None or tuple(t.shape[1:]) == width)
+            ):
+                raise RuntimeError(
+                    f"fused layer {name}: "
+                    + ("None" if t is None else f"{tuple(t.shape)} {t.dtype}")
+                )
+        swa_idx, swa_lens, topk, topk_lens = (t.data_ptr() for t in keys)
+        z = self.klen.data_ptr()
+        if index:
+            if k1w.iq_w is None:
+                raise RuntimeError("the fused index layer needs the index query's weights")
+            kp8 = isel["page8"]
+            iargs = (
+                self.normed.data_ptr(), k1w.iq_w.data_ptr(), k1w.iq_ws.data_ptr(),
+                k1w.iw_w.data_ptr(), struct.unpack("<i", struct.pack("<f", k1w.iw_scale))[0],
+                k1w.cos_sin.shape[0], self.iq.data_ptr(), self.iqs.data_ptr(),
+                self.iw.data_ptr(),
+            ) + tuple(
+                v.data_ptr() if isinstance(v, torch.Tensor) else int(v)
+                for v in (
+                    isel["ilog"], isel["lstride"], isel["bounds"], isel["itab"],
+                    isel["itab_stride"], isel["raw_out"], *isel["query"],
+                    isel["payload"], isel["scale"], isel["ibatch"], isel["itab_len"],
+                )
+            )  # fmt: skip
+        else:
+            kp8 = False
+            iargs = (z, z, z, z, 0, 0, z, z, z) + (z, 0, z, z, 0, z, z, z, z, z, z, z, 0)
+        _run_compiled(
+            self.layer_kernel(
+                M, compressed, pend_peer, defer_red, index, kp8, shard_a, shard_f, shard_g,
+                resg_in, fold, per_req, comp_k, comp_r,
+            ),
+            residual.data_ptr(),
+            x.data_ptr(),
+            post.data_ptr(),
+            comb.data_ptr(),
+            pre.data_ptr(),
+            k1w.hc_fn.data_ptr(),
+            k1w.hc_scale.data_ptr(),
+            k1w.hc_base.data_ptr(),
+            k1w.norm.data_ptr(),
+            self.res_mid.data_ptr(),
+            0 if aux is None else aux.data_ptr(),
+            HIDDEN if aux is None else aux.stride(0),
+            self.post_a.data_ptr(),
+            self.comb_a.data_ptr(),
+            self.pre_a.data_ptr(),
+            k1w.wqkv.data_ptr(),
+            k1w.wqkv_s.data_ptr(),
+            k1w.q_norm.data_ptr(),
+            k1w.kv_norm.data_ptr(),
+            k1w.wqb.data_ptr(),
+            k1w.wqb_s.data_ptr(),
+            k1w.cos_sin.data_ptr(),
+            pos.data_ptr(),
+            slot.data_ptr(),
+            slot_words(slot),
+            swa.data_ptr(),
+            swa.stride(0),
+            swa_block,
+            swa_idx,
+            swa_lens,
+            topk,
+            topk_lens,
+            comp.data_ptr(),
+            comp.stride(0),
+            comp_block,
+            aw.sink.data_ptr(),
+            self.qk_scale,
+            aw.woa.data_ptr(),
+            aw.woa_s.data_ptr(),
+            aw.wob.data_ptr(),
+            aw.wob_s.data_ptr(),
+            self.zero_rec.data_ptr(),
+            w.hc_ffn_fn.data_ptr(),
+            w.hc_ffn_scale.data_ptr(),
+            w.hc_ffn_base.data_ptr(),
+            w.ffn_norm.data_ptr(),
+            res_out.data_ptr(),
+            post_out.data_ptr(),
+            comb_out.data_ptr(),
+            pre_out.data_ptr(),
+            w.gate_w.data_ptr(),
+            w.bias.data_ptr(),
+            w.w13.data_ptr(),
+            w.w13_s.data_ptr(),
+            w.w2.data_ptr(),
+            w.w2_s.data_ptr(),
+            w.sgu.data_ptr(),
+            w.sgu_s.data_ptr(),
+            w.sw2.data_ptr(),
+            w.sw2_s.data_ptr(),
+            out.data_ptr(),
+            self.scratch(M).data_ptr(),
+            self.peer.local,
+            self.peer.addresses.data_ptr(),
+            self.rank,
+            self.epoch.data_ptr(),
+            *iargs,
+            *comp_args,
+            torch.cuda.current_stream(),
+        )
+        if defer_red:
+            self._red_deferred = (M, out.data_ptr())
+        self._shard_pending = shard_f
         return outs
