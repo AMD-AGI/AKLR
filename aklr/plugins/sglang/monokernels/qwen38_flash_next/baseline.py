@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Qwen3.8-Flash-Next launches' baselines: what SGLang 0.5.23 runs on gfx950 (SGLANG_USE_AITER=1, the c1/c2
+"""The Qwen3.8-Flash-Next launches' baselines: what SGLang 1.0.0 runs on gfx950 (SGLANG_USE_AITER=1, the c1/c2
 serving recipe: --quantization quark, MXFP4 experts with the shared expert fused, FP8 W8A8 attention and GDN
 projections, bf16 KV, a NEXTN target verify of 4 tokens a request, --mamba-ssm-dtype bfloat16, the aiter attention
 backend with QSA) for the same rows and layers, call for call as its CUDA graphs hold them.
 
 A decoder layer (Qwen4ExpLinearDecoderLayer / Qwen4ExpAttentionDecoderLayer, TP 1 on ROCm): the attention side's
-GatedResidual.mix (its GroupedGemmaRMSNorm, then fused_hc_mix), the attention, GatedResidual.combine (hc_combine;
-on ROCm combine_and_normalize hands no norm on, so each mix norms its own streams), the MLP side's mix, the MoE
-(Qwen2MoeSparseMoeBlock._forward_router_experts: ``Qwen2MoeMxfp4RouterExpertsBaseline``) and its combine.
+GatedResidual.mix (its GroupedGemmaRMSNorm, then the mix SGLang's own module takes: since 1.0.0 aiter's FlyDSL
+hc_mix on gfx950 up to 128 rows where aiter has it, else fused_hc_mix), the attention, GatedResidual.combine
+(hc_combine; on ROCm combine_and_normalize hands no norm on, so each mix norms its own streams), the MLP side's
+mix, the MoE (Qwen2MoeSparseMoeBlock._forward_router_experts: ``Qwen2MoeMxfp4RouterExpertsBaseline``) and its
+combine.
 
-- GDN (Qwen3_5GatedDeltaNet.forward with qwen4_exp's head ratio 3, which takes neither the ROCm packed in_proj nor
-  aiter's fused split): in_proj_qkvz and in_proj_ba each a QuarkW8A8Fp8 linear (apply_fp8_linear: per-token FP8
-  activations, aiter's gemm_a8w8_bpreshuffle; in_proj_ba's 96 rows are not a multiple of 64, so SGLang keeps it
-  row-major and runs torch._scaled_mm), fix_query_key_value_ordering, GDNAttnBackend.forward_extend's target verify
-  (causal_conv1d_update writing the deduplicated window, the torch split for a 10240-wide qkv, TritonGDNKernel's
+- GDN (Qwen3_5GatedDeltaNet.forward with qwen4_exp's head ratio 3, which does not take the ROCm packed in_proj):
+  in_proj_qkvz and in_proj_ba each a QuarkW8A8Fp8 linear (apply_fp8_linear: per-token FP8 activations, aiter's
+  gemm_a8w8_bpreshuffle; in_proj_ba's 96 rows are not a multiple of 64, so SGLang keeps it row-major and runs
+  torch._scaled_mm), the fused split of the projections (fused_qkvzba_split_reshape_cat_contiguous, which on
+  aiter takes a head ratio of 3 since 1.0.0; 0.5.23 split and joined them in torch),
+  GDNAttnBackend.forward_extend's target verify with the Triton verify kernels, its default (causal_conv1d_update
+  writing the deduplicated window, the torch split for a 10240-wide qkv, TritonGDNKernel's
   fused_sigmoid_gating_delta_rule_update writing each token's state), the sigmoid-gated RMSNorm (layernorm_fn) and
   out_proj.
 - QSA (forward_prepare_fused_gate, the indexer, QwenSparseAttnBackend.forward_extend in a speculative paged mode):
@@ -27,8 +31,9 @@ on ROCm combine_and_normalize hands no norm on, so each mix norms its own stream
   the strided view of the projection (the fused norm's gate copy is not kept) and o_proj.
 - The prelude (Qwen4ExpModel.forward + _prepare_ple_batch + the PLE's n-gram embedding + _commit_ple_batch's
   verify branch, which SGLang runs at the step's start, in layer 1 and at the step's end: here all in the first
-  launch): the token embedding widened to the streams, the verify batch's torch ops, fused_qwen4_ngram_hash, the
-  FP8 n-gram table's embedding times its scale, and the n-gram history written to the verify scratch.
+  launch): the token embedding widened to the streams, the verify batch's torch ops (the state slots are the
+  step's resolved ones, the GDN metadata's, clamped), fused_qwen4_ngram_hash, the FP8 n-gram table's embedding
+  times its scale, and the n-gram history written to the verify scratch.
 - Layer 1's PLE (Qwen4ExpPLELayer.forward with SGLANG_ENABLE_QWEN4_PLE_FUSION): key_proj and value_proj (bf16
   ReplicatedLinear on aiter), the grouped Gemma norms, fused_qwen4_gate_reduce and fused_qwen4_verify_conv.
 - The MTP draft (Qwen4ExpForCausalLMMTP._fuse_residual_linear_shared: GemmaRMSNorm, nn.Linear fc_embedding /
@@ -240,6 +245,9 @@ class _LaunchBaseline(OpBaseline):
         from sglang.kernels.ops.attention.linear.fused_sigmoid_gating_recurrent import (
             fused_sigmoid_gating_delta_rule_update,
         )
+        from sglang.kernels.ops.attention.triton_gdn_fused_proj import (
+            fused_qkvzba_split_reshape_cat_contiguous,
+        )
         from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
 
         rows = x.shape[0]
@@ -252,12 +260,10 @@ class _LaunchBaseline(OpBaseline):
         )
         projected_qkvz = _fp8_linear(x, call[p + "in_proj"], call[p + "in_proj_scale"])
         projected_ba = _fp8_linear(x, ba_weight, ba_scale[: 2 * VALUE_HEADS])
-        # fix_query_key_value_ordering
-        query, key, value, z = projected_qkvz.split([KEY_DIM, KEY_DIM, VALUE_DIM, VALUE_DIM], dim=-1)
-        b, a = projected_ba.split([VALUE_HEADS, VALUE_HEADS], dim=-1)
-        b, a = b.contiguous(), a.contiguous()
-        z = z.reshape(rows, -1, 128)
-        mixed = torch.cat((query, key, value), dim=-1)
+        # the fused split: Q/K/V joined, Z [rows, heads, 128], B and A, each contiguous
+        mixed, z, b, a = fused_qkvzba_split_reshape_cat_contiguous(
+            projected_qkvz, projected_ba, KEY_DIM // 128, VALUE_HEADS, 128, 128
+        )
         # the verify: the conv update writing the deduplicated window through its overlapping view
         conv_state = call[p + "conv_state"]
         # the update rolls its state in place: a copy kept a tensor, refreshed from the call's every call
@@ -583,7 +589,8 @@ class VerifyEntryBaseline(_LaunchBaseline):
         req_indices = torch.div(positions, width, rounding_mode="floor")
         token_offsets = positions - req_indices * width
         valid_tokens = token_offsets < lengths.index_select(0, req_indices)
-        state_indices = call["mamba_map"][req_pool_indices].long()
+        # the step's resolved state slots (forward_state_slots: the GDN metadata's), clamped
+        state_indices = self.gdn_step(call, rows).cache_indices.long().clamp(min=0)
         state_indices = torch.where(lengths.ne(0), state_indices, torch.zeros_like(state_indices))
         padded = tokens.new_full((requests, width), eos)
         padded[req_indices, token_offsets] = torch.where(valid_tokens, tokens, tokens.new_full((), eos))
