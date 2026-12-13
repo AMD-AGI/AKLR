@@ -55,7 +55,9 @@ def _cos_sin(freqs_real):
     return table
 
 
-@sglang_route("sglang.srt.layers.attention.hip_flash_mla.aiter_sparse_decode_fwd", versions=("0.5.23",))
+@sglang_route(
+    "sglang.srt.layers.attention.hip_flash_mla.aiter_sparse_decode_fwd", versions=("0.5.23", "1.0.0")
+)
 def _aiter_sparse_decode_fwd(
     q,
     k_cache,

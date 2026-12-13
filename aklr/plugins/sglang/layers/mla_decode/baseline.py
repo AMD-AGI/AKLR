@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 for mla_decode: TritonAttnBackend.forward_decode's
+"""What sglang 1.0.0 runs on gfx950 for mla_decode: TritonAttnBackend.forward_decode's
 decode_attention_fwd as a decode CUDA graph bakes it: Lean from 8 rows on (lean_capture_policy),
 else the grouped split-K kernel at the splits get_num_kv_splits picks, with the backend's
 buffers (allocated once per device, as the backend holds them, the uneven-batch flag

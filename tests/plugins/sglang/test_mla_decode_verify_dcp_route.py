@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The DCP target-verify route on stand-ins of sglang 0.5.22's and 0.5.23's aiter backend: in place of aiter's
+"""The DCP target-verify route on stand-ins of sglang 1.0.0's aiter backend: in place of aiter's
 cp round-robin kernel, one op call whose per-row lengths make each query row read its rank's shard
 up to its own global position."""
 
@@ -61,7 +61,8 @@ def backend(logit_cap=0.0, table_fill=0):
         page_size=1,
         dcp_world_size=SIZE,
         kv_cache_dtype=torch.float8_e4m3fn,
-        token_to_kv_pool=SimpleNamespace(get_key_buffer=lambda layer_id: pool),
+        # sglang 1.0.0 reads the layer's cache through its layer router
+        kv_layers=SimpleNamespace(read={3: SimpleNamespace(key=lambda: pool)}.__getitem__),
         _resolve_fp8_kv_scale_float=lambda layer, k_descale: 1.0,
     )
     return attn, layer, torch.zeros(rows, HEADS * 576, dtype=torch.bfloat16)

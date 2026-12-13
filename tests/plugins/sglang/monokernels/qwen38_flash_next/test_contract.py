@@ -45,8 +45,9 @@ def _meta(*shape, dtype=torch.bfloat16):
 
 
 def _pools(R, L=4, slots=8):
-    """SGLang 0.5.23's request and KV pools for a verify of R requests (meta tensors): the GDN states with the
-    deduplicated conv windows, the PLE short-conv states, the n-gram history, the QSA caches and rings."""
+    """SGLang 1.0.0's request and KV pools for a verify of R requests (meta tensors): the request table, the state
+    slots and the n-gram history on the request pool; the GDN states with the deduplicated conv windows and the PLE
+    short-conv states behind the KV pool's layer router, which the QSA caches and rings sit beside."""
     n_scr = R + 1
 
     def gdn(_):
@@ -66,11 +67,18 @@ def _pools(R, L=4, slots=8):
             context=_meta(slots, 2, dtype=torch.int64),
             intermediate_context=_meta(n_scr, L, 2, dtype=torch.int64),
         ),
-        mamba2_layer_cache=gdn,
-        short_conv_layer_cache=lambda i: _meta(slots, 10240, 9),
-        short_conv_layer_intermediate_cache=lambda i: _meta(n_scr, L, 10240, 9),
     )
+    views = {
+        "state": SimpleNamespace(mamba2_layer_cache=gdn),
+        "short_conv": SimpleNamespace(
+            layer_cache=lambda i: _meta(slots, 10240, 9),
+            layer_intermediate_cache=lambda i: _meta(n_scr, L, 10240, 9),
+        ),
+    }
     kvp = SimpleNamespace(
+        layer_router=SimpleNamespace(
+            read=lambda layer_id, part: SimpleNamespace(view=views[part], view_layer_id=layer_id)
+        ),
         get_key_buffer=lambda i: _meta(4096, 2, 256),
         get_value_buffer=lambda i: _meta(4096, 2, 256),
         get_qsa_key_state_buffer=lambda i: _meta(slots * 4, 1, 128),

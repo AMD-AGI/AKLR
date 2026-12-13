@@ -100,7 +100,7 @@ def test_a_qwen3_moe_whose_padded_rows_sglang_masks_stays_on_sglang(monkeypatch,
 
 @pytest.mark.parametrize("api", [qwen3_5, qwen3_next], ids=["qwen3_5", "qwen3_next"])
 def test_a_dp_relabeled_decode_stays_on_sglang(api):
-    """sglang 0.5.23 relabels a decode batch a one-token extend under DP attention."""
+    """sglang (since 0.5.23) relabels a decode batch a one-token extend under DP attention."""
     batch = SimpleNamespace(forward_mode="extend", logical_forward_mode="decode")
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
 
@@ -171,6 +171,115 @@ def test_a_dcp_target_verify_masks_its_empty_shards_where_no_exchange_takes_them
     )
 
 
+def stand_in_modules(monkeypatch, modules):
+    """sglang's modules by name, each holding the attributes given."""
+    for name, attrs in modules.items():
+        module = ModuleType(name)
+        module.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+MLA_ABSORB_CORE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core"]
+
+
+class AbsorbedMla:
+    """A Kimi-K3 MLA attention stand-in on the absorbed core's plain branch: aiter's backend, no DCP, bf16 weights,
+    an output gate pending; sglang 1.0.0's gfx1250 fused rope as ``fused_rope``."""
+
+    def __init__(self, fused_rope):
+        self.current_attention_backend, self.dcp_size, self.next_skip_topk = "aiter", 1, None
+        self.use_deep_gemm_bmm, self.w_scale, self.use_output_gate = False, None, True
+        self.num_local_heads, self.kv_lora_rank, self.w_vc = 2, 4, torch.zeros(2, 4, 3)
+        self.o_proj = SimpleNamespace(weight=torch.zeros(6, 6, dtype=torch.bfloat16))
+        self._gate_hidden_states = torch.ones(5, 8)
+        self._fused_rope = fused_rope
+
+    def is_dcp_mla_decode_phase(self, forward_batch):
+        return False
+
+    def _skip_rope_for_aiter_fused_mla(self):
+        return False
+
+    def _fuse_rope_for_gfx1250_mla(self, forward_batch):
+        return self._fused_rope
+
+
+def test_an_absorbed_mla_core_whose_rope_sglang_fuses_into_its_kv_write_stays_on_sglang(monkeypatch):
+    """sglang 1.0.0 on gfx1250 skips the rope in prepare and applies it in the core with the KV write: the query the
+    core gets has no rope yet."""
+    attention = "sglang.srt.models.deepseek_common.attention_forward_methods"
+    stand_in_modules(
+        monkeypatch,
+        {
+            f"{attention}.forward_mla_rocm": {
+                "_SGLANG_EXPERIMENTAL_LORA_OPTI": False,
+                "is_kv_b_lora_active": lambda attn: False,
+                "is_in_tc_piecewise_cuda_graph": lambda: False,
+            },
+            "sglang.srt.models.deepseek_common.utils": {
+                "FORWARD_ABSORB_CORE_ATTENTION_BACKENDS": ("trtllm_mla",)
+            },
+        },
+    )
+    stand_in_modules(
+        monkeypatch, {attention: {"forward_mla_rocm": sys.modules[f"{attention}.forward_mla_rocm"]}}
+    )
+    asked = SimpleNamespace(fallback_reason=lambda **_: pytest.fail("an op was asked"))
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_vc_output_gate", asked)
+    batch = SimpleNamespace(
+        forward_mode=SimpleNamespace(is_target_verify=lambda: False, is_decode=lambda: True)
+    )
+    q_nope, q_pe = torch.zeros(5, 2, 4), torch.zeros(5, 2, 1)
+    core = (q_pe, torch.zeros(5, 1, 1), q_nope, torch.zeros(5, 1, 4), batch, None, None, None, None)
+    assert MLA_ABSORB_CORE(AbsorbedMla(fused_rope=True), *core) is FallbackReason.OUT_OF_CONTRACT
+
+
+MLA_PREFILL_CORE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core"]
+
+
+class TritonAttnBackend:
+    """sglang's triton attention backend stand-in, a plain prefill's metadata; a DFLASH draft's dots in bf16 as
+    ``bf16_dot``."""
+
+    def __init__(self, bf16_dot):
+        self.enable_deterministic, self.dcp_size, self.draft_bf16_dot = False, 1, bf16_dot
+        self.forward_metadata = SimpleNamespace(qo_indptr=torch.tensor([0, 5]))
+
+
+def test_a_prefill_whose_backend_runs_its_dots_in_bf16_stays_on_sglang(monkeypatch):
+    """sglang 1.0.0's DFLASH draft keeps q and the attention's dots in bf16 over its FP8 cache, where the op
+    casts them to FP8."""
+    backend = TritonAttnBackend(bf16_dot=True)
+    stand_in_modules(
+        monkeypatch,
+        {
+            "sglang.srt.lora.deepseek_mla_correction": {"is_kv_b_lora_active": lambda attn: False},
+            "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha": {
+                "resolve_attn_backend": lambda forward_batch: backend
+            },
+        },
+    )
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    asked = SimpleNamespace(fallback_reason=lambda **_: pytest.fail("an op was asked"))
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_prefill_gate", asked)
+    attention = SimpleNamespace(
+        attn_mha=SimpleNamespace(
+            logit_cap=0.0, sliding_window_size=-1, is_cross_attention=False, scaling=1.0
+        ),
+        num_local_heads=2,
+        use_output_gate=True,
+        _gate_hidden_states=torch.ones(5, 8),
+        o_proj=SimpleNamespace(weight=torch.zeros(6, 6, dtype=torch.bfloat16)),
+    )
+    batch = SimpleNamespace(
+        forward_mode=SimpleNamespace(is_extend_without_speculative=lambda: True),
+        extend_seq_lens_cpu=[5],
+        extend_prefix_lens_cpu=[0],
+    )
+    q, k, v = torch.zeros(5, 2, 6), torch.zeros(5, 2, 6), torch.zeros(5, 2, 3)
+    assert MLA_PREFILL_CORE(attention, q, k, v, batch) is FallbackReason.OUT_OF_CONTRACT
+
+
 CPU = torch.device("cpu")
 
 
@@ -222,7 +331,11 @@ def test_kimi_k3_s_tail_collectives_without_a_watched_group_vote_on_nothing(monk
     failstop.check(CPU, "tp cpu group")
 
 
-KIMI_K3_MOE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused"]
+# sglang 1.0.0's KimiK3MoE runs _forward_fused_hip on gfx950, _forward_fused elsewhere
+KIMI_K3_MOES = {
+    target: ROUTES[f"sglang.srt.models.kimi_k3.KimiK3MoE.{target}"]
+    for target in ("_forward_fused", "_forward_fused_hip")
+}
 # shrunk: the latent and hidden widths, and the rows from which the tail runs on a rank's eighth of them
 LATENT, HIDDEN, ROWS_MIN, ROWS_MAX = 4, 6, 8, 32
 
@@ -252,7 +365,7 @@ class Collective:
 
 @pytest.fixture
 def k3_tail(monkeypatch):
-    """Kimi-K3's MoE on sglang 0.5.23 stand-ins, TP8 on rank 0, the latent-MoE op serving (latent sums 1, shared
+    """Kimi-K3's MoE on sglang 1.0.0 stand-ins, TP8 on rank 0, the latent-MoE op serving (latent sums 1, shared
     2): the collectives, the other ranks' verdicts and set-ups (``others``), and the calls sglang's all-reduce
     took."""
     tp = SimpleNamespace(
@@ -268,6 +381,7 @@ def k3_tail(monkeypatch):
             "is_allocation_symmetric": lambda: False,
             "_add3": lambda up, shared, prefix, prefetch_bc: up + shared,
         },
+        "sglang.srt.models.kimi_k3_amd.moe": {"_UP_PROJ_COLUMN_SPLIT_MIN_TOKENS": 2048},
     }
     for name, attrs in modules.items():
         module = ModuleType(name)
@@ -275,8 +389,13 @@ def k3_tail(monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
     models = ModuleType("sglang.srt.models")
     models.kimi_k3 = sys.modules["sglang.srt.models.kimi_k3"]
+    models.kimi_k3_amd = ModuleType("sglang.srt.models.kimi_k3_amd")
+    models.kimi_k3_amd.moe = sys.modules["sglang.srt.models.kimi_k3_amd.moe"]
     monkeypatch.setitem(sys.modules, models.__name__, models)
-    monkeypatch.setattr(kimi_k3, "sglang_version", lambda: "0.5.23")
+    monkeypatch.setitem(sys.modules, models.kimi_k3_amd.__name__, models.kimi_k3_amd)
+    monkeypatch.setattr(kimi_k3, "sglang_version", lambda: "1.0.0")
+    # an eager block: no graph is being captured
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: False)
     monkeypatch.setattr(kimi_k3, "latent_moe_falls_back", lambda moe: False)
     monkeypatch.setattr(kimi_k3, "TAIL_ROWS_MIN", ROWS_MIN)
@@ -312,13 +431,20 @@ def k3_tail(monkeypatch):
             or SimpleNamespace(health=torch.zeros(4, dtype=torch.int32), wait_seconds=10)
         )
         monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
-    ops.others, ops.all_reduced = others, []
+    ops.others, ops.all_reduced, ops.row_tails = others, [], []
     return ops
 
 
-def k3_moe(ops):
+@pytest.fixture(params=KIMI_K3_MOES.values(), ids=KIMI_K3_MOES.keys())
+def k3_moe_route(request):
+    return request.param
+
+
+def k3_moe(ops, row_stream=False):
     """Kimi-K3's MoE block as the route reads it: the latent norm the identity, the up projection a sum over the
-    latent width into every hidden column; sglang's all-reduce recorded."""
+    latent width into every hidden column; sglang's all-reduce recorded. On gfx950, sglang's row-sharded tail (from
+    blocks of ROWS_MIN rows that hold a residual) records its calls, ``row_stream`` whether it leaves the stream on a
+    rank's rows; no column-split tail, no next attention's read, no fused latent tail."""
 
     class UnquantizedLinearMethod:
         pass
@@ -341,12 +467,19 @@ def k3_moe(ops):
         _front_w=weight,
         _latent_norm=lambda x: x,
         _reduce_latent_and_shared=lambda buf: ops.all_reduced.append(buf.numel()) or buf,
+        tp_size=8,
+        _row_stream=row_stream,
+        _row_sharded_tail_eligible=lambda rows, has_prefix: rows >= ROWS_MIN and has_prefix,
+        _row_sharded_tail=lambda *call: ops.row_tails.append(call) or "sglang's row tail",
+        _prefill_up_proj_cols=None,
+        next_attn_read=None,
+        _fused_latent_tail_eligible=False,
     )
 
 
-def test_kimi_k3_s_moe_tail_on_rows_pads_a_block_and_keeps_its_rows(k3_tail):
+def test_kimi_k3_s_moe_tail_on_rows_pads_a_block_and_keeps_its_rows(k3_tail, k3_moe_route):
     """13 rows run as 16, the three pad rows zero into the reduce-scatter, the gathered block cut back to 13."""
-    out = KIMI_K3_MOE(k3_moe(k3_tail), torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+    out = k3_moe_route(k3_moe(k3_tail), torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
     (rs,) = k3_tail.rs.calls
     assert rs["latent"].shape == (16, LATENT) and rs["codec"] == "int8" and rs["tp_size"] == 8
     assert rs["latent"][:13].eq(1).all() and rs["latent"][13:].eq(0).all() and rs["shared"][13:].eq(0).all()
@@ -355,17 +488,17 @@ def test_kimi_k3_s_moe_tail_on_rows_pads_a_block_and_keeps_its_rows(k3_tail):
 
 
 @pytest.mark.parametrize("rows", [ROWS_MIN - 1, ROWS_MAX + 1], ids=["below the floor", "above the cap"])
-def test_kimi_k3_s_moe_outside_the_tail_s_rows_takes_sglang_s_all_reduce(k3_tail, rows):
-    out = KIMI_K3_MOE(k3_moe(k3_tail), torch.zeros(rows, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+def test_kimi_k3_s_moe_outside_the_tail_s_rows_takes_sglang_s_all_reduce(k3_tail, k3_moe_route, rows):
+    out = k3_moe_route(k3_moe(k3_tail), torch.zeros(rows, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
     assert out.shape == (rows, HIDDEN) and k3_tail.all_reduced == [rows * (LATENT + HIDDEN)]
     assert k3_tail.rs.asked == 0 and k3_tail.rs.calls == []
 
 
-def test_kimi_k3_s_moe_under_sglang_s_runtime_guard_stays_on_sglang(k3_tail, monkeypatch):
+def test_kimi_k3_s_moe_under_sglang_s_runtime_guard_stays_on_sglang(k3_tail, k3_moe_route, monkeypatch):
     """Deterministic inference, piecewise graphs and the like keep the block on sglang, its rows as well."""
     monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: True)
     block = torch.zeros(16, HIDDEN, dtype=torch.bfloat16)
-    assert KIMI_K3_MOE(k3_moe(k3_tail), block, prefix_sum=None) is FallbackReason.OUT_OF_CONTRACT
+    assert k3_moe_route(k3_moe(k3_tail), block, prefix_sum=None) is FallbackReason.OUT_OF_CONTRACT
     assert k3_tail.rs.asked == 0
 
 
@@ -378,19 +511,40 @@ def test_kimi_k3_s_moe_under_sglang_s_runtime_guard_stays_on_sglang(k3_tail, mon
     ],
     ids=["a rank declines", "the ranks' kernels differ", "a rank's group is not set up"],
 )
-def test_kimi_k3_s_moe_tail_where_the_ranks_do_not_all_serve_the_collectives_is_sglang_s(k3_tail, other):
+def test_kimi_k3_s_moe_tail_where_the_ranks_do_not_all_serve_the_collectives_is_sglang_s(
+    k3_tail, k3_moe_route, other
+):
     """Every rank alike takes sglang's single all-reduce, on the block unpadded, and keeps it from then on."""
     for name, value in other.items():
         setattr(k3_tail.others, name, value)
     moe = k3_moe(k3_tail)
     for _ in range(2):
-        out = KIMI_K3_MOE(moe, torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+        out = k3_moe_route(moe, torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
         assert out.shape == (13, HIDDEN)
     assert k3_tail.all_reduced == [13 * (LATENT + HIDDEN)] * 2
     assert k3_tail.rs.calls == [] and k3_tail.ag.calls == [] and k3_tail.rs.asked == 1
 
 
-def test_kimi_k3_s_moe_tail_where_this_rank_declines_is_sglang_s(k3_tail):
+def test_kimi_k3_s_moe_tail_where_this_rank_declines_is_sglang_s(k3_tail, k3_moe_route):
     k3_tail.rs.package = FallbackReason.DISABLED
-    KIMI_K3_MOE(k3_moe(k3_tail), torch.zeros(16, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+    k3_moe_route(k3_moe(k3_tail), torch.zeros(16, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
     assert k3_tail.all_reduced == [16 * (LATENT + HIDDEN)] and k3_tail.set_up == []
+
+
+@pytest.mark.parametrize(
+    ("row_stream", "residual_rows"),
+    [(False, 2), (True, 13)],
+    ids=["the residual on this rank's rows", "the stream left on a rank's rows"],
+)
+def test_kimi_k3_s_moe_tail_on_gfx950_whose_rows_the_next_layers_hold_is_sglang_s(
+    k3_tail, row_stream, residual_rows
+):
+    """sglang 1.0.0's row-sharded tail on gfx950 runs on the op's partial sums, padded to 16 rows, where the decoder
+    layer hands the residual on this rank's padded rows or the next layers read the stream on them."""
+    moe, residual = k3_moe(k3_tail, row_stream=row_stream), torch.zeros(residual_rows, HIDDEN)
+    route = KIMI_K3_MOES["_forward_fused_hip"]
+    out = route(moe, torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=residual)
+    ((latent, shared, rows, prefix),) = k3_tail.row_tails
+    assert out == "sglang's row tail" and rows == 13 and prefix is residual
+    assert latent.shape == (16, LATENT) and latent[:13].eq(1).all() and shared[:13].eq(2).all()
+    assert k3_tail.rs.asked == 0 and k3_tail.all_reduced == []

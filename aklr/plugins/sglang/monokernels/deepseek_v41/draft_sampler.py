@@ -18,7 +18,8 @@ ENV = "SGLANG_AMD_MONO_DSV41_MARKOV"
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
     # aklr: SGLang 0.5.23 has no graph_variants, no tensor_entry and no sharded_accept
-    # (``_Entries`` keeps the fields; ``disagrees`` and ``_shard_logits`` do without)
+    # (``_Entries`` keeps the fields; ``disagrees`` does without; its whole step logits
+    # keep SGLang's steps, ``_why_not``)
     "kernels/plugin_kernels/nvidia/spec.py": ("draft_sampler",),
     "srt/kernel_plugins/nvidia/binding.py": (
         "built_megakernel",
@@ -192,23 +193,6 @@ def _why_not(model, step_logits) -> str | None:
     return None
 
 
-def _shard_logits(model, step_logits):
-    """aklr: the step logits the kernels write. SGLang 0.5.23 keeps them whole (its draft
-    gathers a step's at every step, and has no ``sharded_accept``); AKLR's step-logits
-    routes keep the rank's shard and gather it before a sampled accept
-    (``aklr/plugins/sglang/speculative/dspark_step_logits.py``): theirs then."""
-    lm_head = getattr(model, "lm_head", None)
-    part = getattr(lm_head, "num_embeddings_per_partition", None)
-    if step_logits is None or part is None or step_logits.shape[-1] == int(part):
-        return step_logits
-    from aklr.plugins.sglang.speculative import dspark_step_logits
-
-    shards = dspark_step_logits.megakernel_shards(
-        int(part), step_logits.dtype, step_logits.device
-    )
-    return step_logits if shards is None else shards
-
-
 class _Sampler:
     def __init__(
         self, model, deadline_s, gamma, noise, draft_tokens, step_logits, temps
@@ -374,7 +358,6 @@ def _factory(
 
     if greedy_draft:
         return keep("a greedy draft")
-    step_logits = _shard_logits(model, step_logits)  # aklr
     why = _why_not(model, step_logits)
     group = getattr(model.markov_head, "_shard_group", None)
 

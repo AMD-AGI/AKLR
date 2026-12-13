@@ -363,7 +363,7 @@
         "lower_bound": -5.0
       },
       "accuracy": "passed",
-      "speedup": 1.702,
+      "speedup": 1.174,
       "microseconds": 37.6
     },
     {
@@ -380,8 +380,8 @@
         "lower_bound": -5.0
       },
       "accuracy": "passed",
-      "speedup": 1.59,
-      "microseconds": 43.0
+      "speedup": 1.109,
+      "microseconds": 43.9
     }
   ],
   "layout_variants": {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Qwen3.5 GDN route's choice of op, on stand-ins of sglang 0.5.22: a block-FP8 layer (the
+"""The Qwen3.5 GDN route's choice of op, on stand-ins of sglang 1.0.0: a block-FP8 layer (the
 FP8 checkpoint) decodes on the FP8 op first and prefills on the FP8 op, an unquantized one (the
 MXFP4 checkpoint) decodes and prefills on the BF16 ops alone, on contiguous projections. A draft
 chain's verify takes the op whose output out_proj takes: per-head FP8 on block FP8, per-row FP8
@@ -128,8 +128,9 @@ class Layer:
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.22's modules the route imports, as stand-ins; returns its attention backend."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns its attention backend."""
     window = torch.zeros(1, 3, 3072, 6)  # one GDN layer, global layer 3
+    pool = MambaPool(window)
     cache = SimpleNamespace(
         conv=[torch.zeros(9, 3072, 3)],
         temporal=torch.zeros(9, 16, 128, 128),
@@ -151,12 +152,10 @@ def sglang(monkeypatch):
     )
     backend = Backend(
         forward_metadata=metadata,
-        req_to_token_pool=SimpleNamespace(
-            mamba2_layer_cache=lambda layer_id: cache,
-            # the layer's index among the GDN layers, which the pools are indexed by
-            mamba2_layer_index=lambda layer_id: layer_id - 3,
-            mamba_pool=MambaPool(window),
-        ),
+        # the state pool the layer router binds, the layer's state and its index in that pool
+        state_pool=pool,
+        state_layer=lambda layer_id: SimpleNamespace(view=pool, view_layer_id=layer_id - 3),
+        state_layer_cache=lambda layer_id: cache,
         mis_metadata=None,
         tracked=[],
         kernel_dispatcher=SimpleNamespace(verify_kernel=TritonGDNKernel()),
@@ -339,9 +338,9 @@ def test_a_draft_chain_verifies_on_the_op_out_proj_takes(
     (call,) = op.calls
     assert call["projected_qkvz"] is layer.projections[0] and call["projected_ba"] is layer.projections[1]
     assert call["projection_storage"] == storage and call["draft_tokens"] == 4
-    cache = sglang.req_to_token_pool.mamba2_layer_cache(0)
+    cache = sglang.state_layer_cache(3)
     assert call["inter_ssm"] is cache.intermediate_ssm
-    (window,) = sglang.req_to_token_pool.mamba_pool.windows
+    (window,) = sglang.state_pool.windows
     assert call["inter_conv"].data_ptr() == window.data_ptr() and call["inter_conv"].shape == (3, 3072, 6)
     assert call["cache_indices"].shape == call["inter_indices"].shape == (1,)
     (projected,) = layer.out_proj.inputs
@@ -353,8 +352,9 @@ def test_a_draft_chain_verifies_on_the_op_out_proj_takes(
 
 
 def test_a_draft_chain_hands_bf16_rows_to_a_gemm_that_quantizes_them(sglang, verify_ops, monkeypatch):
-    """sglang 0.5.23's block-FP8 GEMM on gfx950 quantizes a small M's BF16 rows itself (its
-    fused small-M GEMM): out_proj takes the BF16 op's rows there, the FP8 op's above."""
+    """sglang's block-FP8 GEMM on gfx950 quantizes a small M's BF16 rows itself (its
+    fused small-M GEMM, while sglang's switch of it is on): out_proj takes the BF16 op's rows
+    there, the FP8 op's above or with the switch off."""
     gemm = ModuleType("sglang.kernels.ops.gemm.smallm_fp8_blockscale_gfx950")
     gemm.SHAPES = {(4096, 2048): ((ROWS, 1, 4, 8),)}
     monkeypatch.setitem(sys.modules, gemm.__name__, gemm)
@@ -363,6 +363,12 @@ def test_a_draft_chain_hands_bf16_rows_to_a_gemm_that_quantizes_them(sglang, ver
     fp8_utils = ModuleType(name)
     fp8_utils.__dict__.update({**vars(sys.modules[name]), "_use_aiter_bpreshuffle_gfx95": True})
     monkeypatch.setitem(sys.modules, name, fp8_utils)
+    # sglang's switch of that GEMM, read as sglang reads it
+    switch = SimpleNamespace(on=True)
+    environ = ModuleType("sglang.srt.environ")
+    environ.envs = SimpleNamespace(SGLANG_ROCM_SMALLM_FP8_BS=SimpleNamespace(get=lambda: switch.on))
+    monkeypatch.setitem(sys.modules, environ.__name__, environ)
+    monkeypatch.setenv("SGLANG_ROCM_SMALLM_FP8_BS", "false")
     layer = Layer((Fp8LinearMethod(), UnquantizedLinearMethod(), Fp8LinearMethod()))
     layer.out_proj.weight.is_shuffled = True
     layer.out_proj.bias = None
@@ -374,6 +380,10 @@ def test_a_draft_chain_hands_bf16_rows_to_a_gemm_that_quantizes_them(sglang, ver
     gemm.SHAPES = {(4096, 2048): ((ROWS - 1, 1, 4, 8),)}
     forward(layer, ForwardMode.TARGET_VERIFY)
     assert (group.asked, bf16.asked) == (1, 1)
+    gemm.SHAPES = {(4096, 2048): ((ROWS, 1, 4, 8),)}
+    switch.on = False
+    forward(layer, ForwardMode.TARGET_VERIFY)
+    assert (group.asked, bf16.asked) == (2, 1)
 
 
 @pytest.mark.parametrize(
@@ -385,7 +395,7 @@ def test_other_verifies_stay_on_sglang(sglang, verify_ops, change):
     block-FP8 out_proj with a per-token copy, or another out_proj:
     sglang's own path, before any op or projection runs."""
     methods = (Fp8LinearMethod(), UnquantizedLinearMethod(), Fp8LinearMethod())
-    cache = sglang.req_to_token_pool.mamba2_layer_cache(0)
+    cache = sglang.state_layer_cache(3)
     if change == "tree":
         sglang.forward_metadata.retrieve_parent_token = torch.zeros(1, 4, dtype=torch.int64)
     elif change == "kernel":
@@ -396,7 +406,7 @@ def test_other_verifies_stay_on_sglang(sglang, verify_ops, change):
         cache.intermediate_conv_window = [torch.zeros(3, 4, 3072, 3)]
     elif change == "tree_window":
         # top-k drafts keep a dense window of every draft token: a 5-D buffer per GDN layer
-        sglang.req_to_token_pool.mamba_pool.hold(torch.zeros(1, 3, 4, 3072, 3))
+        sglang.state_pool.hold(torch.zeros(1, 3, 4, 3072, 3))
     elif change == "out_proj":
         methods = (UnquantizedLinearMethod(), UnquantizedLinearMethod(), object())
     layer = Layer(methods)

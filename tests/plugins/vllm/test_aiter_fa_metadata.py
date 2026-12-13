@@ -179,6 +179,22 @@ def test_a_batch_out_of_vllms_order_is_left_to_vllm(builder):
     assert BUILD(builder, 0, meta) is FallbackReason.OUT_OF_CONTRACT
 
 
+def test_a_builder_that_maps_the_verify_work_leaves_batches_with_decodes_to_vllm(builder):
+    """vLLM 0.35.0's builder of layers on the GQA verify kernels (gfx950, an FP8 KV cache) maps the decodes' work
+    from their device lengths, which the host bound overstates by the drafts not yet accepted: a batch with decodes
+    is vLLM's; one of prompt rows alone has no decode to map."""
+    vars(builder).update({"_verify_map_buffers": (torch.zeros(1), torch.zeros(1)), "_verify_kv_heads": 1})
+    meta = meta_of(*TAIL)
+    assert BUILD(builder, 0, meta) is FallbackReason.OUT_OF_CONTRACT
+    assert meta.seq_lens.copies == 0 and builder.built == []
+    prompts = meta_of([376, 512], [8192 + 376, 512])
+    assert BUILD(builder, 0, prompts).prompt_seq_lens == [8192 + 376, 512]
+    # a builder with no layer on those kernels maps nothing
+    other = types.SimpleNamespace(reorder_batch_threshold=THRESHOLD, built=[])
+    vars(other).update({"_verify_map_buffers": None, "_verify_kv_heads": None})
+    assert BUILD(other, 0, meta_of(*TAIL)).prompt_seq_lens == [8192 + 376]
+
+
 def test_aklr_disable_turns_the_route_off(builder, monkeypatch):
     monkeypatch.setenv("AKLR_DISABLE", f"{aiter_fa_metadata.ROUTE_ID},vllm_dcp_query_gather@1.0")
     env.reset_cache("AKLR_DISABLE")

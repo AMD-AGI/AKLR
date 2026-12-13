@@ -147,7 +147,8 @@ def _moe_call(mlp, hidden_states):
 def _native_preserves_fp32_bias():
     # Distribution metadata is constant for a serving process; do not read it
     # again on every layer of every forward.
-    # The separately verified 0.5.23 release still casts bias to BF16.
+    # The separately verified 0.5.23 release still casts bias to BF16; 1.0.0 keeps an fp32 bias
+    # fp32 (select_experts).
     return sglang_version_matches(sglang_version(), (">=0.5.23.dev20261120,!=0.5.23",))
 
 

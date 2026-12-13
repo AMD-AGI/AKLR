@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """vLLM's MoE routing on ROCm (``model_executor/layers/fused_moe/router``): the gate GEMM with an fp32
-output that gfx950 runs for a few tokens (Kimi-K3's router)."""
+output that gfx950 runs for a few tokens (Kimi-K3's router), and from vLLM 0.35.0 gfx1250 for any."""
 
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ from aklr.plugins.vllm.hook import original, vllm_route
 
 __all__: list[str] = []
 
-_VERSIONS = ("0.34.0", "0.32.1rc1.dev276")
+# vLLM 0.35.0 also runs its own (aiter's tgemm) on gfx1250 at any token count, where its answer is yes for the bf16 gate:
+# the routes leave that call to vLLM
+_VERSIONS = ("0.35.0", "0.32.1rc1.dev276")
 _CALLER = "vllm.model_executor.layers.fused_moe.router.gate_linear.fp32_router_gemm_dispatch_impl"
 _ROUTER = "vllm.model_executor.layers.fused_moe.router.rocm_fp32_router_gemm"
 
