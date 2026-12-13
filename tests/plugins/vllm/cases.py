@@ -683,12 +683,12 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
-    # MiniMax-M3.1's DSpark context K/V write shrunk: 3 context tokens, 2 layers of 2 KV heads, pages of 16
+    # MiniMax-M3.1's DSpark context K/V write shrunk: 3 context tokens, its 5 layers of 2 KV heads, pages of 16
     PointSpec(
         contract_id="minimax_m3_dspark_ctx_kv@1.0",
         axes={
             "n_tokens": 3,
-            "n_layers": 2,
+            "n_layers": 5,
             "n_kv_heads": 2,
             "head_dim": 128,
             "rotary_dim": 64,
@@ -702,7 +702,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "cos_sin_cache": "bfloat16",
             "positions": "int64",
             "slot_mapping": "int64",
-            "kv_cache": "float8_e4m3fn",
+            **{f"kv_cache_{layer}": "float8_e4m3fn" for layer in range(5)},
             "no_values": "float32",
         },
         attrs={},

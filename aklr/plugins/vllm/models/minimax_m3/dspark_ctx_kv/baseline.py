@@ -31,16 +31,17 @@ class MinimaxM3DsparkCtxKvBaseline(OpBaseline):
         cos_sin_cache,
         positions,
         slot_mapping,
-        kv_cache,
         eps=1e-6,
         no_values=None,
+        **caches,
     ):
         """The framework's own code for the stretch minimax_m3_dspark_ctx_kv replaces. On ROCm vLLM's one-launch
         writer is off (DSparkContextKVWriter.supported), so MiniMaxM3DSparkModel.precompute_and_store_context_kv runs
         its base, DFlashQwen3Model.precompute_and_store_context_kv: called here on a MiniMaxM3DSparkModel whose
-        projection hands back all_kv, so that the permute copy, MiniMax's K-norm a layer and their stack, the
-        repeated positions, the RoPE and TRITON_ATTN's cache write a layer run as served, nothing reimplemented,
-        nothing added. It writes kv_cache in place; it is timed inside a CUDA graph: capturable."""
+        projection hands back all_kv and whose draft layers hold the kv_cache_<layer> inputs, so that the permute
+        copy, MiniMax's K-norm a layer and their stack, the repeated positions, the RoPE and TRITON_ATTN's cache write
+        a layer run as served, nothing reimplemented, nothing added. It writes the caches in place; it is timed inside
+        a CUDA graph: capturable."""
         try:
             from vllm.model_executor.models.qwen3_dflash import DFlashQwen3Model
             from vllm.models.minimax_m3.amd.model import MiniMAXGemmaRMSNorm
@@ -87,7 +88,10 @@ class MinimaxM3DsparkCtxKvBaseline(OpBaseline):
         ]
         owner._attn_layers = [
             SimpleNamespace(
-                kv_cache=kv_cache[layer].view(torch.uint8), impl=impl, _k_scale=unit, _v_scale=unit
+                kv_cache=caches[f"kv_cache_{layer}"].view(torch.uint8),
+                impl=impl,
+                _k_scale=unit,
+                _v_scale=unit,
             )
             for layer in range(n_layers)
         ]

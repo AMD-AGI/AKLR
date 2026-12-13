@@ -7,7 +7,7 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
-from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv.contract import MINIMAX_M3_DSPARK_CTX_KV
+from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv.contract import CACHES, MINIMAX_M3_DSPARK_CTX_KV
 
 __all__ = ["minimax_m3_dspark_ctx_kv"]
 
@@ -18,7 +18,18 @@ _FP8_CACHES = ("fp8", "fp8_e4m3")
 
 @api(MINIMAX_M3_DSPARK_CTX_KV)
 def minimax_m3_dspark_ctx_kv(
-    all_kv, k_norm_weight, cos_sin_cache, positions, slot_mapping, kv_cache, eps=1e-6, no_values=None
+    all_kv,
+    k_norm_weight,
+    cos_sin_cache,
+    positions,
+    slot_mapping,
+    kv_cache_0,
+    kv_cache_1,
+    kv_cache_2,
+    kv_cache_3,
+    kv_cache_4,
+    eps=1e-6,
+    no_values=None,
 ): ...
 
 
@@ -34,10 +45,12 @@ def _precompute_and_store_context_kv(self, context_states, context_positions, co
     the K-norms, the RoPE, the cache writes). Asked before the projection runs, so that a call the op does not take is
     vLLM's whole, its projection made once."""
     slot_mapping = _one_slot_mapping(context_slot_mapping)
-    kv_cache = (
-        None if slot_mapping is None or _falls_back(self, context_states) else _draft_cache(self._attn_layers)
+    caches = (
+        None
+        if slot_mapping is None or _falls_back(self, context_states)
+        else _draft_caches(self._attn_layers)
     )
-    if kv_cache is None:
+    if caches is None:
         return FallbackReason.OUT_OF_CONTRACT
     n_ctx, n_layers, n_kv_heads, head_dim = (
         context_states.shape[0],
@@ -45,7 +58,7 @@ def _precompute_and_store_context_kv(self, context_states, context_positions, co
         self._num_kv_heads,
         self._head_dim,
     )
-    rest = (self._k_norm_weights, self._rope_cos_sin_cache, context_positions, slot_mapping, kv_cache)
+    rest = (self._k_norm_weights, self._rope_cos_sin_cache, context_positions, slot_mapping, *caches)
     # the projection's output to come, allocated and not written: what the op is asked about
     planned = context_states.new_empty((n_ctx, n_layers, 2, n_kv_heads, head_dim))
     reason = minimax_m3_dspark_ctx_kv.fallback_reason(planned, *rest, self._rms_norm_eps)
@@ -81,28 +94,25 @@ def _falls_back(self, context_states) -> bool:
     )
 
 
-def _draft_cache(attn_layers):
-    """The draft layers' caches as the op's one [layers, blocks, heads, block_size, 2 * head_dim] fp8 tensor: where
-    each is TRITON_ATTN's fp8 cache at unit K and V scales, a contiguous [blocks, heads, block_size, 2 * head_dim]
-    byte view, and the layers follow one another in one allocation (vLLM's layer-outermost layouts); else None."""
-    first = attn_layers[0].kv_cache
-    if first.dtype != torch.uint8 or first.dim() != 4 or not first.is_contiguous():
+def _draft_caches(attn_layers):
+    """The draft layers' caches as the op's fp8 [blocks, heads, block_size, 2 * head_dim] tensors, a layer each: where
+    there are the op's five, each TRITON_ATTN's fp8 cache at unit K and V scales, a contiguous byte view, all of one
+    shape; else None. Each is its own tensor: vLLM's extensible KV cache (on by default in 0.35) backs a layer by a
+    segment of its own, granule-padded apart from the next, so the layers need not follow one another."""
+    if len(attn_layers) != len(CACHES):
         return None
-    storage, step = first.untyped_storage().data_ptr(), first.numel()
-    for i, attn in enumerate(attn_layers):
+    shape = attn_layers[0].kv_cache.shape
+    for attn in attn_layers:
         cache = attn.kv_cache
         if (
             attn.kv_cache_dtype not in _FP8_CACHES
             or attn.attn_backend.get_name() != "TRITON_ATTN"
             or attn._k_scale_float != 1.0
             or attn._v_scale_float != 1.0
-            or cache.dtype != first.dtype
-            or cache.shape != first.shape
-            or cache.stride() != first.stride()
-            or cache.untyped_storage().data_ptr() != storage
-            or cache.data_ptr() != first.data_ptr() + i * step
+            or cache.dtype != torch.uint8
+            or cache.dim() != 4
+            or cache.shape != shape
+            or not cache.is_contiguous()
         ):
             return None
-    return first.as_strided((len(attn_layers), *first.shape), (step, *first.stride())).view(
-        torch.float8_e4m3fn
-    )
+    return [attn.kv_cache.view(torch.float8_e4m3fn) for attn in attn_layers]

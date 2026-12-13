@@ -1,0 +1,289 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_dspark_ctx_kv_n_layers5_n_kv_heads1_head_dim128_rotary_dim64_block_size128",
+  "contract_id": "minimax_m3_dspark_ctx_kv@1.0",
+  "description": "MiniMax-M3.1's DSpark context K/V write on one rank. For token t whose slot s = slot_mapping[t] is not -1, layer l and head h: k = all_kv[t, l, 0, h] normed as Gemma's RMSNorm, kn = bf16(k * rsqrt(mean(k**2) + eps) * (1 + k_norm_weight[l])) in float32; kn's first rotary_dim values turned by NeoX RoPE at positions[t]: for i < r = rotary_dim // 2, with c = cos_sin_cache[positions[t], i] and z = cos_sin_cache[positions[t], r + i], kn[i] becomes kn[i] c - kn[r + i] z and kn[r + i] becomes kn[r + i] c + kn[i] z; then layer l's cache kv_cache_<l>[s // block_size, h, s % block_size] holds the turned K's head_dim values and then those of v = all_kv[t, l, 1, h], each in fp8 e4m3 of its value, unscaled. A token whose slot is -1 is padding and writes nothing; no other byte of any cache changes. no_values has no element.",
+  "op_type": "dspark_ctx_kv",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Context tokens in this call, a CUDA graph's padding rows included."
+    },
+    "n_layers": {
+      "type": "const",
+      "value": 5,
+      "description": "Draft layers (MiniMax-M3.1-Flash's 5), a cache input each."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank (one at TP4)."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "A head's values."
+    },
+    "rotary_dim": {
+      "type": "const",
+      "value": 64,
+      "description": "A head's leading values RoPE turns (partial RoPE: 64)."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary table."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "Pages of each layer's cache."
+    },
+    "block_size": {
+      "type": "const",
+      "value": 128,
+      "description": "Tokens a page."
+    },
+    "cache_width": {
+      "type": "const",
+      "value": 256,
+      "description": "A cached token's head: K's values, then V's."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "all_kv": {
+      "shape": [
+        "n_tokens",
+        "n_layers",
+        2,
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "The fused K/V projection's output, token-major: each context token's K and V of every layer (vLLM's _project_context_kv_token_major)."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "n_layers",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each layer's K-norm weight, stacked (Gemma's: 1 + weight scales the values)."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        "rotary_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 0
+      },
+      "description": "The rotary table: a row a position, its rotary_dim // 2 cosines, then its sines."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each token's position: its row of the rotary table."
+    },
+    "slot_mapping": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_blocks * block_size - 1",
+        "distinct": true
+      },
+      "description": "Each token's distinct cache slot (page slot // block_size, token slot % block_size), or -1 for a padding row."
+    },
+    "kv_cache_0": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "cache_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "Draft layer 0's cache (vLLM's view of it, in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V are stored into it."
+    },
+    "kv_cache_1": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "cache_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "Draft layer 1's cache (vLLM's view of it, in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V are stored into it."
+    },
+    "kv_cache_2": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "cache_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "Draft layer 2's cache (vLLM's view of it, in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V are stored into it."
+    },
+    "kv_cache_3": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "cache_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "Draft layer 3's cache (vLLM's view of it, in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V are stored into it."
+    },
+    "kv_cache_4": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "cache_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "Draft layer 4's cache (vLLM's view of it, in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V are stored into it."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The K-norm's epsilon."
+    }
+  },
+  "outputs": {
+    "no_values": {
+      "shape": [0],
+      "dtype": "float32",
+      "description": "No values: the op's results are the caches, and a contract declares an output."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3.1 DSpark's context K/V write in FlyDSL for gfx950: every draft layer's K normed, roped and stored\nwith its V into the layer's paged fp8 cache, one launch for what vLLM 0.35 runs as fourteen on ROCm (the permute\ncopy, a K-norm a layer and their stack, positions.repeat, the RoPE, a cache write a layer).\n\nall_kv [n_tokens, n_layers, 2, n_kv_heads, head_dim] bf16 is the fused projection's output, token-major. A row is\none (token, layer, head): 16 lanes, each holding 8 of its head_dim = 128 values (one 16-byte load of K and one of\nV). K's Gemma RMSNorm (x * rsqrt(mean(x^2) + eps) * (1 + w) in float32) is a reduction over the row's 16 lanes,\nmaterialized to bf16 as vLLM's norm stores it. NeoX RoPE turns the leading rotary_dim values: value i < rd/2\npairs with i + rd/2, which sits rd/16 lanes away, fetched by a lane shuffle; each product and the sum are rounded to\nbf16 as vLLM's rotary kernel computes in c10::BFloat16. K and V go to fp8 e4m3 (the cache's scales are 1, the\nroute's condition) and are stored at the token's slot of its layer's cache: cache_<layer>[slot // block_size, head,\nslot % block_size, :head_dim] for K and [head_dim:] for V, 8 bytes a lane. A slot < 0 is a padding row: nothing is\nwritten.\n\nEach of the N_LAYERS draft layers' caches, [n_blocks, n_kv_heads, block_size, 2 * head_dim] bytes, is its own\npointer argument (vLLM's extensible KV cache backs each layer by a segment of its own); a row picks its layer's.\nTheir addresses are 64-bit (a served pool passes 2**32 bytes), so stores go through global pointers; the inputs are\nread through buffer descriptors at 32-bit offsets. Compiled per (n_kv_heads, rotary_dim, block_size); rows, blocks\nand pointers are arguments, the call is graph-capturable.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import gpu, math, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nHEAD_DIM = 128\nVEC = 8  # values a lane holds\nLANES = HEAD_DIM // VEC  # lanes a row\nTHREADS = 256\nROWS = THREADS // LANES  # rows a workgroup\nN_LAYERS = 5  # MiniMax-M3.1-Flash's draft layers: a cache pointer each\n\n\ndef _ptr(addr, dtype, alignment):\n    return fx.inttoptr(fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, alignment), fx.Int64(addr))\n\n\ndef _rsrc(addr):\n    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(_ptr(addr, fx.Int32, 16)))\n\n\ndef _load8(rsrc, byte_offset):\n    \"\"\"8 bf16 at ``byte_offset`` as float32.\"\"\"\n    words = fx.Vector(rocdl.raw_ptr_buffer_load(T.i32x4, rsrc, fx.Int32(byte_offset), fx.Int32(0), 0))\n    return words.bitcast(fx.BFloat16).to(fx.Float32)\n\n\ndef _bf16(v):\n    \"\"\"``v`` rounded to bf16, as float32.\"\"\"\n    return v.to(fx.BFloat16).to(fx.Float32)\n\n\ndef _fp8x8(v):\n    \"\"\"8 float32 values as 8 fp8 e4m3 bytes: two i32 words.\"\"\"\n    words = []\n    for w in range_constexpr(2):\n        low = rocdl.cvt_pk_fp8_f32(T.i32, v[4 * w], v[4 * w + 1], fx.Int32(0), False)\n        words.append(fx.Int32(rocdl.cvt_pk_fp8_f32(T.i32, v[4 * w + 2], v[4 * w + 3], low, True)))\n    return fx.Vector.from_elements(words, fx.Int32)\n\n\n@functools.cache\ndef _build(n_kv_heads, rotary_dim, block_size):\n    n_layers = N_LAYERS\n    heads = n_layers * n_kv_heads  # rows a token\n    half = rotary_dim // 2\n    rot_lanes = rotary_dim // VEC  # lanes holding turned values\n    partner = half // VEC  # lane distance of a value's RoPE partner\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def ctx_kv_kernel(\n        KV: fx.Int64,\n        W: fx.Int64,\n        CS: fx.Int64,\n        POS: fx.Int64,\n        SLOT: fx.Int64,\n        C0: fx.Int64,\n        C1: fx.Int64,\n        C2: fx.Int64,\n        C3: fx.Int64,\n        C4: fx.Int64,\n        n_rows: fx.Int32,\n        n_blocks: fx.Int64,\n        eps: fx.Float32,\n    ):\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % LANES\n        row = fx.Int32(fx.block_idx.x) * ROWS + tid // LANES\n        live = row < n_rows\n        row = live.select(row, fx.Int32(0))\n        token = row // heads\n        layer = row % heads // n_kv_heads\n        head = row % n_kv_heads\n        slot = fx.Int64(fx.ptr_load(fx.add_offset(_ptr(SLOT, fx.Int64, 8), token)))\n        pos = fx.Int64(fx.ptr_load(fx.add_offset(_ptr(POS, fx.Int64, 8), token)))\n        stored = live & (slot >= fx.Int64(0))\n        pos = stored.select(pos, fx.Int64(0))  # a padding row's stale position reads row 0 of the table\n        # the row's layer's cache\n        cache = (layer == 1).select(C1, C0)\n        cache = (layer == 2).select(C2, cache)\n        cache = (layer == 3).select(C3, cache)\n        cache = (layer == 4).select(C4, cache)\n        # all_kv's K of (token, layer, head), then its V n_kv_heads heads on\n        kv = _rsrc(KV)\n        k_off = (((token * n_layers + layer) * 2) * n_kv_heads + head) * (HEAD_DIM * 2) + lane * (VEC * 2)\n        k = _load8(kv, k_off)\n        v = _load8(kv, k_off + n_kv_heads * HEAD_DIM * 2)\n        w = _load8(_rsrc(W), layer * (HEAD_DIM * 2) + lane * (VEC * 2))\n        ss = (k * k).reduce(\"add\")\n        for s in range_constexpr(4):  # the row's 16 lanes\n            ss = ss + fx.Float32(gpu.shuffle_xor(ss, 1 << s, 64))\n        rstd = math.rsqrt(ss * fx.Float32(1.0 / HEAD_DIM) + eps)\n        kn = _bf16(k * rstd * (w + fx.Float32(1.0)))\n        out = kn\n        if fx.const_expr(rotary_dim > 0):\n            other = fx.Vector.from_elements(\n                [fx.Float32(gpu.shuffle_xor(kn[i], partner, 64)) for i in range_constexpr(VEC)], fx.Float32\n            )\n            cs = _rsrc(CS)\n            first = lane < partner  # holds x of its pairs, else y\n            col = (lane % partner) * VEC\n            cos = _load8(cs, (fx.Int32(pos) * rotary_dim + col) * 2)\n            sin = _load8(cs, (fx.Int32(pos) * rotary_dim + half + col) * 2)\n            # x' = x cos - y sin, y' = y cos + x sin, each product and the sum in bf16\n            turned_products = _bf16(other * sin)\n            signed = first.select(-turned_products, turned_products)\n            turned = _bf16(_bf16(kn * cos) + signed)\n            out = (lane < rot_lanes).select(turned, kn)\n        if stored:\n            block = slot // block_size\n            offset = slot % block_size\n            page = (block * n_kv_heads + fx.Int64(head)) * block_size + offset\n            base = cache + page * (2 * HEAD_DIM) + fx.Int64(lane * VEC)\n            fx.ptr_store(_fp8x8(out), _ptr(base, fx.Int32, 8))\n            fx.ptr_store(_fp8x8(v), _ptr(base + HEAD_DIM, fx.Int32, 8))\n\n    @flyc.jit\n    def launch(\n        KV: fx.Int64,\n        W: fx.Int64,\n        CS: fx.Int64,\n        POS: fx.Int64,\n        SLOT: fx.Int64,\n        C0: fx.Int64,\n        C1: fx.Int64,\n        C2: fx.Int64,\n        C3: fx.Int64,\n        C4: fx.Int64,\n        n_rows: fx.Int32,\n        n_blocks: fx.Int64,\n        eps: fx.Float32,\n        n_wg: fx.Int32,\n        stream: fx.Stream,\n    ):\n        ctx_kv_kernel(KV, W, CS, POS, SLOT, C0, C1, C2, C3, C4, n_rows, n_blocks, eps).launch(\n            grid=(n_wg, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return launch\n\n\ndef run(*, all_kv, k_norm_weight, cos_sin_cache, positions, slot_mapping, eps, no_values, **kv_caches):\n    \"\"\"Writes each layer's cache (kv_cache_<layer>) in place; no_values has no element.\"\"\"\n    n_tokens, n_layers, _, n_kv_heads, head_dim = all_kv.shape\n    caches = [kv_caches[f\"kv_cache_{layer}\"] for layer in range(N_LAYERS)]\n    n_blocks, _, block_size, _ = caches[0].shape\n    rotary_dim = cos_sin_cache.shape[-1]\n    assert n_layers == N_LAYERS and head_dim == HEAD_DIM and rotary_dim % (2 * VEC) == 0 and rotary_dim <= head_dim\n    assert all(c.shape == caches[0].shape for c in caches)\n    assert all(t.is_contiguous() for t in (all_kv, k_norm_weight, cos_sin_cache, positions, slot_mapping, *caches))\n    assert cos_sin_cache.numel() * 2 < 2**31 and all_kv.numel() * 2 < 2**31\n    n_rows = n_tokens * n_layers * n_kv_heads\n    if n_rows == 0:\n        return\n    _build(n_kv_heads, rotary_dim, block_size)(\n        all_kv.data_ptr(),\n        k_norm_weight.data_ptr(),\n        cos_sin_cache.data_ptr(),\n        positions.data_ptr(),\n        slot_mapping.data_ptr(),\n        *(c.data_ptr() for c in caches),\n        n_rows,\n        n_blocks,\n        float(eps),\n        -(-n_rows // ROWS),\n        fx.Stream(torch.cuda.current_stream(all_kv.device)),\n    )\n"
+      }
+    ]
+  }
+}

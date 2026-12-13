@@ -32,10 +32,13 @@ from aklr.core.contract.spec import (
 from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv.baseline import MinimaxM3DsparkCtxKvBaseline
 from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv.reference import MinimaxM3DsparkCtxKvReference
 
-__all__ = ["CONTRACTS", "MINIMAX_M3_DSPARK_CTX_KV"]
+__all__ = ["CACHES", "CONTRACTS", "MINIMAX_M3_DSPARK_CTX_KV"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _INT64 = DTypeSpec(any_of=(DType.INT64,))
+# A draft layer's cache an input: vLLM gives each layer its own view, and with its extensible KV cache (on by default
+# in 0.35) its own storage, a granule-padded segment apart from the next, so no one tensor spans them
+CACHES = tuple(f"kv_cache_{layer}" for layer in range(5))
 
 # The cache is fp8 of bf16 math. A kernel rounding RoPE's products and sum to bf16 (vLLM's rotary kernel computes
 # in c10::BFloat16) is up to 2**-9 of |x cos| + |y sin| off the float32 reference, a pair that cancels leaving that
@@ -58,17 +61,17 @@ MINIMAX_M3_DSPARK_CTX_KV = OpContract(
         "layer l and head h: k = all_kv[t, l, 0, h] normed as Gemma's RMSNorm, kn = bf16(k * rsqrt(mean(k**2) + "
         "eps) * (1 + k_norm_weight[l])) in float32; kn's first rotary_dim values turned by NeoX RoPE at positions[t]: "
         "for i < r = rotary_dim // 2, with c = cos_sin_cache[positions[t], i] and z = cos_sin_cache[positions[t], "
-        "r + i], kn[i] becomes kn[i] c - kn[r + i] z and kn[r + i] becomes kn[r + i] c + kn[i] z; then "
-        "kv_cache[l, s // block_size, h, s % block_size] holds the turned K's head_dim values and then those of v "
-        "= all_kv[t, l, 1, h], each in fp8 e4m3 of its value, unscaled. A token whose slot is -1 is padding and "
-        "writes nothing; no other byte of kv_cache changes. no_values has no element."
+        "r + i], kn[i] becomes kn[i] c - kn[r + i] z and kn[r + i] becomes kn[r + i] c + kn[i] z; then layer l's "
+        "cache kv_cache_<l>[s // block_size, h, s % block_size] holds the turned K's head_dim values and then those "
+        "of v = all_kv[t, l, 1, h], each in fp8 e4m3 of its value, unscaled. A token whose slot is -1 is padding and "
+        "writes nothing; no other byte of any cache changes. no_values has no element."
     ),
     op_type="dspark_ctx_kv",
     axes={
         "n_tokens": axis(
             "Context tokens in this call, a CUDA graph's padding rows included.", 1, 65536, is_var=True
         ),
-        "n_layers": axis("Draft layers (MiniMax-M3.1-Flash's 5).", 1, 16),
+        "n_layers": axis("Draft layers (MiniMax-M3.1-Flash's 5), a cache input each.", 5, 5),
         "n_kv_heads": axis("KV heads on this rank (one at TP4).", 1, 16),
         "head_dim": axis("A head's values.", 128, 128),
         "rotary_dim": axis("A head's leading values RoPE turns (partial RoPE: 64).", 16, 128, multiple_of=16),
@@ -120,25 +123,28 @@ MINIMAX_M3_DSPARK_CTX_KV = OpContract(
             dtype=_INT64,
             distribution=IntRangeDistribution(lo=-1, hi="n_blocks * block_size - 1", distinct=True),
         ),
-        "kv_cache": TensorSpec(
-            description=(
-                "The draft layers' caches as one tensor, layer by layer (vLLM's per-layer views of one allocation "
-                "in its layer-outermost layout): pages of block_size tokens a KV head, a token's K values then its V "
-                "values. The context tokens' K and V are stored into it."
-            ),
-            shape=("n_layers", "n_blocks", "n_kv_heads", "block_size", "cache_width"),
-            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
-            distribution=_UNWRITTEN,
-            mutable=True,
-            error_bounds=_CACHE_BOUND,
-        ),
+        **{
+            name: TensorSpec(
+                description=(
+                    f"Draft layer {layer}'s cache (vLLM's view of it, in its layer-outermost layout): pages of "
+                    "block_size tokens a KV head, a token's K values then its V values. The context tokens' K and V "
+                    "are stored into it."
+                ),
+                shape=("n_blocks", "n_kv_heads", "block_size", "cache_width"),
+                dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+                distribution=_UNWRITTEN,
+                mutable=True,
+                error_bounds=_CACHE_BOUND,
+            )
+            for layer, name in enumerate(CACHES)
+        },
         "eps": ScalarSpec(
             description="The K-norm's epsilon.", dtype=DType.FLOAT32, interval=(1e-12, 1e-3), default=1e-6
         ),
     },
     outputs={
         "no_values": TensorSpec(
-            description="No values: the op's one result is kv_cache, and a contract declares an output.",
+            description="No values: the op's results are the caches, and a contract declares an output.",
             shape=(0,),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
             error_bounds=_EMPTY_BOUND,

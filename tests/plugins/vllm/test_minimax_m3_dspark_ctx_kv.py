@@ -3,10 +3,11 @@
 
 """MiniMax-M3.1's DSpark context K/V route (``MiniMaxM3DSparkModel.precompute_and_store_context_kv``) on stand-ins
 of vLLM's draft model: the op asked first, vLLM's projection made once, the op on its output and the draft layers'
-caches as one tensor; every call the op does not take is vLLM's whole."""
+caches, a tensor each, however vLLM allocated them; every call the op does not take is vLLM's whole."""
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
@@ -34,13 +35,21 @@ class _Op:
         return self.result
 
 
-def _caches(together=True):
+def _caches(allocation="together"):
     """Each layer's [blocks, heads, block_size, 2 * head_dim] byte cache: views of one allocation, layer after layer
-    (vLLM's layer-outermost layout), or an allocation a layer."""
+    (vLLM's layer-outermost layout); an allocation a layer; or, as vLLM 0.35's extensible KV cache backs them, a
+    storage a layer over its own granule-padded segment of one reservation, the next layer a padding apart."""
     shape = (BLOCKS, HEADS, BLOCK_SIZE, 2 * HEAD_DIM)
-    if together:
+    if allocation == "together":
         return list(torch.zeros(LAYERS, *shape, dtype=torch.uint8))
-    return [torch.zeros(shape, dtype=torch.uint8) for _ in range(LAYERS)]
+    if allocation == "apart":
+        return [torch.zeros(shape, dtype=torch.uint8) for _ in range(LAYERS)]
+    size = BLOCKS * HEADS * BLOCK_SIZE * 2 * HEAD_DIM
+    segment = 2 * size  # a layer's region rounded up to the granule
+    reservation = np.zeros(LAYERS * segment, dtype=np.uint8)
+    return [
+        torch.from_numpy(reservation[i * segment : i * segment + size]).view(shape) for i in range(LAYERS)
+    ]
 
 
 def _attention(cache, **change):
@@ -108,12 +117,18 @@ def test_the_route_is_on_the_minimax_draft_models_context_kv_write_for_vllm_0_35
     assert route.versions == ("0.35.0",)
 
 
+@pytest.mark.parametrize("allocation", ["together", "apart", "segments"])
 @pytest.mark.parametrize("slots", [SLOTS, [SLOTS] * LAYERS], ids=["one_tensor", "the_same_tensor_a_layer"])
-def test_where_the_op_serves_it_takes_vllms_projection_and_the_draft_layers_caches_as_one(monkeypatch, slots):
+def test_where_the_op_serves_it_takes_vllms_projection_and_the_draft_layers_caches(
+    monkeypatch, slots, allocation
+):
     log = []
     op = _Op(log)
     monkeypatch.setattr(api, "minimax_m3_dspark_ctx_kv", op)
-    caches = _caches()
+    caches = _caches(allocation)
+    if allocation == "segments":  # as served: a storage a layer, the layers not end to end
+        assert len({c.untyped_storage().data_ptr() for c in caches}) == LAYERS
+        assert caches[1].data_ptr() - caches[0].data_ptr() != caches[0].numel()
     model, projected = _model(log, caches)
     assert _route()(model, _states(), POSITIONS, slots) is None
     # asked before the projection runs; the projection once, at the draft's dims; then the op
@@ -127,13 +142,13 @@ def test_where_the_op_serves_it_takes_vllms_projection_and_the_draft_layers_cach
         and args[2] is TABLE
         and args[3] is POSITIONS
         and args[4] is SLOTS
-        and args[6] == EPS
+        and args[10] == EPS
     )
-    # the caches as one fp8 tensor over their bytes, layer by layer
-    kv_cache = args[5]
-    assert kv_cache.dtype == torch.float8_e4m3fn
-    assert kv_cache.shape == (LAYERS, BLOCKS, HEADS, BLOCK_SIZE, 2 * HEAD_DIM)
-    assert [kv_cache[i].data_ptr() for i in range(LAYERS)] == [c.data_ptr() for c in caches]
+    # each layer's cache as an fp8 tensor over its bytes, in layer order
+    kv_caches = args[5:10]
+    assert all(c.dtype == torch.float8_e4m3fn for c in kv_caches)
+    assert all(c.shape == (BLOCKS, HEADS, BLOCK_SIZE, 2 * HEAD_DIM) for c in kv_caches)
+    assert [c.data_ptr() for c in kv_caches] == [c.data_ptr() for c in caches]
     assert asked[1:] == args[1:]
 
 
@@ -153,30 +168,33 @@ def test_a_refusal_at_the_call_is_handed_back(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("call", "model", "attention", "together"),
+    ("call", "model", "attention", "caches"),
     [
         # a dummy run: no slots, nothing stored
-        ({"slots": None}, {}, {}, True),
+        ({"slots": None}, {}, {}, None),
         # draft layers in several KV cache groups
-        ({"slots": [SLOTS, SLOTS.clone(), SLOTS, SLOTS, SLOTS]}, {}, {}, True),
-        ({"slots": [SLOTS, None, SLOTS, SLOTS, SLOTS]}, {}, {}, True),
-        ({"dtype": torch.float16}, {}, {}, True),
-        ({}, {"_rope_is_neox": False}, {}, True),
-        ({}, {"_rope_head_size": 64}, {}, True),
+        ({"slots": [SLOTS, SLOTS.clone(), SLOTS, SLOTS, SLOTS]}, {}, {}, None),
+        ({"slots": [SLOTS, None, SLOTS, SLOTS, SLOTS]}, {}, {}, None),
+        ({"dtype": torch.float16}, {}, {}, None),
+        ({}, {"_rope_is_neox": False}, {}, None),
+        ({}, {"_rope_head_size": 64}, {}, None),
         (
             {},
             {"layers": [SimpleNamespace(self_attn=SimpleNamespace(k_norm=None, v_scale=2.0))] * LAYERS},
             {},
-            True,
+            None,
         ),
-        ({}, {"_rms_norm_eps": 1e-5}, {}, True),
-        ({}, {}, {"kv_cache_dtype": "auto"}, True),
-        ({}, {}, {"kv_cache_dtype": "fp8_per_token_head"}, True),
-        ({}, {}, {"attn_backend": SimpleNamespace(get_name=lambda: "ROCM_AITER_FA")}, True),
-        ({}, {}, {"_k_scale_float": 0.5}, True),
-        ({}, {}, {"_v_scale_float": 2.0}, True),
-        # a cache a layer: no one tensor holds them
-        ({}, {}, {}, False),
+        ({}, {"_rms_norm_eps": 1e-5}, {}, None),
+        ({}, {}, {"kv_cache_dtype": "auto"}, None),
+        ({}, {}, {"kv_cache_dtype": "fp8_per_token_head"}, None),
+        ({}, {}, {"attn_backend": SimpleNamespace(get_name=lambda: "ROCM_AITER_FA")}, None),
+        ({}, {}, {"_k_scale_float": 0.5}, None),
+        ({}, {}, {"_v_scale_float": 2.0}, None),
+        # not the op's five layers
+        ({}, {}, {}, "four_layers"),
+        # a cache not contiguous, or of another shape than the first's
+        ({}, {}, {}, "strided"),
+        ({}, {}, {}, "another_shape"),
     ],
     ids=[
         "dummy_run",
@@ -192,21 +210,41 @@ def test_a_refusal_at_the_call_is_handed_back(monkeypatch):
         "another_backend",
         "k_scaled",
         "v_scale_not_one",
-        "separate_caches",
+        "four_layers",
+        "strided_cache",
+        "a_cache_of_another_shape",
     ],
 )
-def test_what_the_op_does_not_take_is_vllms_whole_call(monkeypatch, call, model, attention, together):
+def test_what_the_op_does_not_take_is_vllms_whole_call(monkeypatch, call, model, attention, caches):
     log = []
     monkeypatch.setattr(api, "minimax_m3_dspark_ctx_kv", _Op(log))
-    stand_in, _ = _model(log, _caches(together), attention, **model)
+    stand_in, _ = _model(log, _odd_caches(caches), attention, **model)
     slots = call.get("slots", SLOTS)
     result = _route()(stand_in, _states(call.get("dtype", torch.bfloat16)), POSITIONS, slots)
     assert result is FallbackReason.OUT_OF_CONTRACT and log == []
 
 
-def test_caches_of_one_allocation_out_of_layer_order_are_vllms(monkeypatch):
+def _odd_caches(kind):
+    """The draft layers' caches, but for one way the op does not take them (None: as vLLM allocates them)."""
+    caches = _caches()
+    if kind == "four_layers":
+        return caches[:4]
+    if kind == "strided":
+        return [
+            *caches[:2],
+            torch.zeros(BLOCKS, HEADS, BLOCK_SIZE, 4 * HEAD_DIM, dtype=torch.uint8)[..., ::2],
+            *caches[3:],
+        ]
+    if kind == "another_shape":
+        return [*caches[:4], torch.zeros(BLOCKS + 1, HEADS, BLOCK_SIZE, 2 * HEAD_DIM, dtype=torch.uint8)]
+    return caches
+
+
+def test_the_op_takes_each_layers_cache_in_layer_order_wherever_vllm_put_it(monkeypatch):
     log = []
     monkeypatch.setattr(api, "minimax_m3_dspark_ctx_kv", _Op(log))
     caches = _caches()
     model, _ = _model(log, [caches[1], caches[0], *caches[2:]])
-    assert _route()(model, _states(), POSITIONS, SLOTS) is FallbackReason.OUT_OF_CONTRACT and log == []
+    assert _route()(model, _states(), POSITIONS, SLOTS) is None
+    (_, args) = log[-1]
+    assert [c.data_ptr() for c in args[5:10]] == [c.data_ptr() for c in (caches[1], caches[0], *caches[2:])]
