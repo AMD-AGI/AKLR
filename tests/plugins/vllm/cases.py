@@ -664,4 +664,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
+    # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_sparse_mla@1.0",
+        axes={"n_tokens": 40, "n_heads": 32, "topk": 256, "n_reqs": 3, "table_width": 4, "n_rows": 17408},
+        dtypes={
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "topk_indices": "int32",
+            "req_id": "int32",
+            "block_table": "int32",
+            "out": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={"dcp_size": 8, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
 )
