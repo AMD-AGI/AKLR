@@ -58,7 +58,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
@@ -153,11 +153,21 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     versions=_VERSIONS,
     group=_GROUP,
 )
-def _forward(self, hidden_states):
+def _forward(self, hidden_states, shard=None):
     """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
     step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
     finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
-    [n, hidden], the same on every rank."""
+    [n, hidden], the same on every rank. A step vLLM 0.35.0 keeps by token (``shard``: this rank's rows) or runs on
+    its decode MoE (``decode_moe``, where that has kernels for the step's rows) is vLLM's forward. Where the layer
+    all-reduces the experts' output itself (``defer_reduce``) rather than the runner, the op's reduce stands for
+    the layer's."""
+    if shard is not None:
+        _once("a step whose stream vLLM keeps by token")
+        return FallbackReason.OUT_OF_CONTRACT
+    decode_moe = getattr(self, "decode_moe", None)
+    if decode_moe is not None and decode_moe.kernels(self, hidden_states.shape[0]) is not None:
+        _once("a step vLLM's decode MoE runs")
+        return FallbackReason.OUT_OF_CONTRACT
     out = moe_block.block(self, hidden_states)
     if not isinstance(out, FallbackReason):
         return out
@@ -200,11 +210,16 @@ def _forward(self, hidden_states):
     finally:
         if context is not None:
             _CONTEXTS.pop()
+    layer_reduces = bool(getattr(self, "defer_reduce", False))
     if context is None or context.args is None:
-        # the finalize was not deferred: vLLM's own finalize and all-reduce ran
+        # the finalize was not deferred: vLLM's own finalize and all-reduce ran, or the layer's all-reduce runs
+        if layer_reduces:
+            from vllm.distributed import tensor_model_parallel_all_reduce
+
+            experts_out = tensor_model_parallel_all_reduce(experts_out)
         out, _ = self.unpooler(experts_out)
         return out
-    if not (context.reduce_skipped and _same_buffer(experts_out, context.output)):
+    if not ((layer_reduces or context.reduce_skipped) and _same_buffer(experts_out, context.output)):
         raise RuntimeError(
             f"aklr {_WHAT}: vLLM's MoE did not hand the deferred finalize's buffer through its all-reduce "
             f"(AKLR_DISABLE={_ID} runs vLLM's tail)"
@@ -237,7 +252,7 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
             norm is None or not norm.has_weight or not norm.applies_weight_before_norm,
         ),
         # experts that leave other ranks' routes unwritten: vLLM's finalize masks them
-        ("routes masked by an expert map", getattr(self, "take_route_expert_map", None) is not None),
+        ("routes masked by an expert map", _masked(self)),
         ("no output buffer", output is None),
     )
     failed = [name for name, bad in checks if bad]
@@ -292,10 +307,21 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
     return output
 
 
+def _masked(reducer) -> bool:
+    """Whether the finalize masks the routes by an expert map: one the experts parked with them (vLLM 0.35.0 hands
+    every reducer the experts' own taker of it, which returns None where none was parked), or another taker than
+    the experts' own (the experts' route's, for the routes of muse_spark_moe_owned)."""
+    take = getattr(reducer, "take_route_expert_map", None)
+    if take is None:
+        return False
+    experts = getattr(take, "__self__", None)
+    return experts is None or getattr(experts, "_route_expert_map", None) is not None
+
+
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner._maybe_reduce_final_output",
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.tensor_model_parallel_all_reduce",
-    versions=_VERSIONS,
+    versions=("0.34.0", "0.35.0"),
     group=_GROUP,
 )
 def _all_reduce(input_):

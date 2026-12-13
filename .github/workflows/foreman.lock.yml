@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"194ee4eb1aaaef8c1699e64154d4fe9d55ff49ad4165f517c101bec44867d9ed","body_hash":"e9eefd6ca2ab18655878d0aaf952033ec04db689eb9f584b914aea8014893b3b","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
-# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"github","tools":["actions_get","actions_list","get_commit","get_file_contents","get_job_logs","get_latest_release","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["answer_request","create_pull_request","diagnose_stops","dispatch_workflow","noop","optimize_and_deliver_kernels","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"0a0f13ed4deb07626e06b349296abfbecc8cd3983f03acd0144098ceab5ff923","body_hash":"0017d720d5eb8414fb7525baad30a0e3a42416db540f40aaeb5da45f50e5877f","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"github","tools":["actions_get","actions_list","get_commit","get_file_contents","get_job_logs","get_latest_release","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"safeoutputs","tools":["answer_request","create_pull_request","diagnose_stops","dispatch_workflow","maintain_pull_requests","noop","optimize_and_deliver_kernels","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,7 +23,7 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner.
+# The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner. A member's new comment that mentions `@aklr-shepherd` on a maintained pull request starts pull request maintenance instead.
 #
 # Resolved workflow manifest:
 #   Imports:
@@ -63,6 +63,9 @@ name: "foreman"
 on:
   # bots: # Bots processed as bot check in pre-activation job
   # - aklr-shepherd[bot] # Bots processed as bot check in pre-activation job
+  issue_comment:
+    types:
+      - created
   issues:
     # names: # Label filtering applied via job conditions
     # - shepherd # Label filtering applied via job conditions
@@ -80,12 +83,15 @@ on:
       issue:
         description: An issue a member wrote, taken as if labeled shepherd now; empty runs a plain pass.
         type: string
+      pr:
+        description: A maintained pull request to route to maintain-pull-requests; run from main.
+        type: string
 
 # Jobs receive only their explicitly declared permissions.
 permissions: {}
 
 concurrency:
-  group: "gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.run_id }}"
+  group: "gh-aw-${{ github.workflow }}-${{ contains(github.actor, '[bot]') && github.run_id || github.event.issue.number || github.run_id }}"
   queue: max
 
 run-name: "foreman"
@@ -104,11 +110,19 @@ env:
 jobs:
   activation:
     name: activation
-    needs: pre_activation
+    needs:
+      - gate
+      - pre_activation
     if: >
-      needs.pre_activation.outputs.activated == 'true' && ((github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd')) &&
-      (github.event_name != 'issues' || github.event.action != 'labeled' || github.event.label.name == 'shepherd'))
+      needs.pre_activation.outputs.activated == 'true' && (((github.event_name != 'issue_comment' || (github.event.action == 'created' &&
+      github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
+      github.event.comment.user.type == 'User')) &&
+      (github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd'))) && (github.event_name != 'issues' ||
+      github.event.action != 'labeled' || github.event.label.name == 'shepherd'))
     runs-on: ubuntu-slim
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
@@ -130,7 +144,6 @@ jobs:
       lockdown_check_failed: ${{ steps.generate_aw_info.outputs.lockdown_check_failed == 'true' }}
       model: ${{ steps.generate_aw_info.outputs.model }}
       oauth_token_check_failed: ${{ steps.check-oauth-tokens.outputs.oauth_token_check_failed == 'true' }}
-      secret_verification_result: ${{ steps.validate-secret.outputs.verification_result }}
       setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
@@ -236,11 +249,6 @@ jobs:
           overwrite: true
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '3' }}
-      - name: Validate ANTHROPIC_API_KEY secret
-        id: validate-secret
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" ANTHROPIC_API_KEY 'Claude Code' https://github.github.com/gh-aw/reference/engines/#anthropic-claude-code
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
       - name: Check for OAuth tokens
         id: check-oauth-tokens
         run: bash "${RUNNER_TEMP}/gh-aw/actions/check_oauth_tokens.sh"
@@ -262,12 +270,6 @@ jobs:
             harness
           sparse-checkout-cone-mode: true
           fetch-depth: 1
-      - name: Save agent config folders for base branch restoration
-        env:
-          GH_AW_AGENT_FOLDERS: ".agents .claude .github harness"
-          GH_AW_AGENT_FILES: "AGENTS.md CLAUDE.md"
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/save_base_github_folders.sh"
       - name: Check compile-agentic version
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -305,7 +307,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -323,18 +325,21 @@ jobs:
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
+          GH_AW_INCLUDE_PR_CONTEXT: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) || github.event_name == 'pull_request_review_comment' || github.event_name == 'pull_request_review' }}
+          GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID: ${{ needs.gate.outputs.comment_id }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_create_pull_request.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"file\":\"github_mcp_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0006\"}],\"system_item_count\":13}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_mcp_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_create_pull_request.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"file\":\"github_mcp_tools_with_safeoutputs_prompt.md\"},{\"file\":\"pr_context_prompt.md\",\"condition_env\":\"GH_AW_INCLUDE_PR_CONTEXT\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0006\"}],\"system_item_count\":14}"
           GH_AW_PROMPT_CONTENT_0000: |
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: create_pull_request(max:8), optimize_and_deliver_kernels, diagnose_stops, report_missing_tool, report_missing_data, noop(max:2), answer_request
-            Shared budgets: dispatch-workflow [optimize_and_deliver_kernels, diagnose_stops](max:8 total)
+            Tools: create_pull_request(max:8), optimize_and_deliver_kernels, diagnose_stops, maintain_pull_requests, report_missing_tool, report_missing_data, noop(max:2), answer_request
+            Shared budgets: dispatch-workflow [optimize_and_deliver_kernels, diagnose_stops, maintain_pull_requests](max:8 total)
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |+
@@ -363,6 +368,19 @@ jobs:
             {{#if __GH_AW_GITHUB_RUN_ID__ }}
             - **workflow-run-id**: __GH_AW_GITHUB_RUN_ID__
             {{/if}}
+            - **checkouts**: The following repositories have been checked out and are available in the workspace:
+              - repo `__GH_AW_GITHUB_REPOSITORY__` → `__GH_AW_GITHUB_WORKSPACE__` (cwd) [shallow clone, fetch-depth=1 (default)]
+              - **Note**: The workspace path reported above may contain a separate shallow, credential-free checkout of the host repository. Use the exact checkout path shown for the repository you need. Before concluding that a branch is unavailable, confirm your working directory matches that path and inspect refs there. If the branch is not present in that checkout and is not listed as an additional fetched ref, it has NOT been checked out. For private repositories you cannot fetch it. If the branch is required and not available, exit with an error and ask the user to add it to the `fetch:` option of the `checkout:` configuration (e.g., `fetch: ["refs/pulls/open/*"]` for all open PR refs, or `fetch: ["main", "feature/my-branch"]` for specific branches).
+              - **Warning: No git credentials are available to the agent.** Credentials are
+                intentionally removed after the checkout step for security. This means any git
+                operation that needs to authenticate to the remote will fail. In private repositories, that includes:
+                - `git fetch`, `git pull`, `git clone`, and `git push` (direct push, not via safe-output tools)
+                - Checking out or switching to a remote branch that is not already fetched
+                - Deepening a shallow clone (`git fetch --unshallow`)
+                - On-demand blob fetches in partial/blobless clones (operations on files not in the initial checkout)
+                Do NOT attempt to configure credentials, run `git credential fill`, or modify `.gitconfig` —
+                authentication will not succeed. If you encounter credential prompts or authentication errors,
+                stop immediately and report the limitation rather than spending turns trying to work around it.
             </github-context>
 
           GH_AW_PROMPT_CONTENT_0004: |
@@ -373,6 +391,17 @@ jobs:
             # Foreman
 
             You are the foreman of the shepherd of __GH_AW_GITHUB_REPOSITORY__, in workflow run __GH_AW_GITHUB_RUN_ID__.
+
+            ## A pull request command
+
+            The pull request: `__GH_AW_NEEDS_GATE_OUTPUTS_PR__` (empty: this run is for requests). Its comment:
+            `__GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID__` (empty: a manual run). When the pull request is set, call
+            `maintain_pull_requests` once with `pr` set to that string, `comment_id` set to the comment's string when it
+            is not empty, and nothing else. Read no inbox, no comment and do no request's work. Then end with a short
+            report. The workflow is `maintain-pull-requests`.
+
+            ## Requests
+
             Requests wait in your inbox. For each one, start the workflow that does its work. A request no workflow
             does is an ordinary task: you do it yourself and answer its owner. What a workflow does is never yours:
             you do not plan its request, judge its results or answer for it.
@@ -441,8 +470,8 @@ jobs:
 
             ## Never
 
-            - Start a workflow for an issue that is not in the inbox, a workflow other than the two above, or a
-              workflow for a request you answer.
+            - Start a workflow for an issue that is not in the inbox, a workflow other than the three above, a
+              pull request workflow without the pull request above, or a workflow for a request you answer.
             - Answer a request that has a `playbook`, or do any of a playbook's work: no kernel is optimized here.
             - Reach spur or any machine. Read, print or ask for a key or a secret's value.
             - Write outside your checkout and `/tmp/gh-aw/agent`; push; comment on an issue (`message` is the
@@ -459,14 +488,14 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID","GH_AW_NEEDS_GATE_OUTPUTS_DUE","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
             global.core = core;
             global.context = context;
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"} });
+            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","needs.gate.outputs.comment_id":"GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID","needs.gate.outputs.due":"GH_AW_NEEDS_GATE_OUTPUTS_DUE","needs.gate.outputs.pr":"GH_AW_NEEDS_GATE_OUTPUTS_PR","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"} });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ENGINE_ID: claude
@@ -478,7 +507,11 @@ jobs:
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
+          GH_AW_INCLUDE_PR_CONTEXT: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) || github.event_name == 'pull_request_review_comment' || github.event_name == 'pull_request_review' }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
+          GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID: ${{ needs.gate.outputs.comment_id }}
+          GH_AW_NEEDS_GATE_OUTPUTS_DUE: ${{ needs.gate.outputs.due }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
@@ -499,7 +532,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID","GH_AW_NEEDS_GATE_OUTPUTS_DUE","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -520,7 +553,11 @@ jobs:
                 GH_AW_GITHUB_REPOSITORY: process.env.GH_AW_GITHUB_REPOSITORY,
                 GH_AW_GITHUB_RUN_ID: process.env.GH_AW_GITHUB_RUN_ID,
                 GH_AW_GITHUB_WORKSPACE: process.env.GH_AW_GITHUB_WORKSPACE,
+                GH_AW_INCLUDE_PR_CONTEXT: process.env.GH_AW_INCLUDE_PR_CONTEXT,
                 GH_AW_MCP_CLI_SERVERS_LIST: process.env.GH_AW_MCP_CLI_SERVERS_LIST,
+                GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID: process.env.GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID,
+                GH_AW_NEEDS_GATE_OUTPUTS_DUE: process.env.GH_AW_NEEDS_GATE_OUTPUTS_DUE,
+                GH_AW_NEEDS_GATE_OUTPUTS_PR: process.env.GH_AW_NEEDS_GATE_OUTPUTS_PR,
                 GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
               }
             });
@@ -534,7 +571,11 @@ jobs:
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
+          GH_AW_INCLUDE_PR_CONTEXT: ${{ (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) || github.event_name == 'pull_request_review_comment' || github.event_name == 'pull_request_review' }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
+          GH_AW_NEEDS_GATE_OUTPUTS_COMMENT_ID: ${{ needs.gate.outputs.comment_id }}
+          GH_AW_NEEDS_GATE_OUTPUTS_DUE: ${{ needs.gate.outputs.due }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
@@ -644,6 +685,9 @@ jobs:
       - gate
     if: (needs.activation.outputs.daily_ai_credits_exceeded != 'true') && (needs.gate.outputs.due == 'true')
     runs-on: aklr-shepherd
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
       actions: read # Read workflow runs and artifacts for workflow context.
@@ -676,8 +720,6 @@ jobs:
       ai_credits_rate_limit_error: ${{ steps.parse-mcp-gateway.outputs.ai_credits_rate_limit_error || 'false' }}
       aic: ${{ steps.parse-token-usage.outputs.aic }}
       ambient_context: ${{ steps.parse-token-usage.outputs.ambient_context }}
-      checkout_pr_invalidated: ${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}
-      checkout_pr_success: ${{ steps.checkout-pr.outputs.checkout_pr_success || 'true' }}
       has_patch: ${{ steps.collect_output.outputs.has_patch }}
       http_400_response_error: ${{ steps.detect-agent-errors.outputs.http_400_response_error || 'false' }}
       inference_access_error: ${{ steps.detect-agent-errors.outputs.inference_access_error || 'false' }}
@@ -773,6 +815,7 @@ jobs:
           done
       - env:
           PYTHONDONTWRITEBYTECODE: "1"
+        if: needs.gate.outputs.pr == ''
         name: Hand the inbox over
         run: "handed=$(python3 -I harness/automations/shepherd/scripts/shepherd.py handover \\\n  --config harness/automations/shepherd/RESOURCES.md --to /tmp/gh-aw/agent/shepherd)\necho \"$handed\"\nchmod -R a+rX /tmp/gh-aw/agent/shepherd\nif jq -e '.requests == []' <<< \"$handed\" > /dev/null; then\n  outputs=${GH_AW_SAFE_OUTPUTS:-$RUNNER_TEMP/gh-aw/safeoutputs/outputs.jsonl}\n  mkdir -p \"$(dirname \"$outputs\")\"\n  echo '{\"type\":\"noop\",\"message\":\"Every request of this pass has a run that works on it.\"}' >> \"$outputs\"\nfi"
 
@@ -782,23 +825,6 @@ jobs:
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
-      - name: Checkout PR branch
-        id: checkout-pr
-        if: |
-          github.event.pull_request || github.event.issue.pull_request || github.event_name == 'workflow_dispatch'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          GH_AW_ALLOWED_BOTS: "aklr-shepherd[bot]"
-        with:
-          github-token: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          script: |
-            const path = require('path');
-            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
-            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
-            setupGlobals(core, github, context, exec, io, getOctokit);
-            const { main } = require(path.join(actionsDir, 'checkout_pr_branch.cjs'));
-            await main();
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -834,25 +860,6 @@ jobs:
           GH_AW_TRUSTED_USERS_VAR: ${{ vars.GH_AW_GITHUB_TRUSTED_USERS || '' }}
           GH_AW_APPROVAL_LABELS_VAR: ${{ vars.GH_AW_GITHUB_APPROVAL_LABELS || '' }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/parse_guard_list.sh"
-      - name: Restore agent config folders from base branch
-        if: steps.checkout-pr.outputs.checked_out == 'true'
-        env:
-          GH_AW_AGENT_FOLDERS: ".agents .claude .github harness"
-          GH_AW_AGENT_FILES: "AGENTS.md CLAUDE.md"
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh"
-      - name: Restore ambient folders from activation artifact
-        env:
-          GH_AW_AMBIENT_FOLDERS: "harness"
-        run: |
-          for folder in $GH_AW_AMBIENT_FOLDERS; do
-            src="/tmp/gh-aw/ambient-folders/$folder"
-            dst="$GITHUB_WORKSPACE/$folder"
-            if [ -e "$src" ]; then
-              mkdir -p "$(dirname "$dst")"
-              rm -rf "$dst"
-              cp -a "$src" "$dst"
-            fi
-          done
       - name: Restore inline sub-agents from activation artifact
         env:
           GH_AW_SUB_AGENT_DIR: ".claude/agents"
@@ -874,7 +881,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"answer-request\":{\"description\":\"Answer a request of the inbox you did yourself, an ordinary task no workflow does: what you did or found, and who acts next. Call it once for each such request, and never for one you started a workflow for. A script checks the answer against the request; what it refuses is shown to the owner. Every input is filtered as text before the script reads it: no URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `<%`, `<!--`, `&#...;`), no full-width quotes.\",\"inputs\":{\"issue\":{\"default\":null,\"description\":\"The request's issue number, as in the inbox.\",\"required\":true,\"type\":\"string\"},\"message\":{\"default\":null,\"description\":\"For the owner, shown in the progress comment.\",\"maxLength\":4000,\"required\":true,\"type\":\"string\"},\"rev\":{\"default\":null,\"description\":\"The request's `rev`, as read from the inbox. A stale one is refused whole.\",\"required\":true,\"type\":\"string\"},\"status\":{\"default\":null,\"description\":\"`done`: the task is finished. `needs-owner`: a question is in the message. `idle`: nothing is left to do until its owner labels the issue again.\",\"options\":[\"done\",\"needs-owner\",\"idle\"],\"required\":true,\"type\":\"choice\"}},\"max\":8,\"output\":\"The answer is queued; a script records it after this run's checks.\",\"supports_dependencies\":false},\"create_pull_request\":{\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"aw_context_workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\"],\"max\":8,\"workflow_files\":{\"diagnose-stops\":\".lock.yml\",\"optimize-and-deliver-kernels\":\".lock.yml\"},\"workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"answer-request\":{\"description\":\"Answer a request of the inbox you did yourself, an ordinary task no workflow does: what you did or found, and who acts next. Call it once for each such request, and never for one you started a workflow for. A script checks the answer against the request; what it refuses is shown to the owner. Every input is filtered as text before the script reads it: no URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `<%`, `<!--`, `&#...;`), no full-width quotes.\",\"inputs\":{\"issue\":{\"default\":null,\"description\":\"The request's issue number, as in the inbox.\",\"required\":true,\"type\":\"string\"},\"message\":{\"default\":null,\"description\":\"For the owner, shown in the progress comment.\",\"maxLength\":4000,\"required\":true,\"type\":\"string\"},\"rev\":{\"default\":null,\"description\":\"The request's `rev`, as read from the inbox. A stale one is refused whole.\",\"required\":true,\"type\":\"string\"},\"status\":{\"default\":null,\"description\":\"`done`: the task is finished. `needs-owner`: a question is in the message. `idle`: nothing is left to do until its owner labels the issue again.\",\"options\":[\"done\",\"needs-owner\",\"idle\"],\"required\":true,\"type\":\"choice\"}},\"max\":8,\"output\":\"The answer is queued; a script records it after this run's checks.\",\"supports_dependencies\":false},\"create_pull_request\":{\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"aw_context_workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\",\"maintain-pull-requests\"],\"max\":8,\"target-ref\":\"main\",\"workflow_files\":{\"diagnose-stops\":\".lock.yml\",\"maintain-pull-requests\":\".lock.yml\",\"optimize-and-deliver-kernels\":\".lock.yml\"},\"workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\",\"maintain-pull-requests\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
         with:
           script: |
             const path = require('path');
@@ -974,6 +981,32 @@ jobs:
                     "type": "object"
                   },
                   "name": "diagnose_stops"
+                },
+                {
+                  "_workflow_name": "maintain-pull-requests",
+                  "description": "Dispatch the 'maintain-pull-requests' workflow with workflow_dispatch trigger. This workflow must support workflow_dispatch and be in .github/workflows/ directory in the same repository. Use the 'ref' parameter to target a specific branch or tag (allowed patterns: refs/heads/${GH_AW_GITHUB_EVENT_REPOSITORY_DEFAULT_BRANCH}).",
+                  "inputSchema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "comment_id": {
+                        "description": "The member's comment that asked for this run; empty for a run started by hand.",
+                        "type": "string"
+                      },
+                      "pr": {
+                        "description": "The number of the pull request to maintain.",
+                        "type": "string"
+                      },
+                      "ref": {
+                        "description": "The git ref (branch, tag, or SHA) to dispatch the workflow on. Must match one of the configured allowed ref patterns: refs/heads/${GH_AW_GITHUB_EVENT_REPOSITORY_DEFAULT_BRANCH}. If omitted, the ref is resolved from the triggering context, including the pull request head for pull request comments.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "pr"
+                    ],
+                    "type": "object"
+                  },
+                  "name": "maintain_pull_requests"
                 }
               ]
             }
@@ -1744,6 +1777,9 @@ jobs:
       (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'answer_request') &&
       needs.detection.result == 'success' && (needs.agent.result == 'success' && needs.detection.outputs.detection_success == 'true')
     runs-on: aklr-shepherd
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the answer_request job (workflow permissions default to none).
     permissions:
       contents: read
@@ -1831,10 +1867,12 @@ jobs:
       - safe_outputs
     if: >
       always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.secret_verification_result == 'failed' ||
-      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
+      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' ||
+      needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
     runs-on: ubuntu-slim
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
       actions: write # Create or update workflow runs and artifacts.
@@ -2022,9 +2060,6 @@ jobs:
           GH_AW_WORKFLOW_ID: "foreman"
           GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "0"
           GH_AW_ENGINE_ID: "claude"
-          GH_AW_SECRET_VERIFICATION_RESULT: ${{ needs.activation.outputs.secret_verification_result }}
-          GH_AW_CHECKOUT_PR_SUCCESS: ${{ needs.agent.outputs.checkout_pr_success }}
-          GH_AW_CHECKOUT_PR_INVALIDATED: ${{ needs.agent.outputs.checkout_pr_invalidated }}
           GH_AW_AI_CREDITS_RATE_LIMIT_ERROR: ${{ needs.agent.outputs.ai_credits_rate_limit_error || 'false' }}
           GH_AW_UNKNOWN_MODEL_AI_CREDITS: ${{ needs.agent.outputs.unknown_model_ai_credits || 'false' }}
           GH_AW_AIC: ${{ needs.agent.outputs.aic }}
@@ -2203,6 +2238,9 @@ jobs:
       - agent
     if: always() && needs.agent.result != 'skipped'
     runs-on: aklr-shepherd
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
       contents: read
@@ -2310,7 +2348,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WORKFLOW_NAME: "foreman"
-          WORKFLOW_DESCRIPTION: "The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner."
+          WORKFLOW_DESCRIPTION: "The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner. A member's new comment that mentions `@aklr-shepherd` on a maintained pull request starts pull request maintenance instead."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
           GH_AW_DETECTION_SKIP_PROMPT_SUMMARY: "true"
@@ -2382,7 +2420,7 @@ jobs:
           RUNNER_TEMP: ${{ runner.temp }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "foreman"
-          WORKFLOW_DESCRIPTION: "The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner."
+          WORKFLOW_DESCRIPTION: "The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or stops the issue's request and looks at the requests; its agent starts, for each request that needs work, the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the agent does it itself, opens a draft pull request for what it changed and answers its owner. A member's new comment that mentions `@aklr-shepherd` on a maintained pull request starts pull request maintenance instead."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
         run: |
@@ -2543,8 +2581,12 @@ jobs:
 
   gate:
     name: gate
-    needs: activation
+    needs: pre_activation
+    if: needs.pre_activation.outputs.activated == 'true' && (!inputs.pr || github.ref == 'refs/heads/main')
     runs-on: aklr-shepherd
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the gate job (workflow permissions default to none).
     permissions:
       contents: read
@@ -2554,7 +2596,9 @@ jobs:
       PYTHONDONTWRITEBYTECODE: 1
       SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
     outputs:
+      comment_id: "${{ steps.enter.outputs.comment_id }}"
       due: "${{ steps.enter.outputs.due }}"
+      pr: "${{ steps.enter.outputs.pr }}"
     steps:
       - name: Configure GH_HOST for enterprise compatibility
         id: ghes-host-config
@@ -2586,14 +2630,18 @@ jobs:
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           entered=$(python3 -I "$SHEPHERD" enter --config "$POLICY" --event "$GITHUB_EVENT_PATH" \
             --event-name "$GITHUB_EVENT_NAME" --actor "$GITHUB_TRIGGERING_ACTOR" --members "$MEMBERS" \
-            ${ISSUE:+--issue "$ISSUE"} --main-sha "$main_sha")
+            ${ISSUE:+--issue "$ISSUE"} ${PR:+--pr "$PR"} --main-sha "$main_sha")
           echo "$entered"
+          echo "pr=$(jq -r ".pr // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
+          echo "comment_id=$(jq -r ".comment_id // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
           jq -e '.due' <<< "$entered" > /dev/null && echo due=true >> "$GITHUB_OUTPUT" || true
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ISSUE: ${{ inputs.issue }}
           MEMBERS: ${{ vars.SHEPHERD_ALLOWED_USERS }}
+          PR: ${{ inputs.pr }}
       - name: Rewrite the progress comments and status labels
+        if: github.event_name != 'issue_comment' && !inputs.pr
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -2602,10 +2650,16 @@ jobs:
   pre_activation:
     name: pre_activation
     if: >
-      (github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd')) &&
-      (github.event_name != 'issues' ||
-      github.event.action != 'labeled' || github.event.label.name == 'shepherd')
+      (github.event_name != 'issue_comment' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
+      github.actor == 'aklr-shepherd[bot]') && (((github.event_name != 'issue_comment' || (github.event.action == 'created' &&
+      github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
+      github.event.comment.user.type == 'User')) &&
+      (github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd'))) && (github.event_name != 'issues' ||
+      github.event.action != 'labeled' || github.event.label.name == 'shepherd'))
     runs-on: ubuntu-slim
+    environment:
+      deployment: false
+      name: shepherd
     env:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
@@ -2653,8 +2707,12 @@ jobs:
       - detection
       - gate
       - safe_outputs
-    if: always() && (needs.gate.result == 'success' || contains(needs.*.result, 'failure'))
+    if: >
+      always() && github.event_name != 'issue_comment' && !inputs.pr && (needs.gate.result == 'success' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the progress job (workflow permissions default to none).
     permissions:
       contents: read
@@ -2728,6 +2786,9 @@ jobs:
       - detection
     if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
     runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.
+    environment:
+      deployment: false
+      name: shepherd
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:
       actions: write # Create or update workflow runs and artifacts.
@@ -2861,7 +2922,7 @@ jobs:
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
           GH_AW_SAFE_OUTPUT_JOBS: "{\"answer_request\":\"\"}"
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"create_pull_request\":{\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"aw_context_workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\"],\"max\":8,\"workflow_files\":{\"diagnose-stops\":\".lock.yml\",\"optimize-and-deliver-kernels\":\".lock.yml\"},\"workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"create_pull_request\":{\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"aw_context_workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\",\"maintain-pull-requests\"],\"max\":8,\"target-ref\":\"main\",\"workflow_files\":{\"diagnose-stops\":\".lock.yml\",\"maintain-pull-requests\":\".lock.yml\",\"optimize-and-deliver-kernels\":\".lock.yml\"},\"workflows\":[\"optimize-and-deliver-kernels\",\"diagnose-stops\",\"maintain-pull-requests\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
           GH_AW_CI_TRIGGER_TOKEN: ${{ secrets.GH_AW_CI_TRIGGER_TOKEN }}
           GITHUB_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}
           GH_AW_GITHUB_TOKEN_SOURCE: "app"

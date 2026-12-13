@@ -319,3 +319,92 @@ def test_kimi_k3_s_kda_launch_leaves_every_state_entry_it_does_not_write_word_fo
     words[tuple((~written).nonzero()[0])] += 1
     assert OpReference.check(reference, moved, expected, schema) == {}
     assert list(reference.check(moved, expected, schema)) == [state]
+
+
+_FORWARD_CONTEXT_MODULE = "sglang.srt.model_executor.forward_context"
+
+
+def kimi_k3_kda_backend(monkeypatch, cache, *, state_pool):
+    """SGLang's KDA backend behind the forward context, holding ``cache`` as the KDA layer 3's recurrent state: read
+    through its state pool (``state_pool``, SGLang 1.0.0) or through the request pool (0.5.23)."""
+    metadata = SimpleNamespace(
+        mamba_cache_indices=[10, 11, 12],
+        retrieve_next_token=None,
+        retrieve_next_sibling=None,
+        retrieve_parent_token=None,
+    )
+    backend = SimpleNamespace(forward_metadata=metadata, verify_intermediate_state_indices=[20, 21, 22])
+    states = {3: cache}
+    if state_pool:
+        backend.state_layer_cache = states.__getitem__
+        backend.req_to_token_pool = SimpleNamespace()
+    else:
+        backend.req_to_token_pool = SimpleNamespace(mamba2_layer_cache=states.__getitem__)
+    context = ModuleType(_FORWARD_CONTEXT_MODULE)
+    context.get_attn_backend = lambda: SimpleNamespace(linear_attn_backend=backend)
+    monkeypatch.setitem(sys.modules, _FORWARD_CONTEXT_MODULE, context)
+    return backend
+
+
+@pytest.mark.parametrize("state_pool", [True, False], ids=["1.0.0", "0.5.23"])
+def test_kimi_k3_s_kda_launch_takes_the_layer_s_state_where_sglang_s_kda_backend_reads_it(
+    monkeypatch, kimik3_spec, state_pool
+):
+    """kimik3_kda_front writes the pools SGLang's KDA verify reads: the layer's recurrent state from the backend's
+    state pool on SGLang 1.0.0 (whose request pool no longer slices it), from the request pool on 0.5.23."""
+    cache = SimpleNamespace(
+        conv=["conv"],
+        intermediate_conv_window=["window"],
+        temporal="ssm",
+        replayssm_rawv="v",
+        replayssm_rawk="k",
+        replayssm_g="g",
+        replayssm_beta="beta",
+    )
+    kimi_k3_kda_backend(monkeypatch, cache, state_pool=state_pool)
+    layer = SimpleNamespace(self_attn=SimpleNamespace(attn=SimpleNamespace(layer_id=3)))
+    assert kimik3_spec.front_state(layer, 2) == {
+        "conv_state": "conv",
+        "cache_indices": [10, 11],
+        "conv_window": "window",
+        "window_indices": [20, 21],
+        "ssm_state": "ssm",
+        "ring_v": "v",
+        "ring_k": "k",
+        "ring_g": "g",
+        "ring_beta": "beta",
+    }
+
+
+_LINEAR_ATTENTION_PACKAGE = "sglang.srt.layers.attention.linear"
+
+
+@pytest.mark.parametrize(
+    "ragged, reason", [(None, None), ("a layout", "ragged verify layout")], ids=["chains", "ragged"]
+)
+def test_kimi_k3_s_kda_launch_takes_a_verify_step_of_whole_chains_on_sglang_1_0_0(
+    monkeypatch, kimik3_spec, ragged, reason
+):
+    """On SGLang 1.0.0 a verify step's ragged layout is the ForwardBatch's (its DSpark verify input only seeds it)
+    and the layer's ring is in the backend's state pool: a ring-mode step of whole chains takes kimik3_kda_front, a
+    ragged one is left to SGLang."""
+    cache = SimpleNamespace(replayssm_rawv="v", intermediate_ssm=None)
+    backend = kimi_k3_kda_backend(monkeypatch, cache, state_pool=True)
+
+    class TritonKDAKernel:
+        pass
+
+    backend.kernel_dispatcher = SimpleNamespace(
+        verify_kernel=TritonKDAKernel(), verify_backend=SimpleNamespace(is_nv_cutedsl=lambda: False)
+    )
+    kda_backend = ModuleType(f"{_LINEAR_ATTENTION_PACKAGE}.kda_backend")
+    kda_backend.is_cuda = lambda: False
+    utils = ModuleType(f"{_LINEAR_ATTENTION_PACKAGE}.utils")
+    utils.pp_spec_stable_rows_enabled = lambda: False
+    package = ModuleType(_LINEAR_ATTENTION_PACKAGE)
+    package.kda_backend, package.utils = kda_backend, utils
+    for module in (package, kda_backend, utils):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    layer = SimpleNamespace(self_attn=SimpleNamespace(attn=SimpleNamespace(layer_id=3)))
+    step = SimpleNamespace(spec_info=SimpleNamespace(draft_token_num=8), ragged_verify_layout=ragged)
+    assert kimik3_spec.front_step_reason(layer, step, 16) == reason

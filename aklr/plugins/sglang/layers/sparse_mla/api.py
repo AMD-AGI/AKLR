@@ -29,8 +29,8 @@ _PREFILL_POINT_STEP = 1024
 # (target_verify, draft_extend, the draft decodes) to sparse_mla_verify
 @sglang_route(
     "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang",
-    # from the image's daily build of 0.5.23 on
-    versions=("0.5.22", ">=0.5.23.dev20261120"),
+    # from the image's daily build of 0.5.23 on; 1.0.0's is 0.5.23's
+    versions=("0.5.22", ">=0.5.23.dev20261120", "1.0.0"),
 )
 def _forward_tilelang(self, q_all, kv_cache, v_head_dim, page_table_1, sm_scale):
     """tilelang_sparse_fwd's attention as one op call, returned as _forward_tilelang returns it,

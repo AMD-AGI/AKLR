@@ -49,10 +49,6 @@ SGLANG_READS = {
         "req_to_token",
         "req_index_to_mamba_index_mapping",
         "mamba2_layer_cache",
-        # aklr: SGLang 0.5.23's request pool hands out the GDN and PLE states by layer
-        # id (its KV pool has no layer_router, SGLang 1.0's)
-        "short_conv_layer_cache",
-        "short_conv_layer_intermediate_cache",
         "conv",
         "temporal",
         "intermediate_ssm",
@@ -218,30 +214,14 @@ def _qsa_buffers(kvp, layer_id: int):
     )
 
 
-def _hybrid_pool(kvp):
-    """aklr: SGLang 0.5.23's pool of the mamba and PLE states, by layer id: the request
-    pool (``HybridReqToTokenPool``), which SGLang's own GDN backend and Qwen4-Exp's PLE
-    read them from; 0.5.23's KV pool has no ``layer_router``."""
-    from sglang.srt.model_executor.forward_context import get_req_to_token_pool
-
-    return get_req_to_token_pool()
-
-
 def gdn_cache(kvp, layer_id: int):
     """A GDN layer's conv / SSM states and their verify intermediates."""
-    if getattr(kvp, "layer_router", None) is None:  # aklr: SGLang 0.5.23
-        return _hybrid_pool(kvp).mamba2_layer_cache(layer_id)
     r = kvp.layer_router.read(layer_id, "state")
     return r.view.mamba2_layer_cache(r.view_layer_id)
 
 
 def ple_states(kvp, layer_id: int):
     """The PLE short-conv state and its verify intermediate."""
-    if getattr(kvp, "layer_router", None) is None:  # aklr: SGLang 0.5.23
-        rtp = _hybrid_pool(kvp)
-        return rtp.short_conv_layer_cache(layer_id), rtp.short_conv_layer_intermediate_cache(
-            layer_id
-        )
     r = kvp.layer_router.read(layer_id, "short_conv")
     return r.view.layer_cache(r.view_layer_id), r.view.layer_intermediate_cache(
         r.view_layer_id

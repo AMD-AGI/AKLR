@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 (SGLANG_USE_AITER=1, SGLANG_AITER_K3_OPT=1, AITER_SITUV2_A8W4=1, no alt
-stream, k3_ar_fusion off) for a Kimi-K3 MoE layer from o_proj on in a DSpark verify step, call for call as
-its decode CUDA graph holds them: o_proj (RowParallelLinear without its sum), the layer boundary's sum of the
-attention's output, the bank's MLP-side read (attn_res_hip with the pending output folded in),
-KimiK3MoE._forward_fused's single-collective branch (kimi_k3_latent_moe's baseline, then the one sum of the
-latent and shared partials), the latent RMSNorm, the up projection and the three-way tail add. The group's
+"""What sglang 0.5.23 and 1.0.0 run on gfx950 (SGLANG_USE_AITER=1, SGLANG_AITER_K3_OPT=1, AITER_SITUV2_A8W4=1,
+no alt stream, k3_ar_fusion off) for a Kimi-K3 MoE layer from o_proj on in a DSpark verify step, call for call
+as its decode CUDA graph holds them: o_proj (RowParallelLinear without its sum), the layer boundary's sum of
+the attention's output, the bank's MLP-side read (attn_res_hip with the pending output folded in),
+KimiK3MoE._forward_fused's (1.0.0: _forward_fused_hip's) single-collective branch (kimi_k3_latent_moe's
+baseline, then the one sum of the latent and shared partials), then the tail (``_latent_tail``). The group's
 sums take CustomAllreduce's copy-in path: sglang registers the graph's buffers after its capture, which the
 bench's capture does not."""
 
+from types import SimpleNamespace
 from unittest import mock
 
 import torch
@@ -20,6 +21,71 @@ from aklr.plugins.sglang.layers.dsa_indexer.baseline import replicated_linear
 from aklr.plugins.sglang.models.kimi_k3.baseline import KimiK3LatentMoeBaseline
 
 __all__ = ["Kimik3KdaFrontBaseline", "Kimik3MlaFrontBaseline", "Kimik3PostAttnBaseline"]
+
+
+def _latent_tail(latent, norm_weight, eps, up_weight, shared, prefix):
+    """The latent MoE's tail on the group's sums: [prefix +] shared + up_proj(RMSNorm(latent)). sglang 1.0.0's
+    _forward_fused_hip runs it as one launch (k3_latent_tail) at the rows that kernel takes; 0.5.23, and 1.0.0
+    elsewhere, as the latent RMSNorm, the up projection and the three-way add. (1.0.0's column-parallel tail,
+    which also computes the next layer's attention read in its all-gather, is past this layer's output.)"""
+    from sglang.srt.layers import layernorm
+    from sglang.srt.models import kimi_k3
+
+    try:
+        from sglang.kernels.ops.gemm import kimi_k3_latent_tail_hip as tail
+    except ImportError:  # sglang 0.5.23
+        tail = None
+    if tail is not None and tail.supports_latent_tail(latent, up_weight, shared, prefix):
+        return tail.k3_latent_tail(latent, norm_weight, eps, up_weight, shared, prefix)
+    up = replicated_linear(layernorm.rms_norm(latent, norm_weight, eps), up_weight)
+    return kimi_k3._add3(up, shared, prefix, prefetch_bc=True)
+
+
+def _chain_verify(mixed, a, b, conv_weight, conv_state, cache_indices, conv_window, window_indices, a_log,
+                  dt_bias, ssm_state, ring, lower_bound):  # fmt: skip
+    """KDAAttnBackend._forward_target_verify's gfx950 chain verify in ring mode: sglang 1.0.0's
+    kda_chain_verify_gfx950 (the convolution and the gated delta rule in one HIP launch) on the layer's
+    tensors; None where it declines the call, or on sglang 0.5.23, which has none."""
+    try:
+        from sglang.srt.layers.attention.linear.kda_backend_hip import kda_chain_verify_gfx950
+    except ImportError:  # sglang 0.5.23
+        return None
+    heads, width = a_log.shape[0], dt_bias.shape[-1]
+    layer = SimpleNamespace(
+        bias=None,
+        conv_weights=conv_weight,
+        A_log=a_log,
+        dt_bias=dt_bias,
+        num_q_heads=heads,
+        num_v_heads=heads,
+        head_k_dim=width,
+        head_v_dim=width,
+        lower_bound=lower_bound,
+    )
+    ring_v, ring_k, ring_g, ring_beta = ring
+    return kda_chain_verify_gfx950(
+        layer,
+        mixed_qkv=mixed,
+        a=a,
+        b=b,
+        draft_token_num=conv_window.shape[1],
+        conv_states=conv_state,
+        conv_state_indices=cache_indices,
+        ssm_states=ssm_state,
+        intermediate_state_cache=None,
+        intermediate_conv_window_cache=conv_window,
+        intermediate_state_indices=window_indices,
+        retrieve_next_token=None,
+        retrieve_next_sibling=None,
+        retrieve_parent_token=None,
+        ring_kwargs=dict(
+            cache_ring=True,
+            replayssm_rawv=ring_v,
+            replayssm_rawk=ring_k,
+            replayssm_g=ring_g,
+            replayssm_beta=ring_beta,
+        ),
+    )
 
 
 def _held(tensor, name, make):
@@ -35,7 +101,7 @@ class Kimik3PostAttnBaseline(DistOpBaseline):
     _comm = None
 
     def setup(self):
-        """What sglang 0.5.23 sets up on gfx950 before the first step: the small-batch MoE sort
+        """What sglang 0.5.23 and 1.0.0 set up on gfx950 before the first step: the small-batch MoE sort
         AiterRunnerCore patches into aiter (process-wide, as sglang's), and with more than one rank its TP
         group's custom all-reduce, aiter's CustomAllreduce over a gloo group of the ranks (GroupCoordinator's
         ca_comm). CustomAllreduce trades its IPC handles through the default store, which it takes to be a
@@ -103,8 +169,6 @@ class Kimik3PostAttnBaseline(DistOpBaseline):
         out=None,
     ):
         from sglang.kernels.ops.attention.attn_res_hip import attn_res_hip
-        from sglang.srt.layers import layernorm
-        from sglang.srt.models import kimi_k3
 
         rows, model_dim = prefix.shape
         latent_dim = latent_down_weight.shape[0]
@@ -152,10 +216,9 @@ class Kimik3PostAttnBaseline(DistOpBaseline):
             shared=partials[rows * latent_dim :].view(rows, model_dim),
         )
         sums = self._all_reduce(partials, tp_size)
-        latent = layernorm.rms_norm(sums[: rows * latent_dim].view(rows, latent_dim), latent_norm_weight, eps)
-        up = replicated_linear(latent, latent_up_weight)
+        latent = sums[: rows * latent_dim].view(rows, latent_dim)
         shared = sums[rows * latent_dim :].view(rows, model_dim)
-        return {"out": kimi_k3._add3(up, shared, stream, prefetch_bc=True)}
+        return {"out": _latent_tail(latent, latent_norm_weight, eps, latent_up_weight, shared, stream)}
 
 
 class Kimik3KdaFrontBaseline(OpBaseline):
@@ -190,23 +253,18 @@ class Kimik3KdaFrontBaseline(OpBaseline):
         lower_bound=-5.0,
         core=None,
     ):
-        """sglang 0.5.23's calls for a KDA layer up to o_proj in a DSpark verify step in ring mode, as its decode
-        CUDA graph holds them on gfx950 with this checkpoint (the in-projection unmerged, no alt stream): the
+        """sglang's calls for a KDA layer up to o_proj in a DSpark verify step in ring mode, as its decode CUDA
+        graph holds them on gfx950 with this checkpoint (the in-projection unmerged, no alt stream): the
         attention boundary's read (attn_res_hip), KimiK3DeltaAttention.forward_qkvbfg_fused's three projections
         (the unquantized linear's apply, then the tiny GEMM twice), KDAAttnBackend._forward_target_verify's
-        convolution and gated delta rule, each a Triton launch, and the gated output norm."""
+        convolution and gated delta rule (1.0.0: one HIP launch, ``_chain_verify``, where it takes the call;
+        0.5.23: a Triton launch each), and the gated output norm."""
         from sglang.kernels.ops.attention.attn_res_hip import attn_res_hip
         from sglang.kernels.ops.attention.fla.fused_norm_gate import rms_norm_gated
-        from sglang.kernels.ops.attention.linear.fused_sigmoid_gating_recurrent import (
-            fused_sigmoid_gating_delta_rule_update,
-        )
         from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
-        from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
 
-        rows, heads = prefix.shape[0], a_log.shape[0]
-        steps, proj = conv_window.shape[1], fb_weight.shape[0]
+        heads, proj = a_log.shape[0], fb_weight.shape[0]
         width = proj // heads
-        requests = rows // steps
         score_weight = _held(
             res_proj_weight, "_aklr_score_weight", lambda: res_norm_weight.float() * res_proj_weight.float()
         )
@@ -220,57 +278,79 @@ class Kimik3KdaFrontBaseline(OpBaseline):
         a = kimi_k3_tiny_gemm(bfa[..., :width], fb_weight)
         a = a.unflatten(-1, (-1, width)).unsqueeze(0)
         b = bfa[..., width : width + heads].unsqueeze(0)
-        convolved = causal_conv1d_update(
-            mixed.view(requests, steps, -1).transpose(1, 2),
-            conv_state.transpose(-1, -2),
-            conv_weight,
-            None,
-            activation="silu",
-            conv_state_indices=cache_indices,
-            intermediate_conv_window=conv_window.transpose(-1, -2),
-            intermediate_state_indices=window_indices,
-        )
-        q, k, v = (
-            c.unflatten(-1, (-1, width)).unsqueeze(0)
-            for c in convolved.transpose(1, 2).reshape(rows, -1).split([proj, proj, proj], dim=-1)
-        )
-        # each request's tokens, a row after another: the verify step's query starts
-        starts = _held(
-            cache_indices,
-            f"_aklr_starts_{steps}",
-            lambda: torch.arange(0, rows + 1, steps, dtype=torch.int32, device=prefix.device),
-        )
-        out = fused_sigmoid_gating_delta_rule_update(
-            A_log=a_log.view(1, 1, heads, 1),
-            a=a,
-            dt_bias=dt_bias.reshape(-1),
-            softplus_beta=1.0,
-            softplus_threshold=20.0,
-            q=q,
-            k=k,
-            v=v,
-            b=b,
-            initial_state_source=ssm_state,
-            initial_state_indices=cache_indices,
-            cu_seqlens=starts,
-            use_qk_l2norm_in_kernel=True,
-            is_kda=True,
-            disable_state_update=True,
-            intermediate_states_buffer=None,
-            intermediate_state_indices=window_indices,
-            cache_steps=steps,
-            retrieve_parent_token=None,
-            lower_bound=lower_bound,
-            cache_ring=True,
-            replayssm_rawv=ring_v,
-            replayssm_rawk=ring_k,
-            replayssm_g=ring_g,
-            replayssm_beta=ring_beta,
-        )
+        verify = (
+            mixed, a, b, conv_weight, conv_state, cache_indices, conv_window, window_indices, a_log, dt_bias,
+            ssm_state, (ring_v, ring_k, ring_g, ring_beta), lower_bound,
+        )  # fmt: skip
+        out = _chain_verify(*verify)
+        if out is None:
+            out = _unfused_verify(*verify)
         normed = rms_norm_gated(
             out, gate.unflatten(-1, (-1, width)), onorm_weight, None, activation="sigmoid", eps=eps
         )
         return {"core": normed.squeeze(0).flatten(-2)}
+
+
+def _unfused_verify(mixed, a, b, conv_weight, conv_state, cache_indices, conv_window, window_indices, a_log,
+                    dt_bias, ssm_state, ring, lower_bound):  # fmt: skip
+    """The verify's convolution and gated delta rule as two Triton launches, as sglang 0.5.23 runs them (and
+    1.0.0 where its chain verify declines): causal_conv1d_update, then fused_sigmoid_gating_delta_rule_update."""
+    from sglang.kernels.ops.attention.linear.fused_sigmoid_gating_recurrent import (
+        fused_sigmoid_gating_delta_rule_update,
+    )
+    from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
+
+    rows, heads, steps = mixed.shape[0], a_log.shape[0], conv_window.shape[1]
+    proj, requests = mixed.shape[-1] // 3, rows // steps
+    width = proj // heads
+    ring_v, ring_k, ring_g, ring_beta = ring
+    convolved = causal_conv1d_update(
+        mixed.view(requests, steps, -1).transpose(1, 2),
+        conv_state.transpose(-1, -2),
+        conv_weight,
+        None,
+        activation="silu",
+        conv_state_indices=cache_indices,
+        intermediate_conv_window=conv_window.transpose(-1, -2),
+        intermediate_state_indices=window_indices,
+    )
+    q, k, v = (
+        c.unflatten(-1, (-1, width)).unsqueeze(0)
+        for c in convolved.transpose(1, 2).reshape(rows, -1).split([proj, proj, proj], dim=-1)
+    )
+    # each request's tokens, a row after another: the verify step's query starts
+    starts = _held(
+        cache_indices,
+        f"_aklr_starts_{steps}",
+        lambda: torch.arange(0, rows + 1, steps, dtype=torch.int32, device=mixed.device),
+    )
+    return fused_sigmoid_gating_delta_rule_update(
+        A_log=a_log.view(1, 1, heads, 1),
+        a=a,
+        dt_bias=dt_bias.reshape(-1),
+        softplus_beta=1.0,
+        softplus_threshold=20.0,
+        q=q,
+        k=k,
+        v=v,
+        b=b,
+        initial_state_source=ssm_state,
+        initial_state_indices=cache_indices,
+        cu_seqlens=starts,
+        use_qk_l2norm_in_kernel=True,
+        is_kda=True,
+        disable_state_update=True,
+        intermediate_states_buffer=None,
+        intermediate_state_indices=window_indices,
+        cache_steps=steps,
+        retrieve_parent_token=None,
+        lower_bound=lower_bound,
+        cache_ring=True,
+        replayssm_rawv=ring_v,
+        replayssm_rawk=ring_k,
+        replayssm_g=ring_g,
+        replayssm_beta=ring_beta,
+    )
 
 
 def _fused_qk_rmsnorm(q, q_weight, k, k_weight, eps):
@@ -295,6 +375,16 @@ def _fused_qk_rmsnorm(q, q_weight, k, k_weight, eps):
         quant_type=QuantType.No,
     )
     return q_out, k_out
+
+
+def _qrep_linear(x, weight):
+    """forward_absorb_rocm_prepare's q_b over every head: sglang 1.0.0's a16w16_linear (aiter's tuned GEMM, else
+    F.linear), F.linear on 0.5.23."""
+    try:
+        from sglang.srt.layers.quantization.unquant_hip import a16w16_linear
+    except ImportError:  # sglang 0.5.23
+        return torch.nn.functional.linear(x, weight)
+    return a16w16_linear(x, weight)
 
 
 def _replicated(tensor, name, tp_size):
@@ -333,12 +423,13 @@ class Kimik3MlaFrontBaseline(DistOpBaseline):
         k_pe8=None,
         gate=None,
     ):
-        """sglang 0.5.23's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context
-        parallelism with the query replicated, as its decode CUDA graph holds them on gfx950: the attention
-        boundary's read (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_
-        rocm_prepare's fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight) and the absorb's bmm
-        (w_kc_qrep), then the verify's query: the absorbed query and rope concatenated, cast to float8_e4m3fn and its
-        heads repeated to the kernel's (_forward_verify_asm_cprr); and the KV write's casts of its rows."""
+        """sglang's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context parallelism
+        with the query replicated, as its decode CUDA graph holds them on gfx950: the attention boundary's read
+        (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_rocm_prepare's
+        fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight; 1.0.0: through ``_qrep_linear``) and
+        the absorb's bmm (w_kc_qrep), then the verify's query: the absorbed query and rope concatenated, cast to
+        float8_e4m3fn and its heads repeated to the kernel's (_forward_verify_asm_cprr); and the KV write's casts
+        of its rows."""
         from sglang.kernels.ops.attention.attn_res_hip import attn_res_hip
 
         rows = prefix.shape[0]
@@ -364,7 +455,7 @@ class Kimik3MlaFrontBaseline(DistOpBaseline):
         q_lat, k_nope = _fused_qk_rmsnorm(
             latent[:, :q_lora], q_a_norm_weight, latent[:, q_lora : q_lora + kv_lora], kv_a_norm_weight, eps
         )
-        q = torch.nn.functional.linear(q_lat, q_b_qrep).view(rows, heads * tp_size, -1)
+        q = _qrep_linear(q_lat, q_b_qrep).view(rows, heads * tp_size, -1)
         q_nope, q_pe = q[..., :nope], q[..., nope:]
         absorbed = torch.bmm(q_nope.transpose(0, 1), kc_qrep).transpose(0, 1)
         packed = torch.cat([absorbed, q_pe], dim=-1).view(rows, -1).to(fp8).view(rows, heads * tp_size, -1)

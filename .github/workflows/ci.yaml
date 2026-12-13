@@ -404,7 +404,7 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 60
+      TIMEOUT_MINUTES: 90
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm

@@ -66,7 +66,7 @@ def muse_spark_draft_markov_finish(
 @vllm_route(
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._generate_draft",
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _sample_sequential(self, num_reqs, head_hidden):
     """The sequential sampling of Muse Spark's DSpark draft with the vocabulary left split over the
@@ -138,8 +138,10 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
     if (
         transform is None
         or getattr(model, "has_recurrent_markov_head", False)
-        # a draft that samples with its own kernels, or cannot leave its logits on the ranks
+        # a draft that samples with its own kernels (vLLM 0.35.0 hands it the Markov rounds too:
+        # sample_markov_chain), or cannot leave its logits on the ranks
         or hasattr(model, "sample_sequential")
+        or hasattr(model, "sample_markov_chain")
         or not hasattr(model, "compute_draft_logits_local")
         or speculator._draft_topk is not None
         # the head reads each round's embedding, and the estimator each round's logits

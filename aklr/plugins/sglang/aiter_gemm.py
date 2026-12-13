@@ -25,7 +25,7 @@ def _per_row(scale, rows: int) -> bool:
     return scale.dtype == torch.float32 and tuple(scale.shape) in ((rows, 1), (rows,))
 
 
-@sglang_route("sglang.srt.layers.quantization.fp8_utils.gemm_a8w8_bpreshuffle", versions=("0.5.23",))
+@sglang_route("sglang.srt.layers.quantization.fp8_utils.gemm_a8w8_bpreshuffle", versions=("0.5.23", "1.0.0"))
 def _gemm_a8w8_bpreshuffle(*args, **kwargs):
     # sglang's global is aiter's wrapper, which takes (*args, **kwargs) for aiter's gemm_a8w8_bpreshuffle
     return _serve(*args, **kwargs)

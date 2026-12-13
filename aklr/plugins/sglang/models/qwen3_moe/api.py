@@ -24,7 +24,8 @@ def qwen3_moe_fp8_moe(
 
 
 @sglang_route(
-    "sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _moe_forward_normal(self, hidden_states):
     """The block's gate, top-k and experts on this rank as one op call; sglang's layer
