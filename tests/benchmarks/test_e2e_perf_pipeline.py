@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """pipeline plans one group, sweeps it, reports, and removes the default work and cache."""
 
 from __future__ import annotations
