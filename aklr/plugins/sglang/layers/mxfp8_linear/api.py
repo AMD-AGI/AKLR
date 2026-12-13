@@ -15,7 +15,7 @@ def mxfp8_linear(x, x_scale, w, w_scale, out=None): ...
 
 
 @sglang_route(
-    "sglang.kernels.ops.gemm.mxfp8_aiter_gfx95.aiter_mxfp8_blockscaled_linear", versions=("0.5.23",)
+    "sglang.kernels.ops.gemm.mxfp8_aiter_gfx95.aiter_mxfp8_blockscaled_linear", versions=("0.5.23", "1.0.0")
 )
 def _aiter_mxfp8_blockscaled_linear(
     input, weight, weight_scale_ue8m0, input_scale=None, bias=None, weight_preshuffled=False
