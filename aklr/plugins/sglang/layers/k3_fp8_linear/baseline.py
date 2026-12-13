@@ -84,7 +84,13 @@ class KimiK3Fp8MoeFrontBaseline(OpBaseline):
 class KimiK3Mxfp8LinearBaseline(OpBaseline):
     def baseline(self, *, x, weight, weight_scale, out_dtype, out=None):
         """What sglang 1.0.0 runs for the projection: its plain linear method (UnquantizedLinearMethod.apply, which
-        takes AITER's tuned GEMM or hipBLASLt on ROCm) on the bf16 weight, here the MXFP8 weight dequantized once."""
+        takes AITER's tuned GEMM or hipBLASLt on ROCm) on the bf16 weight, here the MXFP8 weight dequantized once.
+
+        One GEMM of the whole weight, as the op holds no split point. Past its merged token limit (256 rows) sglang
+        runs Kimi-K3's merged in-projection as two GEMMs, one after the other: the [q, k, v, g] rows through this
+        linear method, the [f_a | b] rows through kimi_k3_tiny_gemm. On MI355X at TP8's shapes those two take 5.5-6.6%
+        less time than the one merged GEMM at 320, 352 and 384 rows, so the speedups recorded against it are about
+        6% above the ones against sglang's own path there."""
         from types import SimpleNamespace
 
         from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod

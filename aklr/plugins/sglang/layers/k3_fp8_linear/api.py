@@ -59,11 +59,13 @@ _MODULE = "sglang.srt.models.kimi_k3"
 _VERSIONS = ("1.0.0",)
 # a decode or verify step's rows the copies serve (concurrency 1 to 16 at 8 verify tokens a request)
 MAX_ROWS = 128
-_PROBE_ROWS = (8, 16, 64, MAX_ROWS)
 # the rows the MXFP8 (W8A8) copies serve: up to a concurrency-48 verify step's, where the projections are MFMA-bound
 MX_MAX_ROWS = 384
-_MX_PROBE_ROWS = (MAX_ROWS, MX_MAX_ROWS)
 FP8_MAX = 448.0
+_DIRECT_UPDATE_ERROR = (
+    "load_format='direct' does not refresh AKLR's fp8 and MXFP8 copies of the Kimi-K3 projections; update weights "
+    "with the default load format."
+)
 
 
 @api(KIMI_K3_FP8_LINEAR)
@@ -135,12 +137,13 @@ def _aiter_installed() -> bool:
     return True
 
 
-def _served(op, model_dim, device, *operands, probe_rows=_PROBE_ROWS, **params) -> FallbackReason | None:
-    """None where the dispatcher serves ``op`` on these operands at some of the probe rows, else the first reason."""
+def _served(op, model_dim, device, *operands, max_rows=MAX_ROWS, **params) -> FallbackReason | None:
+    """None where the dispatcher serves ``op`` on these operands at some row count up to ``max_rows`` (it matches a
+    workload's rows exactly), else the first reason."""
+    x = torch.empty(max_rows, model_dim, dtype=torch.bfloat16, device=device)
     reason = None
-    for rows in probe_rows:
-        x = torch.empty(rows, model_dim, dtype=torch.bfloat16, device=device)
-        served = op.serving(x, *operands, **params)
+    for rows in range(1, max_rows + 1):
+        served = op.serving(x[:rows], *operands, **params)
         if not isinstance(served, FallbackReason):
             return None
         reason = reason or served
@@ -221,11 +224,15 @@ def _plain_linear_weight(linear) -> torch.Tensor | None:
 def attach(model) -> None:
     """The fp8 copies on every KDA in-projection, MoE front and MoE latent up-projection of ``model`` (sglang's
     KimiK3LinearForCausalLM), where the dispatcher serves the op on the first layer of each kind; existing copies are
-    refreshed in place (captured graphs hold their storage)."""
+    refreshed in place (captured graphs hold their storage). sglang's direct weight update skips the post-load that
+    refreshes them: a model holding a copy rejects it (``_direct_weight_update_error``)."""
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention, KimiK3MoE
 
     if not _aiter_installed():
         _LOGGER.warning("aklr fp8 linear: no fp8 copies (AITER is not installed)")
+        return
+    if exact_inference():
+        _LOGGER.warning("aklr fp8 linear: no fp8 copies (batch-invariant or deterministic inference)")
         return
     layers = [layer for layer in model.model.layers if hasattr(layer, "mlp")]
     kinds = {
@@ -253,13 +260,17 @@ def attach(model) -> None:
             torch.bfloat16,
         ),
     }
+    copied = False
     for kind, (modules, weight_of, attr, out_dtype) in kinds.items():
-        modules = [m for m in modules if weight_of(m) is not None]
+        shuffled = attr != "_aklr_fp8_front"
+        modules = [
+            m for m in modules if weight_of(m) is not None and (not shuffled or _shuffle_tiles(weight_of(m)))
+        ]
         if not modules:
             continue
         held = getattr(modules[0], attr, None)
         if held is None:
-            first = quantize(weight_of(modules[0]), shuffled=attr != "_aklr_fp8_front")
+            first = quantize(weight_of(modules[0]), shuffled=shuffled)
             model_dim, device = first[0].shape[1], first[0].device
             if attr == "_aklr_fp8_front":
                 # the front's own op, its router rows in the same launch
@@ -290,7 +301,7 @@ def attach(model) -> None:
                     module._aklr_fp8_front_parts = _front_parts(module, codes, scale)
         n_bytes = 0
         for module in modules:
-            codes, scale = quantize(weight_of(module), shuffled=attr != "_aklr_fp8_front")
+            codes, scale = quantize(weight_of(module), shuffled=shuffled)
             held = getattr(module, attr)
             held[0].copy_(codes)
             held[1].copy_(scale)
@@ -304,6 +315,7 @@ def attach(model) -> None:
             n_bytes / 2**30,
             MAX_ROWS,
         )
+        copied = True
     # sglang makes the in-projection's stand-in layer anew at every post-load, the merged weight in the same storage:
     # its MXFP8 copy lives on the attention module, whose storage captured graphs hold, and goes to the new stand-in
     # before the refresh
@@ -316,12 +328,12 @@ def attach(model) -> None:
         held = getattr(attn, "_aklr_mxfp8_in_proj", None)
         if held is not None and getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None) is None:
             attn._qkvgbfa_layer._aklr_mxfp8_linear = held
-    _attach_mx("KDA in-projection", [attn._qkvgbfa_layer for attn in kda])
+    copied |= _attach_mx("KDA in-projection", [attn._qkvgbfa_layer for attn in kda])
     for attn in kda:
         held = getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None)
         if held is not None:
             attn._aklr_mxfp8_in_proj = held
-    _attach_mx_front(
+    copied |= _attach_mx_front(
         [
             layer.mlp
             for layer in layers
@@ -331,6 +343,13 @@ def attach(model) -> None:
             and _front_rows(layer.mlp)[0] % 16 == 0
         ]
     )
+    if copied:
+        model._direct_weight_update_error = _DIRECT_UPDATE_ERROR
+
+
+def _shuffle_tiles(weight) -> bool:
+    """Whether ``weight``'s fp8 codes tile as aiter's 16 x 16 shuffle takes them (16-row tiles of 32 columns)."""
+    return weight.shape[0] % 16 == 0 and weight.shape[1] % 32 == 0
 
 
 def _mx_tiles(weight) -> bool:
@@ -338,11 +357,11 @@ def _mx_tiles(weight) -> bool:
     return weight is not None and weight.shape[0] % 16 == 0 and weight.shape[1] % 128 == 0
 
 
-def _attach_mx(kind, linears) -> None:
+def _attach_mx(kind, linears) -> bool:
     """The MXFP8 copies (``_aklr_mxfp8_linear``) of the plain bf16 linears ``linears`` of one kind, where the dispatcher
-    serves kimi_k3_mxfp8_linear on the first; existing copies refreshed in place."""
+    serves kimi_k3_mxfp8_linear on the first; existing copies refreshed in place. Whether they hold copies."""
     if not linears:
-        return
+        return False
     if getattr(linears[0], "_aklr_mxfp8_linear", None) is None:
         first = quantize_mx(linears[0].weight)
         reason = _served(
@@ -350,12 +369,12 @@ def _attach_mx(kind, linears) -> None:
             first[0].shape[1],
             first[0].device,
             *first,
-            probe_rows=_MX_PROBE_ROWS,
+            max_rows=MX_MAX_ROWS,
             out_dtype=torch.bfloat16,
         )
         if reason is not None:
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the %s (%s)", kind, reason.value)
-            return
+            return False
     fresh = [
         linear
         for linear in linears
@@ -388,14 +407,15 @@ def _attach_mx(kind, linears) -> None:
         n_bytes / 2**30,
         MX_MAX_ROWS,
     )
+    return True
 
 
-def _attach_mx_front(moes) -> None:
+def _attach_mx_front(moes) -> bool:
     """The MXFP8 copies (``_aklr_mxfp8_front``) of the MoE layers' merged fronts without their routers ([gate_up |
     latent], the gate_up rows whole 16-row tiles so each block is a view), where the dispatcher serves
-    kimi_k3_mxfp8_moe_front on the first; existing copies refreshed in place."""
+    kimi_k3_mxfp8_moe_front on the first; existing copies refreshed in place. Whether they hold copies."""
     if not moes:
-        return
+        return False
     if getattr(moes[0], "_aklr_mxfp8_front", None) is None:
         first = quantize_mx(_front_weight(moes[0]))
         reason = _served(
@@ -403,11 +423,11 @@ def _attach_mx_front(moes) -> None:
             first[0].shape[1],
             first[0].device,
             *_front_parts(moes[0], *first),
-            probe_rows=_MX_PROBE_ROWS,
+            max_rows=MX_MAX_ROWS,
         )
         if reason is not None:
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the MoE front (%s)", reason.value)
-            return
+            return False
     shapes = [_copy_shape(moe, _front_weight) for moe in moes]
     fresh = [
         (moe, shape)
@@ -437,6 +457,7 @@ def _attach_mx_front(moes) -> None:
         n_bytes / 2**30,
         MX_MAX_ROWS,
     )
+    return True
 
 
 @sglang_route(f"{_MODULE}.KimiK3LinearForCausalLM.post_load_weights", versions=_VERSIONS, around=True)

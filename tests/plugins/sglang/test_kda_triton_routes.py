@@ -1200,7 +1200,10 @@ LINEAR = "sglang.srt.layers.quantization.unquant.UnquantizedLinearMethod"
 APPLY = next(d.route for d in hook.routes() if d.target == f"{LINEAR}.apply")
 APPLY_INTO = next(d.route for d in hook.routes() if d.target == f"{LINEAR}.apply_into")
 # a MoE layer's merged front at a small size: [shared gate_up | router | latent down_proj] rows
-GATE_UP, EXPERTS, LATENT = 32, 16, 48
+GATE_UP, EXPERTS, LATENT = 32, 16, 64
+# the merged in-projection's rows ([q, k, v, g | f_a | b] padded to 8 rows) at a size aiter's 16 x 16 shuffle tiles,
+# as sglang's 6288 at TP8 do
+IN_PROJ_ROWS = QKVG + BFA + 8
 
 
 # an attention o_proj at a small size: the hidden size out of the heads' width
@@ -1235,7 +1238,7 @@ class KdaAttention:
     """sglang 1.0.0's KDA layer as attach reads it: its merged in-projection's stand-in layer and its o_proj."""
 
     def __init__(self, gen):
-        self._qkvgbfa_layer = SimpleNamespace(weight=randn(gen, QKVG + BFA, MODEL))
+        self._qkvgbfa_layer = SimpleNamespace(weight=randn(gen, IN_PROJ_ROWS, MODEL))
         self.o_proj = o_proj(gen)
 
     @property
@@ -1277,7 +1280,9 @@ class KimiK3Models(ModuleType):
 
 
 def shuffled(weight, layout):
-    """aiter's shuffle_weight as attach sees it: the codes as they are (the identity here), marked as its output is."""
+    """aiter's shuffle_weight as attach sees it: whole tiles only (16 rows, 32 fp8 columns), the codes as they are
+    (the identity here), marked as its output is."""
+    assert weight.shape[0] % 16 == 0 and weight.shape[1] % 32 == 0
     weight.is_shuffled = True
     return weight
 
@@ -1394,6 +1399,30 @@ def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
     assert not fp8_op.calls and not fp8_op.front.calls
 
 
+def test_a_copy_is_made_where_its_op_serves_any_row_count(k3_model, fp8_op):
+    """The dispatcher matches a workload's rows exactly: a schema of 72 rows alone (the latent up-projection's at a
+    concurrency-9 verify step) is enough for the copy."""
+    served = SimpleNamespace(misc={})
+    fp8_op.serving = lambda x, *weights, **params: served if x.shape[0] == 72 else FallbackReason.NO_SCHEMA
+    fp8_op.front.verdict = FallbackReason.NO_SCHEMA
+    fp8_api.attach(k3_model)
+    up = k3_model.model.layers[1].mlp.routed_expert_up_proj
+    assert same(linear_copy(up, LATENT, fp8_op), quantized(up.weight))
+
+
+def test_a_projection_aiters_shuffle_does_not_tile_holds_no_fp8_copy(k3_model, fp8_op):
+    """aiter's 16 x 16 shuffle takes whole tiles: a merged in-projection whose rows sglang pads to 8 only (12440 at
+    TP4) holds no fp8 copy, and the load goes on, the other projections' copies made."""
+    kda = [layer.self_attn for layer in k3_model.model.layers if isinstance(layer.self_attn, KdaAttention)]
+    for attn in kda:
+        attn.use_in_projection_weight(randn(torch.Generator().manual_seed(6), QKVG + BFA, MODEL))
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(5), 8, MODEL)
+    assert all(fp8_api.in_projection(attn, x) is None for attn in kda) and not fp8_op.calls
+    up = k3_model.model.layers[1].mlp.routed_expert_up_proj
+    assert same(linear_copy(up, LATENT, fp8_op), quantized(up.weight))
+
+
 def test_a_second_post_load_refreshes_the_copies_in_place(k3_model, fp8_op):
     """Captured graphs hold the copies' storage: a later post-load writes the new weights' codes into it."""
     fp8_api.attach(k3_model)
@@ -1442,6 +1471,32 @@ def test_under_batch_invariant_or_deterministic_inference_the_copies_serve_nothi
     assert APPLY(UnquantizedLinearMethod(), up, x) is FallbackReason.OUT_OF_CONTRACT
     output = torch.empty(8, MODEL, dtype=torch.bfloat16)
     assert APPLY_INTO(UnquantizedLinearMethod(), up, x, output) is FallbackReason.OUT_OF_CONTRACT
+    assert not fp8_op.calls and not fp8_op.front.calls and not mx.calls
+
+
+@pytest.mark.parametrize("mode", ["batch_invariant", "deterministic"])
+def test_a_server_running_batch_invariant_or_deterministic_inference_makes_no_copy(
+    k3_model, fp8_op, monkeypatch, mode
+):
+    """No route serves a copy on such a server: its post-load makes none, the memory left to sglang's KV pool (with
+    the switch off again the routes find none)."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    setattr(k3_model.modes, mode, True)
+    fp8_api.attach(k3_model)
+    setattr(k3_model.modes, mode, False)
+    x, up = (
+        randn(torch.Generator().manual_seed(3), 8, MODEL),
+        randn(torch.Generator().manual_seed(4), 8, LATENT),
+    )
+    for layer in k3_model.model.layers:
+        assert FRONT(layer.mlp, x) is FallbackReason.OUT_OF_CONTRACT
+        linear = layer.mlp.routed_expert_up_proj
+        assert APPLY(UnquantizedLinearMethod(), linear, up) is FallbackReason.OUT_OF_CONTRACT
+        if isinstance(layer.self_attn, KdaAttention):
+            assert fp8_api.in_projection(layer.self_attn, x) is None
+            layer_in = layer.self_attn.in_projection_layer
+            assert APPLY(UnquantizedLinearMethod(), layer_in, x) is FallbackReason.OUT_OF_CONTRACT
     assert not fp8_op.calls and not fp8_op.front.calls and not mx.calls
 
 
