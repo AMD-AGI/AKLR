@@ -16,7 +16,9 @@ The in-projection reads its copy through kda_in_proj's route, in a target verify
 o_proj has no copy: at TP8 its input is 1536 wide, a shape the ops have no schema of. The copies are made only where the
 dispatcher serves the op at some of those rows on every kind of layer (a measured schema of each shape): without
 the schemas the server runs as it would without the routes, holding no copy. One line is logged at load either
-way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back.
+way. ``AKLR_DISABLE`` with a contract's id turns that op off and makes none of its copies:
+``kimi_k3_fp8_linear@1.0,kimi_k3_fp8_moe_front@1.0,kimi_k3_mxfp8_linear@1.0,kimi_k3_mxfp8_moe_front@1.0`` turns off
+every op here.
 
 Past those rows, up to a concurrency-48 verify step's (``MX_MAX_ROWS``), the projections are MFMA-bound: there the
 merged in-projection and the MoE front read MXFP8 copies (W8A8, x quantized every call; the router stays bf16) through
@@ -31,6 +33,7 @@ import math
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.k3_fp8_linear.contract import (
@@ -62,9 +65,11 @@ MAX_ROWS = 128
 # the rows the MXFP8 (W8A8) copies serve: up to a concurrency-48 verify step's, where the projections are MFMA-bound
 MX_MAX_ROWS = 384
 FP8_MAX = 448.0
-_DIRECT_UPDATE_ERROR = (
-    "load_format='direct' does not refresh AKLR's fp8 and MXFP8 copies of the Kimi-K3 projections; update weights "
-    "with the default load format."
+_ONLINE_UPDATE_ERROR = (
+    "Online weight updates are not supported while AKLR holds fp8 or MXFP8 copies of the Kimi-K3 projections: "
+    "captured CUDA graphs hold the copies, and a direct or custom-loader update skips the post-load that refreshes "
+    "them. Restart with AKLR_DISABLE=kimi_k3_fp8_linear@1.0,kimi_k3_fp8_moe_front@1.0,kimi_k3_mxfp8_linear@1.0,"
+    "kimi_k3_mxfp8_moe_front@1.0 to update weights online."
 )
 
 
@@ -135,6 +140,12 @@ def _aiter_installed() -> bool:
     except ImportError:
         return False
     return True
+
+
+def _disabled(contract) -> bool:
+    """Whether AKLR_DISABLE turns ``contract``'s op off (AKLR as a whole, or its id): its copy is not quantized even
+    to probe the dispatcher."""
+    return env.all_disabled() or contract.contract_id in env.disabled_contracts()
 
 
 def _served(op, model_dim, device, *operands, max_rows=MAX_ROWS, **params) -> FallbackReason | None:
@@ -224,8 +235,9 @@ def _plain_linear_weight(linear) -> torch.Tensor | None:
 def attach(model) -> None:
     """The fp8 copies on every KDA in-projection, MoE front and MoE latent up-projection of ``model`` (sglang's
     KimiK3LinearForCausalLM), where the dispatcher serves the op on the first layer of each kind; existing copies are
-    refreshed in place (captured graphs hold their storage). sglang's direct weight update skips the post-load that
-    refreshes them: a model holding a copy rejects it (``_direct_weight_update_error``)."""
+    refreshed in place (captured graphs hold their storage). sglang's direct and custom-loader weight updates skip
+    the post-load that refreshes them: a model holding a copy rejects every online update, as sglang's own derived
+    weight caches do (``_derived_weight_cache_error``). An op AKLR_DISABLE turns off makes no copy."""
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention, KimiK3MoE
 
     if not _aiter_installed():
@@ -270,6 +282,10 @@ def attach(model) -> None:
             continue
         held = getattr(modules[0], attr, None)
         if held is None:
+            contract = KIMI_K3_FP8_MOE_FRONT if attr == "_aklr_fp8_front" else KIMI_K3_FP8_LINEAR
+            if _disabled(contract):
+                _LOGGER.warning("aklr fp8 linear: no fp8 copy of the %s (disabled)", kind)
+                continue
             first = quantize(weight_of(modules[0]), shuffled=shuffled)
             model_dim, device = first[0].shape[1], first[0].device
             if attr == "_aklr_fp8_front":
@@ -344,7 +360,7 @@ def attach(model) -> None:
         ]
     )
     if copied:
-        model._direct_weight_update_error = _DIRECT_UPDATE_ERROR
+        model._derived_weight_cache_error = _ONLINE_UPDATE_ERROR
 
 
 def _shuffle_tiles(weight) -> bool:
@@ -363,6 +379,9 @@ def _attach_mx(kind, linears) -> bool:
     if not linears:
         return False
     if getattr(linears[0], "_aklr_mxfp8_linear", None) is None:
+        if _disabled(KIMI_K3_MXFP8_LINEAR):
+            _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the %s (disabled)", kind)
+            return False
         first = quantize_mx(linears[0].weight)
         reason = _served(
             kimi_k3_mxfp8_linear,
@@ -417,6 +436,9 @@ def _attach_mx_front(moes) -> bool:
     if not moes:
         return False
     if getattr(moes[0], "_aklr_mxfp8_front", None) is None:
+        if _disabled(KIMI_K3_MXFP8_MOE_FRONT):
+            _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the MoE front (disabled)")
+            return False
         first = quantize_mx(_front_weight(moes[0]))
         reason = _served(
             kimi_k3_mxfp8_moe_front,

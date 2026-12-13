@@ -995,13 +995,15 @@ def test_a_declined_gated_op_leaves_f_b_and_o_norm_to_the_layer(gated, declines)
         assert call["a"].data_ptr() == gated.in_proj.op.outputs[2].data_ptr()
 
 
-def on_sglang_1_0(gated, monkeypatch):
-    """The gated forward as on sglang 1.0.0's gfx950: the whole in-projection merged into one weight (its GEMM is
-    sglang's: ``gated.merged`` its layer), and the backend's own gfx950 chain verify ahead of its Triton kernel; f_b
-    where sglang applies it, AITER's tuned GEMM, recorded."""
+def on_sglang_1_0(gated, monkeypatch, gfx950=True):
+    """The gated forward as on sglang 1.0.0's ROCm, gfx950 unless ``gfx950`` is False: the whole in-projection merged
+    into one weight (its GEMM is sglang's: ``gated.merged`` its layer), and the backend's own gfx950 chain verify
+    ahead of its Triton kernel; f_b where sglang applies it, AITER's tuned GEMM on gfx950, recorded."""
     w_qkvg, w_bfa, _ = gated.in_proj.weights
     gated.merged = gated.layer.merge_in_projection(w_qkvg, w_bfa)
     gated.layer.backend.use_hip_chain_verify()
+    kimi_k3 = KimiK3Models(gfx950=gfx950)
+    monkeypatch.setitem(sys.modules, kimi_k3.__name__, kimi_k3)
     hip = ModuleType("sglang.srt.models.kimi_k3_amd.kimi_k3_hip")
     hip.calls = []
     hip.kda_f_b_gemm_hip = lambda f_a, w: hip.calls.append((f_a, w)) or tiny_gemm(f_a, w)
@@ -1031,13 +1033,18 @@ def test_on_sglang_1_0_the_gated_op_takes_the_merged_in_projections_f_a_past_its
     assert torch.equal(f_a[:, 0], merged[:, QKVG : QKVG + DIM])
 
 
-def test_on_sglang_1_0_a_declined_gated_op_applies_f_b_as_sglang_does(gated, monkeypatch):
-    """Where the gated op declines on sglang 1.0.0, f_b runs as its merged in-projection runs it (AITER's tuned GEMM
-    on f_a in place) and the plain verify leaves the chain to sglang's gfx950 kernel; sglang runs o_norm."""
-    hip = on_sglang_1_0(gated, monkeypatch)
+@pytest.mark.parametrize("gfx950", [True, False], ids=["gfx950", "other_rocm"])
+def test_on_sglang_1_0_a_declined_gated_op_applies_f_b_as_sglang_does(gated, monkeypatch, gfx950):
+    """Where the gated op declines on sglang 1.0.0, f_b runs as its merged in-projection runs it: AITER's tuned GEMM
+    on f_a in place on gfx950, kimi_k3_tiny_gemm on any other ROCm device. The plain verify leaves the chain to
+    sglang; sglang runs o_norm."""
+    hip = on_sglang_1_0(gated, monkeypatch, gfx950=gfx950)
     gated.op.reason = FallbackReason.NOT_WARMED
     assert gated.run() is FallbackReason.OUT_OF_CONTRACT and gated.layer.normed is True
     assert len(gated.op.calls) == 1 and not gated.verify.op.calls
+    if not gfx950:
+        assert not hip.calls
+        return
     ((f_a, weight),) = hip.calls
     assert f_a.data_ptr() == gated.op.calls[0][1]["f_a"].data_ptr() and weight is gated.in_proj.weights[2]
 
@@ -1262,11 +1269,12 @@ class MlaAttention:
 
 
 class KimiK3Models(ModuleType):
-    """sglang.srt.models.kimi_k3 as the fp8 plugin reads it: its layer classes, its HIP flags and its bf16 GEMM, whose
-    weights are recorded in ``gemms``."""
+    """sglang.srt.models.kimi_k3 as the fp8 plugin and the KDA route read it: its layer classes, its HIP flags (gfx950
+    unless ``gfx950`` is False) and its bf16 GEMM, whose weights are recorded in ``gemms``."""
 
-    def __init__(self):
+    def __init__(self, gfx950=True):
         super().__init__("sglang.srt.models.kimi_k3")
+        self._is_gfx95 = gfx950
         self.KimiK3DeltaAttention, self.KimiK3MLAAttention, self.KimiK3MoE = (
             KdaAttention,
             MlaAttention,
@@ -1433,6 +1441,22 @@ def test_a_second_post_load_refreshes_the_copies_in_place(k3_model, fp8_op):
     now = front_copy(moe, fp8_op)
     assert all(a.data_ptr() == b.data_ptr() for a, b in zip(held, now))
     assert torch.equal(torch.cat([now[1], now[4]]), quantized(moe.fp8_rows())[1])
+
+
+def test_the_ops_aklr_disable_turns_off_quantize_nothing_and_hold_no_copy(k3_model, fp8_op, monkeypatch):
+    """AKLR_DISABLE with the four contracts' ids: no weight is quantized, not even to probe the dispatcher, and no
+    layer holds a copy."""
+    monkeypatch.setenv(
+        "AKLR_DISABLE",
+        "kimi_k3_fp8_linear@1.0,kimi_k3_fp8_moe_front@1.0,kimi_k3_mxfp8_linear@1.0,kimi_k3_mxfp8_moe_front@1.0",
+    )
+    quantized = []
+    monkeypatch.setattr(fp8_api, "quantize", lambda *args, **kwargs: quantized.append(args))
+    monkeypatch.setattr(fp8_api, "quantize_mx", lambda *args, **kwargs: quantized.append(args))
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(3), 8, MODEL)
+    assert not quantized
+    assert all(FRONT(layer.mlp, x) is FallbackReason.OUT_OF_CONTRACT for layer in k3_model.model.layers)
 
 
 def test_a_server_without_aiter_holds_no_copy(k3_model, fp8_op, monkeypatch):

@@ -394,10 +394,13 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
 
 def _f_b(module, f_a):
     """f_b on f_a as sglang's forward_qkvbfg_fused runs it where it left it to the verify: on sglang 1.0.0's merged
-    in-projection (gfx950), AITER's tuned GEMM reading f_a in place; else kimi_k3_tiny_gemm."""
+    in-projection on gfx950 (its ``_is_gfx95``), AITER's tuned GEMM reading f_a in place; else kimi_k3_tiny_gemm."""
     from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
 
-    if getattr(module, "_qkvgbfa_sizes", None) is not None:
+    if (
+        getattr(module, "_qkvgbfa_sizes", None) is not None
+        and importlib.import_module("sglang.srt.models.kimi_k3")._is_gfx95
+    ):
         from sglang.srt.models.kimi_k3_amd.kimi_k3_hip import kda_f_b_gemm_hip
 
         return kda_f_b_gemm_hip(f_a, module._bfa_f_b_w)
