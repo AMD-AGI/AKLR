@@ -34,7 +34,7 @@ import math
 import torch
 
 from aklr.core.platform import env
-from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.k3_fp8_linear.contract import (
     KIMI_K3_FP8_LINEAR,
@@ -148,6 +148,21 @@ def _disabled(contract) -> bool:
     return env.all_disabled() or contract.contract_id in env.disabled_contracts()
 
 
+def _may_copy() -> bool:
+    """Whether any of the four ops has schemas this device serves from and is not turned off: a rank holds copies
+    only then, and the verdict is alike on every rank, pipeline stages without the layers of a kind included."""
+    registry = DispatcherRegistry.default()
+    return any(
+        registry.dispatcher(contract).table is not None
+        for contract in (
+            KIMI_K3_FP8_LINEAR,
+            KIMI_K3_FP8_MOE_FRONT,
+            KIMI_K3_MXFP8_LINEAR,
+            KIMI_K3_MXFP8_MOE_FRONT,
+        )
+    )
+
+
 def _served(op, model_dim, device, *operands, max_rows=MAX_ROWS, **params) -> FallbackReason | None:
     """None where the dispatcher serves ``op`` on these operands at some row count up to ``max_rows`` (it matches a
     workload's rows exactly), else the first reason."""
@@ -236,8 +251,9 @@ def attach(model) -> None:
     """The fp8 copies on every KDA in-projection, MoE front and MoE latent up-projection of ``model`` (sglang's
     KimiK3LinearForCausalLM), where the dispatcher serves the op on the first layer of each kind; existing copies are
     refreshed in place (captured graphs hold their storage). sglang's direct and custom-loader weight updates skip
-    the post-load that refreshes them: a model holding a copy rejects every online update, as sglang's own derived
-    weight caches do (``_derived_weight_cache_error``). An op AKLR_DISABLE turns off makes no copy."""
+    the post-load that refreshes them: a model whose ops may hold a copy rejects every online update, as sglang's own
+    derived weight caches do (``_derived_weight_cache_error``), on every rank alike (``_may_copy``), whichever layers
+    a rank holds. An op AKLR_DISABLE turns off makes no copy."""
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention, KimiK3MoE
 
     if not _aiter_installed():
@@ -272,7 +288,6 @@ def attach(model) -> None:
             torch.bfloat16,
         ),
     }
-    copied = False
     for kind, (modules, weight_of, attr, out_dtype) in kinds.items():
         shuffled = attr != "_aklr_fp8_front"
         modules = [
@@ -331,7 +346,6 @@ def attach(model) -> None:
             n_bytes / 2**30,
             MAX_ROWS,
         )
-        copied = True
     # sglang makes the in-projection's stand-in layer anew at every post-load, the merged weight in the same storage:
     # its MXFP8 copy lives on the attention module, whose storage captured graphs hold, and goes to the new stand-in
     # before the refresh
@@ -344,12 +358,12 @@ def attach(model) -> None:
         held = getattr(attn, "_aklr_mxfp8_in_proj", None)
         if held is not None and getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None) is None:
             attn._qkvgbfa_layer._aklr_mxfp8_linear = held
-    copied |= _attach_mx("KDA in-projection", [attn._qkvgbfa_layer for attn in kda])
+    _attach_mx("KDA in-projection", [attn._qkvgbfa_layer for attn in kda])
     for attn in kda:
         held = getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None)
         if held is not None:
             attn._aklr_mxfp8_in_proj = held
-    copied |= _attach_mx_front(
+    _attach_mx_front(
         [
             layer.mlp
             for layer in layers
@@ -359,7 +373,7 @@ def attach(model) -> None:
             and _front_rows(layer.mlp)[0] % 16 == 0
         ]
     )
-    if copied:
+    if _may_copy():
         model._derived_weight_cache_error = _ONLINE_UPDATE_ERROR
 
 
@@ -373,15 +387,15 @@ def _mx_tiles(weight) -> bool:
     return weight is not None and weight.shape[0] % 16 == 0 and weight.shape[1] % 128 == 0
 
 
-def _attach_mx(kind, linears) -> bool:
+def _attach_mx(kind, linears) -> None:
     """The MXFP8 copies (``_aklr_mxfp8_linear``) of the plain bf16 linears ``linears`` of one kind, where the dispatcher
-    serves kimi_k3_mxfp8_linear on the first; existing copies refreshed in place. Whether they hold copies."""
+    serves kimi_k3_mxfp8_linear on the first; existing copies refreshed in place."""
     if not linears:
-        return False
+        return
     if getattr(linears[0], "_aklr_mxfp8_linear", None) is None:
         if _disabled(KIMI_K3_MXFP8_LINEAR):
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the %s (disabled)", kind)
-            return False
+            return
         first = quantize_mx(linears[0].weight)
         reason = _served(
             kimi_k3_mxfp8_linear,
@@ -393,7 +407,7 @@ def _attach_mx(kind, linears) -> bool:
         )
         if reason is not None:
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the %s (%s)", kind, reason.value)
-            return False
+            return
     fresh = [
         linear
         for linear in linears
@@ -426,19 +440,18 @@ def _attach_mx(kind, linears) -> bool:
         n_bytes / 2**30,
         MX_MAX_ROWS,
     )
-    return True
 
 
-def _attach_mx_front(moes) -> bool:
+def _attach_mx_front(moes) -> None:
     """The MXFP8 copies (``_aklr_mxfp8_front``) of the MoE layers' merged fronts without their routers ([gate_up |
     latent], the gate_up rows whole 16-row tiles so each block is a view), where the dispatcher serves
-    kimi_k3_mxfp8_moe_front on the first; existing copies refreshed in place. Whether they hold copies."""
+    kimi_k3_mxfp8_moe_front on the first; existing copies refreshed in place."""
     if not moes:
-        return False
+        return
     if getattr(moes[0], "_aklr_mxfp8_front", None) is None:
         if _disabled(KIMI_K3_MXFP8_MOE_FRONT):
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the MoE front (disabled)")
-            return False
+            return
         first = quantize_mx(_front_weight(moes[0]))
         reason = _served(
             kimi_k3_mxfp8_moe_front,
@@ -449,7 +462,7 @@ def _attach_mx_front(moes) -> bool:
         )
         if reason is not None:
             _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the MoE front (%s)", reason.value)
-            return False
+            return
     shapes = [_copy_shape(moe, _front_weight) for moe in moes]
     fresh = [
         (moe, shape)
@@ -479,7 +492,6 @@ def _attach_mx_front(moes) -> bool:
         n_bytes / 2**30,
         MX_MAX_ROWS,
     )
-    return True
 
 
 @sglang_route(f"{_MODULE}.KimiK3LinearForCausalLM.post_load_weights", versions=_VERSIONS, around=True)
