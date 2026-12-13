@@ -16,9 +16,9 @@ from __future__ import annotations
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     CuSeqlensDistribution,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
-    IntRangeDistribution,
     SqnrBound,
     StridedRows,
 )
@@ -126,13 +126,15 @@ KIMI_K3_VLLM_DCP_COMBINE = OpContract(
             "them at every decode step).",
             shape=("n_seqs",),
             dtype=_INT32,
-            distribution=IntRangeDistribution(lo=0, hi=3),
+            # any key count; the merge reads only whether it is 0, so the drawn ones are 0 to 3
+            distribution=DrawnIntRangeDistribution(lo=0, hi=2**31 - 1, draw_lo=0, draw_hi=3),
         ),
         "query_start_loc": TensorSpec(
-            description="Each sequence's first row, then the end of the step's rows.",
+            description="Each sequence's first row, then the end of the step's rows; a sequence may have none "
+            "(a graph's padding request).",
             shape=("n_bounds",),
             dtype=_INT32,
-            distribution=CuSeqlensDistribution(min_seqlen=1, total="n_tokens"),
+            distribution=CuSeqlensDistribution(min_seqlen=0, total="n_tokens"),
         ),
     },
     outputs={
