@@ -8,13 +8,14 @@ vLLM has these launches itself (``models/kimi_k3/amd/specialized_decode``, in vL
 Kimi-K3.1 image), behind ``decode_backend=latency_specialized``, which the daily recipes do not set and their
 deployment refuses (the KV connector, ``max_num_seqs``). The route serves the same steps with the recipe as it is:
 a decode step of whole requests verifying their drafts, at the rows of ``kimi_k3_layer_post``'s committed schemas
-(one request's 5, two requests' 10), runs every MoE layer after the first on ``kimi_k3_layer_post``. In front of it
-a KDA layer's attention is ``kimi_k3_kda_pre``'s launch at a one-request step, and vLLM's own attention ops up to
-o_proj's input (``_to_o_proj``) at a two-request step, as a layer's that is not KDA is at any (Kimi-K3's MLA layers,
-Kimi-K3.1's DSA layers: the two models have the same layers otherwise, and the same kernels serve both): from five
-rows to ten the two launches together grow by more than vLLM's own ops do, so the layer launch alone is tried there
-(``served_rows``). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
-(Kimi-K3's daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
+(one request's and two requests': 5 and 10 on Kimi-K3's recipe, 7 and 14 on Kimi-K3.1's), runs every MoE layer
+after the first on ``kimi_k3_layer_post``. In front of it a KDA layer's attention is ``kimi_k3_kda_pre``'s launch
+at a one-request step, and vLLM's own attention ops up to o_proj's input (``_to_o_proj``) at a two-request step, as
+a layer's that is not KDA is at any (Kimi-K3's MLA layers, Kimi-K3.1's DSA layers: the two models have the same
+layers otherwise, and the same kernels serve both): from one request's rows to two requests' the two launches
+together grow by more than vLLM's own ops do, so the layer launch alone is tried there (``served_rows``).
+A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM (Kimi-K3's
+daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
 launch on that in-projection (``in_projection``). One whose in-projection neither op takes is no KDA launch's at
 any step: the route decides layer by layer when it plans a model, and such a layer runs vLLM's own attention up to
 o_proj's input, then ``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's
@@ -63,11 +64,11 @@ without experts: the check has vLLM's layers compute them (``_no_row_padding``).
 
 A two-request step has no eager step of vLLM's own before its graph is captured: vLLM's warm-up verifies one
 request, then all of its requests, no count between. The one-request step's check covers it
-(``_repeated_step``): the layer kernel's rows do not read one another, so its launches of ten rows are made of
-the checked step's five, each twice, on what the layer hands the launch in a two-request step (after the route's
+(``_repeated_step``): the layer kernel's rows do not read one another, so its launches of two requests' rows are
+made of the checked step's, each twice, on what the layer hands the launch in a two-request step (after the route's
 own call of vLLM's KDA attention, which runs on the checked step for it and whose states are measured), and
-every row is held to vLLM's own layer's. Each count of rows has its own verdict: a launch that is wrong at ten
-rows alone leaves the one-request steps served. Where the KDA launch runs at two requests too (the
+every row is held to vLLM's own layer's. Each count of rows has its own verdict: a launch that is wrong at two
+requests' rows alone leaves the one-request steps served. Where the KDA launch runs at two requests too (the
 environment's limit), its launch at that count is in no step's check: its schemas' validation alone holds it.
 
 The MoE's output is not held to vLLM's own step's. The routed experts quantize their input and their
@@ -409,12 +410,13 @@ def served_rows() -> tuple[frozenset[int], frozenset[int]]:
     kimi_k3_kda_pre).
 
     The route takes the rows kimi_k3_layer_post's committed schemas hold: a one-request step's and a two-request
-    step's. A KDA layer's attention is kimi_k3_kda_pre's launch at a one-request step alone (the least rows):
-    the two launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more
-    rows the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
-    layer does."""
+    step's of each model (Kimi-K3's recipe verifies 5 tokens a request, Kimi-K3.1's 7). A KDA layer's attention is
+    kimi_k3_kda_pre's launch at a one-request step alone, a count no smaller taken count divides: the two
+    launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more rows the
+    layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA layer
+    does."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
-    return post, frozenset(r for r in post & kda if r <= min(post, default=0))
+    return post, frozenset(r for r in post & kda if not any(s < r and not r % s for s in post))
 
 
 @functools.cache
