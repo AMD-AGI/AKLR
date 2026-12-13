@@ -69,20 +69,8 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 5,
-        "out_dim": 3584
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 8,
         "out_dim": 6288
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 10,
-        "out_dim": 3584
       }
     },
     {
