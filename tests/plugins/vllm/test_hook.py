@@ -964,26 +964,35 @@ def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops, wind
 
 
 @pytest.mark.parametrize(
-    ("kda_pre", "packages", "kda_calls"),
+    ("window", "kda_pre", "packages", "kda_calls"),
     [
-        (False, ("kimi_k3_layer_post",), 0),
-        (True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+        (WINDOW, False, ("kimi_k3_layer_post",), 0),
+        (WINDOW, True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+        (K31_WINDOW, False, ("kimi_k3_layer_post",), 0),
     ],
-    ids=["after_vllms_own_kda_attention", "after_the_kda_launch"],
+    ids=["after_vllms_own_kda_attention", "after_the_kda_launch", "six_drafts_after_vllms_own_kda_attention"],
 )
-def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, packages, kda_calls):
-    """A verify step of two requests is ten rows. Its layers' calls are fifteen other Points of each op:
-    kimi_k3_layer_post's alone where a KDA layer's attention stays vLLM's own at those rows (no call of
-    kimi_k3_kda_pre is asked about, nor are the layer's states read), both ops' where the KDA launch runs there
-    too."""
+def test_a_two_request_steps_calls_are_points_at_twice_its_window(
+    keyed_ops, window, kda_pre, packages, kda_calls
+):
+    """A verify step of two requests is twice the window's rows: ten at Kimi-K3's recipe's four drafts, fourteen at
+    Kimi-K3.1's six. Its layers' calls are fifteen other Points of each op: kimi_k3_layer_post's alone where a KDA
+    layer's attention stays vLLM's own at those rows (no call of kimi_k3_kda_pre is asked about, nor are the
+    layer's states read), both ops' where the KDA launch runs there too (Kimi-K3.1 has no 14-row KDA launch)."""
     kda, post = keyed_ops
-    model, plan, metadata = served_model(kda_states(), requests=2)
-    step_verdict(*served_model(kda_states()), WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    model, plan, metadata = served_model(kda_states(window=window), window=window, requests=2)
+    step_verdict(
+        *served_model(kda_states(window=window), window=window),
+        window,
+        3,
+        torch.device("cpu"),
+        torch.bfloat16,
+    )
     one_request = {op: set(op.asked) for op in keyed_ops}
     for op in keyed_ops:
         op.asked.clear(), op.calls.clear()
     verdict = step_verdict(
-        model, plan, metadata, 2 * WINDOW, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
+        model, plan, metadata, 2 * window, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
     )
     assert verdict == (None, "", packages)
     assert len(post.asked) == 15 and not post.asked & one_request[post]
