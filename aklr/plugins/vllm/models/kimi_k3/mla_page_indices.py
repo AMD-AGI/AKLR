@@ -20,21 +20,25 @@ every entry past that is -1 already, the first fill being the whole buffer's. Th
 (its longest sequence on this rank, ``max_seq_len`` as vLLM's build passes it, plus 1024): no request's kernel length
 (its tokens on the rank, a padding or varlen row's max_qo_len) runs past it, so the expansion never writes past it.
 
-The route takes Kimi-K3's builders only (its model type ``kimi_k3``); any other model's build is vLLM's own."""
+The route takes Kimi-K3's builders only (its model type ``kimi_k3``); any other model's build is vLLM's own.
+``AKLR_DISABLE=kimi_k3_vllm_mla_page_indices@1.0`` turns it off (the id names the route for that alone)."""
 
 from __future__ import annotations
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
 
-__all__ = ["head_filled"]
+__all__ = ["ROUTE_ID", "head_filled"]
 
 _VERSIONS = ("0.35.0",)
 _GROUP = "kimi_k3.mla_page_indices"
 _MLA = "vllm.model_executor.layers.attention.mla_attention.MLACommonMetadataBuilder"
 _AITER_MLA = "vllm.v1.attention.backends.mla.rocm_aiter_mla.AiterMLAMetadataBuilder"
+# what AKLR_DISABLE names the route by
+ROUTE_ID = "kimi_k3_vllm_mla_page_indices@1.0"
 # tokens a request's kernel length may run past its longest sequence (max_qo_len, a verify of at most a few tokens)
 _SLACK = 1024
 
@@ -42,13 +46,14 @@ _SLACK = 1024
 def head_filled(buffer: torch.Tensor) -> torch.Tensor:
     """``buffer`` (1-D) as a view whose ``fill_(-1)`` sets entries 0 .. max(``bound``, the last fill's bound) - 1
     only, the first one every entry; its ``bound`` attribute, the entries the next expansion may write, is the
-    caller's to set before each fill. Any other fill is the whole view's."""
+    caller's to set before each fill. Any other fill is the whole view's, and the next ``fill_(-1)`` too."""
     view = buffer.view(buffer.shape)
     view.bound = buffer.numel()
     view.clean_from = buffer.numel()  # entries from here on are -1: none before the first fill
 
     def fill_(value):
         if value != -1:
+            view.clean_from = view.numel()  # no entry is -1 now: the next head fill is the whole view's
             return torch.Tensor.fill_(view, value)
         end = min(view.numel(), max(view.bound, view.clean_from))
         torch.Tensor.fill_(view[:end], -1)
@@ -81,6 +86,8 @@ def _build_decode(
 ):
     """vLLM's own build, on a Kimi-K3 builder with its page-index buffer filled up to the step's bound; another
     model's builder is vLLM's."""
+    if ROUTE_ID in env.disabled_contracts():
+        return FallbackReason.DISABLED
     if not _is_kimi_k3(self):
         return FallbackReason.OUT_OF_CONTRACT
     indices = self.paged_kv_indices

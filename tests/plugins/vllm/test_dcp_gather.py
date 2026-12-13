@@ -182,6 +182,19 @@ def test_a_head_fill_sets_only_the_head_another_fill_the_whole_buffer():
     assert torch.equal(buffer, torch.full((64,), 3, dtype=torch.int32))
 
 
+def test_a_head_fill_after_another_fill_sets_the_whole_buffer_again():
+    """A fill with another value leaves no entry at -1, so the next head fill is the whole buffer's whatever the
+    bounds."""
+    buffer = mla_page_indices.head_filled(torch.zeros(64, dtype=torch.int32))
+    buffer.bound = 8
+    buffer.fill_(-1)
+    buffer.bound = 4
+    buffer.fill_(-1)
+    buffer.fill_(3)
+    buffer.fill_(-1)
+    assert torch.equal(buffer, torch.full((64,), -1, dtype=torch.int32))
+
+
 def builder_of(model_type="kimi_k3", architectures=("KimiK3ForConditionalGeneration",), pages=4096):
     hf_config = types.SimpleNamespace(model_type=model_type, architectures=list(architectures))
     return types.SimpleNamespace(
@@ -216,6 +229,14 @@ def test_a_kimi_k3_build_is_vllms_on_the_head_filled_buffer(monkeypatch, model_t
     (first, first_bound), (second, second_bound) = seen
     assert first is second and first.data_ptr() == storage and first.shape == (4096,)
     assert (first_bound, second_bound) == (3 * (100 + 1024), 2 * (50 + 1024))
+
+
+def test_aklr_disable_leaves_a_kimi_k3_build_with_vllm(monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", mla_page_indices.ROUTE_ID)
+    builder = builder_of()
+    buffer = builder.paged_kv_indices
+    assert BUILD_DECODE(builder, *build_args()) is FallbackReason.DISABLED
+    assert builder.paged_kv_indices is buffer
 
 
 def test_another_models_build_goes_back_to_vllm():
