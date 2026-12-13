@@ -664,4 +664,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # one position of MiniMax-M3's DSpark Markov chain shrunk: 3 request rows, 4 positions, 8 request states
+    PointSpec(
+        contract_id="minimax_m3_dspark_markov_step@1.0",
+        axes={"n_reqs": 3, "n_spec": 4, "vocab": 1024, "rank": 64, "cache_rows": 8},
+        dtypes={
+            "base_logits": "bfloat16",
+            "bias": "bfloat16",
+            "idx_map": "int64",
+            "sample_pos": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "markov_w1": "bfloat16",
+            "draft_logits": "bfloat16",
+            "out_tokens": "int64",
+            "embed": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )

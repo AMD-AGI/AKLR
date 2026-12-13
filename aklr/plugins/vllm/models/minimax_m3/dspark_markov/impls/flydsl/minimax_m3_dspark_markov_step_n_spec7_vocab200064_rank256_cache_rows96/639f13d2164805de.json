@@ -1,0 +1,708 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_dspark_markov_step_n_spec7_vocab200064_rank256_cache_rows96",
+  "contract_id": "minimax_m3_dspark_markov_step@1.0",
+  "description": "Position `step` of the DSpark draft's Markov chain for every request row r: logits = bf16(base_logits[r, step] + bias[r]); where idx_map[r, step] = q >= 0, draft_logits[q, step] = logits; then out_tokens[r, step] = argmax over the vocabulary of logits / t + g (t = temperature[q], g vLLM's Gumbel noise of seed seeds[q] ^ (step << 32), position sample_pos[r, step] - 1 + 2**30 and the token id), or of logits where t is 0 or q is -1; embed[r] = markov_w1[out_tokens[r, step]]. A draft_logits slot two rows write is unspecified (vLLM's own kernel races there too; served calls write distinct request states). step < n_spec.",
+  "op_type": "dspark_markov",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Draft request rows of the step."
+    },
+    "n_spec": {
+      "type": "const",
+      "value": 7,
+      "description": "Draft positions a request (num_speculative_tokens)."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 200064,
+      "description": "Draft vocabulary."
+    },
+    "rank": {
+      "type": "const",
+      "value": 256,
+      "description": "Markov embedding rank."
+    },
+    "cache_rows": {
+      "type": "const",
+      "value": 96,
+      "description": "Request states: the draft logits cache's rows (max_num_reqs)."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "base_logits": {
+      "shape": [
+        "n_reqs",
+        "n_spec",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The backbone's draft logits, every position of every row (compute_draft_logits)."
+    },
+    "bias": {
+      "shape": [
+        "n_reqs",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This position's Markov bias: vLLM's markov_bias GEMM on the previous token's embedding."
+    },
+    "idx_map": {
+      "shape": [
+        "n_reqs",
+        "n_spec"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": 95,
+        "distinct": false
+      },
+      "description": "Each row's request state at each position (sample_idx_mapping); -1 an inert row."
+    },
+    "sample_pos": {
+      "shape": [
+        "n_reqs",
+        "n_spec"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1048576,
+        "distinct": false
+      },
+      "description": "Each row's predicted token position at each position (sample_pos)."
+    },
+    "temperature": {
+      "shape": [
+        "cache_rows"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 1
+      },
+      "description": "Each request state's sampling temperature."
+    },
+    "seeds": {
+      "shape": [
+        "cache_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -4611686018427387904,
+        "hi": 4611686018427387904,
+        "distinct": false
+      },
+      "description": "Each request state's sampling seed."
+    },
+    "markov_w1": {
+      "shape": [
+        "vocab",
+        "rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The Markov head's token embedding (markov_w1.weight)."
+    },
+    "draft_logits": {
+      "shape": [
+        "cache_rows",
+        "n_spec",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft logits cache (DraftLogitsCache.values), replicated: the biased logits the draft sampled from, read by the rejection sampler; the op writes row idx_map[r, step], column step, of each row with a request state."
+    },
+    "out_tokens": {
+      "shape": [
+        "n_reqs",
+        "n_spec"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 200063,
+        "distinct": false
+      },
+      "description": "The draft tokens (draft_tokens[:n_reqs]); the op writes column step."
+    },
+    "step": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The draft position, below n_spec."
+    }
+  },
+  "outputs": {
+    "embed": {
+      "shape": [
+        "n_reqs",
+        "rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sampled token's Markov embedding row: the next position's bias GEMM input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 9
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 10
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 11
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 12
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 13
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 14
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 15
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 17
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 18
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 19
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 20
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 21
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 22
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 23
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 24
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 25
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 26
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 27
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 28
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 29
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 30
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 31
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 34
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 36
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 38
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 40
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 42
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 44
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 46
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 48
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 50
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 52
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 54
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 56
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 58
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 60
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 62
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 66
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 68
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 70
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 72
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 74
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 76
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 78
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 80
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 82
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 84
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 86
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 88
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 90
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 92
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 94
+      },
+      "scalars": {
+        "step": 3
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 96
+      },
+      "scalars": {
+        "step": 3
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/v1/worker/gpu/sample/gumbel.py (_gumbel_sample_kernel, _gumbel_combine_kernel, murmur3_hash32,\n# _log1p_neg_stable, Triton kernels) and vllm/v1/worker/gpu/spec_decode/dspark/speculator.py\n# (DSparkSpeculator._sample_markov_chain), vLLM 0.35.0\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/minimax_m3/dspark_markov (minimax_m3_dspark_markov_step): rewritten in\n# FlyDSL for gfx950; one draft position of the Markov chain in two launches: the bias add, the draft logits cache's\n# store and each one-wave tile's Gumbel-max as an order-preserving 64-bit key; then a row's tiles' keys reduced, the\n# sampled token's store and the next position's Markov embedding row\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"One position of MiniMax-M3's DSpark Markov chain in two FlyDSL launches for gfx950.\n\n``sample``: workgroup (c, r), one wave, reads ITERS x 512 columns of row r: the position's base logits plus vLLM's\nMarkov bias, rounded to bf16 as ``logits + bias`` rounds; stores them into the draft logits cache (the request's\nrow, the position's column) when the row has a request; and takes the tile's Gumbel-max with vLLM's own noise\n(murmur3 of the seed mixed with the position's column, the position before the sampled token salted for drafting,\nand the token id; the fp32 draw). The wave folds its lanes' best (score, token) into one order-preserving 64-bit key,\nthe larger score and then the lower token winning as vLLM's per-block ``tl.max`` and ``_gumbel_combine_kernel`` pick\nthem, and stores it as the tile's partial: a plain store, no atomic, no fence.\n\n``pick``: one wave a row reduces the row's partials (the launch boundary orders them), writes the token into\n``out_tokens`` and the token's Markov embedding row (``markov_w1[token]``) into ``embed``, the next position's GEMM\ninput.\n\nThe grid is (tiles x rows): 391 one-wave tiles a row of 200064 columns at ITERS 1 (from 1 row on, every CU busy),\n98 at ITERS 4 (16 rows on). The first version met the tiles with device-scope atomics on the row's key and ticket,\neach wave with an agent-scope release (an L2 write-back, ``buffer_wbl2 sc1``): about 500 of them a row, serialized,\n9 us a row on the card. Here no instruction is device-scope.\n\nA NaN logit samples as -inf here (vLLM's ``tl.max`` over a NaN depends on the block's layout); the contract draws\nnone.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\n\nWAVE = 64  # a workgroup is one wave\nVEC = 8  # bf16 columns a lane reads at once: 16 bytes\nSPAN = WAVE * VEC  # columns a wave reads at once\n_SALT = 1 << 30  # vLLM's _DRAFT_NOISE_SALT\n_M32 = 0xFFFFFFFF\n\n\ndef _ptr(addr, dtype, align=None):\n    return fx.inttoptr(\n        fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, align or dtype.width // 8), fx.Int64(addr)\n    )\n\n\ndef _at(addr, dtype, offset, align=None):\n    return fx.add_offset(_ptr(addr, dtype, align), offset)\n\n\ndef _shr(value, shift):\n    \"\"\"A logical right shift of a 32-bit value.\"\"\"\n    return value.shrui(fx.Uint32(shift))\n\n\ndef _rotl(value, shift):\n    return (value << fx.Uint32(shift)) | _shr(value, 32 - shift)\n\n\ndef _mix(h, key):\n    key = key * fx.Uint32(0xCC9E2D51)\n    key = _rotl(key, 15)\n    key = key * fx.Uint32(0x1B873593)\n    h = h ^ key\n    h = _rotl(h, 13)\n    return h * fx.Uint32(5) + fx.Uint32(0xE6546B64)\n\n\ndef _fmix(h):\n    h = h ^ _shr(h, 16)\n    h = h * fx.Uint32(0x85EBCA6B)\n    h = h ^ _shr(h, 13)\n    h = h * fx.Uint32(0xC2B2AE35)\n    return h ^ _shr(h, 16)\n\n\ndef _uniform(prefix, token):\n    \"\"\"vLLM's murmur3_uniform32 from the row's hash ``prefix`` (seed and position mixed in): the token mixed in,\n    finalized, as an fp32 in (0, 1) with both 16-bit halves kept.\"\"\"\n    r = _fmix(_mix(prefix, token) ^ fx.Uint32(16))\n    hi16 = _shr(r, 16).bitcast(fx.Int32).to(fx.Float32)\n    lo16 = (r & fx.Uint32(0xFFFF)).bitcast(fx.Int32).to(fx.Float32)\n    return hi16 * fx.Float32(1.52587890625e-05) + (lo16 + fx.Float32(0.5)) * fx.Float32(2.3283064365386963e-10)\n\n\ndef _gumbel(u):\n    \"\"\"vLLM's -log(-_log1p_neg_stable(u)): the degree-8 series below 0.25 (its Horner steps fused multiply-adds,\n    as Triton's fp fusion emits them), log(1 - u) above.\"\"\"\n    p = fx.Float32(0.125)\n    for c in (1.0 / 7.0, 1.0 / 6.0, 1.0 / 5.0, 1.0 / 4.0, 1.0 / 3.0, 1.0 / 2.0, 1.0):\n        p = fx.math.fma(u, p, fx.Float32(c))\n    series = (fx.Float32(0.0) - u) * p\n    one_minus = fx.Float32(1.0) - u\n    one_minus = (one_minus > fx.Float32(5.960464477539063e-08)).select(one_minus, fx.Float32(5.960464477539063e-08))\n    direct = fx.math.log(one_minus)\n    log1p_neg = (u < fx.Float32(0.25)).select(series, direct)\n    return fx.Float32(0.0) - fx.math.log(fx.Float32(0.0) - log1p_neg)\n\n\ndef _key(score, token):\n    \"\"\"(score, token) as one 64-bit key whose unsigned order is the larger score, then the lower token: the score's\n    bits made order-preserving, a NaN as -inf and -0 as +0; the token's complement below them.\"\"\"\n    score = (score != score).select(fx.Float32(float(\"-inf\")), score)\n    score = (score == fx.Float32(0.0)).select(fx.Float32(0.0), score)\n    bits = score.bitcast(fx.Uint32)\n    ordered = (_shr(bits, 31) == fx.Uint32(1)).select(bits ^ fx.Uint32(_M32), bits | fx.Uint32(0x80000000))\n    return (ordered.to(fx.Uint64) << 32) | (fx.Uint32(_M32) - token).to(fx.Uint64)\n\n\ndef _wave_max(key):\n    \"\"\"The largest key of the wave, every lane's, by xor shuffles of its two halves.\"\"\"\n    for offset in (32, 16, 8, 4, 2, 1):\n        hi = fx.shuffle_xor((key >> 32).to(fx.Uint32).bitcast(fx.Int32), offset, WAVE)\n        lo = fx.shuffle_xor(key.to(fx.Uint32).bitcast(fx.Int32), offset, WAVE)\n        other = (hi.bitcast(fx.Uint32).to(fx.Uint64) << 32) | lo.bitcast(fx.Uint32).to(fx.Uint64)\n        key = (other > key).select(other, key)\n    return key\n\n\n@flyc.kernel\ndef minimax_m3_dspark_markov_sample(\n    BaseLogits: fx.Int64,\n    Bias: fx.Int64,\n    IdxMap: fx.Int64,\n    SamplePos: fx.Int64,\n    Temperature: fx.Int64,\n    Seeds: fx.Int64,\n    DraftLogits: fx.Int64,\n    Partials: fx.Int64,\n    step: fx.Int32,\n    n_spec: fx.Int32,\n    vocab: fx.Int32,\n    n_tiles: fx.Int32,\n    ITERS: fx.Constexpr[int],\n):\n    lane = fx.Int32(fx.thread_idx.x)\n    c = fx.Int32(fx.block_idx.x)\n    r = fx.Int32(fx.block_idx.y)\n    cell = fx.Int64(r) * fx.Int64(n_spec) + fx.Int64(step)  # (request row, position)\n    req = fx.ptr_load(_at(IdxMap, fx.Int64, cell))\n    valid = req >= fx.Int64(0)\n    slot = valid.select(req, fx.Int64(0))\n    temp = valid.select(fx.ptr_load(_at(Temperature, fx.Float32, slot)), fx.Float32(0.0))\n    seed = valid.select(fx.ptr_load(_at(Seeds, fx.Int64, slot)), fx.Int64(0))\n    seed = seed ^ (fx.Int64(step) << 32)  # vLLM's spec_step_seed(seed, col): the position is its cache column\n    pos = fx.ptr_load(_at(SamplePos, fx.Int64, cell)) - fx.Int64(1) + fx.Int64(_SALT)\n    # the row's part of murmur3: the seed's two halves and the position, mixed once a lane\n    prefix = _mix(fx.Uint32(0), (seed & fx.Int64(_M32)).to(fx.Uint32))\n    prefix = _mix(prefix, ((seed >> 32) & fx.Int64(_M32)).to(fx.Uint32))\n    prefix = _mix(prefix, (pos & fx.Int64(_M32)).to(fx.Uint32))\n    sampled = temp != fx.Float32(0.0)\n    row = slot * fx.Int64(n_spec) + fx.Int64(step)\n\n    best = fx.Uint64(0)\n    for it in fx.range_constexpr(ITERS):\n        col = (c * ITERS + it) * SPAN + lane * VEC\n        if col < vocab:\n            base = fx.ptr_load(\n                _at(BaseLogits, fx.BFloat16, cell * fx.Int64(vocab) + fx.Int64(col), 16), fx.Vector[fx.BFloat16, VEC]\n            )\n            bias = fx.ptr_load(\n                _at(Bias, fx.BFloat16, fx.Int64(r) * fx.Int64(vocab) + fx.Int64(col), 16), fx.Vector[fx.BFloat16, VEC]\n            )\n            # rounded to the logits' dtype, as `logits + bias` rounds\n            logits = (base.to(fx.Float32) + bias.to(fx.Float32)).to(fx.BFloat16)\n            if valid:\n                fx.ptr_store(logits, _at(DraftLogits, fx.BFloat16, row * fx.Int64(vocab) + fx.Int64(col), 16))\n            values = logits.to(fx.Float32)\n            for j in fx.range_constexpr(VEC):\n                token = fx.Uint32(col + j)\n                score = values[j]\n                if sampled:\n                    score = score / temp + _gumbel(_uniform(prefix, token))\n                key = _key(score, token)\n                best = (key > best).select(key, best)\n    best = _wave_max(best)\n    if lane == 0:\n        fx.ptr_store(best, _at(Partials, fx.Uint64, fx.Int64(r) * fx.Int64(n_tiles) + fx.Int64(c)))\n\n\n@flyc.kernel\ndef minimax_m3_dspark_markov_pick(\n    Partials: fx.Int64,\n    MarkovW1: fx.Int64,\n    OutTokens: fx.Int64,\n    Embed: fx.Int64,\n    step: fx.Int32,\n    n_spec: fx.Int32,\n    n_tiles: fx.Int32,\n    PER_LANE: fx.Constexpr[int],\n    RANK: fx.Constexpr[int],\n):\n    lane = fx.Int32(fx.thread_idx.x)\n    r = fx.Int32(fx.block_idx.x)\n    # every lane's partials loaded at once, the index clamped into the row (a repeated key changes no maximum), then\n    # waited for together\n    best = fx.Uint64(0)\n    for k in fx.range_constexpr(PER_LANE):\n        tile = lane + k * WAVE\n        tile = (tile < n_tiles).select(tile, n_tiles - 1)\n        key = fx.ptr_load(_at(Partials, fx.Uint64, fx.Int64(r) * fx.Int64(n_tiles) + fx.Int64(tile)))\n        best = (key > best).select(key, best)\n    best = _wave_max(best)\n    token = (fx.Uint32(_M32) - best.to(fx.Uint32)).bitcast(fx.Int32)\n    if lane == 0:\n        fx.ptr_store(fx.Int64(token), _at(OutTokens, fx.Int64, fx.Int64(r) * fx.Int64(n_spec) + fx.Int64(step)))\n    # the token's Markov embedding row, 16 bytes a lane\n    if lane * VEC < RANK:\n        src = fx.Int64(token) * fx.Int64(RANK) + fx.Int64(lane * VEC)\n        row_embed = fx.ptr_load(_at(MarkovW1, fx.BFloat16, src, 16), fx.Vector[fx.BFloat16, VEC])\n        fx.ptr_store(row_embed, _at(Embed, fx.BFloat16, fx.Int64(r) * fx.Int64(RANK) + fx.Int64(lane * VEC), 16))\n\n\n@functools.cache\ndef _build_sample(iters):\n    \"\"\"The sample launch at ``iters`` waves' spans a tile; every size, the grid's too, is its argument.\"\"\"\n\n    @flyc.jit\n    def launch(\n        BaseLogits: fx.Int64,\n        Bias: fx.Int64,\n        IdxMap: fx.Int64,\n        SamplePos: fx.Int64,\n        Temperature: fx.Int64,\n        Seeds: fx.Int64,\n        DraftLogits: fx.Int64,\n        Partials: fx.Int64,\n        step: fx.Int32,\n        n_spec: fx.Int32,\n        vocab: fx.Int32,\n        n_tiles: fx.Int32,\n        n_reqs: fx.Int32,\n        Enabled: fx.Int32,\n        stream: fx.Stream,\n    ):\n        # flyc.compile calls the compiled host wrapper once, with no tensors yet: every real call passes Enabled 1\n        if Enabled != 0:\n            minimax_m3_dspark_markov_sample(\n                BaseLogits, Bias, IdxMap, SamplePos, Temperature, Seeds, DraftLogits, Partials, step, n_spec, vocab,\n                n_tiles, iters,\n            ).launch(grid=(n_tiles, n_reqs, 1), block=(WAVE, 1, 1), stream=stream)  # fmt: skip\n\n    return launch\n\n\n@functools.cache\ndef _build_pick(per_lane, rank):\n    \"\"\"The pick launch at ``per_lane`` partials a lane and a Markov rank of ``rank``; every other size, the grid's\n    too, is its argument.\"\"\"\n\n    @flyc.jit\n    def launch(\n        Partials: fx.Int64,\n        MarkovW1: fx.Int64,\n        OutTokens: fx.Int64,\n        Embed: fx.Int64,\n        step: fx.Int32,\n        n_spec: fx.Int32,\n        n_tiles: fx.Int32,\n        n_reqs: fx.Int32,\n        Enabled: fx.Int32,\n        stream: fx.Stream,\n    ):\n        if Enabled != 0:\n            minimax_m3_dspark_markov_pick(\n                Partials, MarkovW1, OutTokens, Embed, step, n_spec, n_tiles, per_lane, rank,\n            ).launch(grid=(n_reqs, 1, 1), block=(WAVE, 1, 1), stream=stream)  # fmt: skip\n\n    return launch\n\n\n@functools.cache\ndef _compiled(iters, per_lane, rank):\n    sample = flyc.compile(_build_sample(iters), *([0] * 8), 0, 7, SPAN, 1, 1, 0, fx.Stream(None))\n    pick = flyc.compile(_build_pick(per_lane, rank), *([0] * 4), 0, 7, 1, 1, 0, fx.Stream(None))\n    return sample, pick\n\n\ndef iters_at(n_reqs):\n    \"\"\"Waves' spans a tile: one where few rows leave the CUs short of tiles, four from 16 rows on.\"\"\"\n    return 1 if n_reqs < 16 else 4\n\n\ndef run(\n    *,\n    base_logits,\n    bias,\n    idx_map,\n    sample_pos,\n    temperature,\n    seeds,\n    markov_w1,\n    draft_logits,\n    out_tokens,\n    step,\n    embed,\n):\n    \"\"\"The position ``step`` of every row in two launches on the current stream: draft_logits, out_tokens' column\n    and embed written.\"\"\"\n    n_reqs, n_spec, vocab = base_logits.shape\n    iters = iters_at(n_reqs)\n    n_tiles = -(-vocab // (SPAN * iters))\n    sample, pick = _compiled(iters, -(-n_tiles // WAVE), markov_w1.shape[1])\n    # every tile's key is written before pick reads it: no zeroing\n    partials = torch.empty((n_reqs, n_tiles), dtype=torch.int64, device=base_logits.device)\n    stream = fx.Stream(torch._C._cuda_getCurrentRawStream(base_logits.device.index))\n    tensors = (base_logits, bias, idx_map, sample_pos, temperature, seeds, draft_logits, partials)\n    sample(*[t.data_ptr() for t in tensors], int(step), n_spec, vocab, n_tiles, n_reqs, 1, stream)\n    tensors = (partials, markov_w1, out_tokens, embed)\n    pick(*[t.data_ptr() for t in tensors], int(step), n_spec, n_tiles, n_reqs, 1, stream)\n"
+      }
+    ]
+  }
+}
