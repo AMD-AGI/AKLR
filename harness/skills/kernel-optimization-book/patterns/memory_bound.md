@@ -104,16 +104,16 @@ sources:
 - S3 gemm/attribution.md:31 compute additivity: wall time does not move, compute is fully hidden
 - S4 gemm/workflow.md:92 `vmcnt(0)` in front of the MFMAs: exposed global latency or a conservative drain
 - S5 ROCm/FlyDSL@dd8373349:.claude/skills/kernel-trace-analysis/SKILL.md:336 hotspots dominated by VMEM-load at a high stall rate: memory-bound
-- S6 gemm/small_m.md:258 compute-deletion probes are diagnostics, not an upper bound on compute's share
+- S6 gemm/small_m.md:266 compute-deletion probes are diagnostics, not an upper bound on compute's share
 - S7 gemm/grid_pricing.md:185 bytes a workgroup moves per K element against the MACs it produces
 - S8 gemm/grid_pricing.md:93 last round full: no idle slot, intensity is the limit, widen
-- S9 gemm/datapath.md:164 in L2 an instruction costs by the 128 B lines it touches, or by 64-byte chunks where adjacent instructions read the rest; from HBM, loads cost total traffic only
+- S9 gemm/datapath.md:169 in L2 an instruction costs by the 128 B lines it touches, or by 64-byte chunks where adjacent instructions read the rest; from HBM, loads cost total traffic only
 - S10 gemm/datapath.md:230 keep every operand row on a 128 B line
 - S11 gemm/schedule_and_locality.md:79 round-robin ids spread tiles sharing a panel over all 8 L2s
 - S12 gemm/epilogue.md:218 only "delete the whole store" moving means the store is byte-bound
 - S13 gemm/small_m.md:83 B is cold in decode; a benchmark replaying one weight keeps it in the MALL/L2
 - S14 gemm/small_m.md:87 rotate enough distinct copies of B to exceed the MALL, explicit count
-- S15 gemm/measurement.md:162 measured ceilings with the kernel's read/write ratio, not the datasheet
+- S15 gemm/measurement.md:168 measured ceilings with the kernel's read/write ratio, not the datasheet
 - S16 gemm/workflow.md:102 TF/s rising with K is not proof of memory-bound; fixed per-tile cost
 - S17 gemm/grid_pricing.md:92 tiles < NCU: every workgroup walks all of K serially
 - S18 gemm/attribution.md:191 ATT charges an exposed load wait to the `s_waitcnt`, not to the MFMA that consumes the data
@@ -122,7 +122,7 @@ sources:
 - S21 gemm/datapath.md:167 on LDS DMA reads, merging requests paid only where it also cut the lines touched
 - S22 gemm/schedule_and_locality.md:103 race the XCD order; the band's L2 footprint alone does not decide it
 - S23 gemm/schedule_and_locality.md:245 judge by wall time; explain with stall counters (`MemUnitStalled`), not hit rate
-- S24 gemm/datapath.md:180 prefetch pays only when independent work can fill the latency
-- S26 gemm/datapath.md:187 a prefetch over a register tier lowers occupancy; re-read the counts and time it
-- S27 gemm/small_m.md:267 B's cache policy is a raced, per-configuration axis
+- S24 gemm/datapath.md:187 prefetch pays only when independent work can fill the latency
+- S26 gemm/datapath.md:195 a prefetch over a register tier lowers occupancy; re-read the counts and time it
+- S27 gemm/small_m.md:275 B's cache policy is a raced, per-configuration axis
 - S28 gemm/epilogue.md:145 the store cache-policy sign is shape-dependent, race it

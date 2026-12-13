@@ -242,7 +242,7 @@ error:
 attribute, at `waves_per_eu=2` accumulators of 32–128 AGPRs all got `.agpr_count` 4 and were shuttled, 78% and 83% of
 outputs exact at 32 and 64 (a passing test does not show the allocation is right); an undeclared `a[0:3]` was handed to
 the compiler's own accumulator and 0.4% of outputs were exact *(field, E60)*. After any kernel attribute, read
-`.agpr_count`, `.vgpr_count`, the waves-per-eu fields and the loop's `v_accvgpr_read/write` count (§10).
+`.agpr_count`, `.amdhsa_next_free_vgpr`, the waves-per-eu fields and the loop's `v_accvgpr_read/write` count (§10).
 
 In FlyDSL: `../flydsl/gemm.md` § mainloop §4.
 
@@ -277,7 +277,7 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §6.
 
 - 8-wave candidates race `waves_per_eu=2` with AGPR budgets 32, 48 and 64 (`_NT_CANDIDATES`, FP8:3193).
 - **A `waves_per_eu` hint above what a loop's registers allow does not move it to that tier** (same register counts,
-  no difference in time) *(field, E63)*: only fewer live registers do. Read `.vgpr_count` and `.vgpr_spill_count`
+  no difference in time) *(field, E63)*: only fewer live registers do. Read `.amdhsa_next_free_vgpr` and `.vgpr_spill_count`
   after any hint.
 - **Fully unrolling a short K loop pays only without spills, and not always then:** rolled took 1.032–1.090× where
   unrolled fit; a spilling unroll took 485.5 against 53.7 µs *(field, E64)*.
@@ -318,7 +318,7 @@ gemm-optimization (FlyDSL's §8.1–§8.3)). fp8's working ridge was not measure
   `../flydsl/guides.md` § gemm-optimization (FlyDSL's §9)). Use ratios to spot a body far from its plan, not to rank
   small changes: +4.5–5.9% loop instructions made no difference, +23.6% cost up to 1.063× in an MFMA-bound kernel and
   nothing in a memory-bound one *(field, E20)*. Time the edit (`attribution.md` §4).
-- Check `.agpr_count`, `.vgpr_count`, `.amdhsa_next_free_vgpr` and scratch after every register-plan or attribute
+- Check `.agpr_count`, `.amdhsa_accum_offset`, `.amdhsa_next_free_vgpr` and scratch after every register-plan or attribute
   change (§4).
 - In a whole-loop kernel, check the back edge has its `s_cmp` and no compiler `s_waitcnt` sits between asm phases.
 

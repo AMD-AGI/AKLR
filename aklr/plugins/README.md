@@ -75,11 +75,11 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
-- `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
+- `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23 and 1.0.0, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
 - `deepseek_v4_pro/`: DeepSeek-V4-Pro on gfx950, TP8, a DSpark verify step of up to 84 rows: SGLang's own forward with the small kernels around its GEMMs and attention fused (`glue/`, below). V4-Pro shares V4.1-Flash's HF architecture: SGLang routes the steps of the member whose `model_type` matches (`family.py`).
 
-Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
+Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`) and 1.0.0 (`lmsysorg/sglang:v1.0.0-rocm10-mi35x`, whose KDA state it reads where 1.0.0 keeps it):
 
 - Start: on only with `--enable-amd-monokernel` passed, as for every spec (Rules, below); the daily 8K/1K e2e recipe does not pass it. The image ships sgl-amd-mono, so the server needs `SGLANG_PLUGINS=aklr`: with both plugins loaded, start-up stops and asks for one. Where AKLR does not serve `kimik3_post_attn` for every layer variant at a routed width (a schema file not measured yet, `AKLR_DISABLE=kimik3_post_attn@1.0`), start-up stops after the load and says so.
 - Runs: DSpark's verify steps of one request (8 rows: `--speculative-dspark-block-size 7`), TP8 (decode context parallelism accepted: the recipe's `--dcp-size 8`), the aiter backend, `SGLANG_AITER_K3_OPT=1`, SiTU experts of MXFP4 weights on MXFP8 activations (`AITER_SITUV2_A8W4=1`). Each layer with the latent MoE is one launch a rank from o_proj on (`kimik3_post_attn`); a KDA layer's attention up to o_proj is one launch (`kimik3_kda_front`) where the step is a chain verify in ReplaySSM ring mode (`--enable-linear-replayssm-spec`) and the stream entering the layer is written. The full-attention layers' attention, layer 0, the embedding, the final read, the head, the draft model, prefill and every other step (two requests and more) run SGLang's code, with AKLR's routes on it.
@@ -107,14 +107,10 @@ Rules:
 
 A step here is an `around` route with no op behind it: it changes when SGLang's own kernels run, not what they compute, so it has no contract and no `aklr validate`; it is checked against SGLang's own function in its tests and by running the model.
 
-- `speculative/dspark_step_logits.py` (DSpark's draft block on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's default draft keeps every Markov step's logits for the accept of sampled rows, and all-gathers each step's whole `[rows, vocab]` row to do it (five gathers a decode iteration, as long as the link takes for the bytes). The step keeps the rank's shard and picks the token across the ranks as SGLang's greedy draft does, with the rows sampled at their temperatures (the same tokens, bit for bit); after the draft, a step with a sampled row gathers the shards into SGLang's `step_logits` before the accept reads them, and an all-greedy step gathers nothing.
-  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off.
-  - The eager draft block (no captured graph) allocates its logits per call and runs SGLang's code.
-  - A megakernel draft sampler that steps on the shards (the monokernel draft's Markov kernels) is handed the same buffer (`megakernel_shards`), so the gather before a sampled accept is this one at every batch size.
-- `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
-  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits.
+- `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 1.0.0): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, a watermark, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
+  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight (not gfx1250's aiter head), no logit scale, soft cap or bias, TP without DP attention, no worker that defers the gather or keeps the shards itself, and none of SGLang's observers of the verify logits.
   - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
-- `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
+- `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23 and 1.0.0): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
   - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays.
   - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading).
 
@@ -139,7 +135,7 @@ and by running the model. Each has a switch.
 
 ## vLLM's AITER flash-attention metadata, a route with no op behind it
 
-`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0, any model whose attention runs on vLLM's ROCm AITER
+`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0 and 0.35.0, any model whose attention runs on vLLM's ROCm AITER
 flash-attention backend, `AiterFlashAttentionMetadataBuilder`). For a batch with prompt rows vLLM's `build` copies
 the batch's sequence lengths from the device (`seq_lens.cpu()`), which waits for everything the device has queued:
 under async scheduling, for the step before. It reads the copy on the prompt rows alone, where the lengths are on
@@ -161,7 +157,7 @@ it changes when the host waits, not what is computed, so it has no contract and 
 
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
-`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
+`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0 only: on 0.35.0 a token-sharded step hands the pooler each rank's own rows). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
 projection. From 72 to 512 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view)
 with vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
@@ -231,7 +227,7 @@ bias) is vLLM's.
 ## Muse Spark's residual stream kept by rows on vLLM, a route with no op behind it
 
 `vllm/models/muse_spark/_row_stream.py`, a route on `LlamaForCausalLM.forward -> MuseSparkModel.forward` (vLLM
-0.34.0, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
+0.34.0 and 0.35.0, where a step vLLM shards by token itself or runs as `decode_moe` stays vLLM's, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
 `--max-num-batched-tokens 8192`) is eager and bound by the device, and under TP8 every rank holds the whole
 residual stream: after each of a layer's two all-reduces every rank repeats the same work on all the rows (the
 boundary norm, the router and the pooler after the attention's; the unpooler and the next boundary norm after the

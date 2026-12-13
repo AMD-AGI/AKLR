@@ -204,7 +204,7 @@ issues the same instructions as 16 and saves none (`gluon/mfma.md` §4).
   baseline runs 7: at about 4 µs per kernel on the ruler's timer then (Kineto), the 4 saved are 16 µs (estimated), 47 %
   of the gain at 32 rows and 86 % or more at 1 to 16 *(field, E9, E15)*; the ruler's timer, since it signals only the timed
   kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
-  (`../pitfalls/profiled_timer_floor.md`, its E9), and no longer holds a kernel at 4 µs. At 256 rows the partials kernel ran 6.76–6.85 TB/s against
+  (`../pitfalls/profiled_timer_floor.md` E9, E10), and no longer holds a kernel at 4 µs. At 256 rows the partials kernel ran 6.76–6.85 TB/s against
   the baseline's 3.699–3.715 (profiled unflushed on replacement-drawn slots: not like for like, no gather bound)
   *(field, E14)*, and measured 1.066 *(field, E3)*. In a Triton toy with one row 55× longer than seven others, 4 fixed
   splits per row took 4.806–8.356× as long as 62 equal chunks; the long-row tail was not measured on Qwen3.5 kernels

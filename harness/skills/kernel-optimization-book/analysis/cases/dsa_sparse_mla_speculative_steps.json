@@ -8,16 +8,24 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/layers/sparse_mla/impls/flydsl/sparse_mla_verify_n_heads8_kv_dim576_topk2048/a756fb2771ea3b57.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/flydsl/sparse_mla_verify_n_heads8_kv_dim576_topk2048"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/layers/sparse_mla/impls/flydsl/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048/3011c94c2580ea38.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/flydsl/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048"
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_n_heads8_kv_dim576_topk2048/6e745aa2ce4b7a78.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_n_heads8_kv_dim576_topk2048"
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048/e81afadcaeeba88e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048"
+      }
     }
   }
 }

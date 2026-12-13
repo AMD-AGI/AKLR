@@ -104,7 +104,7 @@ them; do not act on them without measuring.
 - § 1, by rows: *(field, E4)* 576 against 702 us at 8192 rows, 301 against 358 at 4096, 102 against 108 at 1024;
   at 256 to 512 rows 2 to 5 us less than the unsharded tail, at 64 and 128 rows slower.
 - § 2, the two all-gather paths: *(field, E5)* aiter's all-gather of a [rows, 512] bf16 shard along the columns:
-  5.4 us at 8 rows, 6.2 at 64, 7.3 at 128, 11.9 at 384, 14.4 at 512 on the registered path, and 1.5 to 2.2 us more
+  5.4 us at 8 rows, 6.2 at 64, 7.3 at 128, 11.9 at 384, 14.4 at 512 on the registered path, and 1.4 to 1.8 us more
   through vLLM's `tp.all_gather`.
 - § 2, past the size cap: *(field, E6)* at 16 MiB a rank the copy-in all-gather called directly took 357 us where
   the RCCL fallback took 400.

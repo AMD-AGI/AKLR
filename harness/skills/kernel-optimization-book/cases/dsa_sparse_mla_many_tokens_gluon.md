@@ -24,11 +24,11 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 
 | File under `sources/dsa_sparse_mla_many_tokens_gluon/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1.py` | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 64-key tiles, a prefix of full tiles by async copy into two LDS panels refilled between the P·V calls, tiles with holes masked, bf16 P; delivered at 5120–16384 tokens (6 sizes) and, with `run` taking one more argument, at 1024–32768 tokens (32 sizes) against another baseline | 354 |
-| `kernel_2/` (2 files, entry `kernel.py`) | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 128-key tiles walked by a bit map, an anchor that moves only on a wave ballot, P as fp16 plus an fp8 residual, each LDS part refilled after its V read; delivered at 3072 tokens | 750 |
+| `kernel_1.py` | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 64-key tiles, a prefix of full tiles by async copy into two LDS panels refilled between the P·V calls, tiles with holes masked, bf16 P; delivered at 5120–16384 tokens (6 sizes) and, with `run` taking one more argument, at 1024–32768 tokens (32 sizes) against another baseline | 389 |
+| `kernel_2/` (2 files, entry `kernel.py`) | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 128-key tiles walked by a bit map, an anchor that moves only on a wave ballot, P as fp16 plus an fp8 residual, each LDS part refilled after its V read; delivered at 3072 tokens | 785 |
 | `kernel_3/` (2 files, entry `kernel.py`) | Gluon, 64 heads, key dim 576, top-k 2048: one program per token holding all 64 heads, QK on the fp8 scaled MFMA `[32, 32, 64]`, all 32 tiles of 64 keys, fp16 P, warp-pipeline stages; delivered at 1024 and 2048 tokens | 598 |
-| `kernel_4/` (2 files, entry `kernel.py`) | Gluon, 8 heads, key dim 576, top-k 2048: two launches, the slot lists of two tokens merged into events, then one program per pair with both tokens' heads as the 16 MFMA rows, fp16 P; delivered at 3072 and 4096 tokens | 755 |
-| `kernel_5.py` | Gluon, 8 heads, key dim 576, top-k 2048: one program per token, the 16 MFMA rows as two banks of 8 (two halves of q for QK, bf16 P and its residual for P·V), live 64-key tiles by a bit map, rescale on a ballot; delivered at 5120–16384 tokens (6 sizes) | 437 |
+| `kernel_4/` (2 files, entry `kernel.py`) | Gluon, 8 heads, key dim 576, top-k 2048: two launches, the slot lists of two tokens merged into events, then one program per pair with both tokens' heads as the 16 MFMA rows, fp16 P; delivered at 3072 and 4096 tokens | 765 |
+| `kernel_5.py` | Gluon, 8 heads, key dim 576, top-k 2048: one program per token, the 16 MFMA rows as two banks of 8 (two halves of q for QK, bf16 P and its residual for P·V), live 64-key tiles by a bit map, rescale on a ballot; delivered at 5120–16384 tokens (6 sizes) | 452 |
 
 ## Applies when
 
@@ -67,8 +67,8 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 - **Wave priority and reverse token order are untimed.** Four texts set `s_setprio` around loads and softmax, the fifth
   gives its pipeline stages priorities; four give program p token `tokens − 1 − p` so the longest lists start first.
   On a FlyDSL fp8 MLA, level-1 windows were within 0.6% of level 0 ([attention/schedule_sync](../attention/schedule_sync.md) §5).
-- **Cache past 2³¹ − 2 bytes: only `kernel_3/` falls back to 64-bit `gl.load`**; the others read through 32-bit buffer
-  offsets ([cases/dsa_sparse_mla_gluon](dsa_sparse_mla_gluon.md) §5). `kernel_3/` and `kernel_5.py` bound it at 2³¹,
+- **Cache past 2³¹ − 2 bytes: every kernel falls back to 64-bit addresses**, `kernel_3/` by `gl.load`, the others
+  under `WIDE` ([cases/dsa_sparse_mla_gluon](dsa_sparse_mla_gluon.md) §5). `kernel_3/` and `kernel_5.py` bound it at 2³¹,
   the same caches for 576-byte rows at a stride of 576 (computed).
 
 ## Mechanism
@@ -125,7 +125,7 @@ to bf16 on load at 8 and 16 heads, used as fp8 at 64.
   switching at 8192 and 12288 tokens ([triton/tuning](../triton/tuning.md) §14).
 
 **Porting** (read from the sources; no port was made or timed). Shape constants: `kernel_1.py` asserts 16 heads,
-top-k 2048 (32 tiles of 64), row 576, cache under 2³¹ − 2; `kernel_2/` the same by `static_assert`, 16 tiles of 128;
+top-k 2048 (32 tiles of 64), row 576; `kernel_2/` the same by `static_assert`, 16 tiles of 128;
 `kernel_3/` takes heads and top-k as constexprs (blocks of 64 heads, the last masked) and asserts 512; `kernel_4/`
 pairs 8 heads from 2048 tokens (else blocks of 8), top-k at most 2048; `kernel_5.py` asserts 8 heads, 2048, 576.
 
@@ -143,7 +143,7 @@ Port from the whole sources.
 ### 1. The slot scan: two tile maps and three bounds from scalar bit scans (16 heads, 5120–16384 tokens)
 
 `kernel_1.py` `_tile_bounds` (line 22: `v_readfirstlane_b32`, `s_ff1_i32_b32`, `s_flbit_i32_b32` on the two maps give
-the first live tile, the end of the full prefix, one past the last) and the scan at line 76
+the first live tile, the end of the full prefix, one past the last) and the scan at line 88
 ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.8).
 
 ```python
@@ -154,19 +154,19 @@ the first live tile, the end of the full prefix, one past the last) and the scan
 
 ### 2. P·V with the next tile's copies issued between its calls (16 heads, 5120–16384 tokens)
 
-`kernel_1.py` line 244: on the prefix (`phase == 0`) panel 0's copy goes out before the third P·V call and panel 1's
+`kernel_1.py` line 277: on the prefix (`phase == 0`) panel 0's copy goes out before the third P·V call and panel 1's
 before the fifth; a tile with a hole runs the same calls with no copy ([triton/gluon/memory](../triton/gluon/memory.md) §12).
 
 ```python
                 if phase == 0:
                     if tile + 1 < end:
-                        _stage_offsets(KV, kv0_shared, next_offsets, copy_d, PRIORITY=1)
+                        _stage_offsets(KV, kv0_shared, next_offsets, copy_d, PRIORITY=1, K0=K0, WIDE=WIDE)
                 accumulator2 = gl.amd.cdna4.mfma(p, raw_value2.to(gl.bfloat16), accumulator2)
 ```
 
 ### 3. Does any score pass the anchor: flags, a ballot per wave, four bytes of LDS (16 heads, 3072 tokens)
 
-`kernel_2/kernel.py` `_any_exceeds` (line 78; `guard_mode` 1 at 3072): flags OR-reduced in registers, a
+`kernel_2/kernel.py` `_any_exceeds` (line 94; `guard_mode` 1 at 3072): flags OR-reduced in registers, a
 `v_cmp_ne_u32` ballot per wave, the four waves' bytes read as one word ([attention/softmax](../attention/softmax.md)
 §6.3, [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.1).
 
@@ -177,7 +177,7 @@ before the fifth; a tile with a hole runs the same calls with no copy ([triton/g
 
 ### 4. P as fp16 and an fp8 residual, each part refilled after its V read (16 heads, 3072 tokens)
 
-`kernel_2/kernel.py` line 216 (the split) and the P·V loop at line 251: per 128 channels an fp16 call adds
+`kernel_2/kernel.py` line 233 (the split) and the P·V loop at line 270: per 128 channels an fp16 call adds
 `high · V`, an `mfma_scaled` with code `108` (2⁻¹⁹) adds `low · V` on raw fp8 V. Not this: the refill without the
 barrier: the reads are relaxed, so nothing else keeps a copy from overwriting rows another wave has not read
 ([triton/gluon/memory](../triton/gluon/memory.md) §11).
@@ -203,8 +203,8 @@ the first holds one column after the second (§ Counter-signals).
 
 ### 6. Eight heads on sixteen rows: two halves of q for QK, two parts of P for P·V (8 heads, 5120–16384 tokens)
 
-`kernel_5.py` `_sum_head_banks` (line 143), `_qk_scores` (line 152; rows 0–7 of `resident_queries[fragment]` the
-first half of the heads' channels, rows 8–15 the second), the P banks at line 235
+`kernel_5.py` `_sum_head_banks` (line 152), `_qk_scores` (line 161; rows 0–7 of `resident_queries[fragment]` the
+first half of the heads' channels, rows 8–15 the second), the P banks at line 244
 ([triton/gluon/mfma](../triton/gluon/mfma.md) §8).
 
 ```python

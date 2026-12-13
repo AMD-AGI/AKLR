@@ -4,11 +4,11 @@
 """What vLLM runs for ``MuseSparkMoE.forward`` on every rank: the router's logits as ``_router_logits`` computes
 them (from 16 rows the bf16x3 GEMM on the router's planes where vLLM splits them, else ``GateLinear``'s: the fp32
 router GEMM where it takes the call, else ``F.linear`` in float32), the pooler
-(``F.linear``), ``MuseSparkRouter``'s routing kernel, the pre-expert norm and the rank's experts on aiter
+(``pooling_projection``), ``MuseSparkRouter``'s routing kernel, the pre-expert norm and the rank's experts on aiter
 (``muse_spark_moe``'s baseline), its finalize kernel, the all-reduce of the pooled rows on vLLM's own TP group and
-the unpooler (``F.linear``). vLLM's TP group is set up over the caller's process group on the first call."""
+the unpooler (``pooling_projection``, as vLLM 0.35.0 projects both). vLLM's TP group is set up over the caller's process group on the first call."""
 
-from aklr.plugins.vllm.models.muse_spark.baseline import MuseSparkMoeBaseline
+from aklr.plugins.vllm.models.muse_spark.baseline import MuseSparkMoeBaseline, pooling_projection
 from aklr.plugins.vllm.models.muse_spark.tp_baseline import VllmTpBaseline, vllm_tp
 
 __all__ = ["MuseSparkMoeBlockBaseline"]
@@ -98,7 +98,6 @@ class MuseSparkMoeBlockBaseline(VllmTpBaseline):
     ):
         """vLLM's out [n_tokens, hidden_size]."""
         import torch
-        import torch.nn.functional as F
 
         try:
             from vllm.models.muse_spark.common.ops.fused_finalize import fused_post_expert_finalize
@@ -108,7 +107,7 @@ class MuseSparkMoeBlockBaseline(VllmTpBaseline):
         all_reduce, _ = vllm_tp(tp_size, x.device, "vLLM's MoE block")
         n = x.shape[0]
         logits = _router_logits(x, router_weight)
-        pooled = F.linear(x, pool_weight)
+        pooled = pooling_projection(x, pool_weight)
         weights, ids = fused_muse_spark_routing(
             logits,
             expert_bias,
@@ -136,5 +135,5 @@ class MuseSparkMoeBlockBaseline(VllmTpBaseline):
         fused_post_expert_finalize(
             routed, post_norm_weight, weights, post_eps, post_gain_center, True, finalized
         )
-        result = F.linear(all_reduce(finalized), up_weight)
+        result = pooling_projection(all_reduce(finalized), up_weight)
         return {"out": result if out is None else out.copy_(result)}

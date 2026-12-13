@@ -109,7 +109,7 @@ Read from aiter dbd8bf5; check it on your build.
 
 | Family | Reduction | Run to run |
 |---|---|---|
-| HGEMM | split 0 writes zero (or the bias) into C and raises a per-tile signal; the others spin on it, round their partial to the output dtype and add it with a bf16x2/f16x2 `atomicrmw fadd`; the last arrival resets counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. aiter 0.1.30's gfx950 HGEMM adds the bias into the first K slice's accumulator and its semaphore is a ticket never reset *(field, E5)* | **not bitwise reproducible** once an element receives 3 or more adds (a preloaded bias counts as one): on aiter dbd8bf5's `splitk_hgemm.py` 399 of 400 launches differed at split-K 2 with a bias and at 3, 4, 8; on aiter 0.1.30's HGEMM split-K 2 with a bias differed in none, 3, 4 and 8 in 345–399 *(field, E4)*. Count distinct outputs: one shape gave only 2 in 400, so a short run can look reproducible. Each split rounds to bf16: SNR 55.6 dB at split-K 1, 47.9 at 8 *(field, E4)*. For identical bytes use split-K ≤ 2 with no bias in C, or a fixed-order fold |
+| HGEMM | split 0 writes zero (or the bias) into C and raises a per-tile signal; the others spin on it, round their partial to the output dtype and add it with a bf16x2/f16x2 `atomicrmw fadd`; the last arrival resets counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. aiter 0.1.30's gfx950 HGEMM adds the bias into the first K slice's accumulator and its semaphore is a ticket never reset *(field, E5)* | **not bitwise reproducible** once an element receives 3 or more adds (a preloaded bias counts as one): on aiter dbd8bf5's `splitk_hgemm.py` 399 of 400 launches differed at split-K 2 with a bias and at 3, 4, 8; on aiter 0.1.30's HGEMM split-K 2 with a bias differed in none (16×2048), 3, 4 and 8 in 345–399 *(field, E4)*. Count distinct outputs: one shape gave only 2 in 400, so a short run can look reproducible. Each split rounds to bf16: SNR 55.6 dB at split-K 1, 47.9 at 8 *(field, E4)*. For identical bytes use split-K ≤ 2 with no bias in C, or a fixed-order fold |
 | fp8/int8 preshuffle | each split writes its own fp32 plane; the last arrival sums them in fixed pairwise order and resets the counter (`splitk_epilogue.py:29-161`); workspace and counters persist per stream (`gemm_kernels.py:989-1003`) | bitwise reproducible (400 repeats at split-K 2, 4, 8 and 16) |
 
 ## Before you reuse one
@@ -129,7 +129,7 @@ Read from aiter dbd8bf5; check it on your build.
 ## bf16 GEMM kernels described in the case pages
 
 FlyDSL bf16 GEMMs written for one (N, K) each, all deterministic (no atomics): the nearest worked designs for a new bf16
-GEMM. Narrow-N and wide-N split-K kernels also describe their wait in § Counter-signals of the page.
+GEMM. Narrow-N and wide-N split-K waits fail under contention: § Counter-signals of the page.
 
 | Kernel | Read it for | Case page, section |
 |---|---|---|
@@ -146,7 +146,7 @@ GEMM. Narrow-N and wide-N split-K kernels also describe their wait in § Counter
 | N 7168 × K 35840 | split-K 8 or 2 with each slice on its own XCDs, folded in-launch; split-K tail launch | same |
 | N 7168 × K 768 | short K split over a workgroup's waves summed in LDS; per-wave LDS DMA ring at m 17–32 | [k3_bf16_band_stream.md](../../cases/k3_bf16_band_stream.md) § Mechanism |
 | N 7168 × K 1536 | aiter's async-LDS HGEMM without split-K; operand-swapped MFMAs for vector stores | same |
-| N 7168 × K 1792 / 3584 / 4224 | kernel arguments preloaded into SGPRs (`amdgpu-kernarg-preload-count`) on a multi-stage LDS DMA ring; tiled path for m ≥ 893; fixed-order split-K at m 49–112 | same |
+| N 7168 × K 1792 / 3584 / 4224 | kernel arguments preloaded into SGPRs (`amdgpu-kernarg-preload-count`) on a multi-stage LDS DMA ring; tiled path for m ≥ 893 (K 3584, 4224); K 4224's split-K at m 56–112 (withdrawn) | same |
 | N 18432 × K 1536 | one workgroup per CU storing a 72-column line-aligned block | same |
 | N 20480 × K 7168 | one workgroup per CU streaming an 80-column band of B at m ≤ 112, per-m K stagger | same |
 | N 1536 × K 128 | K = 128 in one LDS tile, no ring and no K loop; `sc1` C stores | [k3_bf16_short_k_large_m.md](../../cases/k3_bf16_short_k_large_m.md) § Mechanism |

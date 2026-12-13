@@ -102,7 +102,7 @@ line records a GPU run; statements whose evidence ends with a check were measure
 - **To cap registers use `waves_per_eu`; `amdgpu-num-vgpr` N caps at 2N.** FlyDSL 0.5.0 rejects `maxnreg` with a
   `ValueError`; in 0.3.2 it only reaches `gpu-module-to-binary opts` (S13). `waves_per_eu` W caps arch VGPRs at
   512 / W; `llvm.passthrough` `["amdgpu-num-vgpr", "N"]` at 2N on gfx950, spilling below demand *(field, E33)*. Read
-  `.vgpr_count` and `.vgpr_spill_count` after either.
+  `.amdhsa_next_free_vgpr` and `.vgpr_spill_count` after either.
 - **`FLYDSL_COMPILE_OPT_LEVEL` does not change code:** it only enters the cache key (S11, S14, S15) while
   `rocdl-attach-target` gets `O=2` (S13); 0 and 3 gave byte-identical ISA *(field, E8)*.
 - **`FLYDSL_DEBUG_DUMP_ASM=1` alone writes the final ISA on 0.5.0** (`<kernel>/22_final_isa.s` under
@@ -183,7 +183,7 @@ Recorded once, no test case; measure before acting.
 - S28 ROCm/FlyDSL@dd8373349:python/flydsl/expr/arith.py:46 `"index_cast",  # Deprecated`; `Index` carries no such mark
 - S29 ROCm/FlyDSL@dd8373349:python/flydsl/expr/numeric.py:942 `class Index(Integer, ..., width=64, signed=False, ...)`
 - S30 ROCm/FlyDSL@dd8373349:python/flydsl/compiler/kernel_function.py:632 calling a `@flyc.kernel` returns a `KernelLauncher`; `launch` emits the gpu.func at :360 and attaches the call's `value_attrs` at :367
-- S31 aiter/ops/flydsl/kernels/mixed_moe_gemm_2stage_common.py:3311 stage 1 sets `rocdl.waves_per_eu` on the module's gpu.funcs before `launcher.launch` (:3312); stage 2 :5628; the small-M HGEMM before its kernel call
+- S31 ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/mixed_moe_gemm_2stage_common.py:3311 stage 1 sets `rocdl.waves_per_eu` on the module's gpu.funcs before `launcher.launch` (:3312); stage 2 :5628; the small-M HGEMM before its kernel call
 - S33 ROCm/FlyDSL@dd8373349:python/flydsl/expr/gpu.py:73 `barrier()` returns `gpu.barrier(...)`
 - S34 ROCm/FlyDSL@dd8373349:python/flydsl/compiler/backends/rocm.py:83 `canonicalize` in the pre-binary pipeline, right after `fly-int-swizzle-simplify`
 - S35 ROCm/FlyDSL@dd8373349:python/flydsl/expr/typing.py:2002 `Vector.load` builds `vector.LoadOp(result_type, memref, indices)` with no alignment; `Vector.store(..., alignment=None)` at :2016 passes one

@@ -8,7 +8,9 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_no_trans_b_n512_k128/2b644a9f21295136.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_no_trans_b_n512_k128"
+      },
       "replace": [
         [
           "bmm_nn_n512_k128",
@@ -17,7 +19,9 @@
       ]
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_n128_k512/cb9c0ab24296486c.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_n128_k512"
+      },
       "replace": [
         [
           "bmm_n128_k512_tiled",

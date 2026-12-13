@@ -1,16 +1,30 @@
 {
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192/2e78c2ee72697c18.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192",
+        "anchor": [
+          "that cannot be dispatched."
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k4096/326521f04ca6707a.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k4096"
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192/7a428a598c4bf79d.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192",
+        "anchor": [
+          "block_m = tile_id % M_BLOCKS if MFAST else tile_id // N_BLOCKS"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k8192/8c12d20a58946938.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k8192"
+      }
     }
   }
 }

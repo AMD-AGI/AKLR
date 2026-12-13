@@ -8,16 +8,42 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/5751284b6965eabb.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "def _elect_rank(score, available, e):"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/1204f286c55bb56e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "def _tuning_for_rows(m):"
+        ],
+        "at": {
+          "n_tokens": 256
+        }
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/699f9fa93bf64b26.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "remainder = counts % 256"
+        ],
+        "at": {
+          "n_tokens": 4096
+        }
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/7e9c13e0f2d58a3b.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim512",
+        "anchor": [
+          "def _scale_storage_layouts(m, k):"
+        ]
+      }
     }
   }
 }

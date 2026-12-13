@@ -11,16 +11,36 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_group_fp8_quant_n_v_heads16_key_dim128_value_dim128_conv_dim3072/299133886d479017.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_group_fp8_quant_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+        "anchor": [
+          "def _convolved_channels("
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_group_fp8_quant_n_v_heads16_key_dim128_value_dim128_conv_dim3072/c2c3a42a3909684a.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_group_fp8_quant_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+        "anchor": [
+          "def _decay_and_beta(av, bv, a_log, dt_bias, DTYPE: gl.constexpr):"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gdn_decode_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim2048/0c0b7dfe26861b02.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gdn_decode_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim2048",
+        "anchor": [
+          "slot 0, stores no state or history, and its core output is zero. Large pools use"
+        ]
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gdn_decode_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim2048/f44007374038041f.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gdn_decode_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim2048",
+        "anchor": [
+          "def wave_sum_pair(a, b):"
+        ]
+      }
     }
   }
 }

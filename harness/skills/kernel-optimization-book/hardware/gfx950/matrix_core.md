@@ -31,7 +31,7 @@ sources:
 ## 1. MFMA families on gfx950
 
 **Naming.** "V_MFMA_[output type]\_[M]X[N]X[K][\_[B]B]\_[input type] where B (which is 1 if not specified) is the
-number of matrices (or blocks)" (ch07 §7.1). Each instruction is a `#### V_MFMA_…` or `#### V_SMFMAC_…` heading
+number of matrices (or blocks)" (ch07 §7.1). Each instruction but the two `V_MFMA_SCALE_*` is a `#### V_MFMA_…` or `#### V_SMFMAC_…` heading
 in vop3p, followed by `Opcode: N`; from the skill folder,
 `rg -n '^#### V_S?MFMA' hardware/gfx950/cdna4/ch12_10_vop3p_instructions.md` lists them and ch13 §13.3.6.1 Table 90 maps the
 numbers. Chapter 7 gives the dense list with cycle counts (§7.1.2 Table 28), the F8F6F4 forms (§7.1.5) and the
@@ -104,7 +104,7 @@ SRC0 [40:32], SRC1 [49:41], SRC2 [58:50], ACC [60:59], BLGP [63:61].
     rounded 4 of 4 inexact sums to nearest even under all four MODE round modes;
   - `16x16x32_bf16` kept a denormal A, C, product and result under every f32 denorm field, and wrote the full result
     in all 64 lanes with EXEC = lanes 0–15 or 32–63;
-  - the F32-input forms follow MODE's f32 denorm field, as §7.4 says: 0 flushes a denormal A, C and result but keeps
+  - the F32-input forms follow MODE's f32 denorm field, C and result too, which §7.4 exempts: 0 flushes a denormal A, C and result but keeps
     a denormal product added to a normal C; 1 keeps denormal inputs and flushes a denormal result; 2 flushes
     denormal inputs and a denormal result; 3 keeps all, and so does the launch MODE of a hipcc kernel (0x3F0);
   - the F32-input forms do not ignore EXEC, nor mask cleanly: with EXEC = lanes 0–15, `16x16x4_f32` wrote all 64
@@ -258,8 +258,8 @@ The DLops and F64 rows are in the same table; they do not bear on a dense GEMM l
   separate AccVGPRs from arch VGPRs. On gfx950 a `v_mov` read of D, with only `s_nop` in between, needed at least
   7 waits after bf16 `16x16x32` (table: 8), 11 after fp8 `16x16x128` (12), 5 after bf16 `32x32x16` (12) and 7 after
   fp8 `32x32x64` (20); with fewer it silently read the old value, and three MFMAs queued ahead on other
-  accumulators did not change the minimum *(field, E10)*. The minimum does not follow the pass count and leaves the
-  16x16 atoms one wait of margin: do not trim below the table. The F32-input `16x16x4` and `32x32x2` read right at
+  accumulators did not change the minimum *(field, E10)*. The minimum does not follow the pass count, and read last-written
+  first it is the table's (`../../gemm/correctness.md` §7): do not trim below the table. The F32-input `16x16x4` and `32x32x2` read right at
   0 waits where the SGEMM row asks 10 and 18 *(field, E10)*; follow the table there too.
 - **Zero-initialised accumulator.** A VALU zero-fill needs 2 before the MFMA reads it; an inline-constant 0 in
   SRC2 needs none, and gave exactly A·B on gfx950 (bf16 `16x16x32`, 0 of 256 dwords off) *(field, E10)*.
@@ -312,7 +312,7 @@ MACs per cycle *(derived: M·N·K·B ÷ Table 28 cycles)*:
 |---|---|
 | `../../gemm/mainloop.md` §5 MFMA atom choice | §1 atom table, §4 rates |
 | mainloop §4 Register plan and inline-asm constraints | §2 register files and sources; §3 "VALU writes → MFMA reads: 2" (its constraint rule 1) |
-| mainloop §2 8-wave pipeline, §3 4-wave whole loop | §3: K chains need no padding (exact at 0 waits on bf16, fp8 and F32-input atoms); the peeled first phase's `src2=0` is the inline constant and gives exactly A·B; an epilogue scheduled between the closing MFMAs must still cover 8 / 12 / 20 between the last MFMA writing an accumulator and any read of it: on gfx950 a read inside that window silently returned the old value, and the 16x16 atoms have one wait of margin *(field, E10)* |
+| mainloop §2 8-wave pipeline, §3 4-wave whole loop | §3: K chains need no padding (exact at 0 waits on bf16, fp8 and F32-input atoms); the peeled first phase's `src2=0` is the inline constant and gives exactly A·B; an epilogue scheduled between the closing MFMAs must still cover 8 / 12 / 20 between the last MFMA writing an accumulator and any read of it: on gfx950 a read inside that window silently returned the old value *(field, E10)* |
 | mainloop §7 Occupancy and allocation knobs | ch03 §3.6.4: granule 8, 256 + 256 per wave. The card's occupancy tiers and round-to-4 rule are not in the guide |
 | `../../gemm/correctness.md` §6 Bounds (MFMA ignores EXEC) | §2 "forces it to 1 for all threads": on gfx950 bf16 `16x16x32` and `32x32x16` and fp8 `16x16x128` and `32x32x64` wrote the full result in all 64 lanes under every mask tested (lanes 0–31, 32–63, 0–15, lane 0, none). The F32-input `16x16x4` and `32x32x2` do not ignore it: EXEC = 0 wrote nothing, and under every partial mask D was wrong in all 64 lanes (`32x32x2` left 32 lanes unwritten under lanes 0–15, both left 60–62 unwritten under lane 0) *(field, E11)*. Mask no MFMA with EXEC; bound ragged tiles with the buffer descriptor |
 | correctness §7 Register classes and inline asm | §3: the card's 8 / 8 / 12 / 20 match the VALU row at 4 / 4 / 8 / 16 passes |

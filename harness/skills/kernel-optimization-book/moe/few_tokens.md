@@ -48,7 +48,7 @@ nodes instead of three.
   64, 1.070 at 512 *(field, E13)*. Above 512 tokens measure both.
 - A node that does almost no work read about 4 µs on the earlier tracer and node costs added (4.24 µs for one,
   8.11 µs for two) *(field, E14)*. The ruler's timer since it signals only the timed kernels reads an empty kernel at
-  about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9): count nodes × ~2.2 µs or more as the
+  about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9–E10): count nodes × ~2.2 µs or more as the
   call's fixed cost there (estimated; × ~4.2 µs on the earlier tracer) (`../gemm/small_m.md` §1).
 - Removing the sort node saved 3.5–5.3 µs per call at 4–64 tokens *(field, E12)*. The node's own work grows with
   tokens (alone 4.35 µs at 8, 36.3 at 1024, 135 at 4096) *(field, E14)*, and the saving with it (13.5 µs at 512)

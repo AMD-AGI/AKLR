@@ -46,8 +46,8 @@ in order) makes it an error.
 
 - **The recorded speedup is GPU time in CUDA-graph replays** (`../gemm/measurement.md` §1); a replay runs no
   Python, so a launcher's host work is outside it.
-- **A `@flyc.jit` launcher does host work on every call:** it checks captured globals, binds the signature and
-  rebuilds the cache key before it reaches the cached call state (`JitFunction.__call__`, S2). `flyc.compile[hints]`
+- **A `@flyc.jit` launcher does host work on every call:** on FlyDSL 0.3.2 it checks globals, binds and
+  rebuilds the cache key (`JitFunction.__call__`, S2); bare on 0.5 it traces again. `flyc.compile[hints]`
   applied to a launcher with no other arguments returns the launcher itself, so it still pays it (S2). The router's
   15-argument launcher: 85.8–96.1 µs per eager call against 5.8–9.5 µs of GPU time per replayed call
   *(field, E1)*. Other argument counts: `../flydsl/attention.md` § measurement §6, `../flydsl/gemm.md` § autotune §6.
@@ -71,7 +71,7 @@ The router kernel's launch path, the shape to look for, is in `../cases/biased_t
 ## Scope
 
 - Any launcher that runs Python on every call; observed on one FlyDSL kernel.
-- Call sites that replay a CUDA graph do not pay it: a replayed router call costs 6.6× (16384) to 17.0× (8) less
+- Call sites that replay a CUDA graph do not pay it: a replayed router call costs 6.7× (16384) to 17.0× (8) less
   than an eager one, and the lead over aiter holds on both graph rulers while eagerly it loses at every n_tokens,
   0.41–0.48× *(field, E3)*.
 - At n_tokens 8–893 the flushed graph timer reads the router flat at 4.25–4.32 µs while warm replays read

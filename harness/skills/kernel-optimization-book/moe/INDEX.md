@@ -213,7 +213,7 @@ For a task's own shapes, `python analysis/advise.py <schema.json>` lists the nea
 | Layer | Tokens | Language | What the page's kernels do | Page |
 |---|---|---|---|---|
 | MiniMax-M2 layer, model dim 3072, 256 routed experts, top-8, for a rank that holds all 256 experts or 64 of them | 1–16384 | Gluon | nine kernels by token count: the fp32 router on VALU dots, fp32 MFMAs or three bf16 terms; job queues from relaxed atomics or an atomic-free counting sort; both GEMM inputs quantized to fp8 per 1 × 128 in the kernels | [fp8_moe_gluon_dim3072.md](../cases/fp8_moe_gluon_dim3072.md) |
-| DeepSeek-V2 layer with a shared expert, model dim 6144, 256 routed experts in one group, top-8, bf16 or fp32 correction bias, intermediate dim 256 or 512 | 1–32768 | Gluon | 29 kernels, 4 to 10 launches a call, dims taken from the call; one hands its gate-up GEMM to FlyDSL from 16384 tokens | [fp8_moe_gluon_dim6144.md](../cases/fp8_moe_gluon_dim6144.md) |
+| DeepSeek-V2 layer with a shared expert, model dim 6144, 256 routed experts in one group, top-8, bf16 or fp32 correction bias, intermediate dim 256 or 512 | 1–32768 | Gluon | 33 kernels, 4 to 10 launches a call, dims taken from the call; one hands its gate-up GEMM to FlyDSL from 16384 tokens | [fp8_moe_gluon_dim6144.md](../cases/fp8_moe_gluon_dim6144.md) |
 | Qwen3-MoE layer, model dim 6144, 160 experts, softmax top-8, intermediate dim 640, no shared expert | 1–16384 | Gluon | 11 kernels, 3 to 9 launches; the top-8 recomputed in each gate-up program at 1 token, ticket-placed expert lists at 32, atomic-free sorts from 256, a 256-row down at 10240+ | [fp8_moe_gluon_dim6144_experts160.md](../cases/fp8_moe_gluon_dim6144_experts160.md) |
 | DeepSeek-V2 layer with a shared expert, model dim 7168, 256 routed experts in 8 groups, top-8 within the 4 best groups, intermediate dim 256 | 1–16384 | Gluon | sixteen kernels by token count, three to ten launches a call; at 8193–15360 tokens an atomic-free counting sort, a paired gate-up and a down GEMM that keeps a route block in registers over 14 weight tiles; the dims are literals behind an assert | [fp8_moe_gluon_dim7168.md](../cases/fp8_moe_gluon_dim7168.md) |
 | Qwen2-MoE block, model dim 4096, 512 routed experts, top-10: the router; the fp8 experts with the routing given; router + experts in one call | 8–4096 (router), 8–128 (experts), 1–32 (router + experts) | Gluon | a split-K router of exactly 256 programs at 8–256 tokens with per-row top-10; router + experts in one call with fp64 logits rounded once | [moe_router_experts_gluon_dim4096.md](../cases/moe_router_experts_gluon_dim4096.md) |
@@ -242,9 +242,9 @@ Besides the case pages:
   MoE kernels described in the case pages.
 - **aiter's FlyDSL MoE families** and their knobs: `../flydsl/kernels/flydsl_kernel_library.md` § Other
   FlyDSL families in the baseline aiter (MoE). aiter is the baseline; price it by calling
-  `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8) with the environment the task's baseline sets: for
-  gate mode interleave `AITER_BF16_FP8_MOE_BOUND=0`, fp8 activations at every row count. With 16, below 16 rows
-  aiter runs its bf16-activation kernels, another family than the one a task is judged against.
+  `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8) with the environment the task's baseline sets:
+  `AITER_SITUV2_A8W4=1` for SiTUv2, `AITER_BF16_FP8_MOE_BOUND=0` for gate mode interleave (fp8 at every m). With
+  16, below 16 rows aiter runs its bf16-activation kernels, another family than the one a task is judged against.
 - **FlyDSL v0.3.2's `kernels/moe/`** and how aiter's copies differ: `../flydsl/moe.md` § grouped_sorted_tokens
   §1.
 - **Primus-Turbo's FlyDSL grouped GEMMs** (group offsets over contiguous rows; NT, NN and K varying per group):
@@ -292,7 +292,7 @@ path, and the gates and rulers that a skewed distribution needs.
 - Signed percentages of wall time, throughput or a score are speed changes (+ = faster) unless the sentence says
   faster or slower; a sign next to a named quantity (time, cycles, sclk, a counter, bytes, registers) is the change
   of that quantity. Not every evidence line of the cards follows this: `grouped_measurement.md` E2 (the training
-  step), `grouped_workflow.md` E9 (the upper-bound grid) and E12 print changes of time, + = slower. Where an
+  step) and `grouped_workflow.md` E9 (the upper-bound grid) print changes of time, + = slower. Where an
   evidence line gives the numbers before and after, read the direction from them, not from the sign.
 - Occupancy is stated as waves per SIMD or workgroups per CU, explicitly.
 

@@ -1,28 +1,65 @@
 {
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048",
+        "anchor": [
+          "_ROUTED_NK = (2048, 2048)"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512",
+        "anchor": [
+          "_SC1 = 16 # store cache bit sc1"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512",
+        "anchor": [
+          "def _slice_key(srow, row_vecs):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512",
+        "anchor": [
+          "def _plan(m, G, TM, GM):"
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024/d22338a159b86ec4.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024",
+        "anchor": [
+          "def _ptr(tensor, dtype):"
+        ]
+      }
     },
     "kernel_6.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k1024/6d0da3119dfffe5f.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k1024"
+      }
     },
     "kernel_7": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k768/54b844db4e6e1997.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k768",
+        "anchor": [
+          "_C192x224 = ((\"B3\", 1), (\"BM\", 192), (\"BN\", 224), (\"EARLY\", 2), (\"EPF\", 1), (\"GROUP_N\", 8))"
+        ]
+      }
     },
     "kernel_8": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024/410ed29790078181.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024",
+        "anchor": [
+          "def _small_m_cfg(m, n, k):"
+        ]
+      }
     }
   }
 }

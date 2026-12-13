@@ -51,7 +51,7 @@ Of the other 36 kernels only the host entry was read (launched functions, grids,
   `rotate_activation`, `act_quant`, `indexer_k_quant_and_cache(preshuffle=True)` and a `torch.compile`d head-weight
   function.
 - **Sizes.** Keys alone: 30 token counts (1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64, 128, 256, then 1024 to 16384
-  in steps of 1024). Query heads and keys: 64 token counts. Another count has no kernel.
+  in steps of 1024). Query heads and keys: 64 token counts. Later kernels add others (6–512).
 - **Accuracy.** `bitwise` ([triton/numerics](../triton/numerics.md) §1, §8): no atomics; split-K partials go to
   scratch and a later launch adds them in fixed order. Against the reference: `q_fp8` SQNR ≥ 12 dB, head weights
   10 dB, cache bytes within 2 plus 0.25 (a key at twice or half the scale counts). Every stored check passed

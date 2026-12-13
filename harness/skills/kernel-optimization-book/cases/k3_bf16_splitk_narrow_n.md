@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — K split 4–16 ways across workgroups at m ≤ 112 and folded in a fixed order inside the launch; tiled or lightly split grids at m ≥ 893; N 1024 and 2048 × K 7168 at m 1–128 with the same in-workgroup ring and a fold that does not wait; N 384 × K 7168 (DeepSeek-V4-Pro) at m 7–256 on narrower tiles, with that fold at m 256"
+title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait at N 1280–3584, withdrawn; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -28,15 +28,15 @@ Wide N and K 35840: [k3_bf16_splitk_wide_n.md](../cases/k3_bf16_splitk_wide_n.md
 | `kernel_1.py` | FlyDSL, N 2048 × K 7168, m 1–128 (8 sizes): § N 1024 and 2048 | 493 |
 | `kernel_2.py` | FlyDSL, N 2048 × K 7168, m 7–224 (20 sizes): `kernel_1.py`'s builders, K split 4 ways from m 14 (2 from m 196), folded with no wait on per-split tags (m 14, 35) or a launch-tagged counter word per (tile, wave) | 598 |
 | `kernel_3.py` | FlyDSL, N 896 × K 7168 with fp32 output (an MoE router), m 2–32 (16 sizes): four waves split K at m 2, 3, 4, 6, 9; at even m 8–32 four workgroups split K per 16-column tile, folded on the launch-tagged slots of § Code 1 | 673 |
-| `kernel_4.py` | FlyDSL, N 3584 × K 7168, m 7–98 (11 sizes), a kernel per m: n3584 as delivered | 686 |
+| `kernel_4.py` | FlyDSL, N 3584 × K 7168, m 7, 14 (21–98 withdrawn), a kernel per m: n3584 | 686 |
 | `kernel_5/` (4 files, entry `kernel.py`) | FlyDSL, N 2112 × K 7168, m 8–384 (14 sizes; delivered again for m 148–380, 54 sizes), m read at run time: the split-K tile of [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) folded on a tagged counter, a class per row tile, 64-column tiles (96 at m 257–384) with K split 7 ways to m 160 and 3 ways to m 384, `tiled.py` above; its tables also serve N 1536 × K 7168, to m 512 on `skw.py`: `kernel_1.py`'s ring and fold with m a kernel argument | 2,513 |
 | `kernel_6.py` | FlyDSL, N 384 × K 7168, m 7–256 (21 sizes), a kernel per m: § N 384 | 634 |
 | `kernel_7/` (2 files, entry `kernel.py`) | FlyDSL, N 896 × K 7168 with fp32 output, m 1–16384 (49 sizes), m read at run time: the whole K on a workgroup's private per-wave rings to m 1728, no K split across workgroups; `tiled.py`'s four-wave tile above, K split 4 or 2 ways to m 7168 and folded on a tagged counter | 1,204 |
-| `kernel_8.py` | FlyDSL, N 2112 × K 7168, m 8–16384 (17 sizes), a kernel per m: n2112 as delivered (§ Mechanism) | 1,025 |
+| `kernel_8.py` | FlyDSL, N 2112 × K 7168, m 2732, 9397, 16384 (8–893 withdrawn), a kernel per m: n2112 (§ Mechanism) | 1,025 |
 | `kernel_9/` (4 files, entry `kernel.py`) | FlyDSL, N 1536 × K 7168, m read at run time; delivered for m 8–384 (12 sizes), m 105–480 (53 sizes) and m 144: `kernel_5/` with other tables, and `tiled.py`'s 96×96 tile with K split 4 ways at m 257–384 (§ Counter-signals' table) | 2,485 |
 
-**Which to run first**, by stored kernel time (one run each; E28–E32): N 2112 `kernel_8.py` at m ≤ 112 (7.95–11.6 µs
-against `kernel_5/`'s 8.4–12.9), `kernel_5/` at m 113–384, `kernel_8.py` above m 384. fp32 output: `kernel_3.py` at
+**Which to run first**, by stored kernel time (one run each; E28–E32): N 2112 `kernel_5/` to m 384 (`kernel_8.py`'s folds wait
+there; withdrawn), `kernel_8.py` from m 2732. fp32 output: `kernel_3.py` at
 even m 2–32 (4.98–6.72 µs against `kernel_7/`'s 5.28–7.87), else `kernel_7/`. `kernel_1.py` and `kernel_2.py` share no
 size; either sends the other's to `torch.matmul`.
 
@@ -87,12 +87,10 @@ m above 16384 raises.
   where the padded M of `../gemm/small_m.md` §7 changes (256 to 288, 320 to 352); m 245–255 are the last sizes
   before it leaves 256. An inference from that rule, not read from the baseline.
 - **What to try at those sizes** (none timed beside these kernels):
-  - N 2112, m 8–112: `kernel_8.py`, but at m 24, 32 the tile-classes page's `kernel_2/` text (8.68, 8.82 µs
-    against 8.78, 8.91). `kernel_5/` m 164–188: a row class between 160 and 224 rows; m
+  - N 2112, m 8–112: `kernel_5/` or the tile-classes page's `kernel_2/` text (`kernel_8.py`'s folds
+    wait; withdrawn). `kernel_5/` m 164–188: a row class between 160 and 224 rows; m
     128, 152–160: a fold spread over the splits, 6.7–10.4% faster at N 3648, split 4 (`../gemm/wait_free_fold.md` § Counter-signals).
-  - N 1536, m ≤ 112: n1536 (lowest stored time at its eight shared sizes, 6.47–9.93 µs against 6.75–10.7; any m by
-    formula; m 105, 110 on its m 112 row, 11.0 µs, 1.036). `sched_barrier(0)` before its wait: 2.4% faster at M 112,
-    a gain that can differ by GPU (`../gemm/schedule_and_locality.md` §3).
+  - N 1536, m ≤ 112: a fold that does not wait (n1536's is withdrawn).
   - N 1536, m 115–125, 245–255: `kernel_4.py` of [bf16_ring_refill_barrier](bf16_ring_refill_barrier.md) (split 8,
     144-column tiles; 144 does not divide 1536, so re-derive the tiles; its folds store NaN if 65536 polls run out), against split 4, which beat split 8 by 24% on
     N 896 at m 256 (`../gemm/small_m.md` §5): time both. Fold: a tagged counter, as in `kernel_2.py`, was 4.7% / 2.4%
@@ -100,7 +98,9 @@ m above 16384 raises.
   - fp32 output, m 40–120 and 475: the second delivery's rotated K walks (7.8, 9.37 µs at m 50, 80 against
     `kernel_7/`'s 8.79, 10.7; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: `kernel_5/`'s N 2112 class for m
     8065–16384 (224×352 tiles) is stored at no size.
-- **Every fold of the one-file texts waits on other workgroups:**
+- **Every fold of the one-file texts waits on other workgroups:** a late split (another stream on the CUs) runs the
+  wait out, so the split-K sizes of N 1280, 1536, 2112 and 3584 are withdrawn. Start from a fold that
+  does not wait.
 
   | Kernel | Fold (sizes) | Tag a waiter matches | Poll bound | When the bound is hit | Every split must be resident |
   |---|---|---|---|---|---|
@@ -116,7 +116,7 @@ m above 16384 raises.
   the previous call's clear. `kernel_5/`, `kernel_6.py`, `kernel_7/` wait for no workgroup; their `torch.empty`
   scratch is right only while no leftover word equals the launch's tag.
 - **24-bit partials** (n1280 m 56–112, 893 and the 2732 tail; n3584 m 21–56): at most 2⁻¹⁶ of each partial, about
-  96 dB under it against a 45 dB bound (computed). Deterministic.
+  96 dB under it where partials do not cancel, against a 45 dB bound (computed). Deterministic.
 - **n1280's docstring is stale**: m 16–112 load into registers, m 2732 runs two workgroups a tile, m 16–48 keep fp32.
 - **Code no measured size reaches**: n144's fallbacks; n1280's two-launch split; n1536's branches for m 897–1024,
   2817–4096 and 113–896 (K split 16 at m 113–224, 8 at 225–448); `kernel_8.py` builds an unlisted m on the next

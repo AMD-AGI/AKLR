@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The SGLang knobs DeepSeek-V4.1-Flash's build turns on (dsv41_glue, sglang 0.5.23): its DSpark host-path folds and
-its dense fp8 weights preshuffled for aiter's MXFP8 GEMM, each unless the server set it."""
+"""The SGLang knobs DeepSeek-V4.1-Flash's build turns on (dsv41_glue, sglang 0.5.23 and 1.0.0): its DSpark host-path
+folds and its dense fp8 weights preshuffled for aiter's MXFP8 GEMM, each unless the server set it."""
 
 import os
 from types import SimpleNamespace

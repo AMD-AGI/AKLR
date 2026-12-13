@@ -61,7 +61,7 @@ extra pool: "no extra" (window only), "extra 8256" (extra page size 2, 8256 indi
 - **Combine shape: use one wave per workgroup where outputs merge few partials.** The 4-wave LDS-merge combine suits 20
   (extra 512) and 133 (extra 8256) partials per (row, head); at 4 (window only, batch 64) one wave was 7% faster, at 133
   and 20 (batch 8) 1.33× and 8% slower *(field, E5)* (`../attention/split_kv.md` §1, `../gemm/grid_pricing.md` §2).
-  Unpriced: a producer owning one 32-key tile (§5 of the split-KV card asks for two per split), bf16 partials.
+  Unpriced: a producer owning one 32-key tile (§5 of the split-KV card: race split counts per batch), bf16 partials.
 - **Host cost:** each call re-binds through a `@flyc.jit` launcher (`../flydsl/attention.md` § measurement §6); graph
   replay hides it, an eager caller pays it.
 - **64 heads are compile-time in `kernel_2.py`;** `kernel_1/`, `kernel_3/` take heads in groups of 64 (no 128-head

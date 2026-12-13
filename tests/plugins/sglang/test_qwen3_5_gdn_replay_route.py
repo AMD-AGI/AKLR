@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Qwen3.5 GDN route under sglang 0.5.23's ReplaySSM spec ring, on stand-ins: a Qwen3.8 layer
+"""The Qwen3.5 GDN route under sglang 1.0.0's ReplaySSM spec ring, on stand-ins: a Qwen3.8 layer
 (sigmoid output gate, Quark per-token FP8 projections) verifies a draft chain on the replay op,
-handed the layer's ring pools, the request rows and the shared cursors; its input projections share
+handed the layer's ring pools, the requests' ring rows and the shared cursors; its input projections share
 one per-token quantization; out_proj's GEMM takes the op's per-row FP8 values and scales. Other
 layouts of the ring, an FP32 checkpoint or another gate stay on sglang."""
 
@@ -84,7 +84,7 @@ class Layer:
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.23's modules the route imports, as stand-ins; returns its attention backend."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns its attention backend."""
     window = torch.zeros(1, 5, CONV, 6)  # one GDN layer, global layer 3
     cache = SimpleNamespace(
         conv=[torch.zeros(9, CONV, 3)],
@@ -107,13 +107,15 @@ def sglang(monkeypatch):
     )
     backend = SimpleNamespace(
         forward_metadata=SimpleNamespace(
-            mamba_cache_indices=torch.tensor([4, 7, -1], dtype=torch.int32), retrieve_parent_token=None
+            mamba_cache_indices=torch.tensor([4, 7, -1], dtype=torch.int32),
+            # each request's ring row: its request row, or its request sub-pool unit (unified memory)
+            replayssm_ring_indices=torch.tensor([3, 1, 0], dtype=torch.int32),
+            retrieve_parent_token=None,
         ),
-        req_to_token_pool=SimpleNamespace(
-            mamba2_layer_cache=lambda layer_id: cache,
-            mamba2_layer_index=lambda layer_id: layer_id - 3,
-            mamba_pool=pool,
-        ),
+        # the state pool the layer router binds, the layer's state and its index in that pool
+        state_pool=pool,
+        state_layer=lambda layer_id: SimpleNamespace(view=pool, view_layer_id=layer_id - 3),
+        state_layer_cache=lambda layer_id: cache,
         mis_metadata=None,
         verify_intermediate_state_indices=torch.arange(5, dtype=torch.int32),
         gemms=[],
@@ -161,7 +163,8 @@ def verify(layer, hidden=None):
     batch = SimpleNamespace(
         forward_mode=ForwardMode.TARGET_VERIFY,
         spec_info=SimpleNamespace(draft_token_num=4, ragged_verify_layout=None),
-        req_pool_indices=torch.tensor([3, 1, 0], dtype=torch.int64),
+        # the request table's rows, which the ring rows need not be
+        req_pool_indices=torch.tensor([8, 6, 5], dtype=torch.int64),
     )
     return GDN_FORWARD(
         layer, torch.zeros(ROWS, 2560, dtype=torch.bfloat16) if hidden is None else hidden, batch
@@ -169,7 +172,7 @@ def verify(layer, hidden=None):
 
 
 def test_a_draft_chain_verifies_on_the_replay_op(sglang, replay_op):
-    """The replay op, handed the requests' slots, request rows and window rows, the layer's ring
+    """The replay op, handed the requests' slots, ring rows and window rows, the layer's ring
     pools and conv window buffer and the shared cursors; out_proj's GEMM takes its values and
     scales; both input projections take one quantization of the rows."""
     layer = Layer()

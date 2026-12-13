@@ -136,7 +136,8 @@ In FlyDSL: `../flydsl/gemm.md` § autotune §3.
   per-tensor signature holds dtype, alignment and the unit-stride axis. Turbo's key is the launch's identity, then
   `(shape, stride, dtype)` per tensor, ints by value, other arguments by type name, no stream handle
   (FP8:2988-3005). Data derived from a tensor (a prepacked weight) cannot be keyed on `(shape, stride, dtype)` (wrong
-  result on 49 of 50 calls): store it on the owning module or parameter, or key a weakref with `tensor._version`.
+  result on 49 of 50 calls): store it on the owning module or parameter. `tensor._version` keys nothing a serving
+  framework creates under `torch.inference_mode`: an inference tensor counts no writes, and reading it raises.
 - **A missing discriminator gives a wrong answer, not a slow one.** Turbo's MXFP4 key carries `row_bytes` and
   `scales_prepacked` beyond the shape (FP4:4518-4519, FP4:4650-4651); without either, one call gets the other's
   module.

@@ -2,7 +2,7 @@
 title: "Register pressure: VGPR / AGPR spills, or occupancy below the plan"
 kind: pattern
 signals: ["vgpr_spill_count > 0", "scratch_ loads and stores in the hot loop", "v_accvgpr_read / v_accvgpr_write in the hot loop",
-  ".vgpr_count (the arch + AGPR total) above a reachable occupancy tier", ".private_segment_fixed_size > 0", "one wave per SIMD"]
+  ".amdhsa_next_free_vgpr above a reachable occupancy tier", ".private_segment_fixed_size > 0", "one wave per SIMD"]
 ops: [gemm, grouped_gemm, fused_moe, attention]
 gens: [gfx950]
 flydsl: 0.3.2
@@ -17,7 +17,7 @@ sources:
 ## Symptom
 
 - The dumped ISA shows `vgpr_spill_count` above 0, or `scratch_` and `v_accvgpr_read/write` in the hot loop (S1, S2).
-  Read `.agpr_count`, `.vgpr_count`, `.amdhsa_next_free_vgpr` and the scratch size after every register change (S3).
+  Read `.agpr_count`, `.amdhsa_accum_offset`, `.amdhsa_next_free_vgpr` and the scratch size after every register change (S3).
 - The total lands above the tier the plan needs. Arch VGPRs and AGPRs share one 512-entry file per SIMD, granule 8;
   arch registers round up to 4 before the AGPRs are added (S4, S5).
 - Hand-written partial `vmcnt` waits stop meaning what they count: scratch traffic shares `vmcnt` with the DMA (S6).
@@ -38,9 +38,10 @@ sources:
 - **The wrong reading.** rocprofv3 1.3.5's trace split is wrong above 128 arch VGPRs: 128 move from `VGPR_Count` to
   `Accum_VGPR_Count` (200 arch + 0 AGPRs reads 72 + 128); the sum was right at every allocation tested
   (64 to 264 registers) *(field, E2)*. Take the split from
-  the ISA (`.num_vgpr` / `.num_agpr`, or `.amdhsa_accum_offset` and `.amdhsa_next_free_vgpr`); metadata `.vgpr_count`
-  is the arch + AGPR total. On another rocprofv3 version, check once against a probe of known allocation. Identical
-  counts across variants may be one cached binary, or two kernels with the same allocation: diff the ISA (S15).
+  the ISA (`.num_vgpr` / `.num_agpr`, or `.amdhsa_accum_offset` and `.amdhsa_next_free_vgpr`), not the metadata's
+  `.vgpr_count` (`../gemm/attribution.md` §9). On another rocprofv3 version, check once against a probe of known
+  allocation. Identical counts across variants may be one cached binary, or two kernels with the same allocation:
+  diff the ISA (S15).
 - **An unreachable tier.** `; Occupancy:` ignores workgroup quantization (S16): an 8-wave workgroup reaches only
   2/4/6/8 waves per SIMD (S17). At unchanged occupancy, freed registers buy nothing on their own (S18).
   `analysis/budget.py --isa <NN_final_isa.s> --waves W` lists each reachable tier's ceiling; `analysis/isa_diff.py`
@@ -83,13 +84,13 @@ Recorded once, no test case; measure before acting.
 - E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; registers and spills from the final ISA] `amdgpu-num-vgpr` under `llvm.passthrough`, uncapped over capped time: N 1024, K 4096, 192 registers uncapped: M 3072 cap 95 (189 registers, 4 spills) 0.876, 94 (188, 5) 0.872, 84 (168, 24) 0.859, 64 (128, 124) 0.484; M 8192 cap 95 0.990 and 94 0.985 (no difference), 84 0.966, 64 0.622; times at M 3072 122.8 µs uncapped, 140.1 µs cap 95; at M 8192 237.1 µs uncapped, 245.5 µs cap 84; control (uncapped twice) 1.000 at both M (bf16 GEMM, 128×128 tile, 4 waves, plain MFMA); 4096³ cap 32: 169 registers (100 arch) before and after, 0 spills, 1.000, control 1.000; that kernel's ISA: accum offset 100, next free VGPR 169, no `v_accvgpr` instruction (bf16 GEMM, 8 waves, DMA by inline asm); every arm's output bit-identical to the uncapped one check: checks/patterns__register_pressure__03_candidate_techniques/check_1.py
 - S1 gemm/schedule_and_locality.md:222 count v_accvgpr_* and scratch_ in the hot loop
 - S2 gemm/schedule_and_locality.md:151 vgpr_spill_count
-- S3 gemm/mainloop.md:319 read the counts back after changes
+- S3 gemm/mainloop.md:321 read the counts back after changes
 - S4 gemm/mainloop.md:287 shared 512-entry file, granule 8
 - S5 gemm/mainloop.md:288 arch rounded up to 4
 - S6 gemm/correctness.md:114 spills void partial vmcnt waits
 - S7 gemm/schedule_and_locality.md:219 >256 accumulator dwords per lane
 - S8 gemm/mainloop.md:280 unrolling a short K loop needs headroom
-- S9 gemm/datapath.md:187 prefetch over a tier
+- S9 gemm/datapath.md:195 prefetch over a tier
 - S10 gemm/schedule_and_locality.md:135 relaxed fence hoisted VALU
 - S11 gemm/schedule_and_locality.md:165 early fragment reads spilled at 256 VGPRs
 - S12 gemm/attribution.md:221 allocator limits interleaving
@@ -106,7 +107,7 @@ Recorded once, no test case; measure before acting.
 - S24 gemm/schedule_and_locality.md:148 amdgpu-sched-strategy per tile
 - S25 gemm/schedule_and_locality.md:144 gate masks on vgpr_spill_count
 - S26 gemm/schedule_and_locality.md:261 insertions lengthen live ranges
-- S27 gemm/datapath.md:289 shared transpose-read bases
+- S27 gemm/datapath.md:301 shared transpose-read bases
 - S28 ROCm/FlyDSL@dd8373349:.claude/skills/gemm-optimization/SKILL.md:623 async copy saves arch VGPRs
 - S29 ../flydsl/language/limits.md:102 maxnreg does nothing; num-vgpr spills
 - S30 gemm/mainloop.md:240 too few AGPRs for an inline-asm accumulator

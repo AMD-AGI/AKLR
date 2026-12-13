@@ -9,20 +9,42 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_rows5_hidden_size7168_n_bank_rows8/ce3f81e48b021789.json",
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_rows5_hidden_size7168_n_bank_rows8"
+      },
       "source": "aggregate.py"
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8/77f386f1b38a8cac.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8",
+        "anchor": [
+          "def _for(n, init, body):"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8/027192d3f6d36077.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8",
+        "anchor": [
+          "def _launder(words, dep):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8/cd697360ae8ad816.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8",
+        "anchor": [
+          "LOG2E = 1.4426950408889634"
+        ]
+      }
     },
     "kernel_5.py": {
-      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8/f717f617fbde6f34.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8",
+        "anchor": [
+          "def _scatter(vals, bit):"
+        ]
+      }
     }
   }
 }

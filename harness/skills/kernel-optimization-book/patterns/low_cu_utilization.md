@@ -96,10 +96,10 @@ sources:
 - S12 gemm/grid_pricing.md:214 reachable occupancy is quantized by workgroup size
 - S13 gemm/small_m.md:126 padding a grid turned one dispatch round into two
 - S14 gemm/small_m.md:131 fewer tiles than CUs is necessary for starvation, not sufficient
-- S15 gemm/small_m.md:370 a single-shape tuner on an idle GPU overvalues split-K when concurrent work holds the CUs it borrows
+- S15 gemm/small_m.md:378 a single-shape tuner on an idle GPU overvalues split-K when concurrent work holds the CUs it borrows
 - S16 gemm/measurement.md:90 measure CU-fill levers under the real load mix
 - S17 gemm/grid_pricing.md:234 the `; Occupancy:` comment does not apply the quantization
-- S18 gemm/measurement.md:153 benchmark the deployment's per-call shape; check the grid in a trace
+- S18 gemm/measurement.md:158 benchmark the deployment's per-call shape; check the grid in a trace
 - S19 gemm/grid_pricing.md:311 work freed on only some workgroups returns less than it looks; Turbo counts idle CUs as coming back as clock (`_nt4_wg_path`)
 - S20 gemm/grid_pricing.md:304 a narrow tile usually pays only where its extra tiles fit the same rounds; 256×128 in three rounds once beat 256×256 in two
 - S21 gemm/grid_pricing.md:117 a narrower tile also costs reuse
@@ -112,4 +112,4 @@ sources:
 - S28 gemm/grid_pricing.md:169 head and tail launches must each be whole rounds
 - S29 gemm/grid_pricing.md:323 passing the persistent gate is not a win: race it
 - S30 gemm/small_m.md:126 count workgroups against the 256-CU dispatch round before anything else
-- S33 gemm/small_m.md:294 idle CUs load later K-tiles of B into L2
+- S33 gemm/small_m.md:302 idle CUs load later K-tiles of B into L2

@@ -48,7 +48,7 @@ Both are one launch with no workspace. A FlyDSL bmm of the second shape is the k
 - **On a profiled clock the margin reads smaller:** the kernel read the earlier tracer's floor, about 4 µs; 1.14× at
   m 8 on it against 1.51× back to back at N 128 × K 512 (`../pitfalls/profiled_timer_floor.md` E5). The ruler's timer,
   since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
-  (the same page, E9). Time an empty kernel beside both arms, and time back to back. The second table of § Result,
+  (the same page, E9, E10). Time an empty kernel beside both arms, and time back to back. The second table of § Result,
   timed on the earlier tracer, is at its floor.
 - **Whole K in LDS does not scale with K or the tile.** LDS a workgroup is K × 128 B + rows × K × 2 B (first) and
   (tile rows + tile columns) × K × 2 B (second): the first layout at K 512 passes 160 KiB above 96 rows, the second's
@@ -83,7 +83,7 @@ Shared by both kernels:
 - **Grid.** batch × N / 64 = 768 workgroups; one owns a batch element, 64 output columns and all m rows (`MB` =
   ⌈m / 16⌉ blocks). The comments take workgroups equal mod 8 to share an XCD (`../gemm/schedule_and_locality.md` §2)
   and p, p + 256, p + 512 to share a CU (not measured in this book); the remap (§ Code 2) gives a CU's three
-  workgroups consecutive tiles of one batch element.
+  workgroups consecutive tiles.
 - **B in LDS.** LDS row r = K-row r, 128 B; 4 DMA rounds, round ii = MFMA K step ii. Slot p of row r holds p ^ key(r),
   key from row bits 1 and 3, so each 32 B block stays whole for the transposing read. **A**: one round per 16-row
   block, slot p ^ (i mod 16). `sc0`, no `nt`: "B stays in L2 across back-to-back calls".

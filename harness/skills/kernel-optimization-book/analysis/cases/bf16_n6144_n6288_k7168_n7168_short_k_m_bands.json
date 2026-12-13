@@ -10,17 +10,29 @@
     "gemm_n7168_k3584"
   ],
   "sources": {
-    "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
-    },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/f7822a387c389a3e.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168",
+        "anchor": [
+          "10240, 16384 shape of n x k = 6288/3648/3584/1536 x 7168, 7168 x 1536/768, 2304 x 1536 and 3072 x 512) run"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k768/be15706702063e46.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k768",
+        "anchor": [
+          "_CONFIGS = types.MappingProxyType("
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k3584/be432950b9f3a8de.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k3584",
+        "anchor": [
+          "_SKINNY_MAX_M = max(_SKINNY)"
+        ]
+      }
     }
   }
 }

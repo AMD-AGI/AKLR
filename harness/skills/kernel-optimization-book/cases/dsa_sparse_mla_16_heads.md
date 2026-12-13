@@ -41,8 +41,8 @@ delivered in or the kernel's own entry there.
 - Yardstick at each size: the faster of the baseline, sglang 0.5.22's `triton_sparse_mla_decode_splitk`, and a Triton
   (Gluon) kernel of the same op, which counts at the sizes where it measured at or above 1.03 over the baseline: in
   the run of § Result at 27 of the 36, all but 12, 24, 56 and 136–176 tokens.
-- Stored today, the Gluon kernel is eight texts: one each for 1, 2, 4, 8, 16, 32 and 64 tokens, and one for the other
-  29 sizes. Stored with them, one run each *(field, E7)*: the seven single-size texts 1.251–1.589; the 29-size text
+- Stored today, the Gluon kernel is seven texts, one each for 1, 2, 4, 8, 16, 32 and 64 tokens; the 29-size one was
+  withdrawn. Stored with them, one run each *(field, E7)*: the seven single-size texts 1.251–1.589; the 29-size text
   under 1.05 at 21 sizes (12, 24, 56, 72, 112, 120 and 136–248 tokens) and under 1.03 at 9 of them (12, 24, 56,
   136–168 and 184: 0.679, 0.834, 1.016, 1.014–1.029, 1.029). At 176 and 184 tokens the stored values (1.031 and
   1.029) fall on the other side of 1.03 than the run of § Result.
