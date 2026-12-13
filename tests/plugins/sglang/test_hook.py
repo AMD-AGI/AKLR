@@ -286,6 +286,8 @@ def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks)
 def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
+    envs = SimpleNamespace(SGLANG_USE_AITER=SimpleNamespace(get=lambda: True))
+    monkeypatch.setitem(sys.modules, "sglang.srt.environ", SimpleNamespace(envs=envs))
     monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
@@ -295,6 +297,15 @@ def register_calls(monkeypatch):
     monkeypatch.setattr(plugin.importlib, "import_module", calls.append)
     monkeypatch.setattr(hook, "install", lambda: calls.append("install"))
     return calls
+
+
+def test_explicit_moe_runner_without_global_aiter_keeps_layer_routes(monkeypatch, register_calls):
+    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
+    monkeypatch.setattr(sys.modules["sglang.srt.environ"].envs.SGLANG_USE_AITER, "get", lambda: False)
+    plugin.register()
+    assert "aklr.plugins.sglang.aiter_gemm" not in register_calls
+    assert "aklr.plugins.sglang.x.y.api" in register_calls
+    assert register_calls[-1] == "install"
 
 
 @pytest.mark.parametrize(
