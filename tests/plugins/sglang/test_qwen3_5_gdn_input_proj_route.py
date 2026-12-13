@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The route of sglang 0.5.23's GDN input projections (Qwen3_5GatedDeltaNet._forward_input_proj), on stand-ins:
-where both projections are Quark per-token FP8 on plain BF16 rows, the rows are quantized once and both GEMMs take
-that quantization; any other layer, LoRA, a capture on sglang's side stream or AKLR_DISABLE keeps sglang's own."""
+"""The route of sglang's GDN input projections (Qwen3_5GatedDeltaNet._forward_input_proj, the same code from
+0.5.22 to 1.0.0), on stand-ins: where both projections are Quark per-token FP8 on plain BF16 rows, the rows are
+quantized once and both GEMMs take that quantization; any other layer, LoRA, a capture on sglang's side stream or
+AKLR_DISABLE keeps sglang's own."""
 
 import sys
 from types import ModuleType, SimpleNamespace
@@ -42,7 +43,7 @@ class Layer:
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.23's modules the route imports, as stand-ins; records the quantizations and GEMMs."""
+    """sglang's modules the route imports, as stand-ins; records the quantizations and GEMMs."""
     calls = SimpleNamespace(gemms=[], quantized=[], lora=SimpleNamespace(enable_lora=False, lora_paths=None))
     calls.capturing = False
 
@@ -71,6 +72,11 @@ def sglang(monkeypatch):
 
 def rows():
     return torch.zeros(ROWS, 2560, dtype=torch.bfloat16)
+
+
+def test_the_route_is_declared_for_0_5_22_to_1_0_0():
+    (declared,) = (d for d in hook.routes() if d.route is INPUT_PROJ)
+    assert declared.versions == ("0.5.22", "0.5.23", "1.0.0")
 
 
 @pytest.mark.parametrize("case", ["plain", "side_stream_outside_capture"])

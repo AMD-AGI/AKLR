@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The route of sglang 0.5.23's ReplaySSM commit (commit_gdn_replayssm_circular), on stand-ins: the commit op
-folds all layers' rings into their checkpoints, handed sglang's pools, rows and cursors as they are, and sglang's
-own cursor reset runs after it; a commit without the rings' low parts or the mamba track slots, or another padding
-index, stays on sglang."""
+"""The route of sglang's ReplaySSM commit (commit_gdn_replayssm_circular, 0.5.23 and 1.0.0), on stand-ins: the
+commit op folds all layers' rings into their checkpoints, handed sglang's pools, rows and cursors as they are, and
+sglang's own cursor reset runs after it; a commit without the rings' low parts or the mamba track slots, another
+padding index, or rings or cursors that are not their own arrays (1.0.0's unified memory) stays on sglang."""
 
 import sys
 from types import ModuleType
@@ -23,6 +23,12 @@ MODULE = "sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode"
     if declared.target == f"{MODULE}.commit_gdn_replayssm_circular"
 )
 LAYERS, SLOTS, ROWS, HEADS, KEY_HEADS, DIM, L = 2, 9, 5, 4, 2, 128, 16
+
+
+def test_the_commit_route_is_declared_for_0_5_23_and_1_0_0():
+    """0.5.22 has no gdn_replayssm_spec_decode module; 1.0.0 keeps the commit's parameters."""
+    (declared,) = (d for d in hook.routes() if d.route is COMMIT)
+    assert declared.versions == ("0.5.23", "1.0.0")
 
 
 class Op:
@@ -63,7 +69,8 @@ def commit_call(**changes):
         "d_residual_cache": torch.zeros(LAYERS, ROWS, HEADS, L, DIM, dtype=torch.bfloat16),
         "k_residual_cache": torch.zeros(LAYERS, ROWS, KEY_HEADS, L, DIM, dtype=torch.bfloat16),
         "state_batch_indices": torch.tensor([4, -1, 2], dtype=torch.int32),
-        "replay_indices": torch.tensor([3, 1, 0]),
+        # 1.0.0's ring rows (int32); 0.5.23 hands the request rows (int64)
+        "replay_indices": torch.tensor([3, 1, 0], dtype=torch.int32),
         "write_pos": torch.tensor([1, 2, 3, 4, 0], dtype=torch.int32),
         "cache_base": torch.zeros(ROWS, dtype=torch.int32),
         "is_flush": torch.ones(ROWS, dtype=torch.int8),
@@ -76,12 +83,13 @@ def commit_call(**changes):
     return call
 
 
-def test_the_commit_op_folds_then_sglang_resets_the_cursors(finish, monkeypatch):
+@pytest.mark.parametrize("rows", [torch.int32, torch.int64], ids=["ring_rows_1_0_0", "request_rows_0_5_23"])
+def test_the_commit_op_folds_then_sglang_resets_the_cursors(finish, monkeypatch, rows):
     """The commit op takes sglang's pools, rows and cursors as they are; sglang's cursor reset follows it
     over the same rows."""
     op = Op(torch.zeros(3, dtype=torch.int32))
     monkeypatch.setattr(api, "gdn_replay_commit", op)
-    call = commit_call()
+    call = commit_call(replay_indices=torch.tensor([3, 1, 0], dtype=rows))
     assert COMMIT(**call) is None
     (taken,) = op.calls
     for name, given in (
@@ -121,10 +129,13 @@ def test_a_declined_commit_resets_nothing(finish, monkeypatch):
     assert not finish.launches
 
 
-@pytest.mark.parametrize("case", ["no_low_parts", "no_track", "null_block", "strided_ring"])
+@pytest.mark.parametrize(
+    "case", ["no_low_parts", "no_track", "null_block", "strided_ring", "cursors_in_one_entry"]
+)
 def test_other_commits_stay_on_sglang(finish, monkeypatch, case):
-    """Rings without the BF16 low parts, no mamba track slots, another padding index or a ring view that is
-    not contiguous: sglang's commit runs, the op not called."""
+    """Rings without the BF16 low parts, no mamba track slots, another padding index, a ring view that is not
+    contiguous, or cursors a whole entry apart (sglang 1.0.0's unified memory keeps a ring row's cursors in one
+    entry, and its kernels take their strides): sglang's commit runs, the op not called."""
     op = Op(torch.zeros(3, dtype=torch.int32))
     monkeypatch.setattr(api, "gdn_replay_commit", op)
     changes = {
@@ -132,6 +143,7 @@ def test_other_commits_stay_on_sglang(finish, monkeypatch, case):
         "no_track": {"mamba_track_indices": None, "mamba_steps_to_track": None},
         "null_block": {"null_block_id": 0},
         "strided_ring": {"g_cache": torch.zeros(LAYERS, ROWS, HEADS, 2 * L)[..., :L]},
+        "cursors_in_one_entry": {"write_pos": torch.zeros(ROWS, 3, dtype=torch.int32)[:, 0]},
     }[case]
     assert COMMIT(**commit_call(**changes)) is FallbackReason.OUT_OF_CONTRACT
     assert not op.calls and not finish.launches

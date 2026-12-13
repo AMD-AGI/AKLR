@@ -943,9 +943,10 @@ class GdnReplayCommitBaseline(OpBaseline):
         track_steps,
         folded=None,
     ):
-        """sglang 0.5.23's compact commit kernel (gdn_replayssm_compact_commit_kernel, all layers in one launch,
-        as commit_gdn_replayssm_circular launches it), without the cursor reset that follows it. sglang counts no
-        folded records: ``folded`` is left unwritten."""
+        """sglang 1.0.0's compact commit kernel (gdn_replayssm_compact_commit_kernel, all layers in one launch,
+        as commit_gdn_replayssm_circular launches it for cursors that are their own arrays: its cursor strides
+        at their defaults of 1), without the cursor reset that follows it. sglang counts no folded records:
+        ``folded`` is left unwritten."""
         import triton
         from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import (
             gdn_replayssm_compact_commit_kernel,

@@ -950,7 +950,9 @@ ONE_QUANT_ROUTE_ID = "qwen3_5_gdn_in_proj_one_quant@1.0"
 
 
 @sglang_route(
-    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj", versions=("0.5.22", "0.5.23")
+    # the method, Quark's per-token FP8 linear and apply_fp8_linear's ROCm path are the same code at 1.0.0
+    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _gdn_forward_input_proj(self, hidden_states):
     """sglang's own GDN input projections (prefill, and what the layer route leaves to sglang) with one
@@ -1243,9 +1245,11 @@ def _attention_stand_ins(layer, hidden, positions):
 
 
 @sglang_route(
-    # sglang 0.5.22 has no gdn_replayssm_spec_decode module
+    # sglang 0.5.22 has no gdn_replayssm_spec_decode module; 1.0.0 keeps the parameters and calls it from
+    # commit_gdn_replayssm_after_verify in the same module, with the ring rows of the verify (int32) where 0.5.23
+    # hands the request rows (int64)
     "sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular",
-    versions=("0.5.23",),
+    versions=("0.5.23", "1.0.0"),
 )
 def _commit_gdn_replayssm_circular(
     *,
@@ -1267,7 +1271,9 @@ def _commit_gdn_replayssm_circular(
 ):
     """sglang's ReplaySSM commit after a verify step: the fold of all GDN layers' rings into their BF16
     checkpoints (and the track snapshots) by the commit op, then sglang's own cursor reset. Taken with the
-    BF16 low parts of the rings and the mamba track slots, padding at -1."""
+    BF16 low parts of the rings and the mamba track slots, padding at -1, the rings and the cursors their own
+    arrays: sglang 1.0.0's unified memory (--enable-unified-memory) keeps a ring row's records and cursors in
+    one entry, whose strides its kernels take and the op and the reset below do not."""
     import triton
 
     if (
@@ -1280,6 +1286,7 @@ def _commit_gdn_replayssm_circular(
         or checkpoint_state[0, 0].stride() != checkpoint_state[0, 0].contiguous().stride()
         or any(t.stride(0) != 1 for t in (state_batch_indices, replay_indices, accept_lens))
         or any(t.stride(0) != 1 for t in (mamba_track_indices, mamba_steps_to_track))
+        or any(t.stride(0) != 1 for t in (write_pos, cache_base, is_flush))
     ):
         return FallbackReason.OUT_OF_CONTRACT
     folded = gdn_replay_commit(
@@ -1305,6 +1312,7 @@ def _commit_gdn_replayssm_circular(
     )
 
     rows = state_batch_indices.shape[0]
+    # the cursors' strides are the kernel's defaults at 1.0.0 (1: their own arrays, checked above)
     _finish_gdn_replayssm_circular_fold_kernel[(1,)](
         write_pos,
         cache_base,
