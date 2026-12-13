@@ -683,4 +683,12 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"dcp_size": 8, "cp_interleave": 1},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's DSA top-k merge under DCP8: four rows of 8 * 2048 gathered keys
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_select@1.0",
+        axes={"n_rows": 4},
+        dtypes={"gathered": "int64", "ids": "int32"},
+        attrs={"dcp_size": 8, "topk": 2048},
+        layout_variant_name="row_major",
+    ),
 )
