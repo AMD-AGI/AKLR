@@ -288,6 +288,8 @@ def register_calls(monkeypatch):
     calls = []
     envs = SimpleNamespace(SGLANG_USE_AITER=SimpleNamespace(get=lambda: True))
     monkeypatch.setitem(sys.modules, "sglang.srt.environ", SimpleNamespace(envs=envs))
+    fp8_utils = SimpleNamespace(gemm_a8w8_bpreshuffle=lambda: None)
+    monkeypatch.setitem(sys.modules, "sglang.srt.layers.quantization", SimpleNamespace(fp8_utils=fp8_utils))
     monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
@@ -299,9 +301,11 @@ def register_calls(monkeypatch):
     return calls
 
 
-def test_explicit_moe_runner_without_global_aiter_keeps_layer_routes(monkeypatch, register_calls):
+@pytest.mark.parametrize("global_aiter", [False, True], ids=["explicit-moe-only", "gfx1250"])
+def test_missing_fp8_gemm_keeps_other_layer_routes(monkeypatch, register_calls, global_aiter):
     monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
-    monkeypatch.setattr(sys.modules["sglang.srt.environ"].envs.SGLANG_USE_AITER, "get", lambda: False)
+    monkeypatch.setattr(sys.modules["sglang.srt.environ"].envs.SGLANG_USE_AITER, "get", lambda: global_aiter)
+    monkeypatch.delattr(sys.modules["sglang.srt.layers.quantization"].fp8_utils, "gemm_a8w8_bpreshuffle")
     plugin.register()
     assert "aklr.plugins.sglang.aiter_gemm" not in register_calls
     assert "aklr.plugins.sglang.x.y.api" in register_calls
