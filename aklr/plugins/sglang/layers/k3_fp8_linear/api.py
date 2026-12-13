@@ -313,15 +313,23 @@ def attach(model) -> None:
             n_bytes / 2**30,
             MAX_ROWS,
         )
-    _attach_mx(
-        "KDA in-projection",
-        [
-            layer.self_attn._qkvgbfa_layer
-            for layer in layers
-            if isinstance(layer.self_attn, KimiK3DeltaAttention)
-            and _mx_tiles(_in_proj_weight(layer.self_attn))
-        ],
-    )
+    # sglang makes the in-projection's stand-in layer anew at every post-load, the merged weight in the same storage:
+    # its MXFP8 copy lives on the attention module, whose storage captured graphs hold, and goes to the new stand-in
+    # before the refresh
+    kda = [
+        layer.self_attn
+        for layer in layers
+        if isinstance(layer.self_attn, KimiK3DeltaAttention) and _mx_tiles(_in_proj_weight(layer.self_attn))
+    ]
+    for attn in kda:
+        held = getattr(attn, "_aklr_mxfp8_in_proj", None)
+        if held is not None and getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None) is None:
+            attn._qkvgbfa_layer._aklr_mxfp8_linear = held
+    _attach_mx("KDA in-projection", [attn._qkvgbfa_layer for attn in kda])
+    for attn in kda:
+        held = getattr(attn._qkvgbfa_layer, "_aklr_mxfp8_linear", None)
+        if held is not None:
+            attn._aklr_mxfp8_in_proj = held
     _attach_mx_front(
         [
             layer.mlp

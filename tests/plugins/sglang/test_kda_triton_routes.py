@@ -1619,6 +1619,27 @@ def test_an_mxfp8_copy_that_declines_hands_its_rows_back(k3_model, fp8_op, monke
     assert len(mx.calls) == 1 and not fp8_op.calls
 
 
+def test_a_second_post_load_keeps_the_in_projections_mxfp8_copy_in_its_storage(k3_model, fp8_op, monkeypatch):
+    """sglang makes the merged in-projection's stand-in layer anew at every post-load: the MXFP8 copy captured graphs
+    read stays where it was, refreshed in place with the new weight's codes, and the new stand-in runs from it."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    attn = k3_model.model.layers[0].self_attn
+    attn.use_in_projection_weight(randn(torch.Generator().manual_seed(6), 32, MODEL))
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(7), 8, MODEL)
+    APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x)
+    weight = randn(torch.Generator().manual_seed(8), 32, MODEL)
+    attn.use_in_projection_weight(weight)
+    fp8_api.attach(k3_model)
+    APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x)
+    (_, held, held_scales, _), (_, codes, scales, _) = mx.calls
+    assert codes.data_ptr() == held.data_ptr() and scales.data_ptr() == held_scales.data_ptr()
+    want_codes, want_scales = fp8_api.quantize_mx(weight)
+    assert torch.equal(codes.view(torch.uint8), want_codes.view(torch.uint8))
+    assert torch.equal(scales.view(torch.uint8), want_scales.view(torch.uint8))
+
+
 class MxFrontOp:
     """kimi_k3_mxfp8_moe_front as the front route sees it: the call recorded, zeros of the front's float32 shape
     returned; or ``reason``. ``serving`` serves every call."""
