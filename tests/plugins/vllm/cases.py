@@ -664,4 +664,12 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's DSpark draft MLP activation and MXFP8 quant shrunk: two requests' block of 7 rows, 64 columns
+    PointSpec(
+        contract_id="m3_dspark_swiglu_mxfp8@1.0",
+        axes={"n_tokens": 14, "inter_size": 64},
+        dtypes={"gate_up": "bfloat16", "x_q": "float8_e4m3fn", "x_scale": "uint8"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
