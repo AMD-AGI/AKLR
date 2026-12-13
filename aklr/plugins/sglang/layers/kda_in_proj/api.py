@@ -7,7 +7,12 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.k3_fp8_linear.api import MX_MAX_ROWS, in_projection, mx_in_projection
+from aklr.plugins.sglang.layers.k3_fp8_linear.api import (
+    MX_MAX_ROWS,
+    exact_inference,
+    in_projection,
+    mx_in_projection,
+)
 from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA
 from aklr.plugins.sglang.layers.kda_triton.api import gated_verify_takes_f_a
 
@@ -30,7 +35,10 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's
     splits of the two projections, as views. sglang 1.0.0's merged in-projection (_merged_f_a) stays sglang's
-    GEMM, f_b left to the gated verify where it takes f_a."""
+    GEMM, f_b left to the gated verify where it takes f_a. A server running batch-invariant or deterministic
+    inference keeps every branch."""
+    if exact_inference():
+        return FallbackReason.OUT_OF_CONTRACT
     if getattr(self, "_qkvgbfa_sizes", None) is not None:
         return _merged_f_a(self, hidden_states, defer_f_b)
     if _falls_back(self, hidden_states, defer_f_b):
@@ -97,19 +105,14 @@ def _falls_back(self, hidden_states, defer_f_b) -> bool:
     """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23 and 1.0.0): the low-rank gate, no
     merged [f_a | b] weight, the merged in-projection below its token limit, the [f_a | b] side stream during a
     graph capture, or a decode that defers f_b to the fused KDA kernel; whether the projections are not the
-    plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b]); or whether the server runs
-    batch-invariant or deterministic inference, which the op's K split, chosen by the row count, would break."""
-    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
+    plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b])."""
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
     from sglang.srt.model_executor.runner import get_is_capture_mode
-    from sglang.srt.runtime_context import get_exec
 
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     proj = getattr(self, "fused_qkvg_proj", None)
     return (
-        is_batch_invariant_mode_enabled()
-        or get_exec().deterministic.enable_deterministic_inference
-        or defer_f_b
+        defer_f_b
         or not self.use_full_rank_gate
         or getattr(self, "_bfa_w", None) is None
         or getattr(self, "_qkvgbfa_sizes", None) is not None

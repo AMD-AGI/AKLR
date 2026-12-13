@@ -42,6 +42,7 @@ __all__ = [
     "MAX_ROWS",
     "MX_MAX_ROWS",
     "attach",
+    "exact_inference",
     "kimi_k3_fp8_linear",
     "kimi_k3_fp8_moe_front",
     "kimi_k3_mxfp8_linear",
@@ -111,6 +112,25 @@ def quantize_mx(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         tiled.reshape(n, k).view(torch.float8_e4m3fn),
         tiled_scales.reshape(n, k // 32).view(torch.float8_e8m0fnu),
     )
+
+
+def exact_inference() -> bool:
+    """Whether the server runs batch-invariant or deterministic inference: the copies' formats (fp8 up to MAX_ROWS,
+    MXFP8 up to MX_MAX_ROWS, bf16 past them) and the ops' K splits follow the row count, which such a server's results
+    must not, so every route here hands its calls back."""
+    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
+    from sglang.srt.runtime_context import get_exec
+
+    return is_batch_invariant_mode_enabled() or get_exec().deterministic.enable_deterministic_inference
+
+
+def _aiter_installed() -> bool:
+    """Whether aiter's shuffle, which the linear copies' layout is, imports: off ROCm a server has no AITER."""
+    try:
+        from aiter.ops.shuffle import shuffle_weight  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def _served(op, model_dim, device, *operands, probe_rows=_PROBE_ROWS, **params) -> FallbackReason | None:
@@ -202,6 +222,9 @@ def attach(model) -> None:
     copies are refreshed in place (captured graphs hold their storage)."""
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention, KimiK3MLAAttention, KimiK3MoE
 
+    if not _aiter_installed():
+        _LOGGER.warning("aklr fp8 linear: no fp8 copies (AITER is not installed)")
+        return
     layers = [layer for layer in model.model.layers if hasattr(layer, "mlp")]
     kinds = {
         "KDA in-projection": (
@@ -434,7 +457,12 @@ def _fused_front(self, hidden_states, cast_routed=True):
     GEMM would be two launches as long as sglang's one merged GEMM: the front stays with sglang where no front op
     serves."""
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
-    if rows == 0 or hidden_states.dtype != torch.bfloat16 or not hidden_states.is_contiguous():
+    if (
+        rows == 0
+        or hidden_states.dtype != torch.bfloat16
+        or not hidden_states.is_contiguous()
+        or exact_inference()
+    ):
         return FallbackReason.OUT_OF_CONTRACT
     fused = FallbackReason.OUT_OF_CONTRACT
     parts = getattr(self, "_aklr_mxfp8_front_parts", None)
@@ -517,6 +545,8 @@ def _apply(self, layer, x, bias=None):
     """sglang's plain bf16 linear of a layer holding an fp8 copy (a K3 attention o_proj or MoE latent up-projection) or
     an MXFP8 copy (the merged KDA in-projection), from the copy that serves the rows (MXFP8 first); any other layer's
     is sglang's."""
+    if exact_inference():
+        return FallbackReason.OUT_OF_CONTRACT
     held = _mx_rows(layer, x, bias)
     if held is not None:
         out = kimi_k3_mxfp8_linear(x, *held, out_dtype=x.dtype)
@@ -531,6 +561,8 @@ def _apply(self, layer, x, bias=None):
 @sglang_route(f"{_LINEAR}.apply_into", versions=_VERSIONS)
 def _apply_into(self, layer, x, output, bias=None):
     """apply into caller-owned storage (K3's fused all-reduce buffer), from the copy where ``layer`` holds one."""
+    if exact_inference():
+        return FallbackReason.OUT_OF_CONTRACT
     mx = _mx_rows(layer, x, bias)
     if (
         mx is not None

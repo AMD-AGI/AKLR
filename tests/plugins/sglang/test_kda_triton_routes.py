@@ -1285,21 +1285,28 @@ def shuffled(weight, layout):
 @pytest.fixture
 def k3_model(monkeypatch, fp8_op):
     """sglang 1.0.0's KimiK3LinearForCausalLM as attach walks it, two KDA layers, two MLA layers and four MoE layers,
-    on stand-ins of the sglang modules (its layer classes, bf16 GEMM and plain linear method) and of aiter's shuffle
-    (the identity here, its mark kept)."""
+    on stand-ins of the sglang modules (its layer classes, bf16 GEMM and plain linear method, its batch-invariant and
+    deterministic switches, both off: ``modes``) and of aiter's shuffle (the identity here, its mark kept)."""
     kimi_k3 = KimiK3Models()
     shuffle = ModuleType("aiter.ops.shuffle")
     shuffle.shuffle_weight = shuffled
     unquant = ModuleType("sglang.srt.layers.quantization.unquant")
     unquant.UnquantizedLinearMethod = UnquantizedLinearMethod
-    for module in (kimi_k3, shuffle, unquant):
+    modes = SimpleNamespace(batch_invariant=False, deterministic=False)
+    invariant = ModuleType("sglang.srt.batch_invariant_ops")
+    invariant.is_batch_invariant_mode_enabled = lambda: modes.batch_invariant
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_exec = lambda: SimpleNamespace(
+        deterministic=SimpleNamespace(enable_deterministic_inference=modes.deterministic)
+    )
+    for module in (kimi_k3, shuffle, unquant, invariant, context):
         monkeypatch.setitem(sys.modules, module.__name__, module)
     gen = torch.Generator().manual_seed(11)
     layers = [
         SimpleNamespace(self_attn=KdaAttention(gen) if i % 2 == 0 else MlaAttention(gen), mlp=KimiK3MoE(gen))
         for i in range(4)
     ]
-    return SimpleNamespace(model=SimpleNamespace(layers=layers), sglang=kimi_k3)
+    return SimpleNamespace(model=SimpleNamespace(layers=layers), sglang=kimi_k3, modes=modes)
 
 
 def quantized(weight):
@@ -1397,6 +1404,45 @@ def test_a_second_post_load_refreshes_the_copies_in_place(k3_model, fp8_op):
     now = front_copy(moe, fp8_op)
     assert all(a.data_ptr() == b.data_ptr() for a, b in zip(held, now))
     assert torch.equal(torch.cat([now[1], now[4]]), quantized(moe.fp8_rows())[1])
+
+
+def test_a_server_without_aiter_holds_no_copy(k3_model, fp8_op, monkeypatch):
+    """Off ROCm a server has no AITER, whose shuffle the linear copies are laid out in: the post-load makes no copy and
+    every route hands its call back, rather than failing the load."""
+    monkeypatch.setitem(sys.modules, "aiter.ops.shuffle", None)
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(3), 8, MODEL)
+    for layer in k3_model.model.layers:
+        assert FRONT(layer.mlp, x) is FallbackReason.OUT_OF_CONTRACT
+        up = randn(torch.Generator().manual_seed(4), 8, LATENT)
+        assert (
+            APPLY(UnquantizedLinearMethod(), layer.mlp.routed_expert_up_proj, up)
+            is FallbackReason.OUT_OF_CONTRACT
+        )
+        if isinstance(layer.self_attn, KdaAttention):
+            assert fp8_api.in_projection(layer.self_attn, x) is None
+    assert not fp8_op.calls and not fp8_op.front.calls
+
+
+@pytest.mark.parametrize("mode", ["batch_invariant", "deterministic"])
+def test_under_batch_invariant_or_deterministic_inference_the_copies_serve_nothing(
+    k3_model, fp8_op, monkeypatch, mode
+):
+    """The copies' formats and the ops' K splits follow the row count, which a server running batch-invariant or
+    deterministic inference must not show in its results: its MoE fronts and plain linears stay sglang's."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    fp8_api.attach(k3_model)
+    setattr(k3_model.modes, mode, True)
+    layer = k3_model.model.layers[0]
+    assert (
+        FRONT(layer.mlp, randn(torch.Generator().manual_seed(3), 8, MODEL)) is FallbackReason.OUT_OF_CONTRACT
+    )
+    up, x = layer.mlp.routed_expert_up_proj, randn(torch.Generator().manual_seed(4), 8, LATENT)
+    assert APPLY(UnquantizedLinearMethod(), up, x) is FallbackReason.OUT_OF_CONTRACT
+    output = torch.empty(8, MODEL, dtype=torch.bfloat16)
+    assert APPLY_INTO(UnquantizedLinearMethod(), up, x, output) is FallbackReason.OUT_OF_CONTRACT
+    assert not fp8_op.calls and not fp8_op.front.calls and not mx.calls
 
 
 # what keeps a MoE front on sglang's own merged GEMM: (the layer, its rows)
@@ -1668,6 +1714,21 @@ def test_past_the_merged_limit_without_a_serving_mxfp8_copy_the_in_projection_is
     assert (
         IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and len(mx.calls) == 1
     )
+
+
+@pytest.mark.parametrize("mode", ["batch_invariant", "deterministic"])
+def test_under_batch_invariant_or_deterministic_inference_a_merged_in_projection_is_sglangs(
+    in_proj, monkeypatch, mode
+):
+    """sglang 1.0.0's merged in-projection, past its limit too, stays sglang's on a server running batch-invariant or
+    deterministic inference: its copies' formats follow the row count."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    setattr(in_proj.sglang, mode, True)
+    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
+    layer.hold_mxfp8_copy(mxfp8_copy_of(layer.merged_weight))
+    layer.limit_merged_rows(IN_ROWS - 1)
+    assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and not mx.calls
 
 
 @pytest.mark.parametrize("defer_f_b", [False, True])
