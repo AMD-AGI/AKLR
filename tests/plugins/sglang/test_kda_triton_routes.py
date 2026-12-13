@@ -1359,8 +1359,8 @@ def test_the_fp8_routes_take_sglangs_parameters():
 
 def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3_model, fp8_op):
     """sglang's post-load runs first; then the routes read per-channel fp8 copies of every merged in-projection, every
-    MoE front without its router, every attention o_proj and every latent up-projection: float8_e4m3fn codes and
-    float32 scales [N], a row's max |w| / 448, the codes the rounded quotients."""
+    MoE front without its router and every latent up-projection: float8_e4m3fn codes and float32 scales [N], a row's
+    max |w| / 448, the codes the rounded quotients."""
     ran = []
     assert POST_LOAD(lambda model: ran.append(model) or "loaded", k3_model) == "loaded" and ran == [k3_model]
     for layer in k3_model.model.layers:
@@ -1369,9 +1369,9 @@ def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3
         assert same((codes, torch.cat([gate_up_scale, latent_scale])), quantized(layer.mlp.fp8_rows()))
         # the dispatcher reads each copy's layout off the copy the op is handed: preshuffled but for the front's
         assert not getattr(gate_up, "is_shuffled", False) and not getattr(latent, "is_shuffled", False)
-        for linear, width in ((layer.self_attn.o_proj, O_PROJ_IN), (layer.mlp.routed_expert_up_proj, LATENT)):
-            copy = linear_copy(linear, width, fp8_op)
-            assert same(copy, quantized(linear.weight)) and copy[0].is_shuffled is True
+        up = layer.mlp.routed_expert_up_proj
+        copy = linear_copy(up, LATENT, fp8_op)
+        assert same(copy, quantized(up.weight)) and copy[0].is_shuffled is True
         if isinstance(layer.self_attn, KdaAttention):
             copy = in_projection_copy(layer.self_attn, fp8_op)
             assert same(copy, quantized(layer.self_attn.in_projection_weight)) and copy[0].is_shuffled is True
@@ -1386,7 +1386,7 @@ def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
     for layer in k3_model.model.layers:
         assert FRONT(layer.mlp, x) is FallbackReason.OUT_OF_CONTRACT
         assert (
-            APPLY(UnquantizedLinearMethod(), layer.self_attn.o_proj, x[:, :O_PROJ_IN])
+            APPLY(UnquantizedLinearMethod(), layer.mlp.routed_expert_up_proj, x[:, :LATENT])
             is FallbackReason.OUT_OF_CONTRACT
         )
         if isinstance(layer.self_attn, KdaAttention):
@@ -1479,17 +1479,12 @@ def test_a_declined_moe_front_goes_back_to_sglang_whole(k3_model, fp8_op):
     assert not fp8_op.calls and not k3_model.sglang.gemms
 
 
-@pytest.mark.parametrize("which", ["o_proj", "latent_up"])
-def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op, which):
-    """An o_proj or a MoE latent up-projection holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out) on the
-    copy, its apply_into writes the op's output into the caller's storage."""
+def test_a_latent_up_projection_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op):
+    """A MoE latent up-projection holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out) on the copy, its
+    apply_into writes the op's output into the caller's storage."""
     fp8_api.attach(k3_model)
-    layer, width = (
-        (k3_model.model.layers[1].self_attn.o_proj, O_PROJ_IN)
-        if which == "o_proj"
-        else (k3_model.model.layers[1].mlp.routed_expert_up_proj, LATENT)
-    )
-    x = randn(torch.Generator().manual_seed(4), 8, width)
+    layer = k3_model.model.layers[1].mlp.routed_expert_up_proj
+    x = randn(torch.Generator().manual_seed(4), 8, LATENT)
     out = APPLY(UnquantizedLinearMethod(), layer, x)
     ((call_x, weight, scale, out_dtype),) = fp8_op.calls
     assert call_x is x and same((weight, scale), quantized(layer.weight)) and out_dtype == torch.bfloat16
@@ -1498,18 +1493,28 @@ def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8
     assert APPLY_INTO(UnquantizedLinearMethod(), layer, x, output) is output and torch.equal(output, out)
 
 
+def test_an_attention_o_proj_holds_no_copy(k3_model, fp8_op):
+    """The attention o_proj (input 1536 wide at TP8, a shape no fp8 schema has) gets no copy: its plain linear is
+    sglang's whatever the dispatcher would serve."""
+    fp8_api.attach(k3_model)
+    for layer in k3_model.model.layers:
+        x = randn(torch.Generator().manual_seed(4), 8, O_PROJ_IN)
+        assert APPLY(UnquantizedLinearMethod(), layer.self_attn.o_proj, x) is FallbackReason.OUT_OF_CONTRACT
+    assert not fp8_op.calls
+
+
 # what keeps a plain linear on sglang's own GEMM
 LINEAR_STAYS_WITH_SGLANG = {
     "no_copy": lambda layer, x: (SimpleNamespace(weight=layer.weight), x, None),
     "bias": lambda layer, x: (layer, x, torch.zeros(MODEL, dtype=torch.bfloat16)),
     "past_the_copies_rows": lambda layer, x: (
         layer,
-        torch.zeros(fp8_api.MAX_ROWS + 1, O_PROJ_IN, dtype=torch.bfloat16),
+        torch.zeros(fp8_api.MAX_ROWS + 1, LATENT, dtype=torch.bfloat16),
         None,
     ),
     "rows_not_dense": lambda layer, x: (
         layer,
-        torch.zeros(8, 2 * O_PROJ_IN, dtype=torch.bfloat16)[:, :O_PROJ_IN],
+        torch.zeros(8, 2 * LATENT, dtype=torch.bfloat16)[:, :LATENT],
         None,
     ),
 }
@@ -1519,7 +1524,7 @@ LINEAR_STAYS_WITH_SGLANG = {
 def test_other_plain_linears_stay_with_sglang(k3_model, fp8_op, change):
     fp8_api.attach(k3_model)
     layer, x, bias = change(
-        k3_model.model.layers[1].self_attn.o_proj, randn(torch.Generator().manual_seed(4), 8, O_PROJ_IN)
+        k3_model.model.layers[1].mlp.routed_expert_up_proj, randn(torch.Generator().manual_seed(4), 8, LATENT)
     )
     assert APPLY(UnquantizedLinearMethod(), layer, x, bias) is FallbackReason.OUT_OF_CONTRACT
     output = torch.empty(x.shape[0], MODEL, dtype=torch.bfloat16)
