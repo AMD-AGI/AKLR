@@ -45,8 +45,6 @@
    "{\"text_config\": {\"ple_embedding_dtype\": \"float8_e4m3fn\"}}",
    "--scheduler-recv-interval",
    "10",
-   "--stream-interval",
-   "50",
    "--reasoning-parser",
    "qwen3",
    "--tool-call-parser",
