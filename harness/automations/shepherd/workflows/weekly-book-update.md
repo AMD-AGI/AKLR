@@ -100,8 +100,12 @@ steps:
         # 1: an entry of the case mappings is wrong, the agent's to fix, and the report is whole; `drift` refuses one
         # that did not run to its end
         python3 "$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]
+        # the drifted pages the last opening run found nothing to refresh on: the same drift is taken last
+        earlier=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" \
+          --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+        [[ -z $earlier ]] || gh run download "$earlier" -n book-weekly-decisions -D "$STATE_DIR/earlier"
         python3 "$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt" --repo-dir . --cases "$KERNEL_BOOK/cases" \
-          --stack stack.json --out "$STATE_DIR"
+          --stack stack.json --reviewed "$STATE_DIR/earlier" --out "$STATE_DIR"
         mkdir -p "$STATE_DIR/drift_stored"
         for page in $(tail -n +2 "$STATE_DIR/drift.tsv" | cut -f 2); do
           stored=$STATE_DIR/drift_stored/$(basename "$page" .md).txt
@@ -479,7 +483,7 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, a one-line summary |
 | `digest.md` | `open`: the same candidates by pull request, each with its text; the drifted case pages; what was not read and why, counted |
 | `drift.txt` | `open`: `harness/scripts/kernel_book/book_case_kernels.py`'s report on `main`; its DRIFT lines name each Evidence line whose "speedup (µs)" pairs `main` no longer stores |
-| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:<page>`), `page`, `stack` (`new` when `main` changed a kernel folder the page maps after `stack.json` last changed, `old` when it changed none), the Evidence `lines` and `pairs` that drifted, `folders` (changed since the stack, of those mapped), the day one last `changed` |
+| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:<page>`), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: the decision of the last run that found nothing to refresh on the same drift, taken last |
 | `drift_stored/<page>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page: what `main` stores today for each kernel the page maps |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
 | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |

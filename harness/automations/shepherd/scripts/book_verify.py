@@ -733,9 +733,20 @@ def forbidden(base, book=BOOK):
     return found
 
 
+# A threshold a rule sets is no measurement: "moved 8% or more", "at least 1.05x".
+THRESHOLD_BEFORE = re.compile(r"\b(?:at least|at most|or more than|or less than)\s*$", re.IGNORECASE)
+THRESHOLD_AFTER = re.compile(r"^\s*(?:or|and) (?:more|less|above|below|over|under)\b", re.IGNORECASE)
+
+
 def measured(text):
-    """The measured numbers a text states, white space taken out ("1.07 (48.0)" -> "1.07(48.0)")."""
-    return {re.sub(r"\s+", "", match) for match in MEASURED.findall(text or "")}
+    """The measured numbers a text states, white space taken out ("1.07 (48.0)" -> "1.07(48.0)"), a threshold aside."""
+    text = text or ""
+    return {
+        re.sub(r"\s+", "", match.group())
+        for match in MEASURED.finditer(text)
+        if not THRESHOLD_BEFORE.search(text[: match.start()])
+        and not THRESHOLD_AFTER.match(text[match.end() :])
+    }
 
 
 def unclaimed(manifest_path, base, book=BOOK):

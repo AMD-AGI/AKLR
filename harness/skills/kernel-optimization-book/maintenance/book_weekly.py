@@ -59,6 +59,7 @@ from __future__ import annotations
 import argparse
 import functools
 import hashlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -671,7 +672,7 @@ def collect_forge(paths: list[Path]) -> list[dict]:
 
 DRIFT_RE = re.compile(r"^DRIFT (cases/\S+\.md) (.+?): (\d+) of its (\d+) speedup")
 SUMMARY_RE = re.compile(r"^\d+ case pages listed, ")
-DRIFT_COLUMNS = ("id", "page", "stack", "lines", "pairs", "folders", "changed")
+DRIFT_COLUMNS = ("id", "page", "stack", "lines", "pairs", "kernels", "changed", "fingerprint", "reviewed")
 
 
 class ReportCut(Exception):
@@ -704,38 +705,107 @@ def mapped_folders(cases: Path, page: str) -> list[str]:
     )
 
 
-def drifted_pages(report: str, top: Path, cases: Path, stack: str) -> list[dict]:
+def definition_resolver(cases: Path):
+    """How a mapping entry names the kernel definition it is taken from: the resolver kept beside the case mappings
+    (`book_sources.py`, which finds the definition in the entry's folder by its anchor lines), or, with none there,
+    the entry's folder itself."""
+    tool = cases.parent / "book_sources.py"
+    if not tool.is_file():
+        return lambda top, entry: (entry.get("kernel") or {}).get("dir") or ""
+    spec = importlib.util.spec_from_file_location("book_sources_beside_the_cases", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.definition_path
+
+
+def mapped_definitions(cases: Path, page: str, top: Path, resolve) -> tuple[list[str], int]:
+    """The kernel definitions a case page's whole kernels are taken from, from the checkout's top, and how many
+    entries its mapping file has (an entry that resolves to none counts, and has no definition)."""
+    try:
+        record = json.loads((cases / f"{Path(page).stem}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [], 0
+    entries = [entry for entry in (record.get("sources") or {}).values() if isinstance(entry, dict)]
+    return sorted({resolve(top, entry) for entry in entries} - {""}), len(entries)
+
+
+def fingerprint(lines: list[str]) -> str:
+    """What a page's drift is: its DRIFT lines, which name the pairs not stored; it changes when main stores new
+    values for the page's kernels or the page changes its pairs."""
+    return hashlib.sha1("\n".join(sorted(lines)).encode()).hexdigest()[:12]
+
+
+REVIEWED = (
+    "not-drifted",
+    "cannot-check-alone",
+)  # what a page whose drift has not changed since is not taken again for
+
+
+def reviewed_before(folder: Path | None) -> dict[str, tuple[str, str]]:
+    """Per drifted page id, an earlier run's fingerprint and its decision, when that decision found nothing to
+    refresh (`REVIEWED`): from that run's drift.tsv and decisions.tsv in `folder`."""
+    if folder is None:
+        return {}
+    prints = {row["id"]: row.get("fingerprint", "") for row in read_tsv(folder / "drift.tsv")}
+    found = {}
+    path = folder / "decisions.tsv"
+    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
+        fields = [field.strip() for field in line.split("\t", 3)]
+        if len(fields) == 4 and fields[1] in REVIEWED and prints.get(fields[0]):
+            found[fields[0]] = (prints[fields[0]], fields[1])
+    return found
+
+
+def drifted_pages(
+    report: str, top: Path, cases: Path, stack: str, reviewed: dict | None = None, resolve=None
+) -> list[dict]:
     """book_case_kernels.py's DRIFT lines, one row a page: its Evidence lines (or "the text") and pairs no longer
-    stored, and whether main changed a kernel folder it maps after `stack` last changed (`new`), none (`old`) or it
-    maps none (`-`); the pages main measured again first, the most drifted pairs first."""
+    stored; whether main stored the values of a kernel definition the page is taken from after `stack` last changed
+    (`new`: the commit that wrote the definition, whose file name changes with its values), of none (`old`), or the
+    page resolves to no definition (`-`); and a page an earlier run found nothing to refresh on with the same drift
+    (`reviewed`, its decision). Taken in this order: not reviewed first, `new`, then the most drifted pairs."""
     if not any(SUMMARY_RE.match(line) for line in report.splitlines()):
         raise ReportCut("the report has no summary line: book_case_kernels.py did not run to its end")
-    pages: dict[str, list[int]] = {}
+    resolve = resolve or definition_resolver(cases)
+    pages: dict[str, list[str]] = defaultdict(list)
+    pairs: Counter = Counter()
     for line in report.splitlines():
         match = DRIFT_RE.match(line)
         if match:
-            counts = pages.setdefault(match.group(1), [0, 0])
-            counts[0] += 1
-            counts[1] += int(match.group(3))
+            pages[match.group(1)].append(line)
+            pairs[match.group(1)] += int(match.group(3))
     stacked = changed_at(top, stack)
     rows = []
-    for page, (lines, pairs) in pages.items():
-        folders = mapped_folders(cases, page)
-        times = [changed_at(top, folder) for folder in folders]
+    for page, lines in pages.items():
+        definitions, entries = mapped_definitions(cases, page, top, resolve)
+        times = [changed_at(top, definition) for definition in definitions]
         after = sum(when > stacked for when in times)
+        ident, mark = f"drift:{Path(page).stem}", fingerprint(lines)
+        before = (reviewed or {}).get(ident)
         rows.append(
             {
-                "id": f"drift:{Path(page).stem}",
+                "id": ident,
                 "page": page,
-                "stack": "-" if not folders or not stacked else ("new" if after else "old"),
-                "lines": lines,
-                "pairs": pairs,
-                "folders": f"{after}/{len(folders)}",
+                "stack": "-" if not definitions or not stacked else ("new" if after else "old"),
+                "lines": len(lines),
+                "pairs": pairs[page],
+                "kernels": f"{after}/{entries}",
                 "changed": time.strftime("%Y-%m-%d", time.gmtime(max(times))) if any(times) else "-",
+                "fingerprint": mark,
+                "reviewed": before[1] if before and before[0] == mark else "-",
             }
         )
     order = {"new": 0, "-": 1, "old": 2}
-    return sorted(rows, key=lambda row: (order[row["stack"]], -row["pairs"], -row["lines"], row["page"]))
+    return sorted(
+        rows,
+        key=lambda row: (
+            row["reviewed"] != "-",
+            order[row["stack"]],
+            -row["pairs"],
+            -row["lines"],
+            row["page"],
+        ),
+    )
 
 
 def write_tsv(path: Path, columns: tuple[str, ...], rows: list[dict]) -> None:
@@ -982,6 +1052,10 @@ def check_decisions(
             wrong.append(
                 f"line {n}: {ident}: main stored its kernels' values again after the stack last changed"
             )
+        elif decision == "old-stack" and pages[ident]["stack"] != "old":
+            wrong.append(
+                f"line {n}: {ident}: drift.tsv does not know its stack: old-stack is for a page it calls old"
+            )
         if not reason:
             wrong.append(f"line {n}: {ident} gives no reason")
         elif decision == "deferred":
@@ -1002,18 +1076,27 @@ def check_decisions(
     for reason, idents in reasons.items():
         if len(idents) > SAME_REASON_AT_MOST:
             wrong.append(f"{len(idents)} deferrals share one reason ({reason!r}): each says what keeps it")
-    due = min(DRIFT_PAGES, sum(row["stack"] != "old" for row in pages.values()))
+    # the pages to take, in drift.tsv's order: not old, and none an earlier run found nothing to refresh on
+    order = [
+        ident for ident, row in pages.items() if row["stack"] != "old" and row.get("reviewed", "-") == "-"
+    ]
+    due = min(DRIFT_PAGES, len(order))
     taken = sum(decided.get(ident) not in (None, "deferred", "old-stack") for ident in pages)
     refreshed = sum(decided.get(ident) == "refreshed" for ident in pages)
-    left = [
-        ident
-        for ident, row in pages.items()
-        if row["stack"] != "old" and decided.get(ident) in (None, "deferred")
-    ]
-    if refreshed < due and left:
+    skipped, counted = [], 0
+    for ident in order:
+        if counted >= due:
+            break
+        if decided.get(ident) == "refreshed":
+            counted += 1
+        elif decided.get(ident) in (None, "deferred"):
+            skipped.append(ident)
+    if skipped:
         wrong.append(
-            f"{refreshed} drifted pages refreshed, {due} due: take pages from the top of drift.tsv, `new` ones first, "
-            f"until {due} are refreshed or none is left ({len(left)} left)"
+            f"{refreshed} drifted pages refreshed, {due} due: take pages from the top of drift.tsv until {due} are "
+            f"refreshed or none is left; before them, {', '.join(skipped[:6])}"
+            + (" …" if len(skipped) > 6 else "")
+            + f" ({len(skipped)}) have no decision"
         )
     if not opened and any(decision in CHANGES for decision in decided.values()):
         wrong.append("the decisions change the book and no pull request was opened")
@@ -1068,6 +1151,12 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="the file that pins the stack main measures on, from the checkout's top",
     )
+    drift.add_argument(
+        "--reviewed",
+        type=Path,
+        help="an earlier run's drift.tsv and decisions.tsv: a page it found nothing to refresh on, with the same drift, "
+        "is taken last",
+    )
     drift.add_argument("--out", type=Path, required=True)
     dig = sub.add_parser("digest", help="the candidates to decide, by pull request, and todo.tsv")
     dig.add_argument("folder", type=Path)
@@ -1121,7 +1210,13 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "drift":
         top = Path(_git(args.repo_dir, "rev-parse", "--show-toplevel") or args.repo_dir)
         try:
-            pages = drifted_pages(args.report.read_text(encoding="utf-8"), top, args.cases, args.stack)
+            pages = drifted_pages(
+                args.report.read_text(encoding="utf-8"),
+                top,
+                args.cases,
+                args.stack,
+                reviewed_before(args.reviewed),
+            )
         except ReportCut as error:
             print(f"book_weekly.py drift: {error}", file=sys.stderr)
             return 1
@@ -1130,7 +1225,9 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"{len(pages)} case pages drifted ({sum(page['lines'] for page in pages)} lines, "
             f"{sum(page['pairs'] for page in pages)} pairs): {stacks['new']} measured again since the stack "
-            f"changed, {stacks['old']} not, {stacks['-']} mapping no kernel folder -> {args.out / 'drift.tsv'}"
+            f"changed, {stacks['old']} not, {stacks['-']} resolving to no kernel definition; "
+            f"{sum(page['reviewed'] != '-' for page in pages)} found with nothing to refresh before, the same drift, "
+            f"taken last -> {args.out / 'drift.tsv'}"
         )
     elif args.cmd == "digest":
         text, table, outside = digest(args.folder, args.since, args.until)

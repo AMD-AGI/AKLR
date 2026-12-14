@@ -541,6 +541,7 @@ def test_a_measured_number_the_change_adds_is_in_a_claim(bv, tmp_path, monkeypat
     (book / "gemm/b.md").write_text("The fold saves time at m 8.\n")
     (book / "gemm/c.md").write_text(
         "# C\n\nThe fold saves 12% at m 8, and m 8 runs 8x8 tiles of FlyDSL 0.5.3.\n"
+        "A move of 8% or more is refreshed, a speedup of at least 1.05x counts as won.\n"
     )
     (book / "INDEX.md").write_text("| a | 1.35 (9.1) |\n\nThe fold is 1.4x faster at m 64.\n")
     monkeypatch.setattr(bv, "REPO_ROOT", root)

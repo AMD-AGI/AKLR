@@ -273,7 +273,7 @@ def test_a_drifted_page_is_new_when_main_stored_its_kernels_again_after_the_stac
         ("drift:c", "-", 1, 1),
         ("drift:a", "old", 2, 5),
     ]
-    assert rows[0]["folders"] == "1/1" and rows[0]["changed"] == "2027-01-08"
+    assert rows[0]["kernels"] == "1/1" and rows[0]["changed"] == "2027-01-08"
     with pytest.raises(book_weekly.ReportCut):
         book_weekly.drifted_pages(DRIFT_REPORT.rsplit("3 case pages", 1)[0], tmp_path, cases, "stack.json")
 
@@ -291,15 +291,17 @@ def row(pr, kind, text, skip="", merged_at="2027-01-12T00:00:00Z", **extra):
     return {**found, "skip": skip, "merged": merged_at}
 
 
-def drifted(page, stack="new"):
+def drifted(page, stack="new", reviewed="-"):
     return {
         "id": f"drift:{page}",
         "page": f"cases/{page}.md",
         "stack": stack,
         "lines": 1,
         "pairs": 2,
-        "folders": "1/1",
+        "kernels": "1/1",
         "changed": "2027-01-12",
+        "fingerprint": f"f{page}",
+        "reviewed": reviewed,
     }
 
 
@@ -360,7 +362,11 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     assert wrong == [f"line {last}: {ids[0]} is changed: name the page"]
     _, wrong = decide(tmp_path, [*done, *pages[:4], (ids[0], "skimmed", "-", "x")])
     assert any("'skimmed' is not one of" in line for line in wrong)
-    assert any("0 drifted pages refreshed, 5 due" in line and "(3 left)" in line for line in wrong)
+    assert any(
+        "0 drifted pages refreshed, 5 due" in line
+        and "drift:e, drift:f, drift:g (3) have no decision" in line
+        for line in wrong
+    )
     _, wrong = decide(
         tmp_path,
         [*done, *pages[1:], ("drift:a", "not-drifted", "-", "small"), (ids[0], "changed", "a.md", "x")],
@@ -419,8 +425,8 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
     # four refreshed and one left to take: the fifth is due
     _, wrong = decide_with(tmp_path, refreshed, manifest, cases)
     assert wrong == [
-        "4 drifted pages refreshed, 5 due: take pages from the top of drift.tsv, `new` ones first, until 5 are "
-        "refreshed or none is left (2 left)"
+        "4 drifted pages refreshed, 5 due: take pages from the top of drift.tsv until 5 are refreshed or none is "
+        "left; before them, drift:b, drift:f (2) have no decision"
     ]
     # a folder with no claim of its own, one the page does not map, and a refreshed page that names none
     lines = [*refreshed, ("drift:b", "refreshed", "k/b1,k/b3", "x"), ("drift:f", "refreshed", "-", "x")]
@@ -438,3 +444,76 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
 def decide_with(tmp_path, lines, manifest, cases):
     (tmp_path / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines))
     return book_weekly.check_decisions(tmp_path, True, manifest, cases)
+
+
+def test_the_first_pages_of_drift_tsv_are_taken_and_only_an_old_one_waits_for_the_stack(tmp_path):
+    week(tmp_path, [], [drifted(page) for page in "abcdefg"] + [drifted("u", "-"), drifted("o", "old")])
+    # the last five refreshed, the first two not taken: the first five are due
+    late = [(f"drift:{page}", "refreshed", "-", "x") for page in "cdefg"]
+    _, wrong = decide(tmp_path, late)
+    assert wrong == [
+        "5 drifted pages refreshed, 5 due: take pages from the top of drift.tsv until 5 are refreshed or none is "
+        "left; before them, drift:a, drift:b (2) have no decision"
+    ]
+    first = [(f"drift:{page}", "refreshed", "-", "x") for page in "abcde"]
+    assert decide(tmp_path, first)[1] == []
+    # a page whose stack drift.tsv does not know may not wait for one; an old page may
+    waits = [("drift:u", "old-stack", "-", "x"), ("drift:o", "old-stack", "-", "x")]
+    _, wrong = decide(tmp_path, [*first, *waits])
+    assert wrong == [
+        "line 6: drift:u: drift.tsv does not know its stack: old-stack is for a page it calls old"
+    ]
+
+
+def test_a_page_found_with_nothing_to_refresh_is_taken_last_until_its_drift_changes(tmp_path):
+    week(tmp_path, [], [drifted(page, reviewed="not-drifted" if page in "ab" else "-") for page in "abcdef"])
+    # a and b were found with nothing to refresh, the same drift since: c to f are taken, and four are due
+    first = [(f"drift:{page}", "refreshed", "-", "x") for page in "cdef"]
+    report, wrong = decide(tmp_path, first)
+    assert wrong == [] and report[1].startswith("drifted pages: 6, 4 due, 4 taken, 4 refreshed")
+    # what marks them: an earlier run's fingerprint and decision
+    earlier = tmp_path / "earlier"
+    earlier.mkdir()
+    rows = [drifted("a"), drifted("b"), drifted("c")]
+    book_weekly.write_tsv(earlier / "drift.tsv", book_weekly.DRIFT_COLUMNS, rows)
+    (earlier / "decisions.tsv").write_text(
+        "drift:a\tnot-drifted\t-\tmoved 3%\ndrift:b\trefreshed\tk/b\tc1\ndrift:c\tcannot-check-alone\t-\tx\n"
+    )
+    assert book_weekly.reviewed_before(earlier) == {
+        "drift:a": ("fa", "not-drifted"),
+        "drift:c": ("fc", "cannot-check-alone"),
+    }
+    assert book_weekly.reviewed_before(tmp_path / "none") == {}
+
+
+def test_a_page_is_new_by_its_own_definitions_not_by_a_sibling_in_their_folder(tmp_path):
+    git = git_repo(tmp_path)
+    cases = tmp_path / "cases"
+    cases.mkdir()
+    (cases / "a.json").write_text(
+        json.dumps({"sources": {"k1": {"kernel": {"dir": "k/x", "anchor": ["one"]}}}})
+    )
+    for when, path in (
+        ("2027-01-01T00:00:00Z", "k/x/one.json"),
+        ("2027-01-05T00:00:00Z", "stack.json"),
+        ("2027-01-08T00:00:00Z", "k/x/two.json"),  # another definition of the folder, measured since
+    ):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(when)
+        git("add", "-A")
+        git("commit", "-q", "-m", path, when=when)
+    report = DRIFT_REPORT.replace("cases/b.md", "cases/a.md").replace("cases/c.md", "cases/a.md")
+    one = lambda top, entry: "k/x/one.json"  # noqa: E731 - the definition the page's anchor resolves to
+    (row,) = book_weekly.drifted_pages(report, tmp_path, cases, "stack.json", resolve=one)
+    assert (row["stack"], row["kernels"], row["changed"]) == ("old", "0/1", "2027-01-01")
+    lines = [line for line in report.splitlines() if line.startswith("DRIFT")]
+    assert row["fingerprint"] == book_weekly.fingerprint(lines)
+    # the same drift an earlier run found nothing to refresh on is marked, a changed one is not
+    (row,) = book_weekly.drifted_pages(
+        report, tmp_path, cases, "stack.json", {"drift:a": (row["fingerprint"], "not-drifted")}, one
+    )
+    assert row["reviewed"] == "not-drifted"
+    (row,) = book_weekly.drifted_pages(
+        report, tmp_path, cases, "stack.json", {"drift:a": ("0" * 12, "not-drifted")}, one
+    )
+    assert row["reviewed"] == "-"

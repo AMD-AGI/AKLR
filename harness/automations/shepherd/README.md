@@ -118,8 +118,9 @@ aside) it reads the Tradeoffs and Known limits of their descriptions, the review
 their fix and revert commits, and `main`'s later fixes of their plugin files, one candidate a line in `todo.tsv`;
 and `book_case_kernels.py`'s DRIFT pages, the case pages whose numbers `main` no longer stores (`drift.tsv`). Its
 agent decides every candidate in `decisions.tsv` (at most one in five deferred, each with its own reason), takes
-drifted pages from the top until five are refreshed, each refreshed kernel with a claim of its own, and keeps the
-book from growing (`maintenance/book_budget.py --check`: as many words
+drifted pages from the top until five are refreshed, each refreshed kernel with a claim of its own (a page is `new`
+by the commit that wrote its own definitions' values, and one the last run found nothing to refresh on, the same
+drift, is taken last), and keeps the book from growing (`maintenance/book_budget.py --check`: as many words
 removed as added); a post-step refuses a run whose decisions `book_weekly.py decisions` fails, or whose decisions
 changed the book with no pull request, and keeps the tables as the `book-weekly-decisions` artifact. It opens one draft pull
 request labeled `book-weekly`. A pull request that changes anything but the

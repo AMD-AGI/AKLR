@@ -1458,6 +1458,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     # the drifted case pages are the refresh's work, and what main stores for each is handed with them
     assert '"$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]' in handover["run"]
     assert '"$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt"' in handover["run"]
+    # the last opening run's decisions: a page it found nothing to refresh on, the same drift, is taken last
+    assert (
+        "artifacts?name=book-weekly-decisions" in handover["run"]
+        and "select(.expired | not)" in handover["run"]
+    )
+    assert '--reviewed "$STATE_DIR/earlier"' in handover["run"]
     assert '--stored "$page" > "$stored" || [[ -s $stored ]]' in handover["run"]
     assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR" --since "$since" --until "$until"' in handover["run"]
     assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "book_case_kernels.py").is_file()
