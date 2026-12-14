@@ -1,0 +1,19 @@
+{
+  "model": "Kimi-K3.1-Pro, vLLM 0.0.0+kk31.020490a (Kimi-K3.1 ROCm image + stack aiter), TP8 + DCP8, DSpark 4 drafts, AKLR total8 (293c41b5)",
+  "read": "vLLM models/kimi_k3/amd (k31v_src3), amd_kernels b22dee3, AKLR k31-total8-base; rocprof traces k31e_p8 (total6), k31e_p48 (total7f)",
+  "segments": {
+    "moe": "moe_experts_a4w4|mfma_moe1|gemm2_a4w4|latent_moe_front|latent_tail|k3_mono_k2",
+    "attention": "kda_decode|k3_mono_kda_pre|sparse_mla|dsa_prologue|q_b_push|dcp8_lse_combine|pa_mqa_logits|dcp_topk_merge|swa_gqa"
+  },
+  "kernels": {
+    "^allreduce_attnres_rmsnorm": {"kind": "collective", "why": "amd_kernels akr_attnres: the 8-rank all-reduce of the previous layer's partial + AttnRes + RMSNorm (linear.py, akr_attnres.py)"},
+    "^latent_tail": {"kind": "collective", "why": "amd_kernels latent_moe_common.allreduce_latent_rmsnorm_up_proj: latent all-reduce + RMSNorm + up_proj shard (akr_moe.py:414-433)"},
+    "^latent_moe_front_small$": {"kind": "heavy", "why": "AKLR op: router GEMM + top-k + sort + latent down projection + MXFP4 quant"},
+    "^latent_moe_front_large$": {"kind": "heavy", "why": "AKLR op, 230-240 rows"},
+    "^moe_experts_a4w4_situv2$": {"kind": "heavy", "why": "amd_kernels mxfp4_moe_experts: both expert stages"},
+    "^hgemm_bf16$": {"kind": "heavy", "why": "aiter hgemm: in the MoE segment the shared experts' gate_up (1536 x 7168)"},
+    "^situ_and_mul_kernel$": {"kind": "each", "why": "vLLM SituAndMul on gate_up's halves: element j needs gate j and up j (linear.py:159-162)"},
+    "^gemm$": {"kind": "heavy", "why": "AKLR FlyDSL GEMMs (gemm_n7168_k768: shared down; gemm_n7168_k1536: o_proj; gemm_n6288_k7168: KDA in-proj)"},
+    "^kda_decode_fb_gate_spec$": {"kind": "heavy", "why": "AKLR kda_decode"}
+  }
+}
