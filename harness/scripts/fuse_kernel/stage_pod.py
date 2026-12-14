@@ -37,6 +37,9 @@ learned by hand is built in:
   pair runs about 45 minutes warm: one cut by --end leaves a level unread, and pair.sh's accuracy arms, run after
   its timed passes, unrun; a second pass is a run of its own after the first's accuracy, gated so);
 - --pair holds the whole pod (--hold, default its eight cards) and serves on --gpus: no filler beside a timed arm;
+  an untimed step (--check) holds the cards it serves on, the runner filling the others: a TP4 check given --hold
+  of all eight left four idle (12-14, a pod at 11% against SaFE's 30%); a --window that times kernels beside
+  earlier windows takes --hold as they did, its cards beside idle as theirs were;
 - --image: a node's host with docker rather than a pod (gpu_task's node mode): each box from that image (pulled where
   missing), --ro's directories read-only (the weights on the node's disk), the cards under gpulock (--owner); a
   timed pair holds the node's other cards idle under gpulock while it runs, as a pod's runner holds the whole pod, and
