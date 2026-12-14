@@ -19,7 +19,8 @@ dispatcher's verdict, agreed over the DCP group's CPU group at a key's first cal
 
 - a sparse (DSA) MLA layer on ROCm's sparse backend (under DCP vLLM builds it only over the fp8_ds_mla cache, with
   no PCP and no ShardQ), DCP 8 as torch.distributed's default group in rank order, interleave 1, vLLM's fused W_UV
-  merge (``W_UV_dcp``), no output quant;
+  merge (``W_UV_dcp``, no kv_b_proj adapter, as vLLM takes it), no output quant, every rank on one host (the
+  op's peer memory is HIP IPC; agreed over the DCP group at the first call);
 - eager steps of ``MIN_TOKENS`` prefill rows or more that vLLM attends as sparse MQA, whose prefill requests hold at
   most ``MAX_CONTEXT`` tokens in all (``num_prefills * prefill_max_seq_len``, host values alike on every rank: vLLM's
   sparse MLA metadata sets ``prefill_max_seq_len`` where its prefill backend is set, as on ROCm's sparse backend);
@@ -33,6 +34,7 @@ vLLM."""
 from __future__ import annotations
 
 import logging
+import socket
 from types import SimpleNamespace
 
 import torch
@@ -57,6 +59,7 @@ _MLA = "vllm.model_executor.layers.attention.mla_attention"
 # vLLM's ShardQ threshold (sparse_mla_shard_q_min_tokens): below it the exchanges cost about what they save
 MIN_TOKENS = 1024
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
+_HOSTS: dict = {}  # a DCP group's CPU group: whether its ranks share one host
 _SAID: set[str] = set()
 
 
@@ -84,6 +87,7 @@ def kimi_k3_vllm_dsa_token_shard_attn(
 def forget() -> None:
     """Forget the verdicts and the lines logged, as in a new process. For tests, never under a running model."""
     _VERDICTS.clear()
+    _HOSTS.clear()
     _SAID.clear()
 
 
@@ -115,8 +119,9 @@ def _declines(layer, attn_metadata, quantized, q_dcp_replicated, mqa_q_prepared)
         return "the DCP group is not torch.distributed's default group of 8"
     if getattr(attn_metadata, "cp_kv_cache_interleave_size", 1) != _INTERLEAVE:
         return "interleave"
-    if layer.W_UV_dcp is None:
-        return "no fused W_UV merge"
+    # vLLM merges with W_UV_dcp only without kv_b_proj adapters (MLAAttention.forward_impl's use_fused_v_up_proj)
+    if layer.W_UV_dcp is None or hasattr(layer.kv_b_proj, "apply_mla_absorbed_kv_b_lora"):
+        return "no fused W_UV merge (none, or kv_b_proj with an adapter)"
     rows = attn_metadata.num_actual_tokens - attn_metadata.num_decode_tokens
     if rows < MIN_TOKENS or layer._use_sparse_mha(attn_metadata):
         return f"{rows} prefill rows (or a dense MHA prefill)"
@@ -125,6 +130,16 @@ def _declines(layer, attn_metadata, quantized, q_dcp_replicated, mqa_q_prepared)
     if ranks.micro_batched():
         return "the step runs as micro-batches: the group's one peer buffer and epoch take one call at a time"
     return None
+
+
+def _one_host(cpu_group) -> bool:
+    """Whether every rank of the group is on this host, agreed over its CPU group at the first call that gets here
+    (every rank's at the same point) and kept: the op maps its peers' memory over HIP IPC."""
+    if cpu_group not in _HOSTS:
+        hosts = [None] * dist.get_world_size(cpu_group)
+        dist.all_gather_object(hosts, socket.gethostname(), group=cpu_group)
+        _HOSTS[cpu_group] = len(set(hosts)) == 1
+    return _HOSTS[cpu_group]
 
 
 def _pool(kv_cache, block_size):
@@ -171,6 +186,12 @@ def _forward_impl(
     dcp = get_dcp_group()
     if list(dcp.ranks) != list(range(_DCP)):
         _say("declines: the DCP group's ranks are not the default group's in order", once="ranks")
+        return FallbackReason.OUT_OF_CONTRACT
+    if not _one_host(dcp.cpu_group):
+        _say(
+            "declines: the DCP group's ranks are on more than one host (its peer memory is HIP IPC)",
+            once="hosts",
+        )
         return FallbackReason.OUT_OF_CONTRACT
     n = attn_metadata.num_actual_tokens
     n_dec = attn_metadata.num_decode_tokens

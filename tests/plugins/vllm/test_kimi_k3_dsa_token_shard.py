@@ -55,6 +55,12 @@ def seen(monkeypatch):
     monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: WORLD)
     monkeypatch.setattr(torch.distributed, "get_rank", lambda group=None: 0)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    # every rank on this host
+    monkeypatch.setattr(
+        torch.distributed,
+        "all_gather_object",
+        lambda out, obj, group=None: out.__setitem__(slice(None), [obj] * len(out)),
+    )
 
     def agreed(op, args, kwargs, key, cpu_group, verdicts):
         state.calls.append(kwargs)
@@ -78,6 +84,7 @@ def layer_and_step(state, prefill, decode=0, **changed):
     layer = SimpleNamespace(
         impl=ROCMAiterMLASparseImpl(),
         kv_sharing_target_layer_name=None,
+        kv_b_proj=SimpleNamespace(),
         W_UV_dcp=torch.zeros((WORLD * HEADS, 512, 128), dtype=torch.bfloat16),
         num_heads=HEADS,
         v_head_dim=128,
@@ -148,10 +155,11 @@ def test_a_mixed_step_hands_the_op_its_prefill_requests_alone(seen):
         {"num_actual_tokens": api.MIN_TOKENS - 1},
         {"kv_sharing_target_layer_name": "model.layers.1.self_attn.attn"},
         {"W_UV_dcp": None},
+        {"kv_b_proj": SimpleNamespace(apply_mla_absorbed_kv_b_lora=lambda *args, **kwargs: None)},
         {"prefill_max_seq_len": 1 << 20},
         {"_use_sparse_mha": lambda metadata: True},
     ],
-    ids=["few_rows", "kv_sharing", "no_fused_merge", "long_context", "dense_prefill"],
+    ids=["few_rows", "kv_sharing", "no_fused_merge", "kv_b_adapter", "long_context", "dense_prefill"],
 )
 def test_what_every_rank_has_alike_declines_before_the_group(seen, changed):
     layer, q, kv_cache, metadata, out = layer_and_step(seen, api.MIN_TOKENS, **changed)
@@ -191,6 +199,21 @@ def test_ranks_out_of_the_default_groups_order_are_vllms(seen, monkeypatch):
     layer, q, kv_cache, metadata, out = layer_and_step(seen, api.MIN_TOKENS)
     assert FORWARD_IMPL(layer, q, None, None, kv_cache, metadata, out) is FallbackReason.OUT_OF_CONTRACT
     assert seen.calls == []
+
+
+def test_ranks_on_more_than_one_host_are_vllms(seen, monkeypatch):
+    """The op maps its peers' memory over HIP IPC: a group across hosts is vLLM's, agreed once."""
+    gathered = []
+
+    def all_gather_object(out, obj, group=None):
+        gathered.append(obj)
+        out[:] = [f"host{rank // 4}" for rank in range(len(out))]
+
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    for _ in range(2):
+        layer, q, kv_cache, metadata, out = layer_and_step(seen, api.MIN_TOKENS)
+        assert FORWARD_IMPL(layer, q, None, None, kv_cache, metadata, out) is FallbackReason.OUT_OF_CONTRACT
+    assert seen.calls == [] and len(gathered) == 1
 
 
 def test_the_groups_verdict_hands_the_step_back_untouched(seen, monkeypatch):
