@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
-    DTYPE_TRAITS,
     CausalTopkDistribution,
     DType,
     FiniteDistribution,
@@ -49,16 +48,19 @@ from aklr.plugins.vllm.models.kimi_k3.dsa_sparse_mla.reference import (
     KimiK3VllmDsaSparseMlaReference,
 )
 
-__all__ = ["BENCH_BLOCK_GEOMETRY", "CONTRACTS", "KIMI_K3_VLLM_DSA_SPARSE_MLA", "PREFIX_POSITIONS"]
+__all__ = ["CONTRACTS", "KIMI_K3_VLLM_DSA_SPARSE_MLA", "PREFIX_POSITIONS"]
 
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _FINITE = FiniteDistribution()
-_POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
 # The top-k positions are drawn as the rows of a prefill chunk deep enough in its request that every row names topk
 # positions (vLLM pads a row of a short context with -1: the op holds those as positions it does not read)
 PREFIX_POSITIONS = 2048
-# The latent's scales as vLLM's fp8_ds_mla writer leaves them for a normalized latent: about 2**-8 to 1 (vLLM writes
-# powers of two; the contract takes any positive scale and rounds the product once)
+# The most rows a call has: with q's rows up to twice a row apart (the bench's strided rows), q and out each span
+# fewer than 2**31 elements (96 heads: 16384 * 2 * 55296 is 1.8e9). vLLM's steps have at most max_num_batched_tokens
+# rows: 10240 in Kimi-K3.1-Pro's recipe
+_MAX_TOKENS = 1 << 14
+# The latent's scales drawn about as vLLM's fp8_ds_mla writer leaves them for a normalized latent, 2**-8 to 1; vLLM
+# writes powers of two, exp2(ceil(log2(max(amax / 448, 1e-4)))), which the contract's [2**-14, 2**7] holds
 _SCALES = LogUniformDistribution(log2_lo=-8, log2_hi=0)
 
 
@@ -66,8 +68,6 @@ _SCALES = LogUniformDistribution(log2_lo=-8, log2_hi=0)
 # local tokens (Kimi-K3.1-Pro's attention block under vLLM 0.35.0), 8192 KV rows apart (other layers' pages between
 # them, as vLLM packs a block row); its workloads pass these block_size and block_stride
 _BENCH_BLOCK_SIZE, _BENCH_BLOCK_STRIDE = 1024, 8192
-
-BENCH_BLOCK_GEOMETRY = (_BENCH_BLOCK_SIZE, _BENCH_BLOCK_STRIDE)
 
 
 def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
@@ -86,14 +86,16 @@ KIMI_K3_VLLM_DSA_SPARSE_MLA = OpContract(
         "KV row read as q[t, h] . key * sm_scale (float32); out[t, h] is the softmax-weighted sum of their values, "
         "rounded to bf16, and lse[t, h] the natural log of the sum of exp(score). A row that reads no KV row has "
         "out 0 and lse -inf. Every block_table entry b of a read position satisfies b * block_stride + block_size "
-        "<= n_rows."
+        "<= n_rows. Every kv_scale is a power of two in [2^-14, 2^7]: the value scale folds into the softmax "
+        "weights in float16 (an fp8_ds_mla latent's amax of 448 * 2^7 is far past any served row's). q and out "
+        "each span fewer than 2^31 elements."
     ),
     op_type="dsa_sparse_mla",
     axes={
         "n_tokens": axis(
             "Rows of the step: the prefill chunk's and the decode rows', one query each.",
             1,
-            65536,
+            _MAX_TOKENS,
             is_var=True,
             any_size=True,
         ),
@@ -134,21 +136,18 @@ KIMI_K3_VLLM_DSA_SPARSE_MLA = OpContract(
             shape=("n_rows", KV_LORA_RANK),
             dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
             distribution=_FINITE,
-            lifetime="weight",
         ),
         "kv_scale": TensorSpec(
             description="Each KV row's latent scales, one a 128 values (the record's next 16 bytes).",
             shape=("n_rows", KV_LORA_RANK // SCALE_GROUP),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
             distribution=_SCALES,
-            lifetime="weight",
         ),
         "kv_rope": TensorSpec(
             description="Each KV row's rope part (the record's last 128 bytes).",
             shape=("n_rows", QK_ROPE_HEAD_DIM),
             dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
             distribution=_FINITE,
-            lifetime="weight",
         ),
         "topk_indices": TensorSpec(
             description="Each row's top-k token positions of its request (the indexer's, merged over the DCP "
@@ -191,7 +190,8 @@ KIMI_K3_VLLM_DSA_SPARSE_MLA = OpContract(
         "sm_scale": ScalarSpec(
             description="Multiplies every score.",
             dtype=DType.FLOAT32,
-            interval=_POSITIVE_FLOAT32,
+            # its product with log2(e) stays a finite float32
+            interval=(2.0**-24, 2.0**24),
             default=0.07216878235340118,
         ),
     },
