@@ -11,25 +11,14 @@ engine:
 
 max-daily-ai-credits: -1
 
-ambient-folders: [harness]
-
-network:
-  allowed: [defaults, github, llm-api.amd.com]
-
-jobs:
-  detection:
-    timeout-minutes: 20
-    pre-steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-
 pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
-tools:
-  bash: [":*"]
-  edit:
+ambient-folders: [harness]
+
+network:
+  allowed: [defaults, github, llm-api.amd.com]
 
 safe-outputs:
   report-failure-as-issue: false
@@ -38,4 +27,11 @@ safe-outputs:
     private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
   threat-detection:
     runs-on: aklr-shepherd
+
+jobs:
+  detection:
+    timeout-minutes: 20
+    pre-steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 ---
