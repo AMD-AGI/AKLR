@@ -69,7 +69,10 @@ KIMI_K3_KDA_SPEC_FUSED = OpContract(
     },
     inputs={
         "mixed_qkv": TensorSpec(
-            description="Each token's packed q|k|v row before the convolution.",
+            description=(
+                "Each token's packed q|k|v row before the convolution, the rows an even number of words apart (vLLM "
+                "pads its fused projection's row to a multiple of 16)."
+            ),
             shape=("n_tokens", "conv_dim"),
             dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
             distribution=FiniteDistribution(),
@@ -90,7 +93,9 @@ KIMI_K3_KDA_SPEC_FUSED = OpContract(
                 "slot; token t writes its row at position 2 + t, and after the window positions 0 and 1 take the "
                 "history's last two. Each state is bounded in its own type: the convolution state's rows are copied, "
                 "never computed, and held word for word; the recurrent states by the bound, a window's float32 steps "
-                "each written out, from a convolution in float32."
+                "each written out, from a convolution in float32, and the slots no token writes word for word. The "
+                "slots are an even number of words apart from an even word, as vLLM's pool holds them (its recurrent "
+                "states are float32)."
             ),
             shape=("n_slots", "slot_rows", "head_dim"),
             dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
@@ -126,7 +131,10 @@ KIMI_K3_KDA_SPEC_FUSED = OpContract(
             lifetime="weight",
         ),
         "out_gate": TensorSpec(
-            description="The output gate projection, before the sigmoid.",
+            description=(
+                "The output gate projection, before the sigmoid, its rows an even number of words apart (as "
+                "mixed_qkv's)."
+            ),
             shape=("n_tokens", "n_heads", "head_dim"),
             dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
             distribution=FiniteDistribution(),

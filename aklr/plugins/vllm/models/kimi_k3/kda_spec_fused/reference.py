@@ -18,7 +18,7 @@ and the output's RMSNorm times norm_weight and sigmoid(out_gate), rounded to bf1
 
 The two states are read and written in the one tensor the op takes them in, the rows of vLLM's pool
 (``state_views``), and checked each in its own type: the convolution state word for word, the recurrent states by
-the contract's bound."""
+the contract's bound, those of the slots no token writes (``written_slots``) word for word."""
 
 import torch
 
@@ -32,6 +32,7 @@ L2_NORM_EPS = 1e-6
 WIDTH = 4
 # the convolution state's rows are copied, never computed
 _EXACT = ToleranceBound(absolute_tolerance=0.0, relative_tolerance=0.0)
+_STATES = ("the convolution state", "the recurrent states")
 
 
 class KimiK3KdaSpecFusedReference(OpReference):
@@ -53,8 +54,8 @@ class KimiK3KdaSpecFusedReference(OpReference):
         norm_eps=1e-5,
         **_,
     ):
-        """The output and the states after the step, each in the dtype the contract declares; the call's tensors
-        are not written."""
+        """The output and the states after the step, each in the dtype the contract declares, and the slots whose
+        recurrent states the step writes (every token's); the call's tensors are not written."""
         n_tokens, heads, dim = raw_g.shape
         conv_state, state_cache = state_views(states, heads)
         n_seqs = num_accepted_tokens.shape[0]
@@ -103,11 +104,14 @@ class KimiK3KdaSpecFusedReference(OpReference):
         left = states.clone(memory_format=torch.contiguous_format)
         for view, written in zip(state_views(left, heads), (conv, cache)):
             view.copy_(written)
-        return {"out": out.to(raw_g.dtype), "states": left}
+        written = torch.zeros(states.shape[0], dtype=torch.bool, device=states.device)
+        written[state_indices.long()] = True
+        return {"out": out.to(raw_g.dtype), "states": left, "written_slots": written}
 
     def check(self, outputs, expected, schema):
         """The outputs under their bounds; of ``states`` each state in its own type (``state_views``): the
-        convolution state word for word, the recurrent states by the contract's bound."""
+        convolution state word for word, the recurrent states by the contract's bound and, in the slots no token
+        writes (``written_slots``), word for word as they were."""
         failures = {}
         heads = expected["out"].shape[1]
         for name, spec in schema.tensors().items():
@@ -122,8 +126,13 @@ class KimiK3KdaSpecFusedReference(OpReference):
             pairs = zip(
                 state_views(outputs[name], heads), state_views(expected[name], heads), (_EXACT, bound)
             )
-            for what, (actual, wanted, held) in zip(("the convolution state", "the recurrent states"), pairs):
+            for what, (actual, wanted, held) in zip(_STATES, pairs):
                 is_passed, why = held.compare(actual, wanted)
+                if is_passed and held is bound:
+                    kept = ~expected["written_slots"]
+                    changed = int((actual[kept].view(torch.int32) != wanted[kept].view(torch.int32)).sum())
+                    is_passed = not changed
+                    why = f"{changed} values of the {int(kept.sum())} slots no token writes changed"
                 if not is_passed:
                     failures.setdefault(name, f"{what}: {why}")
         return failures
