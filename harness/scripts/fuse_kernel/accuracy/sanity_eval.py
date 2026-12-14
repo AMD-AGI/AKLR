@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""sanity_eval.py --port P --model NAME [--out FILE]: a served model's answers to a few prompts whose continuation
+any working model knows, against an OpenAI-compatible /v1/completions server: greedy, 16 new tokens, each answer
+right when it holds its expected word. Each prompt goes once alone (a decode step of one row, the smallest graph a
+server replays) and then all of them twice at once (a few rows a step). A route that serves wrong rows only at some
+step sizes (one taken inside a piecewise graph capture, say) turns these answers to noise while the acceptance
+length, which only compares the draft with the target, stays as it was: a served check is not passed without them.
+Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n`; exits 1 on a wrong answer or a failed request."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+# (prompt, words one of which a right continuation holds), compared lower-cased
+PROBES = (
+    ("The capital of France is", ("paris",)),
+    ("The largest planet in our solar system is", ("jupiter",)),
+    ("Water is made of hydrogen and", ("oxygen",)),
+    ("Monday, Tuesday, Wednesday,", ("thursday",)),
+)
+MAX_TOKENS = 16
+
+
+def right(text: str, words: tuple[str, ...]) -> bool:
+    """Whether a completion holds one of its expected words."""
+    low = text.lower()
+    return any(w in low for w in words)
+
+
+def complete(url: str, model: str, prompt: str, timeout: float = 120.0) -> tuple[str, str]:
+    """(the completion's text, an error or "")."""
+    body = {"model": model, "prompt": prompt, "max_tokens": MAX_TOKENS, "temperature": 0}
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            out = json.loads(r.read())
+        return out["choices"][0]["text"], ""
+    except Exception as error:  # noqa: BLE001  (a failed request fails the check, whatever failed)
+        return "", f"{type(error).__name__}: {error}"
+
+
+def run(url: str, model: str) -> list[dict]:
+    """Each probe alone, then every probe twice at once; a row a request."""
+    rows = [dict(phase="alone", prompt=p, words=w) for p, w in PROBES]
+    for row in rows:
+        row["text"], row["error"] = complete(url, model, row["prompt"])
+    together = [dict(phase="together", prompt=p, words=w) for p, w in PROBES * 2]
+    with ThreadPoolExecutor(len(together)) as pool:
+        for row, (text, error) in zip(
+            together, pool.map(lambda r: complete(url, model, r["prompt"]), together)
+        ):
+            row["text"], row["error"] = text, error
+    for row in rows + together:
+        row["right"] = not row["error"] and right(row["text"], row["words"])
+    return rows + together
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--model", required=True, help="the served model name")
+    ap.add_argument("--out", type=Path)
+    a = ap.parse_args(argv)
+    rows = run(f"http://127.0.0.1:{a.port}/v1/completions", a.model)
+    for row in rows:
+        mark = "ok " if row["right"] else "BAD"
+        print(f"{mark} {row['phase']:8s} {row['prompt']!r} -> {row['error'] or row['text']!r}")
+    good = sum(r["right"] for r in rows)
+    verdict = "PASS" if good == len(rows) else "FAIL"
+    print(f"sanity: {verdict} {good}/{len(rows)}")
+    if a.out:
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(
+            json.dumps({"verdict": verdict, "right": good, "total": len(rows), "rows": rows}, indent=1)
+        )
+    return 0 if verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

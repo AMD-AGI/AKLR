@@ -85,6 +85,20 @@ def niah(acc):
     return text.splitlines()[0] if text else ""
 
 
+def sanity(acc):
+    """sanity_eval.py's verdict: (verdict, right, total, the wrong answers), or None without its file."""
+    try:
+        d = json.load(open(f"{acc}/sanity/sanity.json"))
+    except (OSError, ValueError):
+        return None
+    wrong = [
+        f"{r['phase']} {r['prompt']!r} -> {r.get('error') or r.get('text')!r}"
+        for r in d["rows"]
+        if not r["right"]
+    ]
+    return d["verdict"], d["right"], d["total"], wrong
+
+
 def al_runs(acc):
     """accuracy.sh's al phases, in run order: al1, al2, ..."""
     found = [os.path.basename(f)[: -len("_t0")] for f in glob.glob(f"{acc}/al*_t0")]
@@ -101,7 +115,7 @@ def al_requests(acc, phase):
 def summarize(out):
     acc = f"{out}/acc"
     s = {"dir": out, "phases": {}}
-    for phase in ("gsm", *al_runs(acc), "kvv", "niah"):
+    for phase in ("sanity", "gsm", *al_runs(acc), "kvv", "niah"):
         if not os.path.exists(f"{acc}/{phase}_t0"):
             continue
         p = {"seconds": secs(acc, phase), "al": al(acc, phase)}
@@ -111,6 +125,8 @@ def summarize(out):
             p["kvv"] = kvv(acc)
         elif phase == "niah":
             p["niah"] = niah(acc)
+        elif phase == "sanity":
+            p["sanity"] = sanity(acc)
         else:
             p["requests"] = al_requests(acc, phase)
         s["phases"][phase] = p
@@ -139,6 +155,11 @@ def show(s):
                     print(f"      FAIL {f}")
         elif "niah" in p:
             print(head + f", {p.get('niah')}")
+        elif "sanity" in p:
+            v = p["sanity"]
+            print(head + (f", sanity {v[0]} {v[1]}/{v[2]}" if v else ", sanity: no sanity.json (FAIL)"))
+            for w in v[3] if v else []:
+                print(f"      wrong {w}")
         else:
             r = p.get("requests") or {}
             print(

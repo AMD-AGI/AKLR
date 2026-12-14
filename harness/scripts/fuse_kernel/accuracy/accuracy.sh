@@ -3,6 +3,8 @@
 # them (--setup: only the eval venv, before two runs that share it).
 # Meant as serve_trace.sh's --between command (FK_PORT, FK_SERVED and FK_MODEL come from it; pair.sh's accuracy arms),
 # or by hand against any server (PORT, SERVED, MODEL_PATH):
+#   sanity  a few prompts any working model continues rightly (sanity_eval.py: "The capital of France is" -> Paris),
+#         each alone and then all at once, greedy: a wrong answer fails a served check whatever its acceptance length
 #   gsm   GSM8K in full (1319, InferenceX's infx/evals/gsm8k.yaml: lm-eval at InferenceX's pinned commit, 5-shot,
 #         greedy), CONC requests at once
 #   al    the acceptance length on real prompts (al_eval.py: AL_PROMPTS=FILE, else GSM8K's test questions; AL_N of
@@ -18,7 +20,7 @@
 # where the image has none, goes under $W/evalcache/uvtool, not into the image's python (a pod's is every job's).
 # Each phase stamps the server's speculative counters at both ends, for the acceptance length it saw. Out:
 # OUT/acc/<phase>/, <phase>.log, spec_<phase>_{t0,t1}.json, STATUS; summary.py reads them.
-# Env: EVALS (default "gsm al niah"), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
+# Env: EVALS (default "sanity gsm al niah"), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
 # (required), W (a work directory for the venv and the eval caches, default OUT/..), EV ($W/evalenv), DEADLINE
 # (epoch: a phase that would start after it is skipped, a running one is stopped at it), EVAL_MAX_MODEL_LEN (the
 # server's --max-model-len: InferenceX sizes max_tokens from the model's native context otherwise, and a server of a
@@ -49,7 +51,7 @@ if [ ! -x "$EV/bin/python" ]; then # the eval client, once: a venv over the imag
     || { log "the eval venv failed: $(tail -n 3 "$A/evalenv.log" | tr '\n' ' ')"; exit 1; }
 fi
 [ "$1" = --setup ] && { log "the eval venv is ready: $EV"; exit 0; }
-log "accuracy: endpoint $BASE model $SERVED evals '${EVALS:-gsm al niah}' conc $CONC deadline ${DEADLINE:-none}"
+log "accuracy: endpoint $BASE model $SERVED evals '${EVALS:-sanity gsm al niah}' conc $CONC deadline ${DEADLINE:-none}"
 
 spec() { # spec <file>: the server's speculative counters, summed over their labels
   "$EV/bin/python" - "$BASE/metrics" > "$1" 2> /dev/null << 'PY'
@@ -105,8 +107,12 @@ al_eval() { # al_eval <out file>
 }
 export W EV IX CONC PORT SERVED BASE MODEL_PATH HERE AL_N AL_SEED AL_PROMPTS
 export -f infx_eval al_eval
-for e in ${EVALS:-gsm al niah}; do
+for e in ${EVALS:-sanity gsm al niah}; do
   case $e in
+    sanity)
+      phase sanity python3 "$HERE/sanity_eval.py" --port "$PORT" --model "$SERVED" --out "$A/sanity/sanity.json"
+      log "sanity: $(grep -a '^sanity:' "$A/sanity.log" 2> /dev/null | tail -n 1 || echo 'no verdict: FAIL')"
+      ;;
     gsm) phase gsm infx_eval "$A/gsm" EVAL_TASKS_DIR=infx/evals/gsm8k.yaml ${EVAL_LIMIT:+EVAL_LIMIT=$EVAL_LIMIT} ;;
     kvv) phase kvv infx_eval "$A/kvv" EVAL_FRAMEWORK=kimi-vendor EVAL_SUITE="${KVV_SUITE:-kimi_tool_call_schema_full}" ;;
     al) for r in $(seq "${AL_RUNS:-2}"); do phase "al$r" al_eval "$A/al$r/al.json"; done ;;

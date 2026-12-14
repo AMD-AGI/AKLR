@@ -789,7 +789,13 @@ below holds to on every model:
     `fuse_kernel served` on the new run, and a grep of the server log for `contract=<op>`: the route and the op's
     points read `served` at the served row counts, with no `not_measured`, `out_of_contract` or `no_workload` line for the op, and
     each row's kernel hash is the file you expect (`served --tree`) (four ops on 2026-12-01 to 12-04 passed bench and served no call: a
-    dtype view, a page size, a top-k width, a pool over 2 GB; step 3). `python3 -m fuse_kernel diff --before <traces>
+    dtype view, a page size, a top-k width, a pool over 2 GB; step 3).
+    The served model must answer rightly, too: `stage-pod --check` and `pair.sh`'s accuracy arms run
+    `accuracy.sh`'s sanity phase first (`sanity_eval.py`: a few prompts any working model continues rightly, "The
+    capital of France is" -> Paris, each alone and then all at once, greedy), and one wrong answer fails the check,
+    whatever its served counts and acceptance length: a Kimi-K3.1 route taken inside a piecewise graph capture served
+    noise on its short steps, answered "123 Main Street", and its check had passed on served counts and an
+    acceptance length, which only compares the draft with the target. `python3 -m fuse_kernel diff --before <traces>
     --after <traces>` and `segments` on both: the fused families are gone, the new one is there, the segment is
     shorter; read the families' rows, not the step's total (on vLLM's profiled trace it carries the collectives'
     waits: -16% at 16 requests for a 1.6% change), nor the rows of kernels that run beside another stream (two

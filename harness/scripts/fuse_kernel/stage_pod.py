@@ -379,7 +379,7 @@ def _arms(a) -> list[str]:
 def _check(a) -> list[str]:
     work = a.eval_work or "$W/run"
     between = (
-        f"EVALS=al IX=$W/src/InferenceX/inferencex-e2e W={work} EVAL_MAX_MODEL_LEN=$len "
+        f'EVALS=\\"sanity al\\" IX=$W/src/InferenceX/inferencex-e2e W={work} EVAL_MAX_MODEL_LEN=$len '
         'bash $T/harness/scripts/fuse_kernel/accuracy/accuracy.sh \\"\\$FK_OUT\\"'
     )
     lines = [
@@ -423,6 +423,10 @@ def _check(a) -> list[str]:
         "# the acceptance lengths: this server's al phases beside the reference arm's (the same requests)",
         f'python3 "$T/harness/scripts/fuse_kernel/accuracy/summary.py" {against}"$W/check" > "$O/al.txt" 2>&1',
         "st \"al: $(grep -iE 'al[0-9]|acceptance' \"$O/al.txt\" | tr -s ' ' | tr '\\n' ';' | cut -c1-500)\"",
+        "# the sanity answers: one wrong answer fails the check, whatever the acceptance length (a route serving wrong",
+        "# rows only at some step sizes leaves the acceptance length as it was)",
+        "s=$(grep -aho '^sanity: [A-Z]* [0-9/]*' \"$W/check\"/acc/sanity.log 2> /dev/null | tail -n 1)",
+        "st \"${s:-sanity: no verdict} $([[ \"$s\" == 'sanity: PASS'* ]] || echo '(the check FAILS: wrong or missing answers, acc/sanity.log)')\"",
     ]
     return lines
 
