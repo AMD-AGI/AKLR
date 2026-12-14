@@ -213,6 +213,19 @@
     },
     {
       "axes": {
+        "n_tokens": 8192,
+        "n_reqs": 1,
+        "table_width": 16,
+        "n_rows": 16384
+      },
+      "scalars": {
+        "block_size": 1024,
+        "block_stride": 8192,
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 9500,
         "n_reqs": 1,
         "table_width": 2,
