@@ -24,7 +24,8 @@ dispatcher's verdict, agreed over the DCP group's CPU group at a key's first cal
 - eager steps of ``MIN_TOKENS`` prefill rows or more that vLLM attends as sparse MQA, whose prefill requests hold at
   most ``MAX_CONTEXT`` tokens in all (``num_prefills * prefill_max_seq_len``, host values alike on every rank: vLLM's
   sparse MLA metadata sets ``prefill_max_seq_len`` where its prefill backend is set, as on ROCm's sparse backend);
-- a step that is not micro-batched (dual-batch overlap, ubatching): the group has one peer buffer and one epoch.
+- a step that is not micro-batched (dual-batch overlap, ubatching): the group's state is a stream's, and the
+  micro-batches' first calls on their streams need not meet it in the same order on every rank.
 
 Anything else, and every call inside a graph capture, is vLLM's: with the op off the layer runs vLLM's stretch as it is.
 The query is absorbed before the group's verdict, whose key is the absorbed query's layout: where the op declines a
@@ -128,7 +129,7 @@ def _declines(layer, attn_metadata, quantized, q_dcp_replicated, mqa_q_prepared)
     if attn_metadata.num_prefills * attn_metadata.prefill_max_seq_len > MAX_CONTEXT:
         return "context past MAX_CONTEXT"
     if ranks.micro_batched():
-        return "the step runs as micro-batches: the group's one peer buffer and epoch take one call at a time"
+        return "the step runs as micro-batches: their streams may meet the group's state in another order on each rank"
     return None
 
 
