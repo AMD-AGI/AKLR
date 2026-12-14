@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 0.5.23) on a stand-in backend: a
-plain prefill chunk is written to the pool, then goes to the op with the batch's requests, offsets and lengths; the
-speculative branches, a chunk not written and a chunk without a cached prefix on an fp8 pool (or with few rows) go to
-sglang's own call, and when the op declines after the write, sglang's call runs without writing the chunk again."""
+"""The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 1.0.0) on a stand-in backend: a
+plain prefill chunk is written to the pool through its layer router, then goes to the op with the layer's K and V as
+the router reads them and the batch's requests, offsets and lengths; the speculative branches, a chunk not written, a
+pool that keeps only this rank's pages (KV sharding) and a chunk without a cached prefix on an fp8 pool (or with few
+rows) go to sglang's own call, and when the op declines after the write, sglang's call runs without writing the chunk
+again."""
 
 import inspect
 from types import SimpleNamespace
@@ -51,27 +53,34 @@ class Orig:
 
 
 class Pool:
+    """The KV pool as sglang 1.0.0's backend reaches a layer's K and V: through its layer router, ``layer`` for a
+    write and ``read`` (which waits for a layer-wise load-back) for what the attention reads."""
+
     def __init__(self, dtype):
         self.k_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=dtype)
         self.v_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=dtype)
-        self.writes = []
-
-    def get_key_buffer(self, layer_id):
-        return self.k_cache
-
-    def get_value_buffer(self, layer_id):
-        return self.v_cache
-
-    def set_kv_buffer(self, layer, loc, k, v):
-        self.writes.append(loc)
+        self.writes, self.reads = [], []
+        kv = SimpleNamespace(
+            key=lambda: self.k_cache,
+            value=lambda: self.v_cache,
+            store=lambda layer, loc, k, v: self.writes.append(loc),
+        )
+        self.layer_router = SimpleNamespace(
+            layer=lambda layer_id: kv, read=lambda layer_id: self.reads.append(len(self.writes)) or kv
+        )
 
 
 class Backend:
     """QwenSparseAttnBackend as the route reads it."""
 
-    def __init__(self, dtype=torch.bfloat16):
+    def __init__(self, dtype=torch.bfloat16, kv_shard_pool=None):
         self.token_to_kv_pool = Pool(dtype)
         self.req_to_token_pool = SimpleNamespace(req_to_token=torch.zeros(REQS, CONTEXT, dtype=torch.int32))
+        self._kv_shard_pool = kv_shard_pool
+
+    @property
+    def kv_layers(self):
+        return self.token_to_kv_pool.layer_router
 
     @staticmethod
     def _is_speculative_paged_mode(forward_mode):
@@ -134,6 +143,11 @@ def test_the_route_takes_sglangs_parameters():
     ]
 
 
+def test_the_route_is_declared_for_1_0_0():
+    (declared,) = (d for d in hook.routes() if d.route is ROUTE)
+    assert declared.versions == ("1.0.0",)
+
+
 def test_a_prefill_chunk_is_written_then_goes_to_the_op(monkeypatch):
     op = Op()
     monkeypatch.setattr(api, "qsa_sparse_prefill", op)
@@ -142,6 +156,8 @@ def test_a_prefill_chunk_is_written_then_goes_to_the_op(monkeypatch):
     output = call(backend, batch())
 
     assert len(backend.token_to_kv_pool.writes) == 1
+    # the op's K and V are the router's read of the layer, made after the chunk's write
+    assert backend.token_to_kv_pool.reads == [1]
     (c,) = op.calls
     assert (
         c["k_cache"] is backend.token_to_kv_pool.k_cache and c["v_cache"] is backend.token_to_kv_pool.v_cache
@@ -204,6 +220,18 @@ def test_other_branches_go_to_sglang_as_they_came(monkeypatch, mode, save):
 
     assert call(backend, batch(mode=mode), save_kv_cache=save, orig=orig) == "sglang"
     assert orig.calls == [save]
+    assert op.calls == [] and backend.token_to_kv_pool.writes == []
+
+
+def test_a_pool_of_this_ranks_pages_goes_to_sglang(monkeypatch):
+    """sglang 1.0.0's logical-page KV sharding keeps only this rank's pages in the pool: its own extend reads the
+    prefix from the shard scratch by another slot table, which the op does not take."""
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    backend, orig = Backend(kv_shard_pool=object()), Orig()
+
+    assert call(backend, batch(), orig=orig) == "sglang"
+    assert orig.calls == [True]
     assert op.calls == [] and backend.token_to_kv_pool.writes == []
 
 

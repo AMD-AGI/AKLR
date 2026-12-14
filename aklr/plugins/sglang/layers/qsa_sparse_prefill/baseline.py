@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on ROCm for qsa_sparse_prefill: the GPU work of QwenSparseAttnBackend.forward_extend's
+"""What sglang 1.0.0 runs on ROCm for qsa_sparse_prefill: the GPU work of QwenSparseAttnBackend.forward_extend's
 non-speculative branch once the chunk's K/V are in the pool, with sglang's own functions in its order. With a cached
 prefix: the query and context offsets (cumsum, pad), pack_qsa_prefill_kv of every request's whole context (bf16, an
 fp8 pool converted), and sparse_gqa_fwd_interface_triton_ck, its Triton kernel, on the packed copy. Without: the
