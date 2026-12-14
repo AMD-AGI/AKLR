@@ -7,7 +7,6 @@ from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
     BoundedCuSeqlensDistribution,
     CuSeqlensDistribution,
-    DrawnCuSeqlensDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -1133,7 +1132,7 @@ GATED_ATTENTION_DECODE_GROUP_FP8_QUANT = OpContract(
             _INT32,
             # bench draws rows that one sglang server at the Baseline's served context holds,
             # unless the Point's rows cannot hold its KV tokens there
-            distribution=DrawnCuSeqlensDistribution(
+            distribution=CuSeqlensDistribution(
                 min_seqlen=1,
                 total="n_kv_tokens",
                 draw_max_seqlen=f"max({SERVED_CONTEXT}, ceil_div(n_kv_tokens, n_tokens))",

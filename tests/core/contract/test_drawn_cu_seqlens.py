@@ -4,7 +4,9 @@
 import pytest
 import torch
 
-from aklr.core.contract.semantics import CuSeqlensDistribution, DrawnCuSeqlensDistribution, contains
+from aklr.core.contract.op import OpContract
+from aklr.core.contract.registry import ContractRegistry
+from aklr.core.contract.semantics import CuSeqlensDistribution, contains
 from aklr.core.contract.spec import evaluated_json
 
 
@@ -20,7 +22,7 @@ def test_a_draw_within_the_drawn_maximum_is_kept_exactly(seed):
     plain_offsets, plain_generator = _drawn(plain, 6, seed)
     longest = int(plain_offsets.diff().max())
     for cap in (longest, 1000):
-        drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total=1000, draw_max_seqlen=cap)
+        drawn = CuSeqlensDistribution(min_seqlen=1, total=1000, draw_max_seqlen=cap)
         offsets, generator = _drawn(drawn, 6, seed)
         assert offsets.dtype == torch.int32
         assert torch.equal(offsets, plain_offsets)
@@ -31,7 +33,7 @@ def test_a_draw_within_the_drawn_maximum_is_kept_exactly(seed):
 def test_two_sequences_over_the_cap_meet_at_the_nearest_valid_split(seed):
     plain = CuSeqlensDistribution(min_seqlen=1, total=10)
     first = int(_drawn(plain, 2, seed)[0][1])
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total=10, draw_max_seqlen=6)
+    drawn = CuSeqlensDistribution(min_seqlen=1, total=10, draw_max_seqlen=6)
     lengths = _drawn(drawn, 2, seed)[0].diff().tolist()
     # 10 rows in two sequences of at most 6: the first holds 4 to 6, the nearest to its draw
     kept = min(max(first, 4), 6)
@@ -45,7 +47,7 @@ def test_two_sequences_over_the_cap_meet_at_the_nearest_valid_split(seed):
 )
 def test_an_over_cap_draw_moves_the_least_to_fit_the_cap(parts, total, minimum, cap):
     plain = CuSeqlensDistribution(min_seqlen=minimum, total=total)
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=minimum, total=total, draw_max_seqlen=cap)
+    drawn = CuSeqlensDistribution(min_seqlen=minimum, total=total, draw_max_seqlen=cap)
     over_cap_draws = 0
     for seed in range(12):
         before = _drawn(plain, parts, seed)[0].diff().long()
@@ -66,13 +68,13 @@ def test_an_over_cap_draw_moves_the_least_to_fit_the_cap(parts, total, minimum, 
 
 
 def test_a_cap_that_holds_exactly_the_rows_draws_every_sequence_at_it():
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total=4 * 7, draw_max_seqlen=7)
+    drawn = CuSeqlensDistribution(min_seqlen=1, total=4 * 7, draw_max_seqlen=7)
     assert _drawn(drawn, 4, 0)[0].tolist() == [0, 7, 14, 21, 28]
 
 
 @pytest.mark.parametrize("batch", [0, 3])
 def test_every_row_of_a_batch_holds_the_one_drawn_partition(batch):
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total=4 * 7, draw_max_seqlen=7)
+    drawn = CuSeqlensDistribution(min_seqlen=1, total=4 * 7, draw_max_seqlen=7)
     offsets = drawn.sample((batch, 5), "int32", torch.Generator().manual_seed(0))
     assert offsets.shape == (batch, 5) and offsets.dtype == torch.int32
     assert offsets.tolist() == [[0, 7, 14, 21, 28]] * batch
@@ -84,20 +86,46 @@ def test_every_row_of_a_batch_holds_the_one_drawn_partition(batch):
     ids=["above-cap", "below-minimum"],
 )
 def test_rejects_a_partition_the_bounds_cannot_draw(total, minimum, cap, message):
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=minimum, total=total, draw_max_seqlen=cap)
+    drawn = CuSeqlensDistribution(min_seqlen=minimum, total=total, draw_max_seqlen=cap)
     with pytest.raises(ValueError, match=message):
         drawn.sample((5,), "int32", torch.Generator())
 
 
 def test_accepts_every_partition_of_the_whole_range():
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total=10, draw_max_seqlen=4)
+    drawn = CuSeqlensDistribution(min_seqlen=1, total=10, draw_max_seqlen=4)
     assert drawn.contains(torch.tensor([0, 9, 10], dtype=torch.int32), "int32")
     assert not drawn.contains(torch.tensor([0, 10, 10], dtype=torch.int32), "int32")
     assert not drawn.contains(torch.tensor([0, 4, 9], dtype=torch.int32), "int32")
 
 
 def test_the_drawn_maximum_is_an_expression_of_the_workload():
-    drawn = DrawnCuSeqlensDistribution(min_seqlen=1, total="n_tokens", draw_max_seqlen="max_context // 2")
+    drawn = CuSeqlensDistribution(min_seqlen=1, total="n_tokens", draw_max_seqlen="max_context // 2")
     evaluated = evaluated_json(drawn, {"n_tokens": 10, "max_context": 8})
-    assert evaluated == {"kind": "drawn_cu_seqlens", "min_seqlen": 1, "total": 10, "draw_max_seqlen": 4}
+    assert evaluated == {"kind": "cu_seqlens", "min_seqlen": 1, "total": 10, "draw_max_seqlen": 4}
     assert contains(evaluated, torch.tensor([0, 9, 10], dtype=torch.int32), "int32")
+
+
+def test_without_a_drawn_maximum_the_json_holds_only_the_range():
+    plain = CuSeqlensDistribution(min_seqlen=1, total="n_tokens")
+    assert plain.model_dump(mode="json") == {"kind": "cu_seqlens", "min_seqlen": 1, "total": "n_tokens"}
+    assert evaluated_json(plain, {"n_tokens": 10}) == {"kind": "cu_seqlens", "min_seqlen": 1, "total": 10}
+
+
+@pytest.mark.parametrize(
+    "bounds,message",
+    [
+        ({"min_seqlen": 1, "total": "n_kv_tokens", "draw_max_seqlen": "max_context"}, "unknown symbols"),
+        ({"min_seqlen": 2, "total": 1}, "kv_indptr: cu_seqlens needs lo <= hi"),
+        ({"min_seqlen": 2, "total": 1, "draw_max_seqlen": 4}, "kv_indptr: cu_seqlens needs lo <= hi"),
+    ],
+    ids=["drawn-maximum-out-of-scope", "minimum-above-total", "drawn-minimum-above-total"],
+)
+def test_a_contract_rejects_bounds_it_cannot_hold(bounds, message):
+    contract = ContractRegistry.default().get("gated_attention_decode@1.0")
+    kv_indptr = contract.inputs["kv_indptr"].model_copy(
+        update={"distribution": ((None, CuSeqlensDistribution(**bounds)),)}
+    )
+    fields = {name: getattr(contract, name) for name in OpContract.model_fields}
+    fields["inputs"] = {**contract.inputs, "kv_indptr": kv_indptr}
+    with pytest.raises(ValueError, match=message):
+        OpContract.model_validate(fields)

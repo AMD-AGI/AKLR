@@ -152,7 +152,7 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "drawn_cu_seqlens",
+        "kind": "cu_seqlens",
         "min_seqlen": 1,
         "total": "n_kv_tokens",
         "draw_max_seqlen": "max(131072, ceil_div(n_kv_tokens, n_tokens))"
