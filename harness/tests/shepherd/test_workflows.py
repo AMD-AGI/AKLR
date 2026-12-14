@@ -1433,6 +1433,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         ("update", "push_to_pull_request_branch,update_pull_request", False),
         ("open", "create_pull_request", False),
         ("open", "create_pull_request,mark_pull_request_as_ready_for_review", True),
+        # an agent that reported its task incomplete writes nothing, in either phase: the incomplete job fails the
+        # run, and safe_outputs, which needs this job, publishes nothing
+        ("open", "create_pull_request,report_incomplete", True),
+        ("update", "report_incomplete,push_to_pull_request_branch", True),
+        ("update", "update_pull_request,report_incomplete", True),
+        ("open", "report_incomplete", False),
     ):
         done = subprocess.run(
             ["bash", "-c", phase_step["run"]],
@@ -1499,6 +1505,14 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     )
     assert "At most one candidate in five is deferred, and each deferral gives its own reason" in prompt
     assert "Call `report_incomplete` saying what is wrong, and change nothing." in prompt
+    # a phase's own files, `corrections.tsv` optional, and the report's summary line, which another line follows
+    assert "a file the table above names is missing" not in prompt and "summary line at its end" not in prompt
+    assert "`corrections.tsv` only when the opening run wrote one" in prompt
+    assert (
+        "in `update` `phase.json`, `results/manifest.json`, `results/results.json`, `body.md` and `budget.txt`"
+        in prompt
+    )
+    assert "`drift.txt` has no summary line (`<n> case pages listed, ...`, another line follows it)" in prompt
     assert "Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/python`" in prompt
     assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt

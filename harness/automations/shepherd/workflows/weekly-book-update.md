@@ -305,15 +305,19 @@ jobs:
           PHASE: ${{ needs.gate.outputs.phase }}
           TYPES: ${{ needs.agent.outputs.output_types }}
         run: |
-          # an update that opens a pull request opens a second one; a push or a ready needs one that is open
-          if [[ $PHASE == update ]]; then
+          # an update that opens a pull request opens a second one; a push or a ready needs one that is open; an agent
+          # that reported its task incomplete writes nothing, whose decisions the opening run's check did not take
+          if grep -qw report_incomplete <<< "$TYPES"; then
+            wrong=(create_pull_request push_to_pull_request_branch update_pull_request mark_pull_request_as_ready_for_review)
+            why="the agent reported its task incomplete"
+          elif [[ $PHASE == update ]]; then
             wrong=(create_pull_request)
           else
             wrong=(push_to_pull_request_branch update_pull_request mark_pull_request_as_ready_for_review)
           fi
           for type in "${wrong[@]}"; do
             if grep -qw -- "$type" <<< "$TYPES"; then
-              echo "::error::The $PHASE phase called $type, which is not one of its outputs."
+              echo "::error::The $PHASE phase called $type, which is not one of its outputs${why:+: $why}."
               exit 1
             fi
           done
@@ -540,9 +544,12 @@ line. `maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly --manif
 the claims and prints its counts; a script after this run checks it again and refuses a pull request it fails.
 
 This is most of the run, which has 180 minutes and 600 turns: one that defers a candidate before it has used half of
-either has not done its work. When the input is wrong, stop rather than work around it: a file the table above
-names is missing, a candidate's `merged` day is outside the window, or `drift.txt` has no summary line at its end.
-Call `report_incomplete` saying what is wrong, and change nothing.
+either has not done its work. When the input is wrong, stop rather than work around it: a file this phase needs is
+missing (in `open` `phase.json`, `window.json`, `prs.jsonl`, `todo.tsv`, `digest.md`, `drift.txt`, `drift.tsv`,
+`budget.txt` and a `drift_stored/` file for each page of `drift.tsv`; in `update` `phase.json`,
+`results/manifest.json`, `results/results.json`, `body.md` and `budget.txt`; `corrections.tsv` only when the opening
+run wrote one), a candidate's `merged` day is outside the window, or `drift.txt` has no summary line (`<n> case pages
+listed, ...`, another line follows it). Call `report_incomplete` saying what is wrong, and change nothing.
 
 ## Order of the work
 
