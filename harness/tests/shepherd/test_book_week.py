@@ -144,7 +144,7 @@ def test_a_gpu_check_starts_the_update_of_its_open_pull_request(book_week):
     }
     decided = book_week.update_phase(results)
     assert decided["check_run"] == "https://x/runs/9"
-    assert (decided["phase"], decided["pr"], decided["round"], decided["final"]) == ("update", 5, 2, False)
+    assert (decided["phase"], decided["pr"], decided["round"], decided["final"]) == ("update", 5, 2, True)
     assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
     assert decided["branch"] == "book-weekly/2027-01-10_2027-01-16"
     assert decided["reason"] == "round 1 of #5 checked: 1 PASS, 1 FAIL"
