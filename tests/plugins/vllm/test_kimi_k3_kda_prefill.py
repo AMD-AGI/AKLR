@@ -188,6 +188,24 @@ def test_a_shape_served_last_time_skips_the_question_until_dispatch_declines_it(
     assert CHUNK_KDA_PREFILL(**call)[0] is call["out"] and op.asked == 2
 
 
+def test_while_exporting_every_call_is_asked_and_once_it_is_over_the_answers_are_kept_again(monkeypatch):
+    """An export counts every call dispatch sees, so while exporting the route keeps no answer of the table; it reads
+    AKLR_EXPORT as ``env`` has it, so once the export is over (``env`` reading it again) it keeps them again."""
+    op = Op(FallbackReason.NO_WORKLOAD)
+    monkeypatch.setattr(kda_api, "kimi_k3_kda_prefill", op)
+    call, _ = vllm_call(direct_out=True)
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    for _ in range(2):
+        assert CHUNK_KDA_PREFILL(**call) is FallbackReason.NO_WORKLOAD
+    assert op.asked == 2
+    monkeypatch.delenv("AKLR_EXPORT")
+    env.reset_cache("AKLR_EXPORT")
+    for _ in range(2):
+        assert CHUNK_KDA_PREFILL(**call) is FallbackReason.NO_WORKLOAD
+    assert op.asked == 3 and not op.calls
+
+
 # vLLM's mid-prefill snapshot: kda.py passes the paged cache itself as checkpoint_state, each sequence's offset into its
 # query (a multiple of 64, 0 for none) and the cache row to write it to (NULL_BLOCK_ID for none)
 CK_SLOTS, NULL = 5, 0

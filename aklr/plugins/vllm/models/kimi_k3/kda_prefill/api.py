@@ -88,9 +88,8 @@ _STAGING: dict[tuple, torch.Tensor] = {}
 _WARMED: dict[tuple, int] = {}
 
 
-@functools.cache
 def _remembers():
-    """Whether the route keeps the table's answers: not while exporting (AKLR_EXPORT), read once."""
+    """Whether the route keeps the table's answers: not while exporting (AKLR_EXPORT, as ``env`` has it)."""
     return not env.AKLR_EXPORT
 
 
