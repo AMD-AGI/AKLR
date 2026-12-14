@@ -33,7 +33,9 @@ learned by hand is built in:
 - --window: no timed arm, one AKLR-on server under the daily's load at one level and a profiler window of
   --a0-seconds (load_window.sh): the steps that level serves as they come, the prefill-carrying ones with them, for
   `fuse_kernel mixed` (a profile: looking for gains, not a test); it holds --gpus only;
-- every step is skipped with too few minutes left to --end, and says so;
+- every step is skipped with too few minutes left to --end, and says so; --min-minutes sets the pair's (a five-level
+  pair runs about 45 minutes warm: one cut by --end leaves a level unread, and pair.sh's accuracy arms, run after
+  its timed passes, unrun; a second pass is a run of its own after the first's accuracy, gated so);
 - --pair holds the whole pod (--hold, default its eight cards) and serves on --gpus: no filler beside a timed arm;
 - --image: a node's host with docker rather than a pod (gpu_task's node mode): each box from that image (pulled where
   missing), --ro's directories read-only (the weights on the node's disk), the cards under gpulock (--owner); a
@@ -192,7 +194,7 @@ def _setup(a) -> list[str]:
 def _pair(a) -> list[str]:
     acc = f" --accuracy {q(a.accuracy)} --niah {q(a.niah)}" if a.accuracy else ""
     lines = [
-        f'if [ "$(left)" -lt {MIN_MINUTES["pair"]} ]; then',
+        f'if [ "$(left)" -lt {a.min_minutes or MIN_MINUTES["pair"]} ]; then',
         '  st "pair skipped: $(left) minutes to the end"',
         "else",
         '  mirror "$W/run/STATUS" > /dev/null 2>&1 &',
@@ -494,6 +496,11 @@ def main(argv: list[str] | None = None) -> int:
     end = ap.add_mutually_exclusive_group(required=True)
     end.add_argument("--end", help="UTC, e.g. 2026-12-13T23:20:00Z: no step starts that cannot end by it")
     end.add_argument("--minutes", type=int, help="the run's minutes from its start")
+    ap.add_argument(
+        "--min-minutes",
+        type=int,
+        help=f"--pair: the minutes to the end the pair needs to start (default {MIN_MINUTES['pair']}; five levels warm: 45)",
+    )
     ap.add_argument("--warm-from", help="another box's work directory on the pod: its caches copied first")
     ap.add_argument("--copy", action="append", default=[], help="a file copied into the work directory")
     mode = ap.add_mutually_exclusive_group(required=True)
