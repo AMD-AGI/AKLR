@@ -157,7 +157,7 @@ def _run_scan(root: Path, paths: list[Path], out: Path, hidden: bool) -> dict:
         rc, text = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         rc, text = 2, f"the scan took more than {SCAN_TIMEOUT} s"
-    (out / "scan.log").write_text(text.replace(f"{root}/", ""))
+    (out / f"scan_{'cpu' if hidden else 'card'}.log").write_text(text.replace(f"{root}/", ""))
     if result.is_file():
         return json.loads(result.read_text())
     tail = [line.strip() for line in text.splitlines() if line.strip()][-2:]
@@ -180,9 +180,10 @@ def scan(g: dict) -> dict:
         out = run / "mfma_gate" / "isa" / digest
         out.mkdir(parents=True, exist_ok=True)
         paths = _published(g["_publish"]())
+        tried = {}
         try:
             for device in ("card", "cpu"):  # the container's card first; the CPU's stand-ins where it cannot
-                result = _run_scan(root, paths, out, device == "cpu")
+                result = tried[device] = _run_scan(root, paths, out, device == "cpu")
                 if result["rc"] in (0, 1):
                     break
         finally:
@@ -209,6 +210,17 @@ def scan(g: dict) -> dict:
         "summary": _summary(result),
         "device": "+".join(result.get("compiled_on") or []) or device,
     }
+    if verdict == "skip" and HAZARD is not None:
+        # why neither read it: the card's first problem (the CPU's is the summary's) and each try's output, kept
+        # (the 384-row mxfp8_linear forge's card failure was gone with its ISA directory, 12-15)
+        card = (tried.get("card") or {}).get("problems") or []
+        if device == "cpu" and card:
+            record["summary"] += f"; on the card: {card[0]}"
+        logs = run / "mfma_gate" / "skipped"
+        logs.mkdir(parents=True, exist_ok=True)
+        for log in sorted(out.glob("scan_*.log")):
+            shutil.copy(log, logs / f"{digest}_{log.name}")
+        record["summary"] += f" (each try's output: mfma_gate/skipped/{digest}_scan_*.log)"
     if verdict in ("pass", "skip"):  # a failure's or a warning's ISA stays, its lines' evidence
         shutil.rmtree(run / "mfma_gate" / "isa" / digest, ignore_errors=True)
     if verdict != "skip":

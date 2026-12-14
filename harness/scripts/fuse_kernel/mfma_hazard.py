@@ -501,6 +501,20 @@ class _HipAttribute:
         return 0
 
 
+_CARD: list = []  # card(): torch.cuda.is_available() as this process first read it
+
+
+def card() -> bool:
+    """Whether a card is visible, read once, before no_device's answers: with PYTORCH_NVML_BASED_CUDA_CHECK=1 (vLLM's
+    image sets it) torch.cuda.is_available() asks device_count(), which no_device answers 1 for, and every schema
+    after the first was drawn on a card there is none of (hipErrorNoDevice; mxfp8_linear's 384-row forge, 12-15)."""
+    if not _CARD:
+        import torch
+
+        _CARD.append(torch.cuda.is_available())
+    return _CARD[0]
+
+
 def no_device(arch: str) -> None:
     """torch.cuda's and HIP's answers on a machine with no GPU, as the card of `arch` gives them: its properties, a
     stream of 0 (nothing is launched), its XCD count. Only for a compile with nothing launched."""
@@ -509,7 +523,7 @@ def no_device(arch: str) -> None:
 
     import torch
 
-    if torch.cuda.is_available():
+    if card():
         return
     device = DEVICE.get(arch, DEVICE["gfx950"])
     props = types.SimpleNamespace(
@@ -632,7 +646,7 @@ def compile_schema(schema, arch: str, out: Path) -> list[Path]:
     from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
     out.mkdir(parents=True, exist_ok=True)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = "cuda" if card() else "cpu"
     COMPILED_ON.add(device)
     if schema.kernel.language == "triton" and device == "cpu":
         triton_no_device(arch, out)
