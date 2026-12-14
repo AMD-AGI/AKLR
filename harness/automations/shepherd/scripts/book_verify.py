@@ -52,6 +52,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -438,8 +439,8 @@ def run_one(claim, gpu, folder, out, seconds):
     log = out / f"{claim['id']}.gpu{gpu}.log"
     env = {**os.environ, "HIP_VISIBLE_DEVICES": str(gpu), "PYTHONDONTWRITEBYTECODE": "1"}
     started = time.monotonic()
-    report_dir = out / f"{claim['id']}.gpu{gpu}.validation"
     if test["kind"] == "validate":
+        report_dir = Path(tempfile.mkdtemp(prefix=f"{claim['id']}.gpu{gpu}.validation.", dir=out))
         command = [
             sys.executable,
             "-m",
@@ -521,7 +522,10 @@ def run(
     clock=time.monotonic,
     platform=probe_platform,
 ):
-    """Every claim on a pair of GPUs, two runs at once, until the time limit; returns and writes results.json."""
+    """Every claim on a pair of distinct GPUs, two runs at once, until the time limit; returns and writes
+    results.json."""
+    if any(type(gpu) is not int or gpu < 0 for gpu in gpus) or len(set(gpus)) != len(gpus):
+        raise ManifestError(f"GPUs {gpus!r}: each GPU index once, 0 or above")
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     claims = load_manifest(manifest_path)
@@ -589,6 +593,7 @@ def run(
         return results
 
     workers = [threading.Thread(target=worker, args=(pair,)) for pair in pairs]
+    write(final=False)
     for thread in workers:
         thread.start()
     for thread in workers:
@@ -737,7 +742,7 @@ def main(argv=None):
     sub.add_parser("outside").add_argument("--base", required=True)
     sub.add_parser("uncovered").add_argument("--base", required=True)
     sub.choices["run"].add_argument("--out", required=True, type=Path)
-    sub.choices["run"].add_argument("--gpus", default="0-7")
+    sub.choices["run"].add_argument("--gpus", default="0-7", type=parse_gpus)
     sub.choices["run"].add_argument("--minutes", type=float, default=140)
     sub.choices["run"].add_argument("--run-minutes", type=float, default=30)
     sub.choices["residue"].add_argument("--results", required=True, type=Path)
@@ -754,7 +759,7 @@ def main(argv=None):
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:
         try:
-            results = run(args.manifest, args.out, parse_gpus(args.gpus), args.minutes, args.run_minutes)
+            results = run(args.manifest, args.out, args.gpus, args.minutes, args.run_minutes)
         except ManifestError as error:
             print(f"book_verify.py run: {error}", file=sys.stderr)
             return 1

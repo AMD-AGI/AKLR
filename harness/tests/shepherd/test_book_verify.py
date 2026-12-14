@@ -194,6 +194,47 @@ def test_a_script_runs_on_its_gpu_and_its_values_are_read(bv, tmp_path):
     assert (out / "c1.gpu3.log").read_text().startswith("BOOK_VERIFY")
 
 
+@pytest.mark.parametrize(
+    ("writes_report", "returncode", "speedup"),
+    [(False, 3, None), (True, 1, [1.2])],
+    ids=["aborted-before-report", "fresh-report-of-failed-validation"],
+)
+def test_a_validate_run_reads_only_the_report_its_own_launch_wrote(
+    bv, tmp_path, monkeypatch, writes_report, returncode, speedup
+):
+    under = "aklr/plugins/aiter/provider/gemm"
+    record = {
+        "schema_path": f"{under}/impls/x.json",
+        "workload": {"axes": {"m": 8}},
+        "comparison": {"candidate_ms": [1.0], "opponent_ms": [1.2], "speedup": 1.2},
+    }
+    out = tmp_path / "out"
+    out.mkdir()
+    reports = []
+    old_record = {**record, "comparison": {**record["comparison"], "speedup": 9.0}}
+
+    def launch(command, cwd, env, seconds):
+        report_dir = Path(command[command.index("--out") + 1])
+        report = report_dir / "report.json"
+        if not reports or writes_report:
+            measurement = record if reports else old_record
+            report_dir.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps({"validators": [{"name": "bench", "records": [measurement]}]}))
+        reports.append(report)
+        return subprocess.CompletedProcess(command, 0 if len(reports) == 1 else returncode, "", "")
+
+    monkeypatch.setattr(bv, "run_group", launch)
+    validation = claim(test={"kind": "validate", "under": under})
+    first = bv.run_one(validation, 0, tmp_path, out, 60)
+    assert first["values"]["speedup"] == [9.0]
+    evidence = reports[0].read_bytes()
+    result = bv.run_one(validation, 0, tmp_path, out, 60)
+    assert reports[0].read_bytes() == evidence
+    assert reports[0].parent != reports[1].parent
+    assert (result.get("values") or {}).get("speedup") == speedup
+    assert ("error" in result) is (speedup is None)
+
+
 def test_every_claim_runs_on_a_pair_until_the_time_limit(bv, tmp_path):
     claims = [claim(f"c{i}") for i in range(3)]
     path = write_manifest(tmp_path / "v", claims, [f"c{i}" for i in range(3)])
@@ -217,6 +258,48 @@ def test_every_claim_runs_on_a_pair_until_the_time_limit(bv, tmp_path):
     assert statuses == {"c0": "PASS", "c1": "FAIL", "c2": "NOT_RUN"}
     assert results["claims"]["c2"]["reason"] == "left unstarted by the time limit"
     assert json.loads((tmp_path / "out/results.json").read_text())["claims"]["c0"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "gpus",
+    [[0, 0], [0, 1, 1, 2], [-1, 0], [True, 1], ["0", "1"]],
+    ids=["same-gpu-in-a-pair", "same-gpu-in-two-pairs", "negative", "bool", "text"],
+)
+def test_a_run_refuses_gpus_that_are_not_distinct_indices(bv, tmp_path, gpus):
+    path = write_manifest(tmp_path / "v", [claim()])
+    started = []
+
+    def runner(c, gpu, folder, out, seconds):
+        started.append(gpu)
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    with pytest.raises(bv.ManifestError, match="GPU"):
+        bv.run(path, tmp_path / "out", gpus, 10, 1, runner=runner, platform=lambda: {})
+    assert started == []
+
+
+def test_the_run_command_refuses_a_gpu_selection_it_cannot_schedule(bv, tmp_path, capsys):
+    path = write_manifest(tmp_path / "v", [claim()])
+    command = ["run", "--manifest", str(path), "--out", str(tmp_path / "out")]
+    assert bv.main([*command, "--gpus", "0,0"]) == 1
+    assert "GPU" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="2"):
+        bv.main([*command, "--gpus", "0-1,x"])
+
+
+def test_a_reused_output_folder_shows_only_this_invocations_results(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim()])
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "results.json").write_text(json.dumps({"complete": True, "claims": {"c1": {"status": "PASS"}}}))
+    seen = []
+
+    def runner(c, gpu, folder, out, seconds):
+        seen.append(json.loads((out / "results.json").read_text()))
+        return {"gpu": gpu, "values": {"ratio": 1.0}}
+
+    bv.run(path, out, [0, 1], 10, 1, runner=runner, platform=lambda: {})
+    assert seen[0]["complete"] is False and seen[0]["claims"]["c1"]["status"] == "NOT_RUN"
 
 
 def test_a_claim_not_confirmed_may_not_be_left_in_the_book(bv, book, tmp_path):
