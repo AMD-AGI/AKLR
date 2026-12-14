@@ -176,6 +176,72 @@ def test_a_verify_calls_the_four_ops_with_their_contracts_parameters(recorded, R
     assert calls[1][1]["ple_embedding"].data_ptr() == calls[0][1]["ple_embedding"].data_ptr()
 
 
+@pytest.mark.parametrize(
+    "text_positions",
+    [
+        lambda p: p,  # SGLang's positions where the model runs without MRoPE (--language-model-only)
+        lambda p: p.expand(3, -1),  # an eager step's text positions broadcast to the 3 MRoPE axes
+    ],
+    ids=["one_axis", "broadcast_axes"],
+)
+@pytest.mark.parametrize("R", [1, 2])
+def test_text_positions_reach_every_verify_op_as_three_equal_mrope_rows(recorded, R, text_positions):
+    """The verify ops take [3, rows] MRoPE positions, rows apart; SGLang rotates text positions on every axis
+    (QSA's RoPE position ring stores a 1-D position on all three)."""
+    calls, install = recorded
+    install(R)
+    r = runner.VerifyRunner(
+        kinds=KINDS,
+        layers={i: _weights(k, ple=i == 1) for i, k in enumerate(KINDS)},
+        final={n: _meta(1) for n in ("final_hc_norm", "final_hc_down", "final_hc_up")},
+        ngram={n: _meta(1) for n in ("ngram_table", "ngram_scale", "ngram_meta")},
+        embed_w=_meta(1),
+        cos_sin=lambda: _meta(64, 64),
+        ntok=4,
+        max_reqs=2,
+        eos_token_id=248044,
+        device="cpu",
+    )
+    text = torch.arange(100, 100 + 4 * R, dtype=torch.int64)
+    r.launch(_step(R), text_positions(text))
+    assert len(calls) == 13
+    for op, kw in calls:
+        positions = kw["positions"]
+        assert positions.shape == (3, 4 * R), op
+        assert positions.stride(-1) == 1 and positions.stride(0) >= 4 * R, op
+        assert torch.equal(positions, text.expand(3, -1)), op
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        lambda p: p[:1],  # one position for the step's rows
+        lambda p: p.as_strided((1, p.numel()), (0, 1)),  # one MRoPE axis, its row stride 0
+    ],
+    ids=["one_position", "one_axis_row"],
+)
+def test_positions_of_another_shape_reach_the_verify_ops_as_they_are(recorded, malformed):
+    """Only the step's text positions are the three MRoPE rows; any other shape is left for the ops to decline."""
+    calls, install = recorded
+    install(1)
+    r = runner.VerifyRunner(
+        kinds=KINDS,
+        layers={i: _weights(k, ple=i == 1) for i, k in enumerate(KINDS)},
+        final={n: _meta(1) for n in ("final_hc_norm", "final_hc_down", "final_hc_up")},
+        ngram={n: _meta(1) for n in ("ngram_table", "ngram_scale", "ngram_meta")},
+        embed_w=_meta(1),
+        cos_sin=lambda: _meta(64, 64),
+        ntok=4,
+        max_reqs=2,
+        eos_token_id=248044,
+        device="cpu",
+    )
+    positions = malformed(torch.arange(100, 104, dtype=torch.int64))
+    r.launch(_step(1), positions)
+    assert len(calls) == 13
+    assert all(kw["positions"] is positions for _, kw in calls)
+
+
 def test_a_draft_step_calls_its_op_with_its_contracts_parameters_and_the_current_embedding(recorded):
     """SGLang swaps the draft's embedding for the target's after the build: each step reads the one it has now.
     A previous step's streams are read in place, a new tensor through a fixed copy."""
