@@ -15,7 +15,9 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     latent_moe_front,
     latent_up_proj,
     layer_post,
+    mla_dcp_combine,
     mla_front,
+    mla_page_indices,
     prefill_ar,
 )
 
@@ -30,6 +32,8 @@ __all__ = [
     "latent_moe_front",
     "latent_up_proj",
     "layer_post",
+    "mla_dcp_combine",
     "mla_front",
+    "mla_page_indices",
     "prefill_ar",
 ]

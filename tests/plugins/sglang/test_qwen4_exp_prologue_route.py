@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Qwen3.8 QSA layer's self_attention route (sglang 0.5.23's qwen4_exp) on stand-ins: the decode graphs' paths
+"""The Qwen3.8 QSA layer's self_attention route (sglang 1.0.0's qwen4_exp) on stand-ins: the decode graphs' paths
 take the KV-store op and leave the pool write out of the attention; an extend (a breakable prefill graph's) takes
 the prologue op and hands its keys to the attention, which writes them; the MTP draft's 1-D positions go as one
 row; o_proj takes the gate kernel's per-token FP8 pair where it takes one; and the op's fallback, a non-QSA layer
@@ -77,6 +77,30 @@ class QSATokenToKVPool(HybridLinearKVPool):
     """sglang's QSA pool: the hybrid pool's write, its own index-key buffers."""
 
 
+class KVLayer(SimpleNamespace):
+    """A layer's entry in sglang 1.0.0's KV layer router: the view its write and reads go to."""
+
+    def key(self):
+        return self.keys
+
+    def value(self):
+        return self.values
+
+
+class Router:
+    """sglang 1.0.0's KVLayerRouter: ``layer`` for writes, ``read`` once a layer-wise load-back brought it in."""
+
+    def __init__(self, entry):
+        self.entry, self.reads = entry, []
+
+    def layer(self, layer_id):
+        return self.entry
+
+    def read(self, layer_id):
+        self.reads.append(layer_id)
+        return self.entry
+
+
 class QuarkW8A8Fp8(SimpleNamespace):
     pass
 
@@ -102,6 +126,11 @@ class Attention:
 class Backend:
     def __init__(self, pool):
         self.token_to_kv_pool = pool
+
+    @property
+    def kv_layers(self):
+        # the attention backend writes and reads the layer's K/V through the pool's router
+        return self.token_to_kv_pool.layer_router
 
     @staticmethod
     def _is_speculative_paged_mode(mode):
@@ -159,7 +188,7 @@ def fused_qk_gemma_rmsnorm_with_gate(q_gate, k, q_weight, k_weight, eps, head_di
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.23's modules the route imports, as stand-ins; returns the gate kernel's calls and the pools."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns the gate kernel's calls and the pools."""
     gates = []
 
     def fused_sigmoid_mul(attn_output, gate, inplace=False, quant=False):
@@ -170,9 +199,9 @@ def sglang(monkeypatch):
 
     full = MHATokenToKVPool(is_quantized_kv_cache=False, use_hnd=False, kv_cache_layout="nhd")
     keys, values = torch.zeros(16, KV_HEADS, DIM), torch.zeros(16, KV_HEADS, DIM)
-    pool = QSATokenToKVPool(
-        use_mla=False, full_kv_pool=full, get_key_buffer=lambda i: keys, get_value_buffer=lambda i: values
-    )
+    # the hybrid pool routes a full-attention layer to its MHA pool, whose write ids are the request's
+    entry = KVLayer(view=full, view_layer_id=1, owner=True, plain=False, keys=keys, values=values)
+    pool = QSATokenToKVPool(use_mla=False, full_kv_pool=full, layer_router=Router(entry))
     state = SimpleNamespace(gates=gates, keys=keys, values=values, breakable=False, pool=pool)
     modules = {
         "sglang.srt.models.qwen4_exp": {
@@ -254,6 +283,7 @@ def test_the_decode_graphs_write_the_pool_in_the_op(sglang, ops, mode):
     (call,) = ops["qsa_prologue_kv_store"].calls
     assert not ops["qsa_prologue"].calls
     assert call["key_cache"] is sglang.keys and call["value_cache"] is sglang.values
+    assert sglang.pool.layer_router.reads == [3]
     assert torch.equal(call["cache_locations"], torch.arange(ROWS))
     assert call["projected_query_gate"].shape == (ROWS, HEADS, 2 * DIM)
     assert call["projected_value"].shape == (ROWS, KV_HEADS, DIM)
@@ -311,6 +341,23 @@ def test_other_layers_stay_on_sglang(sglang, ops, change):
 
 def test_another_pool_leaves_the_write_to_the_attention(sglang, ops):
     sglang.pool.full_kv_pool = SimpleNamespace()
+    layer = layer_of()
+    forward(layer, batch_of(Mode(decode=True)))
+    assert ops["qsa_prologue"].calls and not ops["qsa_prologue_kv_store"].calls
+    assert layer.attn.calls[0]["save_kv_cache"] is True
+
+
+@pytest.mark.parametrize("change", ["other_view", "plain", "window"])
+def test_a_layer_the_router_writes_elsewhere_leaves_the_write_to_the_attention(sglang, ops, change):
+    """sglang 1.0.0's backend writes through the pool's router: where the layer's entry is not the hybrid pool's
+    own MHA pool at the request's ids, the attention writes the keys itself."""
+    entry = sglang.pool.layer_router.entry
+    if change == "other_view":
+        entry.view = MHATokenToKVPool(is_quantized_kv_cache=False, use_hnd=False, kv_cache_layout="nhd")
+    elif change == "plain":
+        entry.plain = True
+    else:
+        entry.owner = False
     layer = layer_of()
     forward(layer, batch_of(Mode(decode=True)))
     assert ops["qsa_prologue"].calls and not ops["qsa_prologue_kv_store"].calls

@@ -2,11 +2,12 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """What vLLM runs: ``_shard_up_proj_tail``'s four ops on vLLM's own TP group (its custom all-reduce, as the
-deployment's), vLLM's RMSNorm layer, the addmm into this rank's columns of the shared output (in place, as vLLM
+deployment's), the latent RMSNorm as served (aiter's), the addmm into this rank's columns of the shared output (in place, as vLLM
 writes it), and the all-reduce of the shared output. vLLM's TP group is set up over the caller's process group on the
 first call."""
 
 import contextlib
+import datetime
 import os
 import tempfile
 
@@ -16,8 +17,6 @@ from aklr.core.contract.baseline import DistOpBaseline
 
 __all__ = ["KimiK3LatentMoeTailBaseline"]
 
-# vLLM's RMSNorm layers by (width, eps, device): made once, not in a timed call
-_NORMS: dict = {}
 # a Unix socket's path holds at most 107 bytes; vLLM's message queue binds one at <VLLM_RPC_BASE_PATH>/<uuid4>
 _SOCKET_PATH_MAX, _UUID_LEN = 107, 36
 
@@ -38,8 +37,64 @@ def _short_rpc_base():
         del os.environ["VLLM_RPC_BASE_PATH"]
 
 
+# a rank's wait on the others at the group's store: for its connection, and at each read of a key a peer has yet
+# to write (aiter's IPC handles, at the group's set-up and after each graph capture)
+_STORE_WAIT = datetime.timedelta(seconds=120)
+# the TCPStore that stands in for the default process group's store in this process (_tcp_default_store)
+_TCP = []
+
+
+def _group_store(world):
+    """A TCPStore of torch.distributed's default group, whose ranks are processes of one host: rank 0 hosts it on
+    a free local port, which the others get over the group and connect to. Every rank calls it at the same point.
+    A rank's connection and its reads give up after ``_STORE_WAIT``. The ranks tell each other how theirs went
+    before any goes on: where rank 0 could host none or a rank could not connect, every rank raises."""
+    rank, store, port, failure = dist.get_rank(), None, [None], None
+    try:
+        if rank == 0:
+            store = dist.TCPStore(
+                "127.0.0.1", 0, world, is_master=True, timeout=_STORE_WAIT, wait_for_workers=False
+            )
+            port = [store.port]
+    except Exception as e:  # noqa: BLE001 -- every rank must still reach the collectives
+        failure = f"{type(e).__name__}: {e}"
+    dist.broadcast_object_list(port, src=0, device="cpu")
+    try:
+        if rank != 0 and port[0] is not None:
+            store = dist.TCPStore("127.0.0.1", port[0], world, is_master=False, timeout=_STORE_WAIT)
+    except Exception as e:  # noqa: BLE001 -- as above
+        failure = f"{type(e).__name__}: {e}"
+    failures = [None] * world
+    dist.all_gather_object(failures, failure)
+    if any(failures):
+        which = "; ".join(f"rank {r}: {why}" for r, why in enumerate(failures) if why)
+        raise RuntimeError(f"the group's TCP store could not be set up ({which})")
+    return store
+
+
+def _tcp_default_store():
+    """aiter's custom all-reduce (vLLM 0.35.0's TP all-reduce on ROCm) swaps its IPC handles over the default process
+    group's store and asserts it is a TCPStore; AKLR's ranks meet over a FileStore. The group's own TCPStore
+    (``_group_store``) stands in for the default store from vLLM's TP group's set-up on, for the process's life, as
+    long as that group's (aiter reads the store at each buffer pool it builds, after each graph capture too). A
+    default store that is a TCPStore already is kept. Every rank calls it at the same point."""
+    if _TCP:
+        return
+    c10d = dist.distributed_c10d
+    store = inner = c10d._get_default_store()
+    while isinstance(inner, dist.PrefixStore):
+        inner = inner.underlying_store
+    if isinstance(inner, dist.TCPStore):
+        _TCP.append(store)
+        return
+    tcp = _group_store(dist.get_world_size())
+    _TCP.append(tcp)
+    c10d._get_default_store = lambda: tcp
+
+
 def _vllm_tp(tp_size, device):
-    """(vLLM's TP all-reduce, this rank's TP rank); vLLM's TP group set up over torch.distributed's ranks if none is."""
+    """(vLLM's TP all-reduce, this rank's TP rank); vLLM's TP group set up over torch.distributed's ranks if none is,
+    the default store a TCPStore for its custom all-reduce (_tcp_default_store)."""
     if tp_size == 1:
         return (lambda x: x), 0
     try:
@@ -50,6 +105,7 @@ def _vllm_tp(tp_size, device):
     if not ps.model_parallel_is_initialized():
         if not dist.is_initialized() or dist.get_world_size() != tp_size:
             raise NotImplementedError(f"vLLM's tail needs a group of {tp_size} ranks")
+        _tcp_default_store()
         with set_current_vllm_config(VllmConfig()), _short_rpc_base():
             ps.init_distributed_environment(
                 world_size=tp_size, rank=dist.get_rank(), local_rank=device.index, backend="nccl"
@@ -61,17 +117,15 @@ def _vllm_tp(tp_size, device):
     return tp.all_reduce, tp.rank_in_group
 
 
-def _vllm_norm(width, eps, device):
-    key = (width, eps, device)
-    if key not in _NORMS:
-        try:
-            from vllm.config import VllmConfig, set_current_vllm_config
-            from vllm.model_executor.layers.layernorm import RMSNorm
-        except ImportError as e:
-            raise NotImplementedError("vLLM's tail needs vLLM") from e
-        with set_current_vllm_config(VllmConfig()):
-            _NORMS[key] = RMSNorm(width, eps=eps).to(device)
-    return _NORMS[key]
+def _served_norm(latent, norm_weight, eps):
+    """The latent RMSNorm as the served recipe runs it, whatever this process's environment: aiter's kernel, which
+    vLLM's IR op dispatch runs under the recipe's VLLM_ROCM_USE_AITER; vLLM's layer made in a validate process runs
+    the native torch ops instead."""
+    try:
+        import aiter
+    except ImportError as e:
+        raise NotImplementedError("the served latent norm needs aiter") from e
+    return aiter.rms_norm(latent, norm_weight, eps)
 
 
 @contextlib.contextmanager
@@ -132,9 +186,7 @@ class KimiK3LatentMoeTailBaseline(DistOpBaseline):
     ):
         """vLLM's out [n_tokens, hidden_size]; shared's own columns are written in place, as in vLLM."""
         all_reduce, rank = _vllm_tp(tp_size, routed.device)
-        norm = _vllm_norm(routed.shape[1], eps, routed.device)
-        norm.weight.data = norm_weight
-        latent = norm(all_reduce(routed))
+        latent = _served_norm(all_reduce(routed), norm_weight, eps)
         shard = up_weight.shape[0]
         shared.narrow(-1, rank * shard, shard).addmm_(latent, up_weight.t())
         result = all_reduce(shared)

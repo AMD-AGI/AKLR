@@ -2,8 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The routes of Kimi-K3's KDA on sglang's Triton backend: the prefill (TritonKDAKernel.extend, on stand-ins of
-sglang 0.5.22 and 0.5.23, whose extend takes the same parameters) and 0.5.23's chain verify in ReplaySSM ring mode
-(KDAAttnBackend._forward_target_verify); and the KDA layer's input projection in front of them on 0.5.23
+sglang 0.5.22, 0.5.23 and 1.0.0, whose extend takes the same parameters) and 1.0.0's chain verify in ReplaySSM ring
+mode (KDAAttnBackend._forward_target_verify); and the KDA layer's input projection in front of them on 0.5.23 and 1.0.0
 (KimiK3DeltaAttention.forward_qkvbfg_fused, its merged in-projection off); and the layer's forward in a dense chain
 verify, f_b and o_norm taken into the verify (KimiK3DeltaAttention.forward). How the KDA backend's and the layer's
 calls map onto the ops and which calls stay with sglang."""
@@ -33,7 +33,7 @@ HEADS, DIM, SLOTS = 2, 128, 5
 # a row of sglang's [f_a | b] projection at this head count (f_a, b, the pad to 8): beta is a column slice of it
 BFA = DIM + HEADS + 6
 
-# sglang 0.5.22's and 0.5.23's TritonKDAKernel.extend (srt/layers/attention/linear/kernels/kda_triton.py)
+# sglang 0.5.22's, 0.5.23's and 1.0.0's TritonKDAKernel.extend (srt/layers/attention/linear/kernels/kda_triton.py)
 P, K, V = (
     inspect.Parameter.POSITIONAL_OR_KEYWORD,
     inspect.Parameter.KEYWORD_ONLY,
@@ -294,11 +294,11 @@ def test_a_declined_prefill_goes_back_to_sglang(monkeypatch):
     assert EXTEND(None, **call) is FallbackReason.NO_WORKLOAD
 
 
-# ---- chain verify (sglang 0.5.23, ReplaySSM ring mode)
+# ---- chain verify (sglang 1.0.0, ReplaySSM ring mode)
 
 VERIFY_TARGET = "sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend._forward_target_verify"
 (VERIFY,) = (declared.route for declared in hook.routes() if declared.target == VERIFY_TARGET)
-# sglang 0.5.23's KDAAttnBackend._forward_target_verify (srt/layers/attention/linear/kda_backend.py)
+# sglang 1.0.0's KDAAttnBackend._forward_target_verify (srt/layers/attention/linear/kda_backend.py)
 SGLANG_TARGET_VERIFY = [(n, P, EMPTY) for n in ("self", "layer", "forward_batch", "mixed_qkv", "a", "b")]
 
 # two requests' chains of four draft tokens; sglang's request pool (a window line a request, then the padding
@@ -339,15 +339,15 @@ def dispatcher(kernel, is_nv_cutedsl=False):
     )
 
 
-def spec_info(draft_token_num=STEPS, ragged_verify_layout=None):
-    return SimpleNamespace(draft_token_num=draft_token_num, ragged_verify_layout=ragged_verify_layout)
+def spec_info(draft_token_num=STEPS):
+    return SimpleNamespace(draft_token_num=draft_token_num)
 
 
 @pytest.fixture
 def verify(monkeypatch):
-    """A dense chain verify as the KDA backend's forward_extend hands it over under
-    --enable-linear-replayssm-spec: the layer, its cache with the rings and no per-step snapshots, the metadata of
-    chains, and the projections, the convolution input and beta column slices of the fused in-projection's output,
+    """A dense chain verify as sglang 1.0.0's KDA backend's forward_extend hands it over under
+    --enable-linear-replayssm-spec, off gfx950 (no HIP chain verify of sglang's own): the layer, its cache (the state
+    pool's, its ring a slot's) with the rings and no per-step snapshots, the metadata of chains, and the projections, the convolution input and beta column slices of the fused in-projection's output,
     the gate dense. On stand-ins of the sglang modules the route imports (off CUDA, PP spec's stable rows off) and
     of the op, which takes every call. ``run`` calls the route on them as they are then."""
     sglang = SimpleNamespace(is_cuda=False, stable_rows=False, selections=[])
@@ -406,9 +406,12 @@ def verify(monkeypatch):
     backend = SimpleNamespace(
         forward_metadata=metadata,
         kernel_dispatcher=dispatcher(TritonKDAKernel()),
-        req_to_token_pool=SimpleNamespace(mamba2_layer_cache={layer.layer_id: cache}.__getitem__, size=POOL),
+        req_to_token_pool=SimpleNamespace(size=POOL),
+        state_layer_cache={layer.layer_id: cache}.__getitem__,
+        state_pool=SimpleNamespace(replayssm_request_ring=False),
         verify_intermediate_state_indices=torch.arange(POOL, dtype=torch.int32),
         accept_lens_pool=None,
+        _hip_chain_verify_fn=None,
     )
     call = SimpleNamespace(
         sglang=sglang,
@@ -417,7 +420,9 @@ def verify(monkeypatch):
         layer=layer,
         cache=cache,
         metadata=metadata,
-        batch=SimpleNamespace(spec_info=spec_info(), req_pool_indices=torch.tensor([3, 0])),
+        batch=SimpleNamespace(
+            spec_info=spec_info(), ragged_verify_layout=None, req_pool_indices=torch.tensor([3, 0])
+        ),
         mixed_qkv=mixed_qkv,
         a=randn(gen, TOKENS, HEADS * DIM),
         b=beta,
@@ -551,7 +556,17 @@ STAYS_WITH_SGLANG = {
     "snapshots": changed(cache__intermediate_ssm=torch.zeros(1)),
     # sglang without --enable-linear-replayssm-spec
     "snapshot_mode": changed(cache__replayssm_rawv=None, cache__intermediate_ssm=torch.zeros(1)),
-    "ragged": changed(batch__spec_info=spec_info(ragged_verify_layout=object())),
+    "ragged": changed(batch__ragged_verify_layout=object()),
+    # a ring of the request's own rows (unified memory, host-only checkpoints), not the slot's
+    "request_scoped_ring": changed(backend__state_pool=SimpleNamespace(replayssm_request_ring=True)),
+    # gfx950: sglang's own one-kernel chain verify (kda_chain_verify_gfx950) goes first, the op is timed against the
+    # Triton kernels
+    "sglangs_hip_chain_verify": changed(backend___hip_chain_verify_fn=lambda *args, **kwargs: None),
+    "no_tokens": changed(
+        mixed_qkv=torch.zeros(0, CONV, dtype=torch.bfloat16),
+        a=torch.zeros(0, HEADS * DIM, dtype=torch.bfloat16),
+        b=torch.zeros(0, HEADS, dtype=torch.bfloat16),
+    ),
     "tree_next_token": changed(metadata__retrieve_next_token=torch.zeros(1)),
     "tree_next_sibling": changed(metadata__retrieve_next_sibling=torch.zeros(1)),
     "tree_parent_token": changed(metadata__retrieve_parent_token=torch.zeros(1)),
@@ -595,11 +610,11 @@ def test_a_declined_verify_goes_back_to_sglang(verify, monkeypatch):
     assert verify.run() is FallbackReason.NOT_WARMED
 
 
-# ---- the input projection (sglang 0.5.23, its merged in-projection off)
+# ---- the input projection (sglang 0.5.23 and 1.0.0, its merged in-projection off)
 
 IN_PROJ_TARGET = "sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward_qkvbfg_fused"
 (IN_PROJ,) = (declared.route for declared in hook.routes() if declared.target == IN_PROJ_TARGET)
-# sglang 0.5.23's KimiK3DeltaAttention.forward_qkvbfg_fused (srt/models/kimi_k3.py)
+# sglang 0.5.23's and 1.0.0's KimiK3DeltaAttention.forward_qkvbfg_fused (srt/models/kimi_k3.py)
 SGLANG_FORWARD_QKVBFG_FUSED = [("self", P, EMPTY), ("hidden_states", P, EMPTY), ("defer_f_b", P, False)]
 
 # the layer at this head count: its hidden size, the rows a verify step hands it and the [f_a | b] side stream's row
@@ -791,11 +806,11 @@ def test_a_declined_in_projection_goes_back_to_sglang(in_proj, reason):
     assert len(in_proj.op.calls) == 1
 
 
-# ---- f_b and o_norm in the verify (sglang 0.5.23, a dense chain verify)
+# ---- f_b and o_norm in the verify (sglang 1.0.0, a dense chain verify)
 
 FORWARD_TARGET = "sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward"
 (FORWARD,) = (declared.route for declared in hook.routes() if declared.target == FORWARD_TARGET)
-# sglang's own call first (an around route), then sglang 0.5.23's KimiK3DeltaAttention.forward (srt/models/kimi_k3.py)
+# sglang's own call first (an around route), then sglang 1.0.0's KimiK3DeltaAttention.forward (srt/models/kimi_k3.py)
 SGLANG_KDA_FORWARD = [
     (n, P, EMPTY) for n in ("orig", "self", "hidden_states", "positions", "forward_batch", "zero_allocator")
 ]
@@ -854,7 +869,7 @@ class KDAAttnBackend(SimpleNamespace):
 
 
 class KdaLayer(KimiK3DeltaAttention):
-    """sglang 0.5.23's KDA layer on HIP (its fused-decode flag down), its forward in a target verify as sglang's as
+    """sglang 1.0.0's KDA layer on HIP (its fused-decode flag down), its forward in a target verify as sglang's as
     far as the routes see it: the in-projection; o_norm's gate offered to the verify where the flag is up; the verify;
     o_norm where the verify did not consume the gate (``normed``)."""
 

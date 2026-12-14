@@ -4,24 +4,39 @@ description: >-
   The shepherd's entry (harness/automations/shepherd). Its gate holds every event to the members, freezes or
   stops the issue's request and looks at the requests; its agent starts, for each request that needs work,
   the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the
-  agent does it itself, opens a draft pull request for what it changed and answers its owner.
+  agent does it itself, opens a draft pull request for what it changed and answers its owner. A member's
+  new comment that mentions `@aklr-shepherd` on a maintained pull request starts pull request maintenance
+  instead.
 
 on:
   issues:
     types: [labeled, closed]
     names: [shepherd]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue:
         description: An issue a member wrote, taken as if labeled shepherd now; empty runs a plain pass.
         type: string
+      pr:
+        description: A maintained pull request to route to maintain-pull-requests; run from main.
+        type: string
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-if: github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd')
+if: >-
+  (github.event_name != 'issue_comment' || (github.event.action == 'created' &&
+  github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
+  github.event.comment.user.type == 'User')) &&
+  (github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd'))
 
 imports: [shared/shepherd.md]
 inlined-imports: true
+
+environment:
+  name: shepherd
+  deployment: false
 
 runs-on: aklr-shepherd
 timeout-minutes: 45
@@ -44,8 +59,12 @@ permissions:
 network:
   allowed: [python]
 
+checkout:
+  pull-request: false
+
 steps:
   - name: Hand the inbox over
+    if: needs.gate.outputs.pr == ''
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     run: |
@@ -67,8 +86,9 @@ tools:
 
 safe-outputs:
   dispatch-workflow:
-    workflows: [optimize-and-deliver-kernels, diagnose-stops]
+    workflows: [optimize-and-deliver-kernels, diagnose-stops, maintain-pull-requests]
     max: 8
+    target-ref: main
   create-pull-request:
     draft: true
     max: 8
@@ -140,12 +160,19 @@ jobs:
     if: needs.gate.outputs.due == 'true'
     timeout-minutes: 65
   gate:
+    needs: [pre_activation]
+    if: needs.pre_activation.outputs.activated == 'true' && (!inputs.pr || github.ref == 'refs/heads/main')
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 20
     permissions:
       contents: read
     outputs:
       due: ${{ steps.enter.outputs.due }}
+      pr: ${{ steps.enter.outputs.pr }}
+      comment_id: ${{ steps.enter.outputs.comment_id }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
@@ -172,14 +199,18 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMBERS: ${{ vars.SHEPHERD_ALLOWED_USERS }}
           ISSUE: ${{ inputs.issue }}
+          PR: ${{ inputs.pr }}
         run: |
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           entered=$(python3 -I "$SHEPHERD" enter --config "$POLICY" --event "$GITHUB_EVENT_PATH" \
             --event-name "$GITHUB_EVENT_NAME" --actor "$GITHUB_TRIGGERING_ACTOR" --members "$MEMBERS" \
-            ${ISSUE:+--issue "$ISSUE"} --main-sha "$main_sha")
+            ${ISSUE:+--issue "$ISSUE"} ${PR:+--pr "$PR"} --main-sha "$main_sha")
           echo "$entered"
+          echo "pr=$(jq -r ".pr // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
+          echo "comment_id=$(jq -r ".comment_id // empty" <<< "$entered")" >> "$GITHUB_OUTPUT"
           jq -e '.due' <<< "$entered" > /dev/null && echo due=true >> "$GITHUB_OUTPUT" || true
       - name: Rewrite the progress comments and status labels
+        if: github.event_name != 'issue_comment' && !inputs.pr
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -187,8 +218,13 @@ jobs:
   progress:
     needs: [activation, gate, agent, detection, answer_request, safe_outputs]
     detection-gate: status-only
-    if: always() && (needs.gate.result == 'success' || contains(needs.*.result, 'failure'))
+    if: >-
+      always() && github.event_name != 'issue_comment' && !inputs.pr &&
+      (needs.gate.result == 'success' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 15
     permissions:
       contents: read
@@ -247,6 +283,17 @@ jobs:
 # Foreman
 
 You are the foreman of the shepherd of ${{ github.repository }}, in workflow run ${{ github.run_id }}.
+
+## A pull request command
+
+The pull request: `${{ needs.gate.outputs.pr }}` (empty: this run is for requests). Its comment:
+`${{ needs.gate.outputs.comment_id }}` (empty: a manual run). When the pull request is set, call
+`maintain_pull_requests` once with `pr` set to that string, `comment_id` set to the comment's string when it
+is not empty, and nothing else. Read no inbox, no comment and do no request's work. Then end with a short
+report. The workflow is `maintain-pull-requests`.
+
+## Requests
+
 Requests wait in your inbox. For each one, start the workflow that does its work. A request no workflow
 does is an ordinary task: you do it yourself and answer its owner. What a workflow does is never yours:
 you do not plan its request, judge its results or answer for it.
@@ -315,8 +362,8 @@ and runs, and about 40 minutes for the whole pass.
 
 ## Never
 
-- Start a workflow for an issue that is not in the inbox, a workflow other than the two above, or a
-  workflow for a request you answer.
+- Start a workflow for an issue that is not in the inbox, a workflow other than the three above, a
+  pull request workflow without the pull request above, or a workflow for a request you answer.
 - Answer a request that has a `playbook`, or do any of a playbook's work: no kernel is optimized here.
 - Reach spur or any machine. Read, print or ask for a key or a secret's value.
 - Write outside your checkout and `/tmp/gh-aw/agent`; push; comment on an issue (`message` is the

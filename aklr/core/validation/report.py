@@ -32,6 +32,7 @@ from aklr.core.validation.validators import (
     ValidatorReport,
     escape,
 )
+from aklr.core.validation.validators._extract import ExtractionSession
 from aklr.core.validation.validators.workload_key import WorkloadKey
 
 __all__ = ["PlatformRecord", "ValidationReport", "validate"]
@@ -171,14 +172,15 @@ def validate(scope: ValidationScope, validators: Sequence[Validator]) -> Validat
         f" {platform.hardware} {platform.arch} x{platform.n_visible_devices}"
     )
     reports: list[ValidatorReport] = []
-    for validator in validators:
-        if not scope.schema_paths:
-            report = validator.report_type.skipped("no schema to validate")
-        else:
-            validator.progress.write("started")
-            report = validator.execute(scope, platform)
-        validator.progress.finish(report)
-        reports.append(report)
+    with ExtractionSession.shared():
+        for validator in validators:
+            if not scope.schema_paths:
+                report = validator.report_type.skipped("no schema to validate")
+            else:
+                validator.progress.write("started")
+                report = validator.execute(scope, platform)
+            validator.progress.finish(report)
+            reports.append(report)
     return ValidationReport(
         head_sha=scope.head_sha,
         base_sha=scope.base_sha,

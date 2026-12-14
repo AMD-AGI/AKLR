@@ -2,7 +2,8 @@
 
 shepherd optimizes AKLR kernels on request, with nobody watching: a team member asks in a GitHub issue, a GPU
 node does the work, and the results come back as draft pull requests for a person to review and merge. It also
-upgrades AKLR's stack and releases AKLR every two weeks. It runs on
+maintains selected shepherd pull requests on request, and upgrades AKLR's stack and releases AKLR every two
+weeks. It runs on
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw).
 
 ## Requesting work
@@ -23,6 +24,39 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
   `needs-doctor` request.
 - **Stop**: close the issue to delete its batches and give up its GPU node. Open pull requests stay.
 
+## Maintaining pull requests
+
+Foreman also accepts a request to maintain one pull request and starts the `maintain-pull-requests` playbook.
+The playbook currently handles only open, same-repository pull requests authored by `aklr-shepherd[bot]` and
+labeled `upgrade-stack`.
+
+A request comes from one of these sources:
+
+- A new top-level pull request comment that mentions `@aklr-shepherd` anywhere, for example
+  `@aklr-shepherd`, `@aklr-shepherd fix the CI failures` or `请 @aklr-shepherd 看一下`. Edited comments and
+  review comments do not start it.
+- A manual Foreman run with its `pr` input set to the pull request number.
+
+The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`. A comment
+author also needs write, maintain or admin permission on the repository. The gate binds the comment by its ID
+and checks the comment and bound head again before `safe_outputs` starts. A bare `@aklr-shepherd` or a manual run
+maintains the whole pull request; other text narrows the run to what it asks. A question or analysis gets
+one reply and no other write. The run repairs CI failures only when the comment asks for it, reading the
+bound head's job logs through GitHub's MCP server.
+
+The playbook binds the pull request's current head and reads its reviews, comments and review threads through
+GitHub's MCP server, limited to this repository. It installs the trusted `babysit-pr`, `root-cause-fix`,
+`tdd` and `upgrade-stack` skills from `main`. gh-aw applies a push first, then replies, body updates and fix
+comments that depend on that push, then resolves that depend on their replies. A later push to the pull request
+can still race with comments and thread resolutions. Unfixed findings get evidence and stay open. The push's
+activation comment and run summary carry the real commit link. It never approves, merges, enables auto-merge,
+force-pushes or opens a replacement pull request.
+
+`fortnightly-stack-upgrade` remains the owner of automatic `AKLR-CI` follow-up for these pull requests: it
+repairs red runs, writes green-run evidence, marks the pull request ready and sends the green notification. A
+maintenance request handles the pull request's current state once and leaves those automatic steps to that
+workflow.
+
 ## What happens to a request
 
 1. **Plan.** An agent turns the request into targets and queues batches (or completes a non-kernel task itself).
@@ -35,20 +69,21 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
    shepherd itself, reports external causes in a comment (or a `[shepherd-doctor]` issue), and either retries
    the request or hands it to you (`needs-owner`).
 
-## Fortnightly stack upgrade and release
+## Fortnightly release and stack upgrade
 
-`fortnightly-stack-upgrade` has a timer every Monday and `fortnightly-release` every Thursday. A timer does
-nothing when a version was released in the seven days before it, so with a release approved on Friday each
-acts every second week; a week that releases nothing is tried again the next week. Release versions are
-`v<yy>.<m>.<n>`: year, month, and zero-based count of releases that month (for example, `v26.12.0`).
+`fortnightly-release` runs every second Friday at 00:00 Beijing time, and `fortnightly-stack-upgrade` runs two
+days later on that Sunday at 00:00 Beijing time. A manual release follows the same fortnightly schedule
+unless you set `now=true`. Manual stack upgrades and `AKLR-CI` completion runs can run on any day.
+Release versions are `v<yy>.<m>.<n>`: year, month, and zero-based count of releases that month (for example,
+`v26.12.0`).
 
 | When (Beijing time) | Who | What |
 |---|---|---|
-| Monday 09:00, every second week | `fortnightly-stack-upgrade` | If a newer SGLang, vLLM, or aiter exists, adapts AKLR and opens a draft PR (`upgrade-stack`, `ci:gpu`). |
-| Each `AKLR-CI` run on the upgrade PR | `fortnightly-stack-upgrade` | Fixes failures or demotes kernels that no longer qualify. Once green, adds CI evidence, marks the PR ready, and pings reviewers. |
-| Thursday 10:00 of the same week | `fortnightly-release` | Starts a full `AKLR-CI` run on `main`, or drafts immediately if one is already green on `main`'s head. |
+| Friday 00:00, every second week | `fortnightly-release` | Starts a full `AKLR-CI` run on `main`, or drafts immediately if one is already green on `main`'s head. |
 | When that `AKLR-CI` run finishes | `fortnightly-release` | If green, builds and checks the wheel, drafts GitHub Release `v<yy>.<m>.<n>` with the wheel, the source distribution and `SHA256SUMS`, and writes notes with the model and kernel performance CI measured for that commit. If red, opens an issue labeled `release`. |
 | When a reviewer approves | Reviewer (`approve` job), then `publish` | Reads the draft on the Releases page and may edit its notes (not its title, tag or target), then approves `approve` in `release-approval`; `publish` then publishes and tags. |
+| Sunday 00:00, two days after Friday's release | `fortnightly-stack-upgrade` | If a newer SGLang, vLLM, or aiter exists, adapts AKLR and opens a draft PR (`upgrade-stack`, `ci:gpu`). |
+| Each `AKLR-CI` run on the upgrade PR | `fortnightly-stack-upgrade` | Fixes failures or demotes kernels that no longer qualify. Once green, adds CI evidence, marks the PR ready, and pings reviewers. |
 
 Releases commit nothing to the repository and do not publish to PyPI yet. Rejecting the approval publishes nothing
 and starts no doctor (delete the draft, or let the next release replace it); retry a failed `publish` with
@@ -78,13 +113,17 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 - **GitHub App**: login `aklr-shepherd[bot]` with write access to issues, pull requests, contents, actions, and
   workflows (the stack upgrade needs workflows write because a merge of `main` into its pull request's branch
   can carry CI's files).
-- **Environment**: before the first release, a repository admin creates the environment `release-approval`
-  under Settings → Environments with Required reviewers; publishing is refused while it has none.
-- **Secrets**: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the private key the
-  spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
-- **Variables**: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS` (`ssh-keyscan` keys
-  for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS` (JSON list, e.g.
-  `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and upgrade pin theirs).
+- **Environments**: a repository admin creates two under Settings → Environments.
+  - `shepherd`, restricted to the `main` branch, holds the secrets and variables below. The jobs that read
+    them run in it with `deployment: false`, so no deployments are recorded.
+  - `release-approval`, with Required reviewers, before the first release; publishing is refused while it has
+    none. Only the release's `approve` job runs in it.
+- **Secrets** of `shepherd`: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the
+  private key the spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
+- **Variables** of `shepherd`: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS`
+  (`ssh-keyscan` keys for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS`
+  (JSON list, e.g. `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and
+  upgrade pin theirs).
 
 ### Spur cluster
 

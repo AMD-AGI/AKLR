@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AgentX recipe serving.json contract and recipe-based plans; runs without network or GPU access."""
 
 from __future__ import annotations
