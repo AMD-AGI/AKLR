@@ -112,7 +112,7 @@ def is_pending(coefficients) -> bool:
 
 
 @sglang_route(
-    "sglang.kernels.ops.layernorm.mhc_boundary_hip.hc_boundary_fused_deferred", versions=("0.5.23",)
+    "sglang.kernels.ops.layernorm.mhc_boundary_hip.hc_boundary_fused_deferred", versions=("0.5.23", "1.0.0")
 )
 def hc_boundary_fused_deferred(
     x,

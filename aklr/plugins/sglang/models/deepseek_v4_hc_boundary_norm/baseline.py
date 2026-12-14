@@ -24,7 +24,7 @@ class HcBoundaryNormBaseline(OpBaseline):
         sinkhorn_iters=20,
         **_,
     ):
-        """What sglang 0.5.23 runs on HIP at a decode boundary whose norm feeds MXFP8 operands:
+        """What sglang 0.5.23 and 1.0.0 run on HIP at a decode boundary whose norm feeds MXFP8 operands:
         hc_boundary_fused_deferred (_hc_boundary_partials' launch), then rmsnorm_with_sinkhorn with
         emit_fp8, which hosts the coefficients' reduce + sinkhorn in the norm launch."""
         from sglang.kernels.ops.layernorm.mhc_boundary_hip import (
