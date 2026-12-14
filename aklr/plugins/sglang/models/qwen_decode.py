@@ -17,7 +17,12 @@ def decode_partitions(kv_indptr, max_context):
     capacity = -(-max_context // PARTITION_SIZE)
     if capacity < 128:
         return capacity
-    longest = kv_indptr.diff().max().item()
+    return bucket_partitions(kv_indptr.diff().max().item(), capacity)
+
+
+def bucket_partitions(longest, capacity):
+    """The partitions sglang launches for a batch whose longest request is longest tokens, on a
+    server of capacity partitions, 128 or more."""
     # SGLang enables a bucket only if it cuts the full launch by at least 4x.
     for limit in (4096, 32768):
         partitions = limit // PARTITION_SIZE

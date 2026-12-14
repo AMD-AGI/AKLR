@@ -22,7 +22,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_DIM
-from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, PagedDecodeBaseline, decode_partitions
+from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, PagedDecodeBaseline, bucket_partitions
 
 __all__ = [
     "GatedAttentionDecodeBaseline",
@@ -40,7 +40,7 @@ __all__ = [
 
 # sglang's aiter backend sizes its decode partitions for the served context
 # (--context-length): 131072 here, half of Qwen3.5's 262144-token default, which launches
-# fewer of them
+# fewer of them; a workload with a longer row runs only on a server whose context holds that row
 _SERVED_CONTEXT = 131072
 
 
@@ -1132,7 +1132,9 @@ def _gated_attention(
 
 class _GatedAttentionDecode(PagedDecodeBaseline):
     def partitions(self, *, kv_indptr, **_call):
-        return decode_partitions(kv_indptr, _SERVED_CONTEXT)
+        longest = kv_indptr.diff().max().item()
+        served_context = max(_SERVED_CONTEXT, longest)
+        return bucket_partitions(longest, -(-served_context // PARTITION_SIZE))
 
 
 class GatedAttentionDecodeGroupFp8QuantBaseline(_GatedAttentionDecode):
