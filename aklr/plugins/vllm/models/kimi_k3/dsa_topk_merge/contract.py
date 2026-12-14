@@ -18,9 +18,9 @@ from __future__ import annotations
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     CausalTopkDistribution,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
-    IntRangeDistribution,
     StridedRows,
     ToleranceBound,
 )
@@ -56,10 +56,10 @@ KIMI_K3_VLLM_DSA_TOPK_MERGE = OpContract(
         "column local + row_starts[row] is in [0, width) and its score logits[row, column] is finite. Its key is "
         "vLLM's pack_dcp_candidates': the score's float32 bits as an order-preserving int32 (-0 as +0) in the high "
         "32 bits, 0xFFFFFFFF - g in the low 32, g = local // cp_interleave * (dcp_size * cp_interleave) + r * "
-        "cp_interleave + local % cp_interleave its global id. The op writes topk_indices[row] in place, the same "
-        "set on every rank: the global ids of the row's topk largest valid keys over every rank's candidates, in "
-        "any order, then -1 for each of the topk the row's valid keys fall short of; counts[row] is how many ids "
-        "it holds before the -1."
+        "cp_interleave + local % cp_interleave its global id. The op writes ids[row], the same set on every rank: "
+        "the global ids of the row's topk largest valid keys over every rank's candidates, in any order, then -1 for "
+        "each of the topk the row's valid keys fall short of; counts[row] is how many ids it holds before the -1 "
+        "(vLLM's merge writes the ids over topk_indices)."
     ),
     op_type="dsa_topk_merge",
     axes={
@@ -86,29 +86,34 @@ KIMI_K3_VLLM_DSA_TOPK_MERGE = OpContract(
             distribution=FiniteDistribution(),
         ),
         "topk_indices": TensorSpec(
-            description=(
-                "This rank's top-k columns of each row, from its row_starts, -1 for none; written in place with the "
-                "row's global top k, as vLLM's merge writes it."
-            ),
+            description="This rank's top-k columns of each row, from its row_starts, -1 for none.",
             shape=("n_rows", "topk"),
             dtype=_INT32,
-            # a causal sequence's rows over a shard as long: rows below topk name every column they see
-            distribution=CausalTopkDistribution(hi="width - 1"),
-            mutable=True,
-            # exact, each row as a set (the reference's check)
-            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+            # a causal sequence's rows: rows below topk name every position they see; a position past the shard's
+            # width (a shard narrower than the rows) is no valid candidate
+            distribution=CausalTopkDistribution(hi="max(width, n_rows) - 1"),
         ),
         "row_starts": TensorSpec(
-            description="Each row's first column in logits (vLLM's cu_seqlen_ks; 0 where vLLM passes none).",
+            description=(
+                "Each row's first column in logits (vLLM's cu_seqlen_ks: a packed chunk's later requests start past "
+                "0; 0 where vLLM passes none)."
+            ),
             shape=("n_rows",),
             dtype=_INT32,
-            distribution=IntRangeDistribution(lo=0, hi=0),
+            distribution=DrawnIntRangeDistribution(lo=0, hi="width", draw_lo=0, draw_hi="width // 8"),
         ),
     },
     outputs={
-        # vLLM reads the ids from topk_indices; a contract has an output, and the op has each row's count at hand
+        "ids": TensorSpec(
+            description="Each row's global top k as global token ids, in any order, then -1.",
+            shape=("n_rows", "topk"),
+            dtype=_INT32,
+            # exact, each row as a set (the reference's check)
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        # vLLM's merge has none to give; the op has each row's count at hand
         "counts": TensorSpec(
-            description="How many global ids each row of topk_indices holds before its -1, the same on every rank.",
+            description="How many global ids each row of ids holds before its -1, the same on every rank.",
             shape=("n_rows",),
             dtype=_INT32,
             error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),

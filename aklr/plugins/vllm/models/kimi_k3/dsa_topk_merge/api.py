@@ -60,7 +60,7 @@ _SAID: set[str] = set()
 
 @api(KIMI_K3_VLLM_DSA_TOPK_MERGE)
 def kimi_k3_vllm_dsa_topk_merge(
-    logits, topk_indices, row_starts, dcp_size=8, cp_interleave=1, counts=None, storage="row_major"
+    logits, topk_indices, row_starts, dcp_size=8, cp_interleave=1, ids=None, counts=None, storage="row_major"
 ): ...
 
 
@@ -146,5 +146,8 @@ def _merge_dcp_topk_global(
         importlib.import_module(f"{package}.kernel").GROUPS[topk_indices.device] = dcp.device_group
         _GROUPS_SET.add((topk_indices.device, package))
         _say(f"takes prefill merges of {MIN_ROWS} rows and more over the DCP group", once="takes")
-    ranks.served(kimi_k3_vllm_dsa_topk_merge, (), call, "DSA top-k merge", _CONTRACT.contract_id)
+    ids, _ = ranks.served(kimi_k3_vllm_dsa_topk_merge, (), call, "DSA top-k merge", _CONTRACT.contract_id)
+    # vLLM's merge writes the ids over the candidates; the op's ids are its own (the dispatcher declines an output
+    # that shares a byte with an input)
+    topk_indices.copy_(ids)
     return None
