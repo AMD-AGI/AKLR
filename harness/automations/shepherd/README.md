@@ -2,8 +2,8 @@
 
 shepherd optimizes AKLR kernels on request, with nobody watching: a team member asks in a GitHub issue, a GPU
 node does the work, and the results come back as draft pull requests for a person to review and merge. It also
-maintains selected shepherd pull requests on request, and upgrades AKLR's stack and releases AKLR every two
-weeks. It runs on
+maintains selected shepherd pull requests on request, upgrades AKLR's stack and releases AKLR every two weeks,
+and changes the kernel optimization book every week. It runs on
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw).
 
 ## Requesting work
@@ -107,9 +107,32 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 - **Stop**: disable `fortnightly-release` or `fortnightly-stack-upgrade` on GitHub; `mode: observe` in
   `RESOURCES.md` pauses new kernel batches only.
 
+## Weekly book change
+
+`weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
+`book-weekly` is open. Otherwise a script reads the pull requests merged into `main` in whole UTC days up to the day
+before the run, from the day after the newest merged book pull request's window, or where the earliest unmerged one
+started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`): what their
+descriptions gave up or did not run, their review threads, their fix and revert commits, and `main`'s later fixes of
+their files. Its agent changes the book by those alone and leaves it smaller than it found it, by no set amount
+(`maintenance/book_budget.py --check --weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
+book's pages, the case pages' mappings to kernels and the measured points under `harness/scripts/kernel_book/`
+(`maintenance/`, `CONTRIBUTING.md` and the scripts included) is refused.
+A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
+`book-gpu-verify` runs them on a CI GPU node (`aklr-safe`, `gpu_job.sh`, at most 150 minutes, medium priority),
+each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-book-update` then starts on the pull
+request: it keeps what both GPUs confirmed, with their values, takes back or rewrites the rest, and makes the pull
+request ready for review; a script refuses a pull request that still holds a claim that did not pass. At most two
+GPU checks a week. A person reviews and merges it; a window whose pull request is closed unmerged is read again,
+whole, and a window is at most 21 days: a longer one is read three weeks at a time.
+
+- **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
+- **Stop**: disable `weekly-book-update` (and `book-gpu-verify`) on GitHub.
+
 ## Enable it
 
-- **Labels**: `shepherd` (`shepherd:<status>` labels are auto-created), `release`, and `upgrade-stack`.
+- **Labels**: `shepherd` (`shepherd:<status>` labels are auto-created), `release`, `upgrade-stack`, and
+  `book-weekly`.
 - **GitHub App**: login `aklr-shepherd[bot]` with write access to issues, pull requests, contents, actions, and
   workflows (the stack upgrade needs workflows write because a merge of `main` into its pull request's branch
   can carry CI's files).
