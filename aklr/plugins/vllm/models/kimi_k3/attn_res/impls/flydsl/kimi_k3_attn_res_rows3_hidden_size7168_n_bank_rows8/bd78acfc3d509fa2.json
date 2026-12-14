@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "kimi_k3_attn_res_no_norm_hidden_size7168_n_bank_rows8",
+  "name": "kimi_k3_attn_res_rows3_hidden_size7168_n_bank_rows8",
   "contract_id": "kimi_k3_attn_res@1.0",
   "description": "p = prefix, or bf16(prefix + addend) with an addend, then stored back to prefix; rows = bank[:, :n_valid_rows] and p; each row r scores (r . (score_norm_weight * score_proj_weight)) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; out = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight with a norm_weight, else mix; the means over the hidden axis. With write_bank, bank[:, n_valid_rows] = p. Bank rows from n_valid_rows on, but the one written, are unwritten memory in vLLM: a kernel reads none of them.",
   "op_type": "attn_res",
@@ -21,10 +21,10 @@
     }
   },
   "attrs": {
-    "n_valid_rows": 8,
+    "n_valid_rows": 3,
     "write_bank": false,
     "has_addend": true,
-    "has_norm": false
+    "has_norm": true
   },
   "inputs": {
     "prefix": {
@@ -82,6 +82,16 @@
       },
       "description": "The score projection's weight (its one output row)."
     },
+    "norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer norm's weight, scaling each normalized column."
+    },
     "score_eps": {
       "shape": null,
       "dtype": "float32",
@@ -106,11 +116,20 @@
   "workloads": [
     {
       "axes": {
+        "n_tokens": 7
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 14
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -119,7 +138,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -128,7 +147,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -137,7 +156,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -146,7 +165,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -155,7 +174,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -164,7 +183,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -173,7 +192,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -182,7 +201,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -191,7 +210,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -200,7 +219,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
       }
     },
     {
@@ -209,7 +228,124 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 0.0
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 126
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 259
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 266
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 273
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 280
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 287
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 294
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 301
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 308
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 315
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 322
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 329
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
       }
     }
   ],

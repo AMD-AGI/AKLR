@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "kimi_k3_attn_res_rows7_write_hidden_size7168_n_bank_rows8",
+  "name": "kimi_k3_attn_res_no_norm_hidden_size7168_n_bank_rows8",
   "contract_id": "kimi_k3_attn_res@1.0",
   "description": "p = prefix, or bf16(prefix + addend) with an addend, then stored back to prefix; rows = bank[:, :n_valid_rows] and p; each row r scores (r . (score_norm_weight * score_proj_weight)) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; out = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight with a norm_weight, else mix; the means over the hidden axis. With write_bank, bank[:, n_valid_rows] = p. Bank rows from n_valid_rows on, but the one written, are unwritten memory in vLLM: a kernel reads none of them.",
   "op_type": "attn_res",
@@ -21,10 +21,10 @@
     }
   },
   "attrs": {
-    "n_valid_rows": 7,
-    "write_bank": true,
+    "n_valid_rows": 8,
+    "write_bank": false,
     "has_addend": true,
-    "has_norm": true
+    "has_norm": false
   },
   "inputs": {
     "prefix": {
@@ -82,16 +82,6 @@
       },
       "description": "The score projection's weight (its one output row)."
     },
-    "norm_weight": {
-      "shape": [
-        "hidden_size"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "The layer norm's weight, scaling each normalized column."
-    },
     "score_eps": {
       "shape": null,
       "dtype": "float32",
@@ -116,11 +106,299 @@
   "workloads": [
     {
       "axes": {
+        "n_tokens": 7
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 49
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 63
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 77
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 91
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 98
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 119
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 126
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 154
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 161
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 182
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 189
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 196
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 203
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 217
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 231
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 238
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 245
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 252
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 259
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 266
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 273
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 280
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 287
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 0.0
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 294
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -129,7 +407,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -138,7 +416,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -147,7 +425,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -156,7 +434,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -165,7 +443,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     },
     {
@@ -174,7 +452,7 @@
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
+        "norm_eps": 0.0
       }
     }
   ],
