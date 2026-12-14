@@ -5,16 +5,19 @@
 ``_all_reduce_out_place``) on stand-ins of vLLM's TP group, its forward context and ``kimi_k3_all_reduce``: the op
 on a MiniMax-M3 prefill step's rows, vLLM's own all-reduce on every other call."""
 
+import json
 import sys
 from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
 
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.kimi_k3 import all_reduce, prefill_ar
+from aklr.plugins.vllm.models.kimi_k3.all_reduce.contract import KIMI_K3_ALL_REDUCE
 from aklr.plugins.vllm.models.minimax_m3.prefill_ar import CODEC, MIN_BYTES, WIDTH, takes
 
 DECLARED = {declared.callee: declared for declared in hook.routes()}
@@ -117,3 +120,38 @@ def test_takes_only_eager_calls_with_the_contract_on(monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
     assert not takes(x, 4)
+
+
+def _committed_runtime():
+    """The ``runtime`` module of the committed kernel the route's calls dispatch to (TP 4, ``CODEC``, ``WIDTH``
+    wide), run on the CPU (the group's state; no GPU until ``setup``), and the rows its schema declares."""
+    for path in committed_schema_paths(op_dir(KIMI_K3_ALL_REDUCE.op_package)):
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            schema["attrs"] == {"tp_size": 4, "codec": CODEC}
+            and schema["axes"]["hidden_size"]["value"] == WIDTH
+        ):
+            sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
+            module = ModuleType("tests_minimax_m3_prefill_ar_committed_runtime")
+            exec(sources["runtime.py"], module.__dict__)  # noqa: S102
+            return module, [w["axes"]["n_tokens"] for w in schema["workloads"]]
+    raise AssertionError("no committed schema of kimi_k3_all_reduce takes the route's calls")
+
+
+def test_the_all_reduce_runs_on_its_tables_workgroups_and_on_all_of_grid_past_it():
+    """Rows within a bound of the table run on its workgroups, at most GRID; rows past every bound on all of GRID;
+    the peer buffer and the counters stay GRID's whatever a call runs on."""
+    runtime, rows = _committed_runtime()
+    bounds = [bound for bound, _ in runtime.WORKGROUPS]
+    assert bounds == sorted(bounds)
+    assert all(0 < n <= runtime.GRID for _, n in runtime.WORKGROUPS)
+    for n in [*rows, 1, 65536]:
+        expected = next((w for bound, w in runtime.WORKGROUPS if n <= bound), runtime.GRID)
+        assert runtime.workgroups(n) == expected
+    assert runtime.workgroups((bounds[-1] if bounds else 0) + 1) == runtime.GRID
+    region = runtime.layout(4)["region"]
+    peer = -(-(4 * runtime.GRID * region + runtime.GROUP_FAILED_TAIL) // 4096) * 4096
+    assert runtime.layout(4)["peer"] == peer
+    runtime.WORKGROUPS = ((8192, 32), (16384, 64))
+    assert [runtime.workgroups(n) for n in (1, 8192, 8193, 16384, 16385)] == [32, 32, 64, 64, runtime.GRID]
+    assert runtime.layout(4)["peer"] == peer
