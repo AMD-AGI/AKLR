@@ -329,7 +329,8 @@ def test_the_first_call_runs_each_committed_workload_of_its_rows_once_on_rows_of
     """A layer's first call runs the op once on each committed workload of at most its rows, before its own call, on
     rows of its own: dense rows of the workload's tokens, its sequences in equal parts, state pages of the layer's
     pitch but not the layer's. So the kernels' first launch of each committed shape, which compiles it, comes with
-    the first prefill (vLLM's profile run), not with the first request of that shape. Later calls warm nothing."""
+    the layer's first prefill call (on vLLM 0.35.0 the eager run before its largest graph capture), not with the
+    first request of that shape. Later calls warm nothing."""
     from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL
 
     committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL, [(4, 1), (6, 2), (64, 1)])
@@ -355,8 +356,8 @@ def test_the_first_call_runs_each_committed_workload_of_its_rows_once_on_rows_of
 
 
 def test_a_call_of_more_rows_warms_the_workloads_between(monkeypatch, tmp_path):
-    """A layer whose first call was short (no profile run before the first request): a later call of more rows warms
-    the committed workloads past the rows warmed so far, up to its own."""
+    """A layer whose first call was short (no graph captured before the first request, so no eager run at the token
+    budget): a later call of more rows warms the committed workloads past the rows warmed so far, up to its own."""
     from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import KIMI_K3_KDA_PREFILL
 
     committed(monkeypatch, tmp_path, KIMI_K3_KDA_PREFILL, [(4, 1), (64, 1), (512, 1)])

@@ -171,11 +171,17 @@ def _workloads(contract, n_heads, head_dim):
 
 
 def _warm(op, contract, common, options):
-    """``op`` run once on each committed workload of at most this call's rows not run yet for the layer's shape: the
-    first launch of a committed shape compiles its kernels (some 180 ms a shape on MI355X, every rank's step waiting
-    on it), so it comes with the first prefill, vLLM's profile run, not with the first request of that shape. Each
-    on rows of its own: dense rows of its tokens, its sequences in equal parts from empty states, state pages of the
-    layer's pitch (the layout its schema takes) but not the layer's, and for the snapshot op no snapshot taken."""
+    """``op`` run once on each committed workload of at most this call's rows not run yet for the layer's shape,
+    before the route asks dispatch about the call (a call shape served or declined last time is not asked about and
+    warms nothing): the first launch of a committed shape compiles its kernels (some 180 ms a shape on MI355X, every
+    rank's step waiting on it), so it comes with the layer's first prefill call, not with the first request of that
+    shape. On vLLM 0.35.0 that call is the eager run before a graph capture, the largest first (the daily recipe's
+    token budget, 10240 rows): its profile run skips attention, KDA's among it. Each on rows of its own: dense rows
+    of its tokens, its sequences in equal parts from empty states, state pages of the layer's pitch (the layout its
+    schema takes) but not the layer's, and for the snapshot op no snapshot taken. Not while exporting: the export
+    would record the warm-up's calls, which the model never made."""
+    if env.AKLR_EXPORT:
+        return
     q, state = common[0], common[7]
     n_tokens, n_heads, head_dim = q.shape
     key = (contract.contract_id, q.device, n_heads, head_dim, state.stride(0))
@@ -297,19 +303,6 @@ def _chunk_kda_prefill(
         scale = k.shape[-1] ** -0.5
     memo = (q.shape, q.stride(), q.dtype, raw_beta.stride(), state_cache.shape, state_cache.stride(),
             cu_seqlens.shape, checkpoint_offsets is None, scale, lower_bound, out is None)  # fmt: skip
-    # not while exporting: the export would record the warm-up's calls, which the model never made
-    if not env.AKLR_EXPORT:
-        op, contract = (
-            (kimi_k3_kda_prefill, KIMI_K3_KDA_PREFILL)
-            if checkpoint_offsets is None
-            else (kimi_k3_kda_prefill_checkpoint, KIMI_K3_KDA_PREFILL_CHECKPOINT)
-        )
-        layer = [q[0], k[0], v[0], raw_g[0], raw_beta[0], A_log, g_bias.view(n_heads, head_dim),
-                 state_cache.view(state_cache.shape[0], n_heads * head_dim, head_dim), state_indices,
-                 has_initial_state, cu_seqlens]  # fmt: skip
-        _warm(
-            op, contract, layer, {"state_storage": "strided_rows", "scale": scale, "lower_bound": lower_bound}
-        )
     if memo in _DECLINED:
         return _DECLINED[memo]
     # served last time: skip the question and its stand-ins, dispatch asks again anyway
@@ -336,6 +329,7 @@ def _chunk_kda_prefill(
     if checkpoint_offsets is None:
         # most calls fall back (no workload at their size): ask first, so that a fallback costs no launch
         if not served:
+            _warm(kimi_k3_kda_prefill, KIMI_K3_KDA_PREFILL, common, options)
             reason = kimi_k3_kda_prefill.fallback_reason(*common, **options)
             if reason is not None:
                 return _remember(memo, reason)
@@ -348,6 +342,7 @@ def _chunk_kda_prefill(
         # kernel, which skips a negative or NULL_BLOCK_ID row): nothing waits on the device
         staging = _staging(checkpoint_offsets.shape[0], rows, q.device)
         if not served:
+            _warm(kimi_k3_kda_prefill_checkpoint, KIMI_K3_KDA_PREFILL_CHECKPOINT, common, options)
             stand_in = torch.empty(checkpoint_offsets.shape, dtype=torch.int32, device=q.device)
             reason = kimi_k3_kda_prefill_checkpoint.fallback_reason(*common, stand_in, staging, **options)
             if reason is not None:
