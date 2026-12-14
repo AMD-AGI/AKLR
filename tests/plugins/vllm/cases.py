@@ -148,6 +148,34 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "base_e": True},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's token-sharded DSA attention shrunk, a one-rank group (the generic tests draw one rank's inputs): 8
+    # rows of 8 heads and 16 positions, vLLM's KV records as strided rows
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_token_shard_attn@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_local_heads": 8,
+            "n_heads": 8,
+            "topk": 16,
+            "n_reqs": 1,
+            "table_width": 1,
+            "n_rows": 1024,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "topk_indices": "int32",
+            "req_id": "int32",
+            "seq_lens": "int32",
+            "block_table": "int32",
+            "w_uv": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"dcp_size": 1, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
     # a layer reading one bank row
     PointSpec(

@@ -6,6 +6,7 @@ full CUDA graphs."""
 
 from aklr.plugins.vllm.models.kimi_k3 import (
     attn_res,
+    dsa_token_shard,
     kda_core,
     kda_decode,
     kda_pre,
@@ -23,6 +24,7 @@ from aklr.plugins.vllm.models.kimi_k3 import (
 
 __all__ = [
     "attn_res",
+    "dsa_token_shard",
     "kda_core",
     "kda_decode",
     "kda_pre",
