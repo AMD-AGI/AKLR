@@ -388,7 +388,7 @@ NUMERICS = Numerics(
         "k1.normed.max_abs": 0.0,
         # its qr: q_norm's sum of squares in another order, so bf16 flips
         "k1.qr.rel": 4e-3,
-        # K2: the attention core output (MXFP8, as ROCm/ATOM's XO), wo_a's MXFP8 output
+        # K2: the attention core output (MXFP8), wo_a's MXFP8 output
         # and wo_b's partial
         "k2.attn_out.cosine": 0.999,
         "k2.wo_a.rel": 5e-3,
@@ -834,7 +834,7 @@ _KSEL = 2
 
 def _fuses(runner, L, M, tok_par=False) -> bool:
     """Whether layer ``L`` runs as one launch: no indexer or compressor between its
-    K1 and K2 (a post owed into it or none, aklr: ROCm/ATOM's f0 layers; a DSpark
+    K1 and K2 (a post owed into it or none (aklr); a DSpark
     capture too, its seam writing the capture), not token parallel."""
     return not L.index and not tok_par and runner.layer_ok(M)
 

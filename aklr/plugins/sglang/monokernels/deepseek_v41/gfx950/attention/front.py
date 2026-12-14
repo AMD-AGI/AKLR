@@ -202,7 +202,7 @@ def wqkv_publish(c, task, accs, slots, order, t0, n, live, part=None, s=0):
 
 
 # ``MonoBuild.sx8``: the rows one poll of ``sx8_rows`` takes at most (a thread's
-# pairs of a wider tile at once do not fit the VGPRs, as ROCm/ATOM's SLICE_X8_POLL_ROWS)
+# pairs of a wider tile at once do not fit the VGPRs)
 SX8_POLL_ROWS = 12
 
 
@@ -689,7 +689,7 @@ def run_front(
     rows (which return first; ``seen``: whether this CTA saw every row's XRDY).
     ``sx8`` (``layer.SX8``, ``MonoBuild.sx8``): the slices put X8P / X8SP themselves,
     the wqkv CTAs poll those rows; the q and kv norms on CTAs of their own.
-    ``iq_first`` (aklr, the fused index layer, ROCm/ATOM's wqb_late): the index query and
+    ``iq_first`` (aklr, the fused index layer): the index query and
     its quant before wq_b, whose output the layer's attention reads past its top-k."""
     s = key.tokens
     # the wqkv GEMV takes all of K from X8, which the seam publishes
@@ -740,7 +740,7 @@ def run_front(
     if const_expr(free_mode):
         # the fused layer's attention region (``fatt_region``: its split CTAs and the
         # gates and norms between them) runs no wq_b task: the split CTAs wait on q with
-        # their keys in flight (ROCm/ATOM's attention CTAs); the CTAs past it take theirs
+        # their keys in flight; the CTAs past it take theirs
         abase, nfree = fatt[0], fatt_region(fatt)
         assert len(wtiles) == 1 and 3 * nfree <= BLOCKS
         rb = (bid + (BLOCKS - abase)) % BLOCKS

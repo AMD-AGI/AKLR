@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Adapted from ROCm/ATOM (https://github.com/ROCm/ATOM) at 2bee58b2d, MIT License,
-# Copyright (C) 2026, Advanced Micro Devices, Inc.:
-# atom/mono/device/select.py (``radix_select``, ``radix_slot``, ``order_key``)
-# atom/mono/device/ops.py (``wave_prefix_dpp``)
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """A CTA's top-k of up to ``per * THREADS`` f32 values by 8-bit radix passes over their u32
 order keys, the keys in registers.
 

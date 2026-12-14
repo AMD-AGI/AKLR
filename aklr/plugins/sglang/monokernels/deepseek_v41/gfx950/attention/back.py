@@ -612,7 +612,7 @@ COMB_HEADS = 2
 def stage_combine(c, unit):
     """(token, COMB_HEADS heads) ``unit``, WAVES // COMB_HEADS waves a head, dpl dims
     a lane: the chunks merged with the sink folded in, bf16, inverse RoPE, bf16 ->
-    MXFP8 of each 32 dims as tagged words (XO8 / XO8S, ROCm/ATOM's XO): wo_a polls
+    MXFP8 of each 32 dims as tagged words (XO8 / XO8S): wo_a polls
     the rows."""
     lane, wave, d, s = c["lane"], c["wave"], c["d"], c["S"]
     a = c["args"]
@@ -694,7 +694,7 @@ def stage_combine(c, unit):
         e, od = o[2 * i], o[2 * i + 1]
         y += [e * cs[i] + od * sn[i], od * cs[i] - e * sn[i]]
     # bf16, then MXFP8 of each 32 (32 / dpl lanes), as tagged words: wo_a polls the
-    # rows themselves (ROCm/ATOM's XO), no flag behind a store wait
+    # rows themselves, no flag behind a store wait
     yb = [bf16_round(v) for v in y]
     amax = abs(yb[0])
     for e in range_constexpr(1, dpl):
@@ -822,7 +822,7 @@ def attn_xcd(key):
     """(slots a token, tokens an XCD) where a token's split and combine units fit
     one XCD's CTAs (token t's on XCD t % XCDS, slot j its CTA XCDS j + t % XCDS
     past the tokens of lower rounds), else None (``run_back``). Saves ~0.7 us a
-    layer at 6 tokens over spreading the units (ROCm/ATOM's row items). The
+    layer at 6 tokens over spreading the units. The
     hand-offs stay device scope: an SC0 store or poll is not ordered past the
     CU's L1 (stale polls, torn partials)."""
     s, d = key.tokens, Dims(key.tp)

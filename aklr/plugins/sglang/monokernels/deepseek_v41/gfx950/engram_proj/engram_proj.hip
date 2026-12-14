@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-// Every Engram layer's wkv projection of a step's staged rows in one launch (spec.py ``_engram_kv``), after
-// ROCm/ATOM's v41_engram projection: each rank its 1 / TP of the output columns (its rows of the fp8 weight, the
+// Every Engram layer's wkv projection of a step's staged rows in one launch (spec.py ``_engram_kv``):
+// each rank its 1 / TP of the output columns (its rows of the fp8 weight, the
 // MXFP8 32x32 block scales applied as it widens to bf16) times the layer's bf16 rows on the bf16 MFMA, f32 sums,
 // each CTA's bf16 columns put straight to every rank's exchange buffer, then a flag; CTA 0 waits for every flag.
 // In place of the MXFP8 quant, the GEMM over both layers' slices, the all-gather and the diagonal copy.

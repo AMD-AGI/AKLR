@@ -843,7 +843,7 @@ class DSV41MonoRunner:
         """``pend_peer``: its owed x from the previous launch's MoE partials;
         ``defer_red``: its own MoE's partials left to the next launch (RED_FOLD);
         ``index``, ``kp8``, ``shard_a``, ``shard_f``, ``comp``, ``comp_k``, ``comp_r``:
-        ``_layer_build``'s; ``fold`` False (aklr, ROCm/ATOM's f0 layers): no post owed."""
+        ``_layer_build``'s; ``fold`` False (aklr): no post owed."""
         key = (
             tokens, "layer", compressed, pend_peer, defer_red, index, kp8, shard_a, shard_f,
             fold, comp, comp_k, comp_r,

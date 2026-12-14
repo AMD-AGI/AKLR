@@ -181,7 +181,7 @@ def back_scratch(s: int, d: Dims, start: int = 0) -> dict:
             ("part", s * nchunk * d.heads * HEAD_DIM // 2 * PAIR),
             ("pstat", s * nchunk * d.heads * 2 * PAIR),
             ("srdy", s * nchunk * PAIR),
-            # the attention output's MXFP8 as tagged words (ROCm/ATOM's XO), then its codes
+            # the attention output's MXFP8 as tagged words, then its codes
             ("xo8", s * d.q_rows // 4 * PAIR),
             ("xo8s", s * d.q_rows // 32 * PAIR),
             # wo_a's MXFP8 output as tagged words (a word of four codes, a scale word)

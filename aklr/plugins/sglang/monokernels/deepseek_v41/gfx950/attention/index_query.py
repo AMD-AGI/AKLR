@@ -160,7 +160,7 @@ def stage_iw(c, x, w, out, scale, t0, n, ht, lds, push=None):
 
 
 def iq_inplace(s: int) -> bool:
-    """aklr (ROCm/ATOM's ``iq_in_place``): an s-row index query (one token tile) is
+    """aklr: an s-row index query (one token tile) is
     quantized by its GEMV's group tasks -- a CTA two 16-row tasks, one 32-dim FP4 group
     of a head -- with no ``run_iquant`` stage and no second hand-off."""
     return iq_chains(s) is not None and s <= 16
@@ -242,7 +242,7 @@ def stage_iq(c, task, chains, batch, xl, xsl, iq, t0, n):
 
 @flyc.jit
 def stage_iq_group(c, a, group, chains, batch, xl, xsl, n):
-    """aklr (ROCm/ATOM's ``iq_group_fp4``, ``iq_inplace``): group task ``group`` -- head
+    """aklr (``iq_inplace``): group task ``group`` -- head
     group // 4, dims 32 (group % 4) .. -- its two 16-row tasks' chains on waves 0 .. 2
     nch, their sums bf16 as ``stage_iq`` stores them, then ``stage_iquant``'s RoPE and
     FP4 for the group: a thread a (token, dim pair), a token's group 16 lanes."""
@@ -539,7 +539,7 @@ IWD_GROUP = 2 * WAVES  # rows a ``run_iw_direct`` load round: two a wave
 
 @flyc.jit
 def run_iw_direct(c, a, rows, base, xrdy=False):
-    """aklr (ROCm/ATOM's ``stage_iw``): head h's weights of every row on CTA base + h, a
+    """aklr: head h's weights of every row on CTA base + h, a
     row a wave: lane l holds the head's weight elements 512 j + 8 l (j < 10) in
     registers, takes the row's same elements at device scope (every CTA saw the rows'
     XRDY in the wqkv stage), and the wave sums the products. -> ``iw_out`` bf16(bf16(dot)

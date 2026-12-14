@@ -167,7 +167,7 @@ class MonoBuild(msgspec.Struct, frozen=True):
     # sentinel words in the peer buffer's SATTN / SFFN (``sent_offsets``), not tagged
     # pairs: half the bytes over XGMI, each word re-armed by its reader
     sent: bool = False
-    # aklr (ROCm/ATOM's slice_x8): K1's slices hand wqkv_a the
+    # aklr: K1's slices hand wqkv_a the
     # normed input's MXFP8 themselves, x w without the rstd (q_norm and kv_norm cancel
     # it), as tagged words: no norm stage, no XRDY flags (``sx8_fits``)
     sx8: bool = False
@@ -176,7 +176,7 @@ class MonoBuild(msgspec.Struct, frozen=True):
     # so no K2i and no top-k launch runs
     ksel: int = 0
     kp8: bool = False
-    # aklr (ROCm/ATOM's sharded seams): the fused layer's
+    # aklr: the fused layer's
     # attention seam (``shard_a``) / FFN seam (``shard_f``) computes this rank's SLICES / tp
     # slices only and puts their hand-offs to every rank (``shard_layout``); the sublayer
     # partials of a sharded seam's columns go to their owner alone, so ``shard_f`` holds
@@ -230,7 +230,7 @@ CX_ARGS = {"cx_" + n[len("comp_") :]: n for n in COMP_ARGS64 + COMP_ARGS32}
 
 
 def _fv2(key) -> bool:
-    """aklr shard v2 (ROCm/ATOM's) FFN seam: (slice, destination rank) tasks, on a launch
+    """aklr shard v2 FFN seam: (slice, destination rank) tasks, on a launch
     whose attention seam's are (the CTA's R_new slice in its LDS)."""
     return bool(key.shard_a and key.shard_f)
 
@@ -648,7 +648,7 @@ def k1_ctas(s: int, tp: int, tok_par: bool, iq: bool) -> dict:
     )  # fmt: skip
 
 
-# ``MonoBuild.sx8``'s K1 CTAs (ROCm/ATOM's slice_x8 layout): the wqkv units from CTA
+# ``MonoBuild.sx8``'s K1 CTAs: the wqkv units from CTA
 # W0 on (its q tasks past the slices', its kv tasks wrapping onto the first slices'),
 # the gates, q_norms, kv_norms and key table on slice CTAs, one a token
 SX8 = dict(W0=SLICES, GATE0=16, Q0=32, K0=64, KT0=96, H0=112)
@@ -2793,7 +2793,7 @@ def build_mono_layer(key: MonoBuild):
                     )
 
             def seam_comp():
-                # aklr (ROCm/ATOM's in-launch compressor): the GEMM on CTAs CG0 .., then
+                # aklr (in-launch compressor): the GEMM on CTAs CG0 .., then
                 # each row's finish on a CTA of its own, its CDONE flag, all in q's wait;
                 # only the K2 part's scorers (the index keys) and attention (the pool,
                 # past the select) read the rows

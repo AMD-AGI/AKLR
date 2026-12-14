@@ -508,8 +508,7 @@ def route_scores(c, t):
 
 @flyc.jit
 def stage_route(c, t):
-    """vLLM's topk_hash_softplus_sqrt for token t (adapted from ROCm/ATOM's
-    ``stage_route``): the scores on every wave (``route_scores``), the top-k on wave 0
+    """vLLM's topk_hash_softplus_sqrt for token t: the scores on every wave (``route_scores``), the top-k on wave 0
     from each lane's sorted keys, a round's winner popping its lane's head."""
     lane, wave, red = c["lane"], c["wave"], c["red"]
     experts, topk = c["rs"].experts, c["rs"].topk
@@ -575,7 +574,7 @@ def load_route(c, tab):
 @flyc.jit
 def load_route_wave(c, tab):
     """``load_route_bitmaps``' table for a step's picks a lane of wave 0, with one
-    barrier (adapted from ROCm/ATOM's ``load_route_wave``): wave 0 polls the picks'
+    barrier: wave 0 polls the picks'
     ids, a pick a lane, wave 1 their weights, and wave 0 alone lays out the rest
     from a sort of its lanes (``wave_route_table``)."""
     s, tid, wave = c["S"], c["tid"], c["wave"]
@@ -603,8 +602,7 @@ def wave_route_table(ids, mine, lane, n, rs, tab):
     """The route table ``load_route_bitmaps`` lays out, for a step's ``n`` picks a
     lane of one wave (lane p's pick p of expert ``ids`` where ``mine``): the picks'
     (expert, pick) keys sorted ascending are the pick order, a slot's picks by token
-    ascending; a slot starts where the expert changes (adapted from ROCm/ATOM's
-    ``route.wave_route_table``, one token tile)."""
+    ascending; a slot starts where the expert changes (one token tile)."""
     valid = popcount(ballot(mine))
     key = mine.select(ids * 64 + lane, fx.Int32(rs.experts * 64))
     key = wave_sort_ascending(key, lane, 32 if n <= 32 else 64)
@@ -1522,7 +1520,7 @@ def contrib_load(c, j, i):
 
 
 # ------------------------------------------------------- down by queue units
-# One token tile (ROCm/ATOM's ``RouteShape.down_y``): the routed experts' (slot, hidden
+# One token tile: the routed experts' (slot, hidden
 # block) units, then the shared expert's, from the launch's down queue as the CTAs reach
 # down -- a CTA whose ug ended last finds the queue empty, where a fixed task a CTA left
 # the 64 CTAs with two tasks ending the stage. Each unit waits on its own slot's ug
