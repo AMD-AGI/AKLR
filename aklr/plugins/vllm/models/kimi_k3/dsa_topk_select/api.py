@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import logging
 
-import torch
-
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.kimi_k3.dsa_topk_select.contract import KIMI_K3_VLLM_DSA_TOPK_SELECT
@@ -41,25 +39,12 @@ def _once(message: str) -> None:
 )
 def _select_dcp_candidates(gathered, out):
     """vLLM's selection of each row's global top-k ids from the gathered keys [rows, world * topk] into out
-    [rows, topk], written in place; returns None, as vLLM's does. A call the contract does not state stays vLLM's."""
-    if (
-        gathered.dim() != 2
-        or out.dim() != 2
-        or gathered.dtype != torch.int64
-        or out.dtype != torch.int32
-        or gathered.shape[0] != out.shape[0]
-        or out.shape[0] == 0
-        or not gathered.is_contiguous()
-        or not out.is_contiguous()
-        or gathered.shape[1] % out.shape[1]
-    ):
-        _once(f"out of contract: gathered {tuple(gathered.shape)} {gathered.dtype}, out {tuple(out.shape)}/"
-              f"{out.stride()} {out.dtype}")  # fmt: skip
-        return FallbackReason.OUT_OF_CONTRACT
-    topk = out.shape[1]
-    result = kimi_k3_vllm_dsa_topk_select(gathered, dcp_size=gathered.shape[1] // topk, topk=topk, ids=out)
+    [rows, topk], written in place; returns None, as vLLM's does. A call the contract does not state stays vLLM's:
+    the dispatcher checks both tensors (vLLM's out is its indexer's top-k buffer, index_topk wide)."""
+    topk = out.shape[-1]
+    result = kimi_k3_vllm_dsa_topk_select(gathered, dcp_size=gathered.shape[-1] // topk, topk=topk, ids=out)
     if isinstance(result, FallbackReason):
-        _once(f"{result.value}: {out.shape[0]} rows")
+        _once(result.value)
         return result
-    _once(f"serves: {gathered.shape[1]} candidates a row")
+    _once("serves")
     return None
