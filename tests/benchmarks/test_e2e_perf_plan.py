@@ -136,9 +136,8 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
 
 
 def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
-    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images, not on the Kimi-K3.1 image: on vLLM with
-    stack.json's AITER, on SGLang with the image's (stack.json's AITER has its headers where SGLang 1.0.0's
-    sparse MLA decode build does not look for them)."""
+    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images with stack.json's AITER, not on the Kimi-K3.1
+    image (on SGLang, its recipe's command links the AITER headers where SGLang 1.0.0's JIT builds look for them)."""
     manifest = run_plan(tmp_path, "--models", "kimik31pro-fp4")
     assert sorted(g["framework"]["id"] for g in manifest["groups"]) == ["sglang", "vllm"]
     images = ci_images()
@@ -148,8 +147,7 @@ def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
         spec = read_json(
             tmp_path / f"plan/models/kimik31pro-fp4/targets/mi355x/frameworks/{framework}/plan.json"
         )
-        aiter = {"sglang": "image", "vllm": "stack"}[framework]
-        assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == aiter
+        assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == "stack"
         assert spec["weights"] == {
             "repo": "moonshotai/Kimi-K3.1-Pro",
             "revision": "d9e99b0792a5e93b78ea9bea62a68167e36ddd9e",
