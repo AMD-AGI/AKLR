@@ -1,0 +1,10 @@
+triton/numerics.md	§2: floor the scale as the reference does, max(amax / 448, fp32 tiny); a 1e-10 amax floor leaves groups the reference keeps a few low codes or zero.
+gemm/small_m.md	§4: a partial rounded below fp32 errs by its own size (cancelling 65537 and -65536 fold to 2 at 24 bits, 0 in bf16, not 1); random inputs never show it.
+cases/mxfp4_latent_moe_gluon_dim7168.md	aiter breaks top-k ties by its lane order (expert 252 first when every score is equal), not by the lower id.
+gemm/autotune.md	§5: key no cache on `tensor._version`: an inference tensor counts no writes, and reading the counter raises.
+gemm/wait_free_fold.md	a fold that polls other workgroups is wrong on a CU-limited stream however near its partners; the waiting split-K folds of the k3_bf16_splitk_* and bf16_n1536_k7168_m_bands case pages are withdrawn from serving.
+attention/split_kv.md	§2: a fold that polls other workgroups is wrong on a CU-limited stream however near its partners.
+SKILL.md	waits on other workgroups: bound the wait; where no share can be handed over, outwait the server's step timeout and fail.
+patterns/register_pressure.md	read registers from the descriptor (.amdhsa_next_free_vgpr, .amdhsa_accum_offset), not the metadata's .vgpr_count.
+profile.md	E1: rocprofv3 aborting under torch is image-specific: first run `timeout -s KILL 45 rocprofv3 --kernel-trace -- python -c 'import torch'`; only if that aborts, time kernels with torch.profiler. On vLLM 0.35 do not wrap `vllm serve` in rocprofv3 from its start (its workers hang); open torch-profiler windows after the server is ready.
+flydsl/SKILL.md	FlyDSL 0.5.0: inside a traced function a `return` under a plain `if` leaves only that branch and the code after it runs on (0.5.3 returns); write every static condition as `if const_expr(...)`.

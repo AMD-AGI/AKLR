@@ -1,0 +1,401 @@
+#!/bin/bash
+# container.sh (adapted from the forge1209 template): the forge container <prefix><tag>'s main process
+# (launcher.sh). Installs AKLR (editable, no dependencies: the image's packages stay) on the stack's AITER,
+# KernelForge (Hyperloom) and the claude CLI; waits for the agent's env in /dev/shm (piped in by launcher.sh, never
+# on disk or a command line); checks claude through the backend (FORGE_LLM: copilot, the node's bridge on
+# 127.0.0.1; gateway, an LLM gateway); runs forge_task prepare once (a starting kernel AKLR does not pass ends the
+# container with PREPARE_FAILED, no retry); then forge_loop.sh (FORGE_MODE=start) or forge_loop_resume.sh
+# (FORGE_MODE=resume) in a process group of its own, and waits for it. The run directory is on shared storage
+# ($T/run), so a later job resumes it; the container, and gpulock's hold on the GPU, end with the loop.
+# Sourced, it only defines its functions (the tests check the backends' env with llm_env_check, the book per round
+# with book_round, the accuracy per round with accuracy_pass, the loop's stop with stop_request and stop_guard).
+
+url_host() {  # a URL's host[:port], without a user, path or query
+  local h=${1#*://}
+  h=${h%%[/?#]*}
+  printf '%s' "${h##*@}"
+}
+
+llm_env_check() {  # <copilot|gateway> <bridge port>: the agent's env once its file is sourced; says what is wrong
+  # (never a key's value) and returns 1. copilot: the node's bridge at http://127.0.0.1:<port>, no gateway key or
+  # header; gateway: a gateway's http(s) address that is not this host, and its key.
+  local url=${ANTHROPIC_BASE_URL:-} host
+  case $1 in
+    copilot)
+      [ "$url" = "http://127.0.0.1:$2" ] || { echo "ANTHROPIC_BASE_URL is '$url', not the bridge's http://127.0.0.1:$2"; return 1; }
+      [ -z "${ANTHROPIC_API_KEY:-}${ANTHROPIC_CUSTOM_HEADERS:-}" ] || { echo "a gateway key or header is set"; return 1; } ;;
+    gateway)
+      [[ $url =~ ^https?://[^/?#]+ ]] || { echo "ANTHROPIC_BASE_URL is not an http(s) address of a gateway"; return 1; }
+      host=$(url_host "$url")
+      case $host in \[*) host=${host%%]*}] ;; *) host=${host%%:*} ;; esac
+      case ${host,,} in
+        127.* | localhost | localhost.* | 0.0.0.0 | "[::1]" | "[::]" | "")
+          echo "ANTHROPIC_BASE_URL is this host ($host): a gateway is not"; return 1 ;;
+      esac
+      [ -n "${ANTHROPIC_API_KEY:-}${ANTHROPIC_AUTH_TOKEN:-}" ] || { echo "no ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN"; return 1; } ;;
+    *) echo "FORGE_LLM is '$1', not copilot or gateway"; return 1 ;;
+  esac
+}
+
+redact() {  # $1 with the key's value, should an answer quote it, taken out
+  local s=$1 k
+  for k in "${ANTHROPIC_API_KEY:-}" "${ANTHROPIC_AUTH_TOKEN:-}"; do
+    if [ ${#k} -ge 8 ]; then s=${s//"$k"/<key>}; fi
+  done
+  printf '%s' "$s"
+}
+
+# BOOK_BREACHES: the rounds in a row that broke the book rule (book_rule_msg.txt, at the top of the book's SKILL.md);
+# BOOK_UNCOPIED: the rounds in a row skipped for want of a copied implementer session
+BOOK_BREACHES=0 BOOK_UNCOPIED=0
+
+book_round() {  # <a line of book_check.py>: the round's BOOK_READ, BOOK_MISSED, BOOK_UNNAMED or BOOK_SKIP line in
+  # progress. MISSED (the plan named pages, the implementer opened none) and UNNAMED (it named none, none opened) break
+  # the rule, and the second such round in a row stops the loop after it (.stop) for a person to look: a rule the
+  # loop only records goes unread, as MiniMax-M3.1's MoE forge's rounds 2 and 3 did, the plan's pages named and none
+  # opened. A round with no implementer session to judge (SKIP: none ran, the round measured a candidate an earlier
+  # lane queued; or none was copied out) neither counts nor resets. A copy that failed is the node's trouble, not
+  # the agents': it stops nothing, and the second such round in a row is a BOOK_WARN for the person watching
+  local verdict=$1
+  [[ $verdict == SKIP* && $verdict == *"no implementer session copied"* ]] && BOOK_UNCOPIED=$((BOOK_UNCOPIED + 1))
+  [[ $verdict == SKIP* ]] || BOOK_UNCOPIED=0
+  case $verdict in
+    READ*) BOOK_BREACHES=0; st "BOOK_READ ${verdict#READ }" ;;
+    MISSED*) BOOK_BREACHES=$((BOOK_BREACHES + 1)); st "BOOK_MISSED ${verdict#MISSED } (breach $BOOK_BREACHES in a row)" ;;
+    UNNAMED*) BOOK_BREACHES=$((BOOK_BREACHES + 1)); st "BOOK_UNNAMED ${verdict#UNNAMED } (breach $BOOK_BREACHES in a row)" ;;
+    SKIP*) st "BOOK_SKIP ${verdict#SKIP }" ;;
+    *) return 0 ;;
+  esac
+  if [ "$BOOK_UNCOPIED" -ge 2 ]; then
+    st "BOOK_WARN: $BOOK_UNCOPIED rounds in a row with no implementer session copied out of /root/.claude/projects: the book goes unjudged"
+  fi
+  if [ "$BOOK_BREACHES" -ge 2 ]; then
+    st "BOOK_STOP: two rounds in a row broke the book rule; the loop stops after this round (.stop) for a person to look"
+    # (stop_request: the round judged is the last that runs; an earlier request stands)
+    local n
+    [[ $verdict =~ ^[A-Z]+\ iter\ ([0-9]+): ]] && n=${BASH_REMATCH[1]} \
+      || n=$(rounds_started "$RUN/workspace/forge_experiments/events.jsonl")
+    stop_request "$n" "the book gate after round $n"
+  fi
+}
+
+# The loop's stop. KernelForge's forge-loop looks for <workspace>/.stop once a round, at the top of its iteration loop,
+# and ends there (force_stop). A .stop FILE made while one of its read-only agent sessions is open (a round's lesson
+# summarizer, which starts as the round's result lands, when the book gate fires; orchestration resumes) is deleted as
+# that session ends: its workspace guard counts every new file in the workspace, git-ignored ones too, as a protected
+# file the session changed, and restores the workspace without it ("[lesson] no summary (WorkspaceSafetyError: the
+# read-only session changed the workspace ...)"); the next round's look finds nothing (k31v_kda_pre 12-13: the gate's
+# .stop at 15:50:54, the lesson's restore by 15:51:03, two more rounds). So the stop is an empty DIRECTORY, which no
+# guard inventories (they list files), and a request, $RUN/stop_after (the last round that may run, and why), to
+# which stop_guard holds the loop where the request came after KernelForge had looked.
+STOP_POLL=${STOP_POLL:-5} STOP_GRACE=${STOP_GRACE:-120}
+
+rounds_started() {  # <events.jsonl>: the last round the loop has started (0: none yet)
+  local n
+  n=$(grep -h '"type": "iteration_started"' "$1" 2> /dev/null | grep -o '"iter": [0-9]*' | grep -o '[0-9]*$' | sort -n | tail -1)
+  printf '%s\n' "${n:-0}"
+}
+
+stop_request() {  # <the last round that may run> <why>: .stop made, and the request kept unless one is already there
+  [ -e "$RUN/workspace/.stop" ] || mkdir -p "$RUN/workspace/.stop"
+  [ -s "$RUN/stop_after" ] && return 0
+  printf '%s %s\n' "$1" "$2" > "$RUN/stop_after.new" && mv -f "$RUN/stop_after.new" "$RUN/stop_after"
+}
+
+stop_guard() {  # <the loop's pid, also its process group>: every STOP_POLL s until the loop ends. Once a stop is
+  # requested, .stop is put back if it went, and a round past the last one allowed (it started before .stop was there,
+  # or found none) ends the loop's process group at its start: TERM, which KernelForge holds off while it publishes a
+  # best commit, KILL after STOP_GRACE s. Rounds that ended keep their results: run_state.json is written whole
+  # (a rename), events.jsonl a line at a time, so a resume goes on from the last round that ended.
+  local pid=$1 last why started i
+  while kill -0 "$pid" 2> /dev/null; do
+    if [ -s "$RUN/stop_after" ] && read -r last why < "$RUN/stop_after" && [[ $last =~ ^[0-9]+$ ]]; then
+      if [ ! -e "$RUN/workspace/.stop" ] && mkdir -p "$RUN/workspace/.stop"; then
+        st "STOP_RESTORED .stop, gone from the workspace ($why)"
+      fi
+      started=$(rounds_started "$RUN/workspace/forge_experiments/events.jsonl")
+      if [ "$started" -gt "$last" ]; then
+        st "STOP_GUARD round $started started past the last one allowed, $last ($why): its process group ends"
+        kill -TERM -- "-$pid" 2> /dev/null
+        for ((i = 0; i < STOP_GRACE; i += STOP_POLL)); do
+          kill -0 "$pid" 2> /dev/null || return 0
+          sleep "$STOP_POLL"
+        done
+        kill -KILL -- "-$pid" 2> /dev/null
+        st "STOP_GUARD the loop outlived TERM by ${STOP_GRACE}s: KILL"
+        return 0
+      fi
+    fi
+    sleep "$STOP_POLL"
+  done
+}
+
+accuracy_pass() {  # each round ended since the last pass: its ACCURACY line in progress (accuracy_round.py, which
+  # keeps what it read in $RUN/accuracy_rounds.json; its first call only sets that)
+  local line
+  while IFS= read -r line; do
+    [ -n "$line" ] && st "$line"
+  done < <(python3 "$B/accuracy_round.py" "$RUN" 2> /dev/null)
+}
+
+hook_commit() {  # <workspace> <hook>: the hook's change to the task committed as the task's own, as KernelForge refuses
+  # to start on uncommitted tracked changes (a direction a hook added to program.md stopped a loop in 20 s); prints a
+  # note where there was one
+  [ -n "$(git -C "$1" status --porcelain 2> /dev/null)" ] || return 0
+  git -C "$1" add -A && git -C "$1" -c user.name=forge_task -c user.email=forge_task@local commit -qm "$2" || return 1
+  printf '(its workspace change committed) '
+}
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+set -uo pipefail
+RUN=$T/run A=$B/aklr P=$T/progress
+# an op of several ranks is timed on a pool of rank processes that outlive each driver call (forge_task's driver):
+# its ranks join their group and build their inputs once, not every round
+export FORGE_RANKS_POOL=${FORGE_RANKS_POOL:-1}
+# the kernel optimization book forge_task's forge_loop.sh points every agent at (--skill-dir) is the tree's; with
+# FORGE_BOOKSNAP launcher.sh mounts another copy (a fixed commit's) read-only at /book, and it replaces the tree's
+BOOKSRC=${BOOKSRC:-} BOOK=$A/harness/skills/kernel-optimization-book
+LLM=${FORGE_LLM:-copilot} MODEL=${FORGE_MODEL:-} PORT=${FORGE_BRIDGE_PORT:-18766} ENVF=/dev/shm/${FORGE_ENV_NAME:-}
+st() { echo "$(date -u +%FT%TZ) [ct $TAG] $*" | tee -a "$P"; }
+die() { st "FAILED: $*"; exit 1; }
+export PIP_BREAK_SYSTEM_PACKAGES=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+export FLYDSL_RUNTIME_CACHE_DIR=$B/flydsl_cache PATH=/root/.local/bin:$PATH
+git config --global --add safe.directory '*'
+cd /tmp || exit 1
+# the tag's own environment, if it has one (the baseline's framework switches)
+# shellcheck source=/dev/null
+[ -f "$T/env.sh" ] && . "$T/env.sh"
+
+# 0. the cards: HIP_VISIBLE_DEVICES=<gpu> (one card, or several for an op on several ranks) shows exactly those
+# devices, in that order, on those GPUs' PCI buses
+[ "${HIP_VISIBLE_DEVICES:-}" = "$FORGE_GPU" ] || die "HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-} is not $FORGE_GPU"
+python3 - << 'PY' || die "the device check"
+import os, torch
+cards = os.environ["FORGE_GPU"].split(",")
+wants = [w.lower() for w in os.environ.get("EXPECT_BUS", "").split(",")] if os.environ.get("EXPECT_BUS") else []
+n = torch.cuda.device_count()
+assert n == len(cards), f"{n} devices visible, {len(cards)} cards given"
+for i, card in enumerate(cards):
+    p = torch.cuda.get_device_properties(i)
+    want = wants[i] if i < len(wants) else ""
+    got = (f"{getattr(p, 'pci_domain_id', 0):04x}:{p.pci_bus_id:02x}:{getattr(p, 'pci_device_id', 0):02x}"
+           if hasattr(p, "pci_bus_id") else "")
+    assert not (want and want != "?" and got) or want.startswith(got), f"device {i} is on {got}, GPU {card} on {want}"
+    print("device", i, p.name, p.gcnArchName, got, "expected", want or "?")
+PY
+st "0 DEVICE_OK GPU $FORGE_GPU"
+if [ -n "$BOOKSRC" ]; then
+  [ -f "$BOOKSRC/kernel-optimization-book/SKILL.md" ] || die "no book at $BOOKSRC"
+  { rm -rf "$BOOK" && cp -a "$BOOKSRC/kernel-optimization-book" "$BOOK" && chmod -R u+w "$BOOK"; } \
+    || die "the book copy into the tree at $BOOK"
+  st "0b BOOK $(cat "$BOOKSRC/COMMIT" 2> /dev/null || echo ?) at $BOOK"
+else
+  [ -f "$BOOK/SKILL.md" ] || die "the tree has no book at $BOOK (give FORGE_BOOKSNAP)"
+  st "0b BOOK the tree's own at $BOOK"
+fi
+# the book made ready before the loop starts (book_prep.py): the book rule (book_rule_msg.txt) at the top of its
+# SKILL.md, which every agent carries through --skill-dir and KernelForge puts each session's prompt together from,
+# the single implementer's included, and the book's known corrections (book_errata.txt) on the pages they correct. A
+# forge-say message reached an implementer only while newer ones left it room in KernelForge's 4000 characters, and a
+# SKILL.md changed mid-run reaches a lane's new session, not a prompt put together before. Run again on a resume, it
+# adds nothing
+what=$(python3 "$B/book_prep.py" "$BOOK" "$B/book_rule_msg.txt" "$B/book_errata.txt") \
+  || die "the book rule and corrections into $BOOK: $what"
+st "0c BOOK_RULE and corrections in the book: $what"
+
+# 1. the AITER the daily recipe serves on (install_aklr.sh <FORGE_FW> <FORGE_AITER>: stack.json's, or the image's own
+# where the recipe has no "aiter" key, as DeepSeek's vLLM recipe), then AKLR, KernelForge, ruff, claude. Every
+# package already in the image is held at its version.
+if [ ! -f /root/.forge_installed ]; then
+  (cd "$A" && bash scripts/install_aklr.sh "$B/cache" "${FORGE_FW:-sglang}" "${FORGE_AITER:-stack}") > "$T/logs/install_stack.log" 2>&1 \
+    || die "install_aklr.sh ${FORGE_FW:-sglang} ${FORGE_AITER:-stack} ($T/logs/install_stack.log)"
+  st "1a STACK_OK $(grep -E 'amd-aiter .* flydsl' "$T/logs/install_stack.log" | tail -1)"
+  python3 -m pip freeze 2> /dev/null | grep -E '^[A-Za-z0-9_.-]+==' > /tmp/image_pins.txt
+  (cd "$A" && SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0+forge python3 -m pip install -q --no-deps --no-build-isolation -e .) \
+    > "$T/logs/pip_aklr.log" 2>&1 || die "pip install -e AKLR ($T/logs/pip_aklr.log)"
+  python3 -m pip install -q --no-deps -e "$B/forge/Hyperloom" > "$T/logs/pip_hyperloom.log" 2>&1 || die "pip install -e Hyperloom"
+  # KernelForge's [forge] extra without openai-codex (the OpenAI side, unused here)
+  python3 -m pip install -q -c /tmp/image_pins.txt "claude-agent-sdk>=0.2.110" "openai>=1.50" "httpx>=0.27" click PyYAML \
+    "anthropic>=0.40" markdownify cachetools "ruff==0.15.12" >> "$T/logs/pip_hyperloom.log" 2>&1 \
+    || die "KernelForge's dependencies ($T/logs/pip_hyperloom.log)"
+  mkdir -p /root/.local/bin && cp "$B/forge/claude" /root/.local/bin/claude && chmod +x /root/.local/bin/claude
+  touch /root/.forge_installed
+fi
+python3 - << 'PY' > "$T/pkgs.txt" || die "imports"
+import importlib.metadata as m, aklr, kernelforge.cli, claude_agent_sdk, flydsl
+for p in ("torch", "flydsl", "amd-aiter", "vllm", "aklr", "hyperloom-inference_optimizer", "claude-agent-sdk", "ruff"):
+    try:
+        print(p, m.version(p))
+    except Exception:
+        print(p, "-")
+PY
+# a FlyDSL starting kernel needs the FlyDSL it was written for (FORGE_FLYDSL_MIN, 0.5 by default: a 0.4 image's
+# returns inside a traced if fall through); a Triton or Gluon one needs none
+if [ "${FORGE_BACKEND:-flydsl}" = flydsl ]; then
+  python3 - "${FORGE_FLYDSL_MIN:-0.5}" << 'PY' || die "flydsl is older than ${FORGE_FLYDSL_MIN:-0.5}: $(grep flydsl "$T/pkgs.txt")"
+import sys
+
+import flydsl
+
+def parts(v):
+    return tuple(int(x) for x in v.split("+")[0].split(".")[:3] if x.isdigit())
+
+sys.exit(0 if parts(flydsl.__version__) >= parts(sys.argv[1]) else 1)
+PY
+fi
+# AKLR's AITER provider ops attach through aiter.plugin: on an AITER without it (an image's own, as a recipe with no
+# "aiter" key serves) none of them is served, so a provider op forged there could not be delivered
+plugin=$(python3 -c 'import importlib.util; print("yes" if importlib.util.find_spec("aiter.plugin") else "no")' 2> /dev/null || echo no)
+case "$REGIME" in
+  */plugins/aiter/*) [ "$plugin" = yes ] || die "AITER ${FORGE_AITER:-stack} has no aiter.plugin: AKLR's AITER provider ops do not attach on it, and this op is one (FORGE_RECIPE: the recipe it is delivered under)" ;;
+esac
+python3 -m kernelforge.cli forge-loop --help > /dev/null 2>&1 || die "kernelforge forge-loop --help"
+st "1 INSTALL_OK $(tr '\n' ' ' < "$T/pkgs.txt")| AITER ${FORGE_AITER:-stack}, aiter.plugin $plugin | claude $(claude --version 2> /dev/null | head -1)"
+
+# 2. the agent's env (piped in by launcher.sh), checked for its backend, then one claude -p through it; only the
+# variables' names are recorded. A --prepare-only start runs no agent and skips it.
+if [ "${PREPARE_ONLY:-}" != 1 ]; then
+  [ -n "${FORGE_ENV_NAME:-}" ] || die "no FORGE_ENV_NAME (launcher.sh gives it)"
+  for _ in $(seq 1 360); do [ -s "$ENVF" ] && break; sleep 10; done
+  if [ ! -s "$ENVF" ]; then
+    [ "$LLM" = copilot ] && die "no $ENVF after 60 min (the bridge's key: the deployment's own tool)"
+    die "no $ENVF after 60 min (pipe it: <command printing the env> | launcher.sh $TAG $FORGE_GPU <regime> env)"
+  fi
+  unset ANTHROPIC_BASE_URL ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS CLAUDE_CODE_OAUTH_TOKEN
+  set -a
+  # shellcheck source=/dev/null
+  . "$ENVF"
+  set +a
+  why=$(llm_env_check "$LLM" "$PORT") || die "the agent's env ($ENVF, $LLM): $why"
+  export ANTHROPIC_CUSTOM_MODEL_OPTION="$MODEL" ANTHROPIC_CUSTOM_MODEL_OPTION_NAME="$MODEL ($LLM)" \
+    ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION="the forge agents' model, through the $LLM backend" \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 FORGE_AGENT_CLI=/root/.local/bin/claude
+  compgen -e | grep -E '^(ANTHROPIC|CLAUDE)' | sort | tr '\n' ' ' > "$T/agent_env_names.txt"
+  out=$(cd /tmp && timeout 240 claude -p "reply with exactly: CLAUDE_OK" --model "$MODEL" 2>&1 | tail -1)
+  echo "$out" | grep -q CLAUDE_OK || die "claude through the $LLM backend answered: $(redact "$out" | cut -c1-200)"
+  if [ "$LLM" = copilot ]; then
+    st "2 BRIDGE_OK claude -p through 127.0.0.1:$PORT ($MODEL); env names: $(cat "$T/agent_env_names.txt")"
+  else
+    st "2 GATEWAY_OK claude -p through $(url_host "$ANTHROPIC_BASE_URL") ($MODEL); env names: $(cat "$T/agent_env_names.txt")"
+  fi
+fi
+
+# 3. the task, once; a starting kernel AKLR does not pass stops here, recorded, without a retry
+if [ ! -x "$RUN/forge_loop.sh" ]; then
+  [ "$FORGE_MODE" = resume ] && die "resume without a prepared run"
+  [ -e "$RUN" ] && mv "$RUN" "$RUN.failed_$(date -u +%m%d_%H%M%S)"
+  rm -f "$T/PREPARE_FAILED"
+  family=(); for r in ${FORGE_FAMILY:+${FORGE_FAMILY//,/ }}; do family+=(--schema-file "$r"); done
+  gate=(); [ "${FORGE_BASELINE_GATE:-1}" = 0 ] && gate=(--no-baseline-gate)
+  [ "${FORGE_NONDETERMINISTIC:-0}" = 1 ] && gate+=(--allow-nondeterministic)
+  [ "${FORGE_SLICE_GATE:-1}" = 0 ] && gate+=(--no-slice-gate)
+  [ -n "${FORGE_SLICE_DRIFT_DB:-}" ] && gate+=(--slice-drift-db "$FORGE_SLICE_DRIFT_DB")
+  (cd "$A" && python3 harness/scripts/forge_task prepare --schema-file "$REGIME" "${family[@]}" --starting-kernel "$KDIR" --run-dir "$RUN" \
+    --aklr-root "$A" --kernel-backend "${FORGE_BACKEND:-flydsl}" ${FORGE_WHY_NOT_FLYDSL:+--why-not-flydsl "$FORGE_WHY_NOT_FLYDSL"} --anchor "$(cat "$T/anchor" 2> /dev/null || echo baseline)" \
+    ${FORGE_SERVED_MAKER:+--served-maker "$FORGE_SERVED_MAKER"} ${FORGE_MAX_LAUNCHES:+--max-launches "$FORGE_MAX_LAUNCHES"} \
+    "${gate[@]}" \
+    ${FORGE_SERVED_ROUTES:+--served-routes "$FORGE_SERVED_ROUTES"} ${FORGE_SERVED_HITS:+--served-hits "$FORGE_SERVED_HITS"} \
+    ${FORGE_SERVED_SETS:+--served-sets "$FORGE_SERVED_SETS"}) \
+    > "$T/logs/prepare.log" 2>&1
+  rc=$?
+  if [ "$rc" != 0 ]; then
+    why=$(grep -E '^error:|aklr_findings:|AKLR does not pass|timed no baseline|Error' "$T/logs/prepare.log" | head -6 | tr '\n' ' ' | cut -c1-400)
+    echo "rc=$rc ${why:-see $T/logs/prepare.log}" > "$T/PREPARE_FAILED"
+    st "PREPARE_FAILED rc=$rc: ${why:-see $T/logs/prepare.log}; no loop started (fix the starting kernel, then start again)"
+    exit 3
+  fi
+  # a task scored against its starting kernel (serving's inputs, --anchor start) has no baseline.json
+  if [ -f "$RUN/baseline.json" ]; then anchor="baseline $(tr -d '\n ' < "$RUN/baseline.json" | cut -c1-240)"; else anchor="anchored at the starting kernel"; fi
+  st "3 PREPARED $(grep '^task:' "$T/logs/prepare.log"); $anchor"
+fi
+# 3b. the tag's own change to the prepared task before its first loop ($T/before_loop.sh, given RUN, T and A), once
+if [ -f "$T/before_loop.sh" ] && [ ! -e "$RUN/.before_loop_done" ]; then
+  env RUN="$RUN" T="$T" A="$A" timeout 3600 bash "$T/before_loop.sh" > "$T/logs/before_loop.log" 2>&1 \
+    || die "before_loop.sh rc=$? ($T/logs/before_loop.log): no loop started"
+  committed=$(hook_commit "$RUN/workspace" before_loop.sh) || die "before_loop.sh changed the workspace and the change could not be committed"
+  touch "$RUN/.before_loop_done"
+  st "3b BEFORE_LOOP_OK $committed$(tail -n 2 "$T/logs/before_loop.log" | tr '\n' ' ' | cut -c1-500)"
+fi
+
+if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this stack, beside baseline.json's
+  (cd "$RUN/workspace" && timeout 3600 python3 driver.py --bench-mode) > "$T/logs/start_kernel_bench.log" 2>&1
+  st "PREPARE_ONLY: rc=$? $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
+  # the tag's own follow-up on the same card, if it has one ($T/after_prepare.sh, given RUN, T, A and KDIR)
+  if [ -f "$T/after_prepare.sh" ]; then
+    env RUN="$RUN" T="$T" A="$A" KDIR="$KDIR" timeout 5400 bash "$T/after_prepare.sh" > "$T/logs/after_prepare.log" 2>&1
+    st "AFTER_PREPARE rc=$?: $(tail -n 3 "$T/logs/after_prepare.log" | tr '\n' ' ' | cut -c1-400)"
+  fi
+  exit 0
+fi
+
+# 4. the loop, fitted to the job's end (20 min kept), in a process group of its own
+if [ -n "${MAX_HOURS:-}" ]; then H=$MAX_HOURS; else
+  H=$(python3 -c "import datetime as d,os; e=d.datetime.fromisoformat(os.environ['END_UTC'].replace('Z','+00:00')); e=e if e.tzinfo else e.replace(tzinfo=d.timezone.utc); r=(e-d.datetime.now(d.timezone.utc)).total_seconds()/3600-1/3; print(f'{int(r*10)/10:.1f}')")
+fi
+python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
+  || die "only $H h left before ${END_UTC:-?} (forge-loop needs >= 1.0)"
+SCRIPT=$RUN/forge_loop.sh
+# a prepared run whose loop never started has no run_state.json: its first loop is forge_loop.sh, also under --resume
+if [ "$FORGE_MODE" = resume ]; then
+  # a resume goes on: an earlier stop's .stop (a directory since 12-14, a file before) and request go
+  rm -rf "$RUN/workspace/.stop" "$RUN/stop_after"
+fi
+if [ "$FORGE_MODE" = resume ] && [ -e "$RUN/workspace/forge_experiments/run_state.json" ]; then
+  SCRIPT=$RUN/forge_loop_resume.sh
+fi
+# --gpu is this container's own card: HIP_VISIBLE_DEVICES=<gpu> shows only that GPU of all eight, so --gpu 0
+# would put every process KernelForge starts on GPU 0, another session's. Several cards (an op on several ranks): no
+# --gpu, every process inherits HIP_VISIBLE_DEVICES with all of them (KernelForge's --gpu moves the campaign to one)
+GPU_ARG=(--gpu "$FORGE_GPU")
+[[ $FORGE_GPU == *,* ]] && GPU_ARG=()
+# no loop without the book: the script's --skill-dir names the book, and the book holds its SKILL.md
+if ! grep -q -- "--skill-dir $BOOK " "$SCRIPT" || [ ! -f "$BOOK/SKILL.md" ]; then
+  die "$(basename "$SCRIPT") gives no --skill-dir $BOOK with a SKILL.md: no loop without the book"
+fi
+FE=$RUN/workspace/forge_experiments
+# FORGE_NULL_PAIRS: the incumbent's pairs beside itself that measure the noise floor (KernelForge's 5 by default; a
+# two-rank layer kernel's took 33 minutes before its rank pool, and 3 leave a 3-hour loop more rounds)
+accuracy_pass  # before the loop: what accuracy.jsonl holds now (prepare's check) is no round's
+setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec 1200 \
+  --profile-timeout-sec 900 --no-experience-kb --no-kb-warmstart --no-pr-kb \
+  ${FORGE_NULL_PAIRS:+--null-control-pairs "$FORGE_NULL_PAIRS"} \
+  >> "$T/logs/forge_loop.log" 2>&1 < /dev/null &
+echo $! > "$RUN/forge_loop.pid"
+# every round this container runs is judged for the book (book_check.py: each implementer against the plan it was
+# given, the round by the lane its result came from) and recorded (book_round), a line in progress that also says
+# which pages the plan named and the implementer did not open, each lane's verdict, and how many implementer sessions
+# carried the rule in their SKILL.md and in their first message; two breaches in a row stop the loop
+SEEN=$(grep -c '"iteration_result"' "$FE/events.jsonl" 2> /dev/null)
+SEEN=${SEEN:-0}
+# and every round's accuracy, an ACCURACY line in progress (accuracy_round.py): the least margin of its checks that
+# passed, against the reference and the framework's baseline, and the cases shrunk under half the start's, read from
+# the checks the driver appends to $RUN/accuracy.jsonl (KernelForge keeps no driver's output)
+# a last look once the loop has ended: its last round's result can land seconds before it exits
+(
+  book_pass() {
+    while read -r verdict; do
+      [ -n "$verdict" ] || continue
+      SEEN=$((SEEN + 1))
+      # the round's transcripts out of the container as it ends (a container stopped before LOOP_ENDED keeps them),
+      # readable outside it (they are root's, 0600): the evidence of what each round's agents opened
+      mkdir -p "$RUN/claude_sessions" && cp -ru /root/.claude/projects/. "$RUN/claude_sessions/" 2> /dev/null
+      chmod -R a+rX "$RUN/claude_sessions" 2> /dev/null
+      book_round "$verdict"
+    done < <(python3 "$B/book_check.py" "$FE" "$SEEN" "$BOOK" 2> /dev/null)
+    accuracy_pass
+  }
+  while kill -0 "$(cat "$RUN/forge_loop.pid")" 2> /dev/null; do book_pass; sleep 20; done
+  book_pass
+) &
+WATCH=$!
+# the stop held to its round (stop_guard): the book gate's, or launcher.sh stop's
+stop_guard "$(cat "$RUN/forge_loop.pid")" &
+GUARD=$!
+st "4 LOOP_STARTED $(basename "$SCRIPT") --max-hours $H, pgid $(cat "$RUN/forge_loop.pid"), log $T/logs/forge_loop.log"
+wait "$(cat "$RUN/forge_loop.pid")"
+rc=$?
+wait "$WATCH" "$GUARD" 2> /dev/null
+st "LOOP_ENDED rc=$rc; claude left: $(pgrep -fc 'claude' || echo 0)"
+[ -d "$RUN/rank_pool" ] && touch "$RUN/rank_pool/stop"  # the ranks' pool ends with the loop
+# the records the loop wrote as root (lessons, meta, orchestration): readable to the sessions that mine them
+chmod -R a+rX "$RUN/workspace/forge_experiments" "$RUN/aklr_validate" 2> /dev/null

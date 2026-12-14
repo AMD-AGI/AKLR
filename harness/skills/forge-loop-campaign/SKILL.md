@@ -36,6 +36,13 @@ rather than a person at a terminal.
   the clone, `aklr export check` in step 6 rejects it: its name is not its content hash.
 - Pick one card nobody uses (`rocm-smi --showmeminfo vram`, `rocm-smi --showpids`) and use it in steps 1, 2
   and 5. Another process on the card makes every timing on it meaningless.
+- **An op of several ranks** (its contract's `ranks`, a TP group's: a whole layer's kernel) needs that many idle
+  cards at once. The driver spawns a process a rank and scores the slowest rank's median (README § Serving's
+  inputs, and an op of several ranks): make the cards visible to every step (`HIP_VISIBLE_DEVICES=0,1`), and give
+  forge-loop no `--gpu` or `--gpu-pool` (one card each) and no `--nproc-per-node`.
+- **An op whose speed depends on its inputs' values** (a MoE's routes, a layer's activations): prepare on serving's
+  inputs, `--served-routes` for a MoE's routes or the op's own `--served-maker module:function` (one dict of inputs
+  a rank for an op of several ranks); the contract's draw is then validate's alone.
 
 ## Step 2: launch in the background
 

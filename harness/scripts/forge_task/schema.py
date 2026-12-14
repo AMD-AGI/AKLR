@@ -41,6 +41,10 @@ class Schema:
     outputs: dict[str, dict]
     compare: dict[str, object]
     workloads: tuple[Workload, ...]
+    # the op folder under aklr/plugins/ (vllm/layers/<op>, aiter/provider/<op>): where a delivered kernel goes
+    op_package: str = ""
+    # the contract the schema is of: a family's schemas share it
+    contract_id: str = ""
 
     @property
     def constant_axes(self) -> dict[str, int]:
@@ -68,9 +72,17 @@ def find(aklr_root: Path, name: str) -> Path:
     return matches[0]
 
 
+def _op_package(op_folder: Path) -> str:
+    """The op folder's path under aklr/plugins/ (a regime laid out as the tree under a shared directory holds it too);
+    an AITER provider's op where no plugins/ is in the path."""
+    parts = op_folder.parts
+    plugins = [i for i, part in enumerate(parts) if part == "plugins"]
+    return "/".join(parts[plugins[-1] + 1 :]) if plugins else f"aiter/provider/{op_folder.name}"
+
+
 def load(path: Path) -> Schema:
-    """Load a schema file kept where AKLR keeps them, aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/<uuid>.json: the
-    op folder is where a delivered kernel goes."""
+    """Load a schema file kept where AKLR keeps them, aklr/plugins/<plugin's op folder>/impls/<language>/<name>/<uuid>.json
+    (aiter/provider/<op>, vllm/layers/<op>, ...): the op folder is where a delivered kernel goes."""
     path = path.resolve()
     if len(path.parents) < 4 or path.parents[2].name != "impls":
         raise SchemaError(f"{path}: not under aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/")
@@ -80,6 +92,7 @@ def load(path: Path) -> Schema:
             path=path,
             op_dir=path.parents[3].name,
             name=str(data["name"]),
+            contract_id=str(data.get("contract_id", "")),
             description=str(data.get("description") or "").strip(),
             op_type=str(data["op_type"]),
             axes=dict(data["axes"]),
@@ -88,9 +101,25 @@ def load(path: Path) -> Schema:
             outputs=dict(data["outputs"]),
             compare=dict(data.get("compare", {})),
             workloads=tuple(Workload(axes=dict(w["axes"])) for w in data["workloads"]),
+            op_package=_op_package(path.parents[3]),
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise SchemaError(f"{path}: not an AKLR schema: {error}") from None
     if not schema.workloads:
         raise SchemaError(f"{path}: the schema serves no workload")
     return schema
+
+
+def family(schemas: list[Schema]) -> list[Schema]:
+    """Schemas one kernel is scored on together: one contract, one op folder, each name once."""
+    first = schemas[0]
+    for schema in schemas[1:]:
+        if (schema.contract_id, schema.op_package) != (first.contract_id, first.op_package):
+            raise SchemaError(
+                f"{schema.path}: {schema.contract_id} in {schema.op_package}, not {first.contract_id} in {first.op_package}: "
+                "one kernel is scored on one contract's schemas"
+            )
+    names = [schema.name for schema in schemas]
+    if len(set(names)) < len(names):
+        raise SchemaError(f"a schema given twice: {', '.join(names)}")
+    return schemas

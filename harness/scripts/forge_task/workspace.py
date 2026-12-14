@@ -34,6 +34,9 @@ SKILLS = {
     "gluon": (BOOK, BOOK / "triton", RULES),
 }
 
+# The language AKLR records a kernel of a backend in: a Gluon kernel is a Triton one (triton.experimental.gluon)
+AKLR_LANGUAGE = {"gluon": "triton"}
+
 # A torch statement that computes a plain gemm-contract schema into its preallocated output, by the operand rank.
 _TORCH_GEMMS = {
     2: "torch.matmul(a, b.t() if trans_b else b, out=out)",
@@ -86,6 +89,10 @@ class Run:
     def schema_json(self) -> Path:
         return self.root / "schema.json"
 
+    def schema_jsons(self, count: int) -> list[Path]:
+        """The copies of a family's schemas: the first is schema.json, the others schema_<i>.json."""
+        return [self.schema_json, *(self.root / f"schema_{i}.json" for i in range(1, count))]
+
     @property
     def validate_dir(self) -> Path:
         return self.root / "aklr_validate"
@@ -93,6 +100,14 @@ class Run:
     @property
     def baseline_json(self) -> Path:
         return self.root / "baseline.json"
+
+    @property
+    def served_inputs(self) -> Path:
+        return self.root / "served_inputs.pt"
+
+    @property
+    def start_kernel(self) -> Path:
+        return self.root / "start_kernel"
 
     @property
     def start_script(self) -> Path:
@@ -167,8 +182,34 @@ def _workload_table(schema: Schema) -> str:
     return "\n".join(rows)
 
 
-def program_md(schema: Schema, *, aklr_root: Path, language: str, anchor: str, schema_json: Path) -> str:
-    """The implementer's brief: the task, AKLR's contract for it, and its workloads."""
+def _family_md(schemas: list[Schema], schema_jsons: list[Path]) -> str:
+    """What a family's brief adds: the other schemas the same kernel is scored on, each with its workloads."""
+    parts = [
+        "",
+        "## One kernel for the family",
+        "",
+        f"The same `kernel.py` is scored on {len(schemas)} schemas of this contract at once, every workload of each "
+        "(cases `<schema>/<workload>`): the score is over all of them, so a change that speeds one shape and only "
+        "ties the others is worth little. Read the shapes from the inputs; specialize by shape inside the kernel "
+        "where one tiling cannot serve them all.",
+    ]
+    for schema, path in zip(schemas, schema_jsons):
+        constants = ", ".join(f"{k}={v}" for k, v in schema.constant_axes.items()) or "none"
+        parts += ["", f"### `{schema.name}` ({constants}; `{path}`)", "", _workload_table(schema)]
+    return "\n".join(parts) + "\n"
+
+
+def program_md(
+    schema: Schema,
+    *,
+    aklr_root: Path,
+    language: str,
+    anchor: str,
+    schema_json: Path,
+    why_not_flydsl: str = "",
+) -> str:
+    """The implementer's brief: the task, AKLR's contract for it, and its workloads; a run in another backend than
+    FlyDSL says why."""
     constants = ", ".join(f"{k}={v}" for k, v in schema.constant_axes.items())
     return _fill(
         (ASSETS / "program.md").read_text(encoding="utf-8"),
@@ -188,49 +229,139 @@ def program_md(schema: Schema, *, aklr_root: Path, language: str, anchor: str, s
             "AKLR_ROOT": str(aklr_root),
             "WORKLOAD_TABLE": _workload_table(schema),
             "ANCHOR": _ANCHORS[anchor],
+            "BACKEND": (
+                "FlyDSL is the backend: the start, every candidate and any rewrite are FlyDSL. A candidate in another "
+                "language is read for its structure, not delivered."
+                if language == "flydsl"
+                else f"This run is in {language}, not FlyDSL, the first choice: {why_not_flydsl}"
+            ),
         },
     )
 
 
 def materialize(
-    schema: Schema,
+    schema: Schema | list[Schema],
     root: Path,
     *,
     aklr_root: Path,
     language: str,
     starting_kernel: dict[str, str],
     anchor: str,
+    why_not_flydsl: str = "",
+    served: dict | None = None,
+    max_launches: int = 0,
+    baseline_gate: bool = True,
+    allow_nondeterministic: bool = False,
+    slice_gate: bool = True,
+    slice_drift_db: float = 3.0,
 ) -> Run:
     """Create the task directory, the starting kernel's files by name beside the driver. A non-empty directory is
-    refused: the first commit takes the whole workspace, leftovers included."""
+    refused: the first commit takes the whole workspace, leftovers included. With `served` (served.build's), the
+    workloads are timed on serving's inputs, saved beside the workspace with a copy of the starting kernel to check
+    each set against, and the brief says so. A list of schemas is a family (schema.family's): one kernel scored on
+    every schema's workloads, the first the family's contract and op folder."""
+    schemas = list(schema) if isinstance(schema, (list, tuple)) else [schema]
+    schema = schemas[0]
     run = Run.at(root)
     if run.root.exists() and any(run.root.iterdir()):
         raise FileExistsError(f"run directory {run.root} is not empty; give each task its own directory")
     run.workspace.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(schema.path, run.schema_json)
+    schema_jsons = run.schema_jsons(len(schemas))
+    for each, path in zip(schemas, schema_jsons):
+        shutil.copyfile(each.path, path)
     for name, text in starting_kernel.items():
         (run.workspace / name).write_text(text, encoding="utf-8")
     driver = _fill(
         (ASSETS / "aklr_forge_driver.py").read_text(encoding="utf-8"),
         {
             "AKLR_ROOT": str(aklr_root),
-            "SCHEMA_JSON": str(run.schema_json),
-            "OP_DIR": schema.op_dir,
-            "LANGUAGE": language,
+            "SCHEMA_JSONS": json.dumps([str(path) for path in schema_jsons]),
+            "OP_DIR": schema.op_package or f"aiter/provider/{schema.op_dir}",
+            "LANGUAGE": AKLR_LANGUAGE.get(language, language),
             "VALIDATE_DIR": str(run.validate_dir),
+            "MAX_LAUNCHES": str(max_launches),
+            "BASELINE_GATE": "1" if baseline_gate else "0",
+            # the tree's fuse_kernel, whose opcheck stress verdict judges a candidate's bits
+            "HARNESS_SCRIPTS": str(Path(__file__).resolve().parents[1]),
+            "ALLOW_NONDETERMINISTIC": "1" if allow_nondeterministic else "0",
+            "SLICE_GATE": "1" if slice_gate else "0",
+            "SLICE_DRIFT_DB": f"{max(0.0, slice_drift_db):g}",
         },
     )
     run.driver.write_text(driver, encoding="utf-8")
-    run.program_md.write_text(
-        program_md(
-            schema,
-            aklr_root=aklr_root,
-            language=language,
-            anchor=anchor,
-            schema_json=run.schema_json,
-        ),
-        encoding="utf-8",
+    brief = program_md(
+        schema,
+        aklr_root=aklr_root,
+        language=language,
+        anchor=anchor,
+        schema_json=run.schema_json,
+        why_not_flydsl=why_not_flydsl,
     )
+    if len(schemas) > 1:
+        brief += _family_md(schemas, schema_jsons)
+    if max_launches:
+        brief += (
+            "\n## At most "
+            + str(max_launches)
+            + " launch"
+            + ("es" if max_launches > 1 else "")
+            + " a call\n\n"
+            "The task asks for a structural change: a candidate (not the starting kernel, which may start over it) "
+            "whose call launches more than "
+            + str(max_launches)
+            + " kernel"
+            + ("s" if max_launches > 1 else "")
+            + " (counted from one call captured "
+            "in a graph) is not correct, however fast. Tuning the tiles of more launches cannot pass.\n"
+        )
+    if baseline_gate:
+        brief += (
+            "\n## Right against the framework's own code too\n\n"
+            "After validate's verdict against the contract's reference, the driver runs the op's baseline (the "
+            "framework's own code for the stretch) on the same inputs and checks the candidate against it by the "
+            "contract's bounds (`baseline_accuracy:` lines): past them it is not correct, however fast. A reference "
+            "and a kernel that share one misreading of serving's path (a scale, a normalization, a padding) agree "
+            "with each other; the framework's code does not share it.\n"
+        )
+    brief += (
+        "\n## The same bits on the same inputs, and every row within the bound\n\n"
+        "The driver runs a candidate again on the same inputs: bits that differ where the starting kernel's held are "
+        "a race, and the candidate is not correct (`nondeterministic`), however far inside the bound its tensors are "
+        "taken whole"
+        + (
+            " (this task allows bits that differ, a sum by atomic adds; where the start's differed too, a row "
+            "3 dB further from the first run than the start's worst row is not correct either)"
+            if allow_nondeterministic
+            else ""
+        )
+        + ". "
+        + (
+            "Each bounded tensor is also read by its rows and, with three or more dimensions, by a row's heads: a "
+            "slice past the contract's bound is not correct either (`slice_mismatch`), where a race or a wrong row "
+            "hides in the whole tensor's margin"
+            + (
+                f"; under an SQNR bound, nor is a worst slice more than {slice_drift_db:g} dB further under the "
+                "whole tensor than the starting kernel's (`slice_drift`): a forged draft attention's race read its "
+                "bad rows about 10 dB under the whole, where every correct version read 0.6-0.7 dB at most"
+                if slice_drift_db > 0
+                else ""
+            )
+            + ".\n"
+            if slice_gate
+            else "Each bounded tensor's worst row is said (`worst slice`), not judged.\n"
+        )
+    )
+    if served and served.get("inputs"):
+        import torch
+
+        from . import served as serving
+
+        torch.save(served, run.served_inputs)
+        run.start_kernel.mkdir()
+        for name, text in starting_kernel.items():
+            (run.start_kernel / name).write_text(text, encoding="utf-8")
+        brief += serving.brief(served)
+    run.program_md.write_text(brief, encoding="utf-8")
     (run.workspace / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     return run
 

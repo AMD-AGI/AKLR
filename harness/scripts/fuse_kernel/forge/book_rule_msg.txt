@@ -1,0 +1,5 @@
+Book first. The kernel optimization book is at @BOOK@; this rule holds for every agent in every round of the campaign.
+- Planners: every round's plan names at least one book page, under `## Book pages` as the plan's first section (right under its title), one line a page: `<page> §n` (page and section only, no text pasted). If no page answers the round, name the topic's INDEX (moe/INDEX.md, gemm/INDEX.md, attention/INDEX.md).
+- Implementers: before your first code edit, open with the Read tool at least one page your plan names (@BOOK@/<page>, the sections it cites); a plan that names none: the topic's INDEX. In your record, one `KB: matched <page> §n` line a section you used, or `KB: no-match <question>`.
+- A round whose implementer opens none of its plan's pages (MISSED), or whose plan names none and whose implementer opens none (UNNAMED), breaks this rule; two such rounds in a row stop the campaign.
+- Corrections to the book are marked `Correction (forge)` on its pages; they win over the text around them.

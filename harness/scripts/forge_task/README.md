@@ -147,22 +147,106 @@ $RUN/
 ├── schema.json            the schema, as read
 ├── baseline.json          AKLR's baseline time per workload, the time to beat
 ├── aklr_validate/         AKLR's report on each kernel the driver checked
+├── served_inputs.pt       with --served-*: serving's inputs; start_kernel/ beside it, the kernel they are checked against
 └── workspace/             KernelForge's git workspace: kernel.py, driver.py, program.md (the brief)
 ```
 
 Options: `--schema-file <file>` instead of `--schema <name>`; `--starting-kernel <kernel.py|dir>`; `--kernel-backend
 flydsl|triton|gluon` (default `flydsl`); `--anchor start` to score against the starting kernel instead of AKLR's
-baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`).
+baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`); `--served-routes`, `--served-hits` or `--served-maker`
+with `--served-sets` to time on serving's inputs (below).
+
+A family: `--schema` (or `--schema-file`) again for each schema of one contract at other shapes, one kernel for all of
+them. The driver publishes the candidate as every schema's kernel, validates them in one run and scores every schema's
+workloads, each a case `<schema>/<workload>`; the run holds `schema.json` and `schema_<i>.json`. A loop scored on one
+shape tunes the kernel to it alone (a dense GEMM's: +6.8% on its shape, 0.995-1.008x on five siblings). Serving's
+inputs are each schema's own (`--served-*` called with each), saved by those cases.
+
+An op of several ranks (`ranks`, a TP group's) is timed on one process a rank. With `FORGE_RANKS_POOL=1` (the forge
+container sets it) the bench and the served check run on a pool of rank processes beside the workspace
+(`rank_pool/`) that outlive the call: each rank joins its group and builds its calls (a layer's weights, serving's
+sets) once, and a call has them import the candidate again and time it, where a call that spawned its ranks took
+1.5-3 minutes for a two-rank layer kernel. A workload's served sets share its readings (each set ceil(rounds / sets), at least 5;
+`FORGE_SERVED_ROUNDS` gives each set that many): a two-rank layer kernel's 18 cases took 57-59 s a call at 30 each. The pool ends after `FORGE_RANKS_IDLE` seconds idle (1200), on a `stop`
+file, or when a request fails or is not answered in `FORGE_RANKS_TIMEOUT` (1800), the next call starting another.
+
+`--max-launches N`: a candidate whose call launches more than N kernels (one call captured in a graph, its kernel
+nodes counted, on every rank of an op of several) is not correct, and the brief says so: a structural change the
+task needs (a quantizer folded into a GEMM's loads, one launch) is then the task, not advice a loop may not take.
+The starting kernel may start over the cap (the framework's own two launches, to be made one): prepare's first check
+keeps its sources' digest, and that kernel passes with a line saying so; its candidates are held to the cap.
+
+After the verdict, each case's accuracy margin: `accuracy: <case> <output> err X / bound Y / margin Z (<measure>)`, by
+AKLR's own error bound (SQNR in dB above its floor, or the worst element's share of its tolerance), each served set's
+rel_l2 against the starting kernel; prepare's check keeps the starting kernel's table (`start_accuracy.json`), and a
+case whose margin falls under half of it is named (`accuracy_margin: ... shrank from A to B`), the verdict unchanged.
+KernelForge keeps no driver's output (a round's `validation.txt` reads `Full suite: PASS`), so every check also appends
+to `accuracy.jsonl` beside the workspace, in one write: a `check` record (the time; `mode` `start` for prepare's check
+of the starting kernel, else `check`; the workspace's git `head` and the kernel's `kernel_sha256`; `allclose`; what was
+`not_measured`), then a `row` record a case's tensor (`against` the reference, `served` sets or the framework's
+`baseline`; `err`, `bound`, `margin`, `unit`, `measure`, `passed`; a reference row's `shrank` and `start_margin`).
 
 ## How a candidate is judged
 
 - **Correct** when `python -m aklr validate --validators audit,bench` finds nothing wrong on any workload: a wrong
   output on one workload rejects the candidate. The bench runs whatever the audit reports, so the driver reads both:
   an audit that did not pass rejects every workload (`not_audited`), whatever the bench found.
+- **Right against the framework too**, where the op's baseline says it is the framework's own call for the stretch
+  (its class's `framework_call = True`, what `fuse_kernel scaffold` writes): after validate's verdict the driver runs
+  the baseline on validate's first trial's inputs and checks the candidate against its outputs by the contract's
+  bounds and check (`baseline_accuracy:` lines, err / bound / margin as the `accuracy:` lines). Past them the
+  candidate is not correct (`baseline_mismatch`); a baseline that cannot run fails it too, its import error said
+  (`baseline_unavailable`); one that declines a workload leaves it to validate. Validate checks against the
+  reference alone, and a reference that misreads serving's path (a scale, a normalization, a padding) passes a kernel
+  that misreads it the same way. prepare's `--no-baseline-gate` (`FORGE_BASELINE_GATE=0`) turns it off.
+- **The same bits on the same inputs** where the starting kernel's held: the driver runs the candidate twice more on
+  validate's first trial's inputs and judges the runs by opcheck's stress verdict (`fuse_kernel.opcheck`'s
+  `stress_verdict`, one rule for both tools). A run the contract fails, or bits that differ where the start's held
+  (prepare's own check of the starting kernel, kept in `start_accuracy.json`), is not correct (`nondeterministic`,
+  the first element that differs said with both values); where the start's bits differ too (a sum by atomic adds),
+  a row more than 3 dB further from the first run than the start's worst row is not correct, and any other passes,
+  not bitwise (stress's `differing`, its row reading and `SPREAD_DB`). A MiniMax-M3.1 draft attention's forged kernel
+  raced: each request's fifth row at 29 dB, some elements of the wrong sign, two runs apart, its 20 dB bound on the
+  whole tensor met. The schema's `compare.determinism` `bounded`, or prepare's `--allow-nondeterministic`
+  (`FORGE_NONDETERMINISTIC=1`), holds no candidate to the start's bits.
+- **Every row within the bound**: each bounded tensor is also read by its first dimension (a row) and, with three or
+  more, by its first two (a row's head), by the bound's own measure (an SQNR in dB, a tolerance's worst element's
+  share): the worst slice is said on its `accuracy:` line (`worst slice out[5] by dim 0 (of 112): err ... / margin
+  ...`) and in `accuracy.jsonl`, and a slice past the bound against the reference is not correct
+  (`slice_mismatch`). Under an SQNR bound the worst slice is also held to how far under the whole tensor it reads,
+  against the starting kernel's at the same case: more than `--slice-drift-db` (3 dB, `FORGE_SLICE_DRIFT_DB`; 0
+  off) further under is not correct (`slice_drift`). The draft attention's race wrote its bad rows at 23-35 dB, over
+  the 20 dB bound, about 10 dB under the whole (33-45 dB); the correct versions (the skeleton, the forge's rounds
+  1-10) read 0.6-0.7 dB under at most; at 3 dB all 62 racing batches were caught, no correct one. A start whose worst
+  slices were not recorded leaves it said, not judged. prepare's `--no-slice-gate` (`FORGE_SLICE_GATE=0`) says both
+  without judging.
 - **Fast** by AKLR's graph timer on AKLR's timing inputs. A candidate is kept only when it beats the kernel kept so
   far by more than the measured noise.
 - The score is the baseline's time over the candidate's, per workload, averaged over the workloads.
 - The agents cannot edit `driver.py`.
+
+## Serving's inputs, and an op of several ranks
+
+- **Serving's inputs.** A contract draws its inputs by its own distributions, which may not be serving's (a MoE's
+  uniform routes). `prepare --served-routes <capture> [--served-hits <json>]` (a MoE's routes) or `--served-maker
+  <package.module:function | file.py:function>` (the op's own maker, kept with the op, imported from `--aklr-root`;
+  called once a workload as `function(schema, workload, sets)`) saves sets of serving's inputs as
+  `$RUN/served_inputs.pt`: `{"inputs": {workload: [set, ...]}}`, a set `{input: tensor}` (every rank's) or a list of
+  one such dict a rank, in rank order. Each set is a case of its own, `<workload>#served<i>`, timed in place of the
+  contract's draw and checked against the starting kernel (outputs and the inputs it writes, on every rank), which
+  is then the anchor. validate still checks the contract's draw. An op whose served inputs are a framework
+  function's calls (an attention's index streams and positions: `serve_trace.sh --calls`) takes
+  `harness/scripts/forge_task/calls_maker.py:make`: the calls at a workload's rows, from the capture beside the
+  schema (`<schema less .json>.calls/`, with its `maker.json`: argument names, required inputs, index streams to move
+  into the contract's smaller pools).
+- **An op of several ranks** (a contract with `ranks`, such as `tp_size`): `--bench-mode` spawns one process a rank,
+  each on device `<rank>` of those visible, joined in one process group (gloo and nccl, as validate's ranks, at a
+  file rendezvous in a new temporary directory). Each rank times its own share, of the trial's draw for the group or
+  of a served set, with AKLR's graph timer; a case's time is the slowest rank's median, and `rank_ms` lines on stderr
+  give each rank's. validate runs the op on as many devices, `--profile-run` on every rank; `--stress` does not run
+  it. Give the run as many idle cards, visible to it (`HIP_VISIBLE_DEVICES=0,1 $RUN/forge_loop.sh ...`), and pass
+  forge-loop no `--gpu` (it makes one card visible) and no `--nproc-per-node` (KernelForge's own launch, which this
+  driver does not use).
 
 ## When something goes wrong
 
@@ -174,9 +258,14 @@ baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`).
 | `Kineto recorded no kernels for a single call` | the profiler lost a trace, usually on a busy machine: try again, or on an idle one |
 | `stress: differs from the call alone: …` | the kernel's workgroups wait for each other (a split-K fold that polls flags), or its concurrent calls share scratch memory: make it wait-free, the last workgroup to arrive on an atomic counter doing the fold, before you publish. Counters that must start at zero are zeroed in the call: scratch from `torch.empty` holds whatever was there |
 | `stress: hung, no result within 60 s: …` | the same defect, a wait with no bound: the kernel never finished on that stream. The check stops there, since the device is still running it |
+| `ranks: rank N failed: …` | an op of several ranks: rank N raised (its traceback follows) and the others were ended with it |
+| `the op runs on N ranks, one a device; M are visible` | make N idle cards visible to the run (`HIP_VISIBLE_DEVICES`) and give forge-loop no `--gpu` |
+| `served inputs: … holds K ranks' inputs; the op runs on N` | the served sets were made for another count of ranks: make them again, one dict a rank |
 
 ## Tests
 
 `python -m pytest harness/tests/forge_task` runs on a CPU against an AKLR stand-in. Two tests also need
 KernelForge installed (they read the driver's output with KernelForge's own parsers), and two need torch (they
-build the timed calls and read a report with this checkout's AKLR); each is skipped without it.
+build the timed calls and read a report with this checkout's AKLR); each is skipped without it. `test_ranks.py`
+times an op of two ranks in a gloo group on the CPU, the GPU timer a clock each modeled kernel advances; it takes
+about a minute and a half.
