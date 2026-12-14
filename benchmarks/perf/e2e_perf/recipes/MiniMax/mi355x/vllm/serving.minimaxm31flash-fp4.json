@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "gpus": 8,
+ "gpus": 4,
  "served_model_name": "amd/MiniMax-M3.1-Flash-Quark-MXFP4",
  "aiter": "stack",
  "launch": {
@@ -15,7 +15,7 @@
    "--port",
    "${E2E_PORT}",
    "--tensor-parallel-size",
-   "8",
+   "4",
    "--gpu-memory-utilization",
    "0.85",
    "--language-model-only",
@@ -28,9 +28,9 @@
    "--block-size",
    "128",
    "--kv-cache-dtype",
-   "fp8",
+   "nvfp4",
    "--attention-config",
-   "{\"indexer_kv_dtype\":\"bf16\",\"minimax_m3_indexer_cp\":true}",
+   "{\"indexer_kv_dtype\":\"nvfp4\",\"indexer_decode_cp\":true}",
    "--moe-backend",
    "aiter",
    "--disable-hybrid-kv-cache-manager",
@@ -38,6 +38,11 @@
    "--max-model-len",
    "1048576",
    "--max-num-batched-tokens",
+   "32768",
+   "--enable-dbo",
+   "--dbo-prefill-token-threshold",
+   "16384",
+   "--dbo-decode-token-threshold",
    "32768",
    "--compilation-config",
    "{\"max_cudagraph_capture_size\":2048}",
@@ -59,6 +64,7 @@
    "PYTHONNOUSERSITE": "1",
    "PYTHONUNBUFFERED": "1",
    "VLLM_ENGINE_READY_TIMEOUT_S": "7200",
+   "VLLM_HTTP_TIMEOUT_KEEP_ALIVE": "900",
    "VLLM_ROCM_USE_AITER": "1",
    "VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS": "0",
    "VLLM_ROCM_USE_AITER_MOE": "1",
@@ -71,5 +77,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "InferenceX's minimaxm31flash-fp4-mi355x-vllm-agentic-dspark (minimaxm31flash/vllm/mi355x-fp4/agentic.yaml) GPU-resident arm, at TP8 instead of its TP4 for every concurrency, with an FP8 KV cache and a bf16 index cache scored context-parallel (minimax_m3_indexer_cp) instead of NVFP4; DSpark 7 at the golden AL 4.04 (minimax-m3.1-flash__dspark__native__probabilistic-block.yaml), admission 2x the highest concurrency (96 sequences), prefix caching off for random input; no CPU KV offload, which 8k1k does not need. Both modes serve on stack.json's AITER, which has the aiter.plugin AKLR serves AITER's ops through (the TP8 MXFP4 MoE among them)."
+ "notes": "InferenceX's minimaxm31flash-fp4-mi355x-vllm-agentic-dspark (minimaxm31flash/vllm/mi355x-fp4/agentic.yaml) GPU-resident arm at its TP4: every base argument and environment variable, with the NVFP4 KV cache the checkpoint is QAT-trained for and the NVFP4 index cache scored context-parallel in decode (indexer_decode_cp). TP4 is the only layout for these on ROCm in vLLM 0.35.0: the NVFP4 sparse attention needs 16 query heads per KV head (64/4 heads at TP4, 8 at TP8) and indexer_decode_cp's ROCm kernel is built for 4 ranks. Deviations: one server for every concurrency of the daily e2e with admission 2x the highest (96 sequences, the lane 2x each point's) and batch-sharded sampling at every point (the lane's c1: off); DSpark 7 at the golden AL 4.04 (minimax-m3.1-flash__dspark__native__probabilistic-block.yaml) in place of block rejection, as the lane's throughput runs; prefix caching off (the daily random prompts share no prefix); no CPU KV offload, which 8k1k does not need; stack.json's framework image (vllm/vllm-openai-rocm:v0.35.0-rocm101) and AITER in place of the lane's image, as the other MiniMax-M3 rows; HF_HUB_OFFLINE of every e2e recipe."
 }

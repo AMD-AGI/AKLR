@@ -220,11 +220,22 @@ def test_a_minimax_m3_fp8_index_cache_on_gfx950_has_the_aiter_sparse_attend():
             assert env.get("VLLM_ROCM_SHUFFLE_KV_CACHE_LAYOUT") == "1", group["model"]["id"]
 
 
-def test_minimax_m31_flash_is_planned_at_tp8_on_the_stacks_aiter(tmp_path):
-    """M3.1 Flash's TP8 MXFP4 MoE reaches AKLR's kernels through aiter's provider, which the image's AITER lacks."""
+def test_minimax_m31_flash_is_planned_at_tp4_on_the_stacks_aiter(tmp_path):
+    """M3.1 Flash's MXFP4 MoE reaches AKLR's kernels through aiter's provider, which the image's AITER lacks."""
     run_plan(tmp_path, "--models", "minimaxm31flash-fp4")
     spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
-    assert spec["recipe"]["aiter"] == "stack" and spec["recipe"]["gpus"] == 8
+    assert spec["recipe"]["aiter"] == "stack" and spec["recipe"]["gpus"] == 4
+
+
+def test_a_minimax_m31_flash_recipe_serves_the_nvfp4_kv_cache_it_is_trained_for():
+    """The checkpoint is QAT-trained for an NVFP4 KV cache; on ROCm its sparse attention and the context-parallel
+    NVFP4 indexer decode serve only at TP4 (16 query heads per KV head, a 4-rank kernel)."""
+    (group,) = groups(load_config(), models="minimaxm31flash-fp4", frameworks="vllm")
+    command = load_recipe(group)["launch"]["command"]
+    assert command[command.index("--tensor-parallel-size") + 1] == "4"
+    assert command[command.index("--kv-cache-dtype") + 1] == "nvfp4"
+    attention = json.loads(command[command.index("--attention-config") + 1])
+    assert attention == {"indexer_kv_dtype": "nvfp4", "indexer_decode_cp": True}
 
 
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
