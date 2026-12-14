@@ -7,6 +7,7 @@ A baseline holds no contract: the contract calls it and passes in what it needs.
 
 from __future__ import annotations
 
+import functools
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -32,6 +33,13 @@ class OpBaseline(ABC):
     def baseline(self, **call: Any) -> Mapping[str, Tensor]:
         """The outputs, by name, of what the engine runs without AKLR on the kernel's call ``call``;
         the mutable inputs it writes are read from ``call``."""
+
+    def bind(self, **call: Any) -> Callable[[], Mapping[str, Tensor]]:
+        """``baseline`` on ``call``, as the bench checks and times it: what the engine prepares on
+        the host before it launches (a value read off ``call``'s device metadata) is prepared here,
+        once, outside the timing and any CUDA graph; the bound call runs only the launches. The
+        bench keeps the values it prepares from unchanged. ``baseline(**call)`` by default."""
+        return functools.partial(self.baseline, **call)
 
     def profile(self, fn: Callable[[], object]) -> float:
         """Milliseconds of one call of ``fn`` in a CUDA graph, its cache flushes taken out."""

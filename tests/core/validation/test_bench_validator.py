@@ -6,11 +6,14 @@ import json
 import subprocess
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import torch
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract
+from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
 from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
@@ -213,6 +216,32 @@ class TestPlan:
     def test_without_a_base_the_baseline_is_timed_at_retain(self, repo: _Repo) -> None:
         workload = _only(repo.plans(None, repo.write(_schema(), "2")))
         assert _baseline(workload) == ("baseline", "retain", _BASELINE)
+
+    def test_the_baseline_is_checked_and_timed_through_the_call_it_binds(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        schema = _schema()
+        workload = _only(repo.plans(None, repo.write(schema, "2")))
+        bindings, runs = [], []
+
+        def bind(**call):
+            bindings.append(call)
+
+            def run():
+                runs.append(call)
+                return {}
+
+            return run
+
+        monkeypatch.setattr(ContractRegistry.default().get(schema.contract_id).baseline, "bind", bind)
+        candidate = SimpleNamespace(schema=schema, call=lambda inputs, axes, sizes=None: dict(inputs))
+        inputs = {"a": torch.ones(2)}
+        timed = workload.opponent.bind(SimpleNamespace(candidate=candidate), inputs, workload.key)
+        timed()
+        (call,) = bindings
+        assert runs == [call, call]
+        assert torch.equal(call["a"], inputs["a"])
+        assert call["a"] is not inputs["a"]
 
     def test_a_candidate_that_is_its_own_incumbent_retains_against_the_baseline(self, repo: _Repo) -> None:
         path = repo.write(_schema(speedup=1.5), "1")

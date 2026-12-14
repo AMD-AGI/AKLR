@@ -69,14 +69,15 @@ class BaselineOpponent(Opponent):
         own = {n: v.clone() if torch.is_tensor(v) else v for n, v in inputs.items()}
         call = candidate.call(own, key.axes, sizes)
         try:
-            baseline.baseline(**call)
+            bound = baseline.bind(**call)
+            bound()
         except NotImplementedError as error:
             detail = f"the {self.baseline} Baseline declines this workload"
             raise FindingRaised(FindingCode.BASELINE_UNBOUND, detail) from error
         except Exception as error:  # noqa: BLE001 -- the Baseline's, never the Candidate's
             detail = f"the Baseline {self.baseline} raised {error!r}"
             raise FindingRaised(FindingCode.PLATFORM_FAULT, detail) from error
-        return lambda: baseline.baseline(**call)
+        return bound
 
     def baseline_speedup(self, comparison: Comparison | None) -> float | None:
         return None if comparison is None else comparison.speedup

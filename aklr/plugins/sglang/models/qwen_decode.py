@@ -4,14 +4,16 @@
 """SGLang 1.0.0 AiterAttnBackend partition buckets for the Qwen paged decode baselines."""
 
 import functools
+from abc import abstractmethod
+
+from aklr.core.contract.baseline import OpBaseline
 
 PARTITION_SIZE = 256
 
 
-@functools.lru_cache(maxsize=1)
 def decode_partitions(kv_indptr, max_context):
-    """The bench binds a fresh, read-only offsets tensor per workload and warms it
-    before graph capture. Read the longest request once, outside the timed graph."""
+    """The partitions sglang launches on a max_context-token server for the batch kv_indptr
+    offsets, read off their longest request as sglang reads it off its host lengths."""
     capacity = -(-max_context // PARTITION_SIZE)
     if capacity < 128:
         return capacity
@@ -22,3 +24,22 @@ def decode_partitions(kv_indptr, max_context):
         if longest <= limit and 4 * partitions <= capacity:
             return partitions
     return capacity
+
+
+class PagedDecodeBaseline(OpBaseline):
+    """A Qwen paged decode, whose partitions sglang picks on the host before it launches:
+    ``baseline`` picks them from each call's offsets, ``bind`` once, outside the timing."""
+
+    def baseline(self, **call):
+        return self.decode(self.partitions(**call), **call)
+
+    def bind(self, **call):
+        return functools.partial(self.decode, self.partitions(**call), **call)
+
+    @abstractmethod
+    def partitions(self, **call):
+        """decode_partitions of the call."""
+
+    @abstractmethod
+    def decode(self, partitions, **call):
+        """The baseline's outputs on the call, launched over partitions."""

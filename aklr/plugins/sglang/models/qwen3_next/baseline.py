@@ -19,7 +19,7 @@ import functools
 import torch
 
 from aklr.core.contract.baseline import OpBaseline
-from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, decode_partitions
+from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, PagedDecodeBaseline, decode_partitions
 
 __all__ = [
     "Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline",
@@ -197,9 +197,13 @@ def _last_page_lengths(rows, device):
     return torch.ones(rows, dtype=torch.int32, device=device)
 
 
-class Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
-    def baseline(
+class Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline(PagedDecodeBaseline):
+    def partitions(self, *, kv_indptr, max_context=8192, **_call):
+        return decode_partitions(kv_indptr, max_context)
+
+    def decode(
         self,
+        partitions,
         *,
         projected_qkv,
         q_norm_weight,
@@ -252,7 +256,6 @@ class Qwen3NextGatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
             k_scale=unit,
             v_scale=unit,
         )
-        partitions = decode_partitions(kv_indptr, max_context)
         # the backend's float32 workspace: partial outputs, then exp sums and max logits
         workspace = torch.empty(
             rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device
