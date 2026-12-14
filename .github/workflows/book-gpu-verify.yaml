@@ -21,7 +21,7 @@ permissions:
 env:
   PYTHONDONTWRITEBYTECODE: '1'
   VERIFY: harness/automations/shepherd/scripts/book_verify.py
-  MAX_ROUNDS: '2'
+  MAX_ROUNDS: '1'
 
 jobs:
   plan:

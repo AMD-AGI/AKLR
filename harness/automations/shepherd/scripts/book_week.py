@@ -34,7 +34,10 @@ BRANCH_PATTERN = re.compile(rf"{re.escape(BRANCH_PREFIX)}({DAY})_({DAY})")
 FIRST_WINDOW_DAYS = 7
 # three weeks at December 2026's pace: about 330 merged pull requests and 1,500 candidates, as much as one run reads
 MAX_WINDOW_DAYS = 21
-MAX_ROUNDS = 2
+# GitHub starts no workflow when the update's run ends: a timed or dispatched run, its GPU check and the update are as
+# far as workflow_run chains them (seen 12-14), so a second GPU check would never run and its pull request would stay
+# a draft. The update after the first check is final.
+MAX_ROUNDS = 1
 
 
 def run_gh(*command):
