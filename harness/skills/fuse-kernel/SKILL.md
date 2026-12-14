@@ -626,7 +626,8 @@ below holds to on every model:
    held. A kernel the scan cannot read (no HIP driver compiles no Triton schema; a library that is a stand-in) is a
    skip, said with why, never held; the forge's gate compiles on its container's card first (MiniMax-M3.1's moe_wide
    asks for a device's tensors and builds nowhere else), the CPU's stand-ins where that fails, and pr-lint and
-   pack-tree, run where there is no card, on the CPU. The last word on a kernel is still its bits against the
+   pack-tree, run where there is no card, on the CPU; a multi-rank op, whose build joins a process group, is said
+   "multi-rank op, not scanned" at all three. The last word on a kernel is still its bits against the
    reference, or the SQNR bound, on a card: the gate catches one hazard the bound cannot see, nothing more.
    **Then serving's calls against the op's key**, no card either: `python3 -m fuse_kernel key-check --schema <the
    op's schema files> --calls <the route's calls, every daily width: a capture's *.calls.json, else written from the

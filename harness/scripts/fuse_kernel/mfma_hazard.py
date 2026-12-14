@@ -612,6 +612,14 @@ def load_schemas(paths: list[Path]):
 COMPILED_ON: set = set()  # where this process's --schema compiles ran: "cuda" (a card) or "cpu"
 
 
+def schema_ranks(schema) -> int:
+    """The ranks `schema`'s op runs on at its first workload (its contract's ranks attr; 1 where it has none). A
+    multi-rank op's build joins a process group, which a scan's single process has not: it is said, not scanned."""
+    from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
+
+    return ContractWorkload.of(schema, schema.workloads[0].axes).ranks
+
+
 def compile_schema(schema, arch: str, out: Path) -> list[Path]:
     """`schema`'s kernel run at each workload, FlyDSL or Triton compiling for `arch`: on the card where one is
     visible (a host code that asks for a device's tensors, as an op on serving's MoE inputs, builds only there; a
@@ -927,6 +935,10 @@ def _scan(args, kernels: list, problems: list) -> int:
                 continue
             if language not in ("flydsl", "triton"):
                 print(f"{file}: {language}: left out (give its ISA with --isa)")
+                continue
+            ranks = schema_ranks(schema)
+            if ranks > 1:  # its build joins a process group of that many devices: one process has none
+                broke(f"MULTI_RANK {file}: a multi-rank op ({ranks} ranks), not scanned")
                 continue
             out = args.out / f"{file.parent.name}_{file.stem[:8]}"
             try:

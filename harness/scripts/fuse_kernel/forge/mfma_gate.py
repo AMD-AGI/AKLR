@@ -250,6 +250,8 @@ def _log(g: dict, record: dict, mode: str, allowed: str) -> None:
 
 def _why(record: dict) -> str:
     """The verdict in words: the rules with their fixes, or why the kernel was not read."""
+    if record["verdict"] == "skip" and "MULTI_RANK" in record["summary"]:
+        return f"SKIP (multi-rank op, not scanned, not held): {record['summary']}"
     if record["verdict"] == "skip":
         return f"SKIP (not read, not held): {record['summary']}"
     if record["verdict"] == "pass":

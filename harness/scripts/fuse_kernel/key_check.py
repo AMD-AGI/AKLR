@@ -62,6 +62,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import itertools
 import json
 import sys
 from collections import Counter, defaultdict
@@ -93,9 +94,39 @@ class KeyCheckError(ValueError):
     """A document, a schema or an argument that cannot be read: exit 2."""
 
 
+_FRESH_BASE = 1 << 59  # a result's allocations (an op's, a clone's): each a new storage of its own
+_FRESH = itertools.count()
+
+
+def _fresh() -> int:
+    """A new storage's address: aligned past any the key reads (_SPACING apart)."""
+    return _FRESH_BASE + next(_FRESH) * _SPACING
+
+
+def _same_storage(a, b) -> bool:
+    try:
+        return a.untyped_storage()._cdata == b.untyped_storage()._cdata
+    except (RuntimeError, AttributeError):
+        return a is b
+
+
+def _unwrap(value):
+    if isinstance(value, Placed):
+        return value._tensor
+    if isinstance(value, (list, tuple)):
+        return type(value)(_unwrap(v) for v in value)
+    if isinstance(value, dict):
+        return {k: _unwrap(v) for k, v in value.items()}
+    return value
+
+
 class Placed:
     """A meta tensor at a made-up device address: the key reads its shape, dtype, strides and layout from the
-    tensor, and `data_ptr()` from `base`, the address of its storage's first element (a view keeps the base)."""
+    tensor, and `data_ptr()` from `base`, the address of its storage's first element, plus its storage offset in
+    bytes. What a route makes of it is placed as serving's would be: a view (a slice, view, as_strided, a transpose)
+    keeps its storage's address, so a slice from row r reads base + r * row bytes (a mixed step's prefill rows after
+    its decode rows, at an alignment the row count sets); an op's result or a clone is a new storage at a new aligned
+    address, overlapping nothing. Methods, indexing, operators and torch functions all go through it."""
 
     def __init__(self, tensor, base: int) -> None:
         object.__setattr__(self, "_tensor", tensor)
@@ -104,20 +135,50 @@ class Placed:
     def data_ptr(self) -> int:
         return self._base + self._tensor.storage_offset() * self._tensor.element_size()
 
-    def __getattr__(self, name: str):
+    def _wrap(self, out):
+        """A tensor this one gave: at its storage's address where it is a view of it, else at a new one."""
         import torch
 
+        if not torch.is_tensor(out):
+            return out
+        return Placed(out, self._base if _same_storage(out, self._tensor) else _fresh())
+
+    def __getattr__(self, name: str):
         value = getattr(self._tensor, name)
-        if torch.is_tensor(value):
-            return Placed(value, self._base)
         if callable(value):
 
             def method(*args, **kwargs):
-                out = value(*args, **kwargs)
-                return Placed(out, self._base) if torch.is_tensor(out) else out
+                out = value(*_unwrap(args), **_unwrap(kwargs))
+                return type(out)(self._wrap(o) for o in out) if isinstance(out, tuple) else self._wrap(out)
 
             return method
-        return value
+        return self._wrap(value)
+
+    def __getitem__(self, index):
+        return self._wrap(self._tensor[_unwrap(index)])
+
+    def __len__(self) -> int:
+        return len(self._tensor)
+
+    @classmethod
+    def __torch_function__(cls, func, types, args=(), kwargs=None):
+        """torch.<function> on placed tensors: a result that views one of them at its storage's address, any other
+        at a new one."""
+        import torch
+
+        placed = [
+            a for a in (*args, *(kwargs or {}).values()) for a in (a if isinstance(a, (list, tuple)) else [a])
+        ]
+        placed = [a for a in placed if isinstance(a, Placed)]
+        out = func(*_unwrap(args), **_unwrap(kwargs or {}))
+
+        def wrap(t):
+            if not torch.is_tensor(t):
+                return t
+            source = next((p for p in placed if _same_storage(t, p._tensor)), None)
+            return Placed(t, source._base if source is not None else _fresh())
+
+        return type(out)(wrap(o) for o in out) if isinstance(out, (tuple, list)) else wrap(out)
 
     def __setattr__(self, name: str, value) -> None:
         """A layout fact set on the tensor (FactLocation.set_on_tensor) goes on the meta tensor."""
@@ -125,6 +186,35 @@ class Placed:
 
     def __repr__(self) -> str:
         return f"Placed({describe(self)})"
+
+
+def _operator(name: str):
+    def apply(self, *other):
+        return Placed(getattr(self._tensor, name)(*_unwrap(other)), _fresh())
+
+    apply.__name__ = name
+    return apply
+
+
+for _op in (
+    "add",
+    "sub",
+    "mul",
+    "truediv",
+    "floordiv",
+    "mod",
+    "pow",
+    "matmul",
+    "and",
+    "or",
+    "xor",
+    "lshift",
+    "rshift",
+):
+    for _name in (f"__{_op}__", f"__r{_op}__"):
+        setattr(Placed, _name, _operator(_name))
+for _name in ("__neg__", "__invert__", "__abs__", "__lt__", "__le__", "__gt__", "__ge__"):
+    setattr(Placed, _name, _operator(_name))
 
 
 def _int(text, rows: int | None, what: str) -> int:
