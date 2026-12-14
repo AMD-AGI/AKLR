@@ -168,7 +168,7 @@ The 1-token kernel, `_query` (finish program (token, head + 1)). Rounding points
     gate = (gate_value * HEADS ** (-0.5)).to(gl.bfloat16).to(gl.float32)
     q = _merge_projection(Q, m, h * 128, M, HEADS * 128, 1)
     q = _rotate_hadamard(q, Cos, Sin, Positions, m, SC, M == 1)
-    scale, inverse_scale = _scale_and_inverse(q)
+    scale, inverse_scale = _scale(q)
     d = gl.arange(0, 128, q.type.layout)
     gl.store(Out + (m * HEADS + h) * 128 + d, (q * inverse_scale).to(gl.float8e4nv))
     gl.store(Weights + m * HEADS + h, gate * scale * 0.08838834764831845)

@@ -98,7 +98,7 @@ range. MXFP4 and e8m0 tensors may arrive as `torch.float4_e2m1fn_x2` /
 A kernel may assume only what its caller guarantees (layout, alignment `data_ptr() % 16 == 0`, no aliasing, one value
 of a scalar). Do not hard-code a dimension the caller may vary within a size (a GDN state pool's slot count), and pass a
 ranged scalar at run time: an RMSNorm copy with `epsilon` hard-coded to 1e-5 passed every check at its sizes, yet
-called with `epsilon` 1e-3 was off by up to 224% *(field, E8)*.
+called with `epsilon` 1e-3 was off by up to 224% ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11).
 
 The caller may capture the call (§8), so launch code must not synchronize, read device data back to the host or time
 itself, and keeps no state:
@@ -138,7 +138,7 @@ device ([cases/gated_attention_gluon](../cases/gated_attention_gluon.md) §10).
 | int | `i32` / `i64` / `u64`; the value 1 becomes a constexpr; a multiple of 16 gets `D` (S20) | sizes share a binary only within one class; `do_not_specialize=[...]` drops the value keys |
 | runtime float, bool | `fp32`, `u1` (S20) | one binary for all the values tried, inf and NaN included *(field, E3)* |
 | `None` | a constexpr (S20) | an absent optional input compiles its own variant |
-| tensor (HIP) | its dtype, `D` when `data_ptr() % 16 == 0`, `S` when buffer passes are on and its storage is at most 2^31 − 1 bytes (S20, S21), from a Python callback per tensor at every launch *(field, E8)* | a misaligned view, or a storage that crosses 2 GiB, compiles another binary |
+| tensor (HIP) | its dtype, `D` when `data_ptr() % 16 == 0`, `S` when buffer passes are on and its storage is at most 2^31 − 1 bytes (S20, S21), from a Python callback per tensor at every launch ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11) | a misaligned view, or a storage that crosses 2 GiB, compiles another binary |
 | launch options | `str(options)`, in keyword order (S17) | launch from one call site; an option Gluon ignores (`num_stages`) still splits the key |
 
 **Keep runtime** what may change while the size stays the same, since a changed key compiles again, possibly inside a
@@ -159,7 +159,7 @@ pointers into a buffer you carve (§6); put such ints in `do_not_specialize`.
   ([cases/gdn_chunked_gluon](../cases/gdn_chunked_gluon.md) §4).
 - **Nothing carries from one call to the next.** A `run` that kept its first output in a module-level dict passed a
   source scan *(field, E10)* and was caught only by comparing outputs over captures with new inputs, the one after the
-  timing included *(field, E8)* ([../pitfalls/state_kept_across_calls.md](../pitfalls/state_kept_across_calls.md)).
+  timing included ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11) ([../pitfalls/state_kept_across_calls.md](../pitfalls/state_kept_across_calls.md)).
 - **Reuse a region within a call in stream order**: a last reader launched before the region's next writer saw the old
   values in 20 of 20 calls and replays *(field, E2)*.
 
@@ -190,7 +190,7 @@ fold's time including its zeroing node *(field, E15)*. Phases that are independe
 
 - independent phases can share a grid that splits roles by program id ([moe.md](moe.md) §3): two toy phases took
   0.762–0.854× the replay time of two launches in three of four runs and 1.085× in the fourth, 0.506–0.516× on the
-  ruler's timer (Kineto) *(field, E8)*;
+  ruler's timer (Kineto) ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11);
 - a small decision may be recomputed instead of published ([moe.md](moe.md) §4): in a toy MoE at 2 tokens, top-4 of
   32 recomputed in 40 consumer programs took 0.843–0.889× the replay time of a separate selection launch
   *(field, E2)*, while in two synthetic MoEs top-8 of 256 recomputed in every consumer was slower on both timers
@@ -208,7 +208,7 @@ capture. Check a kernel under capture: a first capture replayed twice
 with new values copied into the same buffers, fresh captures per input set, a repeat where the result must be bitwise
 reproducible, and a check after the timing, with the outputs filled with NaN (0xFF bytes for integer and sub-byte
 dtypes) before the call, so an unwritten element shows (8 unwritten rows of an fp8 GEMM failed the first capture
-*(field, E8)*).
+([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11)).
 
 | Breaks | Why | Do |
 |---|---|---|
@@ -340,7 +340,7 @@ print(k.metadata.shared, k.asm["amdgcn"].count("v_mfma_f32_16x16x32_bf16"))    #
    ([debugging.md](debugging.md) §1–§2).
 4. **Know what only a launch catches.**
    - A constexpr must be hashable: `INSTR=[16, 16, 32]` at launch failed with `unhashable type: 'list'` where
-     `triton.compile` worked *(field, E8)* (S17): pass a tuple.
+     `triton.compile` worked ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11) (S17): pass a tuple.
    - A misspelled launch option raises `KeyError: Keyword argument ... was specified but unrecognised` (S17);
      `triton.compile` silently drops options that are not `HIPOptions` fields (S4).
    - The launch derives `D` and `S` from the real tensors, and raises if a `gl.constexpr` global the kernel read has
@@ -372,7 +372,7 @@ Correctness: bitwise or within each output's error bound, as the op requires ([n
 | It hangs | a workgroup waiting inside a launch for another (§7), a device loop on a value never written (§6) | 6, 7 |
 | It fails under capture | compiled in the capture, synchronized, or a replay with new inputs gave another result | 8 |
 | An input changed | a read-only input written | 4 |
-| Wrong values; wrong values after the timing | the math ([numerics.md](numerics.md)) or an arrival-order sum past its bound; wrong only after the timing: state kept across calls *(field, E8)* | 6, 8 |
+| Wrong values; wrong values after the timing | the math ([numerics.md](numerics.md)) or an arrival-order sum past its bound; wrong only after the timing: state kept across calls ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) E11) | 6, 8 |
 | It is not faster than the baseline | the speed ([tuning.md](tuning.md)) | — |
 
 **A/B a variant** as a copy with the one change, alternated with the original on one idle GPU (A, B, A, B, at least
@@ -389,7 +389,6 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0), aiter's `ROCm/aiter@
 - E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, direct calls of `run` checked against the op's reference, 3 seeds × 3 slot patterns × 2 output poisons; offline compiles for gfx950 with `DS` attributes] a Qwen3.5 GDN decode kernel at 2 tokens and 4 slots with its recurrence on buffer `.cs` and on pointer `.cs` accesses: 36 calls, 144 output comparisons within the op's bounds, 18 repeat pairs bitwise equal; the recurrence compiled to 4 buffer loads, 4 buffer stores, 1 global load and no global store on the buffer arm against 0, 0, 5 and 4 on the pointer arm, 1024 B of LDS on both
 - E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the sum of the two target kernels' device durations per call, each call after restoring the state and a 1 GiB read flush, neither counted; 32 balanced A/B profiler rounds per input, each 10 replays of 20 calls; 8 A/A pairs] the recurrence with buffer `.cs` (A) against pointer `.cs` (B) at 3 seeds × 3 slot patterns: within ±1% for 4 of 9 inputs, B slower by more than 1% for 3 (B/A 1.02797, 1.01344, 1.01179), 2 straddling the boundary; every A/A interval contained 1; the accuracy checks after the timing passed (a Qwen3.5 GDN decode kernel, 2 tokens, 4 slots)
 - E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler on one GPU: `num_stages` A/B 4 runs per arm, the skeleton against the plain-Triton N 6144 × K 2048 GEMM and the skeleton with one-step K prefetch 3 runs per arm in a fixed order; Gluon fp8 GEMMs against aiter's plain-Triton kernel in 5 flushed graph rounds in one process; the skeleton's direct calls against the op's reference, 20 eager calls, 20 replays and a second process per input] fewer stages: the N 6144 × K 2048 bf16 GEMM at m = 2, 4, 8, 16 1.533–1.625× slower, RMSNorm at 1024, 2048, 4096 tokens 1.047–1.120×, 1.092–1.095×, 1.051–1.052× slower; unshuffled E4M3 fp8 GEMMs with fp32 block scales (N 3072, K 1536) at m = 2, 8, 16 0.777–0.781×, 0.755–0.764×, 0.759–0.768× of aiter's time, both within bounds; the skeleton at N 6144, K 2048 and M = 2, 3, 4, 8, 12, 16, 17, 32, 33, 48, 64 with one positive and one signed input each: bitwise stable, 0–1 bf16 ulp on the positive input, 0.960–0.984 of the bound on the signed one, 8192 B of `metadata.shared` passed at every launch while the amdgcn's group segment read 0; checked and timed at m = 2, 4, 8, 16, 32, 64: no correctness, build or capture failure, all six sizes in each of 3 runs at speedup 0.373–0.434 over the baseline; 2.882–3.158× the time of the plain-Triton N 6144 × K 2048 GEMM at m = 2, 4, 8, 16, and 1.695–1.729× faster with one-step K prefetch
-- E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 (the two-phase grid N=4), launches of small Gluon probe kernels with the binaries counted in the JIT cache; planted copies on one GPU checked against the op's reference in captured graphs with poisoned outputs (a first capture and two replays with new inputs, fresh captures per input set, a repeat, a check after the timing) and timed by the ruler, and direct calls against the op's reference; two toy Triton elementwise phases of 131072 elements as two launches and as one grid split by program id, timed as a CUDA graph replayed back to back (wall time) and by the ruler's timer (Kineto)] `INSTR=[16, 16, 32]` as a constexpr failed at the launch with `unhashable type: 'list'` while `triton.compile` of the same kernel succeeded, and a tuple launched; a 1 KiB view at offset 0 of a 4 KiB buffer got `tt.divisibility = 16` and `tt.pointer_range = 32`, at offset 8 only the range, a 2 GiB + 16 KiB tensor only the divisibility, 3 binaries, `is_within_2gb` called twice per launch of a two-tensor kernel, cache hits included; an RMSNorm copy with `epsilon` hard-coded to 1e-5 passed every check at its sizes, and called with `epsilon` 1e-3 on 64 × 6144 inputs scaled by 0.01 had a maximum relative error of 2.235, the original kernel 0; a copy of an fp8 GEMM (N 3072, m = 16) storing 8 of its 16 rows: wrong values at the first capture with 24576 = 8 × 3072 non-finite mismatches, the original none (one run); the poison filled uint8, int32 and fp4 outputs with 0xFF bytes, fp32 and bf16 with NaN; a `run` keeping its first output in a module-level dict passed a source scan and gave wrong values at the first capture, the fresh captures, the repeat and the check after the timing; a math error: wrong values at the captures and after the timing; a changed reduction order: the same in one run, only a slower time in the other; state kept across calls: wrong values after the timing only; no difference between repeated runs in any; the two phases as one grid 6.33 / 4.30, 5.66 / 4.38, 5.66 / 4.33, 9.191 / 4.443 µs (replayed / the ruler's timer) against two launches 7.42 / 8.49, 7.39 / 8.57, 7.43 / 8.50, 8.471 / 8.610 µs, replay ratio 0.854, 0.766, 0.762, 1.085, outputs equal in every run (copies of a plain-Triton RMSNorm at hidden 6144 and of an fp8 GEMM, probe kernels)
 - E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, CUDA-graph captures and JIT probes on one GPU, with a tripwire on `JITFunction._do_compile` during each capture; the captured checks of E8 on an RMSNorm copy whose JIT key changed per call; an autotuner probe in 16 fresh processes] a constexpr warmed at 16 and launched at 32 inside a capture compiled there with one `_do_compile` call, and the tripwire raised "compiled in the capture"; the RMSNorm copy failed at every size; two fresh processes sharing a warm `TRITON_CACHE_DIR` each called `_do_compile` once; an autotuner with two equal-cost configurations, listed in alternating order, timed both at its first call and neither afterwards in each of 16 processes run four at a time, 6 picking the first-listed configuration and 10 the second; a `torch.empty` tensor allocated in a capture kept its address over 3 replays and held the third replay's values; `.item()`, `.cpu()`, `.tolist()`, `torch.cuda.synchronize()` and `torch.nonzero`, each called alone on a CUDA tensor in a fresh process, failed the capture (a plain-Triton RMSNorm copy and probe kernels)
 - E10 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 (input mutation and capture N=3), a source scan of the launch code for writes to inputs by name, `global` statements and synchronizing calls (CPU), and the captured checks of E8 on one GPU of planted copies, the read-only inputs compared byte for byte around each call; `torch.cuda.graph` captures of single torch calls with `capture_error_mode="global"`] `x.add_(1)` in `run` and `weight.add_(1)` in a helper taking the input's name were found by the scan, and the same write through a helper parameter named `buf` passed it and failed the byte comparison at the first capture on all 14 RMSNorm sizes; `global` and `nonlocal` were found by the scan, a module-level dict written in `run` passed it; planted one at a time at the top of `run`, `.item()`, `.cpu()`, `.tolist()` and `torch.cuda.synchronize()` were found by the scan and `torch.nonzero`, `x[mask]`, `torch.argwhere` and `repeat_interleave` without `output_size` passed it; each of the eight, called alone on a CUDA tensor after one eager call, failed the capture, two controls (`repeat_interleave` with `output_size` among them) captured (plain-Triton RMSNorm copies)
 - E11 [2026-11, gfx950 (offline), Triton 3.8.0, N=1, `triton.compile` for gfx950 without a GPU] 108 builds of row tiles: with a constexpr M covering an 8-, 16-, 32- or 64-row tile no mask instructions (3–56 with a runtime M), masks kept where M did not fill the tile; over M = 1–128 a `range(M)` loop compiled without a branch at M = 1–22 and with 1–2 at 23–128, using 17–74 VGPRs against 66 with a runtime M; of 11 sizes of existing kernels compiled with a constexpr and with a runtime token count, not all became simpler (Gluon row-tile probes)

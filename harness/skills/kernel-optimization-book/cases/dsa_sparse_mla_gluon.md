@@ -105,7 +105,7 @@ of the run-time one.
   Residency was not measured ([triton/attention](../triton/attention.md) §3).
 - **Settings with no measured gain:** without `waves_per_eu=2` the 24-token call took 18.71 µs against 18.89
   *(field, E8)*; without the 32-token refill −0.7% to +0.7% *(field, E7)*; `allow_flush_denorm=True` changes no
-  instruction of the 12–32-token kernels, B/A 0.9970–1.0033 *(field, E9)*.
+  instruction of the 12–32-token kernels, B/A 0.9970–1.0033 ([triton/tuning](../triton/tuning.md) E18).
 - **Raw `vmcnt` waits (8 heads, 128 and 256 tokens)** go stale silently when the copies change: re-derive N from the
   compiled code ([triton/gluon/memory](../triton/gluon/memory.md) §11, [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §8).
 
@@ -267,7 +267,6 @@ the 16-head 16-token kernel 1.44, the 16-head 64-token kernel 1.288 *(field, E17
 - E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=6 counterbalanced rounds per arm in one session, the ruler, paired-log 99% t CIs of call time] DSA 64 heads, modified over unmodified: 96/128/512 producers against 192/256/256 at 12/16/32 tokens 1.414/1.456/1.098; every timed arm accurate
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 runs, the ruler, 4 alternated pairs per arm in each run, one GPU] DSA 64 heads at 24 tokens: the 32-head tile at 8 splits (384 programs) against 4 splits (192 programs), ratios 1.089, 1.085 and 1.077; 32 tokens, refill off: B/A 1.007, 1.002, 0.993, accuracy passing
 - E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, 4 alternated runs per arm, one GPU; the split change also compiled without a GPU] DSA 64 heads at 24 tokens: `waves_per_eu=2` → 0 on the producer launch: call 18.89 → 18.71 µs, the unset arm faster in all 4 pairs; KV splits 8 → 4 with the 64-head tile kept: `NameError('cache_shared is not defined')`, without a GPU and in each of the 4 timed runs
-- E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto) on one GPU, 4 alternated runs per arm] `allow_flush_denorm` removed from the split and merge launches of the DSA 64-head kernels at 12, 16, 24 and 32 tokens: B/A 1.0007, 1.0033, 0.9986, 0.9970, accuracy ok, the 8 compiled kernels identical with and without it
 - E10 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, every kernel built and run once, the cached `.amdgcn` and `.json` read] the 15 compiled DSA kernels: VGPR 23–228, AGPRs in 1, LDS 0–160 KiB, no spills
 - E11 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 runs, the ruler, 4 alternated pairs per arm in each run, one GPU] the baseline 25.63–25.73, 27.02–27.11, 41.28–41.47 and 43.67–43.83 µs at 12, 16, 24 and 32 tokens (1.72–1.73 µs per token at 24, 1.37 at 32); 8 heads with the QK MFMAs issued twice, whole call: B/A 1.006–1.010 at 32 tokens, 1.042–1.047 at 128; accuracy passed in every arm
 - E12 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, probe kernels reading one 4.5 GiB uint8 tensor with `buffer_load` and with `gl.load`] `buffer_load` returns the data up to byte 2147483645 and 0 from byte 2^31 − 2 on, where `gl.load` returns the data (a probe)
