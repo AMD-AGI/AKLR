@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import statistics
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -40,6 +41,9 @@ class Opponent(ABC):
         self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey, sizes: dict[str, int] | None = None
     ) -> Callable[[], Any] | None: ...
 
+    def warm_up(self, bound: Callable[[], Any]) -> None:
+        bound()
+
     def admits(self, comparison: Comparison | None, admission: Threshold) -> bool:
         return comparison is not None and comparison.speedup >= admission.bar
 
@@ -68,16 +72,23 @@ class BaselineOpponent(Opponent):
 
         own = {n: v.clone() if torch.is_tensor(v) else v for n, v in inputs.items()}
         call = candidate.call(own, key.axes, sizes)
-        try:
-            bound = baseline.bind(**call)
+        with self._raised_as_findings():
+            return baseline.bind(**call)
+
+    def warm_up(self, bound: Callable[[], Any]) -> None:
+        with self._raised_as_findings():
             bound()
+
+    @contextmanager
+    def _raised_as_findings(self) -> Iterator[None]:
+        try:
+            yield
         except NotImplementedError as error:
             detail = f"the {self.baseline} Baseline declines this workload"
             raise FindingRaised(FindingCode.BASELINE_UNBOUND, detail) from error
         except Exception as error:  # noqa: BLE001 -- the Baseline's, never the Candidate's
             detail = f"the Baseline {self.baseline} raised {error!r}"
             raise FindingRaised(FindingCode.PLATFORM_FAULT, detail) from error
-        return bound
 
     def baseline_speedup(self, comparison: Comparison | None) -> float | None:
         return None if comparison is None else comparison.speedup
