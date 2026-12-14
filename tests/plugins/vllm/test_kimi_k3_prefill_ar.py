@@ -17,7 +17,6 @@ import pytest
 import torch
 
 import aklr.plugins.vllm.models.kimi_k3.all_reduce as all_reduce_pkg
-from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
@@ -104,41 +103,17 @@ def test_a_width_agreed_outside_a_capture_is_the_entrys_inside_one(vllm_tp, op):
     assert len(op.calls) == 2
 
 
-def test_a_width_first_reached_inside_a_capture_stays_vllms_without_asking_the_group(vllm_tp, op):
-    """A width no eager call agreed: inside a capture the entry does not take it, and a call that reaches it anyway
-    is vLLM's all-reduce, with no question to the dispatcher or the TP group (a collective inside a capture would
-    hang or be recorded into the graph)."""
-    vllm_tp.capturing, vllm_tp.cpu_group = True, "the TP group's CPU group"
-    x = rows()
+@pytest.mark.parametrize("declined", [False, True], ids=["never_reached", "declined"])
+def test_inside_a_capture_a_width_the_group_did_not_agree_on_is_not_the_entrys(vllm_tp, op, declined):
+    """A width no eager call agreed to serve (none reached it, or the group declined it there): inside a capture the
+    entry does not take it, so its call stays vLLM's, and it asks neither the dispatcher nor the TP group anything (a
+    collective inside a capture would hang or be recorded into the graph)."""
+    vllm_tp.cpu_group = "the TP group's CPU group"
+    if declined:
+        op.reason = FallbackReason.NO_WORKLOAD
+        x = rows()
+        assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    asked = (len(vllm_tp.gathers), len(op.asked))
+    vllm_tp.capturing = True
     assert not prefill_ar.takes(ROWS, HIDDEN, BF16)
-    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
-    assert vllm_tp.gathers == [] and op.asked == [] and op.calls == []
-
-
-def test_a_call_the_dispatcher_declines_inside_a_capture_stays_vllms(vllm_tp, op):
-    """Of a width the group agreed, a call the dispatcher declines inside a capture (a Point no eager call warmed:
-    not_warmed) is vLLM's all-reduce. Every rank warmed the same Points, so every rank declines it alike; outside a
-    capture the agreed width's calls are the op's."""
-    x = rows()
-    prefill_ar.all_reduce(x, "o_proj")
-    vllm_tp.capturing = True
-    op.reason = FallbackReason.NOT_WARMED
-    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
-    assert len(op.calls) == 1
-
-
-def test_while_exporting_a_declined_width_is_not_counted_inside_a_capture(vllm_tp, op, monkeypatch):
-    """While exporting, each eager call of a width the group declined still reaches the dispatcher, so the export
-    counts it; a call inside a capture does not (the capture is no call the model makes, and its replays reach no
-    Python), and stays vLLM's."""
-    monkeypatch.setenv("AKLR_EXPORT", "1")
-    env.reset_cache("AKLR_EXPORT")
-    op.reason = FallbackReason.NO_WORKLOAD
-    x = rows()
-    prefill_ar.all_reduce(x, "o_proj")
-    prefill_ar.all_reduce(x, "o_proj")
-    asked = len(op.asked)
-    assert asked == 2
-    vllm_tp.capturing = True
-    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
-    assert len(op.asked) == asked
+    assert (len(vllm_tp.gathers), len(op.asked)) == asked and op.calls == []

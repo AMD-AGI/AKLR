@@ -22,12 +22,13 @@ A call of at least ``MIN_BYTES`` (16 MiB: the recipe's quick-reduce floor) of bf
 A call under ``MIN_BYTES`` or over kimi_k3_all_reduce's rows, or of another dtype or layout, stays vLLM's. On vLLM
 0.35.0 a prefill step replays graph segments (``VLLM_USE_BREAKABLE_CUDAGRAPH``, the recipe's capture sizes reaching
 its token budget), so the entry takes a call inside a graph capture too, but only of a width the TP group agreed on
-and set up at an eager call before (vLLM's profile and warm-up runs are eager): a capture asks the group nothing,
-and the kernel's launch, recorded into the graph, reads its operands at the graph's own addresses and reaches the
-other ranks through the group's peer buffer, its rounds counted on the device, so every replay is a call. A call of
-a Point no eager call warmed (the dispatcher's not_warmed) stays vLLM's in the capture and in every replay. Every
+and set up at an eager call before (vLLM runs each capture's step eagerly before capturing it): a capture asks the
+group nothing, and the kernel's launch, recorded into the graph, reads its operands at the graph's own addresses
+and reaches the other ranks through the group's peer buffer, its rounds counted on the device, so every replay is a
+call. kimi_k3_all_reduce's rows are any size, one Point a width, so the eager call that agreed a width warmed the
+Point of every later call of it, and the dispatcher serves such a call inside a capture as on every rank. Every
 decision reads only what every rank has alike (the shapes, the dtype, whether a graph is being captured, the
-group's verdicts, the Points every rank warmed alike), so the ranks take the same path.
+group's verdicts), so the ranks take the same path.
 ``AKLR_DISABLE=kimi_k3_all_reduce@1.0`` turns the entry off, whatever its codec. While exporting (``AKLR_EXPORT``)
 the dispatcher sees each eager call of a width it declined too, so the export counts every all-reduce the model
 makes outside a capture. The sites: o_proj's through the route below on the decoder layer's
@@ -88,7 +89,10 @@ def _enabled() -> bool:
 def takes(rows: int, width: int, dtype: torch.dtype) -> bool:
     """Whether an all-reduce of ``rows`` x ``width`` ``dtype`` is the entry's: on, bf16, ``MIN_BYTES`` or more, no
     more rows than kimi_k3_all_reduce takes, and outside a graph capture or of a width the TP group agreed to serve
-    before it (``_agreed``). The same on every rank of a step."""
+    before it (``_agreed``). The same on every rank of a step. Its callers ask it in the capture state of the
+    ``all_reduce`` they make next, so inside a capture ``all_reduce`` gets only an agreed width's call: it asks the
+    group nothing there, and the dispatcher serves the call (the width's one Point, warmed at the eager call that
+    agreed it)."""
     return (
         _enabled()
         and dtype == torch.bfloat16
@@ -109,16 +113,14 @@ def all_reduce(x: torch.Tensor, site: str) -> torch.Tensor:
     from vllm.distributed import tensor_model_parallel_all_reduce
 
     out, codec = None, "bf16"
-    capturing = torch.cuda.is_current_stream_capturing()
-    key = (x.device, x.shape[-1], CODEC)
-    if CODEC != "bf16" and x.dtype == torch.bfloat16 and not (capturing and key not in _AGREED):
+    if CODEC != "bf16" and x.dtype == torch.bfloat16:
+        key = (x.device, x.shape[-1], CODEC)
         # the width's first call: kernel_group's probe is this call while exporting
         first = key not in _AGREED
         if kernel_group(*key, rows=x.shape[0] if env.AKLR_EXPORT else 1) is not None:
-            out = _aklr(x, CODEC, capturing)
-            codec = "bf16" if out is None else CODEC
-        elif env.AKLR_EXPORT and not first and not capturing:
-            # a width the TP group declined: the dispatcher still sees an eager call, so the export counts it
+            out, codec = _aklr(x, CODEC), CODEC
+        elif env.AKLR_EXPORT and not first:
+            # a width the TP group declined: the dispatcher still sees the call, so the export counts it
             from vllm.distributed import get_tp_group
 
             from aklr.plugins.vllm.models.kimi_k3.all_reduce import kimi_k3_all_reduce
@@ -136,11 +138,9 @@ def all_reduce(x: torch.Tensor, site: str) -> torch.Tensor:
     return tensor_model_parallel_all_reduce(x) if out is None else out
 
 
-def _aklr(x: torch.Tensor, codec: str, capturing: bool) -> torch.Tensor | None:
+def _aklr(x: torch.Tensor, codec: str) -> torch.Tensor:
     """``x``'s sum by kimi_k3_all_reduce at ``codec``, a width every rank's dispatcher serves: ``x`` contiguous
-    and on its alignment (else a copy, aligned as every allocation), as on every rank. Inside a capture, None where
-    the dispatcher declines the call: a Point no eager call warmed (not_warmed), declined alike on every rank, since
-    every rank warmed the same Points."""
+    and on its alignment (else a copy, aligned as every allocation), as on every rank."""
     from vllm.distributed import get_tp_group
 
     from aklr.plugins.vllm.models.kimi_k3.all_reduce import kimi_k3_all_reduce
@@ -148,10 +148,7 @@ def _aklr(x: torch.Tensor, codec: str, capturing: bool) -> torch.Tensor | None:
     x = x.contiguous()
     if x.data_ptr() % _ALIGN:
         x = x.clone()
-    tp_size = get_tp_group().world_size
-    if capturing and isinstance(kimi_k3_all_reduce.serving(x, tp_size=tp_size, codec=codec), FallbackReason):
-        return None
-    out = kimi_k3_all_reduce(x, tp_size=tp_size, codec=codec)
+    out = kimi_k3_all_reduce(x, tp_size=get_tp_group().world_size, codec=codec)
     if isinstance(out, FallbackReason):
         # the other ranks have launched it and wait in it for this one
         raise RuntimeError(
