@@ -3,6 +3,7 @@
 """Build K1 (attention seam and front), K2 (attention back, seam, MoE and TP
 all-reduces) and the FFN launch (seam, MoE and TP all-reduce)."""
 
+import functools
 
 import flydsl.compiler as flyc
 import flydsl.expr as fx
@@ -92,6 +93,7 @@ SOURCES = kernel_sources(__name__)
 
 _STREAM = fx.Stream(None)
 MAX_TOKENS = 48
+LDS_BYTES = 160 * 1024  # a gfx950 CU's
 HIDDEN = seam.HIDDEN
 X_WORDS = HIDDEN // 4
 X_GROUPS = HIDDEN // 32
@@ -1363,24 +1365,34 @@ def _seam_lds(s):
     return SeamLds
 
 
-def _spre_view(alloc, s, pre=False):
-    """LDS (apart from the stages' union) for ``seam.slice_early``'s rows, comb, post
-    (``pre``: and the pre mix, the fused layer's ``seam.slice_gmix``)."""
-
+def _spre_lds(s, gmix=False):
     @fx.struct
     class SlicePre:
         res: fx.Array[fx.Float32, s * seam.HC * seam.COLS, 16]
         comb: fx.Array[fx.Float32, s * seam.HC * seam.HC, 16]
         post: fx.Array[fx.Float32, s * seam.HC, 16]
-        pre: fx.Array[fx.Float32, s * seam.HC, 16]
+        if gmix:
+            pre: fx.Array[fx.Float32, s * seam.HC, 16]
 
     @fx.struct
     class SlicePreLds:
         pre: SlicePre
 
-    v = alloc.allocate(SlicePreLds).pre.peek()
+    return SlicePreLds
+
+
+def _spre_view(alloc, s, pre=False):
+    """LDS (apart from the stages' union) for ``seam.slice_early``'s rows, comb, post
+    (``pre``: and the pre mix, the fused layer's ``seam.slice_gmix``)."""
+    v = alloc.allocate(_spre_lds(s, pre)).pre.peek()
     out = {"res": v.res.ptr, "comb": v.comb.ptr, "post": v.post.ptr}
     return out | ({"pre": v.pre.ptr} if pre else {})
+
+
+def _spre_fits(union, s, pre=False) -> bool:
+    """Whether a launch's stage union and ``_spre_view``'s LDS fit a CU's (TP2's wider
+    per-rank stages leave no room for both at the larger widths)."""
+    return union.__dsl_size_of__() + _spre_lds(s, pre).__dsl_size_of__() <= LDS_BYTES
 
 
 @flyc.jit
@@ -2012,7 +2024,9 @@ def build_mono_k2(key: MonoBuild):
                 isel = (sl.sel.ptr, nsc)
             # the FFN seam's slice inputs wait on nothing: loaded under the attention
             ce, early = None, None
-            if const_expr(not key.tok_par and seam.early_fits(s)):
+            if const_expr(
+                not key.tok_par and seam.early_fits(s) and _spre_fits(K2Lds, s)
+            ):
                 ce = {
                     "tid": fx.thread_idx.x,
                     "S": s,
@@ -2213,6 +2227,7 @@ def layer_fits(key: MonoBuild) -> bool:
         and seam.early_fits(s)
         and k1_ctas(s, key.tp, False, False)["GATE0"] + s <= BLOCKS
         and SLICES + 2 * s <= BLOCKS
+        and _layer_lds_fits(key)
     )
 
 
@@ -2238,7 +2253,45 @@ def ilayer_fits(key: MonoBuild) -> bool:
         and seam.early_fits(s)
         and k["GATE0"] + s <= BLOCKS
         and SLICES + 2 * s <= BLOCKS
+        and _layer_lds_fits(key)
     )
+
+
+def _layer_lds(key: MonoBuild, rs=None):
+    """The fused layer's stage union (``build_mono_layer``)."""
+    s, dims = key.tokens, Dims(key.tp)
+    rs = rs or route_shape(_moe_key(key))
+    back_m = mb_back.back_lds_members(s, dims)
+    SplitLds, GemvLds = back_m["split"], back_m["gemv"]
+    FrontLds = mb_front.front_lds(s, dims)
+    MoeLds = moe.moe_smem(s, rs)
+    SeamLds = _seam_lds(s)  # K1's seam members, and the FFN seam's pending rows
+
+    @fx.struct
+    class SelLds:  # an index source's: the scorer's rows, the top-k's radix passes
+        # q's rows (front's qxl / qxsl) kept for the late wq_b
+        keep: fx.Array[fx.Int32, mb_front.front_q_words(s, dims), 16]
+        rows: fx.Array[fx.Int32, ROWS_LDS_WORDS, 16]
+        sel: fx.Array[fx.Int32, select_words(ip.TOPK), 16]
+        # the select's page table row
+        pg: fx.Array[fx.Int32, ITP_PAGES, 16]
+
+    @fx.union
+    class LayerLds:
+        seam: SeamLds  # type: ignore[valid-type]
+        front: FrontLds  # type: ignore[valid-type]
+        split: SplitLds  # type: ignore[valid-type]
+        gemv: GemvLds  # type: ignore[valid-type]
+        moe: MoeLds  # type: ignore[valid-type]
+        if key.index:
+            isel: SelLds  # type: ignore[valid-type]
+
+    return LayerLds
+
+
+@functools.cache
+def _layer_lds_fits(key: MonoBuild) -> bool:
+    return _spre_fits(_layer_lds(key), key.tokens, pre=True)
 
 
 @flyc.jit
@@ -2284,31 +2337,8 @@ def build_mono_layer(key: MonoBuild):
         assert SLICES % tp == 0 and HIDDEN // tp % seam.COLS == 0, key
         assert not key.shard_a or key.pend_peer, key
         assert not key.shard_f or key.defer_red, key
-    back_m = mb_back.back_lds_members(s, Dims(tp))
-    SplitLds, GemvLds = back_m["split"], back_m["gemv"]
-    FrontLds = mb_front.front_lds(s, Dims(tp))
-    MoeLds = moe.moe_smem(s, rs)
-    SeamLds = _seam_lds(s)  # K1's seam members, and the FFN seam's pending rows
+    LayerLds = _layer_lds(key, rs)
     half = peer_half_bytes(tp)
-
-    @fx.struct
-    class SelLds:  # an index source's: the scorer's rows, the top-k's radix passes
-        # q's rows (front's qxl / qxsl) kept for the late wq_b
-        keep: fx.Array[fx.Int32, mb_front.front_q_words(s, Dims(tp)), 16]
-        rows: fx.Array[fx.Int32, ROWS_LDS_WORDS, 16]
-        sel: fx.Array[fx.Int32, select_words(ip.TOPK), 16]
-        # the select's page table row
-        pg: fx.Array[fx.Int32, ITP_PAGES, 16]
-
-    @fx.union
-    class LayerLds:
-        seam: SeamLds  # type: ignore[valid-type]
-        front: FrontLds  # type: ignore[valid-type]
-        split: SplitLds  # type: ignore[valid-type]
-        gemv: GemvLds  # type: ignore[valid-type]
-        moe: MoeLds  # type: ignore[valid-type]
-        if idx:
-            isel: SelLds  # type: ignore[valid-type]
 
     name = kernel_symbol(
         "dsv41_mono_layer", s=s, tp=tp, c=key.compressed, f=key.fold,
