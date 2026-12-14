@@ -1,0 +1,762 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_kda_spec_fused_strided_rows_n_heads12_head_dim128_slot_rows3396",
+  "contract_id": "kimi_k3_kda_spec_fused@1.0",
+  "description": "Kimi-K3's KDA layer on a speculative-only verify step, after its projections: the causal convolution of the packed q|k|v rows against each sequence's convolution state, the gated delta rule from the state of each sequence's accepted token, and the output's gated RMSNorm.",
+  "op_type": "kda_spec_fused",
+  "axes": {
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences of the step."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of every window, back to back."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the state pool."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 12,
+      "description": "KDA heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Width of a head."
+    },
+    "slot_rows": {
+      "type": "const",
+      "value": 3396,
+      "description": "A slot's rows of 128 bf16 words: its convolution state's (a position is 3 * n_heads of them), then its recurrent states' (a row of 128 float32 is two)."
+    },
+    "conv_rows": {
+      "type": "const",
+      "value": 9,
+      "description": "Convolution state positions a slot holds: the width's 3 taps of history and one a draft."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 4608,
+      "description": "Channels of a packed q|k|v row."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "mixed_qkv": {
+      "shape": [
+        "n_tokens",
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's packed q|k|v row before the convolution."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The convolution's taps, a channel's four in a row (vLLM holds them in float32)."
+    },
+    "states": {
+      "shape": [
+        "n_slots",
+        "slot_rows",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "vLLM's state pool as this layer's slots lie in it, in rows of 128 bf16 words: slot s's convolution state, its positions by channel (conv_rows rows of conv_dim), then its recurrent states, each head's (v, k) state (n_heads * 128 rows of 128 float32, each two of the words, the low one first). A window's history is the 3 positions from seed = num_accepted_tokens - 1 of its first token's slot; token t writes its row at position 2 + t, and after the window positions 0 and 1 take the history's last two. Each state is bounded in its own type: the convolution state's rows are copied, never computed, and held word for word; the recurrent states by the bound, a window's float32 steps each written out, from a convolution in float32."
+    },
+    "raw_g": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "The full-rank gate projection, before g_bias and the activation."
+    },
+    "raw_beta": {
+      "shape": [
+        "n_tokens",
+        "n_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The beta projection, before the sigmoid."
+    },
+    "a_log": {
+      "shape": [
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": "1.47"
+      },
+      "description": "Log of each head's gate scale (vLLM's A_log)."
+    },
+    "g_bias": {
+      "shape": [
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's per-channel bias (vLLM's dt_bias)."
+    },
+    "out_gate": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The output gate projection, before the sigmoid."
+    },
+    "norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The output RMSNorm's weight (vLLM's o_norm.weight, the model's dtype)."
+    },
+    "state_indices": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each token's slot, window by window (vLLM's [n_seqs, window] rows), every one positive and distinct: no padded window (a FULL graph's sequences past the step's, vLLM's NULL_BLOCK_ID 0, where its capture sizes skip a multiple of the window)."
+    },
+    "num_accepted_tokens": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": "n_tokens // n_seqs",
+        "distinct": false
+      },
+      "description": "Each sequence's tokens accepted at its last step, 1 .. its window."
+    },
+    "lower_bound": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The gate's floor per token (Kimi-K3's gate_lower_bound); vLLM asserts it in [-5, 0)."
+    },
+    "norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The output RMSNorm's epsilon."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normed, gated KDA output of every token."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_seqs": 3,
+        "n_tokens": 21,
+        "n_slots": 22
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 4,
+        "n_tokens": 28,
+        "n_slots": 29
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 5,
+        "n_tokens": 35,
+        "n_slots": 36
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 6,
+        "n_tokens": 42,
+        "n_slots": 43
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 7,
+        "n_tokens": 49,
+        "n_slots": 50
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 8,
+        "n_tokens": 56,
+        "n_slots": 57
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 9,
+        "n_tokens": 63,
+        "n_slots": 64
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 10,
+        "n_tokens": 70,
+        "n_slots": 71
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 11,
+        "n_tokens": 77,
+        "n_slots": 78
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 12,
+        "n_tokens": 84,
+        "n_slots": 85
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 13,
+        "n_tokens": 91,
+        "n_slots": 92
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 14,
+        "n_tokens": 98,
+        "n_slots": 99
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 15,
+        "n_tokens": 105,
+        "n_slots": 106
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 16,
+        "n_tokens": 112,
+        "n_slots": 113
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 17,
+        "n_tokens": 119,
+        "n_slots": 120
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 18,
+        "n_tokens": 126,
+        "n_slots": 127
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 19,
+        "n_tokens": 133,
+        "n_slots": 134
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 20,
+        "n_tokens": 140,
+        "n_slots": 141
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 21,
+        "n_tokens": 147,
+        "n_slots": 148
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 22,
+        "n_tokens": 154,
+        "n_slots": 155
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 23,
+        "n_tokens": 161,
+        "n_slots": 162
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 24,
+        "n_tokens": 168,
+        "n_slots": 169
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 25,
+        "n_tokens": 175,
+        "n_slots": 176
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 26,
+        "n_tokens": 182,
+        "n_slots": 183
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 27,
+        "n_tokens": 189,
+        "n_slots": 190
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 28,
+        "n_tokens": 196,
+        "n_slots": 197
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 29,
+        "n_tokens": 203,
+        "n_slots": 204
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 30,
+        "n_tokens": 210,
+        "n_slots": 211
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 31,
+        "n_tokens": 217,
+        "n_slots": 218
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 32,
+        "n_tokens": 224,
+        "n_slots": 225
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 33,
+        "n_tokens": 231,
+        "n_slots": 232
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 34,
+        "n_tokens": 238,
+        "n_slots": 239
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 35,
+        "n_tokens": 245,
+        "n_slots": 246
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 36,
+        "n_tokens": 252,
+        "n_slots": 253
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 37,
+        "n_tokens": 259,
+        "n_slots": 260
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 38,
+        "n_tokens": 266,
+        "n_slots": 267
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 39,
+        "n_tokens": 273,
+        "n_slots": 274
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 40,
+        "n_tokens": 280,
+        "n_slots": 281
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 41,
+        "n_tokens": 287,
+        "n_slots": 288
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 42,
+        "n_tokens": 294,
+        "n_slots": 295
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 43,
+        "n_tokens": 301,
+        "n_slots": 302
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 44,
+        "n_tokens": 308,
+        "n_slots": 309
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 45,
+        "n_tokens": 315,
+        "n_slots": 316
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 46,
+        "n_tokens": 322,
+        "n_slots": 323
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 47,
+        "n_tokens": 329,
+        "n_slots": 330
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_seqs": 48,
+        "n_tokens": 336,
+        "n_slots": 337
+      },
+      "scalars": {
+        "lower_bound": -5.0,
+        "norm_eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "mixed_qkv": {
+            "kind": "strided_rows"
+          },
+          "raw_beta": {
+            "kind": "strided_rows"
+          },
+          "out_gate": {
+            "kind": "strided_rows"
+          },
+          "states": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "aiter": ">=0.1.30",
+      "flydsl": ">=0.5.3"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "common.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the amd-kernels project\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from Inferact/amd-kernels (https://github.com/Inferact/amd-kernels) at tag v20261203.00+f439e0c:\n# amd_kernels/attention/kda_decode_fb_gate_spec_h12_d128/common.py\n# Modified by Advanced Micro Devices, Inc. for the AKLR project (kimi_k3_kda_spec_fused): unchanged but this header\n# and the helpers the kernel does not use (the MFMA, global atomic and bf16 rounding ones) left out.\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"Packed bf16 helpers, DPP reductions and the fast transcendentals of the KDA decode kernel.\"\"\"\n\nimport flydsl.expr as fx\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl._mlir.dialects import rocdl as _rocdl_ops\nfrom flydsl.expr.typing import T\n\nLOG2E = 1.4426950408889634\n\n\ndef bf16x2_lo(w):\n    return (fx.Int32(w) << 16).bitcast(fx.Float32)\n\n\ndef bf16x2_hi(w):\n    return (fx.Int32(w) & -65536).bitcast(fx.Float32)\n\n\ndef pk_bf16(a, b):\n    \"\"\"Two fp32 -> two bf16 in a dword (RNE), ``a`` in the low half.\"\"\"\n    return fx.Int32(fx.rocdl.cvt_pk_bf16_f32(fx.as_ir_value(fx.Float32(a)), fx.as_ir_value(fx.Float32(b))))\n\n\ndef _bits(x):\n    return fx.Float32(x).bitcast(fx.Int32)\n\n\ndef dpp(v, ctrl, row_mask=0xF, old=None):\n    \"\"\"v_mov_b32_dpp of an fp32; source lanes outside the row read 0, rows ``row_mask`` leaves out keep ``old``.\"\"\"\n    o = _llvm.mlir_undef(T.i32) if old is None else fx.as_ir_value(_bits(old))\n    r = _rocdl_ops.update_dpp(T.i32, o, fx.as_ir_value(_bits(v)), ctrl, row_mask, 0xF, True)\n    return fx.Int32(r).bitcast(fx.Float32)\n\n\ndef sum_group(v, n):\n    \"\"\"Sum of ``v`` over the ``n`` (1, 2, 4, 8 or 16) lanes of an aligned group, in every lane.\"\"\"\n    for ctrl in (0xB1, 0x4E, 0x141, 0x140)[: n.bit_length() - 1]:\n        v = v + dpp(v, ctrl)\n    return v\n\n\ndef wave_sum_lane63(acc):\n    \"\"\"Sum of ``acc`` over the 64 lanes, valid in lane 63 (row_shr 8/4/2/1 adds, row_bcast 15 and 31).\"\"\"\n    for sh in (8, 4, 2, 1):\n        acc = acc + dpp(acc, 0x110 + sh)\n    acc = dpp(acc, 0x142, row_mask=0xA, old=acc) + acc\n    return acc + dpp(acc, 0x143)\n\n\ndef exp2(x):\n    return fx.Float32(fx.rocdl.exp2(T.f32, fx.as_ir_value(fx.Float32(x))))\n\n\ndef rcp(x):\n    return fx.Float32(fx.rocdl.rcp(T.f32, fx.as_ir_value(fx.Float32(x))))\n\n\ndef sigmoid(x):\n    return rcp(fx.Float32(1.0) + exp2(x * fx.Float32(-LOG2E)))\n\n\ndef rsqrt(x):\n    return fx.Float32(fx.rocdl.rsq(T.f32, fx.as_ir_value(fx.Float32(x))))\n\n\ndef fma(a, b, c):\n    return fx.math.fma(a, b, c)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the amd-kernels project\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from Inferact/amd-kernels (https://github.com/Inferact/amd-kernels) at tag v20261203.00+f439e0c:\n# amd_kernels/attention/kda_decode_fb_gate_spec_h12_d128/kernel.py and host.py\n# Modified by Advanced Micro Devices, Inc. for the AKLR project (kimi_k3_kda_spec_fused): without the f_b gate GEMM\n# (the gate is the op's raw_g, read as the f_a row was and activated per channel), q|k|v, the output gate, the gate\n# and beta from the op's own tensors (any row strides) instead of one fused projection row, the convolution taps\n# from vLLM's [channels, 4] float32 weight, uniform windows of positive slots only (no padded window), a bf16 norm\n# weight, no snapshot mode; buffer_ops from aiter; run() the op's entry, the two states views of the op's one tensor\n# of their pool's rows.\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"KDA spec-verify decode for the (state_len, dim) conv state layout: one workgroup per (sequence, head), the delta rule\nover the sequence's tokens with the 128 x 128 fp32 state in registers, per-token state snapshots, gated RMSNorm.\n\nMemory instructions are the prologue's limiter (a CU's texture pipe takes ~16 cycles per scattered wave load), so every\nsmall input is loaded as 16-byte lines by all lanes, once per workgroup, into LDS: the q / k / v / gate rows of the\nsequence's tokens, the gate rows, the three conv history rows and the conv weights; the new conv rows are copied back from\nLDS as 16-byte lines. Stage 1 activates the gate of every (token, channel) from LDS and runs the conv + SiLU from\nLDS; stage 2 normalizes q / k and builds the output scale per token (one wave per token); the token loop then has no\nbarrier: lane (g, s) of wave w owns state rows 8 w' + g (rpl per lane) and columns 4 (s + lpr m) .. + 3, the row\nreductions are DPP butterflies, each wave streams its own snapshots (their store issue is the loop's pace), and the\noutput norm (sum of squares across waves) is one barrier after the last token.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom aiter.ops.flydsl.kernels import buffer_ops\nfrom flydsl.expr import const_expr, range_constexpr\nfrom flydsl.expr.typing import T\nfrom flydsl.expr.typing import Vector as Vec\n\nfrom .common import (\n    LOG2E,\n    bf16x2_hi,\n    bf16x2_lo,\n    exp2,\n    fma,\n    pk_bf16,\n    rsqrt,\n    sigmoid,\n    sum_group,\n    wave_sum_lane63,\n)\nNH = 12\nD = 128\nLP = NH * D\nSCALE = D ** -0.5\nEPS_QK = 1e-6\nLPR = 8\nSTORE_CM = 2\nWAVES = 8\n\n\ndef bf16_i16(v):\n    \"\"\"fp32 of a bf16 read as an i16.\"\"\"\n    return ((fx.Int32(v) & 0xFFFF) << 16).bitcast(fx.Float32)\n\n\ndef compile_kda_decode(max_tok, waves=WAVES, lpr=LPR, store_cm=STORE_CM):\n    block = 64 * waves\n    rg = 64 // lpr\n    rpl = D // (waves * rg)\n    cpl = D // lpr\n    nvec = cpl // 4\n    tk = max_tok\n    n_q = tk * 3 * 16  # 16-byte lines of q, k, v per token\n    n_o = tk * 16  # of the output gate, and of the gate\n    n_g = tk * D  # gate values a call activates\n    n_h = 3 * 3 * 16  # conv history rows: 3 sets x 3 positions\n    n_c = 3 * D  # conv weight rows: 3 sets x 128 channels, 4 float32 taps each\n    n_kx = 3 * tk * 16  # new conv rows from the inputs\n    n_kh = 3 * 2 * 16  # new conv rows from the history\n    r_q = -(-n_q // block)\n    r_o = -(-n_o // block)\n    r_gt = -(-n_g // block)\n    r_c = -(-n_c // block)\n    r_kx = -(-n_kx // block)\n    name = f\"kimi_k3_kda_spec_fused_h12_d128_t{max_tok}_w{waves}_l{lpr}_cm{store_cm}\"\n\n    @fx.struct\n    class Shared:\n        px: fx.Array[fx.Int32, (tk + 3) * 5 * 64]  # [row][q, k, v, og, g][128] bf16: rows 0-2 conv history, row 3 + j token j\n        cw: fx.Array[fx.Float32, 12 * D]  # [set][tap][128]\n        sets: fx.Array[fx.Float32, tk * 5 * D]  # [token][q, k, v, a, scale][128]\n        scal: fx.Array[fx.Float32, 2 * tk]\n        part: fx.Array[fx.Float32, tk * waves]\n        obuf: fx.Array[fx.Float32, tk * D]\n\n    @flyc.kernel(name=name, known_block_size=[block, 1, 1])\n    def kernel(\n        arg_qkv: fx.Int64,\n        i32_qstride: fx.Int32,\n        i32_qkv_bytes: fx.Int32,\n        arg_og: fx.Int64,\n        i32_ostride: fx.Int32,\n        i32_og_bytes: fx.Int32,\n        arg_g: fx.Int64,\n        i32_gstride: fx.Int32,\n        i32_g_bytes: fx.Int32,\n        arg_beta: fx.Int64,\n        i32_bstride: fx.Int32,\n        i32_beta_bytes: fx.Int32,\n        arg_alog: fx.Int64,\n        arg_dtb: fx.Int64,\n        arg_cw: fx.Int64,\n        arg_cs: fx.Int64,\n        i64_cs_slot_bytes: fx.Int64,\n        i32_cs_pos: fx.Int32,\n        arg_state: fx.Int64,\n        i64_state_slot_bytes: fx.Int64,\n        arg_idx: fx.Int64,\n        i32_idx_stride: fx.Int32,\n        i32_idx_bytes: fx.Int32,\n        arg_acc: fx.Int64,\n        arg_nw: fx.Int64,\n        arg_out: fx.Int64,\n        i32_out_stride: fx.Int32,\n        i32_out_bytes: fx.Int32,\n        f32_lbc: fx.Float32,\n        f32_eps: fx.Float32,\n    ):\n        smem = fx.SharedAllocator().allocate(Shared).peek()\n        lds = smem.sets.ptr\n        scal = smem.scal.ptr\n        part = smem.part.ptr\n        obuf = smem.obuf.ptr\n        atom_f = fx.make_copy_atom(fx.UniversalCopy128b(), fx.Float32)\n        atom_i = fx.make_copy_atom(fx.UniversalCopy128b(), fx.Int32)\n\n        def view(ptr, n):\n            return fx.logical_divide(fx.make_view(ptr, fx.make_layout(n, 1)), fx.make_layout(4, 1))\n\n        sets_v = view(smem.sets.ptr, tk * 5 * D)\n        px_v = view(smem.px.ptr, (tk + 3) * 5 * 64)\n\n        def ld4f(v, idx):\n            r = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Float32)\n            fx.copy(atom_f, fx.slice(v, (None, idx)), r)\n            return Vec(r.load())\n\n        def ld4i(v, idx):\n            r = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Int32)\n            fx.copy(atom_i, fx.slice(v, (None, idx)), r)\n            return Vec(r.load())\n\n        def st4(v, idx, vec, atom, dt):\n            r = fx.make_rmem_tensor(fx.make_layout(4, 1), dt)\n            r.store(vec)\n            fx.copy(atom, r, fx.slice(v, (None, idx)))\n\n        def ld4(idx):\n            return ld4f(sets_v, idx)\n\n        tx = fx.thread_idx.x\n        bid = fx.block_idx.x\n        i_n = bid // NH\n        hv = bid % NH\n        lane = tx % 64\n        w = fx.Int32(fx.rocdl.readfirstlane(T.i32, tx // 64))\n        s = lane % lpr\n        rgi = lane // lpr\n\n        def put(ptr, idx, val):\n            ptr[idx] = val\n\n        def readlane63(x):\n            return fx.Float32(fx.Int32(fx.rocdl.readlane(\n                T.i32, fx.as_ir_value(x.bitcast(fx.Int32)), fx.as_ir_value(fx.Int32(63)))).bitcast(fx.Float32))\n\n        def sload(rsrc, off):\n            return fx.Int32(buffer_ops.buffer_load(rsrc, off, vec_width=1, is_scalar=True))\n\n        # the windows' slots back to back: the last window's 16-byte reads end past them, read as 0\n        idx_r = buffer_ops.create_buffer_resource_from_addr(arg_idx, num_records_bytes=i32_idx_bytes)\n        acc_r = buffer_ops.create_buffer_resource_from_addr(arg_acc)\n        # uniform windows: sequence i_n's tokens are rows i_n * tk ..\n        n0 = i_n * tk\n        n_acc = sload(acc_r, i_n)\n        slots = []\n        for h in range_constexpr((tk + 3) // 4):\n            sv = Vec(buffer_ops.buffer_load(idx_r, i_n * i32_idx_stride + 4 * h, vec_width=4, is_scalar=True))\n            slots += [fx.Int32(sv[k]) for k in range_constexpr(4)]\n\n        def pick(vals, i):\n            r = vals[len(vals) - 1]\n            for k in range_constexpr(len(vals) - 2, -1, -1):\n                r = (i == k).select(vals[k], r)\n            return r\n\n        out_r = buffer_ops.create_buffer_resource_from_addr(arg_out, num_records_bytes=fx.Int64(i32_out_bytes))\n        qr = buffer_ops.create_buffer_resource_from_addr(arg_qkv, num_records_bytes=i32_qkv_bytes)\n        orr = buffer_ops.create_buffer_resource_from_addr(arg_og, num_records_bytes=i32_og_bytes)\n        gr = buffer_ops.create_buffer_resource_from_addr(arg_g, num_records_bytes=i32_g_bytes)\n        br = buffer_ops.create_buffer_resource_from_addr(arg_beta, num_records_bytes=i32_beta_bytes)\n\n        # ---- loads that need only the sequence's rows (16-byte lines, all lanes): q, k, v; the output gate; the gate\n        q_loads = []\n        for r_i in range_constexpr(r_q):\n            item = tx + r_i * block\n            jj = item // 48\n            rem = item % 48\n            seg = rem // 16\n            c16 = rem % 16\n            off = ((n0 + jj) * i32_qstride + seg * LP + hv * D) // 2 + c16 * 4\n            q_loads.append((item, jj, seg, c16, Vec(buffer_ops.buffer_load(\n                qr, off, vec_width=4, dtype=fx.Int32, mask=item < n_q))))\n        o_loads = []\n        for r_i in range_constexpr(r_o):\n            item = tx + r_i * block\n            jj = item // 16\n            c16 = item % 16\n            o_loads.append((item, jj, c16, Vec(buffer_ops.buffer_load(\n                orr, ((n0 + jj) * i32_ostride + hv * D) // 2 + c16 * 4, vec_width=4, dtype=fx.Int32,\n                mask=item < n_o)), Vec(buffer_ops.buffer_load(\n                gr, ((n0 + jj) * i32_gstride + hv * D) // 2 + c16 * 4, vec_width=4, dtype=fx.Int32,\n                mask=item < n_o))))\n        # the convolution's taps: vLLM's [channels, 4] float32 rows, a channel's four in one 16-byte line\n        cwr = buffer_ops.create_buffer_resource_from_addr(arg_cw, num_records_bytes=3 * LP * 4 * 4)\n        c_loads = []\n        for r_i in range_constexpr(r_c):\n            item = tx + r_i * block\n            si_c = item // D\n            ch = item % D\n            c_loads.append((item, si_c, ch, Vec(buffer_ops.buffer_load(\n                cwr, (si_c * LP + hv * D + ch) * 4, vec_width=4, dtype=fx.Float32, mask=item < n_c))))\n        a_exp = fx.math.exp(fx.Float32(buffer_ops.buffer_load(\n            buffer_ops.create_buffer_resource_from_addr(arg_alog, num_records_bytes=NH * 4), hv, vec_width=1)))\n        dtbr = buffer_ops.create_buffer_resource_from_addr(arg_dtb, num_records_bytes=LP * 4)\n        dtbs = []\n        for r_i in range_constexpr(r_gt):\n            item = tx + r_i * block\n            dtbs.append(fx.Float32(buffer_ops.buffer_load(dtbr, hv * D + item % D, vec_width=1)))\n        bl = buffer_ops.buffer_load(br, (n0 + tx) * i32_bstride + hv, vec_width=1, dtype=fx.Int16, mask=tx < tk)\n        nwr = buffer_ops.create_buffer_resource_from_addr(arg_nw, num_records_bytes=D * 2)\n        nwp = buffer_ops.buffer_load(nwr, lane, vec_width=1, dtype=fx.Int32)\n        nw2 = [bf16x2_lo(nwp), bf16x2_hi(nwp)]\n        v0 = w * (rg * rpl) + rgi * rpl\n        fx.rocdl.sched_barrier(0)\n\n        # the window's history and recurrent state are its accepted token's (num_accepted_tokens >= 1)\n        seed = n_acc - 1\n        slot0 = pick(slots, seed)\n        cslot = slots[0]\n\n        hv64 = fx.Int64(hv)\n        csr = buffer_ops.create_buffer_resource_from_addr(\n            arg_cs + fx.Int64(cslot) * i64_cs_slot_bytes, num_records_bytes=fx.Int64(i64_cs_slot_bytes))\n        # history rows seed .. seed + 2 of the three sets\n        si_h = tx // 48\n        p_h = (tx % 48) // 16\n        c16_h = tx % 16\n        h_load = Vec(buffer_ops.buffer_load(\n            csr, ((seed + p_h) * i32_cs_pos + si_h * LP + hv * D) // 2 + c16_h * 4, vec_width=4, dtype=fx.Int32,\n            mask=tx < n_h))\n        srcr = buffer_ops.create_buffer_resource_from_addr(\n            arg_state + fx.Int64(slot0) * i64_state_slot_bytes + hv64 * (D * D * 4), num_records_bytes=D * D * 4)\n        soff = [[(v0 + i) * D + 4 * (s + lpr * m) for m in range_constexpr(nvec)] for i in range_constexpr(rpl)]\n        st0 = []\n        for i in range_constexpr(rpl):\n            for m in range_constexpr(nvec):\n                ld = Vec(buffer_ops.buffer_load(srcr, soff[i][m], vec_width=4, dtype=fx.Float32))\n                st0 += [ld[j] for j in range_constexpr(4)]\n        fx.rocdl.sched_barrier(0)\n\n        # ---- to LDS\n        for item, jj, seg, c16, vec in q_loads:\n            if item < n_q:\n                st4(px_v, ((jj + 3) * 5 + seg) * 16 + c16, vec, atom_i, fx.Int32)\n        for item, jj, c16, ovec, gvec in o_loads:\n            if item < n_o:\n                st4(px_v, ((jj + 3) * 5 + 3) * 16 + c16, ovec, atom_i, fx.Int32)\n                st4(px_v, ((jj + 3) * 5 + 4) * 16 + c16, gvec, atom_i, fx.Int32)\n        for item, si_c, ch, wv in c_loads:\n            if item < n_c:\n                for tp in range_constexpr(4):\n                    put(smem.cw.ptr, (si_c * 4 + tp) * D + ch, wv[tp])\n        if tx < n_h:\n            st4(px_v, (p_h * 5 + si_h) * 16 + c16_h, h_load, atom_i, fx.Int32)\n        if tx < tk:\n            put(scal, 2 * tx + 1, sigmoid(bf16_i16(bl)))\n        fx.gpu.barrier()\n\n        # ---- new conv rows: positions 0, 1 from the history rows 1, 2; position 2 + j from token j's input\n        def write_conv_rows():\n            if tx < n_kh:\n                si_k = tx // 32\n                r_k = (tx % 32) // 16\n                c16_k = tx % 16\n                v4 = ld4i(px_v, ((1 + r_k) * 5 + si_k) * 16 + c16_k)\n                buffer_ops.buffer_store(v4, csr, (r_k * i32_cs_pos + si_k * LP + hv * D) // 2 + c16_k * 4)\n            for ri in range_constexpr(r_kx):\n                item = tx + ri * block\n                si_x = item // (tk * 16)\n                j_x = (item % (tk * 16)) // 16\n                c16_x = item % 16\n                if item < n_kx:\n                    v4 = ld4i(px_v, ((j_x + 3) * 5 + si_x) * 16 + c16_x)\n                    buffer_ops.buffer_store(v4, csr, (((2 + j_x) * i32_cs_pos + si_x * LP + hv * D) // 2) + c16_x * 4)\n\n        write_conv_rows()\n\n        # ---- stage 1: the gate of every (token, channel) from raw_g in LDS, then conv + SiLU from LDS\n        for r_i in range_constexpr(r_gt):\n            item = tx + r_i * block\n            tq = item // D\n            ch = item % D\n            if item < n_g:\n                gw = smem.px.ptr[((tq + 3) * 5 + 4) * 64 + ch // 2]\n                graw = (ch % 2 == 0).select(bf16x2_lo(gw), bf16x2_hi(gw))\n                put(lds, (tq * 5 + 3) * D + ch, exp2(f32_lbc * sigmoid(a_exp * (graw + dtbs[r_i]))))\n        # conv + SiLU of this wave's token (all three sets, channels lane and lane + 64), then its q / k norms,\n        # the output scale and the q . k dot: one wave per token, no further barrier\n        n_s2 = -(-tk // waves)\n        for tj in range_constexpr(n_s2):\n            tw = w + tj * waves\n            if tw < tk:\n                ys = []\n                for si in range_constexpr(3):\n                    wt = [[smem.cw.ptr[(si * 4 + tp) * D + 2 * lane + e] for e in range_constexpr(2)]\n                          for tp in range_constexpr(4)]\n                    acc = [None, None]\n                    for m in range_constexpr(4):\n                        wv = smem.px.ptr[((tw + m) * 5 + si) * 64 + lane]\n                        xs = [bf16x2_lo(wv), bf16x2_hi(wv)]\n                        for e in range_constexpr(2):\n                            acc[e] = xs[e] * wt[m][e] if m == 0 else fma(xs[e], wt[m][e], acc[e])\n                    ys += [acc[e] * sigmoid(acc[e]) for e in range_constexpr(2)]\n                yq, yk, yv = ys[0:2], ys[2:4], ys[4:6]\n                qq = readlane63(wave_sum_lane63(yq[0] * yq[0] + yq[1] * yq[1]))\n                kk = readlane63(wave_sum_lane63(yk[0] * yk[0] + yk[1] * yk[1]))\n                qk = readlane63(wave_sum_lane63(yq[0] * yk[0] + yq[1] * yk[1]))\n                rq = rsqrt(qq + EPS_QK) * SCALE\n                rk = rsqrt(kk + EPS_QK)\n                base = tw * 5 * D\n                for e in range_constexpr(2):\n                    put(lds, base + 2 * lane + e, yq[e] * rq)\n                    put(lds, base + D + 2 * lane + e, yk[e] * rk)\n                    put(lds, base + 2 * D + 2 * lane + e, yv[e])\n                ogp = smem.px.ptr[((tw + 3) * 5 + 3) * 64 + lane]\n                put(lds, base + 4 * D + 2 * lane, nw2[0] * sigmoid(bf16x2_lo(ogp)))\n                put(lds, base + 4 * D + 2 * lane + 1, nw2[1] * sigmoid(bf16x2_hi(ogp)))\n                if lane == 0:\n                    put(scal, 2 * tw, qk * (rq * rk))\n        fx.gpu.barrier()\n\n        def tok_vec(tt, si, off, n):\n            base4 = (tt * 5 + si) * (D // 4) + off // 4\n            out = []\n            if const_expr(n >= 4):\n                for h in range_constexpr(n // 4):\n                    v4 = ld4(base4 + h)\n                    out += [v4[j] for j in range_constexpr(4)]\n            else:\n                for i in range_constexpr(n):\n                    out.append(lds[(tt * 5 + si) * D + off + i])\n            return out\n\n        S = [[Vec.from_elements(st0[(i * nvec + m) * 4:(i * nvec + m) * 4 + 4], fx.Float32)\n              for m in range_constexpr(nvec)] for i in range_constexpr(rpl)]\n        ss_all = []\n        for t in range_constexpr(tk):\n            b4 = t * (5 * D // 4)\n            vv = tok_vec(t, 2, v0, rpl)\n            qkn = scal[2 * t]\n            bt = scal[2 * t + 1]\n            # pass 1 over the column chunks: dd = a S and the row dots with k and q (S is dead after this pass)\n            dd = [[None] * nvec for _ in range_constexpr(rpl)]\n            sk4 = [None] * rpl\n            sq4 = [None] * rpl\n            for m in range_constexpr(nvec):\n                am = ld4(b4 + 96 + s + lpr * m)\n                km = ld4(b4 + 32 + s + lpr * m)\n                qm = ld4(b4 + s + lpr * m)\n                for i in range_constexpr(rpl):\n                    dd[i][m] = S[i][m] * am\n                    sk4[i] = dd[i][m] * km if m == 0 else fma(dd[i][m], km, sk4[i])\n                    sq4[i] = dd[i][m] * qm if m == 0 else fma(dd[i][m], qm, sq4[i])\n            new = [[None] * nvec for _ in range_constexpr(rpl)]\n            os = []\n            ss = fx.Float32(0.0)\n            errs = []\n            for i in range_constexpr(rpl):\n                sk = sum_group((sk4[i][0] + sk4[i][1]) + (sk4[i][2] + sk4[i][3]), lpr)\n                sq = sum_group((sq4[i][0] + sq4[i][1]) + (sq4[i][2] + sq4[i][3]), lpr)\n                err = (vv[i] - sk) * bt\n                o = sq + err * qkn\n                errs.append(Vec.from_elements([err] * 4, fx.Float32))\n                os.append(o)\n                ss = ss + o * o\n            for m in range_constexpr(nvec):\n                km = ld4(b4 + 32 + s + lpr * m)\n                for i in range_constexpr(rpl):\n                    new[i][m] = fma(errs[i], km, dd[i][m])\n            dstr = buffer_ops.create_buffer_resource_from_addr(\n                arg_state + fx.Int64(slots[t]) * i64_state_slot_bytes + hv64 * (D * D * 4), num_records_bytes=D * D * 4)\n            for i in range_constexpr(rpl):\n                for m in range_constexpr(nvec):\n                    buffer_ops.buffer_store(new[i][m], dstr, soff[i][m], cache_modifier=store_cm)\n            S = new\n            for i in range_constexpr(rpl):\n                if s == 0:\n                    put(obuf, t * D + v0 + i, os[i])\n            ss_all.append(ss)\n\n        for t in range_constexpr(tk):\n            tot = readlane63(wave_sum_lane63(ss_all[t] * fx.Float32(1.0 / lpr)))\n            if lane == 0:\n                put(part, t * waves + w, tot)\n        fx.gpu.barrier()\n        for t in range_constexpr(tk):\n            tsum = part[t * waves]\n            for k in range_constexpr(1, waves):\n                tsum = tsum + part[t * waves + k]\n            rstd = rsqrt(tsum * fx.Float32(1.0 / D) + f32_eps)\n            scn = tok_vec(t, 4, v0, rpl)\n            ow = [obuf[t * D + v0 + i] * rstd * scn[i] for i in range_constexpr(rpl)]\n            packed = [pk_bf16(ow[2 * k], ow[2 * k + 1]) for k in range_constexpr(rpl // 2)]\n            buffer_ops.buffer_store(\n                Vec.from_elements(packed, fx.Int32) if rpl > 2 else packed[0], out_r,\n                ((n0 + t) * i32_out_stride + hv * D + v0) // 2, mask=s == 0)\n\n\n    @flyc.jit\n    def launch(\n        arg_qkv: fx.Int64,\n        i32_qstride: fx.Int32,\n        i32_qkv_bytes: fx.Int32,\n        arg_og: fx.Int64,\n        i32_ostride: fx.Int32,\n        i32_og_bytes: fx.Int32,\n        arg_g: fx.Int64,\n        i32_gstride: fx.Int32,\n        i32_g_bytes: fx.Int32,\n        arg_beta: fx.Int64,\n        i32_bstride: fx.Int32,\n        i32_beta_bytes: fx.Int32,\n        arg_alog: fx.Int64,\n        arg_dtb: fx.Int64,\n        arg_cw: fx.Int64,\n        arg_cs: fx.Int64,\n        i64_cs_slot_bytes: fx.Int64,\n        i32_cs_pos: fx.Int32,\n        arg_state: fx.Int64,\n        i64_state_slot_bytes: fx.Int64,\n        arg_idx: fx.Int64,\n        i32_idx_stride: fx.Int32,\n        i32_idx_bytes: fx.Int32,\n        arg_acc: fx.Int64,\n        arg_nw: fx.Int64,\n        arg_out: fx.Int64,\n        i32_out_stride: fx.Int32,\n        i32_out_bytes: fx.Int32,\n        f32_lbc: fx.Float32,\n        f32_eps: fx.Float32,\n        i32_nseq: fx.Int32,\n        stream: fx.Stream,\n    ):\n        kernel(\n            arg_qkv, i32_qstride, i32_qkv_bytes, arg_og, i32_ostride, i32_og_bytes, arg_g, i32_gstride, i32_g_bytes,\n            arg_beta, i32_bstride, i32_beta_bytes, arg_alog, arg_dtb, arg_cw, arg_cs, i64_cs_slot_bytes, i32_cs_pos,\n            arg_state, i64_state_slot_bytes, arg_idx, i32_idx_stride, i32_idx_bytes, arg_acc, arg_nw, arg_out,\n            i32_out_stride, i32_out_bytes, f32_lbc, f32_eps,\n        ).launch(grid=(fx.Int64(i32_nseq) * NH, 1, 1), block=(block, 1, 1), stream=stream)\n\n    launch.kernel_name = name\n    return launch\n\n\n@functools.cache\ndef _launcher(window):\n    return compile_kda_decode(window)\n\n\ndef _args(mixed_qkv, conv_weight, conv_state, raw_g, raw_beta, a_log, g_bias, out_gate, norm_weight, state_cache,\n          state_indices, num_accepted_tokens, lower_bound, norm_eps, out, window, stream):  # fmt: skip\n    \"\"\"The launch's arguments: each tensor's address, its row stride (elements) and its bytes.\"\"\"\n    n_tokens = raw_g.shape[0]\n    cs = conv_state\n    return (\n        mixed_qkv.data_ptr(), mixed_qkv.stride(0), n_tokens * mixed_qkv.stride(0) * 2,\n        out_gate.data_ptr(), out_gate.stride(0), n_tokens * out_gate.stride(0) * 2,\n        raw_g.data_ptr(), raw_g.stride(0), n_tokens * raw_g.stride(0) * 2,\n        raw_beta.data_ptr(), raw_beta.stride(0), n_tokens * raw_beta.stride(0) * 2,\n        a_log.data_ptr(), g_bias.data_ptr(), conv_weight.data_ptr(),\n        cs.data_ptr(), cs.stride(0) * cs.element_size(), cs.stride(1),\n        state_cache.data_ptr(), state_cache.stride(0) * 4,\n        state_indices.data_ptr(), window, n_tokens * 4, num_accepted_tokens.data_ptr(), norm_weight.data_ptr(),\n        out.data_ptr(), NH * D, n_tokens * NH * D * 2,\n        float(lower_bound) * LOG2E, float(norm_eps), num_accepted_tokens.shape[0], stream,\n    )  # fmt: skip\n\n\ndef run(*, mixed_qkv, conv_weight, states, raw_g, raw_beta, a_log, g_bias, out_gate, norm_weight, state_indices,\n        num_accepted_tokens, storage, lower_bound, norm_eps, out):  # fmt: skip\n    \"\"\"The step: the normed output into out, the convolution and recurrent states into their slots' rows.\"\"\"\n    n_tokens, heads, dim = raw_g.shape\n    n_seqs = num_accepted_tokens.shape[0]\n    assert (heads, dim) == (NH, D) and n_tokens % n_seqs == 0\n    window = n_tokens // n_seqs\n    slots, slot_rows, pitch, first = states.shape[0], states.shape[1], states.stride(0), states.storage_offset()\n    conv_rows = (slot_rows // NH - 2 * D) // 3\n    assert slot_rows == NH * (3 * conv_rows + 2 * D) and conv_rows >= window + 2\n    # dense heads in rows any distance apart; a slot's rows dense, the slots an even number of words apart\n    assert mixed_qkv.stride(1) == 1 and raw_g.stride()[1:] == (D, 1) and out_gate.stride()[1:] == (D, 1)\n    assert raw_beta.stride(1) == 1 and states.stride()[1:] == (D, 1) and pitch % 2 == 0 and first % 2 == 0\n    assert conv_weight.is_contiguous() and out.is_contiguous() and state_indices.is_contiguous()\n    # a slot's convolution state (positions by channel), then its recurrent states in float32\n    conv_state = states.as_strided((slots, conv_rows, 3 * LP), (pitch, 3 * LP, 1), first)\n    state_cache = states.as_strided((slots, LP, 2 * D), (pitch, 2 * D, 1), first + conv_rows * 3 * LP)\n    state_cache = state_cache.view(torch.float32)\n    launch = _launcher(window)\n    stream = fx.Stream(torch.cuda.current_stream(raw_g.device))\n    launch(*_args(mixed_qkv, conv_weight, conv_state, raw_g, raw_beta, a_log, g_bias, out_gate, norm_weight,\n                  state_cache, state_indices, num_accepted_tokens, lower_bound, norm_eps, out, window, stream))\n"
+      }
+    ]
+  }
+}

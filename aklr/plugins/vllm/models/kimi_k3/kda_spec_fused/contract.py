@@ -140,9 +140,9 @@ KIMI_K3_KDA_SPEC_FUSED = OpContract(
         ),
         "state_indices": TensorSpec(
             description=(
-                "Each token's slot, window by window (vLLM's [n_seqs, window] rows); the positive ones distinct. "
-                "A window whose start slot (its token num_accepted_tokens - 1's) is <= 0 is padding: its outputs "
-                "are zero and it writes no state."
+                "Each token's slot, window by window (vLLM's [n_seqs, window] rows), every one positive and distinct: "
+                "no padded window (a FULL graph's sequences past the step's, vLLM's NULL_BLOCK_ID 0, where its "
+                "capture sizes skip a multiple of the window)."
             ),
             shape=("n_tokens",),
             dtype=DTypeSpec(any_of=(DType.INT32,)),

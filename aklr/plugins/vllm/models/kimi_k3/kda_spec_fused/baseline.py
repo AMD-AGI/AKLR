@@ -2,8 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """What vLLM 0.35.0 runs for the stretch today: KimiK3DeltaAttention._forward's speculative-only branch when its
-AITER spec decode is off, its three calls on the op's tensors (causal_conv1d_update, fused_recurrent_kda, the
-output's FusedRMSNormGated)."""
+AITER spec decode is off, its calls on the op's tensors (causal_conv1d_update, fused_recurrent_kda into the output,
+the output's FusedRMSNormGated copied back over it)."""
 
 import torch
 
@@ -14,6 +14,9 @@ __all__ = ["KimiK3KdaSpecFusedBaseline"]
 
 # FusedRMSNormGated modules by (device, dtype, eps): made once, outside any capture, their weight the call's
 _NORMS: dict = {}
+# the windows' query_start_loc by (device, rows, window): vLLM's step metadata, built before _forward, so made once
+# outside any capture and not timed
+_STARTS: dict = {}
 
 
 def _norm(head_dim, norm_weight, eps):
@@ -32,6 +35,13 @@ def _norm(head_dim, norm_weight, eps):
     # the call's weight, no copy
     module.weight = torch.nn.Parameter(norm_weight, requires_grad=False)
     return module
+
+
+def _starts(n_tokens, window, device):
+    key = (device, n_tokens, window)
+    if key not in _STARTS:
+        _STARTS[key] = torch.arange(0, n_tokens + 1, window, dtype=torch.int32, device=device)
+    return _STARTS[key]
 
 
 class KimiK3KdaSpecFusedBaseline(OpBaseline):
@@ -60,9 +70,9 @@ class KimiK3KdaSpecFusedBaseline(OpBaseline):
     ):
         """vLLM's own calls for the speculative-only branch of KimiK3DeltaAttention._forward, with the arguments it
         passes them, nothing reimplemented: the convolution over the windows into a fresh buffer, the recurrence
-        from each window's accepted state, then the gated norm, the states written in place in vLLM's two views of
-        their pool (``state_views``). Its output is returned, not copied into ``out``. It is timed inside a CUDA
-        graph: capturable."""
+        from each window's accepted state into the output, then the gated norm copied back over it
+        (``core_attn_out.copy_(self.o_norm(core_attn_out, g2))``), the states written in place in vLLM's two views
+        of their pool (``state_views``). It is timed inside a CUDA graph: capturable."""
         try:
             from vllm.model_executor.layers.mamba.ops.causal_conv1d import causal_conv1d_update
             from vllm.models.kimi_k3.amd.ops.third_party.kda import fused_recurrent_kda
@@ -76,7 +86,7 @@ class KimiK3KdaSpecFusedBaseline(OpBaseline):
         window = n_tokens // n_seqs
         proj = heads * dim
         indices = state_indices.view(n_seqs, window)
-        cu_seqlens = torch.arange(0, n_tokens + 1, window, dtype=torch.int32, device=raw_g.device)
+        cu_seqlens = _starts(n_tokens, window, raw_g.device)
         conv_out = torch.empty_like(mixed_qkv)
         mixed = causal_conv1d_update(
             mixed_qkv,
@@ -106,6 +116,7 @@ class KimiK3KdaSpecFusedBaseline(OpBaseline):
             ssm_state_indices=indices,
             num_accepted_tokens=num_accepted_tokens,
             uniform_sequence_length=window,
+            out=None if out is None else out.view(1, n_tokens, heads, dim),
         )
-        normed = _norm(dim, norm_weight, norm_eps)(core, out_gate)
-        return {"out": normed.view(n_tokens, heads, dim)}
+        core.copy_(_norm(dim, norm_weight, norm_eps)(core, out_gate))
+        return {"out": core.view(n_tokens, heads, dim)}

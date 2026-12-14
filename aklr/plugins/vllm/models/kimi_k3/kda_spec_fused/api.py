@@ -9,14 +9,17 @@ then runs the speculative branch as three launches when its AITER spec decode is
 apart by a fractional row: ``use_aiter_decode`` false), the convolution, the recurrence and the output's gated norm.
 The route takes a step whose every token is a speculative window's (no prefill, no plain decode) of uniform length,
 with the convolution state stored positions by channel (vLLM's state-dim-last layout), the layer's two states rows
-of one pool (``pooled_states``, as ``kimi_k3_kda_pre`` takes them), no convolution bias and a gate lower bound (the
-safe gate, the op's); the op writes the normed output into ``core_attn_out`` and updates both states in place. Any
-other step is vLLM's, ``_forward`` as it is.
+of one pool (``pooled_states``, as ``kimi_k3_kda_pre`` takes them) and a gate lower bound (the safe gate, the op's);
+vLLM 0.35.0's layer has no convolution bias. The op writes the normed output into ``core_attn_out`` and updates both
+states in place. Any other step is vLLM's, ``_forward`` as it is.
 
-``_forward`` is one of vLLM's eager breaks inside a breakable CUDA graph capture (``eager_break_during_capture``): it
-runs eagerly at the capture and again at each replay. The route keeps that: its served call is wrapped the same way,
-and the decision to serve reads only what a replay of the same step size shares (the step's metadata buffers, the
-layer's caches)."""
+``_forward`` is one of vLLM's eager breaks inside a breakable CUDA graph capture (``eager_break_during_capture``): a
+breakable graph runs it again, in Python, at each replay, and a replay may be another kind of step than its capture
+(the 336-token PIECEWISE capture's dummy batch is 48 windows of 7; its replays are the steps padded to 336 tokens
+that are not uniform speculative ones, which go to the FULL graphs). A step the route hands back is vLLM's
+``_forward``, its own eager break; one it takes runs in a break of the same kind around ``_step``, which decides
+again from each call's own step, at the capture, at every replay or eagerly, and holds the call's tensors as vLLM's
+break does, weakly."""
 
 from __future__ import annotations
 
@@ -79,8 +82,6 @@ def _step_operands(layer, mixed_qkv, g1, g2, beta, core_attn_out):
     n = m.num_actual_tokens
     if window is None or n_seqs < 1 or n != n_seqs * window:
         return f"windows not uniform ({n_seqs} sequences, window {window}, {n} tokens)"
-    if layer.conv1d.bias is not None:
-        return "convolution bias"
     if layer.gate_lower_bound is None:
         return "no gate lower bound (the op is the safe gate's)"
     states = pooled_states(*layer.kv_cache)
@@ -111,30 +112,33 @@ def _step_operands(layer, mixed_qkv, g1, g2, beta, core_attn_out):
     )
 
 
-def _serve(operands):
-    """The op on a step's operands: None served, else the dispatcher's reason."""
-    served = kimi_k3_kda_spec_fused(**operands)
-    return served if isinstance(served, FallbackReason) else None
+def _step(self, mixed_qkv, g1, g2, beta, core_attn_out):
+    """One call of _forward, decided from its own step's metadata: a speculative-only step through
+    kimi_k3_kda_spec_fused into core_attn_out; any other step, and a step the dispatcher declines, is vLLM's
+    _forward."""
+    operands = _step_operands(self, mixed_qkv, g1, g2, beta, core_attn_out)
+    if isinstance(operands, str):
+        _once(operands)
+    elif isinstance(reason := kimi_k3_kda_spec_fused(**operands), FallbackReason):
+        _once(f"the dispatcher's verdict: {reason.value}")
+    else:
+        return None
+    return original(_forward)(self, mixed_qkv, g1, g2, beta, core_attn_out)
 
 
 @functools.cache
-def _eager_serve():
-    """``_serve`` as vLLM's ``_forward`` is wrapped: an eager break inside a breakable CUDA graph capture."""
-    from vllm.compilation.breakable_cudagraph import eager_break_during_capture
-
-    return eager_break_during_capture(_serve)
+def _eager(eager_break_during_capture):
+    """``_step`` wrapped as vLLM wraps ``_forward``."""
+    return eager_break_during_capture(_step)
 
 
 @vllm_route(_CALLER, f"{_MODULE}._forward", versions=_VERSIONS)
 def _forward(self, mixed_qkv, g1, g2, beta, core_attn_out):
-    """A speculative-only step through kimi_k3_kda_spec_fused into core_attn_out; any other step, and a step the
-    dispatcher declines, is vLLM's _forward."""
+    """A step the op could take runs ``_step`` in an eager break as vLLM's _forward does; any other is vLLM's."""
     operands = _step_operands(self, mixed_qkv, g1, g2, beta, core_attn_out)
     if isinstance(operands, str):
         _once(operands)
-        return original(_forward)(self, mixed_qkv, g1, g2, beta, core_attn_out)
-    reason = _eager_serve()(operands)
-    if reason is not None:
-        _once(f"the dispatcher's verdict: {reason.value}")
-        return original(_forward)(self, mixed_qkv, g1, g2, beta, core_attn_out)
-    return None
+        return FallbackReason.OUT_OF_CONTRACT
+    from vllm.compilation.breakable_cudagraph import eager_break_during_capture
+
+    return _eager(eager_break_during_capture)(self, mixed_qkv, g1, g2, beta, core_attn_out)

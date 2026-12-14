@@ -76,10 +76,8 @@ class KimiK3KdaSpecFusedReference(OpReference):
         indices = state_indices.view(n_seqs, window).tolist()
         accepted = num_accepted_tokens.tolist()
         for n in range(n_seqs):
-            seed = max(int(accepted[n]) - 1, 0)
+            seed = int(accepted[n]) - 1
             start = int(indices[n][seed])
-            if start <= 0:
-                continue
             cslot = int(indices[n][0])
             history = conv[cslot, seed : seed + WIDTH - 1].float().clone()  # [3, conv_dim]
             keep = conv[cslot, seed + 1 : seed + WIDTH - 1].clone()
@@ -100,9 +98,7 @@ class KimiK3KdaSpecFusedReference(OpReference):
                 o = (state * q[:, None, :]).sum(-1)
                 o = o * torch.rsqrt((o * o).mean(-1, keepdim=True) + norm_eps)
                 out[row] = o * weight * out_g[row]
-                slot = int(indices[n][t])
-                if slot > 0:
-                    recurrent[slot] = state
+                recurrent[int(indices[n][t])] = state
             conv[cslot, 0 : WIDTH - 2] = keep
         left = states.clone(memory_format=torch.contiguous_format)
         for view, written in zip(state_views(left, heads), (conv, cache)):
