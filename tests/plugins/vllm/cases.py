@@ -149,7 +149,8 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="strided_rows",
     ),
     # Kimi-K3.1's token-sharded DSA attention shrunk, a one-rank group (the generic tests draw one rank's inputs): 8
-    # rows of 8 heads and 16 positions, vLLM's KV records as strided rows
+    # rows of 8 heads and 16 positions, a request of three 1024-token blocks (as deep as the bench draws its rows),
+    # vLLM's KV records as strided rows
     PointSpec(
         contract_id="kimi_k3_vllm_dsa_token_shard_attn@1.0",
         axes={
@@ -158,7 +159,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "n_heads": 8,
             "topk": 16,
             "n_reqs": 1,
-            "table_width": 1,
+            "table_width": 3,
             "n_rows": 1024,
         },
         dtypes={

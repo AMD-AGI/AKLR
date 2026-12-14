@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_vllm_dsa_token_shard_attn_strided_rows_n_local_heads12_n_heads96_topk2048",
   "contract_id": "kimi_k3_vllm_dsa_token_shard_attn@1.0",
-  "description": "Every rank r of the DCP group calls the op once, with the same rows (a prefill's, n_tokens of them), its own query heads q (heads r * n_local_heads on of the group's n_heads), its own KV pool and block table, and the rows' shared top-k positions, requests and the requests' lengths. Position p of a request is held by rank (p // cp_interleave) % dcp_size as its local token j = (p // (dcp_size * cp_interleave)) * cp_interleave + p % cp_interleave, at KV row block_table[req, j // block_size] * block_stride + j % block_size of that rank's pool. A KV row's key is its latent, the fp8 value times its group's scale (one a 128 values) rounded to bf16, then its rope part; its value is the latent. For row t and head h of the group (q[t, h] the query of rank h // n_local_heads), the scores are q[t, h] . key * sm_scale over the KV rows of t's top-k positions (-1 for none), in float32; a[t, h] the softmax-weighted sum of their values; out[t, h] on the rank that owns h: a[t, h] times w_uv[h] (512 x 128), rounded to bf16. A row with no position has out 0. The requests hold at most MAX_CONTEXT tokens in all, and seq_lens[req] covers every position its rows name. Every kv_scale is in [2^-14, 2^7]: the value scale folds into the softmax weights in float16 (an fp8_ds_mla latent's amax of 448 * 2^7 is far past any served row's).",
+  "description": "Every rank r of the DCP group calls the op once, with the same rows (a prefill's, n_tokens of them), its own query heads q (heads r * n_local_heads on of the group's n_heads), its own KV pool and block table, and the rows' shared top-k positions, requests and the requests' lengths. Position p of a request is held by rank (p // cp_interleave) % dcp_size as its local token j = (p // (dcp_size * cp_interleave)) * cp_interleave + p % cp_interleave, at KV row block_table[req, j // block_size] * block_stride + j % block_size of that rank's pool. A KV row's key is its latent, the fp8 value times its group's scale (one a 128 values) rounded to bf16, then its rope part; its value is the latent. For row t and head h of the group (q[t, h] the query of rank h // n_local_heads), the scores are q[t, h] . key * sm_scale over the KV rows of t's top-k positions (-1 for none), in float32; a[t, h] the softmax-weighted sum of their values; out[t, h] on the rank that owns h: a[t, h] times w_uv[h] (512 x 128), rounded to bf16. A row with no position has out 0. As vLLM's step: the requests hold at most MAX_CONTEXT tokens in all; seq_lens[req] covers every position its rows name; a request's row of the block table holds a block for every local token below its length, each inside the pool (block_table[req, b] * block_stride + block_size <= n_rows).",
   "op_type": "dsa_token_shard",
   "axes": {
     "n_tokens": {
@@ -97,7 +97,7 @@
       "dtype": "int32",
       "distribution": {
         "kind": "causal_topk",
-        "hi": "n_tokens + 2048 - 1",
+        "hi": "min(table_width * dcp_size * 1024, 131072 // n_reqs) - 1",
         "prefix": 2048
       },
       "description": "Each row's top-k positions of its request (the indexer's, merged over the group), -1 for none; the same on every rank."
@@ -121,10 +121,11 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
-        "lo": "n_tokens + 2048",
-        "hi": "n_tokens + 2048",
-        "distinct": false
+        "kind": "drawn_int_range",
+        "lo": 1,
+        "hi": 131072,
+        "draw_lo": "min(table_width * dcp_size * 1024, 131072 // n_reqs)",
+        "draw_hi": "min(table_width * dcp_size * 1024, 131072 // n_reqs)"
       },
       "description": "Each request's length (its positions over the group); the same on every rank."
     },
@@ -135,10 +136,11 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
+        "kind": "drawn_int_range",
         "lo": 0,
-        "hi": "(n_rows - 1024) // 8192",
-        "distinct": false
+        "hi": "n_rows - 1",
+        "draw_lo": 0,
+        "draw_hi": "(n_rows - 1024) // 8192"
       },
       "description": "Each request's KV blocks on this rank, in local token order."
     },

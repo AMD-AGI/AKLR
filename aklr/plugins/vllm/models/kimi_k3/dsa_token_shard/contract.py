@@ -20,6 +20,7 @@ from __future__ import annotations
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     CausalTopkDistribution,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -55,13 +56,10 @@ __all__ = [
     "MAX_CONTEXT",
     "MAX_REQS",
     "MAX_TOKENS",
-    "PREFIX_POSITIONS",
 ]
 
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _FINITE = FiniteDistribution()
-# the bench's rows are a chunk this deep in its request: every row names topk positions
-PREFIX_POSITIONS = 2048
 # the most tokens the step's requests hold in all: a rank receives each other rank's share of their KV rows, and
 # keeps all of them for the step (656 bytes a token: 86 MB at this count)
 MAX_CONTEXT = 1 << 17
@@ -70,6 +68,10 @@ MAX_TOKENS, MAX_REQS = 10240, 64
 # the bench's block geometry: blocks of 1024 local tokens (Kimi-K3.1-Pro's attention block under vLLM 0.35.0), 8192
 # KV rows apart
 _BENCH_BLOCK_SIZE, _BENCH_BLOCK_STRIDE = 1024, 8192
+# the bench's requests: each as long as its row of the block table reaches, at most MAX_CONTEXT tokens in all; the
+# rows at least this deep in them, so that every row names topk positions
+_BENCH_LENGTH = f"min(table_width * dcp_size * {_BENCH_BLOCK_SIZE}, {MAX_CONTEXT} // n_reqs)"
+_BENCH_PREFIX = 2048
 
 
 def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
@@ -89,9 +91,9 @@ KIMI_K3_VLLM_DSA_TOKEN_SHARD_ATTN = OpContract(
         "group (q[t, h] the query of rank h // n_local_heads), the scores are q[t, h] . key * sm_scale over the KV "
         "rows of t's top-k positions (-1 for none), in float32; a[t, h] the softmax-weighted sum of their values; "
         "out[t, h] on the rank that owns h: a[t, h] times w_uv[h] (512 x 128), rounded to bf16. A row with no "
-        "position has out 0. The requests hold at most MAX_CONTEXT tokens in all, and seq_lens[req] covers every "
-        "position its rows name. Every kv_scale is in [2^-14, 2^7]: the value scale folds into "
-        "the softmax weights in float16 (an fp8_ds_mla latent's amax of 448 * 2^7 is far past any served row's)."
+        "position has out 0. As vLLM's step: the requests hold at most MAX_CONTEXT tokens in all; seq_lens[req] "
+        "covers every position its rows name; a request's row of the block table holds a block for every local token "
+        "below its length, each inside the pool (block_table[req, b] * block_stride + block_size <= n_rows)."
     ),
     op_type="dsa_token_shard",
     axes={
@@ -121,11 +123,7 @@ KIMI_K3_VLLM_DSA_TOKEN_SHARD_ATTN = OpContract(
             abbrev="il",
         ),
     },
-    constraints=(
-        "n_heads == n_local_heads * dcp_size",
-        f"topk <= {PREFIX_POSITIONS}",
-        f"n_rows >= {_BENCH_BLOCK_SIZE}",
-    ),
+    constraints=("n_heads == n_local_heads * dcp_size",),
     inputs={
         "q": TensorSpec(
             description="This rank's query heads of every row: the absorbed latent part (512), then the rope part.",
@@ -156,9 +154,7 @@ KIMI_K3_VLLM_DSA_TOKEN_SHARD_ATTN = OpContract(
             "none; the same on every rank.",
             shape=("n_tokens", "topk"),
             dtype=_INT32,
-            distribution=CausalTopkDistribution(
-                hi=f"n_tokens + {PREFIX_POSITIONS} - 1", prefix=PREFIX_POSITIONS
-            ),
+            distribution=CausalTopkDistribution(hi=f"{_BENCH_LENGTH} - 1", prefix=_BENCH_PREFIX),
             shared=True,
         ),
         "req_id": TensorSpec(
@@ -172,8 +168,8 @@ KIMI_K3_VLLM_DSA_TOKEN_SHARD_ATTN = OpContract(
             description="Each request's length (its positions over the group); the same on every rank.",
             shape=("n_reqs",),
             dtype=_INT32,
-            distribution=IntRangeDistribution(
-                lo=f"n_tokens + {PREFIX_POSITIONS}", hi=f"n_tokens + {PREFIX_POSITIONS}"
+            distribution=DrawnIntRangeDistribution(
+                lo=1, hi=MAX_CONTEXT, draw_lo=_BENCH_LENGTH, draw_hi=_BENCH_LENGTH
             ),
             shared=True,
         ),
@@ -181,8 +177,11 @@ KIMI_K3_VLLM_DSA_TOKEN_SHARD_ATTN = OpContract(
             description="Each request's KV blocks on this rank, in local token order.",
             shape=("n_reqs", "table_width"),
             dtype=_INT32,
-            distribution=IntRangeDistribution(
-                lo=0, hi=f"(n_rows - {_BENCH_BLOCK_SIZE}) // {_BENCH_BLOCK_STRIDE}"
+            distribution=DrawnIntRangeDistribution(
+                lo=0,
+                hi="n_rows - 1",
+                draw_lo=0,
+                draw_hi=f"(n_rows - {_BENCH_BLOCK_SIZE}) // {_BENCH_BLOCK_STRIDE}",
             ),
         ),
         "w_uv": TensorSpec(
