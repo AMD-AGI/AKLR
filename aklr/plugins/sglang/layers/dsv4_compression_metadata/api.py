@@ -29,7 +29,8 @@ def dsv4_compression_metadata(
 
 
 @sglang_route(
-    "sglang.kernels.ops.attention.dsv4.metadata_kernel.init_compression_metadata", versions=("0.5.23",)
+    "sglang.kernels.ops.attention.dsv4.metadata_kernel.init_compression_metadata",
+    versions=("0.5.23", "1.0.0"),
 )
 def _init_compression_metadata(
     seq_lens, positions, raw_out_loc, page_table=None, page_size=0, compute_page_indices=True

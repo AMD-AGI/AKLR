@@ -1,0 +1,126 @@
+{
+  "schema_version": 5,
+  "name": "glm53_embed_tp_size8_model_dim6144_vocab_rows19360",
+  "contract_id": "glm53_embed@1.0",
+  "description": "GLM-5.3's token embedding on one rank of the TP group, as sglang's vocab-parallel embed_tokens computes it before the first layer: rank r holds its vocab_rows rows of the vocabulary from r * vocab_rows; a row is the group's sum, in rank order, of each rank's lookup of its own input_ids in its rows (zeros for an id another rank holds), in float32, rounded to embed_weight's dtype.",
+  "op_type": "glm53",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call: the step's tokens."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "Hidden size."
+    },
+    "vocab_rows": {
+      "type": "const",
+      "value": 19360,
+      "description": "This rank's rows of the vocabulary."
+    }
+  },
+  "attrs": {
+    "tp_size": 8
+  },
+  "inputs": {
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 154879,
+        "distinct": false
+      },
+      "description": "Each row's token."
+    },
+    "embed_weight": {
+      "shape": [
+        "vocab_rows",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's rows of embed_tokens: rank r's, the vocabulary's from r * vocab_rows on."
+    }
+  },
+  "outputs": {
+    "embeddings": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's token embedding."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run_embed",
+    "sources": []
+  }
+}

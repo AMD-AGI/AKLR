@@ -7,7 +7,6 @@ triton: 3.8.0
 sources:
   - cases/dsa_sparse_mla_gluon.md
   - cases/mxfp4_moe_gluon_dim3072.md
-  - cases/mxfp4_moe_gluon_dim6144.md
 ---
 
 # Debugging a Triton or Gluon kernel (Triton 3.8.0, gfx950)
@@ -152,8 +151,7 @@ What each construct becomes in Triton 3.8.0 for gfx950 *(field, E2)*; a source l
 | `gl.convert_layout(x, L, assert_trivial=True)` | a compile error if data moves between lanes or warps (§4); a register permutation passes | — |
 
 A change that does not show may sit where nothing compiles it: a constexpr branch this size does not take, or after
-a `return` in the same block, which Triton does not trace (S56; three sign-OR lines are dead this way in
-[cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §7). Put `gl.static_print` in the branch (§4)
+a `return` in the same block, which Triton does not trace (S56). Put `gl.static_print` in the branch (§4)
 or diff the amdgcn of two builds.
 
 ## 4. Compile errors
@@ -289,7 +287,7 @@ failed, aborted or gave relative errors near 1 *(field, E11)*. At K 16 in bf16, 
    `torch.empty` in their storage shape and dtype, the same reference and bound: the measures then match the
    harness's *(field, E1)*.
 2. Bisect a multi-launch op by stage against torch: the first stage off beyond rounding holds the bug.
-3. Dump a tile: a store under `if gl.program_id(0) == p:` into a debug tensor, or a grid of 1, gave that program's
+3. Dump a tile: a write under `if gl.program_id(0) == p:` into a debug tensor, or a grid of 1, gave that program's
    tile *(field, E1)*; or `gl.device_print` it and locate elements with `format_tensor_view` (§4). In packed bit
    arithmetic, parenthesize: `&` binds looser than `+`, `-`, `*`.
 4. Remove debug outputs before the final check: a debug store into a read-only input failed the inputs-unchanged
@@ -311,7 +309,7 @@ the 64-head path still reads ([cases/dsa_sparse_mla_gluon](../cases/dsa_sparse_m
 ([attention.md](attention.md) §4). Read the host rule and every constexpr branch a constant feeds before changing it,
 and guard combinations with `gl.static_assert` (`gl.static_assert(TILES == 1 or PANEL_CACHE)`).
 
-**A launch never returns** (a spin on a flag nobody sets): only the harness's timeout stops it *(field, E3)*. Run the
+**A launch never returns** (a spin on a flag nobody sets): only a timeout stops it *(field, E3)*. Run the
 launches yourself under `timeout -k 5 <s>` with a host sync after each.
 
 **A GPU memory access fault** comes from the kernel that faulted, not the one that wrote out of bounds: a store into
@@ -352,7 +350,7 @@ check while `AMDGCN_USE_BUFFER_OPS` is on, the default (S27) *(field, E1)*; each
 (§4). Turning `AMDGCN_USE_BUFFER_OPS` off changes plain-Triton code and the cache key; its host effect is not
 measured. A replayed graph pays none of this; eager calls pay it per launch. The ruler's timer ([tuning.md](tuning.md)
 §1) sums the device durations of a call's kernels in graph replay from a profiler; under Kineto a one-wave kernel read
-4.22–4.48 µs, a floor that varies by process, and 6–12 µs kernels read their own time + 0.93–1.15 µs *(field, E1,
+4.17–4.48 µs, a floor that varies by process, and 6–12 µs kernels read their own time + 0.93–1.15 µs *(field, E1,
 E16)* ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
 
 ## 9. Measured a different build
@@ -362,14 +360,12 @@ E16)* ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
   environment (S10). A stale binary comes from a stage override (§1) or a run that never imported your file
   ([measured_a_different_build.md](../pitfalls/measured_a_different_build.md)).
 - **Which Triton ran.** Record Triton, torch, ROCm and FlyDSL versions with every result, and check after installing
-  aiter that the image's Triton (3.8.0) is still installed. The setup these kernels ran under silently skips a kernel
-  whose stated Triton requirement is not met, and kernels stating none ran on whatever was installed *(field, E2)*.
+  aiter that the image's Triton (3.8.0) is still installed.
 - **Same version, another build.** The image's Triton 3.8.0 is built from another tree than the PyPI wheel (§4's
   padded assertion sits at `:1364` in the image, `:1379` in the wheel) *(field, E12)*: confirm compile-only findings
   on the image.
-- **The baseline's aiter** is part of the measurement. Pin it: the setup here installs one aiter commit (dbd8bf5, later
-  v0.1.29) over the sglang image's (285579b6 in v0.5.23; e7d2453f2 in v0.5.22), while a kernel replacing a path inside
-  sglang or vLLM is timed against its image's aiter. Check `direct_url.json` and print
+- **The baseline's aiter** is part of the measurement. Pin it, and time a kernel that replaces a path inside sglang or vLLM
+  against its image's aiter (285579b6 in sglang v0.5.23, e7d2453f2 in v0.5.22). Check `direct_url.json` and print
   `importlib.metadata.version("amd-aiter")` with results. Install with
   `AITER_USE_SYSTEM_TRITON=1 pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@<commit>"`, or aiter's
   setup swaps in its own Triton.
@@ -398,7 +394,7 @@ Check, in order, against the ruler ([tuning.md](tuning.md) §1):
    not agree. Drop the first reading *(field, E1)*.
 2. **The flush.** Read a 1 GiB buffer, do not write one: in eager probes, after a write flush plain loads streamed at 0.49–0.79 of
    their rate after a read flush, while `.cg` loads were not slowed, inflating `.cg` over plain to 1.40–2.22× from
-   1.04–1.12× *(field, E17)*. Unhinted, a read-flushed stream ran 9–19% below a hot one at 64–192 MB and within 1.4% at
+   1.04–1.12× *(field, E17)*. Unhinted, a read-flushed stream ran 9–18% below a hot one at 64–192 MB and within 1.4% at
    512 MB–1 GiB *(field, E18)*.
 3. **Graph replay against eager.** An eager loop of a short kernel times Triton's host path (§8).
 4. **The floor.** Under Kineto every kernel read about 4.1 µs or more (§8); under a rocprofiler-sdk collector see
@@ -478,7 +474,7 @@ E1–E18 it read the kernel durations from Kineto.
 - S53 triton-lang/triton@c01b677:python/src/specialize.cc:274 an int equal to 1 is specialized as a constexpr; other ints get `i32` or `i64` (:281) and `D` when a multiple of 16 (:283); a pointer `D` when 16-byte aligned (:363); the dtype names `"float8_e4m3fn": "fp8e4nv"`, `"float8_e4m3fnuz": "fp8e4b8"` (python/triton/_utils.py:87, :89); two Qwen3.5 GDN kernels look an fp8 dtype up in a table at import (a module-level config built from `torch.float8_e4m3fn`, raising "unsupported FP8 dtype" otherwise)
 - S54 triton-lang/triton@c01b677:third_party/amd/backend/compiler.py:489 `set_all_fn_arg_inreg` (kernel arguments preloaded into SGPRs) is skipped when `TRITON_SWAP_MIR` or `TRITON_DUMP_MIR` is set; the debug-info scope pass runs unless `TRITON_DISABLE_LINE_INFO` (:399); `kpack` is reset to 1 on gfx950 with a warning (:119-123), `matrix_instr_nonkdim` is read only by `make_ttgir`'s matmul pass (:273) and `schedule_hint` (:105) nowhere in the backend; `make_hsaco` assembles (:574) and links (:579), a failed link raising "LLD failed to link hsaco source" (third_party/amd/python/triton_amd.cc:546)
 - S55 triton-lang/triton@c01b677:python/triton/runtime/jit.py:486 a function's source starts at its `def` line, from which `CompilationError` counts `at {lineno}:{col_offset}` (python/triton/compiler/errors.py:25); "Global variable {name} has changed since we compiled this kernel" (:766); `@triton.jit` returns an `InterpretedFunction` under `TRITON_INTERPRET` (:984), `gluon.jit` a `GluonJITFunction` regardless (python/triton/experimental/gluon/_runtime.py:106); `device_print`'s line format `pid (<x>, <y>, <z>) idx (<i1>, <i2>, ...)<prefix> (operand <n>) <elem>` (lib/Conversion/TritonGPUToLLVM/PrintOpToLLVM.cpp:98); `device_assert` emits nothing unless `options.debug` (python/triton/language/semantic.py:1811), and a Python `assert` in a jit body becomes `device_assert` (python/triton/compiler/code_generator.py:1353-1356)
-- S56 triton-lang/triton@c01b677:python/triton/compiler/code_generator.py:516 a block stops at its own `return`; a constexpr `if` traces only its taken block (:995-996), and a `return` inside it moves tracing into a dead block, so the statements after the `if` are traced (:551-554); the byte-packing helper of DS256 at 2 tokens has `return packed` before its sign-OR lines (§3); a Qwen3-Next GDN kernel keeps its rank-2 and rank-3 delta rules apart because "the unified version traced both ranks and failed on the rank it was not given"
+- S56 triton-lang/triton@c01b677:python/triton/compiler/code_generator.py:516 a block stops at its own `return`; a constexpr `if` traces only its taken block (:995-996), and a `return` inside it moves tracing into a dead block, so the statements after the `if` are traced (:551-554)
 - S58 triton-lang/triton@c01b677:python/triton/language/semantic.py:1418 the dot asserts `input_precision` is in the backend's list, `('ieee', 'bf16x3', 'bf16x6')` (third_party/amd/backend/compiler.py:93), which `TRITON_F32_DEFAULT` sets for Gluon's `mfma` (python/triton/knobs.py:496); "scale factor must be 16 or 32. Got …" at lib/Dialect/Triton/IR/Ops.cpp:391; `report_fatal_error("Dimensions must match, ignoring order, but they don't…")` at lib/Tools/LinearLayout.cpp:91; the `extract_slice` verifier's "Lane and warp dim basis must match…" at third_party/amd/lib/Dialect/TritonAMDGPU/IR/Dialect.cpp:222; `adjustAccForSmallKDim` multiplies each accumulator element by 1 / duplication (third_party/amd/lib/TritonAMDGPUToLLVM/DotOpToLLVM/MFMA.cpp:191, :208-213), and the scaled-MFMA lowering asserts linear-layout scales (:898-901)
 - S60 triton-lang/triton@c01b677:python/triton/compiler/code_generator.py:1119 a live-in name keeps its Python type through a loop body, else "Loop carried variable {name} changed type, was {type(loop_val)} but is now {type(live_val)}", `loop_val` the body's value and `live_val` the one before the loop; `_find_carries` checks every live-in that is a Triton value (:482-488), constexprs included (`class constexpr(base_value)`, python/triton/language/core.py:210), for `range` (:1284) and `while` (:1131); `static_range` binds its variable as a `constexpr` and leaves it bound (:1212); a plain assignment turns an int into a tensor (:733-737), a `gl.constexpr`-annotated one keeps a constexpr (:747-749)
 - S62 hardware/gfx950/cdna4/ch03_kernel_state.md:195 CDNA4 ISA §3.6.5: "LDS space is allocated to a work-group or wavefront in contiguous blocks of 1280 bytes on 1280-byte alignment"

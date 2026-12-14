@@ -38,7 +38,7 @@ Kimi-K3 的 attention residual 在 vLLM 中实现为 Triton kernel `attn_res`（
 
 - `_apply_attn_res` 中调用的 `attn_res`（`models/kimi_k3/amd/linear.py`）：完成上表第 1–6 步，返回输出并原地更新 `prefix` 和 `bank`。每个 decoder 层中，`_apply_attn_res` 在 attention 前和 MLP 前各调用一次（`KimiDecoderLayer.forward_attn_residual`），在最终 norm 之前再调用一次（`KimiLinearModel.forward`）。Kimi-K3 共 93 层，单次 forward 合计调用 187 次。
 
-`_apply_attn_res` 仅负责从模块中提取张量并在输出为 fp8 时封装返回结构，而 `attn_res` 的参数本身即对应算子所需参数，因此 route 直接替换 `attn_res`。其在 vLLM 0.34.0 中的签名如下，route 须保持完全一致：
+`_apply_attn_res` 仅负责从模块中提取张量并在输出为 fp8 时封装返回结构，而 `attn_res` 的参数本身即对应算子所需参数，因此 route 直接替换 `attn_res`。其在 vLLM 0.35.0 中的签名如下，route 须保持完全一致：
 
 ```python
 def attn_res(prefix, delta, blocks, norm_weight, qk_weight, output_norm_weight, num_blocks, block_write_idx,
@@ -76,7 +76,7 @@ route 定义在 `api.py` 中，紧邻算子入口函数 `kimi_k3_attn_res`，负
 @vllm_route(
     "vllm.models.kimi_k3.amd.linear._apply_attn_res",
     "vllm.models.kimi_k3.amd.linear.attn_res",
-    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0"),
+    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
 )
 def _attn_res(
     prefix,
@@ -164,7 +164,7 @@ workloads = [contract.workload_for(point.model_copy(update={"axes": {**point.axe
 AKLR_VLLM_PLUGIN=1 vllm serve <Kimi-K3 MXFP4 checkpoint> --tensor-parallel-size 8
 ```
 
-启动日志会打印已挂载的调用数量（`aklr hooks N calls of vLLM 0.34.0`），模型输出须保持正确。设置 `AKLR_TRACE=plugin` 后，route 会对每种不同调用各记录一次日志，标明是否接管以及未接管的原因（详见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
+启动日志会打印已挂载的调用数量（`aklr hooks N calls of vLLM 0.35.0`），模型输出须保持正确。设置 `AKLR_TRACE=plugin` 后，route 会对每种不同调用各记录一次日志，标明是否接管以及未接管的原因（详见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
 
 ## 多卡协同算子
 

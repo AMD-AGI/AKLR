@@ -172,6 +172,14 @@ def front_call_args(layer) -> dict | None:
     }
 
 
+def _state_cache(backend, layer):
+    """The KDA layer's recurrent state as SGLang's KDA backend reads it: through its state pool
+    (``state_layer_cache``, SGLang 1.0.0), else through the request pool (0.5.23)."""
+    layer_id = layer.self_attn.attn.layer_id
+    read = getattr(backend, "state_layer_cache", None)
+    return read(layer_id) if read is not None else backend.req_to_token_pool.mamba2_layer_cache(layer_id)
+
+
 def front_step_reason(layer, forward_batch, rows: int) -> str | None:
     """Why kimik3_kda_front does not take this step, by the checks AKLR's route of SGLang's chain verify makes
     (kda_chain_verify_ring): a verify step of whole chains in ReplaySSM ring mode on the unfused Triton
@@ -187,12 +195,18 @@ def front_step_reason(layer, forward_batch, rows: int) -> str | None:
         return "not a verify step"
     backend = get_attn_backend().linear_attn_backend
     metadata, dispatcher = backend.forward_metadata, backend.kernel_dispatcher
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.self_attn.attn.layer_id)
+    cache = _state_cache(backend, layer)
+    # the step's ragged layout: the ForwardBatch's from SGLang 1.0.0 on, its verify input's on 0.5.23
+    ragged = (
+        forward_batch.ragged_verify_layout
+        if hasattr(forward_batch, "ragged_verify_layout")
+        else spec.ragged_verify_layout
+    )
     checks = (
         (f"{rows} rows in chains of {steps}", rows % steps != 0),
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
         ("per-step state snapshots", getattr(cache, "intermediate_ssm", None) is not None),
-        ("ragged verify layout", spec.ragged_verify_layout is not None),
+        ("ragged verify layout", ragged is not None),
         (
             "tree verify",
             metadata.retrieve_next_token is not None
@@ -216,8 +230,8 @@ def front_state(layer, requests: int) -> dict:
     from sglang.srt.model_executor.forward_context import get_attn_backend
 
     backend = get_attn_backend().linear_attn_backend
-    pool, metadata = backend.req_to_token_pool, backend.forward_metadata
-    cache = pool.mamba2_layer_cache(layer.self_attn.attn.layer_id)
+    metadata = backend.forward_metadata
+    cache = _state_cache(backend, layer)
     return {
         "conv_state": cache.conv[0],
         "cache_indices": metadata.mamba_cache_indices[:requests],

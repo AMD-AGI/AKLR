@@ -32,7 +32,9 @@ __all__ = [
     "owned_routes",
 ]
 
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
+# the routes whose callee and its call are vLLM 0.34.0's on vLLM 0.35.0 too
+_BOTH = ("0.34.0", "0.35.0")
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
 # set on the pooled rows whose pre-expert norm the experts apply: (weight, eps, gain_center)
 _DEFERRED_NORM = "_aklr_muse_deferred_norm"
@@ -75,7 +77,7 @@ def muse_spark_moe(
 @vllm_route(
     "vllm.model_executor.layers.linear.ReplicatedLinear.forward",
     "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply",
-    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0"),
+    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
 )
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
@@ -83,7 +85,9 @@ def _torch_linear(self, layer, x, bias=None):
     accumulate in bf16). Under TP8 on vLLM 0.34.0 the pooler and the unpooler of a step of SHARDED_ROWS' to
     LAST_ROWS' rows are this rank's eighth through vLLM's own projection and vLLM's TP all-gather; the pooler of
     SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard). Not where vLLM hands the MoE each
-    rank's own rows (sequence-parallel MoE)."""
+    rank's own rows (sequence-parallel MoE). vLLM 0.35.0 gives the pooler and the unpooler this method only off
+    CDNA3 and CDNA4 (on those, its default GEMM: aiter's tuned GEMM), and hands it on bound by ``functools.partial``
+    to ``apply_flattened``."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def whole(rows):
@@ -114,7 +118,7 @@ def _torch_linear(self, layer, x, bias=None):
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner.forward",
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner._maybe_reduce_final_output",
-    versions=_VERSIONS,
+    versions=_BOTH,
 )
 def _reduce_final_output(self, states, trunc_size, output_is_reduced=None):
     """Muse Spark's MoE output under expert parallelism while a row-kept layer's experts run on this runner
@@ -159,13 +163,13 @@ def _weights_reloading(self, weights_iterator=None, weights_path=None, is_checkp
 
 @vllm_route(
     "vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights",
-    "vllm.v1.worker.gpu.model_runner.GPUModelRunner.reset_lora_state",
+    "vllm.v1.worker.gpu.model_runner.GPUModelRunner.on_target_weights_replaced",
     versions=_VERSIONS,
 )
 def _weights_replaced(self):
-    """vLLM's own hook for "the target's weights were replaced": ``GPUModelRunner.reload_weights`` (weights in
-    checkpoint or in kernel format, written into the parameters in place) and the worker's
-    ``finish_weight_update`` (a weight transfer) call it on every worker. The row-kept stream's copies of the
+    """vLLM's own hook for "the target's weights were replaced" (vLLM 0.34.0's ``reset_lora_state``):
+    ``GPUModelRunner.reload_weights`` (weights in checkpoint or in kernel format, written into the parameters in
+    place) and the worker's ``finish_weight_update`` (a weight transfer) call it on every worker. The row-kept stream's copies of the
     other ranks' attention weights are of the old weights: dropped (_row_stream), then vLLM's own reset runs."""
     _row_stream.weights_changed(self.get_model())
     return FallbackReason.OUT_OF_CONTRACT
@@ -188,7 +192,7 @@ def _weight_update_started(self, is_draft=False):
 @vllm_route(
     "vllm.v1.worker.gpu_worker.Worker.reset_weights",
     "vllm.v1.worker.gpu_worker.zero_weights",
-    versions=_VERSIONS,
+    versions=_BOTH,
 )
 def _weights_zeroed(model):
     """The worker zeroes the model's weights in place (``reset_weights``, on every worker): the row-kept
@@ -198,7 +202,7 @@ def _weights_zeroed(model):
 
 
 @vllm_route(
-    "vllm.models.muse_spark.common.dspark.MuseSparkDSparkForCausalLM.combine_hidden_states",
+    "vllm.models.muse_spark.amd.dspark.MuseSparkDSparkForCausalLM.combine_hidden_states",
     "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.combine_hidden_states",
     versions=_VERSIONS,
 )

@@ -299,9 +299,9 @@ the bundle made no difference, the staging alone untested.
 Library kernels XOR the global offsets and copy into an unswizzled view instead. The layout stores (row, c) at column
 `c ^ ((row // per_phase) % max_phase * vec % width)` (S47), so the lane filling LDS column `c` takes global column
 `c ^ ((row // per_phase) % max_phase * vec)` when `max_phase × vec` fits the row *(field, E19)*. **A wrong multiplier
-compiles and loads the wrong chunks** (delivered example: [cases/gated_attention_gluon](../../cases/gated_attention_gluon.md)
+compiles and loads the wrong chunks** (example: [cases/gated_attention_gluon](../../cases/gated_attention_gluon.md)
 §12). Why swizzle: LDS-bound, a row-major 64×64 bf16 MFMA operand ran at 0.46–0.59 of the XOR rate; padding kept B
-within 3% and A at 0.86–0.96; with 32×32×16 operands padded A ran 1.34 of XOR, so measure per instruction shape
+within 3% and A at 0.82–0.96; with 32×32×16 operands padded A ran 1.34 of XOR, so measure per instruction shape
 *(field, E20, E52)*. `gl.bank_conflicts` aborted on AMD *(field, E20)*. Choosing: [layouts.md](layouts.md) §4, §5;
 [../../patterns/lds_bank_conflicts.md](../../patterns/lds_bank_conflicts.md). In one GEMM at m = 16 XOR changed nothing
 *(field, E15)*; whether its reads conflicted without it was not measured.
@@ -370,7 +370,7 @@ constant `.slice` per round (4 against 7 `s_barrier` *(field, E23)*); MM64-FP4's
 
 **Global memory inside a CTA.** Membar ignores it: waves overwriting what others read need their own `gl.barrier()`.
 *(field, E40)* In a delayed-reader probe, without it 1911–2000 of 2000 launches were wrong, with it 0. A `gl.store` of a wave-replicated layout is
-issued by one thread per element (S10). **Raw `vmcnt` waits** (DSA's inline `s_waitcnt vmcnt(N)` per panel) go stale
+issued by one thread per element (S10). **Raw `vmcnt` waits** (inline `s_waitcnt vmcnt(N)` per panel) go stale
 silently when the instructions after a copy change; `wait_group` recounts *(field, E23)*: prefer one commit group per
 panel ([wave_ops.md](wave_ops.md)).
 
@@ -399,7 +399,7 @@ against 1417 unrolled; a scale `gl.load`ed at its group added `vmcnt(0)` before 
 **Register look-ahead.** Operands loaded straight into the operand layout (§13) need no LDS; MM64-FP8 rotates up to three
 K steps' operand tuples as loop-carried values ([cases/fp8_moe_gluon_dim3072](../../cases/fp8_moe_gluon_dim3072.md) §5).
 Depth is per token count: at 4 tokens one tuple fewer took 1.0368× and one more 1.0155× ([../tuning.md](../tuning.md)
-E51); the second tuple cost 16–24 VGPRs *(field, E34)*.
+E51); the second tuple cost 16 VGPRs *(field, E34)*.
 
 ## 13. Weight and scale streaming
 
@@ -421,12 +421,12 @@ table stored from registers has a rank-2 layout ([layouts.md](layouts.md) §4) *
 
 gfx950 deals workgroups round-robin over 8 XCDs with separate L2s: program `i` on XCD `i % 8` on the default stream; on a
 created stream (as graph replays use) `(i + c) % 8` with c set per process, so programs congruent mod 8 still share an XCD
-*(field, E25, E46)* ([../../gemm/schedule_and_locality.md §2](../../gemm/schedule_and_locality.md)). After a 1 GiB read
+*(field, E25)* (`../../cases/mxfp4_moe_gluon_dim6144.md` E13) ([../../gemm/schedule_and_locality.md §2](../../gemm/schedule_and_locality.md)). After a 1 GiB read
 flush, 8 programs reading one chunk finished 1.8–2.1× sooner congruent mod 8 than consecutive *(field, E25)*. **The flush
 removed cross-call reuse** of 16–128 MB buffers (0.997–1.009× against an unread buffer *(field, E37)*): exploit reuse within one call. A
 remap must be a bijection for every launched grid, like [../gemm/small_m_gemm.md](../gemm/small_m_gemm.md) §3's, which
 compiles in Gluon *(field, E25, E33)*. DS256's router above 4096 tokens walks `GROUP = 8` row tiles per column
-([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §8); the n = 7168 GEMM's m = 64 permutation
+([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §7); the n = 7168 GEMM's m = 64 permutation
 changes no reuse (inferred) nor, measured, the time *(field, E25)*.
 
 ## 15. Epilogue stores
@@ -500,7 +500,6 @@ Triton paths are `triton-lang/triton@c01b677`. "The ruler" is [../tuning.md](../
 - E43 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, Kineto device time of the two GDN kernels, state restored and a 1 GiB flush before each call, 32 balanced A/B pairs, 99% family intervals] state through `gl.load`/`gl.store` `.cs` over buffer ops `.cs`, 9 inputs: within ±1% at 4, above 1.01 at the 3 with slots (−1, 2) (1.028, 1.013, 1.012), crossing 1.01 at 2 (Qwen3.5's GDN decode, 2 tokens)
 - E44 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler's timer (Kineto), 4 AB/BA pairs per candidate, paired 95% t interval] n = 3072 fp8 GEMM at m = 64 (own depth 4): 6 → 0.9567, 2 → 1.7790 (2 VGPRs spilled); at `waves_per_eu=0`: 6 → 0.9913, 2 → 1.7716; at m = 32 (own depth 5): 3 → 1.1923 (spills), 7 → 0.9989; at `waves_per_eu=0`: 3 → 1.1471, 7 → 1.0011
 - E45 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, the ruler (Kineto), 4 alternated runs per arm, mean of per-run medians] recurrent state through `gl.load`/`gl.store` `.cs` instead of `buffer_load`/`buffer_store` `.cs`: 8.79 → 8.81 µs; all eight runs passed the accuracy check (Qwen3.5's GDN decode, 2 tokens, 4 state slots)
-- E46 [2026-11, gfx950 (MI355X), HIP 7.15, N=2, one process, `HW_REG_XCC_ID` read back by every workgroup] default stream: XCC id = id % 8 for 1-D grids of 255–8192 workgroups and a 37 × 11 grid; on streams created in the process: (id + 7) % 8 with one created stream, 6 and 7 with two, 5, 6 and 7 with three, 5 on all four with four; a graph replayed on a stream took that stream's offset (one capture stream tested) (test kernel)
 - E47 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=9 runs, rounds of the ruler (rocprofiler-sdk), A-vs-A] the four kernels of E13 unchanged, spread of each non-overlapping three runs 0.41–3.53%; the router's first run 1.883 against 1.935–1.957 in the other eight (E13's kernels)
 - E48 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 sessions × 40 rounds, the ruler's timer (rocprofiler-sdk), arms rotated] DS256 at 2 tokens, gate-up K split changed only in the host code: 4 → 2 1.0103× the time (95% interval 1.0096–1.0109), 119 of 120 rounds slower; every arm passed the accuracy check (that kernel)
 - E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 sessions × 10 rounds, the ruler's timer (rocprofiler-sdk), arms in random order] n = 3072 fp8 GEMM at m = 64, call time with prefetch depth 4 → 6: 0.9956× at its own `waves_per_eu=6`, 0.9941× at `waves_per_eu=0` (that GEMM)

@@ -5,7 +5,7 @@ forward (RFC #43949).
 SGLang's runtime switches the model's forward at attach: a routed NEXTN verify
 step (1 to 8 requests x 4 tokens, one draft chain) runs ``_Built.forward`` here,
 which takes and returns what ``Qwen4ExpForConditionalGeneration.forward`` does.
-The whole model runs in 13 launches (``gfx950/runner.py``): layer 0 behind the
+The whole model runs in 13 launches (``runner.py``), each an AKLR op (``contract.py``): layer 0 behind the
 prelude (the token embedding and the PLE n-gram history), layers 1-3 behind layer
 1's PLE, then 11 launches of 3 Gated DeltaNet + 1 QSA layers, the last followed by
 the model-level hyper-connection mixer. SGLang's logits processor closes the step,
@@ -56,7 +56,6 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         Requirements,
     )
 
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import (
     HF_CONFIG,
     INDEXER_CONFIG,
@@ -66,16 +65,18 @@ from aklr.plugins.sglang.monokernels.qwen38_flash_next import (
 
 logger = logging.getLogger(__name__)
 
+BLOCKS = 256  # the launches' persistent grid: a workgroup a CU, all resident
+
 # aklr: 2 (upstream 8): the launches serve concurrency 1 and 2 only, so a cold FlyDSL cache compiles two
 # widths, and the scratch is sized for 8 rows; a larger step runs SGLang's forward
-MAX_R = 2  # requests a launch takes at most (``gfx950/config.MAX_R``)
+MAX_R = 2  # requests a launch takes at most (the ops' n_requests)
 TOKENS = 4  # rows a request: NEXTN's 3 draft steps + 1
 TP = 1
 # the verify widths: whole requests of 4 rows, up to MAX_R (aklr: 4 and 8 rows)
 WIDTHS = tuple(range(TOKENS, MAX_R * TOKENS + 1, TOKENS))
 # aklr: the interleaved MRoPE sections the QSA layers' RoPE is built for
 MROPE_SECTION = (11, 11, 10)
-# the kernel's GDN SSM state dtypes (``gfx950/config.MonoBuild.ssm_bf16``)
+# the kernel's GDN SSM state dtypes (the ops' ssm_state dtypes)
 SSM_DTYPES = (torch.float32, torch.bfloat16)
 
 # The SGLang names this module reads, by file under the sglang package (``f(p)``: a
@@ -93,12 +94,9 @@ SGLANG_READS = {
         "tokens_per_request",
         "forward_mode",
         "widths",
-        "deadline_s",
         "copies",
     ),
-    "srt/kernel_plugins/amd/binding.py|srt/monokernels/runtime.py": (
-        '"target_verify"',
-    ),
+    "srt/kernel_plugins/amd/binding.py|srt/monokernels/runtime.py": ('"target_verify"',),
     "srt/arg_groups/fields/*.py": (
         "speculative_algorithm",
         "speculative_eagle_topk",
@@ -238,10 +236,7 @@ def _kinds(text) -> list[str]:
 
 def _context_reason(context_len) -> list[str]:
     if context_len is not None and context_len + 64 > MAX_CTX:
-        return [
-            f"context length {context_len}: the index selection covers {MAX_CTX - 64}"
-            " tokens"
-        ]
+        return [f"context length {context_len}: the index selection covers {MAX_CTX - 64} tokens"]
     return []
 
 
@@ -281,8 +276,7 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         rope = getattr(t, "rope_scaling", None)
     rope = rope or {}
     if "mrope_section" in rope and (
-        list(rope["mrope_section"]) != list(MROPE_SECTION)
-        or not rope.get("mrope_interleaved", False)
+        list(rope["mrope_section"]) != list(MROPE_SECTION) or not rope.get("mrope_interleaved", False)
     ):
         reasons.append(
             f"MRoPE sections {rope['mrope_section']} interleaved "
@@ -302,8 +296,7 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
             "reads a bf16 conv state and an f32 or bf16 SSM state"
         )
     reasons += _context_reason(
-        getattr(cfg, "context_length", None)
-        or getattr(t, "max_position_embeddings", None)  # fmt: skip
+        getattr(cfg, "context_length", None) or getattr(t, "max_position_embeddings", None)  # fmt: skip
     )
     if not _has_flydsl():
         reasons.append("needs FlyDSL")
@@ -313,7 +306,7 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
 def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     from sglang.srt.runtime_context import get_parallel, process_model_config
 
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
 
     m, p = model.model, get_parallel()
     reasons = []
@@ -352,15 +345,62 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
         reasons.append("the token embedding must be one contiguous bf16 table")
     if not hasattr(getattr(m.layers[3], "rotary_emb", None), "cos_sin_cache_as"):
         reasons.append("layer 3: no rotary embedding with a bf16 cos / sin table")
-    return reasons + _context_reason(process_model_config().context_len)
+    reasons += _context_reason(process_model_config().context_len)
+    return reasons
+
+
+def served_widths(model, hf_config, kinds) -> frozenset:
+    """The verify widths at which AKLR serves every launch (``runner.verify_unserved``); each other width's steps
+    run SGLang's forward, logged once here with the op and why (a schema not measured yet, AKLR_DISABLE)."""
+    from sglang.srt.configs.mamba_utils import mamba2_state_dtype
+
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import runner
+
+    unserved = runner.verify_unserved(
+        model, kinds, WIDTHS, mamba2_state_dtype(hf_config).temporal, int(_text(hf_config).eos_token_id)
+    )
+    for rows, (op, reason) in sorted(unserved.items()):
+        logger.warning(
+            "Qwen3.8-Flash-Next monokernel: verify steps of %d requests run SGLang's forward: AKLR serves %s at %d "
+            "rows no kernel (%s; AKLR_MIN_SPEEDUP=0 serves unmeasured kernels)",
+            rows // TOKENS,
+            op,
+            rows,
+            reason,
+        )
+    return frozenset(WIDTHS) - set(unserved)
 
 
 class _Built:
     """The monokernels: the runner and the forward."""
 
-    def __init__(self, lm, runner):
-        self.lm, self.runner = lm, runner
+    def __init__(self, lm, runner, served=frozenset(WIDTHS)):
+        self.lm, self.runner, self.served = lm, runner, set(served)
+        self.asked: set = set()  # the widths whose real calls AKLR was asked about (``_serves``)
         self.check = os.environ.get("SGLANG_AMD_MONO_CHECK", "0") == "1"
+
+    def _serves(self, rows, positions, forward_batch) -> bool:
+        """Whether the launches take a verify step of ``rows`` rows: start-up found AKLR serving the width on
+        stand-in pools, and its first step (eager, before SGLang captures it) on the real pools and positions
+        (the ring's width, the slot map's dtype, the positions' axes); a width AKLR does not serve runs SGLang's
+        forward from then on."""
+        if rows not in self.served:
+            return False
+        if rows not in self.asked:
+            from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import no_capture
+
+            no_capture("asking AKLR about a verify width's first step")
+            why = self.runner.unserved(forward_batch, positions)
+            self.asked.add(rows)
+            if why is not None:
+                self.served.discard(rows)
+                logger.warning(
+                    "Qwen3.8-Flash-Next monokernel: verify steps of %d requests run SGLang's forward: %s",
+                    rows // TOKENS,
+                    why,
+                )
+                return False
+        return True
 
     def forward(
         self,
@@ -375,27 +415,23 @@ class _Built:
     ):
         """``Qwen4ExpForConditionalGeneration.forward`` for a routed verify step."""
         lm, key = self.lm, plan.key
+        # the RoPE positions SGLang's forward applies: MRoPE positions [3, rows]
+        # where enabled (they differ from the sequence positions with images or
+        # video)
+        pos = forward_batch.mrope_positions if lm.is_mrope_enabled else positions
         if (
             key.forward_mode != "target_verify"
             or key.tokens_per_request != TOKENS
-            or key.batch_size > MAX_R
+            or not self._serves(key.batch_size * TOKENS, pos, forward_batch)
         ):
-            # an eager step the launches do not take: SGLang's forward
-            return type(lm).forward(
-                lm, input_ids, positions, forward_batch, get_embedding, pp_proxy_tensors
-            )
+            # a step the launches do not take (an eager one, or a width AKLR serves no kernel): SGLang's forward
+            return type(lm).forward(lm, input_ids, positions, forward_batch, get_embedding, pp_proxy_tensors)
         checking = self.check and not torch.cuda.is_current_stream_capturing()
         ref = None
         if checking:
             from aklr.plugins.sglang.monokernels.qwen38_flash_next import check
 
-            ref = check.reference(
-                lm, input_ids, positions, forward_batch, self.runner.kinds
-            )
-        # the RoPE positions SGLang's forward applies: MRoPE positions [3, rows]
-        # where enabled (they differ from the sequence positions with images or
-        # video)
-        pos = forward_batch.mrope_positions if lm.is_mrope_enabled else positions
+            ref = check.reference(lm, input_ids, positions, forward_batch, self.runner.kinds)
         x, hidden = self.runner.launch(forward_batch, pos)
         # the VL model's forward hands the streams on, as SGLang's does
         lm.model.last_hc_hidden_states = hidden
@@ -409,18 +445,23 @@ class _Built:
 
 
 def _build(model, hf_config, ctx) -> _Built:
-    from aklr.plugins.sglang.monokernels.common import guard
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.runner import VerifyRunner
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import VerifyRunner
 
     if torch.cuda.is_current_stream_capturing():
         raise RuntimeError("Qwen3.8-Flash-Next monokernel: build inside a capture")
     t, m = _text(hf_config), model.model
     kinds = _kinds(t)
+    served = served_widths(model, hf_config, kinds)
+    if not served:
+        # no width launches: nothing packed, every verify step SGLang's forward
+        logger.warning(
+            "Qwen3.8-Flash-Next monokernel: no verify width launches; every step runs SGLang's forward"
+        )
+        return _Built(model, None, served)
     params = weights.param_ptrs(model)
     layers = {
-        i: weights.layer_views(m.layers[i], i, kind, ctx.copies, params)
-        for i, kind in enumerate(kinds)
+        i: weights.layer_views(m.layers[i], i, kind, ctx.copies, params) for i, kind in enumerate(kinds)
     }
     final = weights.mixer_views(m.hyper_connection_mixer, ctx.copies, params)
     ngram = weights.ngram_views(m.layers[1].ple, ctx.copies, params)
@@ -437,17 +478,14 @@ def _build(model, hf_config, ctx) -> _Built:
         max_reqs=MAX_R,
         eos_token_id=int(t.eos_token_id),
         device=m.embed_tokens.weight.device,
-        fault=guard.fault_injection(0),
     )
-    runner.set_deadline(ctx.deadline_s)
-    built = _Built(model, runner)
+    built = _Built(model, runner, served)
     if built.check:
         from aklr.plugins.sglang.monokernels.qwen38_flash_next import check
 
         check.weights(model, kinds)
-    # The launches compile the cache strides in, and SGLang sizes the caches after
-    # the build: each batch size's launches compile at its first forward (the
-    # decode graph runner's eager warmup), then come from FlyDSL's disk cache.
+    # Each batch size's launches compile at their first call (the decode graph runner's
+    # eager warmup, before its capture), then come from FlyDSL's disk cache.
     logger.info(
         "Qwen3.8-Flash-Next monokernel: %d launches a verify step; each batch size "
         "of %s compiles at its first forward (minutes on a cold FlyDSL cache)",
@@ -459,9 +497,7 @@ def _build(model, hf_config, ctx) -> _Built:
 
 SPEC = MonoSpec(
     name="qwen38_flash_next_aklr",  # aklr: AKLR's name
-    devices={
-        "gfx950": DeviceLimits(widths=WIDTHS, tp_sizes=(TP,), resident_blocks=BLOCKS)
-    },
+    devices={"gfx950": DeviceLimits(widths=WIDTHS, tp_sizes=(TP,), resident_blocks=BLOCKS)},
     # the launches serve NEXTN target verify steps only
     features=frozenset({Feature.SPECULATIVE_DECODING}),
     requires=Requirements(

@@ -100,6 +100,20 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm, sglang]
+  kimik31pro-fp4:
+    display_name: Kimi-K3.1-Pro MXFP4
+    family: Kimi
+    weights:
+      repo: moonshotai/Kimi-K3.1-Pro
+      revision: d9e99b0792a5e93b78ea9bea62a68167e36ddd9e
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [vllm, sglang]
   minimaxm3-fp4:
     display_name: MiniMax-M3 MXFP4
     family: MiniMax

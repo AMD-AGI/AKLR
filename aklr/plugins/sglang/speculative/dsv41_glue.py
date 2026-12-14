@@ -36,7 +36,7 @@ SGLANG_KNOBS = (
 )
 # read when the dense layers' weights are processed after loading, so after the model is built
 SGLANG_PRESHUFFLE_KNOB = "SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE"
-_VERSIONS = ("0.5.23",)
+_VERSIONS = ("0.5.23", "1.0.0")
 # the keys that tell DeepSeek-V4.1-Flash from DeepSeek-V4's other configs, as its monokernel spec builds them
 _NAMES = ("hidden_size", "n_routed_experts", "num_experts_per_tok", "hc_mult", "q_lora_rank", "index_topk")
 
