@@ -1,0 +1,129 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_vllm_dsa_topk_merge_strided_rows_topk2048",
+  "contract_id": "kimi_k3_vllm_dsa_topk_merge@1.0",
+  "description": "Every rank r of the DCP group calls the op once, with the same n_rows and its own logits [n_rows, width] (float32 scores of its KV shard's columns; width is its own, 0 for an empty shard), topk_indices [n_rows, topk] (its local candidates, -1 for none) and row_starts. A candidate local is valid where local >= 0, its column local + row_starts[row] is in [0, width) and its score logits[row, column] is finite. Its key is vLLM's pack_dcp_candidates': the score's float32 bits as an order-preserving int32 (-0 as +0) in the high 32 bits, 0xFFFFFFFF - g in the low 32, g = local // cp_interleave * (dcp_size * cp_interleave) + r * cp_interleave + local % cp_interleave its global id. The op writes topk_indices[row] in place, the same set on every rank: the global ids of the row's topk largest valid keys over every rank's candidates, in any order, then -1 for each of the topk the row's valid keys fall short of; counts[row] is how many ids it holds before the -1.",
+  "op_type": "dsa_topk_merge",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the call, the same on every rank."
+    },
+    "width": {
+      "type": "var",
+      "description": "Columns of this rank's logits."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Candidates a rank holds a row, and the row's top k."
+    }
+  },
+  "attrs": {
+    "dcp_size": 8,
+    "cp_interleave": 1
+  },
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_rows",
+        "width"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's float32 indexer scores of each row's columns, its rows any distance apart."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "causal_topk",
+        "hi": "width - 1",
+        "prefix": 0
+      },
+      "description": "This rank's top-k columns of each row, from its row_starts, -1 for none; written in place with the row's global top k, as vLLM's merge writes it."
+    },
+    "row_starts": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 0,
+        "distinct": false
+      },
+      "description": "Each row's first column in logits (vLLM's cu_seqlen_ks; 0 where vLLM passes none)."
+    }
+  },
+  "outputs": {
+    "counts": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "description": "How many global ids each row of topk_indices holds before its -1, the same on every rank."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 8192,
+        "width": 8192
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 9500,
+        "width": 9500
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "logits": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"kimi_k3_vllm_dsa_topk_merge (``run``) in FlyDSL for gfx950: each row's global top k over the DCP group by a\nthreshold the ranks find together, with only the ids each rank keeps crossing the group.\n\nA rank's key of a candidate is vLLM's int64 key as two words, both compared unsigned: hi, the score's\norder-preserving int32 with its sign bit flipped (0 for an invalid candidate: a valid one's is at least 2**23), and\nlo, 0xFFFFFFFF - its global id. A row's valid keys are distinct (their global ids are), so its top k is every valid\nkey at or above its topk-th largest over the group, T. One workgroup of 256 threads a row, 8 keys a thread.\n\n- ``_round`` R (0 to 7): R 0 packs the row's keys from logits, topk_indices and row_starts into hi and lo. A round R\n  past 0 first picks byte R - 1 of T from the group's histogram of round R - 1 (from the top bin: the bin where the\n  keys of the bins above stay under the rank still sought and reach it with it), unless the row is done; then every\n  thread holds its rank still sought. A row is done once its threshold is whole: when the bin picked holds exactly the\n  keys still sought (every key of it is kept, so T's lower bytes may be 0), when the row's valid keys over the group\n  number topk or fewer (round 1: every valid key is kept, T = (1, 0)), or after byte 7. A row not done then counts\n  byte R of its valid keys whose bytes above R are T's into a 256-bin histogram (16 copies in LDS, 257 words apart:\n  a wave's lanes in 16 banks' worth of copies), written for the group to sum; a done row writes zeros.\n- ``_finish``: picks byte 7 where the row is not done, then counts the row's keys at or above T on this rank.\n- ``_slots``: from every rank's count, this rank's run of the row's slots (the counts of the ranks before it on); its\n  kept ids are compacted in LDS in key order, then every slot of the row is written into topk_indices, which only\n  round 0 reads: this rank's ids in its run, 0 in the other ranks' runs, and past the row's total -1 on rank 0, 0 on\n  the others; the total is the row's count. The group's sum of the slots is then every rank's ids in its run and -1\n  past the total.\n\nBetween them the group sums each round's histograms (int32), gathers the counts, and sums the slots, over\n``GROUPS[device]`` (torch.distributed's default group where a device has none: the route sets vLLM's DCP group). Each\nkernel's launch is compiled once per (topk, dcp_size) and called directly, not traced at each call.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport torch.distributed as dist\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.compiler.ast_rewriter import ASTRewriter\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nTHREADS = 256\nWAVE = 64\nWAVES = THREADS // WAVE\nBINS = 256\nCOPIES = 16\nCOPY = BINS + 1\nHIST = COPIES * COPY\nINT_MIN = -(2**31)\nROUNDS = 8\n# a buffer offset past any row's bytes: the load reads 0 (an invalid candidate's score is not read)\nOUT_OF_RANGE = 0x7FFFFFF0\n# the process group of a device's calls; torch.distributed's default group where a device has none\nGROUPS: dict[torch.device, dist.ProcessGroup] = {}\n\n\ndef _ptr(addr, align):\n    return fx.inttoptr(fx.PointerType.get(fx.Int32.ir_type, fx.AddressSpace.Global, align), fx.Int64(addr))\n\n\ndef _rsrc(addr, nbytes=None):\n    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(_ptr(addr, 16), num_records_bytes=nbytes))\n\n\ndef _load(rs, byte_offset):\n    zi = fx.Int32(0).ir_value()\n    aux = ir.IntegerAttr.get(T.i32, 0)\n    return fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, rs, fx.Int32(byte_offset).ir_value(), zi, aux=aux))\n\n\ndef _load4(rs, byte_offset):\n    zi = fx.Int32(0).ir_value()\n    aux = ir.IntegerAttr.get(T.i32, 0)\n    return fx.Vector(rocdl.raw_ptr_buffer_load(T.i32x4, rs, fx.Int32(byte_offset).ir_value(), zi, aux=aux))\n\n\ndef _store(rs, byte_offset, value):\n    zi = fx.Int32(0).ir_value()\n    aux = ir.IntegerAttr.get(T.i32, 0)\n    rocdl.raw_ptr_buffer_store(fx.Int32(value).ir_value(), rs, fx.Int32(byte_offset).ir_value(), zi, aux=aux)\n\n\ndef _store4(rs, byte_offset, values):\n    zi = fx.Int32(0).ir_value()\n    aux = ir.IntegerAttr.get(T.i32, 0)\n    vector = fx.Vector.from_elements([fx.Int32(v) for v in values], fx.Int32)\n    rocdl.raw_ptr_buffer_store(vector.ir_value(), rs, fx.Int32(byte_offset).ir_value(), zi, aux=aux)\n\n\ndef _lds_add(pointer, value):\n    llvm.atomicrmw(\n        llvm.AtomicBinOp.add, fx.to_llvm_ptr(pointer), fx.Int32(value).ir_value(), llvm.AtomicOrdering.monotonic\n    )\n\n\ndef _uge(a, b):\n    # a >= b as unsigned words\n    return (a ^ INT_MIN) >= (b ^ INT_MIN)\n\n\ndef _ugt(a, b):\n    return (a ^ INT_MIN) > (b ^ INT_MIN)\n\n\ndef _places(tid):\n    # a thread's 8 positions of the row: two runs of 4, a run 16 bytes, the runs THREADS * 4 apart\n    return [j * 4 * THREADS + 4 * tid + e for j in range(2) for e in range(4)]\n\n\ndef _wave_scan(v, lane):\n    # inclusive, over the wave's lanes\n    for k in range(6):\n        up = fx.Int32(gpu.shuffle_up(v, 1 << k, WAVE))\n        v = v + (lane >= (1 << k)).select(up, fx.Int32(0))\n    return v\n\n\n@ASTRewriter.transform\ndef _block_scan(v, lane, wave, part):\n    # (v's inclusive scan over the workgroup in thread order, its total); ``part`` holds WAVES words\n    inclusive = _wave_scan(v, lane)\n    if lane == WAVE - 1:\n        fx.ptr_store(inclusive, fx.add_offset(part, wave))\n    gpu.barrier()\n    total = fx.Int32(0)\n    for w in range_constexpr(WAVES):\n        pw = fx.Int32(fx.ptr_load(fx.add_offset(part, w)))\n        inclusive = inclusive + (wave > w).select(pw, fx.Int32(0))\n        total = total + pw\n    gpu.barrier()\n    return inclusive, total\n\n\ndef _shared(smem, n_words):\n    return fx.recast_iter(fx.Int32, smem.allocate(n_words * 4, alignment=16).peek().ptr)\n\n\ndef _keys(hi_rs, lo_rs, tid, with_lo):\n    his, los = [], []\n    for j in range(2):\n        at = (j * 4 * THREADS + 4 * tid) * 4\n        h = _load4(hi_rs, at)\n        lv = _load4(lo_rs, at) if with_lo else None\n        for e in range(4):\n            his.append(fx.Int32(h[e]))\n            los.append(fx.Int32(lv[e]) if with_lo else None)\n    return his, los\n\n\n@ASTRewriter.transform\ndef _pick(Hist, State, row, tid, lane, wave, part, picked, R, K):\n    \"\"\"Byte R - 1 of the row's threshold from the group's histogram of round R - 1: the row's state (prefix hi,\n    prefix lo, rank still sought, done) after it, and whether the row was done before it. Thread 0 stores the\n    state for the next launch.\"\"\"\n    st_rs = _rsrc(State)\n    base = row * 16\n    if fx.const_expr(R == 1):\n        p_hi, p_lo, need, done = fx.Int32(0), fx.Int32(0), fx.Int32(K), fx.Int32(0)\n    else:\n        p_hi, p_lo = _load(st_rs, base), _load(st_rs, base + 4)\n        need, done = _load(st_rs, base + 8), _load(st_rs, base + 12)\n    was_done = done\n    if done == 0:\n        # thread t holds bin 255 - t: an inclusive scan in thread order counts the bins at and above it\n        b = (BINS - 1) - tid\n        count = _load(_rsrc(Hist + fx.Int64(row) * (BINS * 4)), b * 4)\n        inclusive, total = _block_scan(count, lane, wave, part)\n        seen = inclusive - count\n        if (seen < need) & (inclusive >= need):\n            fx.ptr_store(b, fx.add_offset(picked, 0))\n            fx.ptr_store(need - seen, fx.add_offset(picked, 1))\n            fx.ptr_store((need - seen == count).select(fx.Int32(1), fx.Int32(0)), fx.add_offset(picked, 2))\n        gpu.barrier()\n        digit = fx.Int32(fx.ptr_load(fx.add_offset(picked, 0)))\n        rest = fx.Int32(fx.ptr_load(fx.add_offset(picked, 1)))\n        whole = fx.Int32(fx.ptr_load(fx.add_offset(picked, 2)))\n        pos = R - 1\n        if fx.const_expr(pos < 4):\n            p_hi = p_hi | (digit << (24 - 8 * pos))\n        else:\n            p_lo = p_lo | (digit << (56 - 8 * pos))\n        need = rest\n        done = whole\n        if fx.const_expr(pos == 7):\n            done = fx.Int32(1)\n        if fx.const_expr(R == 1):\n            # every valid key of the row is kept: T = (1, 0), below every valid key\n            few = total <= K\n            p_hi = few.select(fx.Int32(1), p_hi)\n            done = few.select(fx.Int32(1), done)\n    if tid == 0:\n        _store(st_rs, base, p_hi)\n        _store(st_rs, base + 4, p_lo)\n        _store(st_rs, base + 8, need)\n        _store(st_rs, base + 12, done)\n    return p_hi, p_lo, done, was_done\n\n\n@flyc.kernel(known_block_size=[THREADS, 1, 1])\ndef _round(\n    Logits: fx.Int64,\n    stride0: fx.Int32,\n    width: fx.Int32,\n    Idx: fx.Int64,\n    Starts: fx.Int64,\n    Hi: fx.Int64,\n    Lo: fx.Int64,\n    Hist: fx.Int64,\n    State: fx.Int64,\n    rank: fx.Int32,\n    R: fx.Constexpr[int],\n    K: fx.Constexpr[int],\n    W: fx.Constexpr[int],\n):\n    row = fx.Int32(fx.block_idx.x)\n    tid = fx.Int32(fx.thread_idx.x)\n    lane = tid % WAVE\n    wave = tid // WAVE\n    smem = fx.SharedAllocator()\n    hist = _shared(smem, HIST)\n    part = _shared(smem, WAVES)\n    picked = _shared(smem, 4)\n    row_bytes = fx.Int64(row) * (K * 4)\n    hi_rs, lo_rs = _rsrc(Hi + row_bytes), _rsrc(Lo + row_bytes)\n    hist_rs = _rsrc(Hist + fx.Int64(row) * (BINS * 4))\n\n    p_hi, p_lo, done = fx.Int32(0), fx.Int32(0), fx.Int32(0)\n    if fx.const_expr(R > 0):\n        p_hi, p_lo, done, _ = _pick(Hist, State, row, tid, lane, wave, part, picked, R, K)\n\n    for q in range_constexpr(HIST // THREADS):\n        fx.ptr_store(fx.Int32(0), fx.add_offset(hist, q * THREADS + tid))\n    if tid < HIST % THREADS:\n        fx.ptr_store(fx.Int32(0), fx.add_offset(hist, (HIST // THREADS) * THREADS + tid))\n    gpu.barrier()\n\n    if done == 0:\n        his, los = [], []\n        if fx.const_expr(R == 0):\n            # this rank's keys of the row, from its candidates\n            start = _load(_rsrc(Starts), row * 4)\n            scores_rs = _rsrc(Logits + fx.Int64(row) * fx.Int64(stride0) * 4, width * 4)\n            idx_rs = _rsrc(Idx + row_bytes)\n            for j in range_constexpr(2):\n                at = (j * 4 * THREADS + 4 * tid) * 4\n                locals_ = _load4(idx_rs, at)\n                hs, ls = [], []\n                for e in range_constexpr(4):\n                    local = fx.Int32(locals_[e])\n                    column = local + start\n                    valid = (local >= 0) & (column >= 0) & (column < width)\n                    bits = _load(scores_rs, valid.select(column * 4, fx.Int32(OUT_OF_RANGE)))\n                    bits = ((bits & 0x7FFFFFFF) == 0).select(fx.Int32(0), bits)\n                    valid = valid & ((bits & 0x7F800000) != 0x7F800000)\n                    ordered = bits ^ ((bits >> 31) & 0x7FFFFFFF)\n                    hs.append(valid.select(ordered ^ INT_MIN, fx.Int32(0)))\n                    ls.append(valid.select((local * W + rank) ^ -1, fx.Int32(0)))\n                _store4(hi_rs, at, hs)\n                _store4(lo_rs, at, ls)\n                his += hs\n                los += ls\n        else:\n            his, los = _keys(hi_rs, lo_rs, tid, R >= 4)\n        copy = (lane % COPIES) * COPY\n        for i in range_constexpr(8):\n            h = his[i]\n            if fx.const_expr(R < 4):\n                digit = h.shrui(fx.Int32(24 - 8 * R)) & 0xFF\n            else:\n                digit = los[i].shrui(fx.Int32(56 - 8 * R)) & 0xFF\n            if fx.const_expr(R == 0):\n                match = h != 0\n            elif fx.const_expr(R < 4):\n                match = (h != 0) & (h.shrui(fx.Int32(32 - 8 * R)) == p_hi.shrui(fx.Int32(32 - 8 * R)))\n            elif fx.const_expr(R == 4):\n                match = (h != 0) & (h == p_hi)\n            else:\n                match = (\n                    (h != 0)\n                    & (h == p_hi)\n                    & (los[i].shrui(fx.Int32(64 - 8 * R)) == p_lo.shrui(fx.Int32(64 - 8 * R)))\n                )\n            if match:\n                _lds_add(fx.add_offset(hist, copy + digit), 1)\n    gpu.barrier()\n    count = fx.Int32(0)\n    for c in range_constexpr(COPIES):\n        count = count + fx.Int32(fx.ptr_load(fx.add_offset(hist, c * COPY + tid)))\n    _store(hist_rs, tid * 4, count)\n\n\n@flyc.kernel(known_block_size=[THREADS, 1, 1])\ndef _finish(Hi: fx.Int64, Lo: fx.Int64, Hist: fx.Int64, State: fx.Int64, Counts: fx.Int64, K: fx.Constexpr[int]):\n    row = fx.Int32(fx.block_idx.x)\n    tid = fx.Int32(fx.thread_idx.x)\n    lane = tid % WAVE\n    wave = tid // WAVE\n    smem = fx.SharedAllocator()\n    part = _shared(smem, WAVES)\n    picked = _shared(smem, 4)\n    p_hi, p_lo, _, _ = _pick(Hist, State, row, tid, lane, wave, part, picked, ROUNDS, K)\n    row_bytes = fx.Int64(row) * (K * 4)\n    his, los = _keys(_rsrc(Hi + row_bytes), _rsrc(Lo + row_bytes), tid, True)\n    kept = fx.Int32(0)\n    for i in range_constexpr(8):\n        h = his[i]\n        keep = (h != 0) & (_ugt(h, p_hi) | ((h == p_hi) & _uge(los[i], p_lo)))\n        kept = kept + keep.select(fx.Int32(1), fx.Int32(0))\n    _, total = _block_scan(kept, lane, wave, part)\n    if tid == 0:\n        _store(_rsrc(Counts), row * 4, total)\n\n\n@flyc.kernel(known_block_size=[THREADS, 1, 1])\ndef _slots(\n    Hi: fx.Int64,\n    Lo: fx.Int64,\n    State: fx.Int64,\n    CountsAll: fx.Int64,\n    Out: fx.Int64,\n    Totals: fx.Int64,\n    n_rows: fx.Int32,\n    rank: fx.Int32,\n    K: fx.Constexpr[int],\n    W: fx.Constexpr[int],\n):\n    row = fx.Int32(fx.block_idx.x)\n    tid = fx.Int32(fx.thread_idx.x)\n    lane = tid % WAVE\n    wave = tid // WAVE\n    smem = fx.SharedAllocator()\n    part = _shared(smem, WAVES)\n    compact = _shared(smem, K)\n    st_rs = _rsrc(State)\n    p_hi, p_lo = _load(st_rs, row * 16), _load(st_rs, row * 16 + 4)\n    counts_rs = _rsrc(CountsAll)\n    offset, total = fx.Int32(0), fx.Int32(0)\n    for q in range_constexpr(W):\n        n = _load(counts_rs, (q * n_rows + row) * 4)\n        offset = offset + (rank > q).select(n, fx.Int32(0))\n        total = total + n\n    row_bytes = fx.Int64(row) * (K * 4)\n    his, los = _keys(_rsrc(Hi + row_bytes), _rsrc(Lo + row_bytes), tid, True)\n    keeps = []\n    kept = fx.Int32(0)\n    for i in range_constexpr(8):\n        h = his[i]\n        keep = (h != 0) & (_ugt(h, p_hi) | ((h == p_hi) & _uge(los[i], p_lo)))\n        keeps.append(keep)\n        kept = kept + keep.select(fx.Int32(1), fx.Int32(0))\n    inclusive, mine = _block_scan(kept, lane, wave, part)\n    at = inclusive - kept\n    for i in range_constexpr(8):\n        if keeps[i]:\n            fx.ptr_store(los[i] ^ -1, fx.add_offset(compact, at))\n        at = at + keeps[i].select(fx.Int32(1), fx.Int32(0))\n    gpu.barrier()\n    out_rs = _rsrc(Out + row_bytes)\n    places = _places(tid)\n    for j in range_constexpr(2):\n        values = []\n        for e in range_constexpr(4):\n            s = places[4 * j + e]\n            ours = (s >= offset) & (s < offset + mine)\n            past = ((s >= total) & (rank == 0)).select(fx.Int32(-1), fx.Int32(0))\n            slot = fx.Int32(fx.ptr_load(fx.add_offset(compact, ours.select(s - offset, fx.Int32(0)))))\n            values.append(ours.select(slot, past))\n        _store4(out_rs, (j * 4 * THREADS + 4 * tid) * 4, values)\n    if tid == 0:\n        _store(_rsrc(Totals), row * 4, total)\n\n\n@functools.cache\ndef _launches(K, W):\n    \"\"\"The compiled launches of a (topk, dcp_size): the rounds', the finish's and the slots'.\"\"\"\n\n    def round_launch(R):\n        @flyc.jit\n        def launch(\n            Logits: fx.Int64,\n            stride0: fx.Int32,\n            width: fx.Int32,\n            Idx: fx.Int64,\n            Starts: fx.Int64,\n            Hi: fx.Int64,\n            Lo: fx.Int64,\n            Hist: fx.Int64,\n            State: fx.Int64,\n            rank: fx.Int32,\n            n_rows: fx.Int32,\n            stream: fx.Stream,\n        ):\n            if n_rows > 0:\n                _round(Logits, stride0, width, Idx, Starts, Hi, Lo, Hist, State, rank, R, K, W).launch(\n                    grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream\n                )\n\n        return flyc.compile(launch, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, fx.Stream(None), compile_only=True)\n\n    @flyc.jit\n    def finish(Hi: fx.Int64, Lo: fx.Int64, Hist: fx.Int64, State: fx.Int64, Counts: fx.Int64, n_rows: fx.Int32,\n               stream: fx.Stream):  # fmt: skip\n        if n_rows > 0:\n            _finish(Hi, Lo, Hist, State, Counts, K).launch(grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    @flyc.jit\n    def slots(Hi: fx.Int64, Lo: fx.Int64, State: fx.Int64, CountsAll: fx.Int64, Out: fx.Int64, Totals: fx.Int64,\n              n_rows: fx.Int32, rank: fx.Int32, stream: fx.Stream):  # fmt: skip\n        if n_rows > 0:\n            _slots(Hi, Lo, State, CountsAll, Out, Totals, n_rows, rank, K, W).launch(\n                grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream\n            )\n\n    return (\n        [round_launch(R) for R in range(ROUNDS)],\n        flyc.compile(finish, 0, 0, 0, 0, 0, 0, fx.Stream(None), compile_only=True),\n        flyc.compile(slots, 0, 0, 0, 0, 0, 0, 0, 0, fx.Stream(None), compile_only=True),\n    )\n\n\ndef run(*, logits, topk_indices, row_starts, dcp_size, cp_interleave, storage, counts):\n    n_rows, width = logits.shape\n    topk = topk_indices.shape[1]\n    assert cp_interleave == 1 and topk == THREADS * 8\n    assert logits.stride(1) == 1 and all(t.is_contiguous() for t in (topk_indices, row_starts, counts))\n    device = topk_indices.device\n    group = GROUPS.get(device)\n    rank = dist.get_rank(group)\n    rounds, finish, slots = _launches(topk, dcp_size)\n    stream = fx.Stream(torch.cuda.current_stream(device))\n    hi = torch.empty((n_rows, topk), dtype=torch.int32, device=device)\n    lo = torch.empty_like(hi)\n    hist = torch.empty((n_rows, BINS), dtype=torch.int32, device=device)\n    state = torch.empty((n_rows, 4), dtype=torch.int32, device=device)\n    kept = torch.empty(n_rows, dtype=torch.int32, device=device)\n    kept_all = torch.empty((dcp_size, n_rows), dtype=torch.int32, device=device)\n    for launch in rounds:\n        launch(\n            logits.data_ptr(),\n            logits.stride(0),\n            width,\n            topk_indices.data_ptr(),\n            row_starts.data_ptr(),\n            hi.data_ptr(),\n            lo.data_ptr(),\n            hist.data_ptr(),\n            state.data_ptr(),\n            rank,\n            n_rows,\n            stream,\n        )\n        dist.all_reduce(hist, group=group)\n    finish(hi.data_ptr(), lo.data_ptr(), hist.data_ptr(), state.data_ptr(), kept.data_ptr(), n_rows, stream)\n    dist.all_gather_into_tensor(kept_all, kept, group=group)\n    # topk_indices is read only by round 0: its slots are written in place\n    slots(\n        hi.data_ptr(),\n        lo.data_ptr(),\n        state.data_ptr(),\n        kept_all.data_ptr(),\n        topk_indices.data_ptr(),\n        counts.data_ptr(),\n        n_rows,\n        rank,\n        stream,\n    )\n    dist.all_reduce(topk_indices, group=group)\n"
+      }
+    ]
+  }
+}

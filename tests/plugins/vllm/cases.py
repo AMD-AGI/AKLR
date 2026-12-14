@@ -148,6 +148,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "base_e": True},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's DSA top-k merge shrunk, a one-rank group (the generic tests draw one rank's inputs): 4 rows of
+    # 8 columns, vLLM's logits the strided rows of the indexer's buffer
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_merge@1.0",
+        axes={"n_rows": 4, "width": 8, "topk": 2048},
+        dtypes={"logits": "float32", "topk_indices": "int32", "row_starts": "int32", "counts": "int32"},
+        attrs={"dcp_size": 1, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
     # a layer reading one bank row
     PointSpec(
