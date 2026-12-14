@@ -207,7 +207,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
             "output": "bfloat16",
         },
-        attrs={"native": "tilelang"},
+        attrs={"native": "tilelang", "rope_dim": 64},
         layout_variant_name="row_major",
     ),
     PointSpec(
@@ -225,7 +225,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
             "output": "bfloat16",
         },
-        attrs={"native": "triton"},
+        attrs={"native": "triton", "rope_dim": 64},
         layout_variant_name="row_major",
     ),
     # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
@@ -817,6 +817,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             ("mxfp4", "float4_e2m1", "float8_e8m0"),
         )
         for n_routed in (8, 16)
+    ),
+    # GLM-5.3-Flash's experts on one expert-parallel rank shrunk: 8 of 16 experts (72 of 288 at EP4),
+    # the routing given, the experts fp8 and shuffled as sglang holds them
+    PointSpec(
+        contract_id="fp8_moe_experts_ep@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "inter_dim": 256, "n_experts": 8, "topk": 8},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "w1": "float8_e4m3fn",
+            "w1_scale": "float32",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="shuffled_16x16",
     ),
     # Kimi-K3.1's KDA chain verify shrunk: two heads (12 at TP8), chains of 3 tokens (5), a ring of 4
     # rows (16); then the softplus gate on one head. No padding request is drawn: sglang's kernel
