@@ -369,6 +369,9 @@ class VerifyRunner:
         self.h_bufs = [torch.empty(S, HC_DIM, **bf16) for _ in range(2)]
         self.emb_buf = torch.empty(S, HIDDEN, **bf16)
         self.x_buf = torch.empty(S, HIDDEN, **bf16)
+        # text positions as the ops' [3, rows] MRoPE rows, at a fixed address: a graph replays the copy its capture
+        # recorded, as its warmup ran it
+        self.pos_buf = torch.empty(3, S, dtype=torch.int64, device=device)
         self._checked: set = set()
         # every RoPE table a graph's launches read: SGLang replaces its cached bf16 cast when the table grows,
         # and a graph still reads the old one
@@ -380,9 +383,6 @@ class VerifyRunner:
 
         rtp, kvp = get_req_to_token_pool(), get_token_to_kv_pool()
         R = int(fb.batch_size)
-        if pos.dim() == 2 and pos.stride(0) < pos.shape[1]:
-            # an eager step's text positions broadcast to the 3 MRoPE axes (stride 0): the ops take rows apart
-            pos = pos.contiguous()
         cos = self.cos_sin()
         key = (R, pos.data_ptr(), fb.input_ids.data_ptr(), cos.data_ptr(), rtp.req_to_token.data_ptr())
         if key not in self._checked:
@@ -394,6 +394,14 @@ class VerifyRunner:
                 self._checked.clear()
             self._checked.add(key)
             self._held[cos.data_ptr()] = cos
+        rows = R * self.L
+        if pos.shape == (rows,) or (pos.shape == (3, rows) and pos.stride(0) == 0):
+            # text positions: 1-D where the model runs without MRoPE, or an eager step's broadcast to the 3 axes
+            # (stride 0). SGLang rotates every axis by them; the ops take the 3 axes as rows apart. Other shapes go
+            # to the ops as they are, which decline them.
+            mrope = self.pos_buf[:, :rows]
+            mrope.copy_(pos)
+            pos = mrope
         return (
             rtp,
             kvp,
@@ -418,7 +426,7 @@ class VerifyRunner:
 
     def unserved(self, fb, pos) -> Optional[str]:
         """Why AKLR serves this verify step's calls no kernel (the first launch it would not run, the step's real
-        pools and positions), or None: nothing launched, no device work."""
+        pools and positions), or None: no op launched."""
         try:
             self.launch(fb, pos, dry=True)
         except _Unserved as e:
