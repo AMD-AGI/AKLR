@@ -367,9 +367,7 @@ DPP routes the first source of a VOP1/VOP2/VOPC instruction from another lane (S
 `v_permlane16_swap_b32 a, b` swaps the odd 16-lane rows of `a` with the even rows of `b`; the 32 form swaps rows 2–3
 of `a` with rows 0–1 of `b` (S38). Both registers change: tie the outputs. Gluon emits these swaps itself for
 reductions over lane bits 4–5 and xor-16/32 shuffles (S39, S41; permlane-sized `convert_layout`: [layouts.md](layouts.md)).
-The GDN prefill store swaps registers 0–3 with 4–7 of each 8-register block across lane bit 4 so K bits 0–2 land in
-consecutive registers for 8-value bf16 stores, padding its own hazards; code:
-[cases/gdn_chunked_gluon](../../cases/gdn_chunked_gluon.md) §6.
+A register swap across lane bit 4 for 8-value stores: [cases/gdn_chunked_gluon](../../cases/gdn_chunked_gluon.md) §6.
 
 ### 6.8 Bit scans
 `v_ffbl_b32` returns the index of the lowest set bit, −1 for 0 (S38); `s_ff1_i32_b64` does it for a 64-bit SGPR mask (S45).

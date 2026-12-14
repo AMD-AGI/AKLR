@@ -104,9 +104,8 @@ one-wave programs that each own one job of a row (the case page's: §7 and § Me
   thread. `gl.gather` needs an index of the source's rank and returns the index's layout (S43): for a 2-D source,
   `gl.broadcast((columns ^ 32)[None, :], source)[0]`. With 4 heads per wave, pair the halves with `gl.amd.slice`,
   `split` and `join`; `gl.amd.slice` takes whole CTA tiles only (S45).
-- **mRoPE axis from constants.** Frequency f reads `positions[1]` when `f % 3 == 1 and f < 33`, `positions[2]` when
-  `f % 3 == 2 and f < 30`, else `positions[0]`; encode it as two `uint32` masks from `mrope_section` (as Python ints,
-  0x92492492 written signed) or a `uint64` table of two-bit axis ids (case page §8).
+- **mRoPE axis from constants:** the rule and its two `uint32` masks (Python ints, 0x92492492 written signed) are on
+  the case page (§8); a `uint64` table of two-bit axis ids does the same.
 - **The reference's rounding points.** The RMSNorm result rounds to bf16 before RoPE, unrotated channels included;
   the cache value is `gl.div_rn(x, scale)` rounded to bf16, then the fp8 store. Without one rounding or the other,
   948 or 1028 of 130,816 key bytes differ (`../attention.md` E13).

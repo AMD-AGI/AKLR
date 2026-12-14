@@ -126,8 +126,7 @@ traced *(field, E15)*. The 8-token kernel and the three 8-head kernels add a `q.
   rule would launch) ran 1.08–1.09× faster than 32 heads *(field, E5)*, DSA's highest speedup, 2.188 *(field, E1)*.
   Elsewhere 64 heads lost, in one session: 1.154× the call time at 12 tokens, 1.222× at 16 (both arms the 24-token
   kernel), and 32 heads were 0.9737× at 32 *(field, E18)*; the grid, the P·V mode and the refill change with it, and fewer KV reads are not a measured cause.
-- **Head tile and split count are coupled in the source:** `head_tile = 64 if rows == 24 and heads == 64 else 32`,
-  `splits = 8 if rows <= 16 or head_tile == 64 else 4`, grid `(rows, heads // head_tile, splits)`. The 64-head path
+- **Head tile and split count are coupled in the source** (`../cases/dsa_sparse_mla_gluon.md` § Mechanism). The 64-head path
   is written for one 256-key tile per program (`cache_shared` in `../cases/dsa_sparse_mla_gluon.md` §7): four splits
   at 24 tokens give two tiles per program and fail to compile (`NameError: cache_shared is not defined`)
   *(field, E6)*. A second tile cannot sit beside the first, which already takes 160 KiB with P (§5): start from the

@@ -82,7 +82,9 @@ In FlyDSL: `../flydsl/attention.md` § softmax §2.
   reproduce (`correctness.md` §5). Scaling the accumulator removed a dQ correction pass that cost up to 8.5× when
   triggered, for an 8–13% slower forward *(field, E8)*, but every value seeded into it must be pre-divided by the scale; one missed
   seed site applies the scale twice, and a `-3e38` floor divided by a scale < 1 overflows fp32. If you scale the
-  accumulator, shift inside the scaling FMA (`fma(acc, c, -ref)`) and seed zero.
+  accumulator, shift inside the scaling FMA (`fma(acc, c, -ref)`) and seed zero. Multiplied into a raw score, `sm·log2e`
+  can overflow fp32 where `q·k` does not: scale only `s − m`. A −3e38 max identity sits above biased scores near
+  −3.1e38: use −inf.
 - **A seed must not cost the accumulator its precision.** The Schraudolph-prescaled LSE (~1e9) cannot be seeded:
   f32 spacing there is 64. Keep that FMA as the last per-element step.
 - **Clamp in the exp's modifier.** `min(max(exp2(x), 0), 1)` (max first) folds into the VOP3 clamp bit;

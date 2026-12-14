@@ -51,8 +51,7 @@ What a kernel must compute bit for bit, what it may approximate, and how the lib
 - You weigh `enable_fp_fusion`, `allow_flush_denorm`, `amdgpu-ieee`, atomics, asm `v_rcp_f32`/`v_exp_f32`/`v_log_f32`.
 
 Elsewhere: MFMA and scale layouts [gluon/mfma.md](gluon/mfma.md); inline asm [gluon/wave_ops.md](gluon/wave_ops.md);
-compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md](moe.md), [attention.md](attention.md),
-[gdn.md](gdn.md); correctness gates [../gemm/correctness.md](../gemm/correctness.md).
+compiled code [debugging.md](debugging.md) §3; correctness gates [../gemm/correctness.md](../gemm/correctness.md).
 
 ## 1. Read the requirements first
 
@@ -332,7 +331,7 @@ ISA unchanged (1.147 → 1.146); removing `amdgpu-ieee` false from a Qwen2-MoE r
 removing `allow_flush_denorm` changed no ISA *(field, E12)*. But fusion can matter: a Qwen3-Next GDN prefill kernel ran
 1.0342× and 1.0260× faster with it on, and 82 of 226 `False` launches compile differently *(field, E15)*. No tested
 kernel needed its setting to pass. Keep a switch where the reference requires its rule; measure at the target size
-before changing it for speed. Other options: [tuning.md](tuning.md) §9.
+before changing it for speed.
 
 ## 8. Determinism and atomics
 
@@ -349,8 +348,7 @@ before changing it for speed. Other options: [tuning.md](tuning.md) §9.
 - A run-time code-path switch (a DS512 kernel picking its MFMA shape from live rows) changed no bit in the tested
   calls *(field, E20)*; a switch between bodies across runs is untested.
 
-What a new kernel should do: under `bitwise`, no atomic split-K: fp32 partials to scratch, reduced in a fixed order, or
-one program per output ([../gemm/correctness.md](../gemm/correctness.md) §8). Under `bounded`, let atomics place work,
+What a new kernel should do: under `bitwise`, §8's first bullet or one program per output. Under `bounded`, let atomics place work,
 keep float sums ordered anyway. A new tile or split count changes bits and stays correct: judge by the bound, and repeat
 a kernel with atomics or cross-wave races many more times yourself ([../gemm/correctness.md](../gemm/correctness.md)
 §8, §3).
@@ -372,8 +370,9 @@ a kernel with atomics or cross-wave races many more times yourself ([../gemm/cor
 - **Repeated selections must agree.** Where several programs recompute one routing choice, every copy must use the same
   rounding and tie rule: changing one side only made producer and consumer slots disagree on 12 of 13 inputs, and one
   wrong expert, on four near-tie inputs, moved the output 6–112 times as far as a missing rounding *(field, E21)*.
-- **Dead fp8 variants.** 12 kernels keep a 224 (240) group-maximum branch for FNUZ fp8; no op takes FNUZ: do not copy
-  them.
+- **Finite inputs.** fp32 `log(1 + e^x)` is 0 below x ≈ −16.6: take e^x there, else
+  `log(u) · e^x / (u − 1)`, u = 1 + e^x. Inf times an exact 0 is NaN: select 0 first. Sum a blended row's own squares;
+  expanded from earlier sums they cancel.
 
 ## 10. Pitfalls
 

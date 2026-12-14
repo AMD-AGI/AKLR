@@ -217,6 +217,10 @@ One launch with this fold against the same kernel without a split:
 - A dispatch-derived tag is unique only on one queue: combine it with queue-pointer bits. The per-(tile, wave)
   slots gave 0 wrong in every graph, stream and dirty-scratch arm *(field, E36)*; dispatch-id wraparound untested.
 - Where the caller requires scratch written before read, zero the counters instead of tagging.
+- **Builds sharing one scratch:** a word one build polls as a tagged pair must be no word another stores untagged (a
+  stale plain word equal to the tag passes for a value): untagged rows go at fixed offsets below every build's pairs.
+  A device tag word advanced once a launch reaches 0 again at launch 2^32, a zero-filled unwritten slot's value: skip
+  0. A hand-off polled until no word is a sentinel (0xffffffff) needs no tag if stores quiet a NaN with those bits.
 
 ## Unverified records
 

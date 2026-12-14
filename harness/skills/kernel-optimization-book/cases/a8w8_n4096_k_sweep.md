@@ -21,9 +21,7 @@ measured:
 
 ## Applies when
 
-- a (m, k) and b (n, k) fp8 e4m3fn, b in aiter's 16×16 `shuffle_weight` order, one fp32 a-scale per 1×128 of a from
-  a column-major payload (`S_a[i, kb] = a_scale_flat[kb·m + i]`), one fp32 b-scale per 128×128 of b,
-  `out = (a·S_a) @ (b·S_b).T`, no bias, bf16 out. Accuracy: atol = rtol = 1e-2 against a reference, not bit for bit.
+- Operands and scales as on [a8w8_small_n_large_k](a8w8_small_n_large_k.md) § Applies when. Accuracy: atol = rtol = 1e-2 against a reference, not bit for bit.
 - Each (N, K) pair has its own kernel. The six N 4096 kernels and the two K 1024 kernels are built for m = 1, 2, 4,
   …, 4096; N 16384 × K 1536 for m = 1, 2, 4, 16, 32, N 65536 × K 1536 for m = 1, 2, 4, 8, 16, N 7168 × K 384 for
   m = 64, 128. N 65536 at m = 32 and N 7168 at m = 1–32 and 256 have no kernel and run aiter.

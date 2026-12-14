@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: measured N=1
 measured:
-  - {metric: "speedup over what SGLang runs for the block, lowest and highest size per op; each kernel's value from one run of the ruler (the router's and the router + experts' in one run, the experts' two in two others)", value: "router 1.074 (8 tokens) to 1.967 (256); fp8 experts 1.076 (128) to 1.208 (8); router + experts 1.063 (32) to 1.172 (1)", gpu: MI355X, workload: "router at 8, 16, 64, 128, 256, 2232 and 4096 tokens; fp8 experts at 8, 64 and 128; router + experts at 1, 2, 4 and 32", date: "2026-11"}
+  - {metric: "speedup over what SGLang runs for the block, lowest and highest size per op; each kernel's value from one run of the ruler (the router's and the router + experts' in one run, the experts' two in two others)", value: "router 1.074 (8 tokens) to 1.967 (256); fp8 experts 1.076 (128) to 1.208 (8); router + experts 1.063 (32) to 1.754 (1), its 1–4 tokens from a later run", gpu: MI355X, workload: "router at 8, 16, 64, 128, 256, 2232 and 4096 tokens; fp8 experts at 8, 64 and 128; router + experts at 1, 2, 4 and 32", date: "2026-11"}
 ---
 
 # Qwen2-MoE block in Gluon: router, fp8 experts, router + experts (model dim 4096, 512 routed experts)
@@ -144,14 +144,15 @@ plus a barrier none (`../triton/gemm.md` E26) ([triton/gluon/memory](../triton/g
 
 ## Result
 
-Over what SGLang runs for the block, each kernel's value from one run of the ruler *(field, E2)* (`../triton/moe.md` E1)
+Over what SGLang runs for the block, each kernel's value from one run of the ruler *(field, E2)* (`../triton/moe.md` E1), router + experts
+at 1–4 tokens from a later run *(field, E9)*
 ([triton/tuning](../triton/tuning.md) §1; split-K and look-ahead moves: [triton/tuning](../triton/tuning.md) §3):
 
 | Tokens | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 2232 | 4096 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Router | — | — | — | 1.074 | 1.219 | — | 1.295 | 1.417 | 1.967 | 1.416 | 1.226 |
 | fp8 experts | — | — | — | 1.208 | — | — | 1.171 | 1.076 | — | — | — |
-| Router + experts | 1.172 | 1.145 | 1.119 | — | — | 1.063 | — | — | — | — | — |
+| Router + experts | 1.754 | 1.506 | 1.304 | — | — | 1.063 | — | — | — | — | — |
 
 Repeat runs on unchanged sources differ by 2.03% at the median, at most 54.8% (router + experts, 1 token); the router
 at 16 tokens later read 1.304 (+7.0%) (`../triton/moe.md` E1).
@@ -177,3 +178,4 @@ their speedups differ by at most 1.5 % at a size, inside the 2.03 % median sprea
 - E2 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler, speedup against the op's baseline] Qwen2-MoE: router 1.074 at 8 tokens and 1.967 at 256, in one run; fp8 experts 1.076 at 128 and 1.208 at 8, in two other runs; router + experts 1.063 at 32 and 1.172 at 1, in the router's run (model dim 4096, 512 routed experts, top-10)
 - E7 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): the five kernels for 1 to 16 tokens 1: 2.834 (13.4); 2: 2.854 (13.5); 4: 2.728 (14.5); 8: 2.235 (18.4); 16: 1.668 (27.3); the kernel for 32 and 64 tokens 32: 1.333 (50.8); 64: 1.338 (68.3); the kernel for 128 and 256 tokens 128: 1.157 (88.4); 256: 1.157 (109.0); the kernel for 128 tokens 128: 1.186 (86.1); the kernel for 256 tokens 256: 1.32 (96.0); the first kernel for 1024–16384 tokens 1024: 1.095 (142.0); 2048: 1.176 (167.0); 4096: 1.264 (229.0); 5120: 1.339 (245.0); 8192: 1.387 (329.0); 10240: 1.402 (396.0); 16384: 1.563 (534.0); the second 1024: 1.095 (142.0); 2048: 1.179 (165.0); 4096: 1.283 (228.0); 5120: 1.342 (243.0); 8192: 1.386 (326.0); 10240: 1.404 (392.0); 16384: 1.583 (521.0); accuracy passed at every size (Qwen2-MoE fp8 router + experts, model dim 2048, 512 routed experts and the shared one, top-10, intermediate dim 128)
 - E8 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): the 72–240-token kernel 72: 1.175 (213.0); 80: 1.162 (215.0); 88: 1.106 (242.0); 96: 1.1 (241.0); 104: 1.093 (247.0); 112: 1.119 (248.0); 120: 1.123 (254.0); 160: 1.127 (269.0); 176: 1.124 (269.0); 192: 1.131 (271.0); 208: 1.159 (274.0); 224: 1.199 (273.0); 240: 1.256 (275.0); the router + experts kernel for 32, 64 and 144 tokens 32: 1.177 (139.0); 64: 1.227 (196.0); 144: 1.152 (259.0); accuracy passed at every size (Qwen2-MoE fp8 router + experts, model dim 4096, 512 routed experts and the shared one, top-10, intermediate dim 256)
+- E9 [2026-12, gfx950 (MI355X), Triton ?, N=1, the speedup over the baseline and the kernel time, one run per kernel, on a kernel tracer that signals only the timed kernels (its floor about half that of E2's Kineto, the timer-floor pitfall's E9: moves from E2 are the ruler's as much as the kernel's); versions not recorded] tokens: speedup (µs): router + experts 1: 1.754 (13.1); 2: 1.506 (18.5); 4: 1.304 (30.3) (Qwen2-MoE, model dim 4096, 512 routed experts, top-10)
