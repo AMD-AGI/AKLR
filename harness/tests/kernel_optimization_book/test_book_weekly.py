@@ -338,13 +338,18 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     rows = [row(n, "fix-commit", f"fix: {n}") for n in range(10)]
     _, table, _ = week(tmp_path, rows, [drifted(page) for page in "abcdefg"])
     ids = [entry["id"] for entry in table]
-    pages = [(f"drift:{page}", "not-drifted", "-", "moved under 8% at every size") for page in "abcde"]
+    pages = [(f"drift:{page}", "not-drifted", "-", "its pairs moved 3.1% at most") for page in "abcde"]
+    pages += [
+        (f"drift:{page}", "cannot-check-alone", "-", "a second definition stores its sizes") for page in "fg"
+    ]
     done = [(ident, "not-kernel-knowledge", "-", "a CI timeout") for ident in ids[1:]]
+    last = len(done) + len(pages) + 1  # the line after them
     report, wrong = decide(
         tmp_path, [*done, *pages, (ids[0], "changed", "gemm/fold.md", "the wait is bounded")]
     )
     assert wrong == [] and report[0].startswith("candidates: 10, decided 10")
-    assert report[1].startswith("drifted pages: 7, 5 due, 5 taken")
+    # no page moved enough to refresh, and every one was taken: none is due any more
+    assert report[1].startswith("drifted pages: 7, 5 due, 7 taken, 0 refreshed")
     assert book_weekly.main(["decisions", str(tmp_path)]) == 0
     # the same table with no pull request opened: its change to the book went nowhere
     assert book_weekly.main(["decisions", str(tmp_path), "--no-pull-request"]) == 1
@@ -352,10 +357,15 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     _, wrong = decide(tmp_path, [*done[1:], *pages])
     assert wrong == [f"2 of the 10 candidates have no decision: {ids[0]}, {ids[1]}"]
     _, wrong = decide(tmp_path, [*done, *pages, (ids[0], "changed", "-", "the wait")])
-    assert wrong == [f"line 15: {ids[0]} is changed: name the page"]
+    assert wrong == [f"line {last}: {ids[0]} is changed: name the page"]
     _, wrong = decide(tmp_path, [*done, *pages[:4], (ids[0], "skimmed", "-", "x")])
     assert any("'skimmed' is not one of" in line for line in wrong)
-    assert any("4 drifted pages taken, 5 due" in line for line in wrong)
+    assert any("0 drifted pages refreshed, 5 due" in line and "(3 left)" in line for line in wrong)
+    _, wrong = decide(
+        tmp_path,
+        [*done, *pages[1:], ("drift:a", "not-drifted", "-", "small"), (ids[0], "changed", "a.md", "x")],
+    )
+    assert "line 16: drift:a is not-drifted: give the largest move it found, in %" in wrong
     late = [(ident, "deferred", "-", "not read one by one this round") for ident in ids[:3]]
     _, wrong = decide(tmp_path, [*late, *done[2:], *pages])
     assert sum("deferred with no reason of its own" in line for line in wrong) == 3
@@ -365,7 +375,7 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     _, wrong = decide(
         tmp_path, [*done, *pages, (ids[1], "changed", "a.md", "x"), ("zzz", "changed", "a.md", "x")]
     )
-    assert f"line 15: {ids[1]} is decided twice" in wrong and any(
+    assert f"line {last}: {ids[1]} is decided twice" in wrong and any(
         "zzz is no candidate" in line for line in wrong
     )
 
@@ -375,12 +385,56 @@ def test_a_drifted_page_waits_for_the_stack_only_when_main_did_not_measure_it_si
     _, wrong = decide(
         tmp_path, [("drift:a", "old-stack", "-", "the stack changed"), ("drift:b", "old-stack", "-", "x")]
     )
-    assert wrong == [
-        "line 1: drift:a: main stored its kernels' values again after the stack last changed",
-        "0 drifted pages taken, 1 due: the first of drift.tsv, `new` ones first",
-    ]
+    assert wrong == ["line 1: drift:a: main stored its kernels' values again after the stack last changed"]
     assert decide(tmp_path, [("drift:a", "refreshed", "-", "claim c1")])[1] == []
     # nothing handed: nothing to decide, and no table is needed
     empty = tmp_path / "empty"
     week(empty, [])
     assert book_weekly.check_decisions(empty)[1] == []
+
+
+def claim(ident, page, under, copies=()):
+    test = {"kind": "validate", "under": under, "where": {"m": 1}}
+    return {"id": ident, "page": page, "new": "x", "test": test, "copies": [{"page": p} for p in copies]}
+
+
+def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_claim(tmp_path):
+    week(tmp_path, [], [drifted(page) for page in "abcdef"])
+    cases = tmp_path / "cases"
+    cases.mkdir()
+    for page in "abcdef":
+        sources = {f"k{n}": {"kernel": {"dir": f"k/{page}{n}"}} for n in (1, 2)}
+        (cases / f"{page}.json").write_text(json.dumps({"sources": sources}))
+    manifest = tmp_path / "manifest.json"
+    claims = [claim(f"c{page}", f"cases/{page}.md", f"k/{page}1") for page in "abcde"]
+    claims.append(claim("cb2", "gemm/other.md", "k/b2/", copies=["cases/b.md"]))  # on the page through a copy
+    manifest.write_text(json.dumps({"claims": claims}))
+    refreshed = [(f"drift:{page}", "refreshed", f"k/{page}1", "claims below") for page in "acde"]
+    lines = [*refreshed, ("drift:b", "refreshed", "k/b1, k/b2", "claims cb, cb2")]
+    report, wrong = decide_with(tmp_path, lines, manifest, cases)
+    assert wrong == [] and report[1].startswith("drifted pages: 6, 5 due, 5 taken, 5 refreshed")
+    args = ["decisions", str(tmp_path), "--manifest", str(manifest), "--cases", str(cases)]
+    assert book_weekly.main(args) == 0
+
+    # four refreshed and one left to take: the fifth is due
+    _, wrong = decide_with(tmp_path, refreshed, manifest, cases)
+    assert wrong == [
+        "4 drifted pages refreshed, 5 due: take pages from the top of drift.tsv, `new` ones first, until 5 are "
+        "refreshed or none is left (2 left)"
+    ]
+    # a folder with no claim of its own, one the page does not map, and a refreshed page that names none
+    lines = [*refreshed, ("drift:b", "refreshed", "k/b1,k/b3", "x"), ("drift:f", "refreshed", "-", "x")]
+    _, wrong = decide_with(tmp_path, lines, manifest, cases)
+    assert wrong == [
+        "line 5: drift:b: k/b3 is no kernel folder cases/b.md maps",
+        "line 6: drift:f is refreshed: name in its page column the kernel folders it refreshed",
+    ]
+    lines = [*refreshed, ("drift:b", "refreshed", "k/b1", "x"), ("drift:f", "refreshed", "k/f2", "x")]
+    assert decide_with(tmp_path, lines, manifest, cases)[1] == [
+        "line 6: drift:f: no validate claim measures k/f2 on cases/f.md"
+    ]
+
+
+def decide_with(tmp_path, lines, manifest, cases):
+    (tmp_path / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines))
+    return book_weekly.check_decisions(tmp_path, True, manifest, cases)

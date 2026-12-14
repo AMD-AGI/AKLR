@@ -37,7 +37,9 @@ Three sources. The first two are written as JSON lines of candidates (`source`, 
 `digest` writes the candidates to decide, by pull request with their texts (`digest.md`), and one a line
 (`todo.tsv`); `decisions` checks the table of decisions an agent or a person writes against them
 (`decisions.tsv`: `<id> <decision> <page or -> <reason>`, tab-separated): every candidate decided, at most
-`DEFERRED_SHARE` of them deferred, each with a reason of its own, and at least `DRIFT_PAGES` drifted pages taken.
+`DEFERRED_SHARE` of them deferred, each with a reason of its own, and drifted pages taken from the top until
+`DRIFT_PAGES` are refreshed or none is left; with `--manifest` (the claims), each refreshed page names its kernel
+folders and each has a claim of its own.
 
     python maintenance/book_weekly.py prs --since 2026-12-03 --until 2026-12-09 --out week/   # prs.jsonl, window.json
     python maintenance/book_weekly.py forge <campaign> ... --out week/            # writes week/forge.jsonl
@@ -884,7 +886,8 @@ DRIFT_DECISIONS = ("refreshed", "not-drifted", "cannot-check-alone", "corrected"
 ON_A_PAGE = ("changed", "corrected", "qualified", "already-in-book")
 CHANGES = ("changed", "corrected", "qualified", "refreshed")  # a decision that changes the book
 DEFERRED_SHARE = 0.2  # of the candidates, at most
-DRIFT_PAGES = 5  # drifted pages taken a run, at least (all of them when fewer drifted)
+DRIFT_PAGES = 5  # drifted pages refreshed a run, at least (until none is left to take)
+MOVE_RE = re.compile(r"\d+(?:\.\d+)?\s*%")  # a not-drifted page's reason gives the largest move it found
 REASON_WORDS = 4  # a deferral's reason has at least this many words
 SAME_REASON_AT_MOST = 3  # deferrals that may share one reason
 NO_REASON_RE = re.compile(
@@ -894,11 +897,58 @@ NO_REASON_RE = re.compile(
 )
 
 
-def check_decisions(folder: Path, opened: bool = True) -> tuple[list[str], list[str]]:
+def refresh_claims(manifest: Path) -> dict[tuple[str, str], list[str]]:
+    """Per (page, kernel folder) the ids of the validate claims that measure that folder and change that page (in
+    the claim or a copy of it)."""
+    try:
+        claims = json.loads(manifest.read_text(encoding="utf-8")).get("claims") if manifest.is_file() else []
+    except ValueError:
+        claims = []
+    found: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for claim in claims if isinstance(claims, list) else []:
+        test = claim.get("test") if isinstance(claim, dict) else None
+        if (
+            not isinstance(test, dict)
+            or test.get("kind") != "validate"
+            or not isinstance(test.get("under"), str)
+        ):
+            continue
+        pages = {claim.get("page")} | {
+            copy.get("page") for copy in claim.get("copies") or [] if isinstance(copy, dict)
+        }
+        for page in pages - {None}:
+            found[(page, test["under"].rstrip("/"))].append(str(claim.get("id")))
+    return found
+
+
+def refresh_problems(
+    n: int, ident: str, named: str, page: str, claims: dict, cases: Path | None
+) -> list[str]:
+    """What is wrong with a refreshed page's line `n`: the kernel folders it names (`named`), the folders its page
+    maps, and the claims that measure each."""
+    folders = [folder.strip().rstrip("/") for folder in named.split(",") if folder.strip() not in ("", "-")]
+    if not folders:
+        return [f"line {n}: {ident} is refreshed: name in its page column the kernel folders it refreshed"]
+    mapped = set(mapped_folders(cases, page)) if cases is not None else None
+    problems = []
+    for folder in folders:
+        if mapped is not None and folder not in mapped:
+            problems.append(f"line {n}: {ident}: {folder} is no kernel folder {page} maps")
+        elif not claims.get((page, folder)):
+            problems.append(f"line {n}: {ident}: no validate claim measures {folder} on {page}")
+    return problems
+
+
+def check_decisions(
+    folder: Path, opened: bool = True, manifest: Path | None = None, cases: Path | None = None
+) -> tuple[list[str], list[str]]:
     """What decisions.tsv decided, as counts, and what is wrong with it against todo.tsv and drift.tsv; with
-    `opened` false (no pull request was opened), a decision that changes the book is wrong too."""
+    `opened` false (no pull request was opened), a decision that changes the book is wrong too. With `manifest`, a
+    refreshed page names the kernel folders it refreshed (its page column, comma-separated), each a folder the page
+    maps (`cases`, the mapping files, when given) and measured by a validate claim on that page."""
     candidates = {row["id"]: row for row in read_tsv(folder / "todo.tsv")}
     pages = {row["id"]: row for row in read_tsv(folder / "drift.tsv")}
+    claims = refresh_claims(manifest) if manifest is not None else {}
     path = folder / "decisions.tsv"
     lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     wrong, decided, reasons = [], {}, defaultdict(list)
@@ -924,6 +974,10 @@ def check_decisions(folder: Path, opened: bool = True) -> tuple[list[str], list[
             wrong.append(f"line {n}: {ident}: {decision!r} is not one of {', '.join(allowed)}")
         elif decision in ON_A_PAGE and ident in candidates and page in ("", "-"):
             wrong.append(f"line {n}: {ident} is {decision}: name the page")
+        elif decision == "not-drifted" and not MOVE_RE.search(reason):
+            wrong.append(f"line {n}: {ident} is not-drifted: give the largest move it found, in %")
+        elif decision == "refreshed" and manifest is not None:
+            wrong += refresh_problems(n, ident, page, pages[ident]["page"], claims, cases)
         elif decision == "old-stack" and pages[ident]["stack"] == "new":
             wrong.append(
                 f"line {n}: {ident}: main stored its kernels' values again after the stack last changed"
@@ -950,8 +1004,17 @@ def check_decisions(folder: Path, opened: bool = True) -> tuple[list[str], list[
             wrong.append(f"{len(idents)} deferrals share one reason ({reason!r}): each says what keeps it")
     due = min(DRIFT_PAGES, sum(row["stack"] != "old" for row in pages.values()))
     taken = sum(decided.get(ident) not in (None, "deferred", "old-stack") for ident in pages)
-    if taken < due:
-        wrong.append(f"{taken} drifted pages taken, {due} due: the first of drift.tsv, `new` ones first")
+    refreshed = sum(decided.get(ident) == "refreshed" for ident in pages)
+    left = [
+        ident
+        for ident, row in pages.items()
+        if row["stack"] != "old" and decided.get(ident) in (None, "deferred")
+    ]
+    if refreshed < due and left:
+        wrong.append(
+            f"{refreshed} drifted pages refreshed, {due} due: take pages from the top of drift.tsv, `new` ones first, "
+            f"until {due} are refreshed or none is left ({len(left)} left)"
+        )
     if not opened and any(decision in CHANGES for decision in decided.values()):
         wrong.append("the decisions change the book and no pull request was opened")
     counts = Counter(decided[ident] for ident in candidates if ident in decided)
@@ -959,7 +1022,7 @@ def check_decisions(folder: Path, opened: bool = True) -> tuple[list[str], list[
     report = [
         f"candidates: {len(candidates)}, decided {sum(counts.values())}: "
         + (", ".join(f"{decision} {n}" for decision, n in counts.most_common()) or "none"),
-        f"drifted pages: {len(pages)}, {due} due, {taken} taken: "
+        f"drifted pages: {len(pages)}, {due} due, {taken} taken, {refreshed} refreshed: "
         + (", ".join(f"{decision} {n}" for decision, n in drift_counts.most_common()) or "none"),
     ]
     return report, wrong
@@ -1017,6 +1080,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="no pull request was opened: no decision may change the book",
     )
+    dec.add_argument(
+        "--manifest", type=Path, help="the claims: each refreshed kernel folder has one on its page"
+    )
+    dec.add_argument("--cases", type=Path, help="the case pages' mapping files, for the folders a page maps")
     args = parser.parse_args(argv)
     if args.cmd == "prs":
         if not args.repo:
@@ -1074,7 +1141,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"book_weekly.py digest: {line}", file=sys.stderr)
         return 1 if outside else 0
     else:
-        report, wrong = check_decisions(args.folder, not args.no_pull_request)
+        report, wrong = check_decisions(args.folder, not args.no_pull_request, args.manifest, args.cases)
         print("\n".join(report))
         for line in wrong:
             print(f"DECISIONS: {line}")

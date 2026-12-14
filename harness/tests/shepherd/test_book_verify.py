@@ -513,3 +513,44 @@ def test_a_removed_page_may_not_leave_a_delivered_kernel_it_covered_without_a_pa
     monkeypatch.setattr(bv, "_git", git)
     # short_k's kernel moved to wide_n; narrow_n's went with its page
     assert bv.uncovered("origin/main") == ["gemm_n512_k7168: a delivered kernel no case page covers any more"]
+
+
+def test_a_measured_number_the_change_adds_is_in_a_claim(bv, tmp_path, monkeypatch):
+    """The opening run's claims are its output: a number a page gains is a claim's, or the run is refused."""
+    root = tmp_path / "repo"
+    book = root / "harness/skills/kernel-optimization-book"
+    for folder in ("cases", "gemm"):
+        (book / folder).mkdir(parents=True)
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=a", "-c", "user.email=a@b", *args], check=True
+        )
+
+    (book / "cases/a.md").write_text("- E1 [m 1, 8]: 1.20 (10.0), 1.31 (12.5)\n")
+    (book / "gemm/b.md").write_text("The fold saves 12% at m 8.\n")
+    (book / "gemm/c.md").write_text("# C\n")
+    (book / "INDEX.md").write_text("| a | 1.20 (10.0) |\n")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    # a refresh of a.md, the 12% moved from b.md to c.md, the index row that repeats the refresh, and one new ratio
+    (book / "cases/a.md").write_text(
+        "- E1 [m 1, 8]: 1.20 (10.0), 1.31 (12.5)\n- E2 [m 1, 8]: 1.35 (9.1), 1.42 (11.0)\n"
+    )
+    (book / "gemm/b.md").write_text("The fold saves time at m 8.\n")
+    (book / "gemm/c.md").write_text(
+        "# C\n\nThe fold saves 12% at m 8, and m 8 runs 8x8 tiles of FlyDSL 0.5.3.\n"
+    )
+    (book / "INDEX.md").write_text("| a | 1.35 (9.1) |\n\nThe fold is 1.4x faster at m 64.\n")
+    monkeypatch.setattr(bv, "REPO_ROOT", root)
+    refresh = {"id": "c1", "page": "cases/a.md", "new": "- E2 [m 1, 8]: 1.35 (9.1), 1.42 (11.0)"}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"claims": [refresh]}))
+    assert bv.unclaimed(manifest, "HEAD") == [
+        "INDEX.md: 1.4x in no claim's new text there: The fold is 1.4x faster at m 64."
+    ]
+    # no manifest: no claim, and the refresh is refused too
+    unclaimed = bv.unclaimed(tmp_path / "none.json", "HEAD")
+    assert sorted(line.split(":")[0] for line in unclaimed) == ["INDEX.md", "INDEX.md", "cases/a.md"]
+    assert bv.main(["unclaimed", "--manifest", str(manifest), "--base", "HEAD"]) == 1

@@ -11,6 +11,7 @@ on two GPUs, and decides by the claim's own conditions.
     book_verify.py forbidden --base REF                                    no line the change adds names a test or a run
     book_verify.py outside --base REF                                      no file the change touches is outside ALLOWED
     book_verify.py uncovered --base REF                 no delivered kernel the case pages covered is left without one
+    book_verify.py unclaimed --manifest M --base REF    no measured number the change adds is left out of every claim
 
 A claim:
 
@@ -89,6 +90,14 @@ FORBIDDEN = (
     ("names a CI run", re.compile(r"/actions/runs/\d+")),
     ("names a kernel definition file", re.compile(r"[0-9a-f]{16}\.json")),
     ("names the run's scratch or its tests", re.compile(r"/tmp/gh-aw/|book-verify")),
+)
+
+
+# A measured number as a page states it: a speedup with its kernel time ("1.07 (48.0)"), a time, a ratio, a share, a
+# bandwidth or a rate. A size, a shape, a version or a count is none.
+MEASURED = re.compile(
+    r"(?<![\w.])\d+(?:\.\d+)?"
+    r"(?:\s*\(\d+(?:\.\d+)?\)|\s*(?:µs|us|ms|ns)\b|\s*×|x(?!\w)|\s*%|\s*(?:[GT]B/s|[GT]FLOPS?|TOPS)\b)"
 )
 
 
@@ -724,10 +733,60 @@ def forbidden(base, book=BOOK):
     return found
 
 
+def measured(text):
+    """The measured numbers a text states, white space taken out ("1.07 (48.0)" -> "1.07(48.0)")."""
+    return {re.sub(r"\s+", "", match) for match in MEASURED.findall(text or "")}
+
+
+def unclaimed(manifest_path, base, book=BOOK):
+    """The lines the working tree adds to the book's pages against `base` that state a measured number no claim's or
+    copy's `new` text on that page states (on any page, for an index or SKILL.md, whose rows repeat the pages'): one
+    line each. A number the page held at `base`, or one a line the change removes held (a move), is none. A missing
+    manifest is one with no claim."""
+    claims = load_manifest(manifest_path) if Path(manifest_path).is_file() else []
+    claimed, everywhere = {}, set()
+    for claim in claims:
+        if not isinstance(claim, dict):
+            continue
+        for page, _, new in pieces(claim):
+            if isinstance(page, str) and isinstance(new, str):
+                claimed.setdefault(page, set()).update(measured(new))
+                everywhere |= measured(new)
+    diff = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "diff", "-U0", "--no-color", base, "--", book.as_posix()],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    added, removed, path = [], set(), ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else ""
+        elif line.startswith("--- "):
+            continue
+        elif line.startswith("-"):
+            removed |= measured(line[1:])
+        elif line.startswith("+") and path.endswith(".md"):
+            added.append((path, line[1:]))
+    found, before = [], {}
+    for path, line in added:
+        page = Path(path).relative_to(book).as_posix()
+        if path not in before:
+            before[path] = measured(git_show(base, path) or "")
+        new = measured(line) - before[path] - removed
+        index = Path(page).name in ("INDEX.md", "SKILL.md")
+        left = new - (everywhere if index else claimed.get(page, set()))
+        if left:
+            found.append(
+                f"{page}: {', '.join(sorted(left))} in no claim's new text there: {line.strip()[:120]}"
+            )
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("check", "run", "residue"):
+    for name in ("check", "run", "residue", "unclaimed"):
         command = sub.add_parser(name)
         command.add_argument("--manifest", required=True, type=Path)
         if name in ("check", "residue"):
@@ -736,6 +795,7 @@ def main(argv=None):
     sub.add_parser("forbidden").add_argument("--base", required=True)
     sub.add_parser("outside").add_argument("--base", required=True)
     sub.add_parser("uncovered").add_argument("--base", required=True)
+    sub.choices["unclaimed"].add_argument("--base", required=True)
     sub.choices["run"].add_argument("--out", required=True, type=Path)
     sub.choices["run"].add_argument("--gpus", default="0-7")
     sub.choices["run"].add_argument("--minutes", type=float, default=140)
@@ -750,6 +810,8 @@ def main(argv=None):
         problems = outside(args.base)
     elif args.command == "uncovered":
         problems = uncovered(args.base)
+    elif args.command == "unclaimed":
+        problems = unclaimed(args.manifest, args.base)
     elif args.command == "residue":
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:

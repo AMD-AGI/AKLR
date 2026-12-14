@@ -130,6 +130,7 @@ post-steps:
     env:
       STATE_DIR: /tmp/gh-aw/agent/book-weekly
       TOOLS: harness/skills/kernel-optimization-book/maintenance
+      KERNEL_BOOK: harness/scripts/kernel_book
       HANDED: ${{ steps.week.outputs.handed }}
       # what the agent wrote, as the agent job's outputs give it to the jobs after it
       TYPES: ${{ steps.collect_output.outputs.output_types }}
@@ -147,7 +148,9 @@ post-steps:
       # a run that opened no pull request changed nothing by its decisions
       opened=()
       grep -qw create_pull_request <<< "$TYPES" || opened=(--no-pull-request)
-      python3 "$tools/book_weekly.py" decisions "$STATE_DIR" "${opened[@]}"
+      # a refreshed page names its kernel folders, and each has a claim on that page
+      python3 "$tools/book_weekly.py" decisions "$STATE_DIR" "${opened[@]}" \
+        --manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"
   - name: Keep the decisions
     if: always() && needs.gate.outputs.phase == 'open'
     uses: actions/upload-artifact@v7.0.2
@@ -158,6 +161,7 @@ post-steps:
         /tmp/gh-aw/agent/book-weekly/todo.tsv
         /tmp/gh-aw/agent/book-weekly/drift.tsv
         /tmp/gh-aw/agent/book-weekly/decisions.tsv
+        /tmp/gh-aw/agent/book-weekly/verify/manifest.json
       if-no-files-found: ignore
       retention-days: 90
   - name: Hand the claims to the GPU check
@@ -281,6 +285,12 @@ jobs:
         with:
           name: agent
           path: /tmp/gh-aw/
+      - name: Take the opening run's claims
+        if: needs.gate.outputs.phase == 'open'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: book-verify
+          path: ${{ runner.temp }}/claims
       - name: Write only what this phase writes
         env:
           PHASE: ${{ needs.gate.outputs.phase }}
@@ -314,6 +324,10 @@ jobs:
           base=$(git merge-base "$before" origin/main)
           python3 -I "$VERIFY" forbidden --base "$base"
           python3 -I "$VERIFY" uncovered --base "$base"
+          if [[ $PHASE == open ]]; then
+            # the opening run's claims are its output: a measured number a page gains is one a claim states
+            python3 -I "$VERIFY" unclaimed --manifest "$RUNNER_TEMP/claims/manifest.json" --base "$base"
+          fi
           if [[ $PHASE == update ]]; then
             gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
             python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
@@ -502,11 +516,19 @@ one of:
 
 At most one candidate in five is deferred, and each deferral gives its own reason: "not read", "no time", "next
 window" or one sentence copied onto many is none. A drifted page you take (Order of the work, 4) has its line too,
-its id from `drift.tsv`, decided `refreshed` (a claim refreshes it), `not-drifted` (its kernels moved less than 8%,
-or only at a timer's floor), `cannot-check-alone` (another definition in the folder at the same sizes), `corrected`,
-or `old-stack` (no kernel of it measured since the stack changed); a page you do not take needs no line.
-`maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly` checks the table and prints its counts; a script
-after this run checks it again and refuses a pull request it fails.
+its id from `drift.tsv`, decided:
+
+- `refreshed`, with the kernel folders it refreshed in the page column, comma-separated, each measured by a validate
+  claim of its own on that page (Claims a GPU must confirm);
+- `not-drifted`, its kernels moved less than 8% or only at a timer's floor, with the largest move you found, in %, in
+  the reason;
+- `cannot-check-alone` (another definition in the folder at the same sizes), `corrected`, or `old-stack` (no kernel
+  of it measured since the stack changed).
+
+Take pages from the top of `drift.tsv` until five are refreshed or none is left; a page you do not take needs no
+line. `maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly --manifest
+/tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases` checks the table and
+the claims and prints its counts; a script after this run checks it again and refuses a pull request it fails.
 
 This is most of the run, which has 180 minutes and 600 turns: one that defers a candidate before it has used half of
 either has not done its work. When the input is wrong, stop rather than work around it: a file the table above
@@ -520,8 +542,9 @@ Call `report_incomplete` saying what is wrong, and change nothing.
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
-4. **Refresh drifted numbers, at least five pages a run** (each one when fewer drifted), from the top of
-   `drift.tsv` down: the pages `main` measured again on today's stack (`new`) first, the most drifted pairs first.
+4. **Refresh drifted numbers, five pages a run**, from the top of `drift.tsv` down, the pages `main` measured again
+   on today's stack (`new`) first and the most drifted pairs first, taking the next page for each one whose kernels
+   all moved less than the rule below, until five are refreshed or none is left.
    Where `main`'s value for a case page's kernel is 8% or more from the page's, the new number is a claim (Claims a
    GPU must confirm), measured on two GPUs before it stays. The new number is what `main` keeps for the kernel now,
    since the GPUs time `main` as it is, not a run inside the window: `drift_stored/<page>.txt` (`python3
@@ -633,6 +656,15 @@ number moved to another page, or a sentence shortened, with its numbers unchange
 change write a claim, and when it needs one a test, into `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs
 them on a CI GPU node, each on two GPUs, once this run has ended.
 
+In `open` the claims are this run's output, not an option: a refreshed kernel and every number the change states
+anew go to the GPUs this week, or not into the book. `python3 -I harness/automations/shepherd/scripts/book_verify.py
+unclaimed --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>` prints each line the change
+adds to a page with a measured number (a speedup and its time, a time, a ratio, a share, a bandwidth) that no claim's
+or copy's `new` text on that page states, a number the page held or one a removed line held aside; a script after
+this run refuses a pull request for which it prints a line. It reads numbers alone: a speed order or a correct or
+wrong result with no number ("the fold is faster than the split", "slower from m 256 on") needs its claim as much,
+and no script will tell you that it is missing.
+
 `verify/manifest.json` is `{"claims": [...]}`, at most 40 (in `open`, `{"claims": []}` when there is none), each:
 
 | Field | What it is |
@@ -695,8 +727,12 @@ Run each of these from the repository's root, the book's tools with `/tmp/gh-aw/
 open the pull request only when all of them pass. `<base>` is `git merge-base HEAD origin/main`, the `main` your
 branch started from:
 
-- `harness/skills/kernel-optimization-book/maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly`: every
-  candidate decided, at most one in five deferred, each deferral with its own reason, five drifted pages taken.
+- `harness/skills/kernel-optimization-book/maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly
+  --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases`: every
+  candidate decided, at most one in five deferred, each deferral with its own reason, drifted pages taken until five
+  are refreshed, and each refreshed kernel folder with its claim.
+- `python3 -I harness/automations/shepherd/scripts/book_verify.py unclaimed --manifest
+  /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>`: no measured number added that no claim states.
 - `harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --corrections
   /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, prose words or bytes; as many prose words
   removed as added; two pages removed for each page added; each page over a cap cut in what it is over. A correction, a narrowing, a retraction or a qualifier is never held back for words:

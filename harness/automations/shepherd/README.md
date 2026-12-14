@@ -117,14 +117,17 @@ started, or seven days back (the window is in the branch name, `book-weekly/<sin
 aside) it reads the Tradeoffs and Known limits of their descriptions, the review threads their authors answered,
 their fix and revert commits, and `main`'s later fixes of their plugin files, one candidate a line in `todo.tsv`;
 and `book_case_kernels.py`'s DRIFT pages, the case pages whose numbers `main` no longer stores (`drift.tsv`). Its
-agent decides every candidate in `decisions.tsv` (at most one in five deferred, each with its own reason), refreshes
-at least five drifted pages, and keeps the book from growing (`maintenance/book_budget.py --check`: as many words
+agent decides every candidate in `decisions.tsv` (at most one in five deferred, each with its own reason), takes
+drifted pages from the top until five are refreshed, each refreshed kernel with a claim of its own, and keeps the
+book from growing (`maintenance/book_budget.py --check`: as many words
 removed as added); a post-step refuses a run whose decisions `book_weekly.py decisions` fails, or whose decisions
 changed the book with no pull request, and keeps the tables as the `book-weekly-decisions` artifact. It opens one draft pull
 request labeled `book-weekly`. A pull request that changes anything but the
 book's pages, the case pages' mappings to kernels and the measured points under `harness/scripts/kernel_book/`
 (`maintenance/`, `CONTRIBUTING.md` and the scripts included) is refused.
-A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
+A change only a GPU can confirm goes with a claim and a throwaway test, and in the opening run the residue step
+refuses a measured number a page gains that no claim states (`scripts/book_verify.py unclaimed`; a speed order with no
+number is the prompt's to require): when the run ends,
 `book-gpu-verify` runs them on a CI GPU node (`aklr-safe`, `gpu_job.sh`, at most 150 minutes, medium priority),
 each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-book-update` then starts on the pull
 request: it keeps what both GPUs confirmed, with their values, takes back or rewrites the rest, and makes the pull

@@ -1420,6 +1420,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$VERIFY" forbidden --base "$base"' in residue_run
     assert '"$VERIFY" outside --base "$before"' in residue_run
     assert '"$VERIFY" uncovered --base "$base"' in residue_run
+    # in the opening phase a measured number a page gains is one of the run's claims, or no pull request opens
+    assert '"$VERIFY" unclaimed --manifest "$RUNNER_TEMP/claims/manifest.json" --base "$base"' in residue_run
+    (claims,) = [step for step in residue["steps"] if step.get("name") == "Take the opening run's claims"]
+    assert claims["with"]["name"] == "book-verify" and claims["if"] == "needs.gate.outputs.phase == 'open'"
     (phase_step,) = [
         step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
     ]
@@ -1478,7 +1482,15 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "The budget bounds the change; it is not the change." in prompt
     for gone in ("Subtract first", "smaller than it found it", "a little is enough", "a few pages a week"):
         assert gone not in prompt, gone
-    assert "Refresh drifted numbers, at least five pages a run" in prompt
+    assert "Refresh drifted numbers, five pages a run" in prompt
+    assert "until five are refreshed or none is left" in prompt
+    # the opening run's claims are its output, and what the script cannot see is said
+    assert "In `open` the claims are this run's output, not an option" in prompt
+    assert "It reads numbers alone: a speed order or a correct or wrong result with no number" in prompt
+    assert (
+        "book_verify.py unclaimed --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
+        in prompt
+    )
     assert "At most one candidate in five is deferred, and each deferral gives its own reason" in prompt
     assert "Call `report_incomplete` saying what is wrong, and change nothing." in prompt
     assert "Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/python`" in prompt
@@ -1680,6 +1692,8 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
     assert names.index("Check that every candidate has a decision") < names.index("claims")
     (kept,) = [step for step in front["post-steps"] if step.get("name") == "Keep the decisions"]
     assert kept["if"].startswith("always()") and "decisions.tsv" in kept["with"]["path"]
+    assert "verify/manifest.json" in kept["with"]["path"]
+    assert '--manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"' in check["run"]
 
     # the tool the check runs is the run's commit's: a checkout of it, beside a state folder the agent wrote
     tools = check["env"]["TOOLS"]
