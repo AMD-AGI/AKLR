@@ -205,15 +205,17 @@ def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, mode
     assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
 
 
-def test_minimax_m31_flash_is_planned_on_vllm_at_tp4_on_the_images_aiter(tmp_path):
-    """vLLM 0.35.0's image carries the AITER commit stack.json names as a wheel, which install_aklr.sh's stack
-    path stops on (no git origin to check): the recipe serves on the image's own, which has aiter.plugin."""
+def test_minimax_m31_flash_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path):
+    """The row serves on stack.json's AITER, installed over the image's as install_aklr.sh's stack path does (the
+    image's own amd-aiter wheel is that commit, uninstalled first), as the other MiniMax-M3 rows."""
     manifest = run_plan(tmp_path, "--models", "minimaxm31flash-fp4")
     (group,) = manifest["groups"]
     assert group["status"] == "planned"
     assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
     spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
-    assert "aiter" not in spec["recipe"] and spec["weights"]["repo"] == "amd/MiniMax-M3.1-Flash-Quark-MXFP4"
+    assert (
+        spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == "amd/MiniMax-M3.1-Flash-Quark-MXFP4"
+    )
 
 
 def test_a_minimax_m31_flash_recipe_runs_the_lanes_dspark_at_its_golden_acceptance():

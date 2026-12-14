@@ -2,6 +2,7 @@
  "schema": 1,
  "gpus": 4,
  "served_model_name": "amd/MiniMax-M3.1-Flash-Quark-MXFP4",
+ "aiter": "stack",
  "launch": {
   "command": [
    "vllm",
@@ -76,5 +77,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "InferenceX at 8f29d8dc1: the lane minimaxm31flash-fp4-mi355x-vllm-agentic-dspark (configs/amd-master.yaml), its agentic-coding arm (tp 4, kv-offloading none, spec-decoding mtp) as its c16 point takes it from benchmarks/single_node/srt-slurm-recipes/minimaxm31flash/vllm/mi355x-fp4/agentic.yaml: every base argument and environment variable and the zip_override_tp4_dspark7 arguments. Deviations: one server for every concurrency of the daily e2e with admission 2x the highest (96 sequences, the lane 2x each point's); enable-batch-sharded-sampling on at every concurrency, as at c16 (the lane's c1: off); the KV cache on the GPUs at every point (the lane's offload arms left out); prefix caching off (the daily random prompts share no prefix); synthetic rejection at the golden acceptance length 4.04 of 7 draft tokens (infx/golden_al_distribution/minimax-m3.1-flash__dspark__native__probabilistic-block.yaml), as the lane's throughput runs; stack.json's framework image (vllm/vllm-openai-rocm:v0.35.0-rocm101) in place of the lane's (vllm/vllm-openai-rocm:minimax-m31-flash-75bc8cf1), on that image's own AITER, the commit stack.json names (the other MiniMax-M3 rows install stack.json's AITER; this row's measurements were taken on the image's own); HF_HUB_OFFLINE of every e2e recipe."
+ "notes": "InferenceX at 8f29d8dc1: the lane minimaxm31flash-fp4-mi355x-vllm-agentic-dspark (configs/amd-master.yaml), its agentic-coding arm (tp 4, kv-offloading none, spec-decoding mtp) as its c16 point takes it from benchmarks/single_node/srt-slurm-recipes/minimaxm31flash/vllm/mi355x-fp4/agentic.yaml: every base argument and environment variable and the zip_override_tp4_dspark7 arguments. Deviations: one server for every concurrency of the daily e2e with admission 2x the highest (96 sequences, the lane 2x each point's); enable-batch-sharded-sampling on at every concurrency, as at c16 (the lane's c1: off); the KV cache on the GPUs at every point (the lane's offload arms left out); prefix caching off (the daily random prompts share no prefix); synthetic rejection at the golden acceptance length 4.04 of 7 draft tokens (infx/golden_al_distribution/minimax-m3.1-flash__dspark__native__probabilistic-block.yaml), as the lane's throughput runs; stack.json's framework image (vllm/vllm-openai-rocm:v0.35.0-rocm101) in place of the lane's (vllm/vllm-openai-rocm:minimax-m31-flash-75bc8cf1), on stack.json's AITER installed over the image's, as the other MiniMax-M3 rows (the image's own amd-aiter 0.1.30.post2 is that commit, tag v0.1.30.post2: its sources and tuned tables are the same file for file, so the measurements taken on the image's own carry over); HF_HUB_OFFLINE of every e2e recipe."
 }
