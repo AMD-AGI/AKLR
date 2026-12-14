@@ -5,7 +5,10 @@ right when it holds its expected word. Each prompt goes once alone (a decode ste
 server replays) and then all of them twice at once (a few rows a step). A route that serves wrong rows only at some
 step sizes (one taken inside a piecewise graph capture, say) turns these answers to noise while the acceptance
 length, which only compares the draft with the target, stays as it was: a served check is not passed without them.
-Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n`; exits 1 on a wrong answer or a failed request."""
+The same questions go through /v1/chat/completions too (the chat template, as served users send them; a reasoning
+model's answer is read from its reasoning and its content together), so that a wrong raw completion of a chat model
+is told apart from a broken server. Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n`; exits 1 on a
+wrong answer or a failed request."""
 
 from __future__ import annotations
 
@@ -24,6 +27,14 @@ PROBES = (
     ("Monday, Tuesday, Wednesday,", ("thursday",)),
 )
 MAX_TOKENS = 16
+# the same questions asked through the chat template, and the tokens a reasoning model may spend before its answer
+CHAT = (
+    ("What is the capital of France? Answer with one word.", ("paris",)),
+    ("Which planet is the largest in our solar system? Answer with one word.", ("jupiter",)),
+    ("Water is made of hydrogen and which other element? Answer with one word.", ("oxygen",)),
+    ("Which day of the week comes after Wednesday? Answer with one word.", ("thursday",)),
+)
+CHAT_MAX_TOKENS = 512
 
 
 def right(text: str, words: tuple[str, ...]) -> bool:
@@ -44,6 +55,34 @@ def complete(url: str, model: str, prompt: str, timeout: float = 120.0) -> tuple
         return out["choices"][0]["text"], ""
     except Exception as error:  # noqa: BLE001  (a failed request fails the check, whatever failed)
         return "", f"{type(error).__name__}: {error}"
+
+
+def chat(url: str, model: str, question: str, timeout: float = 300.0) -> tuple[str, str]:
+    """(the answer's reasoning and content together, an error or "")."""
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": question}],
+        "max_tokens": CHAT_MAX_TOKENS,
+        "temperature": 0,
+    }
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            msg = json.loads(r.read())["choices"][0]["message"]
+        return (msg.get("reasoning_content") or "") + (msg.get("content") or ""), ""
+    except Exception as error:  # noqa: BLE001  (a failed request fails the check, whatever failed)
+        return "", f"{type(error).__name__}: {error}"
+
+
+def run_chat(url: str, model: str) -> list[dict]:
+    """Each question alone through the chat template."""
+    rows = [dict(phase="chat", prompt=q, words=w) for q, w in CHAT]
+    for row in rows:
+        row["text"], row["error"] = chat(url, model, row["prompt"])
+        row["right"] = not row["error"] and right(row["text"], row["words"])
+    return rows
 
 
 def run(url: str, model: str) -> list[dict]:
@@ -68,10 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", required=True, help="the served model name")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
-    rows = run(f"http://127.0.0.1:{a.port}/v1/completions", a.model)
+    base = f"http://127.0.0.1:{a.port}/v1"
+    rows = run(f"{base}/completions", a.model) + run_chat(f"{base}/chat/completions", a.model)
     for row in rows:
         mark = "ok " if row["right"] else "BAD"
-        print(f"{mark} {row['phase']:8s} {row['prompt']!r} -> {row['error'] or row['text']!r}")
+        print(f"{mark} {row['phase']:8s} {row['prompt']!r} -> {(row['error'] or row['text'])[-200:]!r}")
     good = sum(r["right"] for r in rows)
     verdict = "PASS" if good == len(rows) else "FAIL"
     print(f"sanity: {verdict} {good}/{len(rows)}")
