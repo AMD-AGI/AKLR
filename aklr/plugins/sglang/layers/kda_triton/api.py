@@ -369,12 +369,15 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
     the verify and o_norm with the gate sglang offered, and marks it consumed (on 1.0.0's gfx950
     chain verify too: its baseline is that chain); where it declines, f_b runs as sglang's
-    forward_qkvbfg_fused runs it and the verify goes on without it."""
+    forward_qkvbfg_fused runs it and the verify goes on without it. sglang's forward_extend hands
+    over the step's whole verify chains, the MoE token padding past them cut off: a is then f_a's
+    leading rows; with no rows left sglang's verify returns at once."""
+    rows = mixed_qkv.shape[0]
     gated = _GATED.get()
     if gated is not None and gated.f_a is not None and gated.layer.attn is layer:
-        f_a, module = gated.f_a, gated.layer
+        f_a, module = gated.f_a[:rows], gated.layer
         gated.f_a = None
-        if a.data_ptr() == f_a.data_ptr() and a.numel() == f_a.numel():
+        if rows > 0 and a.data_ptr() == f_a.data_ptr() and a.numel() == f_a.numel():
             out = _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module)
             if not isinstance(out, FallbackReason):
                 layer._k3_onorm_consumed = True

@@ -1049,6 +1049,63 @@ def test_on_sglang_1_0_a_declined_gated_op_applies_f_b_as_sglang_does(gated, mon
     assert f_a.data_ptr() == gated.op.calls[0][1]["f_a"].data_ptr() and weight is gated.in_proj.weights[2]
 
 
+class PaddedVerifyBackend(KDAAttnBackend):
+    """sglang 1.0.0's KDA backend in a target verify with its route installed: forward_extend cuts the MoE token
+    padding (rows past the step's whole verify chains) off the projections, then _forward_target_verify runs the
+    route, else sglang's own verify, which here records the gate it reads (``sglang_gates``) and returns zeros."""
+
+    def forward_extend(self, layer, forward_batch, mixed_qkv, a, b):
+        rows = (self.forward_metadata.query_start_loc.shape[0] - 1) * forward_batch.spec_info.draft_token_num
+        return self._forward_target_verify(layer, forward_batch, mixed_qkv[:rows], a[:, :rows], b[:, :rows])
+
+    def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
+        out = VERIFY(self, layer, forward_batch, mixed_qkv, a, b)
+        if not isinstance(out, FallbackReason):
+            return out
+        self.sglang_gates.append(a)
+        return mixed_qkv.new_zeros(1, mixed_qkv.shape[0], HEADS, DIM)
+
+
+def forward_cutting_padding(layer, hidden_states, positions, forward_batch, zero_allocator):
+    """sglang 1.0.0's KimiK3DeltaAttention.forward on HIP up to the verify, which goes through the layer's
+    PaddedVerifyBackend."""
+    qkv, beta, forget_gate, g = IN_PROJ(layer, hidden_states, False)
+    if layer.fused_decode_ready():
+        layer.attn.offer(g)
+    a = forget_gate.unflatten(-1, (-1, DIM)).unsqueeze(0)
+    return layer.backend.forward_extend(layer.attn, forward_batch, qkv, a, beta.unsqueeze(0))
+
+
+def test_on_sglang_1_0_verify_rows_cut_from_the_moe_padding_take_f_b_of_their_f_a(gated, monkeypatch):
+    """sglang's forward_extend cuts the MoE token padding off a verify step's rows before its verify: where the merged
+    in-projection left f_b to the verify, the rows left get f_b of their f_a as sglang's merged branch applies it
+    (AITER's tuned GEMM on gfx950), never f_a as their forget gate."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    gated.layer.backend = PaddedVerifyBackend(**vars(gated.layer.backend), sglang_gates=[])
+    padded = randn(torch.Generator().manual_seed(11), TOKENS + 2, MODEL)
+    out = FORWARD(forward_cutting_padding, gated.layer, padded, None, gated.verify.batch, None)
+    assert out.shape == (1, TOKENS, HEADS, DIM)
+    merged = UnquantizedLinearMethod().apply(gated.merged, padded)
+    f_b = tiny_gemm(merged[:TOKENS, QKVG : QKVG + DIM], gated.in_proj.weights[2])
+    (gate,) = gated.layer.backend.sglang_gates
+    assert torch.equal(gate, f_b.unflatten(-1, (HEADS, DIM)).unsqueeze(0))
+    ((f_a, weight),) = hip.calls
+    assert f_a.shape == (TOKENS, DIM) and weight is gated.in_proj.weights[2]
+
+
+def test_on_sglang_1_0_a_verify_of_padding_rows_only_is_sglangs(gated, monkeypatch):
+    """Rows short of a whole verify chain are all MoE token padding: sglang's forward_extend cuts every one off and its
+    own verify returns no rows at once; the route launches no f_b and no gated op for them."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    gated.verify.metadata.query_start_loc = torch.zeros(1, dtype=torch.int32)
+    gated.layer.backend = PaddedVerifyBackend(**vars(gated.layer.backend), sglang_gates=[])
+    padding = randn(torch.Generator().manual_seed(12), STEPS - 1, MODEL)
+    out = FORWARD(forward_cutting_padding, gated.layer, padding, None, gated.verify.batch, None)
+    assert out.shape == (1, 0, HEADS, DIM)
+    (gate,) = gated.layer.backend.sglang_gates
+    assert gate.numel() == 0 and not hip.calls and not gated.op.calls
+
+
 class OddRowsFaOp(InProjFaOp):
     """kimi_k3_kda_in_proj_fa with one output's rows an odd number of elements apart (a column of a wider buffer)."""
 
