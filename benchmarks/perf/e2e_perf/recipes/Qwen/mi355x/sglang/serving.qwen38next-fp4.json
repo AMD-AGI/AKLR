@@ -31,7 +31,7 @@
    "--kv-cache-dtype",
    "fp8_e4m3",
    "--mem-fraction-static",
-   "0.88",
+   "0.92",
    "--model-loader-extra-config",
    "{\"enable_multithread_load\": true}",
    "--watchdog-timeout",
@@ -43,6 +43,10 @@
    "--ple-offload-embedding",
    "--json-model-override-args",
    "{\"text_config\": {\"ple_embedding_dtype\": \"float8_e4m3fn\"}}",
+   "--scheduler-recv-interval",
+   "10",
+   "--stream-interval",
+   "50",
    "--reasoning-parser",
    "qwen3",
    "--tool-call-parser",
@@ -56,25 +60,38 @@
    "--speculative-num-draft-tokens",
    "4",
    "--enable-linear-replayssm-spec",
+   "--tokenizer-worker-num",
+   "6",
    "--speculative-draft-kv-cache-dtype",
    "fp8_e4m3",
    "--max-running-requests",
    "128",
    "--cuda-graph-max-bs-decode",
    "128",
-   "--enable-metrics"
+   "--enable-metrics",
+   "--mamba-radix-cache-strategy",
+   "extra_buffer_lazy",
+   "--mamba-track-interval",
+   "262144",
+   "--max-mamba-cache-size",
+   "960",
+   "--cuda-graph-backend-prefill",
+   "breakable"
   ],
   "env": {
    "AITER_GDR_FLYDSL": "1",
    "HF_HUB_OFFLINE": "1",
+   "HSA_USERPTR_FOR_PAGED_MEM": "0",
    "PYTHONNOUSERSITE": "1",
    "ROCM_QUICK_REDUCE_QUANTIZATION": "NONE",
    "SGLANG_AITER_HONOR_EXPLICIT_MEM_FRACTION": "1",
+   "SGLANG_AITER_K3_OPT": "0",
    "SGLANG_ENABLE_SPEC_V2": "1",
    "SGLANG_SIMULATE_ACC_LEN": "2.32",
    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
    "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
    "SGLANG_TIMEOUT_KEEP_ALIVE": "1800",
+   "SGLANG_USE_AITER": "1",
    "SGLANG_USE_AITER_UNIFIED_ATTN": "1"
   }
  },
@@ -83,5 +100,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "Standard-path TP1 MI355X SGLang v0.5.23 recipe derived from InferenceX qwen3.8next-fp4-mi355x-sglang-agentic-mtp (NEXTN 3/1/4 with ReplaySSM and golden AL 2.32; radix cache kept enabled so QSA chunked prefill stays page-aligned in v0.5.23)."
+ "notes": "Standard-path TP1 MI355X SGLang 1.0.0 recipe derived from InferenceX qwen3.8next-fp4-mi355x-sglang-agentic-mtp (NEXTN 3/1/4 with ReplaySSM and golden AL 2.32; radix cache kept enabled so QSA chunked prefill stays page-aligned). On top of it: breakable prefill CUDA graph; mem-fraction-static 0.92; mamba radix cache extra_buffer_lazy with track interval 262144 and at most 960 mamba states; SGLANG_AITER_K3_OPT=0, which keeps the MoE at the padded intermediate size AKLR's MXFP4 MoE contracts serve; HSA_USERPTR_FOR_PAGED_MEM=0 against KFD queue eviction under host-memory pressure; the Python HTTP server with 6 tokenizer workers (SGLANG_RUST_SERVER left off: the image ships no prebuilt server extension)."
 }
