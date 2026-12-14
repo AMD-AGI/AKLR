@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The DeepSeek-V4.1 MoE experts route on stand-ins of sglang 0.5.23's aiter runner: which calls it hands to
-AKLR's ``fused_moe``, with what, and which it leaves to sglang."""
+"""The route on sglang 0.5.23's aiter MoE runner (AiterRunnerCore.run) on stand-ins of sglang: which
+calls go to an op (GLM-5.3-Flash's fp8 experts on a rank of an expert-parallel group, DeepSeek-V4.1's
+MXFP4 experts, rank-local or under expert parallelism), with what, and which stay on sglang."""
 
 import sys
+from dataclasses import dataclass
+from enum import Enum
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -12,50 +15,317 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
-from aklr.plugins.sglang.layers.moe_topk import dsv4_moe_experts_route as route
+from aklr.plugins.sglang.layers.moe_fp8_experts import api as moe_fp8_experts
+from aklr.plugins.sglang.layers.moe_topk import dsv4_moe_experts_route
+from aklr.plugins.sglang.models import moe_blocks
 
 TARGET = "sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run"
-(RUN,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
+(ROUTE,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
-ROWS = 24  # one DSpark verify step of a batch of one on each of four DP ranks
+# GLM-5.3-Flash at TP4 + EP4: 72 of 288 experts a rank, top 8 (hidden and intermediate sizes shrunk)
+RANKS, LOCAL, TOPK, ROWS, HIDDEN = 4, 72, 8, 4, 16
+
+
+class AiterQuantType(str, Enum):
+    PER_TOKEN = "per_Token"
+    PER_128X128 = "per_128x128"
+    PER_1X32 = "per_1x32"
+
+
+@dataclass
+class AiterRunnerOutput:
+    hidden_states: torch.Tensor
 
 
 class Op:
-    """fused_moe's api: takes every call, records what it was handed."""
+    """An op's api: says whether it takes a call (``reason``), records each call it runs."""
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self, reason=None):
+        self.reason, self.calls, self.out = reason, [], None
 
-    def fallback_reason(self, **kwargs):
-        return None
+    def fallback_reason(self, **call):
+        return self.reason
 
-    def __call__(self, **kwargs):
-        self.calls.append(kwargs)
-        return torch.ones(kwargs["hidden_states"].shape, dtype=torch.bfloat16)
+    def __call__(self, **call):
+        self.calls.append(call)
+        self.out = torch.ones(call["hidden_states"].shape, dtype=torch.bfloat16)
+        return self.out
 
 
 @pytest.fixture
-def op(monkeypatch):
-    """sglang 0.5.23's aiter runner module, environment and runtime context, on a gfx95 server serving the
-    interleaved gate-up layout; AKLR's fused_moe replaced by a recorder."""
+def sglang(monkeypatch):
+    """sglang 0.5.23 as the route reads it: the runner's module, the server's settings (changed
+    through the returned namespace) and no graph mode or MoE setting that keeps a call on sglang."""
+    settings = SimpleNamespace(deterministic=False, presorts_dropped=0)
     runner = ModuleType("sglang.srt.layers.moe.moe_runner.aiter")
-    runner.AiterQuantType = SimpleNamespace(PER_1X32="per_1x32")
-    runner.AiterRunnerOutput = lambda hidden_states: SimpleNamespace(hidden_states=hidden_states)
+    runner.AiterQuantType, runner.AiterRunnerOutput = AiterQuantType, AiterRunnerOutput
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_exec = lambda: SimpleNamespace(
+        deterministic=SimpleNamespace(enable_deterministic_inference=settings.deterministic)
+    )
     environ = ModuleType("sglang.srt.environ")
     environ.envs = SimpleNamespace(SGLANG_USE_AITER_MOE_GU_ITLV=SimpleNamespace(get=lambda: True))
     utils = ModuleType("sglang.srt.utils")
     utils.is_gfx95_supported = lambda: True
-    context = ModuleType("sglang.srt.runtime_context")
-    exec_config = SimpleNamespace(deterministic=SimpleNamespace(enable_deterministic_inference=False))
-    context.get_exec = lambda: exec_config
-    for module in (runner, environ, utils, context):
+    presorted = ModuleType("aiter.presorted_moe")
+
+    def pop_presorted_moe():
+        settings.presorts_dropped += 1
+
+    presorted.pop_presorted_moe = pop_presorted_moe
+    for module in (runner, context, environ, utils, presorted):
         monkeypatch.setitem(sys.modules, module.__name__, module)
-    recorder = Op()
-    monkeypatch.setattr(route, "fused_moe", recorder)
-    return recorder
+    monkeypatch.setattr(moe_blocks, "runtime_falls_back", lambda: False)
+    return settings
 
 
-def call(experts, topk, global_experts=None, **overrides):
+@pytest.fixture
+def ops(monkeypatch):
+    """The two ops the route hands calls to, each taking every call."""
+    ops = SimpleNamespace(flash=Op(), dsv4=Op())
+    monkeypatch.setattr(moe_fp8_experts, "fp8_moe_experts_ep", ops.flash)
+    monkeypatch.setattr(dsv4_moe_experts_route, "fused_moe", ops.dsv4)
+    return ops
+
+
+def rank_mask(rank):
+    mask = torch.zeros(RANKS * LOCAL, dtype=torch.int32)
+    mask[rank * LOCAL : (rank + 1) * LOCAL] = 1
+    return mask
+
+
+def flash_call(rank=0):
+    """AiterRunnerCore.run's arguments for GLM-5.3-Flash's experts on ``rank``, as captured from
+    a server: (the runner, runner_input, quant_info)."""
+    config = SimpleNamespace(
+        activation="silu",
+        is_gated=True,
+        apply_router_weight_on_input=False,
+        no_combine=False,
+        gemm1_alpha=None,
+        gemm1_clamp_limit=None,
+        gate_up_interleaved=True,
+        num_experts=RANKS * LOCAL,
+        num_local_experts=LOCAL,
+        num_fused_shared_experts=0,
+        moe_ep_rank=rank,
+        moe_ep_size=RANKS,
+    )
+    runner_input = SimpleNamespace(
+        hidden_states=torch.zeros(ROWS, HIDDEN, dtype=torch.bfloat16),
+        topk_ids=torch.zeros(ROWS, TOPK, dtype=torch.int32),
+        topk_weights=torch.zeros(ROWS, TOPK),
+        quant_type=AiterQuantType.PER_128X128,
+        a1_scale=None,
+        num_local_tokens=None,
+        output_dtype=None,
+        output=None,
+    )
+    quant_info = SimpleNamespace(
+        w13_weight=torch.zeros(LOCAL, 2, HIDDEN),
+        w2_weight=torch.zeros(LOCAL, HIDDEN, 1),
+        w13_scale=torch.ones(LOCAL, 1, 1),
+        w2_scale=torch.ones(LOCAL, 1, 1),
+        a13_scale=None,
+        a2_scale=None,
+        b13=None,
+        b2=None,
+        expert_mask=rank_mask(rank),
+        doweight_stage1=False,
+        hidden_pad=0,
+        intermediate_pad=0,
+        swiglu_limit=10.0,
+        fp8_activations=False,
+        fused_moe_kwargs={"gate_mode": "separated"},
+    )
+    return SimpleNamespace(config=config), runner_input, quant_info
+
+
+@pytest.mark.parametrize(("rank", "first_expert"), [(0, 0), (2, 144)])
+def test_glm_5_3_flash_s_experts_go_to_the_fp8_experts_op(sglang, ops, rank, first_expert):
+    runner, runner_input, quant_info = flash_call(rank)
+
+    output = ROUTE(runner, runner_input, quant_info, {})
+
+    (call,) = ops.flash.calls
+    assert call == {
+        "hidden_states": runner_input.hidden_states,
+        "topk_weights": runner_input.topk_weights,
+        "topk_ids": runner_input.topk_ids,
+        "w1": quant_info.w13_weight,
+        "w1_scale": quant_info.w13_scale,
+        "w2": quant_info.w2_weight,
+        "w2_scale": quant_info.w2_scale,
+        "ep_size": 4,
+        "swiglu_limit": 10.0,
+        "expert_offset": first_expert,
+    }
+    assert all(call[name] is value for name, value in call.items() if isinstance(value, torch.Tensor))
+    assert isinstance(output, AiterRunnerOutput) and output.hidden_states is ops.flash.out
+    assert ops.dsv4.calls == []
+
+
+def test_a_sort_registered_for_aiter_s_next_fused_moe_is_dropped_with_the_call(sglang, ops):
+    ROUTE(*flash_call(), {})
+    assert sglang.presorts_dropped == 1
+
+
+def test_a_call_the_fp8_experts_op_does_not_serve_stays_on_sglang_with_its_reason(sglang, ops):
+    ops.flash.reason = FallbackReason.NOT_MEASURED
+
+    assert ROUTE(*flash_call(), {}) is FallbackReason.NOT_MEASURED
+    assert ops.flash.calls == [] and sglang.presorts_dropped == 0
+
+
+def other_rank_s_mask(runner, runner_input, quant_info):
+    quant_info.expert_mask = rank_mask(1)
+
+
+def shared_expert_slot(runner, runner_input, quant_info):
+    runner.config.num_fused_shared_experts = 1
+
+
+def oai_swiglu(runner, runner_input, quant_info):
+    runner.config.gemm1_alpha, runner.config.gemm1_clamp_limit = 1.702, 7.0
+
+
+CHANGES = {
+    # the routing: an expert mask that is not the rank's block of sglang's trivial placement
+    "no_expert_mask": lambda r, i, q: setattr(q, "expert_mask", None),
+    "another_rank_s_mask": other_rank_s_mask,
+    "a_mask_of_fewer_experts": lambda r, i, q: setattr(q, "expert_mask", rank_mask(0)[:-1]),
+    "uneven_ranks": lambda r, i, q: setattr(r.config, "num_experts", RANKS * LOCAL + 1),
+    "a_fused_shared_expert": shared_expert_slot,
+    "experts_not_the_rank_s": lambda r, i, q: setattr(r.config, "num_local_experts", LOCAL + 1),
+    # the experts' format and activation
+    "per_token_scales": lambda r, i, q: setattr(i, "quant_type", AiterQuantType.PER_TOKEN),
+    "mxfp8_activations": lambda r, i, q: setattr(q, "fp8_activations", True),
+    "no_clamp": lambda r, i, q: setattr(q, "swiglu_limit", 0.0),
+    "no_gate_mode": lambda r, i, q: setattr(q, "fused_moe_kwargs", None),
+    "interleaved_gate_up": lambda r, i, q: setattr(q, "fused_moe_kwargs", {"gate_mode": "interleave"}),
+    "another_fused_moe_argument": lambda r, i, q: q.fused_moe_kwargs.update(stage2_scatter=object()),
+    "situ": lambda r, i, q: setattr(r.config, "activation", "situ"),
+    "not_gated": lambda r, i, q: setattr(r.config, "is_gated", False),
+    "oai_swiglu": oai_swiglu,
+    "no_combine": lambda r, i, q: setattr(r.config, "no_combine", True),
+    "router_weight_on_input": lambda r, i, q: setattr(r.config, "apply_router_weight_on_input", True),
+    "weight_in_stage_1": lambda r, i, q: setattr(q, "doweight_stage1", True),
+    "gate_up_bias": lambda r, i, q: setattr(q, "b13", torch.zeros(1)),
+    "down_bias": lambda r, i, q: setattr(q, "b2", torch.zeros(1)),
+    "static_input_scale": lambda r, i, q: setattr(q, "a13_scale", torch.ones(1)),
+    "static_intermediate_scale": lambda r, i, q: setattr(q, "a2_scale", torch.ones(1)),
+    "hidden_pad": lambda r, i, q: setattr(q, "hidden_pad", 128),
+    "intermediate_pad": lambda r, i, q: setattr(q, "intermediate_pad", 128),
+    "fp16_tokens": lambda r, i, q: setattr(i, "hidden_states", i.hidden_states.half()),
+    "no_gate_up_scale": lambda r, i, q: setattr(q, "w13_scale", None),
+    "no_down_scale": lambda r, i, q: setattr(q, "w2_scale", None),
+    # a dispatcher's own fields
+    "dispatched_scale": lambda r, i, q: setattr(i, "a1_scale", torch.ones(1)),
+    "local_token_count": lambda r, i, q: setattr(i, "num_local_tokens", torch.ones(1)),
+    "output_dtype": lambda r, i, q: setattr(i, "output_dtype", torch.bfloat16),
+    "output_buffer": lambda r, i, q: setattr(i, "output", torch.zeros(ROWS, HIDDEN)),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES.values(), ids=CHANGES.keys())
+def test_any_other_call_of_the_runner_stays_on_sglang(sglang, ops, change):
+    call = flash_call()
+    change(*call)
+
+    assert ROUTE(*call, {}) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.flash.calls == [] and ops.dsv4.calls == [] and sglang.presorts_dropped == 0
+
+
+def test_a_call_with_hooks_stays_on_sglang(sglang, ops):
+    assert ROUTE(*flash_call(), {}, hooks=object()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.flash.calls == []
+
+
+def test_a_graph_mode_or_moe_setting_the_moe_routes_leave_stays_on_sglang(sglang, ops, monkeypatch):
+    monkeypatch.setattr(moe_blocks, "runtime_falls_back", lambda: True)
+
+    assert ROUTE(*flash_call(), {}) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.flash.calls == []
+
+
+def test_deterministic_inference_stays_on_sglang(sglang, ops):
+    sglang.deterministic = True
+
+    assert ROUTE(*flash_call(), {}) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.flash.calls == []
+
+
+def test_a_block_that_stands_aside_stays_on_sglang(sglang, ops):
+    with dsv4_moe_experts_route.stand_aside():
+        assert ROUTE(*flash_call(), {}) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.flash.calls == []
+
+    ROUTE(*flash_call(), {})
+    assert len(ops.flash.calls) == 1
+
+
+def dsv4_call():
+    """AiterRunnerCore.run's arguments for DeepSeek-V4.1-Flash's target experts: hidden 5120, 384
+    experts and the fused shared one, top 6 and the shared slot."""
+    config = SimpleNamespace(no_combine=False, activation="silu", gate_up_interleaved=True)
+    runner_input = SimpleNamespace(
+        hidden_states=torch.zeros(ROWS, 5120, dtype=torch.bfloat16),
+        topk_ids=torch.zeros(ROWS, 7, dtype=torch.int32),
+        topk_weights=torch.zeros(ROWS, 7),
+        quant_type=AiterQuantType.PER_1X32,
+        a1_scale=None,
+        num_local_tokens=None,
+        output_dtype=None,
+        output=None,
+    )
+    quant_info = SimpleNamespace(
+        w13_weight=torch.zeros(385, 1, 1),
+        w2_weight=torch.zeros(385, 1, 1),
+        w13_scale=torch.ones(385, 1, 1),
+        w2_scale=torch.ones(385, 1, 1),
+        a13_scale=None,
+        a2_scale=None,
+        b13=None,
+        b2=None,
+        expert_mask=None,
+        doweight_stage1=False,
+        hidden_pad=0,
+        intermediate_pad=64,
+        swiglu_limit=10.0,
+        fp8_activations=True,
+        fused_moe_kwargs=None,
+    )
+    return SimpleNamespace(config=config), runner_input, quant_info
+
+
+def test_deepseek_v4_1_s_experts_still_go_to_fused_moe(sglang, ops):
+    runner, runner_input, quant_info = dsv4_call()
+
+    output = ROUTE(runner, runner_input, quant_info, {})
+
+    (call,) = ops.dsv4.calls
+    assert call == {
+        "hidden_states": runner_input.hidden_states,
+        "w1": quant_info.w13_weight,
+        "w2": quant_info.w2_weight,
+        "topk_weights": runner_input.topk_weights,
+        "topk_ids": runner_input.topk_ids,
+        "activation": "silu",
+        "quant_type": "per_1x32",
+        "doweight_stage1": False,
+        "w1_scale": quant_info.w13_scale,
+        "w2_scale": quant_info.w2_scale,
+        "swiglu_limit": 10.0,
+        "gate_mode": "interleave",
+    }
+    assert isinstance(output, AiterRunnerOutput) and output.hidden_states is ops.dsv4.out
+    assert ops.flash.calls == [] and sglang.presorts_dropped == 1
+
+
+DSV4_ROWS = 24  # one DSpark verify step of a batch of one on each of four DP ranks
+
+
+def dsv4_run(experts, topk, global_experts=None, **overrides):
     """One call of AiterRunnerCore.run as DeepSeek-V4.1-Flash's MXFP4 experts reach it; ``global_experts`` set:
     under expert parallelism, with SGLang's expert mask over them."""
     mask = None
@@ -63,9 +333,9 @@ def call(experts, topk, global_experts=None, **overrides):
         mask = torch.zeros(global_experts, dtype=torch.int32)
         mask[:experts] = 1
     runner_input = SimpleNamespace(
-        hidden_states=torch.zeros(ROWS, 5120, dtype=torch.bfloat16),
-        topk_ids=torch.zeros(ROWS, topk, dtype=torch.int32),
-        topk_weights=torch.zeros(ROWS, topk, dtype=torch.float32),
+        hidden_states=torch.zeros(DSV4_ROWS, 5120, dtype=torch.bfloat16),
+        topk_ids=torch.zeros(DSV4_ROWS, topk, dtype=torch.int32),
+        topk_weights=torch.zeros(DSV4_ROWS, topk, dtype=torch.float32),
         quant_type="per_1x32",
         a1_scale=None,
         num_local_tokens=None,
@@ -93,22 +363,22 @@ def call(experts, topk, global_experts=None, **overrides):
     runner = SimpleNamespace(
         config=SimpleNamespace(no_combine=False, activation="silu", gate_up_interleaved=True)
     )
-    return RUN(runner, runner_input, quant_info, {}), quant_info
+    return ROUTE(runner, runner_input, quant_info, {}), quant_info
 
 
-def test_expert_parallel_call_reaches_the_op_with_the_mask(op):
-    out, quant_info = call(96, 6, global_experts=384)
+def test_expert_parallel_call_reaches_the_op_with_the_mask(sglang, ops):
+    out, quant_info = dsv4_run(96, 6, global_experts=384)
 
-    assert out.hidden_states.shape == (ROWS, 5120)
-    assert len(op.calls) == 1
-    assert op.calls[0]["expert_mask"] is quant_info.expert_mask
+    assert out.hidden_states.shape == (DSV4_ROWS, 5120)
+    assert len(ops.dsv4.calls) == 1
+    assert ops.dsv4.calls[0]["expert_mask"] is quant_info.expert_mask
 
 
-def test_rank_local_call_reaches_the_op_without_a_mask(op):
-    call(385, 7)
+def test_rank_local_call_reaches_the_op_without_a_mask(sglang, ops):
+    dsv4_run(385, 7)
 
-    assert len(op.calls) == 1
-    assert op.calls[0].get("expert_mask") is None
+    assert len(ops.dsv4.calls) == 1
+    assert ops.dsv4.calls[0].get("expert_mask") is None
 
 
 @pytest.mark.parametrize(
@@ -118,8 +388,8 @@ def test_rank_local_call_reaches_the_op_without_a_mask(op):
         (96, 6, None, {}),
         (32, 3, 128, {}),
         (96, 6, 768, {}),
-        (96, 6, 384, {"num_local_tokens": torch.full((1,), ROWS, dtype=torch.int32)}),
-        (96, 6, 384, {"a1_scale": torch.ones(ROWS, 160)}),
+        (96, 6, 384, {"num_local_tokens": torch.full((1,), DSV4_ROWS, dtype=torch.int32)}),
+        (96, 6, 384, {"a1_scale": torch.ones(DSV4_ROWS, 160)}),
     ],
     ids=[
         "shared-expert-fused-with-mask",
@@ -130,8 +400,8 @@ def test_rank_local_call_reaches_the_op_without_a_mask(op):
         "dispatcher-activation-scale",
     ],
 )
-def test_other_calls_stay_on_sglang(op, experts, topk, global_experts, overrides):
-    out, _ = call(experts, topk, global_experts=global_experts, **overrides)
+def test_other_calls_stay_on_sglang(sglang, ops, experts, topk, global_experts, overrides):
+    out, _ = dsv4_run(experts, topk, global_experts=global_experts, **overrides)
 
     assert out is FallbackReason.OUT_OF_CONTRACT
-    assert op.calls == []
+    assert ops.dsv4.calls == [] and ops.flash.calls == []

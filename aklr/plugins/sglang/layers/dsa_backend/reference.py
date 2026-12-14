@@ -23,11 +23,11 @@ _CHUNK_TOKENS = 16
 
 
 class DsaSparseMlaReference(OpReference):
-    def reference(self, *, q, kv_cache, topk_indices, sm_scale, **_):
+    def reference(self, *, q, kv_cache, topk_indices, sm_scale, rope_dim=ROPE_DIM, **_):
         """Decode or prefill: each head's softmax over the scores q . row * sm_scale of the
         rows its token's top-k slots name (-1: none, never a weight), weighing the rows'
-        latent parts; 0 for a token that reads no row."""
-        latent = q.shape[-1] - ROPE_DIM
+        latent parts, all of a row but its last rope_dim values; 0 for a token that reads no row."""
+        latent = q.shape[-1] - rope_dim
         q = q.float()
         # gathered as bytes: the fp8 rows decode only where a token reads them
         pool = kv_cache.view(torch.uint8)
