@@ -9,8 +9,7 @@ global top k as global token ids.
 vLLM packs a candidate into one int64 key that orders as (its float32 score, then the lower global id) do, a missing
 one as INT64_MIN (``pack_dcp_candidates``), all-gathers every rank's keys along dim 1 and keeps each row's topk
 largest (``select_dcp_candidates``). The valid keys of a row are distinct, so its top k is every valid key at or above
-the row's topk-th largest over the group: a kernel may find that key from histograms of the keys' bytes summed over
-the group, a byte a round, and move only the ids each rank keeps.
+the row's topk-th largest over the group.
 
 It has ``ranks="dcp_size"``: every rank of the DCP group calls it once, on its own candidates, with the same rows."""
 
