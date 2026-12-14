@@ -14,6 +14,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv import api
+from aklr.plugins.vllm.models.minimax_m3.dspark_ctx_kv.contract import MINIMAX_M3_DSPARK_CTX_KV
 
 LAYERS, HEADS, HEAD_DIM, BLOCKS, BLOCK_SIZE, TOKENS, EPS = 5, 1, 128, 2, 16, 8, 1e-6
 WEIGHTS = torch.zeros(LAYERS, HEAD_DIM, dtype=torch.bfloat16)
@@ -102,6 +103,14 @@ def _states(dtype=torch.bfloat16):
 
 SLOTS = torch.arange(TOKENS, dtype=torch.int64)
 POSITIONS = torch.arange(TOKENS, dtype=torch.int64)
+
+
+def test_the_op_answers_for_every_count_of_context_tokens():
+    """Serving calls the write at a CUDA graph's width (padding rows included) or at a prefill's token count, any of
+    them; the kernel guards its rows, so a schema serving one count serves them all."""
+    tokens = MINIMAX_M3_DSPARK_CTX_KV.axes["n_tokens"]
+    assert tokens.is_var and tokens.any_size
+    assert (tokens.lo, tokens.hi) == (1, 65536)
 
 
 def test_the_route_is_on_the_minimax_draft_models_context_kv_write_for_vllm_0_35():

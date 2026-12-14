@@ -206,6 +206,26 @@
   "workloads": [
     {
       "axes": {
+        "n_tokens": 1,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 8,
         "n_positions": 4096,
         "n_blocks": 64
@@ -216,7 +236,27 @@
     },
     {
       "axes": {
+        "n_tokens": 9,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 16,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
         "n_positions": 4096,
         "n_blocks": 64
       },
@@ -246,7 +286,27 @@
     },
     {
       "axes": {
+        "n_tokens": 211,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 384,
+        "n_positions": 4096,
+        "n_blocks": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8184,
         "n_positions": 4096,
         "n_blocks": 64
       },

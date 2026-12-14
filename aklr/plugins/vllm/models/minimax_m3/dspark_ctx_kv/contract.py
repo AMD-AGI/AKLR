@@ -68,8 +68,14 @@ MINIMAX_M3_DSPARK_CTX_KV = OpContract(
     ),
     op_type="dspark_ctx_kv",
     axes={
+        # any count serving makes (a CUDA graph's width, a prefill's tokens): the kernel guards its rows, and its
+        # build depends on no count
         "n_tokens": axis(
-            "Context tokens in this call, a CUDA graph's padding rows included.", 1, 65536, is_var=True
+            "Context tokens in this call, a CUDA graph's padding rows included.",
+            1,
+            65536,
+            is_var=True,
+            any_size=True,
         ),
         "n_layers": axis("Draft layers (MiniMax-M3.1-Flash's 5), a cache input each.", 5, 5),
         "n_kv_heads": axis("KV heads on this rank (one at TP4).", 1, 16),
