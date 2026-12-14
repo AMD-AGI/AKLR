@@ -5,6 +5,7 @@
 
 from ._distributions import (
     BoundedCuSeqlensDistribution,
+    CausalBlockTopkDistribution,
     CausalTopkDistribution,
     CuSeqlensDistribution,
     Deepseekv4Fp8KvCacheDistribution,
@@ -73,6 +74,7 @@ from ._workloads import (
 __all__ = [
     "DTYPE_TRAITS",
     "BoundedCuSeqlensDistribution",
+    "CausalBlockTopkDistribution",
     "CausalTopkDistribution",
     "ColumnMajor",
     "CuSeqlensDistribution",
