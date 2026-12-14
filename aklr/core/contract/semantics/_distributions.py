@@ -460,6 +460,45 @@ class BoundedCuSeqlensDistribution(Distribution):
         )
 
 
+class DrawnCuSeqlensDistribution(CuSeqlensDistribution):
+    """Any cumulative sequence lengths of ``cu_seqlens``; drawn as it draws them, with no
+    sequence longer than ``draw_max_seqlen``, the part of the range a benchmark times (the
+    lengths a server built for that context serves). A draw within it is kept as it is; a draw
+    past it is moved to the nearest partition within it: its longer sequences cut to
+    ``draw_max_seqlen`` and the rows they lose spread evenly over the others, each raised by the
+    same count up to ``draw_max_seqlen`` (the longest of them one row more when the rows do not
+    divide), so the sequences keep their order."""
+
+    kind: Literal["drawn_cu_seqlens"] = "drawn_cu_seqlens"
+    draw_max_seqlen: str | int
+    expr_fields = ("min_seqlen", "total", "draw_max_seqlen")
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        parts, cap = shape[-1] - 1, self.draw_max_seqlen
+        if self.total > parts * cap:
+            raise ValueError(f"{self.total} rows do not fit {parts} drawn parts of at most {cap}")
+        offsets = super().sample((shape[-1],), dtype, generator)
+        drawn = offsets.diff().tolist()
+        excess = sum(max(length - cap, 0) for length in drawn)
+        if not excess:
+            return offsets.expand(shape)
+        lengths = [min(length, cap) for length in drawn]
+        # longest first, the least room first: an even share of the rows still to place, rounded
+        # up, or the room it has; what it cannot take goes to the longer room after it
+        longest_first = sorted(range(parts), key=drawn.__getitem__, reverse=True)
+        for placed, index in enumerate(longest_first):
+            share, remainder = divmod(excess, parts - placed)
+            added = min(share + bool(remainder), cap - lengths[index])
+            lengths[index] += added
+            excess -= added
+            if not excess:
+                break
+        offsets = torch.tensor([0, *lengths], device=offsets.device).cumsum(0).to(offsets.dtype)
+        return offsets.expand(shape)
+
+
 class LecunNormalDistribution(Distribution):
     """Any finite value; drawn as float32 LeCun normal N(0, 1 / fan_in), untruncated
     (unlike JAX's), then converted."""
@@ -975,6 +1014,7 @@ DistributionUnion = Annotated[
     | ExpertMaskDistribution
     | CuSeqlensDistribution
     | BoundedCuSeqlensDistribution
+    | DrawnCuSeqlensDistribution
     | LecunNormalDistribution
     | PermutationDistribution
     | TopkStaticPlanDistribution

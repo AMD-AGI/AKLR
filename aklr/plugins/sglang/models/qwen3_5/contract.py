@@ -7,6 +7,7 @@ from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
     BoundedCuSeqlensDistribution,
     CuSeqlensDistribution,
+    DrawnCuSeqlensDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -27,6 +28,7 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.models.qwen3_5.baseline import (
+    SERVED_CONTEXT,
     GatedAttentionDecodeBaseline,
     GatedAttentionDecodeGroupFp8QuantBaseline,
     GatedAttentionPrefillBaseline,
@@ -1129,7 +1131,13 @@ GATED_ATTENTION_DECODE_GROUP_FP8_QUANT = OpContract(
             "Where each row's slots start in kv_indices, then where the last row's end.",
             ("n_offsets",),
             _INT32,
-            distribution=CuSeqlensDistribution(min_seqlen=1, total="n_kv_tokens"),
+            # bench draws rows that one sglang server at the Baseline's served context holds,
+            # unless the Point's rows cannot hold its KV tokens there
+            distribution=DrawnCuSeqlensDistribution(
+                min_seqlen=1,
+                total="n_kv_tokens",
+                draw_max_seqlen=f"max({SERVED_CONTEXT}, ceil_div(n_kv_tokens, n_tokens))",
+            ),
         ),
         "kv_indices": _tensor(
             "The pool slots each row attends, row after row.",

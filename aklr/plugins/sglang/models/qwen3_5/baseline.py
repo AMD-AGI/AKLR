@@ -40,8 +40,9 @@ __all__ = [
 
 # sglang's aiter backend sizes its decode partitions for the served context
 # (--context-length): 131072 here, half of Qwen3.5's 262144-token default, which launches
-# fewer of them; a workload with a longer row runs only on a server whose context holds that row
-_SERVED_CONTEXT = 131072
+# fewer of them. The contract draws every row of a Point whose rows can hold its KV tokens
+# within it; a call with a longer row runs only on a server whose context holds that row
+SERVED_CONTEXT = 131072
 
 
 def _prefill_normalized(
@@ -1133,7 +1134,7 @@ def _gated_attention(
 class _GatedAttentionDecode(PagedDecodeBaseline):
     def partitions(self, *, kv_indptr, **_call):
         longest = kv_indptr.diff().max().item()
-        served_context = max(_SERVED_CONTEXT, longest)
+        served_context = max(SERVED_CONTEXT, longest)
         return bucket_partitions(longest, -(-served_context // PARTITION_SIZE))
 
 
