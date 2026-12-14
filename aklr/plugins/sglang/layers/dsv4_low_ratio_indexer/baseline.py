@@ -70,7 +70,7 @@ class Dsv4IndexerSourceVerifyBaseline(OpBaseline):
         candidate_ids,
         **_,
     ):
-        """sglang 0.5.23's candidate-source branch of low_ratio_index_topk_hip_decode on a page-8 pool:
+        """sglang 0.5.23 and 1.0.0's candidate-source branch of low_ratio_index_topk_hip_decode on a page-8 pool:
         the row-group logits, select_candidate_blocks_hip, then topk_transform_paged_hip into the layer's
         index buffers."""
         from sglang.kernels.ops.attention.dsv4.candidate_blocks_hip import (
@@ -109,7 +109,7 @@ class Dsv4IndexerPlainVerifyBaseline(OpBaseline):
         raw_indices,
         **_,
     ):
-        """sglang 0.5.23's plain branch of low_ratio_index_topk_hip_decode on a page-8 pool: the row-group
+        """sglang 0.5.23 and 1.0.0's plain branch of low_ratio_index_topk_hip_decode on a page-8 pool: the row-group
         logits, then topk_transform_paged_hip into the layer's index buffers."""
         from sglang.kernels.ops.attention.dsv4.candidate_blocks_hip import topk_transform_paged_hip
 
@@ -138,7 +138,7 @@ class Dsv4IndexerReindexVerifyBaseline(OpBaseline):
         raw_indices,
         **_,
     ):
-        """sglang 0.5.23's candidate-consumer branch of low_ratio_index_topk_hip_decode on a page-8 pool:
+        """sglang 0.5.23 and 1.0.0's candidate-consumer branch of low_ratio_index_topk_hip_decode on a page-8 pool:
         topk_within_candidate_blocks_page8 on the published CandidateBlocks with its page-8 table (the
         row-group logits of the candidate blocks, the compact rows' top-k, the map to keys and slots)."""
         import torch

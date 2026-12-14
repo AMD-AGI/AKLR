@@ -65,7 +65,7 @@ def dsv4_indexer_reindex_verify(
 ): ...
 
 
-@sglang_route(f"{_LOW_RATIO}.low_ratio_index_topk_hip_decode", versions=("0.5.23",))
+@sglang_route(f"{_LOW_RATIO}.low_ratio_index_topk_hip_decode", versions=("0.5.23", "1.0.0"))
 def _low_ratio_index_topk_hip_decode(backend, layer, x, q_lora, pos, forward_batch):
     """A low-ratio indexer layer of a DSpark target verify on a page-8 index-K pool as one op call, by
     the branch sglang takes: the candidate-source layer (its logits, the candidate blocks it publishes
