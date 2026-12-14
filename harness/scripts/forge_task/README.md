@@ -49,6 +49,14 @@ It checks the starting kernel with AKLR, records AKLR's baseline times and write
 schema starts from torch. Any other needs `--starting-kernel <kernel.py>`, or `--starting-kernel <dir>` for a kernel
 of several files: every `*.py` in the directory, `kernel.py` among them.
 
+Which kernel to start from: ask the book. `python harness/scripts/kernel_book/advise.py <the
+schema's json>` lists, in its part 2, the case pages written for the op with the whole kernels behind them
+(`harness/scripts/kernel_book/sources/<page>/`), and in part 3 the kernels delivered for the op's other shapes. Pass the nearest as
+`--starting-kernel`, with `--kernel-backend` set to its language (`flydsl`, `triton` or `gluon`): the loop then starts
+from a kernel that already ran on this GPU. The starting kernel has to pass AKLR on every workload, so one written for
+another shape may need the sizes written into it changed first; its case page lists them. A HIP kernel cannot be a
+starting kernel: read it for its structure.
+
 **2. Optimize.** Hours, and the agents cost money from here: in the Kimi-K3 runs, about $10 an hour on a GEMM
 and $17 on a MoE. Run it inside `tmux`:
 
@@ -73,6 +81,13 @@ python -m kernelforge.cli forge-say --workspace $RUN/workspace "focus on m<=64"
 later, `rm -f $RUN/workspace/.stop` and run `$RUN/forge_loop_resume.sh` with the same options and
 `--max-hours <hours left>`.
 
+The two scripts name the book's folder as it was when the task was prepared. A task prepared while the folder was
+`harness/skills/kb` is pointed at today's folder first:
+
+```bash
+sed -i 's#/harness/skills/kb\b#/harness/skills/kernel-optimization-book#g' $RUN/forge_loop.sh $RUN/forge_loop_resume.sh
+```
+
 **5. Review the result**, once the loop has ended. One to two hours:
 
 ```bash
@@ -82,7 +97,7 @@ python -m kernelforge.cli forge-ablate --workspace $W --gpus 0
 # An agent reviews the whole change against AKLR's checks and squashes it into one commit
 # The review's guides: FlyDSL's own code-cleanup skill (linked, not kept in this repository) and what this
 # repository corrects in it. They go in a folder of their own: the review agent may edit the guides' folder.
-mkdir -p $RUN/review_guide && cp $A/harness/skills/kb/flydsl/guides.md $RUN/review_guide/
+mkdir -p $RUN/review_guide && cp $A/harness/skills/kernel-optimization-book/flydsl/guides.md $RUN/review_guide/
 curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
   -o $RUN/review_guide/flydsl_code_cleanup.md
 python -m kernelforge.cli forge-finalize --workspace $W --gpu 0 --model claude-opus-5-5 \
@@ -93,11 +108,11 @@ python -m kernelforge.cli forge-finalize --workspace $W --gpu 0 --model claude-o
 # The same answer, as the schema's determinism asks, on a stream limited to a few CUs and beside a second call of
 # its own: a kernel whose workgroups wait for each other does not give it, and validate cannot tell
 HIP_VISIBLE_DEVICES=0 python $W/driver.py --stress
-# What kb (its flydsl/ folder included) should learn from the run, as a patch for you to review
+# What the kernel optimization book (its flydsl/ folder included) should learn from the run, as a patch for you to review
 python -m kernelforge.cli forge-distill --workspace $W --model claude-opus-5-5 \
-  --skill-dir $A/harness/skills/kb --out $RUN/knowledge_patch \
+  --skill-dir $A/harness/skills/kernel-optimization-book --out $RUN/knowledge_patch \
   --reference $A --guide CONTRIBUTING.md \
-  --lint "python maintenance/kb_lint.py --errors-only --repo-root {repo}"
+  --lint "python maintenance/book_lint.py --errors-only --repo-root {repo}"
 ```
 
 Their reports are `$W/forge_experiments/ablation.md` and `finalize.md`, and `$RUN/knowledge_patch/distill.md`.
@@ -116,7 +131,7 @@ runs on an older release. Give validate that path: with none, it
 checks only the schema files a change touches, and only when it touches nothing else; on a branch that also changes
 code, it checks every schema in AKLR, which takes hours. Commit the kernel as `aklr/plugins/aiter/README.md` describes and
 open a pull request. What the run taught goes into the same pull request: apply
-`$RUN/knowledge_patch/knowledge_patch.diff`, then review it item by item as kb's `CONTRIBUTING.md` says --
+`$RUN/knowledge_patch/knowledge_patch.diff`, then review it item by item as the book's `CONTRIBUTING.md` says --
 edits to existing pages in place, new pages in their folder, reviewed in the kernel's pull request. A change to the method itself
 (this README, the driver, the `forge-loop-campaign` skill) goes into a pull request of its own.
 

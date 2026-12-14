@@ -17,6 +17,8 @@ The initial layout is intentionally small: the skills are usable guidance, and
 
 `open-pr` opens the pull request of any step, with the evidence its kinds need.
 `read-validation` reads a validation result, local or from CI, per Point.
+`release` writes the notes of a draft GitHub Release of a commit of `main` that a full CI run found green, and says how the latest release is patched; it never approves, tags or publishes.
+`upgrade-stack` moves `stack.json` to new SGLang, vLLM and aiter and adapts AKLR to them, in a pull request of its own.
 `tdd` is the red-green loop for a change to what code under `aklr/` does, and for any test.
 `bad-cases` lists mistakes agents have made in AKLR, checked when reviewing a change or opening a pull request.
 
@@ -37,7 +39,7 @@ Install it separately in each agent you use. Inside an AKLR checkout you need no
 /plugin install aklr@amd-aklr
 ```
 
-Skills run as `/aklr:<skill>`, for example `/aklr:kb`, and subagents
+Skills run as `/aklr:<skill>`, for example `/aklr:kernel-optimization-book`, and subagents
 as `aklr:<name>`. Update with `claude plugin update aklr@amd-aklr`, then `/reload-plugins`.
 On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
 

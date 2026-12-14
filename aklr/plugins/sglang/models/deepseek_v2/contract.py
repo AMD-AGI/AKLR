@@ -154,8 +154,10 @@ DEEPSEEK_V2_MXFP4_MOE = OpContract(
         "correction_bias": TensorSpec(
             description="Added to the scores to pick experts; never weighs them.",
             shape=("n_routed",),
-            # fp32 as GLM-5 stores it and sglang keeps it
-            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            # GLM-5.2 stores it in fp32. sglang 0.5.23 routes by a bf16 copy of it (select_experts,
+            # TopKConfig.correction_bias_for_dtype); since #44797 by the fp32 bias. These are
+            # separate dispatch keys, fp32 first: the schemas from before the copy keep their names.
+            dtype=DTypeSpec(any_of=(DType.FLOAT32, DType.BFLOAT16)),
             # about 8, a spread like GLM-5's
             distribution=LogUniformDistribution(log2_lo="2.99", log2_hi="3.01"),
             lifetime="weight",

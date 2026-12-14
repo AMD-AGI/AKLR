@@ -51,6 +51,9 @@ INFRA_ENV = (
     "FLYDSL_AUTOTUNE_CACHE_DIR",
     "TRITON_CACHE_DIR",
     "AKLR_KERNEL_CACHE_DIR",
+    # the compatibility patches the plugins apply, and whether one that fails ends the server
+    "AKLR_COMPAT_PATCHES",
+    "AKLR_COMPAT_PATCHES_STRICT",
     *TUNING_ENV,
 )
 

@@ -4,16 +4,20 @@
 """What kimi_k3_latent_moe's contract says, in torch, in fp32: every input decoded to fp32 and
 nothing rounded or quantized in between but what the contract rounds."""
 
+import math
+
 import torch
 
-from aklr.core.contract.reference import OpReference
+from aklr.core.contract.reference import DistOpReference, OpReference
 from aklr.core.contract.semantics import rounded_to_bfloat16
 from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight, mxfp8
 
 __all__ = [
+    "KimiK3DcpVerifyExchangeReference",
     "KimiK3LatentMoeReference",
     "KimiK3MlaPrefillGateReference",
     "KimiK3MlaVcOutputGateReference",
+    "KimiK3MlaVerifyQReference",
 ]
 
 
@@ -86,3 +90,60 @@ class KimiK3MlaPrefillGateReference(OpReference):
             attention[start:end] = torch.einsum("hqk,khd->qhd", weights, v[start:end])
         output = rounded_to_bfloat16(attention).flatten(1) * rounded_to_bfloat16(torch.sigmoid(gate.float()))
         return {"output": output.to(dtype)}
+
+
+class KimiK3MlaVerifyQReference(OpReference):
+    def reference(self, *, q_nope, q_pe, q, **_):  # storage among the rest: the operands arrive dense
+        """torch's cast: each value to the nearest float8_e4m3fn, ties to even; the heads past
+        the operands' repeat them."""
+        tokens, kernel_heads = q.shape[0], q.shape[1]
+        rows = torch.cat([q_nope, q_pe], dim=-1).to(torch.float8_e4m3fn).view(tokens, -1, q.shape[2])
+        return {"q": rows[:, torch.arange(kernel_heads, device=rows.device) % rows.shape[1]]}
+
+    def check(self, outputs, expected, schema):
+        """q byte for byte, as the contract promises: a numeric bound takes -0 for +0 and one NaN
+        code for another."""
+        got, want = (t.contiguous().view(torch.uint8) for t in (outputs["q"], expected["q"]))
+        if got.shape != want.shape:
+            return {"q": f"shape {tuple(got.shape)}, expected {tuple(want.shape)}"}
+        differ = got != want
+        if not bool(differ.any()):
+            return {}
+        first = tuple(int(i) for i in differ.nonzero()[0])
+        return {
+            "q": f"{int(differ.sum())} of {differ.numel()} bytes differ, the first at {first}: "
+            f"{int(got[first]):#04x}, expected {int(want[first]):#04x}"
+        }
+
+
+class KimiK3DcpVerifyExchangeReference(DistOpReference):
+    def reference(self, calls, rank):
+        """out of ``rank``'s call: its heads merged over every rank's partials, each source's rows under its own
+        empty-shard mask, in float32 in rank order. Rounding points: the merged value; with a gate also the
+        sigmoid, and their product."""
+        call = calls[rank]
+        part = call["part"]
+        device = part.device
+        heads = part.shape[1]
+        per_rank = heads // len(calls)
+        own = slice(rank * per_rank, (rank + 1) * per_rank)
+        exp = torch.exp if bool(call.get("base_e", True)) else torch.exp2
+        lses, parts = [], []
+        for c in calls:
+            empty = c["empty"].to(device)[:, None]
+            lse = torch.where(empty, -1e30, c["lse"].float().to(device)[:, own])
+            lses.append(torch.where(lse.isnan() | (lse == math.inf), -math.inf, lse))
+            parts.append(torch.where(empty[..., None], 0.0, c["part"].float().to(device)[:, own]))
+        top = torch.stack(lses).amax(0)
+        top = torch.where(top == -math.inf, 0.0, top)
+        total = torch.zeros_like(top)
+        acc = torch.zeros_like(parts[0])
+        for lse, p in zip(lses, parts):
+            weight = exp(lse - top)
+            total = total + weight
+            acc = acc + weight[..., None] * p
+        merged = acc / total.clamp_min(1.0)[..., None]
+        gate = call.get("gate")
+        if gate is not None:
+            merged = rounded_to_bfloat16(merged) * rounded_to_bfloat16(torch.sigmoid(gate.float().to(device)))
+        return {"out": merged.to(part.dtype)}

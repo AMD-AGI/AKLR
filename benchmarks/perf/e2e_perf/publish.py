@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""Merge one run's report site into site-data's e2e/ section; groups the run skipped keep their results.
+"""Merge one run's report site into site-data's e2e/ section; groups the run skipped keep their results,
+and so do groups whose attempt did not complete while they hold measured results, beside a note of it.
 
-`rerender` rebuilds that section's pages from the results it already holds, with this checkout's code.
+The section's previous state, without the runs/ archive, is kept under history/<its run id>/
+(perf_utils.history), re-rendered like the latest one. `rerender` rebuilds that section's pages, and
+those of its past states, from the results they already hold, with this checkout's code.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from perf_utils import history
 from perf_utils.gh import ConfigError, repo_url
 
 from e2e_perf.model_config import (
@@ -62,12 +66,32 @@ def index_workloads(section: Path, rows: list[dict], configured: list[dict]) -> 
     return list(measured.values()) or configured
 
 
+def usable(row: dict | None) -> bool:
+    """Whether a group's row has a report with at least one matched AKLR on / off pair."""
+    return bool(row and row.get("report") and row.get("matched"))
+
+
+def attempt(row: dict, source: dict) -> dict:
+    """A failed attempt to note beside the last good results it did not replace."""
+    return {
+        "status": row["status"],
+        "error": row.get("error"),
+        "run_key": row.get("run_key"),
+        "run_id": source["run_id"],
+        "run_url": row.get("run_url") or source["run_url"],
+        "commit": source["commit"],
+        "at": utc_now(),
+    }
+
+
 def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
     """The section's entry for the dashboard home page: its groups' status counts and last run."""
     rows = list(latest["groups"].values())
     counts: dict[str, int] = {}
     for row in rows:
-        counts[row["status"]] = counts.get(row["status"], 0) + 1
+        # a row kept over an incomplete attempt counts as that attempt
+        status = (row.get("last_attempt") or row)["status"]
+        counts[status] = counts.get(status, 0) + 1
     write_json(
         section / "section.json",
         {
@@ -94,6 +118,9 @@ def merge(
     """Replace the run's groups, keep the others, drop groups no longer configured, and rebuild the index.
 
     A group published from a newer main commit is kept: re-running an older commit must not replace it.
+    Only a completed attempt replaces a group's measured results: an incomplete one keeps them, noting
+    itself in `last_attempt`, and their run key still differs from the plan's, so the next scheduled run
+    retries the group. An incomplete attempt still replaces a group that holds no matched pair.
     Groups are dropped only when no published group is newer than this run, so an older config cannot
     remove groups added since.
     """
@@ -106,6 +133,7 @@ def merge(
     run = {row["key"]: row for row in read_json(site / "manifest.json")["groups"]}
     if missing := sorted(key for key in run if key not in enabled):
         raise ConfigError(f"the run measured groups that are not configured: {', '.join(missing)}")
+    previous = history.archive(section, source["run_id"], skip=("runs",))
     latest_path = section / "latest.json"
     prior = read_json(latest_path) if latest_path.is_file() else {}
     entries = dict(prior.get("groups", {})) if prior.get("schema") == SCHEMA else {}
@@ -119,6 +147,11 @@ def merge(
             print(f"{key}: kept the result of newer commit {entries[key]['source']['commit'][:12]}")
             continue
         relative = group_path(*key.split("/"))
+        prior_row = entries.get(key)
+        if not row.get("complete") and usable(prior_row) and (section / relative / "results.json").is_file():
+            entries[key] = {**prior_row, "last_attempt": attempt(row, source)}
+            print(f"{key}: {row['status']}; kept the results of run {prior_row['source']['run_id']}")
+            continue
         remove_tree(section / relative, section)
         if (site / relative).is_dir():
             shutil.copytree(site / relative, section / relative)
@@ -140,11 +173,17 @@ def merge(
     workloads = index_workloads(section, rows, loaded["workloads"])
     (section / "index.html").write_text(render_index(rows, repo_url(), workloads))
     write_summary(section, latest, source)
+    if previous is not None:
+        rerender_past(previous, config=config)
+    history.prune(section)
     return latest
 
 
-def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG) -> dict:
-    """Re-render every group page and the index from the section's own results; no data changes."""
+def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG, home: str = "../index.html") -> dict:
+    """Re-render every group page and the index from the section's own results; no data changes.
+
+    `home` is the dashboard home seen from the section's index.
+    """
     latest_path = section / "latest.json"
     latest = read_json(latest_path)
     if latest.get("schema") != SCHEMA:
@@ -158,15 +197,27 @@ def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG) -> dict:
         if group_key(results["model"]["id"], results["target"]["id"], results["framework"]["id"]) != key:
             raise ValueError(f"{key} holds results of another group")
         fresh = {**entry(row, results, row.get("run_url")), "source": row.get("source")}
+        if row.get("last_attempt"):
+            fresh["last_attempt"] = row["last_attempt"]
         (path.parent / "index.html").write_text(render_group(results, fresh, repo))
         latest["groups"][key] = fresh
     write_json(latest_path, latest)
     rows = list(latest["groups"].values())
     workloads = index_workloads(section, rows, load_config(config)["workloads"])
-    (section / "index.html").write_text(render_index(rows, repo, workloads))
+    (section / "index.html").write_text(render_index(rows, repo, workloads, home=home))
     summary = section / "section.json"
     write_summary(section, latest, read_json(summary).get("last_run") if summary.is_file() else None)
     return latest
+
+
+def rerender_past(snapshot: Path, *, config: Path | str = DEFAULT_CONFIG) -> bool:
+    """Re-render one past state in place; one this code can no longer read keeps its pages."""
+    try:
+        rerender(snapshot, config=config, home=history.HOME)
+    except (ConfigError, ValueError, OSError, KeyError, TypeError) as error:
+        print(f"warning: kept the pages of history/{snapshot.name}: {error}", file=sys.stderr)
+        return False
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -215,4 +266,7 @@ def rerender_main(argv: list[str] | None = None) -> int:
         return 1
     for key, row in latest["groups"].items():
         print(f"{key}: {row['status']}" + (" (re-rendered)" if row.get("report") else " (index only)"))
+    for snapshot in history.snapshots(args.section):
+        if rerender_past(snapshot, config=args.config):
+            print(f"history/{snapshot.name}: re-rendered")
     return 0

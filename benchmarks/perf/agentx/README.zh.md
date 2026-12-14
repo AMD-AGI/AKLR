@@ -54,7 +54,7 @@ flowchart TD
 
 ### 1.3 定时运行
 
-将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true`，即可启用每周定时运行。定时使用默认分支及其 recipe 文件。
+将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_AGENTX_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `17 10 * * 5`（每周五 UTC 10:17）。
 
 | 触发方式 | 模型 / target 范围 | 测量点 | AKLR off/on 每次测量时长 | 发布 Pages |
 | --- | --- | --- | --- | --- |
@@ -242,6 +242,7 @@ models:
 | `models.<id>.advisory_env` | 模型级补充环境，覆盖同名全局值。若与 recipe 文件 `launch.env` 中已设置的变量同名，会报冲突；设备变量由 `plan` 生成 |
 | `models.<id>.targets.<target-id>.advisory_env` | target 级补充环境，覆盖同名模型级和全局值；同样不允许与 recipe 文件 `launch.env` 冲突 |
 | `...frameworks.<framework>.advisory_env` | 框架级补充环境，覆盖以上各级同名值。不要在这里设置 AKLR 的开关（`AKLR_DISABLE`、框架的 plugin 开关和 `AKLR_AITER_PLUGIN`），执行器会按模式设置。冲突规则相同 |
+| `...frameworks.<framework>.aiter` | 两种模式所用的 AITER：`image`（默认）为服务镜像自带的版本；`stack` 为 `stack.json` 固定的 commit，安装时覆盖镜像自带的版本。`stack` 带有 `aiter.plugin` 接口，enabled 模式下 AITER 的算子经它由 AKLR 的 kernel 提供 |
 
 `weights` 和 `precision` 由同一模型的各个 target 和框架共享。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像，见 3.2 节。
 
@@ -341,6 +342,7 @@ unset RUNNER_TOKEN
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_AGENTX_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `17 10 * * 5`。未设置时每周五 UTC 10:17 |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
 所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。

@@ -29,7 +29,6 @@ from aklr.core.contract.fastkey import (
 )
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.spec import TOOLCHAINS, WorkloadSpec, axes_text
-from aklr.core.platform.env import ENV_DISABLE
 from aklr.core.platform.toolchain import toolchain_version
 from aklr.core.runtime.builder import Runnable, RunnableMetadata
 from aklr.core.runtime.dispatch._trace import trace
@@ -47,7 +46,7 @@ def kernel_failure_hint(contract_id: str, language: str) -> str:
     turns its op off."""
     toolchain = TOOLCHAINS[language]
     version = toolchain_version(toolchain) or "not installed"
-    return f"{toolchain} {version} here; {ENV_DISABLE}={contract_id} turns this op off"
+    return f"{toolchain} {version} here; AKLR_DISABLE={contract_id} turns this op off"
 
 
 class FallbackReason(str, Enum):

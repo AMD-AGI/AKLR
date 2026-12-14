@@ -1,0 +1,49 @@
+{
+  "contracts": [
+    "qwen2_moe_mxfp4_moe",
+    "qwen2_moe_mxfp4_router_experts"
+  ],
+  "kernels": [
+    "qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+    "qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "def _logit_payload_row(L, row):"
+        ]
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "class _Tuning(NamedTuple):"
+        ]
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "def _sort_queue(values, ids):"
+        ]
+      }
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "its activation quantized to MXFP4; the routed down projection into per-route bf16"
+        ]
+      }
+    },
+    "kernel_5.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256"
+      }
+    }
+  }
+}

@@ -17,14 +17,16 @@ from packaging.version import Version
 
 import aklr.plugins.sglang as plugin
 from aklr.core.contract.locate import op_packages
-from aklr.core.platform.env import ENV_DISABLE, ENV_SGLANG_PLUGIN, ENV_TRACE
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.aiter import provider
 from aklr.plugins.sglang import hook
 
-# at collection, as the plugin does at start-up: importing an api module declares its routes
+# at collection, as the plugin does at start-up: importing an api module, or a speculative step's, declares its routes
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
+for step in ("dspark_verify_logits", "dsv41_glue"):
+    importlib.import_module(f"aklr.plugins.sglang.speculative.{step}")
 DECLARED = hook.routes()  # before any test declares its own
 
 
@@ -70,11 +72,15 @@ def parameters(fn, *, defaults=True):
 
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.target for declared in DECLARED])
 def test_every_route_takes_its_targets_parameters(declared):
-    target, versions, route = declared
+    target, versions, route, around = declared
     if not hook.sglang_version_matches(installed_sglang(), versions):
         pytest.skip("declared for another sglang, which holds its target")
     if not target.startswith("aiter."):
-        assert parameters(route) == parameters(pkgutil.resolve_name(target))
+        taken = parameters(route)
+        if around:  # it takes sglang's own call first, then the target's parameters
+            assert taken[0][0] == "orig", taken[0]
+            taken = taken[1:]
+        assert taken == parameters(pkgutil.resolve_name(target))
         return
     # A newer aiter than the installed one adds parameters at the end, which the route takes too.
     aiters = pkgutil.resolve_name(target)
@@ -182,10 +188,10 @@ def test_a_fallback_reason_runs_sglang(hooks):
 
 
 @pytest.mark.parametrize(
-    ("mode", "is_traced"), [("0", False), ("op", False), ("plugin", True), ("all", True)]
+    ("mode", "is_traced"), [("", False), ("0", False), ("op", False), ("plugin", True), ("all", True)]
 )
 def test_trace_names_the_route_and_its_result_once(hooks, monkeypatch, caplog, mode, is_traced):
-    monkeypatch.setenv(ENV_TRACE, mode)
+    monkeypatch.setenv("AKLR_TRACE", mode)
     route = hooks.declare(lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED)
     around = hooks.install()
     assert [around(original, x) for x in (1, 1, 0, 0)] == ["aklr(1)", "aklr(1)", "sglang(0)", "sglang(0)"]
@@ -280,6 +286,7 @@ def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks)
 def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
     monkeypatch.setattr(
@@ -294,30 +301,55 @@ def register_calls(monkeypatch):
     "env, on",
     [
         ({}, False),
-        ({ENV_SGLANG_PLUGIN: "0"}, False),
-        ({ENV_SGLANG_PLUGIN: "1"}, True),
-        ({ENV_SGLANG_PLUGIN: "1", ENV_DISABLE: "1"}, False),
+        ({"AKLR_SGLANG_PLUGIN": "0"}, False),
+        ({"AKLR_SGLANG_PLUGIN": "1"}, True),
+        ({"AKLR_SGLANG_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
     ],
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
-    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off."""
+    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes (the op packages' and
+    the one at sglang's own call of aiter's fp8 GEMM) and the monokernel specs alike, and AKLR_DISABLE=1
+    turns both off; the compat patches apply first either way."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
-    assert register_calls == ["aklr starts", *expected]
+    routes = ["aklr.plugins.sglang.x.y.api", "aklr.plugins.sglang.aiter_gemm"]
+    expected = ["monokernel specs", *routes, "install"] if on else []
+    assert register_calls == ["compat sglang", "aklr starts", *expected]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"AKLR_DISABLE": "1"},
+        {"AKLR_SGLANG_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_SGLANG_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "capture"},
+    ],
+)
+def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, register_calls, env):
+    """The patches apply whatever the AKLR switches say; AKLR_COMPAT_PATCHES=none is the stock baseline."""
+    monkeypatch.setattr(provider, "enable", lambda source: None)
+    monkeypatch.setattr(provider, "disable", lambda source: None)
+    monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE=name))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert register_calls[0] == "compat sglang"
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):
-    monkeypatch.setenv(ENV_SGLANG_PLUGIN, "true")
-    with pytest.raises(SystemExit, match=ENV_SGLANG_PLUGIN):
+    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "true")
+    with pytest.raises(SystemExit, match="AKLR_SGLANG_PLUGIN"):
         plugin.register()
 
 
 def test_a_plugin_that_cannot_start_ends_the_process(monkeypatch, register_calls):
     """sglang only logs an exception from a plugin."""
-    monkeypatch.setenv(ENV_SGLANG_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
 
     def install():
         raise ValueError("broken declaration")

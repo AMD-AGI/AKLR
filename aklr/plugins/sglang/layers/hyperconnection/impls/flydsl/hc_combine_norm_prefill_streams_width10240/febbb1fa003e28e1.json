@@ -1,0 +1,221 @@
+{
+  "schema_version": 5,
+  "name": "hc_combine_norm_prefill_streams_width10240",
+  "contract_id": "hc_combine_norm_prefill@1.0",
+  "description": "g[s] = 2 * sigmoid((x_normed . w_inject[s]) / hc_count) per token; residual_out[:, s] = residual[:, s] + block_output * g[s], rounded to the residual's dtype; normed_out[:, s] = residual_out[:, s] * rsqrt(mean(residual_out[:, s] ** 2) + eps) * (1 + norm_weight[s]), each stream s its own group of hidden_size columns.",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams before this sublayer's write-back."
+    },
+    "block_output": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output."
+    },
+    "x_normed": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams this sublayer read."
+    },
+    "w_inject": {
+      "shape": [
+        "inject_rows",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The injection gate's projection, as nn.Linear holds it."
+    },
+    "norm_weight": {
+      "shape": [
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The next sublayer's grouped Gemma RMSNorm weight (scales by 1 + weight)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each stream's mean square."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams after the write-back."
+    },
+    "normed_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual_out normalized for the next sublayer's read."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 300
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.49,
+      "microseconds": 12.6
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.359,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.257,
+      "microseconds": 28.5
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.129,
+      "microseconds": 48.9
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.126,
+      "microseconds": 90.1
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.163,
+      "microseconds": 170.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.191,
+      "microseconds": 332.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual combine fused with the next sublayer's grouped Gemma RMSNorm, BF16 gfx950, one launch.\n\nFor each token row (HC = 4 streams of HS = 2560, K = HC * HS):\n  g[s]          = 2 * sigmoid((x_normed . w_inject[s]) / HC)\n  residual_out  = bf16(residual[s] + block_output * g[s])\n  normed_out[s] = bf16(residual_out[s] * rsqrt(mean(residual_out[s]^2) + eps) * (1 + norm_weight[s]))\n\nA workgroup of 4 waves handles ROWS rows in turn; wave s owns stream s and each lane 40 contiguous\ncolumns of it (five 16-byte vectors), so the norm's mean is one wave reduction. The four injection\ndot products are wave reductions passed through LDS. The workgroup keeps its w_inject and\nnorm_weight slices in registers across its rows. The rounded residual_out is what the norm reads.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import const_expr, gpu, math, range_constexpr\nfrom flydsl.expr.typing import T as _T\n\n_HC = 4\n_VEC = 8\n\n\ndef _load(tensor, offset, width, dtype):\n    kind = (\n        fx.rocdl.BufferCopy128b()\n        if width * (4 if dtype == fx.Float32 else 2) == 16\n        else fx.rocdl.BufferCopy32b()\n    )\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store_vec(tensor, offset, value, dtype, width):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    atom = fx.make_copy_atom(fx.rocdl.BufferCopy128b(), dtype)\n    frag = fx.make_rmem_tensor(width, dtype)\n    frag.store(value)\n    fx.copy(atom, frag, view)\n\n\ndef _lds_ptr(base_i32, byte_offset):\n    ptr_ty = fx.PointerType.get(fx.Float32.ir_type, fx.AddressSpace.Shared, 4)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, 4)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _wave_sum(v):\n    for sh in range_constexpr(6):\n        v = v + fx.Float32(gpu.shuffle(v, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n    return v\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\n@flyc.kernel\ndef _combine_norm(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    M: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    ROWS: fx.Constexpr[int],\n):\n    K = _HC * HS\n    PER = HS // 64  # columns per lane\n    NV = PER // _VEC\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    s = tid // 64\n    rs = fx.rocdl.make_buffer_tensor(Rs, max_size=False)\n    y = fx.rocdl.make_buffer_tensor(Y, max_size=False)\n    xn = fx.rocdl.make_buffer_tensor(XN, max_size=False)\n    wi = fx.rocdl.make_buffer_tensor(WI, max_size=False)\n    nw = fx.rocdl.make_buffer_tensor(NW, max_size=False)\n    ro = fx.rocdl.make_buffer_tensor(RO, max_size=False)\n    no = fx.rocdl.make_buffer_tensor(NO, max_size=False)\n    col = s * HS + lane * PER\n    ycol = lane * PER\n    wiv = []\n    for t in range_constexpr(_HC):\n        for v in range_constexpr(NV):\n            wiv.append(_load(wi, t * K + col + v * _VEC, _VEC, fx.BFloat16))\n    nwv = []\n    for v in range_constexpr(NV):\n        nwv.append(_load(nw, col + v * _VEC, _VEC, fx.BFloat16))\n    lds = fx.SharedAllocator().allocate(_shared(2 * _HC * _HC)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    inv_hs = fx.Float32(1.0 / HS)\n\n    def fetch(rr):\n        row = fx.Int32(gpu.block_id(\"x\")) * ROWS + rr\n        live = row < M\n        rbase = live.select(row * K, M * K)\n        ybase = live.select(row * HS, M * HS)\n        xs, rv, yv = [], [], []\n        for v in range_constexpr(NV):\n            xs.append(_load(xn, rbase + col + v * _VEC, _VEC, fx.BFloat16))\n            rv.append(_load(rs, rbase + col + v * _VEC, _VEC, fx.BFloat16))\n            yv.append(_load(y, ybase + ycol + v * _VEC, _VEC, fx.BFloat16))\n        return live, rbase, xs, rv, yv\n\n    nxt = fetch(0)\n    for rr in range_constexpr(ROWS):\n        live, rbase, xs, rv, yv = nxt\n        if const_expr(rr + 1 < ROWS):\n            nxt = fetch(rr + 1)\n        xs = [v.to(fx.Float32) for v in xs]\n        rv = [v.to(fx.Float32) for v in rv]\n        yv = [v.to(fx.Float32) for v in yv]\n        slot = (rr % 2) * _HC * _HC\n        for t in range_constexpr(_HC):\n            d = (xs[0] * wiv[t * NV].to(fx.Float32)).reduce(\"add\")\n            for v in range_constexpr(1, NV):\n                d = d + (xs[v] * wiv[t * NV + v].to(fx.Float32)).reduce(\"add\")\n            d = _wave_sum(d)\n            if lane == 0:\n                fx.ptr_store(d, _lds_ptr(base, fx.Int32((slot + s * _HC + t) * 4)))\n        gpu.barrier()\n        dot = fx.Float32(0.0)\n        for wv in range_constexpr(_HC):\n            dot = dot + fx.Float32(\n                fx.ptr_load(\n                    _lds_ptr(base, fx.Int32(slot + wv * _HC) * 4 + s * 4), result_type=fx.Float32.ir_type\n                )\n            )\n        gs = fx.Float32(2.0) / (fx.Float32(1.0) + math.exp(-dot * fx.Float32(1.0 / _HC)))\n        ss = fx.Float32(0.0)\n        outs = []\n        for v in range_constexpr(NV):\n            r2 = (rv[v] + yv[v] * gs).to(fx.BFloat16)\n            outs.append(r2)\n            r2f = r2.to(fx.Float32)\n            ss = ss + (r2f * r2f).reduce(\"add\")\n        ss = _wave_sum(ss)\n        rms = math.rsqrt(ss * inv_hs + EPS)\n        if live:\n            for v in range_constexpr(NV):\n                _store_vec(ro, rbase + col + v * _VEC, outs[v], fx.BFloat16, _VEC)\n                nv = (outs[v].to(fx.Float32) * rms * (nwv[v].to(fx.Float32) + fx.Float32(1.0))).to(\n                    fx.BFloat16\n                )\n                _store_vec(no, rbase + col + v * _VEC, nv, fx.BFloat16, _VEC)\n\n\n_ROWS = ((1024, 1), (1 << 30, 8))  # rows per workgroup by M, measured on MI355X\n\n\n@flyc.jit\ndef _launch(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    M: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    ROWS: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    _combine_norm(Rs, Y, XN, WI, NW, RO, NO, M, EPS, HS, ROWS).launch(\n        grid=((M + ROWS - 1) // ROWS,), block=(64 * _HC,), stream=stream\n    )\n\n\n@functools.cache\ndef _compiled(hs, dev):\n    \"\"\"The launcher of every ROWS in _ROWS for streams of width ``hs``, compiled on the first call: the rows per\n    workgroup follow the token count, which any call may change.\"\"\"\n    stream = fx.Stream(torch.cuda.current_stream(dev))\n    t = [torch.empty(s, dtype=torch.bfloat16, device=dev) for s in ((1, _HC * hs), (1, hs), (1, _HC * hs))]\n    w = [torch.empty(s, dtype=torch.bfloat16, device=dev) for s in ((_HC, _HC * hs), (_HC * hs,))]\n    outs = [torch.empty((1, _HC * hs), dtype=torch.bfloat16, device=dev) for _ in range(2)]\n    return {rr: flyc.compile(_launch, *t, *w, *outs, 1, 1e-6, hs, rr, stream) for _, rr in _ROWS}\n\n\ndef run(*, residual, block_output, x_normed, w_inject, norm_weight, hc_count, eps, residual_out, normed_out):\n    \"\"\"residual_out and normed_out for residual [M, 4*HS], block_output [M, HS], x_normed [M, 4*HS].\"\"\"\n    m, k = residual.shape\n    if m == 0:\n        return\n    hs = k // _HC\n    rr = next(r for limit, r in _ROWS if m <= limit)\n    _compiled(hs, residual.device)[rr](\n        residual,\n        block_output,\n        x_normed,\n        w_inject,\n        norm_weight,\n        residual_out,\n        normed_out,\n        m,\n        float(eps),\n        hs,\n        rr,\n        fx.Stream(torch.cuda.current_stream(residual.device)),\n    )\n"
+      }
+    ]
+  }
+}

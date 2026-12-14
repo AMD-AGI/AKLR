@@ -50,8 +50,10 @@ _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _FINITE = FiniteDistribution()
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
-# The KV pool's bytes that 32-bit buffer offsets address: rows past them stay on sglang.
-_POOL_BYTES = 2**31 - 2
+# The KV pool bytes the kernels address: the decode's FlyDSL kernels' buffer descriptors hold the
+# pool's size and its offsets as unsigned 32-bit values, so 4 GiB; the decode's and the prefill's
+# Triton kernels take 64-bit offsets past 2 GiB.
+_POOL_BYTES = 2**32 - 1
 # The DSA models' context, 2^20 tokens, and room for the draft tokens sglang's tables add past it
 _CONTEXT_LIMIT = 2**20 + 4096
 # GLM-5's softmax scale, 1 / sqrt(nope_dim + rope_dim): the default bench's inputs take

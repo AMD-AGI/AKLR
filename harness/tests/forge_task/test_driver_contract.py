@@ -431,6 +431,60 @@ def test_a_kernel_of_several_files_is_published_and_loaded_whole(aklr_root: Path
     assert "allclose: True" in _run_driver(run)
 
 
+def test_the_candidate_is_a_module_under_the_builders_prefix(aklr_root: Path, tmp_path: Path):
+    """AKLR's launch cache serves the kernels of packages its builder names: a candidate under another name would be
+    timed on FlyDSL's own launch path, which is not the one AKLR validates and serves."""
+    driver = _import_driver(_materialize(aklr_root, tmp_path))
+    assert driver._load_candidate().__name__ == "_aklr_flydsl_forge_candidate.kernel"
+
+
+def test_the_launch_cache_is_installed_before_the_candidate_is_imported(
+    aklr_root: Path, tmp_path: Path, monkeypatch
+):
+    """A FlyDSL kernel compiles and registers its launchers as its module is imported: the cache must be in place by
+    then, or the candidate is launched on FlyDSL's own path."""
+    run = _materialize(aklr_root, tmp_path)
+    installed = aklr_root / "cache_installed"
+    run.kernel.write_text(
+        f"import pathlib\n\nassert pathlib.Path({str(installed)!r}).exists()\n" + STARTING_KERNEL,
+        encoding="utf-8",
+    )
+    driver = _import_driver(run)
+    find_spec = driver.importlib.util.find_spec
+    monkeypatch.setattr(
+        driver.importlib.util,
+        "find_spec",
+        lambda name, *rest: object() if name == "flydsl" else find_spec(name, *rest),
+    )
+    assert not installed.exists()
+    assert driver._load_candidate().__name__ == "_aklr_flydsl_forge_candidate.kernel"
+    assert installed.exists()
+
+
+def test_the_timer_is_imported_before_the_first_gpu_call(aklr_root: Path, tmp_path: Path, monkeypatch):
+    """The timer's tracer follows only the queues made after it registers, and the baseline's profile imports the
+    timer at its first reading: the bench mode imports it before it loads the candidate, whose import may touch
+    the GPU, and before it builds a call."""
+    driver = _import_driver(_materialize(aklr_root, tmp_path))
+    imported = aklr_root / "timer_imported"
+
+    def the_first_gpu_call(device: str) -> dict:
+        assert imported.exists()
+        return {}
+
+    load_candidate = driver._load_candidate
+
+    def the_candidates_import():
+        assert imported.exists()
+        return load_candidate()
+
+    monkeypatch.setattr(driver, "_aklr_timer", lambda: lambda call: 1.0)
+    monkeypatch.setattr(driver, "_load_candidate", the_candidates_import)
+    monkeypatch.setattr(driver, "_calls", the_first_gpu_call)
+    assert not imported.exists()
+    assert driver._measure_candidate(1, 1) == {}
+
+
 def test_an_edit_to_any_of_the_kernels_files_is_validated_anew(aklr_root: Path, tmp_path: Path):
     run = _materialize(aklr_root, tmp_path, SPLIT_KERNEL)
     _run_driver(run)
@@ -474,6 +528,48 @@ def test_stress_passes_one_answer_and_names_the_workload_that_differs(real_run, 
     out = capsys.readouterr().out
     assert f"differs from the call alone: {schema.workloads[0].case_id} drifting" in out
     assert out.strip().endswith("stress: FAIL")
+
+
+def test_stress_starts_each_call_from_the_state_the_call_alone_started_from(real_run, monkeypatch, capsys):
+    """A kernel that writes an input in place (a convolution's state, a KV cache) is stressed from the state its call
+    alone started from, and the state each stressed call leaves is compared as an output is."""
+    run, schema = real_run
+    driver = _import_driver(run)
+    calls = driver._calls("cpu")
+    monkeypatch.setattr(driver, "_calls", lambda device: calls)
+    outputs = driver._output_names()
+    call = next(iter(calls.values()))
+    state = next(
+        name
+        for name, value in call.items()
+        if name not in outputs and getattr(value, "is_floating_point", None) and value.is_floating_point()
+    )
+    monkeypatch.setattr(driver, "_mutable_input_names", lambda: [state])
+
+    class Stepper:  # one step from the state it finds, and the same outputs every call
+        @staticmethod
+        def run(**kw):
+            kw[state].add_(1)
+            for name in outputs:
+                kw[name].fill_(1)
+
+    monkeypatch.setattr(driver, "_load_candidate", lambda: Stepper)
+
+    def again(candidate, call, outputs):
+        candidate.run(**call)
+        return [call]
+
+    def twice(candidate, call, outputs):  # leaves the state two steps on
+        candidate.run(**call)
+        candidate.run(**call)
+        return [call]
+
+    monkeypatch.setattr(driver, "_stress_conditions", lambda: {"again": again})
+    assert driver._run_stress("cpu") == 0  # put back before the call: one step, as alone
+    assert capsys.readouterr().out.strip().endswith("stress: PASS")
+    monkeypatch.setattr(driver, "_stress_conditions", lambda: {"twice": twice})
+    assert driver._run_stress("cpu") == 1  # the same outputs, another state
+    assert f"differs from the call alone: {schema.workloads[0].case_id} twice" in capsys.readouterr().out
 
 
 def test_stress_compares_as_the_schemas_determinism_asks(run):

@@ -33,7 +33,7 @@ An engine calls an AKLR operator. AKLR checks the inputs and picks a kernel that
 
 ## The Kernel Rosetta Stone
 
-The **Kernel Rosetta Stone** is a guide for agents writing AMD kernels. It brings together tips from handwritten kernels, AMD architecture and CDNA3/CDNA4 ISA documents, and real examples. Start at [`SKILL.md`](../harness/skills/kb/SKILL.md).
+The **Kernel Rosetta Stone** is a guide for agents writing AMD kernels. It brings together tips from handwritten kernels, AMD architecture and CDNA3/CDNA4 ISA documents, and real examples. Start at [`SKILL.md`](../harness/skills/kernel-optimization-book/SKILL.md).
 
 It aims to help agents reach the same speed sooner, use fewer tokens, and find faster kernels. Below is our first measurement on one GEMM ([details](../docs/kernel_rosetta_stone.md)):
 
@@ -82,8 +82,12 @@ For reference: [aklr/plugins/aiter/README.md](../aklr/plugins/aiter/README.md) (
 
 ```bash
 pytest tests                                                # unit tests
-python -m aklr validate --validators audit,bench --devices 0-7  # full validation
+bash .github/scripts/install_validation_deps.sh ~/.aklr-tools  # pinned Volta, rocJITsu, rj_waitcheck
+export PATH=~/.aklr-tools/bin:$PATH
+python -m aklr validate --devices 0-7                           # full validation: audit, bench, sanitize, verify
 ```
+
+Validation runs four validators: `audit` checks the kernel code against the rules; `bench` checks results against the reference and times the kernel against the baseline; `sanitize` runs each launch under rocJITsu and checks its waits with `rj_waitcheck` (`clean`, `rejected` or `unchecked`); `verify` has Volta run workgroup 0 of each launch symbolically on the compiled ISA (`proved`, `rejected` or `unchecked`). Verify's VR1 leaves write-after-write LDS conflicts unchecked, since Volta judges them when written and blind to their values; sanitize decides them when the word is read, by its values. Details: [aklr/plugins/README.md](../aklr/plugins/README.md#validation-and-tests).
 
 ## Contributing
 

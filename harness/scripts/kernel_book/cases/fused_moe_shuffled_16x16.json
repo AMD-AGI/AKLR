@@ -1,0 +1,52 @@
+{
+  "contracts": [
+    "fused_moe"
+  ],
+  "kernels": [
+    "fused_moe_shuffled_16x16_model_dim6144_n_experts*_topk9_*"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256",
+        "anchor": [
+          "def _sweep(name, default):"
+        ]
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048"
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048",
+        "anchor": [
+          "def _make_quant(NGROUPS):"
+        ]
+      }
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048",
+        "anchor": [
+          "def _gemm2_route_reduce("
+        ]
+      }
+    },
+    "kernel_5": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256",
+        "anchor": [
+          "STORE_CACHE_MODIFIER = 1"
+        ]
+      }
+    },
+    "kernel_6": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512"
+      }
+    }
+  }
+}

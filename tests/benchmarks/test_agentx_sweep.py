@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Sweep outcomes and CI summaries without launching a GPU container."""
 
 from __future__ import annotations
@@ -233,8 +234,13 @@ def test_container_runs_bash_instead_of_the_image_entrypoint(docker_case):
     assert create[create.index("--entrypoint") + 1] == "bash"
     image = create.index("sha256:fixture")
     assert create[image + 1 : image + 3] == ["-c", docker_launch.CONTAINER_COMMAND]
-    assert 'scripts/install_aklr.sh /agentx/cache "$AGENTX_FRAMEWORK"' in docker_launch.CONTAINER_COMMAND
+    assert (
+        'scripts/install_aklr.sh /agentx/cache "$AGENTX_FRAMEWORK" "$AGENTX_AITER"'
+        in docker_launch.CONTAINER_COMMAND
+    )
     assert f"AGENTX_FRAMEWORK={docker_case.serving['framework']['id']}" in create
+    # the image's own AITER unless the run's framework names stack.json's
+    assert "AGENTX_AITER=image" in create
 
 
 def test_container_failure_remains_failed_even_after_a_successful_point(docker_case):

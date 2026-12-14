@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Publishing a run replaces only its targets in site-data/agentx, and only main publishes."""
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import pytest
 import yaml
 from agentx import publish, report_all, utils
 from agentx.model_config import ConfigError
+from perf_utils import history
 
 from tests.benchmarks.agentx_results import REPO, formal_results
 
@@ -182,14 +184,14 @@ def test_the_site_workflow_deploys_only_after_main_runs():
     site = workflow("site.yaml")
     run = site[True]["workflow_run"]
     assert (run["workflows"], run["types"], run["branches"]) == (
-        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-rerender"],
+        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-render"],
         ["completed"],
         ["main"],
     )
     assert workflow("agentx-ci.yaml")["name"] == "AKLR-agentx-ci"
     assert workflow("e2e-perf-ci.yaml")["name"] == "AKLR-e2e-perf-ci"
     assert workflow("ci.yaml")["name"] == "AKLR-CI"
-    assert workflow("site-rerender.yaml")["name"] == "AKLR-site-rerender"
+    assert workflow("site-render.yaml")["name"] == "AKLR-site-render"
     build, deploy = site["jobs"]["build"], site["jobs"]["deploy"]
     assert "github.event.workflow_run.event" in build["if"]
     assert build["permissions"] == {"contents": "read"}
@@ -267,3 +269,47 @@ def test_rerender_refreshes_the_error_of_an_incomplete_run(tmp_path, rendered):
     manifest = publish.rerender(tmp_path)
     assert "tp1 c3" in manifest["targets"][0]["error"]
     assert manifest["targets"][0]["points_ok"] == 5
+
+
+def past_states(section: Path) -> list[str]:
+    return sorted(path.name for path in (section / "history").iterdir())
+
+
+def test_a_new_run_keeps_the_previous_state_in_history(tmp_path, published):
+    section, config = published
+    publish.merge(write_site(tmp_path / "run-2", "2", [entry(RUNS[1])]), section, source("2"), config=config)
+    past = section / "history" / "1"
+    assert json.loads((past / "section.json").read_text())["last_run"] == source("1")
+    assert (page(past, RUNS[1]), page(section, RUNS[1])) == ("1", "2")
+    assert 'href="../../../index.html"' in (past / "index.html").read_text()
+    assert not (past / "history").exists()
+    publish.merge(write_site(tmp_path / "run-2b", "2", [entry(RUNS[0])]), section, source("2"), config=config)
+    assert past_states(section) == ["1"]
+
+
+def test_history_keeps_the_newest_past_states(tmp_path, published, monkeypatch):
+    monkeypatch.setattr(history, "KEEP", 2)
+    section, config = published
+    for run_id in "234":
+        site = write_site(tmp_path / f"run-{run_id}", run_id, [entry(RUNS[0])])
+        publish.merge(site, section, source(run_id), config=config)
+    assert past_states(section) == ["2", "3"]
+
+
+def test_rerender_rebuilds_the_past_states_too(tmp_path, published, capsys):
+    section, config = published
+    publish.merge(write_site(tmp_path / "run-2", "2", [entry(RUNS[1])]), section, source("2"), config=config)
+    (section / "history/1/index.html").write_text("stale")
+    assert publish.rerender_main([str(section)]) == 0
+    assert 'href="../../../index.html"' in (section / "history/1/index.html").read_text()
+    assert "history/1: re-rendered" in capsys.readouterr().out
+
+
+def test_a_past_state_this_code_cannot_read_keeps_its_pages(tmp_path, published, capsys):
+    section, config = published
+    publish.merge(write_site(tmp_path / "run-2", "2", [entry(RUNS[1])]), section, source("2"), config=config)
+    utils.write_json(section / "history/1/manifest.json", {"schema": 0})
+    (section / "history/1/index.html").write_text("old")
+    assert publish.rerender_main([str(section)]) == 0
+    assert (section / "history/1/index.html").read_text() == "old"
+    assert "kept the pages of history/1" in capsys.readouterr().err

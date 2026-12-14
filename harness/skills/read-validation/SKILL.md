@@ -22,7 +22,8 @@ Read [references/ruler.md](references/ruler.md) (how a Point is timed and judged
    (sglang's plugins) or `validation-report-vllm-test-<attempt>` (vLLM's); the `aiter-test`, `sglang-test` and
    `vllm-test` jobs' `Validate` step logs end with the findings, and `Enforce the overall CI result` only names the job that failed.
 2. **Separate findings from demotions.** The bench validator's `findings` decide it: `failed` on a
-   candidate's or schema's fault (`no_qualifying_workload`: no Point is correct and clears Entry;
+   candidate's or schema's fault (`no_qualifying_workload`: no Point is correct and clears Hard Entry, or
+   Soft Entry where the base holds its kernel;
    `baseline_unbound`: the baseline declines a Point), `aborted` on the platform's
    (`platform_fault`: a Baseline, Incumbent or Reference that raised, a tracer fault, an unreadable
    base file, a GPU not in the kernel's `targets`). `demotions` are Points that failed accuracy
@@ -45,12 +46,16 @@ Read [references/ruler.md](references/ruler.md) (how a Point is timed and judged
 5. **Classify the failure.**
    - **Spikes**: one trial of one side well above its others, the other trials' ratios clearing the
      threshold, and spikes on either side elsewhere in the run: the node, not the kernel.
-   - **Floor**: both medians near the graph-node floor (~4 µs): the Point's gain is a fixed latency
+   - **Floor**: both medians near the dispatch floor (~2.2 µs): the Point's gain is a fixed latency
      difference that does not carry across nodes (ruler.md).
    - **Real**: the medians are close or inverted.
 6. **Decide per Point** (thresholds in ruler.md). Keep a Point whose stored speedup is at least the
    dispatch threshold, 1.05, with margin; one under 1.05 can merge when another Point of the file
-   qualifies, but is never served. Remove only Points the report shows failing or under 1.05, never others on a guess. Rerun a spike failure
+   qualifies, but is never served. A file the report lists under `Admitted at Soft Entry only`
+   (`soft_admissions`) passed because the base holds its kernel and a Point reached 1.03: no Point
+   of it reached 1.05 in this run. A Point written back under 1.05 is not served, and stays so
+   until a later measurement is written back at 1.05 or more: main writes one back only when it
+   differs from the stored speedup by more than 2%. Remove only Points the report shows failing or under 1.05, never others on a guess. Rerun a spike failure
    before removing a Point its medians support.
 7. **Change and rerun on the new head.** Removing a workload renames the schema (its uuid hashes the
    workloads); the kernel's sources and content hash stay.

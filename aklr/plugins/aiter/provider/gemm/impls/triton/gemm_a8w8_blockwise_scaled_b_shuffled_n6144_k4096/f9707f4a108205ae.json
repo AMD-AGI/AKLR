@@ -1,0 +1,158 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n6144_k4096",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 48,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 32,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2
+      },
+      "accuracy": "passed",
+      "speedup": 1.847,
+      "microseconds": 6.04
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"o_proj of GLM-5.2's block-fp8 MLA attention (GLM-5.2-FP8, TP4: 16 heads x 256 -> 6144) in decode\n(M = 2) on gfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight\nat 128 x 128 scales, bf16 out.\n\nA single-wave program owns 16 output columns and folds 8 K128 groups of the M rows into\n16 x 16 x 128 fp8 MFMAs, the groups' weight columns side by side; the diagonal blocks are the\ngroups' partial sums, each scaled by its activation and weight scales and added in fp32.\"\"\"\n\nimport torch\nimport triton\nfrom triton.language.core import range as loop_range\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n@gluon.jit\ndef _folded_projection(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BN: gl.constexpr, G: gl.constexpr, NW: gl.constexpr, TRANS: gl.constexpr, UNROLL: gl.constexpr=1, KW: gl.constexpr=32, COMPACT: gl.constexpr=False, ORDER: gl.constexpr=0):\n    BM: gl.constexpr = M * G\n    VN: gl.constexpr = BN * G\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=TRANS, warps_per_cta=[1, NW])\n    tile = gl.program_id(0)\n    if ORDER > 0 and N % BN == 0 and (N // BN % (8 * ORDER) == 0):\n        tile = tile % (8 * ORDER) * (N // BN // (8 * ORDER)) + tile // (8 * ORDER)\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    am = gl.arange(0, BM, gl.SliceLayout(1, ad))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, ad))\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bd))\n    bn = gl.arange(0, VN, gl.SliceLayout(0, bd))\n    om = gl.arange(0, BM, gl.SliceLayout(1, mma))\n    on = gl.arange(0, VN, gl.SliceLayout(0, mma))\n    if COMPACT:\n        acc_small = gl.sum(gl.reshape(gl.zeros((BM, VN), gl.float32, mma), (BM, G, BN)), 1)\n    else:\n        acc = gl.zeros((BM, VN), gl.float32, mma)\n    x_offsets = am[:, None] % M * XM + (am[:, None] // M * 128 + ak[None, :]) * XK\n    n = tile * BN + bn % BN\n    w_offsets = bn[None, :] % BN // 16 * K * 16 + bn[None, :] // BN * 2048 + bk[:, None] // 16 * 256 + bn[None, :] % 16 * 16 + bk[:, None] % 16\n    wb = W + tile * BN * K\n    for chunk in loop_range(K // 128 // G, loop_unroll_factor=UNROLL):\n        sa = gl.amd.cdna4.buffer_load(XS + chunk * G * XSK, om % M * XSM + om // M * XSK)\n        sw = gl.amd.cdna4.buffer_load(WS + tile * BN // 128 * WSN + chunk * G * WSK, on // BN * WSK)\n        a = gl.amd.cdna4.buffer_load(X + chunk * G * 128 * XK, x_offsets)\n        if N % BN == 0:\n            b = gl.amd.cdna4.buffer_load(wb + chunk * G * 2048, w_offsets)\n        else:\n            b = gl.amd.cdna4.buffer_load(wb + chunk * G * 2048, w_offsets, n[None, :] < N, 0.0)\n        partial = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', gl.zeros((BM, VN), gl.float32, mma))\n        if COMPACT:\n            compact_sw = gl.amd.cdna4.buffer_load(WS + tile * BN // 128 * WSN + chunk * G * WSK, om // M * WSK)\n            selected = gl.where(om[:, None] // M == on[None, :] // BN, partial, 0.0)\n            compact = gl.sum(gl.reshape(selected, (BM, G, BN)), 1)\n            row_layout: gl.constexpr = gl.SliceLayout(1, compact.type.layout)\n            sa = gl.convert_layout(sa, row_layout)\n            compact_sw = gl.convert_layout(compact_sw, row_layout)\n            acc_small += compact * sa[:, None] * compact_sw[:, None]\n        else:\n            partial = gl.where(om[:, None] // M == on[None, :] // BN, partial * sa[:, None] * sw[None, :], 0.0)\n            acc += partial\n    if COMPACT:\n        total = gl.sum(gl.reshape(acc_small, (G, M, BN)), 0)\n    else:\n        total = gl.sum(gl.reshape(acc, (G, M, VN)), 0)\n        total = gl.sum(gl.reshape(total, (M, G, BN)), 1)\n    output_layout: gl.constexpr = total.type.layout\n    rm = gl.arange(0, M, gl.SliceLayout(1, output_layout))\n    rn = tile * BN + gl.arange(0, BN, gl.SliceLayout(0, output_layout))\n    if M == 4:\n        gl.store(Y + rm[:, None] * N + rn[None, :], total.to(gl.bfloat16), rn[None, :] < N)\n    elif N % BN == 0:\n        gl.store(Y + rm[:, None] * N + rn[None, :], total.to(gl.bfloat16))\n    else:\n        gl.store(Y + rm[:, None] * N + rn[None, :], total.to(gl.bfloat16), rn[None, :] < N)\n\n@gluon.jit\ndef _wave_projection(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BN: gl.constexpr, G: gl.constexpr, NW: gl.constexpr, KW: gl.constexpr, TRANS: gl.constexpr, UNROLL: gl.constexpr):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=TRANS, warps_per_cta=[NW, 1, 1])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    ag = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, ad)))\n    am = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, ad)))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(1, ad)))\n    bg = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, bd)))\n    bk = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(2, bd)))\n    bn = gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, bd)))\n    og = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, mma)))\n    om = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, mma)))\n    n0 = gl.program_id(0) * BN\n    acc = gl.zeros((G, 16, BN), gl.float32, mma)\n    x_offsets = am[None, :, None] % M * XM + (ag[:, None, None] * 128 + ak[None, None, :]) * XK\n    w_offsets = bn[None, None, :] // 16 * K * 16 + bg[:, None, None] * 2048 + bk[None, :, None] // 16 * 256 + bn[None, None, :] % 16 * 16 + bk[None, :, None] % 16\n    for chunk in loop_range(K // 128 // G, loop_unroll_factor=UNROLL):\n        group = chunk * G\n        sa = gl.amd.cdna4.buffer_load(XS + group * XSK, om[None, :] % M * XSM + og[:, None] * XSK)\n        sw = gl.amd.cdna4.buffer_load(WS + n0 // 128 * WSN + group * WSK, og * WSK)\n        a = gl.amd.cdna4.buffer_load(X + group * 128 * XK, x_offsets)\n        if N % BN == 0:\n            b = gl.amd.cdna4.buffer_load(W + n0 * K + group * 2048, w_offsets)\n        else:\n            b = gl.amd.cdna4.buffer_load(W + n0 * K + group * 2048, w_offsets, n0 + bn[None, None, :] < N, 0.0)\n        partial = gl.amd.cdna4.mfma(a, b, gl.zeros((G, 16, BN), gl.float32, mma))\n        acc += partial * sa[:, :, None] * sw[:, None, None]\n    reduction_layout: gl.constexpr = gl.BlockedLayout([1, 1, 2], [1, 8, 8], [1, NW // 2, 2], [2, 1, 0])\n    acc = gl.convert_layout(acc, reduction_layout)\n    total = gl.sum(acc, 0)\n    ly: gl.constexpr = total.type.layout\n    yy = gl.arange(0, 16, gl.SliceLayout(1, ly))\n    yn = n0 + gl.arange(0, BN, gl.SliceLayout(0, ly))\n    if M < 16:\n        gl.store(Y + yy[:, None] * N + yn[None, :], total.to(gl.bfloat16), (yy[:, None] < M) & (yn[None, :] < N))\n    elif N % BN == 0:\n        gl.store(Y + yy[:, None] * N + yn[None, :], total.to(gl.bfloat16))\n    else:\n        gl.store(Y + yy[:, None] * N + yn[None, :], total.to(gl.bfloat16), yn[None, :] < N)\n\n@gluon.jit\ndef _projection_partial(X, XS, W, WS, P, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BN: gl.constexpr, SPLIT: gl.constexpr, NW: gl.constexpr):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, NW])\n    al: gl.constexpr = gl.BlockedLayout([1, 16], [4, 16], [NW, 1], [1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [NW, 1], [1, 0])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, 32)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, 32)\n    tile_n = gl.program_id(0)\n    tile_m = gl.program_id(1)\n    split = gl.program_id(2)\n    am = tile_m * 16 + gl.arange(0, 16, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    bn = tile_n * BN + gl.arange(0, BN, gl.SliceLayout(1, bl))\n    bk = gl.arange(0, 128, gl.SliceLayout(0, bl))\n    om = tile_m * 16 + gl.arange(0, 16, gl.SliceLayout(1, mma))\n    on = tile_n * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    acc = gl.zeros((16, BN), gl.float32, mma)\n    for local_group in range(K // 128 // SPLIT):\n        group = split * (K // 128 // SPLIT) + local_group\n        a = gl.load(X + am[:, None] * XM + (group * 128 + ak[None, :]) * XK, am[:, None] < M, 0.0)\n        offsets = bn[:, None] // 16 * K * 16 + group * 2048 + bk[None, :] // 16 * 256 + bn[:, None] % 16 * 16 + bk[None, :] % 16\n        b = gl.load(W + offsets, bn[:, None] < N, 0.0)\n        a = gl.convert_layout(a, ad)\n        b = gl.convert_layout(gl.permute(b, (1, 0)), bd)\n        partial = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', gl.zeros((16, BN), gl.float32, mma))\n        sa = gl.load(XS + om * XSM + group * XSK, om < M, 0.0)\n        sw = gl.load(WS + on // 128 * WSN + group * WSK, on < N, 0.0)\n        acc += partial * sa[:, None] * sw[None, :]\n    gl.store(P + split * M * N + om[:, None] * N + on[None, :], acc, (om[:, None] < M) & (on[None, :] < N))\n\n@gluon.jit\ndef _finish(P, Y, M: gl.constexpr, N: gl.constexpr, SPLIT: gl.constexpr):\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    ix = gl.program_id(0) * 256 + gl.arange(0, 256, layout)\n    acc = gl.full((256,), 0.0, gl.float32, layout)\n    for s in gl.static_range(SPLIT):\n        acc += gl.load(P + s * M * N + ix, ix < M * N, 0.0)\n    gl.store(Y + ix, acc.to(gl.bfloat16), ix < M * N)\n\ndef fp8_a8w8_block_scaled_gemm(x, x_scales, weight, weight_scales, *, out: torch.Tensor, group_n=128, group_k=128, block_m=32, precision_config=None):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert group_n == group_k == 128 and k % 128 == 0 and (n % 16 == 0)\n    if (m == 8 or m == 16) and k % 1024 == 0:\n        _wave_projection[triton.cdiv(n, 32),](x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), 32, 8, 8, 32, m == 8, 4, num_warps=8, llvm_fn_attrs=[['amdgpu-sched-strategy', 'max-ilp']] if m == 16 else '')\n        return out\n    if m <= 4 and m & m - 1 == 0 and (k % 1024 == 0):\n        bn = 16\n        groups = 4 if m == 1 else 8\n        waves = 1\n        unroll = 1 if m == 1 else 4\n        compact = m == 2 or m == 4\n        order = 1\n        _folded_projection[triton.cdiv(n, bn),](x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), bn, groups, waves, m == 4, unroll, 32, compact, order, num_warps=waves, llvm_fn_attrs=[['amdgpu-sched-strategy', 'max-ilp']] if m == 2 else '')\n        return out\n    split = 4 if k % 512 == 0 else 1\n    partial = torch.empty((split, m, n), device=x.device, dtype=torch.float32)\n    _projection_partial[triton.cdiv(n, 64), triton.cdiv(m, 16), split](x, x_scales, weight, weight_scales, partial, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), 64, split, 4, num_warps=4)\n    _finish[triton.cdiv(m * n, 256),](partial, out, m, n, split, num_warps=4)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (6144, 4096) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      }
+    ]
+  }
+}

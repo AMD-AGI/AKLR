@@ -24,6 +24,7 @@ from aklr.core.contract.semantics import (
     FiniteDistribution,
     IntRangeDistribution,
     LecunNormalDistribution,
+    SqnrBound,
     StridedRows,
     ToleranceBound,
 )
@@ -38,20 +39,27 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
+from aklr.plugins.sglang.layers.kda_backend_hip.contract import KDA_CHAIN_VERIFY_RING
 from aklr.plugins.sglang.layers.kda_triton.baseline import (
     KimiK3SglKdaPrefillBaseline,
     KimiK3SglKdaPrefillTrackBaseline,
+    KimiK3SglKdaVerifyBaseline,
+    KimiK3SglKdaVerifyGatedBaseline,
 )
 from aklr.plugins.sglang.layers.kda_triton.reference import (
     TRACK_CHUNK,
     KimiK3SglKdaPrefillReference,
     KimiK3SglKdaPrefillTrackReference,
+    KimiK3SglKdaVerifyGatedReference,
+    KimiK3SglKdaVerifyReference,
 )
 
 __all__ = [
     "CONTRACTS",
     "KIMI_K3_SGL_KDA_PREFILL",
     "KIMI_K3_SGL_KDA_PREFILL_TRACK",
+    "KIMI_K3_SGL_KDA_VERIFY",
+    "KIMI_K3_SGL_KDA_VERIFY_GATED",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -290,4 +298,193 @@ def _with_track(contract: OpContract) -> OpContract:
 
 KIMI_K3_SGL_KDA_PREFILL_TRACK = _with_track(KIMI_K3_SGL_KDA_PREFILL)
 
-CONTRACTS = (KIMI_K3_SGL_KDA_PREFILL, KIMI_K3_SGL_KDA_PREFILL_TRACK)
+
+def _verify(ring: OpContract) -> OpContract:
+    """sglang 0.5.23's chain verify in ReplaySSM ring mode: kda_chain_verify_ring's computation (the
+    contract of sglang 0.5.24's kda_verify_gfx950) on the operands KDAAttnBackend._forward_target_verify
+    holds, the convolution input and beta as the rows of sglang's wider projections, against what 0.5.23
+    runs for it on gfx950 (the convolution, then the Triton verify kernel)."""
+    axes = {}
+    for name, spec in ring.axes.items():
+        if name == "conv_dim":
+            axes["conv_heads"] = derived_axis(
+                "Convolution heads: every query head, then every key head, then every value head.",
+                "3 * n_heads",
+            )
+        axes[name] = spec
+    inputs = dict(ring.inputs)
+    inputs["mixed_qkv"] = ring.inputs["mixed_qkv"].model_copy(
+        update={
+            "description": (
+                "Each token's convolution input, a head a row of 128 channels: every query head, then every key "
+                "head, then every value head; a request's tokens are consecutive, in chain order. In sglang a "
+                "column slice of its fused in-projection: a token's rows are dense, the tokens apart by more."
+            ),
+            "shape": ("n_tokens", "conv_heads", 128),
+        }
+    )
+    inputs["b"] = ring.inputs["b"].model_copy(
+        update={
+            "description": (
+                "Beta's input; a unit last dim, so that its rows may be apart by more than a row (a column "
+                "slice of sglang's [f_a | b] projection)."
+            ),
+            "shape": ("n_tokens", "n_heads", 1),
+        }
+    )
+    opening = "Kimi-K3's KDA chain verify in ReplaySSM ring mode."
+    # sglang's causal_conv1d_update, the baseline, and the reference sum the taps in FP32, which the ring
+    # contract's words do not say
+    exact = "SiLU of the exact sum of the four inputs ending at it times conv_weight[c], oldest first,"
+    in_fp32 = (
+        "SiLU of the sum of the four inputs ending at it times conv_weight[c], each product and partial "
+        "sum rounded to FP32, oldest first (as sglang's causal_conv1d_update sums them),"
+    )
+    if not ring.description.startswith(opening) or ring.description.count(exact) != 1:
+        raise ValueError("kda_chain_verify_ring's description reads otherwise")
+    description = (
+        opening.removesuffix(".")
+        + ", as sglang 0.5.23's KDA backend runs a target verify of dense chains on its Triton verify "
+        "kernel. Token t's convolution input is mixed_qkv[t]'s heads end to end, its beta input b[t, :, 0]."
+        + ring.description.removeprefix(opening).replace(exact, in_fp32)
+    )
+    fields = {name: getattr(ring, name) for name in type(ring).model_fields}
+    fields.update(
+        contract_id="kimi_k3_sgl_kda_verify@1.0",
+        op_type="kda_triton",
+        description=description,
+        axes=axes,
+        inputs=inputs,
+        layout_variants=LayoutVariantsSpec(
+            by_name={
+                "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+                # sglang's: the convolution input and beta as rows of its fused projections' outputs
+                "strided_rows": LayoutVariant(
+                    layouts={"mixed_qkv": StridedRows(), "b": StridedRows()},
+                    detect_facts=_storage_facts("strided_rows"),
+                ),
+            }
+        ),
+        reference=KimiK3SglKdaVerifyReference(),
+        baseline=KimiK3SglKdaVerifyBaseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_SGL_KDA_VERIFY = _verify(KDA_CHAIN_VERIFY_RING)
+
+
+def _gated(verify: OpContract) -> OpContract:
+    """kimi_k3_sgl_kda_verify with the gate's f_b in front and the output's gated norm behind: the stretch of
+    KimiK3DeltaAttention.forward from f_a to o_proj's input on sglang 0.5.23's dense chain verify."""
+    inputs = {}
+    for name, spec in verify.inputs.items():
+        if name == "a":
+            inputs["f_a"] = TensorSpec(
+                description=(
+                    "Each token's low-rank gate input f_a, a unit middle dim, so that its rows may be apart by more "
+                    "than a row; in sglang the first 128 columns of the [f_a | b] projection's rows."
+                ),
+                shape=("n_tokens", 1, 128),
+                dtype=_BF16,
+                distribution=_FINITE,
+            )
+            inputs["fb_weight"] = TensorSpec(
+                description="f_b_proj's weight: row h * 128 + k is head h's key channel k.",
+                shape=("gate_dim", 128),
+                dtype=_BF16,
+                # N(0, 1 / 128): the gate inputs come out about N(0, 1), as the verify's own draw of them
+                distribution=LecunNormalDistribution(fan_in=128),
+                lifetime="weight",
+            )
+        elif name == "ring_g":
+            # a = f_a @ fb_weight^T summed in another order lands, next to a bf16 midpoint, on the other neighbour,
+            # which moves that channel's gate by up to a few percent: a correct kernel keeps the rows far above
+            # this, a wrong head among a batch's falls below
+            inputs[name] = TensorSpec(
+                description=spec.description,
+                shape=spec.shape,
+                dtype=spec.dtype,
+                distribution=spec.distribution,
+                mutable=True,
+                error_bounds=SqnrBound(min_sqnr_db=60.0),
+            )
+        elif name in ("softplus_beta", "softplus_threshold"):
+            continue
+        elif name == "lower_bound":
+            inputs[name] = ScalarSpec(
+                description="The gate's lower bound (Kimi-K3's gate_lower_bound).",
+                dtype=DType.FLOAT32,
+                values=(-5.0,),
+            )
+        else:
+            inputs[name] = spec
+        if name == "ring_beta":
+            inputs["gate"] = TensorSpec(
+                description=(
+                    "Each token's output gate before its sigmoid, a head a row of 128; in sglang the last "
+                    "n_heads * 128 columns of the [q, k, v, g] projection's rows."
+                ),
+                shape=("n_tokens", "n_heads", 128),
+                dtype=_BF16,
+                distribution=_FINITE,
+            )
+            inputs["norm_weight"] = TensorSpec(
+                description="o_norm's weight.",
+                shape=(128,),
+                dtype=_BF16,
+                distribution=_FINITE,
+                lifetime="weight",
+            )
+    inputs["eps"] = ScalarSpec(
+        description="o_norm's epsilon (Kimi-K3's rms_norm_eps, 1e-5).",
+        dtype=DType.FLOAT32,
+        interval=(2.0**-126, 1.0),
+        default=1e-5,
+    )
+    axes = {name: spec for name, spec in verify.axes.items()}
+    axes["gate_dim"] = derived_axis("f_b_proj's rows: every head's 128 key channels.", "n_heads * 128")
+    rows = {"mixed_qkv": StridedRows(), "b": StridedRows(), "f_a": StridedRows(), "gate": StridedRows()}
+    fields = {name: getattr(verify, name) for name in type(verify).model_fields}
+    fields.update(
+        contract_id="kimi_k3_sgl_kda_verify_gated@1.0",
+        description=(
+            "kimi_k3_sgl_kda_verify@1.0 with the lower-bounded gate, its input a = f_a @ fb_weight^T rounded to "
+            "bf16 (head h's key channels are fb_weight's rows h * 128 .. h * 128 + 127), and its output o "
+            "(rounded to bf16) normalized and gated per token and head: output = o * rsqrt(mean(o**2) + eps) * "
+            "norm_weight * sigmoid(gate), rounded to bf16; a padding request's is zero. The rings and windows "
+            "are kimi_k3_sgl_kda_verify@1.0's."
+        ),
+        axes=axes,
+        attrs={},
+        inputs=inputs,
+        outputs={
+            "output": TensorSpec(
+                description="Each token's normalized and gated head outputs, o_proj's input.",
+                shape=("n_tokens", "n_heads", 128),
+                dtype=_BF16,
+                # a convolution output or a gate's input on the other bf16 neighbour moves a head's outputs by up to
+                # about 1% after the norm; a correct kernel keeps the tensor far above this
+                error_bounds=SqnrBound(min_sqnr_db=40.0),
+            )
+        },
+        layout_variants=LayoutVariantsSpec(
+            by_name={
+                "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+                "strided_rows": LayoutVariant(layouts=rows, detect_facts=_storage_facts("strided_rows")),
+            }
+        ),
+        reference=KimiK3SglKdaVerifyGatedReference(),
+        baseline=KimiK3SglKdaVerifyGatedBaseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_SGL_KDA_VERIFY_GATED = _gated(KIMI_K3_SGL_KDA_VERIFY)
+
+CONTRACTS = (
+    KIMI_K3_SGL_KDA_PREFILL,
+    KIMI_K3_SGL_KDA_PREFILL_TRACK,
+    KIMI_K3_SGL_KDA_VERIFY,
+    KIMI_K3_SGL_KDA_VERIFY_GATED,
+)

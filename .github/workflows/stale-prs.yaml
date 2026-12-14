@@ -1,0 +1,42 @@
+name: stale-prs
+
+# Closes pull requests with no update for 14 days. After 11 quiet days a PR gets the `stale` label
+# and a warning comment; if nothing happens in the next 3 days it is closed. Any push, comment or
+# review removes the label and restarts the count. Issues are left alone.
+on:
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stale-prs
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@v11.0.0
+        with:
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
+          days-before-pr-stale: 11
+          days-before-pr-close: 3
+          stale-pr-label: stale
+          remove-pr-stale-when-updated: true
+          operations-per-run: 200
+          stale-pr-message: |-
+            This PR has had no activity for 11 days. It will be closed in 3 days unless it is updated (a push, comment or review).
+
+            此 PR 已连续 11 天没有更新。如果 3 天内仍无更新（push、评论或 review），它将被自动关闭。
+          close-pr-message: |-
+            Closed after 14 days without activity. Reopen it when you pick the work up again.
+
+            此 PR 已连续 14 天没有更新，现已自动关闭。继续这项工作时可以重新打开。

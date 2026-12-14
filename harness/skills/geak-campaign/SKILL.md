@@ -46,7 +46,7 @@ done
 ```
 
 The last line must print `Compilation: PASS`, `Correctness: PASS` and one `Perf:` line per workload. Read
-`$RUN/baseline.json`: a workload whose baseline runs near AKLR's dispatch floor, about 4.1 µs, reads as parity in CI
+`$RUN/baseline.json`: a workload whose baseline runs near AKLR's dispatch floor, about 2.2 µs, reads close to parity in CI
 whatever the kernel does (`forge-loop-campaign`, step 2). Tell the user which workloads those are.
 
 ## 2. Run GEAK
@@ -88,7 +88,7 @@ python -m aklr export check && python -m aklr validate --base origin/main <the p
 - Report AKLR's verdict per workload, GEAK's `tech_lead_report.md` (each round's directions and the verified
   speedups), and the regime's workloads near the dispatch floor.
 - What the run taught AKLR's skills is not distilled for you: forge-distill reads KernelForge's runs only. Take
-  findings from `tech_lead_report.md` and `round_N/*/report.md` into the knowledge base as `harness/skills/kb/CONTRIBUTING.md` says, in the
+  findings from `tech_lead_report.md` and `round_N/*/report.md` into the knowledge base as `harness/skills/kernel-optimization-book/CONTRIBUTING.md` says, in the
   pull request that delivers the kernel.
 
 ## Pitfalls

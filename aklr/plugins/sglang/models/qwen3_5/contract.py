@@ -11,11 +11,13 @@ from aklr.core.contract.semantics import (
     FiniteDistribution,
     IntRangeDistribution,
     SqnrBound,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -32,7 +34,15 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GdnDecodeBaseline,
     GdnDecodeGroupFp8QuantBaseline,
     GdnPrefillBaseline,
+    GdnPrefillCoreBaseline,
     GdnPrefillGroupFp8QuantBaseline,
+    GdnPrefillSigmoidGateBaseline,
+    GdnReplayCommitBaseline,
+    GdnReplayVerifyTokenFp8QuantBaseline,
+    GdnSigmoidNormTokenFp8QuantBaseline,
+    GdnVerifyBaseline,
+    GdnVerifyGroupFp8QuantBaseline,
+    GdnVerifyTokenFp8QuantBaseline,
 )
 from aklr.plugins.sglang.models.qwen3_5.reference import (
     ROTARY_DIM,
@@ -40,8 +50,16 @@ from aklr.plugins.sglang.models.qwen3_5.reference import (
     GatedAttentionReference,
     GdnDecodeGroupFp8QuantReference,
     GdnDecodeReference,
+    GdnPrefillCoreReference,
     GdnPrefillGroupFp8QuantReference,
     GdnPrefillReference,
+    GdnPrefillSigmoidGateReference,
+    GdnReplayCommitReference,
+    GdnReplayVerifyTokenFp8QuantReference,
+    GdnSigmoidNormTokenFp8QuantReference,
+    GdnVerifyGroupFp8QuantReference,
+    GdnVerifyReference,
+    GdnVerifyTokenFp8QuantReference,
 )
 
 __all__ = [
@@ -53,7 +71,15 @@ __all__ = [
     "GDN_DECODE",
     "GDN_DECODE_GROUP_FP8_QUANT",
     "GDN_PREFILL",
+    "GDN_PREFILL_CORE",
     "GDN_PREFILL_GROUP_FP8_QUANT",
+    "GDN_REPLAY_COMMIT",
+    "GDN_PREFILL_SIGMOID_GATE",
+    "GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT",
+    "GDN_SIGMOID_NORM_TOKEN_FP8_QUANT",
+    "GDN_VERIFY",
+    "GDN_VERIFY_GROUP_FP8_QUANT",
+    "GDN_VERIFY_TOKEN_FP8_QUANT",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -244,6 +270,60 @@ GDN_PREFILL = OpContract(
     baseline=GdnPrefillBaseline(),
 )
 
+# Qwen3.8's prefill: up to 48 value heads, three a key head, on a BF16 checkpoint, the output gate
+# a sigmoid; out_proj (Quark per-token FP8) quantizes the BF16 rows itself.
+# SGLang's own prefill computes its chunks' products from BF16 operands: over thousands of tokens
+# single elements end far from the FP32 recurrence (0.1 to 0.2 in an output of unit size) while the
+# tensors stay close, so both bounds are on the whole tensor. At N(0, 1) inputs sglang's output is
+# at 47 dB and the states it writes at 46 dB, from 2048 to 16384 tokens; slots a call leaves alone
+# only raise the pool's figure.
+_SIGMOID_GATE_SNR = SqnrBound(min_sqnr_db=45.0)
+GDN_PREFILL_SIGMOID_GATE = OpContract(
+    contract_id="gdn_prefill_sigmoid_gate@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN prefill from contiguous Q/K/V/Z and B/A projections. Each sequence "
+        "uses its distinct cache_indices slot; fresh sequences ignore the slot's old values. "
+        "Causal width-four SiLU convolution updates conv_state, Q and K are L2-normalized "
+        "and rounded to BF16, and the gated delta recurrence updates BF16 delta_state "
+        "in [value,key] order, carried in FP32 over a sequence. BF16 attention output is "
+        "RMS-normalized, gated by the sigmoid of Z and rounded to BF16. Only the indexed state "
+        "slots change. cu_seqlens partitions all tokens into positive sequences with actual "
+        "maximum max_seq_len. Unindexed state slots and all other inputs are preserved."
+    ),
+    axes={
+        **GDN_PREFILL_GROUP_FP8_QUANT.axes,
+        "n_v_heads": axis("Value heads on this rank.", 1, 48),
+        "conv_dim": axis("Convolution channels.", 160, 10240),
+    },
+    attrs=GDN_PREFILL_GROUP_FP8_QUANT.attrs,
+    constraints=tuple(
+        "n_k_heads <= 16" if c == "n_k_heads <= 4" else c for c in GDN_PREFILL_GROUP_FP8_QUANT.constraints
+    ),
+    inputs={
+        **GDN_PREFILL_GROUP_FP8_QUANT.inputs,
+        "delta_state": _tensor(
+            "Live recurrent matrices, value dimension first.",
+            ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+            _BF16,
+            mutable=True,
+            bound=_SIGMOID_GATE_SNR,
+        ),
+    },
+    outputs={
+        "normalized": TensorSpec(
+            description="Gated normalized BF16 values.",
+            shape=("n_tokens", "n_v_heads", "value_dim"),
+            dtype=_BF16,
+            error_bounds=_SIGMOID_GATE_SNR,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnPrefillSigmoidGateReference(),
+    baseline=GdnPrefillSigmoidGateBaseline(),
+)
+
 # Decode reads the same projections, weights and state pools as prefill, one token a row.
 _PREFILL = GDN_PREFILL_GROUP_FP8_QUANT
 _DECODE_AXES = {
@@ -336,6 +416,620 @@ GDN_DECODE = OpContract(
     baseline=GdnDecodeBaseline(),
 )
 
+# Speculative verify of a draft chain: draft_tokens rows per request, the recurrence's state after
+# each draft token kept for sglang's commit, which scatters the accepted step's back after the call.
+_VERIFY_AXES = {
+    "n_sequences": axis("Verified requests, padding requests included.", 1, 256, is_var=True),
+    "n_tokens": axis("Draft tokens of all requests, request by request.", 1, 2048, is_var=True),
+    "n_inter_rows": axis(
+        "Rows of the per-request intermediate buffers.", 1, 2048, is_var=True, any_size=True
+    ),
+    "inter_steps": axis("Steps each intermediate state row holds.", 1, 16, is_var=True, any_size=True),
+    "n_slots": _PREFILL.axes["n_slots"],
+    "n_v_heads": axis("Value heads on this rank.", 1, 32),
+    "key_dim": _PREFILL.axes["key_dim"],
+    "value_dim": _PREFILL.axes["value_dim"],
+    "conv_dim": axis("Convolution channels.", 160, 6144),
+    **{n: _PREFILL.axes[n] for n in ("value_width", "n_k_heads", "projection_dim", "gate_dim")},
+}
+_VERIFY_CONSTRAINTS = (
+    "conv_dim > value_width",
+    "(conv_dim - value_width) % (2 * key_dim) == 0",
+    "n_k_heads >= 1",
+    "n_k_heads <= 8",
+    "n_v_heads % n_k_heads == 0",
+    "n_tokens == draft_tokens * n_sequences",
+    "inter_steps >= draft_tokens",
+    "n_inter_rows >= n_sequences",
+    "n_sequences <= n_slots",
+)
+# the state pools hold BF16 (sglang's SGLANG_MAMBA_SSM_DTYPE) or FP32; the intermediate states the same
+_STATE = DTypeSpec(any_of=(DType.BFLOAT16, DType.FLOAT32))
+_VERIFY_INPUTS = {
+    **{n: _PREFILL.inputs[n] for n in ("projected_qkvz", "projected_ba", "conv_state")},
+    "delta_state": _tensor(
+        "Recurrent matrices before the draft tokens, value dimension first.",
+        ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+        _STATE,
+    ),
+    "cache_indices": _tensor(
+        "Each request's distinct state slot, or -1 for a padding request.",
+        ("n_sequences",),
+        _INT32,
+        # drawn live: sglang's own chain, the baseline, sizes its padding requests (CUDA graph
+        # padding) by query_start_loc, which the ops do not take
+        distribution=IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True),
+    ),
+    "inter_indices": _tensor(
+        "Each request's distinct row of the intermediate buffers.",
+        ("n_sequences",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=0, hi="n_inter_rows - 1", distinct=True),
+    ),
+    "inter_ssm": _tensor(
+        "Recurrent matrix after each draft token, value dimension first.",
+        ("n_inter_rows", "inter_steps", "n_v_heads", "value_dim", "key_dim"),
+        DTypeSpec(same_as_tensor="delta_state"),
+        mutable=True,
+        # as decode's state: a Q/K/V channel one BF16 ulp away moves a step by 2**-8 of it
+        bound=ToleranceBound(absolute_tolerance=1e-2, relative_tolerance=1e-2),
+    ),
+    "inter_conv": _tensor(
+        "Convolution inputs from the history's second token through the last draft token.",
+        ("n_inter_rows", "conv_dim", 6),
+        _BF16,
+        mutable=True,
+        bound=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+    ),
+    **{n: _PREFILL.inputs[n] for n in ("conv_weight", "a_log", "dt_bias", "norm_weight", "scale", "eps")},
+}
+_VERIFY_ATTRS = {
+    "draft_tokens": attr("Draft tokens per request.", 4, default=4, param_name="draft_tokens"),
+}
+_VERIFY_TEXT = (
+    "Qwen3.5 GDN speculative verify of draft chains: draft_tokens rows per request, request by request, "
+    "from Q/K/V/Z and B/A projections whose rows may lie apart. A request whose cache index is -1 is "
+    "padding: it reads and changes no state or buffer row, and its core output is zero. Every other "
+    "request uses its distinct slot and its distinct inter_indices row r. Its convolution window is "
+    "the slot's three-token history followed by its rows' Q/K/V channels; draft token t convolves "
+    "window positions t..t+3 with width four, each tap's product rounded to BF16 and the four summed "
+    "in FP32, oldest first, and its SiLU is rounded to BF16. inter_conv[r] becomes window positions "
+    "1..6, and conv_state's slot the last three draft tokens' channels. Q and K are L2-normalized in "
+    "FP32 and Q multiplied by scale. Starting from the slot's delta_state in FP32, which does not "
+    "change, each draft token applies the gated delta rule with FP32 beta=sigmoid(b) and decay "
+    "exp(-exp(a_log) softplus(a + dt_bias)) in [value,key] order, keeping the state in FP32 across "
+    "the chain; inter_ssm[r, t] is the state after token t in inter_ssm's dtype, and the core output "
+    "is rounded to BF16. Other inter_ssm steps and rows are left alone. The core is gated "
+    "RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16"
+)
+_VERIFY_LAYOUTS = LayoutVariantsSpec(
+    by_name={
+        "row_major": LayoutVariant(
+            detect_facts=(LayoutFact(location="arg", name="projection_storage", expected_value="row_major"),)
+        ),
+        # up to 64 rows, sglang hands column slices of one packed projection's output
+        "strided_rows": LayoutVariant(
+            layouts={"projected_qkvz": StridedRows(), "projected_ba": StridedRows()},
+            detect_facts=(
+                LayoutFact(location="arg", name="projection_storage", expected_value="strided_rows"),
+            ),
+        ),
+    }
+)
+
+GDN_VERIFY_GROUP_FP8_QUANT = OpContract(
+    contract_id="gdn_verify_group_fp8_quant@1.0",
+    op_type="qwen3_5",
+    description=(
+        f"{_VERIFY_TEXT} and quantized per value head to E4M3FN, with scale=max(amax,1e-10)/448. "
+        "Unindexed state slots and all other inputs are preserved."
+    ),
+    axes=_VERIFY_AXES,
+    attrs=_VERIFY_ATTRS,
+    constraints=_VERIFY_CONSTRAINTS,
+    inputs=_VERIFY_INPUTS,
+    outputs={n: _PREFILL.outputs[n] for n in ("values", "scales")},
+    layout_variants=_VERIFY_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnVerifyGroupFp8QuantReference(),
+    baseline=GdnVerifyGroupFp8QuantBaseline(),
+)
+
+GDN_VERIFY_TOKEN_FP8_QUANT = OpContract(
+    contract_id="gdn_verify_token_fp8_quant@1.0",
+    op_type="qwen3_5",
+    description=(
+        f"{_VERIFY_TEXT} and quantized per row to E4M3FN over all its value heads, with "
+        "scale=max(amax,1e-10)/448, the values multiplied by 1/scale. Unindexed state slots and all "
+        "other inputs are preserved."
+    ),
+    axes=_VERIFY_AXES,
+    attrs=_VERIFY_ATTRS,
+    constraints=_VERIFY_CONSTRAINTS,
+    inputs=_VERIFY_INPUTS,
+    outputs={
+        "values": TensorSpec(
+            description="Per-row E4M3FN values.",
+            shape=("n_tokens", "value_width"),
+            dtype=_FP8,
+            error_bounds=_PREFILL.outputs["values"].error_bounds,
+        ),
+        "scales": TensorSpec(
+            description="One FP32 scale per row.",
+            shape=("n_tokens", 1),
+            dtype=_FP32,
+            error_bounds=_PREFILL.outputs["scales"].error_bounds,
+        ),
+    },
+    layout_variants=_VERIFY_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnVerifyTokenFp8QuantReference(),
+    baseline=GdnVerifyTokenFp8QuantBaseline(),
+)
+
+GDN_VERIFY = OpContract(
+    contract_id="gdn_verify@1.0",
+    op_type="qwen3_5",
+    description=f"{_VERIFY_TEXT}. Unindexed state slots and all other inputs are preserved.",
+    axes=_VERIFY_AXES,
+    attrs=_VERIFY_ATTRS,
+    constraints=_VERIFY_CONSTRAINTS,
+    inputs=_VERIFY_INPUTS,
+    outputs={"normalized": _PREFILL.outputs["normalized"]},
+    layout_variants=_VERIFY_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnVerifyReference(),
+    baseline=GdnVerifyBaseline(),
+)
+# Speculative verify under sglang's ReplaySSM spec ring (--enable-linear-replayssm-spec, a BF16
+# checkpoint; Qwen3.8 / qwen4_exp, sigmoid output gate): the checkpoint stays as it is, and each
+# draft token's compact record (its update, normalized key and log decay) goes to the request's
+# circular ring, which sglang's commit folds into the checkpoint after acceptance.
+_REPLAY_AXES = {
+    "n_sequences": axis("Verified requests, padding requests included.", 1, 256, is_var=True),
+    "n_tokens": axis("Draft tokens of all requests, request by request.", 1, 1024, is_var=True),
+    "n_slots": axis("Allocated checkpoint slots.", 1, 4096, is_var=True, any_size=True),
+    "n_replay_rows": axis("Rows of the per-request rings and cursors.", 1, 1024, is_var=True, any_size=True),
+    "n_inter_rows": axis("Rows of the per-request conv windows.", 1, 1024, is_var=True, any_size=True),
+    "ring_len": axis("Ring positions per request (a power of two).", 8, 64),
+    "n_v_heads": axis("Value heads on this rank.", 1, 64),
+    "key_dim": axis("Key head width.", 128, 128),
+    "value_dim": axis("FP8 group and value-head width.", 128, 128),
+    "conv_dim": axis("Convolution channels.", 384, 12288),
+    "value_width": derived_axis("Total value width.", "n_v_heads * value_dim"),
+    "n_k_heads": derived_axis("Key heads on this rank.", "(conv_dim - value_width) // (2 * key_dim)"),
+    "projection_dim": derived_axis("Q/K/V/Z projection width.", "conv_dim + value_width"),
+    "gate_dim": derived_axis("B/A projection width.", "2 * n_v_heads"),
+}
+_REPLAY_CONSTRAINTS = (
+    "conv_dim > value_width",
+    "(conv_dim - value_width) % (2 * key_dim) == 0",
+    "n_k_heads >= 1",
+    "n_v_heads % n_k_heads == 0",
+    "n_tokens == draft_tokens * n_sequences",
+    "ring_len >= 2 * draft_tokens",
+    # a power of two: sglang's launcher asserts it, and positions wrap by masking with ring_len - 1
+    "bit_length(ring_len - 1) < bit_length(ring_len)",
+    "n_replay_rows >= n_sequences",
+    "n_inter_rows >= n_sequences",
+    "n_sequences <= n_slots",
+)
+# The ring keeps each FP32 record as a BF16 high part and the BF16 rest (sglang's commit sums them).
+# Kernel and reference sum in different orders, so a value near a BF16 rounding boundary may round its
+# high part one ulp apart (2**-8 of it, within the relative bound) and its low part by that ulp:
+# at the drawn magnitudes (|update| up to ~16, |key| <= 1) at most 2**-4 and 2**-8. An update also
+# carries its value channel, SiLU's output rounded to BF16: where that rounding falls on a boundary,
+# two correct kernels' channels are one BF16 ulp apart (up to 2**-5 below 8), and so is that one
+# element of the update, however small the element itself came out; the absolute part of the high
+# bound allows that step. These bounds alone would pass a low part of zeros: the reference's check
+# also compares each record's high + low sum.
+_RING_D_HIGH = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=2**-7)
+_RING_D_LOW = ToleranceBound(absolute_tolerance=2**-3, relative_tolerance=0)
+_RING_K_HIGH = ToleranceBound(absolute_tolerance=1e-4, relative_tolerance=2**-7)
+_RING_K_LOW = ToleranceBound(absolute_tolerance=2**-6, relative_tolerance=0)
+_REPLAY_INPUTS = {
+    **{n: _PREFILL.inputs[n] for n in ("projected_qkvz", "projected_ba", "conv_state")},
+    "delta_state": _tensor(
+        "Checkpoints before the window, value dimension first; read only.",
+        ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+        _BF16,
+    ),
+    "cache_indices": _tensor(
+        "Each request's distinct checkpoint slot, or -1 for a padding request.",
+        ("n_sequences",),
+        _INT32,
+        # drawn distinct, -1 among them at most once: sglang's replay chain, the baseline, takes a
+        # padding request by its -1 (the conv update's pad slot, the replay kernel's null block)
+        distribution=IntRangeDistribution(lo=-1, hi="n_slots - 1", distinct=True),
+    ),
+    "replay_indices": _tensor(
+        "Each request's distinct ring and cursor row (its request slot).",
+        ("n_sequences",),
+        DTypeSpec(any_of=(DType.INT32, DType.INT64)),
+        distribution=IntRangeDistribution(lo=0, hi="n_replay_rows - 1", distinct=True),
+    ),
+    "inter_indices": _tensor(
+        "Each request's distinct conv window row.",
+        ("n_sequences",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=0, hi="n_inter_rows - 1", distinct=True),
+    ),
+    "inter_conv": _tensor(
+        "Convolution inputs from the history's second token through the last draft token.",
+        ("n_inter_rows", "conv_dim", 6),
+        _BF16,
+        mutable=True,
+        bound=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+    ),
+    "ring_d": _tensor(
+        "Ring update vectors, high BF16 part.",
+        ("n_replay_rows", "n_v_heads", "ring_len", "value_dim"),
+        _BF16,
+        mutable=True,
+        bound=_RING_D_HIGH,
+    ),
+    "ring_d_lo": _tensor(
+        "Ring update vectors, low BF16 part.",
+        ("n_replay_rows", "n_v_heads", "ring_len", "value_dim"),
+        _BF16,
+        mutable=True,
+        bound=_RING_D_LOW,
+    ),
+    "ring_k": _tensor(
+        "Ring normalized keys, high BF16 part.",
+        ("n_replay_rows", "n_k_heads", "ring_len", "key_dim"),
+        _BF16,
+        mutable=True,
+        bound=_RING_K_HIGH,
+    ),
+    "ring_k_lo": _tensor(
+        "Ring normalized keys, low BF16 part.",
+        ("n_replay_rows", "n_k_heads", "ring_len", "key_dim"),
+        _BF16,
+        mutable=True,
+        bound=_RING_K_LOW,
+    ),
+    "ring_g": _tensor(
+        "Ring log decays.",
+        ("n_replay_rows", "n_v_heads", "ring_len"),
+        _FP32,
+        mutable=True,
+        bound=ToleranceBound(absolute_tolerance=1e-5, relative_tolerance=1e-5),
+    ),
+    "write_pos": _tensor(
+        "Committed ring records per row: 0, as sglang's commit folds the ring into a BF16 checkpoint "
+        "after every verify.",
+        ("n_replay_rows",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=0, hi=0),
+    ),
+    "cache_base": _tensor(
+        "Ring position of each row's oldest committed record.",
+        ("n_replay_rows",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=0, hi="ring_len - 1"),
+    ),
+    **{n: _PREFILL.inputs[n] for n in ("conv_weight", "a_log", "dt_bias", "norm_weight", "scale", "eps")},
+}
+
+GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT = OpContract(
+    contract_id="gdn_replay_verify_token_fp8_quant@1.0",
+    op_type="qwen3_5",
+    description=(
+        "GDN speculative verify of draft chains against sglang's ReplaySSM spec ring "
+        "(Qwen3.8, sigmoid output gate): draft_tokens rows per request, request by request, from "
+        "Q/K/V/Z and B/A projections whose rows may lie apart. A request whose cache index is -1 "
+        "is padding: it reads and changes no state, window or ring row, and its values are zero. "
+        "Every other request uses its distinct slot, its distinct replay_indices row r and its "
+        "distinct inter_indices row. Its convolution window is the slot's three-token history "
+        "followed by its rows' Q/K/V channels; draft token t convolves window positions t..t+3 "
+        "with width four, each tap's product rounded to BF16 and the four summed in FP32, oldest "
+        "first, and its SiLU is rounded to BF16. inter_conv's row becomes window positions 1..6, "
+        "and conv_state's slot the last three draft tokens' channels. Q and K are L2-normalized "
+        "(1/sqrt(sum+1e-6)) in FP32 and Q multiplied by scale. The FP32 state starts from the "
+        "slot's delta_state (unchanged), advanced over ring row r's write_pos committed records "
+        "from position cache_base (state = exp(g) state + d k^T, d and k high plus low parts, "
+        "positions mod ring_len). Each draft token applies the gated delta rule with FP32 "
+        "beta=sigmoid(b) and g = -exp(a_log) softplus(a + dt_bias) in [value,key] order; while "
+        "write_pos + t < ring_len its update u = beta (v - exp(g) h k), its normalized key and g "
+        "go to ring position (cache_base + write_pos + t) mod ring_len, u and k as a BF16 high "
+        "part and the BF16 rest; other ring positions and rows are left alone. The core output "
+        "is rounded to BF16, gated RMS-normalized with norm_weight and sigmoid of the row's Z, "
+        "rounded to BF16 and quantized per row to E4M3FN over all its value heads, with "
+        "scale=max(amax,1e-10)/448, the values multiplied by 1/scale. Unindexed slots and rows "
+        "and all other inputs are preserved."
+    ),
+    axes=_REPLAY_AXES,
+    attrs=_VERIFY_ATTRS,
+    constraints=_REPLAY_CONSTRAINTS,
+    inputs=_REPLAY_INPUTS,
+    outputs=GDN_VERIFY_TOKEN_FP8_QUANT.outputs,
+    layout_variants=_VERIFY_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnReplayVerifyTokenFp8QuantReference(),
+    baseline=GdnReplayVerifyTokenFp8QuantBaseline(),
+)
+# After a verify step sglang advances each request's ring cursors by its accepted tokens and folds the ring's
+# history into the request's BF16 checkpoint for all GDN layers at once (commit_gdn_replayssm_circular): a flush row
+# folds write_pos records; a row with a mamba track slot snapshots the state at its accepted step there.
+# The kernel walks the records in FP32 in its own order. Drawn log decays are N(0, 1), so a state may grow by
+# exp(16) over a ring and cancel to a small value, where its FP32 rounding is large next to that value: a few
+# elements in a billion; an SQNR bound against the FP64 walk.
+_STATE_FOLD = SqnrBound(min_sqnr_db=40.0)
+_EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
+GDN_REPLAY_COMMIT = OpContract(
+    contract_id="gdn_replay_commit@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Fold of sglang's ReplaySSM spec ring into the BF16 checkpoints of all GDN layers after a verify step, its "
+        "cursors already advanced (the cursor reset after the fold is sglang's). A request whose state index is -1 "
+        "is padding and changes nothing. For request i with ring row r, n = write_pos[r] and record t at ring "
+        "position (cache_base[r] + t) mod ring_len (t < ring_len): log decay g_t, update d_t = ring_d + ring_d_lo "
+        "and key k_t = ring_k + ring_k_lo (key head h // (n_v_heads / n_k_heads)), summed in FP32. S_j is the FP32 "
+        "[value,key] state after j records from the checkpoint S_0 at state_indices[i]: S_j = exp(g) S_(j-1) + d "
+        "k^T. Where is_flush[r] != 0 the checkpoint becomes S_min(n, ring_len) rounded to BF16. Where "
+        "track_steps[i] >= 0 and track_indices[i] >= 0, the checkpoint slot track_indices[i] becomes S_j rounded "
+        "to BF16 with j = n - accept_lens[i] + track_steps[i] + 1 clamped to [0, ring_len], from the checkpoint "
+        "before the fold. folded[i] is the records request i folded: min(n, ring_len) where it folds, else 0. "
+        "Every other slot and input is preserved."
+    ),
+    axes={
+        "n_layers": axis("GDN layers.", 1, 128),
+        "n_sequences": axis("Committed requests, padding included.", 1, 1024, is_var=True, any_size=True),
+        "n_slots": axis("Checkpoint slots: state and track slots.", 2, 8192, is_var=True, any_size=True),
+        "n_replay_rows": axis("Rows of the rings and cursors.", 1, 2048, is_var=True, any_size=True),
+        "ring_len": axis("Ring positions per request (a power of two).", 8, 64),
+        "n_v_heads": axis("Value heads on this rank.", 1, 64),
+        "n_k_heads": axis("Key heads on this rank.", 1, 64),
+        "key_dim": axis("Key head width.", 128, 128),
+        "value_dim": axis("Value head width.", 128, 128),
+    },
+    constraints=(
+        "n_v_heads % n_k_heads == 0",
+        "bit_length(ring_len - 1) < bit_length(ring_len)",
+        "n_slots >= 2 * n_sequences + 2",
+        "n_replay_rows >= n_sequences",
+    ),
+    inputs={
+        "checkpoint": _tensor(
+            "BF16 checkpoints of all GDN layers, value dimension first.",
+            ("n_layers", "n_slots", "n_v_heads", "value_dim", "key_dim"),
+            _BF16,
+            mutable=True,
+            bound=_STATE_FOLD,
+        ),
+        "ring_d": _tensor(
+            "Ring updates, high BF16 part.",
+            ("n_layers", "n_replay_rows", "n_v_heads", "ring_len", "value_dim"),
+            _BF16,
+        ),
+        "ring_d_lo": _tensor(
+            "Ring updates, low BF16 part.",
+            ("n_layers", "n_replay_rows", "n_v_heads", "ring_len", "value_dim"),
+            _BF16,
+        ),
+        "ring_k": _tensor(
+            "Ring keys, high BF16 part.",
+            ("n_layers", "n_replay_rows", "n_k_heads", "ring_len", "key_dim"),
+            _BF16,
+        ),
+        "ring_k_lo": _tensor(
+            "Ring keys, low BF16 part.",
+            ("n_layers", "n_replay_rows", "n_k_heads", "ring_len", "key_dim"),
+            _BF16,
+        ),
+        "ring_g": _tensor("Ring log decays.", ("n_layers", "n_replay_rows", "n_v_heads", "ring_len"), _FP32),
+        "state_indices": _tensor(
+            "Each request's checkpoint slot, or -1 for padding; drawn in the lower half of the slots.",
+            ("n_sequences",),
+            DTypeSpec(any_of=(DType.INT32, DType.INT64)),
+            distribution=IntRangeDistribution(lo=-1, hi="n_slots // 2 - 1", distinct=True),
+        ),
+        "replay_indices": _tensor(
+            "Each request's ring and cursor row.",
+            ("n_sequences",),
+            DTypeSpec(any_of=(DType.INT32, DType.INT64)),
+            distribution=IntRangeDistribution(lo=0, hi="n_replay_rows - 1", distinct=True),
+        ),
+        "write_pos": _tensor(
+            "Records per row, the accepted tokens added by sglang's cursor advance.",
+            ("n_replay_rows",),
+            _INT32,
+            # sglang folds a BF16 checkpoint at every commit: a ring holds one verify's accepted tokens, at most
+            # its draft tokens, and its ring is at least twice as long (ring_len 16 for 4 draft tokens)
+            distribution=IntRangeDistribution(lo=0, hi="ring_len // 4"),
+        ),
+        "cache_base": _tensor(
+            "Ring position of each row's oldest record.",
+            ("n_replay_rows",),
+            _INT32,
+            distribution=IntRangeDistribution(lo=0, hi="ring_len - 1"),
+        ),
+        "is_flush": _tensor(
+            "Whether a row folds.",
+            ("n_replay_rows",),
+            DTypeSpec(any_of=(DType.INT8,)),
+            distribution=IntRangeDistribution(lo=0, hi=1),
+        ),
+        "accept_lens": _tensor(
+            "Accepted tokens of each request, its bonus token included.",
+            ("n_sequences",),
+            _INT32,
+            distribution=IntRangeDistribution(lo=1, hi="ring_len // 4"),
+        ),
+        "track_indices": _tensor(
+            "Each request's track slot (its ping-pong buffer), drawn in the upper half of the slots.",
+            ("n_sequences",),
+            _INT64,
+            distribution=IntRangeDistribution(lo="n_slots // 2", hi="n_slots - 1", distinct=True),
+        ),
+        "track_steps": _tensor(
+            "The step of the draft window to snapshot, or -1.",
+            ("n_sequences",),
+            DTypeSpec(any_of=(DType.INT32, DType.INT64)),
+            # sglang's position in the draft window (spec_utils): up to the draft tokens - 1
+            distribution=IntRangeDistribution(lo=-1, hi="ring_len // 4 - 1"),
+        ),
+    },
+    outputs={
+        "folded": TensorSpec(
+            description="Records each request folded into its checkpoint.",
+            shape=("n_sequences",),
+            dtype=_INT32,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnReplayCommitReference(),
+    baseline=GdnReplayCommitBaseline(),
+)
+# Qwen3.8's (qwen4_exp) GDN prefill in two ops, as a breakable prefill CUDA graph splits the layer:
+# the core between the input projections and the gated norm, which reads the batch's live sequences
+# and slots and so runs in the graph's eager break, and the sigmoid-gated norm with out_proj's
+# per-token FP8 quantization, whose shapes are the graph bucket's alone, inside a captured segment.
+_CORE_AXES = {
+    "n_tokens": axis("Tokens in this prefill.", 1, 16384, is_var=True, any_size=True),
+    "n_sequences": axis("Sequences, each with its own state slot.", 1, 2047, is_var=True, any_size=True),
+    "n_slots": axis("Allocated state slots.", 1, 4096, is_var=True, any_size=True),
+    "n_v_heads": axis("Value heads on this rank.", 1, 64),
+    "key_dim": axis("Key head width.", 128, 128),
+    "value_dim": axis("Value head width.", 128, 128),
+    "conv_dim": axis("Convolution channels.", 384, 12288),
+    "value_width": derived_axis("Total value width.", "n_v_heads * value_dim"),
+    "n_k_heads": derived_axis("Key heads on this rank.", "(conv_dim - value_width) // (2 * key_dim)"),
+    "projection_dim": derived_axis("Q/K/V/Z projection width.", "conv_dim + value_width"),
+    "gate_dim": derived_axis("B/A projection width.", "2 * n_v_heads"),
+    "n_starts": axis("Sequence boundaries.", 2, 2048, is_var=True, any_size=True),
+}
+_CORE_CONSTRAINTS = (
+    "n_starts == n_sequences + 1",
+    "conv_dim > value_width",
+    "(conv_dim - value_width) % (2 * key_dim) == 0",
+    "n_k_heads >= 1",
+    "n_v_heads % n_k_heads == 0",
+    "n_sequences <= n_tokens",
+    "n_sequences <= n_slots",
+)
+# a BF16 state rounds every chunk's states and the store; the FP32 snapshot is the walk's own state
+_STATE_BOUND = ToleranceBound(absolute_tolerance=2e-2, relative_tolerance=1e-2)
+_CORE_INPUTS = {
+    "projected_qkvz": _tensor(
+        "Contiguous Q, K, V, Z columns; Z is not read.", ("n_tokens", "projection_dim"), _BF16
+    ),
+    "projected_ba": _tensor("Contiguous B then A columns.", ("n_tokens", "gate_dim"), _BF16),
+    "conv_state": _PREFILL.inputs["conv_state"],
+    "delta_state": _tensor(
+        "Live recurrent matrices, value dimension first.",
+        ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+        _STATE,
+        mutable=True,
+        bound=_STATE_BOUND,
+    ),
+    "cache_indices": _PREFILL.inputs["cache_indices"],
+    "cu_seqlens": _tensor(
+        "Cumulative sequence boundaries.",
+        ("n_starts",),
+        _INT32,
+        distribution=CuSeqlensDistribution(min_seqlen=1, total="n_tokens"),
+    ),
+    "has_initial_state": _PREFILL.inputs["has_initial_state"],
+    "track_chunk_idx": _tensor(
+        "Per sequence, the chunk before which its state is snapshotted, or -1.",
+        ("n_sequences",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=-1, hi="n_tokens // 64"),
+    ),
+    "track_state": _tensor(
+        "Per-sequence FP32 state snapshots, value dimension first.",
+        ("n_sequences", "n_v_heads", "value_dim", "key_dim"),
+        _FP32,
+        mutable=True,
+        bound=_STATE_BOUND,
+    ),
+    "conv_weight": _PREFILL.inputs["conv_weight"],
+    "a_log": _PREFILL.inputs["a_log"],
+    "dt_bias": _PREFILL.inputs["dt_bias"],
+    "scale": _PREFILL.inputs["scale"],
+}
+
+GDN_PREFILL_CORE = OpContract(
+    contract_id="gdn_prefill_core@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN prefill core, from the contiguous Q/K/V/Z and B/A projections to the BF16 "
+        "attention output before the gated norm. cu_seqlens partitions all tokens into positive "
+        "sequences; each uses its distinct cache_indices slot, read only where has_initial_state "
+        "(a fresh sequence starts from a zero convolution history and a zero state). The causal "
+        "width-four SiLU convolution of the Q/K/V columns (history first, FP32 sums) is rounded to "
+        "BF16; Q and K are L2-normalized (1/sqrt(sum+1e-6)) and rounded to BF16. Each token applies "
+        "the gated delta rule with beta=sigmoid(b) rounded to BF16 and g = -exp(a_log) "
+        "softplus(a + dt_bias) to the FP32 [value,key] state; the output scale (q S^T) is rounded "
+        "to BF16. The slot's conv_state becomes the sequence's last three convolution inputs "
+        "(older history for a shorter sequence) and its delta_state the final state in its dtype. "
+        "Where 0 <= track_chunk_idx < the sequence's 64-token chunk count, track_state's row becomes "
+        "the FP32 state before that chunk; other rows are left alone. Unindexed slots and all other "
+        "inputs are preserved."
+    ),
+    axes=_CORE_AXES,
+    constraints=_CORE_CONSTRAINTS,
+    inputs=_CORE_INPUTS,
+    outputs={
+        "core": TensorSpec(
+            description="BF16 attention output, before the gated norm.",
+            shape=("n_tokens", "n_v_heads", "value_dim"),
+            dtype=_BF16,
+            # sglang's chain is ~43-48 dB from the FP32 recurrence at N(0, 1) projections
+            error_bounds=SqnrBound(min_sqnr_db=35.0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnPrefillCoreReference(),
+    baseline=GdnPrefillCoreBaseline(),
+)
+
+GDN_SIGMOID_NORM_TOKEN_FP8_QUANT = OpContract(
+    contract_id="gdn_sigmoid_norm_token_fp8_quant@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN output gate and out_proj's per-token FP8 input: each value head of a core row "
+        "is RMS-normalized in FP32 (mean square plus eps), multiplied by norm_weight and by "
+        "sigmoid of the row's gate (the Z columns of the packed projection, read in place) and "
+        "rounded to BF16; the row is quantized to E4M3FN over all its value heads, with "
+        "scale=max(amax,1e-10)/448 and the values divided by it."
+    ),
+    axes={
+        "n_tokens": axis("Rows.", 1, 16384, is_var=True, any_size=True),
+        "n_v_heads": axis("Value heads on this rank.", 1, 64),
+        "value_dim": axis("Value head width.", 128, 128),
+        "value_width": derived_axis("Total value width.", "n_v_heads * value_dim"),
+    },
+    inputs={
+        "core": _tensor("BF16 attention output rows.", ("n_tokens", "n_v_heads", "value_dim"), _BF16),
+        "gate": _tensor("The output gate's Z rows.", ("n_tokens", "n_v_heads", "value_dim"), _BF16),
+        "norm_weight": _PREFILL.inputs["norm_weight"],
+        "eps": _PREFILL.inputs["eps"],
+    },
+    outputs=GDN_VERIFY_TOKEN_FP8_QUANT.outputs,
+    # sglang's gate is the Z columns of the packed Q/K/V/Z projection: rows a projection row apart
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(
+                detect_facts=(LayoutFact(location="arg", name="gate_storage", expected_value="row_major"),)
+            ),
+            "strided_rows": LayoutVariant(
+                layouts={"gate": StridedRows()},
+                detect_facts=(
+                    LayoutFact(location="arg", name="gate_storage", expected_value="strided_rows"),
+                ),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnSigmoidNormTokenFp8QuantReference(),
+    baseline=GdnSigmoidNormTokenFp8QuantBaseline(),
+)
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
 # The FP8 pools' bytes that the kernels' 32-bit offsets address: larger pools stay on sglang.
 _POOL_BYTES = 2**31
@@ -678,8 +1372,16 @@ GATED_ATTENTION_PREFILL = OpContract(
 CONTRACTS = (
     GDN_PREFILL_GROUP_FP8_QUANT,
     GDN_PREFILL,
+    GDN_PREFILL_SIGMOID_GATE,
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_DECODE,
+    GDN_VERIFY_GROUP_FP8_QUANT,
+    GDN_VERIFY_TOKEN_FP8_QUANT,
+    GDN_VERIFY,
+    GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
+    GDN_REPLAY_COMMIT,
+    GDN_PREFILL_CORE,
+    GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
     GATED_ATTENTION_DECODE,
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,

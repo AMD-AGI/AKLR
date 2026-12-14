@@ -46,7 +46,7 @@ python -m aklr validate <schema>
   states (ids that may come in any order) is the op's own `check`
   ([Reference and baseline](#reference-and-baseline)).
 - **Fast**: a workload's `speedup` is a lower bound of the baseline's time over the kernel's, both in a
-  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the entry
+  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the hard entry
   threshold (`DEFAULT_MIN_SPEEDUP`, 1.05 by default) or more; dispatch serves only the workloads at
   `AKLR_MIN_SPEEDUP` (1.05 by default) or more.
 
@@ -112,7 +112,8 @@ aklr/plugins/aiter/
 
 - A contract with `ranks` (the attr holding the group size, e.g. `ep_size`) is called by every rank of its group
   at once. The bench runs a process a rank, one device each, in one `torch.distributed` group; each rank draws every
-  rank's inputs on its own device and calls with its own. Its reference is a `DistOpReference`, whose
+  rank's inputs on its own device and calls with its own. An input declared `shared` (below) is drawn from rank 0's
+  seed for every rank, so every rank passes the same values. Its reference is a `DistOpReference`, whose
   `reference(calls, rank)` takes every rank's call in rank order, all on the calling rank's device, and returns rank
   `rank`'s outputs. Its baseline is a `DistOpBaseline`, whose `profile` starts every rank's call together; its
   `setup()` runs once each rank's process is in the group. The group size is the contract's `ranks` at the
@@ -193,7 +194,10 @@ read through the op's `contract.py`); a schema file's `inputs` and `outputs` ite
   required input such as a KV cache) lets the kernel write it in place; it is not required to, and the input shares
   no byte with another input. The outputs and the mutable inputs are the op's mutable tensors
   (`OpContract.mutable_tensors`): each is checked against the reference after a call, under its `error_bounds`;
-  every other input must be left unchanged.
+  every other input must be left unchanged. `shared` (only when `true`, on a tensor input of a contract with
+  `ranks`; `OpContract` refuses it on an output or without `ranks`) states that every rank of the group passes the
+  same values, such as a tensor-parallel layer's replicated weights: the bench draws it from rank 0's seed on every
+  rank, a rank's other inputs from its own. Like `mutable`, it is not part of a schema file's text.
 - `storage_shape` is the shape of the bytes the kernel receives: const axes are ints, var axes stay names or
   expressions such as `ceil_div(m, 256) * 256`. A 4-bit dtype packs two values into one stored element along the
   last dimension. For integers, call `storage_shape_of(tensor, point)` on the op's contract; from the json alone,
@@ -500,22 +504,12 @@ A schema file carries no semantics stamp. After a change to the schema format, r
 |---|---|---|
 | `python -m aklr export [--from DIR] [--to DIR] [--language L]` | export (`--from` and `--to` default to `AKLR_EXPORT_DIR`, else `./aklr_export`; `--language` required); fails with `no calls.*.jsonl in DIR` when there are no calls | 0 done, 1 error, 2 usage |
 | `python -m aklr export check` | checks every committed schema and `impls/`; no GPU, no environment | 0 clean, 1 problems on stderr, 2 usage |
-| `python -m aklr validate [PATH ...] [--base REV] [--validators audit,bench] [--under DIR] [--exclude DIR] [--no-timing] [--num-trials N] [--isolate OP_TYPE] ...` | the audit and bench validators (default: both; `--validators` names which, and each runs whatever the other reports); writes `aklr_validation/report.json`, `report.md` and the measured schemas under `schemas/`. `--under` keeps the schemas under DIR, `--exclude` drops them; `--num-trials N` sets the trials per workload (default 3), `--isolate OP_TYPE` runs that op type's bench tasks in fresh processes; `--no-timing` builds and checks the kernels only, on the workloads not recorded `failed` (dispatch never serves those), timing and writing back nothing; any finding fails it. A schema whose `kernel.requires` the environment misses is skipped, as dispatch skips it | 0 passed, 1 failed, 2 usage, 3 aborted |
+| `python -m aklr validate [PATH ...] [--base REV] [--validators audit,bench,sanitize,verify] [--under DIR] [--exclude DIR] [--no-timing] [--num-trials N] [--isolate OP_TYPE] ...` | the audit, bench, sanitize and verify validators (default: all four; `--validators` names which, and each runs whatever the others report; sanitize and verify use the tools installed by `.github/scripts/install_validation_deps.sh <prefix>` and leave paths unchecked without them); writes `aklr_validation/report.json`, `report.md` and the measured schemas under `schemas/`. `--under` keeps the schemas under DIR, `--exclude` drops them; `--num-trials N` sets the trials per workload (default 3), `--isolate OP_TYPE` runs that op type's bench tasks in fresh processes; `--no-timing` builds and checks the kernels only, on the workloads not recorded `failed` (dispatch never serves those), timing and writing back nothing; any finding fails it. A schema whose `kernel.requires` the environment misses is skipped, as dispatch skips it | 0 passed, 1 failed, 2 usage, 3 aborted |
 
 Options and validators of `validate`: `python -m aklr validate --help`.
 
 ## Environment variables
 
-Read only by `RuntimeEnv()` in `aklr/core/platform/env.py`.
-
-| Variable | Values | Effect |
-|---|---|---|
-| `AKLR_DISABLE` | `1`, `0`, unset, `<contract_id>,...` | emergency stop: every contract, or the listed ones, falls back |
-| `AKLR_MIN_SPEEDUP` | a finite number | the least measured `speedup` over the baseline that a workload needs to be served, default `1.05`; `0` or less also serves unmeasured workloads, never a `failed` one |
-| `AKLR_KERNEL_CACHE_DIR` | a path | where kernels are materialized; default `${XDG_CACHE_HOME:-$HOME/.cache}/aklr/kernels` |
-| `AKLR_EXPORT` | `1`, `0`, unset | record calls; any other value is an error |
-| `AKLR_EXPORT_DIR` | a path | the export directory, default `./aklr_export`; setting it alone records nothing |
-| `AKLR_MEASURED_DIR` | a path | a directory laid out like the checkout whose schemas replace the committed ones they name |
-| `AKLR_SGLANG_PLUGIN` | `1`, `0`, unset | `1`: the sglang plugin hooks sglang's layers to its ops and registers its monokernel specs (`aklr/plugins/README.md`); any other value is an error |
-| `AKLR_AITER_PLUGIN` | `1`, `0`, unset | `1`: the sglang and vLLM plugins enable AKLR as a provider of aiter's kernel plugin interface (`aklr/plugins/README.md`), whatever `AKLR_SGLANG_PLUGIN` and `AKLR_VLLM_PLUGIN` say; any other value is an error |
-| `AKLR_TRACE` | `plugin`, `op`, `all`, `0`, unset | log, as warnings, each distinct hooked call once per process: `plugin` the vLLM and sglang routes (`[aklr plugin]` lines, logger `aklr.trace.plugin`), `op` every op api dispatch, including the ones aiter makes (`[aklr op]` lines, logger `aklr.trace.op`: the Point, and the kernel serving it or the fallback reason), `all` both; CUDA graph replays run no Python and log nothing; any other value is an error |
+Every `AKLR_*` variable AKLR reads, with its values and default: [`docs/env.md`](../../../docs/env.md),
+generated from the declarations in `aklr/core/platform/env.py`. A value outside the documented ones is
+an error.

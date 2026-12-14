@@ -59,9 +59,10 @@ def row_major_inputs(
     rank: int = 0,
 ) -> dict[str, Any]:
     """Every present input of ``workload`` row-major, drawn on ``device``, in schema order;
-    ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. The
-    values depend on the device's generator: a GPU's differ from the CPU's and between
-    GPU models."""
+    ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. A ranks
+    contract's ``shared`` inputs are drawn from rank 0's seed whatever ``rank``: every rank
+    gets the same values. The values depend on the device's generator: a GPU's differ from
+    the CPU's and between GPU models."""
     import torch
 
     symbols = {
@@ -71,6 +72,8 @@ def row_major_inputs(
     }
     symbols.update(workload["axes"])
     root_hash = workload_hash(schema["name"], workload)
+    # a shared input is the group's: every rank draws rank 0's values
+    group_seed = derive_seed(root_hash, input_set)
     input_set_seed = derive_seed(root_hash, input_set, *([rank] if rank else []))
     scalars = workload.get("scalars", {})
     inputs = {}
@@ -81,7 +84,9 @@ def row_major_inputs(
         elif name in distributions:
             dims = [d if isinstance(d, int) else symbols[d] for d in declaration["shape"]]
             dtype = declaration["dtype"]["any_of"][0]
-            seed = derive_seed(input_set_seed, "initialize", name)
+            seed = derive_seed(
+                group_seed if declaration.get("shared") else input_set_seed, "initialize", name
+            )
             generator = torch.Generator(device).manual_seed(seed)
             try:
                 with torch.device(device):

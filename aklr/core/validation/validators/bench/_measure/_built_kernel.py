@@ -45,14 +45,18 @@ class BuiltKernel:
         )
         return cls(schema, dispatcher, device)
 
-    def call(self, inputs: Mapping[str, Any], axes: Mapping[str, int]) -> dict[str, Any]:
-        return ContractWorkload.of(self.schema, axes).assemble_call(inputs, self.device)
+    def call(
+        self, inputs: Mapping[str, Any], axes: Mapping[str, int], sizes: Mapping[str, int] | None = None
+    ) -> dict[str, Any]:
+        return ContractWorkload.of(self.schema, axes, sizes).assemble_call(inputs, self.device)
 
-    def bind(self, inputs: Mapping[str, Any], axes: Mapping[str, int]) -> Callable[[], dict[str, Any]]:
+    def bind(
+        self, inputs: Mapping[str, Any], axes: Mapping[str, int], sizes: Mapping[str, int] | None = None
+    ) -> Callable[[], dict[str, Any]]:
         from aklr.core.runtime.dispatch import FallbackReason
 
         contract = self.dispatcher.contract
-        call = self.call(inputs, axes)
+        call = self.call(inputs, axes, sizes)
         allocated = dict.fromkeys(contract.allocated_outputs)
 
         def run() -> dict[str, Any]:

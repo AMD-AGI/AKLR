@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Merge one run's report site into the agentx/ section of the site-data branch, by target.
 
-`rerender` rebuilds that section's pages from the results it already holds, with this checkout's code.
+The section's previous state is kept under history/<its run id>/ (perf_utils.history), re-rendered
+like the latest one. `rerender` rebuilds that section's pages, and those of its past states, from the
+results they already hold, with this checkout's code.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from perf_utils import history
 from perf_utils.gh import repo_url
 
 from agentx.model_config import ConfigError, select_runs
@@ -89,6 +92,7 @@ def merge(site: Path, section: Path, source: dict, *, config: Path | str = DEFAU
     if missing := sorted("/".join(key) for key in run if key not in enabled):
         raise ConfigError(f"the run measured targets that are not enabled: {', '.join(missing)}")
 
+    previous = history.archive(section, source["run_id"])
     entries = dict(prior)
     for key, item in run.items():
         relative = target_path(*key)
@@ -110,14 +114,18 @@ def merge(site: Path, section: Path, source: dict, *, config: Path | str = DEFAU
     write_json(prior_path, manifest)
     (section / "index.html").write_text(render_index(manifest, home="../index.html"))
     write_json(section / "section.json", section_summary(manifest, source))
+    if previous is not None:
+        rerender_past(previous)
+    history.prune(section)
     return manifest
 
 
-def rerender(section: Path, *, git_dir: Path = REPO_ROOT) -> dict:
+def rerender(section: Path, *, git_dir: Path = REPO_ROOT, home: str = "../index.html") -> dict:
     """Re-render every target page and the index from the section's own results; no data changes.
 
     A page keeps the baseline it was published against. An older page that compared with a baseline
     since replaced by its own run cannot be rebuilt faithfully and is left as it is.
+    `home` is the dashboard home seen from the section's index.
     """
     manifest = read_json(section / "manifest.json")
     if manifest.get("schema") != SCHEMA:
@@ -153,8 +161,18 @@ def rerender(section: Path, *, git_dir: Path = REPO_ROOT) -> dict:
             shown, baseline, section / relative, url, git_dir, notice=page_notice(item, shown, historical)
         )
     write_json(section / "manifest.json", manifest)
-    (section / "index.html").write_text(render_index(manifest, home="../index.html"))
+    (section / "index.html").write_text(render_index(manifest, home=home))
     return manifest
+
+
+def rerender_past(snapshot: Path, *, git_dir: Path = REPO_ROOT) -> bool:
+    """Re-render one past state in place; one this code can no longer read keeps its pages."""
+    try:
+        rerender(snapshot, git_dir=git_dir, home=history.HOME)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        print(f"warning: kept the pages of history/{snapshot.name}: {error}", file=sys.stderr)
+        return False
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -205,4 +223,7 @@ def rerender_main(argv: list[str] | None = None) -> int:
         return 1
     for item in manifest["targets"]:
         print("/".join(target_key(item)) + (": re-rendered" if item.get("report") else ": index only"))
+    for snapshot in history.snapshots(args.section):
+        if rerender_past(snapshot):
+            print(f"history/{snapshot.name}: re-rendered")
     return 0

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """pipeline plans one group, sweeps it, reports, and removes the default work and cache."""
 
 from __future__ import annotations
@@ -13,9 +14,7 @@ def test_pipeline_rejects_a_target_with_several_frameworks(tmp_path, capsys):
     hub = tmp_path / "hub"
     hub.mkdir()
     out = tmp_path / "run"
-    code = pipeline.main(
-        ["--model", "dsv41flash-fp4", "--commit", COMMIT, "--hub", str(hub), "--out", str(out)]
-    )
+    code = pipeline.main(["--model", "kimik3-fp4", "--commit", COMMIT, "--hub", str(hub), "--out", str(out)])
     assert code == 1
     assert "select exactly one framework" in capsys.readouterr().err
     assert not out.exists()

@@ -13,7 +13,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from kernels_report.data_collect import Context, SchemaErrors, collect, read_measurements
 from kernels_report.report_render import write_section
 
@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-speedup", type=float, default=None)
     parser.add_argument("section", type=Path, help="kernels/ in a site-data checkout; replaced")
     args = parser.parse_args(argv)
-    min_speedup = args.min_speedup if args.min_speedup is not None else RuntimeEnv().min_speedup
+    min_speedup = args.min_speedup if args.min_speedup is not None else env.AKLR_MIN_SPEEDUP
 
     root = Path.cwd()
     commit = subprocess.run(

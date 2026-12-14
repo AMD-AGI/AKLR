@@ -59,6 +59,7 @@ __all__ = [
     "QWEN2_MOE_FP8_ROUTER_EXPERTS",
     "QWEN2_MOE_MXFP4_MOE",
     "QWEN2_MOE_MXFP4_ROUTER_EXPERTS",
+    "QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL",
     "QWEN2_MOE_ROUTER",
 ]
 
@@ -428,23 +429,44 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
         "MXFP4 weights (fused_moe's: fp4 values at an e8m0 scale per 32), each of its two "
         "linears taking its input in MXFP4 as aiter's per_1x32 fused_moe quantizes it (each "
         "1 x 32 block at an e8m0 scale); out is this rank's share of the block's output, which "
-        "the TP group sums after the call"
+        "the TP group sums after the call. The last intermediate_pad of each expert's gate rows, "
+        "of its up rows and of its w2 columns are padding the op ignores: sglang's loader pads the "
+        "intermediate size to aiter's alignment with them (zeros) and passes aiter that width, "
+        "which aiter's kernels skip"
     ),
     op_type="qwen2_moe",
     axes={
         **_TOKENS,
         "n_routed": _ROUTED,
         "n_experts": derived_axis(_SLOTS, "n_routed + 1"),
-        "inter_dim": axis("Expert intermediate size on this rank.", 128, 16384, multiple_of=128),
+        "inter_dim": axis(
+            "Expert intermediate size on this rank as stored, its padding included.",
+            128,
+            16384,
+            multiple_of=128,
+        ),
         "gate_up_rows": derived_axis("w1 rows: gate and up concatenated.", "2 * inter_dim"),
         "model_blocks": derived_axis("w1 scale columns.", "model_dim // 32"),
         "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
     },
-    attrs={"topk": attr("Routed experts per token.", 10, param_name="topk")},
+    attrs={
+        "topk": attr("Routed experts per token.", 10, param_name="topk"),
+        # sglang's QuarkW4A4MXFp4MoE: Qwen3.8-Flash-Next's 640 stored as 768 at TP1
+        "intermediate_pad": attr(
+            "Trailing padding of each half of w1's rows and of w2's columns, ignored.",
+            0,
+            128,
+            default=0,
+            param_name="intermediate_pad",
+            # the schemas committed before it keep their text and their kernels' parameters
+            optional=True,
+        ),
+    },
     constraints=(
         "topk <= n_routed",
         # makes the scales' padding a no-op
         "model_dim % 256 == 0 and inter_dim % 256 == 0",
+        "intermediate_pad < inter_dim",
     ),
     inputs={
         "hidden_states": _HIDDEN_STATES,
@@ -495,10 +517,33 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
     baseline=Qwen2MoeMxfp4RouterExpertsBaseline(),
 )
 
+# Prefill chunks come in any token count, so one measured schema serves them all: the same op with n_tokens any_size.
+# An any_size axis has no speedup floor per count: a schema serves every count of the range, so the range is the
+# chunks the op is for. Up to 16384, sglang's prefill budget of a forward (--max-prefill-tokens' default, which the
+# model's recipe keeps); from 2048, under which sglang's own path is as fast as the kernels measured so far.
+# Validated anew, not copied: a copy would keep what the verify op derived from its own axes (var_axes).
+QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL = OpContract(
+    **{
+        **{name: getattr(QWEN2_MOE_MXFP4_ROUTER_EXPERTS, name) for name in OpContract.model_fields},
+        "contract_id": "qwen2_moe_mxfp4_router_experts_prefill@1.0",
+        "axes": {
+            **QWEN2_MOE_MXFP4_ROUTER_EXPERTS.axes,
+            "n_tokens": axis(
+                "Tokens of a prefill chunk; one schema serves every count.",
+                2048,
+                16384,
+                is_var=True,
+                any_size=True,
+            ),
+        },
+    }
+)
+
 CONTRACTS = (
     QWEN2_MOE_ROUTER,
     QWEN2_MOE_FP8_EXPERTS,
     QWEN2_MOE_FP8_ROUTER_EXPERTS,
     QWEN2_MOE_MXFP4_MOE,
     QWEN2_MOE_MXFP4_ROUTER_EXPERTS,
+    QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL,
 )

@@ -174,7 +174,7 @@ PYTHONPATH=. python ~/make_gemm_schema.py ~/gemm_kernel
 
 ## 4. 本地验证
 
-验证包含两个相互独立的 validator：`audit` 负责检查文件格式、与 contract 的一致性以及第 3 节的各项编码规范，无需 GPU；`bench` 在 GPU 上检验正确性与性能。建议先运行 `audit`：
+验证包含三个相互独立的 validator：`audit` 负责检查文件格式、与 contract 的一致性以及第 3 节的各项编码规范，无需 GPU；`bench` 在 GPU 上检验正确性与性能；`verify` 编译每个 FlyDSL、Triton/Gluon、HIP 和 hsaco kernel，用 Volta 在编译出的 ISA 中查找 LDS 竞争、barrier 误用、读取未完成的 load 以及越界访问。建议先运行 `audit`：
 
 ```bash
 python -m aklr validate --validators audit aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
@@ -209,7 +209,7 @@ python -m aklr validate --base origin/main --validators audit,bench aklr/plugins
 | 部分 workload 标记为 `(demoted)`（降级） | 对应 workload 精度不达标（如 `numeric_mismatch`）或加速不足（`not_faster`）。推理时不会对其启用该 kernel；验证整体仍视为通过 | 优化 kernel，或从脚本中移除这些 `m` 值后重新生成 |
 | `no_qualifying_workload` | 没有任何 workload 同时满足正确性与加速比要求，验证失败 | 优化 kernel |
 
-精度误差排查与性能波动分析详见 `harness/skills/read-validation/SKILL.md`；kernel 性能优化指南详见 `harness/skills/kb/SKILL.md`。
+精度误差排查与性能波动分析详见 `harness/skills/read-validation/SKILL.md`；kernel 性能优化指南详见 `harness/skills/kernel-optimization-book/SKILL.md`。
 
 ## 5. 提交 PR 与生效流程
 

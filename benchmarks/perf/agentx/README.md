@@ -57,7 +57,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable the weekly schedule. Scheduled runs use the default branch and its recipe files.
+Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_AGENTX_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `17 10 * * 5` (10:17 UTC on Fridays).
 
 | Trigger | Model / target scope | Points | Duration per AKLR off/on measurement | Publish Pages |
 | --- | --- | --- | --- | --- |
@@ -245,6 +245,7 @@ models:
 | `models.<id>.advisory_env` | Model-level environment overriding global values. Conflicts with keys already set in the recipe's `launch.env` are rejected; `plan` sets device variables itself |
 | `models.<id>.targets.<target-id>.advisory_env` | Target-level environment overriding model and global values; conflicts with the recipe's `launch.env` keys are also rejected |
 | `...frameworks.<framework>.advisory_env` | Framework-level environment overriding the levels above. Do not set AKLR's switches here (`AKLR_DISABLE`, the framework's plugin switch and `AKLR_AITER_PLUGIN`); the executor sets them per mode. The same conflict rule applies |
+| `...frameworks.<framework>.aiter` | The AITER both modes serve on: `image` (default), the serving image's own, or `stack`, the commit `stack.json` pins, installed over it. `stack` has the `aiter.plugin` interface, through which the enabled mode serves AITER's ops from AKLR's kernels |
 
 Targets and frameworks within a model share its `weights` and `precision`. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json); see section 3.2.
 
@@ -344,6 +345,7 @@ The script downloads the Linux x64 runner, registers it with `config.sh --unatte
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_AGENTX_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `17 10 * * 5`. When unset, 10:17 UTC on Fridays |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | To hide the AgentX section | Set to `false` (any case) to omit the AgentX section from the deployed site. Unset or any other value shows it. |
 
 The selected target's `runner_label` in `agentx.yaml` must match registration's `--label`; both are `conductor-mi355x` in this example.

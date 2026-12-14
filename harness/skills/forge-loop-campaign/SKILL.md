@@ -39,10 +39,11 @@ rather than a person at a terminal.
 
 ## Step 2: launch in the background
 
-Read `$RUN/baseline.json` first. AKLR's timer reads every dispatch at about 4.1 µs or more, because its bench runner
-forces queue profiling, which costs that much per dispatch. A workload whose baseline runs near that floor reads as
-parity in CI whatever the kernel does there (a 1.7 µs kernel against a 2.6 µs baseline read 4.09 against 4.10 µs).
-Tell the user which workloads those are before you launch: the campaign can win nothing AKLR will show there.
+Read `$RUN/baseline.json` first. AKLR's timer reads every dispatch at about 2.2 µs or more: an empty kernel
+reads that behind the cache flush, about 0.4 µs over its time back to back
+(`read-validation/references/dispatch_floor.md`). A workload whose baseline runs near that floor reads
+close to parity in CI whatever the kernel does there.
+Tell the user which workloads those are before you launch: the campaign can win little AKLR will show there.
 
 You keep no terminal open, so start the loop in a process group of its own:
 
@@ -86,23 +87,26 @@ When a scheduled automation runs the campaign, not a session with a user:
   validate gives a kernel the GPU alone, so it passes one that is right only while every workgroup of a launch is
   resident: a split-K fold that polls for its partners and gives up with NaN. On a stream limited to part of the CUs
   such a kernel returns NaN. Do not deliver it; tell the user, and have its fold made wait-free first.
-- `python harness/skills/kb/maintenance/kb_gaps.py $RUN/workspace` lists the skill pages the
+- `python harness/skills/kernel-optimization-book/maintenance/book_gaps.py $RUN/workspace` lists the skill pages the
   rounds opened and the questions they found no page for.
 - Report: AKLR's verdict per workload from `aklr validate`, the delivered commit, what forge-ablate said each kept
   round is worth, and the skill's gaps.
 
 ## Step 7: put what the campaign taught into the skill
 
-forge-distill's patch (`$RUN/knowledge_patch/`, for kb and its language folders) is a proposal. Review every item before it goes in, as
-`kb/CONTRIBUTING.md` says:
+forge-distill's patch (`$RUN/knowledge_patch/`, for the kernel optimization book and its language folders) is a
+proposal. Review every item before it goes in, as `kernel-optimization-book/CONTRIBUTING.md` says:
 
 - Check each claim against the run's files (`$W/forge_experiments/`: `lessons/`, `analysis/`, `ablation.md`),
   FlyDSL's source or the ISA. A number carries the ruler it was taken with; a gain inside the noise, or measured by
   another ruler than AKLR's, is not a gain.
 - Search the skill for a page that already says it, and extend that page rather than write a second one.
-- An edit to an existing page goes in place; a new page goes to its folder, as `kb/CONTRIBUTING.md` § Page kinds says,
-  and is reviewed in the kernel's pull request.
-- `python maintenance/kb_lint.py --errors-only` and `python maintenance/kb_index.py --check` pass, and `maintenance/kb_numbers_guard.py`
+- An edit to an existing page goes in place; a new page goes to its folder, as `kernel-optimization-book/CONTRIBUTING.md`
+  § Page kinds says, and is reviewed in the kernel's pull request.
+- The book cites nothing of AKLR (its `CONTRIBUTING.md` § What not to write): a page states the op, shapes, dtypes,
+  GPU, technique and measurement, and shows code as an example. What holds only for AKLR goes to the
+  `aklr-kernel-rules` skill.
+- `python maintenance/book_lint.py --errors-only` and `python maintenance/book_index.py --check` pass, and `maintenance/book_numbers_guard.py`
   accounts for every number an edited page gains or loses.
 - Several campaigns at once leave patches that touch the same pages: review them together, one owner per page.
 
@@ -116,4 +120,4 @@ ruler -- goes into a pull request of its own that changes the method.
 - Clear FlyDSL's compile cache only at `FLYDSL_RUNTIME_CACHE_DIR` (default `~/.flydsl/cache`). A glob such as
   `/tmp/flydsl*` also deletes source trees.
 - "Kineto recorded no kernels for a single call" on a busy machine is the profiler's, not the kernel's: see
-  `kb/pitfalls/profiler_misses_kernels.md`.
+  `kernel-optimization-book/pitfalls/profiler_misses_kernels.md`.

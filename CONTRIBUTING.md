@@ -8,7 +8,7 @@ through [pre-commit](https://pre-commit.com/) and are enforced in CI.
 Set up once after cloning:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements/lint.txt
 pre-commit install
 ```
 
@@ -27,11 +27,18 @@ ruff format .        # format code
 ```
 
 Ruff rules live in `pyproject.toml`; tool versions are pinned in `.pre-commit-config.yaml` and
-`requirements.txt`.
+`requirements/lint.txt`.
 
 Style checks do not replace operator correctness tests or performance
 qualification. Follow the workflows in [harness/README.md](harness/README.md)
 for kernel lifecycle changes.
+
+## Stale pull requests
+
+A PR with no update for 14 days is closed automatically by
+`.github/workflows/stale-prs.yaml`, which runs daily. After 11 quiet days it gets the `stale`
+label and a warning comment; a push, comment or review in the next 3 days removes the label and
+restarts the count. A closed PR can be reopened at any time.
 
 ## The AITER baseline
 
@@ -89,7 +96,7 @@ step removes the job's container. This does not change the separate AgentX workf
 There is no automatic fallback between backends when the selected runners are busy or offline.
 
 For PRs changing only kernel schemas under `aklr/plugins/aiter` (optionally with Markdown case
-notes under `harness/skills/kb/cases/`), AITER's GPU baseline/reference comparison
+notes under `harness/skills/kernel-optimization-book/cases/`), AITER's GPU baseline/reference comparison
 runs every small point for the affected contract IDs. A replacement includes the IDs
 from both versions. Unrecognized changes or a contract without a small point use the
 full comparison. The other unit tests and per-image kernel validation keep their usual

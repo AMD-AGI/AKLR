@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4608_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4608,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      },
+      "accuracy": "passed",
+      "speedup": 1.976,
+      "microseconds": 7.94
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Single-launch MI355 BF16 decode projection: x[M,4096] @ weight[4608,4096].T.\n\nM1 uses packed dot pairs; M2/4/8 share a folded-MFMA implementation.\nFour independent K partitions live in four waves, not separate CTAs. Each\npartition is folded into both matrix dimensions: only matching fold IDs\ncontribute to the answer. All sums stay FP32 until the final BF16 store.\n\"\"\"\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _tile_id(raw, HIGH: gl.constexpr):\n    # Triangular XORs only change bits below bit 6. Thus each 64-tile block\n    # (including the last of 576 tiles) is permuted bijectively.\n    tile = raw ^ ((raw >> 3) & 1)\n    if HIGH:\n        tile = tile ^ ((raw >> 6) & 11)\n    return tile\n\n\n@gluon.jit\ndef _packed_m1(X, W, Y, K: gl.constexpr):\n    \"\"\"Eight column-owning waves; collectively load X once, then broadcast it.\"\"\"\n    tile = _tile_id(gl.program_id(0), True)\n    xl: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [1, 8], [1, 0])\n    wl: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [8, 1], [1, 0])\n    dl: gl.constexpr = gl.BlockedLayout([1, 1, 1], [64, 1, 1], [1, 1, 8], [0, 2, 1])\n    xk = gl.arange(0, K, gl.SliceLayout(0, xl))\n    col = gl.arange(0, 8, gl.SliceLayout(1, wl))\n    wk = gl.arange(0, K, gl.SliceLayout(0, wl))\n    W = (W.to(gl.pointer_type(gl.uint8)) + (tile * 16 * K).to(gl.uint32)).to(\n        gl.pointer_type(gl.bfloat16))\n    x = gl.load(X + xk[None, :])\n    w = gl.load(W + (col[:, None] * K + wk[None, :]))\n    sl: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 1, [1, 0])\n    shared_x = gl.allocate_shared_memory(gl.bfloat16, (1, K), sl, x)\n    x = shared_x.load(wl)\n    a = gl.convert_layout(x.reshape((1, K // 8, 8)).permute((1, 0, 2)),\n                          gl.DotOperandLayout(0, dl, 0))\n    b = gl.convert_layout(w.reshape((8, K // 8, 8)).permute((1, 2, 0)),\n                          gl.DotOperandLayout(1, dl, 0))\n    acc = gl.dot_fma(a, b, gl.zeros((K // 8, 1, 8), gl.float32, dl))\n    result = gl.sum(acc, 0)\n    # Keep the uniform tile base separate from the wave-owned column offset.\n    # Both byte offsets are nonnegative and fit in uint32 for this projection.\n    col = gl.arange(0, 8, gl.SliceLayout(0, result.type.layout))\n    y_tile = Y.to(gl.pointer_type(gl.uint8)) + (tile * 16).to(gl.uint32)\n    yp = y_tile + (col[None, :] * 2).to(gl.uint32)\n    gl.store(yp.to(gl.pointer_type(gl.bfloat16)), result)\n\n\n@gluon.jit\ndef _folded_k(split, fold, k, raw, K: gl.constexpr, GROUP: gl.constexpr,\n              ROTATE_SPLIT: gl.constexpr, ROTATE_FOLD: gl.constexpr, STAGGER: gl.constexpr):\n    \"\"\"Disjoint split/fold/packet coordinates, identical for X and W.\"\"\"\n    if STAGGER:\n        gl.static_assert(STAGGER < K // 4 and STAGGER % (8 * GROUP) == 0)\n        packet = (k // GROUP)[None, None, :]\n        packet = packet ^ ((split & 2) * (STAGGER // (8 * GROUP)))[:, None, None]\n        return ((split[:, None, None] ^ (raw & ROTATE_SPLIT)) * (K // 4)\n                + (fold[None, :, None] ^ ((raw >> 6) & ROTATE_FOLD)) * GROUP\n                + packet * (4 * GROUP) + (k % GROUP)[None, None, :])\n    return ((split[:, None, None] ^ ((raw >> 5) & ROTATE_SPLIT)) * (K // 4)\n            + (fold[None, :, None] ^ ((raw >> 6) & ROTATE_FOLD)) * GROUP\n            + (k // GROUP * (4 * GROUP) + k % GROUP)[None, None, :])\n\n\n@gluon.jit\ndef _fold_diagonal(acc, M: gl.constexpr, INSTR: gl.constexpr, TRANSPOSED: gl.constexpr):\n    \"\"\"Select the matching folds without a gather or lane shuffle.\"\"\"\n    cl: gl.constexpr = gl.BlockedLayout([1, 4, 1], [1, 64 // INSTR, INSTR],\n                                       [4, 1, 1], [2, 1, 0])\n    if TRANSPOSED:\n        A: gl.constexpr = 8\n        B: gl.constexpr = M\n        c = gl.convert_layout(acc.permute((0, 2, 1)), cl)\n    else:\n        A: gl.constexpr = M\n        B: gl.constexpr = 8\n        c = gl.convert_layout(acc, cl)\n    c = c.reshape((4, A, 4, B, 4)).permute((0, 1, 3, 4, 2))\n    even, odd = gl.split(c.reshape((4, A, B, 4, 2, 2)))\n    c0, c2 = gl.split(even)\n    c1, c3 = gl.split(odd)\n    if TRANSPOSED:\n        f = gl.arange(0, B * 4, gl.SliceLayout(0, gl.SliceLayout(1, cl)))\n        idx = ((f % 4)[None, None, :] + gl.zeros((4, A, B * 4), gl.int32, cl))\n        idx = gl.convert_layout(idx.reshape((4, A, B, 4)), c0.type.layout)\n    else:\n        il: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(2, c0.type.layout)))\n        idx = gl.arange(0, 4, il)[None, None, None, :]\n    lo = gl.where(idx % 2 == 0, c0, c1)\n    hi = gl.where(idx % 2 == 0, c2, c3)\n    c = gl.sum(gl.where(idx < 2, lo, hi), 3)\n    if TRANSPOSED:\n        c = c.permute((0, 2, 1))\n    return c\n\n\n@gluon.jit\ndef _folded(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n            BK: gl.constexpr, INSTR: gl.constexpr,\n            ROTATE_SPLIT: gl.constexpr, ROTATE_FOLD: gl.constexpr, STAGGER: gl.constexpr):\n    \"\"\"One CTA owns eight output columns and all of K; no global scratch.\"\"\"\n    GROUP: gl.constexpr = 8\n    gl.static_assert(K % (16 * BK) == 0 and BK % GROUP == 0)\n    TRANSPOSED: gl.constexpr = INSTR == 16\n    raw = gl.program_id(0)\n    if M == 4:\n        raw = raw.to(gl.uint32)\n    tile = _tile_id(raw, M < 8)\n    ml: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[INSTR, INSTR, 512 // INSTR],\n        transposed=TRANSPOSED, warps_per_cta=[4, 1, 1])\n    ll: gl.constexpr = gl.BlockedLayout([1, 1, 8], [1, INSTR, 64 // INSTR],\n                                       [4, 1, 1], [1, 2, 0])\n    split = gl.arange(0, 4, gl.SliceLayout(1, gl.SliceLayout(2, ll)))\n    row = gl.arange(0, M * 4, gl.SliceLayout(0, gl.SliceLayout(2, ll)))\n    col = gl.arange(0, 8 * 4, gl.SliceLayout(0, gl.SliceLayout(2, ll)))\n    k = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, ll)))\n    ak = _folded_k(split, row % 4, k, raw, K, GROUP, ROTATE_SPLIT, ROTATE_FOLD, 0)\n    bk = _folded_k(split, col % 4, k, raw, K, GROUP, ROTATE_SPLIT, ROTATE_FOLD, 0)\n    ap = (row // 4)[None, :, None] * K + ak\n    if M == 8:\n        W = (W.to(gl.pointer_type(gl.uint8)) + (tile * 16 * K).to(gl.uint32)).to(\n            gl.pointer_type(gl.bfloat16))\n    else:\n        W += tile * 8 * K\n    bp = (col // 4)[None, :, None] * K + bk\n    acc = gl.zeros((4, M * 4, 8 * 4), gl.float32, ml)\n    for i in range(K // (16 * BK)):\n        if STAGGER:\n            ak = _folded_k(split, row % 4, k + i * BK, raw, K, GROUP,\n                           ROTATE_SPLIT, ROTATE_FOLD, STAGGER)\n            bk = _folded_k(split, col % 4, k + i * BK, raw, K, GROUP,\n                           ROTATE_SPLIT, ROTATE_FOLD, STAGGER)\n            x = gl.load(X + ((row // 4)[None, :, None] * K + ak))\n            w = gl.load(W + ((col // 4)[None, :, None] * K + bk))\n        else:\n            x = gl.load(X + ap + i * BK * 4)\n            w = gl.load(W + bp + i * BK * 4)\n        a = gl.convert_layout(x, gl.DotOperandLayout(0, ml, 8))\n        b = gl.convert_layout(w.permute((0, 2, 1)), gl.DotOperandLayout(1, ml, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    c = _fold_diagonal(acc, M, INSTR, TRANSPOSED)\n    rl: gl.constexpr = gl.BlockedLayout([4, 1, 1], [1, 8, 8], [1, 1, 4], [0, 2, 1])\n    if TRANSPOSED:\n        c = gl.convert_layout(c, rl)\n    else:\n        sl: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n        partials = gl.allocate_shared_memory(gl.float32, (4, M, 8), sl, c)\n        c = partials.load(rl)\n    c = gl.sum(c, 0)\n    row = gl.arange(0, M, gl.SliceLayout(1, c.type.layout))\n    col = tile * 8 + gl.arange(0, 8, gl.SliceLayout(0, c.type.layout))\n    gl.store(Y + row[:, None] * N + col[None, :], c, cache_modifier=\".wt\")\n\n\n_MFMA_CONFIG = {\n    2: (64, 16, 0, 3, 0),\n    4: (32, 16, 3, 0, 0),\n    8: (32, 32, 2, 0, 768),\n}\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> torch.Tensor:\n    \"\"\"Contiguous BF16 decode projections; block arguments are validated hints.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (1, 2, 4, 8) and n == 4608 and k == weight_k == 4096\n    assert all(b > 0 and b & (b - 1) == 0 for b in (block_m, block_n, block_k))\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    if m == 1:\n        _packed_m1[(n // 8,)](x, weight, out, k, num_warps=8)\n    else:\n        _folded[(n // 8,)](x, weight, out, m, n, k, *_MFMA_CONFIG[m], num_warps=4)\n    return out\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

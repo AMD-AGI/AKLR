@@ -174,7 +174,7 @@ The file name `<uuid>` comes from the file's content: after a change to the kern
 
 ## 4. Validate locally
 
-Validation has two validators, each run on its own, whatever the other reports: audit checks the file's format, its agreement with the contract and the rules of step 3, without a GPU; bench checks on a GPU that the kernel is correct and fast. First the audit alone:
+Validation has three validators, each run on its own, whatever the others report: audit checks the file's format, its agreement with the contract and the rules of step 3, without a GPU; bench checks on a GPU that the kernel is correct and fast; verify compiles each FlyDSL, Triton/Gluon, HIP and hsaco kernel and has Volta look in the compiled ISA for LDS races, barrier misuse, reads of pending loads and out-of-bounds accesses. First the audit alone:
 
 ```bash
 python -m aklr validate --validators audit aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
@@ -209,7 +209,7 @@ There are three outcomes:
 | some workloads marked `(demoted)` | those workloads are wrong (such as `numeric_mismatch`) or too slow (`not_faster`). Inference does not use the kernel for them; validation does not fail on them | improve the kernel, or remove those values of `m` from the script and generate the file again |
 | `no_qualifying_workload` | no workload is both correct and fast; validation fails | improve the kernel |
 
-How to read an accuracy failure, and whether a slow result is the machine's noise: `harness/skills/read-validation/SKILL.md`. How to make a kernel fast: `harness/skills/kb/SKILL.md`.
+How to read an accuracy failure, and whether a slow result is the machine's noise: `harness/skills/read-validation/SKILL.md`. How to make a kernel fast: `harness/skills/kernel-optimization-book/SKILL.md`.
 
 ## 5. Open a PR, and when it takes effect
 

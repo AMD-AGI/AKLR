@@ -22,7 +22,7 @@ import logging
 
 import torch
 
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
 
@@ -38,13 +38,13 @@ _CHECKED: list[bool] = []
 @functools.cache
 def _enabled() -> bool:
     """Whether AKLR_DISABLE leaves the route on, read once."""
-    return ROUTE_ID not in RuntimeEnv().disabled_contracts
+    return ROUTE_ID not in env.disabled_contracts()
 
 
 @vllm_route(
     "vllm.v1.attention.ops.dcp.MLADCPManager._gather_query",
     "vllm.distributed.parallel_state.GroupCoordinator.all_gather",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.34.0", "0.35.0", "0.32.1rc1.dev276"),
 )
 def _dcp_query_all_gather(self, input_, dim=-1):
     from vllm.distributed.parallel_state import get_dcp_group, get_tp_group
