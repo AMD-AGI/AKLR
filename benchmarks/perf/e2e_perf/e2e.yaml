@@ -44,6 +44,20 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
+  glm53flash-fp8:
+    display_name: GLM-5.3-Flash FP8
+    family: GLM
+    weights:
+      repo: zai-org/GLM-5.3-Flash
+      revision: 46a050bec13002ad29ee795c16e61cf4fa3c4a9c
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
   musespark-fp4:
     display_name: Muse Spark Open MXFP4
     family: Muse
