@@ -119,8 +119,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.909,
-      "microseconds": 19.2
+      "speedup": 0.912,
+      "microseconds": 18.7
     },
     {
       "axes": {
@@ -130,8 +130,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.93,
-      "microseconds": 32.5
+      "speedup": 0.928,
+      "microseconds": 32.3
     },
     {
       "axes": {
@@ -141,8 +141,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.175,
-      "microseconds": 38.3
+      "speedup": 1.215,
+      "microseconds": 38.1
     },
     {
       "axes": {
@@ -152,8 +152,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.15,
-      "microseconds": 46.7
+      "speedup": 1.141,
+      "microseconds": 47.0
     },
     {
       "axes": {
@@ -163,8 +163,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.23,
-      "microseconds": 50.1
+      "speedup": 1.254,
+      "microseconds": 50.0
     },
     {
       "axes": {
@@ -174,8 +174,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.992,
-      "microseconds": 53.6
+      "speedup": 0.966,
+      "microseconds": 55.9
     },
     {
       "axes": {
@@ -185,8 +185,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.292,
-      "microseconds": 76.6
+      "speedup": 1.297,
+      "microseconds": 77.2
     },
     {
       "axes": {
@@ -196,8 +196,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.185,
-      "microseconds": 98.2
+      "speedup": 1.175,
+      "microseconds": 100.0
     },
     {
       "axes": {
@@ -207,8 +207,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.068,
-      "microseconds": 115.0
+      "speedup": 1.079,
+      "microseconds": 116.0
     },
     {
       "axes": {
@@ -218,8 +218,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.109,
-      "microseconds": 181.0
+      "speedup": 1.106,
+      "microseconds": 182.0
     }
   ],
   "layout_variants": {
