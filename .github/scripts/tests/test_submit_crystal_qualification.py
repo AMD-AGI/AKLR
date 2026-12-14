@@ -52,8 +52,12 @@ class SubmitCrystalQualificationTests(unittest.TestCase):
         self.assertEqual(
             set(body),
             {
-                "schema_version", "repository", "pull_request", "commit_sha",
-                "profile_id", "workflow_run_url",
+                "schema_version",
+                "repository",
+                "pull_request",
+                "commit_sha",
+                "profile_id",
+                "workflow_run_url",
             },
         )
 
