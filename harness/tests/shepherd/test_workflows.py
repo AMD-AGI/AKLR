@@ -92,6 +92,14 @@ def written_steps(front):
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
+def test_every_requirements_file_a_step_installs_from_exists(path):
+    front, _ = load_resolved_workflow(path.stem)
+    for where, step in written_steps(front):
+        for named in re.findall(r"requirements[\w./-]*\.txt", step.get("run", "")):
+            assert (REPOSITORY / named).is_file(), (where, step.get("name"), named)
+
+
+@pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_a_step_that_pipes_fails_when_the_command_before_the_pipe_fails(path):
     front, _ = load_resolved_workflow(path.stem)
     piped = [
