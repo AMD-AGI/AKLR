@@ -61,12 +61,12 @@ class KimiK3VllmDsaTopkMergeReference(DistOpReference):
             for r, c in enumerate(calls)
         ]
         ids = select(torch.cat(keys, dim=1), call["topk_indices"].shape[1])
-        return {"topk_indices": ids, "counts": (ids >= 0).sum(dim=-1, dtype=torch.int32)}
+        return {"ids": ids, "counts": (ids >= 0).sum(dim=-1, dtype=torch.int32)}
 
     def check(self, outputs, expected, schema):
         """``OpReference.check`` of each row's ids sorted: the same set, with as many -1, passes."""
         return super().check(
-            {**outputs, "topk_indices": outputs["topk_indices"].sort(dim=-1).values},
-            {**expected, "topk_indices": expected["topk_indices"].sort(dim=-1).values},
+            {**outputs, "ids": outputs["ids"].sort(dim=-1).values},
+            {**expected, "ids": expected["ids"].sort(dim=-1).values},
             schema,
         )

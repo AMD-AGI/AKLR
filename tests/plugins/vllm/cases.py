@@ -153,7 +153,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     PointSpec(
         contract_id="kimi_k3_vllm_dsa_topk_merge@1.0",
         axes={"n_rows": 4, "width": 8, "topk": 2048},
-        dtypes={"logits": "float32", "topk_indices": "int32", "row_starts": "int32", "counts": "int32"},
+        dtypes={
+            "logits": "float32",
+            "topk_indices": "int32",
+            "row_starts": "int32",
+            "ids": "int32",
+            "counts": "int32",
+        },
         attrs={"dcp_size": 1, "cp_interleave": 1},
         layout_variant_name="strided_rows",
     ),

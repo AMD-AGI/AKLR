@@ -45,6 +45,9 @@ def route(monkeypatch):
 
     def served(op, args, kwargs, what, contract_id):
         seen.served += 1
+        # the op's ids and counts: a row's ids 0, 8, 16, ...
+        ids = torch.arange(TOPK, dtype=torch.int32).mul(WORLD).expand_as(kwargs["topk_indices"]).contiguous()
+        return ids, torch.full((ids.shape[0],), TOPK, dtype=torch.int32)
 
     monkeypatch.setattr(ranks, "agreed", agreed)
     monkeypatch.setattr(ranks, "served", served)
@@ -68,6 +71,16 @@ def test_every_rank_reaches_the_same_key(route):
     for call in route.calls:
         assert call["storage"] == "strided_rows" and "counts" not in call
         assert call["row_starts"].dtype == torch.int32 and call["row_starts"].shape == (rows,)
+        # the op's ids are its own: the dispatcher declines an output sharing a byte with an input
+        assert "ids" not in call
+
+
+def test_the_ids_are_written_over_the_candidates(route):
+    """As vLLM's merge writes them: the op's ids in topk_indices, in place."""
+    rows = api.MIN_ROWS
+    indices = torch.zeros((rows, TOPK), dtype=torch.int32)
+    assert merge(torch.zeros((rows, 4096)), indices, torch.zeros(rows, dtype=torch.int32)) is None
+    assert indices.equal(torch.arange(TOPK, dtype=torch.int32).mul(WORLD).expand(rows, TOPK))
 
 
 @pytest.mark.parametrize("case", ["few_rows", "topk", "interleave"])
