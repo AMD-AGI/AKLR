@@ -1042,6 +1042,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 10, "intermediate_pad": 128},
         layout_variant_name="shuffled_16x16",
     ),
+    # Qwen3.8-Flash-Next's block shrunk, the intermediate size kept unpadded (sglang's
+    # SGLANG_AITER_K3_OPT=1): an odd multiple of 128, so the shuffled scales of w2 pad their
+    # columns of blocks to 8
+    PointSpec(
+        contract_id="qwen2_moe_mxfp4_router_experts@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 16, "inter_dim": 384},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "shared_gate_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 10, "intermediate_pad": 0},
+        layout_variant_name="shuffled_16x16",
+    ),
     # the same block for a prefill chunk: its token count is any_size, from 2048 on
     PointSpec(
         contract_id="qwen2_moe_mxfp4_router_experts_prefill@1.0",
