@@ -53,8 +53,6 @@ def k31_call(**changes):
     impl = SimpleNamespace(
         dcp_world_size=8,
         dcp_rank=3,
-        kv_cache_dtype="fp8_ds_mla",
-        sinks=None,
         kv_lora_rank=512,
         qk_rope_head_dim=64,
         topk_indices_buffer=torch.zeros(TOKENS + 2, TOPK, dtype=torch.int32),
@@ -64,9 +62,7 @@ def k31_call(**changes):
         setattr(impl, name, value)
     metadata = SimpleNamespace(
         num_prefills=1,
-        shardq=None,
         attn_out_dtype=torch.bfloat16,
-        topk_tokens=TOPK,
         block_table=torch.zeros(2, 3, dtype=torch.int32),
         req_id_per_token=torch.zeros(TOKENS + 2, dtype=torch.int32),
         block_size=BLOCK_SIZE,
@@ -81,13 +77,10 @@ def k31_call(**changes):
     [
         {"heads": 16},
         {"heads": 128},
-        {"kv_cache_dtype": "fp8"},
-        {"kv_cache_dtype": "auto"},
         {"dcp_world_size": 1},
-        {"sinks": "a sink"},
         {"qk_rope_head_dim": 0},
     ],
-    ids=["16_heads", "128_heads", "fp8_cache", "bf16_cache", "no_dcp", "sinks", "no_rope"],
+    ids=["16_heads", "128_heads", "no_dcp", "no_rope"],
 )
 def test_another_model_goes_back_to_vllm_before_any_tensor_is_made(op, no_allocation, changes):
     impl, q, pool, metadata = k31_call(**changes)
@@ -99,6 +92,45 @@ def test_another_model_goes_back_to_vllm_before_any_tensor_is_made(op, no_alloca
 def test_a_decode_only_step_goes_back_to_vllm(op, no_allocation):
     impl, q, pool, metadata = k31_call()
     metadata.num_prefills = 0
+    no_allocation()
+    assert FORWARD_MQA(impl, q, pool, metadata, None) is FallbackReason.OUT_OF_CONTRACT
+    assert op == []
+
+
+def test_a_k31_step_wanting_another_output_dtype_goes_back_to_vllm(op, no_allocation):
+    impl, q, pool, metadata = k31_call()
+    metadata.attn_out_dtype = torch.float16
+    no_allocation()
+    assert FORWARD_MQA(impl, q, pool, metadata, None) is FallbackReason.OUT_OF_CONTRACT
+    assert op == []
+
+
+def blocks_of(flat, pitch):
+    """BLOCKS blocks of BLOCK_SIZE 656-byte rows, ``pitch`` bytes apart, from the uint8 buffer ``flat``."""
+    return flat.as_strided((BLOCKS, BLOCK_SIZE, RECORD), (pitch, RECORD, 1))
+
+
+@pytest.mark.parametrize(
+    "pool",
+    [
+        torch.zeros(BLOCKS, BLOCK_ROWS, RECORD, dtype=torch.bfloat16)[:, :BLOCK_SIZE],
+        torch.zeros(BLOCKS, BLOCK_ROWS, 2 * RECORD, dtype=torch.uint8)[:, :BLOCK_SIZE, :RECORD],
+        torch.zeros(BLOCKS, BLOCK_ROWS, RECORD, dtype=torch.uint8)[:, :BLOCK_SIZE, :-8],
+        blocks_of(
+            torch.zeros(BLOCKS * (BLOCK_ROWS * RECORD + 8), dtype=torch.uint8), BLOCK_ROWS * RECORD + 8
+        ),
+        blocks_of(torch.zeros(BLOCKS * BLOCK_ROWS * RECORD + 1, dtype=torch.uint8)[1:], BLOCK_ROWS * RECORD),
+    ],
+    ids=[
+        "bf16_pool",
+        "rows_twice_a_record_apart",
+        "rows_cut_short",
+        "blocks_not_whole_rows_apart",
+        "pool_off_16_bytes",
+    ],
+)
+def test_a_k31_step_whose_pool_is_not_656_byte_records_goes_back_to_vllm(op, no_allocation, pool):
+    impl, q, _, metadata = k31_call()
     no_allocation()
     assert FORWARD_MQA(impl, q, pool, metadata, None) is FallbackReason.OUT_OF_CONTRACT
     assert op == []

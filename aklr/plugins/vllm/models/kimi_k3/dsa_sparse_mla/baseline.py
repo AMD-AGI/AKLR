@@ -7,9 +7,8 @@ positions it does not hold, padding included), a uniform row pointer of topk ent
 (``rocm_aiter_ops.triton_sparse_mla_fwd``, ``has_invalid``, ``return_lse``) over the 656-byte fp8_ds_mla records.
 
 vLLM hands aiter its KV cache as one record a row: the latent's 512 fp8 bytes, its four float32 scales, the rope's 64
-bf16 values. The op takes the three parts as views; where they are views of one such record buffer (vLLM's) the
-baseline hands that buffer over, else it packs a copy once per pool (by the tensors' identity, not in a timed
-call)."""
+bf16 values. The op takes the three parts as views; the baseline packs them into one such buffer once a pool (the last
+pool seen, by the tensors' identity: not in a timed call)."""
 
 import weakref
 
@@ -18,47 +17,25 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.vllm.models.kimi_k3.dsa_sparse_mla.reference import KV_LORA_RANK, QK_ROPE_HEAD_DIM
 
-__all__ = ["RECORD_BYTES", "KimiK3VllmDsaSparseMlaBaseline", "records_of"]
+__all__ = ["RECORD_BYTES", "KimiK3VllmDsaSparseMlaBaseline"]
 
 RECORD_BYTES = KV_LORA_RANK + 4 * (KV_LORA_RANK // 128) + 2 * QK_ROPE_HEAD_DIM  # 656
 _SCALE_OFFSET, _ROPE_OFFSET = KV_LORA_RANK, KV_LORA_RANK + 4 * (KV_LORA_RANK // 128)
-# a packed copy of a pool the op was handed in three buffers, by the three tensors' ids, with weak references to them
-# (an id is reused once a tensor is freed)
-_PACKED: dict = {}
-
-
-def records_of(kv_latent, kv_scale, kv_rope):
-    """The [n_rows, 656] uint8 record view the three parts are views of, else None."""
-    pitch = kv_latent.stride(0)
-    base = kv_latent.data_ptr()
-    if (
-        kv_latent.element_size() != 1
-        or pitch != RECORD_BYTES
-        or kv_scale.stride(0) * 4 != RECORD_BYTES
-        or kv_rope.stride(0) * 2 != RECORD_BYTES
-        or kv_scale.data_ptr() != base + _SCALE_OFFSET
-        or kv_rope.data_ptr() != base + _ROPE_OFFSET
-        or kv_latent.untyped_storage().data_ptr() != kv_rope.untyped_storage().data_ptr()
-    ):
-        return None
-    return kv_latent.view(torch.uint8).as_strided((kv_latent.shape[0], RECORD_BYTES), (RECORD_BYTES, 1))
+# the packed copy of the last pool handed over in three buffers: weak references to them, and the copy
+_PACKED: list = []
 
 
 def _records(kv_latent, kv_scale, kv_rope):
-    view = records_of(kv_latent, kv_scale, kv_rope)
-    if view is not None:
-        return view
-    key = (id(kv_latent), id(kv_scale), id(kv_rope))
-    held = _PACKED.get(key)
+    """The [n_rows, 656] uint8 records of the three parts, packed once a pool."""
     parts = (kv_latent, kv_scale, kv_rope)
-    if held is None or any(ref() is not t for ref, t in zip(held[0], parts, strict=True)):
+    if not _PACKED or any(ref() is not t for ref, t in zip(_PACKED[0], parts, strict=True)):
         n_rows = kv_latent.shape[0]
         packed = torch.empty((n_rows, RECORD_BYTES), dtype=torch.uint8, device=kv_latent.device)
         packed[:, :_SCALE_OFFSET] = kv_latent.view(torch.uint8)
         packed[:, _SCALE_OFFSET:_ROPE_OFFSET] = kv_scale.contiguous().view(torch.uint8).view(n_rows, -1)
         packed[:, _ROPE_OFFSET:] = kv_rope.contiguous().view(torch.uint8).view(n_rows, -1)
-        held = _PACKED[key] = (tuple(weakref.ref(t) for t in parts), packed)
-    return held[1]
+        _PACKED[:] = [tuple(weakref.ref(t) for t in parts), packed]
+    return _PACKED[1]
 
 
 class KimiK3VllmDsaSparseMlaBaseline(OpBaseline):

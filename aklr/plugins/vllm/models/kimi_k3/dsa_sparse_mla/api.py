@@ -62,13 +62,11 @@ def _once(message: str) -> None:
 
 
 def _is_k31(self, q, kv_cache, attn_metadata) -> bool:
-    """Whether the call is Kimi-K3.1's DSA under DCP in a step with prefills: DCP, fp8_ds_mla, no sinks, the
-    latent 512 and the rope 64, a bf16 query of the 96 gathered heads, a step with prefills and no ShardQ. Reads
-    attributes and shapes only."""
+    """Whether the call is Kimi-K3.1's DSA under DCP in a step with prefills: DCP (under which vLLM builds this
+    impl only over fp8_ds_mla without sinks, and ROCm's has no ShardQ), the latent 512 and the rope 64, a bf16
+    query of the 96 gathered heads, a step with prefills. Reads attributes and shapes only."""
     return (
         getattr(self, "dcp_world_size", 1) > 1
-        and getattr(self, "kv_cache_dtype", None) == "fp8_ds_mla"
-        and getattr(self, "sinks", None) is None
         and getattr(self, "kv_lora_rank", None) == KV_LORA_RANK
         and getattr(self, "qk_rope_head_dim", None) == QK_ROPE_HEAD_DIM
         and torch.is_tensor(q)
@@ -76,38 +74,24 @@ def _is_k31(self, q, kv_cache, attn_metadata) -> bool:
         and q.dtype == torch.bfloat16
         and tuple(q.shape[1:]) == (HEADS, _QK)
         and getattr(attn_metadata, "num_prefills", 0) > 0
-        and getattr(attn_metadata, "shardq", None) is None
         and torch.is_tensor(kv_cache)
     )
 
 
-def _unserved(self, q, kv_cache, attn_metadata) -> str | None:
-    """Why a Kimi-K3.1 call is outside the contract as vLLM holds its tensors, else None. Reads attributes, shapes,
-    strides and addresses only."""
-    topk = self.topk_indices_buffer
-    table = attn_metadata.block_table
+def _unserved(kv_cache, attn_metadata) -> str | None:
+    """Why a Kimi-K3.1 call is one the op does not take as vLLM holds its tensors, else None: the output vLLM
+    wants, and the pool's records the route views as rows (the dispatcher checks every tensor the op is
+    handed). Reads attributes, shapes, strides and addresses only."""
     checks = (
         ("output dtype", attn_metadata.attn_out_dtype != torch.bfloat16),
-        ("query rows", q.stride(2) != 1 or q.stride(1) != _QK),
         (
             "KV records",
-            kv_cache.dim() != 3
-            or kv_cache.element_size() != 1
+            kv_cache.element_size() != 1
             or tuple(kv_cache.stride()[1:]) != (RECORD_BYTES, 1)
             or kv_cache.shape[2] != RECORD_BYTES
             or kv_cache.stride(0) % RECORD_BYTES
             or kv_cache.data_ptr() % 16,
         ),
-        (
-            "top-k buffer",
-            topk is None
-            or topk.dtype != torch.int32
-            or topk.dim() != 2
-            or topk.shape[0] < q.shape[0]
-            or topk.shape[1] != attn_metadata.topk_tokens
-            or not topk.is_contiguous(),
-        ),
-        ("block table", table.dtype != torch.int32 or not table.is_contiguous()),
     )
     failed = [name for name, bad in checks if bad]
     return f"out of contract ({', '.join(failed)})" if failed else None
@@ -137,7 +121,7 @@ def _forward_mqa(self, q, kv_c_and_k_pe_cache, attn_metadata, layer):
     goes back to vLLM with no tensor allocated, and the op allocates its outputs only when it serves."""
     if not _is_k31(self, q, kv_c_and_k_pe_cache, attn_metadata):
         return FallbackReason.OUT_OF_CONTRACT
-    reason = _unserved(self, q, kv_c_and_k_pe_cache, attn_metadata)
+    reason = _unserved(kv_c_and_k_pe_cache, attn_metadata)
     if reason is not None:
         _once(reason)
         return FallbackReason.OUT_OF_CONTRACT
@@ -160,7 +144,7 @@ def _forward_mqa(self, q, kv_c_and_k_pe_cache, attn_metadata, layer):
         sm_scale=self.scale,
     )
     if isinstance(result, FallbackReason):
-        _once(f"{result.value}: {n_tokens} rows")
+        _once(result.value)
         return result
     _once(f"serves: block size {attn_metadata.block_size}, block stride {block_stride}")
     out, lse = result
