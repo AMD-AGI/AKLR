@@ -20,7 +20,8 @@ learned by hand is built in:
   dist-info under the work directory, on the image's AITER; the eval client's uv under the work directory);
 - `route-check --framework vllm` before a server: a route its callee does not take ends the server's start, so none
   is started on it;
-- --warm-from: the compile caches another box left on the pod copied first (831 s cold, 200 s warm);
+- --warm-from: the compile caches another box left on the pod copied first (831 s cold, 200 s warm): the latest served
+  box's, not a validate's (a validate compiles its op alone; under WARM_MB copied, STATUS says the start is cold);
 - --pair: pair.sh's arms (AKLR off with aklr=0, on with the measured files), then each arm's plain passes, the ops it
   served (by contract and result), its server log and the accuracy arms' results copied out: what `fuse_kernel
   milestone` reads; --acc-off-from copies an off arm's accuracy run already made (the morning's daily);
@@ -58,6 +59,7 @@ PROGRESS_EVERY = 120  # seconds between progress.txt copies
 # (a forge's clock 5% on a node; milestone 2's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
 POD_GPUS = "0,1,2,3,4,5,6,7"
 MIN_MINUTES = {"pair": 15, "a0": 18, "check": 8}  # a step starts with at least these minutes to --end
+WARM_MB = 300  # a served box's compile caches on MiniMax-M3.1's tree: 347-392M (12-14 / 12-15)
 TOOLS = (
     "TREE_INFO",
     "harness/scripts/fuse_kernel/__main__.py",
@@ -174,6 +176,11 @@ def _setup(a) -> list[str]:
             '  mkdir -p "$W/cache"',
             f'  for d in {q(a.warm_from)}/cache/*; do [ "${{d##*/}}" = pip ] || cp -a "$d" "$W/cache/"; done',
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
+            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
+            "  # first start then compiled aiter's MoE modules for 12 minutes)",
+            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {WARM_MB} ] \\',
+            f"    || st \"(!) the cache copied is under {WARM_MB}M: --warm-from a served box's work directory, not a "
+            "validate's; this start is cold\"",
             "fi",
         ]
     lines += [
@@ -297,6 +304,11 @@ def _arms(a) -> list[str]:
             '  mkdir -p "$W/cache"',
             f'  for d in {q(a.warm_from)}/cache/*; do [ "${{d##*/}}" = pip ] || cp -a "$d" "$W/cache/"; done',
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
+            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
+            "  # first start then compiled aiter's MoE modules for 12 minutes)",
+            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {WARM_MB} ] \\',
+            f"    || st \"(!) the cache copied is under {WARM_MB}M: --warm-from a served box's work directory, not a "
+            "validate's; this start is cold\"",
             "fi",
         ]
     lines += [
