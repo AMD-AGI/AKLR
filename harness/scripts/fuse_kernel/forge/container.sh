@@ -138,6 +138,16 @@ accuracy_pass() {  # each round ended since the last pass: its ACCURACY line in 
   done < <(python3 "$B/accuracy_round.py" "$RUN" 2> /dev/null)
 }
 
+hazard_pass() {  # each kernel the mfma-hazard gate failed, warned at or skipped since the last pass (mfma_gate.py
+  # report on $RUN/mfma_hazard.jsonl): an MFMA_HAZARD line in progress, its rules, mode and whether it was held; a
+  # gate gone from the driver (a reset to a commit before it): a WARN line, once. Hints stay in the records
+  local line
+  [ -f "$RUN/mfma_gate/mfma_gate.py" ] || return 0
+  while IFS= read -r line; do
+    [ -n "$line" ] && st "$line"
+  done < <(python3 "$RUN/mfma_gate/mfma_gate.py" report "$RUN" 2> /dev/null)
+}
+
 hook_commit() {  # <workspace> <hook>: the hook's change to the task committed as the task's own, as KernelForge refuses
   # to start on uncommitted tracked changes (a direction a hook added to program.md stopped a loop in 20 s); prints a
   # note where there was one
@@ -317,6 +327,44 @@ if [ -f "$T/before_loop.sh" ] && [ ! -e "$RUN/.before_loop_done" ]; then
   st "3b BEFORE_LOOP_OK $committed$(tail -n 2 "$T/logs/before_loop.log" | tr '\n' ' ' | cut -c1-500)"
 fi
 
+# 3c. the mfma-hazard gate (mfma_gate.py with mfma_hazard.py and its known exceptions, beside the run): every FlyDSL
+# or Triton candidate the driver checks is read on the CPU for an MFMA whose registers something overwrites while it
+# may still read them, its verdict said in the check's output and kept in the candidate's record: fail (c-written,
+# LLVM's own rule: over 1,973 ISAs right on validate no false positive and one true one, which validate's 20 dB bound
+# passed at 35-38 dB), known (every c-written on a listed exception), warn (scale-written, which Kimi-K3.1's
+# layer_post disproved, and c-shifted-in), skip (not read, why said: an image with no HIP driver compiles no Triton
+# schema), or pass. FORGE_MFMA_MODE: gate (the default) does not keep a candidate that fails, nor start a loop on a
+# start that fails, unless FORGE_MFMA_ALLOW=<why>; log holds nothing. known, warn and skip never hold. Each kept
+# candidate is marked in the records (MFMA_HAZARD KEPT). The last word on a kernel is still its bits against the
+# reference, or the SQNR bound, on a card
+MODE=${FORGE_MFMA_MODE:-gate}
+[[ $MODE =~ ^(log|gate)$ ]] || die "MFMA_GATE_FAILED: FORGE_MFMA_MODE=$MODE (log or gate)"
+{ mkdir -p "$RUN/mfma_gate" \
+  && cp "$B/mfma_gate.py" "$B/mfma_hazard.py" "$B/mfma_hazard_exceptions.json" "$RUN/mfma_gate/" \
+  && printf '%s\n' "$MODE" > "$RUN/mfma_gate/mode"; } \
+  || die "MFMA_GATE_FAILED: mfma_gate.py, mfma_hazard.py, its exceptions and the mode beside the run"
+if [ -n "${FORGE_MFMA_ALLOW:-}" ]; then
+  printf '%s\n' "$FORGE_MFMA_ALLOW" > "$RUN/mfma_gate/allow" || die "MFMA_GATE_FAILED: $RUN/mfma_gate/allow"
+  st "WARN MFMA_GATE_ALLOW: a c-written failure is recorded, not held, this run: $FORGE_MFMA_ALLOW"
+else
+  rm -f "$RUN/mfma_gate/allow"
+fi
+what=$(python3 "$RUN/mfma_gate/mfma_gate.py" install "$RUN/workspace/driver.py" 2>&1) || die "MFMA_GATE_FAILED: $what"
+committed=$(hook_commit "$RUN/workspace" "the mfma-hazard gate") \
+  || die "MFMA_GATE_FAILED: the gated driver could not be committed"
+(cd "$RUN/workspace" && timeout 1800 python3 "$RUN/mfma_gate/mfma_gate.py" check "$RUN/workspace/driver.py") \
+  > "$T/logs/mfma_gate.log" 2>&1
+rc=$?
+said=$(tail -n 1 "$T/logs/mfma_gate.log" | cut -c1-400)
+# no "rc=" in a line that is no failure: forge_watch.sh alarms on one
+if [ "$rc" = 0 ]; then
+  st "3c MFMA_GATE_OK mode $MODE, $committed$what; the workspace's kernel: $said"
+elif [ "$MODE" = log ] || [ -n "${FORGE_MFMA_ALLOW:-}" ]; then
+  st "3c MFMA_GATE_NOT_HELD mode $MODE${FORGE_MFMA_ALLOW:+, allowed}, $committed$what; the workspace's kernel fails (the check exited $rc): $said ($T/logs/mfma_gate.log)"
+else
+  die "MFMA_GATE_FAILED rc=$rc on the workspace's kernel (the start, or the incumbent), mode gate: $said ($T/logs/mfma_gate.log); fix it, or start with FORGE_MFMA_ALLOW=<why> to record its failure and not hold it"
+fi
+
 if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this stack, beside baseline.json's
   (cd "$RUN/workspace" && timeout 3600 python3 driver.py --bench-mode) > "$T/logs/start_kernel_bench.log" 2>&1
   st "PREPARE_ONLY: rc=$? $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
@@ -383,6 +431,7 @@ SEEN=${SEEN:-0}
       book_round "$verdict"
     done < <(python3 "$B/book_check.py" "$FE" "$SEEN" "$BOOK" 2> /dev/null)
     accuracy_pass
+    hazard_pass
   }
   while kill -0 "$(cat "$RUN/forge_loop.pid")" 2> /dev/null; do book_pass; sleep 20; done
   book_pass

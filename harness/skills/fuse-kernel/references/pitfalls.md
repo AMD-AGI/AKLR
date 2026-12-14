@@ -1,5 +1,33 @@
 # Pitfalls (each happened)
 
+- **An MFMA whose registers the compiler handed on while it may still read them.** MiniMax-M3.1's attention back half
+  (FlyDSL 0.5.3 for gfx950) was wrong on a card while its CPU model was right, twice. Its first build (-762 dB, NaNs)
+  had VALUs shift the next scales into a `v_mfma_scale_f32_16x16x128_f8f6f4`'s scale registers 1-3 wait states after
+  it issued; that was taken for the cause and is not one: Kimi-K3.1's layer_post, validated on a card, writes an address
+  over a scale register 1-2 wait states after its MFMA, so the scales are read at issue (the build was more likely
+  wrong in its E4M3 lane layout). Its v3 was right at 16 rows and wrong at 8 by head: in each of its four builds wrong
+  at 8 rows, and in none of the three right, a bf16 MFMA's result started inside its C (`v[2:5], ..., v[0:3]`) just
+  after an online softmax's rescale shifted the accumulator down into that C (`v_pk_mul_f32 v[0:1], v[2:3]` / `v[2:3],
+  v[4:5]`): one case, no hardware timing to say why. LLVM keeps one read-after-issue rule for MFMAs, C written no
+  sooner than passes - 1 wait states, the writer counted, for VALU, DS and VMEM writers. `fuse_kernel mfma-hazard`
+  fails on that rule alone (over K3.1's 2,474 distinct ISAs, aiter's served FP4 MoE and MiniMax-M3.1's table it found
+  one, on a branch path of an FP8 x FP4 MoE) and warns on the other two; its hints (a load into A or B the instruction
+  after, a result on B, scale or partly on C) are what LLVM schedules every day. Read warnings and hints only against
+  a build of the same kernel that is right on a card; validate is what says an op is right.
+  c-written is a gate (the forge's keep gate and start, pr-lint, pack-tree: `gate`, the default; `log` an explicit
+  option), and it has already caught what validate could not: Kimi-K3's SGLang EP8 A8W4 fused MoE, on main since
+  November, skips a 16-row chunk holding no route (an expert's tail block of 1-16 routes) on a branch where a VALU
+  writes the next scale into the C of an 8-pass FP8 x FP4 MFMA 4 wait states after it, where LLVM's own rule wants 7:
+  LLVM's hazard recognizer walks back across the branch's two predecessors with one visited set and counts only the
+  long path. validate takes the branch every trial and passed at 35-38 dB against the 20 dB bound: the rows it
+  breaks carry 0.02-0.04% of the output's energy. No daily recipe reaches it (they run TP8 on SGLang, a4w4 on
+  vLLM), so it is the first known exception (`mfma_hazard_exceptions.json`): let through and said, with what to do
+  before anyone serves SGLang EP8 with A8W4 (a directed stress on one card, or a barrier that keeps the C register
+  from being reused). The calibration: Kimi-K3.1's 1,973 ISAs from schemas right on validate read no false positive
+  and that one true one; its 501 not measured, aiter's a4w4 two stages and MiniMax-M3.1's 73 read 0. Before it, the
+  first reading made scale-written a failure and read 74 over K3.1's 851 FlyDSL schemas, layer_post at 5 and 10 rows
+  (15 files) among them, right on validate at 25 / 45 dB. An SQNR bound on the whole tensor passes a few wrong rows;
+  the card's bits against the reference, or the SQNR bound, stay the last word, and the gate is one more look.
 - **A call the key turns away that validate never makes.** validate, opcheck and the bench draw an op's inputs from
   its own contract; serving hands it what the route passes, and the dispatch key reads more than the shapes: the
   dtype, the rank, the strides the layout states, a 16-byte aligned pointer, no byte of a written tensor shared, a

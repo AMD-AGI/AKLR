@@ -55,6 +55,10 @@
 #   FORGE_BACKEND (flydsl | triton | gluon: the starting kernel's language, forge_task prepare's
 # --kernel-backend; flydsl, the first choice: another needs FORGE_WHY_NOT_FLYDSL, the FlyDSL feature the kernel needs
 # and FlyDSL lacks, which the brief carries), FORGE_FLYDSL_MIN (the FlyDSL a flydsl run needs at least; 0.5),
+# FORGE_MFMA_MODE (gate | log: the mfma-hazard gate, container.sh 3c; gate, the default, keeps no candidate, and
+# starts no loop on a start, that fails c-written off the known exceptions; log says and records every verdict and
+# holds none),
+# FORGE_MFMA_ALLOW (why a run under the gate mode may keep a candidate, or start, that fails: recorded with it),
 # FORGE_FW (sglang | vllm: install_aklr.sh's framework; sglang), FORGE_MODEL (copilot:
 #   copilot-claude-opus-5-5), FORGE_BOOKSNAP (a directory holding kernel-optimization-book/ and COMMIT, mounted at
 #   /book in place of the tree's own book), FORGE_ENV_NAME (the env file's name in /dev/shm; copilot-env.sh or
@@ -111,6 +115,7 @@ if [ -n "${FORGE_RECIPE:-}" ]; then
   done
 fi
 LLM=${FORGE_LLM:-copilot} FW=${FORGE_FW:-sglang}
+[[ ${FORGE_MFMA_MODE:-gate} =~ ^(log|gate)$ ]] || { echo "FORGE_MFMA_MODE must be log or gate" >&2; exit 2; }
 [[ ${FORGE_BACKEND:-flydsl} =~ ^(flydsl|triton|gluon)$ ]] || { echo "FORGE_BACKEND must be flydsl, triton or gluon" >&2; exit 2; }
 [ "${FORGE_BACKEND:-flydsl}" = flydsl ] || [ -n "${FORGE_WHY_NOT_FLYDSL:-}" ] || {
   echo "FORGE_BACKEND=$FORGE_BACKEND: say why not FlyDSL in FORGE_WHY_NOT_FLYDSL (the FlyDSL feature the kernel needs and FlyDSL lacks)" >&2
@@ -283,6 +288,10 @@ env_in() {  # the env verb: stdin, the agent's env file, into the running contai
   say "ENV_PIPED into $C (env verb)"
 }
 
+hazard_src() {  # the mfma-hazard scan the keep gate runs: beside this script in a template folder, one up in the skill
+  if [ -f "$HERE/mfma_hazard.py" ]; then echo "$HERE/mfma_hazard.py"; else echo "$HERE/../mfma_hazard.py"; fi
+}
+
 clone() {  # this tag's own AKLR clone, at a fixed path the driver names, from the bundle
   local A=$B/aklr op
   local -a G=(git -c 'safe.directory=*')
@@ -322,8 +331,8 @@ start() {
   [ -d "$B/forge/Hyperloom" ] || die "$FORGE_HYPERLOOM_TGZ holds no Hyperloom/"
   { cp "$FORGE_CLAUDE_BIN" "$B/forge/claude" && chmod +x "$B/forge/claude" \
     && cp "$HERE/container.sh" "$HERE/book_check.py" "$HERE/book_prep.py" "$HERE/book_rule_msg.txt" \
-      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$B/"; } \
-    || die "claude, container.sh, the book's files and accuracy_round.py into $B"
+      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
+    || die "claude, container.sh, the book's files, accuracy_round.py, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
   if [ -z "$MAXH$PREP" ]; then
     [ -n "$END" ] || END=$(squeue -j "${SLURM_JOB_ID:?no SLURM_JOB_ID: give --end or --max-hours}" -h -o %e 2> /dev/null)
     [[ $END =~ ^20[0-9-]+T[0-9:]+ ]] || die "no job end time (got '$END'): give --end or --max-hours"
@@ -348,7 +357,7 @@ start() {
       -e END_UTC="${END:-}" -e MAX_HOURS="${MAXH:-}" -e PREPARE_ONLY="${PREP:-}" -e B="$B" -e T="$T" -e N="$N" \
       -e REGIME="$REGIME" -e FORGE_FAMILY="${FORGE_FAMILY:-}" -e KDIR="$KDIR" -e FORGE_FW="$FW" -e BOOKSRC="$booksrc" -e FORGE_LLM="$LLM" \
       -e FORGE_BACKEND="${FORGE_BACKEND:-flydsl}" -e FORGE_WHY_NOT_FLYDSL="${FORGE_WHY_NOT_FLYDSL:-}" \
-      -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" \
+      -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" -e FORGE_MFMA_MODE="${FORGE_MFMA_MODE:-gate}" -e FORGE_MFMA_ALLOW="${FORGE_MFMA_ALLOW:-}" \
       -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
       -e FORGE_SERVED_ROUTES="${FORGE_SERVED_ROUTES:-}" -e FORGE_SERVED_HITS="${FORGE_SERVED_HITS:-}" \
       -e FORGE_SERVED_SETS="${FORGE_SERVED_SETS:-}" \

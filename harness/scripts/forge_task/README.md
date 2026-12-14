@@ -220,6 +220,18 @@ of the starting kernel, else `check`; the workspace's git `head` and the kernel'
   1-10) read 0.6-0.7 dB under at most; at 3 dB all 62 racing batches were caught, no correct one. A start whose worst
   slices were not recorded leaves it said, not judged. prepare's `--no-slice-gate` (`FORGE_SLICE_GATE=0`) says both
   without judging.
+- **`fuse_kernel mfma-hazard`'s reading**, where the forge template gates the driver (its container's step 3c,
+  every FlyDSL or Triton candidate): the candidate's schemas are compiled on the CPU and its ISA read for an MFMA
+  whose registers something overwrites while it may still read them, its verdict said in the check's output and kept
+  in the candidate's `mfma_hazard` record of `accuracy.jsonl`: fail (c-written, LLVM's own rule), warn
+  (scale-written, which Kimi-K3.1's layer_post disproved, and c-shifted-in: never held), skip (not read, why said:
+  never held), known (every c-written on a known exception: never held), pass (hints counted).
+  `FORGE_MFMA_MODE=gate`, the default, makes a c-written candidate not correct (`aklr_findings: mfma_hazard: FAIL
+  c-written ...`) and a c-written start start no loop, unless `FORGE_MFMA_ALLOW=<why>`; `log` holds nothing. Each kept
+  candidate is marked in `mfma_hazard.jsonl` and progress with its c-written result, for a look before validate on a
+  card. c-written caught a hazard validate's 20 dB bound passed at 35-38 dB (Kimi-K3's SGLang EP8 A8W4 fused MoE, the
+  first known exception); over 1,973 ISAs right on validate it read no false positive. The card's bits against the
+  reference, or the SQNR bound, stay the last word.
 - **Fast** by AKLR's graph timer on AKLR's timing inputs. A candidate is kept only when it beats the kernel kept so
   far by more than the measured noise.
 - The score is the baseline's time over the candidate's, per workload, averaged over the workloads.

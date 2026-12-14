@@ -2,6 +2,7 @@
 into the branch's own and main's.
 
   fuse_kernel pr-lint --repo DIR --branch REF [--main REF] [--out DIR] [--skip CHECK,...]
+                      [--hazard-python PY] [--hazard-path DIR[:DIR...]] [--mfma-mode log|gate] [--mfma-allow WHY]
 
 The branch's tree and main's are each taken whole (git archive) into OUT and made a repository of one commit: the
 tools and tests that ask git for HEAD get one, and nothing of the checkout's own state (untracked files, another
@@ -11,6 +12,17 @@ main's requirements/lint.txt pins); each tree's own env-docs; CI's lint job's `p
 audit without a base (every schema); pytest on the directories of the tests the branch changed. An error both trees
 give is main's and does not hold the PR; one only the branch gives is the branch's. A line's number is no part of it
 (a branch that adds lines above main's own error moves it). Exit 1 where the branch has one.
+
+Then `fuse_kernel mfma-hazard` on the FlyDSL and Triton schemas the branch adds or changes (each workload compiled
+on the CPU, no device visible). With --mfma-mode gate, the default, a c-written failure (LLVM's own rule) off the
+known exceptions (mfma_hazard_exceptions.json) is the branch's error, and --mfma-allow WHY lets it through, kept in
+the report with the reason; log says it and holds nothing. Over 1,973 ISAs right on validate c-written read no false
+positive and one true one, which validate's 20 dB bound passed at 35-38 dB (the known exception). The empirical
+rules (scale-written, which Kimi-K3.1's layer_post disproved; c-shifted-in) are warnings, a known exception and the
+schemas it cannot read are said with why (here, often an image whose library is a stand-in, not the kernel), and the
+hints are counted: none of them holds. It compiles with --hazard-python (a Python with FlyDSL and torch; this one by
+default), the branch's tree then --hazard-path on its PYTHONPATH (that Python's site-packages, a stand-in for a
+library the host lacks). A kernel's last word is still its bits against the reference, or the SQNR bound, on a card.
 
 MiniMax-M3.1's six PR branches on 12-14: tests-scope, layout, copyright and ruff passed on all six; the MSA branch
 failed `aklr export check` (two FlyDSL schemas' kernel.requires named no AITER version), which main passed; every
@@ -28,6 +40,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import mfma_hazard
+
 CHECKS = (
     "tests-scope",
     "tests-layout",
@@ -39,6 +53,7 @@ CHECKS = (
     "audit",
     "pytest",
 )
+HAZARD = "mfma-hazard"  # the branch's tree alone, after CHECKS; held in --mfma-mode gate, the default
 _LINE_NO = re.compile(r"^(\S+?):\d+(?::\d+)?:")
 _PYTEST = re.compile(r"^(?:FAILED|ERROR) (\S+)")
 
@@ -119,8 +134,20 @@ def split(branch: list[str], main: list[str]) -> tuple[list[str], list[str]]:
     return [l for l in branch if key(l) not in known], [l for l in branch if key(l) in known]
 
 
-def lint(repo: Path, branch: str, main: str, out: Path, skip: set[str]) -> dict:
-    """Every check on both trees; {check: {"branch": [...], "main": [...], "rc": rc}} and the trees' shas."""
+def lint(
+    repo: Path,
+    branch: str,
+    main: str,
+    out: Path,
+    skip: set[str],
+    hazard_python: str = sys.executable,
+    hazard_path: str = "",
+    mfma_allow: str = "",
+    mfma_mode: str = mfma_hazard.DEFAULT_MODE,
+) -> dict:
+    """Every check on both trees, then mfma-hazard on the branch's; {check: {"branch": [...], "main": [...],
+    "rc": rc}}, the trees' shas, mfma-hazard's reading under "advice" and what it says without holding under
+    "said"."""
     trees = {"branch": out / "branch", "main": out / "main"}
     shas = {name: extract(repo, ref, trees[name]) for name, ref in (("branch", branch), ("main", main))}
     files = changed(repo, main, branch)
@@ -168,6 +195,16 @@ def lint(repo: Path, branch: str, main: str, out: Path, skip: set[str]) -> dict:
             runs[name] = (rc, errors(check, rc, text, root))
         own, mains = split(runs["branch"][1], runs["main"][1])
         report["checks"][check] = {"rc": runs["branch"][0], "branch": own, "main": mains}
+    report["advice"], report["said"] = {}, {}
+    schemas = [f for f in mfma_hazard.scannable(files) if (trees["branch"] / f).is_file()]
+    if schemas:
+        result = mfma_hazard.run_scan(
+            trees["branch"], schemas, out / "mfma_hazard", hazard_python, hazard_path
+        )
+        lines, said = mfma_hazard.gate_lines(result, mfma_mode, mfma_allow)
+        report["advice"][HAZARD] = f"{len(schemas)} schemas, mode {mfma_mode}: {mfma_hazard.describe(result)}"
+        report["said"][HAZARD] = said
+        report["checks"][HAZARD] = {"rc": result["rc"], "branch": lines, "main": []}
     pins = trees["main"] / "requirements" / "lint.txt"
     pinned = pins.read_text() if pins.is_file() else ""
     want = re.search(r"^ruff==(\S+)", pinned, re.M)
@@ -194,6 +231,12 @@ def render(report: dict) -> str:
         out += [f"      {l}" for l in r["branch"][:30]]
         if len(r["branch"]) > 30:
             out.append(f"      ... {len(r['branch']) - 30} more")
+    for check, line in report.get("advice", {}).items():
+        out.append(f"  {check:12s} read: {line} (hints are not a verdict)")
+    for check, lines in report.get("said", {}).items():
+        if lines:
+            out.append(f"  {check:12s} said, not held:")
+            out += [f"      {l}" for l in lines[:30]]
     held = [c for c, r in report["checks"].items() if r["branch"]]
     out.append(f"the branch's own errors: {', '.join(held) if held else 'none'}")
     return "\n".join(out)
@@ -208,13 +251,39 @@ def main(argv: list[str] | None = None) -> int:
         "--out", type=Path, default=Path("pr_lint"), help="the two trees and report.{txt,json} here"
     )
     ap.add_argument("--skip", default="", help=f"checks left out, comma-separated, of: {', '.join(CHECKS)}")
+    ap.add_argument(
+        "--hazard-python", default=sys.executable, help="the Python mfma-hazard compiles with (FlyDSL, torch)"
+    )
+    ap.add_argument("--hazard-path", default="", help="after the branch's tree on mfma-hazard's PYTHONPATH")
+    ap.add_argument(
+        "--mfma-mode",
+        choices=mfma_hazard.MODES,
+        default=mfma_hazard.DEFAULT_MODE,
+        help="gate (default): a c-written failure off the known exceptions is the branch's error; log: said, not held",
+    )
+    ap.add_argument(
+        "--mfma-allow",
+        default="",
+        metavar="WHY",
+        help="let mfma-hazard's failures through, kept with this reason",
+    )
     args = ap.parse_args(argv)
     skip = {s for s in args.skip.split(",") if s}
     unknown = skip - set(CHECKS)
     if unknown:
         ap.error(f"no check {', '.join(sorted(unknown))}")
     args.out.mkdir(parents=True, exist_ok=True)
-    report = lint(args.repo.resolve(), args.branch, args.main, args.out.resolve(), skip)
+    report = lint(
+        args.repo.resolve(),
+        args.branch,
+        args.main,
+        args.out.resolve(),
+        skip,
+        args.hazard_python,
+        args.hazard_path,
+        args.mfma_allow,
+        args.mfma_mode,
+    )
     text = render(report)
     (args.out / "report.txt").write_text(text + "\n")
     (args.out / "report.json").write_text(json.dumps(report, indent=1) + "\n")

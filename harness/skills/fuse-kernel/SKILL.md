@@ -593,6 +593,30 @@ below holds to on every model:
    allocated, SGPRs, LDS, spills and the workgroups a CU holds: MiniMax-M3.1's c48 MoE front caught a `scf.if` on an
    i32 at its first compile and a loop unrolled at compile time (35,083 ISA lines to 5,226 as a runtime loop, 3
    workgroups a CU either way) before any card was asked for.
+   **A kernel with MFMAs, its ISA read for registers in use**, no card: `python3 -m fuse_kernel mfma-hazard
+   --schema <the op's schema files>` (or `--isa` on a .s, .amdgcn or code object) fails only where an MFMA's C is
+   written sooner than LLVM's own rule allows. It warns where an accumulator is shifted into C under the result
+   (MiniMax-M3.1's attention back half at 8 rows, wrong on a card: one case) and where a scale is written right
+   after a scaled MFMA (refuted as a cause: Kimi-K3.1's layer_post does it and is right). Its hints are what LLVM
+   schedules every day; read warnings and hints only to compare a build right on a card with one that is not
+   (pitfalls.md: an MFMA whose registers the compiler handed on while it may still read them). The flow gates on it
+   at three points: the forge's keep gate (every FlyDSL or Triton candidate, and the start), `pr-lint` and `pack-tree`
+   (the schemas a branch or a milestone's tree changed). In the `gate` mode, the default (`FORGE_MFMA_MODE`,
+   `--mfma-mode`), c-written alone fails: a candidate not kept, a start with no loop, a branch or a tree held, unless
+   the finding is on the known exceptions (`mfma_hazard_exceptions.json` beside the tool: each with why and what to
+   do before it is served; let through and said) or a reason is written down (`FORGE_MFMA_ALLOW`, `--mfma-allow`,
+   kept with it); `log` says and records everything and holds nothing. The forge's record marks each candidate the
+   loop kept with its verdict and c-written, for a look before validate on a card. c-written caught what validate's
+   SQNR bound missed: Kimi-K3's SGLang EP8 A8W4 fused MoE (the first known exception) skips a 16-row chunk with no
+   route on a branch where a VALU writes the MFMA's C 4 wait states after an 8-pass MFMA, where LLVM's own rule wants
+   7 (its hazard recognizer, walking back across the branch's two predecessors with one visited set, counted only
+   the long path); validate takes that branch every trial and passed at 35-38 dB against the 20 dB bound, the damage
+   a few rows. The calibration: Kimi-K3.1's 1,973 ISAs from schemas right on validate read no false positive and
+   that one true one; its 501 not measured, aiter's a4w4 two stages and MiniMax-M3.1's 73 read 0. The two empirical
+   rules have no hardware timing behind them, and scale-written fell to Kimi-K3.1's layer_post: warnings, never
+   held. A kernel the scan cannot read (no HIP driver compiles no Triton schema; a library that is a stand-in) is a
+   skip, said with why, never held. The last word on a kernel is still its bits against the reference, or the SQNR
+   bound, on a card: the gate catches one hazard the bound cannot see, nothing more.
    **Then serving's calls against the op's key**, no card either: `python3 -m fuse_kernel key-check --schema <the
    op's schema files> --calls <the route's calls, every daily width: a capture's *.calls.json, else written from the
    framework's source with its graph and eager values>` prints each width SERVED or why not, names the argument the

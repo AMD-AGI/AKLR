@@ -27,6 +27,8 @@ python3 -m fuse_kernel milestone --pair DIR [--measured DIR] [--expect C=LO:HI,.
 levels, each arm's decode share, the ops served by level against those registered, the estimate against the gain.
 python3 -m fuse_kernel compile-check --entry FILE.py:FUNCTION [--arch gfx950]: a FlyDSL kernel compiled with no GPU,
 its ISA's registers, LDS, spills and a CU's workgroups (in the framework's image, no card).
+python3 -m fuse_kernel mfma-hazard --schema FILE|DIR | --isa FILE|DIR: each scaled MFMA of a kernel's ISA whose result
+sits on its own source or whose source an instruction overwrites inside its read window (no card).
 python3 -m fuse_kernel key-check --schema FILE|DIR --calls FILE|DIR: the calls serving makes (a capture's, or
 written by hand) against the op's dispatch key, each group served or why not, the argument the key turns away
 named (CPU, before a card).
@@ -593,6 +595,10 @@ def main(argv=None) -> int:
         from . import compile_check
 
         return compile_check.main((argv if argv is not None else sys.argv[1:])[1:])
+    if (argv if argv is not None else sys.argv[1:])[:1] == ["mfma-hazard"]:
+        from . import mfma_hazard
+
+        return mfma_hazard.main((argv if argv is not None else sys.argv[1:])[1:])
     if (argv if argv is not None else sys.argv[1:])[:1] == ["key-check"]:
         from . import key_check
 
