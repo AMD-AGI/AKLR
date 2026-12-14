@@ -708,4 +708,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # vLLM's speculative verification on vocabulary shards shrunk: three requests of three draft tokens, a 40000-token
+    # vocabulary on the four ranks of the kernel's group (its 8192 and 1024 blocks crossing the shards' edges)
+    PointSpec(
+        contract_id="vocab_sharded_rejection_sample@1.0",
+        axes={"n_reqs": 3, "n_spec": 3, "vocab": 40000, "cache_rows": 6},
+        dtypes={
+            "logits_local": "bfloat16",
+            "draft_logits": "bfloat16",
+            "draft_sampled": "int32",
+            "pos": "int64",
+            "idx_mapping": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "synthetic_rates": "float32",
+            "sampled": "int64",
+            "num_sampled": "int32",
+        },
+        attrs={"tp_size": 4, "synthetic": 0},
+        layout_variant_name="row_major",
+    ),
 )
