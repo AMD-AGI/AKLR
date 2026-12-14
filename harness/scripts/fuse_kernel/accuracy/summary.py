@@ -94,7 +94,7 @@ def sanity(acc):
     wrong = [
         f"{r['phase']} {r['prompt']!r} -> {r.get('error') or r.get('text')!r}"
         for r in d["rows"]
-        if not r["right"]
+        if not r["right"] and r.get("gated", True)
     ]
     return d["verdict"], d["right"], d["total"], wrong
 

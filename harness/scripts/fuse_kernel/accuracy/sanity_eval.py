@@ -5,10 +5,12 @@ right when it holds its expected word. Each prompt goes once alone (a decode ste
 server replays) and then all of them twice at once (a few rows a step). A route that serves wrong rows only at some
 step sizes (one taken inside a piecewise graph capture, say) turns these answers to noise while the acceptance
 length, which only compares the draft with the target, stays as it was: a served check is not passed without them.
-The same questions go through /v1/chat/completions too (the chat template, as served users send them; a reasoning
-model's answer is read from its reasoning and its content together), so that a wrong raw completion of a chat model
-is told apart from a broken server. Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n`; exits 1 on a
-wrong answer or a failed request."""
+The same questions go through /v1/chat/completions (the chat template, as served users send them; a reasoning
+model's answer is read from its reasoning and its content together), and those answers decide: a chat model's raw
+continuation of a bare prompt is noise with every op off (MiniMax-M3.1-Flash on vLLM 0.35, AKLR off: 5 of 12 raw
+completions right, the four chat answers right), so the raw completions are said, and gate only with --raw (a base
+model's check). Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n` (the gated answers); exits 1 on a
+wrong gated answer or a failed gated request."""
 
 from __future__ import annotations
 
@@ -106,20 +108,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--model", required=True, help="the served model name")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--raw", action="store_true", help="the raw completions gate too (a base model)")
     a = ap.parse_args(argv)
     base = f"http://127.0.0.1:{a.port}/v1"
-    rows = run(f"{base}/completions", a.model) + run_chat(f"{base}/chat/completions", a.model)
+    raw = run(f"{base}/completions", a.model)
+    chats = run_chat(f"{base}/chat/completions", a.model)
+    for row in raw:
+        row["gated"] = a.raw
+    for row in chats:
+        row["gated"] = True
+    rows = raw + chats
     for row in rows:
-        mark = "ok " if row["right"] else "BAD"
+        mark = ("ok " if row["right"] else "BAD") if row["gated"] else ("ok?" if row["right"] else "raw")
         print(f"{mark} {row['phase']:8s} {row['prompt']!r} -> {(row['error'] or row['text'])[-200:]!r}")
-    good = sum(r["right"] for r in rows)
-    verdict = "PASS" if good == len(rows) else "FAIL"
-    print(f"sanity: {verdict} {good}/{len(rows)}")
+    gated = [r for r in rows if r["gated"]]
+    good = sum(r["right"] for r in gated)
+    verdict = "PASS" if good == len(gated) else "FAIL"
+    said = "" if a.raw else f" (raw completions {sum(r['right'] for r in raw)}/{len(raw)}, said, not gated)"
+    print(f"sanity: {verdict} {good}/{len(gated)}{said}")
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
-        a.out.write_text(
-            json.dumps({"verdict": verdict, "right": good, "total": len(rows), "rows": rows}, indent=1)
-        )
+        doc = {"verdict": verdict, "right": good, "total": len(gated), "rows": rows}
+        a.out.write_text(json.dumps(doc, indent=1))
     return 0 if verdict == "PASS" else 1
 
 
