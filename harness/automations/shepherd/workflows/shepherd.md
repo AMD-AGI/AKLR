@@ -176,6 +176,87 @@ steps:
 
 safe-outputs:
   allowed-domains: [global.primus-safe.amd.com]
+  # Before gh-aw's handler writes any safe output, read as it reads them: every run-on-safe is dispatched for
+  # this run's request, and every comment is on it or on a pull request the shepherd opened for it here. One
+  # output that is not, or an output that cannot be read, and the handler writes none of them. The custom
+  # cancel job checks its own calls. What the agent wrote is never printed.
+  steps:
+    - name: Write for this run's request alone
+      uses: actions/github-script@v9.0.0
+      env:
+        ISSUE: ${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}
+        AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+      with:
+        script: |
+          const fs = require("fs");
+          if (!/^[1-9][0-9]{0,9}$/.test(process.env.ISSUE || "")) {
+            core.setFailed("This run has no request: the handler writes none of its safe outputs.");
+            return;
+          }
+          const issue = Number(process.env.ISSUE);
+          if (!process.env.AGENT_OUTPUT) return;
+          let items;
+          try {
+            items = JSON.parse(fs.readFileSync(process.env.AGENT_OUTPUT, "utf8")).items;
+          } catch {
+            items = null;
+          }
+          if (!Array.isArray(items)) {
+            core.setFailed("The agent's output cannot be read as a list of items: the handler writes none of them.");
+            return;
+          }
+          // The fields each handler of gh-aw v1.2.2 reads its target's number from. A comment may also be on the
+          // request itself; a push or a label only on a pull request the shepherd opened for it.
+          const targets = {
+            add_comment: ["item_number", "issue_number", "pr-number", "pull_request_number", "pr_number", "pr", "pull_number"],
+            push_to_pull_request_branch: ["pull_request_number", "pullRequestNumber", "target", "pr_number", "pull_number", "item_number", "pr"],
+            add_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
+          };
+          const comments = ["comment_id", "commentId", "comment-id"];
+          const number = (value, form) =>
+            Number.isSafeInteger(value) && value > 0 ? value
+              : typeof value === "string" && form.test(value) ? Number(value.replace("#", "")) : null;
+          const here = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+          const inRepository = side => String(side?.repo?.full_name ?? "").toLowerCase() === here;
+          async function shepherdsPull(found) {
+            let pull;
+            try {
+              ({ data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: found }));
+            } catch (error) {
+              if (error.status === 404) return false;
+              throw error;
+            }
+            return inRepository(pull.base) && inRepository(pull.head) && pull.user?.login === "aklr-shepherd[bot]" &&
+              String(pull.head?.ref).startsWith(`shepherd/${issue}-`) &&
+              (pull.labels || []).some(label => label?.name === "shepherd-pr");
+          }
+          let refused = 0;
+          for (const [index, item] of items.entries()) {
+            if (item?.type === "dispatch_workflow") {
+              const inputs = item.inputs;
+              const plain = inputs !== null && typeof inputs === "object" && !Array.isArray(inputs);
+              const named = plain ? Object.keys(inputs).filter(key => key.toLowerCase().replace(/[^a-z0-9]/g, "") === "issue") : [];
+              if (named.length !== 1 || number(inputs.issue, /^[1-9][0-9]{0,9}$/) !== issue) {
+                core.error(`Output ${index + 1}, a dispatch_workflow, is not for request #${issue}.`);
+                refused++;
+              }
+            } else if (item?.type === "create_pull_request") {
+              if (typeof item.branch !== "string" || !new RegExp(`^shepherd/${issue}-[a-z0-9][a-z0-9-]*$`).test(item.branch)) {
+                core.error(`Output ${index + 1}, a create_pull_request, is not on a branch shepherd/${issue}-<slug>.`);
+                refused++;
+              }
+            } else if (Object.hasOwn(targets, item?.type ?? "")) {
+              const given = targets[item.type].filter(key => item[key] !== undefined && item[key] !== null);
+              const found = given.length === 1 ? number(item[given[0]], /^#?[1-9][0-9]{0,9}$/) : null;
+              const reuses = item.type === "add_comment" && comments.some(key => Object.hasOwn(item, key));
+              const own = found !== null && ((item.type === "add_comment" && found === issue) || (await shepherdsPull(found)));
+              if (reuses || !own) {
+                core.error(`Output ${index + 1}, a ${item.type}, is not for request #${issue} or a pull request the shepherd opened for it.`);
+                refused++;
+              }
+            }
+          }
+          if (refused) core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
   add-comment:
     footer: false
     max: 8

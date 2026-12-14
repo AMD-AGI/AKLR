@@ -17,7 +17,8 @@ minutes.
    before you change; test what you changed, as far as the sandbox runs it (`python3 -m pip install pytest
    pyyaml` when they are missing; no GPU is here), and say what you could not run.
 2. **A change** is one draft pull request a request. Work on a branch from `main`:
-   `git checkout -q -b shepherd/<issue>-<a few words> origin/main`. Commit, then request
+   `git checkout -q -b shepherd/<issue>-<a few words> origin/main`, the words in lowercase letters, digits and
+   hyphens (`shepherd/42-fix-env-docs`): a pull request on any other branch is refused. Commit, then request
    `create_pull_request` with that `branch`, its title and body as `harness/skills/open-pr/SKILL.md` says
    for the kinds of the change, with the line `Refs #<issue>`. Never change a file under
    `aklr/core/runtime/` or `.github/`. No commit trailer and no line in the body credits a model or a

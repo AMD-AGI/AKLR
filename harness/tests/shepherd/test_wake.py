@@ -115,9 +115,10 @@ def completed_event(**more):
     return {"action": "completed", "workflow_run": campaign_run(**more)}
 
 
-def wake_run(hours_ago=6):
-    """This run of shepherd-wake, dispatched when its campaign submitted its pod, so long ago."""
-    created = datetime.now(timezone.utc) - timedelta(hours=hours_ago, seconds=1)
+def wake_run(minutes_ago=361):
+    """This run of shepherd-wake, dispatched when its campaign submitted its pod, so long ago. GitHub writes
+    whole seconds, so the run is no younger than this."""
+    created = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
     return {
         "id": int(WAKE_RUN_ID),
         "event": "workflow_dispatch",
@@ -343,11 +344,25 @@ def test_a_queue_timeout_whose_deadline_no_longer_holds_does_not_resume(tmp_path
     assert len(github.state["job_reads"]) <= 1
 
 
-def test_a_queue_timeout_let_through_early_for_a_running_request_is_refused_to_fix_the_wait_timer(
-    tmp_path, github
+@pytest.mark.parametrize("minutes_ago", [360, 361, 24 * 60])
+def test_a_queue_timeout_resumes_once_360_minutes_have_passed_since_its_dispatch(
+    tmp_path, github, minutes_ago
 ):
     waiting_for_its_runner(github.state)
-    github.state["runs"][WAKE_RUN_ID].update(wake_run(hours_ago=5))
+    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=minutes_ago))
+
+    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert outputs["resume"] == "true", done.stdout
+
+
+@pytest.mark.parametrize("minutes_ago", [359, 300])
+def test_a_queue_timeout_let_through_early_for_a_running_request_is_refused_to_fix_the_wait_timer(
+    tmp_path, github, minutes_ago
+):
+    waiting_for_its_runner(github.state)
+    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=minutes_ago))
 
     outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
 
@@ -360,7 +375,7 @@ def test_a_queue_timeout_let_through_early_for_a_running_request_is_refused_to_f
 
 def test_an_early_queue_timeout_for_a_request_that_no_longer_runs_is_not_resumed_quietly(tmp_path, github):
     waiting_for_its_runner(github.state)
-    github.state["runs"][WAKE_RUN_ID].update(wake_run(hours_ago=5))
+    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=300))
     github.state["issues"]["42"].update(labels=[{"name": "shepherd:done"}])
 
     outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())

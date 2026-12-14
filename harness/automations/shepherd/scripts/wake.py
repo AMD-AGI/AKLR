@@ -40,7 +40,6 @@ UTC_TIMESTAMP = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\
 PENDING_MINUTES = 360
 PENDING_TIMEOUT = timedelta(minutes=PENDING_MINUTES)
 QUEUE_TIMEOUT_ENVIRONMENT = "shepherd-queue-timeout"
-CLOCK_SKEW = timedelta(minutes=1)
 PICKUP_SECONDS = 120.0
 WRITERS = ("admin", "write")
 WAKE_WORKFLOW = "shepherd-wake.yml"
@@ -153,12 +152,13 @@ def check_run(wake):
 
 
 def check_due():
-    """A queue timeout is due 6 hours after provision dispatched this run of shepherd-wake, the wait its
-    environment holds it for. A run let through early for a request that still runs is refused, loudly:
-    the environment's wait timer is missing or too short."""
+    """A queue timeout is due once 360 minutes have passed since this run of shepherd-wake was created, after
+    provision dispatched it: the wait its environment holds it for, with no allowance for an earlier wake. A
+    run let through early for a request that still runs is refused, loudly: the environment's wait timer is
+    missing or too short."""
     this = github_api.get_github_json(f"/actions/runs/{os.environ['GITHUB_RUN_ID']}")
     due = parse_utc(this.get("created_at"), "this run's created_at") + PENDING_TIMEOUT
-    if due > datetime.now(timezone.utc) + CLOCK_SKEW:
+    if datetime.now(timezone.utc) < due:
         raise Refused(
             f"the queue timeout is due at {due.isoformat()}, not yet: configure the environment "
             f"{QUEUE_TIMEOUT_ENVIRONMENT} with a wait timer of {PENDING_MINUTES} minutes"

@@ -90,7 +90,7 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Check the task
         env:
@@ -156,7 +156,7 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - id: app
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -200,7 +200,7 @@ jobs:
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Check the campaign
         env:
@@ -265,16 +265,14 @@ jobs:
           for pid in "${pids[@]}"; do
             wait "$pid" || code=$?
           done
+          # Everything under the pod's directory is the campaigns' user's now and may point anywhere: root
+          # opens none of it. What a campaign returns is read as that user, through no link, into root's
+          # directory; the pod and what is left in it end with the job.
           for campaign_index in "${!campaign_output_dirs[@]}"; do
-            mkdir -p "${artifact_dirs[campaign_index]}"
-            for name in result.json changes.patch log_tail.txt; do
-              file=${campaign_output_dirs[campaign_index]}/$name
-              if [[ -f $file && ! -L $file ]] && (( $(stat -c %s "$file") <= 16 << 20 )); then
-                mv "$file" "${artifact_dirs[campaign_index]}/$name"
-              fi
-            done
+            python3 -I -B "$CAMPAIGN_DIR/manager.py" take-outputs --uid 65534 \
+              --from "${campaign_output_dirs[campaign_index]}" --to "${artifact_dirs[campaign_index]}" ||
+              { (( code )) || code=1; }
           done
-          rm -rf "${campaign_output_dirs[@]}"
           exit "$code"
       - name: Upload campaign artifacts
         if: always()
@@ -301,7 +299,7 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Remove the runner's secret
         env:

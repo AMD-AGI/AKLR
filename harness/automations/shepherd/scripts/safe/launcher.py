@@ -5,7 +5,7 @@ does once its agent has ended.
 
     launcher.py provision --config safe-mcp.md --stack stack.json --runner-script start_jit_runner.sh
     launcher.py cleanup --config safe-mcp.md
-    launcher.py cancel --config safe-mcp.md [--agent-output FILE]
+    ISSUE=<n> launcher.py cancel --config safe-mcp.md [--agent-output FILE]
     launcher.py publish-track --config safe-mcp.md
 
 provision, cancel and publish-track read GitHub at GITHUB_API_URL for GITHUB_REPOSITORY with GH_TOKEN; the other three read
@@ -34,9 +34,12 @@ what SaFE refused and exits 1.
 cancel does every cancel_safe_workload call of the agent's output (the file GH_AW_AGENT_OUTPUT names, or
 --agent-output), each naming workload_id, run_id and attempt, one by one: one refused stops no other.
 More than 32 such calls, the job's max, are all refused before anything is read or done, staged or not.
+Any such call needs ISSUE, the number of the issue the shepherd's run acts for, which its workflow sets and
+its agent does not: without it nothing is read or done. An issue a call names is not read.
 It acts only on the workload shepherd-<run_id>-<attempt> in an allowed workspace whose phase is Failed or
-Evicted, or Pending, never started, for more than 6 hours; only when that attempt is the latest of a run
-of run-on-safe.yml and its job execute is one no runner has taken. It cancels the run unless it has ended,
+Evicted, or Pending, never started, for more than 6 hours; only when that attempt is the latest of this
+repository's dispatched run of run-on-safe.yml on main whose title names ISSUE, read before anything is
+written, and its job execute is one no runner has taken. It cancels the run unless it has ended,
 then requires it ended cancelled at that same attempt with execute still not taken, reads the workload
 again, still that pod in that workspace and still Failed, Evicted or stuck, and only then deletes it. A
 run whose cancel GitHub has accepted but not yet done is refused, its workload kept: a later pass calls
@@ -584,8 +587,8 @@ def require_cancellable_phase(workload_id, workload):
         raise SafeRequestError(f"workload {workload_id} is Pending for less than 6 hours")
 
 
-def fetch_campaign_run(apis, run_id):
-    """The run, when it is a run of run-on-safe.yml."""
+def fetch_request_run(apis, run_id, issue):
+    """The run, when it is this repository's dispatched run of run-on-safe.yml on main for the issue."""
     _, run = apis.github("GET", f"/actions/runs/{run_id}")
     run = run if isinstance(run, dict) else {}
     path = run.get("path")
@@ -595,12 +598,24 @@ def fetch_campaign_run(apis, run_id):
         or path.split("@", 1)[0] != run_on_safe.WORKFLOW_PATH
     ):
         raise SafeRequestError(f"run {run_id} is not a run of {WORKFLOW}")
+    head = run.get("head_repository")
+    if (
+        run.get("event") != "workflow_dispatch"
+        or run.get("head_branch") != "main"
+        or not isinstance(head, dict)
+        or head.get("full_name") != apis.repository
+    ):
+        raise SafeRequestError(f"run {run_id} is not a dispatched run of main in {apis.repository}")
+    if run_on_safe.issue_number_from_title(run) != issue:
+        raise SafeRequestError(
+            f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}"
+        )
     return run
 
 
-def fetch_verified_run(apis, run_id, attempt):
-    """The run, when it is a run of run-on-safe.yml whose latest attempt is this one."""
-    run = fetch_campaign_run(apis, run_id)
+def fetch_verified_run(apis, run_id, attempt, issue):
+    """The run, when it is the issue's campaign run whose latest attempt is this one."""
+    run = fetch_request_run(apis, run_id, issue)
     latest = run.get("run_attempt")
     if latest != int(attempt) or not is_int_excluding_bool(latest):
         raise SafeRequestError(f"run {run_id} has attempt {latest!r} as its latest, not {attempt}")
@@ -644,19 +659,7 @@ def live_campaign_state(apis, run_id, attempt, issue):
     that is no longer the run's latest, or a run or job that has ended, whose rows are the completed run's
     wake's to write. The run must be this repository's dispatched run-on-safe on main for the issue; a
     state GitHub does not list is refused, never taken as running."""
-    run = fetch_campaign_run(apis, run_id)
-    head = run.get("head_repository")
-    if (
-        run.get("event") != "workflow_dispatch"
-        or run.get("head_branch") != "main"
-        or not isinstance(head, dict)
-        or head.get("full_name") != apis.repository
-    ):
-        raise SafeRequestError(f"run {run_id} is not a dispatched run of main in {apis.repository}")
-    if run_on_safe.issue_number_from_title(run) != issue:
-        raise SafeRequestError(
-            f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}"
-        )
+    run = fetch_request_run(apis, run_id, issue)
     latest = run.get("run_attempt")
     if latest != int(attempt) or not is_int_excluding_bool(latest):
         return None, f"run {run_id} is at attempt {latest}, not {attempt}"
@@ -682,7 +685,7 @@ def live_campaign_state(apis, run_id, attempt, issue):
     return ("queued" if state == "waiting" else "running"), None
 
 
-def cancel_one(apis, config, item):
+def cancel_one(apis, config, item, issue):
     workload_id, run_id, attempt = item.get("workload_id"), item.get("run_id"), item.get("attempt")
     if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise SafeRequestError(f"workload_id {workload_id!r} is not a workload's id")
@@ -693,12 +696,12 @@ def cancel_one(apis, config, item):
     expected = f"shepherd-{run_id}-{attempt}"
     workload = fetch_verified_workload(apis, config, workload_id, expected)
     require_cancellable_phase(workload_id, workload)
-    run = fetch_verified_run(apis, run_id, attempt)
+    run = fetch_verified_run(apis, run_id, attempt, issue)
     require_execute_job_unstarted(apis, run_id, attempt)
     run_cancel_outcome = "had ended"
     if run.get("status") != "completed":
         apis.github("POST", f"/actions/runs/{run_id}/cancel", tolerated=(409,))
-        run = fetch_verified_run(apis, run_id, attempt)
+        run = fetch_verified_run(apis, run_id, attempt, issue)
         if run.get("status") != "completed":
             raise SafeRequestError(
                 f"run {run_id} was asked to cancel and has not ended yet: call again later"
@@ -904,6 +907,12 @@ def publish_track(args, environ):
 def cancel(args, environ):
     config = read_config(args.config)
     calls = agent_calls(args.agent_output, "cancel_safe_workload", environ)
+    issue = None
+    if calls:
+        require_env_vars(environ, "ISSUE")
+        issue = environ["ISSUE"]
+        if not ISSUE_PATTERN.fullmatch(issue):
+            raise ValueError("ISSUE is not an issue's number")
     if len(calls) > MAX_CANCEL_CALLS:
         reason = f"{len(calls)} cancel_safe_workload calls, more than {MAX_CANCEL_CALLS}: none is done"
         refused = [{"call": call_index, "reason": reason} for call_index in range(len(calls))]
@@ -917,7 +926,7 @@ def cancel(args, environ):
             if staged:
                 cancelled.append({"staged": True, "workload_id": item.get("workload_id")})
                 continue
-            cancelled.append(cancel_one(apis, config, item))
+            cancelled.append(cancel_one(apis, config, item, issue))
         except SafeRequestError as error:
             refused.append({"call": call_index, "reason": redact(str(error))})
     print(json.dumps({"cancelled": cancelled, "refused": refused}))

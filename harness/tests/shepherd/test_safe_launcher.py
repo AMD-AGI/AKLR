@@ -266,7 +266,7 @@ def cancel(launcher, capsys, tmp_path, items, config=None, **env):
     output = tmp_path / "agent_output.json"
     output.write_text(json.dumps({"items": items}))
     argv = ["cancel", "--config", str(config), "--agent-output", str(output)]
-    code = launcher.main(argv, environment(**env))
+    code = launcher.main(argv, environment(**{"ISSUE": "5", **env}))
     printed = capsys.readouterr()
     for secret in (TOKEN, KEY):
         assert secret not in printed.out + printed.err
@@ -1221,6 +1221,21 @@ def test_a_pod_pending_6_hours_failed_or_evicted_may_be_cancelled(launcher, fake
     assert fake.steps() == ONE_CANCEL
 
 
+@pytest.mark.parametrize("seconds", [359 * 60, 360 * 60 - 5], ids=["359-minutes", "just-under-360-minutes"])
+def test_a_pod_pending_up_to_360_minutes_is_not_cancelled(launcher, fake, capsys, tmp_path, seconds):
+    fake.workload = {**fake.workload, "creationTime": hours_ago(seconds / 3600)}
+    code, response_json, _ = cancel(launcher, capsys, tmp_path, [a_cancel()])
+    assert code == 1 and "Pending for less than 6 hours" in response_json["refused"][0]["reason"]
+    assert not fake.sent("DELETE") and not fake.sent("POST")
+
+
+def test_a_pod_pending_just_over_360_minutes_may_be_cancelled(launcher, fake, capsys, tmp_path):
+    fake.workload = {**fake.workload, "creationTime": hours_ago(6 + 1 / 3600)}
+    code, response_json, _ = cancel(launcher, capsys, tmp_path, [a_cancel()])
+    assert code == 0 and response_json["refused"] == []
+    assert fake.steps() == ONE_CANCEL
+
+
 @pytest.mark.parametrize(
     ("workload", "why"),
     [
@@ -1348,6 +1363,8 @@ def test_run_not_ended_after_cancel_keeps_pod_for_later_pass(launcher, fake, cap
     [
         ({"run": {"path": ".github/workflows/other.yml"}}, f"run {RUN_ID} is not a run of run-on-safe.yml"),
         ({"run": {"run_attempt": 3}}, "has attempt 3 as its latest, not 2"),
+        ({"run": {"display_title": "campaign #6 gemm x1"}}, "is not a campaign of issue 5"),
+        ({"run": {"head_branch": "feature"}}, "is not a dispatched run of main in r/r"),
         ({"run": {"conclusion": "success"}}, "ended 'success', not cancelled"),
         ({"jobs": {"runner_name": "shepherd-jit-x"}}, "its job execute has started"),
         ({"workload": {"displayName": f"shepherd-{RUN_ID}-3"}}, "not shepherd-"),
@@ -1355,7 +1372,18 @@ def test_run_not_ended_after_cancel_keeps_pod_for_later_pass(launcher, fake, cap
         ({"workload": {"workspaceId": "elsewhere"}}, "not one of allowed_workspaces"),
         ({"workload": {"phase": "Running", "startTime": hours_ago(0)}}, "is Running"),
     ],
-    ids=["run", "new-attempt", "not-cancelled", "taken", "name", "moved", "workspace", "started"],
+    ids=[
+        "run",
+        "new-attempt",
+        "other-issue",
+        "other-branch",
+        "not-cancelled",
+        "taken",
+        "name",
+        "moved",
+        "workspace",
+        "started",
+    ],
 )
 def test_what_changed_while_the_run_was_cancelled_deletes_nothing(
     launcher, fake, capsys, tmp_path, after, reason
@@ -1432,6 +1460,56 @@ def test_a_cancel_deletes_nothing_but_the_pod_of_that_run_attempt(
     code, response_json, _ = cancel(launcher, capsys, tmp_path, [a_cancel(**call)])
     assert code == 1 and response_json == {"cancelled": [], "refused": [{"call": 0, "reason": reason}]}
     assert not fake.sent("DELETE") and not fake.sent("POST")
+
+
+@pytest.mark.parametrize(
+    ("run", "reason"),
+    [
+        ({"display_title": "campaign #6 gemm x1"}, "is not a campaign of issue 5"),
+        ({"display_title": "campaign #56 gemm x1"}, "is not a campaign of issue 5"),
+        ({"display_title": "nightly"}, "is not a campaign of issue 5"),
+        ({"display_title": None}, "is not a campaign of issue 5"),
+        ({"event": "workflow_run"}, "is not a dispatched run of main in r/r"),
+        ({"head_branch": "feature"}, "is not a dispatched run of main in r/r"),
+        ({"head_repository": {"full_name": "fork/r"}}, "is not a dispatched run of main in r/r"),
+        ({"head_repository": None}, "is not a dispatched run of main in r/r"),
+    ],
+    ids=[
+        "other-issue",
+        "issue-prefix",
+        "no-issue",
+        "untitled",
+        "not-dispatched",
+        "other-branch",
+        "fork",
+        "no-head",
+    ],
+)
+def test_a_cancel_acts_only_on_a_dispatched_campaign_of_main_for_its_issue(
+    launcher, fake, capsys, tmp_path, run, reason
+):
+    fake.run = {**fake.run, **run}
+    code, response_json, _ = cancel(launcher, capsys, tmp_path, [a_cancel()])
+    assert code == 1 and response_json["cancelled"] == []
+    (refused,) = response_json["refused"]
+    assert refused["call"] == 0 and refused["reason"].startswith(f"run {RUN_ID} {reason}")
+    assert not fake.sent("DELETE") and not fake.sent("POST") and not fake.sent("GET", "/jobs")
+
+
+def test_the_issue_a_cancel_acts_for_is_the_workflows_not_the_agents(launcher, fake, capsys, tmp_path):
+    code, response_json, _ = cancel(launcher, capsys, tmp_path, [a_cancel(issue="5")], ISSUE="6")
+    assert code == 1 and response_json["cancelled"] == []
+    assert "is not a campaign of issue 6" in response_json["refused"][0]["reason"]
+    assert not fake.sent("DELETE") and not fake.sent("POST")
+
+
+@pytest.mark.parametrize("staged", ["true", ""], ids=["staged", "live"])
+@pytest.mark.parametrize("issue", ["", "0", "05", "5\n", "#5", "x"])
+def test_a_cancel_without_the_issue_it_runs_for_does_nothing(launcher, fake, capsys, tmp_path, issue, staged):
+    code, response_json, err = cancel(
+        launcher, capsys, tmp_path, [a_cancel()], ISSUE=issue, GH_AW_SAFE_OUTPUTS_STAGED=staged
+    )
+    assert code == 2 and response_json is None and "ISSUE" in err and fake.calls == []
 
 
 def test_a_run_github_does_not_know_deletes_nothing(launcher, fake, capsys, tmp_path):

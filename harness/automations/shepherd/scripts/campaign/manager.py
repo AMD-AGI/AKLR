@@ -3,6 +3,7 @@ GPU: check the campaigns a run was dispatched with, or fetch what the runs retur
 
     manager.py check           --playbook PLAYBOOK.md --out DIR
     manager.py collect-results --playbook PLAYBOOK.md --out DIR
+    manager.py take-outputs    --uid UID --from DIR --to DIR
 
 The playbook's page has its limits and what a campaign runs with, as the json block of its section
 "Task configuration". The pod a run's campaigns share is the launcher's, not this script's; a pod's
@@ -19,6 +20,11 @@ or it prints {"refused": [reasons]} and exits 1. collect-results (alias: results
 `campaign-<attempt>` of each run's latest attempt, never an earlier attempt's, into DIR/<run id>/ and
 DIR/index.json, whose `complete` is false, with the reason in `incomplete`, when GitHub listed fewer runs
 than it counts.
+
+take-outputs, run by root in a campaign's pod once the campaign has ended, copies the files the campaign
+returns from --from, which its user UID owns, into --to, root's. Root opens nothing under --from:
+read_output.py reads each file as UID, through setpriv, and returns it only when it is regular, no larger
+than OUTPUT_MAX_BYTES and reached through no symbolic link.
 """
 
 import argparse
@@ -46,6 +52,8 @@ from safe.config import RESOURCE_FIELDS, json_block  # noqa: E402
 
 TASK = "optimize-and-deliver-kernels"
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
+OUTPUT_MAX_BYTES = 16 << 20
+READ_OUTPUT = Path(__file__).resolve().with_name("read_output.py")
 RUNNING = "shepherd:running"
 TARGET = ("schema", "points", "mode", "backend", "loop_hours", "start_from")
 INPUTS = ("task", "issue", "workspace", *RESOURCE_FIELDS, "payload")
@@ -424,6 +432,32 @@ def campaign_job(run, attempt):
     return next(iter(run_on_safe.execute_jobs(jobs)), None)
 
 
+def take_campaign_outputs(uid, source, artifact_dir):
+    """Copy the files the campaign returns from source into artifact_dir, each read by read_output.py as
+    uid, with no other group and no capability, in no more than a minute."""
+    drop = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups"]
+    drop += ["--bounding-set=-all", "--inh-caps=-all", "--no-new-privs"]
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    returned = []
+    for name in CAMPAIGN_ARTIFACT_FILES:
+        with READ_OUTPUT.open("rb") as script:
+            try:
+                read = subprocess.run(
+                    [*drop, sys.executable, "-I", "-", f"{source}/{name}", str(OUTPUT_MAX_BYTES)],
+                    stdin=script,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    env={"PATH": os.environ.get("PATH", os.defpath)},
+                    timeout=60,
+                )
+            except subprocess.TimeoutExpired:
+                continue
+        if read.returncode == 0 and len(read.stdout) <= OUTPUT_MAX_BYTES:
+            (artifact_dir / name).write_bytes(read.stdout)
+            returned.append(name)
+    return returned
+
+
 def collect_run_record(run, out, max_bytes_per_campaign, per_gpu):
     """One run's line of the index, with its artifact unpacked into out once the run has completed."""
     attempt = run.get("run_attempt") or 1
@@ -502,7 +536,16 @@ def main(argv):
         command = commands.add_parser(name, aliases=aliases)
         command.add_argument("--playbook", required=True)
         command.add_argument("--out", required=True)
+    take = commands.add_parser("take-outputs")
+    take.add_argument("--uid", type=int, required=True)
+    take.add_argument("--from", dest="source", required=True)
+    take.add_argument("--to", required=True)
     args = parser.parse_args(argv)
+    if args.command == "take-outputs":
+        if args.uid <= 0:
+            parser.error("take-outputs reads as the campaign's user, not root")
+        print(json.dumps({"returned": take_campaign_outputs(args.uid, args.source, Path(args.to))}))
+        return 0
     config = json_block(args.playbook, SECTION)
     if args.command in ("collect-results", "results"):
         build_campaign_index(config, Path(args.out))

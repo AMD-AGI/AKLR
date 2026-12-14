@@ -38,6 +38,7 @@ safe-outputs:
           env:
             PYTHONDONTWRITEBYTECODE: '1'
             GH_TOKEN: ${{ steps.app.outputs.token }}
+            ISSUE: ${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}
             SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
             SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
           run: >-

@@ -5,7 +5,7 @@ description: >-
   from the failed runs' logs, the request's file and its campaigns' runs, and reports the cause; it alone
   asks a request's owner (shepherd:needs-owner). When the cause is in a file of the shepherd's it may change
   (its playbooks, campaign runtime, README and tests), opens one draft pull request that fixes it. A request's
-  run holds the request's concurrency group and keeps only its file. Use
+  run holds the request's concurrency group, keeps only its file and alone changes its label. Use
   when shepherd workflow runs failed, or when a request asks why a shepherd request stopped or failed.
 
 on:
@@ -27,13 +27,16 @@ on:
   workflow_dispatch:
     inputs:
       issue:
-        description: The issue of the request to diagnose. Empty for the shepherd runs that failed lately.
+        description: >-
+          The issue of the request to diagnose. Empty for the shepherd runs that failed lately. A failed run
+          of one request gives it here itself.
         required: false
         type: string
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
   permissions:
     actions: read
+    issues: read
   steps:
     - name: Find the shepherd runs that stopped
       id: failures
@@ -41,6 +44,7 @@ on:
       with:
         script: |
           const { owner, repo } = context.repo;
+          const repository = `${owner}/${repo}`;
           // The request given by hand names its concurrency group and its file: one canonical number only.
           const requested = (context.payload.inputs || {}).issue;
           if (context.eventName === 'workflow_dispatch' && requested && !/^[1-9][0-9]{0,9}$/.test(requested)) {
@@ -48,12 +52,32 @@ on:
             return;
           }
           const diagnosisWorkflowPath = '.github/workflows/diagnose-stops.lock.yml';
+          const shepherdPath = '.github/workflows/shepherd.lock.yml';
           const gpuWorkflowPath = '.github/workflows/run-on-safe.yml';
           const wakePath = '.github/workflows/shepherd-wake.yml';
           const releaseWorkflowPath = '.github/workflows/fortnightly-release.lock.yml';
           const failureConclusions = ['failure', 'timed_out'];
+          // A request the shepherd or the doctor still has, whose label a run of the doctor for it may change.
+          const heldStatuses = ['shepherd', 'shepherd:running', 'shepherd:needs-diagnose'];
+          const statusOf = async issue => {
+            const { data } = await github.rest.issues.get({ owner, repo, issue_number: Number(issue) });
+            return data.pull_request ? [] : data.labels.map(label => (typeof label === 'string' ? label : label.name));
+          };
+          core.setOutput('handover', '');
+          core.setOutput('recovered', 'false');
+          if (context.eventName === 'workflow_dispatch' && requested) {
+            // The shepherd's app hands a request over from a failed run of it, and this run starts once the
+            // request's group is free: a request that has gone on since to a status neither holds needs no agent.
+            if (context.actor === 'aklr-shepherd[bot]') {
+              const held = (await statusOf(requested)).some(label => heldStatuses.includes(label));
+              core.setOutput('recovered', String(!held));
+            }
+            core.setOutput('has_failure', 'false');
+            core.setOutput('failed_runs', '');
+            return;
+          }
           const isWorkflowRun = context.eventName === 'workflow_run';
-          const isManualSweep = context.eventName === 'workflow_dispatch' && !(context.payload.inputs || {}).issue;
+          const isManualSweep = context.eventName === 'workflow_dispatch';
           let cutoffMs = 0;
           let monitoredWorkflows = [];
           if (isWorkflowRun) {
@@ -66,9 +90,10 @@ on:
             monitoredWorkflows = [{ id: run.workflow_id, path: run.path, run }];
           } else if (isManualSweep) {
             const passes = await github.rest.actions.listWorkflowRuns({
-              owner, repo, workflow_id: diagnosisWorkflowPath.split('/').pop(), event: 'workflow_dispatch', per_page: 5,
+              owner, repo, workflow_id: diagnosisWorkflowPath.split('/').pop(), event: 'workflow_dispatch', per_page: 100,
             });
-            const last = passes.data.workflow_runs.find(run => run.id !== context.runId);
+            // A run the shepherd's app started for a request it handed over is no sweep.
+            const last = passes.data.workflow_runs.find(run => run.id !== context.runId && run.actor?.login !== 'aklr-shepherd[bot]');
             const day = Date.now() - 24 * 3600 * 1000;
             cutoffMs = Math.max(day, last ? Date.parse(last.created_at) : Date.now() - 3600 * 1000);
             monitoredWorkflows = (await github.paginate(github.rest.actions.listRepoWorkflows, { owner, repo }));
@@ -103,8 +128,76 @@ on:
           }
           failed.sort((one, other) => one - other);
           core.info(`${context.eventName}: ${failed.join(', ') || 'none'}`);
-          core.setOutput('has_failure', String(failed.length > 0));
           core.setOutput('failed_runs', failed.slice(0, 10).join(', '));
+          // A run names its request only in the title its own workflow gives it: a pass of the shepherd on an
+          // issue, a campaign, or a wake of a campaign's attempt, which GitHub reads back. Each is a run of
+          // this repository's own workflow on main.
+          const ownRun = run => run.head_branch === 'main' && run.repository?.full_name === repository &&
+            run.head_repository?.full_name === repository;
+          const campaignRequest = run => (run.path === gpuWorkflowPath && run.event === 'workflow_dispatch' &&
+            ownRun(run) && ((run.display_title || '').match(/^campaign #([1-9][0-9]{0,9}) /) || [])[1]) || '';
+          const requestOf = async run => {
+            if (!ownRun(run)) return '';
+            if (run.path === shepherdPath) {
+              const named = ['issues', 'workflow_dispatch'].includes(run.event);
+              return (named && ((run.display_title || '').match(/^shepherd ([1-9][0-9]{0,9})$/) || [])[1]) || '';
+            }
+            if (run.path === wakePath) {
+              const wake = (run.display_title || '')
+                .match(/^shepherd-wake ([1-9][0-9]{0,15})-([1-9][0-9]{0,3}) (completed|queue_timeout)$/);
+              if (!wake) return '';
+              const { data: campaign } = await github.rest.actions.getWorkflowRunAttempt({
+                owner, repo, run_id: Number(wake[1]), attempt_number: Number(wake[2]),
+              });
+              return campaignRequest(campaign);
+            }
+            return campaignRequest(run);
+          };
+          // Only the failure of one run hands its request to a run of the doctor for it alone, which holds the
+          // request's group; a sweep, and every failure of no request it can name, is diagnosed here.
+          let hasFailure = failed.length > 0;
+          if (isWorkflowRun && hasFailure) {
+            try {
+              const issue = await requestOf(context.payload.workflow_run);
+              if (issue && (await statusOf(issue)).some(label => heldStatuses.includes(label))) {
+                core.setOutput('handover', issue);
+              }
+            } catch (error) {
+              core.warning(`run ${failed[0]} names no request this run can read, so it diagnoses it: ${error.message}`);
+            }
+          }
+          core.setOutput('has_failure', String(hasFailure));
+    - name: Mint the shepherd's token to hand the request over
+      id: app
+      # Only a run the compiled gate admits, of this repository's own workflow run, hands a request over.
+      if: >-
+        steps.check_membership.outputs.is_team_member == 'true' && !github.event.repository.fork &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        !github.event.workflow_run.repository.fork && steps.failures.outputs.handover != ''
+      continue-on-error: true
+      uses: actions/create-github-app-token@v3.3.0
+      with:
+        client-id: ${{ vars.SHEPHERD_APP_ID }}
+        private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+        permission-actions: write
+    - name: Hand the request to a run of the doctor for it alone
+      id: handover
+      if: steps.app.outcome == 'success'
+      continue-on-error: true
+      uses: actions/github-script@v9.0.0
+      env:
+        ISSUE: ${{ steps.failures.outputs.handover }}
+      with:
+        github-token: ${{ steps.app.outputs.token }}
+        script: |
+          const issue = process.env.ISSUE;
+          if (!/^[1-9][0-9]{0,9}$/.test(issue)) throw new Error(`${JSON.stringify(issue)} is no issue number`);
+          await github.rest.actions.createWorkflowDispatch({
+            ...context.repo, workflow_id: 'diagnose-stops.lock.yml', ref: 'main', inputs: { issue },
+          });
+          core.setOutput('handed', 'true');
 
 concurrency:
   # A request's run holds the request's group, which the shepherd's runs of it and run-on-safe's publish-track
@@ -118,7 +211,7 @@ concurrency:
   job-discriminator: ${{ github.run_id }}
 
 if: >-
-  github.event_name == 'issues' || github.event.inputs.issue != '' ||
+  github.event_name == 'issues' || github.event.inputs.issue != '' && needs.pre_activation.outputs.recovered != 'true' ||
   needs.pre_activation.outputs.has_failure == 'true'
 
 imports: [shared/agent-base.md, shared/output-style.md, shared/safe-mcp.md]
@@ -172,7 +265,9 @@ safe-outputs:
     target: "${{ github.event.issue.number || inputs.issue || '*' }}"
   replace-label:
     max: 1
-    target: "${{ github.event.issue.number || inputs.issue || '*' }}"
+    # Only a request's run, which holds its group, changes its label. In a run for failed runs the target
+    # falls back to the triggering item, which a workflow_run or a sweep by hand lacks: gh-aw skips the call.
+    target: "${{ github.event.issue.number || inputs.issue }}"
     allowed-transitions:
       - {from: "shepherd:needs-diagnose", to: "shepherd:needs-owner"}
       - {from: "shepherd:needs-diagnose", to: "shepherd:running"}
@@ -195,8 +290,10 @@ safe-outputs:
 jobs:
   pre-activation:
     outputs:
-      has_failure: ${{ steps.failures.outputs.has_failure }}
+      # A request handed over is no stop of this run; one whose handing over failed still is.
+      has_failure: ${{ steps.handover.outputs.handed == 'true' && 'false' || steps.failures.outputs.has_failure }}
       failed_runs: ${{ steps.failures.outputs.failed_runs }}
+      recovered: ${{ steps.failures.outputs.recovered }}
 ---
 
 # Diagnose stops
@@ -218,7 +315,9 @@ it has failed a second time, since a playbook runs a failed one again once. Seve
 of the others share its first error, and report each cause once. A request is one labeled
 `shepherd:needs-diagnose`. The shepherd could not go on with it, and the last dated line
 under `## Log` of the request's file says what stopped it; or its owner asks why it stopped, or why a run
-of it failed, and the issue's text says what to diagnose.
+of it failed, and the issue's text says what to diagnose; or a run of it failed (a pass of the shepherd on
+it, a campaign of it or that campaign's wake), and the shepherd's app gave it to this run as `issue`: its
+latest failed runs say what stopped it. A request that has gone on since that failure needs nothing of you.
 
 You find out why, decide whether the next run would stop the same way, and if so change what the shepherd
 follows so it does not. You run beside the request, never in it: its campaigns and pull requests are not
@@ -310,16 +409,24 @@ including any new path, and that a workflow's change must be compiled; do not ed
 
 ## 4. The request's status
 
-You alone ask a request's owner. A request labeled `shepherd:needs-diagnose` ends your pass with one
-`replace_label` from it:
+You alone ask a request's owner, and only a run for one request changes its label: that run holds the
+request's concurrency group, so no pass of the request moves the label under it. A request labeled
+`shepherd:needs-diagnose` ends your pass with one `replace_label` from it:
 
 | To | When |
 |---|---|
 | `shepherd:running` | the request's file names a playbook with a page, and what stopped it is settled without its owner: the moment passed, or the text and the repository answer it with a reason you can state. Also, a run of `run-on-safe` of the request is `queued` or `in_progress`, since only its end brings the shepherd back. Write the answer as a dated line under `## Log`, for the playbook to follow. Once a request: a second stop for the same cause is the owner's |
 | `shepherd:needs-owner` | anything else: only the owner can answer or act, the cause is durable, you are not sure, or it is settled but no run of the request is `queued` or `in_progress`. The report says what the owner decides or does; labeling the issue `shepherd` again goes on |
 
-A request you came to from a failed run (labeled `shepherd:running`, or still `shepherd`) keeps its label,
+A request given to a run for it while labeled `shepherd:running`, or still `shepherd`, keeps its label,
 unless it cannot go on without its owner: then `shepherd:needs-owner`, from the label it has.
+
+A run for failed runs holds no request's group and changes no label: its `replace_label` has no request to
+target, and is skipped. A failed run that names its request, which the shepherd or you still hold, never
+comes to it: the step before you hands that request to a run of yours for it alone. A request it still
+finds, in a sweep by hand or whose status neither holds, that cannot go on without its owner keeps its
+label; its comment on the request says why, and that its owner runs `diagnose-stops` by hand with `issue`
+set to it, whose run holds the request's group and settles its label.
 
 ## 5. Report
 
