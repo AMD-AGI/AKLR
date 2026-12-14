@@ -5,7 +5,7 @@
 #
 #   serve_trace.sh --recipe JSON --model DIR --out DIR --client DIR [--conc 1,8,16,48] [--prompts N|daily]
 #                  [--steps 24] [--input 8192] [--output 1024] [--prof-output 1024] [--settle-lines 3]
-#                  [--plain 0|1] [--profile 0|1] [--warm READERS] [--hang 20]
+#                  [--plain 0|1] [--prime 0|1] [--profile 0|1] [--warm READERS] [--hang 20]
 #                  [--aklr 0|1] [--hub DIR[,DIR...]] [--synthetic 0|1] [--between CMD]
 #                  [--env NAME=VALUE ...]   (an arm's own setting, e.g. AKLR_MEASURED_DIR=<validate's measured files>)
 #                  [--calls "<module>:<function>;<calls a row count>;<dir>[;<every k-th call>]"]  (a framework function's
@@ -36,7 +36,10 @@
 # from another's directory, which takes no copy of ours. --client: InferenceX's
 # inferencex-e2e directory (the daily client, infx.bench_serving). Per concurrency C: a plain pass of --prompts
 # requests (default 2 x C, at least 4: a step time, not a daily number; `daily`: max(10 x C, 100), the daily e2e's
-# count, for an arm whose numbers count), after 2 x C warm-ups as the daily client's, and a pass of one wave of C requests with a
+# count, for an arm whose numbers count), after 2 x C warm-ups as the daily client's (--prime 1: and before those one
+# untimed wave of C requests at the level, whose numbers nobody reads: a kernel only this level's shapes reach compiles
+# there, not in the timed pass; a c8 rerun alone, 12-15, compiled Triton's _gemm_a16_w16 in its timed window three
+# times in four, where the five levels run together had compiled it between c1 and c2), and a pass of one wave of C requests with a
 # profiler window of --steps steps, opened once the C requests decode together (their prefills done). The trace counts once gzip reads it whole.
 # On SGLang the window opens after --settle-lines decode lines of (90% of) the C requests in a row: a decode
 # line stands for 40 decode steps (its decode_log_interval) and a prefill chunk logs its own line, so three mean 120
@@ -52,6 +55,7 @@
 # with --glue-off 1 c<C>_load.json/.log and ROUTES_ONLY in place of the plain passes and the windows.
 set -uo pipefail
 RECIPE=; MODEL=; OUT=; CLIENT=; CONCS=1,8,16,48; PROMPTS=; STEPS=24; IN=8192; OUTLEN=1024; PROF_OUT=; PLAIN=1; PROFILE=1
+PRIME=0
 WARM=0; HANG=20
 AKLR=1; SETTLE=3; SYNTHETIC=1; BETWEEN=
 EXTRA=(); CAPTURE=; HUB=; CALLS=; ROUTES=; DROP=(); SHAPES=0; GLUE_OFF=0; PROFILE_ASKED=
@@ -60,7 +64,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     -h | --help) usage; exit 0;;
     --recipe) RECIPE=$2;; --model) MODEL=$2;; --out) OUT=$2;; --client) CLIENT=$2;; --conc) CONCS=$2;;
-    --prompts) PROMPTS=$2;; --steps) STEPS=$2;; --input) IN=$2;; --output) OUTLEN=$2;; --plain) PLAIN=$2;;
+    --prompts) PROMPTS=$2;; --steps) STEPS=$2;; --input) IN=$2;; --output) OUTLEN=$2;; --plain) PLAIN=$2;; --prime) PRIME=$2;;
     --prof-output) PROF_OUT=$2;; --settle-lines) SETTLE=$2;; --warm) WARM=$2;; --hang) HANG=$2;;
     --profile) PROFILE=$2; PROFILE_ASKED=$2;; --aklr) AKLR=$2;; --env) EXTRA+=("$2");; --capture) CAPTURE=$2;; --hub) HUB=$2;;
     --routes) ROUTES=$2;; --drop) DROP+=("$2");; --glue-off) GLUE_OFF=$2;;
@@ -365,6 +369,13 @@ for C in ${CONCS//,/ }; do
     drain
     echo "c$C capture: $(find "$dir" -mindepth 1 -maxdepth 1 | wc -l) calls in $dir"
     continue
+  fi
+  if [ "$PLAIN" = 1 ] && [ "$PRIME" = 1 ]; then
+    # its own seed: the plain pass's prompts drawn again would be served from the prefix cache
+    client "$C" "$C" 0 "c${C}_prime" $((C + 7919)) > "$OUT/c${C}_prime.log" 2>&1 &
+    watched $! "c$C prime"
+    drain
+    echo "c$C prime: one untimed wave of $C requests"
   fi
   if [ "$PLAIN" = 1 ]; then
     plain_from=$(wc -l < "$OUT/server.log")

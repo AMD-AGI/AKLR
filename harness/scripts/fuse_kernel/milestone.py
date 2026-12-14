@@ -123,6 +123,11 @@ def parse_expect(text: str) -> dict[int, tuple[float, float]]:
     return out
 
 
+def _jit_cell(jit: dict[str, dict[int, list[str]]], c: int) -> str:
+    n = [len(jit[arm].get(c, [])) for arm in ("off", "on")]
+    return f"{'(!) ' if any(n) else ''}{n[0]} / {n[1]}"
+
+
 def _both(off: dict, on: dict, gain: dict, key: str) -> str:
     a, b = off.get(key), on.get(key)
     if a is None or b is None:
@@ -135,10 +140,12 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     lv = levels(pair)
     out = [f"# Milestone: {pair}", "", "## The levels, AKLR off -> on", ""]
     out.append(
-        "| level | throughput off -> on | step (median ITL) ms | TTFT (median) ms | TPOT (median) ms |"
+        "| level | throughput off -> on | step (median ITL) ms | TTFT (median) ms | TPOT (median) ms "
+        "| JIT compiles in the timed window off / on |"
     )
-    out.append("|---|---|---|---|---|")
+    out.append("|---|---|---|---|---|---|")
     gains = []
+    jit = {arm: pair_report.jit_in_windows(pair / arm) for arm in ("off", "on")}
     for c, d in lv.items():
         off, on, g = d["off"], d["on"], d["gain"]
         gains.append(g.get("throughput", 0.0))
@@ -151,13 +158,26 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
         out.append(
             f"| c{c} | {off.get('output_throughput', 0):.0f} -> {on.get('output_throughput', 0):.0f} "
             f"({100 * g.get('throughput', 0):+.1f}%) | {step} | {_both(off, on, g, 'median_ttft_ms')} | "
-            f"{_both(off, on, g, 'median_tpot_ms')} |"
+            f"{_both(off, on, g, 'median_tpot_ms')} | {_jit_cell(jit, c)} |"
         )
     if gains:
         out += [
             "",
             f"mean throughput gain over {len(gains)} levels: **{100 * statistics.fmean(gains):+.1f}%**",
         ]
+    held = [
+        (c, arm, line)
+        for arm, by in jit.items()
+        for c, lines in sorted(by.items())
+        if c in lv
+        for line in lines
+    ]
+    if held:
+        out += [
+            "",
+            "(!) a kernel compiled inside a timed window: that level's pair is not read (run it again, primed):",
+        ]
+        out += [f"- c{c} {arm}: {line[-200:]}" for c, arm, line in held]
     out += [
         "",
         "## Decode steps' share of each arm's wall (the factor a decode-step saving is weighed by)",

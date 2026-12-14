@@ -38,6 +38,7 @@ The medians come first: they are the steps; throughput adds the prefills and the
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import math
 import re
@@ -84,6 +85,9 @@ def level_numbers(arm: Path) -> dict[int, dict]:
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# a kernel compiled while a pass is timed: vLLM's jit_monitor ("JIT compilation during inference"), aiter's AOT build
+_JIT = re.compile(r"jit_monitor|JIT compilation during inference|AOT built")
+_JIT_STAMP = re.compile(r"\b(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\b")
 _STAMP = re.compile(r"(\d\d-\d\d \d\d:\d\d:\d\d)")
 # vLLM's stats line in either frontend: the Rust one's "Avg prompt tput: 0.0 toks/s, ... Reqs Running: 48" and the
 # Python one's "Avg prompt throughput: 0.0 tokens/s, ... Running: 48 reqs" (vLLM 0.35, MiniMax-M3.1's recipe)
@@ -114,6 +118,36 @@ def stalls(arm: Path) -> list[str]:
             )
         elif "No available shared memory broadcast block" in line:
             out.append(f"{when}: no broadcast block taken in 60 s (a worker hung or building)")
+    return out
+
+
+def jit_in_windows(arm: Path) -> dict[int, list[str]]:
+    """{C: the arm's server-log lines of a kernel compiled inside level C's timed pass}. A compile there holds that
+    arm's pass (MiniMax-M3.1's milestone 4, 12-15: c8 run alone three times, each with one compile in an arm's window,
+    its gain +24.9%, +17.8%, +17.0% against a clean +20.1%): the level's pair is not read. The log's stamps are the
+    server's clock (UTC on a pod and a node), read against the pass's benchmark_start/end_time_unix."""
+    log = arm / "server.log"
+    windows = {}
+    for f in arm.glob("c*_plain.json"):
+        try:
+            d = json.loads(f.read_text())
+            windows[int(f.name[1:].split("_")[0])] = (
+                d["benchmark_start_time_unix"],
+                d["benchmark_end_time_unix"],
+            )
+        except (ValueError, KeyError, OSError):
+            continue
+    out = {c: [] for c in windows}
+    if not log.is_file() or not windows:
+        return out
+    year = datetime.datetime.fromtimestamp(min(a for a, _ in windows.values()), datetime.timezone.utc).year
+    for line in log.read_text(errors="replace").splitlines():
+        if not _JIT.search(line) or not (m := _JIT_STAMP.search(line)):
+            continue
+        t = datetime.datetime(year, *map(int, m.groups()), tzinfo=datetime.timezone.utc).timestamp()
+        for c, (a, b) in windows.items():
+            if a <= t <= b:
+                out[c].append(line.strip())
     return out
 
 
@@ -379,12 +413,18 @@ def pass_lines(out: Path, sfx: str, control: list[int], noise: float, stalled: l
         "| level | decode rate (1/ITL, median) | TPOT (median) | TTFT (median) | throughput off -> on | p99 TTFT off / on s | counts? |",
         "|---|---|---|---|---|---|---|",
     ]
+    jit = {name: jit_in_windows(out / name) for name in (off_name, on_name)}
     for c in sorted(off):
         if c not in on:
             continue
         d = deltas(off[c], on[c])
         why = [
             f"{name} stalled while timed: does not count" for name in (off_name, on_name) if name in stalled
+        ]
+        why += [
+            f"a kernel compiled in {name}'s timed window ({len(jit[name][c])}x): does not count, rerun it primed"
+            for name in (off_name, on_name)
+            if jit[name].get(c)
         ]
         if c in control:
             why.append("a control level")

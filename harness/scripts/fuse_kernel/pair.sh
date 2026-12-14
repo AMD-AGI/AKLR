@@ -6,13 +6,16 @@
 #   pair.sh --recipe JSON --model DIR --client DIR --out DIR --on "SETTING ..." [--off "SETTING ..."]
 #           [--conc 8,48] [--control LEVELS] [--repeat 1|2] [--accuracy C] [--niah FILE] [--real auto|always|never]
 #           [--cards LIST] [--acc-cards "LIST LIST"] [--hub DIR[,DIR...]] [--arms ARM[,ARM...]]
-#           [--al-runs N] [--al-prompts FILE] [--al-min-spread F]
+#           [--al-runs N] [--al-prompts FILE] [--al-min-spread F] [--prime auto|0|1]
 #
 # A SETTING is aklr=0|1 (AKLR off or on), recipe=FILE (another recipe: a change of the command) or NAME=VALUE (an
 # environment variable the arm's server gets). --off defaults to the recipe as it is.
 # 1. Timing: off then on (off, on, off, on with --repeat 2: the drift between the two offs is the noise), each its own
 #    server through serve_trace.sh, every --conc level in the same order, the daily count of requests, no profiler,
-#    on --cards (default: the cards the lock gave) with the node otherwise quiet. --control: levels the change should
+#    on --cards (default: the cards the lock gave) with the node otherwise quiet. --prime (auto: when --conc is one
+#    level): an untimed wave at each level before its timed pass (serve_trace.sh --prime), so that a kernel only that
+#    level's shapes reach compiles outside the timed window (a level rerun alone met its JIT inside it, 12-15).
+#    --control: levels the change should
 #    not move (a monokernel's rows for an ordinary-path change): their move is the pair's drift, and a gain under it
 #    is no finding.
 # 2. Real acceptance (--real always, the default): both arms again with their drafts verified, the same levels and
@@ -44,7 +47,7 @@
 # An arm that stalled there is said, not rerun: its pair runs again, both arms in their boxes and order.
 set -uo pipefail
 RECIPE=; MODEL=; CLIENT=; OUT=; ON=; OFF=; CONCS=8,48; CONTROL=; REPEAT=1; ACC=; NIAH=; REAL=always; HUB=; CARDS=; ACC_CARDS=
-ARMS=; AL_RUNS=2; AL_PROMPTS=; AL_MIN_SPREAD=0.015
+ARMS=; AL_RUNS=2; AL_PROMPTS=; AL_MIN_SPREAD=0.015; PRIME=auto
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ARGS=("$@")
 usage() { awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"; }
@@ -54,13 +57,15 @@ while [ $# -gt 0 ]; do
     --recipe) RECIPE=$2;; --model) MODEL=$2;; --client) CLIENT=$2;; --out) OUT=$2;; --on) ON=$2;; --off) OFF=$2;;
     --conc) CONCS=$2;; --control) CONTROL=$2;; --repeat) REPEAT=$2;; --accuracy) ACC=$2;; --niah) NIAH=$2;;
     --real) REAL=$2;; --hub) HUB=$2;; --cards) CARDS=$2;; --acc-cards) ACC_CARDS=$2;; --arms) ARMS=$2;;
-    --al-runs) AL_RUNS=$2;; --al-prompts) AL_PROMPTS=$2;; --al-min-spread) AL_MIN_SPREAD=$2;;
+    --al-runs) AL_RUNS=$2;; --al-prompts) AL_PROMPTS=$2;; --al-min-spread) AL_MIN_SPREAD=$2;; --prime) PRIME=$2;;
     *) echo "unknown argument $1" >&2; exit 2;;
   esac
   shift 2
 done
 { [ -f "$RECIPE" ] && [ -d "$MODEL" ] && [ -d "$CLIENT" ] && [ -n "$OUT" ] && [ -n "$ON" ] \
-  && [[ $REPEAT =~ ^[12]$ && $REAL =~ ^(auto|always|never)$ && $AL_RUNS =~ ^[0-9]$ && $AL_MIN_SPREAD =~ ^[0-9]*\.?[0-9]+$ ]]; } || { usage; exit 2; }
+  && [[ $REPEAT =~ ^[12]$ && $REAL =~ ^(auto|always|never)$ && $AL_RUNS =~ ^[0-9]$ && $AL_MIN_SPREAD =~ ^[0-9]*\.?[0-9]+$ ]] \
+  && [[ $PRIME =~ ^(auto|0|1)$ ]]; } || { usage; exit 2; }
+[ "$PRIME" = auto ] && { [[ $CONCS == *,* ]] && PRIME=0 || PRIME=1; }
 mkdir -p "$OUT"
 printf '%q ' "$0" "${ARGS[@]}" > "$OUT/command.txt"
 st() { echo "$(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') $*" | tee -a "$OUT/STATUS"; }
@@ -119,7 +124,7 @@ timed_pair() { # timed_pair <off arm> <on arm> [serve_trace arguments...]: both,
     done
   done
 }
-timing=(--conc "$CONCS" --prompts daily --profile 0)
+timing=(--conc "$CONCS" --prompts daily --profile 0 --prime "$PRIME")
 for r in $(seq "$REPEAT"); do
   sfx=$([ "$r" = 1 ] || echo "$r")
   timed_pair "off$sfx" "on$sfx" "${timing[@]}"
