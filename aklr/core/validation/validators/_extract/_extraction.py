@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import contextlib
-import ctypes
 import os
 import signal
 import subprocess
@@ -34,6 +33,13 @@ MANIFEST: Final = "extractions.jsonl"
 PR_SET_PDEATHSIG: Final = 1
 STARTUP_TIMEOUT_SECONDS: Final = 300.0
 WORKLOAD_TIMEOUT_SECONDS: Final = 300
+_DIE_WITH_PARENT: Final = """\
+import ctypes, os, signal, sys
+if ctypes.CDLL(None, use_errno=True).prctl({request}, signal.SIGKILL):
+    sys.exit("prctl(PR_SET_PDEATHSIG): " + os.strerror(ctypes.get_errno()))
+if os.getppid() != {parent}:
+    os.kill(os.getpid(), signal.SIGKILL)
+"""
 
 
 class Extraction(FrozenModel):
@@ -80,8 +86,9 @@ class Extraction(FrozenModel):
             environment = extractor.environment(target.arch, directory) | {"PYTHONPATH": python_path}
             if device is not None:
                 environment |= {"HIP_VISIBLE_DEVICES": device, "CUDA_VISIBLE_DEVICES": device}
-            run = f"from {extractor.__module__} import {extractor.__name__} as extractor"
-            run += "; import sys; extractor(*sys.argv[1:]).extract_workloads()"
+            run = _DIE_WITH_PARENT.format(request=PR_SET_PDEATHSIG, parent=os.getpid())
+            run += f"from {extractor.__module__} import {extractor.__name__} as extractor\n"
+            run += "extractor(*sys.argv[1:]).extract_workloads()\n"
             argv = [sys.executable, "-c", run, str(root / schema_path), schema_path, str(directory)]
             argv += [str(first), str(count)]
             timeout = STARTUP_TIMEOUT_SECONDS + WORKLOAD_TIMEOUT_SECONDS * len(workloads)
@@ -92,7 +99,6 @@ class Extraction(FrozenModel):
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
-                    preexec_fn=lambda: ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL),
                 )
                 try:
                     extracting.wait(timeout)

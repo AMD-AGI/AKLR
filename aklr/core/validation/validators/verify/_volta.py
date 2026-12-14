@@ -7,10 +7,10 @@ from __future__ import annotations
 import functools
 import json
 import re
-import resource
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +24,19 @@ __all__ = ["VOLTA_CPU_SECONDS", "Volta", "VoltaCheck", "VoltaRun"]
 VOLTA_CPU_SECONDS: Final = 120
 VOLTA_MEMORY_BYTES: Final = 384 << 30
 ARRAY_ALIGNMENT: Final = 0x10000
+_NOT_STARTED: Final = "volta did not start: "
+_LIMITED_VOLTA: Final = f"""\
+import os, resource, signal, sys
+try:
+    memory, cpu_seconds = int(sys.argv[1]), int(sys.argv[2])
+    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 10))
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+    os.execv(sys.argv[3], sys.argv[3:])
+except (OSError, ValueError) as error:
+    sys.exit(f"{_NOT_STARTED}{{error}}")
+"""
 _CHECK: Final = re.compile(r"^  (\S.*?) \([^()\n]*\)\s+(PASS|FAIL|UNKNOWN)\n((?: {6}.*\n)*)", re.MULTILINE)
 _EVENT: Final = re.compile(r"^\s+e\d+\s+(t\d+|async op \d+|generation \d+)\s+(.*)$")
 
@@ -135,19 +148,22 @@ class Volta:
             with self._memory_freed:
                 self._memory_freed.wait_for(lambda m=memory: self._free_memory >= m)
                 self._free_memory -= memory
-
-            def limited(memory: int = memory) -> None:
-                resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-                resource.setrlimit(resource.RLIMIT_CPU, (VOLTA_CPU_SECONDS, VOLTA_CPU_SECONDS + 10))
-
             try:
                 done = subprocess.run(
-                    argv,
+                    [
+                        sys.executable,
+                        "-I",
+                        "-S",
+                        "-c",
+                        _LIMITED_VOLTA,
+                        str(memory),
+                        str(VOLTA_CPU_SECONDS),
+                        *argv,
+                    ],
                     capture_output=True,
                     text=True,
                     timeout=VOLTA_CPU_SECONDS * 20,
                     check=False,
-                    preexec_fn=limited,
                 )
             except subprocess.TimeoutExpired:
                 return VoltaRun(failure=f"timeout: volta waited {VOLTA_CPU_SECONDS * 20} s")
@@ -155,6 +171,8 @@ class Volta:
                 with self._memory_freed:
                     self._free_memory += memory
                     self._memory_freed.notify_all()
+            if done.stderr.startswith(_NOT_STARTED):
+                raise RuntimeError(done.stderr.strip())
             if done.returncode == -signal.SIGXCPU:
                 return VoltaRun(failure=f"timeout: volta ran {VOLTA_CPU_SECONDS} s of CPU time")
             log = done.stdout + done.stderr
