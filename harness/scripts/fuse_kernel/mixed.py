@@ -1,7 +1,7 @@
 """The steps that carry a prefill, priced: where a served window's time goes outside its pure decode steps.
 
   fuse_kernel mixed TRACE --concurrency C --model M --tp N [--catalogue J] [--hits H] [--served RESULT[:LOG]]
-                    [--step-ms MS] [--json FILE]
+                    [--step-ms MS] [--min-tokens N] [--json FILE]
 
 `price` prices decode steps. A served pass at 16-48 requests also spends a third to a half of its wall in steps that
 carry a prefill (vLLM's mixed steps, a chunk of a new request's prompt beside the running requests' decode; SGLang's
@@ -19,6 +19,11 @@ its room left at 0. The GPU's idle share of these steps is listed apart: they ru
 captures up to 2048 tokens), and the launches' gaps are host time. Each line is named for the work it opens:
 the collectives for an all-reduce overlapped with the experts (lossless) or quantized (lossy, the user's call), the
 experts for a prefill MoE kernel, the rest for what a profile of them shows.
+
+A window's steps that carry a prefill differ in size (a chunk of one prompt, or of several), and two windows' medians
+are of different steps: `--min-tokens N` reads only those of N tokens or more, priced and on the GPU's timeline (the
+prefill all-reduce's workgroup sweep, 12-15: at 32768-token steps 256 / 128 / 96 / 64 / 48 workgroups read 408.8 /
+371.8 / 363.6 / 345.7 / 369.1 ms, where every step's median put 96 ahead, its window's steps the smaller).
 """
 
 from __future__ import annotations
@@ -88,6 +93,9 @@ class Mixed:
     notes: list = field(default_factory=list)
     split: int = 0  # of those steps, those of DBO_TOKENS or more: the framework's microbatches overlap their all-reduce
     timeline: dict | None = None  # on_gpu's: those steps on the GPU's timeline
+    min_tokens: int = 0  # only the steps that carry a prefill of this many tokens or more read
+    every: int = 0  # the steps that carry a prefill, whatever their tokens
+    kept: int = 0  # of them, those read
 
 
 def _union(spans: list) -> list:
@@ -116,13 +124,14 @@ def _overlap(x: list, y: list) -> float:
     return total
 
 
-def on_gpu(steps, events: list[dict]) -> dict | None:
+def on_gpu(steps, events: list[dict], min_tokens: int = 0) -> dict | None:
     """The steps that carry a prefill on the GPU's timeline: each one's GPU annotation (``gpu_user_annotation`` of the
     step's name, the first starting at or after its CPU start) and every kernel the GPU ran in it, clipped to it, not
     only those its own thread launched (vLLM 0.35's dual-batch overlap launches its microbatches and their all-reduces
     from other threads: at c48, 326 of 3804 kernels and 2 of 244 NCCL kernels were the step's own, and its idle read 91%
     on them where the GPU idled 2.5%). The medians a step, ms: its span, the all-reduces' union, the compute's union,
-    the two at once, and the GPU idle; None where the trace has no GPU annotation of these steps."""
+    the two at once, and the GPU idle; None where the trace has no GPU annotation of these steps. `min_tokens`: only
+    the steps of that many tokens or more."""
     gpu = sorted(
         (float(e["ts"]), float(e["ts"]) + float(e.get("dur", 0)), str(e.get("name", "")).startswith("nccl"))
         for e in events
@@ -135,7 +144,7 @@ def on_gpu(steps, events: list[dict]) -> dict | None:
             notes.setdefault(e["name"], []).append((float(e["ts"]), float(e["ts"]) + float(e.get("dur", 0))))
     rows = []
     for step in steps:
-        if kind(step) == "decode":
+        if kind(step) == "decode" or tokens(step) < min_tokens:
             continue
         window = next((n for n in sorted(notes.get(step.name, [])) if n[0] >= step.cpu_start - 1.0), None)
         if window is None:
@@ -154,8 +163,18 @@ def on_gpu(steps, events: list[dict]) -> dict | None:
     return {k: statistics.median(r[i] for r in rows) / 1e3 for i, k in enumerate(keys)} | {"steps": len(rows)}
 
 
-def analyse(steps, concurrency: int, book: dict, w: price.Weights, tp: int, hit: dict, served=None) -> Mixed:
-    """The window's steps by kind, and those that carry a prefill priced (see the module's doc)."""
+def analyse(
+    steps,
+    concurrency: int,
+    book: dict,
+    w: price.Weights,
+    tp: int,
+    hit: dict,
+    served=None,
+    min_tokens: int = 0,
+) -> Mixed:
+    """The window's steps by kind, and those that carry a prefill priced (see the module's doc); `min_tokens`: only
+    those of that many tokens or more."""
     by: dict[str, list] = {}
     for s in steps:
         if any(a[0] == "kernel" for a in s.activities):
@@ -163,9 +182,14 @@ def analyse(steps, concurrency: int, book: dict, w: price.Weights, tp: int, hit:
     total = sum(span_us(s)[0] for group in by.values() for s in group) or 1.0
     shares = {k: (len(v), sum(span_us(s)[0] for s in v) / total) for k, v in sorted(by.items())}
     carry = by.get("mixed", []) + by.get("prefill", [])
+    every = len(carry)
+    carry = [s for s in carry if tokens(s) >= min_tokens]
     if not carry:
+        said = "no step of the window carries a prefill"
+        if every:
+            said += f" of {min_tokens} tokens or more ({every} under)"
         return Mixed(
-            concurrency, shares, 0, 0.0, 0.0, None, served, ["no step of the window carries a prefill"]
+            concurrency, shares, 0, 0.0, 0.0, None, served, [said], min_tokens=min_tokens, every=every
         )
     rows = int(statistics.median(tokens(s) for s in carry))
     spans = [span_us(s) for s in carry]
@@ -180,7 +204,19 @@ def analyse(steps, concurrency: int, book: dict, w: price.Weights, tp: int, hit:
             line.why = "not priced: a prefill's attention is matrix work over the context"
     level.notes = [n for n in level.notes if not n.startswith("attention reads")]
     split = sum(tokens(s) >= DBO_TOKENS for s in carry)
-    return Mixed(concurrency, shares, rows, span / 1e3, idle, level, served, split=split)
+    return Mixed(
+        concurrency,
+        shares,
+        rows,
+        span / 1e3,
+        idle,
+        level,
+        served,
+        split=split,
+        min_tokens=min_tokens,
+        every=every,
+        kept=len(carry),
+    )
 
 
 def render(m: Mixed) -> str:
@@ -200,6 +236,12 @@ def render(m: Mixed) -> str:
         + ("(the served pass)" if m.served else "(this window)")
     )
     carried = sum(m.shares.get(k, (0, 0.0))[0] for k in ("mixed", "prefill"))
+    if m.min_tokens:
+        carried = m.kept
+        out.append(
+            f"  read: those of {m.min_tokens} tokens or more, {m.kept} of the {m.every} steps that carry a prefill "
+            "(--min-tokens); the lines and the timeline are theirs"
+        )
     out.append(
         f"  {m.split} of {carried} of them of {DBO_TOKENS} tokens or more: the framework's dual-batch overlap "
         "runs their all-reduce beside the other microbatch's compute"
@@ -261,6 +303,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--step-ms", type=float, default=0.0, help="the pass's decode step (survey.sh's served step)"
     )
+    ap.add_argument(
+        "--min-tokens",
+        type=int,
+        default=0,
+        help="only the steps that carry a prefill of this many tokens or more (two windows' steps alike)",
+    )
     ap.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
     book = json.loads(args.catalogue.read_text()) if args.catalogue else {}
@@ -268,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     hit = price.hits_of(args.hits.read_text(), (w.experts.count, w.draft_experts.count)) if args.hits else {}
     events = trace.load_events(args.trace)
     steps = trace.analyse(events, args.trace).steps
-    timeline = on_gpu(steps, events)
+    timeline = on_gpu(steps, events, args.min_tokens)
     served = None
     if args.served:
         result, *log = args.served.split(":", 1)
@@ -277,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         served = price.served_share(
             Path(result), args.concurrency, args.step_ms, Path(log[0]) if log else None
         )
-    m = analyse(steps, args.concurrency, book, w, args.tp, hit, served)
+    m = analyse(steps, args.concurrency, book, w, args.tp, hit, served, args.min_tokens)
     m.timeline = timeline
     print(render(m))
     if args.json:
@@ -287,6 +335,8 @@ def main(argv: list[str] | None = None) -> int:
                     "concurrency": m.concurrency,
                     "shares": m.shares,
                     "rows": m.rows,
+                    "min_tokens": m.min_tokens,
+                    "steps_read": [m.kept, m.every],
                     "span_ms": m.span_ms,
                     "idle": m.idle,
                     "served": m.served,
