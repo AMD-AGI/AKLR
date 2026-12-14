@@ -213,13 +213,23 @@ what=$(python3 "$B/book_prep.py" "$BOOK" "$B/book_rule_msg.txt" "$B/book_errata.
   || die "the book rule and corrections into $BOOK: $what"
 st "0c BOOK_RULE and corrections in the book: $what"
 
-# 1. the AITER the daily recipe serves on (install_aklr.sh <FORGE_FW> <FORGE_AITER>: stack.json's, or the image's own
-# where the recipe has no "aiter" key, as DeepSeek's vLLM recipe), then AKLR, KernelForge, ruff, claude. Every
-# package already in the image is held at its version.
+# 1. the AITER the loop runs on: stack.json's (FORGE_AITER=stack, the default), installed by stack_aiter.sh as main's
+# install_aklr.sh installs it for stack (the image's amd-aiter uninstalled first, stack.json's commit from git on the
+# image's Triton, then checked: Triton unchanged, the installed copy's git commit stack.json's, `import aiter` that
+# copy; its modules built under the cache's aiter-jit), or the image's own (FORGE_AITER=image); then the tree's
+# install_aklr.sh on it, AKLR, KernelForge, ruff, claude. Every package already in the image is held at its version.
+[ "${FORGE_AITER:-stack}" = stack ] && export AITER_JIT_DIR=$B/cache/aiter-jit
 if [ ! -f /root/.forge_installed ]; then
-  (cd "$A" && bash scripts/install_aklr.sh "$B/cache" "${FORGE_FW:-sglang}" "${FORGE_AITER:-stack}") > "$T/logs/install_stack.log" 2>&1 \
-    || die "install_aklr.sh ${FORGE_FW:-sglang} ${FORGE_AITER:-stack} ($T/logs/install_stack.log)"
-  st "1a STACK_OK $(grep -E 'amd-aiter .* flydsl' "$T/logs/install_stack.log" | tail -1)"
+  if [ "${FORGE_AITER:-stack}" = stack ]; then
+    bash "$B/stack_aiter.sh" "$A" "$B/cache" > "$T/logs/stack_aiter.log" 2>&1 \
+      || die "INSTALL_FAILED: stack.json's AITER ($T/logs/stack_aiter.log: $(grep -a STACK_FAILED "$T/logs/stack_aiter.log" | tail -n 1 | cut -c1-240))"
+    st "1a STACK_OK $(grep -a '^STACK ' "$T/logs/stack_aiter.log" | tail -n 1)"
+  fi
+  # the tree's install_aklr.sh on the AITER now installed (stack.json's, or the image's own): AKLR, its checks
+  (cd "$A" && bash scripts/install_aklr.sh "$B/cache" "${FORGE_FW:-sglang}" image) > "$T/logs/install_stack.log" 2>&1 \
+    || die "INSTALL_FAILED: install_aklr.sh ${FORGE_FW:-sglang} on the ${FORGE_AITER:-stack} AITER ($T/logs/install_stack.log: $(tail -n 1 "$T/logs/install_stack.log" | cut -c1-160))"
+  [ "${FORGE_AITER:-stack}" = stack ] \
+    || st "1a AITER_IMAGE the image's amd-aiter $(python3 -c 'from importlib.metadata import version; print(version("amd-aiter"))' 2> /dev/null) (FORGE_AITER=image)"
   python3 -m pip freeze 2> /dev/null | grep -E '^[A-Za-z0-9_.-]+==' > /tmp/image_pins.txt
   (cd "$A" && SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0+forge python3 -m pip install -q --no-deps --no-build-isolation -e .) \
     > "$T/logs/pip_aklr.log" 2>&1 || die "pip install -e AKLR ($T/logs/pip_aklr.log)"

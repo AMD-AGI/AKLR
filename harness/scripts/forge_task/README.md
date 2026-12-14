@@ -22,7 +22,13 @@ one reviewed commit ── publish ──▶ aklr/plugins/aiter ── aklr vali
 - An MI355X (gfx950) machine, inside the ROCm container you run AKLR in.
 - A clone of AKLR that is yours alone: while a candidate is checked, the driver writes it into `aklr/plugins/aiter/`.
 - AKLR installed in that container from your clone (`pip install -e .`), and the baseline that its validate run times
-  against, as `CONTRIBUTING.md` § The AITER baseline installs it.
+  against, as `CONTRIBUTING.md` § The AITER baseline installs it. The skill's forge template (`fuse_kernel/forge/`)
+  runs every loop on stack.json's AITER unless `FORGE_AITER=image` asks for the image's: its `stack_aiter.sh` installs
+  it as main's `scripts/install_aklr.sh` does for stack (the image's amd-aiter uninstalled first, since pip keeps an
+  installed one of the same version; stack.json's commit from git with `AITER_USE_SYSTEM_TRITON=1`; its modules built
+  under the cache's `aiter-jit`, which the container exports as `AITER_JIT_DIR`) and checks Triton's version is the
+  image's, the installed copy's `direct_url.json` commit is stack.json's and `import aiter` is that copy; the
+  progress line `1a STACK_OK` says the commit, FlyDSL's and Triton's versions, and a check that fails stops the start.
 - In that container:
 
   ```bash

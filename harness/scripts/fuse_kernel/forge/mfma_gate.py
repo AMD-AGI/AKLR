@@ -32,8 +32,8 @@ KEPT), for a look before validate on a card.
 container.sh copies this file, mfma_hazard.py and its exceptions beside the run (<run>/mfma_gate/), and `install` puts a few lines in
 the workspace's driver.py before its `if __name__ == "__main__":` that make the driver's _run_correctness this file's
 gated(). For a FlyDSL or Triton kernel the candidate's schemas are published into the checkout as the driver's
-validate publishes them, scanned on the CPU (no device visible, as the scan was calibrated; the container's device
-where that cannot compile) and removed. A held candidate prints `aklr_findings: mfma_hazard: FAIL c-written ...` and
+validate publishes them, compiled and scanned on the container's card (a host code that asks for a device's
+tensors builds only there), on the CPU with no device visible where the card's compile fails, and removed. A held candidate prints `aklr_findings: mfma_hazard: FAIL c-written ...` and
 `allclose: False` first (KernelForge reads the first `allclose:`), so the loop does not keep it, and its failures'
 lines and the finding again close the output the agents see. Any other prints a `mfma_hazard:` line (its verdict,
 rules, mode) and runs the driver's own check, whose verdict holds.
@@ -181,8 +181,8 @@ def scan(g: dict) -> dict:
         out.mkdir(parents=True, exist_ok=True)
         paths = _published(g["_publish"]())
         try:
-            for device in ("hidden", "visible"):
-                result = _run_scan(root, paths, out, device == "hidden")
+            for device in ("card", "cpu"):  # the container's card first; the CPU's stand-ins where it cannot
+                result = _run_scan(root, paths, out, device == "cpu")
                 if result["rc"] in (0, 1):
                     break
         finally:
@@ -207,7 +207,7 @@ def scan(g: dict) -> dict:
         "hints": result.get("hints", {}),
         "failures": result.get("failures", [])[:SHOWN],
         "summary": _summary(result),
-        "device": device,
+        "device": "+".join(result.get("compiled_on") or []) or device,
     }
     if verdict in ("pass", "skip"):  # a failure's or a warning's ISA stays, its lines' evidence
         shutil.rmtree(run / "mfma_gate" / "isa" / digest, ignore_errors=True)

@@ -206,7 +206,13 @@ below holds to on every model:
   hours it is to search: `launcher.sh ... start --search-hours H` gives the loop H hours and asks the job for H h + 50
   min (prepare before the loop, finalize after it), and its checkpoint is judged after LOOP_ENDED, by the best. An
   `--end` at the checkpoint's time is the run's end, not the search's: Kimi-K3.1's two forges so started searched 76
-  minutes, 3 rounds, of the 3 hours meant.
+  minutes, 3 rounds, of the 3 hours meant. The loop runs on stack.json's AITER whatever the framework or the recipe
+  (`FORGE_AITER=stack`, the default; `image`, the image's own, only when asked): the forge's `stack_aiter.sh` installs
+  it as main's `install_aklr.sh` does for stack (the image's amd-aiter uninstalled first, since pip keeps an installed
+  one of the same version, as vLLM 0.35's 0.1.30.post2 is; stack.json's commit from git with
+  `AITER_USE_SYSTEM_TRITON=1`; its modules built under the cache's `aiter-jit`) and checks it: Triton's version as
+  before, the installed copy's `direct_url.json` commit stack.json's, `import aiter` that copy; the progress line
+  `1a STACK_OK` says the commit, FlyDSL's and Triton's versions, and a check that fails stops the start.
 
 ## Procedure
 
@@ -615,8 +621,10 @@ below holds to on every model:
    that one true one; its 501 not measured, aiter's a4w4 two stages and MiniMax-M3.1's 73 read 0. The two empirical
    rules have no hardware timing behind them, and scale-written fell to Kimi-K3.1's layer_post: warnings, never
    held. A kernel the scan cannot read (no HIP driver compiles no Triton schema; a library that is a stand-in) is a
-   skip, said with why, never held. The last word on a kernel is still its bits against the reference, or the SQNR
-   bound, on a card: the gate catches one hazard the bound cannot see, nothing more.
+   skip, said with why, never held; the forge's gate compiles on its container's card first (MiniMax-M3.1's moe_wide
+   asks for a device's tensors and builds nowhere else), the CPU's stand-ins where that fails, and pr-lint and
+   pack-tree, run where there is no card, on the CPU. The last word on a kernel is still its bits against the
+   reference, or the SQNR bound, on a card: the gate catches one hazard the bound cannot see, nothing more.
    **Then serving's calls against the op's key**, no card either: `python3 -m fuse_kernel key-check --schema <the
    op's schema files> --calls <the route's calls, every daily width: a capture's *.calls.json, else written from the
    framework's source with its graph and eager values>` prints each width SERVED or why not, names the argument the

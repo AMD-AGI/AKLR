@@ -45,8 +45,8 @@
 #   candidate's worst row may read under an SQNR bound; 3 by default, 0 off),
 #   FORGE_FAMILY (the family's other regimes, comma-separated .json files under FORGE_SHARED: one kernel scored on
 #   every regime's shapes at once, where one regime's score tunes the kernel to its shape alone),
-#   FORGE_AITER (stack | image: the AITER the loop runs on, the daily recipe's "aiter" key; a recipe with none
-#   serves on the image's own, and its kernels' FlyDSL is that image's; stack), FORGE_SERVED_MAKER (forge_task prepare's --served-maker, `package.module:function` in the tree: the op's
+#   FORGE_AITER (stack | image: the AITER the loop runs on; stack, the default whatever the recipe says, installs
+#   stack.json's with stack_aiter.sh; image, the image's own, only when asked), FORGE_SERVED_MAKER (forge_task prepare's --served-maker, `package.module:function` in the tree: the op's
 #   own maker of serving's inputs, a set a rank for an op on several ranks, which the loop then scores on),
 #   FORGE_SERVED_ROUTES (forge_task prepare's --served-routes: a route capture under FORGE_SHARED,
 #   ids/e<experts>_k<top_k>/r<rows>/ as `serve_trace --routes` writes it, on which a routed op such as a MoE is
@@ -102,17 +102,15 @@ if [ -n "${FORGE_CONF:-}" ]; then  # FORGE_*=value lines, read (not run); a sett
   done < "$FORGE_CONF"
 fi
 
-# FORGE_RECIPE, the daily recipe: its framework and its "aiter" key (none: the image's own, as gpu_task.sh box reads
-# them) set FORGE_FW and FORGE_AITER, so the loop compiles and times on what serving runs; a setting of either that
-# disagrees with it stops here
+# FORGE_RECIPE, the daily recipe: its framework sets FORGE_FW, so the loop compiles and times on what serving runs (a
+# FORGE_FW that disagrees with it stops here). The AITER is stack.json's whatever the recipe's "aiter" key says
+# (FORGE_AITER=stack, the default; the image's own only with FORGE_AITER=image): the images' own AITER and stack.json's
+# are one source (1bba3f6f: every .py / .csv / .json alike), the image's with its modules built
 if [ -n "${FORGE_RECIPE:-}" ]; then
-  read -r rfw raiter < <(python3 -c "import json, sys; r = json.load(open(sys.argv[1])); c = ' '.join(r['launch']['command']); print('vllm' if 'vllm' in c else 'sglang', 'stack' if r.get('aiter') == 'stack' else 'image')" "$FORGE_RECIPE") \
+  rfw=$(python3 -c "import json, sys; c = ' '.join(json.load(open(sys.argv[1]))['launch']['command']); print('vllm' if 'vllm' in c else 'sglang')" "$FORGE_RECIPE") \
     || { echo "cannot read FORGE_RECIPE $FORGE_RECIPE" >&2; exit 2; }
-  for kv in "FORGE_FW:$rfw" "FORGE_AITER:$raiter"; do
-    k=${kv%%:*} v=${kv#*:}
-    [ -z "${!k:-}" ] || [ "${!k}" = "$v" ] || { echo "$k=${!k} but the recipe serves $v ($FORGE_RECIPE)" >&2; exit 2; }
-    export "$k=$v"
-  done
+  [ -z "${FORGE_FW:-}" ] || [ "$FORGE_FW" = "$rfw" ] || { echo "FORGE_FW=$FORGE_FW but the recipe serves $rfw ($FORGE_RECIPE)" >&2; exit 2; }
+  export FORGE_FW=$rfw
 fi
 LLM=${FORGE_LLM:-copilot} FW=${FORGE_FW:-sglang}
 [[ ${FORGE_MFMA_MODE:-gate} =~ ^(log|gate)$ ]] || { echo "FORGE_MFMA_MODE must be log or gate" >&2; exit 2; }
@@ -235,8 +233,7 @@ case $ACT in
     pinned
     # a new run names the recipe its op is delivered under: the AITER and FlyDSL the loop compiles and times on
     # follow it, and none is taken by default (a resume keeps what its start was given)
-    [ "$ACT" != start ] || [ -n "${FORGE_AITER:-}" ] \
-      || { echo "launcher.sh: set FORGE_RECIPE (the daily recipe the op is delivered under) or FORGE_AITER" >&2; exit 2; } ;;
+    ;;
   stress) need FORGE_IMG FORGE_BUNDLE FORGE_GPULOCK FORGE_OWNER FORGE_TREE; pinned ;;
   stop | status | env | _pipe_env) ;;
   *) usage ;;
@@ -331,8 +328,8 @@ start() {
   [ -d "$B/forge/Hyperloom" ] || die "$FORGE_HYPERLOOM_TGZ holds no Hyperloom/"
   { cp "$FORGE_CLAUDE_BIN" "$B/forge/claude" && chmod +x "$B/forge/claude" \
     && cp "$HERE/container.sh" "$HERE/book_check.py" "$HERE/book_prep.py" "$HERE/book_rule_msg.txt" \
-      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
-    || die "claude, container.sh, the book's files, accuracy_round.py, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
+      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/stack_aiter.sh" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
+    || die "claude, container.sh, the book's files, accuracy_round.py, stack_aiter.sh, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
   if [ -z "$MAXH$PREP" ]; then
     [ -n "$END" ] || END=$(squeue -j "${SLURM_JOB_ID:?no SLURM_JOB_ID: give --end or --max-hours}" -h -o %e 2> /dev/null)
     [[ $END =~ ^20[0-9-]+T[0-9:]+ ]] || die "no job end time (got '$END'): give --end or --max-hours"
@@ -423,7 +420,8 @@ stress_run() {
       -e FLYDSL_RUNTIME_CACHE_DIR="$B/flydsl_cache" -v "$B:$B" -v "$N:$N" -w "$B" --entrypoint bash "$IMG" -c "
         git config --global --add safe.directory '*'
         [ -f '$T/env.sh' ] && . '$T/env.sh'
-        { (cd '$B/aklr' && bash scripts/install_aklr.sh '$B/cache' $FW stack) && (cd '$B/aklr' \
+        { { [ '${FORGE_AITER:-stack}' != stack ] || { export AITER_JIT_DIR='$B/cache/aiter-jit' && bash '$B/stack_aiter.sh' '$B/aklr' '$B/cache'; }; } \
+          && (cd '$B/aklr' && bash scripts/install_aklr.sh '$B/cache' $FW image) && (cd '$B/aklr' \
             && SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0+forge python3 -m pip install -q --no-deps --no-build-isolation -e .); } \
           > '$T/logs/install_stress.log' 2>&1 || { echo STRESS_INSTALL_FAILED; exit 1; }
         cd '$RUN/workspace' && ROCPROFILER_REGISTER_ENABLED=0 timeout 30m python3 driver.py --stress

@@ -609,18 +609,27 @@ def load_schemas(paths: list[Path]):
     return schemas
 
 
+COMPILED_ON: set = set()  # where this process's --schema compiles ran: "cuda" (a card) or "cpu"
+
+
 def compile_schema(schema, arch: str, out: Path) -> list[Path]:
-    """`schema`'s kernel run at each workload on the CPU, FlyDSL or Triton compiling for `arch` and launching
-    nothing; the ISA files it wrote under `out` (FlyDSL's a workload's directory each: a dump is named by its
-    kernel, and two specializations of one name would share it). Raises what the build or the trace raises."""
+    """`schema`'s kernel run at each workload, FlyDSL or Triton compiling for `arch`: on the card where one is
+    visible (a host code that asks for a device's tensors, as an op on serving's MoE inputs, builds only there; a
+    Triton launch runs), else on the CPU with every device query answered and nothing launched; the ISA files it
+    wrote under `out` (FlyDSL's a workload's directory each: a dump is named by its kernel, and two specializations of
+    one name would share it). Raises what the build or the trace raises."""
     import torch
 
     from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
     from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
     out.mkdir(parents=True, exist_ok=True)
-    if schema.kernel.language == "triton":
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    COMPILED_ON.add(device)
+    if schema.kernel.language == "triton" and device == "cpu":
         triton_no_device(arch, out)
+    elif schema.kernel.language == "triton":  # the card's own compile, its .amdgcn in the cache under out
+        os.environ.update(TRITON_CACHE_DIR=str(out), TRITON_ALWAYS_COMPILE="1")
     os.environ.update(
         FLYDSL_GPU_ARCH=arch,
         COMPILE_ONLY="1",
@@ -630,11 +639,11 @@ def compile_schema(schema, arch: str, out: Path) -> list[Path]:
     )
     no_device(arch)
     # the path validate takes: the builder's kernel behind the op's dispatch key, its outputs allocated by it
-    built = BuiltKernel.build(schema, "cpu")
+    built = BuiltKernel.build(schema, device)
     for k, workload in enumerate(schema.workloads):
         os.environ["FLYDSL_DUMP_DIR"] = str(out / f"w{k}")
         with torch.no_grad():
-            inputs = ContractWorkload.of(schema, workload.axes, None).draw(f"mfma-hazard {k}", "cpu", 0)
+            inputs = ContractWorkload.of(schema, workload.axes, None).draw(f"mfma-hazard {k}", device, 0)
             built.bind(inputs, workload.axes)()
     return isa_files(out)
 
@@ -715,6 +724,7 @@ def summary(kernels: list[Kernel], problems: list[str], rc: int) -> dict:
         "hints": by_kind(("hint",)),
         "failures": failures[:50],
         "excepted": {kind: len(found) for kind, found in sorted(excepted.items())},
+        "compiled_on": sorted(COMPILED_ON),
         "exceptions": matched,
         "problems": problems,
     }
