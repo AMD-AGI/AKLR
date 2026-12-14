@@ -28,6 +28,9 @@ from . import pair_report, price
 
 _OP = re.compile(r"\[aklr op\].*?contract=(\S+).*?point=(\S+).*?result=(\w+)(?:.*?reason=(\w+))?")
 _ROWS = re.compile(r"(?:^|,)(?:n_tokens|batch|m|num_tokens)=(\d+)")
+_REQS = re.compile(
+    r"(?:^|,)n_reqs=(\d+)"
+)  # a point by requests (DSpark's sampling): a level's at its concurrency
 OFF_BY = 3.0  # points a level's measured gain may sit outside its estimate before it is named
 
 
@@ -52,18 +55,20 @@ def shares(pair: Path, arm: str, numbers: dict[int, dict]) -> dict[int, tuple[fl
     return out
 
 
-def served(log: Path) -> dict[str, dict[int, set]]:
-    """{contract: {rows: {results}}} of a server log's [aklr op] lines (a point's first call a process)."""
-    found: dict[str, dict[int, set]] = defaultdict(lambda: defaultdict(set))
+def served(log: Path) -> dict[str, dict[int | str, set]]:
+    """{contract: {rows, or "n_reqs=N" for a point by requests: {results}}} of a server log's [aklr op] lines (a
+    point's first call a process)."""
+    found: dict[str, dict[int | str, set]] = defaultdict(lambda: defaultdict(set))
     if not log.is_file():
         return {}
     for line in log.read_text(errors="replace").splitlines():
         m = _OP.search(line)
         if not m:
             continue
-        rows = _ROWS.search(m[2])
-        if rows:
-            found[m[1]][int(rows[1])].add(m[3] if m[3] == "served" else f"{m[3]}:{m[4] or '-'}")
+        rows, reqs = _ROWS.search(m[2]), _REQS.search(m[2])
+        key = int(rows[1]) if rows else f"n_reqs={reqs[1]}" if reqs else None
+        if key is not None:
+            found[m[1]][key].add(m[3] if m[3] == "served" else f"{m[3]}:{m[4] or '-'}")
     return {k: dict(v) for k, v in found.items()}
 
 
@@ -81,17 +86,21 @@ def registered(measured: Path | None) -> set[str]:
 
 
 def by_level(
-    ops: dict[str, dict[int, set]], concurrencies: list[int], per_request: list[int]
+    ops: dict[str, dict[int | str, set]], concurrencies: list[int], per_request: list[int]
 ) -> dict[str, dict]:
-    """{contract: {"served": [levels], "declined": {level: reasons}}}: a row count is a level's where it is the
-    level's requests times one of `per_request`."""
-    rows_of = {c * r: c for c in concurrencies for r in per_request}
+    """{contract: {"served": [levels], "declined": {level: reasons}, "other": [rows]}}: a row count is a level's
+    where it is the level's requests times one of `per_request`; the rows served at no level's count are "other" (a
+    prefill's or a mixed step's tokens, a capture's size): an op served only there (a prefill all-reduce) is served."""
+    rows_of: dict[int | str, int] = {c * r: c for c in concurrencies for r in per_request}
+    rows_of |= {f"n_reqs={c}": c for c in concurrencies}
     out = {}
     for contract, rows in ops.items():
-        at, declined = set(), defaultdict(set)
+        at, declined, other = set(), defaultdict(set), set()
         for n, results in rows.items():
             c = rows_of.get(n)
             if c is None:
+                if "served" in results:
+                    other.add(n)
                 continue
             if "served" in results:
                 at.add(c)
@@ -100,6 +109,7 @@ def by_level(
         out[contract] = {
             "served": sorted(at),
             "declined": {c: sorted(v) for c, v in declined.items() if c not in at},
+            "other": sorted(other, key=lambda n: (isinstance(n, str), int(str(n).rpartition("=")[2]))),
         }
     return out
 
@@ -169,15 +179,20 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
         f"## Ops served by level (on arm; rows = requests x {' or '.join(map(str, per_request))})",
         "",
     ]
-    out.append("| op | registered | levels served | declined at a level (result:reason) |")
-    out.append("|---|---|---|---|")
+    out.append(
+        "| op | registered | levels served | served at other rows (a prefill, a mixed step, a capture) "
+        "| declined at a level (result:reason) |"
+    )
+    out.append("|---|---|---|---|---|")
     for contract in sorted(reg | set(ops)):
-        o = ops.get(contract, {"served": [], "declined": {}})
-        mark = "(!) " if contract in reg and not o["served"] else ""
+        o = ops.get(contract, {"served": [], "declined": {}, "other": []})
+        mark = "(!) " if contract in reg and not o["served"] and not o["other"] else ""
         levels_served = ", ".join(f"c{c}" for c in o["served"]) or "none"
+        other = [str(n) for n in o["other"]]
+        rows = f"{other[0]}-{other[-1]} ({len(other)} sizes)" if len(other) > 1 else "".join(other)
         declined = "; ".join(f"c{c} {','.join(r)}" for c, r in sorted(o["declined"].items())) or ""
         out.append(
-            f"| {mark}{contract} | {'yes' if contract in reg else ''} | {levels_served} | {declined} |"
+            f"| {mark}{contract} | {'yes' if contract in reg else ''} | {levels_served} | {rows} | {declined} |"
         )
     if expect:
         out += ["", "## Priced estimate against measured (points of throughput gain)", ""]

@@ -842,7 +842,10 @@ below holds to on every model:
     in one command, `fuse_kernel milestone --pair <its out> --measured <the tree's measured copies> [--expect
     C=LO:HI,...]`: the levels both ways and their mean, each arm's decode share of its wall (the factor its next
     pricing weighs a decode-step saving by, read from the arm it is about), the ops served by level against the ops
-    the tree registers (one registered and served at no level named), and the priced estimate beside each level's
+    the tree registers (one registered and served nowhere named; the rows served at no level's count said beside, a
+    prefill all-reduce's tokens or a capture's sizes; a point by requests, `n_reqs`, a level's at its concurrency:
+    milestone 3 marked the prefill all-reduce and DSpark's two sampling ops unserved, all three served), and the
+    priced estimate beside each level's
     gain (one more than 3 points outside named), with the accuracy: MiniMax-M3.1's first milestone read c1 +22.9% to
     c48 +2.7%, a mean of +11.3%, its routed MoE op served at c8 alone.
 11. **Lint the branch before its PR is pushed**, every PR: `fuse_kernel pr-lint --repo <checkout> --branch <the PR's
