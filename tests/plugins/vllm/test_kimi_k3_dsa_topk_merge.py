@@ -70,13 +70,10 @@ def test_every_rank_reaches_the_same_key(route):
         assert call["row_starts"].dtype == torch.int32 and call["row_starts"].shape == (rows,)
 
 
-@pytest.mark.parametrize(
-    "case",
-    ["few_rows", "topk", "interleave", "logits_dtype"],
-)
+@pytest.mark.parametrize("case", ["few_rows", "topk", "interleave"])
 def test_what_every_rank_has_alike_declines_before_the_group(route, case):
     rows = api.MIN_ROWS - 1 if case == "few_rows" else api.MIN_ROWS
-    logits = torch.zeros((rows, 4096), dtype=torch.bfloat16 if case == "logits_dtype" else torch.float32)
+    logits = torch.zeros((rows, 4096))
     indices = torch.zeros((rows, TOPK), dtype=torch.int32)
     topk = 1024 if case == "topk" else TOPK
     interleave = 2 if case == "interleave" else 1

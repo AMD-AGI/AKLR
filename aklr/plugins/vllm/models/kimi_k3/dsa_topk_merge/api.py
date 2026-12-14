@@ -21,6 +21,11 @@ row_starts, is no part of the key: the op takes any of them. It takes:
   rows stay under it, so the op takes prefill chunks;
 - topk 2048, a DCP group of 8 that is torch.distributed's default group in rank order, interleave 1.
 
+The rest it does not check, as vLLM 0.35.0 passes no other: float32 logits with the indices' rows and int32 indices
+(``pack_dcp_candidates`` asserts both), the indices the first topk columns of rows of the model's
+[max_num_batched_tokens, index_topk] buffer (contiguous at topk 2048), and rows far under the contract's 65536 (the
+step's max_num_batched_tokens). The dispatcher's agreed verdict checks them again at a key's first call.
+
 The op's collectives run over vLLM's DCP group (set in the serving kernel's ``GROUPS`` at its first call).
 ``AKLR_DISABLE=kimi_k3_vllm_dsa_topk_merge@1.0`` hands every call to vLLM."""
 
@@ -44,9 +49,8 @@ _CONTRACT = KIMI_K3_VLLM_DSA_TOPK_MERGE
 _TOPK = _CONTRACT.axes["topk"].lo
 _DCP = _CONTRACT.attrs["dcp_size"].default
 _INTERLEAVE = _CONTRACT.attrs["cp_interleave"].default
-_MAX_ROWS = _CONTRACT.axes["n_rows"].hi
-# the fewest rows the route takes: at 1024 rows vLLM's all-gather (32 MB a rank) and the op's eight rounds of
-# collectives take about as long
+# the fewest rows the route takes: vLLM's one all-gather grows with the rows (16 MiB a rank's keys at 1024 rows), the
+# op's eight rounds of collectives about do not
 MIN_ROWS = 1024
 # the DCP group's verdict by key (ranks.agreed), and the devices whose serving kernel has the DCP group set
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
@@ -77,23 +81,14 @@ def _say(message: str, once: str) -> None:
         _LOGGER.warning("aklr DSA top-k merge %s", message)
 
 
-def _declines(logits, topk_indices, topk_tokens, dcp_world_size, cp_interleave) -> str | None:
+def _declines(rows, topk_tokens, dcp_world_size, cp_interleave) -> str | None:
     """Why the call is not the op's to take, from what every rank has alike; None if it may be."""
     if torch.cuda.is_current_stream_capturing():
         return "inside a graph capture"
     if (topk_tokens, dcp_world_size, cp_interleave) != (_TOPK, _DCP, _INTERLEAVE):
         return f"topk {topk_tokens}, DCP {dcp_world_size}, interleave {cp_interleave}"
-    rows = topk_indices.shape[0]
-    if not MIN_ROWS <= rows <= _MAX_ROWS:
+    if rows < MIN_ROWS:
         return f"{rows} rows"
-    if logits.dim() != 2 or logits.dtype != torch.float32 or logits.shape[0] != rows:
-        return f"logits {logits.dim()}-D {logits.dtype}"
-    if (
-        topk_indices.dtype != torch.int32
-        or topk_indices.shape[1] != _TOPK
-        or not topk_indices.is_contiguous()
-    ):
-        return f"indices {tuple(topk_indices.shape)} {topk_indices.dtype}"
     if not dist.is_initialized() or dist.get_world_size() != _DCP:
         return "the DCP group is not torch.distributed's default group"
     return None
@@ -119,7 +114,8 @@ def _merge_dcp_topk_global(
     """The merge as kimi_k3_vllm_dsa_topk_merge's, in place in ``topk_indices``; else vLLM's."""
     from vllm.distributed.parallel_state import get_dcp_group
 
-    why = _declines(logits, topk_indices, topk_tokens, dcp_world_size, cp_interleave)
+    rows = topk_indices.shape[0]
+    why = _declines(rows, topk_tokens, dcp_world_size, cp_interleave)
     if why is not None:
         _say(f"declines: {why}", once=why.split(" ")[0])
         return FallbackReason.OUT_OF_CONTRACT
@@ -127,7 +123,6 @@ def _merge_dcp_topk_global(
     if list(dcp.ranks) != list(range(_DCP)):
         _say("declines: the DCP group's ranks are not the default group's in order", once="ranks")
         return FallbackReason.OUT_OF_CONTRACT
-    rows = topk_indices.shape[0]
     # vLLM passes no row_starts for an empty shard (its logits are 0 wide): every rank calls the op alike
     if row_starts is None:
         row_starts = torch.zeros(rows, dtype=torch.int32, device=topk_indices.device)
