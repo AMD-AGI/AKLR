@@ -210,7 +210,10 @@
       },
       "scalars": {
         "k_norm_eps": 9.999999974752427e-07
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.896,
+      "microseconds": 14.2
     }
   ],
   "layout_variants": {

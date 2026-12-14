@@ -6,7 +6,7 @@ steps:
       PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
     run: |
       python3 -m venv --clear "$LINT_ENV"
-      "$LINT_ENV/bin/python" -m pip install -r requirements.txt
+      "$LINT_ENV/bin/python" -m pip install -r requirements/lint.txt
       "$LINT_ENV/bin/python" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       "$LINT_ENV/bin/python" -m pip install pytest pyyaml
       "$LINT_ENV/bin/pre-commit" install-hooks

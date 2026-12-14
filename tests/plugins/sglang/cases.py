@@ -6,6 +6,33 @@
 
 from aklr.core.contract.spec import PointSpec
 
+
+def _qwen38(contract_id: str, axes: dict, attrs: dict, layout: str = "aiter_tiles") -> PointSpec:
+    """A Qwen3.8-Flash-Next launch's small Point: every tensor at its contract's first dtype (bf16 SSM states,
+    an int32 mamba map), the model's shapes shrunk."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    contract = ContractRegistry.default().get(contract_id)
+    dtypes = {}
+    for name, spec in contract.tensors().items():
+        dtypes[name] = spec.dtype.any_of[0].value if spec.dtype.any_of else None
+    for name, spec in contract.tensors().items():
+        if spec.dtype.same_as_tensor:
+            dtypes[name] = dtypes[spec.dtype.same_as_tensor]
+    return PointSpec(
+        contract_id=contract_id, axes=axes, dtypes=dtypes, attrs=attrs, layout_variant_name=layout
+    )
+
+
+# Qwen3.8-Flash-Next's shapes shrunk (16-row tiles of bf16 matrices 64 columns wide; 17 expert slots), one
+# request of 4 rows over a 64-token context in a pool of one page
+_Q38_MODEL = {"model_dim": 256, "hc_lowrank": 64, "n_experts": 17, "inter_dim": 64}
+_Q38_GDN = {"gdn_v_heads": 2, "gdn_conv_dim": 384, "gdn_ba_rows": 16}
+_Q38_QSA = {"attn_cols": 256}
+_Q38_ROWS = {"n_requests": 1, "n_steps": 4, "n_tokens": 4}
+_Q38_STATE = {"n_slots": 2, "n_scratch": 2, "n_req_slots": 2}
+_Q38_KV = {"max_context": 64, "n_kv_slots": 64, "n_comp": 16, "n_ring_rows": 8, "max_positions": 64}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # GLM-5.2-MXFP4's DeepseekV2MoE: the shared expert fused last, as sglang holds the
@@ -200,6 +227,62 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"native": "triton"},
         layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
+    # top-k list per token, sglang's padded V4 pages; then the same with the inverse RoPE
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 1,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": None,
+            "positions": None,
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": False, "has_positions": False},
+        layout_variant_name="padded_pages",
+    ),
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 32,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": "float32",
+            "positions": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": True, "has_positions": True},
+        layout_variant_name="padded_pages",
     ),
     # GLM-5.2's DSA indexer shrunk: 16 heads (32 on GLM-5.2) and narrow projections, its
     # 128-value heads and keys, 64-value RoPE part and one index-K page as sglang holds them on
@@ -610,6 +693,54 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's dense projection from an fp8 copy shrunk: two 16-row tiles of a 512-wide weight
+    PointSpec(
+        contract_id="kimi_k3_fp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float32", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same in MXFP8 (W8A8): x quantized every call, the weight's codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
+    PointSpec(
+        contract_id="kimi_k3_fp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float32",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float32",
+            "out": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same in MXFP8 (W8A8): the gate_up and latent rows' codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float8_e8m0",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float8_e8m0",
+            "out": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # the same without f_b, which the gated KDA verify applies to f_a
     PointSpec(
         contract_id="kimi_k3_kda_in_proj_fa@1.0",
@@ -911,6 +1042,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 10, "intermediate_pad": 128},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same block for a prefill chunk: its token count is any_size, from 2048 on
+    PointSpec(
+        contract_id="qwen2_moe_mxfp4_router_experts_prefill@1.0",
+        axes={"n_tokens": 2048, "model_dim": 256, "n_routed": 16, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "shared_gate_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 10, "intermediate_pad": 128},
+        layout_variant_name="shuffled_16x16",
+    ),
     PointSpec(
         contract_id="qwen2_moe_router@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "n_routed": 16, "topk": 10},
@@ -1176,6 +1324,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # Qwen3.8's ReplaySSM commit shrunk: two layers, one key head of two value heads, a ring of 8
+    PointSpec(
+        contract_id="gdn_replay_commit@1.0",
+        axes={
+            "n_layers": 2,
+            "n_sequences": 3,
+            "n_slots": 8,
+            "n_replay_rows": 4,
+            "ring_len": 8,
+            "n_v_heads": 2,
+            "n_k_heads": 1,
+            "key_dim": 128,
+            "value_dim": 128,
+        },
+        dtypes={
+            "checkpoint": "bfloat16",
+            "ring_d": "bfloat16",
+            "ring_d_lo": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_k_lo": "bfloat16",
+            "ring_g": "float32",
+            "state_indices": "int32",
+            "replay_indices": "int64",
+            "write_pos": "int32",
+            "cache_base": "int32",
+            "is_flush": "int8",
+            "accept_lens": "int32",
+            "track_indices": "int64",
+            "track_steps": "int64",
+            "folded": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
     ),
     # Qwen3-Next's GDN shrunk: two key heads, so that the grouped projections differ from
     # contiguous ones
@@ -1883,6 +2065,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
+    # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
+    PointSpec(
+        contract_id="mxfp8_linear@1.0",
+        axes={"m": 6, "n": 64, "k": 256},
+        dtypes={
+            "x": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w": "float8_e4m3fn",
+            "w_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
     # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;
     # then the softplus gate on one head, a window line more than requests. No padding request is drawn, as
@@ -2014,4 +2211,31 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds, the MTP draft and its FP8 lm_head
+    _qwen38(
+        "qwen38_verify_entry@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_STATE, "vocab": 64, "ngram_rows": 64},
+        {"eos_token_id": 248044},
+    ),
+    _qwen38(
+        "qwen38_verify_ple_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_last_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_mtp_draft@1.0",
+        {"n_requests": 1, "n_tokens": 4, **_Q38_MODEL, **_Q38_QSA, "n_req_slots": 2, **_Q38_KV, "vocab": 64},
+        {"ring": 4},
+    ),
+    _qwen38("qwen38_draft_head@1.0", {"n_tokens": 4, "model_dim": 256, "vocab": 64}, {}, "row_major"),
 )

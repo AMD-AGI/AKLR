@@ -1,5 +1,5 @@
 ---
-title: "Triton/Gluon numerics on gfx950: the contract, fp8 and MXFP4 quantization, block-scaled accumulation, transcendentals, determinism"
+title: "Triton/Gluon numerics on gfx950: accuracy requirements, fp8 and MXFP4 quantization, block-scaled accumulation, transcendentals, determinism"
 kind: topic
 ops: [gemm, moe, attention, gdn, norm]
 dtypes: [fp8, mxfp4, bf16, fp32]
@@ -54,7 +54,7 @@ Elsewhere: MFMA and scale layouts [gluon/mfma.md](gluon/mfma.md); inline asm [gl
 compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md](moe.md), [attention.md](attention.md),
 [gdn.md](gdn.md); correctness gates [../gemm/correctness.md](../gemm/correctness.md).
 
-## 1. Read the contract first
+## 1. Read the requirements first
 
 | Where | What it fixes |
 |---|---|
@@ -62,8 +62,8 @@ compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md]
 | each output's error bound | a tolerance or an SQNR floor; an integer output (top-k ids, e8m0 bytes) has 0/0 and must equal the reference: two swapped ids of one token failed *(field, E17)* |
 | the reference's docstring | rounding points to inspect, not to copy blindly (below) |
 
-- **Both determinism levels compare runs, not kernels.** Accuracy against the reference is the bound's job. The
-  `bitwise` check ran one input set three times in all *(field, E9)*: a rare race can pass (§8).
+- **Both determinism levels compare runs, not kernels.** Accuracy against the reference is the bound's job. A
+  `bitwise` check that runs one input set three times can pass a rare race *(field, E9)* (§8).
 - **Tolerance** is per element, B = atol + rtol·|y|, y the reference in the output dtype. At 0/0 the output must equal
   the reference: move such a tensor without arithmetic. With one output rounding allowed against the unrounded
   reference, the round-to-nearest bf16 output passed and elements moved one step further failed *(field, E2)*.
@@ -85,7 +85,7 @@ compiled code [debugging.md](debugging.md) §3; ops [gemm.md](gemm.md), [moe.md]
 ids of 97 of 256 tokens *(field, E2)*, a Qwen3.5 GDN decode kernel without its per-tap bf16 rounding failed values and
 state *(field, E17)*, though both came closer to an unrounded float64 reference. Dropping one passed three times (GDN
 prefill quantizing the fp32 precursor, DS512 without its router-logit rounding, gated attention keeping fp32 before the
-gate *(field, E24)*): passing is not non-inferiority. Adding one can fail too: a bf16 round trip on each GDN prefill
+gate *(field, E17, E24)*): passing is not non-inferiority. Adding one can fail too: a bf16 round trip on each GDN prefill
 conv tap product hit 12.56 times the bound *(field, E17)*. One input set settles neither way.
 
 **Compute in fp32: a 16-bit tensor is not widened.** A Python float next to a bf16 tensor takes bf16, and bf16 with
@@ -261,8 +261,7 @@ finite inputs, no guarantee for every input or for the top-8.
 an fp32 reference; two Qwen2-MoE kernels do, written against a float64 reference, nudging midpoints so fp64 → fp32 →
 bf16 does not round twice *(field, E9)*.
 
-**P·V in attention.** Plain bf16 P passes the attention bounds (baselines are lossier: sglang's DSA rounds P to fp8,
-about 33 dB against 20). With fp8 V, convert P and V to fp16: E4M3FN converts exactly and fp16 keeps 11 bits of P in
+**P·V in attention.** Plain bf16 P passes the attention bounds (baselines are lossier: sglang's DSA rounds P to fp8). With fp8 V, convert P and V to fp16: E4M3FN converts exactly and fp16 keeps 11 bits of P in
 [2^-14, 1] *(field, E11)*; with bf16 V keep both bf16. A bf16 high + residual stacked as extra MFMA rows keeps about 16
 bits, free where the rows would be padding (8 heads in a 16-row MFMA), twice the MFMA work otherwise *(field, E5)*.
 Per kernel: [attention.md](attention.md) §10.
@@ -313,7 +312,7 @@ Single-instruction asm `v_exp_f32`/`v_rcp_f32` took 1.045× the intrinsic's time
 **FP contraction is on by default** (`TRITON_DEFAULT_FP_FUSION`, S32): `a * b + c` is one `v_fmac_f32`; with
 `enable_fp_fusion=False` a `v_mul_f32` and a `v_add_f32`. A select keeps them apart too: `c += gl.where(m, a * b, 0.0)`.
 Where the reference fixes how a product is rounded, write `gl.fma` for one rounding or `enable_fp_fusion=False` for two
-*(field, E8)*. 42 library kernels pass `False`, none with a comment why *(field, E15)*; §7.
+*(field, E8)*. 42 library kernels pass `False` *(field, E15)*; §7.
 
 **`allow_flush_denorm=True` flushes nothing here**: it sets `denormal-fp-math-f32` to `preserve-sign` (S32), yet the
 compiled transcendentals, division and `.amdhsa_float_denorm_mode_32 3` are unchanged *(field, E12)*.
@@ -392,7 +391,7 @@ against the floor):
 ## Evidence
 
 Triton at v3.8.0 (`triton-lang/triton@c01b677`). "The ruler" is [tuning.md](tuning.md) §1's.
-- E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto); accuracy against each output's bound, speedup against what sglang runs for the op] every size with a recorded accuracy result passed: 198 of the 242 sizes of the library's 154 kernels, among them gated attention 9, Qwen3.5 GDN decode fp8 8 and prefill 21, MiniMax-M2 fp8 28, Qwen2-MoE fp8 7; the 44 sizes of the 20 Qwen3-Next kernels, which had no recorded result then, all passed in a later run of the ruler, the run their stored speedups are from; speedups: the MM64-FP4 kernel with the software e2m1 encoder 1.19 at 128 tokens and 1.194 at 256; the Qwen2-MoE fp8 router + experts kernels with a float64 router dot 1.172 at 1 token (on the VALU) and 1.063 at 32 (on the fp64 MFMA), 1.152 and 1.063 in a second run of the ruler with unchanged sources (image lmsysorg/sglang:v0.5.22-rocm10-mi35x)
+- E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (Kineto); accuracy against each output's bound, speedup against what sglang runs for the op] every size with a recorded accuracy result passed: 198 of the 242 sizes of the library's 154 kernels, among them gated attention 9, Qwen3.5 GDN decode fp8 8 and prefill 21, MiniMax-M2 fp8 28, Qwen2-MoE fp8 7; the 44 sizes of the 20 Qwen3-Next kernels, which had no recorded result then, all passed in a later run of the ruler, the run their speedups are from; speedups: the MM64-FP4 kernel with the software e2m1 encoder 1.19 at 128 tokens and 1.194 at 256; the Qwen2-MoE fp8 router + experts kernels with a float64 router dot 1.172 at 1 token (on the VALU) and 1.063 at 32 (on the fp64 MFMA), 1.152 and 1.063 in a second run of the ruler with unchanged sources (image lmsysorg/sglang:v0.5.22-rocm10-mi35x)
 - E2 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, runs on one GPU: the bound formulas applied to built outputs, or the accuracy check run on a library kernel and on an edited copy] a 0/0 tolerance on bf16 in the form B = atol + (rtol + u)·|y|, y the unrounded reference and u = 2^-8 the unit roundoff of bf16: B = 2^-8·|y|, the round-to-nearest output passed, 1% of elements one step further failed (fraction over the bound 0.00995); MXFP4 round trip (ceil e8m0, RNE e2m1) of both expert-GEMM inputs inside the references, first input set: DeepSeek-V2 13.45 dB at 256 tokens, MiniMax-M2 13.18 dB at 128; an fp32 dot-product rounding bound at K = 6144: fp32 sums in 1, 6 and 16 parts passed at peak 0.69; bias test, n = 10^6, every error +0.5·u·|y|: |mean|/rms 0.80, the output-rounding and dot-product bounds failed, the tolerance, the SQNR floor and a bound relative to a same-mean baseline passed; RTZ to bf16 of positive values 0.68; the check's large-magnitude input set, every floating-point input scaled by one exact power of two, the largest that keeps the tensors and the dot-product outputs in range: 2^54 for the N 2624 × K 6144 bf16 GEMM and 2^55 for the N 6144 × K 2048 bf16 GEMM at all 10 sizes; Qwen3.5 GDN decode bounds: 65536 codes moved one e4m3 step and 512 scales moved one ulp all passed; a8w8 block scales, 2400 drawn: log2 from −2.999 to −0.0009, none an integer; failures: `0 · (1 / gl.exp2(-127))` 256 of 256 non-finite mismatches, a 0xFF scale, an RTZ'd NaN, saturated 448, 65504 and fp32 maximum, NaN against 448 one each; a bf16 running sum over K = 2048 fraction over the bound 0.941 at peak 58.4, a stray fp4 nibble 0.438, an unwritten output 1 at peak 128; missing tap rounding, a contracted product and x·(1/s) at injected ties 1.4e-4, 9.5e-5, 1.2e-4 at peaks 1.84, 1.95, 2.67 under bounds chosen for the test; fp8 P on P·V 23.1 dB; MXFP4 18.77 dB, 17.07 with an e5m2 rounding first; the Qwen2-MoE router kernel for 256 tokens, seed 0: fp32 logits rounded once to bf16, then ranked, gave the reference's top-10 ids for all 256 tokens, the unrounded sum ranked changed 97 tokens and failed the id comparison (fraction of ids differing 0.0809) in both checked runs of each run; the a8w8 GEMM N 7168 × K 2048 at m = 64: `dot * sx * sw` against `dot * (sx * sw)` in K stages 0–2 of 8 (stages 3–7 multiply by a precomputed sx · sw in both arms), 2 checked runs per arm in each run: all 12 passed, worst fraction over the bound 0
 - E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4, chained MFMAs on register operands, one wave per program, 2048 programs, median of 7 rounds × 3 launches] bf16 [16, 16, 32] over fp32 [16, 16, 4] rate 15.71–15.84 (2447–2468 against 155.2–156.1 TFLOP/s); three bf16 [16, 16, 32] chains against one fp32 [16, 16, 4] chain on the same 64 × 64 tile and K: 0.1887–0.1891 of the fp32 chain's time (3/16 = 0.1875); a 32 × 128 tile on [32, 32, 16] against a 16 × 128 tile on [16, 16, 32], same K: 1.930–1.978 times the time (probe kernels, not library kernels)
 - E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, probe kernels on one GPU, errors against float64] floored `v_rcp_f32` scale reciprocals for amax 0 to 1e30 all normal, at least 4.48e-28, and `v_rcp_f32(2^127)` = 0; division spellings 0 mismatches over 2^24 normal pairs; `gl.exp(-100)` = 3.784e-44, 0.45 subnormal ulp off; max relative error × 2^24 of `gl.exp` 2.2, 15.9, 64.8 and of `libdevice.exp` 2.0, 12.35, 45.5 on [0.5, 1], [8, 16], [80, 88]; bf16 mismatches over 2^24 x in [−60, 60]: 2209 (`gl.exp`), 2117 (`libdevice.exp`); `gl.log(1e-40)` = −92.1; `gl.log2` of 2^-140 and 2^-149 exact; `gl.sqrt`, `gl.rsqrt` at most 0.92, 0.86 ulp over 2^24 inputs in 2^±100, 0 and +Inf at 1e-40; an RMS norm with `gl.rsqrt` on 1000 × 1024 randn: every bf16 output within 0.5 ulp; `gl.sqrt_rn` 0 mismatches over 2^24; bare `v_rcp_f32` 10.87% of 2^24 fp32 results off, 124 (7.4e-6) one bf16 ulp off after rounding to bf16; `v_log_f32(1 + gl.exp(a)) · fl(ln 2)` against `gl.log`: 0.2704 of 2^24 a in [−20, 20] differ; `a * b - fl32(a * b)`: default and `gl.fma` exact on all 2^24, `enable_fp_fusion=False` 0; `mfma_scaled` e4m3 with per-row scales 2^-90 to 2^-60: 359 of 1024 outputs differ in bits from float64 rounded once, all subnormal, 23 of 505 expected nonzero subnormals 0; one 0xFF scale byte: its row and column NaN, the rest exact; K = 128 with one 448 × 448 product: 4 elements over an fp32 dot-product rounding bound, peak 1.04; bf16 [16, 16, 32] MFMA: integer data exact at K = 128 and 512, randn peak 0.0081 of the bound (fp8 0.871); rows of A and B permuted: outputs permuted bit for bit (16x16x128, 32x32x64 e4m3, e4m3 × e2m1); a8w8 at K = 1024 with scales from 2^U[-3, 0] and from 2^U[-1, 1]: 0 elements over atol = rtol = 1e-2 in 3 seeds of 4096 × 256 (65536 elements per seed in the first run); the counts the same in all 3 runs (probe kernels, not library kernels)

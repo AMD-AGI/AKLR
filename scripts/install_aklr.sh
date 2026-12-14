@@ -32,6 +32,9 @@ if [[ $aiter == stack ]]; then
   export AITER_JIT_DIR="$cache/aiter-jit"
   stack_aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
   image_triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
+  # pip keeps an installed amd-aiter of stack.json's version, whatever it was built from (vLLM 0.35.0's wheel is
+  # 0.1.30.post2, as stack.json's commit): the image's goes first.
+  python3 -m pip uninstall -y amd-aiter
   AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$stack_aiter"
   triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
   [[ $triton == "$image_triton" ]] || { echo "The image's Triton $image_triton became $triton" >&2; exit 1; }

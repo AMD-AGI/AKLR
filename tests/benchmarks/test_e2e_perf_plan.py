@@ -15,6 +15,7 @@ from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_reci
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache, read_json
 from perf_utils.gh import ConfigError, load_reviewers
+from perf_utils.image import ci_images
 
 COMMIT = "c" * 40
 
@@ -131,6 +132,56 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
     assert 'scripts/install_aklr.sh /e2e/cache "$E2E_FRAMEWORK" "$E2E_AITER"' in launcher.CONTAINER_COMMAND
     glm = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert "aiter" not in glm["recipe"]  # the image's own
+
+
+def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
+    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images, not on the Kimi-K3.1 image: on vLLM with
+    stack.json's AITER, on SGLang with the image's (stack.json's AITER has its headers where SGLang 1.0.0's
+    sparse MLA decode build does not look for them)."""
+    manifest = run_plan(tmp_path, "--models", "kimik31pro-fp4")
+    assert sorted(g["framework"]["id"] for g in manifest["groups"]) == ["sglang", "vllm"]
+    images = ci_images()
+    for group in manifest["groups"]:
+        assert group["status"] == "planned" and group["gpus"] == 8
+        framework = group["framework"]["id"]
+        spec = read_json(
+            tmp_path / f"plan/models/kimik31pro-fp4/targets/mi355x/frameworks/{framework}/plan.json"
+        )
+        aiter = {"sglang": "image", "vllm": "stack"}[framework]
+        assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == aiter
+        assert spec["weights"] == {
+            "repo": "moonshotai/Kimi-K3.1-Pro",
+            "revision": "d9e99b0792a5e93b78ea9bea62a68167e36ddd9e",
+        }
+
+
+def test_kimi_k31_pro_recipes_pin_their_drafts():
+    """The offline hub serves a draft at the revision its recipe names; unpinned, it would be the hub's newest."""
+    drafts = {}
+    for group in groups(load_config(), models="kimik31pro-fp4"):
+        command = load_recipe(group)["launch"]["command"]
+        if group["framework"]["id"] == "sglang":
+            draft = command[command.index("--speculative-draft-model-path") + 1]
+            drafts["sglang"] = (draft, command[command.index("--speculative-draft-model-revision") + 1])
+        else:
+            spec = json.loads(command[command.index("--speculative-config") + 1])
+            drafts["vllm"] = (spec["model"], spec["revision"])
+            assert spec["rejection_sample_method"] == "synthetic"
+    assert drafts == {
+        "sglang": ("RadixArk/Kimi-K3.1-Dflash2-Preview", "d0d8bc2e3c6d0a195d2e00a49017e71ca8d881f1"),
+        "vllm": ("Inferact/Kimi-K3.1-Pro-DSpark-preview", "6a2ef20a05efe88aabbf9ecaa12d020c3b0edf94"),
+    }
+
+
+def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
+    """vLLM 0.35.0 on ROCm takes an MXFP4 indexer cache for DeepSeek-V4 and V4.1 only: InferenceX's
+    indexer_kv_dtype mxfp4 stops Kimi-K3.1-Pro's server before it is ready."""
+    (group,) = groups(load_config(), models="kimik31pro-fp4", frameworks="vllm")
+    command = load_recipe(group)["launch"]["command"]
+    configs = [
+        json.loads(command[i + 1]) for i, arg in enumerate(command[:-1]) if arg == "--attention-config"
+    ]
+    assert all("indexer_kv_dtype" not in config for config in configs)
 
 
 def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):

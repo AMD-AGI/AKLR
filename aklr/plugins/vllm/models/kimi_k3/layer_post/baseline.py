@@ -19,9 +19,6 @@ experts on codes, the tail): fewer launches than these stock pieces. AKLR's CI i
 The op is validated on idle cards, every card of the group (8 at TP8): the kernel this is timed against needs each
 card's every compute unit at once (its ``kernel.py``), and another process's work on a card is in both timings."""
 
-import datetime
-from unittest import mock
-
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
@@ -39,37 +36,6 @@ __all__ = ["KimiK3LayerPostBaseline"]
 _SITU_BETA, _SITU_LINEAR_BETA = 4.0, 25.0
 # vLLM's SiTU activations by device: made once, not in a timed call
 _SITU: dict = {}
-# a rank's wait on the others at the group's store: for its connection, and at each read of a key a peer has yet
-# to write (aiter's IPC handles, at the group's set-up and after each graph capture)
-_STORE_WAIT = datetime.timedelta(seconds=120)
-
-
-def _group_store(world):
-    """A TCPStore of torch.distributed's default group, whose ranks are processes of one host: rank 0 hosts it on
-    a free local port, which the others get over the group and connect to. Every rank calls it at the same point.
-    A rank's connection and its reads give up after ``_STORE_WAIT``. The ranks tell each other how theirs went
-    before any goes on: where rank 0 could host none or a rank could not connect, every rank raises."""
-    rank, store, port, failure = dist.get_rank(), None, [None], None
-    try:
-        if rank == 0:
-            store = dist.TCPStore(
-                "127.0.0.1", 0, world, is_master=True, timeout=_STORE_WAIT, wait_for_workers=False
-            )
-            port = [store.port]
-    except Exception as e:  # noqa: BLE001 -- every rank must still reach the collectives
-        failure = f"{type(e).__name__}: {e}"
-    dist.broadcast_object_list(port, src=0, device="cpu")
-    try:
-        if rank != 0 and port[0] is not None:
-            store = dist.TCPStore("127.0.0.1", port[0], world, is_master=False, timeout=_STORE_WAIT)
-    except Exception as e:  # noqa: BLE001 -- as above
-        failure = f"{type(e).__name__}: {e}"
-    failures = [None] * world
-    dist.all_gather_object(failures, failure)
-    if any(failures):
-        which = "; ".join(f"rank {r}: {why}" for r, why in enumerate(failures) if why)
-        raise RuntimeError(f"the group's TCP store could not be set up ({which})")
-    return store
 
 
 def _vllm_situ(device):
@@ -94,10 +60,9 @@ class KimiK3LayerPostBaseline(DistOpBaseline):
 
         With VLLM_ROCM_USE_AITER on (the recipe's) vLLM's TP all-reduce is aiter's CustomAllreduce, whose ranks
         trade their IPC handles through the default store, which it takes to be a TCPStore (``IPCBufferPool``;
-        vLLM's own group has one, set up from tcp://). Validation's group has a file's. So the group gets a
-        TCPStore of its own (``_group_store``), which stands for the default store while vLLM's groups are made:
-        aiter keeps the store it found then, for the buffers its graph captures register later, so the store
-        lives as long as vLLM's TP group, the process's. Without vLLM the first call declines."""
+        vLLM's own group has one, set up from tcp://). Validation's group has a file's, so ``_vllm_tp`` puts the
+        group's own TCPStore in its place for the process (``_tcp_default_store``). Without vLLM the first call
+        declines."""
         world = dist.get_world_size()
         if world == 1:
             return
@@ -107,9 +72,7 @@ class KimiK3LayerPostBaseline(DistOpBaseline):
             return
         if ps.model_parallel_is_initialized():
             return
-        device = torch.device("cuda", torch.cuda.current_device())
-        with mock.patch.object(dist.distributed_c10d, "_get_default_store", return_value=_group_store(world)):
-            _vllm_tp(world, device)
+        _vllm_tp(world, torch.device("cuda", torch.cuda.current_device()))
 
     def profile(self, fn):
         """DistOpBaseline's, its graphs captured as vLLM captures them (kimi_k3_latent_moe_tail's baseline)."""
