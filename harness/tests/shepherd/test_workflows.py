@@ -1437,6 +1437,16 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert handover["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
     assert handover["env"]["STATE_DIR"] == "/tmp/gh-aw/agent/book-weekly"
     assert '"$TOOLS/book_weekly.py" prs --since "$since" --until "$until"' in handover["run"]
+    assert "--under aklr/plugins/ --out" in handover["run"] and "gh --version" in handover["run"]
+    # the drifted case pages are the refresh's work, and what main stores for each is handed with them
+    assert '"$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]' in handover["run"]
+    assert '"$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt"' in handover["run"]
+    assert '--stored "$page" > "$stored" || [[ -s $stored ]]' in handover["run"]
+    assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR" --since "$since" --until "$until"' in handover["run"]
+    assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "book_case_kernels.py").is_file()
+    assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "cases").is_dir() and (
+        REPOSITORY / "stack.json"
+    ).is_file()
     assert '"$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"' in handover["run"]
     assert 'gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"' in handover["run"]
     assert "|| true" not in handover["run"]
@@ -1447,10 +1457,18 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
 
     prompt = " ".join(prompt.split())
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
-    assert "book_budget.py --check <base> --weekly" in prompt and "--check origin/main" not in prompt
+    assert "book_budget.py --check <base> --corrections" in prompt and "--check origin/main" not in prompt
+    assert "--weekly" not in prompt and "book_weekly.py decisions /tmp/gh-aw/agent/book-weekly" in prompt
     assert "--base origin/main" not in prompt
     assert "`<base>` is `git merge-base HEAD origin/main`, the `main` your branch started from" in prompt
-    assert "A week's change leaves the book smaller than it found it, by no set amount" in prompt
+    # the candidates are the work, and the budget only bounds it: the book does not grow, and need not shrink
+    assert "The budget bounds the change; it is not the change." in prompt
+    for gone in ("Subtract first", "smaller than it found it", "a little is enough", "a few pages a week"):
+        assert gone not in prompt, gone
+    assert "Refresh drifted numbers, at least five pages a run" in prompt
+    assert "At most one candidate in five is deferred, and each deferral gives its own reason" in prompt
+    assert "Call `report_incomplete` saying what is wrong, and change nothing." in prompt
+    assert "Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/python`" in prompt
     assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
     assert "it belongs under `## Unverified records`" not in prompt
@@ -1593,6 +1611,95 @@ def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claim
         ["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env={**env, "AKLR_REPO": ""}, check=True
     )
     assert (pod / ".book-verify/manifest.json").read_text() == '{"claims": [1]}'
+
+
+@pytest.mark.parametrize(
+    ("case", "types", "decided", "tampered", "fails"),
+    [
+        ("every candidate decided and a pull request opened", "create_pull_request", 2, False, False),
+        ("a candidate left with no decision", "create_pull_request", 1, False, True),
+        ("decisions that change the book and no pull request", "noop", 2, False, True),
+        ("decisions that leave the book as it is, and no pull request", "noop", -1, False, False),
+        ("the list handed over changed under the agent", "create_pull_request", 2, True, True),
+        (
+            "an agent that reported its task incomplete: the incomplete job fails the run",
+            "report_incomplete",
+            0,
+            False,
+            False,
+        ),
+    ],
+)
+def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
+    tmp_path, case, types, decided, tampered, fails
+):
+    front = read_workflow_source(BOOK)[0]
+    (handover,) = [step for step in front["steps"] if step.get("name") == "Hand the week over"]
+    (check,) = [
+        step
+        for step in front["post-steps"]
+        if step.get("name") == "Check that every candidate has a decision"
+    ]
+    assert handover["id"] == "week" and check["env"]["HANDED"] == "${{ steps.week.outputs.handed }}"
+    assert check["if"] == "needs.gate.outputs.phase == 'open'" and check["shell"] == "bash"
+    # the agent job's own record of what the agent wrote, ingested before the post-steps run
+    assert check["env"]["TYPES"] == "${{ steps.collect_output.outputs.output_types }}"
+    steps = load_compiled_lock(BOOK)["jobs"]["agent"]["steps"]
+    names = [step.get("id") or step.get("name") for step in steps]
+    assert names.index("collect_output") < names.index("Check that every candidate has a decision")
+    assert names.index("Check that every candidate has a decision") < names.index("claims")
+    (kept,) = [step for step in front["post-steps"] if step.get("name") == "Keep the decisions"]
+    assert kept["if"].startswith("always()") and "decisions.tsv" in kept["with"]["path"]
+
+    # the tool the check runs is the run's commit's: a checkout of it, beside a state folder the agent wrote
+    tools = check["env"]["TOOLS"]
+    repo = tmp_path / "repo"
+    (repo / tools).mkdir(parents=True)
+    for name in ("book_weekly.py", "book_gaps.py"):
+        shutil.copy(REPOSITORY / tools / name, repo / tools / name)
+    git = ["git", "-C", str(repo), "-c", "user.name=a", "-c", "user.email=a@b"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "tools"], check=True)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "todo.tsv").write_text(
+        "id\tpr\tkind\tstate\tsummary\na1\t5\tfix-commit\t-\tfix: x\nb2\t6\treview-thread\taccepted\ty\n"
+    )
+    (state / "drift.tsv").write_text("id\tpage\tstack\tlines\tpairs\tfolders\tchanged\n")
+    handed = subprocess.run(
+        f"cat {state}/todo.tsv {state}/drift.tsv | sha256sum | cut -d ' ' -f 1",
+        shell=True,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    lines = [
+        ("a1", "changed", "gemm/fold.md", "the wait is bounded"),
+        ("b2", "not-kernel-knowledge", "-", "a CI nit"),
+    ]
+    if decided < 0:  # both decided, neither changes the book
+        lines, decided = [("a1", "already-in-book", "gemm/fold.md", "its third paragraph"), lines[1]], 2
+    (state / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines[:decided]))
+    if tampered:
+        (state / "todo.tsv").write_text("id\tpr\tkind\tstate\tsummary\na1\t5\tfix-commit\t-\tfix: x\n")
+    head = subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    env = {
+        **os.environ,
+        **check["env"],
+        "STATE_DIR": str(state),
+        "HANDED": handed,
+        "TYPES": types,
+        "GITHUB_SHA": head,
+        "RUNNER_TEMP": str(tmp_path),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", check["run"]], cwd=repo, env=env, capture_output=True, text=True
+    )
+    assert (done.returncode != 0) is fails, (case, done.stdout, done.stderr)
 
 
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():

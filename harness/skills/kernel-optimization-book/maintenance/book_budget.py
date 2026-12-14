@@ -9,14 +9,12 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
     python maintenance/book_budget.py                         # totals, by folder, and the pages over a cap
     python maintenance/book_budget.py --against main          # the change since a revision: totals, words in and out
     python maintenance/book_budget.py --check main            # exit 1 if the change grows the book or a page over a cap
-    python maintenance/book_budget.py --check main --weekly   # ... or leaves the book no smaller
     python maintenance/book_budget.py --check main --corrections corrections.tsv   # ... with its corrections free
     python maintenance/book_budget.py --json budget.json      # the counts, per page too
 
 `--check` holds a change to these, against the revision it names:
 
-- pages, prose words and bytes do not grow; with `--weekly`, the book ends with fewer prose words than it had: a
-  week's change subtracts, by no set amount;
+- pages, prose words and bytes do not grow;
 - the prose words the change removes are at least `REMOVE_PER_ADD` times those it adds (git's word diff of the
   counted pages, and every word of a counted page git does not track yet), and each page it adds goes with
   `PAGES_PER_NEW_PAGE` pages it removes;
@@ -59,7 +57,7 @@ CASE_WORDS = 3500
 CARD_WORDS = 7000
 TITLE_WORDS = 25
 EVIDENCE_SHARE = 0.5
-REMOVE_PER_ADD = 1.5
+REMOVE_PER_ADD = 1.0  # a word removed for each one added: the book does not grow, and need not shrink
 PAGES_PER_NEW_PAGE = 2
 
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_'\-.]*|[㐀-鿿]")
@@ -338,7 +336,6 @@ def describe(t: Totals) -> list[str]:
 def check(
     old: dict[str, PageSize],
     new: dict[str, PageSize],
-    weekly: bool,
     rev: str,
     corrected: dict[str, tuple[int, int]] | None = None,
 ) -> list[str]:
@@ -353,12 +350,10 @@ def check(
     ):
         if after > before:
             broken.append(f"{what} grew: {before} -> {after}")
-    if weekly and t_new.prose >= t_old.prose:
-        broken.append(f"prose words {t_old.prose} -> {t_new.prose}: a week's change leaves the book smaller")
     by_page = {**word_diff(rev), **(corrected or {})}
     added, removed = sum(a for a, _ in by_page.values()), sum(r for _, r in by_page.values())
     if added and removed < REMOVE_PER_ADD * added:
-        broken.append(f"words added {added}, removed {removed}: remove {REMOVE_PER_ADD}x what you add")
+        broken.append(f"words added {added}, removed {removed}: remove {REMOVE_PER_ADD:g}x what you add")
     new_pages = sorted(set(new) - set(old))
     gone_pages = sorted(set(old) - set(new))
     if new_pages and len(gone_pages) < PAGES_PER_NEW_PAGE * len(new_pages):
@@ -395,7 +390,7 @@ def check(
         if "words" in reasons and removed < REMOVE_PER_ADD * added:
             broken.append(
                 f"{path} is over its words ({reasons['words']}) and the change adds {added} words there and removes "
-                f"{removed}: remove {REMOVE_PER_ADD}x what you add on it"
+                f"{removed}: remove {REMOVE_PER_ADD:g}x what you add on it"
             )
         if "title" in reasons:
             broken.append(f"{path} is edited and its title is over the cap ({reasons['title']}): shorten it")
@@ -463,9 +458,6 @@ def main(argv: list[str] | None = None) -> int:
         "--check", metavar="REV", help="exit 1 if the change since this revision breaks the budget"
     )
     parser.add_argument(
-        "--weekly", action="store_true", help="with --check: the book also ends with fewer prose words"
-    )
-    parser.add_argument(
         "--corrections", type=Path, help="with --check: the table of corrections the budget leaves free"
     )
     parser.add_argument("--json", type=Path, help="also write the counts here")
@@ -494,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
             base, corrected, wrong = with_corrections_undone(new, rev, args.corrections)
             if corrected:
                 print(f"corrections on {len(corrected)} page(s), checked with them undone")
-            broken = wrong + check(old, base, args.weekly, rev, corrected)
+            broken = wrong + check(old, base, rev, corrected)
             for line in broken:
                 print(f"BUDGET: {line}")
             status = 1 if broken else 0

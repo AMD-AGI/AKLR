@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,16 +13,17 @@ sys.path.insert(0, str(BOOK / "maintenance"))
 import book_weekly  # noqa: E402
 
 REPO = "o/r"
+UNDER = "aklr/plugins/"  # the kernels' folder of the repository the workflow reads
 
 
-def merged(number, title, author, body=""):
+def merged(number, title, author, body="", at="2027-01-12T02:00:00Z", path="aklr/plugins/x/k.py"):
     return {
         "number": number,
         "title": title,
         "author": {"login": author, "is_bot": author.startswith("app/")},
-        "mergedAt": "2027-01-12T02:00:00Z",
+        "mergedAt": at,
         "body": body,
-        "files": [{"path": "aklr/x.py"}],
+        "files": [{"path": path}],
     }
 
 
@@ -49,8 +51,32 @@ def test_a_window_reads_the_pull_requests_merged_into_main_alone(github):
     book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
     args = github["list"]
     assert args[args.index("--base") + 1] == "main" and args[args.index("--state") + 1] == "merged"
-    assert args[args.index("--search") + 1] == "merged:>=2027-01-10 merged:<=2027-01-16"
+    # one range: GitHub's older search takes `merged:>=X merged:<=Y` as either, and lists every merged pull request
+    assert args[args.index("--search") + 1] == "merged:2027-01-10..2027-01-16"
     assert args[args.index("--limit") + 1] == str(book_weekly.PR_LIMIT)
+    assert book_weekly.search_window("2027-01-10", None) == "merged:>=2027-01-10"
+
+
+def test_a_pull_request_gh_lists_from_outside_the_window_is_left_out(github, tmp_path, capsys):
+    github["pulls"] += [
+        merged(1, "feat: before", "ann", "## Tradeoffs\n\nA.\n", at="2027-01-09T23:59:59Z"),
+        merged(2, "feat: in", "ann", "## Tradeoffs\n\nB.\n", at="2027-01-10T00:00:00Z"),
+        merged(3, "feat: last day", "ann", "## Tradeoffs\n\nC.\n", at="2027-01-16T23:59:59Z"),
+        merged(4, "feat: after", "ann", "## Tradeoffs\n\nD.\n", at="2027-01-17T00:00:01Z"),
+    ]
+    rows, read, outside = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    assert [entry["pr"] for entry in read] == [2, 3] and {row["pr"] for row in rows} == {2, 3}
+    assert [pr["number"] for pr in outside] == [1, 4]
+    assert "gh listed 2 pull requests merged outside 2027-01-10 to 2027-01-16" in capsys.readouterr().err
+    assert all(row["merged"].startswith(("2027-01-10", "2027-01-16")) for row in rows)
+    assert (
+        book_weekly.main(
+            ["prs", "--since", "2027-01-10", "--until", "2027-01-16", "--repo", REPO, "--out", str(tmp_path)]
+        )
+        == 0
+    )
+    window = json.loads((tmp_path / "window.json").read_text())
+    assert [entry["pr"] for entry in window["outside"]] == [1, 4] and len(window["prs"]) == 2
 
 
 def test_a_window_gh_may_have_listed_in_part_is_refused(github, tmp_path, capsys):
@@ -62,7 +88,7 @@ def test_a_window_gh_may_have_listed_in_part_is_refused(github, tmp_path, capsys
     assert not (tmp_path / "prs.jsonl").exists()
 
 
-def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github):
+def test_the_measurement_bots_and_those_with_no_kernel_plugin_file_are_listed_not_read(github):
     body = "## Tradeoffs\n\nThe fold waits on other workgroups.\n"
     github["pulls"] += [
         {
@@ -70,13 +96,14 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
             "mergeCommit": {"oid": "0123456789abcdef"},
         },
         merged(8, "feat(gemm): a kernel from a shepherd campaign", "app/aklr-shepherd", body),
+        merged(9, "ci: a longer timeout", "ann", body, path=".github/workflows/ci.yml"),
     ]
     github["comments"][8] = [
         {
             "id": 1,
             "body": "This wait has no bound.",
             "user": {"login": "rev"},
-            "path": "k.py",
+            "path": "aklr/plugins/x/k.py",
             "html_url": "u1",
             "created_at": "2027-01-11T01:00:00Z",
         },
@@ -88,12 +115,13 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
             "created_at": "2027-01-11T02:00:00Z",
         },
     ]
-    rows, read = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
-    kinds = {(row["pr"], row["kind"]) for row in rows}
-    assert kinds == {(7, "measurement"), (8, "description"), (8, "review-thread")}
-    measured = next(row for row in rows if row["kind"] == "measurement")
-    assert measured["files"] == ["aklr/x.py"] and measured["commit"] == "0123456789"
-    assert [entry["pr"] for entry in read] == [7, 8]
+    rows, read, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
+    assert {(row["pr"], row["kind"], row["skip"]) for row in rows} == {
+        (8, "description", ""),
+        (8, "review-thread", ""),
+    }
+    assert [(entry["pr"], bool(entry["skip"])) for entry in read] == [(7, True), (8, False), (9, True)]
+    assert "drifted pages" in read[0]["skip"] and read[2]["skip"] == "no file under aklr/plugins/"
     assert json.dumps(rows)
 
 
@@ -125,8 +153,8 @@ def test_a_later_fix_of_several_pull_requests_files_is_one_candidate(github, mon
     monkeypatch.setattr(
         book_weekly, "follow_ups", lambda repo_dir, at, files, number: [fix] if number > 3 else []
     )
-    rows, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
-    assert [(row["kind"], row["follows"]) for row in rows] == [("follow-up", [4, 5])]
+    rows, _, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    assert [(row["kind"], row["follows"], row["skip"]) for row in rows] == [("follow-up", [4, 5], "")]
 
 
 def test_a_gh_call_that_fails_now_and_then_is_asked_again(monkeypatch):
@@ -146,3 +174,213 @@ def test_a_gh_call_that_keeps_failing_says_what_gh_said(monkeypatch):
     with pytest.raises(subprocess.CalledProcessError) as error:
         book_weekly.gh_json("pr", "list")
     assert error.value.stderr == "GraphQL: something went wrong"
+
+
+def thread(cid, body, path="aklr/plugins/x/k.py", reply=None, author="ann"):
+    root = {"id": cid, "body": body, "user": {"login": "rev"}, "path": path, "html_url": f"u{cid}"}
+    root["created_at"] = "2027-01-11T01:00:00Z"
+    if reply is None:
+        return [root]
+    answer = {"id": cid + 1000, "in_reply_to_id": cid, "body": reply, "user": {"login": author}}
+    return [root, {**answer, "created_at": "2027-01-11T02:00:00Z"}]
+
+
+def test_the_week_decides_what_a_change_gave_up_answered_threads_and_its_fixes(github, monkeypatch):
+    body = "## Tradeoffs\n\nA.\n\n## Not run\n\nThe e2e.\n\n## Risk\n\nLow.\n\n## Known limits\n\nB.\n"
+    github["pulls"] += [merged(5, "feat: five", "ann", body), merged(6, "feat: six, on five", "ann")]
+    github["comments"][5] = [
+        *thread(1, "This wait has no bound.", reply="Fixed in 1745bb91d: bounded."),
+        *thread(2, "This offset wraps past 4 GiB.", reply="Kept: the contract stops at 2^24 pages."),
+        *thread(3, "A nit."),
+        *thread(4, "The table entry is stale.", path="aklr/core/env.py", reply="Fixed."),
+    ]
+    commit = lambda sha, message: {"sha": sha, "commit": {"message": message}}  # noqa: E731
+    github["commits"][5] = [
+        commit("1745bb91d1aa", "fix(gemm): bound the wait"),
+        commit("2222222222bb", "fix(gemm): the fold reads its counter after the barrier"),
+        commit("3333333333cc", "fix: ruff formatting"),
+    ]
+    github["commits"][6] = [commit("2222222222bb", "fix(gemm): the fold reads its counter after the barrier")]
+    shared = ("aaaaaaaaaa", "fix(stack): pin a newer compiler")
+    revert = ("bbbbbbbbbb", 'Revert "feat: five"')
+    monkeypatch.setattr(book_weekly, "follow_ups", lambda repo_dir, at, files, number: [shared, revert])
+    many = [merged(n, f"feat: {n}", "ann") for n in range(10, 15)]
+    github["pulls"] += many
+    rows, _, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
+    skip = {(row["pr"], row["kind"], row["text"].splitlines()[0]): row["skip"] for row in rows}
+    assert skip[(5, "description", "A.")] == "" and skip[(5, "description", "B.")] == ""
+    assert skip[(5, "description", "The e2e.")] == "its Not run section"
+    assert skip[(5, "description", "Low.")] == "its Risk section"
+    assert skip[(5, "review-thread", "This wait has no bound.")] == ""
+    assert skip[(5, "review-thread", "This offset wraps past 4 GiB.")] == ""  # declined: answered
+    assert skip[(5, "review-thread", "A nit.")] == "its author did not answer it"
+    assert skip[(5, "review-thread", "The table entry is stale.")] == "on a file outside aklr/plugins/"
+    assert skip[(5, "fix-commit", "fix(gemm): bound the wait")] == "the fix an accepted review thread names"
+    assert skip[(5, "fix-commit", "fix: ruff formatting")] == "a housekeeping commit"
+    assert skip[(5, "fix-commit", "fix(gemm): the fold reads its counter after the barrier")] == ""
+    assert skip[(6, "fix-commit", "fix(gemm): the fold reads its counter after the barrier")] == (
+        "an earlier pull request of the window carries it too (#5)"
+    )
+    # a later change to the files of seven of the window's pull requests is a shared file's; a revert is decided
+    assert skip[(5, "follow-up", shared[1])].startswith("it changes the files of 7")
+    assert skip[(5, "revert", revert[1])] == ""
+
+
+def git_repo(tmp_path):
+    def git(*args, when=None):
+        env = {**os.environ}
+        if when:
+            env.update(GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=a", "-c", "user.email=a@b", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        ).stdout
+
+    git("init", "-q")
+    return git
+
+
+DRIFT_REPORT = """DRIFT cases/a.md E1: 3 of its 4 speedup (µs) pairs are not stored with the kernels the page covers: 1.0 (2.0)
+DRIFT cases/a.md the text: 2 of its 2 speedup (µs) pairs are not stored with the kernels the page covers: 1.0 (2.0)
+DRIFT cases/b.md E2: 9 of its 9 speedup (µs) pairs are not stored with the kernels the page covers: 1.0 (2.0)
+DRIFT cases/c.md E3: 1 of its 1 speedup (µs) pairs are not stored with the kernels the page covers: 1.0 (2.0)
+3 case pages listed, 0 wrong entries, 0 pages not listed, 0 with excerpts no longer delivered, 4 Evidence lines
+"""
+
+
+def test_a_drifted_page_is_new_when_main_stored_its_kernels_again_after_the_stack_changed(tmp_path):
+    git = git_repo(tmp_path)
+    cases = tmp_path / "cases"
+    cases.mkdir()
+    for page, folder in (("a", "k/old"), ("b", "k/new"), ("c", None)):
+        sources = {"kernel_1": {"kernel": {"dir": folder, "anchor": ["x"]}}} if folder else {}
+        (cases / f"{page}.json").write_text(json.dumps({"sources": sources}))
+    for when, path in (
+        ("2027-01-01T00:00:00Z", "k/old/d.json"),
+        ("2027-01-05T00:00:00Z", "stack.json"),
+        ("2027-01-08T00:00:00Z", "k/new/d.json"),
+    ):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(when)
+        git("add", "-A")
+        git("commit", "-q", "-m", path, when=when)
+    rows = book_weekly.drifted_pages(DRIFT_REPORT, tmp_path, cases, "stack.json")
+    assert [(row["id"], row["stack"], row["lines"], row["pairs"]) for row in rows] == [
+        ("drift:b", "new", 1, 9),
+        ("drift:c", "-", 1, 1),
+        ("drift:a", "old", 2, 5),
+    ]
+    assert rows[0]["folders"] == "1/1" and rows[0]["changed"] == "2027-01-08"
+    with pytest.raises(book_weekly.ReportCut):
+        book_weekly.drifted_pages(DRIFT_REPORT.rsplit("3 case pages", 1)[0], tmp_path, cases, "stack.json")
+
+
+def week(tmp_path, rows, drift=()):
+    book_weekly.write_rows(tmp_path / "prs.jsonl", rows)
+    book_weekly.write_tsv(tmp_path / "drift.tsv", book_weekly.DRIFT_COLUMNS, list(drift))
+    text, table, outside = book_weekly.digest(tmp_path, "2027-01-10", "2027-01-16")
+    book_weekly.write_tsv(tmp_path / "todo.tsv", book_weekly.TODO_COLUMNS, table)
+    return text, table, outside
+
+
+def row(pr, kind, text, skip="", merged_at="2027-01-12T00:00:00Z", **extra):
+    found = book_weekly.candidate("pr", kind, f"https://x/pull/{pr}", text, pr=pr, **extra)
+    return {**found, "skip": skip, "merged": merged_at}
+
+
+def drifted(page, stack="new"):
+    return {
+        "id": f"drift:{page}",
+        "page": f"cases/{page}.md",
+        "stack": stack,
+        "lines": 1,
+        "pairs": 2,
+        "folders": "1/1",
+        "changed": "2027-01-12",
+    }
+
+
+def test_the_digest_groups_the_candidates_to_decide_by_pull_request(tmp_path):
+    rows = [
+        row(9, "review-thread", "Second.\n## Not a heading", state="accepted", path="aklr/plugins/k.py"),
+        row(9, "description", "First.", section="Tradeoffs"),
+        row(3, "fix-commit", "fix: third"),
+        row(3, "description", "Dropped.", skip="its Not run section", section="Not run"),
+    ]
+    text, table, outside = week(tmp_path, rows, [drifted("a")])
+    assert outside == []
+    assert [(entry["pr"], entry["kind"]) for entry in table] == [
+        (3, "fix-commit"),
+        (9, "description"),
+        (9, "review-thread"),
+    ]
+    assert text.index("## #3") < text.index("## #9") < text.index("## Drifted case pages")
+    assert "> ## Not a heading" in text and "| description | its Not run section | 1 |" in text
+    assert (tmp_path / "todo.tsv").read_text().splitlines()[0] == "id\tpr\tkind\tstate\tsummary"
+
+
+def test_a_candidate_merged_outside_the_window_stops_the_digest(tmp_path):
+    rows = [row(3, "fix-commit", "fix: third", merged_at="2027-01-09T23:00:00Z")]
+    _, _, outside = week(tmp_path, rows)
+    assert len(outside) == 1 and "outside 2027-01-10 to 2027-01-16" in outside[0]
+    assert book_weekly.main(["digest", str(tmp_path), "--since", "2027-01-10", "--until", "2027-01-16"]) == 1
+
+
+def decide(tmp_path, lines):
+    (tmp_path / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines))
+    return book_weekly.check_decisions(tmp_path)
+
+
+def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason(tmp_path):
+    rows = [row(n, "fix-commit", f"fix: {n}") for n in range(10)]
+    _, table, _ = week(tmp_path, rows, [drifted(page) for page in "abcdefg"])
+    ids = [entry["id"] for entry in table]
+    pages = [(f"drift:{page}", "not-drifted", "-", "moved under 8% at every size") for page in "abcde"]
+    done = [(ident, "not-kernel-knowledge", "-", "a CI timeout") for ident in ids[1:]]
+    report, wrong = decide(
+        tmp_path, [*done, *pages, (ids[0], "changed", "gemm/fold.md", "the wait is bounded")]
+    )
+    assert wrong == [] and report[0].startswith("candidates: 10, decided 10")
+    assert report[1].startswith("drifted pages: 7, 5 due, 5 taken")
+    assert book_weekly.main(["decisions", str(tmp_path)]) == 0
+    # the same table with no pull request opened: its change to the book went nowhere
+    assert book_weekly.main(["decisions", str(tmp_path), "--no-pull-request"]) == 1
+
+    _, wrong = decide(tmp_path, [*done[1:], *pages])
+    assert wrong == [f"2 of the 10 candidates have no decision: {ids[0]}, {ids[1]}"]
+    _, wrong = decide(tmp_path, [*done, *pages, (ids[0], "changed", "-", "the wait")])
+    assert wrong == [f"line 15: {ids[0]} is changed: name the page"]
+    _, wrong = decide(tmp_path, [*done, *pages[:4], (ids[0], "skimmed", "-", "x")])
+    assert any("'skimmed' is not one of" in line for line in wrong)
+    assert any("4 drifted pages taken, 5 due" in line for line in wrong)
+    late = [(ident, "deferred", "-", "not read one by one this round") for ident in ids[:3]]
+    _, wrong = decide(tmp_path, [*late, *done[2:], *pages])
+    assert sum("deferred with no reason of its own" in line for line in wrong) == 3
+    assert "3 of the 10 candidates are deferred: at most 20%" in wrong
+    same = [(ident, "deferred", "-", "needs a GPU run nobody scheduled yet") for ident in ids[:2]]
+    assert decide(tmp_path, [*same, *done[1:], *pages])[1] == []
+    _, wrong = decide(
+        tmp_path, [*done, *pages, (ids[1], "changed", "a.md", "x"), ("zzz", "changed", "a.md", "x")]
+    )
+    assert f"line 15: {ids[1]} is decided twice" in wrong and any(
+        "zzz is no candidate" in line for line in wrong
+    )
+
+
+def test_a_drifted_page_waits_for_the_stack_only_when_main_did_not_measure_it_since(tmp_path):
+    _, _, _ = week(tmp_path, [], [drifted("a"), drifted("b", "old")])
+    _, wrong = decide(
+        tmp_path, [("drift:a", "old-stack", "-", "the stack changed"), ("drift:b", "old-stack", "-", "x")]
+    )
+    assert wrong == [
+        "line 1: drift:a: main stored its kernels' values again after the stack last changed",
+        "0 drifted pages taken, 1 due: the first of drift.tsv, `new` ones first",
+    ]
+    assert decide(tmp_path, [("drift:a", "refreshed", "-", "claim c1")])[1] == []
+    # nothing handed: nothing to decide, and no table is needed
+    empty = tmp_path / "empty"
+    week(empty, [])
+    assert book_weekly.check_decisions(empty)[1] == []

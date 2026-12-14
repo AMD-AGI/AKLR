@@ -112,10 +112,16 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 `weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
 `book-weekly` is open. Otherwise a script reads the pull requests merged into `main` in whole UTC days up to the day
 before the run, from the day after the newest merged book pull request's window, or where the earliest unmerged one
-started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`): what their
-descriptions gave up or did not run, their review threads, their fix and revert commits, and `main`'s later fixes of
-their files. Its agent changes the book by those alone and leaves it smaller than it found it, by no set amount
-(`maintenance/book_budget.py --check --weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
+started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`), searched as one
+`merged:<since>..<until>` range and kept by merge day. Of those that changed `aklr/plugins/` (the measurement bot's
+aside) it reads the Tradeoffs and Known limits of their descriptions, the review threads their authors answered,
+their fix and revert commits, and `main`'s later fixes of their plugin files, one candidate a line in `todo.tsv`;
+and `book_case_kernels.py`'s DRIFT pages, the case pages whose numbers `main` no longer stores (`drift.tsv`). Its
+agent decides every candidate in `decisions.tsv` (at most one in five deferred, each with its own reason), refreshes
+at least five drifted pages, and keeps the book from growing (`maintenance/book_budget.py --check`: as many words
+removed as added); a post-step refuses a run whose decisions `book_weekly.py decisions` fails, or whose decisions
+changed the book with no pull request, and keeps the tables as the `book-weekly-decisions` artifact. It opens one draft pull
+request labeled `book-weekly`. A pull request that changes anything but the
 book's pages, the case pages' mappings to kernels and the measured points under `harness/scripts/kernel_book/`
 (`maintenance/`, `CONTRIBUTING.md` and the scripts included) is refused.
 A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
