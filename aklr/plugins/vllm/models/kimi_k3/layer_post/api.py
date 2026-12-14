@@ -8,13 +8,14 @@ vLLM has these launches itself (``models/kimi_k3/amd/specialized_decode``, in vL
 Kimi-K3.1 image), behind ``decode_backend=latency_specialized``, which the daily recipes do not set and their
 deployment refuses (the KV connector, ``max_num_seqs``). The route serves the same steps with the recipe as it is:
 a decode step of whole requests verifying their drafts, at the rows of ``kimi_k3_layer_post``'s committed schemas
-(one request's 5, two requests' 10), runs every MoE layer after the first on ``kimi_k3_layer_post``. In front of it
-a KDA layer's attention is ``kimi_k3_kda_pre``'s launch at a one-request step, and vLLM's own attention ops up to
-o_proj's input (``_to_o_proj``) at a two-request step, as a layer's that is not KDA is at any (Kimi-K3's MLA layers,
-Kimi-K3.1's DSA layers: the two models have the same layers otherwise, and the same kernels serve both): from five
-rows to ten the two launches together grow by more than vLLM's own ops do, so the layer launch alone is tried there
-(``served_rows``). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
-(Kimi-K3's daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
+(one request's and two requests': 5 and 10 on Kimi-K3's recipe, 7 and 14 on Kimi-K3.1's), runs every MoE layer
+after the first on ``kimi_k3_layer_post``. In front of it a KDA layer's attention is ``kimi_k3_kda_pre``'s launch
+at a one-request step, and vLLM's own attention ops up to o_proj's input (``_to_o_proj``) at a two-request step, as
+a layer's that is not KDA is at any (Kimi-K3's MLA layers, Kimi-K3.1's DSA layers: the two models have the same
+layers otherwise, and the same kernels serve both): from one request's rows to two requests' the two launches
+together grow by more than vLLM's own ops do, so the layer launch alone is tried there (``served_rows``).
+A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM (Kimi-K3's
+daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
 launch on that in-projection (``in_projection``). One whose in-projection neither op takes is no KDA launch's at
 any step: the route decides layer by layer when it plans a model, and such a layer runs vLLM's own attention up to
 o_proj's input, then ``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's
@@ -63,18 +64,18 @@ without experts: the check has vLLM's layers compute them (``_no_row_padding``).
 
 A two-request step has no eager step of vLLM's own before its graph is captured: vLLM's warm-up verifies one
 request, then all of its requests, no count between. The one-request step's check covers it
-(``_repeated_step``): the layer kernel's rows do not read one another, so its launches of ten rows are made of
-the checked step's five, each twice, on what the layer hands the launch in a two-request step (after the route's
+(``_repeated_step``): the layer kernel's rows do not read one another, so its launches of two requests' rows are
+made of the checked step's, each twice, on what the layer hands the launch in a two-request step (after the route's
 own call of vLLM's KDA attention, which runs on the checked step for it and whose states are measured), and
-every row is held to vLLM's own layer's. Each count of rows has its own verdict: a launch that is wrong at ten
-rows alone leaves the one-request steps served. Where the KDA launch runs at two requests too (the
+every row is held to vLLM's own layer's. Each count of rows has its own verdict: a launch that is wrong at two
+requests' rows alone leaves the one-request steps served. Where the KDA launch runs at two requests too (the
 environment's limit), its launch at that count is in no step's check: its schemas' validation alone holds it.
 
 The MoE's output is not held to vLLM's own step's. The routed experts quantize their input and their
 intermediate to 4-bit codes, so a rounding of the gate's input, which the kernels read off their own stream and
 vLLM off its own, comes out as a difference of the output as large as a fault's. The check therefore runs vLLM's
 MoE once more, on the kernels' own gate input, and holds the kernels' output to that, on all rows together and
-on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3 at 10 rows); against vLLM's own step it
+on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3 at 10 rows and Kimi-K3.1 at 7); against vLLM's own step it
 keeps a floor that only a gross error trips (``_FLOOR_DB``). The kernels' own gate input is the rows the layer kernel's
 launch computed, read from where the launch leaves them in its rank's scratch (``_launch_rows``): the same
 stream through vLLM's attention-residual op gives rows a bf16 step from them in some elements (another kernel's
@@ -246,9 +247,13 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
 # two-request step's check of 10 rows and more has bounds of 18 and 15 dB; Kimi-K3's check of such steps made of
 # a one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
-# the bounds of that many rows (``_against_vllm``); fewer rows and Kimi-K3.1's (DSA) have _SAME_DB and _ROW_DB
-# (``moe_bounds``).
-_MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
+# the bounds of that many rows (``_against_vllm``); fewer rows have _SAME_DB and _ROW_DB (``moe_bounds``).
+# Kimi-K3.1's (DSA) one-request step of its daily recipe's 6 speculative tokens is 7 rows, 8 tokens to aiter,
+# whose tuned table runs vLLM 0.35.0's MoE there on a two-stage path with an atomic second stage (block_m 16): its
+# first step's check put 2 KDA layers of 92 at 20.4 and 20.1 dB on all rows and 16.2 dB on the worst row, with the
+# same 16 experts and weights within 3e-8 of vLLM's, every other figure of those layers well inside its bound.
+# So Kimi-K3.1 has Kimi-K3's lower bounds from 7 rows on.
+_WIDE_SAME_DB, _WIDE_ROW_DB, _MLA_ROWS, _DSA_ROWS = 18.0, 15.0, 10, 7
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
 _ROW_BOUNDED = frozenset({_OUT_SAME})
 # A row at a routing near-tie. A row's experts are the 16 highest of sigmoid(x . w) + bias over the 896, x the
@@ -409,12 +414,13 @@ def served_rows() -> tuple[frozenset[int], frozenset[int]]:
     kimi_k3_kda_pre).
 
     The route takes the rows kimi_k3_layer_post's committed schemas hold: a one-request step's and a two-request
-    step's. A KDA layer's attention is kimi_k3_kda_pre's launch at a one-request step alone (the least rows):
-    the two launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more
-    rows the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
-    layer does."""
+    step's of each model (Kimi-K3's recipe verifies 5 tokens a request, Kimi-K3.1's 7). A KDA layer's attention is
+    kimi_k3_kda_pre's launch at a one-request step alone, a count no smaller taken count divides: the two
+    launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more rows the
+    layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA layer
+    does."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
-    return post, frozenset(r for r in post & kda if r <= min(post, default=0))
+    return post, frozenset(r for r in post & kda if not any(s < r and not r % s for s in post))
 
 
 @functools.cache
@@ -1037,9 +1043,10 @@ def _row_bound(check: _LayerCheck, what: str) -> float | None:
 
 def moe_bounds(plan: Plan, rows: int) -> tuple[float, float]:
     """The bounds the MoE's output of ``rows`` rows is held to against vLLM's MoE on the kernels' own input, on all
-    rows together and on each row, for the model of ``plan``: Kimi-K3's (MLA) at 10 rows and more lower than
-    Kimi-K3.1's (``_MLA_SAME_DB``), at fewer rows the same."""
-    return (_MLA_SAME_DB, _MLA_ROW_DB) if plan.other == "MLA" and rows >= _MLA_ROWS else (_SAME_DB, _ROW_DB)
+    rows together and on each row, for the model of ``plan``: lower (``_WIDE_SAME_DB``) at Kimi-K3's (MLA) 10 rows
+    and more and Kimi-K3.1's (DSA) 7 rows and more, ``_SAME_DB`` and ``_ROW_DB`` at fewer."""
+    wide = rows >= (_MLA_ROWS if plan.other == "MLA" else _DSA_ROWS)
+    return (_WIDE_SAME_DB, _WIDE_ROW_DB) if wide else (_SAME_DB, _ROW_DB)
 
 
 def _sqnr_db(signal: float, error: float) -> float:
@@ -1794,7 +1801,7 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         _launch_rows(call),
         _launch_route(call),
         is_kda=kda_pre and i in plan.kda,
-        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_MLA_SAME_DB)
+        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_WIDE_SAME_DB)
         unique=core.shape[0] // times if plan.other == "MLA" else 0,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
