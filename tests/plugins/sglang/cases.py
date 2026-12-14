@@ -6,6 +6,33 @@
 
 from aklr.core.contract.spec import PointSpec
 
+
+def _qwen38(contract_id: str, axes: dict, attrs: dict, layout: str = "aiter_tiles") -> PointSpec:
+    """A Qwen3.8-Flash-Next launch's small Point: every tensor at its contract's first dtype (bf16 SSM states,
+    an int32 mamba map), the model's shapes shrunk."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    contract = ContractRegistry.default().get(contract_id)
+    dtypes = {}
+    for name, spec in contract.tensors().items():
+        dtypes[name] = spec.dtype.any_of[0].value if spec.dtype.any_of else None
+    for name, spec in contract.tensors().items():
+        if spec.dtype.same_as_tensor:
+            dtypes[name] = dtypes[spec.dtype.same_as_tensor]
+    return PointSpec(
+        contract_id=contract_id, axes=axes, dtypes=dtypes, attrs=attrs, layout_variant_name=layout
+    )
+
+
+# Qwen3.8-Flash-Next's shapes shrunk (16-row tiles of bf16 matrices 64 columns wide; 17 expert slots), one
+# request of 4 rows over a 64-token context in a pool of one page
+_Q38_MODEL = {"model_dim": 256, "hc_lowrank": 64, "n_experts": 17, "inter_dim": 64}
+_Q38_GDN = {"gdn_v_heads": 2, "gdn_conv_dim": 384, "gdn_ba_rows": 16}
+_Q38_QSA = {"attn_cols": 256}
+_Q38_ROWS = {"n_requests": 1, "n_steps": 4, "n_tokens": 4}
+_Q38_STATE = {"n_slots": 2, "n_scratch": 2, "n_req_slots": 2}
+_Q38_KV = {"max_context": 64, "n_kv_slots": 64, "n_comp": 16, "n_ring_rows": 8, "max_positions": 64}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # GLM-5.2-MXFP4's DeepseekV2MoE: the shared expert fused last, as sglang holds the
@@ -2014,4 +2041,31 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds, the MTP draft and its FP8 lm_head
+    _qwen38(
+        "qwen38_verify_entry@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_STATE, "vocab": 64, "ngram_rows": 64},
+        {"eos_token_id": 248044},
+    ),
+    _qwen38(
+        "qwen38_verify_ple_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_last_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_mtp_draft@1.0",
+        {"n_requests": 1, "n_tokens": 4, **_Q38_MODEL, **_Q38_QSA, "n_req_slots": 2, **_Q38_KV, "vocab": 64},
+        {"ring": 4},
+    ),
+    _qwen38("qwen38_draft_head@1.0", {"n_tokens": 4, "model_dim": 256, "vocab": 64}, {}, "row_major"),
 )
