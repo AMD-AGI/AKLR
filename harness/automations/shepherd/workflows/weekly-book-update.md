@@ -94,7 +94,7 @@ steps:
       PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
     run: |
       python3 -m venv --clear "$LINT_ENV"
-      "$LINT_ENV/bin/python" -m pip install "$(grep '^pre-commit==' requirements.txt)" pyyaml
+      "$LINT_ENV/bin/python" -m pip install "$(grep '^pre-commit==' requirements/lint.txt)" pyyaml
       "$LINT_ENV/bin/pre-commit" install-hooks
       chmod -R a+rwX "$LINT_ENV"
 
