@@ -4,8 +4,8 @@
 """The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 1.0.0) on a stand-in backend: a
 plain prefill chunk is written to the pool through its layer router, then goes to the op with the layer's K and V as
 the router reads them and the batch's requests, offsets and lengths; the speculative branches, a chunk not written, a
-pool that keeps only this rank's pages (KV sharding) and a chunk without a cached prefix on an fp8 pool (or with few
-rows) go to sglang's own call, and when the op declines after the write, sglang's call runs without writing the chunk
+pool that keeps only this rank's pages (KV sharding) and a chunk without a cached prefix and with few rows go to
+sglang's own call (a chunk without a cached prefix on an fp8 pool goes to the op with its own bf16 K/V), and when the op declines after the write, sglang's call runs without writing the chunk
 again."""
 
 import inspect
@@ -181,21 +181,47 @@ def test_dp_padding_rows_come_back_zero(monkeypatch):
     assert bool((output[:ROWS] == 1).all()) and bool((output[ROWS:] == 0).all())
 
 
-@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float8_e4m3fn], ids=["bf16", "fp8"])
-def test_no_cached_prefix_goes_to_the_op_only_from_a_bf16_pool(monkeypatch, dtype):
+def test_no_cached_prefix_on_a_bf16_pool_goes_to_the_op_from_the_pool(monkeypatch):
     op = Op()
     monkeypatch.setattr(api, "qsa_sparse_prefill", op)
     monkeypatch.setattr(api, "NO_PREFIX_MIN_ROWS", ROWS)
-    backend, orig = Backend(dtype), Orig()
+    backend, orig = Backend(), Orig()
 
-    result = call(backend, batch(prefix=(0, 0)), orig=orig)
+    call(backend, batch(prefix=(0, 0)), orig=orig)
 
-    if dtype == torch.bfloat16:
-        assert len(op.calls) == 1 and orig.calls == []
-    else:
-        # sglang attends the chunk's own bf16 K/V there, not the pool's fp8 copy
-        assert result == "sglang" and orig.calls == [True]
-        assert op.calls == [] and backend.token_to_kv_pool.writes == []
+    (c,) = op.calls
+    assert orig.calls == [] and len(backend.token_to_kv_pool.writes) == 1
+    assert c["k_cache"] is backend.token_to_kv_pool.k_cache
+    assert c["req_to_token"] is backend.req_to_token_pool.req_to_token
+
+
+def test_no_cached_prefix_on_an_fp8_pool_goes_to_the_op_from_the_chunks_own_kv(monkeypatch):
+    """sglang attends such a chunk with its own bf16 K/V, not the pool's fp8 copy: the op gets them as a pool of the
+    chunk's rows, request b's position p at row cu_seqlens_q[b] + p, after the chunk's write to the pool."""
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    monkeypatch.setattr(api, "NO_PREFIX_MIN_ROWS", ROWS)
+    backend, orig = Backend(torch.float8_e4m3fn), Orig()
+    k = torch.randn(ROWS, KV_HEADS, DIM).to(torch.bfloat16)
+    v = torch.randn(ROWS, KV_HEADS, DIM).to(torch.bfloat16)
+
+    output = ROUTE(
+        orig, backend, torch.zeros(ROWS, HEADS * DIM, dtype=torch.bfloat16), k, v, LAYER, batch(prefix=(0, 0)),
+        save_kv_cache=True, topk_indices=torch.zeros(ROWS, TOPK, dtype=torch.int64),
+    )  # fmt: skip
+
+    (c,) = op.calls
+    assert orig.calls == [] and len(backend.token_to_kv_pool.writes) == 1
+    assert torch.equal(c["k_cache"], k) and torch.equal(c["v_cache"], v)
+    assert c["k_cache"].dtype == torch.bfloat16 and c["k_cache"].is_contiguous()
+    table, requests = c["req_to_token"], c["req_pool_indices"]
+    assert table.dtype == torch.int32 and requests.dtype == torch.int32
+    # request b's positions 0 .. extend[b] - 1 sit at the chunk's rows cu_seqlens_q[b] ..
+    assert table[requests[0], :3].tolist() == [0, 1, 2]
+    assert table[requests[1], :5].tolist() == [3, 4, 5, 6, 7]
+    assert int(table.min()) >= 0 and int(table.max()) < ROWS
+    assert c["seq_lens"].tolist() == EXTEND and c["cu_seqlens_q"].tolist() == [0, 3, 8]
+    assert output.shape == (ROWS, HEADS * DIM)
 
 
 def test_a_short_chunk_without_a_cached_prefix_goes_to_sglang(monkeypatch):
