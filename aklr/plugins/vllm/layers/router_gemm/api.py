@@ -19,7 +19,7 @@ def bf16x3_router_gemm(x, weight_split, out=None): ...
 @vllm_route(
     f"{_ROUTER}.gate_linear.rocm_bf16x3_router_gemm_dispatch_impl",
     f"{_ROUTER}.bf16x3_router_gemm_rocm.bf16x3_router_gemm",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _bf16x3_router_gemm(x, weight_split, out=None):
     """The gate's logits where vLLM's dispatch takes its bf16x3 GEMM (from 2048 rows, K-contiguous rows)."""

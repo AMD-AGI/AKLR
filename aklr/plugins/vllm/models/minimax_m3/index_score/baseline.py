@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""What vLLM 0.34.0 runs on ROCm: its indexer's prefill block-score kernel (``minimax_m3_index_score``,
+"""What vLLM 0.34.0 and 0.35.0 run on ROCm: its indexer's prefill block-score kernel (``minimax_m3_index_score``,
 ``models/minimax_m3/amd/ops/index_topk.py``), one launch (copied in ``_triton``, so the baseline runs without
 vLLM)."""
 

@@ -19,7 +19,7 @@ def mxfp8_gemm(a, a_scale, b, b_scale, out_dtype=None, out=None): ...
 @vllm_route(
     "vllm.model_executor.kernels.linear.mxfp8.rocm_native.RocmDotScaledMxfp8LinearKernel.apply_weights",
     "vllm.model_executor.kernels.linear.mxfp8.rocm_native._mxfp8_dot_scaled_gemm",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _mxfp8_dot_scaled_gemm(x_q, x_scale, w, w_scale, out_dtype):
     """An MXFP8 linear's GEMM: on the activation the step quantized ahead (``apply_weights``), or that

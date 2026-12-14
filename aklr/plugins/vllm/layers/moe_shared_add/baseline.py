@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""What vLLM 0.34.0 runs (``MoERunner.forward`` and ``_maybe_apply_routed_scale_to_output``): the routed output
+"""What vLLM 0.34.0 and 0.35.0 run (``MoERunner.forward`` and ``_maybe_apply_routed_scale_to_output``): the routed output
 multiplied by the factor, then added to the shared output, two elementwise launches. vLLM multiplies in place; the
 baseline multiplies into a new tensor, the same traffic, so that the call's routed input stays as it was."""
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""What vLLM 0.34.0 runs on ROCm: its block-sparse GQA prefill kernel (``models/minimax_m3/amd/ops/sparse_attn.py``),
+"""What vLLM 0.34.0 and 0.35.0 run on ROCm: its block-sparse GQA prefill kernel (``models/minimax_m3/amd/ops/sparse_attn.py``),
 one launch per call with gfx950's launch configuration (copied in ``_triton``, so the baseline runs without vLLM)."""
 
 from aklr.core.contract.baseline import OpBaseline

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""What vLLM 0.34.0 runs on gfx950 (``_mxfp8_dot_scaled_gemm``, ``kernels/linear/mxfp8/rocm_native.py``): its
+"""What vLLM 0.35.0 runs on gfx950 (``_mxfp8_dot_scaled_gemm``, ``kernels/linear/mxfp8/rocm_native.py``): its
 ``tl.dot_scaled`` kernel, one launch, with the tile its selection picks for the call's m, n and k (copied in
 ``_triton``, so the baseline runs without vLLM)."""
 

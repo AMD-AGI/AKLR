@@ -29,7 +29,7 @@ def minimax_m3_sparse_attn(
 @vllm_route(
     "vllm.models.minimax_m3.common.sparse_attention.MiniMaxM3SparseTritonImpl.forward",
     "vllm.models.minimax_m3.common.sparse_attention.minimax_m3_sparse_attn",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _sparse_attn(
     q,

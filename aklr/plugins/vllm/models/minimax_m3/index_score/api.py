@@ -23,12 +23,12 @@ def minimax_m3_index_score(
 @vllm_route(
     "vllm.models.minimax_m3.common.indexer.MiniMaxM3IndexerTritonImpl.forward",
     "vllm.models.minimax_m3.common.indexer.minimax_m3_index_score",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 @vllm_route(
     "vllm.models.minimax_m3.amd.indexer_context_parallel.MiniMaxM3IndexerTritonCPImpl.forward",
     "vllm.models.minimax_m3.amd.indexer_context_parallel.minimax_m3_index_score",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _index_score(
     idx_q,

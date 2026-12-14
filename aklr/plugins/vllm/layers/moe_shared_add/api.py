@@ -18,7 +18,9 @@ _RUNNER = "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner"
 def moe_shared_add(shared, routed, routed_scaling_factor=1.0, out=None): ...
 
 
-@vllm_route(f"{_RUNNER}.forward", f"{_RUNNER}._maybe_apply_routed_scale_to_output", versions=("0.34.0",))
+@vllm_route(
+    f"{_RUNNER}.forward", f"{_RUNNER}._maybe_apply_routed_scale_to_output", versions=("0.34.0", "0.35.0")
+)
 def _maybe_apply_routed_scale_to_output(self, shared_output, fused_output):
     """The routed output scaled and added to the shared output in one launch, handed back as the routed output with
     no shared output: ``forward`` then takes it as the layer's sum, as it would have taken

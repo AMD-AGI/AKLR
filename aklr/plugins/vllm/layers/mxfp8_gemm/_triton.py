@@ -5,7 +5,7 @@
 # Copyright contributors to the vLLM project
 #
 # Adapted from vLLM (https://github.com/vllm-project/vllm)
-# Source: vllm/model_executor/kernels/linear/mxfp8/rocm_native.py, vLLM 0.34.0
+# Source: vllm/model_executor/kernels/linear/mxfp8/rocm_native.py, vLLM 0.35.0
 # Modified by Advanced Micro Devices, Inc. for the AKLR project.
 # Modified for aklr/plugins/vllm/layers/mxfp8_gemm: the GEMM kernel, its launcher and its tile selection as is,
 # with gfx950's (CDNA4) branches fixed; the layer class and the fused-quant path left out
@@ -17,6 +17,8 @@
 """vLLM's MXFP8 ``tl.dot_scaled`` GEMM for gfx950, for the baseline to run without vLLM."""
 
 from __future__ import annotations
+
+import functools
 
 import torch
 import triton
@@ -262,6 +264,19 @@ _M31_TILES = {
 }
 
 
+@functools.cache
+def _num_compute_units():
+    return torch.cuda.get_device_properties(0).multi_processor_count
+
+
+def _wide_prefill_tile_pays(M, N):
+    """Whether the 256x256x128 large-prefill tile beats the 128x128 one."""
+    cus = _num_compute_units()
+    waves_128 = triton.cdiv(triton.cdiv(M, 128) * triton.cdiv(N, 128), cus)
+    waves_256 = triton.cdiv(triton.cdiv(M, 256) * triton.cdiv(N, 256), cus)
+    return 3 * waves_128 >= 10 * waves_256
+
+
 def _select_m31_cfg(M, N, K):
     for max_m, cfg in _M31_TILES.get((N, K), ()):
         if max_m >= M:
@@ -331,6 +346,9 @@ def _select_cfg(M, N, K):
         return (64, 64, 256, 8, 2) if K % 256 == 0 else (64, 64, 128, 8, 2)
     if M <= 1024:  # medium prefill chunk: BN=64 keeps small-N occupied
         return (128, 64, 256, 8, 3) if K % 256 == 0 else (128, 64, 128, 8, 3)
+    # BLOCK_K=128 keeps the 256x256 tile within the LDS footprint of 128x128x256.
+    if N > 1024 and _wide_prefill_tile_pays(M, N):
+        return 256, 256, 128, 4, 2
     # large prefill (M > 1024). The previously graph-tuned tall 256x128x256 and deep
     # 128x128x512 tiles won only on triton 3.6; on triton 3.7 their larger BLOCK_M /
     # BLOCK_K register+LDS footprint spills (or hits "out of resources" on stricter
