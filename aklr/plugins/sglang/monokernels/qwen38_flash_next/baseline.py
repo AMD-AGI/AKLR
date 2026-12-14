@@ -99,6 +99,14 @@ NGRAM_HEADS = 16
 DRAFT_STEPS = 3  # NEXTN's speculative_num_steps
 
 
+def _shuffled(weight):
+    """A layer's expert weight as SGLang's FusedMoE holds it: in aiter's (16, 16) shuffle, flagged ``is_shuffled``
+    (the contract's layout; a call carries the flag on its first layer's w13 only), so aiter's fused_moe reads it so."""
+    view = weight.view(weight.dtype)
+    view.is_shuffled = True
+    return view
+
+
 def _unshuffle(stored: torch.Tensor, tile: tuple[int, int]) -> torch.Tensor:
     """The row-major [N, K] of a ``Preshuffle(tile)`` (aiter shuffle_weight) [N, K]."""
     rows, cols = stored.shape
@@ -518,9 +526,9 @@ class _LaunchBaseline(OpBaseline):
             hidden_states=x,
             router_weight=router[: call[p + "w13"].shape[0] - 1],
             shared_gate_weight=router[call[p + "w13"].shape[0] - 1 :][:1],
-            w1=call[p + "w13"],
+            w1=_shuffled(call[p + "w13"]),
             w1_scale=call[p + "w13_scale"],
-            w2=call[p + "w2"],
+            w2=_shuffled(call[p + "w2"]),
             w2_scale=call[p + "w2_scale"],
             topk=TOPK,
             intermediate_pad=call[p + "w13"].shape[1] // 2 - MOE_INTER,
