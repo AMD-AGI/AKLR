@@ -1,0 +1,258 @@
+{
+  "schema_version": 5,
+  "name": "ple_short_conv_channels10240_width4_state_len9",
+  "contract_id": "ple_short_conv@1.0",
+  "description": "Qwen3.8's PLE layer after its gate, over a prefill's sequences back to back: sequence s owns rows query_start_loc[s]:query_start_loc[s + 1] of x and slot state_indices[s] of conv_state. Per channel c, sequence s's window is conv_state[state_indices[s], c, :] (state_len inputs, oldest first) rounded to BF16, as sglang hands it to the convolution, then its rows' x[:, c], then zeros; row t, at offset i of its sequence, has out[t, c] = residual[t, c] + silu(z), z = sum_j weight[c, 0, j] * window[i + j * dilation] in float32, rounded once to BF16. Rows past the last sequence's end get zeros. Then, for every sequence of length > 0, window[length:length + state_len] is written to conv_state[state_indices[s]] and window[track_offsets[s]:track_offsets[s] + state_len] to conv_state[track_indices[s]], both read from the window as the call found it; slot 0, sglang's reserved padding slot, is never written. Other slots and all other inputs are preserved.",
+  "op_type": "qwen4_exp",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows: the prefill's tokens, every sequence's back to back."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences of the prefill."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Sequence offsets: sequences + 1."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the short-convolution state pool."
+    },
+    "channels": {
+      "type": "const",
+      "value": 10240,
+      "description": "Convolved channels: hyper-connection streams times hidden size."
+    },
+    "width": {
+      "type": "const",
+      "value": 4,
+      "description": "The convolution's taps."
+    },
+    "state_len": {
+      "type": "const",
+      "value": 9,
+      "description": "Inputs a slot keeps: (width - 1) * dilation."
+    },
+    "dilation": {
+      "type": "const",
+      "value": 3,
+      "description": "Rows between taps: the PLE layer's n-gram size."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "channels"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The convolution's input rows: the normalized gated value, streams side by side."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "channels"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gated value the convolution's SiLU is added to, streams side by side."
+    },
+    "weight": {
+      "shape": [
+        "channels",
+        1,
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each channel's taps, the oldest input's first (the depthwise Conv1d's weight)."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "channels",
+        "state_len"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's short-convolution state pool: per slot and channel, its last state_len inputs, oldest first."
+    },
+    "state_indices": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": "n_seqs",
+        "distinct": true
+      },
+      "description": "Each sequence's working slot, distinct; 0 is the padding slot, never written."
+    },
+    "query_start_loc": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each sequence's rows start, then where the last ends."
+    },
+    "track_indices": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "n_seqs + 1",
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each sequence's tracking slot, which the prefix cache keeps; 0 (no tracking) is never written. Its nonzero slots are distinct and none is a working slot."
+    },
+    "track_offsets": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_tokens",
+        "distinct": false
+      },
+      "description": "Each sequence's tracked boundary: the rows of the sequence its tracking slot covers."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "channels"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual + silu(the convolution), streams side by side; zeros past the last sequence."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 512,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_seqs": 2,
+        "n_offsets": 3,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_slots": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_seqs": 4,
+        "n_offsets": 5,
+        "n_slots": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "state_storage",
+            "expected_value": "row_major"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "AKLR-Qwen4 O11-S1",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Qwen3.8 PLE prefill short convolution, its SiLU and the gated-value residual, in two Triton launches.\n\nThe first launch tiles rows by channels. Each row finds its sequence by a binary search of query_start_loc, then\nsums its width taps in float32: a tap at or after the sequence's first row reads x, an earlier one reads the\nsequence's slot of conv_state (rounded to x's dtype, as sglang hands it to the convolution). It writes\nresidual + silu(sum) once, rounded to BF16; rows past the last sequence get zeros. The second launch, one program per\nsequence and channel block, loads the window's last state_len entries and the tracked boundary's state_len entries\n(old state, then the sequence's rows, then zeros) before it stores either into the working and the tracking slots,\nskipping slot 0. It runs after the first on the stream, so the first reads the state as the call found it.\n\"\"\"\n\nimport functools\n\nimport triton\nimport triton.language as tl\n\n_SEARCH_STEPS = 11  # sequences + 1 offsets <= 1025 < 2 ** 11\n\n\n@triton.jit\ndef _conv_rows(\n    x_ptr,\n    residual_ptr,\n    weight_ptr,\n    state_ptr,\n    slots_ptr,\n    starts_ptr,\n    out_ptr,\n    n_tokens,\n    n_seqs,\n    state_slot_stride,\n    CHANNELS: tl.constexpr,\n    WIDTH: tl.constexpr,\n    DILATION: tl.constexpr,\n    STATE_LEN: tl.constexpr,\n    SEARCH_STEPS: tl.constexpr,\n    BLOCK_ROWS: tl.constexpr,\n    BLOCK_CHANNELS: tl.constexpr,\n):\n    rows = tl.program_id(0) * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)\n    channels = tl.program_id(1) * BLOCK_CHANNELS + tl.arange(0, BLOCK_CHANNELS)\n    row_mask = rows < n_tokens\n    channel_mask = channels < CHANNELS\n    end = tl.load(starts_ptr + n_seqs)\n    # the last sequence whose start is at or before a row: starts[lo] <= row < starts[hi]; first for the block's\n    # first and last rows, and per row only where the block spans a sequence boundary\n    first = tl.program_id(0) * BLOCK_ROWS\n    last = tl.minimum(first + BLOCK_ROWS, n_tokens) - 1\n    first_lo = tl.full((), 0, dtype=tl.int32)\n    last_lo = tl.full((), 0, dtype=tl.int32)\n    first_hi = first_lo + n_seqs\n    last_hi = last_lo + n_seqs\n    for _ in tl.static_range(SEARCH_STEPS):\n        if first_hi - first_lo > 1:\n            mid = (first_lo + first_hi) // 2\n            if tl.load(starts_ptr + mid) <= first:\n                first_lo = mid\n            else:\n                first_hi = mid\n        if last_hi - last_lo > 1:\n            mid = (last_lo + last_hi) // 2\n            if tl.load(starts_ptr + mid) <= last:\n                last_lo = mid\n            else:\n                last_hi = mid\n    lo = tl.zeros((BLOCK_ROWS,), dtype=tl.int32) + first_lo\n    if first_lo != last_lo:\n        hi = tl.zeros((BLOCK_ROWS,), dtype=tl.int32) + last_lo + 1\n        for _ in tl.static_range(SEARCH_STEPS):\n            open_range = hi - lo > 1\n            mid = (lo + hi) // 2\n            right = tl.load(starts_ptr + mid, mask=row_mask & open_range, other=0) <= rows\n            lo = tl.where(open_range & right, mid, lo)\n            hi = tl.where(open_range & ~right, mid, hi)\n    start = tl.load(starts_ptr + lo, mask=row_mask, other=0)\n    slot = tl.load(slots_ptr + lo, mask=row_mask, other=0).to(tl.int64)\n    offset = rows - start\n    in_seq = row_mask & (rows < end)\n    mask = in_seq[:, None] & channel_mask[None, :]\n    acc = tl.zeros((BLOCK_ROWS, BLOCK_CHANNELS), dtype=tl.float32)\n    for tap in tl.static_range(WIDTH):\n        source = offset - (WIDTH - 1 - tap) * DILATION\n        from_rows = source >= 0\n        row_value = tl.load(\n            x_ptr + (rows - (WIDTH - 1 - tap) * DILATION).to(tl.int64)[:, None] * CHANNELS + channels[None, :],\n            mask=mask & from_rows[:, None],\n            other=0.0,\n        )\n        state_value = tl.load(\n            state_ptr\n            + slot[:, None] * state_slot_stride\n            + channels[None, :] * STATE_LEN\n            + (STATE_LEN + source)[:, None],\n            mask=mask & ~from_rows[:, None],\n            other=0.0,\n        ).to(x_ptr.dtype.element_ty)\n        value = tl.where(from_rows[:, None], row_value, state_value).to(tl.float32)\n        tap_weight = tl.load(weight_ptr + channels * WIDTH + tap, mask=channel_mask, other=0.0).to(tl.float32)\n        acc += value * tap_weight[None, :]\n    residual = tl.load(\n        residual_ptr + rows.to(tl.int64)[:, None] * CHANNELS + channels[None, :], mask=mask, other=0.0\n    ).to(tl.float32)\n    result = residual + acc / (1.0 + tl.exp(-acc))\n    result = tl.where(mask, result, 0.0)\n    tl.store(\n        out_ptr + rows.to(tl.int64)[:, None] * CHANNELS + channels[None, :],\n        result.to(out_ptr.dtype.element_ty),\n        mask=row_mask[:, None] & channel_mask[None, :],\n    )\n\n\n@triton.jit\ndef _window(x_ptr, base, start, length, boundary, columns, channels, both, CHANNELS: tl.constexpr,\n            STATE_LEN: tl.constexpr):\n    \"\"\"window[boundary:boundary + state_len] per channel: the old state, the sequence's rows, then zeros.\"\"\"\n    position = boundary + columns\n    row = position - STATE_LEN\n    from_state = position < STATE_LEN\n    old = tl.load(base + position[None, :], mask=both & from_state[None, :], other=0.0)\n    new = tl.load(\n        x_ptr + (start + row).to(tl.int64)[None, :] * CHANNELS + channels[:, None],\n        mask=both & ((row >= 0) & (row < length))[None, :],\n        other=0.0,\n    )\n    return tl.where(from_state[None, :], old.to(x_ptr.dtype.element_ty), new)\n\n\n@triton.jit\ndef _write_states(\n    x_ptr,\n    state_ptr,\n    slots_ptr,\n    starts_ptr,\n    track_slots_ptr,\n    track_offsets_ptr,\n    state_slot_stride,\n    CHANNELS: tl.constexpr,\n    STATE_LEN: tl.constexpr,\n    BLOCK_STATE: tl.constexpr,\n    BLOCK_CHANNELS: tl.constexpr,\n):\n    seq = tl.program_id(0)\n    channels = tl.program_id(1) * BLOCK_CHANNELS + tl.arange(0, BLOCK_CHANNELS)\n    channel_mask = channels < CHANNELS\n    columns = tl.arange(0, BLOCK_STATE)\n    column_mask = columns < STATE_LEN\n    slot = tl.load(slots_ptr + seq).to(tl.int64)\n    track_slot = tl.load(track_slots_ptr + seq).to(tl.int64)\n    tracked_boundary = tl.load(track_offsets_ptr + seq)\n    start = tl.load(starts_ptr + seq)\n    length = tl.load(starts_ptr + seq + 1) - start\n    both = channel_mask[:, None] & column_mask[None, :]\n    base = state_ptr + slot * state_slot_stride + channels[:, None] * STATE_LEN\n    # window[p] for p in [boundary, boundary + state_len): the old state, the sequence's rows, then zeros; every\n    # load comes before any store, since the working slot is both read and written\n    working = _window(x_ptr, base, start, length, length, columns, channels, both, CHANNELS, STATE_LEN)\n    tracked = _window(x_ptr, base, start, length, tracked_boundary, columns, channels, both, CHANNELS, STATE_LEN)\n    tl.debug_barrier()\n    tl.store(\n        state_ptr + slot * state_slot_stride + channels[:, None] * STATE_LEN + columns[None, :],\n        working.to(state_ptr.dtype.element_ty),\n        mask=both & (slot != 0) & (length > 0),\n    )\n    tl.store(\n        state_ptr + track_slot * state_slot_stride + channels[:, None] * STATE_LEN + columns[None, :],\n        tracked.to(state_ptr.dtype.element_ty),\n        mask=both & (track_slot != 0) & (length > 0),\n    )\n\n\n@functools.cache\ndef _config(channels, width, dilation):\n    \"\"\"Tile sizes for the row launch and the state launch, from the shape.\"\"\"\n    return {\"rows\": (32, 128, 2), \"state\": (triton.next_power_of_2((width - 1) * dilation), 64)}\n\n\ndef run(\n    *,\n    x,\n    residual,\n    weight,\n    conv_state,\n    state_indices,\n    query_start_loc,\n    track_indices,\n    track_offsets,\n    state_storage,\n    out,\n):\n    n_tokens, channels = x.shape\n    width = weight.shape[2]\n    state_len = conv_state.shape[2]\n    dilation = state_len // (width - 1)\n    n_seqs = state_indices.shape[0]\n    config = _config(channels, width, dilation)\n    block_rows, block_channels, warps = config[\"rows\"]\n    _conv_rows[(triton.cdiv(n_tokens, block_rows), triton.cdiv(channels, block_channels))](\n        x,\n        residual,\n        weight,\n        conv_state,\n        state_indices,\n        query_start_loc,\n        out,\n        n_tokens,\n        n_seqs,\n        conv_state.stride(0),\n        CHANNELS=channels,\n        WIDTH=width,\n        DILATION=dilation,\n        STATE_LEN=state_len,\n        SEARCH_STEPS=_SEARCH_STEPS,\n        BLOCK_ROWS=block_rows,\n        BLOCK_CHANNELS=block_channels,\n        num_warps=warps,\n    )\n    block_state, state_channels = config[\"state\"]\n    _write_states[(n_seqs, triton.cdiv(channels, state_channels))](\n        x,\n        conv_state,\n        state_indices,\n        query_start_loc,\n        track_indices,\n        track_offsets,\n        conv_state.stride(0),\n        CHANNELS=channels,\n        STATE_LEN=state_len,\n        BLOCK_STATE=block_state,\n        BLOCK_CHANNELS=state_channels,\n    )\n"
+      }
+    ]
+  }
+}

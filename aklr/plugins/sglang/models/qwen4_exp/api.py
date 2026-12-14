@@ -7,10 +7,10 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.qwen4_exp.contract import QSA_PROLOGUE, QSA_PROLOGUE_KV_STORE
+from aklr.plugins.sglang.models.qwen4_exp.contract import PLE_SHORT_CONV, QSA_PROLOGUE, QSA_PROLOGUE_KV_STORE
 from aklr.plugins.sglang.models.qwen4_exp.reference import MROPE_SECTION, ROTARY_DIM
 
-__all__ = ["qsa_prologue", "qsa_prologue_kv_store"]
+__all__ = ["ple_short_conv", "qsa_prologue", "qsa_prologue_kv_store"]
 
 
 @api(QSA_PROLOGUE)
@@ -40,6 +40,21 @@ def qsa_prologue_kv_store(
     value_cache,
     eps=1e-6,
     input_storage="row_major",
+): ...
+
+
+@api(PLE_SHORT_CONV)
+def ple_short_conv(
+    x,
+    residual,
+    weight,
+    conv_state,
+    state_indices,
+    query_start_loc,
+    track_indices,
+    track_offsets,
+    state_storage="row_major",
+    out=None,
 ): ...
 
 
@@ -255,3 +270,89 @@ def _takes_fp8_pair(linear) -> bool:
         and (group is None or group.world_size == 1)
         and smallm_fp8_gemm_enabled()
     )
+
+
+@sglang_route("sglang.srt.models.qwen4_exp.Qwen4ExpPLELayer.forward", versions=("1.0.0",))
+def _ple_forward(self, hidden_states, forward_batch, batch):
+    """A PLE layer's packed prefill (an extend's sequences back to back) with its short convolution, SiLU and
+    residual add as one op call: sglang's embedding lookup, key and value projections, norms and gate in sglang's
+    order (the gate through sglang's fused gate kernel, bitwise its torch ops, where it takes the rows), then the
+    op in place of _short_conv's padded torch path and forward's add and mask, which HIP otherwise runs. Verify,
+    decode and sequence-parallel rows, and calls the op declines, stay sglang's."""
+    from sglang.srt.models import qwen4_exp as model
+
+    if (
+        torch.version.hip is None
+        or batch.query_start_loc is None
+        or batch.use_decode_fast_path
+        or batch.mode.is_target_verify()
+        or model.layernorm_sp.runs_sp(model._get_ple_forward_mode(forward_batch))
+        or hidden_states.shape[-1] != self.hc_count * self.hidden_size
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = batch.processed_tokens
+    hidden_states = hidden_states[:rows]
+    short_conv = model.get_token_to_kv_pool().layer_router.read(self.layer_id, model.SHORT_CONV_PART)
+    conv_state = short_conv.view.layer_cache(short_conv.view_layer_id)
+    arguments = _ple_arguments(self, forward_batch, batch, conv_state)
+    # hidden_states stands in for the gated value and its normalized copy: the same rows, width and dtype
+    reason = ple_short_conv.fallback_reason(x=hidden_states, residual=hidden_states, **arguments)
+    if reason is not None:
+        return reason
+
+    if self._prefetch_state is not None:
+        embeddings = self._consume_prefetched_embeddings(forward_batch)
+    else:
+        embeddings = self.ple_embedding(batch, forward_batch)
+    key, _ = self.key_proj(embeddings)
+    value, _ = self.value_proj(embeddings)
+    key = key.reshape(rows, self.hc_count, self.hidden_size)
+    query = hidden_states.reshape(rows, self.hc_count, self.hidden_size)
+    key_normed = self._apply_ple_norm(self.norm_key, key)
+    query_normed = self._apply_ple_norm(self.norm_query, query)
+    gated_value = _ple_gate(self, key_normed, query_normed, value)
+    gated_value_normed = self._apply_ple_norm(self.norm_conv, gated_value).flatten(-2)
+    gated_value = gated_value.flatten(-2)
+    output = ple_short_conv(x=gated_value_normed, residual=gated_value, **arguments)
+    if isinstance(output, FallbackReason):
+        # declined after the gate (a call the stand-ins did not show): forward's own tail on these rows
+        output = gated_value + self._short_conv(gated_value_normed, forward_batch, batch)
+        output = torch.where(batch.valid_tokens.unsqueeze(-1), output, torch.zeros_like(output))
+    return model._pad_token_rows(output, batch.physical_tokens)
+
+
+def _ple_arguments(layer, forward_batch, batch, conv_state):
+    """The op's state arguments: the working slots, the offsets as int32, the tracking slots and boundaries that
+    _short_conv writes (none: slot 0, which is never written) and the pool's storage."""
+    from sglang.srt.models import qwen4_exp as model
+
+    track = model._ple_track_targets(forward_batch, batch)
+    if track is None:
+        track_indices = track_offsets = torch.zeros_like(batch.state_indices)
+    else:
+        track_indices, track_offsets = (part.to(torch.int64) for part in track)
+    return {
+        "weight": layer.conv1d.weight,
+        "conv_state": conv_state,
+        "state_indices": batch.state_indices,
+        "query_start_loc": batch.query_start_loc.to(torch.int32),
+        "track_indices": track_indices,
+        "track_offsets": track_offsets,
+        "state_storage": "row_major" if conv_state.is_contiguous() else "strided_rows",
+    }
+
+
+def _ple_gate(layer, key_normed, query_normed, value):
+    """forward's gate on its normalized key and query: sglang's fused gate kernel where it takes the rows, else its
+    torch ops (dot product over the hidden size, signed square root, sigmoid, times the value)."""
+    import math
+
+    from sglang.kernels.ops.elementwise.qwen4_gate import can_fuse_qwen4_gate_reduce, fused_qwen4_gate_reduce
+
+    if layer.ple_embedding.enable_ple_fusion and can_fuse_qwen4_gate_reduce(key_normed, query_normed, value):
+        return fused_qwen4_gate_reduce(key_normed, query_normed, value)
+    gate = (key_normed * query_normed).sum(dim=-1, keepdim=True)
+    gate = gate / math.sqrt(layer.hidden_size)
+    gate = gate.abs().clamp_min(1e-6).sqrt() * gate.sign()
+    gate = torch.sigmoid(gate)
+    return gate * value.unsqueeze(-2)

@@ -5,7 +5,8 @@
 norm and gate split, the rotary module's Triton mRoPE with three position rows (MRotaryEmbedding.forward_triton)
 or its torch RoPE with one (forward_native, the MTP draft layer's), and, for the KV-store op, the MHA pool's
 set_kv_buffer as QwenSparseAttnBackend's write through the pool's layer router calls it: without scales, K and V
-cast to the pool's dtype and stored by sglang's store kernel."""
+cast to the pool's dtype and stored by sglang's store kernel. And the PLE layer's prefill tail as sglang 1.0.0's Qwen4ExpPLELayer runs it on HIP, where its packed
+Triton path is gated to CUDA: _short_conv's padded torch path, then forward's residual add and mask."""
 
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.qwen4_exp.reference import MROPE_SECTION, ROTARY_DIM
 
-__all__ = ["QsaPrologueBaseline", "QsaPrologueKvStoreBaseline"]
+__all__ = ["PleShortConvBaseline", "QsaPrologueBaseline", "QsaPrologueKvStoreBaseline"]
 
 
 def _prepare(
@@ -133,3 +134,60 @@ class QsaPrologueKvStoreBaseline(OpBaseline):
             v_row_dim=kv_heads * head_dim,
         )
         return {"rotated_query": query_rows, "key_cache": key_cache, "value_cache": value_cache}
+
+
+class PleShortConvBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        residual,
+        weight,
+        conv_state,
+        state_indices,
+        query_start_loc,
+        track_indices,
+        track_offsets,
+        state_storage="row_major",
+        out=None,
+    ):
+        """sglang's ops in sglang's order, on the layout _prepare_ple_batch hands it (one searchsorted for each row's
+        sequence and offset, as it builds them): the states gathered and cast to x's dtype, the rows scattered into
+        a zero-padded (sequences, longest, channels) copy (the longest bounded as below), concatenated after the states, F.conv1d with groups =
+        channels, the states at each sequence's end and at its tracked boundary gathered and written back, the
+        rows' outputs gathered, SiLU, the residual added and rows past the sequences zeroed; conv_state is
+        written in place, as in sglang."""
+        import torch.nn.functional as F
+
+        channels, state_len = x.shape[1], conv_state.shape[2]
+        dilation = state_len // (weight.shape[2] - 1)
+        starts = query_start_loc.long()
+        lengths = starts[1:] - starts[:-1]
+        positions = torch.arange(x.shape[0], device=x.device)
+        req_indices = (torch.searchsorted(starts, positions, right=True) - 1).clamp(0, lengths.shape[0] - 1)
+        token_offsets = positions - starts.index_select(0, req_indices)
+        valid_tokens = token_offsets < lengths.index_select(0, req_indices)
+        # sglang pads to the longest sequence, which it reads from extend_seq_lens_cpu on the host; the call holds
+        # no host copy, so the bound every sequence keeps under (exact for one sequence) stands in for it
+        row_width = x.shape[0] - lengths.shape[0] + 1
+
+        state = conv_state.index_select(0, state_indices).to(dtype=x.dtype)
+        padded_seq = x.new_zeros((lengths.shape[0], row_width, channels))
+        padded_seq[req_indices, token_offsets] = x
+        conv_input = torch.cat([state, padded_seq.transpose(1, 2)], dim=-1)
+        conv_output = F.conv1d(
+            conv_input, weight.to(dtype=x.dtype), bias=None, dilation=dilation, groups=channels
+        ).transpose(1, 2)
+        state_cols = torch.arange(state_len, device=x.device, dtype=torch.long)
+
+        def gather_at(offsets):
+            return conv_input.gather(
+                2, (offsets.unsqueeze(1) + state_cols.unsqueeze(0)).unsqueeze(1).expand(-1, channels, -1)
+            )
+
+        conv_state[state_indices] = gather_at(lengths).to(dtype=conv_state.dtype)
+        conv_state[track_indices] = gather_at(track_offsets).to(dtype=conv_state.dtype)
+        conv_output = F.silu(conv_output[req_indices, token_offsets])
+        output = residual + conv_output
+        output = torch.where(valid_tokens.unsqueeze(-1), output, torch.zeros_like(output))
+        return {"out": output, "conv_state": conv_state}

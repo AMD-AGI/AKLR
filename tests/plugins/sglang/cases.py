@@ -2211,6 +2211,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's PLE prefill short convolution shrunk: 3 sequences over 128 channels, width 4, dilation 3, BF16 state
+    PointSpec(
+        contract_id="ple_short_conv@1.0",
+        axes={
+            "n_tokens": 12,
+            "n_seqs": 3,
+            "n_offsets": 4,
+            "n_slots": 16,
+            "channels": 128,
+            "width": 4,
+            "state_len": 9,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "residual": "bfloat16",
+            "weight": "bfloat16",
+            "conv_state": "bfloat16",
+            "state_indices": "int64",
+            "query_start_loc": "int32",
+            "track_indices": "int64",
+            "track_offsets": "int64",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds, the MTP draft and its FP8 lm_head
     _qwen38(
         "qwen38_verify_entry@1.0",

@@ -1,14 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The QSA prologue from the math, in float32 with the BF16 roundings sglang keeps between its kernels (the
-normalized and the rotated Q and K); written independently of any kernel and never a speed baseline."""
+"""The QSA prologue and the PLE layer's prefill short convolution from the math, in float32 with the BF16 roundings
+every correct implementation keeps (the prologue's normalized and rotated Q and K; the short convolution's state as
+it enters the convolution); written independently of any kernel and never a speed baseline."""
 
 import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["MROPE_SECTION", "ROTARY_DIM", "QsaPrologueKvStoreReference", "QsaPrologueReference"]
+__all__ = [
+    "MROPE_SECTION",
+    "ROTARY_DIM",
+    "PleShortConvReference",
+    "QsaPrologueKvStoreReference",
+    "QsaPrologueReference",
+]
 
 # A QSA head's rotary part: NeoX RoPE on its first 64 channels, whose 32 frequencies Qwen3.8's interleaved mRoPE
 # splits over the temporal, height and width positions
@@ -122,3 +129,46 @@ class QsaPrologueKvStoreReference(OpReference):
             "key_cache": key_cache.to(pool_dtype),
             "value_cache": value_cache.to(pool_dtype),
         }
+
+
+class PleShortConvReference(OpReference):
+    def reference(
+        self,
+        *,
+        x,
+        residual,
+        weight,
+        conv_state,
+        state_indices,
+        query_start_loc,
+        track_indices,
+        track_offsets,
+        **_,
+    ):
+        """Sequence by sequence: the window (the slot's state rounded to x's dtype, the sequence's rows, zeros),
+        residual + silu of the dilated taps over it in float32, rounded to BF16; zeros past the last sequence; then
+        conv_state as the call leaves it, the windows at the sequence's end and at its tracked boundary written to
+        the working and the tracking slots, slot 0 never."""
+        channels, width = weight.shape[0], weight.shape[2]
+        state_len = conv_state.shape[2]
+        dilation = state_len // (width - 1)
+        rows, taps = x.float(), weight.float()[:, 0]
+        found = conv_state.to(x.dtype).float()
+        state = conv_state.float().clone()
+        out = torch.zeros_like(rows)
+        offsets = query_start_loc.tolist()
+        for seq, (slot, track_slot, boundary) in enumerate(
+            zip(state_indices.tolist(), track_indices.tolist(), track_offsets.tolist(), strict=True)
+        ):
+            start, end = offsets[seq], offsets[seq + 1]
+            length = end - start
+            zeros = rows.new_zeros(channels, state_len + max(boundary, 0))
+            window = torch.cat((found[slot], rows[start:end].T, zeros), dim=1)
+            z = sum(taps[:, j, None] * window[:, j * dilation : j * dilation + length] for j in range(width))
+            out[start:end] = residual[start:end].float() + torch.nn.functional.silu(z.T)
+            if length > 0:
+                if slot != 0:
+                    state[slot] = window[:, length : length + state_len]
+                if track_slot != 0:
+                    state[track_slot] = window[:, boundary : boundary + state_len]
+        return {"out": out.to(torch.bfloat16), "conv_state": state.to(conv_state.dtype)}
