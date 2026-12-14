@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -28,7 +29,7 @@ REPO = "https://github.com/AMD-AGI/AKLR"
 def validate_export(data: object) -> list[dict]:
     if (
         not isinstance(data, dict)
-        or set(data) != {"schema", "runs"}
+        or not {"schema", "runs"} <= data.keys() <= {"schema", "runs", "superseded_result_ids"}
         or type(data["schema"]) is not int
         or data["schema"] != 1
         or not isinstance(data["runs"], list)
@@ -76,6 +77,14 @@ def validate_export(data: object) -> list[dict]:
                 or not 1 <= samples <= 2**31 - 1
             ):
                 raise ValueError("invalid Crystal score or sample count")
+    retired = data.get("superseded_result_ids", [])
+    if (
+        not isinstance(retired, list)
+        or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{32}", value) for value in retired)
+        or len(set(retired)) != len(retired)
+        or seen.intersection(retired)
+    ):
+        raise ValueError("invalid superseded Crystal result IDs")
     return data["runs"]
 
 
@@ -84,7 +93,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_export(url: str, token: str) -> list[dict]:
+def fetch_export(url: str, token: str) -> dict:
     target = urlsplit(url)
     if (
         target.scheme != "https"
@@ -95,14 +104,19 @@ def fetch_export(url: str, token: str) -> list[dict]:
         or not token
     ):
         raise ValueError("configure an HTTPS Crystal export URL and read token")
-    request = Request(url, headers={"Accept": "application/json", "Authorization": f"Bearer {token}"})
+    request = Request(
+        target.geturl() + "?include_superseded=1",
+        headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+    )
     with build_opener(NoRedirect()).open(request, timeout=30) as response:
         if response.status != 200:
             raise ValueError("unexpected Crystal export response")
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("Crystal export exceeds the response limit")
-    return validate_export(json.loads(raw))
+    snapshot = json.loads(raw)
+    validate_export(snapshot)
+    return snapshot
 
 
 def require_main_commit(sha: str, main: str) -> None:
@@ -120,23 +134,30 @@ def write_json(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
-def render_section(section: Path, incoming: list[dict], main: str) -> None:
+def render_section(
+    section: Path, incoming: list[dict], main: str, *, superseded_result_ids: Sequence[str] = (),
+) -> None:
     datafile = section / "data.json"
+    previous = (
+        json.loads(datafile.read_text(encoding="utf-8")) if datafile.exists()
+        else {"schema": 1, "runs": []}
+    )
+    old_runs = validate_export(previous)
+    retired = set(previous.get("superseded_result_ids", ())) | set(superseded_result_ids)
     by_id = {
-        run["result_id"]: run
-        for run in (
-            validate_export(json.loads(datafile.read_text(encoding="utf-8"))) if datafile.exists() else []
-        )
+        run["result_id"]: run for run in old_runs if run["result_id"] not in retired
     }
     for sha in {run["commit_sha"] for run in incoming}:
         require_main_commit(sha, main)
     for run in incoming:
+        if run["result_id"] in retired:
+            continue
         if by_id.setdefault(run["result_id"], run) != run:
             raise ValueError("Crystal reused a published result ID with different data")
     runs = sorted(by_id.values(), key=lambda run: (run["completed_at"], run["result_id"]), reverse=True)[
         :MAX_RUNS
     ]
-    if not runs:
+    if not runs and not retired:
         return
 
     rows = []
@@ -167,7 +188,10 @@ def render_section(section: Path, incoming: list[dict], main: str) -> None:
         + "</tbody></table></html>\n",
         encoding="utf-8",
     )
-    write_json(datafile, {"schema": 1, "runs": runs})
+    snapshot = {"schema": 1, "runs": runs}
+    if retired:
+        snapshot["superseded_result_ids"] = sorted(retired)
+    write_json(datafile, snapshot)
     write_json(
         section / "section.json",
         {
@@ -175,8 +199,8 @@ def render_section(section: Path, incoming: list[dict], main: str) -> None:
             "id": "accuracy",
             "title": {"en": "Crystal correctness", "zh": "Crystal 正确性"},
             "path": "index.html",
-            "updated_at": runs[0]["completed_at"],
-            "last_run": {"commit": runs[0]["commit_sha"]},
+            "updated_at": runs[0]["completed_at"] if runs else None,
+            "last_run": {"commit": runs[0]["commit_sha"]} if runs else None,
             "status_counts": counts,
         },
     )
@@ -194,13 +218,15 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "fetch":
-            rows = fetch_export(
+            snapshot = fetch_export(
                 os.environ.get("CRYSTAL_RESULTS_URL", ""), os.environ.get("CRYSTAL_RESULTS_TOKEN", "")
             )
-            write_json(args.output, {"schema": 1, "runs": rows})
+            write_json(args.output, snapshot)
         else:
+            snapshot = json.loads(args.input.read_text(encoding="utf-8"))
             render_section(
-                args.section, validate_export(json.loads(args.input.read_text(encoding="utf-8"))), args.main
+                args.section, validate_export(snapshot), args.main,
+                superseded_result_ids=snapshot.get("superseded_result_ids", ()),
             )
     except (ValueError, OSError, URLError):
         # The fetch environment may expose private hosts and credentials in exception text.

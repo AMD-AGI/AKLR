@@ -53,13 +53,15 @@ class CrystalSiteTests(unittest.TestCase):
         opener = MagicMock()
         opened = opener.open.return_value.__enter__.return_value
         opened.status = 200
-        opened.read.return_value = json.dumps({"schema": 1, "runs": [run()]}).encode()
+        snapshot = {"schema": 1, "runs": [run()], "superseded_result_ids": ["b" * 32]}
+        opened.read.return_value = json.dumps(snapshot).encode()
         with patch("report.build_opener", return_value=opener) as build:
-            self.assertEqual(fetch_export("https://crystal.example/approved", "fixture-token"), [run()])
+            self.assertEqual(fetch_export("https://crystal.example/approved", "fixture-token"), snapshot)
             self.assertIsNone(
                 build.call_args.args[0].redirect_request(None, None, 302, "", {}, "https://other")
             )
         self.assertEqual(opener.open.call_args.args[0].get_header("Authorization"), "Bearer fixture-token")
+        self.assertEqual(opener.open.call_args.args[0].full_url, "https://crystal.example/approved?include_superseded=1")
         with self.assertRaises(ValueError):
             fetch_export("http://crystal.example/approved", "fixture-token")
 
@@ -82,6 +84,27 @@ class CrystalSiteTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render_section(section, [{**current, "conclusion": "failure"}], SHA)
             self.assertEqual((section / "data.json").read_bytes(), published["data.json"])
+
+    @patch("report.require_main_commit")
+    def test_resume_replaces_only_superseded_results_and_survives_replay(self, _verify_sha):
+        with tempfile.TemporaryDirectory() as tmp:
+            section = Path(tmp) / "accuracy"
+            old = run(conclusion="failure")
+            resumed = run("b" * 32, "2026-12-10T12:01:00Z")
+            other = run("c" * 32, conclusion="success")
+            render_section(section, [old, other], SHA)
+            render_section(section, [resumed], SHA, superseded_result_ids=[old["result_id"]])
+            render_section(section, [old], SHA)
+            published = json.loads((section / "data.json").read_text())
+            self.assertEqual(published["runs"], [resumed, other])
+            metadata = json.loads((section / "section.json").read_text())
+            self.assertEqual(metadata["status_counts"], {"informational": 1, "ok": 1})
+            self.assertNotIn("<td>failure</td>", (section / "index.html").read_text())
+
+    def test_export_rejects_conflicting_or_invalid_superseded_ids(self):
+        for retired in ([run()["result_id"]], ["b" * 32] * 2, ["not-an-id"], "b" * 32):
+            with self.subTest(retired=retired), self.assertRaisesRegex(ValueError, "superseded"):
+                validate_export({"schema": 1, "runs": [run()], "superseded_result_ids": retired})
 
     def test_pages_builder_can_deploy_the_section(self):
         with tempfile.TemporaryDirectory() as tmp:

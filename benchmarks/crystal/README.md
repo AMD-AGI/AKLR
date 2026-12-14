@@ -35,6 +35,12 @@ opaque, immutable export ID for each terminal result. Conclusions are
 metrics only when approved for public release. Keep prompts, responses, internal
 run identifiers and URLs, build metadata, traces and logs inside Crystal.
 
+The publisher adds `include_superseded=1` to the request. When Resume produces
+a new conclusion for the same attempt, Crystal returns the earlier opaque IDs
+in `superseded_result_ids`. The publisher removes those rows and retains the IDs
+so replaying an older snapshot cannot restore them. Separate attempts remain
+in the history.
+
 ## Rollout
 
 1. Deploy the Crystal export endpoint and configure its URL and token as
