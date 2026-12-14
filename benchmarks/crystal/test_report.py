@@ -61,7 +61,9 @@ class CrystalSiteTests(unittest.TestCase):
                 build.call_args.args[0].redirect_request(None, None, 302, "", {}, "https://other")
             )
         self.assertEqual(opener.open.call_args.args[0].get_header("Authorization"), "Bearer fixture-token")
-        self.assertEqual(opener.open.call_args.args[0].full_url, "https://crystal.example/approved?include_superseded=1")
+        self.assertEqual(
+            opener.open.call_args.args[0].full_url, "https://crystal.example/approved?include_superseded=1"
+        )
         with self.assertRaises(ValueError):
             fetch_export("http://crystal.example/approved", "fixture-token")
 

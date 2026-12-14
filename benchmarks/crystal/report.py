@@ -135,18 +135,19 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def render_section(
-    section: Path, incoming: list[dict], main: str, *, superseded_result_ids: Sequence[str] = (),
+    section: Path,
+    incoming: list[dict],
+    main: str,
+    *,
+    superseded_result_ids: Sequence[str] = (),
 ) -> None:
     datafile = section / "data.json"
     previous = (
-        json.loads(datafile.read_text(encoding="utf-8")) if datafile.exists()
-        else {"schema": 1, "runs": []}
+        json.loads(datafile.read_text(encoding="utf-8")) if datafile.exists() else {"schema": 1, "runs": []}
     )
     old_runs = validate_export(previous)
     retired = set(previous.get("superseded_result_ids", ())) | set(superseded_result_ids)
-    by_id = {
-        run["result_id"]: run for run in old_runs if run["result_id"] not in retired
-    }
+    by_id = {run["result_id"]: run for run in old_runs if run["result_id"] not in retired}
     for sha in {run["commit_sha"] for run in incoming}:
         require_main_commit(sha, main)
     for run in incoming:
@@ -225,7 +226,9 @@ def main() -> int:
         else:
             snapshot = json.loads(args.input.read_text(encoding="utf-8"))
             render_section(
-                args.section, validate_export(snapshot), args.main,
+                args.section,
+                validate_export(snapshot),
+                args.main,
                 superseded_result_ids=snapshot.get("superseded_result_ids", ()),
             )
     except (ValueError, OSError, URLError):
