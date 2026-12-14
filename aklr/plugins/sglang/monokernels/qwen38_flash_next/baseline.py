@@ -92,7 +92,7 @@ RATIO = 4  # QSA's compress ratio: SGLang's pending ring is RATIO slots a reques
 COMPRESSED_PAGE = 16  # compressed keys a page: SGLang's 64-token KV pages
 BLOCK_TOPK = 512
 TOKEN_TOPK = 2048
-EXPERT_PAD = 128  # QuarkW4A4MXFp4MoE: the experts' 640 stored as 768
+MOE_INTER = 640  # the experts' intermediate size: QuarkW4A4MXFp4MoE stores it as 768, or as is (SGLANG_AITER_K3_OPT=1)
 TOPK = 10
 PLE_DILATION = 3  # the n-gram size
 NGRAM_HEADS = 16
@@ -523,7 +523,7 @@ class _LaunchBaseline(OpBaseline):
             w2=call[p + "w2"],
             w2_scale=call[p + "w2_scale"],
             topk=TOPK,
-            intermediate_pad=EXPERT_PAD,
+            intermediate_pad=call[p + "w13"].shape[1] // 2 - MOE_INTER,
         )["out"]
 
     def layer(self, call, p, kind, h, mode=1):

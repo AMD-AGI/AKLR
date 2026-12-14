@@ -251,14 +251,16 @@ def _hc():
     )
 
 
-def _experts():
+def _experts(inter=768):
+    """SGLang's MXFP4 FusedMoE params: the intermediate size padded to aiter's 768, or 640 as is
+    (SGLANG_AITER_K3_OPT=1); w2's scale groups padded to 8 by aiter's e8m0_shuffle."""
     E = 513
     return SimpleNamespace(
         num_fused_shared_experts=1,
         moe_runner_config=SimpleNamespace(activation="silu"),
-        w13_weight=_meta(E, 1536, 1280, dtype=torch.uint8, is_shuffled=True),
-        w2_weight=_meta(E, 2560, 384, dtype=torch.uint8, is_shuffled=True),
-        w13_weight_scale=_meta(E, 1536, 80, dtype=torch.uint8),
+        w13_weight=_meta(E, 2 * inter, 1280, dtype=torch.uint8, is_shuffled=True),
+        w2_weight=_meta(E, 2560, inter // 2, dtype=torch.uint8, is_shuffled=True),
+        w13_weight_scale=_meta(E, 2 * inter, 80, dtype=torch.uint8),
         w2_weight_scale=_meta(E, 2560, 24, dtype=torch.uint8),
     )
 
@@ -312,6 +314,17 @@ def _layer(kind, ple=False, **changes):
             owner = getattr(owner, head)
         setattr(owner, name, value)
     return layer
+
+
+@pytest.mark.parametrize("inter", [768, 640], ids=["padded experts", "unpadded experts (K3_OPT=1)"])
+def test_the_views_accept_the_experts_padded_or_not(inter):
+    for kind in ("gdn", "qsa"):
+        assert weights.layer_reasons(_layer(kind, **{"mlp.experts": _experts(inter)}), 3, kind) == []
+
+
+@pytest.mark.parametrize("inter", [512, 896])
+def test_experts_of_another_intermediate_size_are_refused(inter):
+    assert len(weights.layer_reasons(_layer("gdn", **{"mlp.experts": _experts(inter)}), 3, "gdn")) >= 1
 
 
 def test_the_views_accept_the_layers():
