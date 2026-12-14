@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "kimi_k3_attn_res_rows5_no_add_hidden_size7168_n_bank_rows8",
+  "name": "kimi_k3_attn_res_rows1_write_hidden_size7168_n_bank_rows8",
   "contract_id": "kimi_k3_attn_res@1.0",
   "description": "p = prefix, or bf16(prefix + addend) with an addend, then stored back to prefix; rows = bank[:, :n_valid_rows] and p; each row r scores (r . (score_norm_weight * score_proj_weight)) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; out = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight with a norm_weight, else mix; the means over the hidden axis. With write_bank, bank[:, n_valid_rows] = p. Bank rows from n_valid_rows on, but the one written, are unwritten memory in vLLM: a kernel reads none of them.",
   "op_type": "attn_res",
@@ -21,9 +21,9 @@
     }
   },
   "attrs": {
-    "n_valid_rows": 5,
-    "write_bank": false,
-    "has_addend": false,
+    "n_valid_rows": 1,
+    "write_bank": true,
+    "has_addend": true,
     "has_norm": true
   },
   "inputs": {
@@ -37,6 +37,17 @@
         "kind": "finite"
       },
       "description": "The running prefix: this block's layer outputs so far; p is stored back to it with an addend."
+    },
+    "addend": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The pending layer output, not yet in the prefix."
     },
     "bank": {
       "shape": [
@@ -103,15 +114,6 @@
     }
   },
   "workloads": [
-    {
-      "axes": {
-        "n_tokens": 7
-      },
-      "scalars": {
-        "score_eps": 9.999999747378752e-06,
-        "norm_eps": 9.999999747378752e-06
-      }
-    },
     {
       "axes": {
         "n_tokens": 14
@@ -231,7 +233,7 @@
     },
     {
       "axes": {
-        "n_tokens": 259
+        "n_tokens": 133
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -240,7 +242,7 @@
     },
     {
       "axes": {
-        "n_tokens": 266
+        "n_tokens": 140
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -249,7 +251,7 @@
     },
     {
       "axes": {
-        "n_tokens": 273
+        "n_tokens": 147
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -258,7 +260,7 @@
     },
     {
       "axes": {
-        "n_tokens": 280
+        "n_tokens": 154
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -267,7 +269,7 @@
     },
     {
       "axes": {
-        "n_tokens": 287
+        "n_tokens": 161
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -276,7 +278,7 @@
     },
     {
       "axes": {
-        "n_tokens": 294
+        "n_tokens": 168
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -285,7 +287,7 @@
     },
     {
       "axes": {
-        "n_tokens": 301
+        "n_tokens": 175
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -294,7 +296,7 @@
     },
     {
       "axes": {
-        "n_tokens": 308
+        "n_tokens": 182
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -303,7 +305,7 @@
     },
     {
       "axes": {
-        "n_tokens": 315
+        "n_tokens": 189
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -312,7 +314,7 @@
     },
     {
       "axes": {
-        "n_tokens": 322
+        "n_tokens": 196
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -321,7 +323,7 @@
     },
     {
       "axes": {
-        "n_tokens": 329
+        "n_tokens": 203
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
@@ -330,7 +332,61 @@
     },
     {
       "axes": {
-        "n_tokens": 336
+        "n_tokens": 210
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 217
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 231
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 238
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 245
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 252
       },
       "scalars": {
         "score_eps": 9.999999747378752e-06,
