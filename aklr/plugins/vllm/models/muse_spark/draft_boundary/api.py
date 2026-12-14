@@ -32,8 +32,8 @@ def muse_spark_draft_boundary(
 
 @vllm_route(
     "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.forward",
-    "vllm.models.muse_spark.common.dspark.MuseSparkDSparkModel.forward",
-    versions=("0.34.0",),
+    "vllm.models.muse_spark.amd.dspark.MuseSparkDSparkModel.forward",
+    versions=("0.35.0",),
 )
 def _forward(self, input_ids, positions, input_embeds=None):
     """The backbone of Muse Spark's DSpark draft, with vLLM's own sequence and each boundary between two

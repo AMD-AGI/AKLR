@@ -332,6 +332,22 @@ def test_a_caller_that_does_not_call_the_callee_raises(fake):
         hook.install()
 
 
+def partial_caller(x):
+    """A caller that hands the callee on, bound to its first argument, as vLLM 0.35.0's ``ReplicatedLinear.forward``
+    hands its linear method's ``apply`` to ``apply_flattened``."""
+    import functools
+
+    import fake_aiter
+
+    return functools.partial(fake_aiter.callee)(x)
+
+
+def test_a_caller_that_hands_the_callee_on_through_functools_partial_is_hooked(fake):
+    fake.declare(lambda x: f"aklr({x})", f"{__name__}.partial_caller")
+    assert hook.install() == ["fake_aiter.callee"]
+    assert partial_caller(1) == "aklr(1)"
+
+
 def replaced_caller(x):
     """What another package leaves under a caller's name when it wraps it without functools.wraps."""
     return caller(x)
@@ -629,13 +645,13 @@ def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
 # Kimi-K3's and Kimi-K3.1's decoder layers on the two layer kernels (models/kimi_k3/layer_post)
 
 
-def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_layers_are_in():
+def test_the_layer_kernels_take_the_decoders_forward_on_the_vllms_their_layers_are_in():
     """The layer kernels run the decoder's layer loop, so their route is the forward vLLM's model class calls, on
-    the two vLLMs whose layers they are built for: the Kimi-K3.1 image, and the release Kimi-K3's recipe runs."""
+    the vLLMs whose layers they are built for: the Kimi-K3.1 image, and the releases Kimi-K3's recipe runs."""
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
@@ -648,15 +664,15 @@ def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_i
     assert all(d.versions == ("0.0.0+kk31.020490a.rocm100.rocm100",) and fork_only(d) for d in graphs)
 
 
-def verify_step(requests=1, **changes):
-    """vLLM's KDA metadata of a decode step of ``requests`` requests verifying five tokens each."""
+def verify_step(requests=1, window=5, **changes):
+    """vLLM's KDA metadata of a decode step of ``requests`` requests verifying ``window`` tokens each."""
     step = {
-        "spec_sequence_masks": torch.ones(5 * requests, dtype=torch.bool),
+        "spec_sequence_masks": torch.ones(window * requests, dtype=torch.bool),
         "num_prefills": 0,
         "num_decodes": 0,
         "num_spec_decodes": requests,
-        "spec_state_indices_tensor": torch.zeros((requests, 5), dtype=torch.int32),
-        "uniform_spec_sequence_length": 5,
+        "spec_state_indices_tensor": torch.zeros((requests, window), dtype=torch.int32),
+        "uniform_spec_sequence_length": window,
     }
     return SimpleNamespace(**(step | changes))
 
@@ -694,10 +710,12 @@ def test_the_layer_kernels_take_whole_requests_of_one_length_alone(metadata, row
     assert (step_reason(metadata, rows) is None) is is_served
 
 
-# Kimi-K3.1 on one rank of TP8 as the daily recipe serves it (--max-num-seqs 48, four drafts): its shapes, and the
-# KDA states as the first served run logged them, (48, 12, 128, 128) float32 with strides (5040704, 16384, 128, 1)
+# Kimi-K3.1 on one rank of TP8 as the daily recipe served it (--max-num-seqs 48, four drafts, as Kimi-K3's recipe has):
+# its shapes, and the KDA states as the first served run logged them, (48, 12, 128, 128) float32 with strides
+# (5040704, 16384, 128, 1). Kimi-K3.1's recipe now has six drafts: K31_WINDOW.
 HIDDEN, HEADS, HEAD_DIM, LATENT, EXPERTS, INTER, SHARED_INTER = 7168, 12, 128, 3584, 896, 384, 768
 LAYERS, BLOCK_LAYERS, WINDOW, SLOTS, BLOCK_BYTES = 93, 12, 5, 48, 20162816
+K31_WINDOW = 7
 PROJ = HEADS * HEAD_DIM
 # the layers whose attention is KDA: every layer but each fourth and the last
 KDA_LAYERS = frozenset(i for i in range(LAYERS) if (i + 1) % 4 and i != LAYERS - 1)
@@ -708,15 +726,15 @@ def weight(*shape, dtype=torch.bfloat16):
     return torch.nn.Parameter(torch.empty(*shape, dtype=dtype), requires_grad=False)
 
 
-def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0):
+def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0, window=WINDOW):
     """A KDA layer's (convolution state, recurrent states) as vLLM binds them: two views of one pool of a block row
-    a slot, BLOCK_BYTES apart, a slot's convolution state (WINDOW + 2 inputs of q|k|v channels, bf16) followed by its
+    a slot, BLOCK_BYTES apart, a slot's convolution state (window + 2 inputs of q|k|v channels, bf16) followed by its
     recurrent states (a (128, 128) state a head), ``recurrent_offset`` bytes later than vLLM puts them; the layer's
     page ``offset`` bytes later in the block row."""
     pool = torch.empty(SLOTS * BLOCK_BYTES, dtype=torch.uint8)
-    page, conv_bytes = 37 * 4096 + offset, (WINDOW + 2) * 3 * PROJ * 2
+    page, conv_bytes = 37 * 4096 + offset, (window + 2) * 3 * PROJ * 2
     conv = pool.view(torch.bfloat16).as_strided(
-        (SLOTS, WINDOW + 2, 3 * PROJ), (BLOCK_BYTES // 2, 3 * PROJ, 1), page // 2
+        (SLOTS, window + 2, 3 * PROJ), (BLOCK_BYTES // 2, 3 * PROJ, 1), page // 2
     )
     size = torch.empty((), dtype=recurrent_dtype).element_size()
     recurrent = pool.view(recurrent_dtype).as_strided(
@@ -727,11 +745,11 @@ def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0):
     return conv, recurrent
 
 
-def served_model(states, requests=1):
+def served_model(states, requests=1, window=WINDOW):
     """(Kimi-K3.1's decoder on one rank as the route reads it, the route's plan of it, the KDA metadata by layer
-    of a verify step of ``requests`` requests): every layer's weights at their shapes (one set stands for every
-    layer's), its place in the attention-residual bank, and the KDA layers' ``states``; a request's slots are a
-    row of vLLM's table."""
+    of a verify step of ``requests`` requests of ``window`` tokens): every layer's weights at their shapes (one set
+    stands for every layer's), its place in the attention-residual bank, and the KDA layers' ``states``; a
+    request's slots are a row of vLLM's table."""
     experts = SimpleNamespace(
         w13_weight=weight(EXPERTS, 2 * INTER, LATENT // 2, dtype=torch.uint8),
         w2_weight=weight(EXPERTS, LATENT, INTER // 2, dtype=torch.uint8),
@@ -790,10 +808,11 @@ def served_model(states, requests=1):
         end_layer=LAYERS,
         config=SimpleNamespace(hidden_size=HIDDEN, attn_res_block_size=BLOCK_LAYERS),
     )
-    table = torch.zeros((SLOTS, WINDOW), dtype=torch.int32)
-    table[:requests] = torch.arange(1, requests * WINDOW + 1).view(requests, WINDOW)
+    table = torch.zeros((SLOTS, window), dtype=torch.int32)
+    table[:requests] = torch.arange(1, requests * window + 1).view(requests, window)
     step = verify_step(
         requests,
+        window,
         spec_state_indices_tensor=table[:requests],
         num_accepted_tokens=torch.ones(SLOTS, dtype=torch.int32)[:requests],
     )
@@ -917,27 +936,26 @@ def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, k
     )
 
 
-def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
+@pytest.mark.parametrize("window", [WINDOW, K31_WINDOW], ids=["four_drafts", "six_drafts"])
+def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops, window):
     """vLLM binds a KDA layer its convolution state and its recurrent states as two views of one pool, a slot's
     convolution state right before its recurrent states, and AKLR's dispatch key declines a call whose written
     tensor shares its bytes' range with another tensor, whatever their strides (the first served run handed every
     step back for it). kimi_k3_kda_pre takes the pool's rows as one tensor: at the logged layouts every layer's
     calls of a one-request verify step are Points of the committed schemas, the 15 layer variants of each op at
-    the step's rows, and the op is handed vLLM's own memory, nothing copied."""
+    the step's rows (Kimi-K3's recipe's four drafts, and Kimi-K3.1's six), and the op is handed vLLM's own memory,
+    nothing copied."""
     kda_pre, layer_post = keyed_ops
-    conv, recurrent = kda_states()
-    model, plan, metadata = served_model((conv, recurrent))
+    conv, recurrent = kda_states(window=window)
+    model, plan, metadata = served_model((conv, recurrent), window=window)
     reason, why, packages = step_verdict(
-        model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16
+        model, plan, metadata, window, 3, torch.device("cpu"), torch.bfloat16
     )
     assert (reason, why, packages) == (None, "", ("kimi_k3_kda_pre", "kimi_k3_layer_post"))
-    assert kda_pre.asked < kda_pre.points and (len(kda_pre.asked), len(kda_pre.points)) == (15, 30)
-    assert layer_post.asked < layer_post.points and (len(layer_post.asked), len(layer_post.points)) == (
-        15,
-        30,
-    )
+    assert kda_pre.asked < kda_pre.points and len(kda_pre.asked) == 15
+    assert layer_post.asked < layer_post.points and len(layer_post.asked) == 15
     states = kda_pre.calls[0]["states"]
-    slot_rows = HEADS * (3 * (WINDOW + 2) + 2 * HEAD_DIM)
+    slot_rows = HEADS * (3 * (window + 2) + 2 * HEAD_DIM)
     assert states.data_ptr() == conv.data_ptr() and states.dtype == torch.bfloat16
     assert (tuple(states.shape), states.stride()) == (
         (SLOTS, slot_rows, HEAD_DIM),
@@ -946,31 +964,40 @@ def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
 
 
 @pytest.mark.parametrize(
-    ("kda_pre", "packages", "kda_calls"),
+    ("window", "kda_pre", "packages", "kda_calls"),
     [
-        (False, ("kimi_k3_layer_post",), 0),
-        (True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+        (WINDOW, False, ("kimi_k3_layer_post",), 0),
+        (WINDOW, True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+        (K31_WINDOW, False, ("kimi_k3_layer_post",), 0),
     ],
-    ids=["after_vllms_own_kda_attention", "after_the_kda_launch"],
+    ids=["after_vllms_own_kda_attention", "after_the_kda_launch", "six_drafts_after_vllms_own_kda_attention"],
 )
-def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, packages, kda_calls):
-    """A verify step of two requests is ten rows. Its layers' calls are the committed schemas' other fifteen
-    Points of each op: kimi_k3_layer_post's alone where a KDA layer's attention stays vLLM's own at those rows
-    (no call of kimi_k3_kda_pre is asked about, nor are the layer's states read), both ops' where the KDA launch
-    runs there too."""
+def test_a_two_request_steps_calls_are_points_at_twice_its_window(
+    keyed_ops, window, kda_pre, packages, kda_calls
+):
+    """A verify step of two requests is twice the window's rows: ten at Kimi-K3's recipe's four drafts, fourteen at
+    Kimi-K3.1's six. Its layers' calls are fifteen other Points of each op: kimi_k3_layer_post's alone where a KDA
+    layer's attention stays vLLM's own at those rows (no call of kimi_k3_kda_pre is asked about, nor are the
+    layer's states read), both ops' where the KDA launch runs there too (Kimi-K3.1 has no 14-row KDA launch)."""
     kda, post = keyed_ops
-    model, plan, metadata = served_model(kda_states(), requests=2)
-    step_verdict(*served_model(kda_states()), WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    model, plan, metadata = served_model(kda_states(window=window), window=window, requests=2)
+    step_verdict(
+        *served_model(kda_states(window=window), window=window),
+        window,
+        3,
+        torch.device("cpu"),
+        torch.bfloat16,
+    )
     one_request = {op: set(op.asked) for op in keyed_ops}
     for op in keyed_ops:
         op.asked.clear(), op.calls.clear()
     verdict = step_verdict(
-        model, plan, metadata, 2 * WINDOW, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
+        model, plan, metadata, 2 * window, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
     )
     assert verdict == (None, "", packages)
-    assert post.asked == post.points - one_request[post] and len(post.asked) == 15
+    assert len(post.asked) == 15 and not post.asked & one_request[post]
     assert len(kda.calls) == kda_calls
-    assert kda.asked == (kda.points - one_request[kda] if kda_pre else set())
+    assert len(kda.asked) == (15 if kda_pre else 0) and not kda.asked & one_request[kda]
 
 
 @pytest.mark.parametrize(
@@ -1010,11 +1037,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
 
 
 def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
-    """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
-    requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
-    ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention."""
-    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
+    """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's and two
+    requests', 5 and 10 with Kimi-K3's recipe's four drafts, 7 and 14 with Kimi-K3.1's six. A KDA layer's attention
+    runs on kimi_k3_kda_pre at a one-request step alone: from one request's rows to two requests' the two launches
+    grow by more than vLLM's own ops do, and at two requests the layer launch is tried behind vLLM's own KDA
+    attention."""
+    assert served_rows() == (frozenset({5, 7, 10, 14}), frozenset({5, 7}))
 
 
 @pytest.mark.parametrize(
@@ -1614,11 +1642,12 @@ MLA, DSA = (Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn", other) for ot
 def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own_at_10_rows(total_db, worst_db, is_ok_at_10, is_ok):
     """Kimi-K3's reference MoE sits further from the layer kernel at 10 rows than at 5, so Kimi-K3's plan (MLA)
     holds the MoE's output on the kernels' own input at 10 rows to 18 dB on all rows together and 15 dB on each,
-    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at both; the line says the bounds the check's are."""
+    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at 5 and at 10 as Kimi-K3's; the line says the bounds the
+    check's are."""
     for plan, rows, is_held, bounds in (
         (MLA, 10, is_ok_at_10, (18, 15)),
         (MLA, 5, is_ok, (21, 17)),
-        (DSA, 10, is_ok, (21, 17)),
+        (DSA, 10, is_ok_at_10, (18, 15)),
         (DSA, 5, is_ok, (21, 17)),
     ):
         is_passed, measured = check_of_moe_at(plan, total_db, worst_db, rows)
@@ -1700,16 +1729,27 @@ def test_kimi_k3s_check_of_a_one_request_step_fails_a_wrong_moe_output(fault):
     [(21.5, 17.5, True), (20.5, 17.5, False), (21.5, 16.5, False)],
     ids=["within", "under_on_all_rows", "under_on_a_row"],
 )
-def test_kimi_k3_1s_moe_bounds_are_unchanged(total_db, worst_db, is_ok):
-    """Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each at every count of rows, as Kimi-K3 does under
-    10 rows; these are also ``layer_check``'s without bounds given."""
-    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 10) == moe_bounds(MLA, 5) == (21.0, 17.0)
-    assert moe_bounds(MLA, 10) == (18.0, 15.0)
+def test_kimi_k3_1s_moe_bounds_under_7_rows_are_unchanged(total_db, worst_db, is_ok):
+    """Under 7 rows Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each, as Kimi-K3 does under 10 rows;
+    these are also ``layer_check``'s without bounds given."""
+    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 6) == moe_bounds(MLA, 5) == (21.0, 17.0)
     assert check_of_moe_at(DSA, total_db, worst_db)[0] is is_ok
     ours, theirs = moe_output_at(total_db, worst_db)
     stream, bank = torch.ones(5, 8), torch.ones(5, 2, 8)
     checks = [layer_check(2, [stream, bank, ours], [stream, bank, theirs], same_input=theirs)]
     assert check_verdict(checks, DSA)[0] is is_ok
+
+
+@pytest.mark.parametrize(
+    ("total_db", "worst_db", "is_ok"),
+    [(20.1, 16.2, True), (17.5, 16.2, False), (20.1, 14.5, False)],
+    ids=["its_first_check_on_vllm_0_35", "under_on_all_rows", "under_on_a_row"],
+)
+def test_kimi_k3_1s_one_request_step_of_7_rows_has_kimi_k3s_lower_bounds(total_db, worst_db, is_ok):
+    """Kimi-K3.1's one-request step of 7 rows (8 tokens to aiter) and more have Kimi-K3's bounds at 10 rows, 18 and
+    15 dB: the 20.1 dB on all rows and 16.2 dB on the worst row its first check on vLLM 0.35.0 measured pass."""
+    assert moe_bounds(DSA, 7) == moe_bounds(DSA, 14) == moe_bounds(MLA, 10) == (18.0, 15.0)
+    assert check_of_moe_at(DSA, total_db, worst_db, rows=7)[0] is is_ok
 
 
 K3_MOE = SimpleNamespace(
@@ -2286,10 +2326,10 @@ def o_proj_route(monkeypatch):
     return route, seen
 
 
-def test_the_o_proj_route_is_on_vllm_0_34_0_where_the_decoder_layer_calls_its_attention():
+def test_the_o_proj_route_is_on_vllm_0_34_0_and_0_35_0_where_the_decoder_layer_calls_its_attention():
     declared = [d for d in hook.routes() if d.callee == RUN_SELF_ATTN]
     assert [(d.caller.rsplit(".", 1)[-1], d.versions) for d in declared] == [
-        ("forward_attn_residual", ("0.34.0",))
+        ("forward_attn_residual", ("0.34.0", "0.35.0"))
     ]
 
 

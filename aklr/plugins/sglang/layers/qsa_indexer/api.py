@@ -34,7 +34,8 @@ def _selects_like_qwen38(indexer):
 
 
 @sglang_route(
-    "sglang.srt.layers.attention.qsa.qsa_indexer.QSAIndexer.select_decode_tokens", versions=("0.5.23",)
+    "sglang.srt.layers.attention.qsa.qsa_indexer.QSAIndexer.select_decode_tokens",
+    versions=("0.5.23", "1.0.0"),
 )
 def _select_decode_tokens(
     self,
@@ -70,7 +71,8 @@ def _select_decode_tokens(
 
 
 @sglang_route(
-    "sglang.srt.layers.attention.qsa.qsa_indexer.QSAIndexer.select_prefill_tokens", versions=("0.5.23",)
+    "sglang.srt.layers.attention.qsa.qsa_indexer.QSAIndexer.select_prefill_tokens",
+    versions=("0.5.23", "1.0.0"),
 )
 def _select_prefill_tokens(
     self,

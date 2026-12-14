@@ -27,13 +27,15 @@ possible, keeping every one of them correct: a candidate that wins on time and l
 
 Before a plan or a line of kernel code, ask the kernel optimization book about these shapes:
 
-    python @AKLR_ROOT@/harness/skills/kernel-optimization-book/analysis/advise.py @SCHEMA_JSON@
+    python @AKLR_ROOT@/harness/scripts/kernel_book/advise.py @SCHEMA_JSON@
 
 Part 2 of its answer lists the case pages written for this op with the whole kernels they carry, part 3 the kernels
 AKLR delivers for the op's other shapes. The first candidate is the nearest whole kernel written in @LANGUAGE@, run on
 these workloads before any kernel of your own; one in another language is read for its structure. The book's entry
 page says how to go on from there: `@AKLR_ROOT@/harness/skills/kernel-optimization-book/SKILL.md` § The book over a
 run.
+A round that is reverted keeps an unfinished structure under `forge_experiments/wip/<name>/`, which the revert does
+not touch.
 
 ## Where the numbers come from
 

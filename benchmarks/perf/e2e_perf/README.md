@@ -245,7 +245,7 @@ models:
 | Target-level `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count` | Every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count` |
 | Target-level `frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
 
-Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json), unless the recipe pins its own `image`.
+Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json).
 
 ### 3.2 Add a Model
 
@@ -256,7 +256,6 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `schema` | `1` |
 | `gpus` | GPUs the server uses; must equal the single tensor-parallel size in the command (`--tp`, `--tp-size`, `--tensor-parallel-size` or `-tp`) and not exceed `gpu_count` |
 | `served_model_name` | Model name the client requests |
-| `image` | Optional: the group's server image, pinned as `tag@sha256:...`; without it the framework's CI image in `stack.json`. For a model that moves to a newer framework image ahead of the others |
 | `aiter` | Optional: `image` (default) serves on the image's AITER; `stack` installs `stack.json`'s AITER over it |
 | `launch.command` | Server argv; `${E2E_MODEL_PATH}` and `${E2E_PORT}` are replaced with the snapshot path and a free port |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per mode |

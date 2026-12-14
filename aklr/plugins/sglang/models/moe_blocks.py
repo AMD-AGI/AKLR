@@ -9,18 +9,28 @@ __all__ = [
     "experts_fall_back",
     "experts_format",
     "fused_shared_experts",
+    "masks_padded_rows",
     "runtime_falls_back",
     "topk_falls_back",
 ]
 
 
-def runtime_falls_back() -> bool:
-    """Whether sglang's graph mode or config keeps MoE calls on sglang."""
-    from sglang.srt.environ import envs
-    from sglang.srt.layers.moe import get_moe_a2a_backend
+def in_breakable_cuda_graph() -> bool:
+    """Whether sglang is running this forward for its breakable prefill CUDA graph (warm-up or capture): what an op
+    launches here is replayed later for every chunk padded to the same bucket, with no Python in between."""
     from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph.context import (
         is_in_breakable_cuda_graph,
     )
+
+    return is_in_breakable_cuda_graph()
+
+
+def runtime_falls_back(*, allow_breakable: bool = False) -> bool:
+    """Whether sglang's graph mode or config keeps MoE calls on sglang. ``allow_breakable``: the caller's ops
+    record into a breakable prefill CUDA graph (fixed launch shapes per bucket, no host sync), so that graph
+    alone does not keep them off."""
+    from sglang.srt.environ import envs
+    from sglang.srt.layers.moe import get_moe_a2a_backend
     from sglang.srt.model_executor.runner_backend_utils.tc_piecewise_cuda_graph.context_manager import (
         is_in_tc_piecewise_cuda_graph,
     )
@@ -30,7 +40,7 @@ def runtime_falls_back() -> bool:
     moe = exec_.moe
     return (
         is_in_tc_piecewise_cuda_graph()
-        or is_in_breakable_cuda_graph()
+        or (not allow_breakable and in_breakable_cuda_graph())
         or not get_moe_a2a_backend().is_none()
         or moe.ep_join_mode is not None
         or parallel.dwdp_size > 1
@@ -44,6 +54,18 @@ def runtime_falls_back() -> bool:
         or envs.SGLANG_SIMULATE_UNIFORM_EXPERTS.get()
         or envs.SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS.get()
     )
+
+
+def masks_padded_rows() -> bool:
+    """Whether sglang's top-k masks padded rows here, which the ops route like any other: since
+    0.5.23 it takes the bound from the forward context (resolve_routing_inputs). 0.5.22's context
+    has no such field, and its top-k masks no rows there."""
+    from sglang.srt.model_executor.forward_context import get_forward_context, has_forward_context
+
+    if not has_forward_context():
+        return False
+    get_bound = getattr(get_forward_context(), "moe_num_token_non_padded", None)
+    return get_bound is not None and get_bound() is not None
 
 
 def topk_falls_back(topk, *, scoring_func: str, biased: bool) -> bool:

@@ -319,6 +319,21 @@ def test_slots_the_kernel_cannot_address_go_back_before_the_op_is_asked(core_op)
     assert core_op.asked == [] and core_op.calls == [] and layer.in_projected == []
 
 
+@pytest.mark.parametrize(
+    "strided_states", [False, True], ids=["aiter_without_the_flag", "aiter_with_the_flag"]
+)
+def test_states_aiters_decode_cannot_address_go_back_where_vllm_skips_it(core_op, strided_states):
+    """vLLM 0.35.0 runs aiter's fused decode on recurrent states whose slots are not a whole number of rows apart
+    (the packed DSA block row) only where aiter declares supports_unaligned_state_stride; else it runs its Triton
+    path, which the op does not stand in for: the layer goes back before the dispatcher is asked."""
+    layer, metadata, hidden = kda_layer(next(REQUESTS), extra_pitch=128)
+    layer.aiter_supports_strided_state = strided_states
+    core_op.metadata[layer.prefix] = metadata
+    out = KDA_LAYER(layer, hidden, None)
+    assert (out is FallbackReason.OUT_OF_CONTRACT) is not strided_states
+    assert len(core_op.asked) == int(strided_states)
+
+
 def test_a_layers_own_decline_is_not_kept_for_the_next_layer(core_op):
     """The dispatcher's OUT_OF_CONTRACT reads the layer's own tensors (their strides and addresses): the next layer of
     the same shape is asked again, and served."""

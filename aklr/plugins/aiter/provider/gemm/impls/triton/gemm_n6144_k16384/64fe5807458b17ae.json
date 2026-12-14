@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k16384",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 16384,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 24
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=6144, K=16384 on gfx950, scheduled for M=24: b is (n, k).\n\nThe attention output projection at 24 rows, in two launches. The first runs 192 x 4 single-warp\nprograms: one per 32-column tile of out and K partition. A partition is every fourth 512-wide stripe\nof K, walked in 16 panels of 256 from a per-tile panel with buffer loads into registers; the 24 rows\nsit in a 32 x 32 tile of 16x16x32 BF16 MFMAs (rows past 24 masked) accumulating in FP32, and each\nprogram writes its FP32 partial tile to a scratch buffer. The second launch (192 programs) adds the\nfour partial tiles of each column tile in a fixed order, rounds to BF16 once and stores row-major.\nUp to 16 rows run a single-launch schedule.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\n\n\n@gluon.jit\ndef _load_k_panel(\n    base,\n    offsets,\n    mask,\n    panel_k,\n    start_k,\n    K: gl.constexpr,\n    STRIDE_K: gl.constexpr,\n    K_GROUP: gl.constexpr,\n    CACHE: gl.constexpr = None,\n):\n    if K % K_GROUP:\n        mask = mask & (panel_k + start_k < K)\n    return gl.amd.cdna4.buffer_load(base + start_k * STRIDE_K, offsets, mask, other=0, cache=CACHE)\n\n\n@gluon.jit\ndef _small_projection(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n):\n    tile = gl.program_id(0)\n    if gl.cdiv(N, 24) % 8 == 0:\n        tile = tile % 8 * (gl.cdiv(N, 24) // 8) + tile // 8\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[8, 1, 1]\n    )\n    a_load_layout: gl.constexpr = gl.BlockedLayout([1, 1, 8], [1, 16, 4], [8, 1, 1], [2, 1, 0])\n    b_load_layout: gl.constexpr = gl.BlockedLayout([1, 8, 1], [1, 16, 4], [8, 1, 1], [1, 2, 0])\n    a_dot_layout: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    b_dot_layout: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    a_split = gl.arange(0, 8, gl.SliceLayout(1, gl.SliceLayout(2, a_load_layout)))\n    rows = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, a_load_layout)))\n    a_panel_k = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(1, a_load_layout)))\n    b_split = gl.arange(0, 8, gl.SliceLayout(1, gl.SliceLayout(2, b_load_layout)))\n    b_panel_k = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(2, b_load_layout)))\n    cols = gl.arange(0, 32, gl.SliceLayout(0, gl.SliceLayout(1, b_load_layout)))\n    a_split = a_split * 5 % 8\n    b_split = b_split * 5 % 8\n    steps: gl.constexpr = gl.cdiv(K, 1024)\n    a_k = a_split[:, None, None] * steps * 128 + a_panel_k[None, None, :]\n    b_k = b_split[:, None, None] * steps * 128 + b_panel_k[None, :, None]\n    load_rows = gl.minimum(rows, M - 1) if M <= 12 else rows\n    a_offsets = load_rows[None, :, None] * XM + a_k * XK\n    b_offsets = b_k * WK + cols[None, None, :] * WN\n    a_mask = gl.full((8, 16, 128), True, gl.int1, a_load_layout)\n    if M % 16 and M > 12:\n        a_mask = a_mask & (rows[None, :, None] < M)\n    b_mask = gl.full((8, 128, 32), True, gl.int1, b_load_layout) & (cols[None, None, :] < 24)\n    if N % 24:\n        b_mask = b_mask & (tile * 24 + cols[None, None, :] < N)\n    b_base = W + tile.to(gl.int64) * 24 * WN\n    phase_tile = tile.to(gl.uint32) if M > 12 else tile\n    phase = phase_tile // 16 * 3 % steps\n    acc = gl.zeros((8, 16, 32), gl.float32, mma_layout)\n    b = _load_k_panel(b_base, b_offsets, b_mask, b_k, phase * 128, K, WK, 1024, \".cg\")\n    a = _load_k_panel(X, a_offsets, a_mask, a_k, phase * 128, K, XK, 1024)\n    b = gl.convert_layout(b, b_dot_layout)\n    a = gl.convert_layout(a, a_dot_layout)\n    for iteration in loop_range(steps - 1, loop_unroll_factor=1):\n        step = (iteration + 1 + phase) % steps\n        next_b = _load_k_panel(b_base, b_offsets, b_mask, b_k, step * 128, K, WK, 1024, \".cg\")\n        if M > 12:\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n        next_a = _load_k_panel(X, a_offsets, a_mask, a_k, step * 128, K, XK, 1024)\n        if M <= 12:\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n        b = gl.convert_layout(next_b, b_dot_layout)\n        a = gl.convert_layout(next_a, a_dot_layout)\n    acc = gl.amd.cdna4.mfma(a, b, acc)\n    reduction: gl.constexpr = gl.BlockedLayout([8, 1, 1], [1, 16, 4], [1, 1, 8], [2, 1, 0])\n    total = gl.sum(gl.convert_layout(acc, reduction), axis=0)\n    output: gl.constexpr = gl.SliceLayout(0, reduction)\n    rows = gl.arange(0, 16, gl.SliceLayout(1, output))\n    cols = gl.arange(0, 32, gl.SliceLayout(0, output))\n    gl.store(\n        Y + rows[:, None] * N + tile * 24 + cols[None, :],\n        total.to(Y.dtype.element_ty),\n        (rows[:, None] < M) & (cols[None, :] < 24) & (tile * 24 + cols[None, :] < N),\n    )\n\n\n@gluon.jit\ndef _large_projection(\n    X,\n    W,\n    P,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    RECORD_ROWS: gl.constexpr,\n):\n    tile = gl.program_id(0)\n    split = gl.program_id(1)\n    tile = tile.to(gl.uint32)\n    split = split.to(gl.uint32)\n    rotation_group: gl.constexpr = 1 if M <= 24 else 2\n    split = (split + tile // rotation_group) % 4\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 1]\n    )\n    operand_vector: gl.constexpr = 4 if M <= 24 else 8\n    a_load_layout: gl.constexpr = gl.BlockedLayout([operand_vector, 8], [2, 32], [1, 1], [1, 0])\n    b_load_layout: gl.constexpr = gl.BlockedLayout([8, operand_vector], [32, 2], [1, 1], [0, 1])\n    rows = gl.arange(0, 32, gl.SliceLayout(1, a_load_layout))\n    a_panel_k = gl.arange(0, 256, gl.SliceLayout(0, a_load_layout))\n    b_panel_k = gl.arange(0, 256, gl.SliceLayout(1, b_load_layout))\n    cols = gl.arange(0, 32, gl.SliceLayout(0, b_load_layout))\n    a_offsets = rows[:, None] * XM + a_panel_k[None, :] * XK\n    b_offsets = b_panel_k[:, None] * WK + cols[None, :] * WN\n    b_base = W + tile.to(gl.int64) * 32 * WN\n    a_mask = gl.full((32, 256), True, gl.int1, a_load_layout)\n    b_mask = gl.full((256, 32), True, gl.int1, b_load_layout)\n    if M % 32:\n        a_mask = a_mask & (rows[:, None] < M)\n    if N % 32:\n        b_mask = b_mask & (tile * 32 + cols[None, :] < N)\n    panels: gl.constexpr = 2 * gl.cdiv(K, 2048)\n    phase_multiplier: gl.constexpr = 7 if M <= 24 else 5\n    split_phase: gl.constexpr = 3 if M <= 24 else 0\n    panel_stride: gl.constexpr = 3 if M <= 24 and panels % 3 != 0 else 1\n    phase = (tile // 8 * phase_multiplier + split * split_phase) % panels\n    acc = gl.zeros((32, 32), gl.float32, mma_layout)\n    for iteration in loop_range(panels, loop_unroll_factor=16):\n        step = (iteration * panel_stride + phase) % panels\n        start_k = ((step // 2 * 4 + split) * 2 + step % 2) * 256\n        a = _load_k_panel(X, a_offsets, a_mask, a_panel_k[None, :], start_k, K, XK, 2048)\n        b = _load_k_panel(b_base, b_offsets, b_mask, b_panel_k[:, None], start_k, K, WK, 2048, \".cg\")\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mma_layout, 8))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mma_layout, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    rows = gl.arange(0, 32, gl.SliceLayout(1, mma_layout))\n    cols = gl.arange(0, 32, gl.SliceLayout(0, mma_layout))\n    if M <= 24:\n        gl.store(\n            P + (tile * 4 + split) * RECORD_ROWS * 32 + rows[:, None] * 32 + cols[None, :],\n            acc,\n            rows[:, None] < RECORD_ROWS,\n        )\n    else:\n        gl.store(P + (tile * 4 + split) * 1024 + cols[None, :] * 32 + rows[:, None], acc)\n\n\n@gluon.jit\ndef _merge_projection(P, Y, M: gl.constexpr, N: gl.constexpr, RECORD_ROWS: gl.constexpr):\n    merge_warps: gl.constexpr = 2 if RECORD_ROWS < 32 else 1\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [1, 64], [1, merge_warps], [1, 0])\n    split = gl.arange(0, 4, gl.SliceLayout(1, layout))\n    element = gl.arange(0, 1024, gl.SliceLayout(0, layout))\n    tile = gl.program_id(0)\n    if RECORD_ROWS < 32:\n        values = gl.load(\n            P + (tile * 4 + split[:, None]) * RECORD_ROWS * 32 + element[None, :],\n            element[None, :] < RECORD_ROWS * 32,\n            other=0,\n        )\n    else:\n        values = gl.load(P + (tile * 4 + split[:, None]) * 1024 + element[None, :])\n    total = gl.sum(values, axis=0)\n    if RECORD_ROWS < 32:\n        row = element // 32\n        col = tile * 32 + element % 32\n        gl.store(Y + row * N + col, total.to(Y.dtype.element_ty), (row < M) & (col < N))\n    else:\n        row = element % 32\n        col = tile * 32 + element // 32\n        mask = gl.full((1024,), True, gl.int1, gl.SliceLayout(0, layout))\n        if M % 32:\n            mask = mask & (row < M)\n        if N % 32:\n            mask = mask & (col < N)\n        gl.store(Y + col * M + row, total.to(Y.dtype.element_ty), mask)\n\n\ndef _decode_metadata(x, weight, blocks):\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert 0 < m <= 32 and n > 0 and (k > 0) and (weight_k == k)\n    for block in blocks:\n        assert block > 0 and block & block - 1 == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    strides = (x.stride(0), x.stride(1), weight.stride(0), weight.stride(1))\n    padded_k = triton.cdiv(k, 2048) * 2048\n    padded_m = 16 if m <= 16 else 32\n    x_span = (padded_m - 1) * abs(strides[0]) + (padded_k - 1) * abs(strides[1])\n    w_span = 31 * abs(strides[2]) + (padded_k - 1) * abs(strides[3])\n    assert min(strides) >= 0 and max(x_span, w_span) < 2**30\n    assert m * n < 2**31 and triton.cdiv(n, 32) * 4 * 32 * 32 < 2**31\n    return (m, n, k, strides)\n\n\ndef o_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous row-major (m, n) out.\"\"\"\n    m, n, k, strides = _decode_metadata(x, weight, (block_m, block_n, block_k))\n    assert m <= 24 and out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    if m <= 16:\n        _small_projection[triton.cdiv(n, 24),](x, weight, out, m, n, k, *strides, num_warps=8)\n    else:\n        tiles = triton.cdiv(n, 32)\n        record_rows = m if m <= 24 else 32\n        merge_warps = 2 if record_rows < 32 else 1\n        partials = torch.empty((tiles * 4 * record_rows * 32,), dtype=torch.float32, device=x.device)\n        _large_projection[tiles, 4](x, weight, partials, m, n, k, *strides, RECORD_ROWS=record_rows, num_warps=1)\n        _merge_projection[tiles,](partials, out, m, n, RECORD_ROWS=record_rows, num_warps=merge_warps)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    assert a.shape == (24, 16384) and b.shape == (6144, 16384)\n    o_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

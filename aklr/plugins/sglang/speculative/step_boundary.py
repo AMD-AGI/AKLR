@@ -43,7 +43,7 @@ __all__: list[str] = []
 _LOGGER = logging.getLogger(__name__)
 _HERE = Path(__file__).resolve().parent
 
-_V100 = (">=1.0.0.dev20261206,<=1.0.0",)
+_V100 = ("1.0.0",)
 _RUNNER = "sglang.srt.model_executor.runner.decode_cuda_graph_runner.DecodeCudaGraphRunner"
 _RESULT = "sglang.srt.managers.utils.GenerationBatchResult"
 _FUTURE_MAP = "sglang.srt.managers.overlap_utils.FutureMap"

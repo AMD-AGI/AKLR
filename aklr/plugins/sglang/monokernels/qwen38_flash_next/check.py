@@ -52,7 +52,7 @@ def _committed_state(kinds: list[str], forward_batch) -> list[tuple]:
         get_token_to_kv_pool,
     )
 
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.runner import gdn_cache, ple_states
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import gdn_cache, ple_states
 
     rtp, kvp = get_req_to_token_pool(), get_token_to_kv_pool()
     slots = rtp.get_mamba_indices(forward_batch.req_pool_indices).long()
@@ -202,8 +202,8 @@ def weights(model, kinds: list[str]) -> None:
     (SGLang's params, its AITER-shuffled experts and FP8 projections un-shuffled)
     against the checkpoint's bytes. A layout SGLang changed would not fault, it
     would produce plausible garbage."""
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import packing
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights as views
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import packing
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights as views
 
     path, layers = _checkpoint_dir(), model.model.layers
     for i, kind in CHECKED_LAYERS.items():
@@ -229,11 +229,7 @@ def weights(model, kinds: list[str]) -> None:
             ref_s = torch.cat([ref[f"{p}{x}.weight_scale"].float().reshape(-1) for x in srcs])  # fmt: skip
             n = ref_w.shape[0]
             got = packing.unshuffle16(w)
-            if not (
-                torch.equal(got[:n], ref_w)
-                and torch.equal(sc[:n], ref_s)
-                and not got[n:].any()
-            ):
+            if not (torch.equal(got[:n], ref_w) and torch.equal(sc[:n], ref_s) and not got[n:].any()):
                 bad.append(k)
         moe = views.moe_params(layer.mlp.experts)
         for e in CHECKED_EXPERTS:
@@ -248,8 +244,7 @@ def weights(model, kinds: list[str]) -> None:
         del ref, proj
         if bad:
             logger.error(
-                "monokernel check violation: layer %d reads tensors that differ from "
-                "the checkpoint: %s",
+                "monokernel check violation: layer %d reads tensors that differ from the checkpoint: %s",
                 i,
                 ", ".join(bad),
             )

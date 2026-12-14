@@ -31,7 +31,7 @@ def ops():
 
 def usable(device: torch.device, size: int) -> bool:
     """Whether the one launch serves a TP group of ``size`` ranks on ``device``."""
-    if not 1 < size <= MAX_TP:
+    if torch.device(device).type != "cuda" or not 1 < size <= MAX_TP:
         return False
     return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0] == "gfx950"
 

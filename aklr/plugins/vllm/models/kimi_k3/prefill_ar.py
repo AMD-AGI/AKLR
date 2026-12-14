@@ -215,7 +215,7 @@ def _rows(hidden_states) -> int:
 @vllm_route(
     f"{_LINEAR}.KimiDecoderLayer.forward_attn_residual",
     f"{_LINEAR}.KimiDecoderLayer._run_self_attn",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _run_self_attn(self, positions, hidden_states):
     """A decoder layer's attention whose o_proj all-reduce is the entry's: vLLM's attention as it is, its o_proj

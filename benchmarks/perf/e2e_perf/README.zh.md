@@ -244,7 +244,7 @@ models:
 | `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count`（target 内） | 每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count` |
 | `frameworks`（target 内） | `sglang`、`vllm` 列表；每个框架是一个独立的组，使用独立的 recipe |
 
-所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像；recipe 自带 `image` 时使用该镜像。
+所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像。
 
 ### 3.2 新增模型
 
@@ -255,7 +255,6 @@ models:
 | `schema` | `1` |
 | `gpus` | 服务使用的 GPU 数；须等于命令中唯一的张量并行大小（`--tp`、`--tp-size`、`--tensor-parallel-size` 或 `-tp`），且不超过 `gpu_count` |
 | `served_model_name` | 客户端请求的模型名 |
-| `image` | 可选：该组的服务镜像，须为 `tag@sha256:...`；缺省时使用 `stack.json` 中对应框架的 CI 镜像。用于某个模型先行切换到新版框架镜像 |
 | `aiter` | 可选：`image`（默认）使用镜像自带的 AITER；`stack` 在其上安装 `stack.json` 中的 AITER |
 | `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲端口 |
 | `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_AITER_PLUGIN` 由 sweep 按模式设置 |

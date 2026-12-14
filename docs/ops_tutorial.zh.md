@@ -174,7 +174,7 @@ PYTHONPATH=. python ~/make_gemm_schema.py ~/gemm_kernel
 
 ## 4. 本地验证
 
-验证包含两个相互独立的 validator：`audit` 负责检查文件格式、与 contract 的一致性以及第 3 节的各项编码规范，无需 GPU；`bench` 在 GPU 上检验正确性与性能。建议先运行 `audit`：
+验证包含三个相互独立的 validator：`audit` 负责检查文件格式、与 contract 的一致性以及第 3 节的各项编码规范，无需 GPU；`bench` 在 GPU 上检验正确性与性能；`verify` 编译每个 FlyDSL、Triton/Gluon、HIP 和 hsaco kernel，用 Volta 在编译出的 ISA 中查找 LDS 竞争、barrier 误用、读取未完成的 load 以及越界访问。建议先运行 `audit`：
 
 ```bash
 python -m aklr validate --validators audit aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json

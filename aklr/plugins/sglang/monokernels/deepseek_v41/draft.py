@@ -215,6 +215,8 @@ class _Draft:
             full = lm.embed_tokens.__dict__.get(target.FULL_EMBEDDING)
             if full is not None and metadata.DRAFT_EMBED is None:  # aklr: from the next block on
                 metadata.DRAFT_EMBED = (full, lm.hc_mult)
+        elif x.dim() == 2:  # aklr: SGLang 1.0.0's ``_forward_impl`` widens [T, hidden] embeds too
+            x = x.unsqueeze(1).repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
         # combine (``fused.post_combine``)
         pending, pre = (None, x, None, None), None

@@ -1696,7 +1696,13 @@ class _Built:
             return None
         engrams = self._engram_layers()
         embeds = [e.embed for e in engrams]
-        if not embeds or any(e.tp_size == 1 or e._shared or e.rows <= 0 for e in embeds):
+        # the head kernel reads fp8 tables of this rank's own rows: not SGLang 1.0.0's MXFP4 tables nor its peer /
+        # group shards
+        if not embeds or any(
+            e.tp_size == 1 or e._shared or e.rows <= 0 or getattr(e, "peer", None) is not None
+            or getattr(e, "mxfp4", False)
+            for e in embeds
+        ):  # fmt: skip
             return None
         mm_pad_shift = sys.modules[type(hasher).__module__].MM_PAD_SHIFT_VALUE
         if metadata.VERIFY_HEAD is None:  # aklr: from the next verify graph on
@@ -1726,7 +1732,12 @@ class _Built:
         embeds = [e.embed for e in engrams]
         if staged is None and (not embeds or hash_ids.shape[0] == 0):
             return {}
-        if staged is None and any(e.tp_size == 1 or e._shared for e in embeds):
+        # aklr: SGLang 1.0.0's peer / group shards (``e.peer``) hold rows other than this
+        # TP rank's slice, so the TP all-reduce below would not reassemble them
+        if staged is None and any(
+            e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None
+            for e in embeds
+        ):
             return {}
         dim = embeds[0].dim
         out = staged
@@ -1773,6 +1784,8 @@ class _Built:
                 FP8_BLOCK_SIZE,
                 row_lo=embed.row_start,
                 row_hi=embed.row_start + embed.rows,
+                # aklr: SGLang 1.0.0's MXFP4 tables (0.5.23's gather has no such argument)
+                **({"mxfp4": True} if getattr(embed, "mxfp4", False) else {}),
             )
         group = get_parallel().tp_group
         ca = getattr(group, "ca_comm", None)

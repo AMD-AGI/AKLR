@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 for Kimi-K3.
+"""What sglang 1.0.0 runs on gfx950 for Kimi-K3.
 
-kimi_k3_latent_moe: on aiter, KimiK3MoE._forward_fused up to its
+kimi_k3_latent_moe: on aiter, KimiK3MoE._forward_fused_hip up to its
 all-reduce, on one stream: the merged front GEMM (_k3_bf16_gemm), the shared experts'
 SituAndMul and down GEMM into their slice, then TopK (aiter's biased_grouped_topk on the bf16
 logits and the bias cast to bf16, as select_experts hands them) and FusedMoE on aiter's runner
-(fused_moe at per_1x32, Situv2 with the gate and up rows apart, the activations in MXFP8 under
-AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment).
+(fused_moe at per_1x32, Situv2 with the gate and up rows interleaved on the experts sglang shuffled
+for it and apart otherwise, the activations in MXFP8 under AITER_SITUV2_A8W4=1, sglang's Kimi-K3
+environment), on the latent input as the front's column slice (on that path sglang no longer
+copies it dense: _moe_front_needs_dense_bf16; the A8W4 grouped GEMMs of _forward_routed_a8w4 take
+only a dense one).
 
 kimi_k3_mla_vc_output_gate: rocm_absorb_v_bmm's bf16 torch.bmm into a (tokens, heads, dim)
 buffer, flattened, then the o_proj wrapper's fused mla_output_gate (x * sigmoid(gate) where it
@@ -59,7 +62,8 @@ def _fp4x2(weight):
 
 def _experts(z, weights, ids, w1, w1_scale, w2, w2_scale, out):
     """FusedMoE with Mxfp4MoEMethod on aiter's runner (AiterRunnerCore.run) for SiTU: aiter's
-    fused_moe into ``out``, at sglang's sorting dispatch policy."""
+    fused_moe into ``out``, at sglang's sorting dispatch policy, the gate mode the experts' layout
+    gives (Mxfp4MoEMethod's situ_gate_up_interleaved: INTERLEAVE on the experts it shuffled)."""
     import os
 
     from aiter import ActivationType, QuantType
@@ -81,7 +85,9 @@ def _experts(z, weights, ids, w1, w1_scale, w2, w2_scale, out):
             quant_type=QuantType.per_1x32,
             w1_scale=w1_scale.view(torch.uint8),
             w2_scale=w2_scale.view(torch.uint8),
-            gate_mode=GateMode.SEPARATED.value,
+            gate_mode=(
+                GateMode.INTERLEAVE if getattr(w1, "is_shuffled", False) else GateMode.SEPARATED
+            ).value,
             beta=4.0,
             linear_beta=25.0,
             moe_sorting_dispatch_policy=runner._MOE_SORTING_DISPATCH_POLICY,
@@ -118,8 +124,8 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         latent=None,
         shared=None,
     ):
-        """_forward_fused's single-collective branch (no alt stream, k3_ar_fusion off) before its
-        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
+        """_forward_fused_hip's single-collective branch (k3_ar_fusion off) before its all-reduce:
+        _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
         _check_aiter_path()
         from sglang.srt.layers.activation import SituAndMul
         from sglang.srt.layers.moe.topk import biased_grouped_topk_gpu
@@ -136,7 +142,6 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         gate_up, logits, z = torch.split(front, (2 * shared_inter_dim, n_routed, latent_dim), dim=-1)
         if m > 1 and not kimi_k3._aiter_k3_opt:
             logits = logits.contiguous()
-        z = z.contiguous()
         kimi_k3._k3_bf16_gemm(SituAndMul(beta=4.0, linear_beta=25.0)(gate_up), shared_w2, out=shared)
         weights, ids = biased_grouped_topk_gpu(
             hidden_states,

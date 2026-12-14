@@ -61,8 +61,7 @@ def _coefficients(
 
 
 @sglang_route(
-    "sglang.kernels.ops.layernorm.mhc_boundary_hip.hc_mix_reduce_sinkhorn_vec",
-    versions=("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"),
+    "sglang.kernels.ops.layernorm.mhc_boundary_hip.hc_mix_reduce_sinkhorn_vec", versions=("0.5.23", "1.0.0")
 )
 def _hc_mix_reduce_sinkhorn_vec(
     part_mix,
@@ -100,7 +99,7 @@ def _hc_mix_reduce_sinkhorn_vec(
 
 @sglang_route(
     "sglang.kernels.ops.layernorm.mhc_boundary_hip.rmsnorm_with_sinkhorn",
-    versions=("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"),
+    versions=("0.5.23", "1.0.0"),
     around=True,
 )
 def _rmsnorm_with_sinkhorn(orig, x, weight, eps, coefficients, *, emit_fp8=False, fake_quant=True):
