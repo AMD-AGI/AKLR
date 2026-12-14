@@ -2,9 +2,12 @@
 
 A window is whole days in UTC, as GitHub's `merged:` search counts them, and ends on the last day that is over
 when the run starts: a pull request merged later on the run's own day is in the next window. A book pull request
-carries its window in its branch, `book-weekly/<since>_<until>`. The next window starts the day after the newest
-merged one ends. Until one is merged it starts where the earliest unmerged one did (or seven days back, when there
-is none), so a window whose pull request was closed unmerged is read again whole, a window given by hand too.
+carries its window in its branch, `book-weekly/<since>_<until>`. A window is finished when its book pull request is
+merged, or when an opening run on main decided every candidate of it, changed nothing and ended in success: that
+run opens no pull request (its agent ends with `noop`) and leaves the window in an artifact, `FINISHED`, which
+GitHub keeps 90 days. The next window starts the day after the newest finished one ends. Until one is finished it
+starts where the earliest unmerged one did (or seven days back, when there is none), so a window whose pull request
+was closed unmerged is read again whole, a window given by hand too.
 A window is at most `MAX_WINDOW_DAYS` long, a week: one that would be longer, after weeks of closed pull requests,
 ends that many days after it starts, and the next run goes on from there.
 While a book pull request is open the timer does nothing: its GPU check and its review come first.
@@ -26,7 +29,9 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 LABEL, BRANCH_PREFIX = "book-weekly", "book-weekly/"
 DAY = r"\d{4}-\d{2}-\d{2}"
@@ -40,6 +45,9 @@ MAX_WINDOW_DAYS = 7
 # far as workflow_run chains them (seen 12-14), so a second GPU check would never run and its pull request would stay
 # a draft. The update after the first check is final.
 MAX_ROUNDS = 1
+# The artifact an opening run that decided every candidate and changed nothing leaves: `window.json`, its window. The
+# workflow's post-step writes it from the gate's output, after the decisions' check passed it.
+FINISHED = "book-weekly-window"
 
 
 def run_gh(*command):
@@ -63,6 +71,37 @@ def window(pull):
     return date.fromisoformat(since), date.fromisoformat(until)
 
 
+def finished_windows():
+    """The last day of each window an opening run on main finished with nothing to change, and the run: from the
+    artifacts `FINISHED` GitHub still keeps, of the runs that ended in success (a run whose safe outputs failed
+    after its check, and one on another ref, finish nothing)."""
+    listed = run_gh(
+        "api",
+        "--paginate",
+        f"repos/{{owner}}/{{repo}}/actions/artifacts?name={FINISHED}&per_page=100",
+        "--jq",
+        ".artifacts[]",
+    )
+    runs = set()
+    for line in listed.splitlines():
+        artifact = json.loads(line) if line.strip() else {}
+        run = artifact.get("workflow_run") or {}
+        if not artifact.get("expired") and run.get("head_branch") == "main":
+            runs.add(run["id"])
+    ends = []
+    for run in sorted(runs):
+        if (
+            run_gh("run", "view", str(run), "--json", "conclusion", "--jq", ".conclusion").strip()
+            != "success"
+        ):
+            continue
+        with tempfile.TemporaryDirectory() as folder:
+            run_gh("run", "download", str(run), "-n", FINISHED, "-D", folder)
+            finished = json.loads((Path(folder) / "window.json").read_text())
+        ends.append((date.fromisoformat(finished["until"]), run))
+    return ends
+
+
 def phase(today=None, since=None):
     until = (today or utc_today()) - timedelta(days=1)
     pulls = book_pulls()
@@ -83,17 +122,21 @@ def phase(today=None, since=None):
             "pr": pr["number"],
             "reason": f"#{pr['number']} ({pr['headRefName']}) is open: its review first",
         }
-    merged = [window(pull)[1] for pull in pulls if pull["state"] == "MERGED"]
     if since is not None:
         source = "given"
-    elif merged:
-        since, source = (
-            max(merged) + timedelta(days=1),
-            f"the day after {max(merged)}, the newest merged window's end",
-        )
     else:
+        ends = [
+            (window(pull)[1], f"#{pull['number']}, merged") for pull in pulls if pull["state"] == "MERGED"
+        ]
+        ends += [(end, f"run {run}, which changed nothing") for end, run in finished_windows()]
         starts = [window(pull)[0] for pull in pulls]
-        if starts:
+        if ends:
+            end, by = max(ends)
+            since, source = (
+                end + timedelta(days=1),
+                f"the day after {end}, the newest finished window's end ({by})",
+            )
+        elif starts:
             since, source = min(starts), f"{min(starts)}, where the earliest unmerged window started"
         else:
             since, source = until - timedelta(days=FIRST_WINDOW_DAYS - 1), "seven days back"

@@ -3,8 +3,9 @@ name: weekly-book-update
 description: >-
   The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the
   GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still
-  open, a script reads the pull requests merged into main from the day after the newest merged book pull request's
-  window to the day before the run, in whole UTC days (the seven days before the run when none is merged), those
+  open, a script reads the pull requests merged into main from the day after the newest finished window (a merged
+  book pull request's, or one a run decided whole and changed nothing by) to the day before the run, in whole UTC
+  days (the seven days before the run when none is finished), those
   that changed a kernel plugin: the tradeoffs and known limits their descriptions give, the review threads their
   authors answered, their fix and revert commits, and main's later fixes of their plugin files; the case pages whose
   numbers main no longer stores (book_case_kernels.py's DRIFT); and the book's budget. Its agent decides each
@@ -29,7 +30,8 @@ on:
       since:
         description: >-
           The first day of the window (YYYY-MM-DD, UTC); it ends the day before the run. Empty: the day after the
-          newest merged book pull request's window, or where the earliest unmerged one started, or seven days back.
+          newest finished window (a merged book pull request's, or one a run changed nothing by), or where the
+          earliest unmerged one started, or seven days back.
         type: string
         default: ""
       verify_run:
@@ -172,6 +174,28 @@ post-steps:
         /tmp/gh-aw/agent/book-weekly/decisions.tsv
         /tmp/gh-aw/agent/book-weekly/verify/manifest.json
       if-no-files-found: ignore
+      retention-days: 90
+  - name: Finish the window that changed nothing
+    id: finished
+    if: needs.gate.outputs.phase == 'open'
+    shell: bash
+    env:
+      PHASE_JSON: ${{ needs.gate.outputs.decided }}
+      TYPES: ${{ steps.collect_output.outputs.output_types }}
+    run: |
+      # Decided whole (the check above passed) with no pull request: the window is finished, and the next run starts
+      # after it (book_week.py, the artifact book-weekly-window of a run that ends in success). Its days are the gate's.
+      if ! grep -qwE 'create_pull_request|report_incomplete' <<< "$TYPES"; then
+        mkdir -p "$RUNNER_TEMP/finished"
+        jq '{since, until}' <<< "$PHASE_JSON" > "$RUNNER_TEMP/finished/window.json"
+        echo "window=$RUNNER_TEMP/finished/window.json" >> "$GITHUB_OUTPUT"
+      fi
+  - name: Keep the finished window
+    if: steps.finished.outputs.window != ''
+    uses: actions/upload-artifact@v7.0.2
+    with:
+      name: book-weekly-window
+      path: ${{ steps.finished.outputs.window }}
       retention-days: 90
   - name: Hand the claims to the GPU check
     id: claims

@@ -1826,6 +1826,60 @@ def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
     assert ("::warning::" in done.stdout) is bool(listed or downloaded), case
 
 
+@pytest.mark.parametrize(
+    ("types", "finished"),
+    [
+        ("noop", True),
+        ("", True),
+        ("create_pull_request", False),
+        ("report_incomplete", False),
+        ("noop,report_incomplete", False),
+    ],
+)
+def test_an_opening_run_that_decided_every_candidate_and_changed_nothing_finishes_its_window(
+    tmp_path, types, finished
+):
+    front = read_workflow_source(BOOK)[0]
+    steps = {step["name"]: step for step in front["post-steps"]}
+    names = list(steps)
+    step, upload = steps["Finish the window that changed nothing"], steps["Keep the finished window"]
+    # after the decisions' check, which it needs to have passed: no status function in its condition
+    assert names.index("Check that every candidate has a decision") < names.index(step["name"])
+    assert step["if"] == "needs.gate.outputs.phase == 'open'" and step["id"] == "finished"
+    # the window is the gate's, not a file the agent could write
+    assert step["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
+    assert step["env"]["TYPES"] == "${{ steps.collect_output.outputs.output_types }}"
+    assert upload["if"] == "steps.finished.outputs.window != ''"
+    assert upload["with"]["name"] == book_week_script().FINISHED and upload["with"]["retention-days"] == 90
+    assert upload["with"]["path"] == "${{ steps.finished.outputs.window }}"
+    lock = [step.get("name") for step in load_compiled_lock(BOOK)["jobs"]["agent"]["steps"]]
+    assert lock.index("Check that every candidate has a decision") < lock.index(step["name"])
+    assert lock.index(step["name"]) < lock.index(upload["name"])
+
+    output = tmp_path / "output"
+    decided = {
+        "phase": "open",
+        "since": "2027-01-10",
+        "until": "2027-01-16",
+        "branch": "book-weekly/x",
+        "round": 1,
+    }
+    env = {
+        **os.environ,
+        "PHASE_JSON": json.dumps(decided),
+        "TYPES": types,
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(output),
+    }
+    subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], env=env, check=True)
+    written = output.read_text() if output.exists() else ""
+    if finished:
+        (path,) = re.findall(r"^window=(.+)$", written, re.MULTILINE)
+        assert json.loads(Path(path).read_text()) == {"since": "2027-01-10", "until": "2027-01-16"}
+    else:
+        assert written == ""
+
+
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():
     jobs = load_compiled_lock(BOOK)["jobs"]
     written = read_workflow_source(BOOK)[0]["jobs"]["incomplete"]

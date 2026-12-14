@@ -111,8 +111,8 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 
 `weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
 `book-weekly` is open. Otherwise a script reads the pull requests merged into `main` in whole UTC days up to the day
-before the run, from the day after the newest merged book pull request's window, or where the earliest unmerged one
-started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`), searched as one
+before the run, from the day after the newest finished window, or where the earliest unmerged one started, or seven
+days back (the window is in the branch name, `book-weekly/<since>_<until>`), searched as one
 `merged:<since>..<until>` range and kept by merge day. Of those that changed `aklr/plugins/` (the measurement bot's
 aside) it reads the Tradeoffs and Known limits of their descriptions, the review threads their authors answered,
 their fix and revert commits, and `main`'s later fixes of their plugin files, one candidate a line in `todo.tsv`;
@@ -135,7 +135,10 @@ request: it keeps what both GPUs confirmed, with their values, takes back or rew
 request ready for review; a script refuses a pull request that still holds a claim that did not pass. One GPU check
 a pull request: GitHub starts no workflow when that update ends, so it writes no new claim. A person reviews and
 merges it; a window whose pull request is closed unmerged is read again,
-whole, and a window is at most 7 days, what one run decides: a longer one is read a week at a time.
+whole, and a window is at most 7 days, what one run decides: a longer one is read a week at a time. A window is
+finished by its merged pull request, or by an opening run on `main` that decided every candidate, changed nothing
+(`noop`) and ended in success: it leaves the window as the `book-weekly-window` artifact (90 days), which the gate
+reads, so a quiet week is not read again.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
 - **Hand a run on by hand**: `workflow_run` runs `main`'s files and follows runs on `main` alone, so a run on another
