@@ -17,10 +17,12 @@ Three sources. The first two are written as JSON lines of candidates (`source`, 
   files it changed under `--under`, found by the files, since a follow-up rarely names the pull request it fixes,
   once however many of the window's pull requests it follows (`follows`). A candidate the week does not decide
   says why in `skip`: a section other than Tradeoffs, Known limits and Tried and left out; a thread its author did
-  not answer, or on a file outside `--under`; a housekeeping commit, the fix an accepted thread names, or a commit
-  an earlier pull request of the window carries too (one stacked on it); a later change, not a revert, to the files
-  of more than `FOLLOWED_AT_MOST` of the window's pull requests. Each carries its pull request's merge time
-  (`merged`). A pull request's files are gh's first 100 and, past those, its commit's on main.
+  not answer, or on a file outside `--under`; a housekeeping fix commit, or one an accepted thread the week decides
+  names; a commit, by its SHA, an earlier pull request of the window carries too (one stacked on it), when nothing
+  else skips it; a later change, not a revert, to the files of more than `FOLLOWED_AT_MOST` of the window's pull
+  requests. A revert, the pull request's own or a later one on main, is always decided, once. Each carries its pull
+  request's merge time (`merged`). A pull request's files are gh's first 100 and, past those, GitHub's whole list,
+  paged (up to its 3000), however the pull request was merged.
 - `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
   agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
   what was measured; operator messages (forge-say); the validator's findings and demotions
@@ -295,19 +297,19 @@ def follow_ups(repo_dir: Path, merged_at: str, files: list[str], number: int) ->
 GH_FILES = 100
 
 
-def pr_files(repo_dir: Path, pr: dict) -> list[str]:
-    """The files a merged pull request changed: gh's list, or past its first GH_FILES all of them, from the
-    pull request's commit on main when the clone has it."""
+def pr_files(repo: str, pr: dict) -> list[str]:
+    """The files a merged pull request changed: gh's list, or once it holds GH_FILES, GitHub's whole list, paged
+    (at most 3000). The commit on main does not give them: a merge commit's diff-tree lists nothing, and a rebased
+    pull request's last commit only its own files."""
     files = [f["path"] for f in pr.get("files") or []]
-    oid = (pr.get("mergeCommit") or {}).get("oid", "")
-    if len(files) < GH_FILES or not oid:
+    if len(files) < GH_FILES:
         return files
-    out = subprocess.run(
-        ["git", "-C", str(repo_dir), "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", oid],
-        capture_output=True,
-        text=True,
-    )
-    return out.stdout.splitlines() if out.returncode == 0 and out.stdout.strip() else files
+    return [f["filename"] for f in gh_paged(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")]
+
+
+def rest_login(login: str) -> str:
+    """A login as GitHub's REST API writes it: gh writes an app's `app/<slug>`, REST `<slug>[bot]`."""
+    return f"{login.removeprefix('app/')}[bot]" if login.startswith("app/") else login
 
 
 def main_ref(repo_dir: Path) -> str:
@@ -346,7 +348,8 @@ def unread(pr: dict, files: list[str], under: str | None) -> str:
 
 def skip_reason(row: dict, named: set[str] | frozenset[str] = frozenset(), under: str | None = None) -> str:
     """Why the week does not decide a candidate of a pull request it reads, or '' when it does. `named`: the
-    commits (their first 7 hex digits) that the author's accepted replies on that pull request name."""
+    commits (their first 7 hex digits) that the author's accepted replies on the threads of that pull request the
+    week decides name."""
     kind = row["kind"]
     if kind == "description":
         section = (row.get("section") or "").lower()
@@ -413,12 +416,14 @@ def collect_prs(
     done = set()
     if ledger and ledger.is_file():
         done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
-    rows, read, followed, messages = [], [], {}, {}
+    # carried: each fix and revert commit of the pull requests read, by its SHA, and the first that carries it
+    rows, read, followed, carried = [], [], {}, {}
     for pr in sorted(prs, key=lambda p: p["number"]):
-        number, author = pr["number"], (pr.get("author") or {}).get("login", "")
+        number, author = pr["number"], rest_login((pr.get("author") or {}).get("login", ""))
         if number in done:
             continue
-        files = pr_files(repo_dir, pr)
+        # the measurement bot's are not read: their files, thousands, are not asked for
+        files = [] if MEASUREMENT_RE.match(pr["title"]) else pr_files(repo, pr)
         why = unread(pr, files, under)
         read.append({"pr": number, "merged": pr["mergedAt"], "title": pr["title"], "skip": why})
         if why:
@@ -427,33 +432,39 @@ def collect_prs(
         mine, named = [], set()
         for title, text in body_sections(pr.get("body") or ""):
             if text:
-                mine.append(
-                    candidate("pr", "description", f"{url} ({title})", text, pr=number, section=title)
-                )
+                row = candidate("pr", "description", f"{url} ({title})", text, pr=number, section=title)
+                row["skip"] = skip_reason(row)
+                mine.append(row)
         for root, replies in threads(gh_paged(f"repos/{repo}/pulls/{number}/comments")):
             state, reply = reply_state(author, replies)
-            if state == "accepted":
-                named.update(sha[:7] for sha in SHA_RE.findall(reply))
             text = (root.get("body") or "") + (f"\n\nAuthor: {reply}" if reply else "")
-            mine.append(
-                candidate(
-                    "pr",
-                    "review-thread",
-                    root.get("html_url") or url,
-                    text,
-                    state,
-                    reviewer=(root.get("user") or {}).get("login"),
-                    path=root.get("path"),
-                    pr=number,
-                )
+            row = candidate(
+                "pr",
+                "review-thread",
+                root.get("html_url") or url,
+                text,
+                state,
+                reviewer=(root.get("user") or {}).get("login"),
+                path=root.get("path"),
+                pr=number,
             )
+            row["skip"] = skip_reason(row, under=under)
+            if state == "accepted" and not row["skip"]:
+                # the fix a thread the week decides names is decided with it
+                named.update(sha[:7] for sha in SHA_RE.findall(reply))
+            mine.append(row)
         for commit in gh_paged(f"repos/{repo}/pulls/{number}/commits"):
             message = (commit.get("commit") or {}).get("message") or ""
             subject = message.splitlines()[0] if message else ""
             if FIX_SUBJECT_RE.search(subject) or len(signals(message)) >= 2:
-                mine.append(
-                    candidate("pr", "fix-commit", f"{url}/commits/{commit['sha'][:10]}", message, pr=number)
-                )
+                kind = "revert" if subject.lower().startswith("revert") else "fix-commit"
+                row = candidate("pr", kind, f"{url}/commits/{commit['sha'][:10]}", message, pr=number)
+                row["skip"] = skip_reason(row, named, under)
+                # a pull request stacked on another carries its commits too: the first one decides them
+                first = carried.setdefault(commit["sha"], number)
+                if first != number and not row["skip"]:
+                    row["skip"] = f"an earlier pull request of the window carries it too (#{first})"
+                mine.append(row)
         mine_files = [path for path in files if path.startswith(under or "")]
         for sha, message in follow_ups(repo_dir, pr["mergedAt"], mine_files, number):
             if sha in followed:
@@ -467,17 +478,8 @@ def collect_prs(
             mine.append(followed[sha])
         for row in mine:
             row["merged"] = pr["mergedAt"]
-            if row["kind"] not in ("follow-up", "revert"):  # their `follows` is whole once every one is read
-                row["skip"] = skip_reason(row, named, under)
-            if row["kind"] == "fix-commit" and not row["skip"]:
-                # a pull request stacked on another carries its commits too: the first one decides them
-                first = messages.setdefault(row["text"], number)
-                row["skip"] = (
-                    f"an earlier pull request of the window carries it too (#{first})"
-                    if first != number
-                    else ""
-                )
         rows += mine
+    # a later commit's `follows` is whole once every pull request is read
     for row in followed.values():
         row["skip"] = skip_reason(row, under=under)
     return rows, read, outside

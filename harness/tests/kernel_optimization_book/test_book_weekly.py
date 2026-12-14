@@ -29,7 +29,7 @@ def merged(number, title, author, body="", at="2027-01-12T02:00:00Z", path="aklr
 
 @pytest.fixture
 def github(monkeypatch):
-    seen = {"list": None, "pulls": [], "comments": {}, "commits": {}}
+    seen = {"list": None, "pulls": [], "comments": {}, "commits": {}, "files": {}, "paged": []}
 
     def gh_json(*args, cwd=None):
         assert args[:2] == ("pr", "list")
@@ -37,8 +37,9 @@ def github(monkeypatch):
         return seen["pulls"]
 
     def gh_paged(path):
+        seen["paged"].append(path)
         number = int(path.split("/pulls/")[1].split("/")[0])
-        kind = path.rsplit("/", 1)[1]
+        kind = path.rsplit("/", 1)[1].split("?")[0]
         return seen[kind].get(number, [])
 
     monkeypatch.setattr(book_weekly, "gh_json", gh_json)
@@ -111,7 +112,8 @@ def test_the_measurement_bots_and_those_with_no_kernel_plugin_file_are_listed_no
             "id": 2,
             "in_reply_to_id": 1,
             "body": "Fixed in abc: bounded.",
-            "user": {"login": "app/aklr-shepherd"},
+            # REST's login of an app, where gh writes the pull request's author as `app/aklr-shepherd`
+            "user": {"login": "aklr-shepherd[bot]"},
             "created_at": "2027-01-11T02:00:00Z",
         },
     ]
@@ -125,26 +127,44 @@ def test_the_measurement_bots_and_those_with_no_kernel_plugin_file_are_listed_no
     assert json.dumps(rows)
 
 
-def test_a_pull_request_past_ghs_first_files_is_read_from_its_commit_on_main(tmp_path):
-    run = lambda *args: subprocess.run(
-        ["git", "-C", str(tmp_path), *args], check=True, capture_output=True, text=True
-    )
-    run("init", "-q")
-    for i in range(book_weekly.GH_FILES + 5):
-        (tmp_path / f"m{i}.json").write_text("{}")
-    run("add", ".")
-    run("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-m", "perf: measurements")
-    oid = run("rev-parse", "HEAD").stdout.strip()
-    listed = [{"path": f"m{i}.json"} for i in range(book_weekly.GH_FILES)]
-    pr = {"files": listed, "mergeCommit": {"oid": oid}}
-    assert len(book_weekly.pr_files(tmp_path, pr)) == book_weekly.GH_FILES + 5
-    assert book_weekly.pr_files(tmp_path, {"files": listed[:3], "mergeCommit": {"oid": oid}}) == [
-        "m0.json",
-        "m1.json",
-        "m2.json",
+def test_a_pull_request_past_ghs_first_files_is_read_by_all_of_them_however_it_was_merged(github, tmp_path):
+    git = git_repo(tmp_path)
+    (tmp_path / "base.md").write_text("main\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "main")
+    git("checkout", "-q", "-b", "side")
+    # its one kernel file is past gh's first 100, and it is merged with a merge commit, which diff-tree lists nothing of
+    names = [f"docs/m{i}.md" for i in range(book_weekly.GH_FILES)] + ["aklr/plugins/x/k.py"]
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(name)
+    git("add", "-A")
+    git("commit", "-q", "-m", "feat: many files")
+    git("checkout", "-q", "-")
+    git("merge", "-q", "--no-ff", "side", "-m", "Merge pull request #7")
+    oid = git("rev-parse", "HEAD").strip()
+    listed = [{"path": name} for name in names[: book_weekly.GH_FILES]]
+    github["pulls"] += [
+        {
+            **merged(7, "feat: many files", "ann", "## Tradeoffs\n\nA.\n"),
+            "files": listed,
+            "mergeCommit": {"oid": oid},
+        },
+        {**merged(8, "perf: measurements on MI355X (run 1) [skip ci]", "app/aklr-perf"), "files": listed},
+        {**merged(9, "feat: a few files", "ann", "## Tradeoffs\n\nB.\n"), "files": listed[:3]},
     ]
-    # a commit the clone does not have: gh's list
-    assert len(book_weekly.pr_files(tmp_path, {"files": listed, "mergeCommit": {"oid": "0" * 40}})) == 100
+    github["files"][7] = [{"filename": name} for name in names]
+    rows, read, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, tmp_path, None, under=UNDER)
+    assert [(entry["pr"], entry["skip"]) for entry in read] == [
+        (7, ""),
+        (8, "the measurement bot's: what it measured reaches the book through the drifted pages"),
+        (9, "no file under aklr/plugins/"),
+    ]
+    assert [row["text"] for row in rows] == ["A."]
+    # the REST list, paged, only past gh's 100, and never for the measurement bot's
+    assert [path for path in github["paged"] if "/files" in path] == [
+        f"repos/{REPO}/pulls/7/files?per_page=100"
+    ]
 
 
 def test_a_later_fix_of_several_pull_requests_files_is_one_candidate(github, monkeypatch):
@@ -192,20 +212,33 @@ def test_the_week_decides_what_a_change_gave_up_answered_threads_and_its_fixes(g
         *thread(1, "This wait has no bound.", reply="Fixed in 1745bb91d: bounded."),
         *thread(2, "This offset wraps past 4 GiB.", reply="Kept: the contract stops at 2^24 pages."),
         *thread(3, "A nit."),
-        *thread(4, "The table entry is stale.", path="aklr/core/env.py", reply="Fixed."),
+        # accepted, on a file outside the kernels: it names no fix away
+        *thread(4, "The table entry is stale.", path="aklr/core/env.py", reply="Fixed in 4444444444."),
+        *thread(5, "The split-K path races on its counter.", reply="Fixed: reverted in 5555555555."),
     ]
     commit = lambda sha, message: {"sha": sha, "commit": {"message": message}}  # noqa: E731
     github["commits"][5] = [
         commit("1745bb91d1aa", "fix(gemm): bound the wait"),
         commit("2222222222bb", "fix(gemm): the fold reads its counter after the barrier"),
         commit("3333333333cc", "fix: ruff formatting"),
+        commit("4444444444dd", "fix(gemm): the fold's table is regenerated"),
+        commit("5555555555ee", 'Revert "feat(gemm): a split-K path"'),
     ]
-    github["commits"][6] = [commit("2222222222bb", "fix(gemm): the fold reads its counter after the barrier")]
+    # stacked on five: its commits, by their SHAs, a revert's and one five's accepted thread names among them
+    github["commits"][6] = [
+        commit("2222222222bb", "fix(gemm): the fold reads its counter after the barrier"),
+        commit("1745bb91d1aa", "fix(gemm): bound the wait"),
+        commit("5555555555ee", 'Revert "feat(gemm): a split-K path"'),
+    ]
     shared = ("aaaaaaaaaa", "fix(stack): pin a newer compiler")
     revert = ("bbbbbbbbbb", 'Revert "feat: five"')
     monkeypatch.setattr(book_weekly, "follow_ups", lambda repo_dir, at, files, number: [shared, revert])
     many = [merged(n, f"feat: {n}", "ann") for n in range(10, 15)]
     github["pulls"] += many
+    # another commit of the same message, not the same commit
+    github["commits"][10] = [
+        commit("7777777777ff", "fix(gemm): the fold reads its counter after the barrier")
+    ]
     rows, _, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
     skip = {(row["pr"], row["kind"], row["text"].splitlines()[0]): row["skip"] for row in rows}
     assert skip[(5, "description", "A.")] == "" and skip[(5, "description", "B.")] == ""
@@ -221,6 +254,18 @@ def test_the_week_decides_what_a_change_gave_up_answered_threads_and_its_fixes(g
     assert skip[(6, "fix-commit", "fix(gemm): the fold reads its counter after the barrier")] == (
         "an earlier pull request of the window carries it too (#5)"
     )
+    assert skip[(10, "fix-commit", "fix(gemm): the fold reads its counter after the barrier")] == ""
+    # five decided it through its thread: six does not decide it again
+    assert skip[(6, "fix-commit", "fix(gemm): bound the wait")] == (
+        "an earlier pull request of the window carries it too (#5)"
+    )
+    assert skip[(5, "fix-commit", "fix(gemm): the fold's table is regenerated")] == ""
+    # a revert of the pull request's own is decided, though an accepted thread names it; once, where it is first
+    assert skip[(5, "revert", 'Revert "feat(gemm): a split-K path"')] == ""
+    assert skip[(6, "revert", 'Revert "feat(gemm): a split-K path"')] == (
+        "an earlier pull request of the window carries it too (#5)"
+    )
+    assert all("skip" in row for row in rows)
     # a later change to the files of seven of the window's pull requests is a shared file's; a revert is decided
     assert skip[(5, "follow-up", shared[1])].startswith("it changes the files of 7")
     assert skip[(5, "revert", revert[1])] == ""
