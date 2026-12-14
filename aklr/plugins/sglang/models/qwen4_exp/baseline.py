@@ -151,12 +151,14 @@ class PleShortConvBaseline(OpBaseline):
         state_storage="row_major",
         out=None,
     ):
-        """sglang's ops in sglang's order, on the layout _prepare_ple_batch hands it (one searchsorted for each row's
-        sequence and offset, as it builds them): the states gathered and cast to x's dtype, the rows scattered into
-        a zero-padded (sequences, longest, channels) copy (the longest bounded as below), concatenated after the states, F.conv1d with groups =
-        channels, the states at each sequence's end and at its tracked boundary gathered and written back, the
-        rows' outputs gathered, SiLU, the residual added and rows past the sequences zeroed; conv_state is
-        written in place, as in sglang."""
+        """sglang's ops in sglang's order: the states gathered and cast to x's dtype, the rows scattered into a
+        zero-padded (sequences, longest, channels) copy, concatenated after the states, F.conv1d with groups =
+        channels, the states at each sequence's end and at its tracked boundary gathered and written back, the rows'
+        outputs gathered, SiLU, the residual added and rows past the sequences zeroed; conv_state is written in
+        place, as in sglang. Three things the call does not carry are rebuilt here and timed with it: each row's
+        sequence and offset (one searchsorted, as _prepare_ple_batch builds them before the layer), the longest
+        sequence (bounded as below), and whether tracking is on (the tracking gather always runs, writing the
+        untracked sequences' rows to slot 0, as sglang does for masked rows when tracking is on)."""
         import torch.nn.functional as F
 
         channels, state_len = x.shape[1], conv_state.shape[2]

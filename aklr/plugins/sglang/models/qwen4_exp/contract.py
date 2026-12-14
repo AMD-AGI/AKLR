@@ -336,7 +336,8 @@ PLE_SHORT_CONV = OpContract(
             description="Each sequence's tracked boundary: the rows of the sequence its tracking slot covers.",
             shape=("n_seqs",),
             dtype=_INT64,
-            distribution=IntRangeDistribution(lo=0, hi="n_tokens"),
+            # at most a sequence's rows: every sequence keeps at least one row
+            distribution=IntRangeDistribution(lo=0, hi="n_tokens - n_seqs + 1"),
         ),
     },
     outputs={
