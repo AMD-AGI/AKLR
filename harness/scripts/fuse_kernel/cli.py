@@ -1442,16 +1442,13 @@ def main(argv=None) -> int:
             )
         # the book ships with AKLR: the tree the server ran has it (Kimi-K3 SGLang's gemm sites, 3.5% of the step
         # floorless without it)
-        shelf = (
-            args.tree / "harness/skills/kernel-optimization-book/analysis/roofline.py" if args.tree else None
-        )
-        book_dir = args.book or (args.tree if shelf and shelf.is_file() else None)
-        if (
-            args.book
-            and not (args.book / "harness/skills/kernel-optimization-book/analysis/roofline.py").is_file()
-        ):
+        from . import gaps
+
+        shelf = gaps.roofline(args.tree) if args.tree else None
+        book_dir = args.book or (args.tree if shelf else None)
+        if args.book and not gaps.roofline(args.book):
             print(
-                f"(!) --book {args.book}: no kernel-optimization-book/analysis/roofline.py there: no book floors",
+                f"(!) --book {args.book}: no kernel_book/roofline.py there: no book floors",
                 file=sys.stderr,
             )
         elif book_dir and not args.tree:

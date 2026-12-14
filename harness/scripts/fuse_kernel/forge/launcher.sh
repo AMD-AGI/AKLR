@@ -212,6 +212,7 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$SEARCH" ]; then  # search H hours: the loop's --max-hours H, and the end that covers it and its two ends
   [ -z "$END$MAXH" ] || { echo "--search-hours sets --max-hours and the end: give it alone" >&2; exit 2; }
+  # shellcheck disable=SC2015  # the message and exit where either test fails
   [[ $SEARCH =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v h="$SEARCH" 'BEGIN { exit !(h >= 1) }' \
     || { echo "--search-hours $SEARCH: the hours the loop searches, 1 or more" >&2; exit 2; }
   MAXH=$SEARCH

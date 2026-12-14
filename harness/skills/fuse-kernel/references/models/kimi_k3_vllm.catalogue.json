@@ -456,27 +456,27 @@
       "mb": 64.23,
       "kb_per_row": 25,
       "scenario": "kimi_k3_latent_moe_front_hidden_size7168_n_experts896_latent_size3584_topk16",
-      "why": "AKLR vllm kimi_k3_latent_moe_front: router gate 896x7168 + routed_expert_down_proj 3584x7168, bf16, replicated on every rank (contract at main 0deb2054d); rows: x bf16 in, fp32 logits + latent out; after vLLM's own _attn_res_kernel where AKLR declines the attn_res call (48 of 92 a step at 240 rows); 12-09, vLLM 0.35.0 at kyle/k3v-035-main 555d76b20 with its measured copy: after the AR + AttnRes + norm launch, a collective that cuts the chain, so keyed by the kernel alone",
+      "why": "AKLR vllm kimi_k3_latent_moe_front: router gate 896x7168 + routed_expert_down_proj 3584x7168, bf16, replicated on every rank (contract at main 0deb2054d); rows: x bf16 in, fp32 logits + latent out; after vLLM's own _attn_res_kernel where AKLR declines the attn_res call (48 of 92 a step at 240 rows); 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy: after the AR + AttnRes + norm launch, a collective that cuts the chain, so keyed by the kernel alone",
       "gflop_per_row": 0.0642
     },
     "^k3_mono_kda_pre": {
       "mb": 45.5,
       "kb_per_row": 1080,
       "stages": 3,
-      "why": "(inferred) 12-09, vLLM 0.35.0 at kyle/k3v-035-main 555d76b20 with its measured copy, 1 request: vLLM's own K1 kda_pre monokernel (mono/attention/kda.py): the AttnRes seam (8 bank rows, 143 KB a row), in_proj in fp8 per channel (6288 x 7168, 45.1 MB) with f_b (0.39 MB), the conv, the recurrence writing a token's 768 KB state and reading a request's (154 KB a row at 5 rows), the gated norm: 1080 KB a row; three dependent stages"
+      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1 request: vLLM's own K1 kda_pre monokernel (mono/attention/kda.py): the AttnRes seam (8 bank rows, 143 KB a row), in_proj in fp8 per channel (6288 x 7168, 45.1 MB) with f_b (0.39 MB), the conv, the recurrence writing a token's 768 KB state and reading a request's (154 KB a row at 5 rows), the gated norm: 1080 KB a row; three dependent stages"
     },
     "^k3_vllm_mla_front": {
       "mb": 57.4,
       "kb_per_row": 150,
       "remote_kb_per_row": 48.4,
       "stages": 3,
-      "why": "(inferred) 12-09, vLLM 0.35.0 at kyle/k3v-035-main 555d76b20 with its measured copy, 1-2 requests: AKLR's kimi_k3_mla_front (ranks tp_size): the AttnRes seam (143 KB a row), fused_qkv_a [q_a 1536 | kv_a 512 | rope 64 | gate 1536] x 7168 bf16 (52.3 MB), q_b for the rank's 12 heads (3.5 MB), the W_UK absorb (1.6 MB), the fp8 query's DCP all-gather (48.4 KB a row from the peers, as allgather_lastdim's) and the tile to 128 heads; three dependent stages"
+      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1-2 requests: AKLR's kimi_k3_mla_front (ranks tp_size): the AttnRes seam (143 KB a row), fused_qkv_a [q_a 1536 | kv_a 512 | rope 64 | gate 1536] x 7168 bf16 (52.3 MB), q_b for the rank's 12 heads (3.5 MB), the W_UK absorb (1.6 MB), the fp8 query's DCP all-gather (48.4 KB a row from the peers, as allgather_lastdim's) and the tile to 128 heads; three dependent stages"
     },
     "^kimi_k3_attn_res_all_reduce": {
       "kb_per_row": 158,
       "remote_kb_per_row": 25.1,
       "stages": 2,
-      "why": "(inferred) 12-09, vLLM 0.35.0 at kyle/k3v-035-main 555d76b20 with its measured copy, 8-48 requests: AKLR's kimi_k3_attn_res_all_reduce (the prefix_norm, prefix_norm_fp8 and norm builds): the residual's two-shot all-reduce (2 x 7/8 x 7168 bf16, 25.1 KB a row to the peers), then the AttnRes read of 8 bank rows (143 KB a row) and the normed row out (14.3 KB, half in its fp8 build); two dependent stages"
+      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 8-48 requests: AKLR's kimi_k3_attn_res_all_reduce (the prefix_norm, prefix_norm_fp8 and norm builds): the residual's two-shot all-reduce (2 x 7/8 x 7168 bf16, 25.1 KB a row to the peers), then the AttnRes read of 8 bank rows (143 KB a row) and the normed row out (14.3 KB, half in its fp8 build); two dependent stages"
     },
     "^k3_mono(_k2)?$": {
       "mb": 125.7,
@@ -491,7 +491,7 @@
       },
       "remote_kb_per_row": 62.7,
       "stages": 4,
-      "why": "(inferred) 12-09, vLLM 0.35.0 at kyle/k3v-035-main 555d76b20 with its measured copy, 1-2 requests: vLLM's own K2 layer_post monokernel (models/kimi_k3/amd/specialized_decode/mono/layer.py): o_proj (1536 -> 7168, 22.0 MB), its all-reduce and the MLP AttnRes seam, then the latent MoE: router 12.85 MB, latent down 51.4 MB, shared gate_up 22.0 and down 11.0 MB, this rank's 896 rows of the up-projection 6.42 MB (125.7 MB of bf16), the routed experts' MXFP4 gate_up and down (2.19 MB an expert hit); to the peers about 62.7 KB a row (o_proj's all-reduce 25.1, the latent's 12.5, the output's 25.1); four dependent cross-rank stages"
+      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1-2 requests: vLLM's own K2 layer_post monokernel (models/kimi_k3/amd/specialized_decode/mono/layer.py): o_proj (1536 -> 7168, 22.0 MB), its all-reduce and the MLP AttnRes seam, then the latent MoE: router 12.85 MB, latent down 51.4 MB, shared gate_up 22.0 and down 11.0 MB, this rank's 896 rows of the up-projection 6.42 MB (125.7 MB of bf16), the routed experts' MXFP4 gate_up and down (2.19 MB an expert hit); to the peers about 62.7 KB a row (o_proj's all-reduce 25.1, the latent's 12.5, the output's 25.1); four dependent cross-rank stages"
     },
     ">^part_kernel$>": {
       "gflop_per_row": 0.222,

@@ -143,7 +143,9 @@ def run(
             {"file": path.name, "rows": record.get("rows"), "us": us, "bytes": total, "distinct": distinct}
         )
         if same and record.get("rows") and record["rows"] % same[1] == 0:
-            out[-1]["same_us"] = time_call(function, same_rows(args, same[0], record["rows"], same[1]), iters, warm)
+            out[-1]["same_us"] = time_call(
+                function, same_rows(args, same[0], record["rows"], same[1]), iters, warm
+            )
         print(f"{path.name}: {record.get('rows')} rows, {us:.1f} us", flush=True)
         del args
     return out

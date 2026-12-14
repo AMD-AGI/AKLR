@@ -43,7 +43,7 @@ if [ ! -x "$EV/bin/python" ]; then # the eval client, once: a venv over the imag
   mkdir -p "$W/evalcache"
   { command -v uv > /dev/null || [ -x "$UVBIN/uv" ] || python3 -m pip install -q --target "$W/evalcache/uvtool" uv
     UV_CACHE_DIR=$W/evalcache/uv PATH="$UVBIN:$PATH" uv venv --system-site-packages --python "$(command -v python3)" "$EV" \
-      && (cd "$IX" && env -u HF_HUB_OFFLINE PATH="$EV/bin:$UVBIN:$PATH" UV_CACHE_DIR=$W/evalcache/uv PYTHONPATH="$IX" \
+      && (cd "$IX" && env -u HF_HUB_OFFLINE PATH="$EV/bin:$UVBIN:$PATH" UV_CACHE_DIR="$W/evalcache/uv" PYTHONPATH="$IX" \
         "$EV/bin/python" -c "from infx.bench.eval import lm_eval; lm_eval.install({'PATH': '$EV/bin:$UVBIN:/usr/local/bin:/usr/bin:/bin'})") \
       && "$EV/bin/python" -c 'import lm_eval; print("lm_eval", lm_eval.__file__)'; } > "$A/evalenv.log" 2>&1 \
     || { log "the eval venv failed: $(tail -n 3 "$A/evalenv.log" | tr '\n' ' ')"; exit 1; }

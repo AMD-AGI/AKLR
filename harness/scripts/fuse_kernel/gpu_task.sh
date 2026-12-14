@@ -138,6 +138,7 @@ box)
         # nothing into the pod's Python (other jobs serve on it): AKLR the tree's by PYTHONPATH, its entry points from a
         # dist-info of the tree's pyproject behind it, install_aklr.sh's environment written as it writes it
         dist=$WORK/meta/aklr-0+tree.dist-info
+        # shellcheck disable=SC2015  # die where any step fails
         rm -rf "$dist" && mkdir -p "$dist" && printf 'Metadata-Version: 2.1\nName: aklr\nVersion: 0+tree\n' > "$dist/METADATA" \
           && python3 - "$TREE/pyproject.toml" > "$dist/entry_points.txt" << 'PY' || die "no entry points from $TREE/pyproject.toml"
 import sys
@@ -174,6 +175,7 @@ PY
         echo "AKLR from $TREE ($(git -C "$TREE" log -1 --format=%h)) by PYTHONPATH for $FRAMEWORK, its entry points in $WORK/meta, nothing installed into the pod's Python; serving AITER: image"
       else
         echo "stack.json's AITER: installed into the pod's Python, AKLR with it (install_aklr.sh); every job on this pod then serves on it"
+        # shellcheck disable=SC1090  # the box's environment, written above
         (cd "$TREE" && . "$WORK/box.$NAME.env" && bash scripts/install_aklr.sh "$WORK/cache" "$FRAMEWORK" "$AITER") > "$WORK/logs/install.log" 2>&1 \
           || die "install failed: $WORK/logs/install.log"
         echo "$AITER" > "$mark"

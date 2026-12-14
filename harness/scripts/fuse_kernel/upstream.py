@@ -62,7 +62,9 @@ def scan(src: Path) -> list[dict]:
                         s = " ".join(s.split())
                         if len(s) > 3 and s not in reasons and not s.startswith("_"):
                             reasons.append(s)
-                entry["refusals"].append({"at": f"{rel}:{node.lineno}", "function": node.name, "reasons": reasons})
+                entry["refusals"].append(
+                    {"at": f"{rel}:{node.lineno}", "function": node.name, "reasons": reasons}
+                )
     return [e for e in by_dir.values() if e["flags"] or e["refusals"]]
 
 
@@ -75,7 +77,9 @@ def render(found: list[dict], command: str = "") -> str:
     ]
     if command:
         given = [f for f in flags if f"--{f.replace('_', '-')}" in command.split()]
-        lines.append("the recipe passes: " + (", ".join(f"--{f.replace('_', '-')}" for f in given) or "none of them"))
+        lines.append(
+            "the recipe passes: " + (", ".join(f"--{f.replace('_', '-')}" for f in given) or "none of them")
+        )
     for e in found:
         lines.append(f"{e['dir']}/")
         for flag, at in sorted(e["flags"].items()):

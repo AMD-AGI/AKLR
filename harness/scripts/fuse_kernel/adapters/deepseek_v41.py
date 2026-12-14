@@ -814,7 +814,11 @@ def linears(config: dict, tp: int) -> dict[str, tuple[int, int, int]]:
         )
     if engram:
         orders = config["engram_max_ngram_size"] - 1  # the 2- to max-grams
-        found["Engram wkv"] = (wkv // tp, config["engram_n_heads"] * config["engram_head_dim"] * orders, len(engram))
+        found["Engram wkv"] = (
+            wkv // tp,
+            config["engram_n_heads"] * config["engram_head_dim"] * orders,
+            len(engram),
+        )
     if config.get("dspark_target_layer_ids"):
         found["DSpark draft input projection"] = (hidden, hidden * len(config["dspark_target_layer_ids"]), 1)
     return found

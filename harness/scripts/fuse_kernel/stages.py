@@ -200,7 +200,9 @@ def aggregate(iters: list[dict], points: dict) -> dict:
             if got:
                 names = ("n", "first", "median", "last", "p90")
                 pts[key] = {
-                    name: statistics.median(g[j] for g in got) for j, name in enumerate(names) if j < len(got[0])
+                    name: statistics.median(g[j] for g in got)
+                    for j, name in enumerate(names)
+                    if j < len(got[0])
                 } | {"iters": len(got)}
         agg["points"][launch] = pts
         each = [r.get("ctas", {}).get(launch, {}) for r in iters]
@@ -1100,7 +1102,9 @@ def _read(root: Path, model: str, lim: Limits) -> tuple[list[tuple], int]:
                 continue
             meta, result = read["meta"], read
         result["kernel"] = (doc.get("kernel") or {}).get("sha256")
-        entries.append((path.stem, key, meta, result, analyse(adapter, meta, result["agg"], result["distinct"], lim)))
+        entries.append(
+            (path.stem, key, meta, result, analyse(adapter, meta, result["agg"], result["distinct"], lim))
+        )
     return entries, status
 
 
@@ -1282,7 +1286,10 @@ def add_arguments(p) -> None:
         "--tail", type=float, default=0.20, help="latest minus 90th-percentile CTA over this share of a stage"
     )
     p.add_argument(
-        "--tail-min-us", type=float, default=2.0, help="and by at least this many us (a short stage's spread is noise)"
+        "--tail-min-us",
+        type=float,
+        default=2.0,
+        help="and by at least this many us (a short stage's spread is noise)",
     )
     p.add_argument(
         "--tail-steps",

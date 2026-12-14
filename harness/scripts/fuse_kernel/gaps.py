@@ -37,7 +37,7 @@ no floor is listed by its time, so its floor can be added. HBM_READ is what a pu
 that stream bf16 weights reach 5.5-6.1 TB/s, within 1.13x of their floor, which DONE covers.
 
 A site whose schema the run served and that the catalogue gives no floor gets the kernel optimization book's
-(`--book`: a checkout holding `harness/skills/kernel-optimization-book/analysis/roofline.py`; `--tree`: the checkout
+(`--book`: a checkout holding the book's `roofline.py`, `harness/scripts/kernel_book/`; `--tree`: the checkout
 the server ran, where the schema files are): the book's floor of the schema's workload nearest the site's rows, for
 the ops it models (GEMMs, the MoE, paged logits); none for the others.
 
@@ -579,10 +579,23 @@ def route_code(tree: Path, family: str, cache: dict) -> str | None:
     return next((w for w in found if "monokernels" not in w), None) or next(iter(found), None)
 
 
+# the book's roofline in a checkout: under harness/scripts/kernel_book since the book's tools left its pages, under
+# the book's analysis/ before
+ROOFLINES = (
+    "harness/scripts/kernel_book/roofline.py",
+    "harness/skills/kernel-optimization-book/analysis/roofline.py",
+)
+
+
+def roofline(checkout: Path) -> Path | None:
+    """The book's roofline.py in ``checkout``, else None."""
+    return next((checkout / r for r in ROOFLINES if (checkout / r).is_file()), None)
+
+
 def book_floor(book: Path, tree: Path, schema: str, rows: int, cache: dict) -> float | None:
     """The book's floor (roofline.py) of the schema's workload nearest `rows` on its varying axis, us."""
     if schema not in cache:
-        script = book / "harness/skills/kernel-optimization-book/analysis/roofline.py"
+        script = roofline(book) or book / ROOFLINES[0]
         try:
             done = subprocess.run(
                 [sys.executable, str(script), str(tree / schema), "--json"],

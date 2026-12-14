@@ -51,5 +51,5 @@ for f in $(comm -13 <(echo "$before") <(find "$FK_OUT/prof" -maxdepth 1 -name '*
 done
 kill $CP 2> /dev/null
 wait $CP 2> /dev/null
-echo "a0: $(ls "$FK_OUT/prof/a0" | wc -l) trace(s), $(du -sh "$FK_OUT/prof/a0" | cut -f1)$([ -n "$ok" ] || echo ' (!) not every rank whole after 600 s')"
+echo "a0: $(find "$FK_OUT/prof/a0" -mindepth 1 -maxdepth 1 | wc -l) trace(s), $(du -sh "$FK_OUT/prof/a0" | cut -f1)$([ -n "$ok" ] || echo ' (!) not every rank whole after 600 s')"
 [ -n "$ok" ]

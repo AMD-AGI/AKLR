@@ -110,7 +110,8 @@ fi
 cat_args=(--catalogue "$CATALOGUE")
 # the optimization book ships with AKLR: its roofline floors the GEMM sites an AKLR gemm schema serves and the
 # catalogue does not (Kimi-K3 SGLang's floorless gemm sites, 3.5% of the step without it, 1.5% with it)
-[ -z "$BOOK" ] && [ -f "$TREE/harness/skills/kernel-optimization-book/analysis/roofline.py" ] && BOOK=$TREE
+[ -z "$BOOK" ] && { [ -f "$TREE/harness/scripts/kernel_book/roofline.py" ] \
+  || [ -f "$TREE/harness/skills/kernel-optimization-book/analysis/roofline.py" ]; } && BOOK=$TREE
 gap_args=(${BOOK:+--book "$BOOK"} ${SHEPHERD:+--shepherd "$SHEPHERD"})
 if [ -n "$OPCHECK" ]; then IFS=, read -ra opcheck_files <<< "$OPCHECK"; gap_args+=(--opcheck "${opcheck_files[@]}"); fi
 {
@@ -199,7 +200,9 @@ for c in $concs; do
   done
   [ -n "$last" ] || continue
   pick=${pick:-$last}
-  eval "dir=\${cap_$pick[0]} run=\${cap_$pick[1]} trace=\${cap_$pick[2]} step_ms=\${cap_$pick[3]} result=\${cap_$pick[4]}"
+  declare -n chosen="cap_$pick"
+  dir=${chosen[0]} run=${chosen[1]} trace=${chosen[2]} step_ms=${chosen[3]} result=${chosen[4]}
+  unset -n chosen
   log=$run/server.log # the run that served the trace
   cp "$o/gaps.$pick.txt" "$o/gaps.txt" && cp "$o/gaps.$pick.jsonl" "$o/gaps.jsonl"
   echo "$pick" > "$o/primary"

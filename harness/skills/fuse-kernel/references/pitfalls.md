@@ -282,7 +282,7 @@
 - **A server slow to load on a pod is not always the page cache.** serve_trace's warm.py line says how much of the
   weights the cache holds; at 99% the slowness is elsewhere. On a SaFE pod (128 cores) with two or three servers
   loading at once, MiniMax-M3.1's shards took 25-47 s each and its weights 1378 s; the same server alone was ready
-  in 716 s (inference1, 12-14). Stagger the loads of a pod's servers, or serve on a node. serve_trace drops the cache
+  in 716 s (12-14). Stagger the loads of a pod's servers, or serve on a node. serve_trace drops the cache
   only below 200 GiB of the host's free memory or where the recipe pins a CPU KV cache, and neither held.
 - **A fused path the image ships and the recipe refuses.** MiniMax-M3.1-Flash's survey priced its c1 / c2 light
   kernels (21% of the step) and its MoE segment kernel by kernel, and a skeleton was about to be written for them,

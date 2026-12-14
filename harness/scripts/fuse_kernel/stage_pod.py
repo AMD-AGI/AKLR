@@ -554,7 +554,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--ro", help="with --image: directories mounted read-only (the weights on the node's disk)"
     )
-    ap.add_argument("--gpulock", default="python3 /shared_nfs/kyle/gpushare/gpulock.py", help="with --image")
+    ap.add_argument(
+        "--gpulock", default="gpulock", help="with --image: the gpulock command (default: on the PATH)"
+    )
     ap.add_argument("--owner", default="fuse-kernel", help="with --image: the cards' gpulock owner")
     ap.add_argument("--write", required=True, type=Path)
     a = ap.parse_args(argv)
