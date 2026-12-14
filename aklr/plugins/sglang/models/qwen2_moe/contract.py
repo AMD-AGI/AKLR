@@ -464,8 +464,9 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
     },
     constraints=(
         "topk <= n_routed",
-        # makes the scales' padding a no-op
-        "model_dim % 256 == 0 and inter_dim % 256 == 0",
+        # makes w1's scale padding a no-op; w2's pads its inter_dim // 32 columns to 8 where inter_dim is an odd
+        # multiple of 128 (Qwen3.8-Flash-Next's 640 kept unpadded, SGLANG_AITER_K3_OPT=1), as sglang shuffles them
+        "model_dim % 256 == 0",
         "intermediate_pad < inter_dim",
     ),
     inputs={
