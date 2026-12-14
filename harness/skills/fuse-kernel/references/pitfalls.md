@@ -113,6 +113,13 @@
   step's GPU annotation (`gpu_user_annotation`, the union of kernel intervals in it), the steps idled 2.5%: RCCL ran
   93% of them, each all-reduce segment (2.0 ms) longer than the compute beside it (1.7 ms), the steps bound by the
   all-reduce, not by launches. A mixed step's idle and its lines' shares are read on its GPU timeline.
+- **A prefill candidate priced on a window's share of the wall.** K3.1's candidate C (12-15) was priced +2.8-3.5% at
+  c48 on the profiled window's mixed-step share (60-76%) and measured -1.3%: the daily bench spent 30-36% of its wall
+  in those steps. A window holds a stretch of steady load; 1 - the decode share counts the gaps and the queueing in.
+  The bench's share is its prompt tokens a second times a step's time a token (MiniMax-M3.1's c48: 3.93 M prompt
+  tokens in 110.1 s, 32768-token steps of 345.7 ms on the GPU's timeline: 0.38, the window's 0.50).
+  `fuse_kernel mixed --served RESULT` reads it so; c1 and c2's prefills are steps too (one 8192-row step a prompt,
+  not split by the dual-batch overlap), not 0. Two windows' mixed steps compared at one size (`--min-tokens`).
 - **A profiler driver never run without the profiler.** The driver for those counters flushed the cache with
   `torch.sum(buf, out=<a 0-dim tensor>)`, which torch 2.13 rejects: all 33 profiled passes ran the failing call and
   recorded nothing. Run a driver's cold path once with no profiler before the profiled passes.

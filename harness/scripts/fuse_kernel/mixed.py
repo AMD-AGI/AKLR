@@ -10,6 +10,12 @@ prefill batches), where a decode step's rows serve nothing. A window taken under
 steps are told apart by their names (the step's context and generation tokens), and each kind's share of the
 window's GPU time is given, beside the served pass's decode share (`--served`: price.served_share) where given.
 
+Their share of the wall is read on the bench where `--served` gives the level's pass: its prompt tokens a second
+times a step's time a token (the step on the GPU's timeline where the trace has one), what the daily bench spends in
+them. Without it the window's share is said, with a warning: a window, or 1 - the pass's decode share, counts the
+gaps and the queueing too (K3.1's candidate C, 12-15: the window's 60-76% against the bench's 30-36%, priced
++2.8-3.5%, measured -1.3%).
+
 The steps that carry a prefill are priced as `price` prices a level, at their median tokens a step: a line's time
 with no other kernel running against its floor. The all-reduces carry every token's row (8K tokens of a 6144-wide
 model: 96 MiB, against a decode step's 0.4), their floor the payload over the links; the experts read every expert at
@@ -79,6 +85,8 @@ DBO_TOKENS = 16384
 # a share of the steps with no kernel running past which the window reads host time (a profiled window's eager
 # launches), and each line's share of the GPU's busy time is the one to read
 IDLE_HOST = 0.5
+# a share of the step with the all-reduce running alone past which a compute line's room is said to be capped by it
+AR_ALONE = 0.25
 
 
 @dataclass
@@ -96,6 +104,7 @@ class Mixed:
     min_tokens: int = 0  # only the steps that carry a prefill of this many tokens or more read
     every: int = 0  # the steps that carry a prefill, whatever their tokens
     kept: int = 0  # of them, those read
+    prompts: tuple | None = None  # (the served pass's prompt tokens a second, how): their share on the bench
 
 
 def _union(spans: list) -> list:
@@ -219,6 +228,27 @@ def analyse(
     )
 
 
+def prompt_rate(result: Path) -> tuple[float, str]:
+    """A pass's prompt tokens a second (infx.bench_serving's JSON: total_input_tokens over duration), and how."""
+    r = json.loads(Path(result).read_text())
+    tokens, seconds = float(r["total_input_tokens"]), float(r["duration"])
+    return tokens / seconds, f"{tokens:.0f} prompt tokens in {seconds:.1f} s"
+
+
+def wall_share(m: Mixed) -> tuple[float, str]:
+    """The steps that carry a prefill's share of the wall and how it was read: on the bench (the pass's prompt tokens
+    a second x a step's time a token, on the GPU's timeline where there is one), else 1 - the pass's decode share,
+    else the window's."""
+    if m.prompts and m.rows:
+        span = m.timeline["span"] if m.timeline else m.span_ms
+        where = "on the GPU's timeline" if m.timeline else "its own thread's"
+        share = min(m.prompts[0] * span / 1e3 / m.rows, 1.0)
+        return share, f"the bench: {m.prompts[1]}, a step of {m.rows} tokens {span:.1f} ms {where}"
+    if m.served:
+        return 1.0 - m.served[0], "1 - the served pass's decode share"
+    return sum(share for k, (_, share) in m.shares.items() if k in ("mixed", "prefill")), "this window"
+
+
 def render(m: Mixed) -> str:
     out = [
         f"c{m.concurrency}: the window's steps by kind (share of their GPU span): "
@@ -228,13 +258,18 @@ def render(m: Mixed) -> str:
         out.append(f"  the served pass's decode steps: {100 * m.served[0]:.0f}% of its wall ({m.served[1]})")
     if m.level is None:
         return "\n".join(out + [f"  {n}" for n in m.notes])
-    lv, carry = m.level, sum(share for k, (_, share) in m.shares.items() if k in ("mixed", "prefill"))
-    wall = 1.0 - m.served[0] if m.served else carry
+    lv = m.level
+    wall, how = wall_share(m)
     out.append(
         f"  the steps that carry a prefill: {m.rows} tokens a step (median), {m.span_ms:.2f} ms each, the GPU idle "
-        f"{100 * m.idle:.0f}% of them on their own thread's kernels; {100 * wall:.0f}% of the wall "
-        + ("(the served pass)" if m.served else "(this window)")
+        f"{100 * m.idle:.0f}% of them on their own thread's kernels; {100 * wall:.0f}% of the wall ({how})"
     )
+    if not m.prompts:
+        out.append(
+            "  (!) not on the bench: give --served RESULT, the level's pass (its prompt tokens and duration); a "
+            "window's share, or 1 - the decode share, counts the gaps and the queueing too (K3.1's candidate C, "
+            "12-15: 60-76% against the bench's 30-36%, priced +2.8-3.5%, measured -1.3%)"
+        )
     carried = sum(m.shares.get(k, (0, 0.0))[0] for k in ("mixed", "prefill"))
     if m.min_tokens:
         carried = m.kept
@@ -255,6 +290,12 @@ def render(m: Mixed) -> str:
             f"{100 * (t['all_reduce'] - t['both']) / t['span']:.0f}%, idle {100 * t['idle'] / t['span']:.1f}%: the lines "
             "below read only the kernels the step's own thread launched; price on the timeline"
         )
+        if t["all_reduce"] - t["both"] >= AR_ALONE * t["span"]:
+            out.append(
+                f"  (!) the all-reduce alone {100 * (t['all_reduce'] - t['both']) / t['span']:.0f}% of a step: a compute "
+                "line's saving shortens the step only as far as the all-reduce lets it (MiniMax-M3.1's c8, 12-15: "
+                "counted at half)"
+            )
     elif m.idle >= IDLE_HOST:
         busy = sum(l.alone_us for l in lv.lines) or 1.0
         out.append(
@@ -298,7 +339,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--catalogue", type=Path)
     ap.add_argument("--hits", type=Path)
     ap.add_argument(
-        "--served", help="RESULT[:SERVER_LOG] of the level's pass, with --step-ms its decode step"
+        "--served",
+        help="RESULT[:SERVER_LOG] of the level's pass: the share of the wall on the bench; with --step-ms its decode "
+        "share too",
     )
     ap.add_argument(
         "--step-ms", type=float, default=0.0, help="the pass's decode step (survey.sh's served step)"
@@ -317,16 +360,16 @@ def main(argv: list[str] | None = None) -> int:
     events = trace.load_events(args.trace)
     steps = trace.analyse(events, args.trace).steps
     timeline = on_gpu(steps, events, args.min_tokens)
-    served = None
+    served = prompts = None
     if args.served:
         result, *log = args.served.split(":", 1)
-        if not args.step_ms:
-            ap.error("--served needs --step-ms, the pass's decode step")
-        served = price.served_share(
-            Path(result), args.concurrency, args.step_ms, Path(log[0]) if log else None
-        )
+        prompts = prompt_rate(Path(result))
+        if args.step_ms:  # the decode share beside it
+            served = price.served_share(
+                Path(result), args.concurrency, args.step_ms, Path(log[0]) if log else None
+            )
     m = analyse(steps, args.concurrency, book, w, args.tp, hit, served, args.min_tokens)
-    m.timeline = timeline
+    m.timeline, m.prompts = timeline, prompts
     print(render(m))
     if args.json:
         args.json.write_text(
@@ -340,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
                     "span_ms": m.span_ms,
                     "idle": m.idle,
                     "served": m.served,
+                    "wall_share": wall_share(m) if m.level else None,
                     "gpu_timeline": timeline,
                     "level": price.as_json(m.level) if m.level else None,
                 },
