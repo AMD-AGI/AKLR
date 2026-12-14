@@ -73,19 +73,20 @@ def test_a_window_whose_pull_request_was_closed_unmerged_is_read_again(book_week
 def test_a_rejected_first_window_is_read_again_whole_before_any_is_merged(book_week):
     book_week.pulls.append(pull(5, "CLOSED", "2027-01-03", "2027-01-09"))
     decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2027-01-03", "2027-01-16")
+    # read again from its start, a week at a time
+    assert (decided["since"], decided["until"]) == ("2027-01-03", "2027-01-09")
     assert "where the earliest unmerged window started" in decided["reason"]
 
 
-def test_a_window_after_weeks_of_closed_pull_requests_is_read_three_weeks_at_a_time(book_week):
+def test_a_window_after_weeks_of_closed_pull_requests_is_read_a_week_at_a_time(book_week):
     book_week.pulls += [
         pull(3, "MERGED", "2026-11-24", "2026-11-30", "2026-12-02T02:00:00Z"),
         pull(5, "CLOSED", "2026-12-01", "2026-12-21"),
     ]
     decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2026-12-01", "2026-12-21")
-    assert decided["branch"] == "book-weekly/2026-12-01_2026-12-21"
-    assert "ends 21 days on" in decided["reason"]
+    assert (decided["since"], decided["until"]) == ("2026-12-01", "2026-12-07")
+    assert decided["branch"] == "book-weekly/2026-12-01_2026-12-07"
+    assert "ends 7 days on" in decided["reason"]
 
 
 def test_a_rejected_window_given_by_hand_keeps_its_start(book_week):
@@ -106,7 +107,7 @@ def test_nothing_is_done_while_a_book_pull_request_is_open(book_week):
 def test_a_window_given_by_hand_is_taken_as_it_is(book_week):
     book_week.pulls.append(pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"))
     decided = book_week.phase(SUNDAY, since=date(2027, 1, 1))
-    assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-16")
+    assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-07")
 
 
 def test_a_window_that_would_start_after_its_end_does_nothing(book_week):

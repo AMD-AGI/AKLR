@@ -131,9 +131,13 @@ request: it keeps what both GPUs confirmed, with their values, takes back or rew
 request ready for review; a script refuses a pull request that still holds a claim that did not pass. One GPU check
 a pull request: GitHub starts no workflow when that update ends, so it writes no new claim. A person reviews and
 merges it; a window whose pull request is closed unmerged is read again,
-whole, and a window is at most 21 days: a longer one is read three weeks at a time.
+whole, and a window is at most 7 days, what one run decides: a longer one is read a week at a time.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
+- **Hand a run on by hand**: `workflow_run` runs `main`'s files and follows runs on `main` alone, so a run on another
+  ref (or one GitHub's chain of three did not reach) goes on with `gh workflow run book-gpu-verify.yaml --ref <ref> -f
+  claims_run=<the opening run>`, then `gh workflow run weekly-book-update.lock.yml --ref <ref> -f verify_run=<that
+  GPU check>`.
 - **Stop**: disable `weekly-book-update` (and `book-gpu-verify`) on GitHub.
 
 ## Enable it

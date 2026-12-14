@@ -32,6 +32,13 @@ on:
           newest merged book pull request's window, or where the earliest unmerged one started, or seven days back.
         type: string
         default: ""
+      verify_run:
+        description: >-
+          A run of book-gpu-verify whose results this run takes into the open book pull request: the update, for a
+          GPU check no workflow_run handed on (one dispatched on another ref, or one GitHub's chain did not reach).
+          Empty: the window above.
+        type: string
+        default: ""
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
@@ -39,8 +46,8 @@ imports: [shared/shepherd.md]
 inlined-imports: true
 
 runs-on: aklr-shepherd
-timeout-minutes: 120
-max-turns: 400
+timeout-minutes: 180
+max-turns: 600
 max-ai-credits: 5000
 model: Claude-Opus-5.5
 
@@ -74,7 +81,7 @@ steps:
       TOOLS: harness/skills/kernel-optimization-book/maintenance
       KERNEL_BOOK: harness/scripts/kernel_book
       PHASE_JSON: ${{ needs.gate.outputs.decided }}
-      VERIFY_RUN: ${{ github.event.workflow_run.id }}
+      VERIFY_RUN: ${{ github.event.workflow_run.id || inputs.verify_run }}
       STATE_DIR: /tmp/gh-aw/agent/book-weekly
     run: |
       mkdir -p "$STATE_DIR/verify"
@@ -250,7 +257,7 @@ jobs:
   agent:
     needs: [gate]
     if: needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'
-    timeout-minutes: 140
+    timeout-minutes: 200
   safe_outputs:
     needs: [gate, residue]
     if: needs.agent.result == 'success' && needs.residue.result == 'success'
@@ -296,7 +303,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PHASE: ${{ needs.gate.outputs.phase }}
-          VERIFY_RUN: ${{ github.event.workflow_run.id }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id || inputs.verify_run }}
         run: |
           before=$(git rev-parse HEAD)
           if compgen -G "/tmp/gh-aw/aw-*.patch" > /dev/null; then
@@ -367,9 +374,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SINCE: ${{ inputs.since }}
-          VERIFY_RUN: ${{ github.event.workflow_run.id }}
+          # a workflow_run's GPU check, or one a person hands on (`verify_run`)
+          VERIFY_RUN: ${{ github.event.workflow_run.id || inputs.verify_run }}
         run: |
-          if [[ $GITHUB_EVENT_NAME == workflow_run ]]; then
+          if [[ ! $VERIFY_RUN =~ ^[0-9]*$ ]]; then
+            echo "::error::verify_run is a run's number: ${VERIFY_RUN:0:40}"
+            exit 1
+          fi
+          if [[ -n $VERIFY_RUN ]]; then
             if gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"; then
               decided=$(python3 -I "$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")
             else
@@ -496,7 +508,7 @@ or `old-stack` (no kernel of it measured since the stack changed); a page you do
 `maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly` checks the table and prints its counts; a script
 after this run checks it again and refuses a pull request it fails.
 
-This is most of the run, which has 120 minutes and 400 turns: one that defers a candidate before it has used half of
+This is most of the run, which has 180 minutes and 600 turns: one that defers a candidate before it has used half of
 either has not done its work. When the input is wrong, stop rather than work around it: a file the table above
 names is missing, a candidate's `merged` day is outside the window, or `drift.txt` has no summary line at its end.
 Call `report_incomplete` saying what is wrong, and change nothing.

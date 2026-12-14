@@ -1321,10 +1321,11 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "branches": ["main"],
         "conclusion": [*WORKFLOW_RUN_CONCLUSIONS, "cancelled"],
     }
-    assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
+    assert list(on["workflow_dispatch"]["inputs"]) == ["since", "verify_run"]
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False
-    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 5000
+    assert front["max-turns"] == 600 and 0 < front["max-ai-credits"] <= 5000
+    assert front["timeout-minutes"] == 180 and front["jobs"]["agent"]["timeout-minutes"] == 200
 
     outputs = front["safe-outputs"]
     assert set(outputs) - BUILT_IN_OUTPUTS == {
@@ -1397,6 +1398,18 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$BOOK_WEEK" phase "${given[@]}")' in decide_step["run"]
     assert 'gh run download "$VERIFY_RUN" -n book-verify-results' in decide_step["run"]
     assert '"$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")' in decide_step["run"]
+    # the update follows a workflow_run's GPU check, or one a person names on any ref
+    relay = "${{ github.event.workflow_run.id || inputs.verify_run }}"
+    assert decide_step["env"]["VERIFY_RUN"] == relay and "if [[ -n $VERIFY_RUN ]]; then" in decide_step["run"]
+    for step in (*agent["steps"], *residue["steps"]):
+        assert step.get("env", {}).get("VERIFY_RUN", relay) == relay, step.get("name")
+    named = subprocess.run(
+        ["bash", "-c", decide_step["run"]],
+        env={**os.environ, "VERIFY_RUN": "1; true"},
+        capture_output=True,
+        text=True,
+    )
+    assert named.returncode == 1 and "verify_run is a run's number" in named.stdout
     assert "needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'" in agent["if"]
     assert set(jobs["safe_outputs"]["needs"]) >= {"gate", "residue"}
     assert set(doctor["needs"]) == set(jobs) - {"doctor", "conclusion", "pre_activation"}
@@ -1515,10 +1528,27 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     workflow = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())
     assert workflow["name"] == VERIFY and workflow["permissions"] == {"contents": "read"}
     assert workflow[True] == {
-        "workflow_run": {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]}
+        "workflow_run": {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]},
+        # a person hands on a run of another ref, which workflow_run does not follow
+        "workflow_dispatch": {
+            "inputs": {
+                "claims_run": {
+                    "description": "A run of weekly-book-update whose claims (the artifact book-verify) to run on "
+                    "the GPUs",
+                    "required": True,
+                    "type": "string",
+                }
+            }
+        },
     }
     plan, gpu, report = (workflow["jobs"][name] for name in ("plan", "gpu", "report"))
-    assert plan["if"] == "github.event.workflow_run.conclusion == 'success'"
+    assert plan["if"] == (
+        "github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'"
+    )
+    # every download of the claims takes the run that ended, or the one a person names
+    text = (LOCKS / f"{VERIFY}.yaml").read_text()
+    assert text.count("run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}") == 3
+    assert "run-id: ${{ github.event.workflow_run.id }}" not in text
     assert gpu["runs-on"] == "aklr-safe" and gpu["needs"] == "plan"
     assert gpu["env"]["AKLR_GPU_PRIORITY"] == "medium"
     assert (

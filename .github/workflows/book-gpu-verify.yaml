@@ -4,12 +4,20 @@ name: book-gpu-verify
 # each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
 # run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
+# A person hands on a run workflow_run does not (one on another ref: workflow_run runs main's files and follows main's
+# runs alone) by dispatching this with that run's number, and the update after it with this run's (`verify_run`).
 
 on:
   workflow_run:
     workflows: [weekly-book-update]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      claims_run:
+        description: A run of weekly-book-update whose claims (the artifact book-verify) to run on the GPUs
+        required: true
+        type: string
 
 concurrency:
   group: book-gpu-verify
@@ -25,7 +33,7 @@ env:
 
 jobs:
   plan:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -50,7 +58,7 @@ jobs:
         with:
           name: book-verify
           path: ${{ runner.temp }}/book-verify
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}
           github-token: ${{ github.token }}
       - name: Decide what to run
         id: plan
@@ -132,7 +140,7 @@ jobs:
         with:
           name: book-verify
           path: .book-verify
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}
           github-token: ${{ github.token }}
       - name: Pack the pull request's head and the claims for the GPU node
         shell: bash
@@ -229,7 +237,7 @@ jobs:
         with:
           name: book-verify
           path: ${{ runner.temp }}/book-verify
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}
           github-token: ${{ github.token }}
       - name: Write every claim NOT_RUN
         if: steps.found.outcome != 'success'
