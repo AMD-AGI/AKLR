@@ -198,7 +198,7 @@ The PR opens, or takes a push, only when all three pass:
 3. `python -m aklr validate --base origin/main --validators audit --out <a folder outside the
    checkout>`: the audit of the schemas the branch changes, as `code-lint` runs it.
 
-They need what `code-lint` installs: `requirements.txt` and a CPU torch.
+They need what `code-lint` installs: `requirements/lint.txt` and a CPU torch.
 
 ## Repair
 

@@ -108,7 +108,7 @@ safe-outputs:
     max-patch-size: 10240
     protected-files:
       policy: blocked
-      exclude: [README.md, pyproject.toml, requirements.txt]
+      exclude: [README.md, pyproject.toml]
     allow-workflows: true
     allow-full-history-fetch: true
   push-to-pull-request-branch:
@@ -119,7 +119,7 @@ safe-outputs:
     max-patch-size: 10240
     protected-files:
       policy: blocked
-      exclude: [README.md, pyproject.toml, requirements.txt]
+      exclude: [README.md, pyproject.toml]
     allow-workflows: true
     allow-full-history-fetch: true
     allow-merged-base-baseline: true

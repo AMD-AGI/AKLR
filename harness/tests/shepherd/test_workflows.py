@@ -562,7 +562,7 @@ def release_script():
 FORTNIGHTLY_TRIGGERS = {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
 BUILT_IN_OUTPUTS = {"github-app", "threat-detection", "report-failure-as-issue", "mentions"}
 WORKFLOW_RUN_CONCLUSIONS = ["success", "failure", "timed_out"]
-UPGRADE_UNPROTECTED = ["README.md", "pyproject.toml", "requirements.txt"]
+UPGRADE_UNPROTECTED = ["README.md", "pyproject.toml"]
 
 
 ANY_FAILURE = "always() && contains(needs.*.result, 'failure')"
@@ -667,6 +667,10 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
         assert (output["signed-commits"], output["allow-workflows"]) == (False, True)
         assert output["protected-files"] == {"policy": "blocked", "exclude": UPGRADE_UNPROTECTED}
         assert not {"allowed-files", "excluded-files", "auto-merge"} & set(output)
+    tracked = subprocess.run(
+        ["git", "ls-files"], cwd=REPOSITORY, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    assert set(UPGRADE_UNPROTECTED) <= {Path(path).name for path in tracked}
     assert push["allow-merged-base-baseline"] is True and "allow-merged-base-baseline" not in pull
     assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
     assert outputs["close-pull-request"] == {"max": 3, "target": "*", "required-labels": [label]}
@@ -1166,6 +1170,8 @@ def test_the_upgrades_agent_can_run_what_code_lint_runs_before_it_opens_or_pushe
     section = " ".join(skill.split("\n## Checks Before a Push\n")[1].split("\n## ")[0].split())
     for check in checks:
         assert f"`{check}" in section, check
+    named_requirements = re.compile(r"requirements[\w./-]*\.txt")
+    assert set(named_requirements.findall(section)) == set(named_requirements.findall("\n".join(installs)))
     assert " ".join(skill.split()).count("(Checks Before a Push)") == 2
     assert f"`{lint_env}/bin`" in prompt and f"`PRE_COMMIT_HOME={lint_env}/pre-commit`" in prompt
     assert "the skill's Checks Before a Push" in prompt
