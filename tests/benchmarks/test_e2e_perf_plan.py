@@ -5,7 +5,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -170,6 +173,51 @@ def test_kimi_k31_pro_recipes_pin_their_drafts():
         "sglang": ("RadixArk/Kimi-K3.1-Dflash2-Preview", "d0d8bc2e3c6d0a195d2e00a49017e71ca8d881f1"),
         "vllm": ("Inferact/Kimi-K3.1-Pro-DSpark-preview", "6a2ef20a05efe88aabbf9ecaa12d020c3b0edf94"),
     }
+
+
+@pytest.mark.parametrize(
+    ("layout", "first", "second"),
+    [
+        ("aiter_meta/csrc", "{site}/csrc -> aiter_meta/csrc", "skipped, {site}/csrc exists"),
+        ("csrc", "skipped, {site}/csrc exists", "skipped, {site}/csrc exists"),
+    ],
+    ids=["pip-install", "source-checkout"],
+)
+def test_kimi_k31_pro_on_sglang_puts_aiters_headers_where_sglang_looks(tmp_path, layout, first, second):
+    """The SGLang recipe's bash wrapper links <site-packages>/csrc to a pip-installed AITER's aiter_meta/csrc, where
+    SGLang 1.0.0's JIT looks for AITER's headers, leaves a source checkout's csrc as it is, and hands the server its
+    arguments unchanged, on every start."""
+    (group,) = groups(load_config(), models="kimik31pro-fp4", frameworks="sglang")
+    command = load_recipe(group)["launch"]["command"]
+    assert command[:2] == ["bash", "-c"] and command[3:7] == ["_", "python3", "-m", "sglang.launch_server"]
+    site = tmp_path / "site-packages"
+    (site / "aiter").mkdir(parents=True)
+    (site / "aiter" / "__init__.py").write_text("")
+    if layout == "aiter_meta/csrc":
+        (site / "aiter" / "install_mode").write_text("install")
+    (site / layout / "include").mkdir(parents=True)
+    (site / layout / "include" / "hip_reduce.h").write_text("")
+    server_args = command[7:]
+    env = {
+        **os.environ,
+        "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
+        "PYTHONPATH": str(site),
+    }
+    printer = "import json, sys; print(json.dumps(sys.argv[1:]))"
+    for expected in (first, second):
+        done = subprocess.run(
+            [*command[:4], sys.executable, "-c", printer, *server_args],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        link_line, argv_line = done.stdout.splitlines()
+        assert link_line == f"aiter headers link: {expected.format(site=site.resolve())}"
+        assert json.loads(argv_line) == server_args
+    assert (site / "csrc" / "include" / "hip_reduce.h").is_file()
+    assert (site / "csrc").is_symlink() == (layout == "aiter_meta/csrc")
 
 
 def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
