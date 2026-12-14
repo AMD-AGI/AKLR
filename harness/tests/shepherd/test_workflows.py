@@ -1461,7 +1461,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     # the last opening run's decisions: a page it found nothing to refresh on, the same drift, is taken last
     assert (
         "artifacts?name=book-weekly-decisions" in handover["run"]
-        and "select(.expired | not)" in handover["run"]
+        and '.workflow_run.head_branch == "main"' in handover["run"]
     )
     assert '--reviewed "$STATE_DIR/earlier"' in handover["run"]
     assert '--stored "$page" > "$stored" || [[ -s $stored ]]' in handover["run"]
@@ -1750,6 +1750,66 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
         ["bash", "-eo", "pipefail", "-c", check["run"]], cwd=repo, env=env, capture_output=True, text=True
     )
     assert (done.returncode != 0) is fails, (case, done.stdout, done.stderr)
+
+
+@pytest.mark.parametrize(
+    ("case", "listed", "downloaded", "taken"),
+    [
+        ("the newest of main's opening runs, a branch's and an expired one passed over", 0, 0, "42"),
+        ("no record of main's yet", None, 0, ""),
+        ("the list cannot be read: a warning, no record", 1, 0, ""),
+        ("the record cannot be downloaded: a warning, no record", 0, 1, ""),
+    ],
+)
+def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
+    tmp_path, case, listed, downloaded, taken
+):
+    front = read_workflow_source(BOOK)[0]
+    (handover,) = [step for step in front["steps"] if step.get("name") == "Hand the week over"]
+    run = handover["run"]
+    start = run.index("# the drifted pages the last opening run on main")
+    snippet = run[start : run.index('python3 "$TOOLS/book_weekly.py" drift', start)]
+    artifacts = [
+        {
+            "expired": False,
+            "workflow_run": {"id": 7, "head_branch": "kyle/acceptance"},
+        },  # a dispatch on a branch
+        {"expired": True, "workflow_run": {"id": 6, "head_branch": "main"}},
+        {"expired": False, "workflow_run": {"id": 42, "head_branch": "main"}},
+        {"expired": False, "workflow_run": {"id": 41, "head_branch": "main"}},
+    ]
+    if listed is None:
+        artifacts = artifacts[:2]
+    (tmp_path / "artifacts.json").write_text(json.dumps({"artifacts": artifacts}))
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    # gh's own --jq, run by jq; a download that writes the record or fails
+    (fake / "gh").write_text(
+        "#!/bin/bash\n"
+        'if [[ $1 == api ]]; then (( LISTED == 0 )) || exit 1; jq -r "$4" "$ARTIFACTS"; exit; fi\n'
+        '(( DOWNLOADED == 0 )) || exit 1; echo "$3" > "$TAKEN"; mkdir -p "$7"; touch "$7/decisions.tsv"\n'
+    )
+    (fake / "gh").chmod(0o755)
+    state = tmp_path / "state"
+    env = {
+        **os.environ,
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "GH_REPO": "o/r",
+        "STATE_DIR": str(state),
+        "ARTIFACTS": str(tmp_path / "artifacts.json"),
+        "LISTED": str(listed or 0),
+        "DOWNLOADED": str(downloaded),
+        "TAKEN": str(tmp_path / "taken"),
+    }
+    done = subprocess.run(["bash", "-eo", "pipefail", "-c", snippet], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, (case, done.stderr)
+    if taken:
+        assert (tmp_path / "taken").read_text().strip() == taken and (
+            state / "earlier/decisions.tsv"
+        ).is_file()
+    else:
+        assert not (state / "earlier").exists(), case
+    assert ("::warning::" in done.stdout) is bool(listed or downloaded), case
 
 
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():

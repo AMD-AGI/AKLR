@@ -100,10 +100,15 @@ steps:
         # 1: an entry of the case mappings is wrong, the agent's to fix, and the report is whole; `drift` refuses one
         # that did not run to its end
         python3 "$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]
-        # the drifted pages the last opening run found nothing to refresh on: the same drift is taken last
-        earlier=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" \
-          --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-        [[ -z $earlier ]] || gh run download "$earlier" -n book-weekly-decisions -D "$STATE_DIR/earlier"
+        # the drifted pages the last opening run on main found nothing to refresh on: the same drift is taken last.
+        # An optional record: when it cannot be listed or downloaded, every page is taken in its order.
+        earlier=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" --jq \
+          '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][0].workflow_run.id // empty') ||
+          { echo "::warning::The last opening run's decisions could not be listed: no page is taken last"; earlier=; }
+        if [[ -n $earlier ]] && ! gh run download "$earlier" -n book-weekly-decisions -D "$STATE_DIR/earlier"; then
+          echo "::warning::The decisions of run $earlier could not be downloaded: no page is taken last"
+          rm -rf "$STATE_DIR/earlier"
+        fi
         python3 "$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt" --repo-dir . --cases "$KERNEL_BOOK/cases" \
           --stack stack.json --reviewed "$STATE_DIR/earlier" --out "$STATE_DIR"
         mkdir -p "$STATE_DIR/drift_stored"
