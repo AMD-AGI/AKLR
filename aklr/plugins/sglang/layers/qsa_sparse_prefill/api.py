@@ -33,11 +33,15 @@ NO_PREFIX_MIN_ROWS = 1024
 def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     """Whether the op takes forward_extend's call: the plain prefill branch, whose current chunk is written to the
     pool. The speculative branches (verify, draft extend), context parallelism and a call that does not write the
-    chunk stay with sglang; so does a chunk with no cached prefix on an fp8 pool, which sglang attends with the
-    chunk's own bf16 K/V rather than the pool's fp8 copy, and one with no cached prefix and few rows."""
+    chunk stay with sglang; so does a pool that keeps only this rank's pages (sglang 1.0.0's logical-page KV
+    sharding: its extend reads the prefix from the shard scratch by that scratch's slot table), a chunk with no
+    cached prefix on an fp8 pool, which sglang attends with the chunk's own bf16 K/V rather than the pool's fp8
+    copy, and one with no cached prefix and few rows."""
     import torch
 
     if topk_indices is None or not save_kv_cache:
+        return False
+    if self._kv_shard_pool is not None:
         return False
     if self._is_speculative_paged_mode(forward_batch.forward_mode):
         return False
@@ -53,7 +57,8 @@ def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     has_prefix = any(int(n) != int(e) for n, e in zip(lengths, extend))
     if has_prefix:
         return True
-    bf16_pool = self.token_to_kv_pool.get_key_buffer(layer.layer_id).dtype == torch.bfloat16
+    # the layer's pool as the write below reaches it (no wait for a load-back: only its dtype is read)
+    bf16_pool = self.kv_layers.layer(layer.layer_id).key().dtype == torch.bfloat16
     return bf16_pool and topk_indices.shape[0] >= NO_PREFIX_MIN_ROWS
 
 
@@ -61,10 +66,11 @@ def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
 # to the pool as sglang writes them, then the op reads every selected token straight from the pool; sglang packs every
 # request's whole context into a bf16 copy and runs its Triton kernel on that (or, without a cached prefix, on the
 # chunk's own K/V, which a bf16 pool holds unchanged). Around sglang's call: when the op declines after the write,
-# sglang's own chain runs without writing the chunk again.
+# sglang's own chain runs without writing the chunk again. sglang 1.0.0 writes and reads a layer's K and V through
+# the pool's layer router (0.5.23 through the pool's own set_kv_buffer and get_key_buffer), as the route does.
 @sglang_route(
     "sglang.srt.layers.attention.qwen_sparse_attn_backend.QwenSparseAttnBackend.forward_extend",
-    versions=("0.5.23",),
+    versions=("1.0.0",),
     around=True,
 )
 def _forward_extend(
@@ -87,14 +93,16 @@ def _forward_extend(
             topk_indices=topk_indices,
             **kwargs,
         )
-    self.token_to_kv_pool.set_kv_buffer(layer, forward_batch.out_cache_loc, k, v)
+    # sglang's own write, then the layer's K and V as its attention reads them (once a layer-wise host load-back
+    # brought them in)
+    self.kv_layers.layer(layer.layer_id).store(layer, forward_batch.out_cache_loc, k, v)
     q = q.reshape(-1, layer.tp_q_head_num, layer.head_dim)
     rows = topk_indices.shape[0]
-    pool = self.token_to_kv_pool
+    kv = self.kv_layers.read(layer.layer_id)
     output = qsa_sparse_prefill(
         q=q[:rows].contiguous(),
-        k_cache=pool.get_key_buffer(layer.layer_id),
-        v_cache=pool.get_value_buffer(layer.layer_id),
+        k_cache=kv.key(),
+        v_cache=kv.value(),
         req_to_token=self.req_to_token_pool.req_to_token,
         req_pool_indices=forward_batch.req_pool_indices.to(torch.int32),
         cu_seqlens_q=F.pad(forward_batch.extend_seq_lens.to(q.device).cumsum(0, dtype=torch.int32), (1, 0)),
