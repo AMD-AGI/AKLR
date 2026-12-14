@@ -329,12 +329,29 @@ def test_a_step_without_a_cache_or_a_context_stays_with_vllm(vllm):
     assert api.decode_step(attention_of(), torch.zeros(ROWS, 8)) is None
 
 
+def test_the_route_takes_vllms_parameters():
+    assert list(inspect.signature(ATTENTION).parameters) == ["self", "positions", "hidden_states", "shard"]
+
+
 def test_a_step_that_is_not_the_ops_makes_no_call(monkeypatch):
     op, attention = Op(), attention_of()
     monkeypatch.setattr(api, "muse_spark_attn_core", op)
     monkeypatch.setattr(api, "decode_step", lambda attention, hidden_states: None)
     assert ATTENTION(attention, torch.arange(ROWS), torch.zeros(ROWS, 8)) is FallbackReason.OUT_OF_CONTRACT
     assert op.calls == [] and attention.calls == []
+
+
+def test_a_token_sharded_step_goes_back_to_vllm_untouched(monkeypatch):
+    """vLLM 0.35.0 hands the attention a shard of the step's rows (``shard``) where it keeps the stream by token:
+    its forward gathers the rows before the projection and reduce-scatters the output, which the op does not
+    state. Such a step is vLLM's whatever its rows are: neither the step nor the op is asked."""
+    op, attention, asked = Op(), attention_of(), []
+    monkeypatch.setattr(api, "muse_spark_attn_core", op)
+    monkeypatch.setattr(api, "decode_step", lambda attention, hidden_states: asked.append(attention))
+    shard = SimpleNamespace(num_tokens=ROWS)
+    reason = ATTENTION(attention, torch.arange(ROWS), torch.zeros(ROWS, 8), shard)
+    assert reason is FallbackReason.OUT_OF_CONTRACT
+    assert asked == [] and op.calls == [] and attention.calls == []
 
 
 def step_of(attention):

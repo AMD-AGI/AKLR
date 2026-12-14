@@ -11,7 +11,7 @@ from aklr.plugins.vllm.models.muse_spark.attn_core.contract import MUSE_SPARK_AT
 
 __all__ = ["DecodeStep", "attend", "decode_step", "muse_spark_attn_core"]
 
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 
 
 @api(MUSE_SPARK_ATTN_CORE)
@@ -206,11 +206,15 @@ def attend(attention, positions, qkv):
     "vllm.models.muse_spark.amd.model.MuseSparkAttention.forward",
     versions=_VERSIONS,
 )
-def _attention(self, positions, hidden_states):
+def _attention(self, positions, hidden_states, shard=None):
     """MuseSparkAttention.forward with the stretch between its QKV projection and its output gate as one
     op: vLLM's own QK-norm + RoPE + KV-cache insert (one launch) and the attention aiter runs after it,
     whose kernel reads the keys and values it has just made. A call the op does not state or does not
-    serve runs vLLM's two, on the projection already made."""
+    serve runs vLLM's two, on the projection already made. A step whose stream vLLM 0.35.0 keeps by token
+    (``shard``: its attention gathers the step's rows before the projection and reduce-scatters its
+    output) is vLLM's forward."""
+    if shard is not None:
+        return FallbackReason.OUT_OF_CONTRACT
     step = decode_step(self, hidden_states)
     if step is None:
         return FallbackReason.OUT_OF_CONTRACT
