@@ -3,7 +3,6 @@
 """Build K1 (attention seam and front), K2 (attention back, seam, MoE and TP
 all-reduces) and the FFN launch (seam, MoE and TP all-reduce)."""
 
-import os as _os
 
 import flydsl.compiler as flyc
 import flydsl.expr as fx
@@ -20,7 +19,6 @@ from aklr.plugins.sglang.monokernels.common.epoch import (
     gstore,
     kernel_symbol,
 )
-from aklr.plugins.sglang.monokernels.common.code_warm import warm_code
 from aklr.plugins.sglang.monokernels.common.mx import clamp_fp8
 from aklr.plugins.sglang.monokernels.common.ops import (
     CM_DEV,
@@ -37,7 +35,7 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     xshfl,
 )
 from aklr.plugins.sglang.monokernels.common.numa import local_copy, xcc_id
-from aklr.plugins.sglang.monokernels.common.select import SELZ, select_row, select_words, select_zero
+from aklr.plugins.sglang.monokernels.common.select import select_row, select_words, select_zero
 from aklr.plugins.sglang.monokernels.common.plan import (
     BLOCKS,
     NUMA_PAGE,
@@ -50,10 +48,7 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     key_tuple,
     pair_layout,
 )
-from aklr.plugins.sglang.monokernels.common.stamps import TL_EP, TL_POINTS, TL_SLOTS, stamp, stamp_val, timeline_row
-from aklr.plugins.sglang.monokernels.common.stamps import SF_MODE, SF_TAG  # TMP-SF
-from aklr.plugins.sglang.monokernels.common.stamps import stamp_dep  # TMP-TL
-from aklr.plugins.sglang.monokernels.common.ops import clock  # TMP-TL
+from aklr.plugins.sglang.monokernels.common.stamps import TL_POINTS, stamp, timeline_row
 from aklr.plugins.sglang.monokernels.common.sync import (
     Mailbox,
     dreg,
@@ -66,12 +61,11 @@ from aklr.plugins.sglang.monokernels.common.sync import (
 
 from .attention.device import Dual
 from .indexer import index_plan as ip
-from .indexer.score_fp4 import IQT_ROW as _IQT_ROW_S, ROWS_LDS_WORDS, TLG_ROW, one_piece_ctas, stage_iscore4
+from .indexer.score_fp4 import IQT_ROW as _IQT_ROW_S, ROWS_LDS_WORDS, one_piece_ctas, stage_iscore4
 
 from .attention import back as mb_back
 from .attention import compressor
 from .attention import front as mb_front
-from .attention import gemv as mb_gemv  # TMP-SENT
 from .attention import index_query
 from .attention.plan import (
     WINDOW,
@@ -160,38 +154,33 @@ class MonoBuild(msgspec.Struct, frozen=True):
     # SGLANG_AMD_MONO_DSV41_IW_SPLIT: the index head weights a (tile, split) a CTA, summed
     # in the tail (``index_query.run_iw_split``), not a tile's every split on one CTA
     iw_split: bool = False
-    # SGLANG_AMD_MONO_DSV41_FUSED_LAYER: K1 and K2 of a layer without an indexer as one
+    # aklr: K1 and K2 of a layer without an indexer as one
     # launch (``build_mono_layer``)
     fused: bool = False
-    # SGLANG_AMD_MONO_DSV41_RED_FOLD: K2 leaves its MoE's TP partials in the peer FFN
+    # aklr: K2 leaves its MoE's TP partials in the peer FFN
     # region (no reduce into ``out``) and the next layer's K1 sums them in its slices
     defer_red: bool = False  # K2: no MoE reduce
     pend_peer: bool = False  # K1: the owed post's x from the previous K2's partials
-    # SGLANG_AMD_MONO_DSV41_SENT: the sublayers' TP partials (wo_b's, the MoE down's) as
+    # aklr: the sublayers' TP partials (wo_b's, the MoE down's) as
     # sentinel words in the peer buffer's SATTN / SFFN (``sent_offsets``), not tagged
     # pairs: half the bytes over XGMI, each word re-armed by its reader
     sent: bool = False
-    # SGLANG_AMD_MONO_DSV41_SX8 (ROCm/ATOM's slice_x8): K1's slices hand wqkv_a the
+    # aklr (ROCm/ATOM's slice_x8): K1's slices hand wqkv_a the
     # normed input's MXFP8 themselves, x w without the rstd (q_norm and kv_norm cancel
     # it), as tagged words: no norm stage, no XRDY flags (``sx8_fits``)
     sx8: bool = False
-    # SGLANG_AMD_MONO_DSV41_KSEL (aklr): an index source's K2 selects its top-k itself
-    # (``common.select``) on a one-piece FULL step: 1 from K2i's logits, 2 scoring them
-    # too (``score_fp4``, on the index plane's ``kp8`` layout), so no top-k launch runs
+    # aklr: 2, an index source's K2 scores its top-k (``score_fp4``, on the index plane's
+    # ``kp8`` layout) and selects it (``common.select``) itself on a one-piece FULL step,
+    # so no K2i and no top-k launch runs
     ksel: int = 0
     kp8: bool = False
-    # aklr, SGLANG_AMD_MONO_DSV41_SHARD (ROCm/ATOM's sharded seams): the fused layer's
+    # aklr (ROCm/ATOM's sharded seams): the fused layer's
     # attention seam (``shard_a``) / FFN seam (``shard_f``) computes this rank's SLICES / tp
     # slices only and puts their hand-offs to every rank (``shard_layout``); the sublayer
     # partials of a sharded seam's columns go to their owner alone, so ``shard_f`` holds
     # the next launch to ``shard_a`` (its residual columns are its owner's alone)
     shard_a: bool = False
     shard_f: bool = False
-    # aklr, SHARD 3: a ``shard_f`` seam puts its R_new columns to every rank (RESG) and
-    # every rank's down partials as unsharded (``shard_g``), so the next launch's
-    # attention seam runs unsharded on the gathered rows (``resg_in``) for its residual
-    shard_g: bool = False
-    resg_in: bool = False
 
 
 # K1's compressor arguments (``attention.compressor``), 0 where the launch has none
@@ -220,86 +209,29 @@ def route_of(key: MonoBuild) -> dict:
     return {f: getattr(key, f) for f in ROUTE}
 
 
-KA = int(_os.environ.get("SGLANG_AMD_MONO_KA", "1"))  # TMP-KA
-FKP = int(_os.environ.get("SGLANG_AMD_MONO_FKP", "1"))  # TMP-FKP
-_PSLEEP = int(_os.environ.get("SGLANG_AMD_MONO_PSLEEP", "1"))  # TMP-PS
-# TMP-SC0: the fused index layer's scoring CTAs from this one on (past K1's slice, gate,
-# norm and key-table CTAs, whose front ends late)
-SC0 = int(_os.environ.get("SGLANG_AMD_MONO_SC0", "144"))
-IWD0_SX8 = int(_os.environ.get("SGLANG_AMD_MONO_IWD0", "112"))  # TMP-IWD0
-# TMP-CFUSE: the fused index layer's compressor (``ilayer_fits``): its GEMM tasks from CTA
-# CG0 on, its rows' finish from CTA CF0 on (-1: the head weights' last CTAs); CXE: the
-# GEMM's weights issued behind the wqkv's, else in q's wait
-# CPOS: 1: the compressor past the CTA's K1 work (the GEMM from CTA 144, the finish on
-# CTAs 80 .., an index query's, no GEMM's), off the index query's path; 0: in q's wait
-CPOS = int(_os.environ.get("SGLANG_AMD_MONO_CPOS", "0"))
-CG0 = int(_os.environ.get("SGLANG_AMD_MONO_CG0", "144" if CPOS else "176"))
-CF0 = int(_os.environ.get("SGLANG_AMD_MONO_CF0", "80" if CPOS else "-1"))
-CXE = int(_os.environ.get("SGLANG_AMD_MONO_CXE", "1"))
-# CPF: with CPOS, the GEMM's weights still issued behind the wqkv's (held through K1)
-CPF = int(_os.environ.get("SGLANG_AMD_MONO_CPF", "1"))
-# CDW: only the scoring CTAs whose chunks reach the step's new keys wait for them
-CDW = int(_os.environ.get("SGLANG_AMD_MONO_CDW", "1"))
+# the fused index layer's scoring CTAs from this one on (past K1's slice, gate, norm and
+# key-table CTAs, whose front ends late)
+SC0 = 144
+IWD0_SX8 = 112
+# the fused index layer's compressor (``ilayer_fits``): its GEMM tasks from CTA CG0 on, its
+# rows' finish on the head weights' last CTAs, the GEMM's weights issued behind the wqkv's
+CG0 = 176
 
 
 def cfin0(s: int) -> int:
     """The fused index layer's first compressor finish CTA (a row each)."""
-    return CF0 if CF0 >= 0 else IWD0_SX8 + index_query.HEADS - s
+    return IWD0_SX8 + index_query.HEADS - s
 
 
 # the fused index layer's compressor arguments (K2's ``comp`` names taken: prefixed)
 CX_ARGS = {"cx_" + n[len("comp_") :]: n for n in COMP_ARGS64 + COMP_ARGS32}
-# TMP-PRO: the launch's prologue. 1: the epoch mark past the slice; 2: the split's key entry
-# loads at the start, its window load past the slice; 4: the slice's loads and the pend
-# partials' first words (both epoch parities) at the start, before the epoch lands
-PRO = int(_os.environ.get("SGLANG_AMD_MONO_PRO", "0"))
-# aklr shard v2 (ROCm/ATOM's): the sharded attention seam a task a (slice, destination
-# rank), each CTA's puts to one rank, the slice computed tp times; 3: the FFN seam's too
-SHV2 = int(_os.environ.get("SGLANG_AMD_MONO_SHV2", "3"))  # TMP-SHV2
 
 
-def _fv2(key) -> bool:  # TMP-SHV2
-    """aklr shard v2's FFN seam: (slice, destination) tasks, on a launch whose attention
-    seam's are (the CTA's R_new slice in its LDS)."""
-    return bool(key.shard_a and key.shard_f and (SHV2 & 3) == 3)
+def _fv2(key) -> bool:
+    """aklr shard v2 (ROCm/ATOM's) FFN seam: (slice, destination rank) tasks, on a launch
+    whose attention seam's are (the CTA's R_new slice in its LDS)."""
+    return bool(key.shard_a and key.shard_f)
 
-
-# TMP-KTAG: the fused index layer's split polls its top-k entries as tagged pairs (no KRDY
-# flag then load), its rows' flags and q polled first, under the select
-KTAG = _os.environ.get("SGLANG_AMD_MONO_KTAG", "1") == "1"
-# TMP-ITP: the fused index layer's select loads its row bound and page table row ahead of
-# its wait on the scorers (off the select's critical path)
-ITP = _os.environ.get("SGLANG_AMD_MONO_ITP", "1") == "1"
-# TMP-TLG: the fused index layer's scorers put their logits as tagged pairs, which the
-# select CTAs poll (no ISF flag hop, no reload)
-TLG = _os.environ.get("SGLANG_AMD_MONO_TLG", "0") == "1"
-# TMP-TLF: a timeline build's scorer marks (90, 91 on the scoring CTAs) and the select's
-# fine marks, remapped onto the select CTAs' unused points
-TLF = _os.environ.get("SGLANG_AMD_MONO_TLF", "0") == "1"
-_TLF_MAP = {96: 80, 97: 81, 98: 82, 99: 83, 94: 48, 93: 50}
-
-
-class _FineMark:  # TMP-TLF
-    fine = True
-
-    def __init__(self, c):
-        self.c = c
-
-    def __call__(self, p):
-        stamp(self.c, _TLF_MAP.get(p, p))
-
-
-def _cta_ranges(env, default, total):  # TMP-IQMAP
-    v = _os.environ.get(env, default)
-    if not v:
-        return None
-    r = [tuple(int(x) for x in p.split(":")) for p in v.split(",")]
-    assert sum(n for _, n in r) == total, (env, v)
-    return r
-
-
-IQ_RANGES = _cta_ranges("SGLANG_AMD_MONO_IQMAP", "", 128)  # TMP-IQMAP
-IW_RANGES = _cta_ranges("SGLANG_AMD_MONO_IWMAP", "", 32)  # TMP-IQMAP
 
 # the FFN's arguments: a launch re-reads them from its kernarg segment where the FFN starts
 FFN_ARGS = (
@@ -380,10 +312,8 @@ LAYER_FFN = {
 }
 
 
-def _early_args(ka, res_in, comb_in, post_in, hc_fn):  # TMP-KA
-    if KA:
-        return vars(ka("res_in", "comb_in", "post_in", "hc_fn"))
-    return {"res_in": res_in, "comb_in": comb_in, "post_in": post_in, "hc_fn": hc_fn}
+def _early_args(ka, res_in, comb_in, post_in, hc_fn):
+    return vars(ka("res_in", "comb_in", "post_in", "hc_fn"))
 
 
 def _variant(key: MonoBuild) -> dict:
@@ -394,7 +324,6 @@ def _variant(key: MonoBuild) -> dict:
     return (
         out
         | ({"tl": 1} if key.timeline else {})
-        | ({"ts": TL_SLOTS} if key.timeline and TL_SLOTS > 1 else {})  # TMP-TL
         | ({"p": 1} if key.tok_par else {})
         | ({"sh": 1} if key.shuffled else {})
         | ({"c": key.comp} if key.comp else {})
@@ -409,44 +338,10 @@ def _variant(key: MonoBuild) -> dict:
         | ({"p8": 1} if key.kp8 else {})
         | ({"x8": 1} if key.sx8 else {})
         | (
-            {"sd": int(key.shard_a) + 2 * int(key.shard_f) + 4 * int(key.shard_g) + 8 * int(key.resg_in)}
-            if key.shard_a or key.shard_f or key.resg_in
+            {"sd": int(key.shard_a) + 2 * int(key.shard_f)}
+            if key.shard_a or key.shard_f
             else {}
         )
-        | ({"bw": moe.BWDUP} if moe.BWDUP else {})  # TMP-BW
-        | ({"rd": moe.RDUP} if moe.RDUP else {})  # TMP-RD
-        | ({"rp": moe.RPS} if moe.RPS else {})  # TMP-RPS
-        | ({"rx": moe.RPX} if moe.RPX else {})  # TMP-RPX
-        | ({"rq": moe.RPRE} if moe.RPRE else {})  # TMP-RPRE
-        | ({"ud": moe.UGD * 10 + moe.UGDA} if moe.UGD else {})  # TMP-UGD
-        | ({"ps": _PSLEEP} if _PSLEEP != 4 else {})  # TMP-PS
-        | ({"ro": 1} if moe.ROUTE_OLD else {})  # TMP-RO
-        | ({"ka": KA} if KA else {})  # TMP-KA
-        | ({"fk": FKP} if key.fused and FKP else {})  # TMP-FKP
-        | ({"se": mb_gemv.SENT} if mb_gemv.SENT != 1 else {})  # TMP-SENT
-        | ({"ch": mb_back.COMB_HEADS} if mb_back.COMB_HEADS != 8 else {})  # TMP-CH
-        | ({"tr": mb_back.TPR} if mb_back.TPR else {})  # TMP-TPR
-        | ({"xv": mb_front.X8V} if key.sx8 and mb_front.X8V else {})  # TMP-XV
-        | ({"qs": mb_front.QSENT} if mb_front.QSENT else {})  # TMP-QSENT
-        | ({"fa": mb_front.FATT} if key.fused and mb_front.FATT else {})  # TMP-FATT
-        | ({"sf": f"{SF_TAG}m{SF_MODE}"} if SF_TAG else {})  # TMP-SF
-        | ({"kg": 1} if key.fused and key.ksel and KTAG else {})  # TMP-KTAG
-        | ({"ip": 1} if key.fused and key.ksel and ITP else {})  # TMP-ITP
-        | ({"pr": PRO} if PRO else {})  # TMP-PRO
-        | ({"s2": SHV2} if SHV2 and key.shard_a else {})  # TMP-SHV2
-        | ({"su": moe.SHUP} if moe.SHUP else {})  # TMP-SHUP
-        | ({"gp": moe.UGP} if moe.UGP else {})  # TMP-UGP
-        | ({"gw": moe.UGW} if moe.UGW else {})  # TMP-UGW
-        | ({"xn": moe.XQN} if moe.XQN else {})  # TMP-XQN
-        | ({"x8c": moe.X8C} if moe.X8C > 1 else {})  # TMP-X8C
-        | ({"xl": moe.X8L} if moe.X8L else {})  # TMP-X8L
-        | ({"wl": mb_front.WQBL} if key.index and mb_front.WQBL else {})  # TMP-WQBL
-        | ({"iw": IWD0_SX8} if key.index and IWD0_SX8 != 112 else {})  # TMP-IWD0
-        | ({"iqe": mb_front.IQE} if key.index and mb_front.IQE else {})  # TMP-IQE
-        | ({"iqt": 1} if key.index and index_query.IQT else {})  # TMP-IQT
-        | ({"tlg": 1} if key.index and TLG else {})  # TMP-TLG
-        | ({"tf": 1} if key.timeline and TLF else {})  # TMP-TLF
-        | ({"cq": f"{CPOS}{CPF}{CXE}{CDW}g{CG0}f{str(CF0).replace('-', 'm')}"} if key.comp and key.fused else {})  # TMP-CPOS
         | (
             {"dl": f"{key.delay_slot}x{key.delay_us}x{key.delay_base}x{key.delay_n}"}
             if key.delay_slot
@@ -505,14 +400,12 @@ def scratch_plan(s: int, tp: int, timeline: bool = False, **route) -> tuple[dict
     place({n: (o - lo, n_) for n, (o, n_) in mr.items()})
     place({"normed": (0, s * HIDDEN * 2), "xrdy_moe": (s * HIDDEN * 2 + 256, s * 8)})
     place({"krdy": (0, s * 8)})  # an index source's key table, a flag a token
-    # TMP-KTAG: the fused index layer's top-k page indices as tagged pairs (``_select_topk``)
+    # the fused index layer's top-k page indices as tagged pairs (``_select_topk``)
     place({"ktag": (0, s * ip.TOPK * 8)})
     place({"isf": (0, BLOCKS * 8)})  # ``MonoBuild.ksel`` 2: a scoring CTA's logits, a flag
-    if TLG:  # TMP-TLG: the fused index layer's logits as tagged pairs
-        place({"ilt": (0, s * TLG_ROW * 8)})
     # the fused index layer's: its index query's tasks and head weight pairs done, a flag each
     place({"iqd": (0, index_query.iqd_flags(s) * 8)})
-    place({"iqt": (0, s * index_query.IQT_ROW * 8)})  # TMP-IQT: tagged query rows
+    place({"iqt": (0, s * index_query.IQT_ROW * 8)})  # tagged query rows
     place({"cdone": (0, s * 8)})  # the fused index layer's compressor rows, a flag a row
     place(compressor.comp_scratch(s))
     place(index_query.iw_scratch(s))
@@ -521,7 +414,7 @@ def scratch_plan(s: int, tp: int, timeline: bool = False, **route) -> tuple[dict
     place({"kvrow": (0, s * mb_back.KV_ROW * 4)})
     place({"kvrdy": (0, s * 8), "gmix": (256, s * seam.GMIX * 8)})
     if timeline:
-        place({"timeline": (0, BLOCKS * TL_POINTS * 8 * TL_SLOTS)})  # TMP-TL slots
+        place({"timeline": (0, BLOCKS * TL_POINTS * 8)})
     place({"numaw": (0, 4)})  # the dual area's copy word, measured once (``common.numa``)
     items = [(n, out[n][1]) for n in DUAL_REGIONS if n in out and dual_fits(out[n][1])]
     start = -(-off // NUMA_PAGE) * NUMA_PAGE
@@ -853,10 +746,9 @@ def build_mono_k1(key: MonoBuild):
         **({"q": 1} if key.iq else {}),
         **_variant(key),
     )
-    # the name's env variants (``_variant``) are read outside FlyDSL's global scan
-    keyed = (*key_tuple(key, SOURCES), ("name", name))
+    keyed = key_tuple(key, SOURCES)
     half = peer_half_bytes(tp)
-    ka = KernArgs()  # TMP-KA bound to k1 below
+    ka = KernArgs()  # bound to k1 below
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def k1(
@@ -1016,13 +908,11 @@ def build_mono_k1(key: MonoBuild):
             c["index"] = key.index
             if const_expr(key.iq):
                 c["iq_chains"] = index_query.iq_chains(s)
-            if const_expr(KA and not key.tok_par):  # TMP-KA
+            if const_expr(not key.tok_par):
                 c["ka"] = ka
                 c["ka_names"] = [n for n in fargs if n in K1_RELOAD]
             if const_expr(key.timeline):
-                c["tl"] = timeline_row(scratch, layout["timeline"][0], bid, ep)
-            stamp(c, 48)  # TMP-TL
-            stamp_val(c, TL_EP, lambda: ep)  # TMP-TL
+                c["tl"] = timeline_row(scratch, layout["timeline"][0], bid)
             amb = Mailbox(tag)
             tid = fx.thread_idx.x
             ca = {
@@ -1065,7 +955,6 @@ def build_mono_k1(key: MonoBuild):
                 "aux_on": aux_out != 0,
             }
             bind_regions(ca, scratch, layout, copies, ("lin", "pmix", "lssq"), addr=True)
-            ca["tl"] = c.get("tl")  # TMP-TL
             if const_expr(sx8):
                 ca["sx8_put"] = lambda t, task, l, ys: sx8_put(c, t, task, l, ys)
             if const_expr(key.pend_peer):
@@ -1100,7 +989,6 @@ def build_mono_k1(key: MonoBuild):
                         # the slice's own loads go out ahead of the wait on the partials
                         pre = seam.slice_prefetch(ca, task)
                         seam.stage_reduce_pend(ca, task)
-                        stamp(c, 41)  # TMP-TL
                         seam.stage_slice(ca, task, pre)
                     else:
                         seam.stage_slice(ca, task)
@@ -1125,13 +1013,11 @@ def build_mono_k1(key: MonoBuild):
             def seam_gate():
                 # only K2 reads the mixes, so they fill q's wait; the gate's LDS aliases the front's
                 gpu.barrier()
-                if const_expr(KA and not key.tok_par):  # TMP-KA
-                    _kg = vars(ka(*K1_GATE))  # TMP-TL
+                if const_expr(not key.tok_par):
+                    _kg = vars(ka(*K1_GATE))
                     ca["args"] = ca["args"] | _kg
-                    stamp_dep(c, 59, list(_kg.values()))  # TMP-TL
                 for t in range(first_task(bid, GATE0), own_n, BLOCKS):
                     seam.stage_gate(ca, t)
-                stamp(c, 77)  # TMP-TL
                 if const_expr(key.iq):
                     # the head weights fill the same wait: the wqkv's LDS is free by now
                     if const_expr(key.iw_split):
@@ -1376,7 +1262,7 @@ def build_mono_k1(key: MonoBuild):
             epoch,
         ).launch(grid=(BLOCKS,), block=(THREADS,), stream=stream)
 
-    ka.bind(k1)  # TMP-KA
+    ka.bind(k1)
     return launch
 
 
@@ -1498,19 +1384,6 @@ def _spre_view(alloc, s, pre=False):
 
 
 @flyc.jit
-def push_rows(c, task):
-    """aklr SHARD 3 (``MonoBuild.shard_g``): slice ``task``'s R_new rows (``rl``, f32
-    LDS) to every rank's RESG, ``[task][token][stream][column]`` as bf16 pairs."""
-    s, tid = c["S"], c["tid"]
-    n4 = s * seam.KT // 4
-    for k in range_constexpr(-(-n4 // THREADS)):
-        i = tid + THREADS * k
-        if i < n4:
-            vs = [fx.ptr_load(c["rl"] + (4 * i + j)) for j in range(4)]
-            c["put_bf"](c["resg"], task * (s * seam.KT) + 4 * i, vs)
-
-
-@flyc.jit
 def run_ffn(
     key: MonoBuild,
     lds,
@@ -1542,9 +1415,8 @@ def run_ffn(
     bid = fx.block_idx.x
     tid = fx.thread_idx.x
     rpre = None
-    if const_expr(moe.RPRE):  # TMP-RPRE
-        # the router's gate rows in flight through the seam
-        rpre = moe.router_prefetch(a["gate_w"], rs, bid, tid % 64, tid // 64)
+    # the router's gate rows in flight through the seam
+    rpre = moe.router_prefetch(a["gate_w"], rs, bid, tid % 64, tid // 64)
     sl = lds.seam.peek()
     scratch = a["scratch"]
     seam_args = (
@@ -1589,7 +1461,7 @@ def run_ffn(
         assert not key.tok_par and BLOCKS >= SLICES
         ca["spre"] = early[0]
     if const_expr(key.timeline):
-        ca["tl"] = timeline_row(scratch, layout["timeline"][0], bid, ep)
+        ca["tl"] = timeline_row(scratch, layout["timeline"][0], bid)
     stamp(ca, 16)
     t0 = 0
     if const_expr(key.tok_par):
@@ -1601,16 +1473,14 @@ def run_ffn(
         copies = dual_copies(scratch, layout, pages)
     bind_regions(ca, scratch, layout, copies, ("lin", "pmix", "lssq"), addr=True)
     spr = SLICES // tp
-    cg = None
     if const_expr(key.shard_f):
         # this rank's slices only, their hand-offs put to every rank (``shard_layout``)
         assert key.sent and key.defer_red and early is not None and not key.tok_par, key
         so = shard_layout(s, tp)
         fmk = lambda r: fan(own, bases, so[r][0], r)
-        if const_expr(_fv2(key)):  # TMP-SHV2
+        if const_expr(_fv2(key)):
             # a task a (slice, destination rank), as the attention seam's: CTA bid's to
             # rank bid / spr; the slice's attention partials left armed for the next launch
-            assert not key.shard_g, key
             fdst = fx.min(bid, spr * tp - 1) // spr
             fbase = bases[0]
             for p in range_constexpr(1, tp):
@@ -1619,16 +1489,7 @@ def run_ffn(
             ca["sattn_keep"] = True
         for region in ("lin", "pmix", "lssq"):
             ca[region] = fmk("f" + region)
-        ffb = fan_ctx(ca, amb)
-        if const_expr(key.shard_g):
-            # SHARD 3: the slices' R_new to every rank, for the next launch's seam
-            cg = {
-                "tid": tid,
-                "S": s,
-                "rl": ca["rl"],
-                "put_bf": ffb.put_bf,
-                "resg": fan(own, bases, so["resg"][0], "resg"),
-            }
+        fan_ctx(ca, amb)
     mlayout = {n: layout[n] for n in moe.scratch_layout(mkey) if n not in COUNTERS}
     mlayout["xrdy"] = layout["xrdy_moe"]
     mcopies = {n: copies[n] for n in mlayout if n in copies}
@@ -1654,10 +1515,6 @@ def run_ffn(
     cb["tag"] = ep & 255
     if const_expr(key.sent):
         cb["sffn"] = sent_offsets(tp)["sffn"]
-    if const_expr(moe.BWDUP & 2):  # TMP-BW
-        _h = peer_half_bytes(tp)  # TMP-BW
-        alt = [b + fx.Int64(_h) - fx.Int64(ep & 1) * fx.Int64(2 * _h) for b in bases]  # TMP-BW
-        cb["alt_addr"] = lambda p: alt[p]  # TMP-BW
     if const_expr(rs.router_reads_seam):
         # the router normalizes its own K part from the slices' LIN (``moe.router_x_normed``)
         assert rs.router0 == NORM0 + own_n
@@ -1665,7 +1522,7 @@ def run_ffn(
         if const_expr(key.shard_f):
             lin, lssq = lin.own, lssq.own
         cb["dot_norm"] = {"lin": lin, "lssq": lssq, "w": a["ffn_w"]}
-    if const_expr(key.shard_f and not key.shard_g):
+    if const_expr(key.shard_f):
         # the down partials of a column to its owner alone (the next launch's slice)
         cb["shard_span"] = HIDDEN // tp
     if const_expr(key.timeline):
@@ -1678,19 +1535,15 @@ def run_ffn(
         out_own = a["out"] + fx.Int64(t0) * fx.Int64(HIDDEN * 2)
         cb["own_view"] = {**cb, "S": own_n, "args": {**margs, "out": out_own}}
     if const_expr(key.shard_f):
-        funits = spr * tp if _fv2(key) else spr  # TMP-SHV2
+        funits = spr * tp if _fv2(key) else spr
         for k in range(first_task(bid, 0), funits, BLOCKS):
             task = rank * spr + k % spr
             seam.stage_reduce(ca, task)
-            if const_expr(pend_rearm is not None):  # TMP-SHV2
+            if const_expr(pend_rearm is not None):
                 # every rank's wo_b partials in: the seam A tasks read the slice's words
                 # (and, v2, the previous launch's seam F tasks its attention partials)
                 pend_rearm(task, (k >= rank * spr) & (k < rank * spr + spr) if _fv2(key) else task < SLICES)
-            stamp(ca, 28)  # TMP-TL
             seam.stage_slice(ca, task, early[1])
-            stamp(ca, 93)  # TMP-TL
-            if const_expr(key.shard_g):
-                push_rows(cg, task)
     else:
         for task in range(first_task(bid, 0), SLICES, BLOCKS):
             # the slice's own loads go out ahead of the wait on the ranks' partials
@@ -1701,16 +1554,14 @@ def run_ffn(
             if const_expr(part is not None):
                 seam.stage_push(ca, task, part)
             seam.stage_reduce(ca, task)
-            if const_expr(pend_rearm is not None):  # TMP-SHV2
+            if const_expr(pend_rearm is not None):
                 pend_rearm(task, (task >= rank * spr) & (task < rank * spr + spr))
-            stamp(ca, 28)  # TMP-TL
             seam.stage_slice(ca, task, pre)
-            stamp(ca, 93)  # TMP-TL
     stamp(ca, 17)
 
     def store(t, col, ys, live):
         store_normed(normed, plus(t0, t), col, ys, live)
-        if const_expr(moe.XQN and not key.tok_par):  # TMP-XQN
+        if const_expr(not key.tok_par):
             moe.xq_norm_put(cb, plus(t0, t), col, ys, live)
         if const_expr(key.tok_par):
             # the row for every other rank's MoE (``gather_row``)
@@ -1719,10 +1570,8 @@ def run_ffn(
     for t in range(first_task(bid, NORM0), own_n, BLOCKS):
         seam.stage_norm(ca, t, store)
         publish(cb["put"], cb["xrdy"], plus(t0, t), 1, tid == 0)
-        if const_expr(moe.XQN and not key.tok_par):  # TMP-XQN
-            if const_expr(moe.X8C > 1):  # TMP-X8C
-                moe.put_x8rdy(cb, plus(t0, t), tid)
-            elif tid == 1:
+        if const_expr(not key.tok_par):
+            if tid == 1:
                 cb["put"](cb["x8rdy"], plus(t0, t), 1)
     if const_expr(key.tok_par):
         for t in range(first_task(bid, GATHER0), s, BLOCKS):
@@ -1757,7 +1606,6 @@ def run_ffn(
             gstore(cb[region].value + fx.Int64(slot * 4), fx.Int32(0), words=1)
 
     epoch_end({"bid": bid, "tid": tid}, a["epoch"], ep, reset)
-    stamp(ca, 51)  # TMP-TL
 
 
 def build_mono_ffn(key: MonoBuild):
@@ -1778,8 +1626,7 @@ def build_mono_ffn(key: MonoBuild):
         moe: MoeLds  # type: ignore[valid-type]
 
     name = kernel_symbol("dsv41_mono_ffn", s=s, tp=tp, **_variant(key))
-    # the name's env variants (``_variant``) are read outside FlyDSL's global scan
-    keyed = (*key_tuple(key, SOURCES), ("name", name))
+    keyed = key_tuple(key, SOURCES)
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def kffn(
@@ -1936,34 +1783,28 @@ def build_mono_ffn(key: MonoBuild):
 
 # ``MonoBuild.ksel``: a row's columns at most, in registers (SGLang's one-block top-k's)
 SEL_PER = 32
-assert SEL_PER * THREADS == TLG_ROW
-# TMP-ITP: a row's pages at most (64 columns a page)
+# a row's pages at most (64 columns a page)
 ITP_PAGES = SEL_PER * THREADS // 64
 
 
-def itab_prefetch(ia, t, tid):  # TMP-ITP
+def itab_prefetch(ia, t, tid):
     """Token t's row bound and thread tid's page table entry, loaded ahead of the select."""
     e = ld_i32(ia.itab, t * ia.itab_stride + fx.min(tid, fx.min(ia.itab_stride, fx.Int32(ITP_PAGES)) - 1))
     return ld_i32(ia.ibound, t), e
 
 
 @flyc.jit
-def _select_topk(
-    c, ia, sel_lds, t, cm=0, mark=None, zeroed=False, ktag=None, itp=None, tlg=None
-):
+def _select_topk(c, ia, sel_lds, t, cm=0, zeroed=False, ktag=None, itp=None):
     """Token t's top-512 of its ``ilog`` row (``common.select``) into SGLang's sparse raw and
     page indices, as ``topk_transform_paged`` writes them (-1 past the row's columns):
-    -> thread k's page index, for ``stage_kt``. ``ktag`` (TMP-KTAG): the page indices also
-    put as tagged pairs there, first (the fused layer's split polls them). ``itp``
-    (TMP-ITP): the row's bound and its page table row in LDS, ``itab_prefetch``'s."""
+    -> thread k's page index, for ``stage_kt``. ``ktag``: the page indices also put as
+    tagged pairs there, first (the fused layer's split polls them). ``itp``: the row's
+    bound and its page table row in LDS, ``itab_prefetch``'s."""
     tid = c["tid"]
     nb = itp[1] if const_expr(itp is not None) else ld_i32(ia.ibound, t)
     n = fx.min(uniform(nb), fx.Int32(SEL_PER * THREADS))
     row = ia.ilog + fx.Int64(t * ia.lstride) * fx.Int64(4)
-    tagged = None
-    if const_expr(tlg is not None):  # TMP-TLG: (ilt base, tag)
-        tagged = (tlg[0] + fx.Int64(t * TLG_ROW * 8), tlg[1])
-    col = select_row(sel_lds, tid, row, n, ip.TOPK, SEL_PER, mark, zeroed, tagged)
+    col = select_row(sel_lds, tid, row, n, ip.TOPK, SEL_PER, zeroed)
     won = col >= 0
     if const_expr(itp is not None):
         entry = fx.ptr_load(itp[0] + (fx.max(col, 0) >> 6))
@@ -1975,8 +1816,6 @@ def _select_topk(
     # ``cm``: the fused index layer's split reads the page indices in this launch
     bo.buffer_store(col, rsrc(ia.raw_out), t * ip.TOPK + tid, cache_modifier=cm)
     bo.buffer_store(page, rsrc(ia.topk), t * ip.TOPK + tid, cache_modifier=cm)
-    if const_expr(mark is not None):  # TMP-TL
-        mark(93)
     return page
 
 
@@ -2013,9 +1852,8 @@ def build_mono_k2(key: MonoBuild):
     name = kernel_symbol(
         "dsv41_mono_k2", s=s, tp=tp, c=key.compressed, i=key.index, **_variant(key)
     )
-    # the name's env variants (``_variant``) are read outside FlyDSL's global scan
-    keyed = (*key_tuple(key, SOURCES), ("name", name))
-    ka = KernArgs()  # TMP-KA bound to k2 below
+    keyed = key_tuple(key, SOURCES)
+    ka = KernArgs()  # bound to k2 below
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def k2(
@@ -2134,10 +1972,8 @@ def build_mono_k2(key: MonoBuild):
                 bkey, views, bargs, scratch, tag, blayout, copies
             )
             if const_expr(key.timeline):
-                c["tl"] = timeline_row(scratch, layout["timeline"][0], bid, ep)
-            if const_expr(KA):  # TMP-KA
-                c["ka"] = ka
-            stamp(c, 50)  # TMP-TL
+                c["tl"] = timeline_row(scratch, layout["timeline"][0], bid)
+            c["ka"] = ka
             amb = Mailbox(tag)
 
             cp = {"put_bf": amb.put_bf, "rank": rank}
@@ -2145,14 +1981,6 @@ def build_mono_k2(key: MonoBuild):
             c["wob_out"] = lambda t, col, v0, v1: push_attn_pair(
                 cp, bases, s // tp if key.tok_par else None, s, t, col, [v0, v1], sattn
             )
-            if const_expr(moe.BWDUP & 1):  # TMP-BW
-                alt = [b + fx.Int64(half) - fx.Int64(ep & 1) * fx.Int64(2 * half) for b in bases]  # TMP-BW
-
-                def _wob2(t, col, v0, v1):  # TMP-BW
-                    push_attn_pair(cp, bases, None, s, t, col, [v0, v1])  # TMP-BW
-                    push_attn_pair(cp, alt, None, s, t, col, [v0, v1])  # TMP-BW
-
-                c["wob_out"] = _wob2  # TMP-BW
             isel = None
             if const_expr(key.index and key.ksel):
                 # aklr: the step's top-k here, not in K2i's and SGLang's launches: CTAs
@@ -2188,7 +2016,7 @@ def build_mono_k2(key: MonoBuild):
                 ce = {
                     "tid": fx.thread_idx.x,
                     "S": s,
-                    "args": _early_args(ka, res_in, comb_in, post_in, hc_fn),  # TMP-KA
+                    "args": _early_args(ka, res_in, comb_in, post_in, hc_fn),
                     "spre": _spre_view(alloc, s),
                 }
                 early = seam.slice_early(ce, fx.min(bid, SLICES - 1), bid < SLICES)
@@ -2226,38 +2054,7 @@ def build_mono_k2(key: MonoBuild):
             if const_expr(early is not None):
                 seam.slice_early_store(ce, early)
             gpu.barrier()
-            stamp(c, 58)  # TMP-TL
-            if const_expr(KA):  # TMP-KA
-                a = vars(ka(*FFN_ARGS)) | {"scratch": scratch, "epoch": epoch}  # TMP-KA
-                stamp_dep(c, 57, [v for v in a.values() if v is not scratch and v is not epoch])  # TMP-TL
-            else:  # TMP-KA
-                a = dict(
-                    res_in=res_in,
-                    post_in=post_in,
-                    comb_in=comb_in,
-                    pre_in=pre_in,
-                    hc_fn=hc_fn,
-                    hc_scale=hc_scale,
-                    hc_base=hc_base,
-                    ffn_w=ffn_w,
-                    res_out=res_out,
-                    post_out=post_out,
-                    comb_out=comb_out,
-                    pre_out=pre_out,
-                    gate_w=gate_w,
-                    bias=bias,
-                    w13=w13,
-                    w13_s=w13_s,
-                    w2=w2,
-                    w2_s=w2_s,
-                    sgu=sgu,
-                    sgu_s=sgu_s,
-                    sw2=sw2,
-                    sw2_s=sw2_s,
-                    out=out,
-                    scratch=scratch,
-                    epoch=epoch,
-                )
+            a = vars(ka(*FFN_ARGS)) | {"scratch": scratch, "epoch": epoch}
             if const_expr(early is not None):
                 early = (ce["spre"], early[3])
             run_ffn(
@@ -2402,7 +2199,7 @@ def build_mono_k2(key: MonoBuild):
             itab_len,
         ).launch(grid=(BLOCKS,), block=(THREADS,), stream=stream)
 
-    ka.bind(k2)  # TMP-KA
+    ka.bind(k2)
     return launch
 # ---------------------------------------------------------------- the fused layer
 
@@ -2444,18 +2241,6 @@ def ilayer_fits(key: MonoBuild) -> bool:
     )
 
 
-import os as _os  # TMP-CW
-
-CODE_WARM_SPAN = int(_os.environ.get("SGLANG_AMD_MONO_CW_SPAN", "0")) * 1024  # TMP-CW
-CODE_WARM_CTA0 = BLOCKS - 8
-
-
-@flyc.jit
-def warm_layer_code(tid, bid):
-    if (bid >= CODE_WARM_CTA0) & (uniform(tid // 64) == WAVES - 1):
-        warm_code(tid % 64, CODE_WARM_SPAN)
-
-
 @flyc.jit
 def copy_lds(tid, src, dst, n4):
     """``n4`` 16-byte vectors of f32 LDS from ``src`` to ``dst``, one a thread."""
@@ -2493,13 +2278,12 @@ def build_mono_layer(key: MonoBuild):
         INORM0, IWD0 = 40, IWD0_SX8
     rs = route_shape(_moe_key(key))
     assert rs.experts // 64 in SORT_NETS
-    if key.shard_a or key.shard_f or key.resg_in:
-        # aklr shard: the sx8 slices' hand-offs, the sentinel partials, no PRO prologue
-        assert sx8 and key.sent and not key.tok_par and not PRO, key
+    if key.shard_a or key.shard_f:
+        # aklr shard: the sx8 slices' hand-offs, the sentinel partials
+        assert sx8 and key.sent and not key.tok_par, key
         assert SLICES % tp == 0 and HIDDEN // tp % seam.COLS == 0, key
-        assert not (key.shard_a or key.resg_in) or key.pend_peer, key
+        assert not key.shard_a or key.pend_peer, key
         assert not key.shard_f or key.defer_red, key
-        assert not (key.shard_a and key.resg_in) and (key.shard_f or not key.shard_g), key
     back_m = mb_back.back_lds_members(s, Dims(tp))
     SplitLds, GemvLds = back_m["split"], back_m["gemv"]
     FrontLds = mb_front.front_lds(s, Dims(tp))
@@ -2509,12 +2293,12 @@ def build_mono_layer(key: MonoBuild):
 
     @fx.struct
     class SelLds:  # an index source's: the scorer's rows, the top-k's radix passes
-        if mb_front.WQBL:  # TMP-WQBL: q's rows (front's qxl / qxsl) kept for the late wq_b
-            keep: fx.Array[fx.Int32, mb_front.front_q_words(s, Dims(tp)), 16]
+        # q's rows (front's qxl / qxsl) kept for the late wq_b
+        keep: fx.Array[fx.Int32, mb_front.front_q_words(s, Dims(tp)), 16]
         rows: fx.Array[fx.Int32, ROWS_LDS_WORDS, 16]
         sel: fx.Array[fx.Int32, select_words(ip.TOPK), 16]
-        if ITP:  # TMP-ITP: the select's page table row
-            pg: fx.Array[fx.Int32, ITP_PAGES, 16]
+        # the select's page table row
+        pg: fx.Array[fx.Int32, ITP_PAGES, 16]
 
     @fx.union
     class LayerLds:
@@ -2527,13 +2311,12 @@ def build_mono_layer(key: MonoBuild):
             isel: SelLds  # type: ignore[valid-type]
 
     name = kernel_symbol(
-        "dsv41_mono_layer", s=s, tp=tp, c=key.compressed, f=key.fold, cw=CODE_WARM_SPAN // 1024,
+        "dsv41_mono_layer", s=s, tp=tp, c=key.compressed, f=key.fold,
         **({"i": 1} if idx else {}),
         **{("cp" if k == "c" else k): v for k, v in _variant(key).items()},
     )  # fmt: skip
-    # the name's env variants (``_variant``) are read outside FlyDSL's global scan
-    keyed = (*key_tuple(key, SOURCES), ("name", name))
-    ka = KernArgs()  # TMP-KA bound to layer below
+    keyed = key_tuple(key, SOURCES)
+    ka = KernArgs()  # bound to layer below
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def klayer(
@@ -2660,77 +2443,24 @@ def build_mono_layer(key: MonoBuild):
         ):
             bid = fx.block_idx.x
             tid = fx.thread_idx.x
-            if const_expr(key.timeline):  # TMP-TL: the launch's start, past no load
-                t_start = clock()
-            if const_expr(CODE_WARM_SPAN > 0):
-                warm_layer_code(tid, bid)
             alloc = fx.SharedAllocator()
             lds = alloc.allocate(LayerLds)
             spre = _spre_view(alloc, s, pre=True)
             sl = lds.seam.peek()
             ep = _epoch(epoch)
-            # TMP-FATT: K2's placement rotated so the split CTAs are K1's free ones
+            # K2's placement rotated so the split CTAs are K1's free ones
             xcd = mb_back.attn_xcd(bkey)
             fatt = mb_front.FATT if (
                 not fkey.kt and xcd is not None and xcd[1] == 1
-                and sx8 and not mb_front.X8V & 5 and not idx
+                and sx8 and not idx
             ) else 0
             rbid = bid
             if const_expr(fatt > 0):
                 assert fatt % mb_back.XCDS == 0
                 rbid = (bid + (BLOCKS - fatt)) % BLOCKS
-            # TMP-PRO: loads that wait on nothing, issued before the epoch lands
-            pro_pre = None
-            pro_spec = None
-            pro_fpi = None
-            pro_s0 = None
-            if const_expr(PRO & 4 and key.pend_peer and key.sent):
-                pro_c = {
-                    "S": s,
-                    "tid": tid,
-                    "d": StageDims(tp),
-                    "fold": key.fold,
-                    "args": {
-                        "res_in": res_in,
-                        "post_in": post_in,
-                        "comb_in": comb_in,
-                        "hc_fn": hc_fn,
-                        "norm_w": attn_w,
-                    },
-                }
-                if const_expr(sx8):
-                    pro_c["sx8_put"] = True
-                pro_s0 = fx.min(bid, SLICES - 1)
-                pro_pre = seam.slice_prefetch(pro_c, pro_s0)
-                soff = sent_offsets(tp)["sffn"]
-                pro_spec = seam.pend_spec(
-                    pro_c,
-                    pro_s0,
-                    [preg(sym, soff, "sffn"), preg(sym + fx.Int64(half), soff, "sffn")],
-                )
-            if const_expr(PRO & 2 and FKP and not idx):
-                pro_fpi = mb_back.fused_pre_issue(
-                    {
-                        "d": Dims(tp),
-                        "S": s,
-                        "nchunk": mb_back.back_plan(bkey)[0],
-                        "lane": tid % 64,
-                        "wave": tid // 64,
-                        "args": {
-                            "slot": slot,
-                            "slot_words": slot_words,
-                            "topk": topk,
-                            "topk_lens": topk_lens,
-                            "swa_lens": swa_lens,
-                        },
-                    },
-                    bkey,
-                    rbid,
-                )
             tag1 = (ep << 1) + 1
             tag2 = (ep << 1) + 2
-            if const_expr(not PRO & 1):
-                epoch_begin({"bid": bid, "tid": tid}, epoch, ep)
+            epoch_begin({"bid": bid, "tid": tid}, epoch, ep)
             par = fx.Int64(ep & 1) * fx.Int64(half)
             bases = [b + par for b in peer_bases(peers, tp)]
             own = sym + par
@@ -2740,7 +2470,7 @@ def build_mono_layer(key: MonoBuild):
             kvrdy = scratch + fx.Int64(layout["kvrdy"][0])
             gmix = sreg(scratch, layout["gmix"][0], "gmix")
             tl = (
-                timeline_row(scratch, layout["timeline"][0], bid, ep)
+                timeline_row(scratch, layout["timeline"][0], bid)
                 if key.timeline
                 else None
             )
@@ -2801,7 +2531,7 @@ def build_mono_layer(key: MonoBuild):
             c["index"] = False
             if const_expr(idx):
                 bind_regions(c, scratch, layout, copies, ("iwp", "iwr", "iqd"))
-                if const_expr(index_query.IQT and index_query.iq_inplace(s)):  # TMP-IQT
+                if const_expr(index_query.iq_inplace(s)):
                     bind_regions(c, scratch, layout, copies, ("iqt",))
                 c["iq_chains"] = index_query.iq_chains(s)
             if const_expr(key.comp):
@@ -2809,26 +2539,17 @@ def build_mono_layer(key: MonoBuild):
                 bind_regions(c, scratch, layout, copies, ("cpart", "cprdy", "cdone"))
                 c["comp_r"] = key.comp_r
                 c["comp_dev"] = True
-                if const_expr(sx8 and IQ_RANGES is not None):  # TMP-IQMAP
-                    c["iq_ranges"] = IQ_RANGES
             c["qp"] = scratch + fx.Int64(qp_at)
             c["kvrow"] = kvrow
             c["kvrdy"] = kvrdy
-            if const_expr(KA):  # TMP-KA
-                c["ka"] = ka
-                c["ka_names"] = [n for n in fargs if n in K1_RELOAD and not isinstance(fargs[n], int)]
+            c["ka"] = ka
+            c["ka_names"] = [n for n in fargs if n in K1_RELOAD and not isinstance(fargs[n], int)]
             if const_expr(key.timeline):
                 c["tl"] = tl
-            stamp(c, 52)  # TMP-TL
-            stamp_val(c, TL_EP, lambda: ep)  # TMP-TL
-            if const_expr(key.timeline):  # TMP-TL
-                stamp_val(c, 94, lambda: t_start)
             if const_expr(fatt > 0):
                 c["fatt"] = (fatt, mb_back.back_plan(bkey)[0])
             fpre = None
-            if const_expr(pro_fpi is not None):  # TMP-PRO
-                pass
-            elif const_expr(FKP and not idx):
+            if const_expr(not idx):
                 # the split's key entry: its chain of dependent loads under the K1 stages
                 fpre = mb_back.fused_pre(
                     {
@@ -2898,20 +2619,19 @@ def build_mono_layer(key: MonoBuild):
             resg_n4 = s * seam.KT // 4  # a slice's R_new, 16-byte vectors (two pairs)
             fb = FanBox(amb1)
             resg_put = resg
-            spu = spr  # TMP-SHV2: the sharded seam's tasks
+            spu = spr  # the sharded seam's tasks
             if const_expr(key.shard_a):
                 # this rank's slices: their mixes and wqkv_a's input to every rank
                 mk = lambda r: fan(own, bases, so[r][0], r)
-                if const_expr(SHV2 & 1):  # TMP-SHV2
-                    # a task a (slice, destination rank): CTA bid's to rank bid / spr
-                    spu = spr * tp
-                    dst = fx.min(bid, spu - 1) // spr
-                    dbase = bases[0]
-                    for p in range_constexpr(1, tp):
-                        dbase = (dst == p).select(bases[p], dbase)
-                    mk = lambda r: fan1(own, dbase, so[r][0], r)
-                    resg_put = mk("resg")
-                    ca["pend_keep"] = True
+                # a task a (slice, destination rank): CTA bid's to rank bid / spr
+                spu = spr * tp
+                dst = fx.min(bid, spu - 1) // spr
+                dbase = bases[0]
+                for p in range_constexpr(1, tp):
+                    dbase = (dst == p).select(bases[p], dbase)
+                mk = lambda r: fan1(own, dbase, so[r][0], r)
+                resg_put = mk("resg")
+                ca["pend_keep"] = True
                 ca["pmix"] = mk("apmix")
                 if const_expr(idx):
                     ca["lin"] = mk("alin")
@@ -2934,17 +2654,6 @@ def build_mono_layer(key: MonoBuild):
                 if const_expr(key.sent):
                     ca["pend_src"] = preg(sym + ppar, sent_offsets(tp)["sffn"], "sffn")
                     ca["pend_sent"] = True
-                    if const_expr(pro_spec is not None):  # TMP-PRO
-                        ca["pend_spec"] = pro_spec
-                        ca["pend_odd"] = lambda: ((ep + 1) & 1) == 1
-            if const_expr(key.resg_in):
-                # SHARD 3: the previous launch's FFN seam R_new (its residual columns,
-                # each from its owner) in RESG, read into LDS as the slice's rows
-                ca["res_lds"] = spre["res"]
-                resg_prev = preg(sym + ppar, so["resg"][0], "resg")
-                rmb = Mailbox(ep << 1)
-                resg_issue, resg_wait = rmb.poll_issue, rmb.poll_wait
-            fpre_box = [fpre]  # TMP-PRO
 
             def push_resg(task):
                 # aklr shard: an unsharded FFN seam's R_new rows of this slice, every rank's
@@ -2956,44 +2665,13 @@ def build_mono_layer(key: MonoBuild):
                         vs = [fx.ptr_load(rl + (4 * i + j)) for j in range(4)]
                         put(resg_put, task * (s * seam.KT) + 4 * i, vs)
 
-            def resg_specs(task):
-                specs = []
-                for k in range_constexpr(-(-resg_n4 // THREADS)):
-                    i = fx.min(tid + THREADS * k, resg_n4 - 1)
-                    specs.append((resg_prev, task * (s * seam.KT // 2) + 2 * i, 2))
-                return specs
-
-            def seam_slice_resg(task):
-                # SHARD 3: the rows' words issued ahead of the pending sums, then to LDS
-                issue = resg_issue
-                first = issue(resg_specs(task))
-                pre = (None, seam.slice_fn_loads(ca, task), seam.sx8_weights(ca, task))
-                seam.stage_reduce_pend(ca, task)
-                stamp(c, 90)  # TMP-TL
-                resg_take(task, first)
-                seam.stage_slice(ca, task, pre)
-                stamp(c, 91)  # TMP-TL
-
-            def resg_take(task, first):
-                wait, sres = resg_wait, spre["res"]
-                ws = wait(resg_specs(task), first)
-                for k in range_constexpr(-(-resg_n4 // THREADS)):
-                    i = tid + THREADS * k
-                    w = ws[k]
-                    v = [f(w[j]) for j in range(2) for f in (bf_lo, bf_hi)]
-                    if i < resg_n4:
-                        fx.ptr_store(fx.Vector.from_elements(v, fx.Float32), sres + 4 * i)
-                gpu.barrier()
-
             def seam_slice_shard():
                 # aklr shard: this rank's SLICES / tp slices, on CTAs 0 ..
                 for k in range(first_task(bid, 0), spu, BLOCKS):
                     task = rank * spr + k % spr
                     pre = seam.slice_prefetch(ca, task)
                     seam.stage_reduce_pend(ca, task)
-                    stamp(c, 90)  # TMP-TL
                     seam.stage_slice(ca, task, pre)
-                    stamp(c, 91)  # TMP-TL
                     if const_expr(key.shard_f):
                         copy_lds(tid, ca["rl"], spre["res"], s * seam.KT // 4)
                     else:
@@ -3015,17 +2693,9 @@ def build_mono_layer(key: MonoBuild):
                         # the FFN seam's task (rank SLICES / tp + bid) is this CTA's
                         task = (task0 + rank * spr) % SLICES
                     if const_expr(key.pend_peer):
-                        if const_expr(pro_pre is not None):  # TMP-PRO: task == pro_s0
-                            seam.stage_reduce_pend(ca, pro_s0)
-                            seam.stage_slice(ca, pro_s0, pro_pre)
-                        elif const_expr(key.resg_in):
-                            seam_slice_resg(task)
-                        else:
-                            pre = seam.slice_prefetch(ca, task)
-                            seam.stage_reduce_pend(ca, task)
-                            stamp(c, 90)  # TMP-TL
-                            seam.stage_slice(ca, task, pre)
-                            stamp(c, 91)  # TMP-TL
+                        pre = seam.slice_prefetch(ca, task)
+                        seam.stage_reduce_pend(ca, task)
+                        seam.stage_slice(ca, task, pre)
                     else:
                         seam.stage_slice(ca, task)
                     # R_new of the slice's columns: the FFN seam's slice task is this one
@@ -3033,12 +2703,6 @@ def build_mono_layer(key: MonoBuild):
 
             def seam_slice_end():
                 stamp(c, 33)
-                if const_expr(PRO & 1):  # TMP-PRO
-                    epoch_begin({"bid": bid, "tid": tid}, epoch, ep)
-                if const_expr(pro_fpi is not None):  # TMP-PRO
-                    fpre_box[0] = mb_back.fused_pre_finish(
-                        {"args": {"swa_idx": swa_idx}, "fused": {"sw": key.swa_width}}, pro_fpi
-                    )
 
             def store(t, col, ys, live):
                 store_x8(c, t, col, ys, live)
@@ -3064,33 +2728,27 @@ def build_mono_layer(key: MonoBuild):
 
             def seam_gate():
                 gpu.barrier()
-                if const_expr(KA):  # TMP-KA
-                    _kg = vars(ka(*K1_GATE))  # TMP-TL
-                    ca["args"] = ca["args"] | _kg
-                    stamp_dep(c, 59, list(_kg.values()))  # TMP-TL
-                if const_expr(fatt > 0):  # TMP-FATT
+                _kg = vars(ka(*K1_GATE))
+                ca["args"] = ca["args"] | _kg
+                if const_expr(fatt > 0):
                     for t in range(mb_front.fatt_role(bid, c["fatt"], s, 0), s, BLOCKS):
                         seam.stage_gate(ca, t)
                 else:
                     for t in range(first_task(bid, GATE0), s, BLOCKS):
                         seam.stage_gate(ca, t)
-                stamp(c, 89 if idx else 77)  # TMP-TL
 
             def seam_iw():
                 # aklr: the head weights a head a CTA, in q's wait (``run_iw_direct``); the
                 # mixes past the index query (only the K2 part's FFN seam reads them)
                 gpu.barrier()
-                index_query.run_iw_direct(
-                    c, c["args"], s, IWD0, xrdy=sx8, ranges=IW_RANGES if sx8 else None
-                )  # TMP-IQMAP
-                stamp(c, 77)  # TMP-TL
-                if const_expr(key.comp and not CPOS):
+                index_query.run_iw_direct(c, c["args"], s, IWD0, xrdy=sx8)
+                if const_expr(key.comp):
                     seam_comp()
 
             cearly = {}
 
             def comp_args():
-                # TMP-KA: the compressor's arguments read where it runs
+                # the compressor's arguments read where it runs
                 g = vars(ka(*CX_ARGS))
                 out = {CX_ARGS[n]: v for n, v in g.items()}
                 for n in ("comp_eps", "comp_keps"):
@@ -3110,7 +2768,7 @@ def build_mono_layer(key: MonoBuild):
                 # only the K2 part's scorers (the index keys) and attention (the pool,
                 # past the select) read the rows
                 ca_ = comp_args()
-                w = cearly["w"] if CXE and (CPF or not CPOS) else compressor.gemm_weights(c, ca_, CG0)
+                w = cearly["w"]
                 compressor.run_gemm(c, ca_, s, 0, CG0, (w, None))
                 f0 = cfin0(s)
                 wks = compressor.wk_weights(c, ca_, f0, s) if key.comp_k else None
@@ -3129,15 +2787,10 @@ def build_mono_layer(key: MonoBuild):
                 qkv_first=QKV0,
                 sx8=SX8 if sx8 else None,
                 iq_first=idx,
-                prefetch=cprefetch if key.comp and CXE and (CPF or not CPOS) else None,
+                prefetch=cprefetch if key.comp else None,
             )
-            if const_expr(idx and not mb_front.WQBL):  # TMP-WQBL
-                seam_gate()
-            if const_expr(key.comp and CPOS):
-                seam_comp()
             stamp(c, 40)
             gpu.barrier()
-            stamp(c, 53)  # TMP-TL
 
             # ---- K2: the attention back, its wo_b partial pushed to every rank, the FFN
             bargs = {
@@ -3166,16 +2819,13 @@ def build_mono_layer(key: MonoBuild):
                 "wob_s": wob_s,
                 "zrec": zrec,
             }
-            if const_expr(KA):  # TMP-KA
-                # read here: none held through the K1 stages
-                _kg = vars(ka(*[n for n in bargs if not isinstance(bargs[n], int)]))  # TMP-TL
-                bargs = bargs | _kg
-                stamp_dep(c, 54, list(_kg.values()))  # TMP-TL
+            # read here: none held through the K1 stages
+            _kg = vars(ka(*[n for n in bargs if not isinstance(bargs[n], int)]))
+            bargs = bargs | _kg
             blayout = {n: layout[n] for n in back_scratch(s, Dims(tp))}
             views = {"split": lds.split.peek(), "gemv": lds.gemv.peek()}
             cb = mb_back.back_context(bkey, views, bargs, scratch, tag2, blayout, copies)
-            if const_expr(KA):  # TMP-KA
-                cb["ka"] = ka
+            cb["ka"] = ka
             cb["fused"] = {
                 "sw": key.swa_width,
                 "mb": mb_back.Mailbox(tag1),
@@ -3184,15 +2834,13 @@ def build_mono_layer(key: MonoBuild):
                 "kvrow": kvrow,
                 "kvrdy": kvrdy,
             }
-            if const_expr(FKP and not idx):
-                cb["fused"]["pre"] = fpre_box[0]  # TMP-PRO
+            if const_expr(not idx):
+                cb["fused"]["pre"] = fpre
             if const_expr(idx):
                 # the step's top-k, its query from the K1 part (IQD): CTAs 0 .. nsc score
                 # the one piece's chunks, each flagging ISF; the last s CTAs select a token
                 # each (``_select_topk``), flagging KRDY, on which the split's tasks wait
                 bind_regions(cb, scratch, layout, copies, ("isf", "krdy", "ktag"))
-                if const_expr(TLG):  # TMP-TLG
-                    bind_regions(cb, scratch, layout, copies, ("ilt",))
                 isl = lds.isel.peek()
                 ia = ka(
                     "ilog", "lstride", "ibound", "itab", "itab_stride", "iq", "iqs", "iw",
@@ -3207,73 +2855,48 @@ def build_mono_layer(key: MonoBuild):
                     "dev": True,
                     "args": vars(ia) | {"ishift": fx.Int32(3)},
                 }
-                if const_expr(TLF and key.timeline):  # TMP-TLF
-                    ic["tl"] = c["tl"]
-                if const_expr("iqt" in c):  # TMP-IQT
+                if const_expr("iqt" in c):
                     assert index_query.IQT_ROW == _IQT_ROW_S
                     ic["iqt"], ic["iqt_tag"] = c["iqt"], c["mb"].tag
-                if const_expr(TLG):  # TMP-TLG
-                    ic["ilt"], ic["ilt_tag"] = cb["ilt"], c["mb"].tag
                 need, nsc = one_piece_ctas(ic, s)
-                wqb_late = c.get("wqb_late")  # TMP-WQBL
+                wqb_late = c.get("wqb_late")
                 def iqd_wait():
                     # the K1 part's flags: its (tag 2 ep + 1) mailbox
                     mb_back.await_flags(c, c["iqd"], index_query.iqd_flags(s), lambda u: u)
-                    stamp(c, 82)  # TMP-TL
 
                 sbid = (bid + (BLOCKS - SC0) % BLOCKS) % BLOCKS
                 if sbid < nsc:
-                    if const_expr(key.comp and not CDW):
-                        # the step's own index keys, from the compressor's rows (CDONE)
-                        mb_back.await_flags(c, c["cdone"], s, lambda u: u)
-                    if const_expr(key.comp and CDW):
+                    if const_expr(key.comp):
                         # its keys past the step's least bound less s: maybe the step's own
                         lo = ld_i32(ia.ibound, 0)
                         for r in range_constexpr(1, s):
                             lo = fx.min(lo, ld_i32(ia.ibound, r))
                         if (sbid + 1) * need // nsc * ip.CHUNK > lo - s:
                             mb_back.await_flags(c, c["cdone"], s, lambda u: u)
-                    stamp(c, 81)  # TMP-TL
                     # the chunks' first keys in flight through the wait
                     stage_iscore4(
                         ic, fx.Int32(0), fx.Int32(s), sbid * need // nsc,
                         (sbid + 1) * need // nsc, ip.WALK_ROWS, iqd_wait,
                     )  # fmt: skip
-                    if const_expr(not TLG):  # TMP-TLG: the select polls the logits
-                        mb_back.publish(cb, cb["isf"], sbid)
-                    stamp(c, 83)  # TMP-TL
-                if const_expr(mb_front.WQBL):  # TMP-WQBL
-                    # wq_b and the gate past the scoring (the select CTAs': before theirs)
-                    wqb_late()
-                    seam_gate()
+                    # the select polls the logits
+                    mb_back.publish(cb, cb["isf"], sbid)
+                # wq_b and the gate past the scoring (the select CTAs': before theirs)
+                wqb_late()
+                seam_gate()
                 for t in range(first_task(bid, BLOCKS - s), s, BLOCKS):
-                    stamp(c, 84)  # TMP-TL
                     ja = ka("ilog", "lstride", "ibound", "itab", "itab_stride", "raw_out", "topk")
                     nsc2 = one_piece_ctas({"args": vars(ja)}, s)[1]
-                    itp = None
-                    if const_expr(ITP):  # TMP-ITP
-                        ibn, ient = itab_prefetch(ja, t, tid)
-                    if const_expr(SELZ):  # TMP-SELZ
-                        select_zero(isl.sel.ptr, tid, ip.TOPK)
-                    if const_expr(not TLG):  # TMP-TLG
-                        mb_back.await_flags(cb, cb["isf"], nsc2, lambda u: u)
-                    if const_expr(ITP):  # TMP-ITP: the select's barriers order it
-                        if tid < ITP_PAGES:
-                            fx.ptr_store(ient, isl.pg.ptr + tid)
-                        itp = (isl.pg.ptr, ibn)
-                    stamp(c, 85)  # TMP-TL
+                    ibn, ient = itab_prefetch(ja, t, tid)
+                    select_zero(isl.sel.ptr, tid, ip.TOPK)
+                    mb_back.await_flags(cb, cb["isf"], nsc2, lambda u: u)
+                    # the select's barriers order it
+                    if tid < ITP_PAGES:
+                        fx.ptr_store(ient, isl.pg.ptr + tid)
                     _select_topk(
-                        cb, ja, isl.sel.ptr, t, CM_DEV,
-                        _FineMark(c) if TLF else (lambda p: stamp(c, p)), SELZ,
-                        cb["ktag"] if KTAG else None, itp,
-                        (cb["ilt"], c["mb"].tag) if TLG else None,
+                        cb, ja, isl.sel.ptr, t, CM_DEV, True, cb["ktag"], (isl.pg.ptr, ibn)
                     )
                     mb_back.publish(cb, cb["krdy"], t)
-                    stamp(c, 86)  # TMP-TL
-                if const_expr(KTAG):  # TMP-KTAG
-                    cb["fused"]["ktag"] = cb["ktag"]
-                else:
-                    cb["fused"]["krdy"] = cb["krdy"]
+                cb["fused"]["ktag"] = cb["ktag"]
             if const_expr(key.timeline):
                 cb["tl"] = tl
             amb = Mailbox(tag2)
@@ -3288,7 +2911,7 @@ def build_mono_layer(key: MonoBuild):
             ce = {
                 "tid": tid,
                 "S": s,
-                "args": {"hc_fn": ka("ffn_hc_fn").ffn_hc_fn if KA else ffn_hc_fn},  # TMP-KA
+                "args": {"hc_fn": ka("ffn_hc_fn").ffn_hc_fn},
                 "spre": spre,
                 "gmix": gmix,
                 "poll": amb1.poll,
@@ -3308,7 +2931,7 @@ def build_mono_layer(key: MonoBuild):
 
             def mid():
                 if const_expr(key.shard_f):
-                    fu = spr * tp if _fv2(key) else spr  # TMP-SHV2
+                    fu = spr * tp if _fv2(key) else spr
                     seam.slice_gmix(ce, s, bid < fu)
                     got["fn"] = seam.slice_fn_early(
                         ce, rank * spr + fx.min(bid, fu - 1) % spr, bid < fu
@@ -3323,49 +2946,16 @@ def build_mono_layer(key: MonoBuild):
 
             mb_back.run_back(cb, bkey, rbid, mid=mid)
             gpu.barrier()
-            stamp(cb, 58)  # TMP-TL
-            if const_expr(KA):  # TMP-KA
-                fa = vars(ka(*[LAYER_FFN.get(n, n) for n in FFN_ARGS]))
-                stamp_dep(cb, 57, list(fa.values()))  # TMP-TL
-                a = {n: fa[LAYER_FFN.get(n, n)] for n in FFN_ARGS} | {"scratch": scratch, "epoch": epoch}
-            else:  # TMP-KA
-                a = dict(
-                    res_in=res_out,
-                    post_in=post_out,
-                    comb_in=comb_out,
-                    pre_in=pre_out,
-                    hc_fn=ffn_hc_fn,
-                    hc_scale=ffn_hc_scale,
-                    hc_base=ffn_hc_base,
-                    ffn_w=ffn_w,
-                    res_out=ffn_res_out,
-                    post_out=ffn_post_out,
-                    comb_out=ffn_comb_out,
-                    pre_out=ffn_pre_out,
-                    gate_w=gate_w,
-                    bias=bias,
-                    w13=w13,
-                    w13_s=w13_s,
-                    w2=w2,
-                    w2_s=w2_s,
-                    sgu=sgu,
-                    sgu_s=sgu_s,
-                    sw2=sw2,
-                    sw2_s=sw2_s,
-                    out=out,
-                    scratch=scratch,
-                    epoch=epoch,
-                )
+            fa = vars(ka(*[LAYER_FFN.get(n, n) for n in FFN_ARGS]))
+            a = {n: fa[LAYER_FFN.get(n, n)] for n in FFN_ARGS} | {"scratch": scratch, "epoch": epoch}
 
-            def rearm_v2(task, live):  # TMP-SHV2
-                if const_expr(SHV2 & 1):
-                    seam.rearm_pend(ca, task, live)
-                if const_expr((SHV2 & 3) == 3):
-                    # the previous launch's FFN seam tasks' attention partials (a v1
-                    # seam's readers re-armed them: again, harmlessly)
-                    pp = fx.Int64((ep + 1) & 1) * fx.Int64(half)
-                    prev = preg(sym + pp, sent_offsets(tp)["sattn"], "sattn")
-                    seam.rearm_pend({**ca, "pend_src": prev}, task, live)
+            def rearm_v2(task, live):
+                seam.rearm_pend(ca, task, live)
+                # the previous launch's FFN seam tasks' attention partials (a v1
+                # seam's readers re-armed them: again, harmlessly)
+                pp = fx.Int64((ep + 1) & 1) * fx.Int64(half)
+                prev = preg(sym + pp, sent_offsets(tp)["sattn"], "sattn")
+                seam.rearm_pend({**ca, "pend_src": prev}, task, live)
 
             run_ffn(
                 key,
@@ -3380,9 +2970,9 @@ def build_mono_layer(key: MonoBuild):
                 copies=copies,
                 pend_rearm=(
                     (lambda task, live: rearm_v2(task, live))
-                    if key.shard_a and SHV2 and key.pend_peer and key.sent
+                    if key.shard_a and key.pend_peer and key.sent
                     else None
-                ),  # TMP-SHV2
+                ),
             )
 
     @flyc.jit
@@ -3605,5 +3195,5 @@ def build_mono_layer(key: MonoBuild):
             cx_keps,
         ).launch(grid=(BLOCKS,), block=(THREADS,), stream=stream)
 
-    ka.bind(klayer)  # TMP-KA
+    ka.bind(klayer)
     return launch

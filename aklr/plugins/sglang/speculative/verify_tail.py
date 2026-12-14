@@ -10,13 +10,12 @@ read and write a few bytes a request. One program a request row does all five he
 kernels write it.
 
 Taken where the step is SGLang's static greedy accept with its fused accept tail and no simulated bonus
-(``SGLANG_DSPARK_SIMULATE_FOLD``), the future relay built; ``AKLR_SGL_VERIFY_TAIL=0`` runs SGLang's code.
+(``SGLANG_DSPARK_SIMULATE_FOLD``), the future relay built.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import sys
 
 import torch
@@ -103,7 +102,9 @@ def _verify_tail_kernel(
         source_col = commit + col
         valid = (col < HISTORY_WIDTH) & live
         old = tl.load(
-            history_ptr + slot * history_stride + source_col, mask=valid & (source_col < HISTORY_WIDTH), other=0
+            history_ptr + slot * history_stride + source_col,
+            mask=valid & (source_col < HISTORY_WIDTH),
+            other=0,
         )
         new = tl.load(
             candidates_ptr + row * cand_stride + source_col - HISTORY_WIDTH,
@@ -117,10 +118,6 @@ def _verify_tail_kernel(
     if HAS_RELAY:
         tl.store(relay_seq_ptr + slot, new_seq)
         tl.store(relay_tok_ptr + slot, bonus)
-
-
-def _enabled() -> bool:
-    return os.environ.get("AKLR_SGL_VERIFY_TAIL", "1") != "0"
 
 
 _logged: set[int] = set()
@@ -201,8 +198,6 @@ def _fused(epilogue, io, accept, gate) -> tuple[bool, torch.Tensor | None]:
 
 @sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.run_static", versions=_V100, around=True)
 def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
-    if not _enabled():
-        return orig(self, io, accept=accept, gate=gate, kv_projected=kv_projected)
     taken, gated_commit_lens = _fused(self, io, accept, gate)
     if not taken:
         return orig(self, io, accept=accept, gate=gate, kv_projected=kv_projected)

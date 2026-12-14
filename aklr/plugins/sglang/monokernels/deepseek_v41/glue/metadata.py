@@ -355,7 +355,7 @@ def _fused(backend, raw, inputs):
             BLOCK=block,
         )
         fb, head = _GRAPH_FB.get(), None
-        if VERIFY_HEAD is not None and fb is not None and flag("SGLANG_AMD_MONO_DSV41_HEAD_META"):
+        if VERIFY_HEAD is not None and fb is not None:
             head = VERIFY_HEAD(fb, (margs, mconst, rows, grid[1]))
         if head is None:
             _verify_meta_kernel[grid](*margs, **mconst, num_warps=4)
@@ -469,7 +469,7 @@ def take_verify_head(input_ids):
 def _draft_embed(n: int, dev):
     """The graph's draft block ids and the table to embed them in the metadata launch, or None."""
     ids = getattr(_GRAPH_FB.get(), "input_ids", None)
-    if DRAFT_EMBED is None or ids is None or not flag("SGLANG_AMD_MONO_DSV41_DRAFT_HEAD"):
+    if DRAFT_EMBED is None or ids is None:
         return None
     table, hc = DRAFT_EMBED
     if not (

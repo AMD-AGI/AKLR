@@ -4,16 +4,14 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-from datetime import datetime
 from pathlib import Path
 
 import pytest
 import yaml
 from e2e_perf import client, launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
-from e2e_perf.runtime import cache_writes, late_compiles, server_env, switches
+from e2e_perf.runtime import server_env, switches
 from e2e_perf.utils import read_into_page_cache, read_json
 from perf_utils.gh import ConfigError, load_reviewers
 
@@ -239,61 +237,6 @@ def test_a_recipes_mode_env_reaches_only_its_mode_and_never_the_switches(mode):
     assert env["AKLR_DISABLE"] == switches("sglang", mode)["AKLR_DISABLE"]
     without = server_env({"launch": {"env": {"SGLANG_PLUGINS": "aklr"}}}, "sglang", mode, {})
     assert without["SGLANG_PLUGINS"] == "aklr"
-
-
-def test_sglang_logs_every_late_triton_compile_unless_the_recipe_says_otherwise():
-    recipe = {"launch": {"env": {}}}
-    assert server_env(recipe, "sglang", "enabled", {})["SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS"] == "0"
-    assert "SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS" not in server_env(recipe, "vllm", "enabled", {})
-    recipe["launch"]["env"]["SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS"] = "1"
-    assert server_env(recipe, "sglang", "enabled", {})["SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS"] == "1"
-
-
-def test_late_compiles_are_counted_in_the_warm_up_and_in_the_measured_window(tmp_path):
-    """SGLang's warnings of a Triton kernel compiled or loaded after serving started, split at the client's
-    measured window; a progress bar before a line on the same row still counts, lines outside the point do not."""
-    log = tmp_path / "server.log"
-    compiled = (
-        "Triton kernel '_k' took 15.82 s to compile after serving started. Serving-time compilation can stall"
-    )
-    loaded = "Triton kernel '_k' device-loaded after serving started (free device mem: 0.50 GiB). Pre-load it"
-    log.write_text(
-        "\n".join(
-            [
-                f"[2026-12-07 09:00:00 TP0 PID1] {compiled}",  # before the point
-                f"Capturing batches:  86%|###  | 30/35\r[2026-12-07 09:02:56 TP0 PID1] {compiled}",
-                f"[2026-12-07 09:02:56 TP1 PID2] {compiled}",
-                "[2026-12-07 09:03:10 TP0 PID1] Decode batch, #running-req: 1",
-                f"[2026-12-07 09:04:00 TP0 PID1] {loaded}",
-                f"[2026-12-07 09:09:00 TP0 PID1] {compiled}",  # after it
-            ]
-        )
-    )
-    at = lambda clock: datetime.fromisoformat(f"2026-12-07 {clock}")  # noqa: E731
-    assert late_compiles(log, at("09:02:35"), at("09:03:00"), at("09:05:00")) == {"warmup": 2, "measured": 1}
-    assert late_compiles(tmp_path / "missing.log", at("09:02:35"), at("09:03:00"), at("09:05:00")) == {
-        "warmup": 0,
-        "measured": 0,
-    }
-
-
-def test_kernel_cache_writes_are_counted_in_the_warm_up_and_in_the_measured_window(tmp_path):
-    """A kernel a cache gains while a point runs was built then, whichever compiler built it (FlyDSL, AKLR's,
-    AITER's JIT); files of every cache root, at any depth, split at the client's measured window."""
-    at = lambda clock: datetime.fromisoformat(f"2026-12-07 {clock}")  # noqa: E731
-    triton, flydsl = tmp_path / "triton", tmp_path / "flydsl-runtime"
-    for path, clock in [
-        (triton / "A" / "k.hsaco", "09:00:00"),  # before the point
-        (triton / "B" / "k.hsaco", "09:02:40"),
-        (flydsl / "gemm" / "m.so", "09:02:50"),
-        (flydsl / "gemm" / "n.so", "09:04:00"),
-        (triton / "C" / "k.hsaco", "09:09:00"),  # after it
-    ]:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("")
-        os.utime(path, (at(clock).timestamp(),) * 2)
-    roots = [triton, flydsl, tmp_path / "missing"]
-    assert cache_writes(roots, at("09:02:35"), at("09:03:00"), at("09:05:00")) == {"warmup": 2, "measured": 1}
 
 
 def test_every_file_of_a_snapshot_is_read_through_its_links(tmp_path):

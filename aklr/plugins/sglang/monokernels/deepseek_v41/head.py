@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A DSpark verify step's head in one launch (``SGLANG_AMD_MONO_DSV41_HEAD``, on by default): the tokens'
+"""A DSpark verify step's head in one launch: the tokens'
 embeddings broadcast to the mHC streams (``embed`` then ``hc_broadcast``) and every Engram layer's rows of
 this rank's shard (``EngramHasher``'s MODE_VERIFY hash ids, then ``engram_rows``), each value as those
 kernels write it. The hash ids themselves are not kept: with the rows staged nothing reads them.

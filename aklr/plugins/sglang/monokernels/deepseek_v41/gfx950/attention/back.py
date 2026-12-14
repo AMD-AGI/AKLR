@@ -42,8 +42,7 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     first_task,
 )
 from aklr.plugins.sglang.monokernels.common.stamps import stamp
-from aklr.plugins.sglang.monokernels.common.stamps import stamp_dep  # TMP-TL
-from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB, POLL_MAX
+from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import (
     ld_f32,
     lds_row,
@@ -217,45 +216,6 @@ def fused_pre(c, key, bid):
     return fused_entry(c, t, k)
 
 
-def fused_pre_issue(c, key, bid):  # TMP-PRO
-    """``fused_pre``'s loads that wait on nothing (the token's lens and slot, its
-    top-k entry, the step's slots), issued at the launch's start."""
-    _, n_split, _, _, _, _, _ = back_plan(key)
-    unit = fx.min(split_unit(key, bid), n_split - 1)
-    t, _, k, _ = _split_lane_key(c, unit)
-    a, s = c["args"], c["S"]
-    return {
-        "t": t,
-        "k": k,
-        "slot": ld_i32(a["slot"], a["slot_words"] * t),
-        "swl": ld_i32(a["swa_lens"], t),
-        "tkl": ld_i32(a["topk_lens"], t),
-        "local": ld_i32(a["topk"], t * TOPK + fx.min(k, TOPK - 1)),
-        "s2": [ld_i32(a["slot"], a["slot_words"] * t2) for t2 in range(s)],
-    }
-
-
-def fused_pre_finish(c, p):  # TMP-PRO
-    """``fused_pre`` from ``fused_pre_issue``'s loads: its window load (on the token's
-    lens) issued here, past the launch's first stage."""
-    a, sw = c["args"], c["fused"]["sw"]
-    t, k = p["t"], p["k"]
-    live = p["slot"] >= 0
-    nswa = live.select(fx.min(p["swl"], fx.Int32(sw)), fx.Int32(0))
-    ntopk = live.select(fx.min(p["tkl"], fx.Int32(TOPK)), fx.Int32(0))
-    kv_len = ntopk + nswa
-    sidx = fx.min(fx.max(k - ntopk, 0), sw - 1)
-    s_slot = ld_i32(a["swa_idx"], t * sw + sidx)
-    val = ((k < kv_len) & (s_slot >= 0)).select(s_slot, fx.Int32(-1))
-    local = p["local"]
-    c_val = (local >= 0).select(local | fx.Int32(-2147483648), fx.Int32(-1))
-    val = (k < ntopk).select(c_val, val)
-    newrow = fx.Int32(-1)
-    for t2 in range_constexpr(len(p["s2"])):
-        newrow = ((val >= 0) & (val == p["s2"][t2])).select(fx.Int32(t2), newrow)
-    return kv_len, val, newrow
-
-
 def key_rec(c, t, k, live=True, val=None, new=None):
     """(data address, scale address, valid) of token t's key k from K1's key
     table: slot | 1 << 31 for a compressed row, a window slot otherwise, -1 for
@@ -373,7 +333,6 @@ def stage_split(c, unit):
     k0 = ch * ck
     qrow = d.heads * HEAD_DIM // 8
     fz = c.get("fused")
-    tagged = tagged_part(c)
     key = k0 + kt * 16 + r16
     if const_expr(fz is None):
         # q does not depend on the key table: in flight before an index source's wait
@@ -539,31 +498,20 @@ def stage_split(c, unit):
             if (g == 0) & live:
                 fx.ptr_store(lw, lst + (hti * nkt + kt) * HEAD_TILE + r16)
         gpu.barrier()
-        if const_expr(tagged):
-            # every thread (a head each, clamped): put after the partials
-            th = fx.min(tid, d.heads - 1)
-            tht = th // HEAD_TILE
-            thr = th % HEAD_TILE
-            smax = fx.ptr_load(st + (tht * nkt) * HEAD_TILE + thr)
-            ssum = fx.ptr_load(lst + (tht * nkt) * HEAD_TILE + thr)
+        if tid < d.heads:
+            hts = tid // HEAD_TILE
+            hr = tid % HEAD_TILE
+            mm = fx.ptr_load(st + (hts * nkt) * HEAD_TILE + hr)
+            ll = fx.ptr_load(lst + (hts * nkt) * HEAD_TILE + hr)
             for j in range_constexpr(1, nkt):
-                smax = fx.max(smax, fx.ptr_load(st + (tht * nkt + j) * HEAD_TILE + thr))
-                ssum = ssum + fx.ptr_load(lst + (tht * nkt + j) * HEAD_TILE + thr)
-        if const_expr(not tagged):
-            if tid < d.heads:
-                hts = tid // HEAD_TILE
-                hr = tid % HEAD_TILE
-                mm = fx.ptr_load(st + (hts * nkt) * HEAD_TILE + hr)
-                ll = fx.ptr_load(lst + (hts * nkt) * HEAD_TILE + hr)
-                for j in range_constexpr(1, nkt):
-                    mm = fx.max(mm, fx.ptr_load(st + (hts * nkt + j) * HEAD_TILE + hr))
-                    ll = ll + fx.ptr_load(lst + (hts * nkt + j) * HEAD_TILE + hr)
-                bo.buffer_store(
-                    fx.Vector.from_elements([mm, ll], fx.Float32),
-                    rsrc(c["pstat"]),
-                    ((t * nchunk + ch) * d.heads + tid) * 2,
-                    cache_modifier=CM_DEV,
-                )
+                mm = fx.max(mm, fx.ptr_load(st + (hts * nkt + j) * HEAD_TILE + hr))
+                ll = ll + fx.ptr_load(lst + (hts * nkt + j) * HEAD_TILE + hr)
+            bo.buffer_store(
+                fx.Vector.from_elements([mm, ll], fx.Float32),
+                rsrc(c["pstat"]),
+                ((t * nchunk + ch) * d.heads + tid) * 2,
+                cache_modifier=CM_DEV,
+            )
         # PV: wave w dims 64 w + 4 r16 + dt (an LDS word holds a key's four), lane g keys 4 g + j
         is_rope = wave == WAVES - 1
         dbase = 64 * wave
@@ -631,68 +579,33 @@ def stage_split(c, unit):
                 w2 = v4.to(fx.BFloat16).bitcast(fx.Int32)
                 words += [w2[0], w2[1]]
             off = (((t * nchunk + ch) * d.heads + hh) * HEAD_DIM + dbase + 16 * g) // 2
-            if const_expr(tagged):
-                # tagged words (the data its own flag): the combine polls them, no
-                # store wait and flag between
-                for j in range_constexpr(4):
-                    c["mb"].put_words(c["part"], off + 2 * j, words[2 * j : 2 * j + 2])
-            else:
-                for hlf in range_constexpr(2):
-                    bo.buffer_store(
-                        fx.Vector.from_elements(words[4 * hlf : 4 * hlf + 4], fx.Int32),
-                        rsrc(c["part"]),
-                        off + 4 * hlf,
-                        cache_modifier=CM_DEV,
-                    )
-        if const_expr(tagged):
-            # (max, sum) last: the combine's cheap first wait, the partials mostly
-            # in by the time it sees them
-            if tid < d.heads:
-                put_stat(c, (t * nchunk + ch) * d.heads + tid, smax, ssum)
-        else:
-            publish(c, c["srdy"], t * nchunk + ch)
+            for hlf in range_constexpr(2):
+                bo.buffer_store(
+                    fx.Vector.from_elements(words[4 * hlf : 4 * hlf + 4], fx.Int32),
+                    rsrc(c["part"]),
+                    off + 4 * hlf,
+                    cache_modifier=CM_DEV,
+                )
+        publish(c, c["srdy"], t * nchunk + ch)
         stamp(c, 7)
-    if const_expr(fz is not None or tagged):
+    if const_expr(fz is not None):
         if (k0 >= kv_len) & (ch == 0):
             # a pad row: its q (every wq_b, so K1's whole seam) before its first
             # chunk's flag, which its combine awaits: the chain that orders the FFN's
             # seam regions after K1's (``stage_combine``)
-            if const_expr(fz is not None):
-                pspecs = []
-                for i in range_constexpr(cdiv(qrow, THREADS)):
-                    u = fx.min(fresh(tid) + THREADS * i, qrow - 1)
-                    base = (t * d.q_rows) // 2 + u * 4
-                    pspecs += [(qp, base, 2), (qp, base + 2, 2)]
-                fz["smb"].poll_masked(pspecs)
-            if const_expr(tagged):
-                # its combine polls chunk 0: zero partials, an empty (max, sum)
-                z = fx.Int32(0)
-                for i in range_constexpr(cdiv(d.heads * HEAD_DIM // 2, 2 * THREADS)):
-                    u = fx.min(tid + THREADS * i, d.heads * HEAD_DIM // 4 - 1)
-                    c["mb"].put_words(c["part"], (t * nchunk * d.heads * HEAD_DIM) // 2 + 2 * u, [z, z])
-                if tid < d.heads:
-                    put_stat(c, t * nchunk * d.heads + tid, fx.Float32(NEG), fx.Float32(0.0))
-            else:
-                publish(c, c["srdy"], t * nchunk + ch)
+            pspecs = []
+            for i in range_constexpr(cdiv(qrow, THREADS)):
+                u = fx.min(fresh(tid) + THREADS * i, qrow - 1)
+                base = (t * d.q_rows) // 2 + u * 4
+                pspecs += [(qp, base, 2), (qp, base + 2, 2)]
+            fz["smb"].poll_masked(pspecs)
+            publish(c, c["srdy"], t * nchunk + ch)
 
 
 # ---------------------------------------------------------------- combine
 
-# TMP-CH: heads a combine unit (8: a wave each; 4 / 2: two / four waves a head)
-COMB_HEADS = int(__import__("os").environ.get("SGLANG_AMD_MONO_CH", "2"))
-# TMP-TPR: the split's partials as tagged words the combine polls (no flag hop)
-TPR = int(__import__("os").environ.get("SGLANG_AMD_MONO_TPR", "0"))
-
-
-def tagged_part(c):
-    """Whether the split hands its partials off as tagged words (a combine lane
-    polls a spec a chunk, and one for the chunks' (max, sum))."""
-    return bool(TPR) and COMB_HEADS <= 4 and c["nchunk"] + 1 <= POLL_MAX
-
-
-def put_stat(c, i, m, l):
-    """(max, sum) ``i`` of the partials as two tagged words."""
-    c["mb"].put_words(c["pstat"], 2 * i, [m.bitcast(fx.Int32), l.bitcast(fx.Int32)])
+# heads a combine unit (four waves a head)
+COMB_HEADS = 2
 
 
 @flyc.jit
@@ -711,7 +624,6 @@ def stage_combine(c, unit):
     h = hg * COMB_HEADS + wave // wph
     nchunk = c["nchunk"]
     ck = chunk_keys(d, s)
-    tagged = tagged_part(c)
     pos = ld_i32(a["pos"], 2 * t)
     sink = ld_f32(a["sink"], h) * fx.Float32(LOG2E)
     d0 = (wave % wph) * (64 * dpl) + lane * dpl
@@ -731,87 +643,42 @@ def stage_combine(c, unit):
     if const_expr(c.get("fused") is not None):
         kv_len = fused_lens(c, t)[1]
         nlive = (kv_len + ck - 1) // ck
-        if const_expr(not tagged):
-            # a pad row's first chunk flags too (``stage_split``)
-            await_flags(c, c["srdy"], fx.max(nlive, 1), lambda u: t * nchunk + u)
+        # a pad row's first chunk flags too (``stage_split``)
+        await_flags(c, c["srdy"], fx.max(nlive, 1), lambda u: t * nchunk + u)
     else:
         if const_expr("krdy" in c):
             # an index source's key count: written by this launch, past the CU's cache
             await_flags(c, c["krdy"], 1, lambda u: t)
         kv_len = ld_i32(a["klen"], t, CM_DEV if const_expr("krdy" in c) else 0)
         nlive = (kv_len + ck - 1) // ck
-        if const_expr(not tagged):
-            await_flags(c, c["srdy"], nlive, lambda u: t * nchunk + u)
-    stamp(c, 29)  # TMP-TL
+        await_flags(c, c["srdy"], nlive, lambda u: t * nchunk + u)
     m = fx.Float32(NEG)
     ms, ls, vs = [], [], []
-    if const_expr(tagged):
-        # lane l's (max, sum): chunk l % nchunk's (a pad row's chunk 0 writes one),
-        # polled first; then the partials, a spec a chunk (past the live ones, the
-        # last live one's again: loaded, not awaited)
-        last = fx.max(nlive, 1) - 1
-        sc_ = fx.min(lane % nchunk, last)
-        sspec = (c["pstat"], 2 * ((t * nchunk + sc_) * d.heads + h), 2)
-        if const_expr(TPR == 2):
-            # a gate as ``await_flags``'s: a thread a (head, chunk) polls its (max,
-            # sum), then every lane polls its words at once (in by then, mostly)
-            tid = c["tid"]
-            if tid < COMB_HEADS * nchunk:
-                gh = hg * COMB_HEADS + tid // nchunk
-                gc = fx.min(tid % nchunk, last)
-                c["mb"].poll([(c["pstat"], 2 * ((t * nchunk + gc) * d.heads + gh), 2)])
-            gpu.barrier()
-        else:
-            # every lane its (max, sum) first: fewer bytes a retry
-            c["mb"].poll([sspec])
-        pspecs = [sspec] + [
-            (
-                c["part"],
-                (((t * nchunk + fx.min(cc, last)) * d.heads + h) * HEAD_DIM + d0) // 2,
-                dpl // 2,
+    for cc in range_constexpr(nchunk):
+        live = cc < nlive
+        stv = fx.Vector(
+            bo.buffer_load(
+                rsrc(c["pstat"]),
+                ((t * nchunk + cc) * d.heads + h) * 2,
+                vec_width=2,
+                dtype=T.f32,
             )
-            for cc in range(nchunk)
-        ]
-        got = c["mb"].poll(pspecs)
-        st, got = got[0], got[1:]
-        stamp(c, 30)  # TMP-TL
-        for cc in range_constexpr(nchunk):
-            live = cc < nlive
-            mc = live.select(lane_gather(st[0], cc).bitcast(fx.Float32), fx.Float32(NEG))
-            ms.append(mc)
-            ls.append(live.select(lane_gather(st[1], cc).bitcast(fx.Float32), fx.Float32(0.0)))
-            vals = []
-            for e in range_constexpr(dpl // 2):
-                vals += [bf_lo(got[cc][e]), bf_hi(got[cc][e])]
-            vs.append([live.select(v, fx.Float32(0.0)) for v in vals])
-            m = fx.max(m, mc)
-    else:
-        for cc in range_constexpr(nchunk):
-            live = cc < nlive
-            stv = fx.Vector(
-                bo.buffer_load(
-                    rsrc(c["pstat"]),
-                    ((t * nchunk + cc) * d.heads + h) * 2,
-                    vec_width=2,
-                    dtype=T.f32,
-                )
-            )
-            pl = bo.buffer_load(
-                rsrc(c["part"]),
-                (((t * nchunk + cc) * d.heads + h) * HEAD_DIM + d0) // 2,
-                vec_width=dpl // 2,
-                dtype=T.i32,
-            )
-            pv = [fx.Int32(pl)] if const_expr(dpl == 2) else fx.Vector(pl)
-            mc = live.select(stv[0], fx.Float32(NEG))
-            ms.append(mc)
-            ls.append(live.select(stv[1], fx.Float32(0.0)))
-            vals = []
-            for e in range_constexpr(dpl // 2):
-                vals += [bf_lo(pv[e]), bf_hi(pv[e])]
-            vs.append([live.select(v, fx.Float32(0.0)) for v in vals])
-            m = fx.max(m, mc)
-        stamp(c, 30)  # TMP-TL
+        )
+        pl = bo.buffer_load(
+            rsrc(c["part"]),
+            (((t * nchunk + cc) * d.heads + h) * HEAD_DIM + d0) // 2,
+            vec_width=dpl // 2,
+            dtype=T.i32,
+        )
+        pv = [fx.Int32(pl)] if const_expr(dpl == 2) else fx.Vector(pl)
+        mc = live.select(stv[0], fx.Float32(NEG))
+        ms.append(mc)
+        ls.append(live.select(stv[1], fx.Float32(0.0)))
+        vals = []
+        for e in range_constexpr(dpl // 2):
+            vals += [bf_lo(pv[e]), bf_hi(pv[e])]
+        vs.append([live.select(v, fx.Float32(0.0)) for v in vals])
+        m = fx.max(m, mc)
     m_final = fx.max(m, sink)
     lsum = hw_exp2(sink - m_final)
     tot = [fx.Float32(0.0)] * dpl
@@ -847,7 +714,6 @@ def stage_combine(c, unit):
             c["mb"].put_words(c["xo8"], at // 4, [fp8_pack4(q[0], q[1], nq[0], nq[1])])
     if lane % (32 // dpl) == 0:
         c["mb"].put(c["xo8s"], at // 32, code)
-    stamp(c, 31)  # TMP-TL
 
 
 # ---------------------------------------------------------------- wo_a / wo_b
@@ -1098,9 +964,8 @@ def run_back(c, key, bid, mid=None):
     stamp(c, 2)
     if const_expr(c.get("ka") is not None):
         # the GEMVs' weights read from the kernarg segment here: none held through the attention
-        _kg = vars(c["ka"]("woa", "woa_s", "wob", "wob_s"))  # TMP-TL
+        _kg = vars(c["ka"]("woa", "woa_s", "wob", "wob_s"))
         c["args"] = c["args"] | _kg
-        stamp_dep(c, 56, list(_kg.values()))  # TMP-TL
         a = c["args"]
     # the GEMV weights right after the attention work: the wo_a unit's (if any), then wo_b's
     nt = len(tiles)

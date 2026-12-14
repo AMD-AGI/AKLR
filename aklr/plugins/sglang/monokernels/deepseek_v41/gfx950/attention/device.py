@@ -12,7 +12,7 @@ from flydsl.expr.typing import T, as_ir_value
 
 from aklr.plugins.sglang.monokernels.common.ops import bf16_pair, rsrc
 from aklr.plugins.sglang.monokernels.common.plan import NUMA_RUN, dual_word
-from aklr.plugins.sglang.monokernels.common.sync import POLL_SLEEP, _spin
+from aklr.plugins.sglang.monokernels.common.sync import _spin
 
 # the execution model: one CTA a CU of an MI355X, all resident
 BLOCKS = 256
@@ -159,14 +159,12 @@ class Mailbox:
             vals += [fx.Int32(w), self.tag]
         self._store(base, i * 2, fx.Vector.from_elements(vals, fx.Int32))
 
-    def poll(self, specs, batch=POLL_MAX, sleep=POLL_SLEEP):
+    def poll(self, specs, batch=POLL_MAX):
         """Poll the pairs in ``specs`` until every tag is current; return the value words."""
         if const_expr(len(specs) == 0):
             return []
         if const_expr(len(specs) > batch):
-            return self.poll(specs[:batch], batch, sleep) + self.poll(
-                specs[batch:], batch, sleep
-            )
+            return self.poll(specs[:batch], batch) + self.poll(specs[batch:], batch)
         tag = self.tag
 
         def load_all():
@@ -192,7 +190,7 @@ class Mailbox:
                 bad = bad | (v[e] != tag)
             return bad
 
-        v = _spin(load_all, pending, sleep=sleep)
+        v = _spin(load_all, pending)
         outs, e = [], 0
         for _, _, n in specs:
             outs.append([v[e + 2 * q] for q in range(n)])

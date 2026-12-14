@@ -112,33 +112,25 @@ __device__ inline float select_key(const Params &p, int seq, int v, float value)
 }
 
 // the packets' cache policy at system scope; nontemporal ("nt") on these slows a peer hop by ~2 us
-#ifndef MARKOV_CM_PEER
-#define MARKOV_CM_PEER "sc0 sc1"
-#endif
-#ifndef MARKOV_CM_LOCAL
-#define MARKOV_CM_LOCAL "sc0 sc1"
-#endif
-#ifndef MARKOV_POLL_SLEEP
-#define MARKOV_POLL_SLEEP 2
-#endif
+#define MARKOV_CM "sc0 sc1"
 
 __device__ inline void store_nt(uint32x4 *ptr, uint32x4 val) {
-    asm volatile("global_store_dwordx4 %0, %1, off " MARKOV_CM_PEER "\n\ts_nop 1" ::"v"(ptr), "v"(val) : "memory");
+    asm volatile("global_store_dwordx4 %0, %1, off " MARKOV_CM "\n\ts_nop 1" ::"v"(ptr), "v"(val) : "memory");
 }
 
 __device__ inline void store_local(uint32x4 *ptr, uint32x4 val) {
-    asm volatile("global_store_dwordx4 %0, %1, off " MARKOV_CM_LOCAL "\n\ts_nop 1" ::"v"(ptr), "v"(val) : "memory");
+    asm volatile("global_store_dwordx4 %0, %1, off " MARKOV_CM "\n\ts_nop 1" ::"v"(ptr), "v"(val) : "memory");
 }
 
 template <bool LOCAL = false> __device__ inline uint32x4 load_nt(const uint32x4 *ptr) {
     uint32x4 val;
     if constexpr (LOCAL) {
-        asm volatile("global_load_dwordx4 %0, %1, off " MARKOV_CM_LOCAL "\n\ts_waitcnt vmcnt(0)"
+        asm volatile("global_load_dwordx4 %0, %1, off " MARKOV_CM "\n\ts_waitcnt vmcnt(0)"
                      : "=v"(val)
                      : "v"(ptr)
                      : "memory");
     } else {
-        asm volatile("global_load_dwordx4 %0, %1, off " MARKOV_CM_PEER "\n\ts_waitcnt vmcnt(0)"
+        asm volatile("global_load_dwordx4 %0, %1, off " MARKOV_CM "\n\ts_waitcnt vmcnt(0)"
                      : "=v"(val)
                      : "v"(ptr)
                      : "memory");
@@ -154,9 +146,7 @@ template <bool LOCAL = false> __device__ inline uint32x4 poll_tag(const uint32x4
         if (pk.w == tag) {
             return pk;
         }
-        if constexpr (MARKOV_POLL_SLEEP > 0) {
-            __builtin_amdgcn_s_sleep(MARKOV_POLL_SLEEP);
-        }
+        __builtin_amdgcn_s_sleep(2);
         if (n % 1024 == 0) {
             const uint64_t now = __builtin_amdgcn_s_memrealtime();
             if (t0 == 0) {
@@ -324,20 +314,6 @@ __device__ inline float gumbel_log(const BlockParams &p, uint32_t off, int seq, 
     return logf(-log1pf(-u));
 }
 
-#ifdef MARKOV_STAMPS
-__device__ uint64_t g_st[3 * 8 * 8]; // [cta: 0, 1, last][step][point]
-#define STAMP(step, pt)                                                                                                \
-    do {                                                                                                               \
-        if (threadIdx.x == 0) {                                                                                        \
-            const int cs_ = blockIdx.x == 0 ? 0 : blockIdx.x == 1 ? 1 : blockIdx.x == p.blocks - 1 ? 2 : -1;          \
-            if (cs_ >= 0 && (step) < 8) {                                                                              \
-                g_st[(cs_ * 8 + (step)) * 8 + (pt)] = __builtin_amdgcn_s_memrealtime();                                \
-            }                                                                                                          \
-        }                                                                                                              \
-    } while (0)
-#else
-#define STAMP(step, pt)
-#endif
 
 __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const BlockParams p) {
     __shared__ float   sv[BLOCK_ROWS2];
@@ -387,7 +363,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
             }
         }
         __syncthreads(); // prev
-        STAMP(step, 0);
 #pragma unroll
         for (int seq = 0; seq < MAX_SEQ; ++seq) {
             if (seq >= p.nseq) {
@@ -411,7 +386,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                 }
             }
             __syncthreads();
-            STAMP(step, 1);
             if (threadIdx.x < BLOCK_ROWS2) {
                 float best = -INFINITY;
                 int   bi   = INT_MAX;
@@ -447,7 +421,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                          uint32x4{__builtin_bit_cast(uint32_t, best), static_cast<uint32_t>(bi), 0, call[seq]});
             }
         }
-        STAMP(step, 2);
         // the next step's base logits and noise, ahead of the wait
         if (step + 1 < p.gamma) {
 #pragma unroll
@@ -462,7 +435,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                 }
             }
         }
-        STAMP(step, 3);
         // CTA 0: the shard's best a sequence (a thread a CTA's packets, every load in flight at once), to every rank
         if (blockIdx.x == 0) {
 #pragma unroll
@@ -490,7 +462,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                 }
             }
             __syncthreads();
-            STAMP(step, 4);
             if (static_cast<int>(threadIdx.x) < (p.nseq << tp_bits)) {
                 const int seq = static_cast<int>(threadIdx.x) >> tp_bits, r = static_cast<int>(threadIdx.x) & (p.tp - 1);
                 uint32_t  c   = 0;
@@ -509,7 +480,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                 store_nt(static_cast<uint32x4 *>(p.recv[r]) + seq * SLOTS + static_cast<int>(c % 2) * 8 + p.rank,
                          mine);
             }
-            STAMP(step, 5);
         }
         // every CTA: the ranks' bests, the best key and the lowest rank on ties
         if (wave == 0) {
@@ -528,7 +498,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                                              c, p.deadline_ticks);
                 top = __builtin_bit_cast(float, pk.x), rk = r, t = static_cast<int64_t>(pk.y);
             }
-            STAMP(step, 6);
             for (int m = 1; m < p.tp; m *= 2) {
                 const float   top2 = __shfl_xor(top, m, WAVE);
                 const int     rk2  = __shfl_xor(rk, m, WAVE);
@@ -543,7 +512,6 @@ __global__ __launch_bounds__(THREADS) void markov_sample_block_kernel(const Bloc
                     p.out[seq * p.out_stride + step] = t;
                 }
             }
-            STAMP(step, 7);
         }
     }
     if (blockIdx.x == 0) {
@@ -741,13 +709,6 @@ void markov_sample_block(const at::Tensor &logits, const at::Tensor &embed, cons
     C10_HIP_KERNEL_LAUNCH_CHECK();
 }
 
-#ifdef MARKOV_STAMPS
-void markov_stamps(at::Tensor &out) {
-    C10_HIP_CHECK(hipDeviceSynchronize());
-    C10_HIP_CHECK(hipMemcpyFromSymbol(out.data_ptr(), HIP_SYMBOL(g_st), sizeof(g_st), 0, hipMemcpyDeviceToHost));
-}
-#endif
-
 } // namespace
 
 #ifndef TORCH_LIBRARY_EXPAND
@@ -765,7 +726,4 @@ TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {
           "int out_stride, Tensor(d!) tok, Tensor(e!) calls, Tensor peers, int rank, float deadline_s) -> ()");
     m.impl("markov_sample_block", at::kCUDA, &markov_sample_block);
     m.def("markov_block_resident(int padded, int device) -> bool", &markov_block_resident);
-#ifdef MARKOV_STAMPS
-    m.def("markov_stamps(Tensor(a!) out) -> ()", &markov_stamps);
-#endif
 }

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A sampled DSpark draft's Markov block in one launch (``gfx950/markov``'s
-``markov_sample_block``; ``SGLANG_AMD_MONO_DSV41_MARKOV_ONE=0``, or CTAs that are not all
-resident: two launches a step), offered through SGLang's draft sampler entry; checked against
+``markov_sample_block``; CTAs that are not all resident: two launches a step), offered through SGLang's draft sampler entry; checked against
 SGLang's ``draft_markov_block`` before capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0``
 keeps SGLang's steps."""
 
@@ -16,7 +15,6 @@ import torch
 _LOGGER = logging.getLogger(__name__)
 
 ENV = "SGLANG_AMD_MONO_DSV41_MARKOV"
-ONE_ENV = "SGLANG_AMD_MONO_DSV41_MARKOV_ONE"
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
@@ -256,8 +254,7 @@ class _Sampler:
         size = group.world_size
         # aklr: the whole block in one launch, its CTAs waiting on each other: every CTA resident
         self.one = (
-            os.environ.get(ONE_ENV, "1") != "0"
-            and size & (size - 1) == 0
+            size & (size - 1) == 0
             and bool(self.ops.markov_block_resident(part, device.index or 0))
         )
 

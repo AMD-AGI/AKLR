@@ -8,8 +8,6 @@ for its own wq_b, the same as ``mxfp8_operand``'s), the head weights (``iw``:
 RoPE, the FP4 fake-quant, the FP4 query in the MQA-logits layout). The indexer
 is replicated: every rank computes every head."""
 
-import os as _os
-
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 import numpy as np
@@ -32,7 +30,6 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     xshfl,
 )
 from aklr.plugins.sglang.monokernels.common.plan import first_task
-from aklr.plugins.sglang.monokernels.common.stamps import stamp  # TMP-TL
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import ld_f32, plus
 
 from .device import BLOCKS, WAVES, ld_i32
@@ -53,10 +50,9 @@ FP4_AMAX_FLOOR = 6 * 2.0**-126
 INV6 = float(np.float32(1.0 / 6.0))  # Triton's fp32 constant
 E2M1_EDGES = (0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0)
 QS_ROW = 4 * 16 * 4  # a token's q_scale bytes: [1, 4, 16, 4]
-# TMP-IQT: the fused index layer's query, scales and head weights also as tagged pairs
-# (``IQT``), a token's: its E2M1 words [head][16], its scale bytes [32-group][head],
-# its head weights (f32 bits); its scorers poll them (no IQD flag, no reload)
-IQT = int(_os.environ.get("SGLANG_AMD_MONO_IQT", "1"))
+# the fused index layer's query, scales and head weights also as tagged pairs, a
+# token's: its E2M1 words [head][16], its scale bytes [32-group][head], its head
+# weights (f32 bits); its scorers poll them (no IQD flag, no reload)
 IQT_Q, IQT_S = HEADS * DIM // 8, (DIM // 32) * HEADS
 IQT_ROW = IQT_Q + IQT_S + HEADS
 
@@ -167,10 +163,9 @@ def iq_inplace(s: int) -> bool:
     """aklr (ROCm/ATOM's ``iq_in_place``): an s-row index query (one token tile) is
     quantized by its GEMV's group tasks -- a CTA two 16-row tasks, one 32-dim FP4 group
     of a head -- with no ``run_iquant`` stage and no second hand-off."""
-    return iq_chains(s) is not None and s <= 16 and IQIP
+    return iq_chains(s) is not None and s <= 16
 
 
-IQIP = _os.environ.get("SGLANG_AMD_MONO_IQIP", "1") != "0"  # TMP-IQIP
 IQ_GROUP_TASKS = IQ_TASKS // 2  # 128: a (head, 32-dim group) a CTA
 
 
@@ -385,7 +380,7 @@ def _iquant_pair(c, a, rope, v0, v1, t, h, p):
     se = fx.min(fx.max(se, fx.Int32(1)), fx.Int32(254))
     sinv = _pow2_bits(254 - se)
     byte = _e2m1_code(v0 * sinv) | (_e2m1_code(v1 * sinv) << 4)
-    if const_expr("iqt" in c):  # TMP-IQT
+    if const_expr("iqt" in c):
         # the group's 16 bytes from its 16 lanes: a word a 4 lanes, two words a store
         rp = p % 16
         w = fx.Int32(byte) << (8 * (rp % 4))
@@ -521,7 +516,6 @@ def run_iw_reduce(c, a, rows, base, n_ctas, row0=0, push=None):
                 from .front import publish
 
                 publish(c, c["iqd"], iquant_tasks(rows) + pair)
-                stamp(c, 88)  # TMP-TL
 
 
 def iquant_tasks(s: int) -> int:
@@ -543,19 +537,8 @@ def iqd_flags(s: int) -> int:
 IWD_GROUP = 2 * WAVES  # rows a ``run_iw_direct`` load round: two a wave
 
 
-def cta_rank(bid, ranges):
-    """aklr: CTA ``bid``'s index in the CTA ranges ``[(first, count), ..]`` laid end to
-    end, or BLOCKS for a CTA in none (a stage's tasks placed off its slow CTAs)."""
-    r = fx.Int32(BLOCKS)
-    off = 0
-    for first, count in ranges:
-        r = ((bid >= first) & (bid < first + count)).select(bid - (first - off), r)
-        off += count
-    return r
-
-
 @flyc.jit
-def run_iw_direct(c, a, rows, base, xrdy=False, ranges=None):
+def run_iw_direct(c, a, rows, base, xrdy=False):
     """aklr (ROCm/ATOM's ``stage_iw``): head h's weights of every row on CTA base + h, a
     row a wave: lane l holds the head's weight elements 512 j + 8 l (j < 10) in
     registers, takes the row's same elements at device scope (every CTA saw the rows'
@@ -564,8 +547,7 @@ def run_iw_direct(c, a, rows, base, xrdy=False, ranges=None):
     ``xrdy``: poll the rows' XRDY first (a CTA that ran no wqkv wait, ``MonoBuild.sx8``)."""
     tid, lane, wave = c["tid"], c["lane"], c["wave"]
     nj = HIDDEN // IW_SPLIT
-    h0 = first_task(c["bid"], base) if ranges is None else cta_rank(c["bid"], ranges)
-    for h in range(h0, HEADS, BLOCKS):
+    for h in range(first_task(c["bid"], base), HEADS, BLOCKS):
         wv = [
             fx.Vector(
                 bo.buffer_load(
@@ -616,15 +598,14 @@ def run_iw_direct(c, a, rows, base, xrdy=False, ranges=None):
                         v.to(fx.BFloat16), rsrc(a["iw_out"]), t * HEADS + h,
                         cache_modifier=CM_DEV,
                     )  # fmt: skip
-                    if const_expr("iqt" in c):  # TMP-IQT
+                    if const_expr("iqt" in c):
                         c["mb"].put_words(
                             c["iqt"], t * IQT_ROW + IQT_Q + IQT_S + h, [v.bitcast(fx.Int32)]
                         )
         from .front import publish
 
-        if const_expr("iqt" not in c):  # TMP-IQT
+        if const_expr("iqt" not in c):
             publish(c, c["iqd"], iqd_query(rows) + h)
-        stamp(c, 88)  # TMP-TL
 
 
 @flyc.jit
@@ -644,7 +625,6 @@ def run_iquant(c, a, s):
             from .front import publish
 
             publish(c, c["iqd"], k)
-    stamp(c, 87)  # TMP-TL
 
 
 @flyc.jit

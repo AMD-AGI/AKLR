@@ -28,7 +28,6 @@ from flydsl.expr import range_constexpr, rocdl
 from flydsl.expr.typing import Int32, T, as_ir_value
 
 from aklr.plugins.sglang.monokernels.common.mx import FP4, mfma_scaled
-from aklr.plugins.sglang.monokernels.common.stamps import stamp  # TMP-TLF
 from aklr.plugins.sglang.monokernels.common.ops import (
     CM_DEV,
     global_load,
@@ -38,7 +37,7 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     uniform,
 )
 from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, WAVES, cdiv
-from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB, POLL_SLEEP, _spin_masked
+from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB, _spin_masked
 
 from . import index_plan as ip
 
@@ -203,17 +202,16 @@ def _stage_rows(c, lead, span, first_keys=None):
     return init
 
 
-# TMP-IQT: K1's tagged rows (``index_query.IQT``): a token's E2M1 words, scale bytes
+# K1's tagged rows (``index_query.IQT``): a token's E2M1 words, scale bytes
 # [32-group][head], head weights (f32 bits), as (word, tag) pairs
 IQT_Q, IQT_S = ip.HEADS * ip.DIM // 8, (ip.DIM // 32) * ip.HEADS
 IQT_ROW = IQT_Q + IQT_S + ip.HEADS
 IQT_ROWS = 2  # rows a thread polls (a group of 152 threads a row pair)
-TLG_ROW = 32 * 512  # TMP-TLG: a row's tagged logit pairs (``layer.SEL_PER * THREADS``)
 
 
 @flyc.jit
 def _stage_rows_tagged(c, lead, span):
-    """aklr (TMP-IQT): ``_stage_rows`` straight off K1's tagged pairs, each 16 B unit
+    """aklr: ``_stage_rows`` straight off K1's tagged pairs, each 16 B unit
     polled until current (its re-polls only the late ones'): no IQD flag, no reload.
     Thread (unit u, row pair k) of 152 x 3; a unit is up to four 2-pair specs."""
     tid, lds = c["tid"], c["rows_lds"]
@@ -277,7 +275,7 @@ def _stage_rows_tagged(c, lead, span):
             bad = b if bad is None else bad | b
         return bad
 
-    v = _spin_masked(load, pending, POLL_SLEEP)
+    v = _spin_masked(load, pending, 1)
     if grp * IQT_ROWS < ip.WALK_ROWS:
         for k in range_constexpr(IQT_ROWS):
             r = grp * IQT_ROWS + k
@@ -435,11 +433,7 @@ def _step(c, rows, outs, kv, kvs, st, after_mfmas):
         lo = _swap_add(32, p[0], p[2])
         hi = _swap_add(32, p[1], p[3])
         v = _swap_add(16, lo, hi)
-        if const_expr("ilt" in c):  # TMP-TLG: (logit, tag) pairs the select polls
-            pair = fx.Vector.from_elements([v.bitcast(fx.Int32), c["ilt_tag"]], fx.Int32)
-            bo.buffer_store(pair, outs[r], key * 2, cache_modifier=CM_DEV)
-        else:
-            bo.buffer_store(v, outs[r], key, cache_modifier=CM_DEV)
+        bo.buffer_store(v, outs[r], key, cache_modifier=CM_DEV)
 
 
 @flyc.jit
@@ -451,22 +445,13 @@ def _walk(c, lead, trow, count, step_of, init, rows_n):
     a = c["args"]
     rows = _rows(c, rows_n)
     # a row's buffer ends at its bound, so stores past it are dropped
-    if const_expr("ilt" in c):  # TMP-TLG
-        outs = [
-            rsrc(
-                c["ilt"] + fx.Int64(lead + r) * fx.Int64(TLG_ROW * 8),
-                fx.min(rows[r][0], fx.Int32(TLG_ROW)) * fx.Int32(8),
-            )
-            for r in range(rows_n)
-        ]
-    else:
-        outs = [
-            rsrc(
-                a["ilog"] + fx.Int64(lead + r) * fx.Int64(a["lstride"]) * 4,
-                rows[r][0] * fx.Int32(4),
-            )
-            for r in range(rows_n)
-        ]
+    outs = [
+        rsrc(
+            a["ilog"] + fx.Int64(lead + r) * fx.Int64(a["lstride"]) * 4,
+            rows[r][0] * fx.Int32(4),
+        )
+        for r in range(rows_n)
+    ]
     # names bound out here must not be rebound in the loop, or the rewriter carries them as state
     trips = count // DEPTH
     for j, state in range(0, fx.Int64(trips), 1, init=init):
@@ -529,13 +514,12 @@ def stage_iscore4(c, lead, span, ch0, ch1, rows, wait=None):
     if const_expr(wait is not None):
         assert rows > 1
         init = _first_keys(c, pages, nt)
-        if const_expr("iqt" in c):  # TMP-IQT
+        if const_expr("iqt" in c):
             _stage_rows_tagged(c, lead, span)
         else:
             wait()
             _stage_rows(c, lead, span)
         _lds_barrier()
-        stamp(c, 90)  # TMP-TLF
     elif const_expr(rows > 1):
         _stage_rows(c, lead, span)
         _lds_barrier()
@@ -554,8 +538,6 @@ def stage_iscore4(c, lead, span, ch0, ch1, rows, wait=None):
     count = older.select(fx.min(split, steps), fx.max(steps - split, 0))
     if count > 0:
         _walk(c, lead, trow, count, step_of, init, rows)
-    if const_expr(wait is not None):
-        stamp(c, 91)  # TMP-TLF
 
 
 @flyc.jit

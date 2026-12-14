@@ -185,7 +185,7 @@ python3 -m e2e_perf report \
         └── results.json
 ```
 
-`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). Each point records total tok/s/GPU (`total_token_throughput` / `gpus`) and P90 tok/s/user (1000 / P90 TPOT); a point counts only when every request completed. On SGLang a point also records `late_compiles`: how many of the server's warnings of a Triton kernel compiled or loaded after serving started (one a rank; `SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS=0` reports every uncached compile) fell in the client's warm-up and how many in its measured window. The warm-up requests are there to take a mode's first compiles; one in the measured window stalls the steps that wait for it, and the sweep prints a warning. Every point also records `cache_writes`, the files the kernel caches (`TRITON_CACHE_DIR`, `FLYDSL_*_CACHE_DIR`, `AKLR_KERNEL_CACHE_DIR`, and `AITER_JIT_DIR` when AITER is not the image's) gained in the same two windows: kernels built by a compiler SGLang does not watch, warned of the same way.
+`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). Each point records total tok/s/GPU (`total_token_throughput` / `gpus`) and P90 tok/s/user (1000 / P90 TPOT); a point counts only when every request completed.
 
 ## 3. Configuration
 

@@ -25,15 +25,12 @@ a 3.4 ms step. This module drops the packets nothing reads and folds the rest in
 - The overlap scheduler pins each step's batch for two steps; the step's ``req_pool_indices`` and ``seq_lens``
   were also ``record_stream``-ed onto the forward stream, and freeing them recorded an event there each. Pinned,
   they are not.
-
-``AKLR_SGL_STEP_BOUNDARY=0`` runs SGLang's code.
 """
 
 from __future__ import annotations
 
 import functools
 import logging
-import os
 import sys
 from pathlib import Path
 
@@ -52,10 +49,6 @@ _RESULT = "sglang.srt.managers.utils.GenerationBatchResult"
 _FUTURE_MAP = "sglang.srt.managers.overlap_utils.FutureMap"
 _HIP_BACKEND = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
 _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
-
-
-def _enabled() -> bool:
-    return os.environ.get("AKLR_SGL_STEP_BOUNDARY", "1") != "0"
 
 
 @functools.cache
@@ -185,7 +178,7 @@ def _war_barrier_off() -> bool:
     if _war_off is None:
         from sglang.srt.managers.utils import is_war_barrier_enabled
 
-        _war_off = _enabled() and not is_war_barrier_enabled()
+        _war_off = not is_war_barrier_enabled()
         if _war_off:
             _LOGGER.warning("aklr: the WAR barrier is off, graph replays record no shared-read-done event")
     return _war_off
@@ -281,8 +274,7 @@ def _plain_result(result, return_logprob: bool, return_hidden_states: bool) -> b
 def _copy_to_cpu(orig, self, return_logprob, return_hidden_states=True):
     ids = self.next_token_ids
     if (
-        not _enabled()
-        or not isinstance(ids, torch.Tensor)
+        not isinstance(ids, torch.Tensor)
         or not ids.is_cuda
         or not _plain_result(self, return_logprob, return_hidden_states)
     ):
@@ -357,7 +349,7 @@ def _stand_in(copy_done) -> None:
 
 @sglang_route(f"{_FUTURE_MAP}.publish", versions=_V100, around=True)
 def _publish(orig, self, future_indices, new_seq_lens, confidence=None):
-    if _enabled() and torch.version.hip and not isinstance(self.publish_ready, _DeferredEvent):
+    if torch.version.hip and not isinstance(self.publish_ready, _DeferredEvent):
         if self.publish_ready is None and self.spec_algo.is_some() and not self.needs_confidence_relay:
             self.publish_ready = _DeferredEvent()
             _published[:] = [self]
@@ -419,9 +411,11 @@ def _out_graph_fast(self, forward_batch) -> bool:
     return True
 
 
-@sglang_route(f"{_HIP_BACKEND}.DeepseekV4HipRadixBackend.init_forward_metadata_out_graph", versions=_V100, around=True)
+@sglang_route(
+    f"{_HIP_BACKEND}.DeepseekV4HipRadixBackend.init_forward_metadata_out_graph", versions=_V100, around=True
+)
 def _init_forward_metadata_out_graph(orig, self, forward_batch, in_capture=False):
-    if in_capture or not _enabled() or not _out_graph_fast(self, forward_batch):
+    if in_capture or not _out_graph_fast(self, forward_batch):
         _flush()
         return orig(self, forward_batch, in_capture)
     return None
@@ -471,12 +465,7 @@ def _holds_fill(runner) -> bool:
 
 @sglang_route(f"{_RUNNER}.load_batch", versions=_V100, around=True)
 def _load_batch(orig, self, forward_batch, pp_proxy_tensors=None):
-    if (
-        not _enabled()
-        or pp_proxy_tensors is not None
-        or forward_batch.input_embeds is not None
-        or not _holds_fill(self)
-    ):
+    if pp_proxy_tensors is not None or forward_batch.input_embeds is not None or not _holds_fill(self):
         return orig(self, forward_batch, pp_proxy_tensors)
     _flush()
     _fill_held[0] = True
@@ -489,7 +478,7 @@ def _load_batch(orig, self, forward_batch, pp_proxy_tensors=None):
 
 @sglang_route(f"{_VERIFY}.TargetVerifyExecutor.begin_simulated_step", versions=_V100, around=True)
 def _begin_simulated_step(orig, self):
-    if self._simulated_correct_len is None or not _enabled() or _ops() is None:
+    if self._simulated_correct_len is None or _ops() is None:
         return orig(self)
     verify = sys.modules[_VERIFY]
     rng = self._simulated_acc_len_rng
@@ -560,12 +549,11 @@ def _record_batch_in_overlap(orig, self, batch):
     ``record_stream`` onto the forward stream only makes freeing it record an event there."""
     _flush()
     out = orig(self, batch)
-    if _enabled():
-        pinned = self.batch_record_buf[self.batch_record_ct]
-        _pinned_ids.clear()
-        if pinned is not None:
-            _pinned_ids.update(id(v) for v in pinned[1] if isinstance(v, torch.Tensor))
-        _flush_deferred()
+    pinned = self.batch_record_buf[self.batch_record_ct]
+    _pinned_ids.clear()
+    if pinned is not None:
+        _pinned_ids.update(id(v) for v in pinned[1] if isinstance(v, torch.Tensor))
+    _flush_deferred()
     return out
 
 
@@ -598,7 +586,6 @@ def _resolve_seq_lens_cpu(orig, self, batch, stream_ordered=False):
     if (
         not stream_ordered
         or self.needs_cpu_seq_lens
-        or not _enabled()
         or _pend
         or fi is None
         or not fi.is_cuda
@@ -665,7 +652,7 @@ def _resolve_spec_extras(orig, self, batch):
         return None
     _flush()
     indices = getattr(batch.spec_info, "future_indices", None)
-    if not _enabled() or not _take(indices, True):
+    if not _take(indices, True):
         return orig(self, batch)
     try:
         return orig(self, batch)
@@ -677,7 +664,7 @@ def _resolve_spec_extras(orig, self, batch):
 def _forward_decode(orig, self, batch, *args, **kwargs):
     _flush()
     seq_lens = batch.seq_lens
-    if not _enabled() or id(seq_lens) not in _pinned_ids or not _take(seq_lens, False):
+    if id(seq_lens) not in _pinned_ids or not _take(seq_lens, False):
         return orig(self, batch, *args, **kwargs)
     try:
         return orig(self, batch, *args, **kwargs)

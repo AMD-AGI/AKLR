@@ -7,7 +7,6 @@ swapped through peer buffers in place of the partial, all-gather and finish laun
 from __future__ import annotations
 
 import functools
-import os
 from pathlib import Path
 
 import torch
@@ -18,8 +17,6 @@ MAX_TP = 8
 # a row's packets: two halves by call parity, a rank's 16 B slot in each (shard_argmax.hip)
 EXCHANGE_BYTES = MAX_ROWS * 2 * MAX_TP * 16
 DEADLINE_S = 60.0
-# SGLANG_AMD_MONO_DSPARK_ARGMAX=0: the three launches (partial, all-gather, finish)
-ENV = "SGLANG_AMD_MONO_DSPARK_ARGMAX"
 
 
 @functools.cache
@@ -27,12 +24,14 @@ def ops():
     """``torch.ops`` of ``shard_argmax.hip``, built at first use."""
     from aklr.plugins.sglang.monokernels.common.hip_ext import load
 
-    return load("aklr_dspark_shard_argmax", {"shard_argmax.hip": (_HERE / "shard_argmax.hip").read_text()}, "gfx950")
+    return load(
+        "aklr_dspark_shard_argmax", {"shard_argmax.hip": (_HERE / "shard_argmax.hip").read_text()}, "gfx950"
+    )
 
 
 def usable(device: torch.device, size: int) -> bool:
     """Whether the one launch serves a TP group of ``size`` ranks on ``device``."""
-    if os.environ.get(ENV, "1") == "0" or not 1 < size <= MAX_TP:
+    if not 1 < size <= MAX_TP:
         return False
     return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0] == "gfx950"
 

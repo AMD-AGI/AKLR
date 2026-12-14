@@ -184,7 +184,7 @@ python3 -m e2e_perf report \
         └── results.json
 ```
 
-`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。每个点记录 total tok/s/GPU（`total_token_throughput` / `gpus`）和 P90 tok/s/user（1000 / P90 TPOT）；只有全部请求都完成时该点才计入。SGLang 的点还记录 `late_compiles`：服务端“serving 开始后才编译或加载 Triton kernel”告警（每个 rank 一条；`SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS=0` 使每次未命中缓存的编译都告警）落在客户端 warm-up 阶段和测量窗口内的条数。warm-up 请求用来承接各模式的首次编译；测量窗口内的编译会让等待它的 step 停顿，sweep 会打印警告。每个点还记录 `cache_writes`：kernel 缓存目录（`TRITON_CACHE_DIR`、`FLYDSL_*_CACHE_DIR`、`AKLR_KERNEL_CACHE_DIR`，以及 AITER 不用镜像自带版本时的 `AITER_JIT_DIR`）在这两个时间窗口内新增的文件数，覆盖 SGLang 不监控的编译器（FlyDSL、AKLR、AITER JIT），测量窗口内有新增时同样告警。
+`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。每个点记录 total tok/s/GPU（`total_token_throughput` / `gpus`）和 P90 tok/s/user（1000 / P90 TPOT）；只有全部请求都完成时该点才计入。
 
 ## 3. 配置介绍
 

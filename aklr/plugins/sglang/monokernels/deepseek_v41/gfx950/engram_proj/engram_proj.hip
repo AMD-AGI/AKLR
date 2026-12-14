@@ -42,7 +42,6 @@ struct Params {
     int            *calls; // [1] launches so far
     char           *recv[MAX_TP];
     uint64_t        deadline_ticks;
-    int             dbg; // TMP-EG
 };
 
 // system scope, not nontemporal: a nontemporal store crosses the link ~2 us later (markov.hip)
@@ -113,7 +112,6 @@ template <int RG, bool SHUFFLED> __global__ __launch_bounds__(THREADS) void engr
         }
     }
     const int kg = p.K / 32;
-    if (!(p.dbg & 8)) // TMP-EG
 #pragma unroll
     for (int i = 0; i < RG; ++i) {
         const int row0 = (rg0 + i) * 16;
@@ -127,16 +125,6 @@ template <int RG, bool SHUFFLED> __global__ __launch_bounds__(THREADS) void engr
             sc[c] = p.ws[(row0 / 32) * kg + col / 32];
         }
         f32x4 acc = {0.f, 0.f, 0.f, 0.f};
-        if (p.dbg & 16) { // TMP-EG: the loads alone
-            uint32_t z = 0;
-#pragma unroll
-            for (int c = 0; c < CHUNKS; ++c) {
-                z ^= wa[c][0] ^ wa[c][1] ^ wa[c][2] ^ wa[c][3] ^ sc[c];
-            }
-            acc[0] = __builtin_bit_cast(float, z);
-            red[i][wave][lane] = acc;
-            continue;
-        }
 #pragma unroll
         for (int c = 0; c < CHUNKS; ++c) {
             const float s = __builtin_bit_cast(float, sc[c] << 23);
@@ -169,21 +157,17 @@ template <int RG, bool SHUFFLED> __global__ __launch_bounds__(THREADS) void engr
         const u32x4 v = {bf16_rne(s0[0]) | (bf16_rne(s0[1]) << 16), bf16_rne(s0[2]) | (bf16_rne(s0[3]) << 16),
                          bf16_rne(s1[0]) | (bf16_rne(s1[1]) << 16), bf16_rne(s1[2]) | (bf16_rne(s1[3]) << 16)};
         const int64_t at = HEADER + 2 * (base + static_cast<int64_t>(t) * cols + i * 16 + 8 * h);
-        if (p.dbg & 1) { // TMP-EG
-            put128(p.recv[p.rank] + at, v);
-        } else
         for (int d = 0; d < p.tp; ++d) {
             put128(p.recv[d] + at, v);
         }
     }
-    if (p.dbg & 4) return; // TMP-EG
     // the stores are system scope to uncached memory: landed once counted (index_exchange's tags)
     asm volatile("s_waitcnt vmcnt(0)" ::: "memory");
     __syncthreads();
     if (tid < p.tp) {
         put32(p.recv[tid] + (p.rank * MAX_CTAS + b) * 4, tag);
     }
-    if (b != 0 || (p.dbg & 2)) { // TMP-EG
+    if (b != 0) {
         return;
     }
     // CTA 0: every rank's every CTA's flag in this rank's buffer; past the deadline the launch traps
@@ -218,7 +202,7 @@ template <int RG> void launch(const Params &p, bool shuffled, hipStream_t stream
 }
 
 void engram_proj(const at::Tensor &x, const at::Tensor &w, const at::Tensor &ws, bool shuffled, at::Tensor &calls,
-                 const at::Tensor &peers, int64_t rank, int64_t rg, double deadline_s, int64_t dbg) {
+                 const at::Tensor &peers, int64_t rank, int64_t rg, double deadline_s) {
     TORCH_CHECK(x.dim() == 3 && x.scalar_type() == at::kBFloat16 && x.is_contiguous(), "x [L, T, K] bf16");
     const int64_t L = x.size(0), T = x.size(1), K = x.size(2);
     TORCH_CHECK(T >= 1 && T <= MAX_T, "1 .. ", MAX_T, " rows");
@@ -250,7 +234,6 @@ void engram_proj(const at::Tensor &x, const at::Tensor &w, const at::Tensor &ws,
         p.recv[r] = reinterpret_cast<char *>(peers.data_ptr<int64_t>()[r]);
     }
     p.deadline_ticks = static_cast<uint64_t>(deadline_s * 1e8); // the 100 MHz realtime clock
-    p.dbg = static_cast<int>(dbg); // TMP-EG
     const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(x.device());
     const hipStream_t stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA(x.device().index()).stream();
     switch (rg) {
@@ -271,6 +254,6 @@ void engram_proj(const at::Tensor &x, const at::Tensor &w, const at::Tensor &ws,
 
 TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {
     m.def("engram_proj(Tensor x, Tensor w, Tensor ws, bool shuffled, Tensor(a!) calls, Tensor peers, int rank, "
-          "int rg, float deadline_s, int dbg) -> ()");
+          "int rg, float deadline_s) -> ()");
     m.impl("engram_proj", at::kCUDA, &engram_proj);
 }

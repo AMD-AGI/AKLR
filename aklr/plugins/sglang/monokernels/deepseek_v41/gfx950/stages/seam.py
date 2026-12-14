@@ -29,7 +29,6 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     rsrc,
     sum_partials,
 )
-from aklr.plugins.sglang.monokernels.common.stamps import stamp, stamp_w01  # TMP-TL
 from aklr.plugins.sglang.monokernels.common.plan import (
     THREADS,
     WAVES,
@@ -37,7 +36,6 @@ from aklr.plugins.sglang.monokernels.common.plan import (
 )
 from aklr.plugins.sglang.monokernels.common.sync import (
     MASK_OOB,
-    load_sent,
     preg,
     put_sent,
     rearm_sent,
@@ -184,12 +182,7 @@ def slice_loads(c, c0, e):
         r = [fx.ptr_load(p["res"] + ((t * HC + h) * COLS + cl)) for h in range(HC)]
         cm = [fx.ptr_load(p["comb"] + ((t * HC + h) * HC + o)) for h in range(HC)]
         return r, cm, fx.ptr_load(p["post"] + (t * HC + o))
-    if const_expr(c.get("res_lds") is not None):
-        # aklr SHARD 3: the rows gathered from their owners into LDS ([t][h][col] f32)
-        p, cl = c["res_lds"], e % COLS
-        r = [fx.ptr_load(p + ((t * HC + h) * COLS + cl)) for h in range(HC)]
-    else:
-        r = [ld_bf(a["res_in"], (t * HC + h) * HIDDEN + col) for h in range(HC)]
+    r = [ld_bf(a["res_in"], (t * HC + h) * HIDDEN + col) for h in range(HC)]
     cm = [ld_f32(a["comb_in"], (t * HC + h) * HC + o) for h in range(HC)]
     return r, cm, ld_f32(a["post_in"], t * HC + o)
 
@@ -360,7 +353,6 @@ def stage_slice(c, task, pre=None):
         lambda e, got: slice_row(c, c0, e, got),
         first=first,
     )
-    stamp(c, 65)  # TMP-TL
     if const_expr(early):
         for i in range_constexpr(len(fn)):
             v = tid + THREADS * i
@@ -372,15 +364,12 @@ def stage_slice(c, task, pre=None):
             if e < MIX * KT:
                 fx.ptr_store(fn[i], fl + e)
     gpu.barrier()
-    stamp(c, 66)  # TMP-TL
     # vmcnt counts loads and stores in issue order: drain the loads before the puts, or a
     # later wait on one (a register reuse's) also waits out the puts' (peer) write acks
     rocdl.s_waitcnt(vmcnt=0)
     # layer input: bf16 R_new times pre, products rounded, summed in order (as the Triton collapse)
     for pas in range_constexpr(0, s * COLS // 2, THREADS):
         slice_input(c, task, plus(pas, tid), nw)
-    stamp_w01(c, 70, 71)  # TMP-TL
-    stamp(c, 49)  # TMP-TL
     # sum of squares: token t on wave t % WAVES, two columns a lane
     for t in range_constexpr(s):
         if wave == t % WAVES:
@@ -623,17 +612,6 @@ def stage_reduce_pend(c, task):
     gpu.barrier()
 
 
-def pend_spec(c, task, srcs):  # TMP-PRO
-    """``reduce_pend_pair``'s first sentinel loads of thread ``tid`` from both epoch
-    parities' regions ``srcs``, issued before the launch's epoch is known (one pass)."""
-    s, tid, tp = c["S"], c["tid"], c["d"].tp
-    assert s * COLS // 2 <= THREADS
-    idx = fx.min(tid, s * COLS // 2 - 1)
-    t = idx // (COLS // 2)
-    col = task * COLS + 2 * (idx % (COLS // 2))
-    return [load_sent(a, [attn_region_pair(r, t, s, col) for r in range(tp)]) for a in srcs]
-
-
 @flyc.jit
 def reduce_pend_pair(c, task, idx):
     """Thread ``idx``'s column pair of token idx / 16 (``stage_reduce_pend``)."""
@@ -641,22 +619,13 @@ def reduce_pend_pair(c, task, idx):
     c0 = task * COLS
     src, poll, tp = c["pend_src"], c["pend_poll"], c["d"].tp
     sent = c.get("pend_sent", False)
-    spec = c.get("pend_spec")  # TMP-PRO
     # aklr shard v2: the tp (slice, destination) tasks of a slice each read its words;
     # one re-arms them later (``rearm_pend``)
     keep = c.get("pend_keep", False)
     if idx < s * COLS // 2:
         t = idx // (COLS // 2)
         col = c0 + 2 * (idx % (COLS // 2))
-        if const_expr(sent and spec is not None):  # TMP-PRO
-            odd = c["pend_odd"]()
-            first = fx.Vector.from_elements(
-                [odd.select(spec[1][r], spec[0][r]) for r in range(tp)], fx.Int32
-            )
-            acc0, acc1 = sum_sent(
-                src, lambda r: attn_region_pair(r, t, s, col), tp, first=first
-            )
-        elif const_expr(sent):
+        if const_expr(sent):
             acc0, acc1 = sum_sent(
                 src, lambda r: attn_region_pair(r, t, s, col), tp, rearm=not keep
             )

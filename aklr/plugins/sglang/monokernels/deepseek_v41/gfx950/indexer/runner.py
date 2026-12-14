@@ -207,9 +207,6 @@ class K2iRunner:
             ibatch=self.owners[per_req - 1], ishift=3, ibound=bounds, lstride=width,
             reindex=0, one_piece=int(ip.one_piece(rows, per_req)),
         )  # fmt: skip
-        from aklr.plugins.sglang.monokernels.deepseek_v41.spec import _dump_ilog  # TMP-DUMP
-
-        _dump_ilog(self.ilog, bounds, rows, width)  # TMP-DUMP
         return self.ilog[: rows * width].view(rows, width)
 
     def score_candidates(

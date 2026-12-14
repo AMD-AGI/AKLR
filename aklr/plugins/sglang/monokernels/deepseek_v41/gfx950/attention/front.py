@@ -23,19 +23,9 @@ from aklr.plugins.sglang.monokernels.common.ops import (
 )
 from aklr.plugins.sglang.monokernels.common.plan import first_task
 from aklr.plugins.sglang.monokernels.common.stamps import stamp
-from aklr.plugins.sglang.monokernels.common.stamps import stamp_dep  # TMP-TL
-import os as _os  # TMP-XV
 
-X8V = int(_os.environ.get("SGLANG_AMD_MONO_X8V", "2"))  # TMP-XV
-QSENT = int(_os.environ.get("SGLANG_AMD_MONO_QSENT", "1"))  # TMP-QSENT
-# the fused layer's split CTAs from this one (0: K2's placement), wq_b off them  # TMP-FATT
-FATT = int(_os.environ.get("SGLANG_AMD_MONO_FATT", "16"))
-# TMP-WQBL: the fused index layer's wq_b (and its gate) past the scoring, not before it:
-# ``run_front`` leaves it as ``c["wqb_late"]`` (1: its weights loaded then; 2: held)
-WQBL = int(_os.environ.get("SGLANG_AMD_MONO_WQBL", "1"))
-# TMP-IQE: the index query's weights issued ahead of ``before_wqb`` (the head weights' CTAs
-# 112 .. 127 otherwise issue them past their head, the q rows' poll waiting behind them)
-IQE = int(_os.environ.get("SGLANG_AMD_MONO_IQE", "0"))
+# the fused layer's split CTAs from this one, wq_b off them
+FATT = 16
 from aklr.plugins.sglang.monokernels.common.sync import preg
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import (
     ld_f32,
@@ -247,9 +237,7 @@ def _sx8_poll(c, t0, n, r0, rows):
             parts.append((base, (t0 + r) * width + w, e < nq, dst + (r * lrow + w)))
     # aklr shard (``layer.MonoBuild.shard_a``): every rank's slices' words, in the peer buffer
     mb = c.get("sx8_mb", c["mb"])
-    stamp(c, 92)  # TMP-TL
     got = mb.poll([(b, at, 2) for b, at, _, _ in parts], batch=len(parts))
-    stamp(c, 60)  # TMP-TL
     for (_, _, live, at), words in zip(parts, got):
         _store_if(live, fx.Vector.from_elements(words, fx.Int32), at)
 
@@ -289,7 +277,6 @@ def stage_qkv(c, t, which=3):
     if const_expr(do_kv):
         specs += [(c["qkvp"], t * QKV_ROWS + Q_RANK + tt * 2 + j, 1) for j in range(2)]
     got = c["mb"].poll(specs)
-    stamp(c, 67)  # TMP-TL
     vals = [bf16_round(g[0].bitcast(fx.Float32)) for g in got]
     if const_expr(do_q):
         xq = [((tt * 8 + j) < Q_RANK).select(vals[j], fx.Float32(0.0)) for j in range(8)]
@@ -323,7 +310,6 @@ def stage_qkv(c, t, which=3):
             + fx.Float32(EPS)
         )
         stage_kv_out(c, t, tg, tt, mine, xk, kw, rk, is_rope, cs, sn, slot, kvrow)
-    stamp(c, 68)  # TMP-TL
 
 
 @flyc.jit
@@ -541,12 +527,12 @@ def wqb_pos(c, t0, n):
 
 
 def fatt_region(fatt):
-    """The fused layer's attention region (TMP-FATT): its split CTAs' span, XCDS a slot."""
+    """The fused layer's attention region: its split CTAs' span, XCDS a slot."""
     return XCDS * fatt[1]
 
 
 def fatt_role(bid, fatt, s, r):
-    """The fused layer's (TMP-FATT) role r (0: gate, 1: q norm, 2: kv norm): this CTA's
+    """The fused layer's role r (0: gate, 1: q norm, 2: kv norm): this CTA's
     token, else s. The roles on the attention region's CTAs past a slot's s split CTAs."""
     abase, nck = fatt
     per = XCDS - s
@@ -625,8 +611,7 @@ def _wqb_epilogue(c, task0, t0, idx, nt, per, rope, extra, qp):
 def front_lds(s: int, d: Dims):
     """K1's LDS (the attention front's stages)."""
     rows = tile_rows(s)
-    wqb_per_cta = d.wqb_tasks // BLOCKS + (1 if X8V & 4 or FATT else 0)  # TMP-XV TMP-FATT
-
+    wqb_per_cta = d.wqb_tasks // BLOCKS + 1
     @fx.struct
     class FrontLds:
         red: fx.Array[fx.Float32, wqb_per_cta * RED + 16, 16]
@@ -639,10 +624,10 @@ def front_lds(s: int, d: Dims):
 
 
 def front_q_words(s: int, d: Dims) -> int:
-    """TMP-WQBL: ``front_lds``'s words through qxsl (red, qxl, qxsl), each 16-byte aligned:
+    """``front_lds``'s words through qxsl (red, qxl, qxsl), each 16-byte aligned:
     a union member past them keeps q's rows for a late wq_b."""
     rows = tile_rows(s)
-    wqb_per_cta = d.wqb_tasks // BLOCKS + (1 if X8V & 4 or FATT else 0)
+    wqb_per_cta = d.wqb_tasks // BLOCKS + 1
     r4 = lambda n: -(-n // 4) * 4  # noqa: E731
     return (
         r4(wqb_per_cta * RED + 16)
@@ -750,17 +735,9 @@ def run_front(
         kt_from = n_wqkv * len(wtiles) if n_wqkv * len(wtiles) < BLOCKS else n_wqkv
         kt_step = BLOCKS - kt_from
 
-    # TMP-XV bit 2: the gates' and norms' CTAs run no wq_b task; helper CTAs from H0
-    # take theirs, a third task each
-    free_mode = (
-        len(wtiles) == 1
-        and sx8 is not None
-        and X8V & 4
-        and sx8["H0"] + 6 * own <= sx8["W0"]
-    )
-    fatt = c.get("fatt")  # TMP-FATT
-    assert fatt is None or not free_mode
-    if const_expr(fatt is not None):
+    fatt = c.get("fatt")
+    free_mode = fatt is not None
+    if const_expr(free_mode):
         # the fused layer's attention region (``fatt_region``: its split CTAs and the
         # gates and norms between them) runs no wq_b task: the split CTAs wait on q with
         # their keys in flight (ROCm/ATOM's attention CTAs); the CTAs past it take theirs
@@ -772,22 +749,6 @@ def run_front(
         helper = (hx >= 0) & (hx < 2 * nfree)
         hc = fx.min(fx.max(hx, 0), 2 * nfree - 1)
         xtask = (abase + hc // 2) % BLOCKS + BLOCKS * (hc % 2)
-        free_mode = True
-    elif const_expr(free_mode):
-        g0, q0_, k0_, h0 = sx8["GATE0"], sx8["Q0"], sx8["K0"], sx8["H0"]
-        keep = (
-            ((bid < g0) | (bid >= g0 + own))
-            & ((bid < q0_) | (bid >= q0_ + own))
-            & ((bid < k0_) | (bid >= k0_ + own))
-        )
-        hx = bid - h0
-        helper = (hx >= 0) & (hx < 6 * own)
-        hc = fx.min(fx.max(hx, 0), 6 * own - 1)
-        fi = hc // 2
-        fb = (fi < own).select(
-            g0 + fi, (fi < 2 * own).select(q0_ - own + fi, k0_ - 2 * own + fi)
-        )
-        xtask = fb + BLOCKS * (hc % 2)
 
     def wqb_weights(pred=None):
         bpred = pred
@@ -820,7 +781,7 @@ def run_front(
         return ops
 
     slots = chain_slots(c, HIDDEN // 128, waves, part * chains if split else 0, chains)
-    kv_first = sx8 is not None and X8V & 2  # TMP-XV
+    kv_first = sx8 is not None
     if const_expr(kv_first):
         # a slice CTA's wqkv unit: its weights land through the wait on the partials
         kops = chain_loads(
@@ -839,14 +800,7 @@ def run_front(
     # one token tile: the wq_b weights here on a CTA without a wqkv tile (the qkv stage's polls
     # behind them land by then); a wqkv CTA's past its GEMV, as its barriers wait on every load
     early_wqb = len(wtiles) == 1
-    late_norm = early_wqb and sx8 is not None and X8V & 1 and not free_mode  # TMP-XV
-    if const_expr(late_norm):
-        # a norm CTA's polls would wait for its wq_b weights (vmcnt): those go out past its norm
-        q0, k0 = sx8["Q0"], sx8["K0"]
-        norm_cta = ((bid >= q0) & (bid < q0 + own)) | ((bid >= k0) & (bid < k0 + own))
-        off_norm = ((bid < q0) | (bid >= q0 + own)) & ((bid < k0) | (bid >= k0 + own))
-        bops = wqb_weights((wqkv_unit >= units) & off_norm)
-    elif const_expr(early_wqb):
+    if const_expr(early_wqb):
         bops = wqb_weights(wqkv_unit >= units)
     if const_expr(key.kt):
         # K2's key table on CTAs past the wqkv units; K2 reads it a launch later
@@ -895,7 +849,6 @@ def run_front(
         if has_wqkv:
             sx8_rows(c, t0, n)
             _accs = stage_wqkv(c, kops, slots, n, halves)
-            stamp(c, 61)  # TMP-TL
             wqkv_publish(
                 c,
                 task,
@@ -951,9 +904,8 @@ def run_front(
     stamp(c, 36)
     if const_expr(c.get("ka") is not None):
         # the qkv and wq_b stages' arguments read here: none held through the seam and the wqkv
-        _kg = vars(c["ka"](*c["ka_names"]))  # TMP-TL
+        _kg = vars(c["ka"](*c["ka_names"]))
         c["args"] = c["args"] | _kg
-        stamp_dep(c, 55, list(_kg.values()))  # TMP-TL
         a = c["args"]
     if const_expr(sx8 is None):
         for t in range(first_task(bid, QKV0), own, BLOCKS):
@@ -968,29 +920,22 @@ def run_front(
             stage_qkv(c, t, 1)
         for t in range(first_task(bid, sx8["K0"]), own, BLOCKS):
             stage_qkv(c, t, 2)
-        stamp(c, 69)  # TMP-TL
-        if const_expr(late_norm):
-            if norm_cta:
-                bops = wqb_weights()
     stamp(c, 37)
 
     # wq_b: every task's rows for one token tile at a time
     ropes = [wqb_rope(c, wqb_task, poss[ti], tiles[ti][1]) for ti in range(len(tiles))]
     if const_expr(free_mode):
         xropes = [wqb_rope(c, xtask, poss[ti], tiles[ti][1]) for ti in range(len(tiles))]
-    if const_expr(before_wqb is not None and not IQE):
+    if const_expr(before_wqb is not None):
         # work that does not wait on q: it runs while the qkv stage finishes
         before_wqb()
     # an index source's index query (``index_query``): a wq_b task a CTA, on wq_b's q rows
     chains = c.get("iq_chains")
     iq_ip = chains is not None and index_query.iq_inplace(s)
-    # aklr: the group tasks on CTAs ``iq_ranges`` (off the slow CTAs), else task = bid
-    iq_ranges = c.get("iq_ranges")
-    iq_task = bid if iq_ranges is None else index_query.cta_rank(bid, iq_ranges)
     if const_expr(chains is not None):
         assert index_query.IQ_TASKS == BLOCKS
         iq_load = index_query.iq_weights(
-            c, a["iq_w"], a["iq_ws"], iq_task, chains, group=iq_ip
+            c, a["iq_w"], a["iq_ws"], bid, chains, group=iq_ip
         )
         # every step's weights in flight through the wait on q (ROCm/ATOM's iq_ops)
         iq_ops = [iq_load(b0) for b0 in range(0, len(chains[0]), index_query.IQ_BATCH)]
@@ -998,19 +943,15 @@ def run_front(
         def iq_batch(b0):
             return iq_ops[b0 // index_query.IQ_BATCH]
 
-    if const_expr(before_wqb is not None and IQE):  # TMP-IQE
-        before_wqb()
-
     def index_tile(ti, t0, n):
         if const_expr(iq_ip):
             # one token tile: a CTA a (head, 32-dim group), quantized in place
-            if iq_task < index_query.IQ_GROUP_TASKS:
+            if bid < index_query.IQ_GROUP_TASKS:
                 index_query.stage_iq_group(
-                    c, a, iq_task, chains, iq_batch, c["qxl"], c["qxsl"], n
+                    c, a, bid, chains, iq_batch, c["qxl"], c["qxsl"], n
                 )
-                if const_expr("iqd" in c and "iqt" not in c):  # TMP-IQT
-                    publish(c, c["iqd"], iq_task)
-                stamp(c, 87)  # TMP-TL
+                if const_expr("iqd" in c and "iqt" not in c):
+                    publish(c, c["iqd"], bid)
         elif const_expr(chains is not None):
             index_query.stage_iq(
                 c, bid, chains, iq_batch, c["qxl"], c["qxsl"], c["iq"], t0, n
@@ -1051,13 +992,13 @@ def run_front(
         qx = (c["qx8"], c["qx8s"], QX_WORDS, Q_RANK // 32)
 
         def wqb_tiles():
-            regs = rows_polls(c, *qx, *tiles[0], sentinel=bool(QSENT))
+            regs = rows_polls(c, *qx, *tiles[0], sentinel=True)
             stamp(c, 38)
             for ti in range_constexpr(len(tiles)):
                 t0, n = tiles[ti]
                 rows_store(c, regs, QX_WORDS, Q_RANK // 32, c["qxl"], c["qxsl"], n)
                 if const_expr(ti + 1 < len(tiles)):
-                    regs = rows_polls(c, *qx, *tiles[ti + 1], sentinel=bool(QSENT))
+                    regs = rows_polls(c, *qx, *tiles[ti + 1], sentinel=True)
                 extra = None
                 if const_expr(free_mode):
                     extra = (xtask, xropes[ti], helper)
@@ -1077,10 +1018,7 @@ def run_front(
     if const_expr(iq_first):
         # q's rows are still in LDS: one token tile, no helper tasks
         assert len(tiles) == 1 and not free_mode and not c.get("tok_par", False)
-        if const_expr(WQBL):  # TMP-WQBL
-            c["wqb_late"] = lambda: stage_wqb(
-                c, wqb_task, wqb_weights() if WQBL == 1 else bops, *tiles[0], ropes[0], None
-            )
-        else:
-            stage_wqb(c, wqb_task, bops, *tiles[0], ropes[0], None)
+        c["wqb_late"] = lambda: stage_wqb(
+            c, wqb_task, wqb_weights(), *tiles[0], ropes[0], None
+        )
     stamp(c, 39)
