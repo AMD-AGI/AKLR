@@ -8,6 +8,8 @@ GPU: check the campaigns a run was dispatched with, or fetch what the runs retur
 The playbook's page has its limits and what a campaign runs with, as the json block of its section
 "Task configuration". The pod a run's campaigns share is the launcher's, not this script's; a pod's
 timeout_minutes given in the inputs must still cover the longest campaign's loop_hours and 90 minutes.
+check runs on a CPU runner, not in the pod: several campaigns split the pod's CPUs, the input cpu or the
+default of the Resource configuration in workflows/shared/safe-mcp.md, as MAX_JOBS in container.env.
 
 check reads the run's inputs from SHEPHERD_INPUTS_JSON, or the legacy SHEPHERD_INPUTS (JSON: task, issue,
 workspace, the pod's resource fields, which are the launcher's and not a campaign's, and payload, a JSON
@@ -21,7 +23,8 @@ or it prints {"refused": [reasons]} and exits 1. collect-results (alias: results
 DIR/index.json, whose `complete` is false, with the reason in `incomplete`, when GitHub listed fewer runs
 than it counts.
 
-take-outputs, run by root in a campaign's pod once the campaign has ended, copies the files the campaign
+take-outputs, run by root in a campaign's pod once the campaign has ended (scripts/safe/run_in_pod.sh runs
+it from the scripts copied there), copies the files the campaign
 returns from --from, which its user UID owns, into --to, root's. Root opens nothing under --from:
 read_output.py reads each file as UID, through setpriv, and returns it only when it is regular, no larger
 than OUTPUT_MAX_BYTES and reached through no symbolic link.
@@ -49,11 +52,13 @@ from run_on_safe import (  # noqa: E402
     issue_number_from_title,
 )
 from safe.config import RESOURCE_FIELDS, json_block  # noqa: E402
+from safe.config import SECTION as RESOURCE_SECTION  # noqa: E402
 
 TASK = "optimize-and-deliver-kernels"
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
 OUTPUT_MAX_BYTES = 16 << 20
 READ_OUTPUT = Path(__file__).resolve().with_name("read_output.py")
+SAFE_CONFIG = Path(__file__).resolve().parents[2] / "workflows/shared/safe-mcp.md"
 RUNNING = "shepherd:running"
 TARGET = ("schema", "points", "mode", "backend", "loop_hours", "start_from")
 INPUTS = ("task", "issue", "workspace", *RESOURCE_FIELDS, "payload")
@@ -67,44 +72,6 @@ SECTION = "Task configuration"
 
 class CampaignValidationError(Exception):
     pass
-
-
-def available_cpus(cgroup="/sys/fs/cgroup", membership="/proc/self/cgroup"):
-    """The CPUs this process may use: those it may run on, capped by the CPU quota of its cgroups, theirs
-    and their parents', in cgroup v2 or v1."""
-    try:
-        cpus = len(os.sched_getaffinity(0))
-    except (AttributeError, OSError):
-        cpus = os.cpu_count() or 1
-    try:
-        lines = Path(membership).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return cpus
-    for line in lines:
-        _, controllers, path = (line.split(":", 2) + ["", ""])[:3]
-        if controllers:
-            if "cpu" not in controllers.split(","):
-                continue
-            base = Path(cgroup) / controllers
-        else:
-            base = Path(cgroup)
-        parts = PurePosixPath(path or "/").parts[1:]
-        for depth in range(len(parts), -1, -1):
-            folder = base.joinpath(*parts[:depth])
-            try:
-                if controllers:
-                    quota = int((folder / "cpu.cfs_quota_us").read_text())
-                    period = int((folder / "cpu.cfs_period_us").read_text())
-                else:
-                    quota, period = (folder / "cpu.max").read_text().split()[:2]
-                    if quota == "max":
-                        continue
-                    quota, period = int(quota), int(period)
-            except (OSError, ValueError):
-                continue
-            if quota > 0 and period > 0:
-                cpus = min(cpus, max(1, quota // period))
-    return cpus
 
 
 def list_campaign_runs(query):
@@ -160,6 +127,8 @@ def parse_campaign_inputs(inputs, per_gpu):
                 name == "timeout_minutes" and value not in (None, "") and parse_timeout_minutes(value) is None
             ):
                 reasons.append(f"input {name!r} {value!r} is not a number")
+            elif name == "cpu" and value not in (None, "") and parse_cpus(value) is None:
+                reasons.append(f"input {name!r} {value!r} is not a positive whole number")
         elif not isinstance(value, str):
             reasons.append(f"input {name!r} is not a string")
     if inputs.get("task") != TASK and isinstance(inputs.get("task"), str):
@@ -202,6 +171,20 @@ def parse_timeout_minutes(value):
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def parse_cpus(value):
+    """A pod's CPUs given as a positive whole number or as its text; None for anything else."""
+    number = parse_timeout_minutes(value)
+    return int(number) if number is not None and number >= 1 and number.is_integer() else None
+
+
+def pod_cpus(inputs):
+    """The CPUs the run's pod has: the input cpu, or the default of the shepherd's resource configuration."""
+    given = inputs.get("cpu")
+    if given in (None, ""):
+        return json_block(SAFE_CONFIG, RESOURCE_SECTION)["defaults"]["cpu"]
+    return parse_cpus(given)
 
 
 def target_branch_pattern(issue):
@@ -367,8 +350,9 @@ def validate_and_write_specs(config, inputs, root, out):
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
     }
-    if len(specs) > 1:  # the pod's campaigns compile side by side on the pod's CPUs
-        env["MAX_JOBS"] = str(max(1, available_cpus() // len(specs)))
+    # The pod's campaigns compile side by side on the pod's CPUs; this check runs elsewhere, on a CPU runner.
+    if len(specs) > 1:
+        env["MAX_JOBS"] = str(max(1, pod_cpus(inputs) // len(specs)))
     for campaign_index, spec in enumerate(specs):
         folder = out / str(campaign_index) if several else out
         folder.mkdir(parents=True, exist_ok=True)
@@ -478,8 +462,8 @@ def collect_run_record(run, out, max_bytes_per_campaign, per_gpu):
     if run.get("status") != "completed":
         try:
             job = campaign_job(run, attempt)
-            # A campaign waits for its pod's runner while the run's provision job has already run: what
-            # publish-track writes `queued`. A state GitHub does not list leaves the run's own status.
+            # A campaign waits, for its runner or its pod, until its campaign step runs: what publish-track
+            # writes `queued`. A state GitHub does not list leaves the run's own status.
             if job and run_on_safe.execute_state(job) == "waiting":
                 record["status"] = "queued"
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError):

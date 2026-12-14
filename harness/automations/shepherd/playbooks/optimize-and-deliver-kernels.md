@@ -11,25 +11,18 @@ each run is one pass over the request; "How the shepherd comes back" says what e
 ## How the shepherd comes back
 
 There are no periodic scans: only the end of one of the request's runs of `run-on-safe`, however it ended,
-or its queue deadline wakes the request. The deadline is a run of `shepherd-wake` that `provision`
-dispatches once SaFE has taken the pod; GitHub holds it 6 hours, and it resumes the request only while
-that run's `execute` still waits for its runner. "Next pass" on this page is the pass a later wake starts.
+wakes the request. A pod that never starts ends its run too, as "Stuck pods" says. "Next pass" on this
+page is the pass a later wake starts.
 A member's run by hand without an issue resumes each `shepherd:running` request in a pass of its own, and
-the start of `execute` wakes nothing. Every pass is over this one request, and keeps only its file.
+the start of a campaign wakes nothing. Every pass is over this one request, and keeps only its file.
 A pass a wake started reads the wake in `/tmp/gh-aw/agent/shepherd-wake.json`'s `resume`. So:
 
 - A pass that leaves the request `shepherd:running` must leave a run of it `queued` or `in_progress`, or
   dispatch one in this pass. When none is and you wait for something else (an ambiguous match, a missing
-  index, a cancel to check), you cannot go on (`shepherd:needs-diagnose`): write what you wait for.
-- A wake names `run_id`, `attempt` and `reason`. Write them on the pass's line under `## Log`. A wake may
-  come twice or late: one whose `run_id`, `attempt` and `reason` the log already has, or whose `attempt`
-  is older than the run's in the index, changes nothing; record it and end the pass as it found the request.
-- `queue_timeout`: read that run's jobs and its pod, as "Stuck pods" says. Its job `execute` started a
-  step: the wake is late, and nothing follows. The pod is `Pending`, or `Failed` or `Evicted`, and
-  `execute` has started no step: cancel it; the run's end wakes the request again, and that pass checks
-  the cancel and runs the targets again. The pod is `Running` and `execute` has started no step: its runner
-  never connected, and it cannot be cancelled. Read its `workload_events` and pod logs, record what they
-  say, and you cannot go on (`shepherd:needs-diagnose`).
+  index), you cannot go on (`shepherd:needs-diagnose`): write what you wait for.
+- A wake names `run_id` and `attempt`. Write them on the pass's line under `## Log`. A wake may come
+  twice or late: one whose `run_id` and `attempt` the log already has, or whose `attempt` is older than
+  the run's in the index, changes nothing; record it and end the pass as it found the request.
 
 ## The request's file
 
@@ -71,13 +64,26 @@ that has no run to the index run with the same `issue`, the same slug and count 
 of the file already holding it. Match only when exactly one run and one line fit; when several fit, match
 none of them this pass and say so in `## Log`. Record the run id and its `attempt`.
 
-Then find its pod with the `primus-safe` tools: in the workspace the line recorded, the one workload whose
-`displayName` is exactly the run's `workload_name`. Record its workload id and workspace. When none or
-several match, record nothing and look again next pass. Never match by a prefix, time or schema alone.
+Then find its pod in what the run itself recorded, never by asking SaFE: the run's job `cleanup` deletes
+the pod once the run ends, so a pod SaFE no longer lists is expected, and you never wait for it to appear.
+Take, in this order:
+
+1. The JSON line the step `Start the pod` of the run's job `provision` printed, read from that job's log
+   with your GitHub tools: `workload_id`, `workload_name`, `attempt` and `workspace`. Use it only when it is
+   the log of that run's `provision` at the attempt the index has, its `attempt` is that attempt, and its
+   `workload_name` is exactly `shepherd-<run id>-<attempt>`.
+2. Otherwise the `Track` cell of that run's rows in the shepherd's own progress comment, which
+   `publish-track` writes: a `[pod](...)` link beside the link of exactly that run, while the run's attempt
+   is still the one recorded.
+
+Record its workload id and workspace. When neither gives exactly one pod, record nothing and look again
+next pass. Never match by a prefix, time, schema or a SaFE listing alone.
 
 A matched run whose index `attempt` is higher than the one recorded was re-run: record the new attempt,
 clear the old workload id and pod link (in the file and the comment), keep the workspace recorded at
-dispatch, and match its pod again there by the new `workload_name`. Never cancel or link by a workload id recorded for an older attempt.
+dispatch, and match its pod again from the new attempt's `provision` log. Never link by a workload id
+recorded for an older attempt. Keep both links of a matched run, its run and its pod, in its `Track`
+cells after its pod is deleted: the pod's page stays its record.
 
 What is not there says something too. Record why; "Go on or stop" says what follows.
 
@@ -85,7 +91,7 @@ What is not there says something too. Record why; "Go on or stop" says what foll
   Harvest nothing this pass and say so.
 - When `complete` is `false`, a run the index lacks may exist all the same: a dispatched line with no
   match, and a matched run missing from the index, are ambiguous. Dispatch none of their targets again,
-  cancel nothing of them, and look again next pass; record `incomplete` in `## Log`.
+  and look again next pass; record `incomplete` in `## Log`.
 - A dispatched line with no match, an ambiguous match, or a missing or partial index does not mean the
   dispatch failed. Before you dispatch those targets again, read this request's earlier shepherd runs'
   `safe_outputs` job logs with the `agentic-workflows` tools and list the runs of `run-on-safe` with your
@@ -100,43 +106,18 @@ What is not there says something too. Record why; "Go on or stop" says what foll
 
 ### Stuck pods
 
-A run's job `provision` registers a one-time runner and starts the pod `shepherd-<run id>-<attempt>` in
-the workspace you chose; its job `execute` takes that runner. Read each matched pod's phase, from
-`workload_list`, and its events. Leave a pod `Pending` for up to 6 hours. Cancel and run again are two
-passes:
+A run's job `provision` submits the pod `shepherd-<run id>-<attempt>` in the workspace you chose; its job
+`execute` waits for it in the step `Wait for SaFE pod`, then runs the campaigns in it in the step
+`Run campaigns as UID 65534`. A `queued` campaign waits for its pod, and a pass does nothing to it: it
+never stops or deletes a pod. While SaFE still lists the matched pod, read its phase, from
+`workload_list`, and its `workload_events`, and record what they say under `## Campaigns`; once its run
+has ended, its pod is deleted, and its run's logs say what happened.
 
-1. **Cancel.** A pod `Pending` for more than 6 hours, or `Failed` or `Evicted`,
-   before its campaign started (the run's job `execute` has not started a step): call `cancel_safe_workload` with
-   its workload id, its run id, its `attempt` and a short `reason`; record it under `## Campaigns`. The
-   cancel acts after the pass and may refuse or fail, so no target of that run is dispatched in this
-   pass; other targets of the request launch as usual.
-2. **Check**, on a later pass. Read what the cancel did in the log of the job `cancel_safe_workload` of
-   the shepherd run that made the call, with the `agentic-workflows` tools: it prints
-   `{"cancelled": [...], "refused": [...]}`. Then read the run in the index, its jobs with your GitHub
-   tools, and the pod in its workspace. A pod has ended when its workload's phase is `Succeeded`,
-   `Failed`, `Stopped` or `Evicted`; a workload still `Running`, after an eviction of its pod too, has not.
-   - The index is `complete`, the run `completed` with `conclusion` `cancelled`, at the same `attempt`
-     you cancelled, no step of its job `execute` started, and its pod no longer listed or listed as
-     ended: run again (3).
-   - The run `completed` with `conclusion` `cancelled` at the same `attempt`, no step of `execute`
-     started, and its pod still `Pending`: call `cancel_safe_workload` again with the same workload id,
-     run id and `attempt`, whether or not the earlier cancel was done (it refuses while GitHub still
-     cancels the run, and deleting a pod takes a while), and check again on the next pass.
-     When the run has already ended, no wake comes for it again: cancel again, run nothing
-     again, and you cannot go on (`shepherd:needs-diagnose`): write that the pod's deletion is unconfirmed.
-   - Its job `execute` started a step, or the run ended other than `cancelled`: the cancel lost a race
-     and the campaign ran. Never run it again from here: harvest it as any completed run.
-   - The run is not `completed`, its `attempt` is higher, the index is not `complete`, or the match is
-     ambiguous: dispatch nothing for that run and look again next pass. After three passes without the
-     run ended and its pod gone, or a third cancel of the same pod, you cannot go on
-     (`shepherd:needs-diagnose`).
-3. **Run again**: dispatch the cancelled run's targets to another workspace, only after the cancel printed
-   the pod under `cancelled` and its pod is no longer listed or listed as ended. Never while it may still start.
-
-A refused cancel fails the shepherd's run, and the doctor looks at it: a `Running` workload is never cancelled.
-
-A pod run again counts as the "did not run" row of "Go on or stop". Cancel only a pod you matched exactly,
-for the attempt the index has now.
+The run bounds the wait itself: `Wait for SaFE pod` fails after 360 minutes, or as soon as the workload is
+`Failed`, `Evicted` or `Stopped`; the run's job `cleanup` removes the pod, and the run's completion wakes
+the request. On that pass, a completed run whose step `Run campaigns as UID 65534` never started (read its
+job `execute`'s steps with your GitHub tools) did not run: run its targets again in another workspace, as
+the "did not run" row of "Go on or stop" says.
 
 ## A pass over a request
 
@@ -250,7 +231,7 @@ values under `## Plan`, with one line of why.
 | `backend` | The schema's language, unless the text names another. |
 | `points` | Every Point, unless the text names a regime or the schema is split into two targets. |
 | `model` | The text's, or `claude-opus-5-5`. |
-| `workspace` | Chosen before each dispatch with the `primus-safe` tools, as below; a relaunch after a stuck pod goes to another workspace. |
+| `workspace` | Chosen before each dispatch with the `primus-safe` tools, as below; a relaunch after a pod that never started goes to another workspace. |
 | pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits`; leave one out for its `defaults`, which fit a pod of up to four campaigns. More `cpu` and memory for a pod of four that compiles much, less when the workspace's free nodes are small; `timeout_minutes` never under the pod's longest `loop_hours` plus 90 minutes. |
 | rounds of a target | No fixed number: "Go on or stop" decides after each round, inside the budget's `campaigns` and `limits.campaigns_per_request`. A number the text gives ("try each twice") is the most. |
 
@@ -259,13 +240,15 @@ A target that runs again may get other values than its last round had: say which
 When you choose where a run's pod goes, pick an allowed workspace with free MI355X GPUs and the shortest queue
 of `Pending` pods. When one workspace has fewer free GPUs than the pods you need, spread them over the
 allowed workspaces.
+When the `primus-safe` tools are absent or their calls fail, do not guess what is free: take the
+workspaces of `allowed_workspaces` in their listed order, spreading the pass's pods over them, keep the
+`defaults` sizes unless the request says otherwise, and write under `## Log` that SaFE could not be read.
+Matching pods needs no SaFE. Nothing else changes: the run's `Wait for SaFE pod` bounds the wait.
 
 ## Launch
 
 `run_on_safe` dispatches the workflow `run-on-safe` on `main` after your run ends; that run checks the call
-again before it starts a pod. `cancel_safe_workload` also acts after your run, and deletes only the exact
-pod of the run and attempt you name: what it cancelled runs again only on a later pass, never in the pass
-that cancels it. Request `shepherd:running` before you start a campaign for a request: a campaign's check
+again before it starts a pod. Request `shepherd:running` before you start a campaign for a request: a campaign's check
 refuses an issue without the label.
 
 1. Take the gate's targets in order and drop those that are done: reached the gate, merged, or stopped by
@@ -370,7 +353,7 @@ budget is left, and never stop only because one round missed. Record the decisio
 | ended `plateau` with a gain | go on once, only when the gap left is small against what this round gained; otherwise stop |
 | ended `plateau` without a gain, or a second round in a row gained less than a quarter of the gap left | stop: more of the same does not reach the gate |
 | was refused by its check | dispatch it corrected, or not at all |
-| ended `crashed`, did not reach its loop, or did not run (the pod was lost, the runtime could not be installed) | run it again once as it was; a second time, you cannot go on (`shepherd:needs-diagnose`) |
+| ended `crashed`, did not reach its loop, or did not run (the pod was lost or never started, the runtime could not be installed) | run it again once as it was; a second time, you cannot go on (`shepherd:needs-diagnose`) |
 | any, when the budget's `campaigns` or `limits.campaigns_per_request` has no campaign left for it | stop |
 
 A target that stops is delivered as it is: its best verified gain stays in its draft pull request, and the
@@ -431,10 +414,11 @@ never write a placeholder.
 No pass comes when a pod starts: `run-on-safe` updates your table itself, between passes over the request,
 never during one. It first reads its run's current attempt and that attempt's job `execute`. In each row
 of one of its run's targets that is still `planned`, it writes `[<run id>](<url>) · [pod](<url>)` in
-`Track` and sets `running` when a runner has taken `execute`, or `queued` while `execute` still waits
-for one. For an attempt that is no longer the run's current one, or an `execute` that has already ended,
+`Track` and sets `running` once the step `Run campaigns as UID 65534` of that attempt's `execute` has
+started, and `queued` otherwise, a runner having taken `execute` and its step `Wait for SaFE pod`
+included. For an attempt that is no longer the run's current one, or an `execute` that has already ended,
 it writes nothing, and the run's completion wakes you. It changes no other row, never moves a status
-back, and adds no line. Nothing wakes you when `execute` starts later: a `queued` row stays `queued`
+back, and adds no line. Nothing wakes you when that step starts later: a `queued` row stays `queued`
 until you rewrite the comment, so read the run's jobs, not the row. The links are data: match runs and
 pods as "Match runs and pods" says. When you rewrite the comment, keep each row's `Track` links as they
 are unless that target starts another run, so a sibling campaign's links are never lost.

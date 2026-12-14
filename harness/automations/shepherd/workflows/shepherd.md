@@ -4,7 +4,7 @@ description: >-
   The shepherd's one agent for a request (harness/automations/shepherd). A member labels an issue shepherd;
   the agent routes the request to a playbook, reads that playbook's page and does its work in the same run,
   and comes back to it in a pass that shepherd-wake starts for that request when a run of its campaigns
-  ends or reaches its queue deadline, with no periodic scans. A run by hand without an issue starts one pass
+  ends, however it ended, with no periodic scans. A run by hand without an issue starts one pass
   for each running request. Every run of one request holds that request's concurrency group, which
   run-on-safe's publish-track and the doctor share, and keeps only that request's file. A request that asks why
   the shepherd stopped goes to the doctor; one no other playbook fits is an ordinary task, which the agent
@@ -49,10 +49,6 @@ on:
         required: false
       resume_attempt:
         description: That run's attempt, a whole number.
-        type: string
-        required: false
-      resume_reason:
-        description: Why it wakes, queue_timeout (its pod waited past its deadline) or completed (the run ended).
         type: string
         required: false
   bots: ["aklr-shepherd[bot]"]
@@ -140,18 +136,15 @@ steps:
       RESUME_ISSUE: ${{ inputs.resume_issue }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id }}
       RESUME_ATTEMPT: ${{ inputs.resume_attempt }}
-      RESUME_REASON: ${{ inputs.resume_reason }}
     run: |
       resume=null running=null number='^[1-9][0-9]*$'
       if [[ -n $RESUME_ISSUE ]]; then
-        if [[ ! $RESUME_ISSUE =~ $number || ! $RESUME_RUN_ID =~ $number || ! $RESUME_ATTEMPT =~ $number ||
-              ( $RESUME_REASON != queue_timeout && $RESUME_REASON != completed ) ]]; then
-          echo "::error::a wake names its issue, run id and attempt as numbers and queue_timeout or completed"
+        if [[ ! $RESUME_ISSUE =~ $number || ! $RESUME_RUN_ID =~ $number || ! $RESUME_ATTEMPT =~ $number ]]; then
+          echo "::error::a wake names its issue, run id and attempt as numbers"
           exit 1
         fi
         resume=$(jq -n --argjson issue "$RESUME_ISSUE" --arg run_id "$RESUME_RUN_ID" \
-          --argjson attempt "$RESUME_ATTEMPT" --arg reason "$RESUME_REASON" \
-          '{issue: $issue, run_id: $run_id, attempt: $attempt, reason: $reason}')
+          --argjson attempt "$RESUME_ATTEMPT" '{issue: $issue, run_id: $run_id, attempt: $attempt}')
       fi
       if [[ -n $RUNNING_ISSUE ]]; then
         [[ $RUNNING_ISSUE =~ $number && -z $RESUME_ISSUE ]] || { echo "::error::running_issue is no issue number"; exit 1; }
@@ -178,8 +171,8 @@ safe-outputs:
   allowed-domains: [global.primus-safe.amd.com]
   # Before gh-aw's handler writes any safe output, read as it reads them: every run-on-safe is dispatched for
   # this run's request, and every comment is on it or on a pull request the shepherd opened for it here. One
-  # output that is not, or an output that cannot be read, and the handler writes none of them. The custom
-  # cancel job checks its own calls. What the agent wrote is never printed.
+  # output that is not, or an output that cannot be read, and the handler writes none of them. What the
+  # agent wrote is never printed.
   steps:
     - name: Write for this run's request alone
       uses: actions/github-script@v9.0.0
@@ -458,8 +451,8 @@ just labeled `shepherd` or gave by hand as `item_number`. Without such an issue,
 `/tmp/gh-aw/agent/shepherd-wake.json`, which a step wrote before you started:
 
 - `resume`, when it is not `null`, is a wake: the one request a wake resumed is the issue `issue`, for the
-  run `run_id` of `run-on-safe` at its `attempt`, which ended (`reason` `completed`) or whose pod waited past
-  its queue deadline (`queue_timeout`).
+  run `run_id` of `run-on-safe` at its `attempt`, which ended, however it ended. A wake is known by its
+  `run_id` and `attempt` together: one the request's file already logs changes nothing.
 - `running`, when it is not `null`, is the issue of a running request a member asked a pass over: a run by
   hand with no issue starts one run like this for each request labeled `shepherd:running`.
 
@@ -467,12 +460,12 @@ Either issue is a request that already runs, and this run makes one pass over it
 still labeled `shepherd:running` when this run started. Work on no other request, then end with a short
 report of what you did and why.
 
-There are no periodic scans. Only the end of one of a request's runs of `run-on-safe`, or that run's queue
-deadline, wakes it, and a wake may come twice or late; a member's pass by hand may come between. The
-playbook's page says what that asks of a pass.
+There are no periodic scans. Only the end of one of a request's runs of `run-on-safe` wakes it, and a wake
+may come twice or late; a member's pass by hand may come between. The playbook's page says what that asks
+of a pass.
 
-Each safe output has a `max` per run: 32 `run_on_safe` calls, 32 `cancel_safe_workload` calls, and 8 each
-of `add_comment`, `replace_label`, `create_pull_request`, `push_to_pull_request_branch` and `add_labels`.
+Each safe output has a `max` per run: 32 `run_on_safe` calls, and 8 each of `add_comment`,
+`replace_label`, `create_pull_request`, `push_to_pull_request_branch` and `add_labels`.
 When one runs out, leave what still needs it for the next pass, and say so in your report. A request left
 so must still have a run queued or in progress, or it cannot go on.
 
@@ -485,7 +478,7 @@ through `replace_label`:
 
 | Label | The request |
 |---|---|
-| `shepherd:running` | a playbook's work goes on: the shepherd comes back to it by itself when one of its runs ends or waits past its queue deadline |
+| `shepherd:running` | a playbook's work goes on: the shepherd comes back to it by itself when one of its runs ends |
 | `shepherd:idle` | nothing to do until its owner labels the issue `shepherd` again |
 | `shepherd:needs-diagnose` | something stopped it, or it needs an answer: the doctor (`diagnose-stops`) starts on this label |
 | `shepherd:needs-owner` | the doctor's question to its owner is on the issue; only the doctor sets it |

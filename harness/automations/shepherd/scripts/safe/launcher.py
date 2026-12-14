@@ -1,50 +1,36 @@
-"""Provision the one-GPU pod on Primus-SaFE that a run of run-on-safe.yml runs on, with a one-time GitHub
-Actions runner, remove the secret that held its registration, or cancel such a pod and its run: the
-provision and cleanup jobs of run-on-safe.yml, and what the shepherd's safe output cancel_safe_workload
-does once its agent has ended.
+"""Start the one-GPU pod on Primus-SaFE that a run of run-on-safe.yml runs its campaign in, delete it once
+the run is done with it, and put the run's links in the shepherd's progress comment: the provision, cleanup
+and publish-track steps of run-on-safe.yml.
 
-    launcher.py provision --config safe-mcp.md --stack stack.json --runner-script start_jit_runner.sh
+    launcher.py provision --config safe-mcp.md --stack stack.json
     launcher.py cleanup --config safe-mcp.md
-    ISSUE=<n> launcher.py cancel --config safe-mcp.md [--agent-output FILE]
     launcher.py publish-track --config safe-mcp.md
 
-provision, cancel and publish-track read GitHub at GITHUB_API_URL for GITHUB_REPOSITORY with GH_TOKEN; the other three read
-Primus-SaFE with SAFE_API_KEY at the origin of the primus-safe MCP server's url in the frontmatter of
---config, harness/automations/shepherd/workflows/shared/safe-mcp.md, trusting the PEM CA chain of SHEPHERD_SAFE_CA for SaFE alone
-when one is given. No key, nor a runner's registration, is ever printed, and a call
-that carries a registration says only its status when it fails.
+provision and cleanup read Primus-SaFE alone, at the origin of the primus-safe MCP server's url in the
+frontmatter of --config, harness/automations/shepherd/workflows/shared/safe-mcp.md, with USER_APIKEY, the
+key SaFE puts in the workloads of its runners, or else SAFE_API_KEY, and trust the PEM CA chain of
+SHEPHERD_SAFE_CA for SaFE alone when one is given. Neither needs a GitHub token. No key is ever printed.
 
 provision reads the run's inputs from SHEPHERD_INPUTS_JSON (toJSON(inputs)), or from SHEPHERD_INPUTS when
 that is not set, and checks only the pod's: a workspace of `allowed_workspaces`, every size within
 `limits`, `defaults` for a size the inputs leave out (missing, null or empty), and fewer than
 `max_concurrent` pods of the shepherd's that have not ended.
-The campaign's own inputs are scripts/campaign/manager.py check's. It registers a one-time runner labeled
-shepherd-jit-<12 hex digits>, keeps its registration in a SaFE secret of that name in the pod's workspace,
-starts the pod shepherd-<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>, a PyTorchJob of one GPU, with the secret
-mounted and only the path of its file, JIT_FILE, in the entry point, and writes runner_label, workload_id
-and secret_id to GITHUB_OUTPUT. Once the pod is submitted, it dispatches shepherd-wake.yml on main with
-GH_TOKEN and only the inputs run_id and run_attempt, both strings: the wake whose environment holds it 6
-hours, the attempt's queue timeout. What a later step refuses undoes the steps before it. It prints one line of JSON of
-what it started and exits 0, or says on stderr what it refused and exits 1.
+The campaign's own inputs are scripts/campaign/manager.py check's. It starts the pod
+shepherd-<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>, a PyTorchJob of one GPU in stack.json's aiter image, whose
+entry point only sleeps for the pod's timeout_minutes, the timeout SaFE ends it at: the run's job execute
+runs the campaign in it through SaFE's SSH, which execs a shell in the pod's running container.
+The pod mounts none of the workspace's storage (useWorkspaceStorage false): the campaign works in the pod's
+own disk, and SaFE's launcher volume, /shared-data, is mounted whatever the workspace's storage. It writes
+workload_id and attempt to GITHUB_OUTPUT; a pod whose id cannot be written there is removed again, since
+nothing would ever delete it. It prints one line of JSON of what it started and exits 0, or says on stderr
+what it refused and exits 1.
 
-cleanup removes the secret SECRET_ID, provision's output secret_id, which must be a runner's; one already
-gone is no failure. It needs no GitHub token. It prints one line of JSON and exits 0, or says on stderr
-what SaFE refused and exits 1.
-
-cancel does every cancel_safe_workload call of the agent's output (the file GH_AW_AGENT_OUTPUT names, or
---agent-output), each naming workload_id, run_id and attempt, one by one: one refused stops no other.
-More than 32 such calls, the job's max, are all refused before anything is read or done, staged or not.
-Any such call needs ISSUE, the number of the issue the shepherd's run acts for, which its workflow sets and
-its agent does not: without it nothing is read or done. An issue a call names is not read.
-It acts only on the workload shepherd-<run_id>-<attempt> in an allowed workspace whose phase is Failed or
-Evicted, or Pending, never started, for more than 6 hours; only when that attempt is the latest of this
-repository's dispatched run of run-on-safe.yml on main whose title names ISSUE, read before anything is
-written, and its job execute is one no runner has taken. It cancels the run unless it has ended,
-then requires it ended cancelled at that same attempt with execute still not taken, reads the workload
-again, still that pod in that workspace and still Failed, Evicted or stuck, and only then deletes it. A
-run whose cancel GitHub has accepted but not yet done is refused, its workload kept: a later pass calls
-again and deletes it. It prints one line of JSON, what it did and what it refused, and exits 1 when it
-refused anything.
+cleanup deletes the pod WORKLOAD_ID, provision's output, only when SaFE has it as the pod
+shepherd-<GITHUB_RUN_ID>-<PROVISION_ATTEMPT> in an allowed workspace, whatever its phase. SaFE's delete
+marks the workload Stopped, asks the cluster to remove it and marks its record deleted before it answers;
+its job manager tears the pod down after that. A workload SaFE no longer has is no failure: when the
+delete finds none, a read confirms it is gone. It prints one line of JSON and exits 0, or says on stderr
+what it refused and exits 1.
 
 publish-track puts the run's and the pod's links, `[<run id>](<url>) · [pod](<url>)`, in the Track cell of
 each target of CAMPAIGN_PAYLOAD (the run's input payload) in the shepherd's progress comment, and moves its
@@ -52,14 +38,13 @@ Status on to what the attempt's campaign is now. Its GH_TOKEN reads issues and a
 it has no SaFE key and calls SaFE for nothing: WORKLOAD_ID is the id the run's own provision job gave, of the
 form SaFE gives an id. It reads the comment and, just before it writes, the run and the jobs of the attempt
 PROVISION_ATTEMPT: the run must be this repository's dispatched run of run-on-safe.yml on main whose title
-names ISSUE, and its one job execute must be of that attempt. Status is `queued` while execute waits for
-its pod's runner, whatever steps GitHub lists `pending` or `queued`, and `running` once a runner took
-it or a step runs or ran; it goes from `planned` to
-`queued` or `running`, or from `queued` to `running`, never back, and no other Status changes. An attempt
-that is no longer the run's latest, a run that has completed or an execute that has ended writes nothing:
-it prints `"track": "skipped"` with the reason and exits 0, the completed run's wake being the one to
-write. A run, job or step status GitHub does not list is never taken as running: like any other run than
-this one, it edits nothing and exits 1. A target's row is the one row of a table with a Track column
+names ISSUE, and its one job execute must be of that attempt. Status is what run_on_safe.execute_state
+makes of that job: `queued` until its campaign has started, `running` once it has; it goes from `planned`
+to `queued` or `running`, or from `queued` to `running`, never back, and no other Status changes. An
+attempt that is no longer the run's latest, a run that has completed or an execute that has ended writes
+nothing: it prints `"track": "skipped"` with the reason and exits 0, the completed run's wake being the one
+to write. A run, job or step status GitHub does not list is never taken as running: like any other run
+than this one, it edits nothing and exits 1. A target's row is the one row of a table with a Track column
 whose first cell's first code span is the target's schema path, or a suffix of it after a `/`. When a path
 begins more than one row, each must carry the code span `run:<payload slug>`, and only rows with this
 payload's tag are its own; a payload's targets of one schema need as many rows. It writes over only a
@@ -68,17 +53,18 @@ Track line that an earlier version appended after the table for this same attemp
 line stays as the comment has it. A target with no such row, rows that do not match its count or are
 untagged, a row that names two targets, or a Track of another run edits nothing and exits 1.
 
+fetch_verified_workload is the one check, for cleanup and for driver.py, that a workload id is the pod of
+one run attempt in an allowed workspace.
+
 Each exits 2 when its configuration or environment is wrong, having done nothing.
 """
 
 import argparse
 import base64
-import datetime
 import json
 import math
 import os
 import re
-import secrets
 import ssl
 import sys
 import urllib.error
@@ -92,24 +78,22 @@ from run_on_safe import EXECUTE_JOB_NAME, WAITING_JOB_STATUSES, WORKFLOW  # noqa
 
 from safe import config as safe_config  # noqa: E402
 
-JIT_RUNNER_LABEL_PREFIX = "shepherd-jit-"
 WORKLOAD_NAME_PATTERN = re.compile(r"shepherd-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}")
 TERMINAL_WORKLOAD_PHASES = ("Succeeded", "Failed", "Stopped", "Evicted")
-RUNNER_GROUP_ID = 1
 WORKLOAD_PAGE_SIZE = 1000
 WORKLOAD_KIND = "PyTorchJob"
 RESOURCE_FIELDS = safe_config.RESOURCE_FIELDS
 RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
-BASE64_JIT_CONFIG_PATTERN = re.compile(r"[A-Za-z0-9+/=]+")
 WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 ISSUE_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
-WAKE_WORKFLOW = "shepherd-wake.yml"
-JIT_SECRET_ID_PATTERN = re.compile(r"shepherd-jit-[0-9a-f]{12}(?:-[a-z0-9]{1,16})?")
-SECRET_MOUNT_DIR = "/etc/secrets"
-MAX_CANCEL_CALLS = 32
-PENDING_TIMEOUT = datetime.timedelta(hours=6)
+SAFE_KEY_VARIABLES = ("USER_APIKEY", "SAFE_API_KEY")
+# SaFE's launcher runs the entry point with bash, or sh without it, and the pod ends when it returns.
+IDLE_ENTRY_POINT = (
+    "# The campaign's pod: it idles until its timeout, while the run's job execute works in it over SSH.\n"
+    "exec sleep {seconds}\n"
+)
 SHEPHERD_WORKFLOW_ID = "shepherd"
 REACTION_MARKER = "<!-- gh-aw-comment-type: reaction -->"
 APP_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
@@ -201,16 +185,17 @@ def call(method, url, token, body=None, accept="application/json", tolerated=(),
 
 class GitHubAndSafeClient:
     def __init__(self, config, environ, enable_github=True, enable_safe=True):
-        require_env_vars(
-            environ,
-            *(("GITHUB_REPOSITORY", "GH_TOKEN") if enable_github else ()),
-            *(("SAFE_API_KEY",) if enable_safe else ()),
-        )
-        self.safe_api_key, self.github_token = environ.get("SAFE_API_KEY"), None
+        if enable_github:
+            require_env_vars(environ, "GITHUB_REPOSITORY", "GH_TOKEN")
+        self.safe_api_key, self.github_token = None, None
         if enable_safe:
+            keys = [environ.get(name) for name in SAFE_KEY_VARIABLES]
+            hide(*keys)
+            self.safe_api_key = next((key for key in keys if key), None)
+            if not self.safe_api_key:
+                raise ValueError(f"needs {' or '.join(SAFE_KEY_VARIABLES)}")
             self.safe_url = config["url"].rstrip("/") + "/api/v1"
             self.safe_opener = trusting_opener(environ, "SHEPHERD_SAFE_CA")
-            hide(self.safe_api_key)
         if enable_github:
             if not REPOSITORY_PATTERN.fullmatch(environ["GITHUB_REPOSITORY"]):
                 raise ValueError("GITHUB_REPOSITORY is not <owner>/<repo>")
@@ -274,7 +259,7 @@ def parse_integral_value(value):
 
 
 def read_config(path):
-    """The page's resource configuration, whole: what a launch and a cancel are checked against."""
+    """The page's resource configuration, whole: what a provision and a cleanup are checked against."""
     resources = safe_config.read_resources(path)
     wrong = []
     extra = sorted(set(resources) - {*RESOURCE_CONFIG_KEYS, "url"})
@@ -315,19 +300,6 @@ def read_image(path):
     if not isinstance(image, str) or "@sha256:" not in image:
         raise ValueError("stack.json's aiter_image is not an image pinned by digest")
     return image
-
-
-def agent_calls(path, kind, environ):
-    """The agent's calls of one safe output, in the order it made them."""
-    path = path or environ.get("GH_AW_AGENT_OUTPUT")
-    if not path:
-        raise ValueError("no agent output: give --agent-output or GH_AW_AGENT_OUTPUT")
-    items = json.loads(Path(path).read_text(encoding="utf-8")).get("items") or []
-    return [
-        item
-        for item in items
-        if isinstance(item, dict) and str(item.get("type", "")).replace("-", "_") == kind
-    ]
 
 
 def resolve_resource_sizes(given_inputs, config):
@@ -384,6 +356,11 @@ def count_active_workloads(apis, config):
     return count
 
 
+def workload_name(run_id, attempt):
+    """The pod of one attempt of a run: the only name provision gives and cleanup deletes."""
+    return f"shepherd-{run_id}-{attempt}"
+
+
 def undo(what, step):
     """Undo one step; what it says of it, for the reason that is given."""
     try:
@@ -393,71 +370,18 @@ def undo(what, step):
     return f"; removed {what}"
 
 
-def rollback_runner_registration(apis, runner_id):
-    if not isinstance(runner_id, int) or isinstance(runner_id, bool):
-        return "; GitHub named no runner to remove"
-    return undo(f"runner {runner_id}", lambda: apis.github("DELETE", f"/actions/runners/{runner_id}"))
-
-
-def rollback_workload_creation(apis, workload_id):
-    path = f"/workloads/{urllib.parse.quote(workload_id, safe='')}"
-    return undo(f"workload {workload_id}", lambda: apis.safe("DELETE", path))
-
-
-def delete_secret_if_present(apis, secret_id):
-    """Delete a runner's secret; whether it was there."""
-    status, _ = apis.safe("DELETE", f"/secrets/{secret_id}", tolerated=(404,), quiet=True)
-    return status != 404
-
-
-def rollback_secret_creation(apis, secret_id):
-    return undo(f"secret {secret_id}", lambda: delete_secret_if_present(apis, secret_id))
-
-
-def provision_jit_runner_and_workload(apis, image, script, plan, run, output):
-    """Register the runner, start its pod and give the run both; undo what was done when a step fails."""
-    label, name = JIT_RUNNER_LABEL_PREFIX + secrets.token_hex(6), f"shepherd-{run[0]}-{run[1]}"
-    _, jit_response = apis.github(
-        "POST",
-        "/actions/runners/generate-jitconfig",
-        {"name": label, "runner_group_id": RUNNER_GROUP_ID, "labels": [label]},
-        quiet=True,
-    )
-    jit_response = jit_response if isinstance(jit_response, dict) else {}
-    runner = jit_response.get("runner")
-    runner_id = runner.get("id") if isinstance(runner, dict) else None
-    registration = jit_response.get("encoded_jit_config")
-    if not isinstance(registration, str) or not BASE64_JIT_CONFIG_PATTERN.fullmatch(registration):
-        raise SafeRequestError(
-            f"GitHub's registration of {label} is not base64{rollback_runner_registration(apis, runner_id)}"
-        )
-    stored = base64.b64encode(registration.encode()).decode("ascii")
-    hide(registration, stored)
-    secret = {"name": label, "type": "general", "workspaceIds": [plan["workspace"]]}
-    try:
-        _, secret_response = apis.safe(
-            "POST", "/secrets", {**secret, "params": [{"jitconfig": stored}]}, quiet=True
-        )
-        secret_id = secret_response.get("secretId") if isinstance(secret_response, dict) else None
-        if (
-            not isinstance(secret_id, str)
-            or not JIT_SECRET_ID_PATTERN.fullmatch(secret_id)
-            or not secret_id.startswith(label)
-        ):
-            raise SafeRequestError(f"SaFE named no secret id for {label}")
-    except SafeRequestError as error:
-        raise SafeRequestError(f"{error}{rollback_runner_registration(apis, runner_id)}") from None
-    jit_file = f"{SECRET_MOUNT_DIR}/{secret_id}/jitconfig"
-    entry = base64.b64encode(f"JIT_FILE='{jit_file}'\n{script}".encode()).decode("ascii")
-    sizes = plan["sizes"]
+def start_workload(apis, image, plan, run, output):
+    """Start the run attempt's idle pod and give the run its id; remove the pod if the run cannot have it."""
+    name, sizes = workload_name(*run), plan["sizes"]
+    entry = IDLE_ENTRY_POINT.format(seconds=sizes["timeout_minutes"] * 60)
     body = {
         "displayName": name,
-        "description": f"run {run[0]} attempt {run[1]} of {WORKFLOW}, on runner {label}",
+        "description": f"run {run[0]} attempt {run[1]} of {WORKFLOW}",
         "workspaceId": plan["workspace"],
         "groupVersionKind": {"kind": WORKLOAD_KIND, "version": "v1"},
         "images": [image],
-        "secrets": [{"id": secret_id, "type": "general"}],
-        "entryPoints": [entry],
+        "useWorkspaceStorage": False,
+        "entryPoints": [base64.b64encode(entry.encode()).decode("ascii")],
         "resources": [
             {
                 "replica": 1,
@@ -470,36 +394,20 @@ def provision_jit_runner_and_workload(apis, image, script, plan, run, output):
         ],
         "timeout": sizes["timeout_minutes"] * 60,
     }
-    try:
-        _, workload = apis.safe("POST", "/workloads", body)
-        workload_id = workload.get("workloadId") if isinstance(workload, dict) else None
-        if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-            raise SafeRequestError(f"SaFE named no workload id for {name}")
-    except SafeRequestError as error:
-        undone = rollback_secret_creation(apis, secret_id) + rollback_runner_registration(apis, runner_id)
-        raise SafeRequestError(f"{error}{undone}") from None
-    try:
-        apis.github(
-            "POST",
-            f"/actions/workflows/{WAKE_WORKFLOW}/dispatches",
-            {"ref": "main", "inputs": {"run_id": run[0], "run_attempt": run[1]}},
-        )
-    except SafeRequestError as error:
-        undone = rollback_workload_creation(apis, workload_id) + rollback_secret_creation(apis, secret_id)
-        undone += rollback_runner_registration(apis, runner_id)
-        raise SafeRequestError(f"{error}{undone}") from None
+    _, workload = apis.safe("POST", "/workloads", body)
+    workload_id = workload.get("workloadId") if isinstance(workload, dict) else None
+    if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
+        raise SafeRequestError(f"SaFE named no workload id for {name}")
     try:
         with open(output, "a", encoding="utf-8") as outputs:
-            outputs.write(f"runner_label={label}\nworkload_id={workload_id}\nsecret_id={secret_id}\n")
+            outputs.write(f"workload_id={workload_id}\nattempt={run[1]}\n")
     except OSError as error:
-        undone = rollback_workload_creation(apis, workload_id) + rollback_secret_creation(apis, secret_id)
-        undone += rollback_runner_registration(apis, runner_id)
+        undone = undo(f"workload {workload_id}", lambda: apis.safe("DELETE", f"/workloads/{workload_id}"))
         raise SafeRequestError(f"could not write the outputs: {error.strerror}{undone}") from None
     return {
-        "runner_label": label,
         "workload_id": workload_id,
-        "secret_id": secret_id,
         "workload_name": name,
+        "attempt": int(run[1]),
         "workspace": plan["workspace"],
         **sizes,
     }
@@ -507,7 +415,6 @@ def provision_jit_runner_and_workload(apis, image, script, plan, run, output):
 
 def provision(args, environ):
     config, image = read_config(args.config), read_image(args.stack)
-    script = Path(args.runner_script).read_text(encoding="utf-8")
     legacy = environ.get("SHEPHERD_INPUTS") and not environ.get("SHEPHERD_INPUTS_JSON")
     inputs_var = "SHEPHERD_INPUTS" if legacy else "SHEPHERD_INPUTS_JSON"
     require_env_vars(environ, inputs_var, "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT")
@@ -517,7 +424,7 @@ def provision(args, environ):
     given_inputs = json.loads(environ[inputs_var])
     if not isinstance(given_inputs, dict):
         raise ValueError(f"{inputs_var} is not a JSON object")
-    apis = GitHubAndSafeClient(config, environ)
+    apis = GitHubAndSafeClient(config, environ, enable_github=False)
     try:
         plan = build_provision_plan(given_inputs, config)
         try:
@@ -526,9 +433,7 @@ def provision(args, environ):
             raise SafeRequestError(f"could not count the running pods: {error}") from None
         if running >= config["max_concurrent"]:
             raise SafeRequestError(f"{running} pods run, and max_concurrent is {config['max_concurrent']}")
-        provision_result = provision_jit_runner_and_workload(
-            apis, image, script, plan, run, environ["GITHUB_OUTPUT"]
-        )
+        provision_result = start_workload(apis, image, plan, run, environ["GITHUB_OUTPUT"])
     except SafeRequestError as error:
         print(redact(f"launcher.py: refused: {error}"), file=sys.stderr)
         return 1
@@ -546,20 +451,14 @@ def provision(args, environ):
     return 0
 
 
-def parse_creation_time(text):
-    """A SaFE time, RFC 3339 with or without its zone; one without is UTC. None if it is not one."""
-    if not isinstance(text, str) or not text:
+def fetch_verified_workload(apis, config, workload_id, expected, missing_ok=False):
+    """The workload, when it is still the pod named expected in an allowed workspace; None for one SaFE no
+    longer has, when missing_ok. SafeRequestError for any other."""
+    if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
+        raise SafeRequestError(f"{workload_id!r} is not a workload's id")
+    status, workload = apis.safe("GET", f"/workloads/{workload_id}", tolerated=(404,) if missing_ok else ())
+    if status == 404:
         return None
-    try:
-        when = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return when if when.tzinfo else when.replace(tzinfo=datetime.timezone.utc)
-
-
-def fetch_verified_workload(apis, config, workload_id, expected):
-    """The workload, when it is still the pod named expected in an allowed workspace."""
-    _, workload = apis.safe("GET", f"/workloads/{workload_id}")
     workload = workload if isinstance(workload, dict) else {}
     name, workspace = workload.get("displayName"), workload.get("workspaceId")
     if name != expected:
@@ -567,24 +466,6 @@ def fetch_verified_workload(apis, config, workload_id, expected):
     if workspace not in config["allowed_workspaces"]:
         raise SafeRequestError(f"workload {workload_id} is in {workspace!r}, not one of allowed_workspaces")
     return workload
-
-
-def require_cancellable_phase(workload_id, workload):
-    """Raise SafeRequestError unless the pod is Failed or Evicted, or never started and is Pending for
-    more than 6 hours.
-    The workload's own phase decides: a Running workload's pods may include one evicted long ago."""
-    phase = workload.get("phase")
-    if phase in ("Failed", "Evicted"):
-        return
-    if phase != "Pending":
-        raise SafeRequestError(f"workload {workload_id} is {phase}, not Pending, Failed or Evicted")
-    if workload.get("startTime"):
-        raise SafeRequestError(f"workload {workload_id} is Pending but has started")
-    created = parse_creation_time(workload.get("creationTime"))
-    if created is None:
-        raise SafeRequestError(f"workload {workload_id} has no creationTime")
-    if datetime.datetime.now(datetime.timezone.utc) - created <= PENDING_TIMEOUT:
-        raise SafeRequestError(f"workload {workload_id} is Pending for less than 6 hours")
 
 
 def fetch_request_run(apis, run_id, issue):
@@ -613,15 +494,6 @@ def fetch_request_run(apis, run_id, issue):
     return run
 
 
-def fetch_verified_run(apis, run_id, attempt, issue):
-    """The run, when it is the issue's campaign run whose latest attempt is this one."""
-    run = fetch_request_run(apis, run_id, issue)
-    latest = run.get("run_attempt")
-    if latest != int(attempt) or not is_int_excluding_bool(latest):
-        raise SafeRequestError(f"run {run_id} has attempt {latest!r} as its latest, not {attempt}")
-    return run
-
-
 def fetch_execute_job(apis, run_id, attempt):
     """The attempt's one job execute, from a whole list of the attempt's jobs."""
     _, listed = apis.github("GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
@@ -635,22 +507,6 @@ def fetch_execute_job(apis, run_id, attempt):
             f"run {run_id} attempt {attempt} has {len(found)} jobs {EXECUTE_JOB_NAME}, not one"
         )
     return found[0]
-
-
-def require_execute_job_unstarted(apis, run_id, attempt):
-    """Raise SafeRequestError unless the attempt's one job execute is one no runner has taken."""
-    job = fetch_execute_job(apis, run_id, attempt)
-    status, conclusion = job.get("status"), job.get("conclusion")
-    unstarted = status in WAITING_JOB_STATUSES or (
-        status == "completed" and conclusion in ("cancelled", "skipped")
-    )
-    if (
-        job.get("runner_name")
-        or job.get("runner_id")
-        or run_on_safe.started_steps(job) != []
-        or not unstarted
-    ):
-        raise SafeRequestError(f"run {run_id} attempt {attempt}: its job {EXECUTE_JOB_NAME} has started")
 
 
 def live_campaign_state(apis, run_id, attempt, issue):
@@ -685,58 +541,33 @@ def live_campaign_state(apis, run_id, attempt, issue):
     return ("queued" if state == "waiting" else "running"), None
 
 
-def cancel_one(apis, config, item, issue):
-    workload_id, run_id, attempt = item.get("workload_id"), item.get("run_id"), item.get("attempt")
-    if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-        raise SafeRequestError(f"workload_id {workload_id!r} is not a workload's id")
-    if not isinstance(run_id, str) or not RUN_ID_PATTERN.fullmatch(run_id):
-        raise SafeRequestError(f"run_id {run_id!r} is not a run's id")
-    if not isinstance(attempt, str) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
-        raise SafeRequestError(f"attempt {attempt!r} is not a run's attempt")
-    expected = f"shepherd-{run_id}-{attempt}"
-    workload = fetch_verified_workload(apis, config, workload_id, expected)
-    require_cancellable_phase(workload_id, workload)
-    run = fetch_verified_run(apis, run_id, attempt, issue)
-    require_execute_job_unstarted(apis, run_id, attempt)
-    run_cancel_outcome = "had ended"
-    if run.get("status") != "completed":
-        apis.github("POST", f"/actions/runs/{run_id}/cancel", tolerated=(409,))
-        run = fetch_verified_run(apis, run_id, attempt, issue)
-        if run.get("status") != "completed":
-            raise SafeRequestError(
-                f"run {run_id} was asked to cancel and has not ended yet: call again later"
-            )
-        require_execute_job_unstarted(apis, run_id, attempt)
-        run_cancel_outcome = "cancelled"
-    if run.get("conclusion") != "cancelled":
-        raise SafeRequestError(f"run {run_id} ended {run.get('conclusion')!r}, not cancelled")
-    fresh = fetch_verified_workload(apis, config, workload_id, expected)
-    if fresh.get("workspaceId") != workload.get("workspaceId"):
-        raise SafeRequestError(f"workload {workload_id} moved to {fresh.get('workspaceId')!r}")
-    require_cancellable_phase(workload_id, fresh)
-    apis.safe("DELETE", f"/workloads/{workload_id}")
-    return {
-        "workload_id": workload_id,
-        "name": expected,
-        "workspace": workload["workspaceId"],
-        "run_id": run_id,
-        "attempt": int(attempt),
-        "run": run_cancel_outcome,
-    }
-
-
 def cleanup(args, environ):
     config = read_config(args.config)
-    secret_id = environ.get("SECRET_ID", "")
-    if not JIT_SECRET_ID_PATTERN.fullmatch(secret_id):
-        raise ValueError("SECRET_ID is not a runner's secret, shepherd-jit-<12 hex digits>")
+    require_env_vars(environ, "WORKLOAD_ID", "GITHUB_RUN_ID", "PROVISION_ATTEMPT")
+    workload_id, run_id, attempt = (
+        environ["WORKLOAD_ID"],
+        environ["GITHUB_RUN_ID"],
+        environ["PROVISION_ATTEMPT"],
+    )
+    if not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
+        raise ValueError("WORKLOAD_ID is not a workload's id")
+    if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
+        raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
     apis = GitHubAndSafeClient(config, environ, enable_github=False)
+    name = workload_name(run_id, attempt)
+    result = {"workload_id": workload_id, "name": name, "workload": "absent"}
     try:
-        secret_deleted = delete_secret_if_present(apis, secret_id)
+        workload = fetch_verified_workload(apis, config, workload_id, name, missing_ok=True)
+        if workload is not None:
+            status, _ = apis.safe("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
+            if status != 404:
+                result = {**result, "workspace": workload["workspaceId"], "workload": "deleted"}
+            elif fetch_verified_workload(apis, config, workload_id, name, missing_ok=True) is not None:
+                raise SafeRequestError(f"SaFE found no workload {workload_id} to delete, and still has it")
     except SafeRequestError as error:
         print(redact(f"launcher.py: refused: {error}"), file=sys.stderr)
         return 1
-    print(json.dumps({"secret_id": secret_id, "secret": "removed" if secret_deleted else "absent"}))
+    print(json.dumps(result))
     return 0
 
 
@@ -904,53 +735,20 @@ def publish_track(args, environ):
     return 0
 
 
-def cancel(args, environ):
-    config = read_config(args.config)
-    calls = agent_calls(args.agent_output, "cancel_safe_workload", environ)
-    issue = None
-    if calls:
-        require_env_vars(environ, "ISSUE")
-        issue = environ["ISSUE"]
-        if not ISSUE_PATTERN.fullmatch(issue):
-            raise ValueError("ISSUE is not an issue's number")
-    if len(calls) > MAX_CANCEL_CALLS:
-        reason = f"{len(calls)} cancel_safe_workload calls, more than {MAX_CANCEL_CALLS}: none is done"
-        refused = [{"call": call_index, "reason": reason} for call_index in range(len(calls))]
-        print(json.dumps({"cancelled": [], "refused": refused}))
-        return 1
-    staged = environ.get("GH_AW_SAFE_OUTPUTS_STAGED") == "true"
-    apis = None if staged or not calls else GitHubAndSafeClient(config, environ)
-    cancelled, refused = [], []
-    for call_index, item in enumerate(calls):
-        try:
-            if staged:
-                cancelled.append({"staged": True, "workload_id": item.get("workload_id")})
-                continue
-            cancelled.append(cancel_one(apis, config, item, issue))
-        except SafeRequestError as error:
-            refused.append({"call": call_index, "reason": redact(str(error))})
-    print(json.dumps({"cancelled": cancelled, "refused": refused}))
-    return 1 if refused else 0
-
-
 def main(argv, environ=None):
     environ = os.environ if environ is None else environ
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("provision", "cleanup", "cancel", "publish-track"):
+    for name in ("provision", "cleanup", "publish-track"):
         command = commands.add_parser(name)
         command.add_argument("--config", required=True)
-        if name == "cancel":
-            command.add_argument("--agent-output")
-        elif name == "provision":
+        if name == "provision":
             command.add_argument("--stack", required=True)
-            command.add_argument("--runner-script", required=True)
     args = parser.parse_args(argv)
     try:
         commands_by_name = {
             "provision": provision,
             "cleanup": cleanup,
-            "cancel": cancel,
             "publish-track": publish_track,
         }
         return commands_by_name[args.command](args, environ)

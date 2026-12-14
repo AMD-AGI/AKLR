@@ -240,7 +240,7 @@ def test_the_shepherd_is_the_one_entry_and_takes_a_pull_request_by_mention_or_by
     # inputs alone: never a pull request.
     assert "schedule" not in on
     called = on["workflow_call"]["inputs"]
-    assert set(called) == {"resume_issue", "resume_run_id", "resume_attempt", "resume_reason"}
+    assert set(called) == {"resume_issue", "resume_run_id", "resume_attempt"}
     assert not any(given.get("required") for given in called.values())
     assert "pr" not in called and "item_number" not in called and "running_issue" not in called
     assert not any((folder / "shepherd-scheduled-check.yml").exists() for folder in (WORKFLOWS, PUBLISHED))
@@ -303,7 +303,6 @@ def test_gpu_runs_are_declared_in_their_own_import_and_the_agent_cannot_start_ma
     outputs = front["safe-outputs"]
     assert "jobs" not in outputs and "maintain-pull-requests" not in json.dumps(outputs)
     shared, _ = load_page(WORKFLOWS / "shared/run-on-safe.md")
-    assert set(shared["safe-outputs"]["jobs"]) == {"cancel-safe-workload"}
     assert shared["safe-outputs"]["dispatch-workflow"]["workflows"] == ["run-on-safe"]
 
 
@@ -338,12 +337,11 @@ def test_gpu_run_policy_is_the_kernel_playbooks_and_the_shared_limits_stay_with_
     _, ordinary = load_page("playbooks/ordinary-task.md")
     for moved in (
         "`run_on_safe` dispatches the workflow `run-on-safe` on `main` after your run ends",
-        "what it cancelled runs again only on a later pass, never in the pass that cancels it",
         "Request `shepherd:running` before you start a campaign",
     ):
         assert moved in kernels and moved not in prompt, moved
     assert "Request that status before you start a campaign" not in prompt
-    assert "32 `run_on_safe` calls, 32 `cancel_safe_workload` calls" in prompt
+    assert "32 `run_on_safe` calls" in prompt
     assert "`Playbook: ordinary task`" in prompt and "`Playbook: ordinary task`" not in ordinary
 
 

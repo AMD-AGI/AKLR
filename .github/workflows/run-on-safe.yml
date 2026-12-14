@@ -60,14 +60,13 @@ env:
   CAMPAIGN_DIR: harness/automations/shepherd/scripts/campaign
 
 jobs:
-  # Starts the run's one pod and its one-time runner, after the check the campaign makes: a run that
-  # fails it spends nothing. One run at a time, so the pods counted are the pods there are.
-  # Once SaFE has taken the pod, the launcher dispatches shepherd-wake on main with this run's id and
-  # attempt, its queue deadline, with the same token: Administration registers the runner, Actions
-  # dispatches the wake.
+  # Starts the run's one pod on Primus-SaFE, after the check the campaign makes: a run that fails it spends
+  # nothing. Only a run the shepherd's App dispatched on main starts one; a rerun keeps that actor. One run at
+  # a time, so the pods counted are the pods there are. It runs on the shepherd's own CPU runner for SaFE,
+  # which holds the SaFE key, prefers the key SaFE injects as USER_APIKEY, and registers no runner of any pod.
   provision:
-    if: github.ref == 'refs/heads/main'
-    runs-on: aklr-shepherd
+    if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     environment:
       name: shepherd
       deployment: false
@@ -81,9 +80,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     outputs:
-      runner_label: ${{ steps.launch.outputs.runner_label }}
       workload_id: ${{ steps.launch.outputs.workload_id }}
-      secret_id: ${{ steps.launch.outputs.secret_id }}
       attempt: ${{ github.run_attempt }}
     steps:
       - name: Start from an empty workspace
@@ -109,26 +106,15 @@ jobs:
           python3 -I "$CAMPAIGN_DIR/manager.py" check
           --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
           --out "$RUNNER_TEMP/check"
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-administration: write
-          permission-actions: write
       - id: launch
         name: Start the pod
         env:
           SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
-          GH_TOKEN: ${{ steps.app.outputs.token }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/launcher.py provision
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack stack.json
-          --runner-script harness/automations/shepherd/scripts/safe/start_jit_runner.sh
       - name: Clean up campaign validation files
         if: always()
         run: rm -rf "$RUNNER_TEMP/check"
@@ -178,26 +164,30 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/launcher.py publish-track
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  # The campaign runs on the one runner its attempt's provision registered. A rerun of it alone has the
-  # last attempt's runner, which is gone, and a provision that gave no label has none: either fails at
-  # once, on a hosted runner, and says what to do.
+  # The campaign runs in the one pod its attempt's provision started, driven over SSH from the shepherd's
+  # SaFE runner. A rerun of it alone has the last attempt's pod, which cleanup deleted, and a provision that
+  # gave no pod has none: either fails at once and says what to do. The pod may wait for a GPU as long as a
+  # step may run, which is the run's queue deadline; when it fails, the run ends and its end wakes the
+  # shepherd. The campaign has started only once its step does; until then the run is queued.
   execute:
     needs: [provision]
-    runs-on: ${{ needs.provision.outputs.attempt == github.run_attempt && needs.provision.outputs.runner_label || 'ubuntu-slim' }}
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     environment:
       name: shepherd
       deployment: false
-    timeout-minutes: 320
+    timeout-minutes: 720
     permissions:
       contents: read
       issues: read
       actions: read
     steps:
-      - name: Verify JIT runner assignment
-        if: needs.provision.outputs.attempt != github.run_attempt || needs.provision.outputs.runner_label == ''
+      - name: Verify the attempt's pod
+        if: needs.provision.outputs.attempt != github.run_attempt || needs.provision.outputs.workload_id == ''
         run: |
-          echo "::error::this attempt has no runner of its own: Re-run all jobs"
+          echo "::error::this attempt has no pod of its own: Re-run all jobs"
           exit 1
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -212,68 +202,28 @@ jobs:
           --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
           --out "$RUNNER_TEMP/campaign"
           | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run campaigns as UID 65534
+      - name: Wait for SaFE pod
+        timeout-minutes: 360
         env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/driver.py wait
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      # The pod runs the checked campaigns as UID 65534 (run_in_pod.sh); the model's key is this step's alone,
+      # and what the campaigns return comes back to the runner's temporary directory.
+      - name: Run campaigns as UID 65534
+        timeout-minutes: 320
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
-        run: |
-          # The runner's own pod is the campaign's container: one GPU, in the campaign's image. A campaign
-          # runs in it as a user without privileges, in a directory of its own: the runner's files and this
-          # job's token are root's and stay out of its reach.
-          staging_dir=$RUNNER_TEMP/campaign
-          mkdir -p "$staging_dir/out"
-          code=0
-          gpu_count=$(find /dev/dri -name 'renderD*' | wc -l)
-          (( gpu_count == 1 )) || { echo "::error::the pod has $gpu_count GPUs, not one"; exit 1; }
-          pod_work_dir=$(mktemp -d /tmp/shepherd-campaign.XXXXXX)
-          specs=("$staging_dir/spec.json") campaign_dirs=("$pod_work_dir") artifact_dirs=("$staging_dir/out")
-          if [[ ! -f $staging_dir/spec.json ]]; then
-            # Several campaigns share the pod, each in a directory of its own, side by side. They share
-            # one runtime, which the first of them installs, and take turns on the GPU.
-            specs=("$staging_dir"/[0-9]/spec.json) campaign_dirs=() artifact_dirs=()
-            for campaign_index in "${!specs[@]}"; do
-              campaign_dirs+=("$pod_work_dir/$campaign_index") artifact_dirs+=("$staging_dir/out/$campaign_index")
-            done
-            export RUNTIME_DIR=$pod_work_dir/runtime SHEPHERD_GPU_LOCK_FILE=$pod_work_dir/gpu.lock
-            touch "$SHEPHERD_GPU_LOCK_FILE"
-          fi
-          campaign_output_dirs=("${campaign_dirs[@]/%//out}")
-          for campaign_index in "${!specs[@]}"; do
-            mkdir -p "${campaign_dirs[campaign_index]}/campaign" "${campaign_output_dirs[campaign_index]}"
-            cp -r "$CAMPAIGN_DIR/runtime/." "${campaign_dirs[campaign_index]}/campaign/"
-            cp "${specs[campaign_index]}" "${campaign_dirs[campaign_index]}/campaign/spec.json"
-          done
-          chown -R 65534:65534 "$pod_work_dir"
-          while IFS= read -r line; do
-            if [[ $line == *=* ]]; then export "$line"; fi
-          done < "$staging_dir/container.env"
-          groups=65534$(find /dev/kfd /dev/dri -type c -printf '%G\n' | sort -u | awk '$1 != 0 { printf ",%s", $1 }')
-          export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0}
-          # A line of one of several campaigns starts with its index.
-          prefix_campaign_logs() { if (( ${#specs[@]} > 1 )); then sed -u "s/^/$1 | /"; else cat; fi; }
-          pids=()
-          for campaign_index in "${!specs[@]}"; do
-            campaign_dir=${campaign_dirs[campaign_index]}
-            (
-              HOME=$campaign_dir INPUT_DIR=$campaign_dir/campaign OUTPUT_DIR=$campaign_dir/out \
-                CAMPAIGN_WORK_DIR=$campaign_dir/b setpriv --reuid 65534 --regid 65534 \
-                --groups "$groups" --bounding-set -all --inh-caps -all --no-new-privs \
-                bash "$campaign_dir/campaign/entrypoint.sh" 2>&1 | prefix_campaign_logs "$campaign_index"
-            ) &
-            pids+=($!)
-          done
-          for pid in "${pids[@]}"; do
-            wait "$pid" || code=$?
-          done
-          # Everything under the pod's directory is the campaigns' user's now and may point anywhere: root
-          # opens none of it. What a campaign returns is read as that user, through no link, into root's
-          # directory; the pod and what is left in it end with the job.
-          for campaign_index in "${!campaign_output_dirs[@]}"; do
-            python3 -I -B "$CAMPAIGN_DIR/manager.py" take-outputs --uid 65534 \
-              --from "${campaign_output_dirs[campaign_index]}" --to "${artifact_dirs[campaign_index]}" ||
-              { (( code )) || code=1; }
-          done
-          exit "$code"
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/driver.py execute
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
       - name: Upload campaign artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -282,12 +232,12 @@ jobs:
           path: ${{ runner.temp }}/campaign/out/
           if-no-files-found: ignore
           retention-days: 30
-  # The runner's registration lives in a SaFE secret that provision made for this pod alone: removed once
-  # the campaign ends, however it ended. Only the secret's identifier leaves provision.
+  # The pod is deleted once the campaign ends, however it ended, as the one provision made in its attempt;
+  # then the SSH key the driver left on SaFE for that attempt is revoked, whether or not the deletion worked.
   cleanup:
     needs: [provision, execute]
-    if: always() && github.ref == 'refs/heads/main' && needs.provision.outputs.secret_id != ''
-    runs-on: aklr-shepherd
+    if: always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]' && needs.provision.outputs.workload_id != ''
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     environment:
       name: shepherd
       deployment: false
@@ -301,11 +251,22 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Remove the runner's secret
+      - name: Delete the pod
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
-          SECRET_ID: ${{ needs.provision.outputs.secret_id }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/launcher.py cleanup
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Revoke the pod's SSH key
+        if: always()
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/driver.py revoke
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md

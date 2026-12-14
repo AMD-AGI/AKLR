@@ -2,14 +2,11 @@ import json
 import subprocess
 import sys
 import threading
-import time
-from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
-from replayed_jobs import running_execute, waiting_execute
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "harness/automations/shepherd/scripts/wake.py"
@@ -20,8 +17,8 @@ APP = "aklr-shepherd[bot]"
 
 
 class FakeGitHubHandler(BaseHTTPRequestHandler):
-    """GitHub's REST API for the repository r/r: issues, run-on-safe's runs and their jobs, and the runs of
-    shepherd-wake with theirs."""
+    """GitHub's REST API for the repository r/r: issues, run-on-safe's runs, and the runs of shepherd-wake with
+    their jobs and attempts."""
 
     def log_message(self, *args):
         pass
@@ -56,13 +53,6 @@ class FakeGitHubHandler(BaseHTTPRequestHandler):
             return self.respond(200, {"total_count": len(state["wake_runs"]), "workflow_runs": runs})
         if parts[:2] == ["actions", "runs"] and len(parts) == 3 and parts[2] in state["runs"]:
             return self.respond(200, state["runs"][parts[2]])
-        if parts[:2] == ["actions", "runs"] and parts[3:4] == ["attempts"] and parts[5:] == ["jobs"]:
-            key = (parts[2], parts[4])
-            state["job_reads"].append(time.monotonic())
-            jobs = state["jobs"].get(key, [])
-            if len(state["job_reads"]) > 1 and key in state["then"]:
-                jobs = state["then"][key]
-            return self.respond(200, {"total_count": len(jobs), "jobs": jobs})
         if parts[:2] == ["actions", "runs"] and parts[3:4] == ["attempts"] and len(parts) == 5:
             found = state["wake_attempts"].get((parts[2], parts[4]))
             return self.respond(200, found) if found else self.respond(404, {"message": path})
@@ -96,10 +86,7 @@ def github():
     server.state = {
         "calls": [],
         "issues": {"42": {"number": 42, "state": "open", "labels": [{"name": "shepherd:running"}]}},
-        "runs": {"123": campaign_run(), WAKE_RUN_ID: wake_run()},
-        "jobs": {},
-        "then": {},
-        "job_reads": [],
+        "runs": {"123": campaign_run()},
         "wake_runs": [],
         "wake_jobs": {},
         "wake_attempts": {},
@@ -115,42 +102,7 @@ def completed_event(**more):
     return {"action": "completed", "workflow_run": campaign_run(**more)}
 
 
-def wake_run(minutes_ago=361):
-    """This run of shepherd-wake, dispatched when its campaign submitted its pod, so long ago. GitHub writes
-    whole seconds, so the run is no younger than this."""
-    created = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
-    return {
-        "id": int(WAKE_RUN_ID),
-        "event": "workflow_dispatch",
-        "created_at": created.strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-
-
-def dispatch_event(**inputs):
-    """The payload of the workflow_dispatch provision makes: run 123's attempt 2, as strings."""
-    return {"inputs": {"run_id": "123", "run_attempt": "2", **inputs}, "ref": "refs/heads/main"}
-
-
-def waiting_for_its_runner(state, execute="queued", **more):
-    """Run 123's attempt 2 has started its pod, whose runner has not taken the campaign's job."""
-    state["runs"]["123"].update(status="in_progress", conclusion=None)
-    state["jobs"][("123", "2")] = [
-        {"id": 1, "name": "provision", "status": "completed", "conclusion": "success"},
-        {"id": 2, "name": "publish-track", "status": "completed", "conclusion": "success"},
-        {
-            "id": 3,
-            "name": "execute",
-            "status": execute,
-            "conclusion": None,
-            "runner_id": None,
-            "runner_name": None,
-            "steps": [],
-            **more,
-        },  # fmt: skip
-    ]
-
-
-def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", pickup="0", script=SCRIPT):
+def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", script=SCRIPT):
     """Run `wake.py preflight` as the workflow's step does and return its outputs and its result."""
     event_path, output = tmp_path / "event.json", tmp_path / "output"
     event_path.write_text(json.dumps(event))
@@ -168,7 +120,7 @@ def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", picku
         "GH_TOKEN": TOKEN,
     }
     done = subprocess.run(
-        [sys.executable, "-I", str(script), "preflight", "--allowed-bot", APP, "--pickup-seconds", pickup],
+        [sys.executable, "-I", str(script), "preflight", "--allowed-bot", APP],
         env=env,
         capture_output=True,
         text=True,
@@ -186,8 +138,22 @@ def test_a_completed_campaign_run_resumes_its_running_issue(tmp_path, github):
         "issue": "42",
         "run_id": "123",
         "attempt": "2",
-        "reason": "completed",
     }
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure", "timed_out", "cancelled"])
+def test_every_attempts_end_resumes_that_attempt_of_its_request_however_it_ended(
+    tmp_path, github, conclusion
+):
+    # A rerun's end wakes for its own attempt: the request and the attempt are what the pass is routed by.
+    github.state["runs"]["123"].update(run_attempt=3, conclusion=conclusion)
+
+    outputs, done = preflight(
+        tmp_path, github, "workflow_run", completed_event(attempt=3, conclusion=conclusion)
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"resume": "true", "issue": "42", "run_id": "123", "attempt": "3"}
 
 
 def test_the_wake_needs_only_the_shared_github_modules_beside_it(tmp_path, github):
@@ -263,202 +229,26 @@ def test_a_closed_request_still_labeled_running_is_resumed_as_the_shepherds_pass
     ids=["allowed-bot", "maintainer", "reader", "bot-not-allowed", "bot-not-installed", "not-a-collaborator"],
 )
 def test_only_an_allowed_active_bot_or_a_writer_can_wake_the_shepherd(tmp_path, github, actor, resumes):
-    waiting_for_its_runner(github.state)
+    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event(), actor=actor)
 
-    for event_name, event in (("workflow_run", completed_event()),
-                              ("workflow_dispatch", dispatch_event())):  # fmt: skip
-        outputs, done = preflight(tmp_path, github, event_name, event, actor=actor)
-
-        assert outputs.get("resume") == ("true" if resumes else "false"), (event_name, done.stdout)
-        assert done.returncode == (0 if resumes else 1), (event_name, done.stderr)
-
-
-def test_a_due_queue_timeout_resumes_the_issue_while_its_campaign_still_waits_for_its_runner(
-    tmp_path, github
-):
-    # A pod that is Running but whose runner never came online leaves execute queued, as a pending pod does.
-    waiting_for_its_runner(github.state)
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-
-    assert done.returncode == 0, done.stderr
-    assert outputs == {
-        "resume": "true",
-        "issue": "42",
-        "run_id": "123",
-        "attempt": "2",
-        "reason": "queue_timeout",
-    }
-    assert "/repos/r/r/actions/runs/123/attempts/2/jobs" in github.state["calls"]
-    assert len(github.state["job_reads"]) == 1
-
-
-def test_a_queue_timeout_resumes_a_campaign_whose_steps_github_lists_pending(tmp_path, github):
-    waiting_for_its_runner(github.state)
-    github.state["jobs"][("123", "2")][-1] = {"id": 3, **waiting_execute(2)}
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-    assert done.returncode == 0, done.stderr
-    assert outputs["resume"] == "true" and outputs["reason"] == "queue_timeout"
-
-
-def replayed_running(state):
-    waiting_for_its_runner(state)
-    state["jobs"][("123", "2")][-1] = {"id": 3, **running_execute(2)}
-
-
-def started(state):
-    waiting_for_its_runner(state, execute="in_progress", runner_id=7, runner_name="shepherd-jit-0123456789ab",
-                           steps=[{"name": "Set up job", "status": "in_progress"}])  # fmt: skip
+    assert outputs.get("resume") == ("true" if resumes else "false"), done.stdout
+    assert done.returncode == (0 if resumes else 1), done.stderr
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("event_name", "event"),
     [
-        started,
-        lambda state: waiting_for_its_runner(state, execute="completed"),
-        lambda state: waiting_for_its_runner(state, steps=[{"name": "Set up job", "status": "in_progress"}]),
-        lambda state: state["jobs"][("123", "2")].append(dict(state["jobs"][("123", "2")][-1], id=4)),
-        lambda state: state["runs"]["123"].update(status="completed"),
-        rerun,
-        replayed_running,
+        ("workflow_dispatch", {"inputs": {"run_id": "123", "run_attempt": "2"}, "ref": "refs/heads/main"}),
+        ("schedule", {"schedule": "*/30 * * * *"}),
+        ("workflow_run", {"action": "requested", "workflow_run": campaign_run(status="queued")}),
+        ("workflow_run", {"action": "in_progress", "workflow_run": campaign_run(status="in_progress")}),
     ],
-    ids=[
-        "runner-took-it",
-        "campaign-ended",
-        "step-started",
-        "two-executes",
-        "run-ended",
-        "rerun",
-        "replayed",
-    ],
+    ids=["timer-dispatch", "schedule", "requested", "in-progress"],
 )
-def test_a_queue_timeout_whose_deadline_no_longer_holds_does_not_resume(tmp_path, github, change):
-    waiting_for_its_runner(github.state)
-    change(github.state)
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-
-    assert done.returncode == 0, done.stderr
-    assert outputs == {"resume": "false"}
-    assert "not resumed:" in done.stdout
-    assert len(github.state["job_reads"]) <= 1
-
-
-@pytest.mark.parametrize("minutes_ago", [360, 361, 24 * 60])
-def test_a_queue_timeout_resumes_once_360_minutes_have_passed_since_its_dispatch(
-    tmp_path, github, minutes_ago
-):
-    waiting_for_its_runner(github.state)
-    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=minutes_ago))
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert outputs["resume"] == "true", done.stdout
-
-
-@pytest.mark.parametrize("minutes_ago", [359, 300])
-def test_a_queue_timeout_let_through_early_for_a_running_request_is_refused_to_fix_the_wait_timer(
-    tmp_path, github, minutes_ago
-):
-    waiting_for_its_runner(github.state)
-    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=minutes_ago))
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-
-    assert done.returncode == 1
-    assert outputs == {"resume": "false"}
-    assert "refused:" in done.stdout
-    assert "configure the environment shepherd-queue-timeout with a wait timer of 360 minutes" in done.stdout
-    assert not github.state["job_reads"]
-
-
-def test_an_early_queue_timeout_for_a_request_that_no_longer_runs_is_not_resumed_quietly(tmp_path, github):
-    waiting_for_its_runner(github.state)
-    github.state["runs"][WAKE_RUN_ID].update(wake_run(minutes_ago=300))
-    github.state["issues"]["42"].update(labels=[{"name": "shepherd:done"}])
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event())
-
-    assert done.returncode == 0, done.stderr
-    assert outputs == {"resume": "false"}
-    assert "not resumed:" in done.stdout
-
-
-ASSIGNED = {"runner_id": 7, "runner_name": "shepherd-jit-0123456789ab"}
-
-
-@pytest.mark.parametrize(
-    ("first", "then", "resumes"),
-    [
-        (ASSIGNED, waiting_for_its_runner, True),
-        (ASSIGNED, lambda state: waiting_for_its_runner(state, **ASSIGNED), True),
-        ({"status": "in_progress"}, lambda state: waiting_for_its_runner(state, execute="in_progress"), True),
-        (ASSIGNED, started, False),
-        (ASSIGNED, lambda state: waiting_for_its_runner(state, execute="completed", **ASSIGNED), False),
-    ],
-    ids=["assigned-then-requeued", "still-assigned", "in-progress-no-step", "then-started", "then-ended"],
-)
-def test_a_job_assigned_but_not_started_is_read_once_more_after_the_pickup_window(
-    tmp_path, github, first, then, resumes
-):
-    # A runner may be handed the job and lose it, GitHub queueing it again: one read cannot tell that from a
-    # runner about to start it, so the wake waits for the window and reads the job once more.
-    waiting_for_its_runner(github.state, **first)
-    first_jobs = github.state["jobs"][("123", "2")]
-    then(github.state)
-    github.state["then"][("123", "2")] = github.state["jobs"][("123", "2")]
-    github.state["jobs"][("123", "2")] = first_jobs
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", dispatch_event(), pickup="0.3")
-
-    assert done.returncode == 0, done.stderr
-    assert outputs["resume"] == ("true" if resumes else "false"), done.stdout
-    first_read, second_read = github.state["job_reads"]
-    assert second_read - first_read >= 0.3
-
-
-@pytest.mark.parametrize(
-    "inputs",
-    [
-        {"run_id": "0123"},
-        {"run_id": "123/../../issues/1"},
-        {"run_id": "12a"},
-        {"run_id": ""},
-        {"run_id": 123},
-        {"run_id": "1" * 21},
-        {"run_attempt": "0"},
-        {"run_attempt": "02"},
-        {"run_attempt": "2\nresume=true"},
-        {"run_attempt": 2},
-        {"run_attempt": None},
-        {"issue": "42"},
-        {"wakeup": "{}"},
-    ],
-    ids=[
-        "padded-run-id",
-        "path-in-run-id",
-        "letter-in-run-id",
-        "empty-run-id",
-        "number-run-id",
-        "long-run-id",
-        "zero-attempt",
-        "padded-attempt",
-        "newline-in-attempt",
-        "number-attempt",
-        "no-attempt",
-        "extra-issue",
-        "extra-wakeup",
-    ],  # fmt: skip
-)
-def test_a_dispatch_whose_inputs_are_not_exactly_a_run_and_its_attempt_is_refused_before_github_is_asked(
-    tmp_path, github, inputs
-):
-    waiting_for_its_runner(github.state)
-    event = dispatch_event(**inputs)
-    event["inputs"] = {key: value for key, value in event["inputs"].items() if value is not None}
-
-    outputs, done = preflight(tmp_path, github, "workflow_dispatch", event)
+def test_only_the_end_of_a_campaign_run_wakes_the_shepherd(tmp_path, github, event_name, event):
+    # No timer and no scan: a run's end is the one wake, its queue deadline included, which the run's own
+    # step budget turns into that end.
+    outputs, done = preflight(tmp_path, github, event_name, event)
 
     assert done.returncode == 1
     assert outputs == {"resume": "false"}
@@ -509,7 +299,7 @@ KEY = "shepherd-wake 123-2 completed"
         (
             [
                 ("shepherd-wake 123-1 completed", ("success", "success")),
-                ("shepherd-wake 123-2 queue_timeout", ("success", "success")),
+                ("shepherd-wake 1234-2 completed", ("success", "success")),
             ],
             [],
             True,

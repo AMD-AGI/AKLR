@@ -75,7 +75,7 @@ workflow.
 
 1. **Entry.** A member with write access labels an issue to start `shepherd` for that issue.
    After that, a pass over one request is started by [`shepherd-wake.yml`](../../../.github/workflows/shepherd-wake.yml)
-   when one of its campaigns' runs ends or reaches its queue deadline (see [On events](#on-events)); it calls
+   when one of its campaigns' runs ends, however it ended (see [On events](#on-events)); it calls
    `shepherd.lock.yml` (`workflow_call`) with that request. A run by hand without `item_number` or `pr` is a
    fan-out with no agent: a job lists every issue labeled `shepherd:running`, open or closed, and
    dispatches `shepherd.lock.yml -f item_number=<n>` for each, which resumes that request in a pass of its
@@ -111,18 +111,20 @@ workflow.
    `shepherd/<issue>-<slug>`: it starts from that branch's tip and returns only what it adds.
 5. **Pods.** Nothing holds a GPU while no campaign needs one. The agent reads Primus-SaFE through a
    read-only MCP server (`workflows/shared/safe-mcp.md`) and picks each run's workspace and pod sizes.
-   The run's job `provision`, on `aklr-shepherd`, runs `scripts/campaign/manager.py check` and then
-   `scripts/safe/launcher.py provision`: it checks the workspace and sizes, registers a one-time runner
-   with a random label `shepherd-jit-<12 hex>`, stores its registration in a SaFE secret of its own, and
-   starts the one-GPU pod `shepherd-<run id>-<attempt>`, which mounts that secret. After a successful
-   launch, `provision` adds the pod's SaFE link to its Actions step summary; that best-effort write never fails
-   the job, and `provision` writes nothing to the issue.
-   Its job `execute` runs on that label alone, and its job `cleanup` deletes the secret however the run
-   ends. `run-on-safe`'s job `publish-track` puts the run's and the pod's links in the `planned` rows of the
-   run's targets in the request's comment, with the status its `execute` has when it writes (see
-   [Kernel campaigns](#kernel-campaigns)); later passes keep those links.
-   A pod `Pending` for more than 6 hours, or `Failed` or `Evicted` before its campaign started, is
-   cancelled by one pass and its targets run again only on a later pass that sees the run cancelled before its campaign began and the pod gone or ended.
+   The run's job `provision`, on the dedicated SaFE runner (see [The SaFE runner](#the-safe-runner)), runs
+   `scripts/campaign/manager.py check` and then `scripts/safe/launcher.py provision`: it checks the
+   workspace and sizes and submits the one-GPU pod `shepherd-<run id>-<attempt>`, whose entry point only
+   sleeps. It registers no runner and dispatches nothing. After a successful launch, `provision` adds the
+   pod's SaFE link to its Actions step summary; that best-effort write never fails the job, and `provision`
+   writes nothing to the issue.
+   Its job `execute`, on the same runner, waits for the pod in its step `Wait for SaFE pod` and then runs
+   the campaigns in it over SSH in its step `Run campaigns as UID 65534`; its job `cleanup` stops the pod
+   however the run ends. `run-on-safe`'s job `publish-track` puts the run's and the pod's links in the
+   `planned` rows of the run's targets in the request's comment, with the status its campaign has when it
+   writes (see [Kernel campaigns](#kernel-campaigns)); later passes keep those links.
+   A pod that never starts ends its run: `Wait for SaFE pod` fails after 360 minutes, or once the workload
+   is `Failed`, `Evicted` or `Stopped`, `cleanup` stops the pod, and the pass the run's end starts runs its
+   targets again in another workspace. No agent stops or deletes a pod.
    [Kernel campaigns](#kernel-campaigns) says how.
 6. **Judge.** `shepherd-wake` starts a pass when the run completes on `main`, however it ended. Before the
    agent of such a pass starts (not of one a label started on a new request, which has nothing to harvest), a step runs `scripts/campaign/manager.py collect-results`, which downloads the artifacts of the campaigns of the last days to
@@ -137,51 +139,43 @@ workflow.
 7. **Finish.** When nothing is left, the agent comments the outcome and sets `shepherd:done`, or `idle` when
    more could still pay.
 
-The agents hold no key and write only through gh-aw safe outputs. The SaFE key, the secret
-`SHEPHERD_SAFE_API_KEY`, is read by the MCP gateway (the agent's container is started without it, and its tools there only read), by
-`run-on-safe`'s jobs `provision`, which also holds the App's token that registers runners, and `cleanup`,
-and by the safe-output job `cancel-safe-workload`. The agents of the shepherd and the doctor do not have
+The agents hold no key and write only through gh-aw safe outputs. The secret `SHEPHERD_SAFE_API_KEY` is
+read by the MCP gateway (the agent's container is started without it, and its tools there only read). On
+the dedicated SaFE runner, `run-on-safe`'s jobs `provision`, `execute` and `cleanup` use the `USER_APIKEY`
+the platform injects into the runner's environment, or else `SAFE_API_KEY`, which the job sets from
+`SHEPHERD_SAFE_API_KEY`. The agents of the shepherd and the doctor do not have
 `workload_get`, since a workload's whole spec is not theirs to read, and their firewall blocks
-`global.primus-safe.amd.com`: only the gateway reaches it. No pod sees either key. A pod gets one
-registration, good for one runner and one job, as the file `/etc/secrets/<secret id>/jitconfig` of a
-general secret only the SaFE account owns, never in its `entryPoints`. In the pod the runner is root: it
-reads the file and makes `/etc/secrets` root's alone before it takes the job. The campaign runs as
-`nobody` without capabilities, in a directory of its own: it is given the model gateway's key and nothing
-of GitHub, and the registration, the runner's files and the job's token are out of its reach.
+`global.primus-safe.amd.com`: only the gateway reaches it. No pod sees the SaFE key, and nothing of
+GitHub's reaches a pod: the pod's `entryPoints` only sleep, and `execute` copies the checked campaigns and
+the runtime into it. The campaign runs as UID 65534 (`nobody`) without capabilities, in a directory of its
+own: it is given the model gateway's key and nothing of GitHub, and root's copy of the scripts is out of
+its reach.
 
 ## On events
 
-The shepherd comes back to a request on events alone, with no periodic scans and no service of its own:
-GitHub holds the one queue deadline a run has.
+The shepherd comes back to a request on events alone, with no periodic scans, no timer and no service of
+its own: `shepherd-wake.yml` has one trigger, `workflow_run` `completed` of `run-on-safe` on `main`.
 
-1. Once SaFE has taken a run's pod, `provision`'s launcher dispatches `shepherd-wake.yml` on `main` with the
-   inputs `run_id` and `run_attempt` (strings), with the token that registered the runner, which also has
-   `Actions` write. `publish-track` then puts the run's and the pod's links in its targets' rows of the
-   request's comment, as `queued` or `running` by what it reads of `execute` then. `execute` starting later
-   wakes nothing: the row says `queued` until a later pass rewrites the comment.
-2. A dispatched wake's job `queue_timeout` is in the environment `shepherd-queue-timeout`, whose 360-minute
-   wait timer holds it before any runner takes it (`deployment: false`, so it leaves no deployment record).
-   No runner, service or agent waits meanwhile. The run's end (`workflow_run` completed) starts another
-   wake at once, which skips that job.
-3. `preflight` runs `scripts/wake.py preflight` with no agent: only after a completion, or after a wait that
-   succeeded, never past a skipped, failed or cancelled one. It drops stale attempts, requests that have
-   lost the `shepherd:running` label, wakes already handled and anything dispatched by a bot other than
-   `aklr-shepherd[bot]` or a person without write access. A queue deadline also needs the run's
-   `execute` still waiting for its runner, and at least 360 minutes passed since the wake's run was created,
-   after `provision` dispatched it, with no allowance for an earlier wake: one let through sooner for a
-   request that still runs is refused, as a sign the wait timer is missing or too short. The `resume` job then calls
-   `shepherd.lock.yml` with `resume_issue`, `resume_run_id`, `resume_attempt` and `resume_reason`
-   (`completed` or `queue_timeout`).
-4. That pass works on that one request alone. The agent logs the wake's run, attempt and reason, and a
-   repeated or late wake changes nothing. A queue deadline whose pod is `Pending`, `Failed` or `Evicted` is
-   cancelled; one whose pod is `Running` without its runner is diagnosed (`shepherd:needs-diagnose`). A
-   cancelled run's targets run again only once the cancel and the pod's end are confirmed.
+1. `publish-track` puts the run's and the pod's links in its targets' rows of the request's comment, as
+   `queued` or `running` by what it reads of `execute` then. The campaign starting later wakes nothing: the
+   row says `queued` until a later pass rewrites the comment.
+2. A pod that never starts needs no timer and no agent: `execute`'s step `Wait for SaFE pod` fails after
+   its 360 minutes, or as soon as the workload is `Failed`, `Evicted` or `Stopped`, `cleanup` stops the
+   pod, and the run completes. Every run attempt on `main` that ends, however it ended, starts a wake.
+3. `preflight` runs `scripts/wake.py preflight` with no agent. It takes the request's issue from the
+   completed run's title (`campaign #<issue> ...`) and routes by the run's attempt. It drops stale attempts,
+   requests that have lost the `shepherd:running` label, wakes already handled and anything started by a
+   bot other than `aklr-shepherd[bot]` or a person without write access. The `resume` job then calls
+   `shepherd.lock.yml` with `resume_issue`, `resume_run_id` and `resume_attempt`.
+4. That pass works on that one request alone. The agent logs the wake's run and attempt, and a repeated or
+   late wake changes nothing. A completed run whose step `Run campaigns as UID 65534` never started did
+   not run, and the pass runs its targets again in another workspace.
 5. A pass leaves a request `shepherd:running` only with a run queued, in progress or just dispatched,
    since nothing else brings it back. For the same reason the doctor returns a request to
    `shepherd:running` only while one of its runs is queued or in progress; otherwise it sets
    `shepherd:needs-owner`, and the owner labels the issue `shepherd` again to go on.
 
-A wake's title, `shepherd-wake <run id>-<attempt> <reason>`, is its key and its concurrency group: a
+A wake's title, `shepherd-wake <run id>-<attempt> completed`, is its key and its concurrency group: a
 duplicate waits for the first and then drops at `preflight`; wakes of other runs never wait for each other.
 
 ## When it stops
@@ -294,14 +288,14 @@ whole, and a window is at most 21 days: a longer one is read three weeks at a ti
 |---|---|
 | [`workflows/`](workflows) | The gh-aw sources of `shepherd` (issues and PR routing), `maintain-pull-requests` (one PR), `diagnose-stops` (failures), the scheduled and CI-driven `fortnightly-stack-upgrade` and `fortnightly-release`, and the weekly `weekly-book-update`, and the imports under `shared/`. GitHub runs their locks in `.github/workflows/`. |
 | [`compile_workflows.sh`](compile_workflows.sh) | Compiles the sources and publishes their locks; `--check` only compares. See [Change the workflows](#change-the-workflows). |
-| [`.github/workflows/shepherd-wake.yml`](../../../.github/workflows/shepherd-wake.yml), [`scripts/wake.py`](scripts/wake.py) | Hand-written: a `run-on-safe` run's end, or its queue deadline after the `shepherd-queue-timeout` environment's wait timer, checked by `wake.py preflight` and resumed as one request's pass of `shepherd.lock.yml`. |
+| [`.github/workflows/shepherd-wake.yml`](../../../.github/workflows/shepherd-wake.yml), [`scripts/wake.py`](scripts/wake.py) | Hand-written: a `run-on-safe` run attempt's end on `main`, however it ended, checked by `wake.py preflight` and resumed as one request's pass of `shepherd.lock.yml`. |
 | [`workflows/shared/safe-mcp.md`](workflows/shared/safe-mcp.md) | Primus-SaFE's read-only MCP server, how agents read it, and its `## Resource configuration`: `allowed_workspaces`, `defaults` and `limits` for `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, and `max_concurrent`. Every pod is a `PyTorchJob` with one MI355X GPU, fixed in code; its image is `stack.json`'s `aiter_image`, and the launcher's API origin comes from the MCP URL. The shepherd and the doctor have it in their prompts; `scripts/safe/config.py` reads its resources for the launcher, from this path in the run's checkout. |
-| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`) and reads the resource configuration; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `run-on-safe`'s job `provision` runs `launcher.py` to check the call, register a one-time runner, store its secret and start its pod, undoing each step when a later one fails; its job `cleanup` runs it to delete the secret; the safe-output job `cancel-safe-workload` runs it to delete the exact pod of a run attempt; `start_jit_runner.sh` is what the pod runs. |
+| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`) and reads the resource configuration; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `launcher.py` is `run-on-safe`'s jobs `provision` (check the call and submit the pod), `publish-track` (the Track links) and `cleanup` (stop the exact pod of the run attempt). `driver.py` is `execute`'s steps `Wait for SaFE pod` (`wait`) and `Run campaigns as UID 65534` (`execute`), which reaches the pod over SSH; `run_in_pod.sh` is what that step runs in the pod. |
 | [`scripts/campaign/`](scripts/campaign) | The kernel playbook's own code (see [Kernel campaigns](#kernel-campaigns)): `manager.py` (checks a campaign, takes in the pod what each campaign returned, fetches what campaigns returned), `read_output.py` (reads one returned file as the campaign's user for `manager.py take-outputs`) and `runtime/` (what a campaign runs, copied whole into each campaign's own directory in the pod, with its agent's prompt `campaign.md`). |
 | [`scripts/github_api.py`](scripts/github_api.py), [`scripts/run_on_safe.py`](scripts/run_on_safe.py) | What the scripts share, standard library alone: reading GitHub's REST API (pages, errors), and what they agree on about a `run-on-safe` run (its published path, its title, its job `execute` and that job's states). |
 | [`playbooks/`](playbooks) | Each agent reads its task instructions from `main`. The kernel playbook also defines campaign limits under `## Task configuration`. [`example.md`](playbooks/example.md) is a template for issue playbooks. |
-| [`.github/workflows/run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | The campaign's workflow, written by hand there: it has no agent of gh-aw's. `provision` checks the call and starts the pod, `execute` runs the campaigns on its one-time runner, `cleanup` deletes the runner's secret, and `publish-track` puts the run's and the pod's links in its targets' rows of the request's comment. `provision` dispatches the run's queue deadline to `shepherd-wake` and links a started pod in its step summary; `shepherd-wake` also handles completion. |
-| [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Grants the issue agent the `run_on_safe` and `cancel_safe_workload` tools, each at most 32 calls a pass. The kernel playbook decides when to use them and how to choose a workspace. |
+| [`.github/workflows/run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | The campaign's workflow, written by hand there: it has no agent of gh-aw's. On the dedicated SaFE runner, `provision` checks the call and submits the pod, `execute` waits for the pod and runs the campaigns in it over SSH, and `cleanup` stops the pod; `publish-track`, on `aklr-shepherd`, puts the run's and the pod's links in its targets' rows of the request's comment. `provision` dispatches nothing; the run's end wakes `shepherd-wake`. |
+| [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Grants the issue agent the `run_on_safe` tool, at most 32 calls a pass. The kernel playbook decides when to use it and how to choose a workspace. |
 | [`scripts/pr_maintenance.py`](scripts/pr_maintenance.py) | Checks the requester and the pull request for `shepherd` and `maintain-pull-requests`. Maintenance and stack upgrades share the checks in `workflows/shared/code-lint.md`. |
 | [`scripts/release.py`](scripts/release.py) | What the two fortnightly workflows run without a model: which phase a run is in, the build, the draft, the report, the publishing. |
 | [`scripts/book_week.py`](scripts/book_week.py), [`scripts/book_verify.py`](scripts/book_verify.py) | What the weekly book change runs without a model: `book_week.py` decides a run's phase and window; `book_verify.py` checks the claims, runs them on a GPU in `book-gpu-verify` and refuses a pull request that changes more than the book or keeps a claim that did not pass. |
@@ -312,7 +306,8 @@ whole, and a window is at most 21 days: a longer one is read three weeks at a ti
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd`, the pull request
 labels `shepherd-pr` (every shepherd kernel pull request carries it; `push-to-pull-request-branch` pushes only
 to a pull request with it), `ci:gpu` and `book-weekly` (the weekly book change's), and a GitHub App installed on it with issues, pull requests, contents,
-actions and administration write. Safe outputs act as the App. A campaign clones the repository anonymously over HTTPS.
+and actions write, and no administration. Safe outputs act as the App. A campaign clones the repository anonymously over HTTPS.
+Give it also the dedicated SaFE runner (see [The SaFE runner](#the-safe-runner)).
 Then:
 
 - **The environment `shepherd`** (Settings → Environments) is the preferred home for the shepherd's secrets
@@ -321,36 +316,26 @@ Then:
   record). Repository secrets with the same names also work; an environment secret overrides one. Limit its
   deployment branches to `main`. Give it no required reviewers and no wait timer: one run has several jobs
   in the environment, and each would wait.
-- **The environment `shepherd-queue-timeout`** holds a run's queue deadline: give it a 360-minute wait
-  timer, deployment branches limited to `main`, no required reviewers, and no secrets or variables. Only
-  `shepherd-wake`'s job `queue_timeout` names it, with `deployment: false`. Create it before the first
-  campaign: GitHub makes a missing environment anew, without the timer, on first use, and `preflight` then
-  refuses the early wake. On GitHub Free, Pro and Team a wait timer needs a public repository; a private
-  one needs GitHub Enterprise.
   - Secrets, in the environment or the repository: `SHEPHERD_LLM_API_KEY` (the model gateway's subscription key, for the workflows' agents and
     the campaigns), `SHEPHERD_APP_PRIVATE_KEY`, and `SHEPHERD_SAFE_API_KEY` (a Primus-SaFE API key of an
-    account that may read, start and delete workloads in `allowed_workspaces`, and create and delete its own
-    general secrets; the pods and secrets are that account's).
+    account that may read, start and delete workloads in `allowed_workspaces`; the pods are that account's).
+    The MCP gateway reads it; the SaFE runner uses it only where the platform injects no `USER_APIKEY`.
     `shepherd-wake` passes exactly these three named secrets to `shepherd.lock.yml`, not `secrets: inherit`.
-  - Variables: `SHEPHERD_ALLOWED_USERS` (a JSON list of logins for PR maintenance),
+  - Variables: `SHEPHERD_ALLOWED_USERS` (a JSON list of logins for PR maintenance), `SHEPHERD_SAFE_RUNNER`
+    (optional: the dedicated SaFE runner's label, `aklr-shepherd-safe` without it),
     `SHEPHERD_APP_ID`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_LLM_BASE_URL` (the model gateway's
     URL for a campaign). `SHEPHERD_SAFE_CA`, optional: the PEM chain of the CA that signs SaFE's certificate,
     when the system's trust lacks it. The MCP gateway trusts SaFE with it (`ca-cert-file` in
-    `workflows/shared/safe-mcp.md`, whose step writes it, or the system's bundle without it); `scripts/safe/launcher.py`, in
-    `provision`, `cleanup` and `cancel-safe-workload`, adds it to the system's trust for SaFE's calls alone,
-    never GitHub's.
-- **The App's tokens.** `run-on-safe`'s `provision` job mints a token with only repository
-  `Administration` write, to register runners, and `Actions` write, to dispatch the run's queue deadline to
-  `shepherd-wake`. The safe-output job `cancel-safe-workload` mints a separate token with `Actions` write,
-  `publish-track` one with `Issues` write and `Actions` read, to read the run's attempt and its `execute`,
-  and the manual fan-out one with `Actions` write, to dispatch a pass per request. Install these
-  permissions on the App. See [The GPU pods](#the-gpu-pods).
-- **Primus-SaFE.** A pod must reach GitHub and the model gateway, and mount the account's general secret
-  at `/etc/secrets/<secret id>/jitconfig`. If the secret cannot be created, `provision` starts no pod.
-  If the pod cannot mount or read it, the pod may already exist but its runner does not start; nothing
-  falls back to the entry point, and the run's cleanup and the shepherd's later passes handle the pod.
-- **The image** (`stack.json`'s `aiter_image`) has `git`, `curl`, `tar`, `sha256sum`, `setpriv`, `flock`, `python3` and the libraries
-  GitHub's runner needs. It runs no Docker; a campaign gets no `SHEPHERD_IMAGE` or `SHEPHERD_CARD`.
+    `workflows/shared/safe-mcp.md`, whose step writes it, or the system's bundle without it); `scripts/safe/`, on
+    the SaFE runner, adds it to the system's trust for SaFE's calls alone, never GitHub's.
+- **The App's tokens.** `run-on-safe`'s `provision` mints none. `publish-track` mints one with `Issues`
+  write and `Actions` read, to read the run's attempt and its `execute`, and the manual fan-out one with
+  `Actions` write, to dispatch a pass per request. Install these permissions on the App; it needs no
+  `Administration`. See [The GPU pods](#the-gpu-pods).
+- **Primus-SaFE.** A pod must reach GitHub and the model gateway, and the SaFE runner must reach the pod
+  over SaFE's SSH.
+- **The image** (`stack.json`'s `aiter_image`) has `bash`, `git`, `curl`, `tar`, `setpriv`, `flock` and
+  `python3`. It runs no Docker; a campaign gets no `SHEPHERD_IMAGE` or `SHEPHERD_CARD`.
 - **Nothing running.** Merge a change to the shepherd when no campaign is `queued` or `in_progress` and no
   request is `shepherd:running`: a campaign started under the old design returns its results in a form the
   new one does not read.
@@ -362,28 +347,27 @@ The model gateway's URL is not a variable: `workflows/shared/agent-base.md` name
 
 Before the first real dispatch, and after a change to the SaFE account, the image or the runners:
 
-1. On each `aklr-shepherd` runner, `python3 -I -c 'import yaml'` succeeds.
+1. On each `aklr-shepherd` runner and on the SaFE runner, `python3 -I -c 'import yaml'` succeeds.
 2. `SHEPHERD_APP_PRIVATE_KEY`, `SHEPHERD_SAFE_API_KEY` and `SHEPHERD_LLM_API_KEY` are each set in the
    `shepherd` environment or as repository secrets; in a fork, repository secrets are enough.
-3. As the SaFE account, create a general secret with a dummy `jitconfig` (no registration), and a
-   one-GPU pod in an allowed workspace, image `aiter_image`, that mounts it and only lists
-   `/etc/secrets`. Check that the file is at `/etc/secrets/<secret id>/jitconfig`, that the pod's spec
-   and `entryPoints` carry no secret, and that after `start_jit_runner.sh`'s restriction `nobody` cannot read
-   it. Delete the pod and the secret, and check both are gone.
-4. In a shepherd run, the agent's network log shows `global.primus-safe.amd.com` blocked, and its
-   `primus-safe` tools list no `workload_get`.
+3. The dedicated SaFE runner is online with its label (`SHEPHERD_SAFE_RUNNER`, or `aklr-shepherd-safe`),
+   and its runner group is restricted as [The SaFE runner](#the-safe-runner) says.
+4. From that runner, `launcher.py provision` starts a test pod in an allowed workspace, `driver.py` reaches
+   it over SSH, and `launcher.py cleanup` stops it; check that the pod is gone and that its spec and
+   `entryPoints` carry no secret.
+5. In a shepherd run, the agent's network log shows `global.primus-safe.amd.com` blocked, and its
+   `primus-safe` tools only read and list no `workload_get`. In a run without `SHEPHERD_SAFE_API_KEY` (a
+   fork's), the MCP gateway logs a warning for the optional server `primus-safe` and the run goes on.
 
-Print and keep no secret value, real or dummy, while checking.
-
-Also compare a new pod's `creationTime` with the time it was created: when SaFE gives it without a zone,
-it must be UTC, as the 6-hour `Pending` rule assumes.
+Print and keep no secret value while checking.
 
 ## The runner
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
 shepherd's or calls a model runs on it, threat detection included; gh-aw's other housekeeping jobs run on
-GitHub's runners. It must reach GitHub and the model gateway. A campaign's job runs elsewhere: on the
-one-time runner registered for it, in a pod of its own on Primus-SaFE.
+GitHub's runners. It must reach GitHub and the model gateway. `run-on-safe`'s jobs `provision`, `execute`
+and `cleanup` run elsewhere: on [the SaFE runner](#the-safe-runner), and the campaigns in a pod of their
+own on Primus-SaFE.
 
 The runner is a container with its own `/tmp` and Docker, because gh-aw writes under `/tmp/gh-aw` and starts its
 sandbox and MCP gateway with Docker. Its image is not in this repository; whoever runs the runner keeps it. It is
@@ -406,6 +390,27 @@ its name as its one label, so a second container (`RUNNER_NAME=aklr-shepherd-2`,
 `gh api -X PUT repos/AMD-AGI/AKLR/actions/runners/<its id>/labels -f 'labels[]=aklr-shepherd'`. Stop a container
 with `docker stop`, not `docker rm -f`, or GitHub holds the runner's session for a while.
 
+### The SaFE runner
+
+`run-on-safe`'s jobs `provision`, `execute` and `cleanup` run on one dedicated CPU runner, selected by
+`runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}`. It is an existing trusted runner the
+platform provides (the fork has one, and has the secret); the shepherd creates no runner and asks for no
+privilege to register one. Primus-SaFE's CICD runner API makes a new GitHub runner pool only with a
+GitHub registration token (`validateGithubRunnerAuth` in SaFE's `apiserver/pkg/handlers/resources/cicd.go`,
+at commit 72e31bd: "github runner requires type registration_token"), which is the privilege this design
+avoids.
+
+- **Its credential.** The platform injects `USER_APIKEY` into the runner's environment, and the scripts
+  prefer it. Where it is absent (the fork) the job's `SAFE_API_KEY`, from the secret
+  `SHEPHERD_SAFE_API_KEY`, is used instead. The model gateway's key reaches only the command of the step
+  `Run campaigns as UID 65534`.
+- **Limit who may use it.** Its environment holds the SaFE credential and an SSH path to GPU pods, so put
+  it in a runner group of its own, separate from the runners pull requests and CI use, restricted to this
+  repository and to the workflow `.github/workflows/run-on-safe.yml` on `refs/heads/main` (Settings →
+  Actions → Runner groups → "Selected workflows").
+- **What it reaches.** GitHub, Primus-SaFE's API, and the pods over SaFE's SSH. It needs `python3` with
+  PyYAML, found under `python3 -I`, as the control runners do.
+
 ## The GPU pods
 
 No service runs beside the workflows. The shepherd's agent reads Primus-SaFE through its MCP server
@@ -414,47 +419,38 @@ No service runs beside the workflows. The shepherd's agent reads Primus-SaFE thr
 
 - **`run_on_safe`** is gh-aw's `dispatch-workflow` to `run-on-safe` on `main`. When a pass labels a
   request `shepherd:running`, the dispatches depend on that `replace_label`. The run's `provision` job
-  (one at a time, `main` only) runs `scripts/campaign/manager.py check` with `SHEPHERD_INPUTS_JSON` before spending anything,
+  (one at a time, `main` only, dispatched by `aklr-shepherd[bot]`, on the SaFE runner) runs
+  `scripts/campaign/manager.py check` with `SHEPHERD_INPUTS_JSON` before spending anything,
   then `scripts/safe/launcher.py provision`: a workspace of `allowed_workspaces`, every size within `limits`,
-  fewer than `max_concurrent` pods; a one-time runner `shepherd-jit-<12 hex>` in the default runner group;
-  a general secret of the SaFE account with the registration as `jitconfig`; the pod
-  `shepherd-<run id>-<attempt>` (`stack.json`'s `aiter_image` at the run's commit of `main`, entry point
-  `scripts/safe/start_jit_runner.sh`, the secret mounted). A step that fails removes what the steps before it made.
-  Its outputs `runner_label`, `workload_id` and `secret_id` go to `execute` and `cleanup`; `cleanup`
-  deletes the secret after `execute`, however it ended.
-- **`cancel_safe_workload`** takes `workload_id`, `run_id`, `attempt` and `reason`. Its job runs only when
-  threat detection's verdict is `success`. The issue it may act for, `ISSUE`, comes from the shepherd run's
-  own workflow context, never from the call. It acts only when the
-  pod's `displayName` is exactly `shepherd-<run_id>-<attempt>` in an allowed workspace and that attempt
-  is the latest of this repository's dispatched `run-on-safe` run on `main` whose title names that issue,
-  and its one `execute` job was never taken by a runner. It cancels the GitHub run first;
-  the pod is deleted only after that attempt is `completed` with conclusion `cancelled`, `execute` is still
-  untaken, and SaFE still shows the same pod and workspace. An attempt not yet terminal leaves the pod for a later pass.
+  fewer than `max_concurrent` pods; then the pod `shepherd-<run id>-<attempt>` (`stack.json`'s
+  `aiter_image` at the run's commit of `main`, an entry point that only sleeps). Its outputs `workload_id`
+  and `attempt` go to `publish-track`, `execute` and `cleanup`; `cleanup` deletes the pod after `execute`,
+  however it ended. Its step `Start the pod` prints one JSON line with `workload_id`, `workload_name`,
+  `attempt` and `workspace`, the run's own record of its pod.
 
 The agent matches a dispatched run by issue, first slug and count to the one run not yet in the request's
-file, then its pod by exact `displayName` and workspace, and records run id, attempt, workload id and
-workspace in the request's file; an ambiguous match is left for a later pass. GPUs may be scarce for hours,
-so a pod may stay `Pending` for up to 6 hours, counted from SaFE's `creationTime`; a `creationTime`
-without a zone is taken as UTC. The pod is created before `provision` dispatches the run's queue deadline,
-so when that wake comes, at least 360 minutes after its dispatch, the pod has waited longer still. A pass
-cancels only a pod `Pending` for more than 6 hours,
-or `Failed` or `Evicted`, before its campaign started; it dispatches nothing for those targets. A later
-pass runs them again only when its index is complete; the cancelled attempt is still the run's latest,
-`completed` with conclusion `cancelled`; its `execute` never started; and the pod is gone or has ended
-(its workload phase `Succeeded`, `Failed`, `Stopped` or `Evicted`; an eviction in the pod's history while
-the workload is `Running` never counts). A run whose `execute` started is harvested
-instead, and a pod still `Pending` after its run ended is cancelled again. An index with
+file, then its pod from that JSON line of the run's `provision` at the same attempt, with `workload_name`
+exactly `shepherd-<run id>-<attempt>`, or else from the pod link `publish-track` wrote beside that run in
+`Track`. It never waits for SaFE to list a pod, which `cleanup` has deleted once the run ended, and keeps
+both links in `Track`. It records run id, attempt, workload id and workspace in the request's file; an
+ambiguous match is left for a later pass. GPUs may be scarce for hours,
+so a pod may stay `Pending` as long as `execute`'s step `Wait for SaFE pod` lasts, 360 minutes; that step
+fails sooner when the workload is `Failed`, `Evicted` or `Stopped`. The run then ends, `cleanup` deletes
+the pod, and the run's end wakes the request. A pass never stops or deletes a pod. The pass that wakes
+runs the targets of a completed run whose step `Run campaigns as UID 65534` never started again, in
+another workspace; a run whose campaigns started is harvested instead. An index with
 `complete: false` (GitHub listed fewer runs than were created) proves no run
 absent from it ended: the pass dispatches nothing for a target such a run may hold.
 
-A call of the agent's is not yet an action. `run_on_safe` and `cancel_safe_workload` act in safe-output
-jobs after the agent ends, and may refuse or fail; `provision` acts later still, and `execute` starts only
-when the pod's runner takes it. A pass reads what happened, never what it asked for. A runner whose pod never started stays offline in
-Settings → Actions → Runners until GitHub removes it. A change to the resource configuration,
-`start_jit_runner.sh` or `stack.json`'s `aiter_image` takes effect with the next run from `main`.
+A call of the agent's is not yet an action. `run_on_safe` acts in a safe-output job after the agent ends,
+and may refuse or fail; `provision` acts later still, and the campaigns start only once the pod runs. A
+pass reads what happened, never what it asked for. A change to the resource configuration,
+`scripts/safe/` or `stack.json`'s `aiter_image` takes effect with the next run from `main`.
 
-**Limit who may use the runners.** A one-time runner carries only its random label and is good for one
-job; it is registered just before `execute` and only that job names it.
+The `primus-safe` server is optional (`required: false`): when its connectivity check fails (an empty
+or missing secret gives 401, or SaFE is down), gh-aw v1.2.2's gateway only warns and starts with its other
+servers. The agent then does not guess: it takes workspaces from `allowed_workspaces` in their listed
+order with the `defaults` sizes and logs that SaFE could not be read. Matching pods needs no SaFE.
 
 ## Kernel campaigns
 
@@ -477,9 +473,9 @@ are not its to give.
 | `runner.allowed_workspaces` | The agent picks one per run from what Primus-SaFE's MCP tools show free; `provision` refuses any other. |
 | `runner.defaults`, `runner.limits` | The pod's sizes when the call gives none, and the ranges a call's sizes stay within. Every pod has one GPU, which is not a setting. |
 | `runner.defaults.ephemeral_storage_gi` | What the campaign writes in the pod (its clones, its environment, its caches), not the image. |
-| `runner.defaults.timeout_minutes` | SaFE's time limit of a pod: at least `campaign.timeout_minutes`, the job's 20 minutes more and the time the runner takes to start, and at least `limits.loop_hours.max` and 90 minutes more. It and `runner.limits.timeout_minutes.max` are 360: SaFE refuses a longer timeout in the allowed workspaces without the long-runtime grant. A test holds all three. |
+| `runner.defaults.timeout_minutes` | SaFE's time limit of a pod, counted from when it runs: it must cover the 320 minutes of `execute`'s step `Run campaigns as UID 65534` (`campaign.timeout_minutes` and 20 more), and at least `limits.loop_hours.max` and 90 minutes more. It and `runner.limits.timeout_minutes.max` are 360: SaFE refuses a longer timeout in the allowed workspaces without the long-runtime grant. A test holds all three. |
 | `runner.max_concurrent` | The most shepherd pods not yet ended, over every allowed workspace; `provision` refuses a run past it. |
-| `campaign.timeout_minutes` | The job `execute`'s own limit in `run-on-safe.yml` is 20 minutes more. |
+| `campaign.timeout_minutes` | The limit of `execute`'s step `Run campaigns as UID 65534` in `run-on-safe.yml` is 20 minutes more. |
 | `runtime` | The baseline AITER is `stack.json`'s at the campaign's main commit. |
 | `limits.campaigns_per_request` | A run's title says how many campaigns it has; nothing is counted from the request's memory. |
 | `limits.loop_hours.min` | A loop surveys for some 45 minutes before its first round of some 20. |
@@ -490,21 +486,33 @@ are not its to give.
 A run has four kinds of job. Each of them, `provision`, `publish-track`, `execute` and `cleanup`, checks out
 `github.sha`, the commit of `main` the run was dispatched at, never `main`'s head when the job starts: a
 run's scripts, configuration, `stack.json` and playbook are those of one commit, however long it queues.
-`provision` runs on `aklr-shepherd`, one at a time and only on `main`: it
-runs `scripts/campaign/manager.py check` with `SHEPHERD_INPUTS_JSON` before spending anything, then
-[`scripts/safe/launcher.py`](scripts/safe/launcher.py) `provision`, which registers a one-time runner
-with a random label `shepherd-jit-<12 hex>` alone, stores the registration, good for one runner and one
-job, as `jitconfig` in a general secret only the SaFE account owns, and starts one pod on Primus-SaFE
-named `shepherd-<run id>-<run attempt>`: one replica with one GPU, in the image, that mounts the secret.
-No credential is in the pod's `entryPoints`. When the secret cannot be created, no pod starts; when the
-pod cannot mount or read it, the pod may already exist but its runner does not start.
-A step that fails removes what the steps before it made. It writes `runner_label`, `workload_id` and
-`secret_id` as outputs, then adds the pod's SaFE link to the step summary; a summary write failure is
-only a warning. `execute` runs on that label, checks the inputs again and runs the campaigns.
-`cleanup`, on `aklr-shepherd`, deletes the secret once `execute` has ended, however it ended.
-Once SaFE has taken the pod, `provision` also dispatches `shepherd-wake` with the run's id and attempt, its
-queue deadline, which waits 360 minutes on the environment `shepherd-queue-timeout`. A completed run on `main`,
-whatever its conclusion, starts a wake at once through `shepherd-wake`'s `workflow_run`.
+`provision`, `execute` and `cleanup` run on [the SaFE runner](#the-safe-runner); `publish-track` runs on
+`aklr-shepherd`.
+
+`provision` runs one at a time, only on `main` and only for a run `aklr-shepherd[bot]` dispatched. It runs
+`scripts/campaign/manager.py check` with `SHEPHERD_INPUTS_JSON` before spending anything, then
+[`scripts/safe/launcher.py`](scripts/safe/launcher.py) `provision`, which submits one pod on Primus-SaFE
+named `shepherd-<run id>-<run attempt>`: one replica with one GPU, in the image, whose entry point only
+sleeps until the pod's time limit. No credential is in the pod's `entryPoints`. It writes `workload_id`
+and `attempt` as outputs, then adds the pod's SaFE link to the step summary; a summary write failure is
+only a warning. It dispatches nothing and registers no runner.
+
+`execute` checks that `provision` gave a pod for this very attempt, checks the campaign again into
+`$RUNNER_TEMP/campaign`, then runs `scripts/safe/driver.py` in two steps.
+`Wait for SaFE pod` (`driver.py wait`, at most 360 minutes) waits until the pod runs, and fails at once
+when the workload is `Failed`, `Evicted` or `Stopped`. `Run campaigns as UID 65534` (`driver.py execute`,
+at most 320 minutes) reaches the pod over SSH, copies the checked specs and the runtime into it, runs the
+campaigns there as UID 65534 (see [The campaign](#the-campaign)), and brings their outputs back for the
+artifact `campaign-<run attempt>`. Only that step has the model gateway's key and URL.
+
+`cleanup` runs however `execute` ended, once `provision` gave a `workload_id`: `launcher.py cleanup` stops
+that pod, only when SaFE has it as `shepherd-<run id>-<provision's attempt>` in an allowed workspace. SaFE's
+stop removes the pod from the cluster and keeps the workload's record, events and logs.
+
+A completed run on `main`, whatever its conclusion, starts a wake at once through `shepherd-wake`'s
+`workflow_run`. A campaign has started only once `execute`'s step `Run campaigns as UID 65534` of the run's
+current attempt has started; until then, a runner having taken `execute` and the whole `Wait for SaFE pod`
+included, it is `queued`.
 
 `publish-track` runs after `provision`, in the issue's group `shepherd-issue-<issue>` (`queue: max`), so it
 writes the request's comment between the shepherd's passes over that request, never during one, and reads
@@ -512,33 +520,21 @@ the comment as it is then. It first reads the run's current attempt and that att
 When this run's attempt is no longer the current one it writes nothing. When `execute` has ended it writes
 nothing either: the run's completion wakes the request, and that pass writes the row. Otherwise it puts the
 run's and the pod's links in `Track` of each row of the run's targets that is still `planned`, with
-`running` when a runner has taken `execute` and `queued` while `execute` still waits for one. It never
-moves a row back (a `running` row stays `running`), and it changes no other row. No wake comes when
-`execute` starts later: a row it wrote `queued` stays `queued` until a later pass rewrites the comment.
-
-A pod runs [`start_jit_runner.sh`](scripts/safe/start_jit_runner.sh) as root: it reads the registration from
-`/etc/secrets/<secret id>/jitconfig`, makes `/etc/secrets` root's alone, downloads GitHub's runner,
-checks its digest, and runs it with the registration and the image's own environment. The registration
-goes in `ACTIONS_RUNNER_INPUT_JITCONFIG`, which runner v2.338.2 (`RUNNER_VERSION` in the script) reads as
-its `jitconfig`, masks as a secret and removes from its environment
-([`CommandSettings.cs`](https://github.com/actions/runner/blob/d1eb12d4b115c301201de27d667284e1a80f2ab5/src/Runner.Listener/CommandSettings.cs#L112-L138)). The runner takes
-one job, and the pod ends with it and gives its GPU back.
+`running` once the campaign has started and `queued` before. It never moves a row back (a `running` row
+stays `running`), and it changes no other row. No wake comes when the campaign starts later: a row it wrote
+`queued` stays `queued` until a later pass rewrites the comment.
 
 A campaign whose pod is lost fails. One whose pod waits in its workspace's queue stays `queued`; the
-shepherd's pass finds the pod by its exact `displayName` in `workload_list` (its agent has no
-`workload_get`). Past 6 hours `Pending` (GPUs may be scarce for hours), or once the pod `Failed` or was
-`Evicted`, before its campaign started, the pass calls `cancel_safe_workload` (workload id, run id and
-attempt; at most 32 a pass) and dispatches nothing for those targets. The cancel acts after the agent: it checks the pod's
-name and workspace, and that the attempt is the run's latest and no runner took `execute`; it cancels
-the GitHub run first, then deletes the pod only when that attempt ended `cancelled`, `execute` is still
-untaken, and SaFE still shows the same pod. A later pass runs the targets again in another workspace only when
-its index is complete, has the run `completed`, and the pod is gone or its workload phase is
-`Succeeded`, `Failed`, `Stopped` or `Evicted`; an eviction in the pod's history while the workload is
-`Running` never counts. A refused or failed cancel, an attempt not yet terminal, a pod not ended, an
-ambiguous match or an index with `complete: false` dispatches nothing.
+shepherd's pass knows the pod from its run's `provision` log and, while SaFE still lists it, reads its
+phase and events with `workload_list` and `workload_events` (its agent has no `workload_get`), and changes
+nothing there. The run bounds the wait: past
+`Wait for SaFE pod`'s 360 minutes, or once the workload is `Failed`, `Evicted` or `Stopped`, `execute`
+fails, `cleanup` deletes the pod, and the run's end wakes the request. That pass runs the targets again in
+another workspace when the step `Run campaigns as UID 65534` never started, its index is complete and the
+match is exact; an ambiguous match or an index with `complete: false` dispatches nothing.
 
 A pass's call is a request, not yet an action: the safe outputs act after its agent ends, `provision`
-after that, and `execute` only when the pod's runner takes it. Each pass reads what happened.
+after that, and the campaigns only once the pod runs. Each pass reads what happened.
 
 ### The campaign
 
@@ -574,17 +570,17 @@ when the check ran) and the campaigns' environment:
 | `REPOSITORY` | `<owner>/<name>` of this repository. |
 | `TIMEOUT_MINUTES` | `campaign.timeout_minutes`. |
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort`. |
-| `MAX_JOBS` | For several campaigns only: the CPUs the check may use in the pod (its CPU affinity, capped by its cgroups' CPU quota) divided by their number, at least 1: the compile jobs each may run. |
+| `MAX_JOBS` | For several campaigns only: the pod's CPUs (the call's `cpu`, or the resource configuration's default) divided by their number, at least 1: the compile jobs each may run. |
 
-The job then runs the campaign where it is: the runner's pod is already one container of the image with
-one GPU, and the job fails when the pod sees another number of GPUs. It copies
-[`scripts/campaign/runtime/`](scripts/campaign/runtime) and the spec into a directory of the campaign's own under `/tmp`,
-and runs the campaign there with `setpriv`: as the user `nobody` with the GPU devices' groups, no
-capability and no way to gain one. It gives the campaign the values above and the model gateway's key and
-URL. The campaign is given no GitHub credential and clones the repository anonymously. The runner is root
-and its files, this job's token among them, are in a directory only root reads, and `/etc/secrets` is
-root's alone, so the campaign's agent reaches neither; it shares the pod's network and whatever else the
-pod mounts that `nobody` may read.
+The check runs on the SaFE runner, not in the pod. The step `Run campaigns as UID 65534` then copies the
+checked specs and this commit's scripts into the pod over SSH, into a directory only root reads, and runs
+[`scripts/safe/run_in_pod.sh`](scripts/safe/run_in_pod.sh) there as root. It fails when the pod sees
+another number of GPUs than one. It copies [`scripts/campaign/runtime/`](scripts/campaign/runtime) and
+the spec into a directory of the campaign's own, and runs the campaign there with `setpriv`: as UID 65534
+(`nobody`) with the GPU devices' groups, no capability and no way to gain one. It gives the campaign the
+values above, the image's runtime variables that name no credential, and the model gateway's key and URL.
+The campaign is given no GitHub credential and clones the repository anonymously; the SaFE key never
+reaches the pod. It shares the pod's network and whatever else the pod mounts that `nobody` may read.
 
 **Several campaigns in one pod** run side by side, each as its own `setpriv` process with its own
 directory, home, clone and caches. Two things are shared. The runtime: the first campaign to come installs
@@ -610,7 +606,8 @@ The job takes three files the campaign left and keeps them as the artifact `camp
 `git format-patch` writes them. Of several campaigns, the nth one's files are in the artifact's folder
 `<n>/`, from 0, in the order of `targets`.
 
-Once the campaigns have ended, `manager.py take-outputs` copies those files into a directory of root's.
+Once the campaigns have ended, `manager.py take-outputs` copies those files into a directory of root's in
+the pod, and the step brings that directory back to the runner for the artifact.
 Root opens nothing the campaign's user owns: `read_output.py` reads each file as that user (`setpriv`, no
 other group, no capability, no way to gain one), and a file is kept only when it is a regular file of at
 most 16 MiB reached through no symbolic link, in any directory on its path or as the file itself. A file

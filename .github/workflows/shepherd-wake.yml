@@ -1,72 +1,38 @@
 name: shepherd-wake
 
-# The shepherd comes back to a request on events alone, with no periodic scans: when a run of run-on-safe
-# on main ends, however it ended, and at that run's queue deadline. Its job provision dispatches this
-# workflow with the run's id and attempt as soon as SaFE has taken its pod; the job queue_timeout then waits
-# on the wait timer of the environment shepherd-queue-timeout, 360 minutes, which GitHub keeps: no runner,
-# service or agent waits. A wake whose run has ended, or whose execute job a runner took, drops at preflight, which
-# also refuses one not yet 6 hours old.
+# The shepherd comes back to a request on events alone, with no timers and no periodic scans: when a run
+# attempt of run-on-safe on main ends, however it ended. A pod that never became ready ends its run too:
+# the step budget of execute's wait for the pod, 360 minutes, is its queue deadline, and cleanup deletes
+# the pod. No runner, service or agent waits for it here.
 # preflight, which runs no agent, checks the wake against GitHub: the run is run-on-safe's on main at this
-# attempt, its request still runs, a queue deadline's execute job is still waiting for its runner, and no
-# earlier wake of the same run, attempt and reason has already run the shepherd's agent. Only then does
-# resume call the shepherd for that one request.
+# attempt, its request still runs, and no earlier wake of the same run and attempt has already run the
+# shepherd's agent. Only then does resume call the shepherd for that one request and attempt.
 #
-# A run's title is its wake's key, `shepherd-wake <run id>-<attempt> <reason>`, and so is its concurrency
+# A run's title is its wake's key, `shepherd-wake <run id>-<attempt> completed`, and so is its concurrency
 # group: a duplicate of a wake waits until the first has ended, then preflight finds the first's agent by
-# its title and stops. Wakes of other runs, attempts or reasons never wait for or replace each other here;
-# the request's group in the shepherd then runs its passes one at a time, and keeps every one that waits.
+# its title and stops. Wakes of other runs or attempts never wait for or replace each other here; the
+# request's group in the shepherd then runs its passes one at a time, and keeps every one that waits.
 run-name: >-
-  shepherd-wake ${{ github.event_name == 'workflow_run' && format('{0}-{1} completed',
-  github.event.workflow_run.id, github.event.workflow_run.run_attempt) ||
-  format('{0}-{1} queue_timeout', inputs.run_id, inputs.run_attempt) }}
+  shepherd-wake ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }} completed
 
 on:
   workflow_run:
     workflows: [run-on-safe]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      run_id:
-        description: The run of run-on-safe whose queue deadline this is; provision dispatches it.
-        required: true
-        type: string
-      run_attempt:
-        description: That run's attempt, a whole number.
-        required: true
-        type: string
 
 permissions: {}
 
 concurrency:
   group: >-
-    shepherd-wake ${{ github.event_name == 'workflow_run' && format('{0}-{1} completed',
-    github.event.workflow_run.id, github.event.workflow_run.run_attempt) ||
-    format('{0}-{1} queue_timeout', inputs.run_id, inputs.run_attempt) }}
+    shepherd-wake ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }} completed
   cancel-in-progress: false
   queue: max
 
 jobs:
-  # A queue deadline waits here: the environment's wait timer holds the job 360 minutes before any runner
-  # takes it, and no deployment is made. preflight then checks the wake is due.
-  queue_timeout:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-slim
-    environment:
-      name: shepherd-queue-timeout
-      deployment: false
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - run: echo "the queue deadline has come"
-  # Which run a wake is for, and whether it still matters, preflight asks GitHub. A completion skips the
-  # wait; a dispatch passes only once the wait succeeded, never when it was skipped, failed or cancelled.
+  # Which request a run's end is for, and whether it still matters, preflight asks GitHub.
   preflight:
-    needs: [queue_timeout]
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && (
-      (github.event_name == 'workflow_run' && needs.queue_timeout.result == 'skipped') ||
-      (github.event_name == 'workflow_dispatch' && needs.queue_timeout.result == 'success'))
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: aklr-shepherd
     timeout-minutes: 10
     permissions:
@@ -78,7 +44,6 @@ jobs:
       issue: ${{ steps.preflight.outputs.issue }}
       run_id: ${{ steps.preflight.outputs.run_id }}
       attempt: ${{ steps.preflight.outputs.attempt }}
-      reason: ${{ steps.preflight.outputs.reason }}
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -98,8 +63,7 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/wake.py preflight
           --allowed-bot 'aklr-shepherd[bot]'
-  # The called shepherd sees only the secrets it is handed, by name: a pass's three. Past a skipped wait,
-  # its own status function keeps it from being skipped down the chain.
+  # The called shepherd sees only the secrets it is handed, by name: a pass's three.
   resume:
     name: resume
     needs: [preflight]
@@ -115,7 +79,6 @@ jobs:
       resume_issue: ${{ needs.preflight.outputs.issue }}
       resume_run_id: ${{ needs.preflight.outputs.run_id }}
       resume_attempt: ${{ needs.preflight.outputs.attempt }}
-      resume_reason: ${{ needs.preflight.outputs.reason }}
     secrets:
       SHEPHERD_APP_PRIVATE_KEY: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
       SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}

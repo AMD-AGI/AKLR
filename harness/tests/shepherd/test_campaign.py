@@ -38,6 +38,24 @@ PLAYBOOK = SHEPHERD / "playbooks/optimize-and-deliver-kernels.md"
 BRANCH_TIP_SHA = "c" * 40
 TASK = "optimize-and-deliver-kernels"
 MOVED = SCHEMA.replace("abc.json", "def.json")
+CAMPAIGN_STEP = "Run campaigns as UID 65534"
+POD_WAIT_STEP = "Wait for SaFE pod"
+RUNNING = {"status": "in_progress", "steps": [{"name": CAMPAIGN_STEP, "status": "in_progress"}]}
+
+
+def execute_job(status, **steps):
+    """A job execute of run-on-safe on its CPU runner, with each named step at its status: a status, or a
+    (status, conclusion) pair."""
+    listed = []
+    for name, state in steps.items():
+        status_of, conclusion = state if isinstance(state, tuple) else (state, None)
+        listed.append({"name": name, "status": status_of, "conclusion": conclusion})
+    return {"status": status, "runner_name": "aklr-shepherd-safe-1", "runner_id": 9, "steps": listed}
+
+
+def pod_resources():
+    section = RESOURCES.read_text().split("\n## Resource configuration\n", 1)[1].split("\n## ", 1)[0]
+    return json.loads(section.split("```json\n", 1)[1].split("\n```", 1)[0])
 
 
 def block(value):
@@ -110,7 +128,7 @@ class FakeGitHubHandler(BaseHTTPRequestHandler):
                 {"name": f"other-{index}", "status": "completed"} for index in range(state.get("others", 0))
             ]
             if run_id not in state.get("unprovisioned", ()):
-                wait = state.get("waits", {}).get(run_id, "in_progress")
+                wait = state.get("waits", {}).get(run_id, RUNNING)
                 jobs.append({"name": "execute", **({"status": wait} if isinstance(wait, str) else wait)})
             jobs = [{"id": index, **job} for index, job in enumerate(jobs)]
             return self.page("jobs", jobs, query)
@@ -370,6 +388,8 @@ def test_the_workspace_and_pod_sizes_leave_the_campaign_unchanged(fake, repo, tm
         ({"issue": 5}, "the issue 5 is not a number"),
         ({"workspace": ["ws-a"]}, "input 'workspace' is not a string"),
         ({"cpu": True}, "input 'cpu' is neither a number nor a string"),
+        ({"cpu": "12.5"}, "input 'cpu' '12.5' is not a positive whole number"),
+        ({"cpu": 0}, "input 'cpu' 0 is not a positive whole number"),
         ({"payload": "{"}, "payload is not a JSON object"),
         ({"payload": "[]"}, "payload is not a JSON object"),
         ({"payload": payload(a_target(), slug="Abc")}, "slug 'Abc' is not lowercase words joined by hyphens"),
@@ -539,8 +559,13 @@ def test_check_writes_a_spec_per_campaign_sharing_a_pod(fake, repo, tmp_path):
     assert [spec["loop_hours"] for spec in specs] == [1.5, 2, 2]
     assert specs[1]["start_from"] == {"branch": "shepherd/5-abc", "sha": "c" * 40}
     assert "start_from" not in specs[0] and {spec["model"] for spec in specs} == {"claude-opus-5-5"}
-    # The pod's campaigns share the CPUs the check runs on, not the size asked for the pod: one here.
-    assert (out / "container.env").read_text().splitlines()[-1] == "MAX_JOBS=1"
+    # The check runs on a CPU runner, not in the pod: the pod's campaigns share the CPUs asked for the pod,
+    # its default here, whatever the check's own machine has (one CPU here).
+    default_cpus = pod_resources()["defaults"]["cpu"]
+    assert (out / "container.env").read_text().splitlines()[-1] == f"MAX_JOBS={max(1, default_cpus // 3)}"
+    sized = run(fake, repo, "check", tmp_path / "sized", {**given, "cpu": "16"}, one_cpu=True)
+    assert sized.returncode == 0, sized.stdout + sized.stderr
+    assert (tmp_path / "sized/container.env").read_text().splitlines()[-1] == "MAX_JOBS=5"
     # The run before it had three campaigns, as its title says: one more is the request's fourth and last.
     fake.state["runs"] = [a_run(77, status="in_progress"), a_run(70, title_suffix=" x3")]
     assert run(fake, repo, "check", tmp_path / "one").returncode == 0
@@ -549,43 +574,6 @@ def test_check_writes_a_spec_per_campaign_sharing_a_pod(fake, repo, tmp_path):
     assert json.loads(again.stdout)["refused"] == [
         "issue #5 has 3 campaigns and this run 2 more, limits.campaigns_per_request is 4"
     ]
-
-
-@pytest.mark.parametrize(
-    ("membership", "files", "quota_cpus"),
-    [
-        ("0::/\n", {"cpu.max": "max 100000"}, None),
-        ("0::/\n", {"cpu.max": "250000 100000"}, 2),
-        ("0::/a/b\n", {"a/b/cpu.max": "max 100000", "a/cpu.max": "300000 100000", "cpu.max": "max 100000"}, 3),
-        ("0::/a\n", {"a/cpu.max": "50000 100000"}, 1),
-        ("4:cpu,cpuacct:/k\n", {"cpu,cpuacct/k/cpu.cfs_quota_us": "500000",
-                                "cpu,cpuacct/k/cpu.cfs_period_us": "100000"}, 5),
-        ("4:cpu,cpuacct:/k\n", {"cpu,cpuacct/k/cpu.cfs_quota_us": "-1",
-                                "cpu,cpuacct/k/cpu.cfs_period_us": "100000"}, None),
-        ("0::/\n", {}, None),
-        (None, {}, None),
-    ],
-    ids=["v2-no-quota", "v2-quota", "v2-parent-quota", "v2-under-one", "v1-quota", "v1-no-quota",
-         "no-files", "no-membership"],
-)  # fmt: skip
-def test_available_cpus_are_affinity_capped_by_cgroup_quota(tmp_path, membership, files, quota_cpus):
-    cgroup = tmp_path / "cgroup"
-    for name, text in files.items():
-        (cgroup / name).parent.mkdir(parents=True, exist_ok=True)
-        (cgroup / name).write_text(text + "\n")
-    if membership is not None:
-        (tmp_path / "membership").write_text(membership)
-    load = (
-        "import importlib.util, sys\n"
-        f"spec = importlib.util.spec_from_file_location('manager', {str(SCRIPT)!r})\n"
-        "module = importlib.util.module_from_spec(spec)\n"
-        "spec.loader.exec_module(module)\n"
-        f"print(module.available_cpus({str(cgroup)!r}, {str(tmp_path / 'membership')!r}))\n"
-    )
-    completed = subprocess.run([sys.executable, "-I", "-c", load], capture_output=True, text=True, timeout=60)
-    assert completed.returncode == 0, completed.stderr
-    affinity_cpus = len(os.sched_getaffinity(0))
-    assert int(completed.stdout) == (affinity_cpus if quota_cpus is None else min(affinity_cpus, quota_cpus))
 
 
 @pytest.mark.parametrize(
@@ -648,7 +636,7 @@ def test_collect_results_writes_completed_artifacts_and_indexes_every_run(fake, 
     fake.state["runs"] += [a_run(76, status="in_progress"), a_run(78, title_suffix=" x3")]
     # 79's second attempt failed before its pod ran: the artifact of its first is not this attempt's.
     fake.state["runs"].append(a_run(79, conclusion="failure", attempt=2))
-    # 75's pod is being asked for; 76's runner has yet to take its job; 74 runs on its GPU.
+    # 75's pod is being asked for; 76's campaign waits for its pod; 74's runs on its GPU.
     fake.state["provisions"] = {"75": "in_progress"}
     fake.state["unprovisioned"] = {"75"}
     fake.state["waits"] = {"76": "queued"}
@@ -744,44 +732,48 @@ def test_collect_results_pages_jobs_and_artifacts_but_skips_completed_jobs(fake,
     assert not [path for path, _, _ in fake.state["calls"] if "/runs/70/" in path and path.endswith("/jobs")]
 
 
-def test_collect_results_reads_the_campaign_job_of_each_runs_own_attempt_as_publish_track_does(
+def test_collect_results_counts_a_campaign_running_only_once_its_campaign_step_has_started(
     fake, repo, tmp_path
 ):
     legacy = a_run(77, status="in_progress")
     del legacy["run_attempt"]
     fake.state["runs"] = [
         a_run(71, status="in_progress", attempt=2),
-        a_run(72, status="in_progress"),
-        a_run(73, status="in_progress"),
-        a_run(74, status="in_progress"),
+        *(a_run(number, status="in_progress") for number in range(72, 77)),
         legacy,
     ]
+    # The CPU runner takes execute at once and waits there for the pod: a runner, a started job and its
+    # earlier steps are no campaign that runs. Only the campaign step is, once it runs or ran.
     fake.state["waits"] = {
         "71": "queued",
-        "72": {"status": "queued", "runner_name": "shepherd-jit-0123456789ab"},
-        "73": {"status": "queued", "steps": [{"name": "Set up job", "status": "in_progress"}]},
+        "72": execute_job("in_progress", **{"Set up job": ("completed", "success"),
+                                            POD_WAIT_STEP: "in_progress", CAMPAIGN_STEP: "pending"}),
+        "73": execute_job("in_progress", **{POD_WAIT_STEP: ("completed", "success"), CAMPAIGN_STEP: "in_progress"}),
         "74": "unknown",
+        "75": execute_job("in_progress", **{POD_WAIT_STEP: ("completed", "failure"),
+                                            CAMPAIGN_STEP: ("completed", "skipped")}),
+        "76": execute_job("in_progress", **{CAMPAIGN_STEP: ("completed", "success"),
+                                            "Upload campaign artifacts": "in_progress"}),
         "77": "waiting",
-    }
+    }  # fmt: skip
     assert run(fake, repo, "collect-results", tmp_path / "out").returncode == 0
     index = json.loads((tmp_path / "out/index.json").read_text())["campaigns"]
-    statuses = {run_id: index[run_id]["status"] for run_id in ("71", "72", "73", "74", "77")}
-    # A runner that took the job, or a step it started, is a campaign that runs, as publish-track writes it;
-    # a status GitHub does not document leaves the run's own.
+    statuses = {run_id: index[run_id]["status"] for run_id in ("71", "72", "73", "74", "75", "76", "77")}
+    # A status GitHub does not document leaves the run's own.
     assert statuses == {
         "71": "queued",
-        "72": "in_progress",
+        "72": "queued",
         "73": "in_progress",
         "74": "in_progress",
+        "75": "queued",
+        "76": "in_progress",
         "77": "queued",
     }
     assert (index["77"]["attempt"], index["77"]["workload_name"]) == (1, "shepherd-77-1")
     jobs = sorted(path for path, _, _ in fake.state["calls"] if path.endswith("/jobs"))
     assert jobs == [
         "/repos/r/r/actions/runs/71/attempts/2/jobs",
-        "/repos/r/r/actions/runs/72/attempts/1/jobs",
-        "/repos/r/r/actions/runs/73/attempts/1/jobs",
-        "/repos/r/r/actions/runs/74/attempts/1/jobs",
+        *(f"/repos/r/r/actions/runs/{number}/attempts/1/jobs" for number in range(72, 77)),
         "/repos/r/r/actions/runs/77/attempts/1/jobs",
     ]
 
@@ -848,9 +840,11 @@ def test_the_shepherds_configuration_has_every_key_the_scripts_read():
     pod = json.loads(section.split("```json\n", 1)[1].split("\n```", 1)[0])
     # SaFE gives these workspaces' pods 6 hours at most without the long-runtime grant, so no pod asks more.
     assert pod["defaults"]["timeout_minutes"] == pod["limits"]["timeout_minutes"]["max"] == 360
-    # The campaign stops first, its job 20 minutes later, and the pod 40 minutes after that.
+    # The campaign stops first, its step in the job execute 20 minutes later, and the pod 40 minutes after
+    # that. The step before it waits for the pod to be ready, before the pod's lifetime runs.
     workflow = yaml.safe_load((REPO / ".github/workflows/run-on-safe.yml").read_text())
-    execute = workflow["jobs"]["execute"]["timeout-minutes"]
+    (step,) = [step for step in workflow["jobs"]["execute"]["steps"] if step.get("name") == CAMPAIGN_STEP]
+    execute = step["timeout-minutes"]
     assert (config["campaign"]["timeout_minutes"], execute) == (300, 320)
     assert config["campaign"]["timeout_minutes"] + 20 == execute == pod["defaults"]["timeout_minutes"] - 40
     # A pod left to its default timeout covers the longest loop a campaign may ask for and 90 minutes more.
