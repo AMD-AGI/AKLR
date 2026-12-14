@@ -28,6 +28,12 @@
   first reading made scale-written a failure and read 74 over K3.1's 851 FlyDSL schemas, layer_post at 5 and 10 rows
   (15 files) among them, right on validate at 25 / 45 dB. An SQNR bound on the whole tensor passes a few wrong rows;
   the card's bits against the reference, or the SQNR bound, stay the last word, and the gate is one more look.
+- **A node's measured copies in a PR branch.** stage-pod and pack-tree lay the measured copies (`speedup`, `accuracy`,
+  `microseconds` written by validate) over a node's tree so that the arm serves the new kernels: they are the node's
+  alone. Committed to a PR branch they are measured fields written by hand, which only the bot may write: CI's audit,
+  run against the PR's base, fails each as `perf_edited`. `fuse_kernel pr-lint` runs that audit with the same base
+  (the branch's tree over the commit it left main at) and names the schema before the PR is pushed; take the copies
+  out of the branch, never the check.
 - **A call the key turns away that validate never makes.** validate, opcheck and the bench draw an op's inputs from
   its own contract; serving hands it what the route passes, and the dispatch key reads more than the shapes: the
   dtype, the rank, the strides the layout states, a 16-byte aligned pointer, no byte of a written tensor shared, a
@@ -284,6 +290,12 @@
   loading at once, MiniMax-M3.1's shards took 25-47 s each and its weights 1378 s; the same server alone was ready
   in 716 s (12-14). Stagger the loads of a pod's servers, or serve on a node. serve_trace drops the cache
   only below 200 GiB of the host's free memory or where the recipe pins a CPU KV cache, and neither held.
+- **Two trees' jobs at once on a pod on stack.json's AITER.** With the recipe's `"aiter": "stack"`, gpu_task's box
+  installs the tree's AKLR into the pod's one Python (install_aklr.sh), not by PYTHONPATH as on the image's AITER:
+  a second tree's box installed beside a running task swaps the AKLR that task serves for its own (two trees' served
+  checks queued on one SaFE pod, MiniMax-M3.1, 12-14). gpu_task now refuses a box of another tree while a task of the
+  installed one runs, and a task whose box's tree was replaced since; submit a pod's jobs of different trees one after
+  another, or give each tree a node.
 - **A fused path the image ships and the recipe refuses.** MiniMax-M3.1-Flash's survey priced its c1 / c2 light
   kernels (21% of the step) and its MoE segment kernel by kernel, and a skeleton was about to be written for them,
   while its own vLLM 0.35 image held a launch for each sparse layer's whole FFN at 1-16 rows (`--monokernel`, the

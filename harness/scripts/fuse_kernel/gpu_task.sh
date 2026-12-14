@@ -54,7 +54,9 @@
 #   entry points (the framework's plugin, AITER's provider) from a dist-info written under DIR/meta from the tree's
 #   pyproject, install_aklr.sh's environment written to DIR/cache/aklr.env, and aklr and its plugin checked as a
 #   server's process imports them; a recipe on stack.json's AITER still installs it, and AKLR, into the pod's Python
-#   (install_aklr.sh; one AITER a pod: a box on another stops). box checks --gpu is the job's; run starts the task on
+#   (install_aklr.sh; one AITER a pod: a box on another stops), and so one tree's AKLR a pod at a time: a box of another
+#   tree stops while a task of the installed one runs, and a task whose box's tree is no longer the installed one
+#   stops before it starts. box checks --gpu is the job's; run starts the task on
 #   the --gpu cards, by their numbers, with the same time limit, logs and exit code; cpu, poll, stop, keep and look as
 #   on a node.
 set -uo pipefail
@@ -65,6 +67,10 @@ GL=${GPULOCK:-gpulock}
 # a pod: no docker, so no box container and no lock (the runner gave the job its cards)
 POD=${GPU_TASK_POD:-}
 [ -n "$POD" ] || { command -v docker > /dev/null 2>&1 && POD=0 || POD=1; }
+# a pod on stack.json's AITER: the tree whose AKLR its one Python has, and that tree's tasks running (a file a task:
+# its host session's pid, work directory and tag)
+POD_TREE=${GPU_TASK_POD_TREE:-/tmp/gpu_task.pod.tree}
+POD_TASKS=${GPU_TASK_POD_TASKS:-/tmp/gpu_task.pod.tasks}
 # only run takes a lock (warm, weights, box and the rest take none: a Kimi-K3 test's warm stopped here for want of it)
 if [ "$1" = run ] && [ "$POD" = 0 ]; then
   command -v "${GL%% *}" > /dev/null || { echo "no gpulock: set GPULOCK to its command (e.g. 'python3 <path>/gpulock.py')" >&2; exit 2; }
@@ -99,6 +105,18 @@ pod_cards() {
   local g
   for g in ${GPU//,/ }; do
     [[ ,$SAFE_JOB_GPUS, == *,$g,* ]] || die "card $g is not this job's (SAFE_JOB_GPUS=$SAFE_JOB_GPUS): the pod's runner gave it another"
+  done
+}
+# a tree as the pod's Python knows it: its path and commit
+tree_id() { echo "$(cd "$1" && pwd -P) $(git -C "$1" rev-parse --short=12 HEAD 2> /dev/null)"; }
+# the pod's registered tasks still running, one "tag (work directory)" a line; a task whose host session is gone is
+# dropped (a task killed with its pod script, or by its runner, never deregistered)
+pod_running() {
+  local f host work tag
+  for f in "$POD_TASKS"/*; do
+    [ -f "$f" ] || continue
+    read -r host work tag < "$f"
+    if [ -n "$host" ] && kill -0 "$host" 2> /dev/null; then echo "$tag ($work)"; else rm -f "$f"; fi
   done
 }
 # the recipe's framework and AITER (the image's own where it has no "aiter" key)
@@ -174,11 +192,20 @@ PY
         echo "$AITER" > "$mark"
         echo "AKLR from $TREE ($(git -C "$TREE" log -1 --format=%h)) by PYTHONPATH for $FRAMEWORK, its entry points in $WORK/meta, nothing installed into the pod's Python; serving AITER: image"
       else
+        # install_aklr.sh puts the tree's AKLR into the pod's one Python: another tree's task still serving there would
+        # read this tree's code from then on (two trees' jobs at once on one pod, 12-14), so another tree waits for them
+        this=$(tree_id "$TREE")
+        if [ -f "$POD_TREE" ] && [ "$(cat "$POD_TREE")" != "$this" ]; then
+          busy=$(pod_running | paste -sd, -)
+          [ -z "$busy" ] || die "another tree's task runs in this pod: the pod's Python has the AKLR of $(cat "$POD_TREE"), running $busy; one tree a pod on stack.json's AITER: run this box after them"
+        fi
         echo "stack.json's AITER: installed into the pod's Python, AKLR with it (install_aklr.sh); every job on this pod then serves on it"
         # shellcheck disable=SC1090  # the box's environment, written above
         (cd "$TREE" && . "$WORK/box.$NAME.env" && bash scripts/install_aklr.sh "$WORK/cache" "$FRAMEWORK" "$AITER") > "$WORK/logs/install.log" 2>&1 \
           || die "install failed: $WORK/logs/install.log"
         echo "$AITER" > "$mark"
+        echo "$this" > "$POD_TREE"
+        echo "$this" > "$WORK/box.$NAME.tree"  # run checks the pod's Python still has it
         echo "AKLR installed from $TREE ($(git -C "$TREE" log -1 --format=%h)) for $FRAMEWORK, serving AITER: $AITER (the pod's Python)"
       fi
       echo "$AITER" > "$WORK/box.$NAME.aiter"  # run checks a recipe's "aiter" against it
@@ -274,6 +301,16 @@ run)
     if [ -n "$others" ] && [ "$TURN" != 1 ]; then echo "$locks"; die "another session waits for a card ($others): not now (--turn if the cards' owner gave you this turn)"; fi
   fi
   mkdir -p "$WORK/logs" || die "cannot write $WORK/logs"
+  # a pod on stack.json's AITER: the task serves the AKLR the pod's Python has, which must still be its box's tree's
+  # (another tree's box installed since, its tasks done, replaced it); the task is registered while it runs
+  register=
+  if [ "$POD" = 1 ] && [ -f "$WORK/box.$NAME.tree" ]; then
+    have=$(cat "$POD_TREE" 2> /dev/null)
+    mine=$(cat "$WORK/box.$NAME.tree")
+    [ "$have" = "$mine" ] || die "the pod's Python has the AKLR of ${have:-no tree} now, box $NAME was built on $mine (a box of another tree installed since): build box $NAME again before its task"
+    mkdir -p "$POD_TASKS" || die "cannot write $POD_TASKS"
+    register=$POD_TASKS/$(echo "$WORK $TAG" | md5sum | cut -c1-12)
+  fi
   # the AITER the box was built on against the recipe the task serves (run's --recipe, or a serve_trace task's):
   # a box built for another recipe, or with none, serves another AITER and FlyDSL than the daily e2e does (an image's
   # own AITER without aiter.plugin: no AKLR provider op attaches), and the arm measures that instead
@@ -352,7 +389,8 @@ for i in \$(seq 600); do [ -e $WORK/logs/box.$NAME.building ] || break; sleep 1;
 exec timeout $((MINUTES * 60 + 240)) $RUNNER bash $WORK/logs/$TAG.sh
 EOF
   if [ "$POD" = 1 ]; then  # no lock to wait in
-    setsid nohup bash -c "bash $WORK/logs/$TAG.host.sh; echo \$? > $WORK/logs/$TAG.rc" > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
+    setsid nohup bash -c "bash $WORK/logs/$TAG.host.sh; echo \$? > $WORK/logs/$TAG.rc${register:+; rm -f $register}" > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
+    [ -z "$register" ] || echo "$! $WORK $TAG" > "$register"
   else
     setsid nohup bash -c "$GL run --gpus $GPU --owner \${GPULOCK_OWNER:-fuse-kernel} --purpose 'fuse-kernel $TAG' --wait 1800 \
       --cleanup 'docker exec $NAME bash -c \"kill -9 -- -\\\$(cat $WORK/logs/$TAG.sid) 2> /dev/null\"' -- \

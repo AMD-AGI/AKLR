@@ -290,6 +290,26 @@ hazard_src() {  # the mfma-hazard scan the keep gate runs: beside this script in
   if [ -f "$HERE/mfma_hazard.py" ]; then echo "$HERE/mfma_hazard.py"; else echo "$HERE/../mfma_hazard.py"; fi
 }
 
+ranks_devices_ok() {  # <tree>: its forge_task driver gives validate a device a rank, as an op on several cards needs
+  # (the skill's: --devices 0-<ranks - 1>); main's gives --devices 0 whatever the ranks, and prepare then stops at
+  # "cannot supply N resources" (an 8-rank forge, 12-14). Says why on stderr where it does not
+  python3 - "$1/harness/scripts/forge_task/assets/aklr_forge_driver.py" << 'PY'
+import sys
+from pathlib import Path
+
+driver = Path(sys.argv[1])
+if not driver.is_file():
+    sys.exit(f"the tree has no {driver.name} under harness/scripts/forge_task/assets")
+text = driver.read_text()
+at = text.find('"--devices"')
+if at < 0:
+    sys.exit(f"its {driver.name} gives validate no --devices")
+given = text[at + len('"--devices"') :].split(",", 2)[1].strip()
+if "ranks" not in given:
+    sys.exit(f"its {driver.name} gives validate --devices {given} whatever the op's ranks")
+PY
+}
+
 clone() {  # this tag's own AKLR clone, at a fixed path the driver names, from the bundle
   local A=$B/aklr op
   local -a G=(git -c 'safe.directory=*')
@@ -324,6 +344,10 @@ start() {
   [ "$mode" = resume ] && [ ! -x "$RUN/forge_loop_resume.sh" ] && die "--resume, but no prepared run at $RUN"
   [ "$mode" = start ] && [ -e "$RUN/forge_loop.sh" ] && die "$RUN is already prepared: use --resume (or move it away)"
   clone
+  if [[ $GPU == *,* ]]; then  # an op on several ranks: validate needs a device a rank
+    why=$(ranks_devices_ok "$B/aklr" 2>&1) \
+      || die "GPUs $GPU (an op on several ranks), but the tree $TREE: $why; prepare would stop at 'cannot supply N resources': give --tree a branch whose forge_task gives validate a device a rank (the skill's)"
+  fi
   mkdir -p "$B/forge" || die "$B/forge"
   [ -d "$B/forge/Hyperloom" ] || tar xzf "$FORGE_HYPERLOOM_TGZ" -C "$B/forge" || die "Hyperloom from $FORGE_HYPERLOOM_TGZ"
   [ -d "$B/forge/Hyperloom" ] || die "$FORGE_HYPERLOOM_TGZ holds no Hyperloom/"

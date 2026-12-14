@@ -4,14 +4,16 @@ into the branch's own and main's.
   fuse_kernel pr-lint --repo DIR --branch REF [--main REF] [--out DIR] [--skip CHECK,...]
                       [--hazard-python PY] [--hazard-path DIR[:DIR...]] [--mfma-mode log|gate] [--mfma-allow WHY]
 
-The branch's tree and main's are each taken whole (git archive) into OUT and made a repository of one commit: the
-tools and tests that ask git for HEAD get one, and nothing of the checkout's own state (untracked files, another
-branch's build) is read. Main's lint scripts run on both: tests-scope and tests-layout over tests/, the copyright
-header on the Python files the branch changed; ruff check and format on those files (its version against the one
-main's requirements/lint.txt pins); each tree's own env-docs; CI's lint job's `python -m aklr export check` and the
-audit without a base (every schema); pytest on the directories of the tests the branch changed. An error both trees
-give is main's and does not hold the PR; one only the branch gives is the branch's. A line's number is no part of it
-(a branch that adds lines above main's own error moves it). Exit 1 where the branch has one.
+The branch's tree and main's are each taken whole (git archive) into OUT and made a repository (main's of one
+commit; the branch's of two, the commit it left main at, tagged base, then its own): the tools and tests that ask
+git for HEAD get one, and nothing of the checkout's own state (untracked files, another branch's build) is read.
+Main's lint scripts run on both: tests-scope and tests-layout over tests/, the copyright header on the Python files
+the branch changed; ruff check and format on those files (its version against the one main's requirements/lint.txt
+pins); each tree's own env-docs; CI's lint job's `python -m aklr export check` and the audit with --base, as CI's
+(the branch's tree over the commit it left main at: a schema the branch changed with measured fields, speedup /
+accuracy / microseconds, is perf_edited); pytest on the directories of the tests the branch changed. An error both
+trees give is main's and does not hold the PR; one only the branch gives is the branch's. A line's number is no part
+of it (a branch that adds lines above main's own error moves it). Exit 1 where the branch has one.
 
 Then `fuse_kernel mfma-hazard` on the FlyDSL and Triton schemas the branch adds or changes (each workload compiled
 on the CPU, no device visible). With --mfma-mode gate, the default, a c-written failure (LLVM's own rule) off the
@@ -32,6 +34,7 @@ branch's pytest failed six Kimi-K3 tests that failed on main the same way (the n
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -69,22 +72,41 @@ def run(cmd: list[str], cwd: Path, timeout: int = 3600, env: dict | None = None)
     return p.returncode, p.stdout + p.stderr
 
 
-def extract(repo: Path, ref: str, dest: Path) -> str:
-    """`ref`'s tree in `dest`, a repository of one commit; its commit's sha."""
+def extract(repo: Path, ref: str, dest: Path, base: str = "") -> str:
+    """`ref`'s tree in `dest`, a repository of one commit tagged `base`, or with `base` given, of two: `base`'s tree
+    (tagged base), then `ref`'s over it, so that the audit's --base base reads what `ref` changed since `base`, as
+    CI's audit reads a PR against its base; `ref`'s commit's sha."""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    sha = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", ref], capture_output=True, text=True, check=True
-    )
-    archive = subprocess.Popen(["git", "-C", str(repo), "archive", ref], stdout=subprocess.PIPE)
-    # owned by whoever unpacks it: on an NFS mount root's chown is refused and tar exits 2
-    subprocess.run(["tar", "-x", "--no-same-owner", "-C", str(dest)], stdin=archive.stdout, check=True)
-    archive.wait()
     who = ["-c", "user.name=pr-lint", "-c", "user.email=pr-lint@localhost"]
-    for cmd in (["init", "-q"], ["add", "-A"], [*who, "commit", "-qm", f"{ref} {sha.stdout.strip()}"]):
+
+    def git(*cmd: str) -> None:
         subprocess.run(["git", "-C", str(dest), *cmd], check=True, capture_output=True)
-    return sha.stdout.strip()
+
+    def unpack(tree: str) -> str:
+        sha = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", tree], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        for path in dest.iterdir():  # the tree before goes whole: what `tree` removed is gone
+            if path.name != ".git":
+                shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+        archive = subprocess.Popen(["git", "-C", str(repo), "archive", tree], stdout=subprocess.PIPE)
+        # owned by whoever unpacks it: on an NFS mount root's chown is refused and tar exits 2
+        subprocess.run(["tar", "-x", "--no-same-owner", "-C", str(dest)], stdin=archive.stdout, check=True)
+        archive.wait()
+        git("add", "-A")
+        git(*who, "commit", "-q", "--allow-empty", "-m", f"{tree} {sha}")
+        return sha
+
+    git("init", "-q")
+    if base:
+        unpack(base)
+        git("tag", "base")
+    sha = unpack(ref)
+    if not base:
+        git("tag", "base")
+    return sha
 
 
 def changed(repo: Path, main: str, branch: str) -> list[str]:
@@ -112,9 +134,12 @@ def errors(check: str, rc: int, out: str, root: Path) -> list[str]:
         found = [l for l in lines if _LINE_NO.match(l)]
     elif check == "ruff-format":
         found = [l for l in lines if l.startswith("Would reformat")]
-    elif check == "audit":
+    elif check == "audit":  # its summary's lines, and each finding of its report (`- `code` schema: detail`)
         found = [
-            l for l in lines if re.search(r"\b(error|finding|failed|FAIL)\b", l) and "findings: 0" not in l
+            l
+            for l in lines
+            if (re.search(r"\b(error|finding|failed|FAIL)\b", l) and "findings: 0" not in l)
+            or l.startswith("- `")
         ]
     else:
         found = lines
@@ -149,7 +174,14 @@ def lint(
     "rc": rc}}, the trees' shas, mfma-hazard's reading under "advice" and what it says without holding under
     "said"."""
     trees = {"branch": out / "branch", "main": out / "main"}
-    shas = {name: extract(repo, ref, trees[name]) for name, ref in (("branch", branch), ("main", main))}
+    fork = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", main, branch], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    # the branch over the commit it left main at (the audit's base, as CI's is the PR's), main on its own
+    shas = {
+        "branch": extract(repo, branch, trees["branch"], fork),
+        "main": extract(repo, main, trees["main"]),
+    }
     files = changed(repo, main, branch)
     lint_dir = trees["main"] / "scripts" / "lint"
     py = sys.executable
@@ -184,7 +216,18 @@ def lint(
             ):  # its report inside the tree: the tree's path comes off both runs' lines alike
                 audit = root / ".pr_lint_audit"
                 shutil.rmtree(audit, ignore_errors=True)
-                cmd = [py, "-m", "aklr", "validate", "--validators", "audit", "--out", str(audit)]
+                cmd = [
+                    py,
+                    "-m",
+                    "aklr",
+                    "validate",
+                    "--validators",
+                    "audit",
+                    "--base",
+                    "base",
+                    "--out",
+                    str(audit),
+                ]
                 cmd = cmd if (root / "aklr").is_dir() else None
             else:  # pytest
                 cmd = [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider", *dirs] if dirs else None
@@ -192,6 +235,11 @@ def lint(
                 runs[name] = (0, [])
                 continue
             rc, text = run(cmd, root, env=env)
+            report_md = root / ".pr_lint_audit" / "report.md"
+            if check == "audit" and report_md.is_file():  # what each finding is: perf_edited and the schema
+                text += "\n" + "\n".join(
+                    html.unescape(l) for l in report_md.read_text().splitlines() if l.startswith("- `")
+                )
             runs[name] = (rc, errors(check, rc, text, root))
         own, mains = split(runs["branch"][1], runs["main"][1])
         report["checks"][check] = {"rc": runs["branch"][0], "branch": own, "main": mains}

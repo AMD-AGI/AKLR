@@ -125,6 +125,10 @@ def _head(a) -> list[str]:
         f'over() {{ [ -z "${{IDLE_PID:-}}" ] || kill "$IDLE_PID" 2> /dev/null; '
         f'st "processes left: $(pgrep -fc \'vllm serve|EngineCore\' 2> /dev/null)"; st {q(mark)}; exit "${{1:-0}}"; }}',
         "left() { echo $(((END - $(date +%s)) / 60 - 3)); }",
+        "# why a box failed: the install log's aklr line (whose AKLR it found), then the box's own gpu_task line (another",
+        "# tree's task running in the pod, an install that failed)",
+        "_why() { { grep -a '^aklr ' \"$W/logs/install.log\" | tail -n 1; grep -a '^gpu_task: ' \"$1\" | tail -n 1; } 2> /dev/null"
+        " | cut -c1-300 | paste -sd ';' -; }",
         "# a long step's own STATUS on the shared disk while it runs: a watch has a line to read (started with its output to",
         "# /dev/null and stopped with its sleep: a runner that reads the script's output to its end is not held 120 s)",
         f'mirror() {{ while sleep {PROGRESS_EVERY}; do cp "$1" "$O/progress.txt" 2> /dev/null; done; }}',
@@ -172,9 +176,9 @@ def _setup(a) -> list[str]:
         '  > "$W/logs/box.log" 2>&1',
         "rc=$?",
         'st "box rc=$rc: $(tail -n 1 "$W/logs/box.log" | cut -c1-160)"',
-        "# a box that failed (its AKLR not the tree's, its plugin's entry points not found) starts no server",
-        '[ "$rc" -eq 0 ] || { st "box failed: $(grep -a \'^aklr \' "$W/logs/install.log" 2> /dev/null | tail -n 1 | cut -c1-300)'
-        ' (box.log, install.log): no server"; over 1; }',
+        "# a box that failed (its AKLR not the tree's, its plugin's entry points not found, another tree's task running in",
+        "# a pod on stack.json's AITER) starts no server; STATUS says why",
+        '[ "$rc" -eq 0 ] || { st "box failed: $(_why "$W/logs/box.log") (box.log, install.log): no server"; over 1; }',
         "# every route the tree declares against the framework's own function, as the hook checks it at the start",
         _route_check(a, "$T", "$NAME") + " \\",
         '  > "$O/routes.log" 2>&1',
@@ -311,8 +315,7 @@ def _arms(a) -> list[str]:
         "  rc=$?",
         '  st "$n: box rc=$rc: $(tail -n 1 "$W/logs/box_$n.log" | cut -c1-160)"',
         "  # a box that failed starts no server, and the run stops: a timed pair without one of its arms reads nothing",
-        '  [ "$rc" -eq 0 ] || { st "$n: box failed: $(grep -a \'^aklr \' "$W/logs/install.log" 2> /dev/null | tail -n 1 | cut -c1-300)'
-        ' (box_$n.log, install.log): no server"; over 1; }',
+        '  [ "$rc" -eq 0 ] || { st "$n: box failed: $(_why "$W/logs/box_$n.log") (box_$n.log, install.log): no server"; over 1; }',
         "  " + _route_check(a, "$ta", "${NAME}_$n") + " \\",
         '    > "$O/routes_$n.log" 2>&1',
         "  rc=$?",

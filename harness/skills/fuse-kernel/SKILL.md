@@ -760,7 +760,9 @@ below holds to on every model:
     tools, which the node runs from the tree (`gpu_task.sh`, `pair.sh`, `serve_trace.sh`, `route-check`), and
     pack-tree lays the skill's `harness/` over it, checks those are there and import, and writes nothing where they
     are not (MiniMax-M3.1's second milestone tree, archived from a branch of main, had none: its pod would have
-    stopped at its first step); put the md5 it prints in the node's script. Before any arm, `fuse_kernel route-check` in
+    stopped at its first step); put the md5 it prints in the node's script. A pod on stack.json's AITER serves one
+    tree's AKLR at a time (its one Python holds it): its jobs of different trees go one after another, as gpu_task's
+    box enforces (pitfalls.md: two trees' jobs at once on a pod). Before any arm, `fuse_kernel route-check` in
     the framework's image on the tree: validate installs no route, and a route whose parameters differ from the
     function it replaces ends the server's start (a K3.1 milestone's on arm, rc 1, on a first parameter `spec`
     where vLLM's method takes `self`). Serve the model as the daily e2e does (its request count and warm-ups: `serve_trace.sh
