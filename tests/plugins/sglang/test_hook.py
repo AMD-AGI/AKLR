@@ -146,6 +146,7 @@ def original(x):
 
 
 TARGET = f"{__name__}.original"
+SWITCH_ON, SWITCH_OFF = True, False
 _VERSIONS = itertools.count()
 
 
@@ -229,6 +230,20 @@ def test_a_target_that_does_not_resolve_raises(hooks):
         hook.install()
 
 
+def test_a_target_sglang_does_not_define_in_this_process_is_neither_resolved_nor_hooked(hooks):
+    """sglang binds some names only under a switch of its own: off, nothing calls the target. The same route on
+    another target is hooked there."""
+    route = hooks.declare(lambda x: f"aklr({x})", f"{__name__}.missing", when=f"{__name__}.SWITCH_OFF")
+    hooks.declare(route)
+    assert hooks.install()(original, 1) == "aklr(1)"
+
+
+def test_a_target_sglang_defines_in_this_process_that_does_not_resolve_raises(hooks):
+    hooks.declare(lambda x: x, f"{__name__}.missing", when=f"{__name__}.SWITCH_ON")
+    with pytest.raises(AttributeError, match="missing"):
+        hook.install()
+
+
 def test_a_target_in_a_package_that_is_not_installed_is_left_unhooked(hooks, caplog):
     hooks.declare(lambda x: x, "aklr_absent_package.fused_moe.fused_moe")
     hooks.declare(lambda x: f"aklr({x})")
@@ -286,10 +301,6 @@ def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks)
 def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
-    envs = SimpleNamespace(SGLANG_USE_AITER=SimpleNamespace(get=lambda: True))
-    monkeypatch.setitem(sys.modules, "sglang.srt.environ", SimpleNamespace(envs=envs))
-    fp8_utils = SimpleNamespace(gemm_a8w8_bpreshuffle=lambda: None)
-    monkeypatch.setitem(sys.modules, "sglang.srt.layers.quantization", SimpleNamespace(fp8_utils=fp8_utils))
     monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
@@ -299,17 +310,6 @@ def register_calls(monkeypatch):
     monkeypatch.setattr(plugin.importlib, "import_module", calls.append)
     monkeypatch.setattr(hook, "install", lambda: calls.append("install"))
     return calls
-
-
-@pytest.mark.parametrize("global_aiter", [False, True], ids=["explicit-moe-only", "gfx1250"])
-def test_missing_fp8_gemm_keeps_other_layer_routes(monkeypatch, register_calls, global_aiter):
-    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
-    monkeypatch.setattr(sys.modules["sglang.srt.environ"].envs.SGLANG_USE_AITER, "get", lambda: global_aiter)
-    monkeypatch.delattr(sys.modules["sglang.srt.layers.quantization"].fp8_utils, "gemm_a8w8_bpreshuffle")
-    plugin.register()
-    assert "aklr.plugins.sglang.aiter_gemm" not in register_calls
-    assert "aklr.plugins.sglang.x.y.api" in register_calls
-    assert register_calls[-1] == "install"
 
 
 @pytest.mark.parametrize(

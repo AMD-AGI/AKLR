@@ -36,10 +36,17 @@ class Route(NamedTuple):
 _ROUTES: list[Route] = []
 # routes that run even where Dynamo compiles their caller, outside its graph
 _EAGER: set[Callable] = set()
+# routes on a name sglang binds only under a switch of its own: the switch's dotted name
+_WHEN: dict[Route, str] = {}
 
 
 def sglang_route(
-    target: str, *, versions: tuple[str, ...], eager: bool = False, around: bool = False
+    target: str,
+    *,
+    versions: tuple[str, ...],
+    eager: bool = False,
+    around: bool = False,
+    when: str | None = None,
 ) -> Callable[[Callable], Callable]:
     """Declare that sglang's ``target`` reaches AKLR ops through this function, on the sglang
     versions matching ``versions`` (exact releases or PEP 440 ranges). Outside that policy,
@@ -50,12 +57,19 @@ def sglang_route(
     With ``around``, the route is a step around sglang's own call rather than an op asked for in its
     place: it takes that call as its first argument, owns whether to run it, and returns the target's
     result. Nothing is traced as a dispatch, because none is made. This is for a route that has to see
-    what sglang's own code produces -- one that compares the two at its first call before taking over."""
+    what sglang's own code produces -- one that compares the two at its first call before taking over.
+
+    With ``when``, the dotted name of a switch of sglang's own, sglang binds ``target`` only where that
+    switch is true: ``install`` resolves it on a sglang the route's ``versions`` admit, and where it is
+    false neither resolves nor hooks the target."""
 
     def declare(route: Callable) -> Callable:
-        _ROUTES.append(Route(target, versions, route, around))
+        declared = Route(target, versions, route, around)
+        _ROUTES.append(declared)
         if eager:
             _EAGER.add(route)
+        if when is not None:
+            _WHEN[declared] = when
         return route
 
     return declare
@@ -91,6 +105,9 @@ def install() -> None:
         target, versions, route = declared.target, declared.versions, declared.route
         if not sglang_version_matches(installed, versions):
             untested.append(target)
+            continue
+        if declared in _WHEN and not pkgutil.resolve_name(_WHEN[declared]):
+            absent.append(f"{target} (sglang's switch for it is off)")
             continue
         try:
             # sglang only logs a target it cannot resolve

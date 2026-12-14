@@ -48,12 +48,9 @@ def _register() -> None:
         for package in op_packages():
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
-        # SGLang selects the per-token GEMM by platform as well as the global
-        # AITER switch. The MoE runner can use AITER independently.
-        from sglang.srt.layers.quantization import fp8_utils
-
-        if hasattr(fp8_utils, "gemm_a8w8_bpreshuffle"):
-            importlib.import_module(f"{__name__}.aiter_gemm")
+        # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
+        # hand to AKLR
+        importlib.import_module(f"{__name__}.aiter_gemm")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_verify_logits,
