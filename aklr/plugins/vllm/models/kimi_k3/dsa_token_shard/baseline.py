@@ -27,21 +27,37 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe.baseline import _captures_in_vl
 
 __all__ = ["KimiK3VllmDsaTokenShardAttnBaseline"]
 
-# the packed copy of the last pool handed over in three buffers: weak references to them, and the copy
-_PACKED: list = []
+# what vLLM holds before its forward, made for the last call's inputs: weak references to them with their versions,
+# and the made tensors
+_PREPARED: list = []
 
 
-def _records(kv_latent, kv_scale, kv_rope):
-    """The [n_rows, 656] uint8 records of the three parts, packed once a pool."""
-    parts = (kv_latent, kv_scale, kv_rope)
-    if not _PACKED or any(ref() is not t for ref, t in zip(_PACKED[0], parts, strict=True)):
-        n_rows = kv_latent.shape[0]
-        packed = torch.empty((n_rows, RECORD_BYTES), dtype=torch.uint8, device=kv_latent.device)
-        packed[:, :SCALE_OFFSET] = kv_latent.view(torch.uint8)
-        packed[:, SCALE_OFFSET:ROPE_OFFSET] = kv_scale.contiguous().view(torch.uint8).view(n_rows, -1)
-        packed[:, ROPE_OFFSET:] = kv_rope.contiguous().view(torch.uint8).view(n_rows, -1)
-        _PACKED[:] = [tuple(weakref.ref(t) for t in parts), packed]
-    return _PACKED[1]
+def _prepared(kv_latent, kv_scale, kv_rope, seq_lens, req_id, rank, dcp_size):
+    """What vLLM has before the stretch runs, made outside the timed calls: the [n_rows, 656] uint8 records of the
+    three parts (vLLM's cache is those records; the bench hands them over as three buffers), this rank's local lengths
+    and each request's first row (vLLM's metadata). Made again where any input is another tensor, or one written in
+    place since (its version)."""
+    inputs = (kv_latent, kv_scale, kv_rope, seq_lens, req_id)
+    key = (tuple(t._version for t in inputs), rank, dcp_size)
+    if (
+        _PREPARED
+        and _PREPARED[1] == key
+        and all(ref() is t for ref, t in zip(_PREPARED[0], inputs, strict=True))
+    ):
+        return _PREPARED[2]
+    n_rows = kv_latent.shape[0]
+    records = torch.empty((n_rows, RECORD_BYTES), dtype=torch.uint8, device=kv_latent.device)
+    records[:, :SCALE_OFFSET] = kv_latent.view(torch.uint8)
+    records[:, SCALE_OFFSET:ROPE_OFFSET] = kv_scale.contiguous().view(torch.uint8).view(n_rows, -1)
+    records[:, ROPE_OFFSET:] = kv_rope.contiguous().view(torch.uint8).view(n_rows, -1)
+    # this rank's local lengths (interleave 1): vLLM's empty-shard mask reads them
+    local_lens = ((seq_lens - rank + dcp_size - 1) // dcp_size).clamp(min=0).to(torch.int32)
+    # each request's first row, counted on the device (a CUDA graph's capture cannot take bincount's host read)
+    reqs = torch.arange(seq_lens.shape[0], device=seq_lens.device)
+    starts = torch.zeros(seq_lens.shape[0] + 1, dtype=torch.int32, device=seq_lens.device)
+    starts[1:] = (req_id.long()[None, :] <= reqs[:, None]).sum(1)
+    _PREPARED[:] = [tuple(weakref.ref(t) for t in inputs), key, (records, local_lens, starts)]
+    return _PREPARED[2]
 
 
 class KimiK3VllmDsaTokenShardAttnBaseline(DistOpBaseline):
@@ -81,6 +97,9 @@ class KimiK3VllmDsaTokenShardAttnBaseline(DistOpBaseline):
         except ImportError as e:
             raise NotImplementedError("the stretch's baseline is vLLM 0.35.0's") from e
         _, rank = _vllm_tp(dcp_size, q.device)
+        records, local_lens, starts = _prepared(
+            kv_latent, kv_scale, kv_rope, seq_lens, req_id, rank, dcp_size
+        )
         tp = get_tp_group()
         n_tokens, topk = topk_indices.shape
         local = q.shape[1]
@@ -103,7 +122,7 @@ class KimiK3VllmDsaTokenShardAttnBaseline(DistOpBaseline):
         )
         lse = rocm_aiter_ops.triton_sparse_mla_fwd(
             q_all,
-            _records(kv_latent, kv_scale, kv_rope).unsqueeze(1),
+            records.unsqueeze(1),
             partials,
             float(sm_scale),
             indptr,
@@ -115,13 +134,6 @@ class KimiK3VllmDsaTokenShardAttnBaseline(DistOpBaseline):
         )
         if out is None:
             out = torch.empty((n_tokens, local, V_HEAD_DIM), dtype=torch.bfloat16, device=q.device)
-        # this rank's local lengths (interleave 1): vLLM's empty-shard mask reads them
-        local_lens = ((seq_lens - rank + dcp_size - 1) // dcp_size).clamp(min=0).to(torch.int32)
-        # each request's first row, counted on the device: bincount reads its input's max on the host, which the
-        # bench's CUDA graph capture cannot take
-        reqs = torch.arange(seq_lens.shape[0], device=q.device)
-        starts = torch.zeros(seq_lens.shape[0] + 1, dtype=torch.int32, device=q.device)
-        starts[1:] = (req_id.long()[None, :] <= reqs[:, None]).sum(1)
         dcp_a2a_v_up_proj_lse_reduce(
             partials,
             lse,
