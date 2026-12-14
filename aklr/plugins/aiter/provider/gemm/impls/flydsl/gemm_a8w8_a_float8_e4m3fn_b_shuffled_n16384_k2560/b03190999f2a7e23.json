@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n640_k2560",
+  "name": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n16384_k2560",
   "contract_id": "gemm_a8w8@1.0",
   "description": "Per-token 8-bit gemm: out = (a * a_scale) @ (b * b_scale).T + bias.",
   "op_type": "gemm",
@@ -11,7 +11,7 @@
     },
     "n": {
       "type": "const",
-      "value": 640,
+      "value": 16384,
       "description": "Output columns."
     },
     "k": {
@@ -87,43 +87,108 @@
   "workloads": [
     {
       "axes": {
+        "m": 72
+      }
+    },
+    {
+      "axes": {
+        "m": 80
+      }
+    },
+    {
+      "axes": {
+        "m": 88
+      }
+    },
+    {
+      "axes": {
+        "m": 96
+      }
+    },
+    {
+      "axes": {
+        "m": 104
+      }
+    },
+    {
+      "axes": {
+        "m": 112
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 208
+      }
+    },
+    {
+      "axes": {
+        "m": 224
+      }
+    },
+    {
+      "axes": {
+        "m": 240
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    },
+    {
+      "axes": {
+        "m": 288
+      }
+    },
+    {
+      "axes": {
+        "m": 320
+      }
+    },
+    {
+      "axes": {
+        "m": 352
+      }
+    },
+    {
+      "axes": {
+        "m": 384
+      }
+    },
+    {
+      "axes": {
+        "m": 416
+      }
+    },
+    {
+      "axes": {
+        "m": 576
+      }
+    },
+    {
+      "axes": {
+        "m": 640
+      }
+    },
+    {
+      "axes": {
+        "m": 704
+      }
+    },
+    {
+      "axes": {
+        "m": 768
+      }
+    },
+    {
+      "axes": {
         "m": 2304
-      },
-      "accuracy": "passed",
-      "speedup": 0.945,
-      "microseconds": 13.8
-    },
-    {
-      "axes": {
-        "m": 2624
-      },
-      "accuracy": "passed",
-      "speedup": 0.967,
-      "microseconds": 13.9
-    },
-    {
-      "axes": {
-        "m": 4096
-      },
-      "accuracy": "passed",
-      "speedup": 0.925,
-      "microseconds": 14.6
-    },
-    {
-      "axes": {
-        "m": 8192
-      },
-      "accuracy": "passed",
-      "speedup": 1.097,
-      "microseconds": 19.4
-    },
-    {
-      "axes": {
-        "m": 16384
-      },
-      "accuracy": "passed",
-      "speedup": 1.057,
-      "microseconds": 31.5
+      }
     }
   ],
   "layout_variants": {
