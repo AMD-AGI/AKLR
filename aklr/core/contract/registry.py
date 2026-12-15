@@ -6,10 +6,12 @@ from __future__ import annotations
 import functools
 import itertools
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import ValidationError
 
@@ -28,6 +30,8 @@ class UnknownContractError(KeyError):
 class ContractRegistry:
     """Read-only after construction."""
 
+    _current: ClassVar[ContextVar[ContractRegistry | None]] = ContextVar("contract_registry", default=None)
+
     def __init__(self, contracts: Iterable[OpContract]) -> None:
         by_id, by_api = {}, {}
         for c in sorted(contracts, key=lambda c: c.contract_id):
@@ -40,8 +44,22 @@ class ContractRegistry:
         self._by_api = MappingProxyType(by_api)
 
     @classmethod
-    @functools.cache
     def default(cls) -> ContractRegistry:
+        current = cls._current.get()
+        return current if current is not None else cls._full()
+
+    @contextmanager
+    def as_default(self) -> Iterator[None]:
+        """Use this registry for lookups in the current context."""
+        token = self._current.set(self)
+        try:
+            yield
+        finally:
+            self._current.reset(token)
+
+    @classmethod
+    @functools.cache
+    def _full(cls) -> ContractRegistry:
         """The ``CONTRACTS`` of every op package's ``contract`` module."""
         return cls(c for pkg in locate.op_packages() for c in locate.op_module(pkg, "contract").CONTRACTS)
 
