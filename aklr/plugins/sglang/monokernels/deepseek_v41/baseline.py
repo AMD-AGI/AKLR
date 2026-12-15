@@ -382,13 +382,31 @@ def _query(call):
     }
 
 
+def _decode_workspace(call):
+    """sglang's decode workspace of the step's page table (build_low_ratio_decode_workspaces', the row-group
+    kernel's: its padded table, a request's rows one sequence), on a table of the page table's columns (the
+    server's rowgroup_table_columns, as wide as its longest context); built once a step, held for its layers."""
+    from sglang.kernels.ops.attention.dsv4.fp4_indexer_hip import (
+        LOW_RATIO_PAGE_TABLE_BUCKET,
+        prepare_fp4_rowgroup_decode_workspace,
+    )
+
+    return _held(
+        call["page_table"],
+        "_aklr_decode_workspace",
+        lambda table: prepare_fp4_rowgroup_decode_workspace(
+            table,
+            call["rows_per_request"],
+            page_table_bucket=LOW_RATIO_PAGE_TABLE_BUCKET,
+            table_columns=table.shape[1],
+        ),
+    )
+
+
 class IndexLogitsBaseline(OpBaseline):
     def baseline(self, **call):
-        """logits: low_ratio_index_topk_hip_decode's scorer, aiter_fp4_paged_mqa_logits, as it runs in the
-        monokernel's step: the step's decode workspace is bound to another row count there, so each call
-        builds its own (a page8 plane: the row-group kernel's padded table, every row its own sequence; else
-        the decode schedule for AITER's paged kernel), on a table of the page table's columns (the server's
-        rowgroup_table_columns, as wide as its longest context)."""
+        """logits: low_ratio_index_topk_hip_decode's scorer, aiter_fp4_paged_mqa_logits, on the step's decode
+        workspace (``_decode_workspace``)."""
         from sglang.kernels.ops.attention.dsv4.fp4_indexer_hip import (
             LOW_RATIO_PAGE_TABLE_BUCKET,
             aiter_fp4_paged_mqa_logits,
@@ -401,7 +419,7 @@ class IndexLogitsBaseline(OpBaseline):
             c4_seq_lens=call["seq_lens"],
             weight_scale=1.0,
             is_decode=True,
-            decode_workspace=None,
+            decode_workspace=_decode_workspace(call),
             page_table_bucket=LOW_RATIO_PAGE_TABLE_BUCKET,
             page8=call["page8"],
             rowgroup_table_columns=page_table.shape[1],
@@ -449,7 +467,8 @@ def _select(call, index_q, index_q_scale, weights):
     logits = aiter_fp4_paged_mqa_logits(
         q_fp4=index_q.view(torch.uint8), q_scale=index_q_scale, k_payload=call["index_k"],
         k_scale=call["index_k_scale"], weights=weights, page_table=page_table, c4_seq_lens=seq_lens,
-        weight_scale=1.0, is_decode=True, decode_workspace=None, page_table_bucket=LOW_RATIO_PAGE_TABLE_BUCKET,
+        weight_scale=1.0, is_decode=True, decode_workspace=_decode_workspace(call),
+        page_table_bucket=LOW_RATIO_PAGE_TABLE_BUCKET,
         page8=call["page8"], rowgroup_table_columns=page_table.shape[1],
     )  # fmt: skip
     rows = page_table.shape[0]
