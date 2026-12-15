@@ -271,7 +271,10 @@ if [ -n "$END" ] && [ -z "$MAXH$PREP" ] && [[ $ACT == start || $ACT == --resume 
 fi
 if [[ $ACT == start || $ACT == --resume ]]; then  # the time boxes, whole seconds: a word or a 0 would reach the loop's flag
   for v in FORGE_SESSION_SEC FORGE_PROFILE_SEC; do
-    [[ ${!v:-60} =~ ^[0-9]+$ ]] && [ "${!v:-60}" -ge 60 ] || { echo "$v=${!v}: whole seconds, 60 or more" >&2; exit 2; }
+    if ! { [[ ${!v:-60} =~ ^[0-9]+$ ]] && [ "${!v:-60}" -ge 60 ]; }; then
+      echo "$v=${!v}: whole seconds, 60 or more" >&2
+      exit 2
+    fi
   done
   [[ ${FORGE_START_MIN:-0.98} =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "FORGE_START_MIN=$FORGE_START_MIN: a number (0.98)" >&2; exit 2; }
   case ${FORGE_PMC:-start} in start | keep | off) ;; *) echo "FORGE_PMC=$FORGE_PMC: start, keep or off" >&2; exit 2 ;; esac

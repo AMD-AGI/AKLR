@@ -109,7 +109,7 @@ seed_jit() {  # --jit-seed's modules into the box's aiter-jit, none over one alr
     cp "$f" "$WORK/cache/aiter-jit/" || die "copying $f"
     n=$((n + 1))
   done
-  echo "jit seed: $n module(s) from $SEED, $(ls "$WORK/cache/aiter-jit"/*.so 2> /dev/null | wc -l) in $WORK/cache/aiter-jit"
+  echo "jit seed: $n module(s) from $SEED, $(find "$WORK/cache/aiter-jit" -maxdepth 1 -name '*.so' 2> /dev/null | wc -l) in $WORK/cache/aiter-jit"
 }
 tree_base() {  # a tree sent without .git: one commit tagged `base` (validate --base base benches what differs from
   # it); --new's paths (comma-separated, relative to the tree) are left out of it and committed on top, so a tree sent
