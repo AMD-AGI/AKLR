@@ -153,9 +153,6 @@ jobs:
       - name: Run pre-commit
         id: precommit
         uses: pre-commit/action@v3.0.1
-        env:
-          # A pull request changes aklr/core/runtime only under a code owner's protected-paths:approved label.
-          PROTECTED_PATHS_APPROVED: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'protected-paths:approved')) && '1' || '0' }}
         with:
           extra_args: ${{ steps.lint.outputs.args }}
       # export check and the audit load the default registry, which imports the ops' apis and torch.

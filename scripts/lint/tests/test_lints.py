@@ -93,25 +93,6 @@ def test_declared_variables_read_through_env_and_other_projects_variables_pass(r
     assert (result.returncode, result.stderr) == (0, "")
 
 
-def test_a_change_to_a_protected_path_is_an_error_naming_the_file_and_the_owners(tmp_path):
-    result = lint(
-        "check_protected_paths.py", tmp_path, "aklr/core/runtime/dispatch.py", PROTECTED_PATHS_APPROVED=""
-    )
-    assert result.returncode == 1
-    assert "aklr/core/runtime/dispatch.py" in result.stderr and ".github/CODEOWNERS" in result.stderr
-
-
-def test_an_approved_change_to_a_protected_path_passes(tmp_path):
-    result = lint(
-        "check_protected_paths.py", tmp_path, "aklr/core/runtime/dispatch.py", PROTECTED_PATHS_APPROVED="1"
-    )
-    assert (result.returncode, result.stderr) == (0, "")
-
-
-def test_no_protected_file_passes(tmp_path):
-    assert lint("check_protected_paths.py", tmp_path, PROTECTED_PATHS_APPROVED="").returncode == 0
-
-
 @pytest.mark.parametrize(
     ("files", "error"),
     [

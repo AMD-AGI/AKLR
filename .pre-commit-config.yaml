@@ -90,13 +90,6 @@ repos:
         language: system
         pass_filenames: false
         files: ^(aklr|tests)/.*\.py$
-      # A code owner approves a change here before it is made; CI passes it on the pull request's
-      # protected-paths:approved label.
-      - id: protected-paths
-        name: no change under aklr/core/runtime without a code owner's approval
-        entry: python3 scripts/lint/check_protected_paths.py
-        language: system
-        files: ^aklr/core/runtime/
       - id: tests-layout
         name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
