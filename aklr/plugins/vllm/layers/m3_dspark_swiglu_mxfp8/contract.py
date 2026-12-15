@@ -43,7 +43,11 @@ M3_DSPARK_SWIGLU_MXFP8 = OpContract(
     op_type="m3_dspark_swiglu_mxfp8",
     axes={
         "n_tokens": axis(
-            "Rows of the draft's step: its block of tokens for each request.", 1, 4096, is_var=True
+            "Rows of the draft's step: its block of tokens for each request.",
+            1,
+            4096,
+            is_var=True,
+            any_size=True,
         ),
         "inter_size": axis("Width of the activation on this rank.", 32, 16384, multiple_of=32),
         "gate_up_columns": derived_axis("The gate's columns, then the up half's.", "inter_size * 2"),
