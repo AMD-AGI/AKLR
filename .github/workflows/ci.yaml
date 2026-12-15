@@ -176,7 +176,7 @@ jobs:
           done
       - name: Test the lint scripts
         run: |
-          python -m pip install pytest
+          python -m pip install pytest==9.0.3
           python -m pytest scripts/lint/tests -q
       # CI only checks; authors export the schemas locally.
       - name: Check exported files

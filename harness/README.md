@@ -1,11 +1,34 @@
 # AKLR Agent Harness
 
-`harness/` is the `aklr` plugin: AKLR's agent skills (`skills/<name>/SKILL.md`, each with the description
-that says when to use it), the subagents they start, the scripts they run and those scripts' tests.
+This directory is the home of AKLR's agent-facing kernel lifecycle. It defines
+how generated kernels enter AKLR, how kernel pull requests are reviewed, and
+how releases are qualified for downstream engines.
+
+The initial layout is intentionally small: the skills are usable guidance, and
+`scripts` and `tests` hold the scripts they run and those scripts' tests, without CI.
+
+## Lifecycle
+
+1. `monitor-upstreams` identifies a candidate.
+2. `port-generated-kernels` integrates it.
+3. `review-kernel-pr` validates the pull request.
+4. `build-runtime-image` creates a reproducible runtime.
+5. `qualify-downstream` checks SGLang, vLLM, and ATOM compatibility.
+
+`open-pr` opens the pull request of any step, with the evidence its kinds need.
+`read-validation` reads a validation result, local or from CI, per Point.
+`release` writes the notes of a draft GitHub Release of a commit of `main` that a full CI run found green, and says how the latest release is patched; it never approves, tags or publishes.
+`upgrade-stack` moves `stack.json` to new SGLang, vLLM and aiter and adapts AKLR to them, in a pull request of its own.
+`tdd` is the red-green loop for a change to what code under `aklr/` does, and for any test.
+`bad-cases` lists mistakes agents have made in AKLR, checked when reviewing a change or opening a pull request.
+
+The lifecycle is governed by [rules.md](rules.md), [gates.md](gates.md), and
+[gate-config.md](gate-config.md).
 
 ## Installation
 
-The repository root holds the plugin's marketplace, in Claude Code's format, which Codex and Cursor also read.
+`harness/` is the `aklr` plugin, holding the AKLR skills and subagents. The
+repository root holds its marketplace, in Claude Code's format, which Codex and Cursor also read.
 Install it separately in each agent you use. Inside an AKLR checkout you need none of this; see
 [Inside this repository](#inside-this-repository).
 
@@ -44,3 +67,20 @@ skill edits take effect right away.
 If you also installed the plugin, Claude Code uses the installed copy (start with
 `claude --plugin-dir harness` to use the checkout instead), Codex uses the checkout, and Cursor
 shows each skill twice.
+
+## Layout
+
+`.claude-plugin/plugin.json` is the plugin's manifest, and `.claude-plugin/marketplace.json` at the
+repository root its marketplace. Claude Code, Codex and Cursor all read Claude Code's format, so
+there is one of each.
+
+- `skills/`: every AKLR agent skill, `skills/<name>/SKILL.md`, kept only here.
+- `agents/`: subagent definitions the skills start, `agents/<name>.md`. Codex reads only TOML
+  from `.codex/agents`, a symlink to `agents/codex/`; each `<name>.toml` there points back to
+  `agents/<name>.md`, so the prompt is written once.
+- `scripts/`: scripts the skills run, such as `forge_task/`.
+- `hooks/`: a Claude Code mod, `register.tsx`: while you hold a `remote-gpu` job, a band above the
+  prompt shows your jobs, free nodes per cluster and the tasks Claude started there.
+- `tests/`: tests of the scripts.
+
+This first version does not add or modify GitHub Actions workflows.

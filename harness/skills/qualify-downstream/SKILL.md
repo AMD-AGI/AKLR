@@ -10,7 +10,9 @@ by real engine paths and that kernel improvements survive end-to-end integration
 
 ## Required Context
 
-Read [references/workflow.md](references/workflow.md).
+Read the harness [rules](../../rules.md), [gates](../../gates.md), current
+[gate configuration](../../gate-config.md), and
+[references/workflow.md](references/workflow.md).
 
 ## Responsibilities
 

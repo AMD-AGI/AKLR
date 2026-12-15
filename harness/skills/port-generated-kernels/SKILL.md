@@ -10,7 +10,8 @@ isolated collection of benchmark artifacts.
 
 ## Required Context
 
-Read
+Read the harness [rules](../../rules.md), [gates](../../gates.md), and current
+[gate configuration](../../gate-config.md). Read
 [references/workflow.md](references/workflow.md) before changing code,
 [references/porting-notes.md](references/porting-notes.md) while porting, and
 [docs/ops_tutorial.md](../../../docs/ops_tutorial.md) § 6 when AKLR has no contract for the op.
