@@ -103,26 +103,6 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 96
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 128
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 192
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 256
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 4096
       }
     },
