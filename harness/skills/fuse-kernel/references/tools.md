@@ -333,7 +333,22 @@ start on uncommitted changes), `4 LOOP_STARTED` (the 4 is the container's step, 
 round (`book_check.py`), an `ACCURACY iter N: min margin X at <case>; baseline min margin Y; shrank: none|<cases>`
 line a round (`accuracy_round.py`, from the checks the driver appends to the run's `accuracy.jsonl`, as KernelForge
 keeps no driver's output: the least margin of the round's checks that passed, by its share of the bound, against the
-reference and the framework's baseline), `LOOP_ENDED rc=`.
+reference and the framework's baseline), a `PMC <label>: ...` line (`pmc_round.py`, below), `LOOP_ENDED rc=`.
+
+**What a round reads beyond the brief.** Two things the harness adds around KernelForge, whose dashboard, planner and
+analysis step are its own:
+- *Hardware counters* (`pmc_round.py`, `FORGE_PMC`): before the loop, one `rocprofv3` process for each case and counter
+  group (L2 hits and misses; read requests to memory; waves, busy and wave cycles; waits to issue, LDS bank
+  conflicts, MFMA busy cycles) runs the task's driver (`driver.py --profile-run --profile-case CASE`: the candidate's
+  own calls, eager, no timer). A group is small and of one block family (two TCC counters at most, no other block's in
+  its pass: five in one pass exceed the hardware); a pass that fails is written down and not retried; the device's
+  lock (the one KernelForge's lanes take, `workspace.forge-device-bench.lock`) is taken for each pass. The report is
+  in `<run>/pmc/<label>/report.md` (`summary.json` beside it) and goes into the loop's inbox, so round 1 reads where
+  the starting kernel waits. `FORGE_PMC=keep` does it again for each kept round's kernel; `off` for none.
+- *A brief's steps in order*: the planner reads the brief but picks its own directions. A brief whose first step must
+  come first is run one step a task: `FORGE_ROWS=<the first step's rows>` holds the task to those workloads (`forge_task
+  prepare --rows`), and at its checkpoint the next step's task starts with `--kernel-from <the first tag>` (its starting
+  kernel the first step's kept one) and its own `FORGE_ROWS`.
 
 The book rule (`book_rule_msg.txt`) is in the book before the loop starts: `book_prep.py` puts it at the top of the
 book's `SKILL.md`, which every agent carries (`--skill-dir`) and KernelForge builds each session's prompt from, and

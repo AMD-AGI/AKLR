@@ -138,6 +138,56 @@ accuracy_pass() {  # each round ended since the last pass: its ACCURACY line in 
   done < <(python3 "$B/accuracy_round.py" "$RUN" 2> /dev/null)
 }
 
+pmc_pass() {  # <label>: the hardware counters of the workspace's kernel on every case (pmc_round.py: a rocprofv3 pass a
+  # case and counter group, the device's lock taken a pass), a PMC line in progress, and the report as a note in the
+  # loop's inbox (a round reads its inbox when it starts: the next one reads the counters of the kernel before it).
+  # FORGE_PMC: start (the default: the starting kernel, before the loop), keep (and every kept round's kernel), off
+  [ "${FORGE_PMC:-start}" = off ] && return 0
+  local line report=$RUN/pmc/$1/report.md inbox=$RUN/workspace/forge_experiments/inbox note
+  while IFS= read -r line; do
+    [ -n "$line" ] && st "$line"
+  done < <(timeout 3600 python3 "$B/pmc_round.py" "$RUN" "$1" 2> /dev/null)
+  [ -f "$report" ] || return 0
+  note="$(date +%s%N)-$$-$(printf '%06x' "$((RANDOM * RANDOM % 16777216))").md"  # KernelForge's inbox names
+  mkdir -p "$inbox" && {
+    printf '## Operator note: hardware counters measured on the kernel (%s)\n\n' "$1"
+    head -c 6000 "$report"
+    printf '\nRead where the kernel waits (its L2 hit rate, its read requests, the waves it keeps in flight, the share of'
+    printf ' its wave time spent waiting) before choosing a direction, and say in the plan which counter a change is for.'
+    printf ' Scoring, cases and their weights are unchanged.\n'
+  } > "$inbox/.note.tmp" && mv "$inbox/.note.tmp" "$inbox/$note"  # atomic: a round never reads half a note
+}
+
+pmc_keeps() {  # the rounds ended since the last call: with FORGE_PMC=keep, the last kept one's kernel profiled (the
+  # rounds that ended together share it), in the background beside the loop; $RUN/pmc_seen holds the rounds read
+  [ "${FORGE_PMC:-start}" = keep ] || return 0
+  local events=$RUN/workspace/forge_experiments/events.jsonl seen n kept
+  [ -f "$events" ] || return 0
+  seen=$(cat "$RUN/pmc_seen" 2> /dev/null)
+  n=$(grep -c '"iteration_result"' "$events")
+  if [ -z "$seen" ]; then echo "$n" > "$RUN/pmc_seen"; return 0; fi  # the loop's first call: what is there is no round's
+  [ "$n" -gt "$seen" ] || return 0
+  kept=$(python3 - "$events" "$seen" << 'PY'
+import json, sys
+last, seen = None, int(sys.argv[2])
+results = []
+for line in open(sys.argv[1]):
+    try:
+        e = json.loads(line)
+    except ValueError:
+        continue
+    if e.get("type") == "iteration_result":
+        results.append(e)
+for e in results[seen:]:
+    if e.get("decision") == "KEEP":
+        last = e.get("iter")
+print(last if last is not None else "")
+PY
+)
+  echo "$n" > "$RUN/pmc_seen"
+  [ -n "$kept" ] && [ "$kept" -gt 0 ] 2> /dev/null && pmc_pass "keep-$kept"
+}
+
 hazard_pass() {  # each kernel the mfma-hazard gate failed, warned at or skipped since the last pass (mfma_gate.py
   # report on $RUN/mfma_hazard.jsonl): an MFMA_HAZARD line in progress, its rules, mode and whether it was held; a
   # gate gone from the driver (a reset to a commit before it): a WARN line, once. Hints stay in the records
@@ -444,6 +494,8 @@ FE=$RUN/workspace/forge_experiments
 # FORGE_NULL_PAIRS: the incumbent's pairs beside itself that measure the noise floor (KernelForge's 5 by default; a
 # two-rank layer kernel's took 33 minutes before its rank pool, and 3 leave a 3-hour loop more rounds)
 accuracy_pass  # before the loop: what accuracy.jsonl holds now (prepare's check) is no round's
+pmc_pass start  # the starting kernel's counters, read by round 1 (before the loop: the device is free)
+pmc_keeps  # the loop's first call: the rounds so far are no round's
 setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec 1200 \
   --profile-timeout-sec 900 --no-experience-kb --no-kb-warmstart --no-pr-kb \
   ${FORGE_NULL_PAIRS:+--null-control-pairs "$FORGE_NULL_PAIRS"} \
@@ -472,6 +524,7 @@ SEEN=${SEEN:-0}
     done < <(python3 "$B/book_check.py" "$FE" "$SEEN" "$BOOK" 2> /dev/null)
     accuracy_pass
     hazard_pass
+    pmc_keeps &
   }
   # a heartbeat in progress while the loop is alive and progress has been quiet HEARTBEAT_MIN minutes (5): what the
   # loop's log last says. An analysis bundle built for 30 minutes wrote nothing, and a watch called the run idle

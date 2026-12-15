@@ -1835,7 +1835,7 @@ def _rank_main(rank: int, ranks: int, directory: str, mode: str, args: tuple) ->
 def _rank_work(rank: int, ranks: int, directory: Path, mode: str, args: tuple) -> dict:
     """In rank ``rank``'s process: join the group, set the op up as validate's bench does, and do ``mode``'s work:
     ``bench`` times each case (``times``), ``served`` checks each served set (``served``), ``accuracy`` measures each
-    case against the contract's reference (``accuracy``), ``profile`` runs the largest workload."""
+    case against the contract's reference (``accuracy``), ``profile`` runs one workload (the largest, or the case asked for)."""
     import torch
     import torch.distributed as dist
 
@@ -1867,7 +1867,7 @@ def _rank_work(rank: int, ranks: int, directory: Path, mode: str, args: tuple) -
     elif mode == "launches":
         result = {"launches": _launches()}
     else:
-        _profile_largest()
+        _profile_case(*args)
         result = {}
     _barrier()
     baseline.teardown()
@@ -1962,28 +1962,33 @@ def _load_candidate(workspace: Path = WORKSPACE, tag: str = ""):
     return importlib.import_module(f"{package_name}.{KERNEL.stem}")
 
 
-def _run_profile() -> int:
-    """Dispatch only the candidate on the largest workload, so a profiler sees its kernels; on each rank of an op of
-    several."""
+def _run_profile(case: str = "", iterations: int = 6) -> int:
+    """Dispatch only the candidate, on one workload (the largest, or ``case``), so a profiler sees its kernels; on each
+    rank of an op of several."""
     ranks = _ranks()
     if ranks > 1:
-        _on_ranks(ranks, "profile")
+        _on_ranks(ranks, "profile", case, iterations)
     else:
-        _profile_largest()
+        _profile_case(case, iterations)
     return 0
 
 
-def _profile_largest() -> None:
+def _profile_case(case: str = "", iterations: int = 6) -> None:
+    """``iterations`` calls of the candidate on ``case``'s inputs (the largest workload's without one): eager, no timer,
+    nothing else dispatched, so a profiler pass sees the candidate's kernels alone (forge/pmc_round.py runs one a case
+    and counter group)."""
     calls = _calls(_device())
-    largest = max(
+    if case and case not in calls:
+        raise SystemExit(f"--profile-case {case}: no such case; the task has {', '.join(calls)}")
+    chosen = case or max(
         calls,
         key=lambda case_id: sum(
             int(part.split("=")[1]) for part in case_id.split("#")[0].split("/")[-1].split(",")
         ),
     )
     candidate = _load_candidate()
-    for _ in range(6):
-        candidate.run(**calls[largest])
+    for _ in range(iterations):
+        candidate.run(**calls[chosen])
     _synchronize()
 
 
@@ -2182,6 +2187,14 @@ def main() -> int:
     parser.add_argument("--bench-mode", action="store_true")
     parser.add_argument("--profile-run", action="store_true")
     parser.add_argument(
+        "--profile-case",
+        default="",
+        help="with --profile-run: this case (a workload's id) instead of the largest workload",
+    )
+    parser.add_argument(
+        "--profile-iters", type=int, default=6, help="with --profile-run: calls of the candidate"
+    )
+    parser.add_argument(
         "--baseline-json",
         type=Path,
         help="write AKLR's baseline times as KernelForge's --baseline-json",
@@ -2216,7 +2229,7 @@ def main() -> int:
         return 0
     try:
         if args.profile_run:
-            return _run_profile()
+            return _run_profile(args.profile_case, max(1, args.profile_iters))
         if args.stress:
             code = _run_stress()
             sys.stdout.flush()

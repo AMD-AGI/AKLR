@@ -49,6 +49,9 @@
 #   FORGE_SLICE_GATE (0: prepare's --no-slice-gate, each tensor's worst row said, not judged),
 #   FORGE_SLICE_DRIFT_DB (prepare's --slice-drift-db: how many dB further under the whole tensor than the start's a
 #   candidate's worst row may read under an SQNR bound; 3 by default, 0 off),
+#   FORGE_PMC (start, the default: the starting kernel's hardware counters measured before the loop, a rocprofv3 pass a
+#   case and counter group, pmc_round.py; keep: and every kept round's kernel; off: none): a PMC line in progress, the
+#   report in <run>/pmc/<label>/ and as a note the next round reads),
 #   FORGE_ROWS (forge_task prepare's --rows: the task held to these values of the regime's row axis, comma-separated;
 #   a brief's step, see below),
 #   FORGE_FAMILY (the family's other regimes, comma-separated .json files under FORGE_SHARED: one kernel scored on
@@ -399,8 +402,8 @@ start() {
   [ -d "$B/forge/Hyperloom" ] || die "$FORGE_HYPERLOOM_TGZ holds no Hyperloom/"
   { cp "$FORGE_CLAUDE_BIN" "$B/forge/claude" && chmod +x "$B/forge/claude" \
     && cp "$HERE/container.sh" "$HERE/book_check.py" "$HERE/book_prep.py" "$HERE/book_rule_msg.txt" \
-      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/start_vs_served.py" "$HERE/stack_aiter.sh" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
-    || die "claude, container.sh, the book's files, accuracy_round.py, start_vs_served.py, stack_aiter.sh, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
+      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/pmc_round.py" "$HERE/start_vs_served.py" "$HERE/stack_aiter.sh" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
+    || die "claude, container.sh, the book's files, accuracy_round.py, pmc_round.py, start_vs_served.py, stack_aiter.sh, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
   if [ -z "$MAXH$PREP" ]; then
     [ -n "$END" ] || END=$(squeue -j "${SLURM_JOB_ID:?no SLURM_JOB_ID: give --end or --max-hours}" -h -o %e 2> /dev/null)
     [[ $END =~ ^20[0-9-]+T[0-9:]+ ]] || die "no job end time (got '$END'): give --end or --max-hours"
@@ -428,7 +431,7 @@ start() {
       -e FORGE_BACKEND="${FORGE_BACKEND:-flydsl}" -e FORGE_WHY_NOT_FLYDSL="${FORGE_WHY_NOT_FLYDSL:-}" \
       -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" -e FORGE_MFMA_MODE="${FORGE_MFMA_MODE:-gate}" -e FORGE_MFMA_ALLOW="${FORGE_MFMA_ALLOW:-}" \
       -e FORGE_START_MIN="${FORGE_START_MIN:-0.98}" -e FORGE_START_ALLOW="${FORGE_START_ALLOW:-}" \
-      -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_ROWS="${FORGE_ROWS:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
+      -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_ROWS="${FORGE_ROWS:-}" -e FORGE_PMC="${FORGE_PMC:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
       -e FORGE_SERVED_ROUTES="${FORGE_SERVED_ROUTES:-}" -e FORGE_SERVED_HITS="${FORGE_SERVED_HITS:-}" \
       -e FORGE_SERVED_SETS="${FORGE_SERVED_SETS:-}" \
       -e FORGE_SERVED_ROUNDS="${FORGE_SERVED_ROUNDS:-}" -e FORGE_MAX_LAUNCHES="${FORGE_MAX_LAUNCHES:-}" \

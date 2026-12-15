@@ -153,6 +153,7 @@ $RUN/
 ├── schema.json            the schema, as read
 ├── baseline.json          AKLR's baseline time per workload, the time to beat
 ├── aklr_validate/         AKLR's report on each kernel the driver checked
+├── pmc/<label>/           the hardware counters of the kernel (forge/pmc_round.py): report.md, summary.json, each pass's output
 ├── served_inputs.pt       with --served-*: serving's inputs; start_kernel/ beside it, the kernel they are checked against
 └── workspace/             KernelForge's git workspace: kernel.py, driver.py, program.md (the brief)
 ```
