@@ -20,7 +20,8 @@ _SEGMENTS = 16
 
 
 class TritonUnifiedAttentionBaseline(OpBaseline):
-    # the framework's own call: a candidate is also held to the bounds against it, not against the reference alone
+    # marks the framework's own call: opcheck and the forge tooling hold a candidate to the bounds against it too (31-35 dB
+    # measured against vLLM's launch); `aklr validate` compares a candidate with the reference only, the contract's 20 dB
     framework_call = True
 
     def baseline(

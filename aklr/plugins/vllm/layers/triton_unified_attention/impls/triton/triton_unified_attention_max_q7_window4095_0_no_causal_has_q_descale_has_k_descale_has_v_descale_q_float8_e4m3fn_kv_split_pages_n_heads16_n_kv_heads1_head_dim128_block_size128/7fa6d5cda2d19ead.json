@@ -111,10 +111,11 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
-        "lo": "max(max_seqlen_q, (max_blocks - 8) * block_size)",
+        "kind": "drawn_int_range",
+        "lo": 7,
         "hi": "max_blocks * block_size",
-        "distinct": false
+        "draw_lo": "max(max_seqlen_q, (max_blocks - 8) * block_size)",
+        "draw_hi": "max_blocks * block_size"
       },
       "description": "Cached tokens of each request, its new tokens included."
     },

@@ -6,8 +6,8 @@ from __future__ import annotations
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     ATTENTION_FP8_SNR,
-    DTYPE_TRAITS,
     BoundedCuSeqlensDistribution,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -36,7 +36,9 @@ __all__ = ["CONTRACTS", "TRITON_UNIFIED_ATTENTION"]
 _FINITE = FiniteDistribution()
 _DESCALE = LogUniformDistribution(log2_lo=-4, log2_hi=0)  # positive, as a cache's scales are
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
-_POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
+# 1/sqrt(head_dim) times a YaRN factor is far inside this; it keeps softmax_scale * q_descale * k_descale * log2(e)
+# finite in float32 for every descale a cache has
+_SOFTMAX_SCALE = (2.0**-16, 2.0**8)
 _SLOT_LIMIT = 2**31  # slots are int32 indices
 
 
@@ -134,9 +136,13 @@ TRITON_UNIFIED_ATTENTION = OpContract(
             description="Cached tokens of each request, its new tokens included.",
             shape=("batch",),
             dtype=_INT32,
+            # any length the table holds (vLLM's warm-up and capture batches have seqused_k == max_seqlen_q); timed on
             # a request near the end of its table: a decode's context fills most of the width it is given
-            distribution=IntRangeDistribution(
-                lo="max(max_seqlen_q, (max_blocks - 8) * block_size)", hi="max_blocks * block_size"
+            distribution=DrawnIntRangeDistribution(
+                lo="max_seqlen_q",
+                hi="max_blocks * block_size",
+                draw_lo="max(max_seqlen_q, (max_blocks - 8) * block_size)",
+                draw_hi="max_blocks * block_size",
             ),
         ),
         "block_table": TensorSpec(
@@ -146,7 +152,7 @@ TRITON_UNIFIED_ATTENTION = OpContract(
             distribution=IntRangeDistribution(lo="0", hi="n_blocks - 1"),
         ),
         "softmax_scale": ScalarSpec(
-            description="Multiplies every logit.", dtype=DType.FLOAT32, interval=_POSITIVE_FLOAT32
+            description="Multiplies every logit.", dtype=DType.FLOAT32, interval=_SOFTMAX_SCALE
         ),
         "softcap": ScalarSpec(
             description="Logit soft cap; 0 is none.", dtype=DType.FLOAT32, values=(0.0,), default=0.0
