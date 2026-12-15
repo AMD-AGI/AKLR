@@ -11,6 +11,8 @@
 #                     install, never over one there: a stack AITER's first install compiles module_deepgemm_opus
 #                     single-threaded for about 20 minutes. Only modules of the same image and AITER commit; a
 #                     module another toolchain built can need a newer libstdc++ than the image has)
+#                     [--cold-jit]   (a node's box on a stack AITER with no compiled module_deepgemm_opus in its
+#                     aiter-jit, no seed and no copied cache, stops before it starts: this accepts the compile)
 #   gpu_task.sh run   --name C --work DIR --gpu N --tag T [--tree DIR] [--recipe JSON] [--minutes M] [--turn] [--wait] -- CMD...
 #                     (--minutes: 15, or 90 for a serve_trace task; --wait: return with the task's exit code once it ends,
 #                     for a script that goes on after it; without it run returns as the task starts)
@@ -82,14 +84,14 @@ fi
 TOOLS=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)   # harness/scripts: fuse_kernel and op_census
 mode=${1:-}; shift || true
 NAME=; IMAGE=; WORK=; GPU=; TREE=; FRAMEWORK=; TAG=; RECIPE=; MINUTES=; TO=; MEMORY=; MODEL=; READERS=48; RO=; TURN=0; NEW=
-WAIT=0; PULL=0; SEED=
+WAIT=0; PULL=0; SEED=; COLD=0
 while [ $# -gt 0 ]; do
   case $1 in
     --name) NAME=$2; shift 2;; --image) IMAGE=$2; shift 2;; --work) WORK=$2; shift 2;; --gpu) GPU=$2; shift 2;;
     --tree) TREE=$2; shift 2;; --framework) FRAMEWORK=$2; shift 2;; --tag) TAG=$2; shift 2;;
     --recipe) RECIPE=$2; shift 2;; --minutes) MINUTES=$2; shift 2;; --to) TO=$2; shift 2;; --src) SRC=$2; shift 2;;
     --turn) TURN=1; shift;; --memory) MEMORY=$2; shift 2;; --model) MODEL=$2; shift 2;; --readers) READERS=$2; shift 2;; --ro) RO=$2; shift 2;; --new) NEW=$2; shift 2;;
-    --wait) WAIT=1; shift;; --pull) PULL=1; shift;; --jit-seed) SEED=$2; shift 2;;
+    --wait) WAIT=1; shift;; --pull) PULL=1; shift;; --jit-seed) SEED=$2; shift 2;; --cold-jit) COLD=1; shift;;
     --) shift; break;; *) echo "unknown argument $1" >&2; exit 2;;
   esac
 done
@@ -238,6 +240,12 @@ PY
   fi
   mkdir -p "$WORK/cache" "$WORK/logs"
   seed_jit
+  if [ -n "$TREE" ]; then  # the install below compiles module_deepgemm_opus on a stack AITER where none is compiled
+    recipe_stack
+    if [ "$AITER" = stack ] && [ "$COLD" != 1 ] && [ ! -f "$WORK/cache/aiter-jit/module_deepgemm_opus.so" ]; then
+      die "no compiled module_deepgemm_opus in $WORK/cache/aiter-jit: a stack AITER's install compiles it single-threaded for about 20 minutes (12-15: a card waited 25 minutes, a pod's 8 cards sat at 0%). Give --jit-seed DIR (compiled modules of this image and AITER), copy another box's cache here first, or --cold-jit to accept the compile"
+    fi
+  fi
   # mounted below: a path docker has to create is root's, mode 755, and no gpulock can write its lock files there
   LOCKS=${GPULOCK_DIR:-/mnt/m2m_nobackup/.gpulock}
   mkdir -p "$LOCKS" && chmod a+rwx "$LOCKS" 2> /dev/null; [ -w "$LOCKS" ] || die "$LOCKS is not writable"

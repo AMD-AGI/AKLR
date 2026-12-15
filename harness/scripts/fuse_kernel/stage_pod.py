@@ -41,6 +41,9 @@ learned by hand is built in:
   an untimed step (--check) holds the cards it serves on, the runner filling the others: a TP4 check given --hold
   of all eight left four idle (12-14, a pod at 11% against SaFE's 30%); a --window that times kernels beside
   earlier windows takes --hold as they did, its cards beside idle as theirs were;
+- --jit-seed DIR / --warm-from WORKDIR / --cold-jit: a node's first box on a stack AITER compiles module_deepgemm_opus
+  single-threaded for about 20 minutes (12-15: a card waited 25 minutes, a pod's cards sat at 0%): --image takes one
+  of the three, and gpu_task stops a box with no compiled module and none of them;
 - --image: a node's host with docker rather than a pod (gpu_task's node mode): each box from that image (pulled where
   missing), --ro's directories read-only (the weights on the node's disk), the cards under gpulock (--owner); a
   timed pair holds the node's other cards idle under gpulock while it runs, as a pod's runner holds the whole pod, and
@@ -81,7 +84,13 @@ def _box(a) -> str:
     """A node's box: the stack's image (pulled where missing), read-only weights, the daily pod's memory cap."""
     if not a.image:
         return ""
-    return f" --image {q(a.image)} --pull" + (f" --ro {q(a.ro)}" if a.ro else "") + " --memory 1900g"
+    return (
+        f" --image {q(a.image)} --pull"
+        + (f" --ro {q(a.ro)}" if a.ro else "")
+        + " --memory 1900g"
+        + (f" --jit-seed {q(a.jit_seed)}" if a.jit_seed else "")
+        + (" --cold-jit" if a.cold_jit else "")
+    )
 
 
 def _route_check(a, tree: str, box: str) -> str:
@@ -584,6 +593,16 @@ def main(argv: list[str] | None = None) -> int:
         "--ro", help="with --image: directories mounted read-only (the weights on the node's disk)"
     )
     ap.add_argument(
+        "--jit-seed",
+        help="with --image: AITER's compiled modules (DIR/*.so, the same image and AITER commit) copied into each box's "
+        "aiter-jit before its install (gpu_task box --jit-seed)",
+    )
+    ap.add_argument(
+        "--cold-jit",
+        action="store_true",
+        help="with --image: accept the 20-minute cold compile of module_deepgemm_opus (no --jit-seed, no --warm-from)",
+    )
+    ap.add_argument(
         "--gpulock", default="gpulock", help="with --image: the gpulock command (default: on the PATH)"
     )
     ap.add_argument("--owner", default="fuse-kernel", help="with --image: the cards' gpulock owner")
@@ -591,6 +610,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.accuracy and not a.niah:
         ap.error("--accuracy needs --niah")
+    if a.image and not (a.jit_seed or a.warm_from or a.cold_jit):
+        ap.error(
+            "--image needs --jit-seed (compiled AITER modules), --warm-from (another box's caches) or --cold-jit: a "
+            "stack AITER's first box compiles module_deepgemm_opus single-threaded for about 20 minutes"
+        )
     if a.arm and not a.pair:
         ap.error("--arm is a timed pair's: give --pair")
     if a.window:
