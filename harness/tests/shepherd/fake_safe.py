@@ -1,5 +1,3 @@
-"""Primus-SaFE and one attempt's pod as test_safe_ssh.py and test_campaign_execute.py see them."""
-
 import datetime
 import json
 import os
@@ -55,8 +53,6 @@ def make_workload(phase="Running", ssh_command=SSH_COMMAND, pod_phase="Running",
 
 
 class FakeSafeApi:
-    """Primus-SaFE's API, as far as the scripts call it: the workload, and the user's public keys."""
-
     def __init__(self):
         self.calls = []
         self.workloads = [make_workload()]

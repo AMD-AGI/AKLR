@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# shellcheck disable=SC1091
 source "$(dirname "$0")/retry.sh"
-# The runtime goes into the campaign's own folder, or into the one the pod's campaigns share.
 RUNTIME_DIR=${RUNTIME_DIR:-$CAMPAIGN_WORK_DIR}
 export HOME=$RUNTIME_DIR/home
 mkdir -p "$HOME"
@@ -32,7 +30,6 @@ venv_site=$("$RUNTIME_DIR/venv/bin/python" -c 'import sysconfig; print(sysconfig
 echo "import site; site.addsitedir(\"$image_site\")" > "$venv_site/image.pth"
 image_triton=$(python3 -c 'import triton; print(triton.__version__)')
 image_flydsl=$(python3 -c 'import flydsl; print(flydsl.__version__)' 2> /dev/null || echo none)
-# shellcheck disable=SC1091
 source "$RUNTIME_DIR/venv/bin/activate"
 retry pip install -q "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AITER_SHA"
 retry pip install -q -e "$RUNTIME_DIR/aklr"
@@ -51,7 +48,7 @@ python - <<PY
 import torch, aiter, flydsl
 assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
 print("flydsl", flydsl.__version__, "(image: $image_flydsl)", "cards", torch.cuda.device_count())
-import aklr.plugins.aiter.provider.gemm.baseline  # noqa: F401
+import aklr.plugins.aiter.provider.gemm.baseline
 PY
 python -m kernelforge.cli forge-loop --help > /dev/null
 python "$RUNTIME_DIR/aklr/harness/scripts/forge_task" prepare --help > /dev/null

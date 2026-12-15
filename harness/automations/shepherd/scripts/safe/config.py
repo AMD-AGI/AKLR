@@ -1,11 +1,3 @@
-"""The shepherd's Primus-SaFE configuration, read from
-harness/automations/shepherd/workflows/shared/safe-mcp.md: the origin of SaFE's API, from the url its
-frontmatter gives the primus-safe MCP server, and the pods' resources, the json block of its section
-"Resource configuration".
-
-The resources are read with the standard library alone; read_safe_origin imports PyYAML when it is called.
-"""
-
 import json
 import math
 import re
@@ -21,12 +13,10 @@ WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 def workload_name(run_id, attempt):
-    """The pod of one attempt of a run: the only name provision gives and cleanup deletes."""
     return f"shepherd-{run_id}-{attempt}"
 
 
 def read_json_block(path, section=None):
-    """The first json block of the page, or of its section."""
     page = Path(path).read_text(encoding="utf-8")
     if section:
         page = ("\n" + page).partition(f"\n## {section}\n")[2].split("\n## ", 1)[0]
@@ -37,8 +27,6 @@ def read_json_block(path, section=None):
 
 
 def parse_integer(value):
-    """A pod's size as an int, given as one or as a float or text that is a whole number; None for anything
-    else: a bool, a fraction, NaN or an infinity, empty text."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -54,7 +42,6 @@ def parse_integer(value):
 
 
 def read_frontmatter(path):
-    """The page's frontmatter, between its first line `---` and the next."""
     lines = Path(path).read_text(encoding="utf-8").split("\n")
     if lines[0] != "---" or "---" not in lines[1:]:
         return None
@@ -62,7 +49,6 @@ def read_frontmatter(path):
 
 
 def read_safe_origin(path):
-    """The https origin of mcp-servers.primus-safe.url in the page's frontmatter."""
     import yaml
 
     class StrictFrontmatterLoader(yaml.SafeLoader):
@@ -80,7 +66,7 @@ def read_safe_origin(path):
     if frontmatter_text is None:
         raise ValueError(f"{where}: the page has no frontmatter")
     try:
-        data = yaml.load(frontmatter_text, Loader=StrictFrontmatterLoader)  # noqa: S506 - a SafeLoader
+        data = yaml.load(frontmatter_text, Loader=StrictFrontmatterLoader)
     except (yaml.YAMLError, ValueError) as exc:
         raise ValueError(f"{where}: the frontmatter is not plain YAML: {type(exc).__name__}") from None
     servers = data.get("mcp-servers") if isinstance(data, dict) else None
@@ -97,7 +83,6 @@ def read_safe_origin(path):
 
 
 def read_resources(path):
-    """The page's resource configuration, with `url` the origin of Primus-SaFE's API."""
     url = read_safe_origin(path)
     resources = read_json_block(path, SECTION)
     if not isinstance(resources, dict) or "url" in resources:

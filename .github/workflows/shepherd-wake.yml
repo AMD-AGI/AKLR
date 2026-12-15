@@ -1,17 +1,5 @@
 name: shepherd-wake
 
-# The shepherd comes back to a request on events alone, with no timers and no periodic scans: when a run
-# attempt of run-on-safe on main ends, however it ended. A pod that never became ready ends its run too:
-# the step budget of execute's wait for the pod, 360 minutes, is its queue deadline, and cleanup deletes
-# the pod. No runner, service or agent waits for it here.
-# preflight, which runs no agent, checks the wake against GitHub: the run is run-on-safe's on main at this
-# attempt, its request still runs, and no earlier wake of the same run and attempt has already run the
-# shepherd's agent. Only then does resume call the shepherd for that one request and attempt.
-#
-# A run's title is its wake's key, `shepherd-wake <run id>-<attempt> completed`, and so is its concurrency
-# group: a duplicate of a wake waits until the first has ended, then preflight finds the first's agent by
-# its title and stops. Wakes of other runs or attempts never wait for or replace each other here; the
-# request's group in the shepherd then runs its passes one at a time, and keeps every one that waits.
 run-name: >-
   shepherd-wake ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }} completed
 
@@ -30,7 +18,6 @@ concurrency:
   queue: max
 
 jobs:
-  # Which request a run's end is for, and whether it still matters, preflight asks GitHub.
   preflight:
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: aklr-shepherd
@@ -47,14 +34,12 @@ jobs:
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
           persist-credentials: false
           sparse-checkout: |
             harness/automations/shepherd/scripts
-      # The wake is read from the event's file, never written into this script; the bot is the one the
-      # shepherd's activation admits, and a person needs write access, as there.
       - id: preflight
         name: Check the wake
         env:
@@ -63,7 +48,6 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/wake_preflight.py preflight
           --allowed-bot 'aklr-shepherd[bot]'
-  # The called shepherd sees only the secrets it is handed, by name: a pass's three.
   resume:
     name: resume
     needs: [preflight]

@@ -1,33 +1,3 @@
-"""Run one attempt's campaigns in its Primus-SaFE pod, from the shepherd's CPU runner for SaFE: the step
-`Run campaigns as UID 65534` of run-on-safe.yml's job execute.
-
-    execute.py --config safe-mcp.md
-
-It takes the campaign manager.py check wrote to RUNNER_TEMP/campaign: container.env, and spec.json for one
-campaign or 0/spec.json ... <n-1>/spec.json for 2 to manager.max_campaigns_per_gpu() of them; anything else
-there, a stale output included, refuses the run before anything is done. Signed in to the pod
-WORKLOAD_ID through safe/ssh.py's open_pod_session, it puts the pod's part of this checkout's scripts/ (POD_SCRIPT_PATHS,
-no bytecode) and the campaign under POD_DIR, root's alone, and starts `bash scripts/campaign/run_in_pod.sh`
-there once, detached, with ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL, both required, given on that call's
-stdin alone.
-
-In the pod, the start takes an exclusive flock on POD_DIR/lock and marks POD_DIR/started before the worker
-exists; the worker holds the lock as long as it lives, runs run_in_pod.sh without the lock's descriptor, and
-renames the exit code into POD_DIR/exit_code before it lets go. A start that comes again, after a dropped
-connection, starts nothing; a worker gone without an exit code is reported at once and never started again.
-Each status call waits in the pod, on the lock, up to STATUS_WAIT_SECONDS.
-
-Of the pod, only fixed status lines and the uid POD_DIR/uid says the campaigns ran as are read into the job:
-the campaign's log stays in the pod, and log_tail.txt is how it is read. Each of manager's
-CAMPAIGN_ARTIFACT_FILES the pod returned as a regular file under campaign/out (campaign/out/<n> for several)
-is copied with scp outside RUNNER_TEMP/campaign/out, checked (a regular file of at most OUTPUT_MAX_BYTES, and
-result.json a JSON object), and only then moved into it; a failed campaign's are kept too. It exits with the
-campaigns' failing code, else 1 when the uid is not 65534, the worker was lost, an output could not be
-fetched or is not valid, a campaign that ended 0 did not return all three files, or the key could not be
-removed, else 0; 128 + the signal when it was stopped. It exits 2 when its configuration or environment is
-wrong, having done nothing.
-"""
-
 import argparse
 import io
 import json
@@ -42,8 +12,8 @@ from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
-from campaign import manager  # noqa: E402
-from safe import ssh, workload  # noqa: E402
+from campaign import manager
+from safe import ssh, workload
 
 POD_DIR = "/root/shepherd"
 POD_SCRIPT_PATHS = (
@@ -66,8 +36,6 @@ def log_message(text, to_stdout=False):
 
 
 def collect_campaign_inputs(campaign):
-    """The files manager.py check wrote to the campaign's directory, as relative paths, and the campaigns'
-    subdirectories of their outputs; ValueError for a directory with anything else in it."""
     if campaign.is_symlink() or not campaign.is_dir():
         raise ValueError(f"{campaign} is not the checked campaign's directory")
     names = {entry.name for entry in campaign.iterdir()}
@@ -105,7 +73,6 @@ def collect_campaign_inputs(campaign):
 
 
 def filter_archive_member(info):
-    """A member of the upload as root's alone: no bytecode, and nothing but regular files and folders."""
     if "__pycache__" in info.name.split("/") or info.name.endswith(".pyc"):
         return None
     if not (info.isfile() or info.isdir()):
@@ -117,7 +84,6 @@ def filter_archive_member(info):
 
 
 def build_upload_archive(campaign, files):
-    """A tar of POD_SCRIPT_PATHS under scripts/ and of the campaign's files under campaign/."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
         for name in POD_SCRIPT_PATHS:
@@ -141,7 +107,6 @@ def build_upload_command():
 
 
 def build_start_command():
-    """Start run_in_pod.sh once, detached, holding the lock; a start that comes again starts nothing."""
     return wrap_pod_command(
         "IFS= read -r ANTHROPIC_API_KEY && IFS= read -r ANTHROPIC_BASE_URL || exit 91\n"
         "export ANTHROPIC_API_KEY ANTHROPIC_BASE_URL\n"
@@ -155,8 +120,6 @@ def build_start_command():
 
 
 def build_status_command():
-    """One line: `ended <code>`, `running` while the worker holds the lock, `lost` once it is gone without an
-    exit code, or `unlaunched`."""
     return wrap_pod_command(
         "[ -e started ] || { echo unlaunched; exit 0; }\n"
         "exec 9>> lock || exit 92\n"
@@ -167,7 +130,6 @@ def build_status_command():
 
 
 def build_output_report_command(candidates):
-    """The uid the campaigns ran as, then the outputs the pod has as regular files, one a line."""
     return wrap_pod_command(
         'uid=; if [ -f uid ] && [ ! -L uid ]; then uid=$(head -c 20 uid); fi; printf "%s\\n" "$uid"\n'
         "cd campaign/out 2> /dev/null || exit 0\n"
@@ -178,7 +140,6 @@ def build_output_report_command(candidates):
 
 
 def wait_for_campaign(ssh_client):
-    """The campaigns' exit code once they ended; None when their worker is gone without one."""
     while True:
         status = ssh_client.run_command("reading the campaign", build_status_command())
         if status == b"running\n":
@@ -208,8 +169,6 @@ def output_validation_error(path, name):
 def download_campaign_outputs(
     ssh_client, campaign_subdirs, available_outputs, output_dir, work_dir, campaign_succeeded
 ):
-    """Fetch each output the pod listed into work_dir, then move each valid one into output_dir; the
-    problems."""
     problems, staging = [], work_dir / "fetched"
     staging.mkdir()
     for subdir in campaign_subdirs:
@@ -233,7 +192,6 @@ def download_campaign_outputs(
 
 
 def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs, output_dir, work_dir):
-    """The campaigns' exit code, and the problems after it."""
     state = ssh_client.run_command("uploading the campaign", build_upload_command(), archive)
     state = state.decode(errors="replace").strip()
     if state != "launched-before":
@@ -310,7 +268,7 @@ def execute_campaigns(args, environ):
 
 def main(argv, environ=None):
     environ = os.environ if environ is None else environ
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser = argparse.ArgumentParser(description="Run one attempt's campaigns in its Primus-SaFE pod.")
     parser.add_argument("--config", required=True)
     args = parser.parse_args(argv)
     try:

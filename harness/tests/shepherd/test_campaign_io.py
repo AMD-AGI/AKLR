@@ -39,7 +39,6 @@ def clone(tmp_path, sources=()):
     root = tmp_path / "clone"
     (root / SCHEMA).parent.mkdir(parents=True)
     workloads = [{"axes": {"m": m}, "speedup": 2.0, "microseconds": 9.0} for m in (1, 2, 512)]
-    # A schema holds its kernel's files inline, as every schema on main does.
     inline = [{"path": name, "content": "# kernel\n"} for name in sources]
     (root / SCHEMA).write_text(json.dumps({"kernel": {"sources": inline}, "workloads": workloads}))
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -192,7 +191,6 @@ ENTRY = SCRIPT.parent / "entrypoint.sh"
 
 
 def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0):
-    """Run the container's entry with `worker` in place of run_campaign.sh, in folders of tmp_path."""
     folder = tmp_path / "campaign"
     folder.mkdir(exist_ok=True)
     for path in (ENTRY, SCRIPT):

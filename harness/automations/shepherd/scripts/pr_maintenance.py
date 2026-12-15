@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from release import SHEPHERD_APP_LOGIN, UPGRADE_BRANCH_PATTERN, UPGRADE_LABEL  # noqa: E402
+from release import SHEPHERD_APP_LOGIN, UPGRADE_BRANCH_PATTERN, UPGRADE_LABEL
 
 MAINTENANCE_COMMAND = "@aklr-shepherd"
 MAINTENANCE_MENTION_PATTERN = re.compile(

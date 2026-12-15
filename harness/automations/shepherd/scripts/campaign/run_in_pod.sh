@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# A run's campaigns in their pod: one GPU, in the campaign's image. execute.py has put the pod's part of this
-# checkout's scripts/ and the run's campaign/ (container.env, and spec.json for one campaign or <n>/spec.json
-# for each of several) under /root/shepherd, root's alone, and runs `bash scripts/campaign/run_in_pod.sh` there
-# once, as root, in a detached worker, with ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL and no runner's
-# environment.
-#
-# A campaign runs as UID 65534, without capabilities, in a directory of its own, with only the environment
-# allowed below: SaFE's key and this tree stay out of its reach. Before any campaign runs,
-# root's /root/shepherd/uid holds the uid that setpriv, given the campaigns' options, actually gives. What a
-# campaign returns is read as its user, through no link, into campaign/out (campaign/out/<n> for several).
-# The exit code is a failing campaign's, else 1 when the outputs could not be taken, else 0; 1 also when the
-# pod cannot keep a campaign in bounds, before any runs. Nothing here prints a variable's value, and the
-# LLM key reaches a campaign through its environment alone, never a command's arguments.
 set -uo pipefail
 umask 077
 
@@ -22,7 +9,6 @@ die() {
   exit 1
 }
 
-# The variables of the pod a campaign keeps: its image's runtime, never one that may hold a credential.
 allowed_name() {
   local name=$1
   [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
@@ -64,8 +50,6 @@ fi
 gpu_count=$(find /dev/dri -name 'renderD*' 2> /dev/null | wc -l)
 ((gpu_count == 1)) || die "the pod has $gpu_count GPUs, not one"
 
-# The pod's own environment is its first process's, which holds the image's runtime whatever the transport
-# passes; the transport's fills in what it lacks. Only allowed names reach a campaign.
 declare -A pod_env=()
 while IFS= read -r name; do
   pod_env[$name]=${!name}
@@ -95,8 +79,6 @@ device_group_ids=$CAMPAIGN_UID$(find /dev/kfd /dev/dri -type c -printf '%G\n' 2>
 setpriv_args=("--reuid=$CAMPAIGN_UID" "--regid=$CAMPAIGN_UID" "--groups=$device_group_ids")
 setpriv_args+=(--bounding-set=-all --inh-caps=-all --no-new-privs)
 
-# Run as the campaigns' user, in DIR, with the campaigns' environment and the given variables: exported by
-# the shell itself, so no value is ever a command's argument. Called in a subshell, which it ends.
 run_dropped() {
   local dir=$1 name entry
   shift
@@ -107,7 +89,6 @@ run_dropped() {
   exec "$setpriv_bin" "${setpriv_args[@]}" "$@"
 }
 
-# The uid a campaign runs as, as the very options and environment it runs with give it.
 extra_env=()
 effective_uid=$(run_dropped / id -u 2> /dev/null)
 [[ $effective_uid == "$CAMPAIGN_UID" ]] || die "setpriv gave uid '${effective_uid:0:20}', not $CAMPAIGN_UID"
@@ -118,8 +99,6 @@ fi
 pod_work_dir=$(mktemp -d "${TMPDIR:-/tmp}/shepherd-campaign.XXXXXX") || die "no directory for the campaigns"
 campaign_dirs=("$pod_work_dir") artifact_dirs=("$staging_dir/out")
 if ((${#specs[@]} > 1)); then
-  # Several campaigns share the pod, each in a directory of its own, side by side. They share one runtime,
-  # which the first of them installs, and take turns on the GPU.
   campaign_dirs=() artifact_dirs=()
   for campaign_index in "${!specs[@]}"; do
     campaign_dirs+=("$pod_work_dir/$campaign_index") artifact_dirs+=("$staging_dir/out/$campaign_index")
@@ -137,7 +116,6 @@ for campaign_index in "${!specs[@]}"; do
 done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
 
-# A line of one of several campaigns starts with its index.
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
 exit_code=0 campaign_pids=()
 for campaign_index in "${!specs[@]}"; do
@@ -154,9 +132,6 @@ for pid in "${campaign_pids[@]}"; do
   wait "$pid" || exit_code=$?
 done
 
-# Everything under the pod's directory is the campaigns' user's now and may point anywhere: root opens none
-# of it. What a campaign returns is read as that user, through no link, into root's directory, from a
-# directory that user may stand in.
 cd / || die "cannot leave $shepherd_dir"
 for campaign_index in "${!campaign_dirs[@]}"; do
   python3 -I -B "$scripts_dir/campaign/manager.py" collect-outputs --uid "$CAMPAIGN_UID" \

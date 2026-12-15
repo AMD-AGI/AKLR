@@ -27,7 +27,6 @@ WORKSPACES = ["crusoe-hyperloom-dev", "crusoe-primus-turbo-dev"]
 RUN_ID = "123456789"
 WORKFLOW = ".github/workflows/run-on-safe.yml"
 POD = f"shepherd-{RUN_ID}-2"
-# How SaFE itself says it has no such workload; a 404 without an errorCode is a gateway's, not SaFE's.
 MISSING = {"errorCode": "Primus.01001", "errorMessage": "Workload w-1 not found."}
 FRONTMATTER = """---
 mcp-servers:
@@ -89,8 +88,6 @@ def safe_workload():
 
 
 class FakeWorkflowApi:
-    """GitHub's and Primus-SaFE's APIs, as far as workload.py calls them."""
-
     def __init__(self):
         self.calls = []
         self.listed = {workspace: [] for workspace in WORKSPACES}
@@ -208,7 +205,6 @@ def make_runner_environment(**more):
 
 
 def inputs(**more):
-    """run-on-safe.yml's inputs as toJSON(inputs) gives them: what workload.py does not read included."""
     targets = [{"schema": "aklr/x/impls/flydsl/abc.json", "points": None, "mode": "new"}]
     return {
         "task": "optimize-and-deliver-kernels",
@@ -236,7 +232,6 @@ def provision(safe_workload, capsys, tmp_path, stack, given=None, config=None, *
 
 
 def run_entry_point(tmp_path, entry):
-    """Run the pod's entry point under sh with a sleep that records what it was given and returns at once."""
     tools = tmp_path / "bin"
     tools.mkdir(exist_ok=True)
     (tools / "sleep").write_text(f'#!/bin/sh\necho "$@" >> {tmp_path}/slept\n')
@@ -287,7 +282,6 @@ def test_provision_starts_idle_pod_with_safe_only(safe_workload, fake, capsys, t
         "ephemeral_storage_gi": 36,
         "timeout_minutes": 360,
     }
-    # The pod only idles, for no longer than its SaFE timeout: execute runs the campaign in it over SSH.
     finished, slept = run_entry_point(tmp_path, base64.b64decode(entry).decode())
     assert finished.returncode == 0, finished.stderr
     assert slept == f"{360 * 60}\n"
@@ -1364,7 +1358,6 @@ def test_private_ca_is_trusted_for_safe_only(safe_workload, private_tls):
         api_client.request_safe("GET", "/hello")
     api_client = safe_workload.WorkflowApiClient({"url": origin}, {**environ, "SHEPHERD_SAFE_CA": ca})
     assert api_client.request_safe("GET", "/hello") == (200, {"ok": True})
-    # The CA is SaFE's alone: GitHub keeps the system's trust, and neither follows a redirect.
     with pytest.raises(safe_workload.SafeRequestError, match="CERTIFICATE_VERIFY_FAILED"):
         api_client.request_github("GET", "/hello")
     with pytest.raises(safe_workload.SafeRequestError, match=": 302"):

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# A job queued before the rename passes the old names: each is read only when its new name is unset.
 export INPUT_DIR=${INPUT_DIR:-${INPUT:-/campaign}} OUTPUT_DIR=${OUTPUT_DIR:-${OUTPUT:-/out}}
 export CAMPAIGN_WORK_DIR=${CAMPAIGN_WORK_DIR:-${B:-/work}}
 export RUNTIME_DIR=${RUNTIME_DIR:-${RUNTIME:-}} SHEPHERD_GPU_LOCK_FILE=${SHEPHERD_GPU_LOCK_FILE:-${SHEPHERD_GPU_LOCK:-}}

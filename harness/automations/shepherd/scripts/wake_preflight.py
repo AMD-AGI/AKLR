@@ -1,17 +1,3 @@
-"""Decide, before any agent runs, whether the end of one run-on-safe run attempt resumes the shepherd.
-
-    wake_preflight.py preflight --allowed-bot LOGIN [--allowed-bot LOGIN ...]
-
-preflight reads the event of a shepherd-wake run (GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_ACTOR), which
-is run-on-safe's workflow_run.completed and nothing else: an attempt ends however it ends, its pod's queue
-deadline included, which the step budget of its job execute turns into its end. It reads GitHub
-(GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GH_TOKEN), which names the issue from
-the run's title, and appends to GITHUB_OUTPUT either `resume=true` with issue, run_id and attempt, or
-`resume=false`. A wake that no longer matters (another attempt, a request that no longer runs, one already
-resumed) prints `not resumed: <why>` and exits 0; a malformed wake, another event, or an actor that may not
-wake the shepherd prints `refused: <why>` and exits 1.
-"""
-
 import argparse
 import json
 import os
@@ -21,23 +7,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import github_api  # noqa: E402
-import run_on_safe_status  # noqa: E402
+import github_api
+import run_on_safe_status
 
 RUNNING_LABEL = "shepherd:running"
 ALLOWED_REPOSITORY_PERMISSIONS = ("admin", "write")
 WAKE_WORKFLOW_FILE = "shepherd-wake.yml"
-# The shepherd's agent job as the run of shepherd-wake lists it: its job `resume` calls the shepherd.
 RESUMED_AGENT_JOB_NAME = "resume / agent"
 DEDUPLICATION_WINDOW = timedelta(days=7)
 
 
 class StaleWakeError(Exception):
-    """A wake that must not resume the shepherd, with the reason why."""
+    pass
 
 
 class WakeRejectedError(Exception):
-    """A wake that is malformed, or whose actor may not wake the shepherd."""
+    pass
 
 
 def require_integer_at_least(value, name, minimum):
@@ -47,7 +32,6 @@ def require_integer_at_least(value, name, minimum):
 
 
 def parse_wake_event(name, event):
-    """The run and attempt a completed run of run-on-safe names; any other event is refused."""
     run = event.get("workflow_run") if name == "workflow_run" else None
     if event.get("action") != "completed" or not isinstance(run, dict):
         raise WakeRejectedError(
@@ -59,8 +43,6 @@ def parse_wake_event(name, event):
 
 
 def authorize_wake_actor(actor, allowed_bots):
-    """The actor of the wake is a bot this workflow allows that is installed on the repository, or a person
-    who may write to it; the same rule gh-aw's activation applies to the shepherd it calls."""
     if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?", actor):
         raise WakeRejectedError(f"the actor {actor!r} is not a GitHub login")
     is_bot = actor.endswith("[bot]")
@@ -79,13 +61,10 @@ def authorize_wake_actor(actor, allowed_bots):
 
 
 def validate_wake_request(wake):
-    """The issue the wake resumes, once GitHub shows its run is still this repository's campaign on main at
-    the wake's attempt, for a request that runs, and no earlier wake of that attempt resumed it."""
     run = validate_source_run(wake)
     issue = run_on_safe_status.issue_number_from_title(run)
     if issue is None:
         raise StaleWakeError(f"run {wake['run_id']}'s title names no issue")
-    # As the shepherd's own pass, a request that runs is an issue labeled so, closed or not.
     request = github_api.get_github_json(f"/issues/{issue}")
     if request.get("pull_request"):
         raise StaleWakeError(f"#{issue} is a pull request")
@@ -96,7 +75,6 @@ def validate_wake_request(wake):
 
 
 def validate_source_run(wake):
-    """The wake's run, once it is still this repository's dispatched campaign on main at the wake's attempt."""
     repository = os.environ["GITHUB_REPOSITORY"]
     run = github_api.get_github_json(f"/actions/runs/{wake['run_id']}")
     if (run.get("head_repository") or {}).get("full_name") != repository:
@@ -115,14 +93,10 @@ def validate_source_run(wake):
 
 
 def build_wake_title(wake):
-    """The title of the run of shepherd-wake for a wake, which its run-name gives it: the wake's key."""
     return f"shepherd-wake {wake['run_id']}-{wake['attempt']} completed"
 
 
 def check_not_resumed(wake):
-    """No attempt of a run of shepherd-wake for the same run and attempt, this run's earlier attempts
-    included, ran the shepherd's agent and then ended in success, its safe outputs and memory written. Runs of
-    one wake share a concurrency group, so every other has ended before this one asks."""
     since = (datetime.now(timezone.utc) - DEDUPLICATION_WINDOW).strftime("%Y-%m-%dT%H:%M:%SZ")
     runs, total, ended = github_api.fetch_paginated_items(
         f"/actions/workflows/{WAKE_WORKFLOW_FILE}/runs",
@@ -178,7 +152,12 @@ def preflight(allowed_bots):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser = argparse.ArgumentParser(
+        description=(
+            "Decide, before any agent runs, whether the end of one run-on-safe run attempt "
+            "resumes the shepherd."
+        )
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("preflight")
     command.add_argument("--allowed-bot", action="append", required=True)

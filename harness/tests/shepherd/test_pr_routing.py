@@ -234,8 +234,6 @@ def test_shepherd_is_single_entry_for_pr_requests():
     assert set(inputs) == {"item_number", "running_issue", "pr"} and not any(
         given.get("required") for given in inputs.values()
     )
-    # No periodic scan starts a pass: a wake calls the shepherd for one request. A call takes the wake's resume
-    # inputs alone: never a pull request.
     assert "schedule" not in on
     called = on["workflow_call"]["inputs"]
     assert set(called) == {"resume_issue", "resume_run_id", "resume_attempt"}
@@ -250,7 +248,6 @@ def test_pr_events_skip_issue_agent_and_campaign_fetch():
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     agent_if = " ".join(front["if"].split())
     assert "github.event_name != 'issue_comment'" in agent_if and "!github.event.inputs.pr" in agent_if
-    # The pull request job before activation runs on every pass, so the agent needs no status function.
     assert "cancelled()" not in agent_if
     for expected_clause in (
         "github.event_name == 'issues'",
@@ -279,7 +276,6 @@ def test_pr_run_title_and_concurrency_are_separate():
 
 
 def test_pr_job_admits_only_members_on_main():
-    # The compiled job's steps, token and dispatch are test_workflows.py's; this is the source's guard.
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     job = front["jobs"]["route_request"]
     condition = " ".join(job["if"].split())
@@ -326,7 +322,6 @@ def test_gpu_run_policy_belongs_to_kernel_playbook():
     _, safe = load_page(WORKFLOWS / "shared/safe-mcp.md")
     _, kernels = load_page("playbooks/optimize-and-deliver-kernels.md")
     _, ordinary = load_page("playbooks/ordinary-task.md")
-    # Where a pod goes and when a campaign starts is the kernel playbook's; the limits are every agent's.
     for moved in (
         "When you choose where a run's pod goes",
         "`run_on_safe` dispatches the workflow `run-on-safe` on `main` after your run ends",

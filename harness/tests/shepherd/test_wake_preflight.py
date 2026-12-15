@@ -17,9 +17,6 @@ APP = "aklr-shepherd[bot]"
 
 
 class FakeGitHubHandler(BaseHTTPRequestHandler):
-    """GitHub's REST API for the repository r/r: issues, run-on-safe's runs, and the runs of shepherd-wake with
-    their jobs and attempts."""
-
     def log_message(self, *args):
         pass
 
@@ -98,12 +95,10 @@ def github():
 
 
 def completed_event(**more):
-    """The payload of workflow_run.completed for run-on-safe's run 123, attempt 2."""
     return {"action": "completed", "workflow_run": campaign_run(**more)}
 
 
 def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", script=SCRIPT):
-    """Run `wake_preflight.py preflight` as the workflow's step does and return its outputs and its result."""
     event_path, output = tmp_path / "event.json", tmp_path / "output"
     event_path.write_text(json.dumps(event))
     output.write_text("")
@@ -143,7 +138,6 @@ def test_completed_campaign_run_resumes_running_issue(tmp_path, github):
 
 @pytest.mark.parametrize("conclusion", ["success", "failure", "timed_out", "cancelled"])
 def test_any_attempt_end_resumes_that_attempt(tmp_path, github, conclusion):
-    # A rerun's end wakes for its own attempt: the request and the attempt are what the pass is routed by.
     github.state["runs"]["123"].update(run_attempt=3, conclusion=conclusion)
 
     outputs, process_result = preflight(
@@ -192,7 +186,7 @@ def rerun(state):
         "untitled",
         "not-running",
         "pull-request",
-    ],  # fmt: skip
+    ],
 )
 def test_stale_or_foreign_completion_does_not_resume(tmp_path, github, change):
     change(github.state)
@@ -205,7 +199,6 @@ def test_stale_or_foreign_completion_does_not_resume(tmp_path, github, change):
 
 
 def test_closed_running_request_is_resumed(tmp_path, github):
-    # The shepherd's own pass lists shepherd:running issues of every state, to finish a closed one's work.
     github.state["issues"]["42"]["state"] = "closed"
 
     outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event())
@@ -223,7 +216,7 @@ def test_closed_running_request_is_resumed(tmp_path, github):
         ("other[bot]", False),
         ("gone[bot]", False),
         ("stranger", False),
-    ],  # fmt: skip
+    ],
     ids=["allowed-bot", "maintainer", "reader", "bot-not-allowed", "bot-not-installed", "not-a-collaborator"],
 )
 def test_only_allowed_bot_or_writer_can_wake(tmp_path, github, actor, resumes):
@@ -244,8 +237,6 @@ def test_only_allowed_bot_or_writer_can_wake(tmp_path, github, actor, resumes):
     ids=["timer-dispatch", "schedule", "requested", "in-progress"],
 )
 def test_only_campaign_run_completion_wakes(tmp_path, github, event_name, event):
-    # No timer and no scan: a run's end is the one wake, its queue deadline included, which the run's own
-    # step budget turns into that end.
     outputs, process_result = preflight(tmp_path, github, event_name, event)
 
     assert process_result.returncode == 1
@@ -268,7 +259,6 @@ def test_malformed_run_is_refused_before_github_call(tmp_path, github, run):
 
 
 def earlier_wake(state, run_id, title, *attempts):
-    """A run of shepherd-wake titled by its wake: per attempt, how its call's agent job and the attempt ended."""
     state["wake_runs"].append({"id": run_id, "display_title": title, "run_attempt": len(attempts)})
     jobs = []
     for number, (agent, conclusion) in enumerate(attempts, start=1):
@@ -276,8 +266,9 @@ def earlier_wake(state, run_id, title, *attempts):
             {"name": "preflight", "run_attempt": number, "status": "completed", "conclusion": "success"}
         )
         if agent:
-            jobs.append({"name": "resume / agent", "run_attempt": number, "status": "completed",
-                         "conclusion": agent})  # fmt: skip
+            jobs.append(
+                {"name": "resume / agent", "run_attempt": number, "status": "completed", "conclusion": agent}
+            )
         state["wake_attempts"][(str(run_id), str(number))] = {"run_attempt": number, "conclusion": conclusion}
     state["wake_jobs"][str(run_id)] = [{"id": index, **job} for index, job in enumerate(jobs)]
 
@@ -301,7 +292,7 @@ KEY = "shepherd-wake 123-2 completed"
             ],
             [],
             True,
-        ),  # fmt: skip
+        ),
         ([], [("success", "success")], False),
         ([], [("success", "failure")], True),
     ],
@@ -315,12 +306,11 @@ KEY = "shepherd-wake 123-2 completed"
         "other-wakes",
         "this-runs-earlier-attempt",
         "this-runs-failed-attempt",
-    ],  # fmt: skip
+    ],
 )
 def test_already_resumed_wake_is_not_resumed_again(tmp_path, github, earlier, mine, resumes):
     for run_id, (title, *attempts) in enumerate(earlier, start=800):
         earlier_wake(github.state, run_id, title, *attempts)
-    # This run's own attempt in progress, after its earlier ones: a rerun of the run, as a person starts it.
     earlier_wake(github.state, int(WAKE_RUN_ID), KEY, *mine, ("success", None))
 
     outputs, process_result = preflight(

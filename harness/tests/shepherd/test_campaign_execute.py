@@ -32,10 +32,6 @@ SCRIPTS = Path(__file__).resolve().parents[3] / "harness/automations/shepherd/sc
 RETURNED = ("result.json", "changes.patch", "log_tail.txt")
 TOOL_ENVIRONMENT = {"PATH", "HOME", "LC_ALL"}
 
-# The pod's side of the SSH gateway: a fake ssh runs the remote command with bash on this machine, under the
-# pod directory the test gives execute.py; a fake scp copies the remote path. Each logs what it was given
-# (argv, environment, stdin) and, while faults.json names a fault for a marker in its command, fails as
-# that fault says: drop the connection before or after the command, hang, or refuse for good.
 FAKE_TOOL = """\
 import json, os, shutil, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -73,7 +69,6 @@ else:
     code = subprocess.run(["bash", "-c", target], input=data).returncode
 sys.exit(failed if mode == "after" else code)
 """
-# run_in_pod.sh as the test's pod has it: it records what it was given and does what control/ says.
 RUN_IN_POD = """\
 #!/usr/bin/env bash
 control=CONTROL
@@ -124,7 +119,6 @@ def safe(execute, monkeypatch):
 
 @pytest.fixture
 def fake_pod(execute, monkeypatch, tmp_path):
-    """The pod's directory, this checkout's scripts with the test's run_in_pod.sh, and the fake tools."""
     tools = tmp_path / "bin"
     tools.mkdir()
     for name in ("ssh", "scp", "ssh-keygen"):
@@ -151,7 +145,6 @@ def fake_pod(execute, monkeypatch, tmp_path):
 
 
 def stage_campaign(tmp_path, campaigns=1, extra=()):
-    """RUNNER_TEMP/campaign as manager.py check leaves it, with whatever else extra names."""
     campaign = tmp_path / "runner/campaign"
     campaign.mkdir(parents=True, exist_ok=True)
     (campaign / "container.env").write_text("MAIN_SHA=0123\nEFFORT=high\n")
@@ -201,7 +194,6 @@ def test_execute_runs_campaign_once_and_downloads_outputs(execute, safe, fake_po
     code, out, err = run(execute, capsys, tmp_path)
     assert code == 0, err
     shepherd = tmp_path / "root/shepherd"
-    # The pod's part of the scripts, without bytecode, and the checked campaign go up; it ran there, once.
     uploaded = {
         path.relative_to(shepherd / "scripts").as_posix() for path in (shepherd / "scripts").rglob("*")
     }
@@ -217,12 +209,10 @@ def test_execute_runs_campaign_once_and_downloads_outputs(execute, safe, fake_po
     assert campaign_run_count(tmp_path) == 1
     assert (tmp_path / "control/cwd").read_text().strip() == str(shepherd)
     assert (tmp_path / "control/received").read_text() == f"{LLM_KEY}\n{LLM_URL}\n"
-    # Nothing the pod prints reaches the job's log: only the uid it ran as and the files it returns come back.
     assert "campaign line" not in out + err
     assert "uid 65534" in out
     assert fetched_outputs(tmp_path) == sorted(RETURNED)
     assert json.loads((tmp_path / "runner/campaign/out/result.json").read_text()) == {"stage": "done"}
-    # The key it signed in with is SaFE's no more.
     [posted] = safe.sent("POST", "/publickeys")
     assert posted["body"]["description"] == f"aklr-shepherd:{NAME}"
     key_type, _, comment = posted["body"]["publicKey"].split(" ")
@@ -259,7 +249,6 @@ def test_ssh_tools_trust_only_pinned_gateway_without_secrets(execute, safe, fake
             assert f"UserKnownHostsFile={SCRIPTS / 'safe/known_hosts'}" in argv
             assert "GlobalKnownHostsFile=/dev/null" in argv and "IdentityAgent=none" in argv
             assert f"{USER}.{POD}.pytorch.bash.{WORKSPACE}@{GATEWAY}" in argv
-    # Only the call that starts the campaign carries the model's key, on its stdin.
     carrying = [call for call in calls if LLM_KEY in call["stdin"]]
     assert len(carrying) == 1 and carrying[0]["tool"] == "ssh"
 
@@ -398,8 +387,6 @@ def test_status_waits_for_campaign_completion(execute, safe, fake_pod, capsys, t
 
 
 def test_lost_worker_fails_without_restart(execute, safe, fake_pod, capsys, tmp_path):
-    # The campaign leaves a child behind and kills the worker that started it: the child must not hold the
-    # worker's lock, or the campaign would seem to run until the child ends.
     stage_campaign(tmp_path)
     (tmp_path / "control/orphan").write_text("")
     started = time.monotonic()
@@ -407,7 +394,6 @@ def test_lost_worker_fails_without_restart(execute, safe, fake_pod, capsys, tmp_
     assert time.monotonic() - started < 20
     assert code == 1 and "without an exit code" in err
     assert campaign_run_count(tmp_path) == 1 and len(status_calls(tmp_path)) == 1 and safe.keys == []
-    # A start that comes again for this pod starts nothing.
     code, _, err = run(execute, capsys, tmp_path)
     assert code == 1 and campaign_run_count(tmp_path) == 1
 

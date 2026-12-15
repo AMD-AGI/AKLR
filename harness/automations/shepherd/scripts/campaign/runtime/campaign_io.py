@@ -33,7 +33,7 @@ def write_target_schema(spec, clone, output_dir):
             raise ValueError("mode reoptimize needs a schema that has a kernel")
         kernel = output_dir / "starting_kernel"
         kernel.mkdir(parents=True)
-        for file in sources:  # each {path, content}: the schema holds its kernel's files inline
+        for file in sources:
             (kernel / Path(file["path"]).name).write_text(file["content"])
         schema["kernel"]["sources"] = []
     elif schema["kernel"]["sources"]:

@@ -13,10 +13,6 @@ RETURNED = ("result.json", "changes.patch", "log_tail.txt")
 API_KEY, SAFE_KEY = "sk-anthropic-must-not-be-logged", "safe-user-key-must-not-leak"
 MAIN_SHA = "0123456789abcdef0123456789abcdef01234567"
 
-# The test's user plays root: `id -u` says 0 unless setpriv dropped to another user; setpriv records its
-# arguments beside the stubs, takes the uid it is given unless `ignore-reuid` is there, and runs the rest, but,
-# as the campaign's user could not, refuses to start in or name anything under the tree `root-only` names;
-# env records its arguments; chown changes nothing; the pod has as many GPUs as `gpus` says, in group 44.
 STUBS = {
     "id": 'if [[ $1 == -u ]]; then echo "${FAKE_UID:-0}"; else exec /usr/bin/id "$@"; fi',
     "setpriv": (
@@ -39,8 +35,6 @@ STUBS = {
     ),
 }
 
-# A campaign that returns its spec and environment in result.json, or links its output directory to the
-# victim's, and ends with the exit code its spec asks for.
 ENTRYPOINT = """\
 #!/usr/bin/env bash
 python3 - "$INPUT_DIR/spec.json" "$OUTPUT_DIR" <<'EOF'
@@ -61,7 +55,6 @@ exit "$code"
 
 
 def prepare_pod(tmp_path, specs, gpus=1):
-    """A pod's /root/shepherd as the transport leaves it: the scripts, and the run's campaign/."""
     shepherd = tmp_path / "root/shepherd"
     shutil.copytree(SCRIPTS, shepherd / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     (shepherd / "scripts/campaign/runtime/entrypoint.sh").write_text(ENTRYPOINT)
@@ -80,7 +73,6 @@ def prepare_pod(tmp_path, specs, gpus=1):
     (tmp_path / "gpus").write_text(str(gpus))
     (tmp_path / "root-only").write_text(str(shepherd))
     (tmp_path / "tmp").mkdir()
-    # The pod's own environment, as its first process has it: the image's runtime and SaFE's key.
     (tmp_path / "environ").write_bytes(
         b"".join(
             f"{entry}\0".encode()
@@ -131,7 +123,6 @@ def test_campaign_runs_as_nobody_with_allowed_env(tmp_path):
     out = shepherd / "campaign/out"
     assert returned(out) == sorted(RETURNED)
     env = json.loads((out / "result.json").read_text())["env"]
-    # The image's runtime and the campaign's own values reach it; no key of SaFE's, the runner's or any other.
     assert env["ROCM_PATH"] == "/opt/rocm" and env["LD_LIBRARY_PATH"] == "/opt/rocm/lib"
     assert env["HSA_FORCE_FINE_GRAIN_PCIE"] == "1" and env["HIP_VISIBLE_DEVICES"] == "0"
     assert env["ANTHROPIC_API_KEY"] == API_KEY and env["ANTHROPIC_BASE_URL"] == "https://llm.example"
@@ -142,7 +133,6 @@ def test_campaign_runs_as_nobody_with_allowed_env(tmp_path):
     pod_dir = Path(env["HOME"])
     assert pod_dir.parent == tmp_path / "tmp"
     assert (env["INPUT_DIR"], env["OUTPUT_DIR"]) == (f"{pod_dir}/campaign", f"{pod_dir}/out")
-    # The uid the campaign's setpriv gives, as root's alone; the tree the campaign never sees stays root's.
     uid = shepherd / "uid"
     assert uid.read_text() == "65534\n"
     assert stat.S_IMODE(uid.stat().st_mode) == 0o600
@@ -157,9 +147,7 @@ def test_campaign_runs_as_nobody_with_allowed_env(tmp_path):
     ):
         assert option in campaign_call.split()
     assert any(call.endswith(" id -u") and "--groups=65534,44" in call for call in calls)
-    # The outputs were read through the real read_output.py, as the campaign's user, outside root's tree.
     assert sum(" -I - " in call for call in calls) == len(RETURNED)
-    # A key is in no process's arguments, where any user could read it, and in no log.
     commands = [log.read_text() for log in (tmp_path / "setpriv.log", tmp_path / "env.log") if log.exists()]
     for secret in (API_KEY, SAFE_KEY):
         assert all(secret not in text for text in (*commands, ran.stdout, ran.stderr))

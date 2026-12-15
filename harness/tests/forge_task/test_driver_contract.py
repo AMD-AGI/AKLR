@@ -187,8 +187,6 @@ def test_correctness_is_reported_as_allclose(run):
 
 @pytest.mark.parametrize("name", ["SHEPHERD_GPU_LOCK_FILE", "SHEPHERD_GPU_LOCK"], ids=["current", "legacy"])
 def test_a_driver_waits_for_the_lock_of_a_gpu_that_tasks_share(run, tmp_path: Path, name):
-    """Tasks that share one GPU name its lock file (a job queued before the rename by the old name): a driver
-    measures only while it holds the lock, and publishing, which does not measure, does not wait."""
     lock = tmp_path / "gpu.lock"
     env = {**os.environ, name: str(lock)}
     command = [sys.executable, str(run.driver)]

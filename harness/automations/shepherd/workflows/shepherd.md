@@ -59,8 +59,6 @@ on:
     private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
 
 concurrency:
-  # One run of a request at a time, queued: its group is the issue's, which run-on-safe's publish-track and
-  # the diagnose-stops run for the request share. A run that is no pass of one request takes a group of its own.
   group: >-
     ${{ (github.event_name == 'issue_comment' || github.event.inputs.pr) &&
     format('shepherd-pr-{0}', github.run_id) ||
@@ -117,8 +115,6 @@ tools:
   edit:
   repo-memory:
     branch-name: memory/shepherd
-    # A run keeps only its request's file: gh-aw drops every other file before it uploads and pushes, so a
-    # run never writes back another request's file as it read it.
     file-glob:
       - "${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}.md"
     max-patch-size: 262144
@@ -169,10 +165,6 @@ steps:
 
 safe-outputs:
   allowed-domains: [global.primus-safe.amd.com]
-  # Before gh-aw's handler writes any safe output, read as it reads them: every run-on-safe is dispatched for
-  # this run's request, and every comment is on it or on a pull request the shepherd opened for it here. One
-  # output that is not, or an output that cannot be read, and the handler writes none of them. What the
-  # agent wrote is never printed.
   steps:
     - name: Write for this run's request alone
       uses: actions/github-script@v9.0.0
@@ -198,8 +190,6 @@ safe-outputs:
             core.setFailed("The agent's output cannot be read as a list of items: the handler writes none of them.");
             return;
           }
-          // The fields each handler of gh-aw v1.2.2 reads its target's number from. A comment may also be on the
-          // request itself; a push or a label only on a pull request the shepherd opened for it.
           const targets = {
             add_comment: ["item_number", "issue_number", "pr-number", "pull_request_number", "pr_number", "pr", "pull_number"],
             push_to_pull_request_branch: ["pull_request_number", "pullRequestNumber", "target", "pr_number", "pull_number", "item_number", "pr"],
@@ -301,9 +291,6 @@ safe-outputs:
     allowed: ["ci:gpu"]
 
 jobs:
-  # Before a pass: one canonical issue at most, and a pass over a running request goes on only while it runs.
-  # A job of its own, not a step of pre_activation: an expression under on: would drop gh-aw's static check
-  # of a commenter's association.
   check_request:
     needs: [pre_activation]
     if: >-
@@ -335,8 +322,6 @@ jobs:
               core.setFailed(`${name} is ${JSON.stringify(process.env[name])}, not an issue number`);
               return;
             }
-            // A pass over a running request may have waited for its request's group: it goes on only if the
-            // request still runs now.
             let stale = false;
             if (name === 'RUNNING_ISSUE' || name === 'RESUME_ISSUE') {
               const { data: issue } = await github.rest.issues.get({
@@ -373,8 +358,6 @@ jobs:
         id: pr_route
         if: github.ref == 'refs/heads/main' && (github.event_name == 'issue_comment' || github.event.inputs.pr)
         run: echo "should_route_pr=true" >> "$GITHUB_OUTPUT"
-      # A run by hand with no issue and no pull request runs no agent: it starts one pass for each running
-      # request, which waits for that request's group. A wake's call has resume_issue.
       - name: Check a pass over the running requests
         id: fan_out
         if: >-

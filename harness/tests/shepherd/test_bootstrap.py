@@ -82,7 +82,6 @@ echo "install fake"
 
 
 def start_campaigns(tmp_path, number, **more):
-    """Start `number` campaigns side by side, each in a folder of its own, up to where they clone AKLR."""
     started = []
     for campaign_index in range(number):
         own = tmp_path / str(campaign_index)
@@ -128,7 +127,6 @@ def test_single_campaign_installs_own_runtime(tmp_path):
 
 
 def make_fork(tmp_path):
-    """A repository the campaign fetches as https://github.com/someone/fork.git, and its tip."""
     fork = tmp_path / "github/someone/fork.git"
     git = ["git", "-C", str(fork), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "init", "-q", str(fork)], check=True)
@@ -178,9 +176,7 @@ def test_shared_gpu_measurements_hold_lock():
     assert 'flock "$SHEPHERD_GPU_LOCK_FILE" env -u SHEPHERD_GPU_LOCK_FILE -u SHEPHERD_GPU_LOCK "$@"' in text
     for stage in ("prepare", "validate", "stress"):
         assert re.search(rf"^run_stage {stage} run_with_gpu_lock timeout \d+m python ", text, re.M), stage
-    # A driver that an earlier forge_task wrote, on a carried branch, reads the lock's old name.
     assert "export SHEPHERD_GPU_LOCK=$SHEPHERD_GPU_LOCK_FILE" in text
-    # A schema file the campaign deleted is not one to validate.
     assert "git diff --name-only --diff-filter=d " in text
 
 

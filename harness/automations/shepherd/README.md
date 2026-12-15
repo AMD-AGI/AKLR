@@ -204,7 +204,7 @@ the campaign's runtime `scripts/campaign/runtime/` and `harness/tests/shepherd/`
 request. The workflow sources and `compile_workflows.sh`, the scripts that hold credentials or decide
 wakes (`scripts/safe/`, `scripts/wake_preflight.py`, `scripts/github_api.py`) and anything under `.github/` are an
 owner's: `diagnose-stops` reports a fix there to an owner instead. A cause elsewhere gets a comment, or an
-issue titled `[shepherd-doctor]` when no request is involved. Of a
+issue titled `[shepherd-diagnose]` when no request is involved. Of a
 request's status it changes only that: to go on after `shepherd:needs-owner`, fix the cause or edit the issue,
 then label it again. A run of the shepherd that failed left
 the label `shepherd` on the issue: take it off first, since only putting it on starts the shepherd.
@@ -656,11 +656,12 @@ The gh-aw sources are in [`workflows/`](workflows): the six workflows and their 
 Never edit the locks published under `.github/workflows/`. `run-on-safe.yml`, `shepherd-wake.yml` and
 `book-gpu-verify.yaml` are not compiled: edit them in `.github/workflows/`, where they have no other copy. After changing a source or
 `run-on-safe.yml`, whose inputs the shepherd's lock checks its dispatch against, publish with gh-aw v1.2.2
-(`gh extension install github/gh-aw@v1.2.2`) and commit them and what it writes together:
+(`gh extension install github/gh-aw@v1.2.2`) and commit them and what it writes together. The first command compiles
+and publishes; the second, with `--check`, compiles and only compares:
 
 ```sh
-harness/automations/shepherd/compile_workflows.sh          # compile and publish
-harness/automations/shepherd/compile_workflows.sh --check  # compile and compare only
+harness/automations/shepherd/compile_workflows.sh
+harness/automations/shepherd/compile_workflows.sh --check
 ```
 
 GitHub runs a workflow, and calls a reusable one, only from `.github/workflows/`, and `gh aw compile --dir`

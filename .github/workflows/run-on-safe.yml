@@ -1,6 +1,5 @@
 name: run-on-safe
 
-# The shepherd finds a run by its title, and the limit counts a run's campaigns from it.
 run-name: >-
   campaign #${{ inputs.issue }} ${{ fromJSON(inputs.payload).slug }} x${{
   fromJSON(inputs.payload).targets[3] && 4 || fromJSON(inputs.payload).targets[2] && 3
@@ -60,12 +59,6 @@ env:
   CAMPAIGN_DIR: harness/automations/shepherd/scripts/campaign
 
 jobs:
-  # Starts the run's one pod on Primus-SaFE, after the check the campaign makes: a run that fails it spends
-  # nothing. Only a run the shepherd's App dispatched on main starts one; a rerun keeps that actor. One run at
-  # a time, so the pods counted are the pods there are; GitHub keeps at most 100 runs waiting in the group and
-  # cancels any more. It runs on the shepherd's own CPU runner for SaFE, which holds the SaFE key, prefers the
-  # key SaFE injects as USER_APIKEY, and registers no runner of any pod. Its artifact safe-workload-<attempt>
-  # records that attempt's pod for the shepherd's index, so no one reads the pod from a log.
   provision:
     if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
     runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
@@ -87,7 +80,7 @@ jobs:
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -118,7 +111,6 @@ jobs:
           python3 -I harness/automations/shepherd/scripts/safe/workload.py provision
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack stack.json
           | tee "$RUNNER_TEMP/launch.json"
-      # The record is the workload provision printed it created, the line the step's log shows, and no more.
       - name: Record SaFE workload metadata
         run: |
           record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" \
@@ -127,7 +119,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/safe-workload"
           printf '%s\n' "$record" > "$RUNNER_TEMP/safe-workload/workload.json"
       - name: Upload SaFE workload metadata
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: safe-workload-${{ github.run_attempt }}
           path: ${{ runner.temp }}/safe-workload/workload.json
@@ -136,11 +128,6 @@ jobs:
       - name: Clean up campaign validation files
         if: always()
         run: rm -rf "$RUNNER_TEMP/check" "$RUNNER_TEMP/launch.json" "$RUNNER_TEMP/safe-workload"
-  # No pass comes when a pod starts: this job puts the run's and the pod's links in the rows of the run's
-  # targets in the shepherd's own progress comment, the one gh-aw's add-comment rewrites. It takes the
-  # request's concurrency group, which every run of the shepherd and of diagnose-stops for that request holds
-  # whole, so it never edits the comment while a pass of that request may rewrite it, and waits for no
-  # other request; no job waits for it. It reads the run's jobs to tell where the campaign is.
   publish-track:
     needs: [provision]
     if: needs.provision.result == 'success'
@@ -158,12 +145,12 @@ jobs:
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -182,12 +169,6 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py publish-track
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  # The campaign runs in the one pod its attempt's provision started, driven over SSH from the shepherd's
-  # SaFE runner. The job may first wait for that runner while it runs other runs' jobs; GitHub cancels a job
-  # that waits for a runner 24 hours. A rerun of it alone has the last attempt's pod, which cleanup deleted,
-  # and a provision that gave no pod has none: either fails at once and says what to do. The pod may wait for
-  # a GPU as long as a step may run; when it fails, the run ends and its end wakes the shepherd. The campaign
-  # has started only once its step does; until then the run is queued.
   execute:
     needs: [provision]
     runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
@@ -207,7 +188,7 @@ jobs:
           exit 1
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -230,8 +211,6 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-      # The pod runs the checked campaigns as UID 65534 (scripts/campaign/run_in_pod.sh); the model's key is
-      # this step's alone, and what the campaigns return comes back to the runner's temporary directory.
       - name: Run campaigns as UID 65534
         timeout-minutes: 320
         env:
@@ -245,14 +224,12 @@ jobs:
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
       - name: Upload campaign artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: campaign-${{ github.run_attempt }}
           path: ${{ runner.temp }}/campaign/out/
           if-no-files-found: ignore
           retention-days: 30
-  # The pod is deleted once the campaign ends, however it ended, as the one provision made in its attempt;
-  # then the SSH key ssh.py left on SaFE for that attempt is revoked, whether or not the deletion worked.
   cleanup:
     needs: [provision, execute]
     if: always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]' && needs.provision.outputs.workload_id != ''
@@ -266,7 +243,7 @@ jobs:
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

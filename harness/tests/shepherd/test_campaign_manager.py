@@ -44,8 +44,6 @@ RUNNING_EXECUTE_JOB = {"status": "in_progress", "steps": [{"name": CAMPAIGN_STEP
 
 
 def execute_job(status, **steps):
-    """A job execute of run-on-safe on its CPU runner, with each named step at its status: a status, or a
-    (status, conclusion) pair."""
     listed = []
     for name, state in steps.items():
         status_of, conclusion = state if isinstance(state, tuple) else (state, None)
@@ -63,7 +61,6 @@ def block(value):
 
 
 def configure(root, config):
-    """Write the playbook's page, whose section "Task configuration" is the configuration."""
     (root / "playbook.md").write_text(
         f"# A playbook\n\n## Gate\n\n{block({'not': 'this'})}\n## Task configuration\n\nProse.\n\n"
         f"{block(config)}\n## Launch\n\n{block({'nor': 'this'})}"
@@ -75,9 +72,6 @@ def schema_text(*ms):
 
 
 class FakeGitHubHandler(BaseHTTPRequestHandler):
-    """GitHub's REST API for one repository, r/r: an issue, branch refs, the campaign workflow's runs and
-    their artifacts, whose zip only the `gh` CLI fetches: zips["<run>/<name>"], or else zips["<run>"]."""
-
     def log_message(self, *args):
         pass
 
@@ -117,7 +111,6 @@ class FakeGitHubHandler(BaseHTTPRequestHandler):
             counted = {} if state.get("uncounted") else {"total_count": 10**6}
             return self.respond(200, {**counted, "workflow_runs": state["repeat"]})
         if path == "/actions/workflows/run-on-safe.yml/runs":
-            # Like GitHub, a filtered listing pages through no more than its first 1000 runs.
             if "created" in query and int(query["page"][0]) > 10:
                 return self.respond(422, {"message": "Only the first 1000 results are available."})
             return self.page("workflow_runs", state["runs"], query, state.get("total", len(state["runs"])))
@@ -134,10 +127,16 @@ class FakeGitHubHandler(BaseHTTPRequestHandler):
             return self.page("jobs", jobs, query)
         if path.startswith("/actions/runs/") and path.endswith("/artifacts"):
             run_id = path.split("/")[3]
-            artifacts = [{"id": int(run_id) * 1000 + index, "name": name,
-                          "size_in_bytes": state.get("sizes", {}).get(f"{run_id}/{name}",
-                                                        len(artifact_zip(state, run_id, name) or b""))}
-                         for index, name in enumerate(state["artifacts"].get(run_id, []))]  # fmt: skip
+            artifacts = [
+                {
+                    "id": int(run_id) * 1000 + index,
+                    "name": name,
+                    "size_in_bytes": state.get("sizes", {}).get(
+                        f"{run_id}/{name}", len(artifact_zip(state, run_id, name) or b"")
+                    ),
+                }
+                for index, name in enumerate(state["artifacts"].get(run_id, []))
+            ]
             return self.page("artifacts", artifacts, query)
         if path.startswith("/actions/artifacts/") and path.endswith("/zip"):
             if self.headers.get("User-Agent") != "fake-gh":
@@ -205,18 +204,22 @@ def repo(tmp_path):
 
 
 def make_target(**more):
-    """One campaign of the payload's `targets`, as JSON has it."""
-    return {"schema": SCHEMA, "points": None, "mode": "new", "backend": "flydsl", "loop_hours": None,
-            "start_from": None, **more}  # fmt: skip
+    return {
+        "schema": SCHEMA,
+        "points": None,
+        "mode": "new",
+        "backend": "flydsl",
+        "loop_hours": None,
+        "start_from": None,
+        **more,
+    }
 
 
 def payload(*targets, **more):
-    """The input `payload`: the request's slug, the agents' model and the campaigns that share the pod."""
     return json.dumps({"slug": "abc", "model": "claude-opus-5-5", "targets": list(targets), **more})
 
 
 def inputs(*targets, **more):
-    """The inputs of a run of run-on-safe, as toJSON(inputs) gives them: one campaign unless more are given."""
     return {
         "task": TASK,
         "issue": "5",
@@ -232,7 +235,6 @@ def inputs(*targets, **more):
 
 
 def several(*targets, **more):
-    """The inputs of a run whose campaigns share a pod."""
     return inputs(*targets, **more)
 
 
@@ -246,7 +248,6 @@ def run(fake, repo, command, out, given=None, one_cpu=False, inputs_env="SHEPHER
         "PATH": f"{fake.bin}{os.pathsep}{os.environ.get('PATH', '')}",
         inputs_env: json.dumps(inputs() if given is None else given),
     }
-    # On one CPU, a launcher pins itself to it and becomes the script, which keeps the pin.
     pin = (
         "import os, sys; os.sched_setaffinity(0, {min(os.sched_getaffinity(0))});"
         " os.execv(sys.argv[1], sys.argv[1:])"
@@ -262,7 +263,7 @@ def run(fake, repo, command, out, given=None, one_cpu=False, inputs_env="SHEPHER
             out,
             "--playbook",
             str(repo / "playbook.md"),
-        ],  # fmt: skip
+        ],
         capture_output=True,
         text=True,
         env=env,
@@ -299,14 +300,12 @@ def zipped(files):
 
 
 def broken_stream(packed):
-    """The zip with its first member's deflate stream made invalid (a reserved block type)."""
     data = bytearray(packed)
     data[30 + int.from_bytes(data[26:28], "little") + int.from_bytes(data[28:30], "little")] = 0xFF
     return bytes(data)
 
 
 def make_workload_record(number, attempt=1, **more):
-    """The workload.json of a run attempt's artifact safe-workload-<attempt>, as its provision job writes it."""
     return {
         "workload_id": f"w-{number}",
         "workspace": "crusoe-hyperloom-dev",
@@ -367,7 +366,6 @@ def test_campaign_starts_from_issue_branch(fake, repo, tmp_path):
 
 
 def test_branch_campaign_reads_branch_schema(fake, repo, tmp_path):
-    # An earlier round replaced the target's schema on its branch: main has abc.json, the branch def.json.
     fake.state["files"] = {(BRANCH_TIP_SHA, MOVED): schema_text(1, 8)}
     given = inputs(make_target(schema=MOVED, points=[{"m": 8}], start_from="shepherd/5-abc"))
     completed = run(fake, repo, "check", tmp_path / "out", given)
@@ -397,10 +395,13 @@ def test_shared_pod_campaign_reads_own_branch_schema(fake, repo, tmp_path):
 
 @pytest.mark.parametrize(
     "sizes",
-    [{}, {"workspace": "ws-b", "cpu": 16, "memory_gi": 128, "timeout_minutes": 360},
-     {"cpu": "16", "shared_memory_gi": None, "ephemeral_storage_gi": 40.0}],
+    [
+        {},
+        {"workspace": "ws-b", "cpu": 16, "memory_gi": 128, "timeout_minutes": 360},
+        {"cpu": "16", "shared_memory_gi": None, "ephemeral_storage_gi": 40.0},
+    ],
     ids=["defaults", "numbers", "text-and-null"],
-)  # fmt: skip
+)
 def test_pod_sizes_do_not_change_campaign(fake, repo, tmp_path, sizes):
     completed = run(fake, repo, "check", tmp_path / "out", inputs(**sizes))
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -418,13 +419,25 @@ def test_pod_sizes_do_not_change_campaign(fake, repo, tmp_path, sizes):
         ({"cpu": 0}, "input 'cpu' 0 is not a positive whole number"),
         ({"payload": "{"}, "payload is not a JSON object"),
         ({"payload": "[]"}, "payload is not a JSON object"),
-        ({"payload": payload(make_target(), slug="Abc")}, "slug 'Abc' is not lowercase words joined by hyphens"),
-        ({"payload": payload(make_target(), slug="abc-")}, "slug 'abc-' is not lowercase words joined by hyphens"),
-        ({"payload": payload(make_target(), slug=None)}, "slug None is not lowercase words joined by hyphens"),
-        ({"payload": payload(make_target(), schema=SCHEMA)}, "payload has 'schema', which is not one of model, slug, targets"),
+        (
+            {"payload": payload(make_target(), slug="Abc")},
+            "slug 'Abc' is not lowercase words joined by hyphens",
+        ),
+        (
+            {"payload": payload(make_target(), slug="abc-")},
+            "slug 'abc-' is not lowercase words joined by hyphens",
+        ),
+        (
+            {"payload": payload(make_target(), slug=None)},
+            "slug None is not lowercase words joined by hyphens",
+        ),
+        (
+            {"payload": payload(make_target(), schema=SCHEMA)},
+            "payload has 'schema', which is not one of model, slug, targets",
+        ),
         ({"payload": json.dumps({"slug": "abc", "targets": [make_target()]})}, "model None is not a name"),
     ],
-)  # fmt: skip
+)
 def test_invalid_inputs_or_payload_are_refused(fake, repo, tmp_path, change, reason):
     assert reason in refused(fake, repo, tmp_path, **change)
 
@@ -438,16 +451,23 @@ def test_playbook_without_json_block_fails(fake, repo, tmp_path):
 @pytest.mark.parametrize(
     ("targets", "timeout", "reason"),
     [
-        ([make_target(loop_hours=4)], "329", "timeout_minutes 329 is under the longest loop_hours, 4, plus 90 minutes"),
+        (
+            [make_target(loop_hours=4)],
+            "329",
+            "timeout_minutes 329 is under the longest loop_hours, 4, plus 90 minutes",
+        ),
         ([make_target()], 209, "timeout_minutes 209 is under the longest loop_hours, 2, plus 90 minutes"),
-        ([make_target(points=[{"m": 1}], loop_hours=1.5), make_target(points=[{"m": 2}], loop_hours=3.5)], 299.0,
-         "timeout_minutes 299.0 is under the longest loop_hours, 3.5, plus 90 minutes"),
+        (
+            [make_target(points=[{"m": 1}], loop_hours=1.5), make_target(points=[{"m": 2}], loop_hours=3.5)],
+            299.0,
+            "timeout_minutes 299.0 is under the longest loop_hours, 3.5, plus 90 minutes",
+        ),
         ([make_target()], "soon", "input 'timeout_minutes' 'soon' is not a whole number"),
         ([make_target()], float("nan"), "input 'timeout_minutes' nan is not a whole number"),
         ([make_target()], "330.5", "input 'timeout_minutes' '330.5' is not a whole number"),
     ],
     ids=["text", "default-hours", "longest-of-several", "not-a-number", "nan", "fraction"],
-)  # fmt: skip
+)
 def test_short_pod_timeout_is_refused(fake, repo, tmp_path, targets, timeout, reason):
     assert reason in refused(fake, repo, tmp_path, *targets, timeout_minutes=timeout)
 
@@ -585,14 +605,11 @@ def test_check_writes_spec_per_shared_pod_campaign(fake, repo, tmp_path):
     assert [spec["loop_hours"] for spec in specs] == [1.5, 2, 2]
     assert specs[1]["start_from"] == {"branch": "shepherd/5-abc", "sha": "c" * 40}
     assert "start_from" not in specs[0] and {spec["model"] for spec in specs} == {"claude-opus-5-5"}
-    # The check runs on a CPU runner, not in the pod: the pod's campaigns share the CPUs asked for the pod,
-    # its default here, whatever the check's own machine has (one CPU here).
     default_cpus = pod_resources()["defaults"]["cpu"]
     assert (out / "container.env").read_text().splitlines()[-1] == f"MAX_JOBS={max(1, default_cpus // 3)}"
     sized = run(fake, repo, "check", tmp_path / "sized", {**given, "cpu": "16"}, one_cpu=True)
     assert sized.returncode == 0, sized.stdout + sized.stderr
     assert (tmp_path / "sized/container.env").read_text().splitlines()[-1] == "MAX_JOBS=5"
-    # The run before it had three campaigns, as its title says: one more is the request's fourth and last.
     fake.state["runs"] = [make_run(77, status="in_progress"), make_run(70, title_suffix=" x3")]
     assert run(fake, repo, "check", tmp_path / "one").returncode == 0
     assert "MAX_JOBS" not in (tmp_path / "one/container.env").read_text()
@@ -606,23 +623,52 @@ def test_check_writes_spec_per_shared_pod_campaign(fake, repo, tmp_path):
     ("given", "reason"),
     [
         (inputs(payload=payload()), "targets is not a JSON list of 1 to 4 campaigns"),
-        (inputs(payload=json.dumps({"slug": "abc", "model": "m", "targets": make_target()})),
-         "targets is not a JSON list of 1 to 4 campaigns"),
-        (several(*[make_target(points=[{"m": m}]) for m in (1, 2, 512)], make_target(), make_target(mode="reoptimize")),
-         "targets is not a JSON list of 1 to 4 campaigns"),
+        (
+            inputs(payload=json.dumps({"slug": "abc", "model": "m", "targets": make_target()})),
+            "targets is not a JSON list of 1 to 4 campaigns",
+        ),
+        (
+            several(
+                *[make_target(points=[{"m": m}]) for m in (1, 2, 512)],
+                make_target(),
+                make_target(mode="reoptimize"),
+            ),
+            "targets is not a JSON list of 1 to 4 campaigns",
+        ),
         (several(make_target(), make_target()), "targets names a target twice"),
         (several(make_target(), schema=SCHEMA), "has the input 'schema', which is not a run's"),
         (several(make_target(), "x"), "targets[1] is not an object"),
-        (several(make_target(), make_target(schema="README.md")), "targets[1] schema 'README.md' is not a schema file on main"),
-        (several(make_target(mode="fast", points=[{"m": 1}])), "targets[0] mode 'fast' is not one of ['new', 'reoptimize']"),
-        (several(make_target(loop_hours="2", points=[{"m": 1}])), "targets[0] loop_hours '2' is not a number"),
-        (several(make_target(loop_hours=9, points=[{"m": 1}])), "targets[0] loop_hours 9 is outside limits.loop_hours, 1.5 to 4"),
+        (
+            several(make_target(), make_target(schema="README.md")),
+            "targets[1] schema 'README.md' is not a schema file on main",
+        ),
+        (
+            several(make_target(mode="fast", points=[{"m": 1}])),
+            "targets[0] mode 'fast' is not one of ['new', 'reoptimize']",
+        ),
+        (
+            several(make_target(loop_hours="2", points=[{"m": 1}])),
+            "targets[0] loop_hours '2' is not a number",
+        ),
+        (
+            several(make_target(loop_hours=9, points=[{"m": 1}])),
+            "targets[0] loop_hours 9 is outside limits.loop_hours, 1.5 to 4",
+        ),
         (several(make_target(backend=["-x"], points=[{"m": 1}])), "targets[0] backend is not a string"),
-        (several(make_target(model="other", points=[{"m": 1}])), "targets[0] has 'model', which is not a campaign's"),
-        (several(make_target(start_from="shepherd/6-abc")), "targets[0] start_from 'shepherd/6-abc' is not a branch shepherd/5-<slug>"),
-        (several(make_target(points=[{"m": 3}])), "targets[0] points names {'m': 3}, which is no Point of the schema"),
+        (
+            several(make_target(model="other", points=[{"m": 1}])),
+            "targets[0] has 'model', which is not a campaign's",
+        ),
+        (
+            several(make_target(start_from="shepherd/6-abc")),
+            "targets[0] start_from 'shepherd/6-abc' is not a branch shepherd/5-<slug>",
+        ),
+        (
+            several(make_target(points=[{"m": 3}])),
+            "targets[0] points names {'m': 3}, which is no Point of the schema",
+        ),
     ],
-)  # fmt: skip
+)
 def test_one_invalid_campaign_refuses_whole_run(fake, repo, tmp_path, given, reason):
     completed = run(fake, repo, "check", tmp_path / "out", given)
     assert completed.returncode == 1 and not (tmp_path / "out").exists(), completed.stdout + completed.stderr
@@ -658,9 +704,7 @@ def test_collect_results_indexes_runs_and_artifacts(fake, repo, tmp_path):
     ]
     fake.state["runs"] += [make_run(74, status="in_progress"), make_run(75, status="in_progress")]
     fake.state["runs"] += [make_run(76, status="in_progress"), make_run(78, title_suffix=" x3")]
-    # 79's second attempt failed before its pod ran: the artifact of its first is not this attempt's.
     fake.state["runs"].append(make_run(79, conclusion="failure", attempt=2))
-    # 75's pod is being asked for; 76's campaign waits for its pod; 74's runs on its GPU.
     fake.state["provisions"] = {"75": "in_progress"}
     fake.state["unprovisioned"] = {"75"}
     fake.state["waits"] = {"76": "queued"}
@@ -702,7 +746,6 @@ def test_collect_results_indexes_runs_and_artifacts(fake, repo, tmp_path):
     )
     assert index["72"]["failed"] == "the run has no artifact" and not (out / "72").exists()
     assert index["79"]["failed"] == "the run has no artifact" and not (out / "79").exists()
-    # A run whose campaigns shared a pod returns each one's files in the folder of its place.
     assert index["78"]["returned"] == list(shared) and index["78"]["failed"] is None
     assert sorted(str(path.relative_to(out / "78")) for path in (out / "78").rglob("*.*")) == sorted(shared)
     assert index["78"]["title"].endswith(" x3")
@@ -757,40 +800,52 @@ def test_collect_results_reads_attempt_workload_record(fake, repo, tmp_path):
             for run_id, record in wrong.items()
         }
     )
-    fake.state["zips"].update({
-        "70/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(70))}),
-        "71/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(71, workload_id="w-old"))}),
-        "71/safe-workload-2": zipped({"workload.json": json.dumps(make_workload_record(71, attempt=2))}),
-        # A rerun's attempt 2 has no record of its own yet: its first attempt's pod is not this attempt's.
-        "72/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(72))}),
-        "81/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(81)), "other.json": "{}"}),
-        "82/safe-workload-1": b"not a zip",
-        "83/safe-workload-1": zipped({"workload.json": "{"}),
-        "84/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(84)) + " " * 8192}),
-        "85/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(85, pad=os.urandom(200 << 10).hex()))}),
-        "86/safe-workload-1": broken_stream(zipped({"workload.json": json.dumps(make_workload_record(86))})),
-        "87/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(87))}),
-        "88/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(88))}),
-    })  # fmt: skip
+    fake.state["zips"].update(
+        {
+            "70/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(70))}),
+            "71/safe-workload-1": zipped(
+                {"workload.json": json.dumps(make_workload_record(71, workload_id="w-old"))}
+            ),
+            "71/safe-workload-2": zipped({"workload.json": json.dumps(make_workload_record(71, attempt=2))}),
+            "72/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(72))}),
+            "81/safe-workload-1": zipped(
+                {"workload.json": json.dumps(make_workload_record(81)), "other.json": "{}"}
+            ),
+            "82/safe-workload-1": b"not a zip",
+            "83/safe-workload-1": zipped({"workload.json": "{"}),
+            "84/safe-workload-1": zipped(
+                {"workload.json": json.dumps(make_workload_record(84)) + " " * 8192}
+            ),
+            "85/safe-workload-1": zipped(
+                {"workload.json": json.dumps(make_workload_record(85, pad=os.urandom(200 << 10).hex()))}
+            ),
+            "86/safe-workload-1": broken_stream(
+                zipped({"workload.json": json.dumps(make_workload_record(86))})
+            ),
+            "87/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(87))}),
+            "88/safe-workload-1": zipped({"workload.json": json.dumps(make_workload_record(88))}),
+        }
+    )
     fake.state["sizes"] = {"87/safe-workload-1": "64"}
     completed = run(fake, repo, "collect-results", tmp_path / "out")
     assert completed.returncode == 0 and completed.stderr == "", completed.stderr
     index = json.loads((tmp_path / "out/index.json").read_text())["campaigns"]
-    assert {run_id: (record["workload_id"], record["workspace"]) for run_id, record in index.items()
-            if "workload_id" in record or "workspace" in record} == {
+    assert {
+        run_id: (record["workload_id"], record["workspace"])
+        for run_id, record in index.items()
+        if "workload_id" in record or "workspace" in record
+    } == {
         "70": ("w-70", "crusoe-hyperloom-dev"),
         "71": ("w-71", "crusoe-hyperloom-dev"),
-    }  # fmt: skip
+    }
     assert (index["70"]["workload_name"], index["71"]["workload_name"]) == ("shepherd-70-1", "shepherd-71-2")
     for run_id in ["70", "73", *wrong, *map(str, range(81, 88))]:
         assert (index[run_id]["returned"], index[run_id]["failed"]) == (["result.json"], None), run_id
     assert (index["71"]["failed"], index["72"]["failed"]) == (None, None)
-    # The record is fetched only when it is the attempt's own and small; it is never printed.
     fetched = [json.loads(line)["argv"][1] for line in fake.gh_log.read_text().splitlines()]
     for artifact in (85001, 71000, 72000):
         assert f"repos/r/r/actions/artifacts/{artifact}/zip" not in fetched
     assert "w-7" not in completed.stdout and "elsewhere" not in completed.stdout
-    # A queued run's provision has not run: it has no record to list.
     assert not [path for path, _, _ in fake.state["calls"] if path.endswith("/runs/88/artifacts")]
 
 
@@ -840,24 +895,33 @@ def test_campaign_runs_once_campaign_step_starts(fake, repo, tmp_path):
         *(make_run(number, status="in_progress") for number in range(72, 77)),
         legacy,
     ]
-    # The CPU runner takes execute at once and waits there for the pod: a runner, a started job and its
-    # earlier steps are no campaign that runs. Only the campaign step is, once it runs or ran.
     fake.state["waits"] = {
         "71": "queued",
-        "72": execute_job("in_progress", **{"Set up job": ("completed", "success"),
-                                            POD_WAIT_STEP: "in_progress", CAMPAIGN_STEP: "pending"}),
-        "73": execute_job("in_progress", **{POD_WAIT_STEP: ("completed", "success"), CAMPAIGN_STEP: "in_progress"}),
+        "72": execute_job(
+            "in_progress",
+            **{
+                "Set up job": ("completed", "success"),
+                POD_WAIT_STEP: "in_progress",
+                CAMPAIGN_STEP: "pending",
+            },
+        ),
+        "73": execute_job(
+            "in_progress", **{POD_WAIT_STEP: ("completed", "success"), CAMPAIGN_STEP: "in_progress"}
+        ),
         "74": "unknown",
-        "75": execute_job("in_progress", **{POD_WAIT_STEP: ("completed", "failure"),
-                                            CAMPAIGN_STEP: ("completed", "skipped")}),
-        "76": execute_job("in_progress", **{CAMPAIGN_STEP: ("completed", "success"),
-                                            "Upload campaign artifacts": "in_progress"}),
+        "75": execute_job(
+            "in_progress",
+            **{POD_WAIT_STEP: ("completed", "failure"), CAMPAIGN_STEP: ("completed", "skipped")},
+        ),
+        "76": execute_job(
+            "in_progress",
+            **{CAMPAIGN_STEP: ("completed", "success"), "Upload campaign artifacts": "in_progress"},
+        ),
         "77": "waiting",
-    }  # fmt: skip
+    }
     assert run(fake, repo, "collect-results", tmp_path / "out").returncode == 0
     index = json.loads((tmp_path / "out/index.json").read_text())["campaigns"]
     statuses = {run_id: index[run_id]["status"] for run_id in ("71", "72", "73", "74", "75", "76", "77")}
-    # A status GitHub does not document leaves the run's own.
     assert statuses == {
         "71": "queued",
         "72": "queued",
@@ -923,7 +987,6 @@ def test_oversized_artifact_is_not_written(fake, repo, tmp_path):
     assert "unpacks to more than" in index["70"]["failed"] and "larger than" in index["71"]["failed"]
     assert "unpacks to more than" in index["73"]["failed"]
     assert not list((tmp_path / "out").glob("7[01]/*"))
-    # The limit is each campaign's: four campaigns' files may take four times it.
     assert index["72"]["failed"] is None and len(index["72"]["returned"]) == 4
 
 
@@ -952,18 +1015,13 @@ def test_configuration_has_keys_scripts_read():
     assert set(config) == set(CONFIG) and "image" not in config["campaign"]
     for name, keys in CONFIG.items():
         assert set(keys) <= set(config[name]), name
-    # A pod of the default size outlives its campaign, with time for the runtime's install and the upload.
     section = SAFE_CONFIG_PATH.read_text().split("\n## Resource configuration\n", 1)[1].split("\n## ", 1)[0]
     pod = json.loads(section.split("```json\n", 1)[1].split("\n```", 1)[0])
-    # SaFE gives these workspaces' pods 6 hours at most without the long-runtime grant, so no pod asks more.
     assert pod["defaults"]["timeout_minutes"] == pod["limits"]["timeout_minutes"]["max"] == 360
-    # The campaign stops first, its step in the job execute 20 minutes later, and the pod 40 minutes after
-    # that. The step before it waits for the pod to be ready, before the pod's lifetime runs.
     workflow = yaml.safe_load((REPO / ".github/workflows/run-on-safe.yml").read_text())
     (step,) = [step for step in workflow["jobs"]["execute"]["steps"] if step.get("name") == CAMPAIGN_STEP]
     execute = step["timeout-minutes"]
     assert (config["campaign"]["timeout_minutes"], execute) == (300, 320)
     assert config["campaign"]["timeout_minutes"] + 20 == execute == pod["defaults"]["timeout_minutes"] - 40
-    # A pod left to its default timeout covers the longest loop a campaign may ask for and 90 minutes more.
     assert config["limits"]["loop_hours"]["max"] == 4
     assert config["limits"]["loop_hours"]["max"] * 60 + 90 <= pod["defaults"]["timeout_minutes"]

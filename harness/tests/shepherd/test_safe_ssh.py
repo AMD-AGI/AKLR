@@ -1,4 +1,6 @@
+import base64
 import datetime
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -131,7 +133,9 @@ def test_pinned_gateway_key_is_safe_rsa_key():
     text = (SAFE_SCRIPTS / "known_hosts").read_text()
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
     assert [line.split()[:2] for line in lines] == [[f"[{GATEWAY}]:2222", "ssh-rsa"]]
-    assert "SHA256:B2Q/FSbfxCHf8EySqdPZvOOTqhbZbTHn+slDEBE22Tk" in text
+    key_digest = hashlib.sha256(base64.b64decode(lines[0].split()[2])).digest()
+    fingerprint = "SHA256:" + base64.b64encode(key_digest).decode().rstrip("=")
+    assert fingerprint == "SHA256:B2Q/FSbfxCHf8EySqdPZvOOTqhbZbTHn+slDEBE22Tk"
 
 
 def test_revoke_removes_only_provision_attempt_keys(ssh, safe, capsys, tmp_path):
@@ -145,7 +149,6 @@ def test_revoke_removes_only_provision_attempt_keys(ssh, safe, capsys, tmp_path)
     other_attempt = safe.add_key(
         "aklr-shepherd:shepherd-1-1", "ssh-ed25519 AAAAv aklr-shepherd:shepherd-1-1", "2020-01-01T00:00:00"
     )
-    # Cleanup's own attempt may be later than the pod's: the attempt it revokes for is provision's.
     code, out, err = run(ssh, capsys, tmp_path, "revoke", GITHUB_RUN_ATTEMPT="3", PROVISION_ATTEMPT=ATTEMPT)
     assert code == 0, err
     assert key_ids(safe) == [other_comment, other_description, other_type, longer, other_attempt]

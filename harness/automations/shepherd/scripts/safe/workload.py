@@ -1,67 +1,3 @@
-"""Start the one-GPU pod on Primus-SaFE that a run of run-on-safe.yml runs its campaign in, delete it once
-the run is done with it, and put the run's links in the shepherd's progress comment: the provision, cleanup
-and publish-track steps of run-on-safe.yml.
-
-    workload.py provision --config safe-mcp.md --stack stack.json
-    workload.py cleanup --config safe-mcp.md
-    workload.py publish-track --config safe-mcp.md
-
-provision and cleanup read Primus-SaFE alone, at the origin of the primus-safe MCP server's url in the
-frontmatter of --config, harness/automations/shepherd/workflows/shared/safe-mcp.md, with USER_APIKEY, the
-key SaFE puts in the workloads of its runners, or else SAFE_API_KEY, and trust the PEM CA chain of
-SHEPHERD_SAFE_CA for SaFE alone when one is given. Neither needs a GitHub token. No key is ever printed.
-
-provision reads the run's inputs from SHEPHERD_INPUTS_JSON (toJSON(inputs)), or from SHEPHERD_INPUTS when
-that is not set, and checks only the pod's: a workspace of `allowed_workspaces`, every size within
-`limits`, `defaults` for a size the inputs leave out (missing, null or empty), and fewer than
-`max_concurrent` pods of the shepherd's that have not ended.
-The campaign's own inputs are scripts/campaign/manager.py check's. It starts the pod
-shepherd-<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>, a PyTorchJob of one GPU in stack.json's aiter image, whose
-entry point only sleeps for the pod's timeout_minutes, the timeout SaFE ends it at: the run's job execute
-runs the campaign in it through SaFE's SSH, which execs a shell in the pod's running container.
-The pod mounts none of the workspace's storage (useWorkspaceStorage false): the campaign works in the pod's
-own disk, and SaFE's launcher volume, /shared-data, is mounted whatever the workspace's storage. It writes
-workload_id and attempt to GITHUB_OUTPUT; a pod whose id cannot be written there is removed again, since
-nothing would ever delete it. It prints one line of JSON of what it started and exits 0, or says on stderr
-what it refused and exits 1.
-
-cleanup deletes the pod WORKLOAD_ID, provision's output, only when SaFE has it as the pod
-shepherd-<GITHUB_RUN_ID>-<PROVISION_ATTEMPT> in an allowed workspace, whatever its phase. SaFE's delete
-marks the workload Stopped, asks the cluster to remove it and marks its record deleted before it answers;
-its job manager tears the pod down after that. A workload SaFE no longer has is no failure: when the
-delete finds none, a read confirms it is gone. It prints one line of JSON and exits 0, or says on stderr
-what it refused and exits 1.
-
-publish-track puts the run's and the pod's links, `[<run id>](<url>) · [pod](<url>)`, in the Track cell of
-each target of CAMPAIGN_PAYLOAD (the run's input payload) in the shepherd's progress comment, and moves its
-Status on to what the attempt's campaign is now. Its GH_TOKEN reads issues and actions and writes issues;
-it has no SaFE key and calls SaFE for nothing: WORKLOAD_ID is the id the run's own provision job gave, of the
-form SaFE gives an id. It reads the comment and, just before it writes, the run and the jobs of the attempt
-PROVISION_ATTEMPT: the run must be this repository's dispatched run of run-on-safe.yml on main whose title
-names ISSUE, and its one job execute must be of that attempt. Status is what
-run_on_safe_status.resolve_execute_state makes of that job: `queued` until its campaign has started,
-`running` once it has; it goes from `planned`
-to `queued` or `running`, or from `queued` to `running`, never back, and no other Status changes. An
-attempt that is no longer the run's latest, a run that has completed or an execute that has ended writes
-nothing: it prints `"track": "skipped"` with the reason and exits 0, the completed run's wake being the one
-to write. A run, job or step status GitHub does not list is never taken as running: like any other run
-than this one, it edits nothing and exits 1. A target's row is the one row of a table with a Track column
-whose first cell's first code span is the target's schema path, or a suffix of it after a `/`. When a path
-begins more than one row, each must carry the code span `run:<payload slug>`, and only rows with this
-payload's tag are its own; a payload's targets of one schema need as many rows. It writes over only a
-Track that is empty, `—`, this run's, or that of a target still `planned` or `reworking`; it removes the
-Track line that an earlier version appended after the table for this same attempt; every other row and
-line stays as the comment has it. A target with no such row, rows that do not match its count or are
-untagged, a row that names two targets, or a Track of another run edits nothing and exits 1.
-
-fetch_verified_workload is the one check, for cleanup, ssh.py and campaign/execute.py, that a workload id is
-the pod of one run attempt in an allowed workspace. A 404 means SaFE has no such workload only with SaFE's
-own errorCode; a gateway's 404 is a failure. SafeTransientError is a failure the same call may get past: no
-connection, 429 or 5xx.
-
-Each exits 2 when its configuration or environment is wrong, having done nothing.
-"""
-
 import argparse
 import base64
 import json
@@ -75,10 +11,10 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import run_on_safe_status  # noqa: E402
-from run_on_safe_status import EXECUTE_JOB_NAME, WAITING_JOB_STATUSES, WORKFLOW  # noqa: E402
+import run_on_safe_status
+from run_on_safe_status import EXECUTE_JOB_NAME, WAITING_JOB_STATUSES, WORKFLOW
 
-from safe import config as safe_config  # noqa: E402
+from safe import config as safe_config
 
 WORKLOAD_NAME_PATTERN = re.compile(r"shepherd-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}")
 TERMINAL_WORKLOAD_PHASES = ("Succeeded", "Failed", "Stopped", "Evicted")
@@ -92,11 +28,7 @@ RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 ISSUE_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 SAFE_KEY_VARIABLES = ("USER_APIKEY", "SAFE_API_KEY")
-# SaFE's launcher runs the entry point with bash, or sh without it, and the pod ends when it returns.
-IDLE_ENTRYPOINT = (
-    "# The campaign's pod: it idles until its timeout, while the run's job execute works in it over SSH.\n"
-    "exec sleep {seconds}\n"
-)
+IDLE_ENTRYPOINT = "exec sleep {seconds}\n"
 SHEPHERD_WORKFLOW_ID = "shepherd"
 REACTION_MARKER = "<!-- gh-aw-comment-type: reaction -->"
 APP_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
@@ -115,12 +47,11 @@ REDACTED_VALUES = set()
 
 
 class SafeRequestError(Exception):
-    """A call this script does not do, or a step of it that failed."""
+    pass
 
 
 class SafeTransientError(SafeRequestError):
-    """A call that did not get through, was throttled (429) or met a server error (5xx): the same call may
-    work again. Any other refusal is final."""
+    pass
 
 
 class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -132,7 +63,6 @@ OPENER = urllib.request.build_opener(NoRedirectHandler)
 
 
 def build_https_opener(environ, ca_variable):
-    """An opener with the system's trust, and the CA chain of the variable (PEM) when one is given."""
     extra = environ.get(ca_variable, "").strip()
     if not extra:
         return OPENER
@@ -145,7 +75,6 @@ def build_https_opener(environ, ca_variable):
 
 
 def register_sensitive_values(*values):
-    """Keep these strings out of everything printed."""
     REDACTED_VALUES.update(value for value in values if isinstance(value, str) and value)
 
 
@@ -156,7 +85,6 @@ def redact(text):
 
 
 def send_http_request(method, url, headers, body, opener=OPENER):
-    """The one call to the network: the answer's status and body."""
     request = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
         with opener.open(request, timeout=60) as response:
@@ -168,9 +96,6 @@ def send_http_request(method, url, headers, body, opener=OPENER):
 def request_json(
     method, url, token, body=None, accept="application/json", tolerated=(), quiet=False, opener=OPENER
 ):
-    """An API call whose answer is JSON or nothing; SafeRequestError for any status but 2xx and tolerated.
-    A quiet call's refusal gives only the status: its answer may echo a credential. A tolerated status's
-    answer that is not JSON is None."""
     where = f"{method} {urllib.parse.urlsplit(url).path}"
     headers = {"Authorization": f"Bearer {token}", "Accept": accept, "User-Agent": "aklr-shepherd"}
     data = None
@@ -225,8 +150,6 @@ class WorkflowApiClient:
         )
 
     def request_safe(self, method, path, body=None, tolerated=(), quiet=False):
-        """A call to SaFE. A tolerated 404 is SaFE's own only with its errorCode: a gateway's 404 says
-        nothing of the workload, and is refused."""
         status, answer = request_json(
             method,
             self.safe_url + path,
@@ -253,7 +176,6 @@ def require_env_vars(environ, *names):
 
 
 def build_track_entry(environ, safe_origin, run_id, workload_id):
-    """The Track links of a run and its pod, as the request's comment writes them, and the two URLs."""
     server = environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     run_url = f"{server}/{environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
     pod_url = f"{safe_origin}/training/detail?id={workload_id}"
@@ -265,7 +187,6 @@ def format_track_links(run_id, run_url, pod_url):
 
 
 def read_config(path):
-    """The page's resource configuration, whole: what a provision and a cleanup are checked against."""
     resources = safe_config.read_resources(path)
     wrong = []
     extra = sorted(set(resources) - {*RESOURCE_CONFIG_KEYS, "url"})
@@ -332,7 +253,6 @@ def build_provision_plan(given_inputs, config):
 
 
 def count_active_workloads(api_client, config):
-    """The shepherd's pods on SaFE that have not ended, in every allowed workspace, page by page."""
     count = 0
     for workspace in config["allowed_workspaces"]:
         offset, total = 0, None
@@ -364,7 +284,6 @@ def count_active_workloads(api_client, config):
 
 
 def rollback_step(operation, step):
-    """Undo one step; what it says of it, for the reason that is given."""
     try:
         step()
     except SafeRequestError as error:
@@ -373,7 +292,6 @@ def rollback_step(operation, step):
 
 
 def create_workload(api_client, image, plan, run, output):
-    """Start the run attempt's idle pod and give the run its id; remove the pod if the run cannot have it."""
     workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
     entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
     body = {
@@ -456,8 +374,6 @@ def provision(args, environ):
 
 
 def fetch_verified_workload(api_client, config, workload_id, expected, missing_ok=False):
-    """The workload, when it is still the pod named expected in an allowed workspace; None for one SaFE no
-    longer has, when missing_ok. SafeRequestError for any other."""
     if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise SafeRequestError(f"{workload_id!r} is not a workload's id")
     status, workload = api_client.request_safe(
@@ -475,7 +391,6 @@ def fetch_verified_workload(api_client, config, workload_id, expected, missing_o
 
 
 def fetch_request_run(api_client, run_id, issue):
-    """The run, when it is this repository's dispatched run of run-on-safe.yml on main for the issue."""
     _, run = api_client.request_github("GET", f"/actions/runs/{run_id}")
     run = run if isinstance(run, dict) else {}
     path = run.get("path")
@@ -501,7 +416,6 @@ def fetch_request_run(api_client, run_id, issue):
 
 
 def fetch_execute_job(api_client, run_id, attempt):
-    """The attempt's one job execute, from a whole list of the attempt's jobs."""
     _, job_list = api_client.request_github(
         "GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
     )
@@ -518,11 +432,6 @@ def fetch_execute_job(api_client, run_id, attempt):
 
 
 def resolve_campaign_state(api_client, run_id, attempt, issue):
-    """What the attempt's campaign is now, as GitHub has it: `queued` while its job execute waits for its
-    pod's runner, `running` once a runner took it or it started a step; or None and why, for an attempt
-    that is no longer the run's latest, or a run or job that has ended, whose rows are the completed run's
-    wake's to write. The run must be this repository's dispatched run-on-safe on main for the issue; a
-    state GitHub does not list is refused, never taken as running."""
     run = fetch_request_run(api_client, run_id, issue)
     latest = run.get("run_attempt")
     if latest != int(attempt) or not is_strict_integer(latest):
@@ -583,8 +492,6 @@ def cleanup(args, environ):
 
 
 def find_progress_comment(api_client, issue, bot_login):
-    """The comment gh-aw's add-comment of the shepherd rewrites: the latest of its App's comments on the issue
-    that carry the shepherd's caller marker and are no reaction."""
     marker = f"<!-- gh-aw-workflow-call-id: {api_client.repository}/{SHEPHERD_WORKFLOW_ID} -->"
     progress_comment, page = None, 1
     while True:
@@ -611,7 +518,6 @@ def find_progress_comment(api_client, issue, bot_login):
 
 
 def extract_campaign_schemas(environ):
-    """The slug of CAMPAIGN_PAYLOAD and the schema path of each of its targets, in order."""
     try:
         payload = json.loads(environ.get("CAMPAIGN_PAYLOAD", ""))
     except json.JSONDecodeError as error:
@@ -632,7 +538,6 @@ def extract_campaign_schemas(environ):
 
 
 def parse_table_cells(line):
-    """The cells of a Markdown table row between its outer pipes, or None for a line that is no row."""
     stripped = line.strip()
     if len(stripped) < 2 or not stripped.startswith("|") or not stripped.endswith("|"):
         return None
@@ -640,8 +545,6 @@ def parse_table_cells(line):
 
 
 def find_track_rows(lines):
-    """(line index, cells, Track column, Status column or None) of each body row of a table with a Track
-    column."""
     rows, header, columns = [], None, None
     for index, line in enumerate(lines):
         cells = parse_table_cells(line)
@@ -664,8 +567,6 @@ def find_track_rows(lines):
 
 
 def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live):
-    """The comment's body with the links in the Track cell of each target's row, and its Status moved on to
-    the live state, never back."""
     lines = body.split("\n")
     rows_by_schema = {schema: [] for schema in schemas}
     unique_schemas = list(rows_by_schema)
@@ -750,7 +651,9 @@ def publish_track(args, environ):
 
 def main(argv, environ=None):
     environ = os.environ if environ is None else environ
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser = argparse.ArgumentParser(
+        description="Provision, track and clean up the Primus-SaFE GPU pod of a run-on-safe run."
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     for command_name in ("provision", "cleanup", "publish-track"):
         command = commands.add_parser(command_name)

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck disable=SC1091
 source "$INPUT_DIR/retry.sh"
 DEADLINE_EPOCH_SECONDS=$(( $(date +%s) + ${TIMEOUT_MINUTES%.*} * 60 - 300 ))
 export CACHE_ROOT=${CACHE_ROOT:-$CAMPAIGN_WORK_DIR/tmp} RUN_DIR=$CAMPAIGN_WORK_DIR/run REPO_DIR=$CAMPAIGN_WORK_DIR/clone
@@ -9,9 +8,6 @@ mkdir -p "$RUN_DIR" "$CACHE_ROOT/tmp"
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 remaining_minutes() { echo $(( (DEADLINE_EPOCH_SECONDS - $(date +%s)) / 60 )); }
 
-# With SHEPHERD_GPU_LOCK_FILE the pod's campaigns share its GPU: what measures on it runs under the lock, one
-# campaign at a time. The driver takes the lock itself, so what runs under it here is not given it.
-# shellcheck disable=SC2317
 run_with_gpu_lock() {
   if [[ -n ${SHEPHERD_GPU_LOCK_FILE:-} ]]; then
     flock "$SHEPHERD_GPU_LOCK_FILE" env -u SHEPHERD_GPU_LOCK_FILE -u SHEPHERD_GPU_LOCK "$@"
@@ -19,13 +15,11 @@ run_with_gpu_lock() {
     "$@"
   fi
 }
-# A driver that an earlier forge_task wrote, on a carried branch, reads the lock's old name.
 [[ -n ${SHEPHERD_GPU_LOCK_FILE:-} ]] && export SHEPHERD_GPU_LOCK=$SHEPHERD_GPU_LOCK_FILE
 
 log "bootstrap ($(remaining_minutes) min left)"
 bootstrap_runtime() { timeout 45m bash "$INPUT_DIR/bootstrap.sh" > "$RUN_DIR/bootstrap.log" 2>&1; }
 if [[ -n ${RUNTIME_DIR:-} ]]; then
-  # The pod's campaigns share one runtime: the first to come installs it, and nobody writes to it after.
   (
     flock 9
     [[ -f $RUNTIME_DIR/installed ]] && exit 0
@@ -43,13 +37,11 @@ export HOME=$CAMPAIGN_WORK_DIR/home PATH=$RUNTIME_DIR/home/.local/bin:$PATH
 export AITER_USE_SYSTEM_TRITON=1 AITER_JIT_DIR=$CAMPAIGN_WORK_DIR/aiter-jit GPU_ARCHS=gfx950 IS_SANDBOX=1
 clone_options=()
 if [[ $RUNTIME_DIR != "$CAMPAIGN_WORK_DIR" ]]; then
-  # A campaign's own home, and its own copy of what AITER built while the runtime was installed.
   clone_options=(--shared)
   mkdir -p "$HOME"
   [[ -d $RUNTIME_DIR/aiter-jit ]] && cp -r "$RUNTIME_DIR/aiter-jit" "$AITER_JIT_DIR" && chmod -R u+w "$AITER_JIT_DIR"
   export DISABLE_AUTOUPDATER=1
 fi
-# shellcheck disable=SC1091
 source "$RUNTIME_DIR/venv/bin/activate"
 
 run_stage() {
@@ -67,8 +59,6 @@ export PYTHONPATH=$REPO_DIR TMPDIR=$CACHE_ROOT/tmp
 git clone -q "${clone_options[@]}" "$RUNTIME_DIR/aklr" "$REPO_DIR" && cd "$REPO_DIR" || exit 1
 git config user.name "AKLR shepherd"; git config user.email "shepherd@users.noreply.github.com"
 if [[ -n ${START_FROM:-} ]]; then
-  # START is the tip of the branch the campaign carries, a full sha campaign_io.py checked.
-  # shellcheck disable=SC2317
   fetch_start() { git -C "$REPO_DIR" fetch -q "https://github.com/$REPOSITORY.git" "$START"; }
   if ! { retry fetch_start && git -C "$REPO_DIR" checkout -q --detach "$START"; } > "$RUN_DIR/carry.log" 2>&1; then
     log "the campaign cannot start from $START of $REPOSITORY"; tail -c 1000 "$RUN_DIR/carry.log"
@@ -79,7 +69,6 @@ MERGE_BASE_SHA=$(git merge-base "$MAIN_SHA" HEAD) || exit 0
 prepared_schema_path=$(python3 "$INPUT_DIR/campaign_io.py" schema "$spec_path" "$REPO_DIR" "$CAMPAIGN_WORK_DIR/target") || exit 0
 starting_kernel_args=()
 [[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]] && starting_kernel_args=(--starting-kernel "$CAMPAIGN_WORK_DIR/target/starting_kernel")
-# shellcheck disable=SC2153
 [[ $MODE == reoptimize ]] && starting_kernel_args+=(--anchor start)
 run_stage prepare run_with_gpu_lock timeout 30m python harness/scripts/forge_task prepare --aklr-root "$REPO_DIR" --schema-file "$prepared_schema_path" \
   --kernel-backend "$BACKEND" --run-dir "$RUN_DIR/task" "${starting_kernel_args[@]}" || exit 0

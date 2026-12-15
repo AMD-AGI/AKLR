@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import faulthandler
+import fcntl
 import hashlib
 import importlib
 import importlib.util
@@ -580,18 +582,9 @@ def _run_stress(device: str = "cuda") -> int:
     return 1 if failed else 0
 
 
-def _acquire_gpu_lock():
-    """The lock of a GPU that several tasks share, held until the driver exits: ``SHEPHERD_GPU_LOCK_FILE`` names
-    its file, or ``SHEPHERD_GPU_LOCK`` for a job queued before the rename. One driver measures at a time, so no
-    task's times hold another's work. Without either variable there is no lock."""
+def _open_gpu_lock_file():
     path = os.environ.get("SHEPHERD_GPU_LOCK_FILE") or os.environ.get("SHEPHERD_GPU_LOCK")
-    if not path:
-        return None
-    import fcntl
-
-    gpu_lock_handle = open(path, "a")  # noqa: SIM115 - closed, and the lock released, when the process ends
-    fcntl.flock(gpu_lock_handle, fcntl.LOCK_EX)
-    return gpu_lock_handle
+    return open(path, "a") if path else contextlib.nullcontext()
 
 
 def main() -> int:
@@ -627,7 +620,13 @@ def main() -> int:
     if args.publish:
         print(_publish())
         return 0
-    gpu_lock_handle = _acquire_gpu_lock()  # noqa: F841 - every mode below runs on the GPU
+    with _open_gpu_lock_file() as gpu_lock_file:
+        if gpu_lock_file is not None:
+            fcntl.flock(gpu_lock_file, fcntl.LOCK_EX)
+        return _run_gpu_mode(args)
+
+
+def _run_gpu_mode(args: argparse.Namespace) -> int:
     if args.profile_run:
         return _run_profile()
     if args.stress:

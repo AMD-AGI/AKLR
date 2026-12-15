@@ -1,9 +1,3 @@
-"""What the shepherd's agents read: its workflow sources, shared imports, playbooks and README.
-
-The frontmatter, the compiled locks and run-on-safe's jobs are test_workflows.py's; this holds only what
-the prose must say for an agent or an operator to act right.
-"""
-
 import re
 from pathlib import Path
 
@@ -32,7 +26,6 @@ REMOVED = (
     "safe/driver.py",
     "safe/run_in_pod.sh",
 )
-# The pages that tell an agent or an operator how to find a run's pod.
 POD_PAGES = [PLAYBOOK, README, SAFE_MCP]
 
 
@@ -70,7 +63,6 @@ def test_the_steps_a_page_tells_waiting_from_started_by_are_run_on_safes(path):
 @pytest.mark.parametrize("path", [*POD_PAGES, DIAGNOSE_STOPS], ids=lambda path: path.name)
 def test_a_pod_is_found_from_the_runs_record_and_never_from_a_log(path):
     text = squeezed(path)
-    # The shepherd's pass has the index; diagnose-stops reads no artifact, so it has the Track link alone.
     assert ("`workload_id`" in text) is (path != DIAGNOSE_STOPS) and "`Track`" in text
     assert "Create SaFE workload" not in text and "`provision` log" not in text and "JSON line" not in text
     assert "step | " not in text, "a campaign's lines stay in the pod: its log_tail.txt is how they are read"
@@ -89,11 +81,8 @@ def test_the_readme_says_where_a_runs_pod_record_comes_from():
         "SHEPHERD_SAFE_API_KEY",
         "Selected workflows",
         "registration_token",
-        # runs-on is read before the job has its environment, so an environment's variable never routes it.
         "`SHEPHERD_SAFE_RUNNER` must be a repository or organization variable",
-        # A group with queue: max holds at most 100 waiting runs; GitHub cancels any past that.
         "keeps at most 100 waiting",
-        # A job waits for its self-hosted runner at most 24 hours.
         "waits 24 hours for a runner",
     ],
 )

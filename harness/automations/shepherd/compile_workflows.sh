@@ -1,10 +1,4 @@
 #!/bin/bash
-# Compiles the shepherd's workflows, kept in harness/automations/shepherd/workflows/, with gh-aw v1.2.2
-# and publishes their locks to .github/workflows/ and gh-aw's files to .github/aw/. gh aw compile --dir
-# does not resolve these sources, so they are compiled in a throwaway repository of the standard layout,
-# beside .github/workflows/run-on-safe.yml, which the shepherd's dispatch names. That workflow is written
-# in .github/workflows/ by hand: the script reads it and never writes it. --check compiles the same way
-# and only compares.
 set -euo pipefail
 
 [[ $# == 0 || ($# == 1 && $1 == --check) ]] || { echo "usage: $0 [--check]" >&2; exit 2; }

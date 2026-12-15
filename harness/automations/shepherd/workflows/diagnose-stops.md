@@ -45,7 +45,6 @@ on:
         script: |
           const { owner, repo } = context.repo;
           const repository = `${owner}/${repo}`;
-          // The request given by hand names its concurrency group and its file: one canonical number only.
           const requested = (context.payload.inputs || {}).issue;
           if (context.eventName === 'workflow_dispatch' && requested && !/^[1-9][0-9]{0,9}$/.test(requested)) {
             core.setFailed(`issue is ${JSON.stringify(requested)}, not an issue number`);
@@ -57,7 +56,6 @@ on:
           const wakePath = '.github/workflows/shepherd-wake.yml';
           const releaseWorkflowPath = '.github/workflows/fortnightly-release.lock.yml';
           const failureConclusions = ['failure', 'timed_out'];
-          // A request the shepherd or diagnose-stops still has, whose label a diagnose-stops run for it may change.
           const heldStatuses = ['shepherd', 'shepherd:running', 'shepherd:needs-diagnose'];
           const statusOf = async issue => {
             const { data } = await github.rest.issues.get({ owner, repo, issue_number: Number(issue) });
@@ -66,8 +64,6 @@ on:
           core.setOutput('handover', '');
           core.setOutput('recovered', 'false');
           if (context.eventName === 'workflow_dispatch' && requested) {
-            // The shepherd's app hands a request over from a failed run of it, and this run starts once the
-            // request's group is free: a request that has gone on since to a status neither holds needs no agent.
             if (context.actor === 'aklr-shepherd[bot]') {
               const held = (await statusOf(requested)).some(label => heldStatuses.includes(label));
               core.setOutput('recovered', String(!held));
@@ -92,7 +88,6 @@ on:
             const passes = await github.rest.actions.listWorkflowRuns({
               owner, repo, workflow_id: diagnosisWorkflowPath.split('/').pop(), event: 'workflow_dispatch', per_page: 100,
             });
-            // A run the shepherd's app started for a request it handed over is no sweep.
             const last = passes.data.workflow_runs.find(run => run.id !== context.runId && run.actor?.login !== 'aklr-shepherd[bot]');
             const day = Date.now() - 24 * 3600 * 1000;
             cutoffMs = Math.max(day, last ? Date.parse(last.created_at) : Date.now() - 3600 * 1000);
@@ -115,7 +110,6 @@ on:
               if (run.head_branch !== 'main' || !failureConclusions.includes(run.conclusion)) continue;
               const hasMatchingFailure = stops.some(other => other.id !== run.id && other.display_title === run.display_title);
               if (Date.parse(run.updated_at) <= cutoffMs || (workflow.path === gpuWorkflowPath && !hasMatchingFailure)) continue;
-              // A reviewer who rejects a release fails its job `approve`, and nothing else: that is no stop.
               if (workflow.path === releaseWorkflowPath) {
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
                   owner, repo, run_id: run.id, attempt_number: run.run_attempt,
@@ -129,9 +123,6 @@ on:
           failed.sort((one, other) => one - other);
           core.info(`${context.eventName}: ${failed.join(', ') || 'none'}`);
           core.setOutput('failed_runs', failed.slice(0, 10).join(', '));
-          // A run names its request only in the title its own workflow gives it: a pass of the shepherd on an
-          // issue, a campaign, or a wake of a campaign's attempt, which GitHub reads back. Each is a run of
-          // this repository's own workflow on main.
           const ownRun = run => run.head_branch === 'main' && run.repository?.full_name === repository &&
             run.head_repository?.full_name === repository;
           const campaignRequest = run => (run.path === gpuWorkflowPath && run.event === 'workflow_dispatch' &&
@@ -153,8 +144,6 @@ on:
             }
             return campaignRequest(run);
           };
-          // Only the failure of one run hands its request to a diagnose-stops run for it alone, which holds the
-          // request's group; a sweep, and every failure of no request it can name, is diagnosed here.
           let hasFailure = failed.length > 0;
           if (isWorkflowRun && hasFailure) {
             try {
@@ -169,7 +158,6 @@ on:
           core.setOutput('has_failure', String(hasFailure));
     - name: Mint the shepherd's token to hand the request over
       id: app
-      # Only a run the compiled gate admits, of this repository's own workflow run, hands a request over.
       if: >-
         steps.check_membership.outputs.is_team_member == 'true' && !github.event.repository.fork &&
         github.event.workflow_run.repository.id == github.repository_id &&
@@ -200,8 +188,6 @@ on:
           core.setOutput('handed', 'true');
 
 concurrency:
-  # A request's run holds the request's group, which the shepherd's runs of it and run-on-safe's publish-track
-  # share; a run for failed runs, or for another label, takes a group of its own.
   group: >-
     ${{ (github.event_name == 'issues' && github.event.label.name == 'shepherd:needs-diagnose' || inputs.issue) &&
     format('shepherd-issue-{0}', github.event.issue.number || inputs.issue) ||
@@ -248,7 +234,6 @@ tools:
   edit:
   repo-memory:
     branch-name: memory/shepherd
-    # A request's run keeps only that request's file; a run for failed runs keeps none.
     file-glob: ["${{ github.event.issue.number || inputs.issue }}.md"]
     max-patch-size: 262144
     description: One file per shepherd request, <issue>.md, shared by the shepherd and diagnose-stops.
@@ -265,8 +250,6 @@ safe-outputs:
     target: "${{ github.event.issue.number || inputs.issue || '*' }}"
   replace-label:
     max: 1
-    # Only a request's run, which holds its group, changes its label. In a run for failed runs the target
-    # falls back to the triggering item, which a workflow_run or a sweep by hand lacks: gh-aw skips the call.
     target: "${{ github.event.issue.number || inputs.issue }}"
     allowed-transitions:
       - {from: "shepherd:needs-diagnose", to: "shepherd:needs-owner"}
@@ -275,7 +258,7 @@ safe-outputs:
       - {from: "shepherd", to: "shepherd:needs-owner"}
   create-issue:
     max: 1
-    title-prefix: "[shepherd-doctor] "
+    title-prefix: "[shepherd-diagnose] "
   create-pull-request:
     draft: true
     max: 1
@@ -290,7 +273,6 @@ safe-outputs:
 jobs:
   pre-activation:
     outputs:
-      # A request handed over is no stop of this run; one whose handing over failed still is.
       has_failure: ${{ steps.handover.outputs.handed == 'true' && 'false' || steps.failures.outputs.has_failure }}
       failed_runs: ${{ steps.failures.outputs.failed_runs }}
       recovered: ${{ steps.failures.outputs.recovered }}
@@ -401,8 +383,8 @@ them, the files under `.github/`, and every other script under `harness/automati
 which runs in a job that holds a token or a key. Report the change one of them needs for its owner,
 including any new path, and that a workflow's change must be compiled; do not edit them.
 
-1. Search pull requests whose body has `gh-aw-workflow-id: diagnose-stops`, and issues titled
-   `[shepherd-doctor]`, for the same cause. An open one exists: add one comment there with the new stop and
+1. Search pull requests, and issues whose title starts with `[shepherd-`, whose body has
+   `gh-aw-workflow-id: diagnose-stops`, for the same cause. An open one exists: add one comment there with the new stop and
    anything new, and end. A merged one that did not prevent this stop is evidence, not a duplicate.
 2. Make the smallest change that removes the cause. A lesson for an agent goes where that agent reads it, in
    the fewest words that would have prevented the stop. No cleanup beside it.
