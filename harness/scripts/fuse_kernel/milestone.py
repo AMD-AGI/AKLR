@@ -123,9 +123,10 @@ def parse_expect(text: str) -> dict[int, tuple[float, float]]:
     return out
 
 
-def _jit_cell(jit: dict[str, dict[int, list[str]]], c: int) -> str:
+def _jit_cell(jit: dict[str, dict[int, list[str]]], c: int, unread: dict[str, set[int]]) -> str:
     n = [len(jit[arm].get(c, [])) for arm in ("off", "on")]
-    return f"{'(!) ' if any(n) else ''}{n[0]} / {n[1]}"
+    shown = ["not checked" if c in unread[arm] else str(k) for arm, k in zip(("off", "on"), n)]
+    return f"{'(!) ' if any(n) else ''}{shown[0]} / {shown[1]}"
 
 
 def _both(off: dict, on: dict, gain: dict, key: str) -> str:
@@ -146,6 +147,7 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     out.append("|---|---|---|---|---|---|")
     gains = []
     jit = {arm: pair_report.jit_in_windows(pair / arm) for arm in ("off", "on")}
+    unread = {arm: pair_report.jit_unread(pair / arm) for arm in ("off", "on")}
     held_levels = {
         c for by in jit.values() for c, lines in by.items() if lines and c in lv
     }  # a compile in a window
@@ -162,7 +164,7 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
         out.append(
             f"| c{c} | {off.get('output_throughput', 0):.0f} -> {on.get('output_throughput', 0):.0f} "
             f"({100 * g.get('throughput', 0):+.1f}%) | {step} | {_both(off, on, g, 'median_ttft_ms')} | "
-            f"{_both(off, on, g, 'median_tpot_ms')} | {_jit_cell(jit, c)} |"
+            f"{_both(off, on, g, 'median_tpot_ms')} | {_jit_cell(jit, c, unread)} |"
         )
     if gains:
         out += [
@@ -186,7 +188,7 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     if held:
         out += [
             "",
-            "(!) a kernel compiled inside a timed window: that level's pair is not read (run it again, primed):",
+            "(!) a kernel compiled inside a timed window: that level's pair is not read (run that level alone again):",
         ]
         out += [f"- c{c} {arm}: {line[-200:]}" for c, arm, line in held]
     out += [

@@ -121,22 +121,38 @@ def stalls(arm: Path) -> list[str]:
     return out
 
 
+def _pass_windows(arm: Path) -> tuple[dict[int, tuple[float, float]], set[int]]:
+    """({C: (start, end) of the arm's level-C timed pass}, the levels whose pass json does not give them)."""
+    windows, unread = {}, set()
+    for f in arm.glob("c*_plain.json"):
+        try:
+            c = int(f.name[1:].split("_")[0])
+        except ValueError:
+            continue
+        try:
+            d = json.loads(f.read_text())
+            windows[c] = (float(d["benchmark_start_time_unix"]), float(d["benchmark_end_time_unix"]))
+        except (ValueError, KeyError, TypeError, OSError):
+            unread.add(c)
+    return windows, unread
+
+
+def jit_unread(arm: Path) -> set[int]:
+    """The levels of an arm whose compile check cannot be made: its pass json lacks benchmark_start/end_time_unix
+    (a client that does not write them), or the arm has no server.log. Such a level is not "no compile in its window";
+    the reports say it was not checked."""
+    windows, unread = _pass_windows(arm)
+    return unread | (set(windows) if not (arm / "server.log").is_file() else set())
+
+
 def jit_in_windows(arm: Path) -> dict[int, list[str]]:
     """{C: the arm's server-log lines of a kernel compiled inside level C's timed pass}. A compile there holds that
     arm's pass (a milestone's c8, run alone three times, each with one compile in an arm's window: its gain +24.9%,
     +17.8%, +17.0% against a clean +20.1%): the level's pair is not read. The log's stamps are the
-    server's clock (UTC on a pod and a node), read against the pass's benchmark_start/end_time_unix."""
+    server's clock (UTC on a pod and a node), read against the pass's benchmark_start/end_time_unix; a level whose
+    window the json does not give is absent here (``jit_unread`` names it)."""
     log = arm / "server.log"
-    windows = {}
-    for f in arm.glob("c*_plain.json"):
-        try:
-            d = json.loads(f.read_text())
-            windows[int(f.name[1:].split("_")[0])] = (
-                d["benchmark_start_time_unix"],
-                d["benchmark_end_time_unix"],
-            )
-        except (ValueError, KeyError, OSError):
-            continue
+    windows, _ = _pass_windows(arm)
     out = {c: [] for c in windows}
     if not log.is_file() or not windows:
         return out
@@ -310,10 +326,15 @@ def accuracy_lines(out: Path) -> list[str]:
             change, interval = f"{m_on - m_off:+.1f}{mark}", f"+-{half:.1f}"
         shown = [f"{m:.1f}" if m is not None else "-" for m in (m_off, m_on)]
         lines.append(f"| NIAH 8K (mean of its tasks) | {shown[0]} | {shown[1]} | {change} | {interval} | |")
-    for arm in runs:  # the served model answers rightly too: a wrong answer in accuracy.sh's sanity phase fails the arm
+    for arm in (
+        runs
+    ):  # the served model answers rightly too: a wrong answer in accuracy.sh's sanity phase fails the arm
         said = summary.sanity(str(out / arm / "acc"))
         if said and said[0] != "PASS":
-            lines += ["", f"(!) {arm}: sanity {said[0]} {said[1]}/{said[2]}: its accuracy numbers are not read"]
+            lines += [
+                "",
+                f"(!) {arm}: sanity {said[0]} {said[1]}/{said[2]}: its accuracy numbers are not read",
+            ]
             lines += [f"- {wrong}" for wrong in said[3][:6]]
     return lines
 
@@ -419,6 +440,7 @@ def pass_lines(out: Path, sfx: str, control: list[int], noise: float, stalled: l
         "|---|---|---|---|---|---|---|",
     ]
     jit = {name: jit_in_windows(out / name) for name in (off_name, on_name)}
+    unread = {name: jit_unread(out / name) for name in (off_name, on_name)}
     for c in sorted(off):
         if c not in on:
             continue
@@ -427,9 +449,16 @@ def pass_lines(out: Path, sfx: str, control: list[int], noise: float, stalled: l
             f"{name} stalled while timed: does not count" for name in (off_name, on_name) if name in stalled
         ]
         why += [
-            f"a kernel compiled in {name}'s timed window ({len(jit[name][c])}x): does not count, rerun it primed"
+            f"a kernel compiled in {name}'s timed window ({len(jit[name][c])}x): does not count, rerun that level "
+            "alone (a single level is primed)"
             for name in (off_name, on_name)
             if jit[name].get(c)
+        ]
+        why += [
+            f"{name}'s timed window is not known (no benchmark_start/end_time_unix in its pass json, or no "
+            "server.log): compiles in it were not checked"
+            for name in (off_name, on_name)
+            if c in unread[name]
         ]
         if c in control:
             why.append("a control level")
