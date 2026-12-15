@@ -84,18 +84,37 @@ repos:
         language: system
         pass_filenames: false
         files: ^(aklr/core/platform/env\.py|scripts/lint/gen_env_docs\.py|docs/env\.md)$
+      - id: env-access
+        name: AKLR_* variables are declared in env.py and read through it
+        entry: python3 scripts/lint/check_env_access.py
+        language: system
+        pass_filenames: false
+        files: ^(aklr|tests)/.*\.py$
+      # A code owner approves a change here before it is made; CI passes it on the pull request's
+      # protected-paths:approved label.
+      - id: protected-paths
+        name: no change under aklr/core/runtime without a code owner's approval
+        entry: python3 scripts/lint/check_protected_paths.py
+        language: system
+        files: ^aklr/core/runtime/
       - id: tests-layout
-        name: tests layout (tests/AGENTS.md)
+        name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
         language: system
         pass_filenames: false
         files: ^(tests|aklr)/
       - id: tests-scope
-        name: tests scope (tests/AGENTS.md)
+        name: tests scope (public API only, no kernel, reference, baseline or GPU tests)
         entry: python3 scripts/lint/check_tests_scope.py
         language: system
         pass_filenames: false
         files: ^tests/
+      - id: skills
+        name: every skill has its SKILL.md frontmatter, and its links lead to files
+        entry: python3 scripts/lint/check_skills.py
+        language: system
+        pass_filenames: false
+        files: \.md$
       - id: shepherd-workflows
         name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
         entry: gh aw lint

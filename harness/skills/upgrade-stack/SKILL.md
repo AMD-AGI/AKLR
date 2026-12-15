@@ -285,8 +285,8 @@ review, and that is the first time anybody is asked.
 ## Boundary
 
 - Do not edit anything under `aklr/core/runtime/`. When the upgrade cannot be done without it,
-  stop before editing and tell a code owner on the PR which files, what change and why, as the
-  repository's `AGENTS.md` says: in the body, under its own heading.
+  stop before editing and tell a code owner on the PR which files, what change and why (the
+  `protected-paths` pre-commit hook rejects the edit): in the body, under its own heading.
 - Do not change anything under `.github/`. What the new stack needs there goes to `main` in a
   PR of its own (Procedure, steps 1 and 8).
 - Do not change or call `qualify-downstream`.

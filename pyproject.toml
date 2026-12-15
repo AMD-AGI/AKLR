@@ -78,6 +78,11 @@ ignore = [
 # The benchmark tests import their packages (agentx, e2e_perf, kernels_report, utils)
 # from benchmarks/.
 pythonpath = ["benchmarks"]
+# A marker is registered in a conftest.py; an unregistered one is an error.
+addopts = "--strict-markers"
+# A test is fast: what takes longer belongs in validation (pytest-timeout, requirements/test.txt; the
+# GPU jobs pass their own --timeout).
+timeout = 120
 
 [tool.coverage.run]
 branch = true

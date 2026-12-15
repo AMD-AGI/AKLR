@@ -10,9 +10,7 @@ automatically copying every kernel-related commit.
 
 ## Required Context
 
-Read the harness [rules](../../rules.md), [gates](../../gates.md), current
-[gate configuration](../../gate-config.md), and
-[references/workflow.md](references/workflow.md).
+Read [references/workflow.md](references/workflow.md).
 
 ## Responsibilities
 

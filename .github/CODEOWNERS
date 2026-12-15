@@ -1,7 +1,7 @@
 *	@xiaobochen-amd @jiejingzhangamd @zhenhuang12 @irvineoy @kyle-256 @RuibinCheung
 
 # A contract's accuracy and performance declarations: maintained and reviewed by people, not unit-tested
-# (tests/AGENTS.md).
+# (the tests-scope pre-commit hook).
 /aklr/plugins/**/reference.py	@xiaobochen-amd @jiejingzhangamd @zhenhuang12 @irvineoy @kyle-256 @RuibinCheung
 /aklr/plugins/**/baseline.py	@xiaobochen-amd @jiejingzhangamd @zhenhuang12 @irvineoy @kyle-256 @RuibinCheung
 

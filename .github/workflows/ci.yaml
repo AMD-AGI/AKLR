@@ -153,6 +153,9 @@ jobs:
       - name: Run pre-commit
         id: precommit
         uses: pre-commit/action@v3.0.1
+        env:
+          # A pull request changes aklr/core/runtime only under a code owner's protected-paths:approved label.
+          PROTECTED_PATHS_APPROVED: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'protected-paths:approved')) && '1' || '0' }}
         with:
           extra_args: ${{ steps.lint.outputs.args }}
       # export check and the audit load the default registry, which imports the ops' apis and torch.
@@ -174,6 +177,10 @@ jobs:
             PYTHONPATH=. python -c "$AKLR_MEASUREMENT_CURRENT" "$sha" ||
               { echo "::error::Measured at $sha, before aklr/core or stack.json changes on main; a later publish-measurement rebuilds this PR without it"; exit 1; }
           done
+      - name: Test the lint scripts
+        run: |
+          python -m pip install pytest
+          python -m pytest scripts/lint/tests -q
       # CI only checks; authors export the schemas locally.
       - name: Check exported files
         id: export
