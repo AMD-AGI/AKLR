@@ -33,7 +33,7 @@
 #   is (1900 GiB): a server that registers its host KV with the GPU driver (vLLM's CPU offload, about 209 GB a rank
 #   on Kimi-K3) filled a bare node, and the pages' migration once it was ready held the first prefill 1.5 s to over
 #   10 minutes, ranks spinning at 0% GPU; under the cap nothing migrates.
-#   CPUS caps the box's CPU share (docker --cpus, all of the host's by default); CPUSET pins it to some host CPUs
+#   CPUS caps the box's CPU share (docker --cpus, all of the host's cores online by default, not `nproc`: that is the caller's affinity, 1 under spur exec); CPUSET pins it to some host CPUs
 #   (--cpuset-cpus, e.g. 188-235): a share alone lets compile and load threads run on the cores a timing arm beside it
 #   uses, a pin keeps them off.
 #   SHARED: the node's shared directories mounted read-write at the same path (comma-separated; by default the
@@ -288,7 +288,7 @@ PY
   for d in "${ro_dirs[@]}"; do [ -d "$d" ] || die "no directory $d (--ro)"; MOUNTS+=(-v "$d:$d:ro"); done
   # --init: an init reaps a stopped server's orphans (with sleep as pid 1 a capture run left 20 defunct workers)
   docker run -d --init --name "$NAME" --network host --ipc=host --device=/dev/kfd "${DEVICES[@]}" --group-add video \
-    --security-opt seccomp=unconfined --ulimit memlock=-1:-1 --ulimit core=0 --cpus "${CPUS:-$(nproc)}" ${CPUSET:+--cpuset-cpus "$CPUSET"} \
+    --security-opt seccomp=unconfined --ulimit memlock=-1:-1 --ulimit core=0 --cpus "${CPUS:-$(getconf _NPROCESSORS_ONLN)}" ${CPUSET:+--cpuset-cpus "$CPUSET"} \
     ${MEMORY:+--memory "$MEMORY" --memory-swap "$MEMORY"} \
     "${VISIBLE[@]}" -e HSA_COREDUMP_PATTERN=/dev/null -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 \
     -e AITER_JIT_DIR="$WORK/cache/aiter-jit" -e TRITON_CACHE_DIR="$WORK/cache/triton" \
