@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """What the book knows about one task, by its shapes: run this before planning or writing a kernel.
 
-    python analysis/advise.py <schema.json> [--times times.json] [--top 5]
+    python harness/scripts/kernel_book/advise.py <schema.json> [--times times.json] [--top 5]
+
+One of AKLR's own tools beside the book (harness/skills/kernel-optimization-book): the book does not depend on it.
 
 Prints, for the op and workloads of an AKLR schema:
 
@@ -11,8 +13,8 @@ Prints, for the op and workloads of an AKLR schema:
    source (when a structure applies, when it does not, why it is fast, what lost against it, its code);
 3. the delivered kernels of the same op nearest to this shape, nearest first, each with the case that describes
    it: the source to port once its case is read (a kernel tuned at another shape carries that shape's constants);
-4. the comparisons measured near this shape, by the decision they inform (`analysis/points.jsonl`): which
-   structure won at which shape, by how much, and the test case that shows it. A decision measured only far from
+4. the comparisons measured near this shape, by the decision they inform (`points.jsonl` beside this script): which
+   structure won at which shape, by how much, and the page's evidence line that shows it. A decision measured only far from
    this task is listed as open: one to measure, not to take from a page.
 
 Distances are in octaves: the sum over the axes two shapes share of |log2 of their ratio|.
@@ -29,9 +31,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BOOK = HERE.parent
+BOOK = HERE.parents[1] / "skills" / "kernel-optimization-book"
+REPOSITORY = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-sys.path.insert(1, str(BOOK / "maintenance"))
 import book_sources  # noqa: E402
 import roofline  # noqa: E402
 
@@ -435,7 +437,7 @@ _MAPPED_FILES: dict[str, dict[str, tuple[str, str]]] = {}
 
 
 def mapped_texts(root: Path) -> dict[str, tuple[str, str]]:
-    """Per source text that a case page carries as a whole kernel: the file under `cases/sources/` and its page.
+    """Per source text written as a whole kernel for a case page: its file under `sources/` beside this script, and the page.
     A delivered kernel is described by the page that carries its text; a page that only states its N and K may
     describe another text of the shape."""
     key = str(root)
@@ -454,7 +456,10 @@ def mapped_texts(root: Path) -> dict[str, tuple[str, str]]:
                 except (OSError, ValueError):
                     continue
                 folder = "" if "." in entry else "/"
-                where = (f"cases/sources/{page}/{entry}{folder}", f"cases/{page}.md")
+                where = (
+                    f"{(book_sources.DATA / 'sources').relative_to(REPOSITORY)}/{page}/{entry}{folder}",
+                    f"cases/{page}.md",
+                )
                 found.setdefault(text_key(raw), where)
                 if not record.get("source"):
                     lines.append((code_lines(raw), where))
@@ -504,7 +509,7 @@ HOST_ENTRY_LINES = 40  # a host entry beside a carried kernel file: the call, no
 
 
 def carried_text(root: Path, raw: dict) -> tuple[str, str] | None:
-    """The file under `cases/sources/` that is a kernel definition's text, and its page: its whole sources, or,
+    """The file under `sources/` beside this script that is a kernel definition's text, and its page: its whole sources, or,
     where a page carries one file of a definition, that file beside sources of at most `HOST_ENTRY_LINES` lines."""
     table = mapped_texts(root)
     whole = table.get(text_key(raw))
@@ -914,7 +919,7 @@ def _axis_gap(value: float, spans: list[tuple[int, int]]) -> float:
 
 def case_pages() -> list[dict]:
     """Every case page: its path, title, front matter text, ops, dtypes, regimes, toolchain and code entries, and from
-    analysis/cases/<page>.json the contracts it is written for and patterns over the names of the kernels it covers."""
+    cases/<page>.json the contracts it is written for and patterns over the names of the kernels it covers."""
     pages = []
     legacy = HERE / "case_kernels.json"  # the one table of a book that has not moved to a file per page
     table = json.loads(legacy.read_text()) if legacy.is_file() else {}
@@ -922,7 +927,7 @@ def case_pages() -> list[dict]:
         try:
             record = json.loads(mapped.read_text())
         except ValueError as error:
-            raise SystemExit(f"analysis/cases/{mapped.name}: not valid JSON: {error}") from None
+            raise SystemExit(f"cases/{mapped.name}: not valid JSON: {error}") from None
         if "contracts" in record or "kernels" in record:
             table[mapped.stem] = record
     for path in sorted((BOOK / "cases").glob("*.md")):
@@ -971,18 +976,18 @@ IMPORTED = (
 
 
 def case_sources(page: dict) -> list[tuple[str, str, str, str]]:
-    """The whole kernels a case page carries under cases/sources/<page>/: each file, or folder for a kernel of several
-    files, as its path in the book, the language it is written in (read from its import lines) with its number of
+    """The whole kernels written for a case page under sources/<page>/ beside this script: each file, or folder for a
+    kernel of several files, as its path from the repository's root, the language it is written in (read from its import lines) with its number of
     lines, what the page's table says it is, and the kernel definition it is written from (a path from the
     checkout's root; empty for a committed file). The kernels a page maps are written first, each time, from the
-    kernel definitions analysis/cases/<page>.json names (maintenance/book_sources.py): git keeps no copy of them, a
+    kernel definitions cases/<page>.json names (book_sources.py): git keeps no copy of them, a
     copy written earlier may be of a kernel delivered anew since, and what else an earlier run left in the folder is
     removed. A cache or a hidden file in a committed folder is not listed."""
-    folder = BOOK / "cases" / "sources" / page["stem"]
+    folder = book_sources.DATA / "sources" / page["stem"]
     try:
         book_sources.write(page["stem"])
     except book_sources.Unresolved as error:
-        print(f"cases/sources/{page['stem']}/ is not all written: {error}", file=sys.stderr)
+        print(f"sources/{page['stem']}/ is not all written: {error}", file=sys.stderr)
     try:
         mapped = book_sources.mapping().get(page["stem"], {})
     except book_sources.Unresolved:
@@ -1009,7 +1014,7 @@ def case_sources(page: dict) -> list[tuple[str, str, str, str]]:
             language = next((name for name, imported in IMPORTED if imported.search(text)), "Python")
         lines = sum(len(path.read_text(errors="replace").splitlines()) for path in files)
         size = f"{lines} lines" + (f" in {len(files)} files" if len(files) > 1 else "")
-        path = entry.relative_to(BOOK).as_posix() + ("/" if entry.is_dir() else "")
+        path = entry.relative_to(REPOSITORY).as_posix() + ("/" if entry.is_dir() else "")
         record = mapped.get(entry.name)
         definition = book_sources.definition_path(root, record) if record and root else ""
         found.append((path, f"{language}, {size}", what.get(entry.name, ""), definition))
@@ -1200,7 +1205,7 @@ def case_fit(raw: dict, page: dict) -> tuple[bool, float, str] | None:
         re.findall(r"\d+", re.sub(r"\d+(?:[x×]\d+)+", " ", page["title"]))
     )  # not the 16x16x128 of an MFMA
     hits = sorted(name for name, value in axes.items() if str(value) in numbers)
-    note = "no analysis/cases/<page>.json names its contracts; " + (
+    note = "no cases/<page>.json names its contracts; " + (
         f"numbers in its title equal this task's {', '.join(hits)} (a match of digits: read the title)"
         if hits
         else "none of this task's axis values is in its title"
@@ -1427,7 +1432,7 @@ def case_of(raw: dict) -> str:
 def aiter_kernels(op: str) -> list[tuple[dict, bool]]:
     """aiter's own kernels the book names for ``op`` (analysis/aiter_kernels.json), each with whether the file exists
     in the aiter this Python imports (True when no aiter is importable: nothing to check against)."""
-    table = json.loads((HERE / "aiter_kernels.json").read_text())
+    table = json.loads((BOOK / "analysis" / "aiter_kernels.json").read_text())
     import importlib.util
 
     try:
@@ -1443,7 +1448,7 @@ def aiter_kernels(op: str) -> list[tuple[dict, bool]]:
 def aiter_parts(op: str) -> list[dict]:
     """aiter's FlyDSL kernels of the parts of ``op``: the entries of analysis/aiter_kernels.json under a pattern
     (a key with ``*``) that the op's name matches."""
-    table = json.loads((HERE / "aiter_kernels.json").read_text())
+    table = json.loads((BOOK / "analysis" / "aiter_kernels.json").read_text())
     return [
         entry
         for key, entries in table.items()
@@ -1476,7 +1481,7 @@ def nearest_points(
     caller's prefix counts as the op's, and a name is compared without its underscores (`rms_norm` is `rmsnorm`).
     When nothing is recorded under the op's name, the places recorded under its family's (the schema's `op_type`)
     stand in. Probe kernels are left out: `roofline.py` carries their floors."""
-    file = BOOK / "analysis" / "points.jsonl"
+    file = HERE / "points.jsonl"
     by_decision: dict[str, list[tuple[float, dict]]] = {}
     if not file.exists():
         return []
@@ -1485,7 +1490,7 @@ def nearest_points(
         return name.replace("_", "")
 
     points = [json.loads(line) for line in file.read_text().splitlines()]
-    points = [p for p in points if p.get("decision") and not p["check"].startswith("checks/probe__")]
+    points = [p for p in points if p.get("decision")]  # a probe's point informs no decision
     # the same op under a model's or a caller's name
     related = [p for p in points if plain(p["op"]) == plain(op) or op.endswith("_" + p["op"])]
     if not related and family:
@@ -1803,7 +1808,7 @@ def main() -> int:
                 "only grows with the size: there the stored speedup and the times of part 4 say more"
                 + (
                     f". Where compute sets the floor it is computed at {roofline.BF16_FLOPS / 1e12:.0f} TF/s; "
-                    "analysis/roofline.py notes that a whole bf16 GEMM has reached 1476-1512 TF/s (a note, with "
+                    "roofline.py notes that a whole bf16 GEMM has reached 1476-1512 TF/s (a note, with "
                     "no evidence line): the last tenth or so over a compute floor may not be time left"
                     if op.startswith(("gemm", "bmm"))
                     and any(str(row.get("set_by", "")).startswith("compute") for row in rows)
@@ -1918,10 +1923,7 @@ def main() -> int:
         whole = case_sources(page)
         carried += bool(whole)
         if not whole:
-            print(
-                "  (this page has no kernel under `cases/sources/`: what it has is in its `## Code` entries, a whole "
-                "kernel among them where an entry says so)"
-            )
+            print("  (no whole kernel is written for this page: what it has is in its `## Code` entries)")
         for path, size, what, definition in whole:
             relation = kernel_relation(schema, args.schema, root, definition, by_text)
             if not definition:
@@ -2005,7 +2007,7 @@ def main() -> int:
     if cases:
         print(
             "This tool writes the whole kernels of the pages it lists; for a case page reached by a link, "
-            "`python maintenance/book_sources.py <page>` writes that page's (CONTRIBUTING.md § Code)."
+            "`python harness/scripts/kernel_book/book_sources.py <page>` writes that page's."
         )
         print(
             "A case's measured line says at which sizes its kernel won: a page that wins at two sizes of thirteen "
@@ -2061,16 +2063,16 @@ def main() -> int:
             f"This task's own kernel [{mine_language}], {own_verdict}: any other kernel is judged against that."
         )
     if own_verdict and weak_runs(schema):
-        pattern = BOOK / "patterns" / "delivered_kernel_under_bar.md"
+        pattern = BOOK / "patterns" / "slower_than_baseline_at_some_sizes.md"
         own_page = case_of(schema)
         has_row = bool(own_page) and pattern.is_file() and own_page in pattern.read_text()
         print(
             f"  under {WON}: {weak_runs(schema)} ("
             + (
-                "patterns/delivered_kernel_under_bar.md has rows of this task's case page: read whether one is of "
+                "patterns/slower_than_baseline_at_some_sizes.md has rows of this task's case page: read whether one is of "
                 "this kernel's sizes; its § Rule out first applies to any)"
                 if has_row
-                else "patterns/delivered_kernel_under_bar.md has no row of this task's case page: its causes are "
+                else "patterns/slower_than_baseline_at_some_sizes.md has no row of this task's case page: its causes are "
                 "those of other kernels, its § Rule out first applies to any)"
             )
         )
@@ -2902,7 +2904,7 @@ def main() -> int:
     near = [item for item in ranked if item[0] <= args.within]
     if not ranked:
         print(
-            "No measured comparison of this op is recorded (analysis/points.jsonl): what the case pages of part "
+            "No measured comparison of this op is recorded (points.jsonl): what the case pages of part "
             "2 store side by side (their `## Result`; pages of related ops where none is of this op) is all the "
             "book has; time the candidates."
         )

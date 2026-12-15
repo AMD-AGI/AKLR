@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Do the files analysis/cases/<page>.json still describe the case pages and the kernels of the checkout at hand?
+"""Do the files cases/<page>.json beside this script still describe the book's case pages and the kernels of the checkout?
 
-    python maintenance/book_case_kernels.py            # the checkout this book is kept in
-    python maintenance/book_case_kernels.py /path/to   # another checkout
-    python maintenance/book_case_kernels.py --weak     # also list the weak sizes on texts no page carries
-    python maintenance/book_case_kernels.py --stored <page>   # the pairs stored today with the page's whole kernels
+    python harness/scripts/kernel_book/book_case_kernels.py            # the checkout these tools are kept in
+    python harness/scripts/kernel_book/book_case_kernels.py /path/to   # another checkout
+    python harness/scripts/kernel_book/book_case_kernels.py --weak     # also list the weak sizes on texts no page carries
+    python harness/scripts/kernel_book/book_case_kernels.py --stored <page>   # the pairs stored today with the page's whole kernels
 
 The table says, per case page, which contracts the page is written for and patterns over the names of the kernel
-definitions it covers (`analysis/advise.py` prints from it whether a page is written for a task's op and shape).
+definitions it covers (`advise.py` prints from it whether a page is written for a task's op and shape).
 Exit 1 when an entry names a page that is not there, a contract with no kernel definition in the checkout, or a
 pattern that matches none; a case page of an op other than GEMM that the table does not list is reported and does
 not fail (the tool then falls back on the digits in its title). Needs no GPU.
@@ -17,7 +17,8 @@ It also reports, without failing, a page the kernels have moved away from:
 - STALE: the page's `## Code` excerpts are no longer in the kernels delivered for its op. The line gives the share of
   the page's excerpt lines found in the delivered sources its patterns match. A low share means the kernels were
   rebuilt after the page was written: its Mechanism and Result describe the earlier ones.
-- DRIFT: an Evidence line that cites values stored with the kernels writes them "speedup (kernel µs)", as `1.074
+- DRIFT: an Evidence line that cites values stored with the kernels (its bracket reads "the speedup over the baseline
+  and the kernel time", one run per kernel) writes them "speedup (kernel µs)", as `1.074
   (48.0)`. Each such pair is looked for among the sizes stored with the kernels the page covers: the definitions its
   whole kernels come from, those of its contracts that its patterns match, and for a GEMM page every GEMM definition.
   A pair that is not there was measured anew or mistyped: the line names the pairs to read again. On a page whose
@@ -30,7 +31,7 @@ It also reports, without failing, a page the kernels have moved away from:
   the best speedup stored for it over all kernel definitions is under 1.05, a run is likely to be given that size;
   the line counts, per kernel name, the sizes whose best value is held by a source text that no case page carries
   as a whole kernel. A run on such a size is led to the page that states its shape, which describes a sibling
-  text: carry the text (`analysis/cases/<page>.json`) and say on the page what differs.
+  text: carry the text (`cases/<page>.json`) and say on the page what differs.
 
 `--stored <page>` prints, per whole kernel the page maps, the sizes stored with it today as `size: speedup (µs)`:
 what an Evidence line of stored values holds, to write one or to correct one that DRIFT names.
@@ -46,7 +47,9 @@ from pathlib import Path
 
 import book_sources
 
-BOOK = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+BOOK = HERE.parents[1] / "skills" / "kernel-optimization-book"
+DATA = HERE  # the mapping files, cases/<page>.json
 
 
 def checkout(argument: str | None) -> Path:
@@ -105,6 +108,10 @@ def table_pairs(text: str) -> list[tuple[float, float]]:
     return [(float(a), float(b)) for a, b in pairs if NUMBER.fullmatch(a) and NUMBER.fullmatch(b)]
 
 
+# An Evidence line of values read from the kernels' definitions says so in its bracket, in the book's words.
+STORED_MARKS = ("stored", "the speedup over the baseline and the kernel time")
+
+
 def stored_pairs(page: Path) -> dict[str, list[tuple[float, float]]]:
     """Per Evidence line of a case page that cites values stored with kernels (its bracket says "stored"), the
     "speedup (kernel µs)" pairs the line writes. When every Evidence line of the page is of that kind, also the pairs
@@ -115,7 +122,7 @@ def stored_pairs(page: Path) -> dict[str, list[tuple[float, float]]]:
     for line in evidence.splitlines():
         head = re.match(r"- (E\d+) \[([^\]]*)\]", line)
         if head:
-            kinds.append("stored" in head.group(2))
+            kinds.append(any(mark in head.group(2) for mark in STORED_MARKS))
             pairs = [(float(speedup), float(time)) for speedup, time in PAIR.findall(line)]
             if kinds[-1] and pairs:
                 cited[head.group(1)] = pairs
@@ -141,7 +148,7 @@ def read_record(path: Path) -> dict:
 def whole_definitions(book: Path, page: str, root: Path | None = None) -> set[str]:
     """The definitions a page's whole kernels come from, as paths from the checkout's root (`root`, else the one
     above the book): what each entry under `sources` in its mapping file resolves to (`book_sources.resolve`)."""
-    record = book / "analysis" / "cases" / f"{page}.json"
+    record = DATA / "cases" / f"{page}.json"
     sources = read_record(record).get("sources") or {} if record.is_file() else {}
     root = root or next((folder for folder in book.parents if (folder / "aklr" / "plugins").is_dir()), None)
     if root is None:
@@ -154,11 +161,11 @@ def whole_definitions(book: Path, page: str, root: Path | None = None) -> set[st
 
 def case_table(book: Path) -> dict[str, dict]:
     """Per case page, the contracts it is about and the patterns over the kernel definitions it covers: the page's
-    file `analysis/cases/<page>.json` (and `analysis/case_kernels.json`, where a book still has that one table)."""
-    legacy = book / "analysis" / "case_kernels.json"
+    file `cases/<page>.json` (and `case_kernels.json`, where that one table is still kept)."""
+    legacy = DATA / "case_kernels.json"
     table = read_record(legacy) if legacy.is_file() else {}
     table = {page: entry for page, entry in table.items() if not page.startswith("_")}
-    for path in sorted((book / "analysis" / "cases").glob("*.json")):
+    for path in sorted((DATA / "cases").glob("*.json")):
         record = read_record(path)
         if "contracts" in record or "kernels" in record:
             table[path.stem] = record
@@ -178,7 +185,7 @@ def unpinned(
     `drifted`; `root` the checkout the definitions are in."""
     languages = {definition: language for definition, _, _, _, _, language in measured}
     lines = []
-    for record in sorted((book / "analysis" / "cases").glob("*.json")):
+    for record in sorted((DATA / "cases").glob("*.json")):
         page = book / "cases" / f"{record.stem}.md"
         whole = whole_definitions(book, record.stem, root)
         if not whole or not page.is_file():
@@ -235,7 +242,7 @@ HOST_ENTRY_LINES = 40  # a host entry beside a carried kernel file: the call, no
 def stored_lines(book: Path, root: Path, page: str) -> list[str]:
     """Per whole kernel a case page maps: its file, the axes that tell its sizes apart, and `size: speedup (µs)`
     for every size stored with its definition, in the order of the sizes; a kernel that stores nothing says so."""
-    record = book / "analysis" / "cases" / f"{page}.json"
+    record = DATA / "cases" / f"{page}.json"
     lines = []
     for entry, mapped in (read_record(record).get("sources", {}) if record.is_file() else {}).items():
         name = f"`{entry}`" if "." in entry else f"`{entry}/`"
@@ -284,7 +291,7 @@ def uncarried(book: Path, root: Path) -> list[tuple[str, int]]:
     all but 2% of its lines are lines of a whole kernel a page maps (the same text but for a table or a constant)."""
     carried, files = set(), set()  # whole texts, and single files a page carries of a definition
     whole: list[frozenset[str]] = []  # the lines of each whole kernel a page maps
-    for record in sorted((book / "analysis" / "cases").glob("*.json")):
+    for record in sorted((DATA / "cases").glob("*.json")):
         for entry in read_record(record).get("sources", {}).values():
             try:
                 raw = json.loads(book_sources.located(root, entry).read_text())

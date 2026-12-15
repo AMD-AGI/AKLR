@@ -132,7 +132,7 @@ whose MFMAs already covered 16 `ds_read_b128` and 2 DMAs cost 2.3%.
 (`schedule_sync.md`).
 
 **Static shadow accounting is a prefilter only:** discard candidates with it, rank survivors by measurement
-(*(field, E34)* every static model misranked arms on some body).
+(*(field, E34)* two static measures each misranked an arm).
 
 In FlyDSL: `../flydsl/attention.md` § registers_occupancy §8.
 

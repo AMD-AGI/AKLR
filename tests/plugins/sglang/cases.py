@@ -228,6 +228,62 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
+    # top-k list per token, sglang's padded V4 pages; then the same with the inverse RoPE
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 1,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": None,
+            "positions": None,
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": False, "has_positions": False},
+        layout_variant_name="padded_pages",
+    ),
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 32,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": "float32",
+            "positions": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": True, "has_positions": True},
+        layout_variant_name="padded_pages",
+    ),
     # GLM-5.2's DSA indexer shrunk: 16 heads (32 on GLM-5.2) and narrow projections, its
     # 128-value heads and keys, 64-value RoPE part and one index-K page as sglang holds them on
     # aiter
@@ -662,6 +718,54 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "qkvg": "bfloat16",
             "bfa": "bfloat16",
             "forget_gate": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's dense projection from an fp8 copy shrunk: two 16-row tiles of a 512-wide weight
+    PointSpec(
+        contract_id="kimi_k3_fp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float32", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same in MXFP8 (W8A8): x quantized every call, the weight's codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
+    PointSpec(
+        contract_id="kimi_k3_fp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float32",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float32",
+            "out": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same in MXFP8 (W8A8): the gate_up and latent rows' codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float8_e8m0",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float8_e8m0",
+            "out": "float32",
         },
         attrs={},
         layout_variant_name="row_major",
@@ -1989,6 +2093,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
+    # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
+    PointSpec(
+        contract_id="mxfp8_linear@1.0",
+        axes={"m": 6, "n": 64, "k": 256},
+        dtypes={
+            "x": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w": "float8_e4m3fn",
+            "w_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
     ),
     # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
     # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;

@@ -95,8 +95,8 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - **A register transpose** (`ds_bpermute`, about 8 permutes and 12 selects per operand) has paid where one transpose
   is reused across many tiles: *(field, E11)* a sparse-MLA backward whose waves each own a d-tile and transpose Q once,
   shipped with a dS/P register prefetch, gained +11.8% (kernel 1.21×, both changes together) on the one shape it was
-  first enabled for; with fewer rank tiles it lost to the tuned kernel until the transpose burst overlapped the HBM
-  loads, then won 1.04–1.35× in isolation.
+  first enabled for; with fewer rank tiles the tuned kernel stayed until the transpose burst overlapped the HBM
+  loads, then it won 1.04–1.35× in isolation.
   Per-tile transposes: *(field, E12)* a sparse-MLA forward's P·V −77%.
 - **Fewer LDS instructions is not the currency.** *(field, E14)* Collapsing transposed-read pairs into `ds_read_b128`
   ran 1.65–1.87% slower: `lgkmcnt(0)` waits 53 → 118–119. Count graded waits, not reads.
