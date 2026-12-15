@@ -30,6 +30,12 @@ def _layer(module):
     return type("Attention", (), {"__module__": module})()
 
 
+@pytest.fixture(autouse=True)
+def eager(monkeypatch):
+    """No stream is capturing here; a ROCm build of torch with no visible device raises when asked."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+
+
 @pytest.fixture
 def tp(monkeypatch):
     """vLLM's TP group of 4 with its device communicator, a forward context of MiniMax-M3's attention layers, the
