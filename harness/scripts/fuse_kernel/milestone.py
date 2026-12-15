@@ -146,9 +146,13 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     out.append("|---|---|---|---|---|---|")
     gains = []
     jit = {arm: pair_report.jit_in_windows(pair / arm) for arm in ("off", "on")}
+    held_levels = {
+        c for by in jit.values() for c, lines in by.items() if lines and c in lv
+    }  # a compile in a window
     for c, d in lv.items():
         off, on, g = d["off"], d["on"], d["gain"]
-        gains.append(g.get("throughput", 0.0))
+        if c not in held_levels:
+            gains.append(g.get("throughput", 0.0))
 
         step = (
             f"{off['median_itl_ms']:.2f} -> {on['median_itl_ms']:.2f} (decode rate {100 * g['decode']:+.1f}%)"
@@ -163,8 +167,15 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     if gains:
         out += [
             "",
-            f"mean throughput gain over {len(gains)} levels: **{100 * statistics.fmean(gains):+.1f}%**",
+            f"mean throughput gain over {len(gains)} levels: **{100 * statistics.fmean(gains):+.1f}%**"
+            + (
+                f" (c{', c'.join(map(str, sorted(held_levels)))} left out: a compile in its window)"
+                if held_levels
+                else ""
+            ),
         ]
+    elif held_levels:
+        out += ["", "no mean throughput gain: every level has a compile in its window"]
     held = [
         (c, arm, line)
         for arm, by in jit.items()
@@ -222,6 +233,11 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
             got = lv.get(c, {}).get("gain", {}).get("throughput")
             if got is None:
                 out.append(f"| c{c} | {lo:+.1f} to {hi:+.1f} | - | not measured |")
+                continue
+            if c in held_levels:  # its pair is not read: a compile in its window moved one arm
+                out.append(
+                    f"| c{c} | {lo:+.1f} to {hi:+.1f} | {100 * got:+.1f} | not read: a compile in its window |"
+                )
                 continue
             p = 100 * got
             far = p < lo - OFF_BY or p > hi + OFF_BY
