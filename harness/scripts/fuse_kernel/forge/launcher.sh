@@ -257,7 +257,7 @@ fi
 # card idle meanwhile)
 loop_hours() {
   local h
-  h=$(awk -v s="$(($(date -u -d "${1%Z}Z" +%s) - $(date -u +%s)))" 'BEGIN { printf "%.1f", s / 3600 - 1 / 3 }')
+  h=$(awk -v s="$(($(date -u -d "${1%Z}Z" +%s) - $(date -u +%s)))" 'BEGIN { printf "%.1f", int((s / 3600 - 1 / 3) * 10) / 10 }')
   awk -v h="$h" 'BEGIN { exit !(h >= 1.0) }' && return 0
   echo "only $h h of loop before $1 (the end less 20 minutes; the loop needs 1.0): a later --end, or --max-hours" \
     "1.0 (the loop then ends about $(date -u -d '+80 minutes' +%H:%M) UTC, past this end; 30 minutes of it the" \

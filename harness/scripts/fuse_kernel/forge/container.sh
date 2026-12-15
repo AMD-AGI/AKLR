@@ -438,16 +438,17 @@ fi
 # counts, and two rounds only caught it up
 start_vs_served() {
   (cd "$RUN/workspace" && timeout 3600 python3 driver.py --bench-mode) > "$T/logs/start_kernel_bench.log" 2>&1
-  local rc=$? said
+  BENCH_RC=$?  # the bench's own: PREPARE_ONLY says it too
+  local said
   said=$(python3 "$B/start_vs_served.py" "$T/logs/start_kernel_bench.log" "$RUN/baseline.json" "$T/start_vs_served.txt" \
     "${FORGE_START_MIN:-0.98}")
   SVS=$?
-  st "START_VS_SERVED bench rc=$rc: $said ($T/start_vs_served.txt)"
+  st "START_VS_SERVED bench rc=$BENCH_RC: $said ($T/start_vs_served.txt)"
 }
 
 if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this stack, beside baseline.json's
   start_vs_served
-  st "PREPARE_ONLY: rc=0 $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
+  st "PREPARE_ONLY: rc=$BENCH_RC $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
   # the tag's own follow-up on the same card, if it has one ($T/after_prepare.sh, given RUN, T, A and KDIR)
   if [ -f "$T/after_prepare.sh" ]; then
     env RUN="$RUN" T="$T" A="$A" KDIR="$KDIR" timeout 5400 bash "$T/after_prepare.sh" > "$T/logs/after_prepare.log" 2>&1
@@ -472,9 +473,13 @@ if [ ! -f "$RUN/workspace/forge_experiments/run_state.json" ]; then
 fi
 
 # 4. the loop, fitted to the job's end (20 min kept), in a process group of its own
-if [ -n "${MAX_HOURS:-}" ]; then H=$MAX_HOURS; else
-  H=$(python3 -c "import datetime as d,os; e=d.datetime.fromisoformat(os.environ['END_UTC'].replace('Z','+00:00')); e=e if e.tzinfo else e.replace(tzinfo=d.timezone.utc); r=(e-d.datetime.now(d.timezone.utc)).total_seconds()/3600-1/3; print(f'{int(r*10)/10:.1f}')")
-fi
+# its hours: --max-hours as given, else what is left before the job's end less 20 minutes, rounded down to a tenth
+loop_hours() {
+  if [ -n "${MAX_HOURS:-}" ]; then echo "$MAX_HOURS"; else
+    python3 -c "import datetime as d,os; e=d.datetime.fromisoformat(os.environ['END_UTC'].replace('Z','+00:00')); e=e if e.tzinfo else e.replace(tzinfo=d.timezone.utc); r=(e-d.datetime.now(d.timezone.utc)).total_seconds()/3600-1/3; print(f'{int(r*10)/10:.1f}')"
+  fi
+}
+H=$(loop_hours)
 python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
   || die "only $H h left before ${END_UTC:-?} (forge-loop needs >= 1.0)"
 SCRIPT=$RUN/forge_loop.sh
@@ -501,6 +506,11 @@ FE=$RUN/workspace/forge_experiments
 accuracy_pass  # before the loop: what accuracy.jsonl holds now (prepare's check) is no round's
 pmc_start  # the kernel's counters, read by round 1 (before the loop: the device is free)
 pmc_keeps  # the loop's first call: the rounds so far are no round's
+# the counters' pass took minutes of the job's end (its budget is 1200 s): the loop's hours are what is left now, not what
+# was left before it
+H=$(loop_hours)
+python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
+  || die "only $H h left before ${END_UTC:-?} once the counters' pass was done (forge-loop needs >= 1.0)"
 # the time boxes: an implementer session (FORGE_SESSION_SEC) and the analysis (FORGE_PROFILE_SEC). KernelForge's own
 # defaults, a session of 90 to 210 minutes by the campaign's length and 7200 s for the analysis, leave a loop of one to
 # four hours no round; 1200 and 900 are ours. A session that ran out of its box was one of the seven in mm_msap (12-15).

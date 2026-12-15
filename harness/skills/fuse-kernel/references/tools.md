@@ -267,7 +267,8 @@ bash $L <tag> <gpu> <regime.json> --resume [--tree BRANCH] [--search-hours H | -
 # rounds in a row without a KEEP stop it at any time; no checkpoint script of the run's own to start beside it
 # --search-hours H: the loop searches H hours and the run needs H h + 50 min (prepare before, finalize after),
 # which a job ending sooner refuses at once; --end is the run's end, not the search's (the loop gets it less 20 min
-# and less prepare): judge a checkpoint after LOOP_ENDED, by the best
+# and less prepare, rounded down to a tenth of an hour, and read again after the counters' pass so that pass's minutes
+# are not the loop's): judge a checkpoint after LOOP_ENDED, by the best
 bash $L <tag> <gpu> <regime.json> stop [--now] [--reason TEXT]   # after the round (.stop), or --now
 bash $L <tag> <gpu> <regime.json> status                  # progress, loop log, containers, the lock, the backend, stress
 bash $L <tag> <gpu> <regime.json> stress                  # driver.py --stress after forge-finalize, on the tag's GPU
