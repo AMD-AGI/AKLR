@@ -1,7 +1,7 @@
 # DeepSeek-V4.1-Flash: fusion map
 
 **Scope.** DeepSeek-V4.1-Flash on MI355X at TP2, EP 1, as AKLR's daily e2e serves it: SGLang v0.5.23 and vLLM
-v0.34.0, 8K in / 1K out, concurrency 1 and 32 (`benchmarks/perf/e2e_perf/e2e.yaml:60-74`, `recipes/DeepSeek/`).
+v0.34.0, 8K in / 1K out, concurrency 1 and 32 (`benchmarks/perf/e2e_perf/e2e.yaml`'s DeepSeek-V4.1-Flash row, recipes in `benchmarks/perf/e2e_perf/recipes/DeepSeek/`).
 Model (InferenceX `attention_models.json`, key `deepseek_v41`): 40 layers, hidden 5120, 4 mHC streams, 64 heads of
 512, dense weights FP8 in 32 x 32 MX blocks, 384 FP4 experts top-6 plus one shared, a 3-layer DSpark draft. Both
 recipes verify 6 rows per request (block 5 + 1, `S/srt/arg_groups/speculative_hook.py:825`): 6 rows a step at
@@ -187,8 +187,7 @@ of `_launch`.
 - The operand prologues (method.md, "The operand prologue"): wqkv_a -> norm + quant -> wq_b in
   `MQALayer._forward_prepare` (`srt/models/deepseek_v4.py:2233`; its operand comes from `input_norm_fake_quant`
   in the layer, `deepseek_v4_gfx95_dense.py:124`); wo_a -> quant -> wo_b; norm -> router -> gate -> stage 1.
-  Open PRs #87 (q prep in 2 launches) and #88 (boundary + norm in one) have not moved since 2026-11-18; #288 lists
-  single ops.
+  PRs #87 (q prep in 2 launches), #88 (boundary + norm in one) and #288 (single ops) are not merged.
 
 ### Built the same day: the three operand prologues as one bundle
 

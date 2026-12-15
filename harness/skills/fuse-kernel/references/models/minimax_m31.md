@@ -4,7 +4,7 @@
 `MiniMaxAI/MiniMax-M3.1-Flash` (routed experts through aiter's A16W4 kernels), vLLM the Quark export
 `amd/MiniMax-M3.1-Flash-Quark-MXFP4` (W4A4). A decode step has 8 rows per request on both (step annotations in the
 traces; vLLM at concurrency 64 runs DSpark 3: 4 rows). Traces: InferenceX AgentX points, concurrency 1-64, one rank's
-torch-profiler windows, AKLR off, dev images of 2026-11-18; there is no AKLR-on run. Per rank (kernel build names;
+torch-profiler windows, AKLR off, dev images of 2026-11-18; none of them is an AKLR-on run. Per rank (kernel build names;
 `V/mono/config.py:21-50`): hidden 6144, 16 q heads, 1 KV and 1 index head of 128, top-16 blocks of 128 tokens, 128
 routed experts top-4 plus a shared one, intermediate 768; 60 sparse-attention layers a step, 57 with MoE, 3 with a
 dense FFN. Read: sglang v0.5.23, vllm v0.34.0, aiter a6c759b1f, AKLR bbf6a308, InferenceX recipes 8f29d8dc1. Not in
@@ -64,14 +64,20 @@ of its GEMMs as a norm and an element-wise kernel: 9.3% at tier A, 8 rows). 74% 
 
 ## AKLR today
 
-Read from source and the census; no AKLR-on run of this model exists. Launches per call are the census's.
+Read from source and the census at AKLR bbf6a308 (the `P/` line numbers are that commit's); none of this page's traces
+is an AKLR-on run. Launches per call are the census's. Main has since added two things the bullets below do not count:
+per-token FP8 `gemm` kernels of the aiter provider for M3.1's TP4 shapes at 1-16 rows (#590, main 328ceed67; impl
+directories `gemm_a8w8_a_float8_e4m3fn_b_shuffled_n1280_k6144`, `..._n1536_k6144`, `..._n2560_k6144` and
+`..._n6144_k768` in `aklr/plugins/aiter/provider/gemm/impls/hip/`), and a daily e2e of MiniMax-M3 MXFP4 and MXFP8 on
+vLLM at TP4 (#620, main 48a6a30e3: `minimaxm3-fp4` and `minimaxm3-fp8` in `benchmarks/perf/e2e_perf/e2e.yaml`, recipes
+`serving.minimaxm3-fp4.json` and `serving.minimaxm3-fp8.json` in `benchmarks/perf/e2e_perf/recipes/MiniMax/mi355x/vllm/`).
 - No route targets an M3 function in either framework: `minimax_m2` hooks `MiniMaxM2MoE.forward_normal` on SGLang
   0.5.22/0.5.23 (`P/sglang/models/minimax_m2/api.py:45`), M3.1 runs `minimax_m3.MiniMaxM3MoE`, and its ops would not
   fit: top-k 8 (`contract.py:73`), silu, no shared expert; M3 trips `P/sglang/models/moe_blocks.py:60-61`, `:99-100`.
 - `minimax_m2_*_moe`: fp8 3-4 launches at 1-4 rows, 3-6 at 16-256, 6-8 from 1024 (baseline 7-11); mxfp4 3 at 1-16, 5
-  at 32-256, 6-8 from 1024 (baseline 9-13). The report read 3-12 off launch sites in source: trust the census.
+  at 32-256, 6-8 from 1024 (baseline 9-13).
 - aiter-provider `fused_moe`, the TP4 shape (`...model_dim6144_n_experts128_topk4_inter_dim768/`, the schema whose
-  kernel holds `FlyDSL MXFP4 fused MoE with gpt-oss clamped SwiGLU`; bf16 x MXFP4, no shared expert): 2 launches at 1, 5, 9 rows, as the report says up to 16 rows; the TP8 sibling
+  kernel holds `FlyDSL MXFP4 fused MoE with gpt-oss clamped SwiGLU`; bf16 x MXFP4, no shared expert): 2 launches at 1, 5, 9 rows; the TP8 sibling
   (`inter_dim384`) 2 at 1 and 16, 4 at 128. It would be served at rows 1, 2, 4, 5, 8, 9 only (1.04x at 16, 0.92-0.99x
   at 24-248): of SGLang's rows, 8. Its census baseline is 5 launches (sort, fill, two CK-tile GEMMs, an activation
   kernel), not the A16W4 pair the traced image runs: its speedups (2.25x at 1 row, 1.17x at 8) do not carry over.
@@ -80,8 +86,9 @@ Read from source and the census; no AKLR-on run of this model exists. Launches p
   (`P/aiter/provider/fused_moe/selector.py:70-91`); shared-expert calls reach FHMoE first (`aiter/fused_moe.py:1273`).
 - The route on vLLM's `rocm_fp32_router_gemm` takes bf16 gates only (`P/vllm/layers/fused_moe_router.py:42-49`; M3's
   is fp32); SGLang's `moe_topk` route serves sqrtsoftplus only (`P/sglang/layers/moe_topk/api.py:42-44`); no FP8 GEMM
-  kernel has M3.1's shapes. Routes list SGLang 0.5.22/0.5.23 and vLLM 0.34.0/0.32.1rc1.dev276 and are not installed on
-  other versions (`P/sglang/hook.py:62-72`, `P/vllm/hook.py:94-95`); the traced images are later.
+  kernel had M3.1's shapes (#590 added them, above). Routes listed SGLang 0.5.22/0.5.23 and vLLM 0.34.0/0.32.1rc1.dev276 and
+  are not installed on other versions (`P/sglang/hook.py:62-72`, `P/vllm/hook.py:94-95`); the traced images were later.
+  The SGLang `minimax_m2` route now also lists 1.0.0.
 
 ## Candidates, ranked
 

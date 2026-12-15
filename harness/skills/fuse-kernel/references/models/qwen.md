@@ -36,14 +36,14 @@ launches 230 more kernels than FP8: separate norm and per-token quantizer kernel
 | 8 | 2238 | 18.26 | 87% | 14.2% / 19.5% |
 
 - Served: nothing in the step. `Qwen3_5GatedDeltaNet.forward` and `Qwen2MoeSparseMoeBlock.forward` are
-  `out_of_contract`, `_forward_router_experts` is `no_workload` at these rows (#399, #401 and #413 are open for
-  the GDN verify, the hyper-connection mix and the MoE block; `_hc_mix_persistent_kernel` alone is 43 us, about
-  100 times a step).
+  `out_of_contract`, `_forward_router_experts` is `no_workload` at these rows (the GDN verify, the hyper-connection
+  mix and the MoE block came to main on 2026-12-04 as #399 (70a376f8e), #401 (c71d70b4f) and #413 (43c6b8b47);
+  `_hc_mix_persistent_kernel` alone is 43 us, about 100 times a step).
 - Left for an operand prologue: `_per_token_group_quant_8bit` 3.3 -> `kernel_gemm_xdl_cshuffle_v3_multi_d_b_preshuffle`
   6.5, 115 times a step (7.7% of the step as it runs; `stretch`: 1.3% by the launches, up to 2.6% with the
   quantizer's work), and -> `Cijk_Alik_Bljk_F8BS...` 6.6, 36 times (0.4%, up to 0.9%).
 
-### Built the same day: the FP8 linears as one bundle
+### Built the same day: the FP8 linears as one bundle (built and measured, not in AKLR)
 
 The stretch above as two ops on one kernel (`ptpc_fp8_linear`, and `ptpc_fp8_linear_pair` for the GDN's
 `in_proj_qkvz` and `in_proj_ba`, which read the same rows; [method.md](../method.md), "A quantizer as the
@@ -90,7 +90,7 @@ Per step: count, then the step's share if the chain were one launch, at bs 1 / 2
 `kernel_gemm_xdl_cshuffle_v3_multi_d_blockscale_b_preshuffle`, `..._multi_d_b_preshuffle`; kinds in
 `qwen.catalogue.json`. Not in the table: the draft layer's attention (x1 FP8, x2 MXFP4; about 31 launches, a floor of
 0.4% and 1.0%; mRoPE is fused only for 2-D positions, `mrope.py:266-268`) and Qwen3.8-Next's QSA attention (x11,
-1.88% + 1.41% at bs 1, owner `qwen4_exp.py:1912`).
+1.88% + 1.41% at bs 1, owning function at `qwen4_exp.py:1912`).
 
 ## Already fused: do not redo
 
@@ -111,19 +111,23 @@ Per step: count, then the step's share if the chain were one launch, at bs 1 / 2
 
 ## AKLR today
 
-- Version policy: every Qwen route lists `("0.5.22", "0.5.23")` (`K/qwen3_5/api.py:172, 367`), matched as `==` on the
-  public version (`aklr/plugins/sglang/hook.py:53-60`): any other build hooks none of them.
+- Version policy: a route lists the sglang releases it hooks, exact ones or PEP 440 ranges, matched against the
+  installed public version (`sglang_route` in `aklr/plugins/sglang/hook.py`); on any other build sglang runs its own
+  code. In `K/qwen3_5/api.py` the GDN `forward` and the attention `self_attention` routes list `("1.0.0",)`, so on
+  0.5.23 they do not hook; the GDN `_forward_input_proj` route and the two `Qwen2MoeSparseMoeBlock` routes
+  (`K/qwen2_moe/api.py`) list `("0.5.22", "0.5.23", "1.0.0")`.
+- The route bullets below were read at main bbf6a308, the commit their `K/` line numbers belong to; since then the
+  GDN `forward` route also routes TARGET_VERIFY steps (`_verify` in `K/qwen3_5/api.py`).
 - GDN route: DECODE and EXTEND only (`K/qwen3_5/api.py:184-189`): all 45 calls of a verify step fall back; so do
   ReplaySSM rings (`:298-301`) and, in any mode, the MXFP4 checkpoint's per-channel FP8 projections (`:192-197`).
-  Census: `gdn_decode_group_fp8_quant` 2 launches (rows 1, 2, 4, 8, 16); `gdn_decode` 2, 1 from 56 rows (report: 2).
+  Census: `gdn_decode_group_fp8_quant` 2 launches (rows 1, 2, 4, 8, 16); `gdn_decode` 2, 1 from 56 rows.
 - Attention route: `spec_info is None` only (`:378`): no verify or draft step. Census: 4 launches for
-  `gated_attention_decode_group_fp8_quant` (rows 1, 2, 4 ... 64; the report: about 3), 3 for `gated_attention_decode`.
+  `gated_attention_decode_group_fp8_quant` (rows 1, 2, 4 ... 64), 3 for `gated_attention_decode`.
 - MoE: `_forward_router_experts` has no mode or `spec_info` condition (`K/qwen2_moe/api.py:124-137`): the one Qwen
   route that can serve a verify step (no served log to confirm). Census, `qwen2_moe_fp8_router_experts`: 3 launches
-  at rows 1-8, as upstream; 6 at 10-64 (no workload at 36), where upstream has 5 up to 20 rows and 7 above (the
-  report: about 5 at 32, 64). `qwen2_moe_mxfp4_router_experts` has unmeasured kernels for rows 4, 8 (three launches)
+  at rows 1-8, as upstream; 6 at 10-64 (no workload at 36), where upstream has 5 up to 20 rows and 7 above. `qwen2_moe_mxfp4_router_experts` has unmeasured kernels for rows 4, 8 (three launches)
   and 12-40 (four): none serves. `qwen2_moe_mxfp4_moe` needs an unfused shared expert (`:209`). Provider `fused_moe`
-  (MXFP4, 513 experts): 2 launches against 5 at rows 48, 56 ... 128 (the report: one for one).
+  (MXFP4, 513 experts): 2 launches against 5 at rows 48, 56 ... 128.
 - Other shapes: no TP2 or TP1 scenario (GDN caps a rank at 16 value heads, `K/qwen3_5/contract.py:96-99`) except
   provider `fused_moe...inter_dim512`. Qwen3.8-Next's GDN layers and MoE blocks are Qwen3.5's classes
   (`qwen4_exp.py:1748-1773`): their routes are entered and fall back; its `self_attention` override is not hooked.
@@ -143,8 +147,7 @@ Per step: count, then the step's share if the chain were one launch, at bs 1 / 2
 | 9 | Hoists: `compare_scalar_kernel` x45; in the 15 main layers `seq_lens + 4` and `_vattn_seg_plan_kernel` | across a framework function | 45 -> 0; 15 -> 1; 15 -> 1 | FP8 94 us = 1.3% (bs 1), 117 us = 1.3% (bs 2-4); MXFP4 0.4-0.6% | layer-invariant kernels (method.md) | trivial | the compare's result is unused unless `SGLANG_ENABLE_PP_SPEC` (`linear/utils.py:16-17, 111-115`) |
 | 10 | AKLR's decode ops, plain decode only | inside an AKLR op | `gated_attention_decode_group_fp8_quant` 4 -> 3 (quant into the merge, as `qwen3_next_...`'s `_merge_gate_quantize`); `gdn_decode*` 2 -> 1 at rows up to 32 | 96 us, about 1% of a step; nothing under MTP | epilogue; last finisher | low | no value while the recipe is MTP |
 
-Tier A: `launches_without_waits` by hand on the traced chains with `qwen.catalogue.json` (the report: FP8 GDN 3,
-MXFP4 GDN 4). #9: the plan is cached per forward by the address of `seq_lens` (`vattn_asm_gfx950/__init__.py:465-492`)
+Tier A: `launches_without_waits` by hand on the traced chains with `qwen.catalogue.json`. #9: the plan is cached per forward by the address of `seq_lens` (`vattn_asm_gfx950/__init__.py:465-492`)
 and each layer passes a fresh `seq_lens + max_q_len` (`aiter_backend.py:4203-4205`): hoist the add (inferred).
 
 ## Open questions

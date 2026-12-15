@@ -2,9 +2,8 @@
 
 **Scope.** Kimi-K3 and Kimi-K3.1-Pro on MI355X, TP8 + DCP8, no EP, MXFP4 experts (MXFP8 activations on SGLang, MXFP4
 on vLLM), bf16 elsewhere. This header's traces are K3.1's. Sections dated 2026-12-01 on are Kimi-K3's own, except the
-K3.1-Pro total8 section (2026-12-04); undated sections from "The step at a glance" on are from the K3.1 traces.
-SGLang 0.5.24.dev809 at concurrency 2 and 16: 2026-11-28, one rank, AKLR on from a development tree that hooked 8
-functions (not main), chain verify of 5 tokens a request, so 10 rows a step (`_fold10` in the stage-1 kernel's name)
+K3.1-Pro on vLLM section (2026-12-04); undated sections from "The step at a glance" on are from the K3.1 traces.
+SGLang 0.5.24.dev809 at concurrency 2 and 16: 2026-11-28, one rank, AKLR on, chain verify of 5 tokens a request, so 10 rows a step (`_fold10` in the stage-1 kernel's name)
 and 80 (inferred). vLLM, K3.1 image of unrecorded version, InferenceX AgentX concurrency 1-48: 2026-11-19, rank 0,
 AKLR off, `spec-mtp`, rows a request not in the inputs. Source read: sglang v0.5.23 (297e54fd), vllm v0.34.0
 (62d4bc3c), aiter a6c759b1f, AKLR main bbf6a308 and its launch census. They hold K3, not K3.1: (inferred) from names,
@@ -19,16 +18,16 @@ is AKLR's `aklr/plugins/`.
 
 | Sections | Model | Framework | Date | Catalogue |
 |---|---|---|---|---|
-| Measured on the daily recipe; Segments on SGLang; SGLang at 8, 16 and 48 requests | Kimi-K3 | SGLang 0.5.23, main's daily recipe | 2026-12-01 to 12-05 | kimi_k3.catalogue.json (its floors marked 12-07 from main's daily traces) |
+| Measured on the daily recipe; Segments on SGLang; SGLang at 8, 16 and 48 requests | Kimi-K3 | SGLang 0.5.23, main's daily recipe | 2026-12-01 to 12-05 | kimi_k3.catalogue.json (its floors from main's daily traces) |
 | Measured on vLLM | Kimi-K3 | vLLM 0.34.0, main's daily recipe | 2026-12-01 | kimi_k3_vllm.catalogue.json |
-| Kimi-K3.1-Pro on vLLM, total8 | Kimi-K3.1-Pro | vLLM, AKLR's total8 stack | 2026-12-04 | kimi_k31_vllm.catalogue.json |
+| Kimi-K3.1-Pro on vLLM | Kimi-K3.1-Pro | vLLM (the Kimi-K3.1 ROCm preview image), an AKLR tree with Kimi-K3.1's vLLM ops | 2026-12-04 | kimi_k31_vllm.catalogue.json |
 | The step at a glance to Open questions (undated) | Kimi-K3.1 traces | SGLang 0.5.24.dev809 / vLLM K3.1 image | 2026-11-19 to 11-28 | kimi_k3.catalogue.json |
 
-## Kimi-K3.1-Pro on vLLM, AKLR's total8 stack (2026-12-04)
+## Kimi-K3.1-Pro on vLLM, an AKLR tree with Kimi-K3.1's vLLM ops (2026-12-04)
 
-The K3.1 ROCm image (020490a) with stack.json's aiter, TP8 + DCP8 a2a, DSpark with 4 drafts (a verify step is 5
-rows a request), 8K/1K, the daily client at 1/2/8/16/48; AKLR at commit 293c41b5 with its 269
-measured files. The image's torch profiler records no GPU activity: traces are rocprofv3's
+The Kimi-K3.1 ROCm preview image with stack.json's aiter, TP8 + DCP8 a2a, DSpark with 4 drafts (a verify step is 5
+rows a request), 8K/1K, the daily client at 1/2/8/16/48; AKLR from a tree with Kimi-K3.1's vLLM ops
+and its measured files. The image's torch profiler records no GPU activity: traces are rocprofv3's
 (`harness/scripts/fuse_kernel/rocprof_trace.py --tokens 5 --rows-from dsa_prologue:320`: 4 draft tokens + 1 a
 request, `dsa_prologue_0` a lane group of 320 a row); kinds in `kimi_k31_vllm.catalogue.json`. Rank 0:
 
@@ -42,7 +41,7 @@ request, `dsa_prologue_0` a lane group of 320 a row); kinds in `kimi_k31_vllm.ca
 Every segment above is served by an AKLR op, by the image's own kernels (the two cross-GPU seams, the experts), or
 is off the critical path: the shared experts (13.5 us x 92 a step at 40 rows) run beside the routed experts, and
 an op that fused them returned +0.2% ([pitfalls.md](../pitfalls.md), A stretch off the critical path). The rest
-of this page predates this stack.
+of this page predates this tree.
 
 ## Measured on the daily recipe (2026-12-01, Kimi-K3 itself, AKLR on)
 
@@ -106,9 +105,9 @@ tools' at 1 request, 10% at 16, 4% at 48.)
   25-26 (105 us), and the 24 short tails after the DCP exchange. By stretch, with who holds it:
   the residual prologue (`add_rmsnorm_quant` -> `gemm` -> `add3` -> `k_attn_res_rows`, 4 launches, AKLR's
   attn_res ops and a provider GEMM); the KDA in-projection (`hgemm_bf16`, at its floor); KDA's small projections,
-  conv, delta-rule verify and gated norm (6 launches, 32 us: PRs #239 and #372 make them one, the heavy kernel
-  from 21 to 8 us); the MLA query's cat, cast and tile (8 torch kernels: PR #373); the key side's 3 (under 1%).
-- With the open PRs in, the segment's launches are within 2-3 of its depth on both layer kinds: what remains on
+  conv, delta-rule verify and gated norm (6 launches, 32 us: #372, main 53c7b28fd, and PR #239, not merged, make them one, the heavy
+  kernel from 21 to 8 us); the MLA query's cat, cast and tile (8 torch kernels: #373, main 203ecbdd5); the key side's 3 (under 1%).
+- With those ops in, the segment's launches are within 2-3 of its depth on both layer kinds: what remains on
   SGLang is under 3% of the step at one request.
 
 ## Measured on vLLM (2026-12-01, the daily recipe, AKLR off)
@@ -180,7 +179,7 @@ Same server, `AKLR_DISABLE=mla_decode_fwd@1.0,mla_decode_fwd_cprr@1.0`, `AKLR_TR
   daily rows of `vllm/models/kimi_k3/attn_res` and 191 of `aiter/provider/gemm`: part of the list above is a
   workload list away ([method.md](../method.md), Pricing).
 
-### The MLA glue run examined (2026-12-01): mostly taken by an in-flight PR, the rest under 2%
+### The MLA glue run examined (2026-12-01): mostly taken by #373, the rest under 2%
 
 The eleven kernels between the two hipBLASLt GEMMs and the attention, mapped to their Python lines
 (`forward_mla_rocm.py`, `aiter_backend.py`, `memory_pool.py`): five on the query side (`cat([q_nope, q_pe])`,
@@ -188,9 +187,9 @@ The eleven kernels between the two hipBLASLt GEMMs and the attention, mapped to 
 (`k_nope.to(fp8)`, `k_rope.to(fp8)`, `set_mla_kv_buffer_kernel`), one dead (`k_window = cat(...)`, nobody reads
 it on this path) and two constants (`kv_scale`, `q_scale`: 0-dim fills, the same in every layer).
 
-- An in-flight AKLR PR ("Kimi-K3's MLA decode query made by one kernel") already makes the query side one kernel
+- AKLR's #373 (main 203ecbdd5, "Kimi-K3's MLA decode query made by one kernel") makes the query side one kernel
   and drops the dead and constant ones through its route: six of the eleven. Its own measurement: step time
-  -2.7 to -3.8%, end to end +0.6% at 8K/1K. It is not in main and not in this page's trace.
+  -2.7 to -3.8%, end to end +0.6% at 8K/1K. It is not in this page's trace.
 - What it leaves is the key side: 3 launches -> 1, 48 launches a step. By the floor 0.51%, 0.45%, 0.28%, 0.21%,
   0.10% of the step at 1, 2, 8, 16, 48 requests; by the kernels' own time about 0.6%, 0.85%, 0.5%, 0.4%, 0.2%.
   Under 2% everywhere: not worth a route of its own. An op for it (a contract, a route on
@@ -203,9 +202,9 @@ it on this path) and two constants (`kv_scale`, `q_scale`: 0-dim fills, the same
   that only move, cast or fill data are 393 a step and 6.3% of the step at one request, 6.2% at sixteen
   (`chains` prints this line): Kimi-K3's glue is priced by time, not by launches.
 
-### vLLM, AKLR on, the #499 stack (2026-12-04, 40 and 80 rows)
+### vLLM, AKLR on, main 0deb2054d (#499) + measured copies (2026-12-04, 40 and 80 rows)
 
-vLLM 0.34.0 + aiter, #482/#483 and measured schemas; rank 0 under the profiler (kernel times hold). Kinds and
+vLLM 0.34.0 + aiter, main 0deb2054d (#499, which holds #482 and #483) + measured copies; rank 0 under the profiler (kernel times hold). Kinds and
 segment labels for this image: `kimi_k3_vllm.catalogue.json` (`ddaAllToAllIpc`, the DCP all-to-all, is a
 collective). Per layer:
 - MoE layer x92: all-reduce, AKLR `k_kimi_k3_attn_res`, AKLR `latent_moe_front`, then the routed experts on a side
@@ -225,7 +224,7 @@ collective). Per layer:
   verify step on this recipe never calls (it runs aiter's spec decode): an op on another path, not a coverage gap.
 - hipBLASLt's `Cijk_*` kernels are one family to `segments`: the tail's addmm was read as a KDA op's baseline.
 - Built on it: `kimi_k3_kda_core` (f_b and aiter's spec decode in one FlyDSL launch, on main since #527 but committed
-  with no measurement, so it serves nothing until CI measures it; measured locally on 12-08, the decode step was
+  with no measurement, so it serves nothing until CI measures it; measured on 2026-12-08, the decode step was
   2.8% and 2.3% shorter at 2 and 16 requests, with `kimi_k3_latent_up_proj` in the same state): replay 1.27-1.96x
   at 5-80 rows; throughput +4.4 / +2.5 / +1.1 / +1.2% at 1 / 2 / 8 / 16 requests against two base arms.
 
@@ -255,7 +254,7 @@ guessed from names; a launch is priced at 1.5 us in the SGLang rows and 1.7 us i
 | 5 SGLang MLA output: `_dcp_lse_combine_kernel -> hgemm_bf16 -> mla_output_gate_kernel -> gemm_0` | 24 | `forward_absorb_rocm_core` (`forward_mla_rocm.py:1024` -> `S/srt/layers/dcp/comm.py:474`), o_proj wrapper (`kimi_k3.py:2298-2317`) | combine: whole (8 ranks' partials per (token, head)); g_proj: heavy, reads only the layer input; gate: each; o_proj: heavy. All-reduce after |
 | 6 vLLM MoE half: `_attn_res_regtile_kernel -> Cijk_..._BSS_... -> hgemm_bf16 -> hgemm_bf16 -> topk_reg_kernel -> situ_and_mul_kernel -> sort_quant_kernel_impl -> hgemm_bf16 -> gemm1_a4w4_port_fp4 -> gemm2_a4w4_port` (the last `hgemm_bf16` is `wvSplitKrc_` or `_gemm_a16_w16_kernel` at bs 2-4) | 81 (bs 5-8); 65 + 20 (bs 2-4) | in v0.34.0: `KimiDecoderLayer.forward_attn_residual` (`V/models/kimi_k3/amd/linear.py:733`), `KimiMoE.forward` (`:367`), `ROCmLatentMoERunner._fused_forward` (`V/models/kimi_k3/amd/latent_moe_runner.py:119`) | AttnRes: whole rows, one program a row; router gate, latent down, shared gate_up: heavy, same input; top-k: whole; situ: each; sort + quant: whole; shared down, stages 1 and 2: heavy. Shared gate_up, situ and shared down run on a second stream |
 | 7 vLLM latent tail: `_latent_up_proj_partial_kernel -> _latent_up_proj_finish_kernel` | 92 | K3.1 only; closest `_shard_up_proj_tail` (`latent_moe_runner.py:64`) | partial: heavy; finish: whole, folds it (inferred). An all-reduce before and after |
-| 8 vLLM DSA: `radix_topk_one_block_decode_mixed -> _select_owned_slots -> _pack_valid_rows -> hgemm_bf16 -> _sparse_mla_... -> _sparse_mla_reduce_... -> _dcp_vup_rs_mask_lse_kernel` | 17 (bs 2-4) | K3.1 ROCm only: v0.34.0 raises for DSA on ROCm (`V/models/kimi_k3/nvidia/dsa.py:440-444`) | top-k: whole; select, pack: per row; `hgemm_bf16`: heavy, independent of top-k (these four inferred); attention: heavy; reduce: whole (aiter's `_sparse_mla`, `_sparse_mla_reduce`). The report reads the last kernel as a reduce-scatter; in the trace the collectives are separate kernels after it |
+| 8 vLLM DSA: `radix_topk_one_block_decode_mixed -> _select_owned_slots -> _pack_valid_rows -> hgemm_bf16 -> _sparse_mla_... -> _sparse_mla_reduce_... -> _dcp_vup_rs_mask_lse_kernel` | 17 (bs 2-4) | K3.1 ROCm only: v0.34.0 raises for DSA on ROCm (`V/models/kimi_k3/nvidia/dsa.py:440-444`) | top-k: whole; select, pack: per row; `hgemm_bf16`: heavy, independent of top-k (these four inferred); attention: heavy; reduce: whole (aiter's `_sparse_mla`, `_sparse_mla_reduce`). The last kernel's name reads as a reduce-scatter (inferred); in the trace the collectives are separate kernels after it |
 
 `chains` does not cut at `k3_ag_attn_res_kernel` (its name misses the collective pattern), so chains 2 and 3 run
 through a cross-GPU kernel. Kinds of these families, read from source or marked (inferred): `kimi_k3.catalogue.json`.
@@ -276,37 +275,9 @@ through a cross-GPU kernel. Kinds of these families, read from source or marked 
   ReplaySSM (`:219`), K3 shapes (`:229`), MoE backend AITER_MXFP4_BF16 (`runtime/guards.py:69-72`), dense MLA
   (`:143-144`). The traced K3.1 points (a4w4 MoE, DSA) are outside it.
 
-## AKLR on the 11-28 development tree (superseded: the 2026-12-05 section below and ledger.md's built ops)
+## SGLang at 8, 16 and 48 requests, #489's monokernel on (2026-12-05)
 
-Launches per call are the census's; served rows are the workloads at the default `AKLR_MIN_SPEEDUP` of 1.05.
-- SGLang 0.5.24.dev809 admits 4 of main's 25 routes (`P/sglang/hook.py:69-72`), two of them Kimi's:
-  `kda_verify_gfx950` (`P/sglang/layers/kda_backend_hip/api.py:40`) and `rocm_absorb_v_bmm`
-  (`P/sglang/models/forward_mla_rocm/api.py:24`). The other Kimi routes list 0.5.22 and 0.5.23. aiter-provider ops
-  are not routes and serve on the image: the trace has AKLR's `fused_moe` stage 1 (10 rows) and AKLR's GEMMs `gemm_0`
-  and `gemm_tile_0`.
-- `kimi_k3_latent_moe` (`KimiK3MoE._forward_fused`, `P/sglang/models/kimi_k3/api.py:46`): 3 launches at 1 and 8 rows,
-  7 at 5, 10, 15, 18, 60, 5 at 16 and 32, 6 at 128 and 256, 9 at 240 (baseline 9-13). The report says 3: the census
-  is trusted. Served at 29 row counts in 1-120, at 128, 240, 256, not at 130-220. Falls back on an fp32 front (`:95`,
-  as dev809's), `k3_ar_fusion` (`:99`), experts off a8w4 (`:101`), EP (`:102`), `gate_up_interleaved` (`:158`),
-  padding.
-- `kda_chain_verify_ring`: 1 launch; points 6-20 requests of 5 tokens, ring mode only
-  (`kda_backend_hip/api.py:78-89`). Its route adds two `.contiguous()` copies, of strided `mixed_qkv` and `b`
-  (`:113-123`; both in the 80-row trace).
-- `mla_v_absorb`: 1 launch, points 8, 16, 24, 32: 10 and 80 rows fall back. `kimi_k3_mla_vc_output_gate` (1 launch)
-  and `kimi_k3_mla_decode` (2 launches) decline DCP (`kimi_k3/api.py:222`, `P/sglang/layers/mla_decode/api.py:28`);
-  `attn_res` / `add_attn_res` (`P/sglang/layers/attn_residual/api.py:43`, 0.5.22 and 0.5.23): 1 launch.
-- aiter provider: `fused_moe` 896 experts a8w4, 2 launches at 4-64 rows (baseline 5; the report says 3), points 4, 8,
-  12, 16, 24, 32, 48, 64; `situv2_a4w4_moe` (vLLM), 2 launches at 8 and 14 rows, 3 at 30-60, points 8, 10, 14, 16,
-  30, 40, 60; `biased_grouped_topk`, `gemm`, `bmm` at K3's shapes: 1 launch at every decode row count.
-- vLLM (routes up to 0.34.0): `kimi_k3_attn_res` (`P/vllm/models/kimi_k3/attn_res/api.py:47`), 1 launch in the 24
-  schema files the census ran; 117 files (all FP8-output ones) and the tail op were skipped (`flydsl 0.4.0`). Rows 10,
-  20, ... 120, not 5, 15, ...; fnuz FP8 falls back (`:69`). `kimi_k3_latent_moe_tail`
-  (`P/vllm/models/kimi_k3/latent_moe/api.py:167`): 1 launch by its docstring; even rows 6-14; a first call inside a
-  capture falls back (`:189-192`).
-
-## SGLang at 8, 16 and 48 requests, #489's monokernel on (2026-12-05, priced by a fresh agent from this skill)
-
-Base 2d93aa499 (#489 + measured schemas), the daily recipe and `--enable-amd-monokernel`; decode steps at 56-64
+Base: main 26277a0cf (#489) + measured copies, the daily recipe and `--enable-amd-monokernel`; decode steps at 56-64
 and 112-128 rows, prefill a third of the GPU time at 8 and 16 requests, and only 16K-token prefill steps in the
 window at 48. Priced per decode step at 8 / 16 requests:
 - latent MoE front inside the Triton `kimi_k3_latent_moe` (27 us at 64 rows, 36+5+3 at 128, against 17 / 22):
@@ -322,35 +293,13 @@ window at 48. Priced per decode step at 8 / 16 requests:
 - every other stretch under 2%. At 48 requests the latent MoE has no committed kernel at 384 rows (aiter's chain,
   385 us a call), but decode steps are rare there.
 
-## Candidates, ranked on the 11-28 traces (superseded as above)
-
-| # | Run | Kind | Launches now -> tier A / with waits | Floor saving (share of the step, at which rows) | Technique (row of techniques.md) | Difficulty | Main risk |
-|---|---|---|---|---|---|---|---|
-| 1 | SGLang MoE half inside `kimi_k3_latent_moe` (chain 1 without `_agg`) | inside an AKLR op | 7 (5-15 and 18-120 rows), 5 (16, 32), 6 (128, 256) -> 3, as its kernels at 1 and 8 rows / 1 | -4 x 92 = 589 us: 4.3% of the 13.6 ms step, 2.2% of 26.3 ms (K3.1 steps as yardstick: no K3 0.5.23 trace) | epilogue (situ); last finisher does it alone (routing); role-split grid (shared down beside stage 1); prologue (sort, quantizer) | medium | the op is bound by its work: its extra launches are 5-6% of its replay time at 8 and 16 rows (method.md); bit-exact routing; the sort fold stops at 64 tokens |
-| 2 | the same chain on SGLang 0.5.24.dev809 | coverage gap (not fusion), then #1 | 10 rows: 6 -> 4 (3) / 1; 80 rows: 8 -> 4 (5 while the Opus sorts stay out of stage 1, else 3) / 2 | -3 x 92 = 442 us: 3.2% at 10 rows; -3 x 89.6: 1.6% at 80 rows, -5: 2.7% | none: version policy and an fp32 front for the route (`kimi_k3/api.py:46`, `:95`) | medium | the route alone gains nothing at 10 rows: the op takes 7 launches, the traced chain 6 |
-| 3 | SGLang MoE experts at 5 rows a request | coverage gap (not fusion) | aiter's own 4 (80-row trace) or 5 (census baseline) -> 2 | -2 to -3 x 92 = 294-442 us: 2.2-3.2% at 10 rows | none: `fused_moe` points 5, 10, 15, ... up to 64 | low | the traced tree already serves 10 rows: check in-flight PRs; above 64 rows a kernel is missing, not a point |
-| 4 | SGLang MLA prologue (chain 3) | across three framework functions; the weight merges are framework-side | 12 -> 8 (5) / 2 | -7 x 21.9 = 245 us: 1.8% at 10 rows, 0.9% at 80; -10: 2.6% | one GEMM on weights concatenated at load (qkv_a + wk + weights_proj + g_proj; q_b + wq_b); epilogue (k-norm, quant, cache write; q quant, gate); last finisher does it alone (q / k RMSNorm, local top-k) | high | spans two layers; weights merged by the framework; index-cache write order; alt-stream overlap |
-| 5 | vLLM MoE half (chain 6 without stage 2) | across a framework function; the weight merge is framework-side | 9 -> 5 (3) / 2 | -6 x 81 = 778 us: 1.5% (bs 5-8), 1.1% (bs 2-4); gate + latent down alone 0.25% | one GEMM on weights concatenated at load (gate + latent down + gate_up, fp32); epilogue (situ); last finisher does it alone (top-k); prologue (sort + quant, as `situv2_a4w4_moe`); role-split grid (shared down) | medium | three kernels already overlap on a second stream: the gain is below the floor |
-| 6 | SGLang KDA verify (chain 2 from the in-proj) | across a framework function; the two copies are AKLR's own route | 10 rows: 5 -> 4 (3) / 1; 80 rows: 7 -> 4 (3) / 1 | -2 x 62 = 198 us: 1.5%; -4 x 60.4 = 387 us: 1.5% at 80 rows (copies alone 0.7%); with waits 2.9% and 2.2% | both stages in one workgroup (f_b per head); epilogue (o_norm): both are switches (`kFB`, `kON`) of the kernel AKLR's impl was cut from, off in AKLR's copy (header of `P/sglang/layers/kda_backend_hip/impls/hip/*/` (the schema whose kernel holds `instantiated with kFB = kON = false`)); prologue (read strided rows, no copy) | low to medium | new inputs change `kda_chain_verify_ring`'s contract; disjoint state writes; no point for 1-5 requests |
-| 7 | SGLang DCP attention pre-step (chain 4 up to the attention) | across a framework function | 6 -> 2 / 1 | -4 x 24 = 154 us: 1.1% at 10 rows, 0.6% at 80 | prologue or role-split grid (k quant, KV write); epilogue (q MXFP8 quant in the bmm) | medium | cache layout; FP8 and MXFP8 rounding |
-| 8 | vLLM latent tail (chain 7) | coverage gap (not fusion) for AKLR's tail op (rows 6-14 on vLLM 0.34.0); else across a framework function | 2 -> 2 (1) / 1; 4 -> 1 with both all-reduces in AKLR's op | -1 x 92 = 147 us: 0.28%; -3 x 92 = 442 us: 0.85% if K3.1 still calls `_shard_up_proj_tail` | last finisher (split fold); staged launch with bounded waits (AKLR's tail kernel) | low / high | waits across ranks fail-stop after 10 s |
-| 9 | SGLang attention tail (`sparse_mla_decode -> _merge -> Cijk -> pack`) and MLA output (chain 5) | across a framework function | 4 -> 2 each | -2 x 24 = 77 us each: 0.56% each at 10 rows | last finisher (merge); epilogue (bmm, pack, gate); one GEMM on weights concatenated at load (g_proj, as vLLM) | low | AKLR's `vc_output_gate` declines DCP: no op to start from |
-| 10 | vLLM DSA run (chain 8) | across a framework function | 7 -> 3 / 2 | -4 x 17 = 109 us: 0.19% (bs 2-4) | last finisher (reduce); prologue (select, pack) | high | K3.1 ROCm code is not in the checkout |
-| 11 | SGLang tail + AttnRes + in-proj; `_agg` + front GEMM | across framework functions, tier C (peer memory): not this skill | 3 -> 3 / 1; 2 -> 1 by the rule, not real (2) / 1 | with waits only: 198 us (1.5%) and 147 us (1.1%) at 10 rows | staged launch with bounded waits, across GPUs; SGLang's own `k3_ar_fusion` does it on SM100 / SM103 only (`S/srt/layers/communication/k3_ar_fusion.py:58-113`) | high | deadlock or fail-stop inside a graph |
-
-Tier A is `launches_without_waits` with `kimi_k3.catalogue.json`; in parentheses the report's count without waits,
-which adds weight merges, role-split grids and last-finisher folds (A+) and is what the floors price, at 1.6 us a
-launch (the report used 1.54). The rule's 1 for `_agg` + front GEMM is not real: `_agg` writes state and would cost
-every GEMM workgroup 115 KB a row. Only #1-#3 reach 2% of a traced step without waits; no vLLM candidate does on the
-profiled step (the KDA decode then returned 1.5-4.7% median ITL).
-
 ## Open questions
 
-- Rerun `chains` and `served` on main and on the recipe to serve: the SGLang trace ran a development tree (main has
-  no 10-row `fused_moe` point) at 5 rows a request; the report assumes 8n rows on SGLang and 5n on vLLM (#1, #3).
-- Every (inferred) kernel needs its owning function and signature from the K3.1 image before a route (#4, #7, #9,
-  #10), and K3.1's indexer shape is unverified (16 heads x 64 from
+- Rerun `chains` and `served` on main and on the recipe to serve: rows a request are inferred for
+  both traces (5 on SGLang; not in the inputs on vLLM: see the header).
+- Every (inferred) kernel needs its owning function and signature from the K3.1 image before a route, and K3.1's
+  indexer shape is unverified (16 heads x 64 from
   `V/transformers_utils/configs/kimi_linear.py:24-27`).
-- vLLM: the image's version against AKLR's route versions; whether K3.1's tail still calls `_shard_up_proj_tail` (#8);
-  the KDA layer (x69, five launches from `_attn_res_regtile_kernel` to o_proj), which the report leaves out; why the
+- vLLM: the image's version against AKLR's route versions; whether K3.1's tail still calls `_shard_up_proj_tail`;
+  the KDA layer (x69, five launches from `_attn_res_regtile_kernel` to o_proj), which no chain above covers; why the
   concurrency-1 bucket has 480 kernels a step.
