@@ -7,10 +7,13 @@ swapped through peer buffers in place of the partial, all-gather and finish laun
 from __future__ import annotations
 
 import functools
+import logging
+import socket
 from pathlib import Path
 
 import torch
 
+_LOGGER = logging.getLogger(__name__)
 _HERE = Path(__file__).resolve().parent
 MAX_ROWS = 512
 MAX_TP = 8
@@ -31,9 +34,37 @@ def ops():
 
 def usable(device: torch.device, size: int) -> bool:
     """Whether the one launch serves a TP group of ``size`` ranks on ``device``."""
-    if torch.device(device).type != "cuda" or not 1 < size <= MAX_TP:
+    if not torch.version.hip or torch.device(device).type != "cuda" or not 1 < size <= MAX_TP:
         return False
-    return torch.cuda.get_device_properties(device).gcnArchName.split(":")[0] == "gfx950"
+    return getattr(torch.cuda.get_device_properties(device), "gcnArchName", "").split(":")[0] == "gfx950"
+
+
+def exchange(group, rank: int, size: int, device: torch.device) -> Exchange | None:
+    """The TP group's ``Exchange``, or None on every rank where any rank cannot take it (not ``usable``, the
+    extension does not build, ranks on more than one host, the peer handshake fails). Collective: every rank of
+    ``group`` (the gloo group) calls it together, outside a capture."""
+    import torch.distributed as dist
+
+    from aklr.plugins.sglang.monokernels.common.peer import PeerMemoryError
+
+    ready = usable(device, size)
+    if ready:
+        try:
+            ops()
+        except Exception:
+            _LOGGER.exception("aklr: shard_argmax.hip did not build, the verify argmax runs SGLang's gather")
+            ready = False
+    ranks: list = [None] * size
+    dist.all_gather_object(ranks, (socket.gethostname(), ready), group=group)
+    if not all(ok for _, ok in ranks) or len({host for host, _ in ranks}) != 1:
+        return None
+    try:
+        return Exchange(group, rank, size, device)
+    except PeerMemoryError:
+        _LOGGER.exception(
+            "aklr: the shard_argmax exchange did not open, the verify argmax runs SGLang's gather"
+        )
+        return None
 
 
 class Exchange:

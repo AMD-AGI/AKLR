@@ -33,11 +33,11 @@ _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
 _logged: set[int] = set()
 
 
-def _fused(epilogue, io, accept, gate) -> tuple[bool, torch.Tensor | None]:
-    """The accept, history commit and relay scatter of ``run_static`` in one launch; ``(False, None)`` where
-    SGLang's code runs."""
-    verify = sys.modules[_VERIFY]
-    cls = verify.DsparkVerifyEpilogue
+def _takes(epilogue, io, accept, gate) -> bool:
+    """Whether the launch serves ``run_static``: SGLang's static greedy accept with its fused accept tail, no
+    simulated bonus, the step's gate; device tensors of the layouts it reads; the future relay built where the
+    step scatters to it (SGLang's first warmup builds it); a history of columns."""
+    cls = sys.modules[_VERIFY].DsparkVerifyEpilogue
     bs = io.candidates.shape[0]
     if (
         getattr(accept, "__func__", None) is not cls._accept_static_greedy
@@ -50,23 +50,32 @@ def _fused(epilogue, io, accept, gate) -> tuple[bool, torch.Tensor | None]:
         or epilogue.out_tokens_buf.stride(1) != 1
         or io.req_pool_indices.stride(0) != 1
     ):
-        return False, None
-    relay = epilogue.future_relay if epilogue._post_fold else None
-    if epilogue._post_fold and (epilogue.commit_ctx is None or relay is None):
-        return False, None
+        return False
+    if epilogue._post_fold and (epilogue.commit_ctx is None or epilogue.future_relay is None):
+        return False
     history = epilogue.engram_history()
     if history is not None and (history.stride(1) != 1 or history.shape[1] == 0):
+        return False
+    block = epilogue.read_block_accept_lens(bs)
+    return block is None or block.is_contiguous()
+
+
+def _fused(epilogue, io, accept, gate) -> tuple[bool, torch.Tensor | None]:
+    """The accept, history commit and relay scatter of ``run_static`` in one launch; ``(False, None)`` where
+    SGLang's code runs."""
+    if not _takes(epilogue, io, accept, gate):
         return False, None
+    target_predict = sys.modules[_VERIFY].sampling_argmax(io.logits).view(-1)
+    bs = io.candidates.shape[0]
+    relay = epilogue.future_relay if epilogue._post_fold else None
+    history = epilogue.engram_history()
     gated = epilogue.folds_commit
     block = epilogue.read_block_accept_lens(bs)
-    if block is not None and not block.is_contiguous():
-        return False, None
     import triton
 
     from aklr.plugins.sglang.speculative._verify_tail_triton import verify_tail_kernel
 
     T = io.candidates.shape[1]
-    target_predict = verify.sampling_argmax(io.logits).view(-1)
     sim = epilogue.simulated_correct_len
     seq_lens = io.seq_lens
     dummy = seq_lens

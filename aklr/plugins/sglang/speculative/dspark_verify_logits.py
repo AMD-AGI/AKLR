@@ -167,9 +167,9 @@ def _allocate(processor, lm_head, buf) -> None:
     from aklr.plugins.sglang.speculative import _shard_argmax_hip as one
 
     group = get_parallel().tp_group
-    if one.usable(buf.device, group.world_size):
+    if group.world_size > 1 and buf.is_cuda and torch.version.hip:
         # collective: every rank's eager run before the captures comes here
-        _STATE.exchange = one.Exchange(group.cpu_group, group.rank_in_group, group.world_size, buf.device)
+        _STATE.exchange = one.exchange(group.cpu_group, group.rank_in_group, group.world_size, buf.device)
 
 
 def _fill(logits) -> None:

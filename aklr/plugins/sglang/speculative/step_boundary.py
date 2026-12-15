@@ -53,10 +53,11 @@ _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
 
 @functools.cache
 def _ops():
-    """``torch.ops`` of ``step_ops.hip``, built at first use (``None`` off gfx950 or where it does not build)."""
-    if not torch.cuda.is_available():
+    """``torch.ops`` of ``step_ops.hip``, built at first use (``None`` off ROCm gfx950 or where it does not build)."""
+    if not torch.version.hip or not torch.cuda.is_available():
         return None
-    if torch.cuda.get_device_properties(torch.cuda.current_device()).gcnArchName.split(":")[0] != "gfx950":
+    arch = getattr(torch.cuda.get_device_properties(torch.cuda.current_device()), "gcnArchName", "")
+    if arch.split(":")[0] != "gfx950":
         return None
     from aklr.plugins.sglang.monokernels.common.hip_ext import load
 
@@ -292,7 +293,10 @@ def _copy_to_cpu(orig, self, return_logprob, return_hidden_states=True):
     views = _ring[0].write(ids, tensors)
     if views is None:
         return orig(self, return_logprob, return_hidden_states)
-    for n, v in zip(names, views):
+    stream = torch.cuda.current_stream(ids.device)
+    for n, t, v in zip(names, tensors, views):
+        # as SGLang's async_d2h: the sources live until the copy that reads them is done
+        t.record_stream(stream)
         setattr(self, n, v)
     self.copy_auxiliary_output_to_cpu()
     self.copy_done.record()
@@ -448,11 +452,18 @@ def _grouped_foreach_copy(orig, dsts, srcs):
 @functools.cache
 def _holds_fill(runner) -> bool:
     """Whether nothing ``load_batch`` runs between its input copies and the replay metadata prep reads the
-    graph's buffers: no metadata glue graph, two-batch overlap, LoRA, HiSparse or Mamba checkpoints."""
+    graph's buffers: the runner's attention backend DeepseekV4HipRadixBackend (whose metadata prep runs the held
+    copies first, ``_init_forward_metadata_out_graph``); no metadata glue graph, two-batch overlap, LoRA,
+    HiSparse or Mamba checkpoints."""
     if not torch.version.hip or _ops() is None:
         return False
+    hip = getattr(sys.modules.get(_HIP_BACKEND), "DeepseekV4HipRadixBackend", None)
+    backend = getattr(runner, "attn_backend", None)
     ok = (
-        getattr(runner, "_metadata_glue", 1) is None
+        hip is not None
+        and isinstance(backend, hip)
+        and type(backend).init_forward_metadata_out_graph is hip.init_forward_metadata_out_graph
+        and getattr(runner, "_metadata_glue", 1) is None
         and getattr(runner, "enable_two_batch_overlap", True) is False
         and getattr(runner.model_runner, "lora_manager", 1) is None
         and getattr(runner.model_runner, "hisparse_coordinator", 1) is None
