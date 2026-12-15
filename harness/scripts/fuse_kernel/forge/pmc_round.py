@@ -238,15 +238,16 @@ def _report(summary: dict) -> str:
         "over a kernel's dispatches past its first. A kernel's time is its median dispatch under the profiler (read it "
         "for shares, not for microseconds). `wave_cycles_per_gui_cycle` is the waves the kernel keeps in flight (in "
         "the counters' units), `wait_inst_pct` the share of wave time spent waiting to issue an instruction, "
-        "`l2_hit_pct` the L2's hits over hits and misses, `EA rdreq` the L2's read requests to memory.",
+        "`l2_hit_pct` the L2's hits over hits and misses, `EA rdreq` the L2's read requests to memory, `MFMA busy` "
+        "(SQ_VALU_MFMA_BUSY_CYCLES) and `LDS conflicts` (SQ_LDS_BANK_CONFLICT) the counters as the profiler counts them.",
         "",
     ]
     for case, data in summary["cases"].items():
         lines += [f"## {case}", ""]
         kernels = sorted(data["kernels"].items(), key=lambda kv: -kv[1]["duration_ns"] * kv[1]["dispatches"])
         lines += [
-            "| kernel | us | dispatches | L2 hit % | EA rdreq | waves in flight | wait inst % | VALU | MFMA | VMEM rd | LDS |",
-            "|---|---|---|---|---|---|---|---|---|---|---|",
+            "| kernel | us | dispatches | L2 hit % | EA rdreq | waves in flight | wait inst % | MFMA busy | LDS conflicts |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for name, k in kernels[:6]:
             c, d = k["counters"], k["derived"]
@@ -260,8 +261,8 @@ def _report(summary: dict) -> str:
             lines.append(
                 f"| {name[:70]} | {k['duration_ns'] / 1000:.1f} | {k['dispatches']} | {pct(d.get('l2_hit_pct'))} | "
                 f"{cell(c.get('TCC_EA0_RDREQ_sum'))} | {cell(d.get('wave_cycles_per_gui_cycle'))} | "
-                f"{pct(d.get('wait_inst_pct_of_wave_cycles'))} | {cell(c.get('SQ_INSTS_VALU'))} | "
-                f"{cell(c.get('SQ_INSTS_MFMA'))} | {cell(c.get('SQ_INSTS_VMEM_RD'))} | {cell(c.get('SQ_INSTS_LDS'))} |"
+                f"{pct(d.get('wait_inst_pct_of_wave_cycles'))} | {cell(c.get('SQ_VALU_MFMA_BUSY_CYCLES'))} | "
+                f"{cell(c.get('SQ_LDS_BANK_CONFLICT'))} |"
             )
         lines.append("")
     if summary["failed"]:
