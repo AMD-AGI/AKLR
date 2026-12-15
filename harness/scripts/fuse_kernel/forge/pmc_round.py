@@ -17,7 +17,7 @@ Rules it keeps (they are the profiler's, learned on gfx950):
 - The device: KernelForge's lanes and probes flock <run>/workspace.forge-device-bench.lock for each benchmark. A pass
   takes the same lock for its run, waiting at most --lock-wait seconds for it (a pass that cannot get it is a failed
   one: "device busy").
-- A budget (--budget seconds, 900 by default): no pass begins once it is spent, the rest are written down as "budget
+- A budget (--budget seconds, 1200 by default): no pass begins once it is spent, the rest are written down as "budget
   spent". Before the loop starts nothing else runs on the card, and a profiler that fails slowly must not hold it.
 - It never fails the loop: a profiler that is missing, a pass that fails or a summary it cannot write is a line, and
   the exit status stays 0 (2 only for a command it cannot read).
@@ -326,6 +326,8 @@ def collect(run: Path, label: str, *, cases, timeout, lock_wait, profiler, pytho
                     why = _pass(profiler, counters, pass_dir, command, timeout)
             except TimeoutError as e:
                 why = str(e)
+            except OSError as e:
+                why = f"could not start: {e}"
             if why:
                 summary["failed"].append({"case": case, "group": name, "why": why})
                 continue
@@ -371,11 +373,13 @@ def main(argv: list[str]) -> int:
         default="",
         help="these cases only, comma-separated (the schema's, as the driver names them)",
     )
-    parser.add_argument("--timeout", type=float, default=180.0, help="seconds a pass may take")
+    parser.add_argument(
+        "--timeout", type=float, default=300.0, help="seconds a pass may take (the first compiles the kernel)"
+    )
     parser.add_argument(
         "--lock-wait", type=float, default=900.0, help="seconds to wait for the device's lock a pass"
     )
-    parser.add_argument("--budget", type=float, default=900.0, help="seconds after which no pass begins")
+    parser.add_argument("--budget", type=float, default=1200.0, help="seconds after which no pass begins")
     parser.add_argument("--rocprofv3", default="")
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--iters", type=int, default=6, help="calls of the kernel a pass makes")
