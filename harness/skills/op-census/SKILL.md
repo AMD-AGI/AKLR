@@ -31,7 +31,9 @@ The code is [`harness/scripts/op_census`](../../scripts/op_census/); `python3 -m
    tag and a digest must be written `repo@sha256:...`); locate each repository the plan lists
    (`points[].repositories`: checkpoint, tokenizer, draft model) and check that every shard of its index is
    present; bootstrap the AgentX client runtime and download its trace corpora. Write `host.json`:
-   `images` (cookbook reference -> sandbox), `paths` (repository -> directory), `infx`, `agentx_runtime`, `hf_home`.
+   `images` (cookbook reference -> sandbox), `paths` (repository -> directory), `infx`, `agentx_runtime`, `hf_home`,
+   and `binds` (`host:container[:ro]` mounts for every image; none by default, so a checkpoint, InferenceX or a
+   corpus on a shared filesystem is listed here to be visible at its path inside the image).
 3. **Probe each image** once on one GPU: `python3 -m op_census probe --out <dir>` inside the image. It must report
    `ok: true` (all 50 kernels of a replayed CUDA graph recorded). An image that fails cannot give decode numbers
    with the torch profiler; do not use it until another capture is in place.

@@ -43,7 +43,9 @@ class Host:
     agentx_runtime: Path  # AIPERF_RUNTIME_DIR with a bootstrapped venv
     hf_home: Path  # holds the AgentX trace corpora
     census: str = "/census"
-    binds: list[str] = field(default_factory=lambda: ["/shared_nfs:/shared_nfs:ro"])
+    binds: list[str] = field(
+        default_factory=list
+    )  # "host:container[:ro]" mounts of every image; host.json's, none by default
     base_port: int = 31000
     # Changes this host needs to start a point at all: [{"points": <regex on ids>, "env": {...}, "reason": "..."}].
     # Each one applied is written to the point's deviations.json and shown in its report.

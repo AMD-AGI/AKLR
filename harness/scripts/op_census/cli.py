@@ -80,7 +80,7 @@ def _run(a) -> int:
         hf_home=Path(host_cfg["hf_home"]),
         base_port=host_cfg.get("base_port", 31000),
         deviations=host_cfg.get("deviations", []),
-        binds=host_cfg.get("binds", ["/shared_nfs:/shared_nfs:ro"]),
+        binds=host_cfg.get("binds", []),
     )
     cap = runner.Capture(
         windows=a.windows,

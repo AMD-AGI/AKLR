@@ -96,6 +96,7 @@ def compare(a: dict, b: dict, class_tol: float = 0.03, kernel_share: float = 0.0
             "kernel_share": kernel_share,
             "phases": [],
             "agree": False,
+            "verdict": "disagree",
             "reason": f"no capture in run {' and '.join(empty)}",
         }
     phases = []
