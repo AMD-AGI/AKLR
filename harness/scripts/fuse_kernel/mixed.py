@@ -13,8 +13,8 @@ window's GPU time is given, beside the served pass's decode share (`--served`: p
 Their share of the wall is read on the bench where `--served` gives the level's pass: its prompt tokens a second
 times a step's time a token (the step on the GPU's timeline where the trace has one), what the daily bench spends in
 them. Without it the window's share is said, with a warning: a window, or 1 - the pass's decode share, counts the
-gaps and the queueing too (K3.1's candidate C, 12-15: the window's 60-76% against the bench's 30-36%, priced
-+2.8-3.5%, measured -1.3%).
+gaps and the queueing too: a window's share can be twice the bench's, and a candidate priced on it came back
+negative (pitfalls.md has the numbers).
 
 The steps that carry a prefill are priced as `price` prices a level, at their median tokens a step: a line's time
 with no other kernel running against its floor. The all-reduces carry every token's row (8K tokens of a 6144-wide
@@ -85,7 +85,8 @@ DBO_TOKENS = 16384
 # a share of the steps with no kernel running past which the window reads host time (a profiled window's eager
 # launches), and each line's share of the GPU's busy time is the one to read
 IDLE_HOST = 0.5
-# a share of the step with the all-reduce running alone past which a compute line's room is said to be capped by it
+# a share of the step with the all-reduce running alone past which a compute line's room is said to be capped by it:
+# read off one campaign's c8, a default (--ar-alone)
 AR_ALONE = 0.25
 
 
@@ -249,7 +250,7 @@ def wall_share(m: Mixed) -> tuple[float, str]:
     return sum(share for k, (_, share) in m.shares.items() if k in ("mixed", "prefill")), "this window"
 
 
-def render(m: Mixed) -> str:
+def render(m: Mixed, ar_alone: float = AR_ALONE) -> str:
     out = [
         f"c{m.concurrency}: the window's steps by kind (share of their GPU span): "
         + ", ".join(f"{k} {n} steps {100 * share:.0f}%" for k, (n, share) in m.shares.items())
@@ -267,8 +268,8 @@ def render(m: Mixed) -> str:
     if not m.prompts:
         out.append(
             "  (!) not on the bench: give --served RESULT, the level's pass (its prompt tokens and duration); a "
-            "window's share, or 1 - the decode share, counts the gaps and the queueing too (K3.1's candidate C, "
-            "12-15: 60-76% against the bench's 30-36%, priced +2.8-3.5%, measured -1.3%)"
+            "window's share, or 1 - the decode share, counts the gaps and the queueing too, and can be twice the "
+            "bench's (pitfalls.md)"
         )
     carried = sum(m.shares.get(k, (0, 0.0))[0] for k in ("mixed", "prefill"))
     if m.min_tokens:
@@ -290,11 +291,11 @@ def render(m: Mixed) -> str:
             f"{100 * (t['all_reduce'] - t['both']) / t['span']:.0f}%, idle {100 * t['idle'] / t['span']:.1f}%: the lines "
             "below read only the kernels the step's own thread launched; price on the timeline"
         )
-        if t["all_reduce"] - t["both"] >= AR_ALONE * t["span"]:
+        if t["all_reduce"] - t["both"] >= ar_alone * t["span"]:
             out.append(
                 f"  (!) the all-reduce alone {100 * (t['all_reduce'] - t['both']) / t['span']:.0f}% of a step: a compute "
-                "line's saving shortens the step only as far as the all-reduce lets it (MiniMax-M3.1's c8, 12-15: "
-                "counted at half)"
+                "line's saving shortens the step only as far as the all-reduce lets it: price it at what the all-reduce "
+                "leaves"
             )
     elif m.idle >= IDLE_HOST:
         busy = sum(l.alone_us for l in lv.lines) or 1.0
@@ -352,6 +353,13 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="only the steps that carry a prefill of this many tokens or more (two windows' steps alike)",
     )
+    ap.add_argument(
+        "--ar-alone",
+        type=float,
+        default=AR_ALONE,
+        help="the share of a step the all-reduce running alone must reach to be said to cap a compute line's room "
+        f"({AR_ALONE}: read off one campaign's c8, a default; give your model's)",
+    )
     ap.add_argument("--json", type=Path)
     args = ap.parse_args(argv)
     book = json.loads(args.catalogue.read_text()) if args.catalogue else {}
@@ -370,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     m = analyse(steps, args.concurrency, book, w, args.tp, hit, served, args.min_tokens)
     m.timeline, m.prompts = timeline, prompts
-    print(render(m))
+    print(render(m, args.ar_alone))
     if args.json:
         args.json.write_text(
             json.dumps(

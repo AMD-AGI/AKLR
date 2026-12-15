@@ -375,9 +375,10 @@ analysis step are its own:
   lock (the one KernelForge's lanes take, `workspace.forge-device-bench.lock`) is taken for each pass. The report is
   in `<run>/pmc/<label>/report.md` (`summary.json` beside it) and goes into the loop's inbox, so round 1 reads where
   the starting kernel waits. `FORGE_PMC=keep` does it again for each kept round's kernel; `off` for none. KernelForge's
-  own analysis reads no counters in a campaign of 2 hours or less (its report says `Mode: STATIC_ONLY`: mm_oproj3 at
-  1.0 h and mm_qkv5 at 1.8 h; the 3.4 and 4.1 hour loops were profiled, and a candidate's `meta.json` carries an empty
-  `profile` and `pmc_diagnosis` in either): in a short loop this pass is the only counters the planner has.
+  own analysis is documented to read no counters in a campaign of 2 hours or less (its report then says `Mode:
+  STATIC_ONLY`, as it did in the loops of 1.0 and 1.8 hours we ran; the 3.4 and 4.1 hour loops were profiled, and a
+  candidate's `meta.json` carries an empty `profile` and `pmc_diagnosis` in either): in a short loop this pass is the
+  only counters the planner has. The line is KernelForge's, read from its documentation and four loops, not tested.
 - *A brief's steps in order*: the planner reads the brief but picks its own directions. A brief whose first step must
   come first is run one step a task: `FORGE_ROWS=<the first step's rows>` holds the task to those workloads (`forge_task
   prepare --rows`), and at its checkpoint the next step's task starts with `--kernel-from <the first tag>` (its starting

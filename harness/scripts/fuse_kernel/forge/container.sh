@@ -517,11 +517,12 @@ python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
 SESSION_SEC=${FORGE_SESSION_SEC:-1200}
 PROFILE_SEC=${FORGE_PROFILE_SEC:-900}
 # said before the loop starts: the hours, the whole sessions they hold, and what the analysis will read (KernelForge's
-# analysis is static-only in a campaign of 2 hours or less, whatever --profiling says: FORGE_PMC is what reads counters)
+# analysis is documented static-only in a campaign of 2 hours or less, whatever --profiling says, and so it read in
+# the loops of 1.0 and 1.8 hours we ran: FORGE_PMC is what reads counters)
 st "4 LOOP_BUDGET $(python3 -c "
 import sys
 h, s, p = (float(a) for a in sys.argv[1:4])
-kind = 'profiled' if h > 2 else 'static-only (no counters under 2 hours: FORGE_PMC reads them)'
+kind = 'profiled (KernelForge documents hardware profiling for runs over 2 hours)' if h > 2 else 'static-only (KernelForge documents no hardware profiling at 2 hours or less; FORGE_PMC reads counters)'
 print(f'{h:g} h of loop, implementer sessions up to {s / 60:g} min, the analysis up to {p / 60:g} min: '
       f'{int((h * 3600 - p) // s)} whole sessions fit; KernelForge analysis {kind}')" "$H" "$SESSION_SEC" "$PROFILE_SEC")"
 setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec "$SESSION_SEC" \
