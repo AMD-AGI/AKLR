@@ -19,7 +19,7 @@ never through `os.environ` or `os.getenv`; tests set it with `monkeypatch.setenv
 `docs/env.md` (the `env-docs` pre-commit hook checks it).
 
 Not declared there: variables owned by other projects (`SGLANG_*`, `VLLM_*`, `AITER_*`, `HOME`, ...),
-and those of tooling that does not import `aklr` (`.github/` CI, `benchmarks/perf/`).
+and those of tooling that does not import `aklr` (`.github/` CI, `benchmarks/`).
 
 ## Tests first
 
