@@ -62,6 +62,13 @@ PROGRESS_EVERY = 120  # seconds between progress.txt copies
 # (a forge's clock 5% on a node; milestone 2's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
 POD_GPUS = "0,1,2,3,4,5,6,7"
 MIN_MINUTES = {"pair": 15, "a0": 18, "check": 8}  # a step starts with at least these minutes to --end
+
+
+def _pair_minutes(a) -> int:
+    """The minutes to --end a pair (or an arm of the --arm form) needs to start: --min-minutes where given, 0 included."""
+    return MIN_MINUTES["pair"] if a.min_minutes is None else a.min_minutes
+
+
 DEFAULT_WARM_MB = 300  # a default read off one model's tree (a served box's caches 347-392M, a validate's 131M): --warm-min-mb
 TOOLS = (
     "TREE_INFO",
@@ -221,7 +228,7 @@ def _setup(a) -> list[str]:
 def _pair(a) -> list[str]:
     acc = f" --accuracy {q(a.accuracy)} --niah {q(a.niah)}" if a.accuracy else ""
     lines = [
-        f'if [ "$(left)" -lt {a.min_minutes or MIN_MINUTES["pair"]} ]; then',
+        f'if [ "$(left)" -lt {_pair_minutes(a)} ]; then',
         '  st "pair skipped: $(left) minutes to the end"',
         "else",
         '  mirror "$W/run/STATUS" > /dev/null 2>&1 &',
@@ -355,7 +362,7 @@ def _arms(a) -> list[str]:
         "  rc=$?",
         '  st "$n: routes rc=$rc: $(tail -n 1 "$O/routes_$n.log" | cut -c1-200)"',
         '  [ "$rc" -eq 0 ] || { st "$n: a route does not match the framework: no server"; return 1; }',
-        f'  [ "$(left)" -ge {MIN_MINUTES["pair"]} ] || {{ st "$n skipped: $(left) minutes to the end"; return 1; }}',
+        f'  [ "$(left)" -ge {_pair_minutes(a)} ] || {{ st "$n skipped: $(left) minutes to the end"; return 1; }}',
         '  mirror "$W/run_$n/STATUS" > /dev/null 2>&1 &',
         "  local m=$!",
         '  (cd "$ta" && bash "$g" run --name "${NAME}_$n" --work "$W" --gpu "$GPUS" --tag "$n" --tree "$ta" \\',

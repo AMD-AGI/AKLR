@@ -161,7 +161,12 @@ $RUN/
 Options: `--schema-file <file>` instead of `--schema <name>`; `--starting-kernel <kernel.py|dir>`; `--kernel-backend
 flydsl|triton|gluon` (default `flydsl`); `--anchor start` to score against the starting kernel instead of AKLR's
 baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`); `--served-routes`, `--served-hits` or `--served-maker`
-with `--served-sets` to time on serving's inputs (below).
+with `--served-sets` to time on serving's inputs (below); `--rows 64,128` to hold the task to the workloads at those
+values of the schema's row axis (a brief's first step: the next step is a task of its own, started from this one's kernel).
+
+The driver's own `--profile-run [--profile-case CASE] [--profile-iters N]` calls the candidate as a profiler wants it:
+the candidate's own calls, eager, no timer, one case (a workload's id; a served workload's each served set), by default
+the largest workload, 6 calls.
 
 A family: `--schema` (or `--schema-file`) again for each schema of one contract at other shapes, one kernel for all of
 them. The driver publishes the candidate as every schema's kernel, validates them in one run and scores every schema's
