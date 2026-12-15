@@ -11,8 +11,8 @@
 
 The script the runner takes from its inbox (`# SAFE_GPUS:` its first comment) runs on the pod's own disk under
 /tmp/NAME and writes what is read later to --out-dir on the shared disk: STATUS (ends NAME's OVER mark), and while a
-long step runs, progress.txt, that step's own STATUS copied every 120 s. What MiniMax-M3.1's milestone 2 (12-14)
-learned by hand is built in:
+long step runs, progress.txt, that step's own STATUS copied every 120 s. What a milestone written by hand
+learned is built in:
 - the tree is pack-tree's: its tools (gpu_task.sh, pair.sh, serve_trace.sh, the fuse_kernel package) and TREE_INFO
   are checked before anything starts; a tree without them stops at once (a tree archived from a branch of main has
   none); a tree with no recipe at --recipe's path takes --recipe-file's copy there;
@@ -59,7 +59,7 @@ from pathlib import Path
 
 PROGRESS_EVERY = 120  # seconds between progress.txt copies
 # a timed pair holds the whole pod and runs on --gpus: the runner's filler on the cards beside a timed arm slowed it
-# (a forge's clock 5% on a node; milestone 2's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
+# (a forge's clock 5% on a node; a milestone's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
 POD_GPUS = "0,1,2,3,4,5,6,7"
 MIN_MINUTES = {"pair": 15, "a0": 18, "check": 8}  # a step starts with at least these minutes to --end
 
@@ -474,7 +474,7 @@ def _check(a) -> list[str]:
 
 def _hold_idle(a) -> list[str]:
     """--pair on a node's host (--image): the node's other cards held idle under gpulock while the arms run, as a pod's
-    runner holds the whole pod (a filler or another's run beside a timed arm reads in it: milestone 2's c48 -2.7% with a
+    runner holds the whole pod (a filler or another's run beside a timed arm reads in it: a milestone's c48 -2.7% with a
     filler on cards 4-7). The hold is taken before the first arm, or the arms do not start; it ends with the run."""
     idle = [c for c in POD_GPUS.split(",") if c not in a.gpus.split(",")]
     if not (a.image and a.pair and idle):

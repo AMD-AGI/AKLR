@@ -253,8 +253,7 @@ if [ -n "$SEARCH" ]; then  # search H hours: the loop's --max-hours H, and the e
   echo "search ${SEARCH} h: the loop's --max-hours $SEARCH, the run done by $END UTC (${SEARCH} h + 50 min); judge the checkpoint after LOOP_ENDED, by the best" >&2
 fi
 # the container's own rule (container.sh step 4), read before anything starts: the loop's hours are the end less 20
-# minutes, and under 1.0 the container stops at once (mm_oproj3, 12-15: its prepare passed, the loop was refused, the
-# card idle meanwhile)
+# minutes, and under 1.0 the container stops at once (a loop was refused after its prepare passed, the card idle meanwhile)
 # an --end with no zone is UTC; one with Z or an offset (+08:00) is what it says
 end_with_zone() { [[ $1 =~ (Z|[+-][0-9]{2}:?[0-9]{2})$ ]] && echo "$1" || echo "${1}Z"; }
 loop_hours() {

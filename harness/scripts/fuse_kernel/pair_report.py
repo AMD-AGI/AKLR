@@ -123,8 +123,8 @@ def stalls(arm: Path) -> list[str]:
 
 def jit_in_windows(arm: Path) -> dict[int, list[str]]:
     """{C: the arm's server-log lines of a kernel compiled inside level C's timed pass}. A compile there holds that
-    arm's pass (MiniMax-M3.1's milestone 4, 12-15: c8 run alone three times, each with one compile in an arm's window,
-    its gain +24.9%, +17.8%, +17.0% against a clean +20.1%): the level's pair is not read. The log's stamps are the
+    arm's pass (a milestone's c8, run alone three times, each with one compile in an arm's window: its gain +24.9%,
+    +17.8%, +17.0% against a clean +20.1%): the level's pair is not read. The log's stamps are the
     server's clock (UTC on a pod and a node), read against the pass's benchmark_start/end_time_unix."""
     log = arm / "server.log"
     windows = {}

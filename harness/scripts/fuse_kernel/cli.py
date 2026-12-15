@@ -42,7 +42,7 @@ and the forge's start, the compiled AITER modules seeded into the box.
 python3 -m fuse_kernel reprice --price LEVEL.json... --families NAMES --measured FILE.json [--old C=POINTS,...]: an op's
 points read again on its measured ratio and every kernel it replaces, against the points priced before.
 python3 -m fuse_kernel stage-pod --name NAME --tree TGZ ... (--pair | --check) --write FILE: a milestone's script for
-a SaFE pod's runner, the checks MiniMax-M3.1's milestone 2 learned by hand built in.
+a SaFE pod's runner, the checks a milestone written by hand learned built in.
 census and opcheck run on a GPU, from the checkout's root, in the framework's image.
 
 TRACE is one rank's torch-profiler trace of a serving window (op_census captures them; .json or .json.gz). Give

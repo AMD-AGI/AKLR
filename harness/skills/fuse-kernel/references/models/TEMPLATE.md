@@ -41,4 +41,4 @@ concurrency of each framework), then 2-3 sentences: how launch-bound the step is
 
 ## Open questions
 
-- <what has to be measured or read before starting candidate N>
+- <what has to be measured or read before starting a candidate>

@@ -564,7 +564,7 @@ below holds to on every model:
      fit, and no schema until it is picked; a capture (`serve_trace --calls`) records an integer tensor's range, which
      says whether -1 pads it. The pools they address (a block table's pages too, by the ids that fit) are var axes of
      any size, drawn small in the workloads (served sizes are gigabytes a trial; a pool in the points keyed
-     MiniMax-M3.1's sparse decode on one server's 97166 pages, and the next server's 102727 fell back); a scalar the framework passes from its configuration rather than the batch is served at that value in every graph-captured call (vLLM 0.35 captures attention metadata with max_seq_len = max_model_len, 1,048,576 in MiniMax-M3.1's daily recipe): the contract's range and the bench's workloads cover it and the ratio is timed there; an op whose ranks agree before a call keys the agreement on every axis its dispatcher reads (MiniMax-M3.1's indexer CP op, a range to 1<<18 and a key without max_seq_len: the agreement made eagerly at a small value was reused at capture, where the dispatcher declined out_of_contract, and milestone 2's on arm stopped at the engine's start, 12-14; its in-serving check had served eagerly, which never reaches the capture's values, so the check serves the daily recipe with its graphs); a uint8
+     MiniMax-M3.1's sparse decode on one server's 97166 pages, and the next server's 102727 fell back); a scalar the framework passes from its configuration rather than the batch is served at that value in every graph-captured call (vLLM 0.35 captures attention metadata with max_seq_len = max_model_len, 1,048,576 in MiniMax-M3.1's daily recipe): the contract's range and the bench's workloads cover it and the ratio is timed there; an op whose ranks agree before a call keys the agreement on every axis its dispatcher reads (MiniMax-M3.1's indexer CP op, a range to 1<<18 and a key without max_seq_len: the agreement made eagerly at a small value was reused at capture, where the dispatcher declined out_of_contract, and one pair's on arm stopped at the engine's start, 12-14; its in-serving check had served eagerly, which never reaches the capture's values, so the check serves the daily recipe with its graphs); a uint8
      input of a format's bytes gets a TODO(bytes) with the distributions that take its shape; dims of equal size are
      one axis only where the source names them alike (the rest are listed to merge); an MX output pair is checked
      decoded together; a value every call passes alike is pinned in the route's condition; the baseline allocates
@@ -845,9 +845,9 @@ below holds to on every model:
     pricing weighs a decode-step saving by, read from the arm it is about), the ops served by level against the ops
     the tree registers (one registered and served nowhere named; the rows served at no level's count said beside, a
     prefill all-reduce's tokens or a capture's sizes; a point by requests, `n_reqs`, a level's at its concurrency:
-    milestone 3 marked the prefill all-reduce and DSpark's two sampling ops unserved, all three served), each
+    a milestone marked a prefill all-reduce and two sampling ops unserved, all three served), each
     level's kernels compiled inside its timed window, an arm each (vLLM's jit_monitor, aiter's AOT build: such a
-    level's pair is not read; pair_report says so in its counts column; milestone 4's c8, rerun alone, met one in an arm
+    level's pair is not read; pair_report says so in its counts column; a c8 rerun alone met one in an arm
     three times in four, +24.9% / +17.8% / +17.0% against a clean +20.1%, and pair.sh now primes a level run alone,
     `--prime auto`), and the priced estimate beside each level's
     gain (one more than 3 points outside named), with the accuracy: MiniMax-M3.1's first milestone read c1 +22.9% to

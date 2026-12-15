@@ -113,7 +113,7 @@
   step's GPU annotation (`gpu_user_annotation`, the union of kernel intervals in it), the steps idled 2.5%: RCCL ran
   93% of them, each all-reduce segment (2.0 ms) longer than the compute beside it (1.7 ms), the steps bound by the
   all-reduce, not by launches. A mixed step's idle and its lines' shares are read on its GPU timeline.
-- **A prefill candidate priced on a window's share of the wall.** K3.1's candidate C (12-15) was priced +2.8-3.5% at
+- **A prefill candidate priced on a window's share of the wall.** A K3.1 prefill candidate was priced +2.8-3.5% at
   c48 on the profiled window's mixed-step share (60-76%) and measured -1.3%: the daily bench spent 30-36% of its wall
   in those steps. A window holds a stretch of steady load; 1 - the decode share counts the gaps and the queueing in.
   The bench's share is its prompt tokens a second times a step's time a token (MiniMax-M3.1's c48: 3.93 M prompt

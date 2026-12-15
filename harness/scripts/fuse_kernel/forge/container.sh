@@ -513,7 +513,7 @@ python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
   || die "only $H h left before ${END_UTC:-?} once the counters' pass was done (forge-loop needs >= 1.0)"
 # the time boxes: an implementer session (FORGE_SESSION_SEC) and the analysis (FORGE_PROFILE_SEC). KernelForge's own
 # defaults, a session of 90 to 210 minutes by the campaign's length and 7200 s for the analysis, leave a loop of one to
-# four hours no round; 1200 and 900 are ours. A session that ran out of its box was one of the seven in mm_msap (12-15).
+# four hours no round; 1200 and 900 are ours. A session that ran out of its box has ended a round (one of seven in a 3.4-hour loop).
 SESSION_SEC=${FORGE_SESSION_SEC:-1200}
 PROFILE_SEC=${FORGE_PROFILE_SEC:-900}
 # said before the loop starts: the hours, the whole sessions they hold, and what the analysis will read (KernelForge's
@@ -557,7 +557,7 @@ SEEN=${SEEN:-0}
   }
   # a heartbeat in progress while the loop is alive and progress has been quiet HEARTBEAT_MIN minutes (5): what the
   # loop's log last says. An analysis bundle built for 30 minutes wrote nothing, and a watch called the run idle
-  # (mm_msap, 12-15)
+  # (a 3.4-hour loop)
   beat=$(date +%s) every=$((${HEARTBEAT_MIN:-5} * 60))
   while kill -0 "$(cat "$RUN/forge_loop.pid")" 2> /dev/null; do
     book_pass
