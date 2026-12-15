@@ -251,11 +251,13 @@ PY
   fi
   # mounted below: a path docker has to create is root's, mode 755, and no gpulock can write its lock files there
   LOCKS=${GPULOCK_DIR:-/mnt/m2m_nobackup/.gpulock}
-  mkdir -p "$LOCKS" && chmod a+rwx "$LOCKS" 2> /dev/null; [ -w "$LOCKS" ] || die "$LOCKS is not writable"
+  [ -d "$LOCKS" ] || die "$LOCKS does not exist: give GPULOCK_DIR, the directory gpulock keeps its locks in (it is not made here: a directory made for everyone to write is the cluster's to decide)"
+  [ -w "$LOCKS" ] || die "$LOCKS is not writable"
   # while this runs, a task started beside it (run, as soon as a slot opens) holds its lock and waits for the box
   touch "$WORK/logs/box.$NAME.building"
   trap 'rm -f "$WORK/logs/box.$NAME.building"' EXIT
-  timeout 20 docker image inspect "$IMAGE" > /dev/null 2>&1 || timeout 3600 docker pull "$IMAGE" || die "pull failed"
+  timeout 20 docker image inspect "$IMAGE" > /dev/null 2>&1 || { [ "$PULL" = 1 ] && timeout 3600 docker pull "$IMAGE"; } \
+    || die "$IMAGE: docker image inspect did not answer in 20 s (no --pull: nothing is pulled)"
   docker rm -f "$NAME" > /dev/null 2>&1
   # a scheduler's job may see only its own card: the container is made by dockerd, outside the job's device
   # cgroup, so map exactly the render nodes the job sees; a job that sees all of them maps --gpu's alone
@@ -466,15 +468,16 @@ warm)
   python3 "$TOOLS/fuse_kernel/warm.py" "$MODEL" "$READERS"
   ;;
 cpu)
-  # cpu: a task in the container with no card and no lock (hits over a capture, a census parse): no GPU visible
+  # cpu: a task in the container with no card and no lock (hits over a capture, a census parse): no GPU visible (HIP and
+  # CUDA_VISIBLE_DEVICES empty; ROCR_VISIBLE_DEVICES=-1 makes ROCr abort the process)
   { [ -n "$NAME" ] && [ -n "$WORK" ] && [ -n "$TAG" ] && [ $# -gt 0 ]; } || die "cpu needs --name --work --tag -- CMD"
   mkdir -p "$WORK/logs"
   CMD=$(printf '%q ' "$@")
   if [ "$POD" = 1 ]; then
-    setsid nohup bash -c "cd ${TREE:-$WORK} && { [ -f $WORK/box.$NAME.env ] && . $WORK/box.$NAME.env; export HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES=-1 CUDA_VISIBLE_DEVICES= PYTHONPATH=${TREE:+$TREE:}$TOOLS; $CMD; }; echo \$? > $WORK/logs/$TAG.rc" \
+    setsid nohup bash -c "cd ${TREE:-$WORK} && { [ -f $WORK/box.$NAME.env ] && . $WORK/box.$NAME.env; export HIP_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES= PYTHONPATH=${TREE:+$TREE:}$TOOLS; $CMD; }; echo \$? > $WORK/logs/$TAG.rc" \
       > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
   else
-    setsid nohup bash -c "docker exec -e HIP_VISIBLE_DEVICES= -e ROCR_VISIBLE_DEVICES=-1 -e CUDA_VISIBLE_DEVICES= -w ${TREE:-$WORK} $NAME bash -c 'export PYTHONPATH=${TREE:+$TREE:}$TOOLS; $CMD'; echo \$? > $WORK/logs/$TAG.rc" \
+    setsid nohup bash -c "docker exec -e HIP_VISIBLE_DEVICES= -e CUDA_VISIBLE_DEVICES= -w ${TREE:-$WORK} $NAME bash -c 'export PYTHONPATH=${TREE:+$TREE:}$TOOLS; $CMD'; echo \$? > $WORK/logs/$TAG.rc" \
       > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
   fi
   echo "started $TAG (no card): $WORK/logs/$TAG.log"
