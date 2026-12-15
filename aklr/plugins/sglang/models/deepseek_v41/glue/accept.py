@@ -10,7 +10,7 @@ import sys
 
 import torch
 
-from aklr.plugins.sglang.speculative.dsv41_glue import flag, route
+from aklr.plugins.sglang.models.deepseek_v41.glue import flag, route
 
 ENV = "SGLANG_AMD_MONO_DSV41_ACCEPT"
 VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"

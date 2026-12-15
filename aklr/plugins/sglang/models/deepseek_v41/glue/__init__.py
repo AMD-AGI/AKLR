@@ -137,7 +137,7 @@ def install() -> None:
     if _INSTALLED or os.environ.get(ENV, "1") == "0":
         return
     _INSTALLED.append(True)
-    from aklr.plugins.sglang.speculative.dsv41_glue import accept, draft_head, inject, metadata, prefill
+    from aklr.plugins.sglang.models.deepseek_v41.glue import accept, draft_head, inject, metadata, prefill
 
     for piece in (metadata, accept, inject, draft_head, prefill):
         piece.install()
@@ -145,6 +145,6 @@ def install() -> None:
 
 def prewarm(device) -> None:
     """The prefill indexer's kernels compiled on ``device``."""
-    from aklr.plugins.sglang.speculative.dsv41_glue import prefill
+    from aklr.plugins.sglang.models.deepseek_v41.glue import prefill
 
     prefill.prewarm(device)

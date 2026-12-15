@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_index_attn_front_no_fold_tp_size4_shuffled_16x16_n_heads16",
+  "name": "deepseek_v41_index_attn_front_tp_size4_shuffled_16x16_n_heads16",
   "contract_id": "deepseek_v41_index_attn_front@1.0",
   "description": "K1 of a DeepSeek-V4.1-Flash index source (compress ratio 1 or 2, an indexer or a compressor), on one rank of the TP group: deepseek_v41_attn_front without a key table (the layer's top-k is selected after K1), its normed input and qr written instead (SGLang's indexer computes the index query from them). With a post owed (fold), each stream k of the residual first takes ((post_k x + comb_0k r_0) + comb_1k r_1) + comb_2k r_2 + comb_3k r_3 in f32, rounded to bf16 (residual_out). The seam: the mixes are hc_fn times the four streams' columns over their RMS (sum of squares / (4 hidden) + 1e-20); pre = sigmoid(mix hc_scale[0] + hc_base) + 1e-6, post = 2 sigmoid(mix hc_scale[1] + hc_base), comb = 20 Sinkhorn rounds (eps 1e-6) of softmax(mix hc_scale[2] + hc_base); the layer input is the streams weighted by the previous pre (the call's pre), each product rounded, then RMSNorm(eps 1e-20) by norm_weight to bf16. The front: the normed input in MXFP8 (a 32-group's E8M0 scale ceil(log2(amax / 448))), wqkv_a's q_a and latent rounded to bf16, q = q_norm(q_a) to bf16 in MXFP8 through wq_b to bf16, its rope dims turned; kv = kv_norm(latent), its rope dims 448.. turned, written at the row's slot as a V4 record: the nope dims E4M3 at a 64-block's scale 2^ceil(log2(max(amax, 1e-4) / 448)), the rope dims bf16.",
   "op_type": "deepseek_v41",
@@ -42,7 +42,7 @@
     }
   },
   "attrs": {
-    "fold": false,
+    "fold": true,
     "token_parallel": false,
     "tp_size": 4
   },
@@ -325,54 +325,6 @@
     }
   },
   "workloads": [
-    {
-      "axes": {
-        "n_tokens": 1,
-        "n_rows": 1,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "x_partial": false
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 2,
-        "n_rows": 2,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "x_partial": false
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 3,
-        "n_rows": 3,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "x_partial": false
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 4,
-        "n_rows": 4,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "x_partial": false
-      }
-    },
     {
       "axes": {
         "n_tokens": 6,

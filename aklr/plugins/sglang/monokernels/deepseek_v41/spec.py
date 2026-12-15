@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """DeepSeek-V4.1-Flash on gfx950: the monokernel spec and its forward (RFC #43949).
 
-A routed decode or DSpark verify step runs ``_Built.forward``, which takes and returns
+A routed DSpark verify step runs ``_Built.forward``, which takes and returns
 what ``DeepseekV4ForCausalLM.forward`` does: SGLang's input preparation, the embedding,
 every layer in one or two launches, the head's combine and norm, and SGLang's logits
 processor, with SGLang's own modules where SGLang owns the state. Every launch is an
@@ -1561,9 +1561,11 @@ class _Launches:
                 for name, call in self._k2i_calls(M):
                     reason = api_of(name).fallback_reason(**call)
                     if reason is not None:
-                        # SGLang's indexer selects at such a step instead (``_select``)
+                        # SGLang's indexer selects at such a step instead (``_select``); the ops serve no page8
+                        # plane (SGLANG_HIP_DSV41_INDEX_K_PAGE8=1), which goes unlogged
                         self.k2i_off.add((M, call.get("rows_per_request"), call.get("page8")))
-                        k2i_unserved.setdefault((name, reason.value), []).append(M)
+                        if not call.get("page8"):
+                            k2i_unserved.setdefault((name, reason.value), []).append(M)
         query_off = sorted(
             {M for M in widths for fold in (False, True) if (M, tok_par_of(M), fold) in self.query_off}
         )
@@ -1668,7 +1670,7 @@ class _Launches:
         query = (self.iq[:M], self.iqs[:M], self.iw[:M])
         raw = torch.empty(M, TOPK, **i32)
         page = torch.empty(M, TOPK, **i32)
-        for per_req in sorted({1, *self.per_reqs}):
+        for per_req in self.per_reqs:
             if M % per_req:
                 continue
             for page8 in (False, True):
@@ -2367,7 +2369,7 @@ class _Built:
         layers go unused: the weight bytes are the cost); past it a GEMM a layer. The
         same GEMM on column slices: bitwise. Empty (SGLang's wkv in ``_engram``) past
         ``ENGRAM_SPLIT_ROWS`` rows, where the slices stop paying for the gather."""
-        from aklr.plugins.sglang.speculative.dsv41_glue import flag
+        from aklr.plugins.sglang.models.deepseek_v41.glue import flag
 
         # aklr: on by default
         if not engram_rows or not flag("SGLANG_AMD_MONO_DSV41_ENGRAM_SPLIT", "1"):
@@ -2503,8 +2505,8 @@ class _Built:
 
         from sglang.kernels.ops.quantization.fp4_fake_quant import FP8_BLOCK_SIZE
 
+        from aklr.plugins.sglang.models.deepseek_v41.glue import flag, metadata
         from aklr.plugins.sglang.models.deepseek_v41.head import verify_head
-        from aklr.plugins.sglang.speculative.dsv41_glue import flag, metadata
 
         if meta is None:
             got = metadata.take_verify_head(input_ids)
@@ -2577,7 +2579,7 @@ class _Built:
                 device=hash_ids.device,
             )
         from aklr.plugins.sglang.models.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
-        from aklr.plugins.sglang.speculative.dsv41_glue import flag
+        from aklr.plugins.sglang.models.deepseek_v41.glue import flag
 
         # SGLANG_AMD_MONO_DSV41_ENGRAM_ONE=1: every layer's rows in one launch, ids read in place
         if staged is not None:
@@ -2750,7 +2752,7 @@ def _longest_context(hf_config) -> int:
 def _build(model, hf_config, ctx) -> _Built:
     from sglang.srt.runtime_context import get_parallel, get_spec
 
-    from aklr.plugins.sglang.speculative import dsv41_glue as glue
+    from aklr.plugins.sglang.models.deepseek_v41 import glue
 
     glue.install()
     first = len(ROPE_TABLES)
@@ -2779,9 +2781,8 @@ def _build(model, hf_config, ctx) -> _Built:
     )  # aklr: on by default
     from sglang.srt.mem_cache.deepseek_v4_memory_pool import resolve_compress_state_ring_size
 
-    spec = get_spec()
-    draft_rows = (spec.speculative_num_draft_tokens or 1) if spec.speculative_algorithm is not None else 1
-    launches.per_reqs = (1, draft_rows) if draft_rows > 1 else (1,)
+    # a DSpark verify step's rows a request
+    launches.per_reqs = (int(get_spec().speculative_num_draft_tokens),)
     ring = resolve_compress_state_ring_size(2)
     comp_reqs = [(n, ring) for n in launches.per_reqs] if launches.comp_on else []
     launches.settle_token_parallel(layers, list(ctx.widths), swa_width=WINDOW)
@@ -2825,8 +2826,8 @@ SPEC = MonoSpec(
             "moe_runner_backend": frozenset({"auto", "aiter"}),
             # other backends reorder wqkv_a, wq_b, wo_b in place; K1 and K2 read them row-major
             "fp8_gemm_runner_backend": frozenset({"aiter"}),
-            # DSpark's target steps are uniform verify steps; other drafts differ
-            "speculative_algorithm": frozenset({None, "DSPARK"}),
+            # DSpark's verify steps, whose widths the ops' workloads cover (a decode step's do not)
+            "speculative_algorithm": frozenset({"DSPARK"}),
             # the paged SWA cache, not a request window
             "enable_encoder_swa_bounded_replay": frozenset({False}),
             # the launches record no expert distribution (SGLang's forward sets it per layer)

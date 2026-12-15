@@ -3,8 +3,8 @@
 """DeepSeek-V4.1-Flash monokernels (RFC #43949): the spec in ``spec.py`` and the DSpark draft's in ``draft.py``,
 and the ops they call (``contract.py``, ``api.py``, their kernels in ``impls``): a decoder layer as one launch or as
 K1 and K2, the index sources' K2i, the owed mHC post fused into its reader, and the committed KV into the draft
-stages. The SGLang glue around them, with the sampled draft's Markov block, is ``speculative.dsv41_glue``; the
-Engram rows' gather and the verify step's head are in ``models.deepseek_v41``.
+stages. The SGLang glue around them (with the sampled draft's Markov block), the Engram rows' gather and the
+verify step's head are in ``models.deepseek_v41``.
 
 Adapted from vLLM's DeepSeek-V4.1 mono decode, whose shared stages come from
 ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C)

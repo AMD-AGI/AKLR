@@ -16,7 +16,7 @@ import triton.language as tl
 from sglang.kernels.ops.embeddings.engram_gather import _E8M0_ZERO
 
 from aklr.plugins.sglang.models.deepseek_v41.engram_rows import MAX_LAYERS, _dequant_rows
-from aklr.plugins.sglang.speculative.dsv41_glue.metadata import _verify_meta
+from aklr.plugins.sglang.models.deepseek_v41.glue.metadata import _verify_meta
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {

@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import torch
 
-from aklr.plugins.sglang.speculative.dsv41_glue import flag, route
+from aklr.plugins.sglang.models.deepseek_v41.glue import flag, route
 
 _LOGGER = logging.getLogger(__name__)
 

@@ -161,7 +161,7 @@ def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
 
 def install(model, deadline_s: float) -> None:
     """Offer the kernels' Markov block to the DSpark draft ``model``'s sampler."""
-    from aklr.plugins.sglang.speculative.dsv41_glue import flag
+    from aklr.plugins.sglang.models.deepseek_v41.glue import flag
 
     if not flag(ENV) or "_megakernel" in model.__dict__:
         return
@@ -171,7 +171,7 @@ def install(model, deadline_s: float) -> None:
 
 
 def _why_not(model, step_logits) -> str | None:
-    from aklr.plugins.sglang.speculative.dsv41_glue import markov
+    from aklr.plugins.sglang.models.deepseek_v41.glue import markov
 
     head = getattr(model, "markov_head", None)
     if type(head).__name__ != "DSparkV4MarkovHead":
@@ -200,7 +200,7 @@ class _Sampler:
     def __init__(
         self, model, deadline_s, gamma, noise, draft_tokens, step_logits, temps
     ):
-        from aklr.plugins.sglang.speculative.dsv41_glue import markov
+        from aklr.plugins.sglang.models.deepseek_v41.glue import markov
 
         head = model.markov_head
         shard, group = head._tp_shard, head._shard_group
@@ -358,7 +358,7 @@ def _factory(
     """SGLang's draft sampler factory: bs -> the kernels' step, or None (SGLang's)."""
     import torch.distributed as dist
 
-    from aklr.plugins.sglang.speculative.dsv41_glue import markov
+    from aklr.plugins.sglang.models.deepseek_v41.glue import markov
 
     def keep(why):
         _LOGGER.info("DSpark draft: SGLang's Markov block runs (%s)", why)

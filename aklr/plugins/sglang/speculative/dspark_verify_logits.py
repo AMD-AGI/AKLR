@@ -37,7 +37,7 @@ __all__: list[str] = []
 
 _LOGGER = logging.getLogger(__name__)
 
-# DeepSeek-V4.1's glue (``dsv41_glue``) turns the fused accept tail on on SGLang's forward too
+# DeepSeek-V4.1's glue (``models.deepseek_v41.glue``) turns the fused accept tail on on SGLang's forward too
 _VERSIONS = ("1.0.0",)
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
 _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"

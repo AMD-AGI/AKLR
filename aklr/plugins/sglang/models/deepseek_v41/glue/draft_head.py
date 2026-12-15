@@ -12,7 +12,7 @@ import torch
 import triton
 import triton.language as tl
 
-from aklr.plugins.sglang.speculative.dsv41_glue import agreed, flag, route
+from aklr.plugins.sglang.models.deepseek_v41.glue import agreed, flag, route
 
 ENV = "SGLANG_AMD_MONO_DSV41_DRAFT_HEAD_FP8"
 DSPARK = "sglang.srt.models.dspark"

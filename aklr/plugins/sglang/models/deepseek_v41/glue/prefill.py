@@ -283,7 +283,7 @@ _ACTIVE = []
 
 
 def install() -> None:
-    from aklr.plugins.sglang.speculative.dsv41_glue import flag
+    from aklr.plugins.sglang.models.deepseek_v41.glue import flag
 
     if not flag(ENV):
         return

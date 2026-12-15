@@ -40,8 +40,8 @@ include = ["aklr", "aklr.*"]
     "*/*/*/impls/*/*/*.json",
     "*/*/*/*.hip",
     "sglang/speculative/*.hip",
-    "sglang/speculative/*/*/*.hip",
     "sglang/models/*/*/*.hip",
+    "sglang/models/*/*/*/*.hip",
     "sglang/monokernels/*/*/*/*.hip",
     "sglang/monokernels/deepseek_v4_pro/gfx950/*.cuh",
     "sglang/monokernels/deepseek_v4_pro/gfx950/*.hip",
@@ -59,8 +59,8 @@ extend-exclude = [
     "aklr/plugins/sglang/models/deepseek_v41/engram_rows.py",
     "aklr/plugins/sglang/models/deepseek_v41/head.py",
     "aklr/plugins/sglang/monokernels/common",
-    "aklr/plugins/sglang/speculative/dsv41_glue/draft_sampler.py",
-    "aklr/plugins/sglang/speculative/dsv41_glue/markov",
+    "aklr/plugins/sglang/models/deepseek_v41/glue/draft_sampler.py",
+    "aklr/plugins/sglang/models/deepseek_v41/glue/markov",
 ]
 force-exclude = true
 

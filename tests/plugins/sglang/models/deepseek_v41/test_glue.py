@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The SGLang knobs DeepSeek-V4.1-Flash's build turns on (dsv41_glue, sglang 0.5.23 and 1.0.0): its DSpark host-path
+"""The SGLang knobs DeepSeek-V4.1-Flash's build turns on (its glue, sglang 0.5.23 and 1.0.0): its DSpark host-path
 folds and its dense fp8 weights preshuffled for aiter's MXFP8 GEMM, each unless the server set it."""
 
 import os
@@ -10,15 +10,15 @@ from types import SimpleNamespace
 import pytest
 
 from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.models.deepseek_v41 import glue
 from aklr.plugins.sglang.monokernels.deepseek_v41 import HF_CONFIG
-from aklr.plugins.sglang.speculative import dsv41_glue
 
 MODEL_INIT = {declared.target: declared.route for declared in hook.routes()}[
     "sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.__init__"
 ]
 KNOB_GROUPS = {
-    "preshuffle": (dsv41_glue.SGLANG_PRESHUFFLE_KNOB,),
-    "dspark_folds": dsv41_glue.SGLANG_KNOBS,
+    "preshuffle": (glue.SGLANG_PRESHUFFLE_KNOB,),
+    "dspark_folds": glue.SGLANG_KNOBS,
 }
 KNOBS = [knob for knobs in KNOB_GROUPS.values() for knob in knobs]
 FLASH = SimpleNamespace(**HF_CONFIG)
@@ -34,7 +34,7 @@ def installs(monkeypatch):
         monkeypatch.setenv(knob, "")
         monkeypatch.delenv(knob)
     calls = []
-    monkeypatch.setattr(dsv41_glue, "install_glue", lambda: calls.append(True))
+    monkeypatch.setattr(glue, "install_glue", lambda: calls.append(True))
     yield calls
 
 

@@ -51,10 +51,11 @@ def _register() -> None:
         # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
         # hand to AKLR
         importlib.import_module(f"{__name__}.aiter_gemm")
-        # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
+        # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang, and
+        # DeepSeek-V4.1-Flash's glue on SGLang's own forward, installed when SGLang builds the model
+        from aklr.plugins.sglang.models.deepseek_v41 import glue  # noqa: F401
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_verify_logits,
-            dsv41_glue,
             step_boundary,
             verify_tail,
         )
