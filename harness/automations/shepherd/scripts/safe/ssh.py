@@ -11,7 +11,11 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from safe import workload
+from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN
+
+from safe import client, workload
+from safe import config as safe_config
+from safe.client import SafeRequestError, SafeTransientError
 
 POD_POLL_INTERVAL_SECONDS = 30
 POD_WAIT_SECONDS = workload.PENDING_TIMEOUT_SECONDS + 5 * 60
@@ -43,37 +47,35 @@ class RunnerInterrupted(BaseException):
         self.signum = signum
 
 
-class SshConnectionError(workload.SafeTransientError):
+class SshConnectionError(SafeTransientError):
     pass
 
 
 def log_message(text, to_stdout=False, script="ssh.py"):
-    print(workload.redact(f"{script}: {text}"), file=sys.stdout if to_stdout else sys.stderr, flush=True)
+    print(client.redact(f"{script}: {text}"), file=sys.stdout if to_stdout else sys.stderr, flush=True)
 
 
 def retry_transient_errors(operation, operation_fn):
     for attempt in range(1, MAX_RETRY_ATTEMPTS + 1):
         try:
             return operation_fn()
-        except workload.SafeTransientError as error:
+        except SafeTransientError as error:
             if attempt == MAX_RETRY_ATTEMPTS:
-                raise workload.SafeRequestError(
-                    f"{operation}: {attempt} attempts failed, the last: {error}"
-                ) from None
+                raise SafeRequestError(f"{operation}: {attempt} attempts failed, the last: {error}") from None
             log_message(f"{operation}: {error}; trying again")
             time.sleep(POD_POLL_INTERVAL_SECONDS)
 
 
 def workload_name_from_env(environ, attempt_variable):
     run_id, attempt = environ.get("GITHUB_RUN_ID", ""), environ.get(attempt_variable, "")
-    if not workload.RUN_ID_PATTERN.fullmatch(run_id) or not workload.RUN_ATTEMPT_PATTERN.fullmatch(attempt):
+    if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
         raise ValueError(f"GITHUB_RUN_ID or {attempt_variable} is not a whole number of at least 1")
-    return workload.workload_name(run_id, attempt)
+    return safe_config.workload_name(run_id, attempt)
 
 
 def workload_identity_from_env(environ):
     workload_id = environ.get("WORKLOAD_ID", "")
-    if not workload.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
+    if not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise ValueError("WORKLOAD_ID is not a workload's id")
     return workload_id, workload_name_from_env(environ, "GITHUB_RUN_ATTEMPT")
 
@@ -100,7 +102,7 @@ def parse_ssh_command(text, pod_id, workspace, safe_host, gateways):
     match = SSH_COMMAND_PATTERN.fullmatch(text) if isinstance(text, str) else None
     user = SSH_USER_PATTERN.fullmatch(match["user"]) if match else None
     if not user:
-        raise workload.SafeRequestError(
+        raise SafeRequestError(
             f"the pod's sshCommand {text!r} is not ssh -o ServerAliveInterval=<s> <user>@<host> -p <port>"
         )
     host, port = match["host"], match["port"]
@@ -116,7 +118,7 @@ def parse_ssh_command(text, pod_id, workspace, safe_host, gateways):
     elif (f"[{host}]:{port}" if port != "22" else host) not in gateways:
         wrong.append(f"known_hosts pins no key for {host} port {port}")
     if wrong:
-        raise workload.SafeRequestError(f"the pod's sshCommand is not this pod's: {'; '.join(wrong)}")
+        raise SafeRequestError(f"the pod's sshCommand is not this pod's: {'; '.join(wrong)}")
     return match["user"], host, port
 
 
@@ -139,15 +141,15 @@ def stopped_for_pending_timeout(workload_details):
 def resolve_ssh_target(workload_details, workload_id, config, gateways):
     phase = workload_details.get("phase")
     if stopped_for_pending_timeout(workload_details):
-        raise workload.SafeRequestError(
+        raise SafeRequestError(
             f"{workload_details['displayName']} waited in SaFE's queue longer than its pending timeout of "
             f"{workload.PENDING_TIMEOUT_SECONDS} seconds: its pod never started"
         )
     if phase in workload.TERMINAL_WORKLOAD_PHASES:
-        raise workload.SafeRequestError(f"workload {workload_id} is {phase}: its pod will not run")
+        raise SafeRequestError(f"workload {workload_id} is {phase}: its pod will not run")
     pods = workload_details.get("pods") or []
     if not isinstance(pods, list) or not all(isinstance(pod, dict) for pod in pods) or len(pods) > 1:
-        raise workload.SafeRequestError(f"workload {workload_id} has not one pod")
+        raise SafeRequestError(f"workload {workload_id} has not one pod")
     if phase != "Running" or not pods or pods[0].get("phase") != "Running" or not pods[0].get("sshCommand"):
         return None
     safe_host = urllib.parse.urlsplit(config["url"]).hostname
@@ -158,15 +160,15 @@ def resolve_ssh_target(workload_details, workload_id, config, gateways):
 
 
 def wait_for_pod(args, environ):
-    config = workload.read_config(args.config)
+    config = safe_config.read_config(args.config)
     workload_id, workload_name = workload_identity_from_env(environ)
     gateways = load_pinned_gateways(environ)
-    api_client = workload.WorkflowApiClient(config, environ, enable_github=False)
+    api_client = client.SafeClient(config, environ)
     last, deadline = None, time.monotonic() + POD_WAIT_SECONDS
 
     def fetch_before_deadline():
         if time.monotonic() >= deadline:
-            raise workload.SafeRequestError(
+            raise SafeRequestError(
                 f"{workload_name} did not run with SSH within {POD_WAIT_SECONDS // 60} minutes"
             )
         return workload.fetch_verified_workload(api_client, config, workload_id, workload_name)
@@ -191,7 +193,7 @@ def wait_for_pod(args, environ):
                 )
                 last = state
             time.sleep(POD_POLL_INTERVAL_SECONDS)
-    except workload.SafeRequestError as error:
+    except SafeRequestError as error:
         log_message(f"refused: {error}")
         return 1
 
@@ -231,7 +233,7 @@ class PodSshClient:
 
     def raise_transfer_error(self, tool, exit_code, stderr):
         if NON_RETRYABLE_ERROR_PATTERN.search(stderr):
-            raise workload.SafeRequestError(f"{tool}: {stderr}")
+            raise SafeRequestError(f"{tool}: {stderr}")
         raise SshConnectionError(stderr or f"{tool} exited {exit_code}")
 
     def run_ssh_command(self, command, data=b""):
@@ -254,7 +256,7 @@ class PodSshClient:
     def run_command(self, operation, command, reply, data=b""):
         exit_code, match = retry_transient_errors(operation, lambda: self.read_reply(command, data, reply))
         if exit_code != 0:
-            raise workload.SafeRequestError(f"{operation}: the pod's command exited {exit_code}")
+            raise SafeRequestError(f"{operation}: the pod's command exited {exit_code}")
         return match
 
     def download_file(self, remote_path, local_path):
@@ -280,13 +282,13 @@ def list_public_keys(api_client):
     keys, offset, total = [], 0, None
     while total is None or offset < total:
         query = urllib.parse.urlencode({"limit": KEY_PAGE_SIZE, "offset": offset})
-        _, listed = api_client.request_safe("GET", f"/publickeys?{query}")
+        _, listed = api_client.request("GET", f"/publickeys?{query}")
         listed = listed if isinstance(listed, dict) else {}
         total, items = listed.get("totalCount"), listed.get("items") or []
-        if not workload.is_strict_integer(total) or not isinstance(items, list):
-            raise workload.SafeRequestError("GET /api/v1/publickeys: not a list of keys")
+        if not safe_config.is_strict_integer(total) or not isinstance(items, list):
+            raise SafeRequestError("GET /api/v1/publickeys: not a list of keys")
         if offset < total and not items:
-            raise workload.SafeRequestError("GET /api/v1/publickeys: fewer keys than it counts")
+            raise SafeRequestError("GET /api/v1/publickeys: fewer keys than it counts")
         keys.extend(item for item in items if isinstance(item, dict))
         offset += len(items)
     return keys
@@ -295,8 +297,8 @@ def list_public_keys(api_client):
 def delete_public_keys(api_client, key_filter):
     deleted = []
     for key in list_public_keys(api_client):
-        if key_filter(key) and workload.is_strict_integer(key.get("id")):
-            api_client.request_safe("DELETE", f"/publickeys/{key['id']}")
+        if key_filter(key) and safe_config.is_strict_integer(key.get("id")):
+            api_client.request("DELETE", f"/publickeys/{key['id']}")
             deleted.append(key["id"])
     return deleted
 
@@ -326,13 +328,11 @@ def register_public_key(api_client, work_dir, marker, environment, registered):
     argv = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", marker, "-f", str(key_file)]
     process_result = subprocess.run(argv, capture_output=True, env=environment, timeout=60)
     if process_result.returncode != 0:
-        raise workload.SafeRequestError(f"ssh-keygen exited {process_result.returncode}")
+        raise SafeRequestError(f"ssh-keygen exited {process_result.returncode}")
     public_key = key_file.with_name("id_ed25519.pub").read_text(encoding="utf-8").strip()
     registered.append(public_key)
     body = {"name": marker, "description": marker, "publicKey": public_key}
-    retry_transient_errors(
-        "registering the SSH key", lambda: api_client.request_safe("POST", "/publickeys", body)
-    )
+    retry_transient_errors("registering the SSH key", lambda: api_client.request("POST", "/publickeys", body))
     return key_file
 
 
@@ -353,7 +353,7 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
         )
         ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
         if not ready:
-            raise workload.SafeRequestError(f"pod {workload_name} does not run with an sshCommand")
+            raise SafeRequestError(f"pod {workload_name} does not run with an sshCommand")
         environment = {"PATH": environ.get("PATH") or os.defpath, "HOME": str(work_dir), "LC_ALL": "C.UTF-8"}
         marker = f"{KEY_MARKER_PREFIX}{workload_name}"
         key_file = register_public_key(api_client, work_dir, marker, environment, registered)
@@ -377,10 +377,10 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
                         f"removed SSH key {', '.join(map(str, removed)) or '(none was registered)'}",
                         to_stdout=True,
                     )
-                except workload.SafeRequestError as error:
+                except SafeRequestError as error:
                     problem = f"could not remove the SSH key {public_key.split()[-1]}: {error}"
                     if not failing:
-                        raise workload.SafeRequestError(problem) from None
+                        raise SafeRequestError(problem) from None
                     log_message(problem)
         finally:
             for signum, handler in previous.items():
@@ -388,16 +388,16 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
 
 
 def revoke_attempt_keys(args, environ):
-    config = workload.read_config(args.config)
+    config = safe_config.read_config(args.config)
     if not environ.get("PROVISION_ATTEMPT"):
         raise ValueError("needs PROVISION_ATTEMPT, the attempt whose pod the key signed in to")
     marker = f"{KEY_MARKER_PREFIX}{workload_name_from_env(environ, 'PROVISION_ATTEMPT')}"
-    api_client = workload.WorkflowApiClient(config, environ, enable_github=False)
+    api_client = client.SafeClient(config, environ)
     try:
         revoked = retry_transient_errors(
             "revoking the SSH keys", lambda: delete_public_keys(api_client, key_owner_filter(marker))
         )
-    except workload.SafeRequestError as error:
+    except SafeRequestError as error:
         log_message(f"refused: {error}")
         return 1
     print(json.dumps({"revoked": revoked}))

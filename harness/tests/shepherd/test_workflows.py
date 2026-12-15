@@ -362,19 +362,25 @@ def test_the_shepherds_own_code_is_the_campaign_and_its_safe_scripts():
         "scripts/book_week.py",
         "scripts/campaign/execute.py",
         "scripts/campaign/manager.py",
-        "scripts/campaign/read_output.py",
-        "scripts/campaign/run_in_pod.sh",
+        "scripts/campaign/pod/collect_outputs.py",
+        "scripts/campaign/pod/read_output.py",
+        "scripts/campaign/pod/reap.py",
+        "scripts/campaign/pod/result.py",
+        "scripts/campaign/pod/run.sh",
         "scripts/campaign/runtime/bootstrap.sh",
         "scripts/campaign/runtime/campaign_io.py",
         "scripts/campaign/runtime/entrypoint.sh",
-        "scripts/campaign/runtime/reap.py",
         "scripts/campaign/runtime/retry.sh",
         "scripts/campaign/runtime/run_campaign.sh",
-        "scripts/github_api.py",
+        "scripts/campaign/track.py",
+        "scripts/github/__init__.py",
+        "scripts/github/api.py",
+        "scripts/github/run_on_safe.py",
+        "scripts/http_transport.py",
         "scripts/pr_maintenance.py",
         "scripts/release.py",
-        "scripts/run_on_safe_status.py",
         "scripts/safe/__init__.py",
+        "scripts/safe/client.py",
         "scripts/safe/config.py",
         "scripts/safe/ssh.py",
         "scripts/safe/workload.py",
@@ -384,6 +390,7 @@ def test_the_shepherds_own_code_is_the_campaign_and_its_safe_scripts():
         path.name for path in (SHEPHERD / "scripts/safe").iterdir() if path.name != "__pycache__"
     ) == [
         "__init__.py",
+        "client.py",
         "config.py",
         "ssh.py",
         "workload.py",
@@ -1703,7 +1710,7 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
     assert "inputs." not in json.dumps([step.get("run") for step in campaign["steps"]])
     assert not re.search(r"docker|setpriv|SHEPHERD_IMAGE|SHEPHERD_CARD|/dev/dri", json.dumps(campaign), re.I)
     assert "SHEPHERD_APP" not in json.dumps(campaign) and "SPUR" not in text
-    assert RUN_STEP in (SHEPHERD / "scripts/run_on_safe_status.py").read_text()
+    assert RUN_STEP in (SHEPHERD / "scripts/github/run_on_safe.py").read_text()
     upload = steps["Upload campaign artifacts"]
     assert upload["if"] == "always()" and upload["with"] == {
         "name": "campaign-${{ github.run_attempt }}",
@@ -1738,7 +1745,7 @@ def test_every_job_of_a_run_on_safe_checks_out_the_commit_the_run_was_dispatched
     assert all("provision" in job.get("needs", []) for name, job in jobs.items() if name != "provision")
 
 
-CAMPAIGN_MANAGER = SHEPHERD / "scripts/campaign/manager.py"
+COLLECTOR = SHEPHERD / "scripts/campaign/pod/collect_outputs.py"
 RETURNED = ("result.json", "changes.patch", "log_tail.txt")
 STUBS = {
     "setpriv": (
@@ -1767,7 +1774,7 @@ def stubbed_env(tmp_path, **extra):
 
 
 def collect_outputs(source, to, env):
-    command = [sys.executable, "-I", str(CAMPAIGN_MANAGER), "collect-outputs", "--uid", "65534"]
+    command = [sys.executable, "-I", str(COLLECTOR), "collect", "--uid", "65534"]
     return subprocess.run(
         [*command, "--from", str(source), "--to", str(to)],
         env=env,
@@ -1824,8 +1831,8 @@ def test_a_campaigns_files_are_read_as_its_user_through_no_link(tmp_path, layout
         [
             sys.executable,
             "-I",
-            str(CAMPAIGN_MANAGER),
-            "collect-outputs",
+            str(COLLECTOR),
+            "collect",
             "--uid",
             "0",
             "--from",
@@ -1869,7 +1876,10 @@ def test_a_run_on_safe_links_its_pod_itself_and_starts_no_pass():
     assert add["env"]["CAMPAIGN_PAYLOAD"] == "${{ inputs.payload }}"
     assert add["env"]["WORKLOAD_ID"] == "${{ needs.provision.outputs.workload_id }}"
     assert add["env"]["PROVISION_ATTEMPT"] == "${{ needs.provision.outputs.attempt }}"
-    assert "scripts/safe/workload.py publish-track" in add["run"] and "${{" not in add["run"]
+    assert (
+        add["run"]
+        == f"python3 -I harness/automations/shepherd/scripts/campaign/track.py --config {SAFE_CONFIG}"
+    )
     assert "listWorkflowRuns" not in text and "github-script" not in text and "single" not in text
     assert "concurrency" not in workflow
     assert {name for name, job in jobs.items() if "concurrency" in job} == {"provision", "publish-track"}
@@ -1991,6 +2001,7 @@ def test_diagnose_stops_is_started_by_a_failed_shepherd_run_and_starts_its_agent
         "`harness/automations/shepherd/workflows/`",
         "`compile_workflows.sh`",
         "the files under `.github/`",
+        "`harness/automations/shepherd/scripts/campaign/pod/`, the pod's trusted supervisor and collector",
         "every other script under `harness/automations/shepherd/scripts/`",
     ):
         assert owned in owners, owned

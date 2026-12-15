@@ -14,19 +14,12 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
 from campaign import manager
-from safe import ssh, workload
+from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, OUTPUT_MAX_BYTES
+from safe import client, ssh
+from safe import config as safe_config
 
 POD_DIR = "/root/shepherd"
-POD_SCRIPT_PATHS = (
-    "campaign/run_in_pod.sh",
-    "campaign/runtime",
-    "campaign/manager.py",
-    "campaign/read_output.py",
-    "run_on_safe_status.py",
-    "github_api.py",
-    "safe/__init__.py",
-    "safe/config.py",
-)
+POD_SCRIPT_PATHS = ("campaign/pod", "campaign/runtime")
 CAMPAIGN_UID = "65534"
 STATUS_WAIT_SECONDS = 60
 UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
@@ -117,7 +110,7 @@ def build_start_command():
         "exec 9>> lock || exit 92\n"
         "flock -n 9 && [ ! -e started ] || { echo launched-before; exit 0; }\n"
         ": > started || exit 93\n"
-        "setsid bash -c 'bash scripts/campaign/run_in_pod.sh 9>&-; echo $? > exit_code.tmp;"
+        "setsid bash -c 'bash scripts/campaign/pod/run.sh 9>&-; echo $? > exit_code.tmp;"
         " mv -f exit_code.tmp exit_code' < /dev/null > run.log 2>&1 &\n"
         "echo launched\n"
     )
@@ -158,15 +151,15 @@ def wait_for_campaign(ssh_client):
         if status["state"] == b"lost":
             return None
         if status["state"] == b"unlaunched":
-            raise workload.SafeRequestError("the pod has no started campaign to read")
+            raise client.SafeRequestError("the pod has no started campaign to read")
         return int(status["exit_code"])
 
 
 def output_validation_error(path, name):
     if path.is_symlink() or not path.is_file():
         return "did not come back as a regular file"
-    if path.stat().st_size > manager.OUTPUT_MAX_BYTES:
-        return f"is larger than {manager.OUTPUT_MAX_BYTES} bytes"
+    if path.stat().st_size > OUTPUT_MAX_BYTES:
+        return f"is larger than {OUTPUT_MAX_BYTES} bytes"
     if name == "result.json":
         try:
             if not isinstance(json.loads(path.read_bytes()), dict):
@@ -183,7 +176,7 @@ def download_campaign_outputs(
     staging.mkdir()
     for subdir in campaign_subdirs:
         missing = []
-        for name in manager.CAMPAIGN_ARTIFACT_FILES:
+        for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
             if relative not in available_outputs:
                 missing.append(name)
@@ -219,7 +212,7 @@ def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs,
     candidates = [
         f"{subdir}/{name}" if subdir else name
         for subdir in campaign_subdirs
-        for name in manager.CAMPAIGN_ARTIFACT_FILES
+        for name in CAMPAIGN_ARTIFACT_FILES
     ]
     report = ssh_client.run_command(
         "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
@@ -236,13 +229,13 @@ def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs,
         problems += download_campaign_outputs(
             ssh_client, campaign_subdirs, set(available_outputs), output_dir, work_dir, exit_code == 0
         )
-    except workload.SafeRequestError as error:
+    except client.SafeRequestError as error:
         problems.append(str(error))
     return exit_code, problems
 
 
 def execute_campaigns(args, environ):
-    config = workload.read_config(args.config)
+    config = safe_config.read_config(args.config)
     workload_id, workload_name = ssh.workload_identity_from_env(environ)
     runner_temp = environ.get("RUNNER_TEMP", "")
     if not runner_temp or not Path(runner_temp).is_dir():
@@ -250,11 +243,11 @@ def execute_campaigns(args, environ):
     model_key, model_url = environ.get("ANTHROPIC_API_KEY", ""), environ.get("ANTHROPIC_BASE_URL", "")
     if not model_key or not model_url or any(mark in model_key + model_url for mark in "\n\r\0"):
         raise ValueError("ANTHROPIC_API_KEY or ANTHROPIC_BASE_URL is empty or not one line")
-    workload.register_sensitive_values(model_key)
+    client.register_sensitive_values(model_key)
     campaign = Path(runner_temp) / "campaign"
     files, campaign_subdirs = collect_campaign_inputs(campaign)
     archive = build_upload_archive(campaign, files)
-    api_client = workload.WorkflowApiClient(config, environ, enable_github=False)
+    api_client = client.SafeClient(config, environ)
     secrets = f"{model_key}\n{model_url}\n".encode()
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
     exit_code, problems = 1, []
@@ -266,7 +259,7 @@ def execute_campaigns(args, environ):
             exit_code, problems = run_remote_campaigns(
                 ssh_client, pod_id, archive, secrets, campaign_subdirs, campaign / "out", work_dir
             )
-    except workload.SafeRequestError as error:
+    except client.SafeRequestError as error:
         problems.append(f"refused: {error}")
         exit_code = exit_code or 1
     except ssh.RunnerInterrupted as stop:

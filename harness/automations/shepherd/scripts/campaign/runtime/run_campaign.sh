@@ -36,7 +36,8 @@ if [[ $RUNTIME_DIR != "$CAMPAIGN_WORK_DIR" ]]; then
   [[ -d $RUNTIME_DIR/aiter-jit ]] && cp -r "$RUNTIME_DIR/aiter-jit" "$AITER_JIT_DIR" && chmod -R u+w "$AITER_JIT_DIR"
   export DISABLE_AUTOUPDATER=1
 fi
-source "$RUNTIME_DIR/venv/bin/activate"
+export VIRTUAL_ENV=$RUNTIME_DIR/venv PATH=$RUNTIME_DIR/venv/bin:$PATH
+unset PYTHONHOME
 export FORGE_TASK=$RUNTIME_DIR/aklr/harness/scripts/forge_task
 
 run_stage() {
@@ -54,8 +55,8 @@ export PYTHONPATH=$REPO_DIR TMPDIR=$CACHE_ROOT/tmp
 git clone -q "${clone_options[@]}" "$RUNTIME_DIR/aklr" "$REPO_DIR" && cd "$REPO_DIR" || exit 1
 git config user.name "AKLR shepherd"; git config user.email "shepherd@users.noreply.github.com"
 if [[ -n ${START_FROM:-} ]]; then
-  fetch_start() { git -C "$REPO_DIR" fetch -q "https://github.com/$REPOSITORY.git" "$START"; }
-  if ! { retry fetch_start && git -C "$REPO_DIR" checkout -q --detach "$START"; } > "$RUN_DIR/carry.log" 2>&1; then
+  if ! { retry git -C "$REPO_DIR" fetch -q "https://github.com/$REPOSITORY.git" "$START" &&
+    git -C "$REPO_DIR" checkout -q --detach "$START"; } > "$RUN_DIR/carry.log" 2>&1; then
     log "the campaign cannot start from $START of $REPOSITORY"; tail -c 1000 "$RUN_DIR/carry.log"
     exit 0
   fi

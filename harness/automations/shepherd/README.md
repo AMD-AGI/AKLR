@@ -202,10 +202,12 @@ instead: `pre_activation`, past its membership check and only for this repositor
 `diagnose-stops` with that `issue` through the shepherd's app and starts no agent itself. That run waits in the issue's
 group and skips its agent when the request has gone on since. A sweep by hand never hands over, and a run
 the app started does not count as the last sweep. A cause in what its `allowed-files` lists (the playbooks,
-the campaign's runtime `scripts/campaign/runtime/` and `harness/tests/shepherd/`) gets one draft pull
-request. The workflow sources and `compile_workflows.sh`, the scripts that hold credentials or decide
-wakes (`scripts/safe/`, `scripts/wake_preflight.py`, `scripts/github_api.py`) and anything under `.github/` are an
-owner's: `diagnose-stops` reports a fix there to an owner instead. A cause elsewhere gets a comment, or an
+the campaign's runtime `scripts/campaign/runtime/`, which runs as the campaign's user, and
+`harness/tests/shepherd/`) gets one draft pull request. The workflow sources and `compile_workflows.sh`, the
+pod's trusted supervisor and collector `scripts/campaign/pod/`, the scripts that hold credentials or decide
+wakes (`scripts/safe/`, `scripts/github/`, `scripts/http_transport.py`, `scripts/wake_preflight.py`,
+`scripts/campaign/track.py`) and
+anything under `.github/` are an owner's: `diagnose-stops` reports a fix there to an owner instead. A cause elsewhere gets a comment, or an
 issue titled `[shepherd-diagnose]` when no request is involved. Of a
 request's status it changes only that: to go on after `shepherd:needs-owner`, fix the cause or edit the issue,
 then label it again. A run of the shepherd that failed left
@@ -293,9 +295,9 @@ whole, and a window is at most 21 days: a longer one is read three weeks at a ti
 | [`compile_workflows.sh`](compile_workflows.sh) | Compiles the sources and publishes their locks; `--check` only compares. See [Change the workflows](#change-the-workflows). |
 | [`.github/workflows/shepherd-wake.yml`](../../../.github/workflows/shepherd-wake.yml), [`scripts/wake_preflight.py`](scripts/wake_preflight.py) | Hand-written: a `run-on-safe` run attempt's end on `main`, however it ended, checked by `wake_preflight.py preflight` and resumed as one request's pass of `shepherd.lock.yml`. |
 | [`workflows/shared/safe-mcp.md`](workflows/shared/safe-mcp.md) | Primus-SaFE's read-only MCP server, how agents read it, and its `## Resource configuration`: `allowed_workspaces`, `defaults` and `limits` for `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, and `max_concurrent`. Every pod is a `PyTorchJob` with one MI355X GPU, fixed in code; its image is `stack.json`'s `aiter_image`, and `workload.py`'s API origin comes from the MCP URL. The shepherd and `diagnose-stops` have it in their prompts; `scripts/safe/config.py` reads its resources for `workload.py`, from this path in the run's checkout. |
-| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`) and reads the resource configuration; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `workload.py` is `run-on-safe`'s jobs `provision` (check the call and submit the pod), `publish-track` (the Track links) and `cleanup` (stop the exact pod of the run attempt). `ssh.py` reaches the pod over SaFE's SSH, trusting only the host keys of `SHEPHERD_SAFE_KNOWN_HOSTS`, which it writes to a temporary file of its own when it runs: it is `execute`'s step `Wait for SaFE pod` (`wait`) and `cleanup`'s step `Revoke temporary SSH key` (`revoke`). |
-| [`scripts/campaign/`](scripts/campaign) | The kernel playbook's own code (see [Kernel campaigns](#kernel-campaigns)): `manager.py` (checks a campaign, takes in the pod what each campaign returned, fetches what campaigns returned), `execute.py` (`execute`'s step `Run campaigns as UID 65534`, over `scripts/safe/ssh.py`), `run_in_pod.sh` (what that step runs in the pod as root), `read_output.py` (reads one returned file as the campaign's user for `manager.py collect-outputs`) and `runtime/` (what a campaign runs, copied whole into each campaign's own directory in the pod, with its agent's prompt `campaign.md`). |
-| [`scripts/github_api.py`](scripts/github_api.py), [`scripts/run_on_safe_status.py`](scripts/run_on_safe_status.py) | What the scripts share, standard library alone: reading GitHub's REST API (pages, errors), and what they agree on about a `run-on-safe` run (its published path, its title, its job `execute` and that job's states). |
+| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`) and reads the resource configuration; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `client.py` is the SaFE API client (its origin, TLS trust, errors and retries). `workload.py` is `run-on-safe`'s jobs `provision` (check the call and submit the pod) and `cleanup` (stop the exact pod of the run attempt). `ssh.py` reaches the pod over SaFE's SSH, trusting only the host keys of `SHEPHERD_SAFE_KNOWN_HOSTS`, which it writes to a temporary file of its own when it runs: it is `execute`'s step `Wait for SaFE pod` (`wait`) and `cleanup`'s step `Revoke temporary SSH key` (`revoke`). |
+| [`scripts/campaign/`](scripts/campaign) | The kernel playbook's own code (see [Kernel campaigns](#kernel-campaigns)). On the runner: `manager.py` (checks a campaign, fetches what campaigns returned), `execute.py` (`execute`'s step `Run campaigns as UID 65534`, over `scripts/safe/ssh.py`) and `track.py` (`run-on-safe`'s job `publish-track`: the Track links). In the pod, `pod/` is the trusted supervisor and collector: `run.sh` (what that step runs in the pod as root), `reap.py` (ends every process a campaign left), `collect_outputs.py` (takes in what each campaign returned, or writes the outputs of one that did not start), `result.py` (the returned files and the shape of `result.json`, which `runtime/campaign_io.py` shares) and `read_output.py` (reads one returned file, run after `setpriv` as the campaign's user). `runtime/` is what a campaign runs as its user, copied whole into each campaign's own directory in the pod, with its agent's prompt `campaign.md`. Only `pod/` and `runtime/` go into the pod. |
+| [`scripts/github/`](scripts/github), [`scripts/http_transport.py`](scripts/http_transport.py) | What the scripts share, standard library alone: `http_transport.py` is the HTTPS transport of `github/api.py` and `safe/client.py`; `api.py` reads GitHub's REST API (pages, errors), and `run_on_safe.py` is what they agree on about a `run-on-safe` run (its published path, its title, its job `execute` and that job's states). |
 | [`playbooks/`](playbooks) | Each agent reads its task instructions from `main`. The kernel playbook also defines campaign limits under `## Task configuration`. [`example-playbook.md`](playbooks/example-playbook.md) is a template for issue playbooks. |
 | [`.github/workflows/run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | The campaign's workflow, written by hand there: it has no agent of gh-aw's. On the dedicated SaFE runner, `provision` checks the call and submits the pod, `execute` waits for the pod and runs the campaigns in it over SSH, and `cleanup` stops the pod; `publish-track`, on `aklr-shepherd`, puts the run's and the pod's links in its targets' rows of the request's comment. `provision` dispatches nothing; the run's end wakes `shepherd-wake`. |
 | [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Grants the issue agent the `run_on_safe` tool, at most 32 calls a pass. The kernel playbook decides when to use it and how to choose a workspace. |
@@ -549,7 +551,7 @@ A completed run on `main`, whatever its conclusion, starts a wake at once throug
 current attempt has started; until then, a runner having taken `execute` and the whole `Wait for SaFE pod`
 included, it is `queued`.
 
-`publish-track` runs after `provision`, in the issue's group `shepherd-issue-<issue>` (`queue: max`), so it
+`publish-track` ([`scripts/campaign/track.py`](scripts/campaign/track.py)) runs after `provision`, in the issue's group `shepherd-issue-<issue>` (`queue: max`), so it
 writes the request's comment between the shepherd's passes over that request, never during one, and reads
 the comment as it is then. It first reads the run's current attempt and that attempt's `execute` job.
 When this run's attempt is no longer the current one it writes nothing. When `execute` has ended it writes
@@ -610,9 +612,9 @@ when the check ran) and the campaigns' environment:
 
 The check runs on the SaFE runner, not in the pod. The step `Run campaigns as UID 65534` then copies the
 checked specs and this commit's scripts into the pod over SSH, into a directory only root reads, and runs
-[`scripts/campaign/run_in_pod.sh`](scripts/campaign/run_in_pod.sh) there as root. It fails when the pod sees
+[`scripts/campaign/pod/run.sh`](scripts/campaign/pod/run.sh) there as root, the campaigns' trusted supervisor. It fails when the pod sees
 another number of GPUs than one. It copies [`scripts/campaign/runtime/`](scripts/campaign/runtime) and
-the spec into a directory of the campaign's own, and runs the campaign there with `setpriv`: as UID 65534
+the spec into a directory of the campaign's own, and runs the campaign there with `setpriv` under `pod/reap.py`, which ends every process the campaign left: as UID 65534
 (`nobody`) with the GPU devices' groups, no capability and no way to gain one. It gives the campaign the
 values above, the image's runtime variables that name no credential, and the model gateway's key and URL.
 The campaign is given no GitHub credential and clones the repository anonymously; the SaFE key never
@@ -622,7 +624,7 @@ reaches the pod. It shares the pod's network and whatever else the pod mounts th
 it inside a time limit; the next starts only once every process of the one before has ended. Each is its
 own `setpriv` process with its own directory, home, clone and caches, and its outputs are collected as
 soon as it ends, whether it passed or failed. They share the runtime:
-`run_in_pod.sh` first installs it once (`entrypoint.sh bootstrap`, `bootstrap.sh` into `RUNTIME_DIR`)
+`pod/run.sh` first installs it once (`entrypoint.sh bootstrap`, `bootstrap.sh` into `RUNTIME_DIR`)
 and makes it read-only; each campaign clones from it (`git clone --shared`). When the install fails or
 the pod has no minutes left, the targets not yet run do not start, and every target keeps its own failure
 outputs. The pod's `TIMEOUT_MINUTES` covers the install and every campaign: a campaign's own
@@ -647,9 +649,10 @@ The job takes three files the campaign left and keeps them as the artifact `camp
 `git format-patch` writes them. Of several campaigns, the nth one's files are in the artifact's folder
 `<n>/`, from 0, in the order of `targets`.
 
-Once the campaigns have ended, `manager.py collect-outputs` copies those files into a directory of root's in
-the pod, and the step brings that directory back to the runner for the artifact.
-Root opens nothing the campaign's user owns: `read_output.py` reads each file as that user (`setpriv`, no
+As each campaign ends, `pod/collect_outputs.py collect` copies those files into a directory of root's in
+the pod, and the step brings that directory back to the runner for the artifact; for a campaign that did not
+start, `pod/collect_outputs.py unstarted` writes the three files with the reason.
+Root opens nothing the campaign's user owns: `pod/read_output.py` reads each file after `setpriv` as that user (no
 other group, no capability, no way to gain one), and a file is kept only when it is a regular file of at
 most 16 MiB reached through no symbolic link, in any directory on its path or as the file itself. A file
 that fails this, or takes over a minute to read, is left out of the artifact.

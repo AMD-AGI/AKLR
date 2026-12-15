@@ -1,17 +1,17 @@
 import json
-import os
 import re
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
+from result import CHECKS, build_base_result
+
 STAGES = ("prepare", "loop", "finalize", "validated")
 ENDINGS = ("gate", "plateau", "rounds", "hours", "crashed")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
-CHECKS = ("export-check", "validate", "stress")
-UNSTARTED_LOG_CHARS = 20000
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
@@ -56,27 +56,6 @@ def read_stage_log(run):
     return (
         [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
     )
-
-
-def build_base_result(spec, start):
-    return {
-        "id": spec["id"],
-        "issue": spec.get("issue"),
-        "target": spec["target"],
-        "start": start,
-        "start_from": spec.get("start_from"),
-        "stage": "started",
-        "ended": None,
-        "knowledge_commit": None,
-        "steps": [],
-        "head": None,
-        "commits": 0,
-        "changed_files": [],
-        "checks": dict.fromkeys(CHECKS),
-        "validate_tail": None,
-        "stress_tail": None,
-        "report": None,
-    }
 
 
 def build_campaign_result(spec, run, clone, base):
@@ -169,18 +148,6 @@ def main(argv):
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
-    elif command == "unstarted":
-        main_sha, reason, log, out = args[1:5]
-        start = (spec.get("start_from") or {}).get("sha") or main_sha
-        result = build_base_result(spec, start)
-        text = Path(log).read_text(errors="replace") if log else ""
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        if key:
-            text = text.replace(key, "[redacted]")
-        out = Path(out)
-        (out / "result.json").write_text(json.dumps(result) + "\n")
-        (out / "changes.patch").write_text("")
-        (out / "log_tail.txt").write_text(f"{reason}\n{text[-UNSTARTED_LOG_CHARS:]}")
     else:
         raise ValueError(f"unknown command {command}")
     return 0

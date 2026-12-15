@@ -7,13 +7,26 @@ from pathlib import Path
 JSON_BLOCK_PATTERN = re.compile(r"^```json\n(.*?)\n```$", re.M | re.S)
 SECTION = "Resource configuration"
 RESOURCE_FIELDS = ("cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi", "timeout_minutes")
+RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
 HOST_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")
 URL_PATTERN = re.compile(r"[A-Za-z0-9._~:/%-]+")
 WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
+class ResourceRequestError(Exception):
+    pass
+
+
 def workload_name(run_id, attempt):
     return f"shepherd-{run_id}-{attempt}"
+
+
+def build_pod_url(safe_origin, workload_id):
+    return f"{safe_origin}/training/detail?id={workload_id}"
+
+
+def is_strict_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def read_json_block(path, section=None):
@@ -88,3 +101,55 @@ def read_resources(path):
     if not isinstance(resources, dict) or "url" in resources:
         raise ValueError(f"{path}: {SECTION} is not an object without a url")
     return {**resources, "url": url}
+
+
+def read_config(path):
+    resources = read_resources(path)
+    wrong = []
+    extra = sorted(set(resources) - {*RESOURCE_CONFIG_KEYS, "url"})
+    if extra:
+        wrong.append(f"{SECTION} has keys it should not: {', '.join(extra)}")
+    max_concurrent = resources.get("max_concurrent")
+    if not is_strict_integer(max_concurrent) or max_concurrent < 1:
+        wrong.append("max_concurrent is not a whole number of at least 1")
+    workspaces = resources.get("allowed_workspaces")
+    if not isinstance(workspaces, list) or not workspaces:
+        wrong.append("allowed_workspaces is not a list of workspaces")
+    elif not all(isinstance(workspace, str) and workspace for workspace in workspaces):
+        wrong.append("allowed_workspaces is not a list of workspaces")
+    defaults, limits = resources.get("defaults"), resources.get("limits")
+    if not isinstance(defaults, dict) or not isinstance(limits, dict):
+        wrong.append("defaults or limits is not an object")
+        raise ValueError(f"{path}: {'; '.join(wrong)}")
+    for section_name, section_values in (("defaults", defaults), ("limits", limits)):
+        extra = sorted(set(section_values) - set(RESOURCE_FIELDS))
+        if extra:
+            wrong.append(f"{section_name} has keys it should not: {', '.join(extra)}")
+    for field in RESOURCE_FIELDS:
+        bounds = limits.get(field)
+        low, high = (bounds.get("min"), bounds.get("max")) if isinstance(bounds, dict) else (None, None)
+        if not (is_strict_integer(low) and is_strict_integer(high)) or low > high:
+            wrong.append(f"limits.{field} is not {{min, max}} of whole numbers")
+            continue
+        value = defaults.get(field)
+        if not is_strict_integer(value) or not low <= value <= high:
+            wrong.append(f"defaults.{field} is not a whole number within limits.{field}")
+    if wrong:
+        raise ValueError(f"{path}: {'; '.join(wrong)}")
+    return resources
+
+
+def resolve_resource_sizes(given_inputs, config):
+    sizes = {}
+    for field in RESOURCE_FIELDS:
+        requested_size = given_inputs.get(field)
+        if requested_size is None or requested_size == "":
+            requested_size = config["defaults"][field]
+        value = parse_integer(requested_size)
+        if value is None:
+            raise ResourceRequestError(f"{field} {requested_size!r} is not a whole number")
+        low, high = config["limits"][field]["min"], config["limits"][field]["max"]
+        if not low <= value <= high:
+            raise ResourceRequestError(f"{field} {value} is outside limits.{field}, {low} to {high}")
+        sizes[field] = value
+    return sizes

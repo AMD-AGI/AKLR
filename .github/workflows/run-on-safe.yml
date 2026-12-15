@@ -172,7 +172,7 @@ jobs:
           WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
           PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
         run: >-
-          python3 -I harness/automations/shepherd/scripts/safe/workload.py publish-track
+          python3 -I harness/automations/shepherd/scripts/campaign/track.py
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
   execute:
     needs: [provision]

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 RUNNER = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/campaign/runtime"
+POD = RUNNER.parent / "pod"
 
 
 def retried(tmp_path, script):
@@ -94,6 +95,8 @@ def run_campaigns(tmp_path, number, *arguments, bootstrap=FAKE_BOOTSTRAP, inputs
         (own / "campaign/bootstrap.sh").write_text(bootstrap)
         for name, text in (inputs or {}).items():
             (own / "campaign" / name).write_text(text)
+        (own / "pod").mkdir(exist_ok=True)
+        shutil.copy(POD / "result.py", own / "pod")
         env = {
             **os.environ,
             "INPUT_DIR": str(own / "campaign"),
@@ -208,7 +211,7 @@ def commit_files(repository, files, message):
     ).stdout.strip()
 
 
-def run_branch_campaign(tmp_path, **more):
+def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, **more):
     schema_path = "aklr/ops/toy/impls/toy/toy.json"
     fork = tmp_path / "github/someone/fork.git"
     subprocess.run(["git", "init", "-q", str(fork)], check=True)
@@ -251,8 +254,11 @@ def run_branch_campaign(tmp_path, **more):
     ((printed, code),) = run_campaigns(
         tmp_path,
         1,
-        bootstrap=CLONING_BOOTSTRAP,
-        inputs={"campaign_io.py": (RUNNER / "campaign_io.py").read_text(), "spec.json": json.dumps(spec)},
+        bootstrap=bootstrap,
+        inputs={
+            "campaign_io.py": (RUNNER / "campaign_io.py").read_text(),
+            "spec.json": json.dumps(spec),
+        },
         **(env | more),
     )
     assert code == 0, printed
@@ -266,6 +272,19 @@ def test_campaign_from_a_branch_prepares_and_publishes_with_main_tools(tmp_path)
     assert arguments[arguments.index("--aklr-root") + 1] == str(tmp_path / "0/b/clone")
     assert Path(publisher).is_relative_to(tmp_path / "0/b/aklr")
     assert "branch" not in (Path(publisher) / "__main__.py").read_text()
+
+
+VENV_PYTHON = """
+printf '#!/bin/sh\\necho "$VIRTUAL_ENV" > "$VENV_SEEN"\\nexec python3 "$@"\\n' > "$RUNTIME_DIR/venv/bin/python"
+chmod +x "$RUNTIME_DIR/venv/bin/python"
+"""
+
+
+def test_campaign_runs_the_runtime_venv(tmp_path):
+    run_branch_campaign(
+        tmp_path, bootstrap=CLONING_BOOTSTRAP + VENV_PYTHON, VENV_SEEN=str(tmp_path / "venv_seen")
+    )
+    assert (tmp_path / "venv_seen").read_text().strip() == str(tmp_path / "0/b/venv")
 
 
 @pytest.mark.parametrize(
@@ -323,7 +342,7 @@ def test_campaign_process_holding_the_log_does_not_hold_the_entrypoint(tmp_path)
     process_result = subprocess.run(
         [
             sys.executable,
-            str(RUNNER / "reap.py"),
+            str(POD / "reap.py"),
             str(tmp_path / "proof"),
             "bash",
             str(campaign / "entrypoint.sh"),

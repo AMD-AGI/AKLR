@@ -369,7 +369,7 @@ is read as `harness/skills/read-validation/SKILL.md` says.
 | A run failed in `Wait for SaFE pod`: no GPU in time, an image pull, an eviction | one-off | read the pod's `workload_events` and pod logs with the `primus-safe` tools, and report what they say |
 | A run could not reach its pod: SSH, the dedicated SaFE runner, `USER_APIKEY` or `SHEPHERD_SAFE_API_KEY` | durable | report the change for its owner (5) |
 | A file of the shepherd's, which you may change (below) | durable | fix it (3) |
-| A workflow's source under `harness/automations/shepherd/workflows/`, `compile_workflows.sh`, a file under `.github/`, or a script outside `scripts/campaign/runtime/` | durable | report the change for its owner (5) |
+| A workflow's source under `harness/automations/shepherd/workflows/`, `compile_workflows.sh`, a file under `.github/`, or a script outside `scripts/campaign/runtime/`, `scripts/campaign/pod/` included | durable | report the change for its owner (5) |
 | Anything else in the repository, or upstream, or Primus-SaFE | durable | report the change it needs (5) |
 
 Give the diagnosis a confidence: high, medium or low. Low is a report that says what evidence would settle
@@ -378,13 +378,15 @@ it, never a fix.
 ## 3. Fix a durable cause
 
 You may change the shepherd's playbooks (`harness/automations/shepherd/playbooks/`), the campaign's
-runtime in its pod (`harness/automations/shepherd/scripts/campaign/runtime/`), its `README.md`, and
+runtime in its pod, which runs as the campaign's user (`harness/automations/shepherd/scripts/campaign/runtime/`), its `README.md`, and
 `harness/tests/shepherd/`, and nothing else: a pull request that holds another path is refused whole. A
 change that loosens a check or a limit (a playbook's `limits`) says so in the pull request's first line. A
 playbook's page is read as it is and needs no compiling. The rest is its owner's: the workflow sources and
 shared imports under `harness/automations/shepherd/workflows/`, `compile_workflows.sh`, which publishes
-them, the files under `.github/`, and every other script under `harness/automations/shepherd/scripts/`,
-which runs in a job that holds a token or a key. Report the change one of them needs for its owner,
+them, the files under `.github/`, `harness/automations/shepherd/scripts/campaign/pod/`, the pod's trusted
+supervisor and collector, which starts the runtime as the campaign's user and takes back what it returned,
+and every other script under `harness/automations/shepherd/scripts/`, which runs in a job that holds a
+token or a key. Report the change one of them needs for its owner,
 including any new path, and that a workflow's change must be compiled; do not edit them.
 
 1. Search pull requests, and issues whose title starts with `[shepherd-`, whose body has

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/campaign/runtime/campaign_io.py"
+RESULT = SCRIPT.parents[1] / "pod/result.py"
 SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/name/abc.json"
 
 
@@ -195,6 +196,8 @@ def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0):
     folder.mkdir(exist_ok=True)
     for path in (ENTRY, SCRIPT):
         shutil.copy(path, folder)
+    (folder.parent / "pod").mkdir(exist_ok=True)
+    shutil.copy(RESULT, folder.parent / "pod")
     (folder / "run_campaign.sh").write_text(worker)
     spec(folder)
     printed = tmp_path / "container.log"
@@ -270,6 +273,8 @@ def test_entrypoint_returns_result_patch_and_log_tail(tmp_path):
     folder.mkdir()
     for path in (ENTRY, SCRIPT):
         shutil.copy(path, folder)
+    (folder.parent / "pod").mkdir(exist_ok=True)
+    shutil.copy(RESULT, folder.parent / "pod")
     (folder / "run_campaign.sh").write_text(worker)
     spec(folder)
     env = {name: value for name, value in os.environ.items() if not name.startswith("ANTHROPIC_")}

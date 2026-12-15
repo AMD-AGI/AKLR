@@ -30,7 +30,8 @@ venv_site=$("$RUNTIME_DIR/venv/bin/python" -c 'import sysconfig; print(sysconfig
 echo "import site; site.addsitedir(\"$image_site\")" > "$venv_site/image.pth"
 image_triton=$(python3 -c 'import triton; print(triton.__version__)')
 image_flydsl=$(python3 -c 'import flydsl; print(flydsl.__version__)' 2> /dev/null || echo none)
-source "$RUNTIME_DIR/venv/bin/activate"
+export VIRTUAL_ENV=$RUNTIME_DIR/venv PATH=$RUNTIME_DIR/venv/bin:$PATH
+unset PYTHONHOME
 retry pip install -q "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AITER_SHA"
 retry pip install -q -e "$RUNTIME_DIR/aklr"
 retry pip install -q "ruff==0.15.12"

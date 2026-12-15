@@ -12,9 +12,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import run_on_safe_status
-from github_api import FILTERED_PAGES, GitHubApiError, fetch_paginated_items, get_github_json
-from run_on_safe_status import (
+from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES
+from github import run_on_safe
+from github.api import FILTERED_PAGES, GitHubApiError, fetch_paginated_items, get_github_json
+from github.run_on_safe import (
     WORKFLOW,
     campaign_count_from_title,
     issue_number_from_title,
@@ -29,8 +30,6 @@ from safe.config import (
 from safe.config import SECTION as RESOURCE_SECTION
 
 TASK_ID = "optimize-and-deliver-kernels"
-CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
-OUTPUT_MAX_BYTES = 16 << 20
 WORKLOAD_RECORD_FILENAME = "workload.json"
 WORKLOAD_RECORD_FIELDS = {"workload_id", "workspace", "run_id", "workload_name", "attempt"}
 WORKLOAD_RECORD_MAX_BYTES = 4 << 10
@@ -47,7 +46,6 @@ WORKLOAD_RECORD_ERRORS = (
     zipfile.BadZipFile,
     zlib.error,
 )
-READ_OUTPUT_SCRIPT = Path(__file__).resolve().with_name("read_output.py")
 SAFE_CONFIG_PATH = Path(__file__).resolve().parents[2] / "workflows/shared/safe-mcp.md"
 PLAYBOOK_PATH = Path(__file__).resolve().parents[2] / "playbooks/optimize-and-deliver-kernels.md"
 RUNNING_LABEL = "shepherd:running"
@@ -396,31 +394,7 @@ def extract_campaign_artifacts(archive, output_dir, max_bytes_per_campaign, max_
 
 def fetch_campaign_job(run, attempt):
     jobs = fetch_paginated_items(f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")[0]
-    return next(iter(run_on_safe_status.find_execute_jobs(jobs)), None)
-
-
-def collect_campaign_outputs(uid, source, artifact_dir):
-    setpriv_args = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups"]
-    setpriv_args += ["--bounding-set=-all", "--inh-caps=-all", "--no-new-privs"]
-    artifact_dir.mkdir(parents=True, exist_ok=True)
-    returned = []
-    for name in CAMPAIGN_ARTIFACT_FILES:
-        with READ_OUTPUT_SCRIPT.open("rb") as script:
-            try:
-                process_result = subprocess.run(
-                    [*setpriv_args, sys.executable, "-I", "-", f"{source}/{name}", str(OUTPUT_MAX_BYTES)],
-                    stdin=script,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    env={"PATH": os.environ.get("PATH", os.defpath)},
-                    timeout=60,
-                )
-            except subprocess.TimeoutExpired:
-                continue
-        if process_result.returncode == 0 and len(process_result.stdout) <= OUTPUT_MAX_BYTES:
-            (artifact_dir / name).write_bytes(process_result.stdout)
-            returned.append(name)
-    return returned
+    return next(iter(run_on_safe.find_execute_jobs(jobs)), None)
 
 
 def read_workload_record(run, attempt, artifacts, workspaces):
@@ -492,7 +466,7 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, max_campaigns_pe
     if run.get("status") != "completed":
         try:
             job = fetch_campaign_job(run, attempt)
-            if job and run_on_safe_status.resolve_execute_state(job) == "waiting":
+            if job and run_on_safe.resolve_execute_state(job) == "waiting":
                 record["status"] = "queued"
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
@@ -548,23 +522,14 @@ def build_campaign_index(config, output_dir):
 
 def main(argv):
     parser = argparse.ArgumentParser(
-        description="Check a run's campaigns, collect what campaign runs returned, or collect a campaign's outputs."
+        description="Check a run's campaigns or collect what campaign runs returned."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     for name, aliases in (("check", []), ("collect-results", ["results"])):
         command = commands.add_parser(name, aliases=aliases)
         command.add_argument("--playbook", required=True)
         command.add_argument("--out", required=True)
-    collect_outputs = commands.add_parser("collect-outputs")
-    collect_outputs.add_argument("--uid", type=int, required=True)
-    collect_outputs.add_argument("--from", dest="source", required=True)
-    collect_outputs.add_argument("--to", required=True)
     args = parser.parse_args(argv)
-    if args.command == "collect-outputs":
-        if args.uid <= 0:
-            parser.error("collect-outputs reads as the campaign's user, not root")
-        print(json.dumps({"returned": collect_campaign_outputs(args.uid, args.source, Path(args.to))}))
-        return 0
     config = read_json_block(args.playbook, TASK_CONFIG_SECTION)
     if args.command in ("collect-results", "results"):
         build_campaign_index(config, Path(args.out))

@@ -6,7 +6,7 @@ CAMPAIGN_UID=65534
 started_at=$(date +%s)
 
 die() {
-  echo "run_in_pod.sh: $*" >&2
+  echo "run.sh: $*" >&2
   exit 1
 }
 
@@ -24,9 +24,10 @@ allowed_name() {
   return 1
 }
 
-shepherd_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P) || die "no /root/shepherd"
+shepherd_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P) || die "no /root/shepherd"
 cd "$shepherd_dir" || die "cannot enter $shepherd_dir"
-scripts_dir=$shepherd_dir/scripts
+pod_dir=$shepherd_dir/scripts/campaign/pod
+runtime_dir=$shepherd_dir/scripts/campaign/runtime
 staging_dir=$shepherd_dir/campaign
 uid_file=$shepherd_dir/uid
 rm -f "$uid_file"
@@ -37,7 +38,8 @@ rm -rf "$staging_dir/out"
 setpriv_bin=$(command -v setpriv) || die "the image has no setpriv"
 bash_bin=$(command -v bash) || die "the image has no bash"
 python_bin=$(command -v python3) || die "the image has no python3"
-reaper=$scripts_dir/campaign/runtime/reap.py
+reaper=$pod_dir/reap.py
+collector=$pod_dir/collect_outputs.py
 [[ -n ${ANTHROPIC_API_KEY:-} && -n ${ANTHROPIC_BASE_URL:-} ]] ||
   die "ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL are not set"
 [[ -f $staging_dir/container.env ]] || die "campaign/container.env is missing"
@@ -86,9 +88,8 @@ setpriv_args=("--reuid=$CAMPAIGN_UID" "--regid=$CAMPAIGN_UID" "--groups=$device_
 setpriv_args+=(--bounding-set=-all --inh-caps=-all --no-new-privs)
 
 run_dropped() {
-  local dir=$1 name entry
-  shift
-  cd "$dir" || exit 1
+  local name entry
+  cd / || exit 1
   while IFS= read -r name; do unset "$name" 2> /dev/null; done < <(compgen -e)
   while read -r _ _ name; do unset -f "$name"; done < <(declare -Fx)
   for entry in "${campaign_env[@]}" "${extra_env[@]}"; do export "${entry?}"; done
@@ -96,7 +97,7 @@ run_dropped() {
 }
 
 extra_env=() supervisor=()
-effective_uid=$(run_dropped / id -u 2> /dev/null)
+effective_uid=$(run_dropped id -u 2> /dev/null)
 [[ $effective_uid == "$CAMPAIGN_UID" ]] || die "setpriv gave uid '${effective_uid:0:20}', not $CAMPAIGN_UID"
 if ! { printf '%s\n' "$effective_uid" > "$uid_file.new" && chmod 600 "$uid_file.new" && mv -f "$uid_file.new" "$uid_file"; }; then
   die "could not write $uid_file"
@@ -114,8 +115,9 @@ if ((${#specs[@]} > 1)); then
 fi
 for campaign_index in "${!specs[@]}"; do
   campaign_dir=${campaign_dirs[campaign_index]}
-  if ! { mkdir -p "$campaign_dir/campaign" "$campaign_dir/out" "${artifact_dirs[campaign_index]}" &&
-    cp -r "$scripts_dir/campaign/runtime/." "$campaign_dir/campaign/" &&
+  if ! { mkdir -p "$campaign_dir/campaign" "$campaign_dir/pod" "$campaign_dir/out" "${artifact_dirs[campaign_index]}" &&
+    cp -r "$runtime_dir/." "$campaign_dir/campaign/" &&
+    cp "$pod_dir/result.py" "$campaign_dir/pod/" &&
     cp "${specs[campaign_index]}" "$campaign_dir/campaign/spec.json"; }; then
     die "could not prepare campaign $campaign_index"
   fi
@@ -133,7 +135,7 @@ run_entrypoint() {
     extra_env=("HOME=$campaign_dir" "INPUT_DIR=$campaign_dir/campaign" "OUTPUT_DIR=$campaign_dir/out")
     extra_env+=("CAMPAIGN_WORK_DIR=$campaign_dir/b" "TIMEOUT_MINUTES=$minutes")
     supervisor=("$python_bin" -I -B "$reaper" "$root_dir/$label.ended")
-    run_dropped "$campaign_dir" "$bash_bin" "$campaign_dir/campaign/entrypoint.sh" "$@"
+    run_dropped "$bash_bin" "$campaign_dir/campaign/entrypoint.sh" "$@"
   )
 }
 launch() {
@@ -163,13 +165,12 @@ for campaign_index in "${!specs[@]}"; do
       > >(prefix_campaign_logs "$campaign_index") 2>&1 || exit_code=$?
   fi
   if [[ -n $launched ]]; then
-    "$python_bin" -I -B "$scripts_dir/campaign/manager.py" collect-outputs --uid "$CAMPAIGN_UID" \
+    "$python_bin" -I -B "$collector" collect --uid "$CAMPAIGN_UID" \
       --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
       { ((exit_code)) || exit_code=1; }
   else
-    mkdir -p "${artifact_dirs[campaign_index]}" &&
-      "$python_bin" -I -B "$scripts_dir/campaign/runtime/campaign_io.py" unstarted "${specs[campaign_index]}" \
-        "$main_sha" "campaign $campaign_index was not started: $stop" "$stop_log" "${artifact_dirs[campaign_index]}"
+    "$python_bin" -I -B "$collector" unstarted --spec "${specs[campaign_index]}" --main-sha "$main_sha" \
+      --reason "campaign $campaign_index was not started: $stop" --log "$stop_log" --to "${artifact_dirs[campaign_index]}"
     ((exit_code)) || exit_code=1
   fi
 done
