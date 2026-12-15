@@ -22,8 +22,7 @@ accept tail at every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which the 
 glue turns on) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no
 quantized or fp32 head, not gfx1250's aiter head nor a megakernel's verify head), no logit scale, soft cap or
 bias; TP without DP attention; no worker that defers the gather or keeps the shards itself; none of SGLang's
-observers of the verify logits. Anything else runs SGLang's code. The epilogue's ``__init__`` arguments pass
-through as they are."""
+observers of the verify logits. Anything else runs SGLang's code."""
 
 from __future__ import annotations
 
@@ -196,10 +195,39 @@ def _register(epilogue) -> None:
 
 
 @sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.__init__", versions=_VERSIONS, around=True)
-def _epilogue_init(orig, self, **kwargs):
-    """The worker's verify epilogue, built before the target's graphs are captured; its arguments differ
-    between releases and pass through as they are."""
-    result = orig(self, **kwargs)
+def _epilogue_init(
+    orig,
+    self,
+    *,
+    max_bs,
+    verify_num_draft_tokens,
+    device,
+    tp_sync,
+    commit_ctx=None,
+    simulated_correct_len=None,
+    simulate_fold=False,
+    fused_accept_tail=False,
+    accept_tail_min_bs=1,
+    accept_tail_max_bs=0,
+    deferred_draft_kv=None,
+    post_fold=False,
+):
+    """The worker's verify epilogue, built before the target's graphs are captured."""
+    result = orig(
+        self,
+        max_bs=max_bs,
+        verify_num_draft_tokens=verify_num_draft_tokens,
+        device=device,
+        tp_sync=tp_sync,
+        commit_ctx=commit_ctx,
+        simulated_correct_len=simulated_correct_len,
+        simulate_fold=simulate_fold,
+        fused_accept_tail=fused_accept_tail,
+        accept_tail_min_bs=accept_tail_min_bs,
+        accept_tail_max_bs=accept_tail_max_bs,
+        deferred_draft_kv=deferred_draft_kv,
+        post_fold=post_fold,
+    )
     _register(self)
     return result
 
