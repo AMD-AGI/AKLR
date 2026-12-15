@@ -10,6 +10,10 @@ POD = f"{NAME}-master-0"
 USER = "0d4e17864e84f0f1d5d9e0dacd67ff6e"
 GATEWAY = "global.primus-safe.amd.com"
 SSH_COMMAND = f"ssh -o ServerAliveInterval=60 {USER}.{POD}.pytorch.bash.{WORKSPACE}@{GATEWAY} -p 2222"
+KNOWN_HOSTS = (
+    "mirror.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeMirrorKeyForTestsOnly\n"
+    f"[{GATEWAY}]:2222 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQFakeGatewayKeyForTestsOnly\n"
+)
 SAFE_KEY, USER_KEY = "safe-key-from-the-secret", "user-key-safe-injected"
 LLM_KEY, LLM_URL = "sk-llm-key-must-stay-in-stdin", "https://llm.example/v1"
 RUNNER_SECRETS = {
@@ -121,6 +125,7 @@ def make_runner_environment(tmp_path, **more):
         "SAFE_API_KEY": SAFE_KEY,
         "ANTHROPIC_API_KEY": LLM_KEY,
         "ANTHROPIC_BASE_URL": LLM_URL,
+        "SHEPHERD_SAFE_KNOWN_HOSTS": KNOWN_HOSTS,
         **RUNNER_SECRETS,
         **more,
     }

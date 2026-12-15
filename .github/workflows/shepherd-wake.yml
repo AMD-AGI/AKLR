@@ -66,4 +66,5 @@ jobs:
     secrets:
       SHEPHERD_APP_PRIVATE_KEY: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
       SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+      SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
       SHEPHERD_LLM_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}

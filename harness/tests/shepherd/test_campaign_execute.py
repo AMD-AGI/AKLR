@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import fcntl
 import importlib.util
 import json
 import os
@@ -9,11 +10,13 @@ import subprocess
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
 from fake_safe import (
     GATEWAY,
+    KNOWN_HOSTS,
     LLM_KEY,
     LLM_URL,
     NAME,
@@ -37,8 +40,14 @@ import json, os, shutil, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 tool, args = os.path.basename(sys.argv[0]), sys.argv[1:]
 data = sys.stdin.buffer.read() if tool == "ssh" else b""
+known_hosts = None
+for arg in args:
+    if arg.startswith('UserKnownHostsFile="') and arg.endswith('"'):
+        path = arg[len('UserKnownHostsFile="') : -1].replace("%%", "%")
+        known_hosts = {"path": path, "text": open(path).read() if os.path.isfile(path) else None}
+entry = {"tool": tool, "argv": args, "env": dict(os.environ), "stdin": data.decode(), "known_hosts": known_hosts}
 with open(os.path.join(here, "..", "tools.jsonl"), "a") as log:
-    log.write(json.dumps({"tool": tool, "argv": args, "env": dict(os.environ), "stdin": data.decode()}) + "\\n")
+    log.write(json.dumps(entry) + "\\n")
 if tool == "ssh-keygen":
     os.execv(REAL, [REAL] + args)
 target = args[-1] if tool == "ssh" else args[-2]
@@ -62,8 +71,14 @@ if mode == "partial":
     sys.exit(sys.stderr.write("Connection closed by remote host\\n") and 1)
 if mode == "hang":
     time.sleep(60)
+if mode == "empty":
+    sys.exit(0)
 if tool == "scp":
     shutil.copyfile(target.split(":", 1)[1], args[-1])
+    code = 0
+elif mode in ("silent", "truncated"):
+    ran = subprocess.run(["bash", "-c", target], input=data, capture_output=True)
+    sys.stdout.buffer.write(ran.stdout[: len(ran.stdout) // 2] if mode == "truncated" else b"")
     code = 0
 else:
     code = subprocess.run(["bash", "-c", target], input=data).returncode
@@ -118,7 +133,16 @@ def safe(execute, monkeypatch):
 
 
 @pytest.fixture
-def fake_pod(execute, monkeypatch, tmp_path):
+def slept():
+    return []
+
+
+@pytest.fixture
+def fake_pod(execute, monkeypatch, tmp_path, slept):
+    def record_sleep(seconds):
+        slept.append(seconds)
+        time.sleep(min(seconds, 0.1))
+
     tools = tmp_path / "bin"
     tools.mkdir()
     for name in ("ssh", "scp", "ssh-keygen"):
@@ -136,7 +160,7 @@ def fake_pod(execute, monkeypatch, tmp_path):
     (scripts / "campaign/__pycache__/manager.cpython-312.pyc").write_bytes(b"\0stale")
     monkeypatch.setattr(execute, "SCRIPTS_DIR", scripts)
     monkeypatch.setattr(execute, "POD_DIR", str(tmp_path / "root/shepherd"))
-    monkeypatch.setattr(execute, "STATUS_WAIT_SECONDS", 30)
+    monkeypatch.setattr(execute, "time", types.SimpleNamespace(sleep=record_sleep))
     yield tmp_path
     child = control / "child"
     if child.exists():
@@ -144,8 +168,8 @@ def fake_pod(execute, monkeypatch, tmp_path):
             os.kill(int(child.read_text()), signal.SIGKILL)
 
 
-def stage_campaign(tmp_path, campaigns=1, extra=()):
-    campaign = tmp_path / "runner/campaign"
+def stage_campaign(tmp_path, campaigns=1, extra=(), runner="runner"):
+    campaign = tmp_path / runner / "campaign"
     campaign.mkdir(parents=True, exist_ok=True)
     (campaign / "container.env").write_text("MAIN_SHA=0123\nEFFORT=high\n")
     if campaigns == 1:
@@ -166,7 +190,7 @@ def tool_calls(tmp_path, tool=None):
 
 
 def status_calls(tmp_path):
-    return [call for call in tool_calls(tmp_path, "ssh") if "flock -w" in call["argv"][-1]]
+    return [call for call in tool_calls(tmp_path, "ssh") if "-E 75" in call["argv"][-1]]
 
 
 def run(execute, capsys, tmp_path, faults=None, **env):
@@ -180,8 +204,8 @@ def run(execute, capsys, tmp_path, faults=None, **env):
     return code, printed.out, printed.err
 
 
-def fetched_outputs(tmp_path, subdir=""):
-    out = tmp_path / "runner/campaign/out" / subdir
+def fetched_outputs(tmp_path, subdir="", runner="runner"):
+    out = tmp_path / runner / "campaign/out" / subdir
     return sorted(path.name for path in out.iterdir() if path.is_file()) if out.is_dir() else []
 
 
@@ -246,11 +270,60 @@ def test_ssh_tools_trust_only_pinned_gateway_without_secrets(execute, safe, fake
         if call["tool"] != "ssh-keygen":
             argv = " ".join(call["argv"])
             assert "-F /dev/null" in argv and "StrictHostKeyChecking=yes" in argv
-            assert f"UserKnownHostsFile={SCRIPTS / 'safe/known_hosts'}" in argv
             assert "GlobalKnownHostsFile=/dev/null" in argv and "IdentityAgent=none" in argv
             assert f"{USER}.{POD}.pytorch.bash.{WORKSPACE}@{GATEWAY}" in argv
     carrying = [call for call in calls if LLM_KEY in call["stdin"]]
     assert len(carrying) == 1 and carrying[0]["tool"] == "ssh"
+    assert_known_hosts_bound_to_one_removed_file(calls, tmp_path / "runner")
+
+
+def assert_known_hosts_bound_to_one_removed_file(calls, runner_temp):
+    transfers = [call for call in calls if call["tool"] != "ssh-keygen"]
+    assert {call["tool"] for call in transfers} == {"ssh", "scp"}
+    paths = set()
+    for call in transfers:
+        assert call["known_hosts"] is not None, call["argv"]
+        assert call["known_hosts"]["text"] == KNOWN_HOSTS
+        paths.add(call["known_hosts"]["path"])
+    [path] = paths
+    known_hosts_file = Path(path)
+    assert known_hosts_file.parent.parent == runner_temp
+    assert known_hosts_file.parent.name.startswith("shepherd-ssh-")
+    assert not known_hosts_file.parent.exists()
+
+
+def test_known_hosts_path_with_space_and_percent_is_quoted(execute, safe, fake_pod, capsys, tmp_path):
+    runner = "runner temp %d"
+    stage_campaign(tmp_path, runner=runner)
+    code, _, err = run(execute, capsys, tmp_path, RUNNER_TEMP=str(tmp_path / runner))
+    assert code == 0, err
+    calls = tool_calls(tmp_path)
+    assert_known_hosts_bound_to_one_removed_file(calls, tmp_path / runner)
+    transfers = [call for call in calls if call["tool"] != "ssh-keygen"]
+    work_dir = Path(transfers[0]["known_hosts"]["path"]).parent
+    identity = f'IdentityFile="{str(work_dir).replace("%", "%%")}/id_ed25519"'
+    for call in transfers:
+        assert "-i" not in call["argv"] and identity in call["argv"], call["argv"]
+    assert fetched_outputs(tmp_path, runner=runner) == sorted(RETURNED)
+
+
+@pytest.mark.parametrize(
+    "runner", ['runner "temp', "runner ${HOME}", "runner ${"], ids=["quote", "variable", "open-variable"]
+)
+def test_runner_temp_ssh_cannot_take_does_nothing(execute, safe, fake_pod, capsys, tmp_path, runner):
+    stage_campaign(tmp_path, runner=runner)
+    code, _, err = run(execute, capsys, tmp_path, RUNNER_TEMP=str(tmp_path / runner))
+    assert code == 2 and "which ssh cannot take" in err
+    assert safe.calls == [] and tool_calls(tmp_path) == []
+    assert [path.name for path in (tmp_path / runner).iterdir()] == ["campaign"]
+
+
+def test_execute_rejects_known_hosts_without_the_gateway(execute, safe, fake_pod, capsys, tmp_path):
+    stage_campaign(tmp_path)
+    known_hosts = KNOWN_HOSTS.replace(":2222", ":2223")
+    code, _, err = run(execute, capsys, tmp_path, SHEPHERD_SAFE_KNOWN_HOSTS=known_hosts)
+    assert code == 1 and "known_hosts pins no key" in err
+    assert not safe.sent("POST") and tool_calls(tmp_path) == []
 
 
 def test_multiple_campaigns_round_trip_by_index(execute, safe, fake_pod, capsys, tmp_path):
@@ -342,7 +415,7 @@ def test_symlinked_output_is_not_downloaded(execute, safe, fake_pod, capsys, tmp
     [
         {"uploaded": ["after", "before"]},
         {"flock -n 9": ["after", "before"]},
-        {"flock -w": ["after", "before"]},
+        {"-E 75": ["after", "before"]},
         {"out/changes.patch": ["before"]},
     ],
     ids=["at-upload", "at-start", "while-waiting", "while-fetching"],
@@ -378,12 +451,80 @@ def test_partial_download_is_not_published(execute, safe, fake_pod, capsys, tmp_
     assert fetched_outputs(tmp_path) == ["changes.patch", "result.json"]
 
 
-def test_status_waits_for_campaign_completion(execute, safe, fake_pod, capsys, tmp_path):
+def test_status_waits_for_campaign_completion(execute, safe, fake_pod, capsys, tmp_path, slept):
     stage_campaign(tmp_path)
     (tmp_path / "control/sleep").write_text("2")
     code, _, err = run(execute, capsys, tmp_path)
     assert code == 0, err
-    assert len(status_calls(tmp_path)) == 1
+    assert len(status_calls(tmp_path)) > 1
+    assert slept and max(slept) <= 60
+    assert campaign_run_count(tmp_path) == 1
+
+
+def run_status_command(execute, pod_dir):
+    return subprocess.run(
+        ["bash", "-c", execute.build_status_command()], capture_output=True, timeout=5, cwd=pod_dir.parent
+    )
+
+
+def test_status_probe_answers_at_once_while_campaign_runs(execute, fake_pod, tmp_path):
+    execute.STATUS_WAIT_SECONDS = 30
+    pod_dir = Path(execute.POD_DIR)
+    pod_dir.mkdir(parents=True)
+    (pod_dir / "started").write_text("")
+    with open(pod_dir / "lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        probe = run_status_command(execute, pod_dir)
+    assert (probe.returncode, probe.stdout) == (0, b"running\n")
+
+
+@pytest.mark.parametrize(
+    ("files", "returncode", "stdout"),
+    [
+        ({}, 0, b"unlaunched\n"),
+        ({"started": ""}, 0, b"lost\n"),
+        ({"started": "", "exit_code": "3\n"}, 0, b"ended 3\n"),
+        ({"started": "", "exit_code": "x\n"}, 96, b""),
+        ({"started": "", "exit_code": ""}, 96, b""),
+    ],
+    ids=["unlaunched", "lost", "ended", "garbled-exit-code", "empty-exit-code"],
+)
+def test_status_command_reports_each_pod_state(execute, fake_pod, tmp_path, files, returncode, stdout):
+    pod_dir = Path(execute.POD_DIR)
+    pod_dir.mkdir(parents=True)
+    for name, text in files.items():
+        (pod_dir / name).write_text(text)
+    probe = run_status_command(execute, pod_dir)
+    assert (probe.returncode, probe.stdout) == (returncode, stdout)
+
+
+@pytest.mark.parametrize(
+    "faults",
+    [
+        {"uploaded": ["empty", "silent", "truncated"]},
+        {"flock -n 9": ["empty", "silent", "truncated"]},
+        {"-E 75": ["empty", "silent", "truncated"]},
+        {"head -c 20 uid": ["empty", "silent", "truncated"]},
+    ],
+    ids=["at-upload", "at-start", "while-waiting", "at-report"],
+)
+def test_incomplete_reply_is_read_again_without_restart(execute, safe, fake_pod, capsys, tmp_path, faults):
+    stage_campaign(tmp_path)
+    code, out, err = run(execute, capsys, tmp_path, faults)
+    assert code == 0, err
+    assert campaign_run_count(tmp_path) == 1
+    assert fetched_outputs(tmp_path) == sorted(RETURNED)
+    assert "uid 65534" in out and err.count("incomplete or malformed") == 3
+
+
+def test_reply_that_stays_incomplete_is_refused(execute, safe, fake_pod, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(execute.ssh, "MAX_RETRY_ATTEMPTS", 2)
+    stage_campaign(tmp_path)
+    (tmp_path / "control/sleep").write_text("1")
+    code, _, err = run(execute, capsys, tmp_path, {"-E 75": ["truncated", "truncated"]})
+    assert code == 1 and "2 attempts failed" in err and "bytes" in err
+    assert "runn" not in err and "b'" not in err
+    assert campaign_run_count(tmp_path) == 1 and safe.keys == []
 
 
 def test_lost_worker_fails_without_restart(execute, safe, fake_pod, capsys, tmp_path):
@@ -393,7 +534,7 @@ def test_lost_worker_fails_without_restart(execute, safe, fake_pod, capsys, tmp_
     code, _, err = run(execute, capsys, tmp_path)
     assert time.monotonic() - started < 20
     assert code == 1 and "without an exit code" in err
-    assert campaign_run_count(tmp_path) == 1 and len(status_calls(tmp_path)) == 1 and safe.keys == []
+    assert campaign_run_count(tmp_path) == 1 and status_calls(tmp_path) and safe.keys == []
     code, _, err = run(execute, capsys, tmp_path)
     assert code == 1 and campaign_run_count(tmp_path) == 1
 
@@ -431,7 +572,7 @@ def test_cancelled_execute_removes_key(execute, safe, fake_pod, capsys, tmp_path
     timer = threading.Timer(2.0, os.kill, (os.getpid(), signal.SIGTERM))
     timer.start()
     try:
-        code, _, err = run(execute, capsys, tmp_path, {"flock -w": ["hang"]})
+        code, _, err = run(execute, capsys, tmp_path, {"-E 75": ["hang"]})
     finally:
         timer.cancel()
     assert code == 128 + signal.SIGTERM and "SIGTERM" in err
@@ -456,8 +597,19 @@ def test_key_removal_failure_fails(execute, safe, fake_pod, capsys, tmp_path):
         {"ANTHROPIC_API_KEY": "two\nlines"},
         {"ANTHROPIC_BASE_URL": ""},
         {"RUNNER_TEMP": None},
+        {"SHEPHERD_SAFE_KNOWN_HOSTS": None},
+        {"SHEPHERD_SAFE_KNOWN_HOSTS": ""},
     ],
-    ids=["workload", "attempt", "no-model-key", "newline", "no-model-url", "no-runner-temp"],
+    ids=[
+        "workload",
+        "attempt",
+        "no-model-key",
+        "newline",
+        "no-model-url",
+        "no-runner-temp",
+        "no-known-hosts",
+        "empty-known-hosts",
+    ],
 )
 def test_invalid_environment_does_nothing(execute, safe, fake_pod, capsys, tmp_path, env):
     stage_campaign(tmp_path)

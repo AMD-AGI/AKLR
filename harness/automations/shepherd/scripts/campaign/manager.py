@@ -58,6 +58,7 @@ SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ALLOWED_MODES = {"new", "reoptimize"}
 MODEL_OR_BACKEND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 CAMPAIGN_MARGIN_MINUTES = 90
+POD_AFTER_CAMPAIGN_MINUTES = 30
 TASK_CONFIG_SECTION = "Task configuration"
 
 
@@ -280,7 +281,18 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         limits["loop_hours"]["default"] if campaign["loop_hours"] is None else campaign["loop_hours"]
         for campaign in campaigns
     ]
-    if minutes is not None and hours and minutes < max(hours) * 60 + CAMPAIGN_MARGIN_MINUTES:
+    campaign_minutes = config["campaign"]["timeout_minutes"]
+    needed = min(
+        sum(hour * 60 + CAMPAIGN_MARGIN_MINUTES for hour in hours),
+        campaign_minutes + POD_AFTER_CAMPAIGN_MINUTES,
+    )
+    if minutes is not None and several and minutes < needed:
+        reasons.append(
+            f"timeout_minutes {timeout} is under {needed:g}, what {len(hours)} campaigns run in turn in one pod"
+            f" need: each one's loop_hours plus {CAMPAIGN_MARGIN_MINUTES} minutes, at most the campaign's"
+            f" {campaign_minutes} minutes plus {POD_AFTER_CAMPAIGN_MINUTES}"
+        )
+    elif minutes is not None and hours and minutes < max(hours) * 60 + CAMPAIGN_MARGIN_MINUTES:
         reasons.append(
             f"timeout_minutes {timeout} is under the longest loop_hours, {max(hours):g},"
             f" plus {CAMPAIGN_MARGIN_MINUTES} minutes"
@@ -329,7 +341,7 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         "EFFORT": runtime["effort"],
     }
     if len(specs) > 1:
-        env["MAX_JOBS"] = str(max(1, resolve_cpu_count(inputs) // len(specs)))
+        env["MAX_JOBS"] = str(resolve_cpu_count(inputs))
     for campaign_index, spec in enumerate(specs):
         folder = output_dir / str(campaign_index) if several else output_dir
         folder.mkdir(parents=True, exist_ok=True)

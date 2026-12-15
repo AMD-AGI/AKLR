@@ -10,17 +10,14 @@ you; do not repeat its work.
   `mode`, `backend`, `loop_hours`, `plateau_rounds`, `model`, and `start_from` when it goes on from earlier
   rounds. How the kernel is optimized is KernelForge's: do not steer its agents.
 - `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json`, `workspace/`).
+- `$FORGE_TASK`: the `forge_task` of `main`'s commit `$MAIN_SHA`, which prepared the task. Publish with it, not
+  with the one in `$REPO_DIR`, which `start_from` may have left older.
 - `$REPO_DIR`: your own AKLR clone, checked out at `$START`: `main`'s commit `$MAIN_SHA`, or, with `start_from`,
   the tip of the target's branch, which holds the earlier rounds' kernel and knowledge on top of the `main`
   commit `$MERGE_BASE_SHA`. You are in it. For `new` the loop scores against AKLR's baseline; for `reoptimize`,
   or with `start_from`, against the schema's kernel at `$START`. AKLR's verdict is validate against `$MERGE_BASE_SHA`
   either way. `HIP_VISIBLE_DEVICES` is already your card: pass KernelForge no `--gpu`, `--gpus` or
   `--gpu-pool`.
-- `$SHEPHERD_GPU_LOCK_FILE`, when it is set: other campaigns share your card, and a file lock gives it to one
-  at a time. The task's driver takes the lock itself, so never wrap the driver, the loop or forge-finalize.
-  Run a GPU command of your own that is not the driver under it, step 5's validate among them:
-  `flock "$SHEPHERD_GPU_LOCK_FILE" python -m aklr validate ...`. A measurement may wait for its turn; that is
-  not a hang.
 - `$LOOP_MAX_HOURS`: the most the loop may run. `$EFFORT`: the agents' reasoning effort.
 - `$ENDED`: the file you write, once the loop has ended, with one word for why it ended (below).
 - `$RUNTIME_DIR/review_guide/`: the two review guides forge-finalize takes.
@@ -50,7 +47,7 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
    and the review guides of the README; no review guides for a Triton or Gluon kernel), then
    `python $RUN/workspace/driver.py --stress`, which must end with `stress: PASS`. Skip forge-ablate.
 5. Deliver only a kernel that the loop kept and that passes the stress gate:
-   `python harness/scripts/forge_task publish $RUN | tee $RUN/publish.txt`, then
+   `python "$FORGE_TASK" publish "$RUN" | tee $RUN/publish.txt`, then
    `python -m aklr export check` and `python -m aklr validate --base $MERGE_BASE_SHA <the path publish printed>`.
 6. For a FlyDSL kernel, run forge-distill as the README shows, review its patch item by item as the
    skill's step 7 says, and apply only what holds.

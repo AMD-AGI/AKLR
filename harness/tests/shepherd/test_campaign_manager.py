@@ -457,19 +457,36 @@ def test_playbook_without_json_block_fails(fake, repo, tmp_path):
             "timeout_minutes 329 is under the longest loop_hours, 4, plus 90 minutes",
         ),
         ([make_target()], 209, "timeout_minutes 209 is under the longest loop_hours, 2, plus 90 minutes"),
-        (
-            [make_target(points=[{"m": 1}], loop_hours=1.5), make_target(points=[{"m": 2}], loop_hours=3.5)],
-            299.0,
-            "timeout_minutes 299.0 is under the longest loop_hours, 3.5, plus 90 minutes",
-        ),
         ([make_target()], "soon", "input 'timeout_minutes' 'soon' is not a whole number"),
         ([make_target()], float("nan"), "input 'timeout_minutes' nan is not a whole number"),
         ([make_target()], "330.5", "input 'timeout_minutes' '330.5' is not a whole number"),
     ],
-    ids=["text", "default-hours", "longest-of-several", "not-a-number", "nan", "fraction"],
+    ids=["text", "default-hours", "not-a-number", "nan", "fraction"],
 )
 def test_short_pod_timeout_is_refused(fake, repo, tmp_path, targets, timeout, reason):
     assert reason in refused(fake, repo, tmp_path, *targets, timeout_minutes=timeout)
+
+
+@pytest.mark.parametrize(
+    ("hours", "timeout"),
+    [((1.5, 1.5), 300), ((1.5, 3.5), "329"), ((None, None), 329.0)],
+    ids=["short", "long", "default-hours"],
+)
+def test_shared_pod_timeout_covers_campaigns_in_turn(fake, repo, tmp_path, hours, timeout):
+    targets = [make_target(points=[{"m": m}], loop_hours=h) for m, h in zip((1, 2), hours)]
+    assert refused(fake, repo, tmp_path, *targets, timeout_minutes=timeout) == [
+        f"timeout_minutes {timeout} is under 330, what {len(hours)} campaigns run in turn in one pod need:"
+        " each one's loop_hours plus 90 minutes, at most the campaign's 300 minutes plus 30"
+    ]
+
+
+@pytest.mark.parametrize("timeout", [330, "360", ""], ids=["least", "most", "default"])
+def test_shared_pod_with_enough_time_is_accepted(fake, repo, tmp_path, timeout):
+    given = several(
+        make_target(points=[{"m": 1}], loop_hours=4), make_target(points=[{"m": 2}]), timeout_minutes=timeout
+    )
+    completed = run(fake, repo, "check", tmp_path / "out", given)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 @pytest.mark.parametrize(
@@ -606,10 +623,10 @@ def test_check_writes_spec_per_shared_pod_campaign(fake, repo, tmp_path):
     assert specs[1]["start_from"] == {"branch": "shepherd/5-abc", "sha": "c" * 40}
     assert "start_from" not in specs[0] and {spec["model"] for spec in specs} == {"claude-opus-5-5"}
     default_cpus = pod_resources()["defaults"]["cpu"]
-    assert (out / "container.env").read_text().splitlines()[-1] == f"MAX_JOBS={max(1, default_cpus // 3)}"
+    assert (out / "container.env").read_text().splitlines()[-1] == f"MAX_JOBS={default_cpus}"
     sized = run(fake, repo, "check", tmp_path / "sized", {**given, "cpu": "16"}, one_cpu=True)
     assert sized.returncode == 0, sized.stdout + sized.stderr
-    assert (tmp_path / "sized/container.env").read_text().splitlines()[-1] == "MAX_JOBS=5"
+    assert (tmp_path / "sized/container.env").read_text().splitlines()[-1] == "MAX_JOBS=16"
     fake.state["runs"] = [make_run(77, status="in_progress"), make_run(70, title_suffix=" x3")]
     assert run(fake, repo, "check", tmp_path / "one").returncode == 0
     assert "MAX_JOBS" not in (tmp_path / "one/container.env").read_text()

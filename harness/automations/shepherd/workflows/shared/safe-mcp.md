@@ -23,12 +23,17 @@ mcp-servers:
 steps:
   - name: Write the CA the MCP gateway trusts SaFE with
     env:
-      SHEPHERD_SAFE_CA: ${{ vars.SHEPHERD_SAFE_CA }}
+      SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
     run: |
       if [ -n "$SHEPHERD_SAFE_CA" ]; then
         printf '%s\n' "$SHEPHERD_SAFE_CA" > "$RUNNER_TEMP/shepherd-safe-ca.pem"
       else
-        cp /etc/ssl/certs/ca-certificates.crt "$RUNNER_TEMP/shepherd-safe-ca.pem"
+        python3 -I - > "$RUNNER_TEMP/shepherd-safe-ca.pem" <<'PY'
+      import ssl
+      context = ssl.create_default_context(cafile="/etc/ssl/certs/ca-certificates.crt")
+      for der in context.get_ca_certs(binary_form=True):
+          print(ssl.DER_cert_to_PEM_cert(der), end="")
+      PY
       fi
 ---
 

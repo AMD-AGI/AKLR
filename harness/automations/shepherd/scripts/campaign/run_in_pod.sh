@@ -3,6 +3,7 @@ set -uo pipefail
 umask 077
 
 CAMPAIGN_UID=65534
+started_at=$(date +%s)
 
 die() {
   echo "run_in_pod.sh: $*" >&2
@@ -35,7 +36,8 @@ rm -rf "$staging_dir/out"
 
 setpriv_bin=$(command -v setpriv) || die "the image has no setpriv"
 bash_bin=$(command -v bash) || die "the image has no bash"
-command -v python3 > /dev/null || die "the image has no python3"
+python_bin=$(command -v python3) || die "the image has no python3"
+reaper=$scripts_dir/campaign/runtime/reap.py
 [[ -n ${ANTHROPIC_API_KEY:-} && -n ${ANTHROPIC_BASE_URL:-} ]] ||
   die "ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL are not set"
 [[ -f $staging_dir/container.env ]] || die "campaign/container.env is missing"
@@ -64,11 +66,15 @@ campaign_env=()
 for name in "${!pod_env[@]}"; do
   if allowed_name "$name"; then campaign_env+=("$name=${pod_env[$name]}"); fi
 done
+pod_minutes='' main_sha=''
 while IFS= read -r line || [[ -n $line ]]; do
   [[ $line == *=* ]] || continue
   [[ ${line%%=*} =~ ^[A-Z][A-Z0-9_]*$ ]] || die "campaign/container.env names a variable no campaign takes"
+  [[ ${line%%=*} == TIMEOUT_MINUTES ]] && pod_minutes=${line#*=}
+  [[ ${line%%=*} == MAIN_SHA ]] && main_sha=${line#*=}
   campaign_env+=("$line")
 done < "$staging_dir/container.env"
+[[ $pod_minutes =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no TIMEOUT_MINUTES in whole minutes"
 campaign_env+=(
   "HIP_VISIBLE_DEVICES=${pod_env[HIP_VISIBLE_DEVICES]:-0}"
   "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
@@ -86,10 +92,10 @@ run_dropped() {
   while IFS= read -r name; do unset "$name" 2> /dev/null; done < <(compgen -e)
   while read -r _ _ name; do unset -f "$name"; done < <(declare -Fx)
   for entry in "${campaign_env[@]}" "${extra_env[@]}"; do export "${entry?}"; done
-  exec "$setpriv_bin" "${setpriv_args[@]}" "$@"
+  exec "${supervisor[@]}" "$setpriv_bin" "${setpriv_args[@]}" "$@"
 }
 
-extra_env=()
+extra_env=() supervisor=()
 effective_uid=$(run_dropped / id -u 2> /dev/null)
 [[ $effective_uid == "$CAMPAIGN_UID" ]] || die "setpriv gave uid '${effective_uid:0:20}', not $CAMPAIGN_UID"
 if ! { printf '%s\n' "$effective_uid" > "$uid_file.new" && chmod 600 "$uid_file.new" && mv -f "$uid_file.new" "$uid_file"; }; then
@@ -97,14 +103,14 @@ if ! { printf '%s\n' "$effective_uid" > "$uid_file.new" && chmod 600 "$uid_file.
 fi
 
 pod_work_dir=$(mktemp -d "${TMPDIR:-/tmp}/shepherd-campaign.XXXXXX") || die "no directory for the campaigns"
+root_dir=$(mktemp -d "${TMPDIR:-/tmp}/shepherd-root.XXXXXX") || die "no directory for the campaigns' logs"
 campaign_dirs=("$pod_work_dir") artifact_dirs=("$staging_dir/out")
 if ((${#specs[@]} > 1)); then
   campaign_dirs=() artifact_dirs=()
   for campaign_index in "${!specs[@]}"; do
     campaign_dirs+=("$pod_work_dir/$campaign_index") artifact_dirs+=("$staging_dir/out/$campaign_index")
   done
-  campaign_env+=("RUNTIME_DIR=$pod_work_dir/runtime" "SHEPHERD_GPU_LOCK_FILE=$pod_work_dir/gpu.lock")
-  touch "$pod_work_dir/gpu.lock" || die "no GPU lock"
+  campaign_env+=("RUNTIME_DIR=$pod_work_dir/runtime")
 fi
 for campaign_index in "${!specs[@]}"; do
   campaign_dir=${campaign_dirs[campaign_index]}
@@ -117,25 +123,54 @@ done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
 
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
-exit_code=0 campaign_pids=()
-for campaign_index in "${!specs[@]}"; do
-  campaign_dir=${campaign_dirs[campaign_index]}
+slot_minutes() {
+  echo $(( (started_at + pod_minutes * 60 - $(date +%s)) / 60 / $1 ))
+}
+run_entrypoint() {
+  local campaign_dir=${campaign_dirs[$1]} minutes=$2 label=$3
+  shift 3
   (
     extra_env=("HOME=$campaign_dir" "INPUT_DIR=$campaign_dir/campaign" "OUTPUT_DIR=$campaign_dir/out")
-    extra_env+=("CAMPAIGN_WORK_DIR=$campaign_dir/b")
-    (run_dropped "$campaign_dir" "$bash_bin" "$campaign_dir/campaign/entrypoint.sh") 2>&1 |
-      prefix_campaign_logs "$campaign_index"
-  ) &
-  campaign_pids+=($!)
-done
-for pid in "${campaign_pids[@]}"; do
-  wait "$pid" || exit_code=$?
-done
+    extra_env+=("CAMPAIGN_WORK_DIR=$campaign_dir/b" "TIMEOUT_MINUTES=$minutes")
+    supervisor=("$python_bin" -I -B "$reaper" "$root_dir/$label.ended")
+    run_dropped "$campaign_dir" "$bash_bin" "$campaign_dir/campaign/entrypoint.sh" "$@"
+  )
+}
+launch() {
+  local exit_code=0
+  (($2 > 0)) || { stop="the pod's time ran out"; return 1; }
+  launched=1
+  run_entrypoint "$@" || exit_code=$?
+  if [[ ! -f $root_dir/$3.ended ]]; then
+    stop="the processes of step $3 could not be shown to have ended"
+    ((exit_code)) || exit_code=1
+  fi
+  return "$exit_code"
+}
 
 cd / || die "cannot leave $shepherd_dir"
-for campaign_index in "${!campaign_dirs[@]}"; do
-  python3 -I -B "$scripts_dir/campaign/manager.py" collect-outputs --uid "$CAMPAIGN_UID" \
-    --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
-    { ((exit_code)) || exit_code=1; }
+exit_code=0 stop='' stop_log=''
+if ((${#specs[@]} > 1)); then
+  launch 0 "$(slot_minutes 1)" bootstrap bootstrap > "$root_dir/bootstrap.log" 2>&1 || exit_code=$?
+  if ((exit_code)); then
+    stop=${stop:-"the pod's shared install failed (exit $exit_code)"} stop_log=$root_dir/bootstrap.log
+  fi
+fi
+for campaign_index in "${!specs[@]}"; do
+  launched=''
+  if [[ -z $stop ]]; then
+    launch "$campaign_index" "$(slot_minutes $((${#specs[@]} - campaign_index)))" "$campaign_index" \
+      > >(prefix_campaign_logs "$campaign_index") 2>&1 || exit_code=$?
+  fi
+  if [[ -n $launched ]]; then
+    "$python_bin" -I -B "$scripts_dir/campaign/manager.py" collect-outputs --uid "$CAMPAIGN_UID" \
+      --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
+      { ((exit_code)) || exit_code=1; }
+  else
+    mkdir -p "${artifact_dirs[campaign_index]}" &&
+      "$python_bin" -I -B "$scripts_dir/campaign/runtime/campaign_io.py" unstarted "${specs[campaign_index]}" \
+        "$main_sha" "campaign $campaign_index was not started: $stop" "$stop_log" "${artifact_dirs[campaign_index]}"
+    ((exit_code)) || exit_code=1
+  fi
 done
 exit "$exit_code"

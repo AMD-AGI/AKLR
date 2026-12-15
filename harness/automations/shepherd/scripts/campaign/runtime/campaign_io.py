@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -9,6 +10,8 @@ STAGES = ("prepare", "loop", "finalize", "validated")
 ENDINGS = ("gate", "plateau", "rounds", "hours", "crashed")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
+CHECKS = ("export-check", "validate", "stress")
+UNSTARTED_LOG_CHARS = 20000
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
@@ -55,6 +58,27 @@ def read_stage_log(run):
     )
 
 
+def build_base_result(spec, start):
+    return {
+        "id": spec["id"],
+        "issue": spec.get("issue"),
+        "target": spec["target"],
+        "start": start,
+        "start_from": spec.get("start_from"),
+        "stage": "started",
+        "ended": None,
+        "knowledge_commit": None,
+        "steps": [],
+        "head": None,
+        "commits": 0,
+        "changed_files": [],
+        "checks": dict.fromkeys(CHECKS),
+        "validate_tail": None,
+        "stress_tail": None,
+        "report": None,
+    }
+
+
 def build_campaign_result(spec, run, clone, base):
     run, task = Path(run), Path(run) / "task"
     steps = read_stage_log(run)
@@ -67,7 +91,7 @@ def build_campaign_result(spec, run, clone, base):
     files = subprocess.run(
         ["git", "-C", str(clone), "diff", "--name-only", base, "HEAD"], capture_output=True, text=True
     ).stdout.split()
-    checks = {name: stage_exit_codes.get(name) for name in ("export-check", "validate", "stress")}
+    checks = {name: stage_exit_codes.get(name) for name in CHECKS}
     stress = read_tail(run / "stress.log", 2000)
     non_book_files = [file for file in files if not file.startswith(BOOK_DIR)]
     stop_reason = read_tail(run / "ended", 40)
@@ -98,12 +122,7 @@ def build_campaign_result(spec, run, clone, base):
         stage = name
     baseline = task / "baseline.json"
     head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True)
-    return {
-        "id": spec["id"],
-        "issue": spec.get("issue"),
-        "target": spec["target"],
-        "start": base,
-        "start_from": spec.get("start_from"),
+    return build_base_result(spec, base) | {
         "stage": stage,
         "ended": stop_reason if stop_reason in ENDINGS else None,
         "knowledge_commit": first[0]
@@ -150,6 +169,18 @@ def main(argv):
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
+    elif command == "unstarted":
+        main_sha, reason, log, out = args[1:5]
+        start = (spec.get("start_from") or {}).get("sha") or main_sha
+        result = build_base_result(spec, start)
+        text = Path(log).read_text(errors="replace") if log else ""
+        key = os.environ.get("ANTHROPIC_API_KEY")
+        if key:
+            text = text.replace(key, "[redacted]")
+        out = Path(out)
+        (out / "result.json").write_text(json.dumps(result) + "\n")
+        (out / "changes.patch").write_text("")
+        (out / "log_tail.txt").write_text(f"{reason}\n{text[-UNSTARTED_LOG_CHARS:]}")
     else:
         raise ValueError(f"unknown command {command}")
     return 0

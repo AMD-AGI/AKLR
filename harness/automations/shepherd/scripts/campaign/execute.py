@@ -8,6 +8,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
@@ -27,8 +28,11 @@ POD_SCRIPT_PATHS = (
     "safe/config.py",
 )
 CAMPAIGN_UID = "65534"
-STATUS_WAIT_SECONDS = 240
-EXIT_STATUS_PATTERN = re.compile(rb"ended ([0-9]{1,3})\n")
+STATUS_WAIT_SECONDS = 60
+UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
+START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
+STATUS_REPLY = re.compile(rb"(?P<state>running|lost|unlaunched)\n|ended (?P<exit_code>[0-9]{1,3})\n")
+REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
 
 
 def log_message(text, to_stdout=False):
@@ -123,33 +127,39 @@ def build_status_command():
     return wrap_pod_command(
         "[ -e started ] || { echo unlaunched; exit 0; }\n"
         "exec 9>> lock || exit 92\n"
-        f"flock -w {STATUS_WAIT_SECONDS} -E 75 9; held=$?\n"
-        "if [ $held = 75 ]; then echo running; elif [ $held != 0 ]; then exit 94;\n"
-        "elif [ -f exit_code ]; then printf 'ended %s\\n' \"$(cat exit_code)\"; else echo lost; fi\n"
+        "flock -n -E 75 9; held=$?\n"
+        "if [ $held = 75 ]; then echo running; exit 0; fi\n"
+        "[ $held = 0 ] || exit 94\n"
+        "[ -e exit_code ] || { echo lost; exit 0; }\n"
+        "code=$(cat exit_code) || exit 95\n"
+        "case $code in ''|*[!0-9]*) exit 96;; esac\n"
+        "printf 'ended %s\\n' \"$code\"\n"
     )
 
 
 def build_output_report_command(candidates):
     return wrap_pod_command(
         'uid=; if [ -f uid ] && [ ! -L uid ]; then uid=$(head -c 20 uid); fi; printf "%s\\n" "$uid"\n'
-        "cd campaign/out 2> /dev/null || exit 0\n"
-        f"for f in {' '.join(candidates)}; do\n"
-        '  if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "${f%/*}" ]; then echo "$f"; fi\n'
-        "done\n"
+        "if cd campaign/out 2> /dev/null; then\n"
+        f"  for f in {' '.join(candidates)}; do\n"
+        '    if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "${f%/*}" ]; then echo "$f"; fi\n'
+        "  done\n"
+        "fi\n"
+        "echo listed\n"
     )
 
 
 def wait_for_campaign(ssh_client):
     while True:
-        status = ssh_client.run_command("reading the campaign", build_status_command())
-        if status == b"running\n":
+        status = ssh_client.run_command("reading the campaign", build_status_command(), STATUS_REPLY)
+        if status["state"] == b"running":
+            time.sleep(STATUS_WAIT_SECONDS)
             continue
-        if status == b"lost\n":
+        if status["state"] == b"lost":
             return None
-        exit_status = EXIT_STATUS_PATTERN.fullmatch(status)
-        if not exit_status:
-            raise workload.SafeRequestError("the campaign's status in the pod is neither running nor ended")
-        return int(exit_status.group(1))
+        if status["state"] == b"unlaunched":
+            raise workload.SafeRequestError("the pod has no started campaign to read")
+        return int(status["exit_code"])
 
 
 def output_validation_error(path, name):
@@ -192,11 +202,11 @@ def download_campaign_outputs(
 
 
 def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs, output_dir, work_dir):
-    state = ssh_client.run_command("uploading the campaign", build_upload_command(), archive)
-    state = state.decode(errors="replace").strip()
+    state = ssh_client.run_command("uploading the campaign", build_upload_command(), UPLOAD_REPLY, archive)
+    state = state["state"].decode()
     if state != "launched-before":
-        state = ssh_client.run_command("starting the campaign", build_start_command(), secrets)
-        state = state.decode(errors="replace").strip()
+        state = ssh_client.run_command("starting the campaign", build_start_command(), START_REPLY, secrets)
+        state = state["state"].decode()
     log_message(f"campaign in {POD_DIR} of pod {pod_id}: {state}", to_stdout=True)
     exit_code, problems = wait_for_campaign(ssh_client), []
     if exit_code is None:
@@ -211,8 +221,11 @@ def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs,
         for subdir in campaign_subdirs
         for name in manager.CAMPAIGN_ARTIFACT_FILES
     ]
-    report = ssh_client.run_command("listing the outputs", build_output_report_command(candidates))
-    uid, *available_outputs = report.decode(errors="replace").split("\n")
+    report = ssh_client.run_command(
+        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
+    )
+    uid = report["uid"].decode(errors="replace")
+    available_outputs = report["outputs"].decode(errors="replace").splitlines()
     if uid == CAMPAIGN_UID:
         log_message(f"{POD_DIR}/uid: the campaigns ran as uid {CAMPAIGN_UID}", to_stdout=True)
     else:
@@ -241,7 +254,6 @@ def execute_campaigns(args, environ):
     campaign = Path(runner_temp) / "campaign"
     files, campaign_subdirs = collect_campaign_inputs(campaign)
     archive = build_upload_archive(campaign, files)
-    ssh.load_pinned_gateways()
     api_client = workload.WorkflowApiClient(config, environ, enable_github=False)
     secrets = f"{model_key}\n{model_url}\n".encode()
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))

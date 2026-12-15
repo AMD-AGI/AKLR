@@ -13,8 +13,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from safe import workload
 
-KNOWN_HOSTS_FILE = Path(__file__).resolve().with_name("known_hosts")
 POD_POLL_INTERVAL_SECONDS = 30
+POD_WAIT_SECONDS = workload.PENDING_TIMEOUT_SECONDS + 5 * 60
+PENDING_TIMEOUT_MESSAGE = "the workload has been pending longer than its pending timeout"
 MAX_RETRY_ATTEMPTS = 20
 SSH_TIMEOUT_SECONDS = 600
 KEY_MARKER_PREFIX = "aklr-shepherd:"
@@ -29,6 +30,7 @@ SSH_USER_PATTERN = re.compile(
     r"(?P<workspace>[A-Za-z0-9][A-Za-z0-9_-]*)"
 )
 PUBLIC_KEY_BODY_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+OPENSSH_UNREADABLE_PATH_PATTERN = re.compile(r'["\\\x00-\x1f]|\$\{')
 NON_RETRYABLE_ERROR_PATTERN = re.compile(
     r"Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|no matching host key type"
     r"|Permission denied|No such file or directory|not a regular file"
@@ -76,14 +78,22 @@ def workload_identity_from_env(environ):
     return workload_id, workload_name_from_env(environ, "GITHUB_RUN_ATTEMPT")
 
 
-def load_pinned_gateways():
-    if re.search(r"\s", str(KNOWN_HOSTS_FILE)):
-        raise ValueError(f"{KNOWN_HOSTS_FILE} has a space in its path, which ssh's options cannot take")
+def load_pinned_gateways(environ):
     hosts = set()
-    for line in KNOWN_HOSTS_FILE.read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.startswith("#"):
-            hosts.update(line.split()[0].split(","))
+    for line in environ.get("SHEPHERD_SAFE_KNOWN_HOSTS", "").splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and not fields[0].startswith(("#", "@")):
+            hosts.update(fields[0].split(","))
+    if not hosts:
+        raise ValueError("SHEPHERD_SAFE_KNOWN_HOSTS has no known_hosts entry")
     return hosts
+
+
+def openssh_path(path):
+    text = str(path)
+    if OPENSSH_UNREADABLE_PATH_PATTERN.search(text):
+        raise ValueError(f"{text} has a quote, backslash, control character or ${{, which ssh cannot take")
+    return text.replace("%", "%%")
 
 
 def parse_ssh_command(text, pod_id, workspace, safe_host, gateways):
@@ -110,8 +120,29 @@ def parse_ssh_command(text, pod_id, workspace, safe_host, gateways):
     return match["user"], host, port
 
 
+def stopped_for_pending_timeout(workload_details):
+    conditions = workload_details.get("conditions")
+    return (
+        workload_details.get("phase") == "Stopped"
+        and not workload_details.get("startTime")
+        and isinstance(conditions, list)
+        and any(
+            isinstance(condition, dict)
+            and condition.get("type") == "AdminStopped"
+            and condition.get("status") == "True"
+            and condition.get("message") == PENDING_TIMEOUT_MESSAGE
+            for condition in conditions
+        )
+    )
+
+
 def resolve_ssh_target(workload_details, workload_id, config, gateways):
     phase = workload_details.get("phase")
+    if stopped_for_pending_timeout(workload_details):
+        raise workload.SafeRequestError(
+            f"{workload_details['displayName']} waited in SaFE's queue longer than its pending timeout of "
+            f"{workload.PENDING_TIMEOUT_SECONDS} seconds: its pod never started"
+        )
     if phase in workload.TERMINAL_WORKLOAD_PHASES:
         raise workload.SafeRequestError(f"workload {workload_id} is {phase}: its pod will not run")
     pods = workload_details.get("pods") or []
@@ -129,14 +160,21 @@ def resolve_ssh_target(workload_details, workload_id, config, gateways):
 def wait_for_pod(args, environ):
     config = workload.read_config(args.config)
     workload_id, workload_name = workload_identity_from_env(environ)
-    gateways = load_pinned_gateways()
+    gateways = load_pinned_gateways(environ)
     api_client = workload.WorkflowApiClient(config, environ, enable_github=False)
-    last = None
+    last, deadline = None, time.monotonic() + POD_WAIT_SECONDS
+
+    def fetch_before_deadline():
+        if time.monotonic() >= deadline:
+            raise workload.SafeRequestError(
+                f"{workload_name} did not run with SSH within {POD_WAIT_SECONDS // 60} minutes"
+            )
+        return workload.fetch_verified_workload(api_client, config, workload_id, workload_name)
+
     try:
         while True:
             workload_details = retry_transient_errors(
-                f"reading workload {workload_id}",
-                lambda: workload.fetch_verified_workload(api_client, config, workload_id, workload_name),
+                f"reading workload {workload_id}", fetch_before_deadline
             )
             ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
             if ready:
@@ -159,17 +197,19 @@ def wait_for_pod(args, environ):
 
 
 class PodSshClient:
-    def __init__(self, target, key_file, environment):
+    def __init__(self, target, key_file, known_hosts_file, environment):
         self.user, self.host, self.port = target
         self.key_file, self.environment = str(key_file), environment
+        self.known_hosts_file = str(known_hosts_file)
 
     def ssh_options(self):
         settings = (
+            f'IdentityFile="{openssh_path(self.key_file)}"',
             "IdentitiesOnly=yes",
             "IdentityAgent=none",
             "BatchMode=yes",
             "StrictHostKeyChecking=yes",
-            f"UserKnownHostsFile={KNOWN_HOSTS_FILE}",
+            f'UserKnownHostsFile="{openssh_path(self.known_hosts_file)}"',
             "GlobalKnownHostsFile=/dev/null",
             "HostKeyAlgorithms=rsa-sha2-512,rsa-sha2-256",
             "ConnectTimeout=30",
@@ -177,7 +217,7 @@ class PodSshClient:
             "ServerAliveCountMax=3",
             "LogLevel=ERROR",
         )
-        return ["-F", "/dev/null", "-i", self.key_file, *(part for item in settings for part in ("-o", item))]
+        return ["-F", "/dev/null", *(part for item in settings for part in ("-o", item))]
 
     def run_subprocess(self, argv, data=b""):
         try:
@@ -202,11 +242,20 @@ class PodSshClient:
             self.raise_transfer_error("ssh", exit_code, stderr)
         return exit_code, stdout
 
-    def run_command(self, operation, command, data=b""):
-        exit_code, stdout = retry_transient_errors(operation, lambda: self.run_ssh_command(command, data))
+    def read_reply(self, command, data, reply):
+        exit_code, stdout = self.run_ssh_command(command, data)
+        if exit_code != 0:
+            return exit_code, None
+        match = reply.fullmatch(stdout)
+        if not match:
+            raise SshConnectionError(f"the pod's reply is incomplete or malformed ({len(stdout)} bytes)")
+        return exit_code, match
+
+    def run_command(self, operation, command, reply, data=b""):
+        exit_code, match = retry_transient_errors(operation, lambda: self.read_reply(command, data, reply))
         if exit_code != 0:
             raise workload.SafeRequestError(f"{operation}: the pod's command exited {exit_code}")
-        return stdout
+        return match
 
     def download_file(self, remote_path, local_path):
 
@@ -289,6 +338,10 @@ def register_public_key(api_client, work_dir, marker, environment, registered):
 
 @contextlib.contextmanager
 def open_pod_session(api_client, config, environ, workload_id, workload_name, work_dir):
+    gateways = load_pinned_gateways(environ)
+    openssh_path(work_dir)
+    known_hosts_file = work_dir / "known_hosts"
+    known_hosts_file.write_text(environ["SHEPHERD_SAFE_KNOWN_HOSTS"], encoding="utf-8")
     previous = {signum: signal.getsignal(signum) for signum in STOP_SIGNALS}
     for signum in STOP_SIGNALS:
         signal.signal(signum, stop_on_signal)
@@ -298,13 +351,13 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
             f"reading workload {workload_id}",
             lambda: workload.fetch_verified_workload(api_client, config, workload_id, workload_name),
         )
-        ready = resolve_ssh_target(workload_details, workload_id, config, load_pinned_gateways())
+        ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
         if not ready:
             raise workload.SafeRequestError(f"pod {workload_name} does not run with an sshCommand")
         environment = {"PATH": environ.get("PATH") or os.defpath, "HOME": str(work_dir), "LC_ALL": "C.UTF-8"}
         marker = f"{KEY_MARKER_PREFIX}{workload_name}"
         key_file = register_public_key(api_client, work_dir, marker, environment, registered)
-        yield PodSshClient(ready[1], key_file, environment), ready[0]
+        yield PodSshClient(ready[1], key_file, known_hosts_file, environment), ready[0]
     except BaseException:
         failing = True
         raise

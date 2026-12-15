@@ -20,6 +20,7 @@ WORKLOAD_NAME_PATTERN = re.compile(r"shepherd-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}")
 TERMINAL_WORKLOAD_PHASES = ("Succeeded", "Failed", "Stopped", "Evicted")
 WORKLOAD_PAGE_SIZE = 1000
 WORKLOAD_KIND = "PyTorchJob"
+PENDING_TIMEOUT_SECONDS = 6 * 60 * 60
 RESOURCE_FIELDS = safe_config.RESOURCE_FIELDS
 RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
 WORKLOAD_ID_PATTERN = safe_config.WORKLOAD_ID_PATTERN
@@ -313,6 +314,7 @@ def create_workload(api_client, image, plan, run, output):
             }
         ],
         "timeout": sizes["timeout_minutes"] * 60,
+        "pendingTimeout": PENDING_TIMEOUT_SECONDS,
     }
     _, workload = api_client.request_safe("POST", "/workloads", body)
     workload_id = workload.get("workloadId") if isinstance(workload, dict) else None

@@ -267,6 +267,7 @@ def test_provision_starts_idle_pod_with_safe_only(safe_workload, fake, capsys, t
             }
         ],
         "timeout": 360 * 60,
+        "pendingTimeout": 6 * 60 * 60,
     }
     for call in fake.calls:
         assert call["url"].startswith(SAFE) and call["headers"]["Authorization"] == f"Bearer {KEY}"
@@ -836,7 +837,7 @@ def test_pod_sizes_use_inputs_or_defaults(safe_workload, fake, capsys, tmp_path,
             "ephemeralStorage": "36Gi",
         }
     ]
-    assert started["body"]["timeout"] == 300 * 60
+    assert started["body"]["timeout"] == 300 * 60 and started["body"]["pendingTimeout"] == 6 * 60 * 60
 
 
 @pytest.mark.parametrize(

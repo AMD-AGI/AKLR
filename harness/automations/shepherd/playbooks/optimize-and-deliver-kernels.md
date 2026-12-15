@@ -112,8 +112,9 @@ never stops or deletes a pod. While SaFE still lists the matched pod, read its p
 `workload_list`, and its `workload_events`, and record what they say under `## Campaigns`; once its run
 has ended, its pod is deleted, and its run's logs say what happened.
 
-The run bounds the wait itself: `Wait for SaFE pod` fails after 360 minutes, or as soon as the workload is
-`Failed`, `Evicted` or `Stopped`; the run's job `cleanup` removes the pod, and the run's completion wakes
+The run bounds the wait itself: SaFE stops a pod that stays pending too long, and `Wait for SaFE pod`
+fails when the workload fails or its own wait limit passes; the
+run's job `cleanup` removes the pod, and the run's completion wakes
 the request. Before that, `execute` may wait for the shepherd's SaFE runner, which runs one job at a time;
 GitHub cancels a job that waits 24 hours for a runner, and a run that comes while 100 others wait to
 provision. Either ends the run and wakes the request. On that pass, a completed run whose step `Run
@@ -148,7 +149,7 @@ The gate is the requester's goal, written down once, from the text, under `## Ga
 ```json
 {"targets": [{"schema": "<path>", "points": null}],
  "rows": [{"kind": "performance", "metric": "speedup", "op": "at_least", "value": 1.2}],
- "budget": {"campaigns": 3, "loop_hours": 2, "campaigns_per_gpu": 4}}
+ "budget": {"campaigns": 3, "loop_hours": 2, "campaigns_per_gpu": 1}}
 ```
 
 - **Targets.** A target is a schema file on `main`, `aklr/**/impls/**/<name>.json`, and optionally some of
@@ -199,7 +200,7 @@ This playbook's own configuration: the campaign's check reads this block, and no
 {
   "limits": {
     "campaigns_per_request": 512,
-    "campaigns_per_gpu": {"default": 4, "max": 4},
+    "campaigns_per_gpu": {"default": 1, "max": 4},
     "loop_hours": {"min": 1.5, "max": 4, "default": 2}
   },
   "campaign": {"timeout_minutes": 300},
@@ -226,14 +227,14 @@ values under `## Plan`, with one line of why.
 
 | Value | Derive it from |
 |---|---|
-| `loop_hours` | How far the gate is and how hard the kernel is, within `limits.loop_hours`. A loop surveys for some 45 minutes, then each round takes some 20, longer on a shared GPU, where measurements wait for their turn. `min`: a small step (up to about 1.10x) on a plain GEMM with few Points. 2 to 3: 1.10x to 1.20x, or a small step on a shared GPU. `max`: 1.30x and more, a kernel written from nothing for an op that is not plain GEMM, many Points or mixed regimes, or a target whose last round ended with `hours` while still gaining. A budget in hours or money for the request is divided over its campaigns first. |
-| `campaigns_per_gpu` | The request's, in the gate's budget. `limits.campaigns_per_gpu.default`, unless the text names a number, or the work needs fewer: 1 when the request asks for a GPU of its own or for isolation; fewer than the default when the targets' measurements are long (many Points, large shapes) and the loops would mostly wait, or when campaigns that shared a GPU ended with `hours` after few rounds. |
+| `loop_hours` | How far the gate is and how hard the kernel is, within `limits.loop_hours`. A loop surveys for some 45 minutes, then each round takes some 20. `min`: a small step (up to about 1.10x) on a plain GEMM with few Points. 2 to 3: 1.10x to 1.20x. `max`: 1.30x and more, a kernel written from nothing for an op that is not plain GEMM, many Points or mixed regimes, or a target whose last round ended with `hours` while still gaining. A budget in hours or money for the request is divided over its campaigns first. It is the most a loop runs: in a shared pod, the cap below may cut it. |
+| `campaigns_per_gpu` | The request's, in the gate's budget. `limits.campaigns_per_gpu.default`, unless the text names a number, so every target gets a pod of its own and its whole `loop_hours`. A pod runs its campaigns in turn within `campaign.timeout_minutes`, each only once every process of the one before has ended: each gets an equal part of the minutes left when it starts, and keeps up to a third of that part, at most 75 minutes, for setup and checks, so each loop gets at most about 100 minutes of a pod of 2, 67 of 3 and 50 of 4; time a campaign leaves unused goes to those after it. When the shared install fails or no minutes are left, the targets not yet run do not start, and each target keeps its own failure outputs. Only when the text asks for campaigns to share a pod, GPU or node, use its number, at most `limits.campaigns_per_gpu.max`. |
 | `mode` | `new` for a schema whose `kernel.sources` is empty, `reoptimize` for one with sources. |
 | `backend` | The schema's language, unless the text names another. |
 | `points` | Every Point, unless the text names a regime or the schema is split into two targets. |
 | `model` | The text's, or `claude-opus-5-5`. |
 | `workspace` | Chosen before each dispatch with the `primus-safe` tools, as below; a relaunch after a pod that never started goes to another workspace. |
-| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits`; leave one out for its `defaults`, which fit a pod of up to four campaigns. More `cpu` and memory for a pod of four that compiles much, less when the workspace's free nodes are small; `timeout_minutes` never under the pod's longest `loop_hours` plus 90 minutes. |
+| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits`; leave one out for its `defaults`, which fit a pod of up to four campaigns. More `cpu` and memory for a campaign that compiles much, less when the workspace's free nodes are small. `timeout_minutes` is at least a campaign's `loop_hours` plus 90 minutes; leave it out for a shared pod, or give `"360"`. |
 | rounds of a target | No fixed number: "Go on or stop" decides after each round, inside the budget's `campaigns` and `limits.campaigns_per_request`. A number the text gives ("try each twice") is the most. |
 
 A target that runs again may get other values than its last round had: say which changed and why.
@@ -275,9 +276,9 @@ refuses an issue without the label.
    and `points` are read on the branch: when an earlier round replaced the schema there, give the schema
    the branch has now, and record that it changed.
 
-   The campaigns of a group share one GPU and take turns measuring on it. Every campaign counts toward
-   `limits.campaigns_per_request` and the budget's `campaigns`. A target that runs again goes into a new
-   group with the others that run again.
+   The campaigns of a group run in turn in one pod, as `campaigns_per_gpu` says. Every campaign counts
+   toward `limits.campaigns_per_request` and the budget's `campaigns`. A target that runs again goes into a
+   new group with the others that run again.
 
    Before the pass's first `run_on_safe` call, call `add_comment` once, as "Output format" says, and give
    every `run_on_safe` call `depends-on` with that comment's `output_id`. When this pass sets
@@ -350,7 +351,7 @@ budget is left, and never stop only because one round missed. Record the decisio
 
 | The round | Do |
 |---|---|
-| ended `hours` and its last rounds still gained, or it had time for few rounds | go on: from the target's branch (`start_from`) when the round was delivered, with more `loop_hours`; in a smaller group, or alone, when it shared a GPU and mostly waited for it |
+| ended `hours` and its last rounds still gained, or it had time for few rounds | go on: from the target's branch (`start_from`) when the round was delivered, with more `loop_hours`; in a pod of its own when a shared pod cut its loop |
 | ended `plateau` with a gain | go on once, only when the gap left is small against what this round gained; otherwise stop |
 | ended `plateau` without a gain, or a second round in a row gained less than a quarter of the gap left | stop: more of the same does not reach the gate |
 | was refused by its check | dispatch it corrected, or not at all |
@@ -431,7 +432,8 @@ started, and how many campaigns. The table, one row per target:
 |---|---|---|---|---|
 | `<schema>` | 1.10x over aiter | 1 campaign, 1.5 h | planned | — |
 
-After it, only a limit the owner asked for that you could not set, in one sentence.
+After it, only a limit the owner asked for that you could not set, in one sentence; for a shared pod, the
+most each of its targets' loops can run.
 
 **Every comment after a campaign returned**: progress, a rework, a delivery, a stop, the close. The
 sentence: what changed, or where the request is. The table, one row per kernel:

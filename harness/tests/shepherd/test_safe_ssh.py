@@ -1,6 +1,4 @@
-import base64
 import datetime
-import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -9,6 +7,7 @@ import pytest
 from fake_safe import (
     ATTEMPT,
     GATEWAY,
+    KNOWN_HOSTS,
     NAME,
     POD,
     RUN_ID,
@@ -25,6 +24,16 @@ from fake_safe import (
 )
 
 SAFE_SCRIPTS = Path(__file__).resolve().parents[3] / "harness/automations/shepherd/scripts/safe"
+PENDING_TIMEOUT_MESSAGE = "the workload has been pending longer than its pending timeout"
+
+
+def stopped_workload(
+    condition_type="AdminStopped", status="True", message=PENDING_TIMEOUT_MESSAGE, reason=None, start_time=""
+):
+    condition = {"type": condition_type, "status": status, "message": message}
+    if reason is not None:
+        condition["reason"] = reason
+    return make_workload(phase="Stopped", pod_phase=None, startTime=start_time, conditions=[condition])
 
 
 @pytest.fixture
@@ -76,7 +85,45 @@ def test_wait_fails_when_pod_ends_early(ssh, safe, capsys, tmp_path, phase):
         make_workload(phase=phase, pod_phase=None),
     ]
     code, _, err = run(ssh, capsys, tmp_path, "wait")
-    assert code == 1 and phase in err
+    assert code == 1 and phase in err and "pending timeout" not in err
+
+
+@pytest.mark.parametrize("reason", ["run_0_times", "run_1_times", None])
+def test_wait_reports_safe_pending_timeout(ssh, safe, capsys, tmp_path, reason):
+    safe.workloads = [make_workload(phase="Pending", pod_phase=None), stopped_workload(reason=reason)]
+    code, _, err = run(ssh, capsys, tmp_path, "wait")
+    assert code == 1
+    assert f"{NAME} waited in SaFE's queue longer than its pending timeout of 21600 seconds" in err
+    assert len(safe.sent("GET", f"/workloads/{WORKLOAD_ID}")) == 2
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        {"message": "the workload has timed out"},
+        {"status": "False"},
+        {"condition_type": "Pending"},
+        {"message": f"{PENDING_TIMEOUT_MESSAGE} SECRET-TAIL"},
+        {"start_time": "2026-12-15T08:00:00"},
+    ],
+    ids=["runtime-timeout", "not-true", "other-type", "other-message", "started"],
+)
+def test_wait_reports_other_stops_as_stopped(ssh, safe, capsys, tmp_path, condition):
+    safe.workloads = [stopped_workload(**condition)]
+    code, _, err = run(ssh, capsys, tmp_path, "wait")
+    assert code == 1 and "Stopped" in err
+    assert "pending timeout" not in err and "SECRET-TAIL" not in err and "timed out" not in err
+
+
+@pytest.mark.parametrize("answer", [None, (503, {"message": "busy"})], ids=["pending", "unavailable"])
+def test_wait_gives_up_after_365_minutes(ssh, safe, capsys, tmp_path, monkeypatch, answer):
+    clock = iter(range(0, 10**6, 60 * 60))
+    monkeypatch.setattr(ssh.time, "monotonic", lambda: next(clock))
+    safe.workloads = [make_workload(phase="Pending", pod_phase=None)]
+    safe.answers[("GET", "/workloads/")] = answer
+    code, _, err = run(ssh, capsys, tmp_path, "wait")
+    assert code == 1 and f"{NAME} did not run with SSH within 365 minutes" in err
+    assert len(safe.sent("GET", f"/workloads/{WORKLOAD_ID}")) == 6
 
 
 def test_wait_rejects_other_attempt_workload(ssh, safe, capsys, tmp_path):
@@ -129,13 +176,29 @@ def test_unexpected_ssh_command_is_rejected(ssh, safe, capsys, tmp_path, ssh_com
     assert code == 1 and "sshCommand" in err
 
 
-def test_pinned_gateway_key_is_safe_rsa_key():
-    text = (SAFE_SCRIPTS / "known_hosts").read_text()
-    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
-    assert [line.split()[:2] for line in lines] == [[f"[{GATEWAY}]:2222", "ssh-rsa"]]
-    key_digest = hashlib.sha256(base64.b64decode(lines[0].split()[2])).digest()
-    fingerprint = "SHA256:" + base64.b64encode(key_digest).decode().rstrip("=")
-    assert fingerprint == "SHA256:B2Q/FSbfxCHf8EySqdPZvOOTqhbZbTHn+slDEBE22Tk"
+def test_no_gateway_key_is_kept_in_the_repository():
+    assert not (SAFE_SCRIPTS / "known_hosts").exists()
+
+
+@pytest.mark.parametrize("known_hosts", [None, "", " \n\n"], ids=["missing", "empty", "blank"])
+def test_wait_without_known_hosts_does_nothing(ssh, safe, capsys, tmp_path, known_hosts):
+    code, _, err = run(ssh, capsys, tmp_path, "wait", SHEPHERD_SAFE_KNOWN_HOSTS=known_hosts)
+    assert code == 2 and "SHEPHERD_SAFE_KNOWN_HOSTS" in err
+    assert safe.calls == []
+
+
+@pytest.mark.parametrize(
+    "known_hosts",
+    [
+        KNOWN_HOSTS.replace(":2222", ":2223"),
+        KNOWN_HOSTS.replace(GATEWAY, "other.primus-safe.amd.com"),
+        KNOWN_HOSTS.replace(f"[{GATEWAY}]", f"@revoked [{GATEWAY}]"),
+    ],
+    ids=["port", "host", "revoked"],
+)
+def test_wait_rejects_known_hosts_without_the_gateway(ssh, safe, capsys, tmp_path, known_hosts):
+    code, _, err = run(ssh, capsys, tmp_path, "wait", SHEPHERD_SAFE_KNOWN_HOSTS=known_hosts)
+    assert code == 1 and "known_hosts pins no key" in err
 
 
 def test_revoke_removes_only_provision_attempt_keys(ssh, safe, capsys, tmp_path):

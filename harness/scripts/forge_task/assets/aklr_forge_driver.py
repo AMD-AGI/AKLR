@@ -10,9 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-import contextlib
 import faulthandler
-import fcntl
 import hashlib
 import importlib
 import importlib.util
@@ -582,11 +580,6 @@ def _run_stress(device: str = "cuda") -> int:
     return 1 if failed else 0
 
 
-def _open_gpu_lock_file():
-    path = os.environ.get("SHEPHERD_GPU_LOCK_FILE") or os.environ.get("SHEPHERD_GPU_LOCK")
-    return open(path, "a") if path else contextlib.nullcontext()
-
-
 def main() -> int:
     # KernelForge sends SIGUSR1 to a driver that outruns its timeout before killing it: every thread's stack is the
     # only record of where it hung.
@@ -620,13 +613,6 @@ def main() -> int:
     if args.publish:
         print(_publish())
         return 0
-    with _open_gpu_lock_file() as gpu_lock_file:
-        if gpu_lock_file is not None:
-            fcntl.flock(gpu_lock_file, fcntl.LOCK_EX)
-        return _run_gpu_mode(args)
-
-
-def _run_gpu_mode(args: argparse.Namespace) -> int:
     if args.profile_run:
         return _run_profile()
     if args.stress:

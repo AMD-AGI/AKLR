@@ -41,7 +41,12 @@ ORDINARY = "ordinary-task"
 APP = "aklr-shepherd[bot]"
 RUN_ON_SAFE_WORKFLOW = "run-on-safe"
 WAKE_WORKFLOW = "shepherd-wake"
-PASSED_SECRETS = ("SHEPHERD_APP_PRIVATE_KEY", "SHEPHERD_SAFE_API_KEY", "SHEPHERD_LLM_API_KEY")
+PASSED_SECRETS = (
+    "SHEPHERD_APP_PRIVATE_KEY",
+    "SHEPHERD_SAFE_API_KEY",
+    "SHEPHERD_SAFE_CA",
+    "SHEPHERD_LLM_API_KEY",
+)
 RESULTS = "Download campaign artifacts"
 BASE, STYLE, SAFE_MCP = "shared/agent-base.md", "shared/output-style.md", "shared/safe-mcp.md"
 RUN_ON_SAFE_IMPORT = "shared/run-on-safe.md"
@@ -362,6 +367,7 @@ def test_the_shepherds_own_code_is_the_campaign_and_its_safe_scripts():
         "scripts/campaign/runtime/bootstrap.sh",
         "scripts/campaign/runtime/campaign_io.py",
         "scripts/campaign/runtime/entrypoint.sh",
+        "scripts/campaign/runtime/reap.py",
         "scripts/campaign/runtime/retry.sh",
         "scripts/campaign/runtime/run_campaign.sh",
         "scripts/github_api.py",
@@ -374,13 +380,11 @@ def test_the_shepherds_own_code_is_the_campaign_and_its_safe_scripts():
         "scripts/safe/workload.py",
         "scripts/wake_preflight.py",
     ]
-    assert (SHEPHERD / "scripts/safe/known_hosts").is_file()
     assert sorted(
         path.name for path in (SHEPHERD / "scripts/safe").iterdir() if path.name != "__pycache__"
     ) == [
         "__init__.py",
         "config.py",
-        "known_hosts",
         "ssh.py",
         "workload.py",
     ]
@@ -396,13 +400,14 @@ def test_the_shepherds_own_code_is_the_campaign_and_its_safe_scripts():
 
 SAFE_SECRET = "SHEPHERD_SAFE_API_KEY"
 RETIRED_SAFE_KEYS = ("SHEPHERD_SAFE_URL", "SHEPHERD_SAFE_HOST", "SHEPHERD_SAFE_KEY_FILE")
-SAFE_CA = {"SHEPHERD_SAFE_CA": "${{ vars.SHEPHERD_SAFE_CA }}"}
+SAFE_CA = {"SHEPHERD_SAFE_CA": "${{ secrets.SHEPHERD_SAFE_CA }}"}
 SAFE_CA_FILE = "${{ runner.temp }}/shepherd-safe-ca.pem"
 WRITE_SAFE_CA = "Write the CA the MCP gateway trusts SaFE with"
 SAFE_RUNNER = "${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}"
 RUN_GATE = f"github.ref == 'refs/heads/main' && github.actor == '{APP}'"
 SAFE_KEY = {"SAFE_API_KEY": "${{ secrets.SHEPHERD_SAFE_API_KEY }}", **SAFE_CA}
 WORKLOAD = {"WORKLOAD_ID": "${{ needs.provision.outputs.workload_id }}"}
+KNOWN_HOSTS = {"SHEPHERD_SAFE_KNOWN_HOSTS": "${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}"}
 SSH = "python3 -I harness/automations/shepherd/scripts/safe/ssh.py"
 EXECUTE = "python3 -I harness/automations/shepherd/scripts/campaign/execute.py"
 WAIT_STEP, RUN_STEP = "Wait for SaFE pod", "Run campaigns as UID 65534"
@@ -483,8 +488,6 @@ def test_primus_safe_is_read_through_its_mcp_server_with_its_reading_tools_alone
     assert set(shared) == {"mcp-servers", "steps"}
     (write,) = shared["steps"]
     assert write["name"] == WRITE_SAFE_CA and write["env"] == SAFE_CA
-    assert 'printf \'%s\\n\' "$SHEPHERD_SAFE_CA" > "$RUNNER_TEMP/shepherd-safe-ca.pem"' in write["run"]
-    assert "cp /etc/ssl/certs/ca-certificates.crt" in write["run"]
     server = shared["mcp-servers"]["primus-safe"]
     assert server == {
         "type": "http",
@@ -539,6 +542,46 @@ def test_primus_safe_is_read_through_its_mcp_server_with_its_reading_tools_alone
         assert "gpu-runner" not in prompt and "workload_get" not in prompt, name
     _, diagnosis = source(DIAGNOSE_STOPS)
     assert "launch_safe_campaign" not in diagnosis and "cancel_safe_workload" not in diagnosis
+
+
+SAFE_CA_PEM = "-----BEGIN CERTIFICATE-----\nMIIBsafe\n-----END CERTIFICATE-----"
+RUNNER_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
+
+
+@pytest.mark.parametrize("name", [AGENT, DIAGNOSE_STOPS])
+@pytest.mark.parametrize("ca", [SAFE_CA_PEM, ""], ids=["secret-ca", "runner-ca-roots-alone"])
+def test_the_mcp_gateway_trusts_safe_with_the_ca_secret_or_else_the_runners_ca_roots(tmp_path, name, ca):
+    (write,) = [
+        step for step in compiled(name)["jobs"]["agent"]["steps"] if step.get("name") == WRITE_SAFE_CA
+    ]
+    certificates = {}
+    for role, constraint in (("leaf", "CA:FALSE"), ("root", "CA:TRUE")):
+        certificates[role] = tmp_path / f"{role}.pem"
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+            + ["-keyout", str(tmp_path / f"{role}.key"), "-subj", f"/CN={role}", "-days", "1"]
+            + ["-addext", f"basicConstraints=critical,{constraint}", "-out", str(certificates[role])],
+            check=True,
+            capture_output=True,
+        )
+    bundle = tmp_path / "bundle.crt"
+    bundle.write_text(certificates["leaf"].read_text() + certificates["root"].read_text())
+    assert RUNNER_BUNDLE in write["run"]
+    run = write["run"].replace(RUNNER_BUNDLE, str(bundle))
+    env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": str(tmp_path), "SHEPHERD_SAFE_CA": ca}
+    subprocess.run(["bash", "-e", "-o", "pipefail", "-c", run], env=env, check=True)
+    trusted = f"{ca}\n" if ca else certificates["root"].read_text()
+    assert (tmp_path / "shepherd-safe-ca.pem").read_text() == trusted
+
+
+def test_safes_ca_and_host_keys_are_read_from_secrets_alone():
+    workflows = [*SOURCE_DIR.rglob("*.md"), *WORKFLOWS_DIR.glob("*.y*ml")]
+    reads = {
+        read
+        for path in workflows
+        for read in re.findall(r"\b(\w+)\.(SHEPHERD_SAFE_(?:CA|KNOWN_HOSTS))\b", path.read_text())
+    }
+    assert reads == {("secrets", "SHEPHERD_SAFE_CA"), ("secrets", "SHEPHERD_SAFE_KNOWN_HOSTS")}
 
 
 def blocked_domains(lock):
@@ -1320,6 +1363,9 @@ def run_on_safe():
     return text, yaml.safe_load(text)
 
 
+ACTIONS_STEP_MAX_MINUTES = 360
+
+
 def test_a_run_on_safe_takes_one_task_its_pod_and_its_payload_and_is_titled_by_its_issue_slug_and_count():
     _, workflow = run_on_safe()
     assert workflow["name"] == RUN_ON_SAFE_WORKFLOW and workflow["permissions"] == {}
@@ -1541,15 +1587,24 @@ def test_a_run_on_safe_removes_its_pod_from_safe_once_its_campaign_ends():
 
 
 @pytest.mark.parametrize(
-    ("task", "taken"),
-    [(PLAYBOOK, True), ("example", False), (f"{PLAYBOOK}\nexample", False), ("", False)],
-    ids=["playbook", "other", "two-lines", "empty"],
+    ("task", "known_hosts", "taken"),
+    [
+        (PLAYBOOK, "[safe.test]:2222 ssh-rsa AAAA", True),
+        ("example", "[safe.test]:2222 ssh-rsa AAAA", False),
+        (f"{PLAYBOOK}\nexample", "[safe.test]:2222 ssh-rsa AAAA", False),
+        ("", "[safe.test]:2222 ssh-rsa AAAA", False),
+        (PLAYBOOK, "", False),
+        (PLAYBOOK, " \n\t", False),
+    ],
+    ids=["playbook", "other", "two-lines", "empty", "no-known-hosts", "blank-known-hosts"],
 )
-def test_a_run_on_safe_spends_nothing_on_a_task_it_has_no_campaign_for(task, taken):
+def test_a_run_on_safe_spends_nothing_on_a_task_it_has_no_campaign_or_safe_host_key_for(
+    task, known_hosts, taken
+):
     _, workflow = run_on_safe()
     step = {step.get("name"): step for step in workflow["jobs"]["provision"]["steps"]}["Check the task"]
-    assert step["env"] == {"TASK": "${{ inputs.task }}"} and "${{" not in step["run"]
-    env = {"PATH": os.environ["PATH"], "TASK": task}
+    assert step["env"] == {"TASK": "${{ inputs.task }}", **KNOWN_HOSTS} and "${{" not in step["run"]
+    env = {"PATH": os.environ["PATH"], "TASK": task, "SHEPHERD_SAFE_KNOWN_HOSTS": known_hosts}
     result = subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", step["run"]], env=env, capture_output=True, text=True
     )
@@ -1609,12 +1664,34 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
     assert f"--playbook {ROUTE}" in check["run"] and "--runner " not in check["run"]
     assert "safe-mcp" not in check["run"], "the check reads nothing of SaFE"
     wait, run = steps[WAIT_STEP], steps[RUN_STEP]
-    assert wait["timeout-minutes"] == 360 and run["timeout-minutes"] == 320
-    assert campaign["timeout-minutes"] >= 15 + wait["timeout-minutes"] + run["timeout-minutes"]
+    assert run["timeout-minutes"] == 320
+    spec = importlib.util.spec_from_file_location("safe_ssh", SHEPHERD / "scripts/safe/ssh.py")
+    ssh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ssh)
+    pending_seconds = ssh.workload.PENDING_TIMEOUT_SECONDS
+    wait_minutes = min(wait.get("timeout-minutes", ssh.POD_WAIT_SECONDS // 60), ssh.POD_WAIT_SECONDS // 60)
+    assert pending_seconds == 6 * 60 * 60
+    for step in (wait, run):
+        assert step.get("timeout-minutes", ACTIONS_STEP_MAX_MINUTES) <= ACTIONS_STEP_MAX_MINUTES, step["name"]
+    assert wait_minutes * 60 >= pending_seconds + ssh.POD_POLL_INTERVAL_SECONDS, (
+        "the wait gives up before SaFE's pending timeout stops a pod that never starts"
+    )
+    assert campaign["timeout-minutes"] >= 15 + wait_minutes + run["timeout-minutes"]
     assert wait["run"] == f"{SSH} wait --config {SAFE_CONFIG}"
     assert run["run"] == f"{EXECUTE} --config {SAFE_CONFIG}"
-    assert wait["env"] == {**SAFE_KEY, **WORKLOAD}
-    assert run["env"] == {**SAFE_KEY, **WORKLOAD, **MODEL_KEY}
+    assert wait["env"] == {**SAFE_KEY, **WORKLOAD, **KNOWN_HOSTS}
+    assert run["env"] == {**SAFE_KEY, **WORKLOAD, **KNOWN_HOSTS, **MODEL_KEY}
+    host_key_readers = [
+        (job_name, step.get("name"))
+        for job_name, job in workflow["jobs"].items()
+        for step in job["steps"]
+        if "SHEPHERD_SAFE_KNOWN_HOSTS" in json.dumps(step)
+    ]
+    assert host_key_readers == [
+        ("provision", "Check the task"),
+        ("execute", WAIT_STEP),
+        ("execute", RUN_STEP),
+    ]
     holders = [
         (job_name, step.get("name"))
         for job_name, job in workflow["jobs"].items()
