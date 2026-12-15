@@ -33,13 +33,20 @@ class OpReference(ABC):
         """Each tensor of ``schema`` (the contract at one scenario) with an error bound, against
         ``expected`` under that bound: the ones past it, each with why; none when every one is
         within it. Both sides are in the declared dtypes, compared element by element on their
-        device."""
+        device, every tensor's measures read to the host together."""
+        from aklr.core.contract.semantics._error_bounds import read_measures
+
+        bounds = {
+            name: spec.error_bounds[0][1] for name, spec in schema.tensors().items() if spec.error_bounds
+        }
+        measures = read_measures(
+            [bound.measure(outputs[name], expected[name]) for name, bound in bounds.items()]
+        )
         failures = {}
-        for name, spec in schema.tensors().items():
-            if spec.error_bounds:
-                is_passed, detail = spec.error_bounds[0][1].compare(outputs[name], expected[name])
-                if not is_passed:
-                    failures[name] = detail
+        for (name, bound), values in zip(bounds.items(), measures):
+            is_passed, detail = bound.judge(values, outputs[name], expected[name])
+            if not is_passed:
+                failures[name] = detail
         return failures
 
 

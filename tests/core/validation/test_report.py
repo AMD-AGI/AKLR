@@ -23,13 +23,16 @@ from tests.op_case import GEMM_KERNEL_SOURCE, OpCase
 
 
 class _Scripted(Validator):
-    def __init__(self, name: str, status: str) -> None:
+    def __init__(self, name: str, status: str, *, raises: bool = False) -> None:
         self.name = name
         self.status = status
+        self.raises = raises
         self.ran = False
 
     def run(self, scope: ValidationScope, platform: PlatformRecord) -> ValidatorReport:
         self.ran = True
+        if self.raises:
+            raise RuntimeError("broken")
         return self.report_type(status=self.status)
 
 
@@ -72,6 +75,20 @@ class TestValidate:
         assert report.conclusion == "aborted (bench)"
         assert report.exit_code == 3
         assert "bench: started\n" in capsys.readouterr().err
+
+    def test_a_validator_that_raises_is_aborted_and_the_next_still_runs(self, tmp_path: Path) -> None:
+        broken, bench = _Scripted("audit", "passed", raises=True), _Scripted("bench", "passed")
+        report = validate(_scope_of_one_schema(tmp_path), [broken, bench])
+        assert [(v.name, v.status) for v in report.validators] == [("audit", "aborted"), ("bench", "passed")]
+        assert report.validators[0].detail == "internal: RuntimeError: broken"
+
+    def test_a_run_of_no_schema_skips_every_validator_without_running_it(self, tmp_path: Path) -> None:
+        audit = _Scripted("audit", "passed")
+        report = validate(ValidationScope(tmp_path, "", None, (), ()), [audit])
+        assert [(v.name, v.status, v.detail) for v in report.validators] == [
+            ("audit", "skipped", "no schema to validate")
+        ]
+        assert not audit.ran
 
     @pytest.mark.parametrize("schema_paths", [0, 1], ids=["no_schema", "a_schema"])
     def test_a_run_of_no_validator_is_an_error(self, tmp_path: Path, schema_paths: int) -> None:

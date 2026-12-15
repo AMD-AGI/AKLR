@@ -4,6 +4,7 @@
 
 import json
 import subprocess
+import threading
 from concurrent.futures import Future
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope
 from aklr.core.validation.report import PlatformRecord
-from aklr.core.validation.validators.bench import BenchValidator, InputSampler, OpBench
+from aklr.core.validation.validators.bench import BenchValidator, GpuActivity, InputSampler, OpBench
 from tests.op_case import GEMM_KERNEL_SOURCE, OpCase
 
 _TARGET = DeviceTarget.from_names("gfx950", "MI355X")
@@ -99,11 +100,24 @@ def _timed(ratio: float) -> dict:
 
 class _Tasks:
     """The bench's task processes, mocked: a task answers for each of its workloads with the outcome scripted
-    for it, by its axes' first value: a result's fields, a finding's code, or None for no result."""
+    for it, by its axes' first value: a result's fields, a finding's code, or None for no result. A one-rank task
+    runs on the device its metadata prefers (cuda:0 without one; once on moved[device] instead when moved names
+    it), a task of n ranks on cuda:0..n-1, for one second per workload or the seconds per workload scripted for
+    its schema's name; a schema named in crash fails its first task as its runner crashes."""
 
-    def __init__(self, outcomes: dict[int, dict | str | None] | None = None, error: Exception | None = None):
+    def __init__(
+        self,
+        outcomes: dict[int, dict | str | None] | None = None,
+        error: Exception | None = None,
+        secs_per_workload: dict[str, float] | None = None,
+        crash: tuple[str, ...] = (),
+        moved: dict[str, str] | None = None,
+    ):
         self.outcomes = outcomes or {}
         self.error = error
+        self.secs_per_workload = secs_per_workload or {}
+        self.crash = set(crash)
+        self.moved = moved or {}
         self.submitted: list[
             tuple[str, int, dict]
         ] = []  # each task's schema path, workload count and options
@@ -121,8 +135,17 @@ class _Tasks:
         task = run.__self__  # the task submitted: its schema path and workloads are what a real task reads
         self.submitted.append((task.schema_path, len(task.workloads), options))
         future: Future = Future()
-        if self.error is not None:
-            future.set_exception(self.error)
+        name = task.schema_path.split("/")[-2]
+        count = options["resource_request"].count
+        preferred = (options.get("metadata") or {}).get("device", "cuda:0")
+        if count == 1:
+            future.devices = (self.moved.pop(preferred, preferred),)
+        else:
+            future.devices = tuple(f"cuda:{index}" for index in range(count))
+        future.run_secs = self.secs_per_workload.get(name, 1.0) * len(task.workloads)
+        if self.error is not None or name in self.crash:
+            self.crash.discard(name)
+            future.set_exception(self.error or RuntimeError("the runner crashed"))
             return future
         results = []
         for workload in task.workloads:
@@ -135,6 +158,46 @@ class _Tasks:
                 results.append({"key": {"axes": axes}} | outcome)
         future.set_result(json.dumps(results))
         return future
+
+
+class _HeldTasks(_Tasks):
+    """_Tasks that answer no task until hold tasks are submitted, then all of them; a held task is on no device
+    yet. Each submission records how many answers were still held then. After 5 s every task is answered at
+    once, so that a bench waiting for an answer before its next submission fails instead of hanging."""
+
+    def __init__(self, hold: int):
+        super().__init__()
+        self.hold = hold
+        self.held: list[tuple[Future, Future]] = []
+        self.held_at_submission: list[int] = []
+        self.expired = threading.Event()
+        self.lock = threading.RLock()
+        timer = threading.Timer(5.0, self.expire)
+        timer.daemon = True
+        timer.start()
+
+    def submit(self, run, **options) -> Future:
+        answer = super().submit(run, **options)
+        future: Future = Future()
+        future.devices = ()
+        future.run_secs = None
+        with self.lock:
+            self.held_at_submission.append(sum(not f.done() for _, f in self.held))
+            self.held.append((answer, future))
+            if len(self.held) >= self.hold or self.expired.is_set():
+                self.answer()
+        return future
+
+    def expire(self) -> None:
+        self.expired.set()
+        self.answer()
+
+    def answer(self) -> None:
+        with self.lock:
+            for answer, future in self.held:
+                if not future.done():
+                    future.devices, future.run_secs = answer.devices, answer.run_secs
+                    future.set_result(answer.result())
 
 
 class _Repo:
@@ -214,6 +277,20 @@ class TestPlan:
         workload = _only(repo.plans(None, repo.write(_schema(), "2")))
         assert _baseline(workload) == ("baseline", "retain", _BASELINE)
 
+    @pytest.mark.parametrize("has_base", [False, True], ids=["no_base", "base_without_the_name"])
+    def test_without_a_base_schema_of_its_name_no_other_schema_of_the_name_is_read(
+        self, repo: _Repo, has_base: bool
+    ) -> None:
+        # only a base schema of the name can be an incumbent, so another language's schema of it is not opened
+        unreadable = (
+            repo.root / f"aklr/plugins/aiter/provider/gemm/impls/hip/{_schema().name}/{'1':0>16}.json"
+        )
+        (unreadable / "inside").mkdir(parents=True)
+        (unreadable / "inside" / "file").write_text("", encoding="utf-8")
+        base = repo.commit() if has_base else None
+        workload = _only(repo.plans(base, repo.write(_schema(), "2")))
+        assert _baseline(workload) == ("baseline", "retain", _BASELINE)
+
     def test_a_candidate_that_is_its_own_incumbent_retains_against_the_baseline(self, repo: _Repo) -> None:
         path = repo.write(_schema(speedup=1.5), "1")
         base = repo.commit()
@@ -272,6 +349,59 @@ class TestPlan:
         repo.write(_schema(_OTHER_KERNEL + "# third\n", speedup=2.5), "3")
         base = repo.commit()
         assert _only(repo.plans(base, repo.write(_schema(), "2"))).opponent.stored_speedup == 2.5
+
+    def test_candidates_of_one_name_list_each_base_directory_and_read_each_base_file_once(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo.write(_schema(_OTHER_KERNEL, speedup=1.5), "1")
+        repo.write(_schema(_OTHER_KERNEL + "# third\n", speedup=2.5), "3")
+        base = repo.commit()
+        candidates = repo.write(_schema(), "2"), repo.write(_schema(GEMM_KERNEL_SOURCE + "# fourth\n"), "4")
+        reads = []
+        run = subprocess.run
+
+        def recorded(argv, *args, **kwargs):
+            reads.extend(tuple(argv[argv.index(c) :]) for c in ("ls-tree", "cat-file") if c in argv)
+            return run(argv, *args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "run", recorded)
+        plans = repo.plans(base, *candidates)
+        assert [p.workloads[0].opponent.stored_speedup for p in plans] == [2.5, 2.5]
+        assert {c for c, *_ in reads} == {"ls-tree", "cat-file"}
+        assert len(reads) == len(set(reads))
+
+    def test_a_base_file_of_the_name_that_is_not_json_is_a_finding_of_every_candidate(
+        self, repo: _Repo
+    ) -> None:
+        repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        broken = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "3")
+        broken.write_text("{not json", encoding="utf-8")
+        base = repo.commit()
+        plans = repo.plans(
+            base, repo.write(_schema(), "2"), repo.write(_schema(GEMM_KERNEL_SOURCE + "# 4\n"), "4")
+        )
+        assert [(p.workloads, _codes(p.findings)) for p in plans] == [((), ["platform_fault"])] * 2
+        assert all("0000000000000003.json is not JSON" in p.findings[0].detail for p in plans)
+
+    def test_a_base_file_that_is_not_json_is_a_finding_before_a_later_base_file_git_cannot_read(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # base files of the name are read in order: the first one's finding comes before the later one's git failure
+        repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1").write_text("{not json", encoding="utf-8")
+        unreadable = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "3").relative_to(repo.root)
+        base = repo.commit()
+        run = subprocess.run
+
+        def unable_to_read_the_later_file(argv, *args, **kwargs):
+            request = kwargs.get("input") or b""
+            if "cat-file" in argv and (str(unreadable) in argv[-1] or str(unreadable).encode() in request):
+                return subprocess.CompletedProcess(argv, 128, b"", b"fatal: unable to read the object")
+            return run(argv, *args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "run", unable_to_read_the_later_file)
+        (plan,) = repo.plans(base, repo.write(_schema(), "2"))
+        assert (plan.workloads, _codes(plan.findings)) == ((), ["platform_fault"])
+        assert "0000000000000001.json is not JSON" in plan.findings[0].detail
 
     def test_among_equal_stored_speedups_the_incumbent_is_the_one_dispatch_serves(self, repo: _Repo) -> None:
         schemas = [_schema(_OTHER_KERNEL + f"# {i}\n", speedup=2.0) for i in "13"]
@@ -361,17 +491,20 @@ class TestPlan:
 
 
 class TestTasks:
-    def test_a_long_schema_is_split_into_even_tasks_of_at_most_sixteen_workloads(self, repo: _Repo) -> None:
+    def test_one_rank_workloads_are_dealt_in_chunks_that_shrink_toward_the_end(self, repo: _Repo) -> None:
+        """A chunk is half the work left per device, at most 16 workloads and at least 2, and leaves no rest
+        under 2: 40 workloads on one device are 16, 12, 6, 3 and the last 3."""
         tasks = _Tasks()
         repo.run(tasks, None, repo.write(_schema(n=40), "2"))
-        assert sorted(count for _, count, _ in tasks.submitted) == [13, 13, 14]
+        assert [count for _, count, _ in tasks.submitted] == [16, 12, 6, 3, 3]
 
-    def test_the_costliest_tasks_start_first(self, repo: _Repo) -> None:
+    def test_the_schema_with_the_most_work_starts_first_and_keeps_its_device(self, repo: _Repo) -> None:
+        """On one device: 16 of the 40 (half of the 42 left), 13 (half of 26), 7, then the last 4, then the 2."""
         small = repo.write(_schema(n=2), "1", name="small_schema")
         large = repo.write(_schema(n=40), "2")
         tasks = _Tasks()
         repo.run(tasks, None, small, large)
-        assert [count for _, count, _ in tasks.submitted] == [14, 13, 13, 2]
+        assert [count for _, count, _ in tasks.submitted] == [16, 13, 7, 4, 2]
 
     def test_the_widest_tasks_start_first_and_keep_the_cost_order(self, repo: _Repo) -> None:
         paths = (
@@ -383,7 +516,83 @@ class TestTasks:
         tasks = _Tasks()
         repo.run(tasks, None, *paths)
         widths = [(options["resource_request"].count, count) for _, count, options in tasks.submitted]
-        assert widths == [(8, 1), (2, 1), (1, 14), (1, 13), (1, 13), (1, 2)]
+        assert widths == [(8, 1), (2, 1), (1, 16), (1, 13), (1, 7), (1, 4), (1, 2)]
+
+    def test_one_rank_work_fills_the_devices_left_beside_the_group_tasks_that_fit_before_any_ends(
+        self, repo: _Repo
+    ) -> None:
+        """On 5 devices, the first 4-rank task is held its 4 devices, the second fits only after it, so one
+        device takes one-rank work at once: 3 workloads, half of the 30 left per device."""
+        large = repo.write(_schema(n=30), "1", name="gemm_schema")
+        first = repo.write(_group_schema(4), "2", name="first")
+        second = repo.write(_group_schema(4), "3", name="second")
+        tasks = _HeldTasks(hold=3)
+        repo.run(tasks, None, large, first, second, validator=BenchValidator([f"cuda:{i}" for i in range(5)]))
+        widths = [(options["resource_request"].count, count) for _, count, options in tasks.submitted]
+        assert widths[:3] == [(4, 1), (4, 1), (1, 3)]
+        assert tasks.held_at_submission[:3] == [0, 1, 2]
+        assert sum(count for width, count in widths if width == 1) == 30
+
+    def test_a_device_keeps_the_schema_its_process_already_ran(self, repo: _Repo) -> None:
+        """Two devices start on the two schemas; every later chunk of a schema goes to the device that ran it."""
+        paths = [repo.write(_schema(n=20), uuid, name=f"gemm_{uuid}") for uuid in ("1", "2")]
+        tasks = _Tasks()
+        repo.run(tasks, None, *paths, validator=BenchValidator(["cuda:0", "cuda:1"]))
+        devices = {(path, options["metadata"]["device"]) for path, _, options in tasks.submitted}
+        assert sorted(device for _, device in devices) == ["cuda:0", "cuda:1"]
+        assert sum(count for _, count, _ in tasks.submitted) == 40
+
+    def test_a_contract_no_device_has_started_goes_before_more_work_of_a_started_one(
+        self, repo: _Repo
+    ) -> None:
+        """cuda:0 starts the gemm with the most work; cuda:1 takes the one rmsnorm workload, whose contract no
+        process has run and whose first call may cost more than its estimate, before the other 40 gemm ones."""
+        paths = [repo.write(_schema(n=40), uuid, name=f"gemm_{uuid}") for uuid in ("1", "2")]
+        norm = repo.write(_norm_schema(1e-3), "3", name="norm")
+        tasks = _Tasks()
+        repo.run(tasks, None, *paths, norm, validator=BenchValidator(["cuda:0", "cuda:1"]))
+        path, _, options = tasks.submitted[1]
+        assert (path.split("/")[-2], options["metadata"]["device"]) == ("norm", "cuda:1")
+        assert sum(count for _, count, _ in tasks.submitted) == 81
+
+    def test_seconds_observed_per_workload_size_the_chunks(self, repo: _Repo) -> None:
+        """After a second chunk of each schema on its device, gemm_slow measured at 3 s a workload and gemm_fast
+        at 1 s: of the 45 + 12 s left, a quarter is 5 slow workloads; of the 30 + 12 s, the 12 fast ones."""
+        slow = repo.write(_schema(n=40), "1", name="gemm_slow")
+        fast = repo.write(_schema(n=40), "2", name="gemm_fast")
+        tasks = _Tasks(secs_per_workload={"gemm_slow": 3.0})
+        repo.run(tasks, None, slow, fast, validator=BenchValidator(["cuda:0", "cuda:1"]))
+        chunks = [(path.split("/")[-2], count) for path, count, _ in tasks.submitted]
+        assert chunks[:6] == [
+            ("gemm_slow", 16),
+            ("gemm_fast", 16),
+            ("gemm_fast", 12),
+            ("gemm_slow", 9),
+            ("gemm_slow", 5),
+            ("gemm_fast", 12),
+        ]
+
+    @pytest.mark.parametrize(
+        ("crash", "second"), [((), "gemm_a"), (("gemm_a",), "gemm_c")], ids=["kept", "crashed"]
+    )
+    def test_a_device_whose_process_crashed_takes_the_schema_with_the_most_work_left(
+        self, repo: _Repo, crash: tuple[str, ...], second: str
+    ) -> None:
+        paths = [repo.write(_schema(n=40), uuid, name=f"gemm_{uuid}") for uuid in ("a", "c")]
+        tasks = _Tasks(crash=crash)
+        repo.run(tasks, None, *paths)
+        assert tasks.submitted[1][0].split("/")[-2] == second
+
+    def test_a_task_run_on_another_device_than_preferred_loses_no_device_and_no_work(
+        self, repo: _Repo
+    ) -> None:
+        """The first task, meant for cuda:0, runs on cuda:1: cuda:0 still gets work and every workload runs."""
+        paths = [repo.write(_schema(n=20), uuid, name=f"gemm_{uuid}") for uuid in ("1", "2")]
+        tasks = _Tasks(moved={"cuda:0": "cuda:1"})
+        repo.run(tasks, None, *paths, validator=BenchValidator(["cuda:0", "cuda:1"]))
+        later = [options["metadata"]["device"] for _, _, options in tasks.submitted[2:]]
+        assert {"cuda:0", "cuda:1"} <= set(later)
+        assert sum(count for _, count, _ in tasks.submitted) == 40
 
     def test_an_op_runs_on_one_rank_in_a_reused_process(self, repo: _Repo) -> None:
         tasks = _Tasks()
@@ -742,6 +951,53 @@ class TestVerdict:
         written = adapter.dump_python(report, mode="json") | {"protocol": "0123456789abcdef"}
         rendered = [line for b in adapter.validate_python(written).markdown_blocks() for line in b.lines()]
         assert any("protocol 0123456789abcdef" in line for line in rendered)
+
+
+def _busy_files(tmp_path: Path, percents: dict[str, int]) -> dict[str, Path]:
+    """A gpu_busy_percent file per device, each reading its percent."""
+    files = {}
+    for device, percent in percents.items():
+        files[device] = tmp_path / f"{device.replace(':', '_')}_gpu_busy_percent"
+        files[device].write_text(f"{percent}\n")
+    return files
+
+
+class TestGpuActivity:
+    def test_each_devices_busy_percent_is_averaged_over_the_window(self, tmp_path: Path) -> None:
+        activity = GpuActivity(_busy_files(tmp_path, {"cuda:0": 40, "cuda:1": 80}))
+        with activity:
+            pass
+        utilization = activity.utilization()
+        assert utilization is not None
+        assert utilization.busy_percent == {"cuda:0": 40.0, "cuda:1": 80.0}
+        assert utilization.mean_percent == 60.0
+        assert utilization.samples >= 2
+
+    def test_a_device_whose_busy_percent_cannot_be_read_leaves_no_utilization(self, tmp_path: Path) -> None:
+        activity = GpuActivity({"cuda:0": tmp_path / "missing"})
+        with activity:
+            pass
+        assert activity.utilization() is None
+
+    def test_a_device_read_on_only_some_samples_leaves_no_utilization(self, tmp_path: Path) -> None:
+        files = _busy_files(tmp_path, {"cuda:0": 40, "cuda:1": 80})
+        activity = GpuActivity(files)
+        with activity:
+            files["cuda:1"].unlink()
+        assert activity.utilization() is None
+
+    def test_the_bench_reports_its_devices_utilization_over_its_run(
+        self, repo: _Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = _busy_files(tmp_path, {"cuda:0": 30, "cuda:1": 90})
+        monkeypatch.setattr(GpuActivity, "for_devices", classmethod(lambda cls, devices: cls(files)))
+        validator = BenchValidator(["cuda:0", "cuda:1"])
+        report = repo.run(_Tasks({1: _timed(1.5)}), None, repo.write(_schema(), "2"), validator=validator)
+        assert report.gpu_utilization is not None
+        assert report.gpu_utilization.mean_percent == 60.0
+        assert "GPU busy 60.0% on average over 2 devices" in "\n".join(report.console_lines())
+        rendered = [line for b in report.markdown_blocks() for line in b.lines()]
+        assert any("GPU busy 60.0% on average over 2 devices" in line for line in rendered)
 
 
 @pytest.mark.parametrize("ep_size", [1, 2])

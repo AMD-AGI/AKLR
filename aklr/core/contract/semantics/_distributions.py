@@ -364,10 +364,11 @@ class ExpertMaskDistribution(Distribution):
         import torch
 
         n = self.local_experts
-        rank = int(torch.randint(shape[-1] // n, (), generator=generator))
-        mask = torch.zeros(shape, dtype=torch_dtypes(dtype)[0])
-        mask[..., rank * n : (rank + 1) * n] = 1
-        return mask
+        # the drawn rank stays where it is drawn: reading it on the host would wait for the
+        # GPU, and a fake draw (precompile's) holds no value to read
+        rank = torch.randint(shape[-1] // n, (), generator=generator)
+        in_block = torch.arange(shape[-1]) // n == rank
+        return in_block.to(torch_dtypes(dtype)[0]).expand(shape).contiguous()
 
     def contains(self, tensor, dtype):
         """Exactly ``local_experts`` ones, anywhere: more would index past them."""

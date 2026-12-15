@@ -550,6 +550,8 @@ def tail_ranks(monkeypatch):
         vote.copy_(torch.clamp(vote, min=max(others)))
 
     monkeypatch.setattr(torch.distributed, "all_reduce", all_reduce)
+    # outside a graph capture, as between the GPU's captures (tests/AGENTS.md: no GPU)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     monkeypatch.setattr(failstop, "WATCHES", {})
     group = SimpleNamespace(health=torch.zeros(4, dtype=torch.int32))
     failstop.watch(group, CPU)
