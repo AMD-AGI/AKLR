@@ -55,6 +55,7 @@ PAYLOAD_FIELDS = ("model", "slug", "targets")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ALLOWED_MODES = {"new", "reoptimize"}
 MODEL_OR_BACKEND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+KERNEL_BACKENDS = ("flydsl", "gluon", "triton")
 CAMPAIGN_MARGIN_MINUTES = 90
 POD_AFTER_CAMPAIGN_MINUTES = 30
 TASK_CONFIG_SECTION = "Task configuration"
@@ -199,6 +200,10 @@ def campaign_validation_errors(item, limits, root, issue, branch_tip_sha):
         reasons.append(f"mode {item['mode']!r} is not one of {sorted(ALLOWED_MODES)}")
     if not MODEL_OR_BACKEND_PATTERN.fullmatch(item["backend"]):
         reasons.append(f"backend {item['backend']!r} is not a name")
+    elif item["backend"] not in KERNEL_BACKENDS:
+        reasons.append(
+            f"backend {item['backend']!r} is not one forge_task prepares: {', '.join(KERNEL_BACKENDS)}"
+        )
     hours, allowed = item["loop_hours"], limits["loop_hours"]
     if hours is not None and not allowed["min"] <= hours <= allowed["max"]:
         reasons.append(

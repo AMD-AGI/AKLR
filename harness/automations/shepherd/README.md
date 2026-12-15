@@ -593,7 +593,8 @@ for any campaign of the run: `loop_hours`
 is outside `limits.loop_hours`; `schema` is not a schema file at the run's commit of `main`, or with `start_from` at that branch's tip, where an earlier
 round may have replaced the target's schema; `points` are not Points of it;
 `mode` is not `new` or `reoptimize`; `backend` or `model` is not a plain name (letters, digits, `.`, `_`,
-`-`, not starting with `-`); `start_from` is not a branch `shepherd/<issue>-<slug>` of this issue
+`-`, not starting with `-`), or `backend` is not one `forge_task prepare` takes (`flydsl`, `gluon`,
+`triton`); `start_from` is not a branch `shepherd/<issue>-<slug>` of this issue
 (lowercase letters, digits and hyphens) that exists in the repository. It prints every reason at once, as
 `{"refused": [...]}`, in the step's log and the run's summary.
 
