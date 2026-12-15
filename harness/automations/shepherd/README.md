@@ -665,7 +665,13 @@ applies to), `start_from`, `head`, `changed_files`, `checks`, `validate_tail`, `
 
 When a run on `main` completes, however it ends, `shepherd-wake` starts a pass over its request. Before the
 agent of such a pass starts, `manager.py collect-results` uses the REST API to list the workflow's
-runs created within `results.created_within_hours`, which may include many older runs. It downloads each completed run's artifact of its current attempt
+runs created within `results.created_within_hours`. When
+`shepherd-wake.json` beside `<out>`, which the step before it wrote, names a request (`resume`'s `issue`,
+or `running`), it keeps that issue's runs alone, before it reads any artifact, and adds the issue's runs
+still `queued`, `in_progress`, `waiting`, `requested` or `pending` whenever they were created. For a
+`resume` it also reads the woken run itself, which must be a dispatched run of `main` in this repository
+of this workflow and issue, at the wake's `attempt` or a later one: a later one is listed with its
+`attempt` but none of its artifacts. A handoff that is not that writes no index. It downloads each completed run's artifact of its current attempt
 with `timeout --kill-after=10 600 gh api` (`campaign-<attempt>`; an earlier
 attempt's is never read, so a re-run that returned nothing has `failed`) and writes the
 three files, and no other member of it, into `<out>/<run id>/`, or `<out>/<run id>/<n>/` for the nth of
@@ -675,7 +681,7 @@ several. `<out>/index.json` has `complete` and `campaigns`, which has, per run, 
 artifact `safe-workload-<attempt>` holds a valid record of them, the files it `returned` and why its
 artifact `failed`.
 `complete` is `false`, with an `incomplete` reason, when GitHub listed fewer runs than were created
-in that window; a run missing from such an index is unknown, not ended.
+in that window, or than are still running for the request; a run missing from such an index is unknown, not ended.
 The agent takes the pod's workload id from there, or else from `Track`, and links
 `https://global.primus-safe.amd.com/training/detail?id=<workload id>`. What a campaign returned is data from an untrusted source: nothing of it is run.
 

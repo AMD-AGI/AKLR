@@ -14,10 +14,14 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES
 from github import run_on_safe
-from github.api import FILTERED_PAGES, GitHubApiError, fetch_paginated_items, get_github_json
+from github.api import FILTERED_PAGES, GitHubApiError, GitHubClient, fetch_paginated_items, get_github_json
 from github.run_on_safe import (
+    RUN_ID_PATTERN,
+    WAITING_JOB_STATUSES,
     WORKFLOW,
+    RunStateError,
     campaign_count_from_title,
+    is_strict_integer,
     issue_number_from_title,
 )
 from safe.config import (
@@ -59,6 +63,8 @@ KERNEL_BACKENDS = ("flydsl", "gluon", "triton")
 CAMPAIGN_MARGIN_MINUTES = 90
 POD_AFTER_CAMPAIGN_MINUTES = 30
 TASK_CONFIG_SECTION = "Task configuration"
+WAKE_HANDOFF_FILENAME = "shepherd-wake.json"
+OUTSTANDING_RUN_STATUSES = (*WAITING_JOB_STATUSES, "in_progress")
 
 
 class CampaignValidationError(Exception):
@@ -455,7 +461,9 @@ def read_workload_record(run, attempt, artifacts, workspaces):
     return {"workload_id": workload_id, "workspace": workspace}
 
 
-def collect_run_record(run, output_dir, max_bytes_per_campaign, max_campaigns_per_gpu, workspaces):
+def collect_run_record(
+    run, output_dir, max_bytes_per_campaign, max_campaigns_per_gpu, workspaces, harvest=True
+):
     attempt = run.get("run_attempt") or 1
     record = {
         "issue": issue_number_from_title(run),
@@ -470,6 +478,8 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, max_campaigns_pe
         "returned": [],
         "failed": None,
     }
+    if not harvest:
+        return record
     artifacts, listing_error = [], None
     if run.get("status") in ("completed", "in_progress"):
         try:
@@ -505,20 +515,86 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, max_campaigns_pe
     return record
 
 
+def is_positive_integer(value):
+    return is_strict_integer(value) and value > 0
+
+
+def read_wake_handoff(path):
+    if not path.exists():
+        return None, None
+    try:
+        handoff = json.loads(path.read_text())
+    except ValueError:
+        handoff = None
+    resume = handoff.get("resume") if isinstance(handoff, dict) else None
+    running = handoff.get("running") if isinstance(handoff, dict) else None
+    valid = isinstance(handoff, dict) and set(handoff) == {"resume", "running"}
+    valid = valid and (resume is None or running is None)
+    if resume is not None:
+        valid = valid and (
+            isinstance(resume, dict)
+            and set(resume) == {"issue", "run_id", "attempt"}
+            and is_positive_integer(resume["issue"])
+            and isinstance(resume["run_id"], str)
+            and RUN_ID_PATTERN.fullmatch(resume["run_id"]) is not None
+            and is_positive_integer(resume["attempt"])
+        )
+    if running is not None:
+        valid = valid and is_positive_integer(running)
+    if not valid:
+        raise ValueError(f"{path} is not a wake handoff: {{resume, running}}")
+    return resume, running
+
+
+def fetch_bound_run(resume):
+    issue, run_id, attempt = str(resume["issue"]), resume["run_id"], resume["attempt"]
+    try:
+        run = run_on_safe.fetch_request_run(GitHubClient(), run_id, issue)
+    except RunStateError as error:
+        raise ValueError(f"{WAKE_HANDOFF_FILENAME}: {error}") from None
+    except GitHubApiError as error:
+        if error.code != 404:
+            raise
+        raise ValueError(f"{WAKE_HANDOFF_FILENAME}: run {run_id} does not exist") from None
+    current = run.get("run_attempt")
+    if not is_strict_integer(current) or current < attempt:
+        raise ValueError(f"{WAKE_HANDOFF_FILENAME}: run {run_id} is at attempt {current!r}, before {attempt}")
+    return run, current > attempt
+
+
+def list_request_runs(hours, issue, resume):
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    workflow_runs, incomplete_reason = list_campaign_runs({"created": f">={since}"})
+    reasons = [f"{incomplete_reason} runs created in the last {hours} hours"] if incomplete_reason else []
+    if issue is None:
+        return workflow_runs, reasons, set()
+    for status in OUTSTANDING_RUN_STATUSES:
+        outstanding, incomplete_reason = list_campaign_runs({"status": status})
+        workflow_runs += outstanding
+        if incomplete_reason:
+            reasons.append(f"{incomplete_reason} runs {status}")
+    request_runs = {str(run["id"]): run for run in workflow_runs if issue_number_from_title(run) == issue}
+    stale = set()
+    if resume is not None:
+        request_runs[resume["run_id"]], is_stale = fetch_bound_run(resume)
+        if is_stale:
+            stale.add(resume["run_id"])
+    return list(request_runs.values()), reasons, stale
+
+
 def build_campaign_index(config, output_dir):
     result_policy = config["results"]
     workspaces = read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["allowed_workspaces"]
-    since = datetime.now(timezone.utc) - timedelta(hours=result_policy["created_within_hours"])
-    index = {"campaigns": {}, "complete": True}
-    output_dir.mkdir(parents=True, exist_ok=True)
-    workflow_runs, incomplete_reason = list_campaign_runs(
-        {"created": f">={since.strftime('%Y-%m-%dT%H:%M:%SZ')}"}
+    resume, running = read_wake_handoff(output_dir.parent / WAKE_HANDOFF_FILENAME)
+    scope = resume["issue"] if resume is not None else running
+    issue = None if scope is None else str(scope)
+    workflow_runs, incomplete_reasons, stale = list_request_runs(
+        result_policy["created_within_hours"], issue, resume
     )
-    if incomplete_reason:
-        index["complete"] = False
-        index["incomplete"] = (
-            f"{incomplete_reason} runs created in the last {result_policy['created_within_hours']} hours"
-        )
+    index = {"campaigns": {}, "complete": not incomplete_reasons}
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if incomplete_reasons:
+        index["incomplete"] = "; ".join(incomplete_reasons)
         print(f"manager.py: {index['incomplete']}", file=sys.stderr)
     for run in workflow_runs:
         run_id = str(run["id"])
@@ -529,6 +605,7 @@ def build_campaign_index(config, output_dir):
                 result_policy["artifact_max_mb"] << 20,
                 config["limits"]["campaigns_per_gpu"]["max"],
                 workspaces,
+                harvest=run_id not in stale,
             )
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
     return index
