@@ -213,9 +213,11 @@ def test_minimax_m31_flash_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_pat
     assert group["status"] == "planned"
     assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
     spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
-    assert (
-        spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == "amd/MiniMax-M3.1-Flash-Quark-MXFP4"
-    )
+    assert spec["recipe"]["aiter"] == "stack"
+    assert spec["weights"] == {
+        "repo": "amd/MiniMax-M3.1-Flash-Quark-MXFP4",
+        "revision": "1442d09d4926cb286fa2dc6646c83c4af2b3898c",
+    }
 
 
 def test_a_minimax_m31_flash_recipe_runs_the_lanes_dspark_at_its_golden_acceptance():
