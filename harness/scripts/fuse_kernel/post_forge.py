@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     return _schemas(args) if args.command == "schemas" else _tree(args)
 
 
-VALIDATE_DOC = """validate: aklr validate (audit, bench) of a post-forge tree's new schemas on one card (or four, for an op of four
+VALIDATE_DOC = """validate: aklr validate (audit, bench) of a post-forge tree's new schemas on one card (or several, for an op of several
 ranks) in a box from the serving image, under gpulock; the box and the runs are gpu_task.sh's (the tree's own).
 
 - ``--side PATH,...``: schema files of the tree, the served impl, validated in the same run beside the new ones.
@@ -222,6 +222,10 @@ ranks) in a box from the serving image, under gpulock; the box and the runs are 
 - ``--jit-seed DIR``: AITER's compiled modules for the box (gpu_task.sh's: copied into the box's JIT cache before its
   install, never over a module there); ``--cold-jit`` accepts the compile instead. With neither, the box's own rule
   (a stack AITER with no compiled module stops before it starts) decides.
+- ``--framework`` (vllm here; ``gpu_task.sh box`` itself defaults to sglang), ``--name`` (the box's name, and the name of
+  ``measured_<name>.tgz``), ``--ro`` and ``--memory`` (the box's read-only mounts and host memory cap), ``--minutes``
+  (25: the validate's lock, at most) and ``--gpu-task`` (another gpu_task.sh than the tree's). The image is always
+  pulled where the node has none (``box --pull``).
 - ``--measured-base TGZ``: a milestone's measured copies; the new schemas' measured copies are laid over them into
   ``measured_<name>.tgz`` (the served impl's and the start's are not).
 
