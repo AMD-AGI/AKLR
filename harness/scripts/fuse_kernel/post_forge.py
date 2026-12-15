@@ -205,7 +205,7 @@ ranks) in a box from the serving image, under gpulock; the box and the runs are 
 - ``--measured-base TGZ``: a milestone's measured copies; the new schemas' measured copies are laid over them into
   ``measured_<name>.tgz`` (the served impl's and the start's are not).
 
-Out, in ``--out``: STATUS (a line a step, ending VALIDATE_OVER), report.md and the measured schemas (``val/``),
+Out, in ``--out``: STATUS (a line a step, ending VALIDATE_OVER), report.md and the measured schemas (``val/aklr_validation/``),
 measured.txt (each schema's workloads: accuracy, speedup, microseconds), opcheck logs and opcheck.jsonl with --also.
 Exit 0; 2 for a file or setting it cannot use; 1 for a box that did not start; 3 for a validate that failed (its
 results are kept).
@@ -255,11 +255,16 @@ def _stem8(path: str) -> str:
     return Path(path).stem[:8]
 
 
+MEASURED = (
+    Path("aklr_validation") / "schemas"
+)  # where validate writes its measured copies, under the schema's path
+
+
 def _measured_lines(kept: Path, paths: list[str]) -> list[str]:
 
     lines = []
     for path in paths:
-        measured = kept / path
+        measured = kept / MEASURED / path
         if not measured.is_file():
             lines.append(f"{path}: no measured copy")
             continue
@@ -283,9 +288,9 @@ def _lay_over(base: Path, kept: Path, paths: list[str], out: Path) -> int:
                 tar.extractall(root)
         laid = 0
         for path in paths:
-            if (kept / path).is_file():
+            if (kept / MEASURED / path).is_file():
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(kept / path, root / path)
+                shutil.copyfile(kept / MEASURED / path, root / path)
                 laid += 1
         if laid:
             partial = out.with_name(out.name + ".part")
@@ -399,7 +404,9 @@ def validate_main(argv: list[str]) -> int:
     )  # fmt: skip
     kept = out / "val"
     shutil.rmtree(kept, ignore_errors=True)
-    task("keep", "--work", str(work), "--tag", "val", "--to", str(kept))
+    task(
+        "keep", "--work", str(work), "--tag", "val", "--tree", str(tree), "--to", str(kept)
+    )  # the tree's own paths
     report = kept / "aklr_validation" / "report.md"
     headline = (
         next((x for x in report.read_text().splitlines() if x.startswith("## AKLR validation")), "")
