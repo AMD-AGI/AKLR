@@ -101,24 +101,24 @@
         "m": 10240
       },
       "accuracy": "passed",
-      "speedup": 1.293,
-      "microseconds": 32.7
+      "speedup": 1.399,
+      "microseconds": 33.5
     },
     {
       "axes": {
         "m": 12288
       },
       "accuracy": "passed",
-      "speedup": 1.14,
-      "microseconds": 38.4
+      "speedup": 1.26,
+      "microseconds": 39.4
     },
     {
       "axes": {
         "m": 16384
       },
       "accuracy": "passed",
-      "speedup": 1.165,
-      "microseconds": 50.0
+      "speedup": 1.253,
+      "microseconds": 51.3
     }
   ],
   "layout_variants": {
