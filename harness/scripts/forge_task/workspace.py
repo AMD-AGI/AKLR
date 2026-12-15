@@ -239,6 +239,22 @@ def program_md(
     )
 
 
+def _write_schema(schema: Schema, path: Path) -> None:
+    """The schema's file into the task: as it is, or, where the task holds to some of its workloads (prepare's
+    --rows), its JSON with only those workloads."""
+    raw = json.loads(schema.path.read_text(encoding="utf-8"))
+    kept = [
+        w
+        for w in raw["workloads"]
+        if any(all(w["axes"].get(k) == v for k, v in each.axes.items()) for each in schema.workloads)
+    ]
+    if len(kept) == len(raw["workloads"]):
+        shutil.copyfile(schema.path, path)
+        return
+    raw["workloads"] = kept
+    path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+
+
 def materialize(
     schema: Schema | list[Schema],
     root: Path,
@@ -268,7 +284,7 @@ def materialize(
     run.workspace.mkdir(parents=True, exist_ok=True)
     schema_jsons = run.schema_jsons(len(schemas))
     for each, path in zip(schemas, schema_jsons):
-        shutil.copyfile(each.path, path)
+        _write_schema(each, path)
     for name, text in starting_kernel.items():
         (run.workspace / name).write_text(text, encoding="utf-8")
     driver = _fill(

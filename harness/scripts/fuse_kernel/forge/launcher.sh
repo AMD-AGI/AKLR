@@ -4,7 +4,7 @@
 # calls it that way, `env <settings> bash launcher.sh <tag> <gpu> <regime> <verb> [options]`).
 #
 #   launcher.sh bridge                       the node's one Copilot bridge container (FORGE_LLM=copilot)
-#   launcher.sh <tag> <gpu> <regime.json under FORGE_SHARED> start [--kernel DIR|TGZ] [--tree BRANCH]
+#   launcher.sh <tag> <gpu> <regime.json under FORGE_SHARED> start [--kernel DIR|TGZ | --kernel-from TAG] [--tree BRANCH]
 #                                            [--search-hours H | --max-hours H | --end ISO_UTC] [--prepare-only]
 #                                            [--checkpoint MIN:LINE[:N]]
 #   launcher.sh <tag> <gpu> <regime> --resume [--tree BRANCH] [--search-hours H | --max-hours H | --end ISO_UTC]
@@ -49,6 +49,8 @@
 #   FORGE_SLICE_GATE (0: prepare's --no-slice-gate, each tensor's worst row said, not judged),
 #   FORGE_SLICE_DRIFT_DB (prepare's --slice-drift-db: how many dB further under the whole tensor than the start's a
 #   candidate's worst row may read under an SQNR bound; 3 by default, 0 off),
+#   FORGE_ROWS (forge_task prepare's --rows: the task held to these values of the regime's row axis, comma-separated;
+#   a brief's step, see below),
 #   FORGE_FAMILY (the family's other regimes, comma-separated .json files under FORGE_SHARED: one kernel scored on
 #   every regime's shapes at once, where one regime's score tunes the kernel to its shape alone),
 #   FORGE_AITER (stack | image: the AITER the loop runs on; stack, the default whatever the recipe says, installs
@@ -96,6 +98,12 @@
 # is judged for the book (book_check.py), and two rounds in a row that break the rule stop the loop (a rule changed
 # mid-run: stop, change it, --resume).
 # Every round's accuracy is an ACCURACY line in progress (accuracy_round.py, from the driver's accuracy.jsonl).
+# A brief whose steps go in order is run one step a task: the loop's planner reads the brief but picks its own
+# directions, and a step left to it may never run (MiniMax-M3's glue: the step the brief put first came only in the
+# second round, a qkv GEMM's search spent two of four rounds on widths the brief put last). The first step's tag runs
+# with FORGE_ROWS=<its rows>, so its score reads no other width; at its checkpoint it stops and the next step's tag
+# starts with FORGE_ROWS=<the next rows> (or none: every width) and --kernel-from <the first tag>, its starting kernel
+# the first step's kept one.
 # Touches only <prefix><tag>, the bridge container and FORGE_WORK/<tag>; never another GPU; never cancels a job.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -201,7 +209,7 @@ done
 [ -z "${FORGE_SERVED_HITS:-}" ] || [[ $FORGE_SERVED_HITS == "$N"/*.json && -f $FORGE_SERVED_HITS ]] \
   || { echo "FORGE_SERVED_HITS $FORGE_SERVED_HITS is not a .json file under FORGE_SHARED ($N)" >&2; exit 2; }
 [[ ${FORGE_SERVED_SETS:-6} =~ ^[1-9][0-9]*$ ]] || { echo "FORGE_SERVED_SETS must be a positive integer" >&2; exit 2; }
-KDIR=${REGIME%.json}.kernel TREE=${FORGE_TREE:-}
+KDIR=${REGIME%.json}.kernel TREE=${FORGE_TREE:-} KFROM=''
 C=$PREFIX$TAG T=$N/$TAG B=${FORGE_WORK%/}/$TAG
 RUN=$T/run P=$T/progress
 END='' MAXH='' NOW='' PREP='' REASON='' SEARCH='' CKPT=''
@@ -210,6 +218,7 @@ while [ $# -gt 0 ]; do
     --search-hours) SEARCH=$2; shift 2 ;;
     --end) END=$2; shift 2 ;;
     --kernel) KDIR=$2; shift 2 ;;
+    --kernel-from) KFROM=$2; shift 2 ;;
     --tree) TREE=$2; shift 2 ;;
     --max-hours) MAXH=$2; shift 2 ;;
     --now) NOW=1; shift ;;
@@ -219,6 +228,10 @@ while [ $# -gt 0 ]; do
     *) echo "unknown $1" >&2; exit 2 ;;
   esac
 done
+if [ -n "$KFROM" ]; then  # a brief's next step from the step before's kept kernel: that tag's workspace
+  KFROM=$N/$KFROM/run/workspace
+  [ -f "$KFROM/kernel.py" ] || { echo "--kernel-from: no kept kernel (kernel.py) in $KFROM" >&2; exit 2; }
+fi
 if [ -n "$SEARCH" ]; then  # search H hours: the loop's --max-hours H, and the end that covers it and its two ends
   [ -z "$END$MAXH" ] || { echo "--search-hours sets --max-hours and the end: give it alone" >&2; exit 2; }
   # shellcheck disable=SC2015  # the message and exit where either test fails
@@ -361,6 +374,11 @@ start() {
   local -a bookmount=()
   running "$C" && die "$C is already running"
   if [ "$mode" = start ]; then
+    if [ -n "$KFROM" ]; then  # the workspace less the task's own driver, which prepare refuses in a starting kernel
+      { rm -rf "$B/start" && mkdir -p "$B/start" && cp "$KFROM"/*.py "$B/start/" && rm -f "$B/start/driver.py"; } \
+        || die "starting kernel from $KFROM"
+      KDIR=$B/start
+    fi
     case $KDIR in
       *.tgz)
         { rm -rf "$B/start" && mkdir -p "$B/start" && tar xzf "$KDIR" -C "$B/start"; } || die "starting kernel $KDIR"
@@ -410,7 +428,7 @@ start() {
       -e FORGE_BACKEND="${FORGE_BACKEND:-flydsl}" -e FORGE_WHY_NOT_FLYDSL="${FORGE_WHY_NOT_FLYDSL:-}" \
       -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" -e FORGE_MFMA_MODE="${FORGE_MFMA_MODE:-gate}" -e FORGE_MFMA_ALLOW="${FORGE_MFMA_ALLOW:-}" \
       -e FORGE_START_MIN="${FORGE_START_MIN:-0.98}" -e FORGE_START_ALLOW="${FORGE_START_ALLOW:-}" \
-      -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
+      -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_ROWS="${FORGE_ROWS:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
       -e FORGE_SERVED_ROUTES="${FORGE_SERVED_ROUTES:-}" -e FORGE_SERVED_HITS="${FORGE_SERVED_HITS:-}" \
       -e FORGE_SERVED_SETS="${FORGE_SERVED_SETS:-}" \
       -e FORGE_SERVED_ROUNDS="${FORGE_SERVED_ROUNDS:-}" -e FORGE_MAX_LAUNCHES="${FORGE_MAX_LAUNCHES:-}" \

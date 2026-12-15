@@ -313,6 +313,7 @@ if [ ! -x "$RUN/forge_loop.sh" ]; then
   (cd "$A" && python3 harness/scripts/forge_task prepare --schema-file "$REGIME" "${family[@]}" --starting-kernel "$KDIR" --run-dir "$RUN" \
     --aklr-root "$A" --kernel-backend "${FORGE_BACKEND:-flydsl}" ${FORGE_WHY_NOT_FLYDSL:+--why-not-flydsl "$FORGE_WHY_NOT_FLYDSL"} --anchor "$(cat "$T/anchor" 2> /dev/null || echo baseline)" \
     ${FORGE_SERVED_MAKER:+--served-maker "$FORGE_SERVED_MAKER"} ${FORGE_MAX_LAUNCHES:+--max-launches "$FORGE_MAX_LAUNCHES"} \
+    ${FORGE_ROWS:+--rows "$FORGE_ROWS"} \
     "${gate[@]}" \
     ${FORGE_SERVED_ROUTES:+--served-routes "$FORGE_SERVED_ROUTES"} ${FORGE_SERVED_HITS:+--served-hits "$FORGE_SERVED_HITS"} \
     ${FORGE_SERVED_SETS:+--served-sets "$FORGE_SERVED_SETS"}) \

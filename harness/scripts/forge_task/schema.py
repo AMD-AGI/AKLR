@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -123,3 +123,25 @@ def family(schemas: list[Schema]) -> list[Schema]:
     if len(set(names)) < len(names):
         raise SchemaError(f"a schema given twice: {', '.join(names)}")
     return schemas
+
+
+# a schema of several variable axes: the one its rows are counted on, the first of these it has
+_ROW_AXES = ("m", "n_tokens", "n_rows", "batch", "n_requests")
+
+
+def keep_rows(schema: Schema, rows: list[int]) -> Schema:
+    """The schema with only the workloads at these values of its row axis (its one variable axis, else the first of
+    _ROW_AXES it has): a task held to a brief's first step. A value the schema does not list is a SchemaError."""
+    axes = schema.variable_axes
+    named = [axis for axis in _ROW_AXES if axis in axes]
+    if len(axes) != 1 and not named:
+        raise SchemaError(f"{schema.name}: no row axis among its variable axes {', '.join(axes)}")
+    axis = axes[0] if len(axes) == 1 else named[0]
+    listed = [w.axes[axis] for w in schema.workloads]
+    missing = [row for row in rows if row not in listed]
+    if missing:
+        raise SchemaError(
+            f"{schema.name}: no workload at {axis} = {', '.join(map(str, missing))}; it lists "
+            f"{', '.join(map(str, listed))}"
+        )
+    return replace(schema, workloads=tuple(w for w in schema.workloads if w.axes[axis] in rows))

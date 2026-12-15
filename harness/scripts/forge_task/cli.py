@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import served, workspace
-from .schema import SchemaError, family, find, load
+from .schema import SchemaError, family, find, keep_rows, load
 
 # The checkout this file is in: <root>/harness/scripts/forge_task/cli.py.
 DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[3]
@@ -59,6 +59,12 @@ def _parser() -> argparse.ArgumentParser:
         "modules; a plain gemm schema defaults to torch, any other needs one",
     )
     prepare.add_argument("--kernel-backend", choices=("flydsl", "triton", "gluon"), default="flydsl")
+    prepare.add_argument(
+        "--rows",
+        default="",
+        help="hold the task to the workloads at these values of the schema's row axis, comma-separated (a brief's "
+        "first step; the next step a task of its own, from this one's kernel)",
+    )
     prepare.add_argument(
         "--why-not-flydsl",
         default="",
@@ -155,6 +161,8 @@ def _prepare(args: argparse.Namespace) -> int:
     try:
         paths = args.schema_file or [find(aklr_root, name) for name in args.schema]
         schemas = family([load(path) for path in paths])
+        if args.rows:
+            schemas = [keep_rows(each, [int(row) for row in args.rows.split(",")]) for each in schemas]
         schema = schemas[0]
         starting_kernel = (
             workspace.read_starting_kernel(args.starting_kernel)
