@@ -3699,7 +3699,7 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert "claims_run names the run" in refuse["run"]
     # the probe reads, on a runner that reaches SaFE, and nothing else: no GPU job's steps, no pod
     assert probe["if"] == "github.event_name == 'workflow_dispatch' && inputs.probe"
-    assert probe["runs-on"] == "aklr-safe" and "needs" not in probe
+    assert probe["runs-on"] == SAFE_RUNNER and "needs" not in probe
     assert [step.get("run") for step in probe["steps"] if "run" in step] == [
         "python3 .github/scripts/safe_gpu_job.py probe"
     ]
@@ -3707,7 +3707,7 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     text = (WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text()
     assert text.count("run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}") == 3
     assert "run-id: ${{ github.event.workflow_run.id }}" not in text
-    assert gpu["runs-on"] == "aklr-safe" and gpu["needs"] == "plan"
+    assert gpu["runs-on"] == SAFE_RUNNER and gpu["needs"] == "plan"
     assert gpu["env"]["AKLR_GPU_PRIORITY"] == "medium"
     assert (
         gpu["env"]["TIMEOUT_MINUTES"] >= 120

@@ -6,6 +6,10 @@ name: book-gpu-verify
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
 # A person hands on a run workflow_run does not (one on another ref: workflow_run runs main's files and follows main's
 # runs alone) by dispatching this with that run's number, and the update after it with this run's (`verify_run`).
+# The jobs that reach SaFE run on the dedicated SaFE runner shepherd's run-on-safe uses (the label aklr-shepherd-safe, or
+# the repository variable SHEPHERD_SAFE_RUNNER), not on the runners of the CI GPU jobs (aklr-safe): those hold a runner for
+# the hours their node takes to come, and a job asking for one waited 5 hours for it. The platform injects USER_APIKEY into
+# both kinds of runner; no secret is read here.
 # Dispatched with `probe`, it runs no claim and submits no pod: it prints what the runner's SaFE key sees of the
 # workspaces the claims go to (the nodes, the free GPUs), whatever SaFE answers, the refusals too.
 
@@ -138,7 +142,7 @@ jobs:
   # What the SaFE key of the runners sees of the workspaces: no GPU, no pod, SaFE's answers printed as they are.
   probe:
     if: github.event_name == 'workflow_dispatch' && inputs.probe
-    runs-on: aklr-safe
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -150,7 +154,7 @@ jobs:
   gpu:
     needs: plan
     if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
-    runs-on: aklr-safe
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the minutes it looks for a node.
     timeout-minutes: 200
     env:
