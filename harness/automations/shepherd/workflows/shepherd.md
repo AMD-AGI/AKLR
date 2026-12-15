@@ -276,6 +276,7 @@ safe-outputs:
     base-branch: main
     auto-close-issue: false
     allow-full-history-fetch: true
+    excluded-files: ["aklr/core/runtime"]
     preserve-branch-name: true
     labels: ["shepherd-pr"]
   push-to-pull-request-branch:
@@ -284,6 +285,7 @@ safe-outputs:
     required-labels: ["shepherd-pr"]
     fallback-as-pull-request: false
     allow-full-history-fetch: true
+    excluded-files: ["aklr/core/runtime"]
     allowed-files: ["aklr/**", "tests/**", "harness/skills/kernel-optimization-book/**"]
   add-labels:
     target: "*"

@@ -1159,6 +1159,13 @@ def test_a_wake_that_names_its_request_badly_fails_the_pass_before_the_agent_rea
     assert code != 0 and wake is None
 
 
+@pytest.mark.parametrize("publication", ["create-pull-request", "push-to-pull-request-branch"])
+def test_shepherd_excludes_the_protected_runtime_from_publication(publication):
+    output = source(AGENT)[0]["safe-outputs"][publication]
+    assert output["allow-full-history-fetch"] is True
+    assert "aklr/core/runtime" in output.get("excluded-files", [])
+
+
 def test_the_kernel_playbook_starts_campaigns_and_delivers_through_the_shepherds_safe_outputs():
     front, prompt = source(AGENT)[0], page()
     outputs = front["safe-outputs"]
