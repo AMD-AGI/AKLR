@@ -26,7 +26,8 @@ takes (one GEMM kind and its quantizer) does not read as the whole line's room.
 
 A line's time is its kernels' time with no other kernel running (`chains`' alone time): a kernel beside a longer one
 on another stream returns nothing when it gets faster. Its own time is listed beside. A line's room is its alone time
-less the floor spread over its kernels by their time, alone x (1 - floor / time), as a share of the served step; the step cannot drop under the host's time a step (the
+less the floor spread over its kernels by their time, alone x (1 - floor / time), as a share of the served step; the
+step cannot drop under the host's time a step (the
 step's CPU span: on ROCm the graph launch alone grows with the graph's kernels), however much the lines return.
 
 Where the step forks onto a side stream and joins back (`chains`' forks: a MoE's shared expert beside its routed

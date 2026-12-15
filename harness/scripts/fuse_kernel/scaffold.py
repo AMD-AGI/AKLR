@@ -32,7 +32,8 @@ The spec is JSON:
 
 `call` maps each op input to an expression over the target's parameters; `returns` turns the op's first output
 into what the target returns. An input with an `index` (scaffold --from-trace marks the integer tensors that address
-others: offsets, slot ids, a value a row) gets a TODO in place of its distribution, with AKLR's that may fit. Scalars, attrs and optional tensors are not generated: add them to contract.py by
+others: offsets, slot ids, a value a row) gets a TODO in place of its distribution, with AKLR's that may fit. Scalars,
+attrs and optional tensors are not generated: add them to contract.py by
 hand (an integer scalar needs `default=`).
 
 A stretch over several functions of one caller, and a target that writes its result into a parameter, take more

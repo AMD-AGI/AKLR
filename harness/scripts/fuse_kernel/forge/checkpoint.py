@@ -5,10 +5,12 @@
   (--due-minutes is not needed with --now; --line always)
 
 At MIN minutes from its own start it reads the best kernel against the start: with --weights, each case's anchor over
-its best (the case's rows, `m=<rows>` or the schema's other row axis name, weighted by W: the decode steps' calls at that row count), over the run's
+its best (the case's rows, `m=<rows>` or the schema's other row axis name, weighted by W: the decode steps' calls at
+that row count), over the run's
 search_start_mean_case_speedup; without, the best mean case speedup over the search start. Under LINE it runs CMD
 with the reason appended (launcher.sh's stop: the round in progress the last). Until then and after, every POLL
-seconds, N rounds in a row without a KEEP stop it the same way. It ends with the loop (a LOOP_ENDED written to PROGRESS after it started: a resume's earlier one is not the new loop's) or
+seconds, N rounds in a row without a KEEP stop it the same way. It ends with the loop (a LOOP_ENDED written to
+PROGRESS after it started: a resume's earlier one is not the new loop's) or
 once it has stopped it. Unreadable: a line, no stop. --now: one reading, said, nothing waited for or stopped.
 
 What it closes: a checkpoint that was a script of its own, started by hand beside each run and sometimes late; and a

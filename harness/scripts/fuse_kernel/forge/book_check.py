@@ -10,7 +10,8 @@ with none to tell, READ where a lane read and MISSED where none did. The line en
 `lanes: 1 READ, 2 READ, 3 MISSED*` (`*` the result lane; `solo` a round of one implementer).
 
 A round used the book when its implementer opened a page (`skill_reads` of its iteration_result, which counts the
-implementer's session alone), or when its plan (candidates/index.jsonl, or for a round of one implementer orchestration/iter_NNN/optimization_plan.md) or its lesson (dashboard.json's account)
+implementer's session alone), or when its plan (candidates/index.jsonl, or for a round of one implementer
+orchestration/iter_NNN/optimization_plan.md) or its lesson (dashboard.json's account)
 has a `KB: matched` or `KB: no-match` line: the planning agents' lookups are recorded there and nowhere else.
 
 Each line also says what the book rule the loop is given asks of the implementer: the book pages the round's plan

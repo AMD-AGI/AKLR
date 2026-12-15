@@ -23,7 +23,8 @@ the framework's own code where it unpacks a shape (`M, K = x.shape`, `N = weight
 A dim that is the rows plus a few (a prefix sum's rows + 1 entries) is a var axis of its own, tied to the row axis
 by a constraint (`equals`: a derived axis reads constant axes only); one that is a multiple of them (k entries a
 row, flattened) is two dims of the op's tensor, the rows and k (an axis of its own), which the framework's code
-takes flat (`flat`: the dim the two are merged at). A tensor none of whose dims follows the rows is a weight. An E8M0 scale is drawn log-uniform in [2^-8, 1]. `per_step`
+takes flat (`flat`: the dim the two are merged at). A tensor none of whose dims follows the rows is a weight. An E8M0
+scale is drawn log-uniform in [2^-8, 1]. `per_step`
 lets scaffold check the calls against the trace: at each row count their sum is the launches a step the trace
 runs, else a linear is missing (from_trace.coverage).
 

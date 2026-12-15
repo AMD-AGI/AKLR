@@ -198,7 +198,8 @@ def rows_a_request(recipe: dict) -> int:
 
 def schema_rows(path: Path) -> tuple[int | None, set[int]]:
     """(the experts, the rows) a MoE schema's workloads list: its row axis is the one they vary that names tokens,
-    rows, m or a batch (of a single workload, the axis that names them), its experts the axis that names experts (a constant of the schema's axes, or a workload's)."""
+    rows, m or a batch (of a single workload, the axis that names them), its experts the axis that names experts (a
+    constant of the schema's axes, or a workload's)."""
     data = json.loads(Path(path).read_text())
     workloads = [w.get("axes", {}) for w in data.get("workloads", [])]
     first = workloads[0] if workloads else {}

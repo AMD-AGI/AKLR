@@ -33,7 +33,8 @@ container.sh copies this file, mfma_hazard.py and its exceptions beside the run 
 the workspace's driver.py before its `if __name__ == "__main__":` that make the driver's _run_correctness this file's
 gated(). For a FlyDSL or Triton kernel the candidate's schemas are published into the checkout as the driver's
 validate publishes them, compiled and scanned on the container's card (a host code that asks for a device's
-tensors builds only there), on the CPU with no device visible where the card's compile fails, and removed. A held candidate prints `aklr_findings: mfma_hazard: FAIL c-written ...` and
+tensors builds only there), on the CPU with no device visible where the card's compile fails, and removed. A held
+candidate prints `aklr_findings: mfma_hazard: FAIL c-written ...` and
 `allclose: False` first (KernelForge reads the first `allclose:`), so the loop does not keep it, and its failures'
 lines and the finding again close the output the agents see. Any other prints a `mfma_hazard:` line (its verdict,
 rules, mode) and runs the driver's own check, whose verdict holds.

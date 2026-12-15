@@ -400,7 +400,8 @@ def _match(names, i: int, patterns: list[str]) -> list[int] | None:
 
 def stretch(survey: chains.Survey, patterns: list[str], kinds: chains.Catalogue = ()) -> Stretch | None:
     """Price a stretch named by its kernels in launch order (each a regular expression on the family name; "*" any
-    one kernel, "..." up to four of any name): the candidate a route would replace. Occurrences are found inside segments, never across a collective. With the
+    one kernel, "..." up to four of any name): the candidate a route would replace. Occurrences are found inside
+    segments, never across a collective. With the
     catalogue's `kinds`, only the stretch's light kernels ride: a second heavy kernel (another GEMM) does not
     disappear into the first, only its launch does; without them every kernel but the heaviest is taken as riding."""
     over = survey.tracer_us

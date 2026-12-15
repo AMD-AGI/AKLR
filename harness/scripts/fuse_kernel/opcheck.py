@@ -36,7 +36,8 @@ check, `baseline_accuracy: ...` (the baseline's own line is against the referenc
 least margin (`ref margin`, `base margin`) and the worst slice against the reference (`worst slice`: each bounded
 tensor read row by row and by a row's heads, as the forge driver reads it, `margin@[index]`; a candidate's slice past
 the bound is wrong, `slice_mismatch:`, where the whole passes); --json records both, `against_reference` and
-`against_baseline`, for every contender. Validate checks a kernel against the reference alone, which a misreading of serving's path (a scale,
+`against_baseline`, for every contender. Validate checks a kernel against the reference alone, which a misreading of
+serving's path (a scale,
 a normalization, a padding) shares with the kernel; a contender past its bounds against the framework is wrong (exit
 1), a baseline that cannot run says why. With the starting kernel's margins (a forge run's start_accuracy.json:
 --start-accuracy, else one in the working directory, beside --schema or beside a --kernel directory), a contender's
@@ -50,10 +51,12 @@ listed for other rows is often right at a row nothing is listed for.
 
 `--also all` takes every kernel file of the scenario, in every language the image can build, that lists a row
 within four times the largest requested (built, and timed within its own rows), and
-the run ends with what the workload lists miss at the rows timed (a row past every file's own is named apart): rows nothing is listed for where a committed kernel is right and
+the run ends with what the workload lists miss at the rows timed (a row past every file's own is named apart): rows
+nothing is listed for where a committed kernel is right and
 1.05 times the baseline, and rows whose listed kernel another committed kernel beats by 5% in a replay without
 losing on validate's clock.
---stress N stresses the incumbent and each --kernel directory (not --also's files, right or not), at each row, on two fresh input sets: N eager calls
+--stress N stresses the incumbent and each --kernel directory (not --also's files, right or not), at each row, on two
+fresh input sets: N eager calls
 alternating the sets with torch.empty prefilled with random bytes, 100 CUDA graph replays, 20 calls each on streams
 limited to 16 and to 64 CUs, and 50 pairs on two streams at once; every output bitwise against its set's first
 call, and a call that differs checked against the contract (a kernel with a hand-off between workgroups, a split

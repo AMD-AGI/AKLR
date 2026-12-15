@@ -6,7 +6,8 @@ copied once per combination of module-level constants set anew.
 
 Each --set NAME=V1|V2|... replaces the value of every top-level assignment of NAME in every source file, one line or
 a table over several (`_CONFIGS = (...)`: write the new table as the value, or --set NAME=@file to read it from a
-file; several files take one @ before them all: --set '_GEMM_CFG=@bm16.py|bm32.py|bm32n64.py'), and a name that no file assigns stops the sweep: a typo would time the unchanged kernel. The variants are
+file; several files take one @ before them all: --set '_GEMM_CFG=@bm16.py|bm32.py|bm32n64.py'), and a name that no
+file assigns stops the sweep: a typo would time the unchanged kernel. The variants are
 the product of the sets, named by their values (QHEADS96_MAXSPLIT4; a value read from a file by its name);
 `DIR/list` holds their paths comma-separated, and `--set` of a single value makes one variant. A function's body
 is edited by hand. With --cold [K] (and --cold-min-mb, --cold-span-gb) the opcheck command it prints, and
