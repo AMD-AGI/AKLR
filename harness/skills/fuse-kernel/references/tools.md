@@ -311,6 +311,10 @@ row counts searched from 0.925x serving and two rounds only caught it up),
 `FORGE_NULL_PAIRS` (the incumbent's pairs beside itself for the noise floor, KernelForge's 5; an op of several ranks
 is timed on a pool of rank processes that outlive each call, `FORGE_RANKS_POOL`, so its floor costs minutes, not half
 an hour),
+`FORGE_SESSION_SEC` (an implementer session's time box, 1200 s) and `FORGE_PROFILE_SEC` (the analysis's, 900 s;
+KernelForge's own, 90 to 210 minutes a session and 7200 s, leave a loop of one to four hours no round; progress's
+`LOOP_BUDGET` line says the hours, the whole sessions they hold, and what the analysis reads; a session that ran out
+of its box ended one of the seven rounds of mm_msap),
 `FORGE_SERVED_ROUTES` and `FORGE_SERVED_HITS` (a routed op, a MoE, timed on serving's routes: a `serve_trace
 --routes` capture, `ids/` in it, and `fuse_kernel routes --hits`' JSON, both under `FORGE_SHARED`, onto `forge_task
 prepare --served-routes` and `--served-hits`; a workload takes the capture's calls at its own rows, or routes drawn to
@@ -363,7 +367,10 @@ analysis step are its own:
   its pass: five in one pass exceed the hardware); a pass that fails is written down and not retried; the device's
   lock (the one KernelForge's lanes take, `workspace.forge-device-bench.lock`) is taken for each pass. The report is
   in `<run>/pmc/<label>/report.md` (`summary.json` beside it) and goes into the loop's inbox, so round 1 reads where
-  the starting kernel waits. `FORGE_PMC=keep` does it again for each kept round's kernel; `off` for none.
+  the starting kernel waits. `FORGE_PMC=keep` does it again for each kept round's kernel; `off` for none. KernelForge's
+  own analysis reads no counters in a campaign of 2 hours or less (its report says `Mode: STATIC_ONLY`: mm_oproj3 at
+  1.0 h and mm_qkv5 at 1.8 h; the 3.4 and 4.1 hour loops were profiled, and a candidate's `meta.json` carries an empty
+  `profile` and `pmc_diagnosis` in either): in a short loop this pass is the only counters the planner has.
 - *A brief's steps in order*: the planner reads the brief but picks its own directions. A brief whose first step must
   come first is run one step a task: `FORGE_ROWS=<the first step's rows>` holds the task to those workloads (`forge_task
   prepare --rows`), and at its checkpoint the next step's task starts with `--kernel-from <the first tag>` (its starting

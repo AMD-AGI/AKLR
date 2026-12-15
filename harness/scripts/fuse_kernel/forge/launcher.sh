@@ -39,6 +39,9 @@
 #                 themselves. This script never reads, looks for or keeps a key: it passes the pipe on.
 # Optional: FORGE_RECIPE (the daily recipe: FORGE_FW and FORGE_AITER from it, give it rather than them),
 #   FORGE_NULL_PAIRS (the loop's pairs of the incumbent beside itself for the noise floor; KernelForge's 5),
+#   FORGE_SESSION_SEC (the seconds an implementer session may run, 1200 by default) and FORGE_PROFILE_SEC (the analysis's,
+#   900): KernelForge's own, 90 to 210 minutes and 7200 s, leave a loop of one to four hours no round; progress says how
+#   many whole sessions the loop's hours hold, and that its analysis reads no counters under 2 hours (FORGE_PMC does),
 #   FORGE_SERVED_ROUNDS (the readings each served set is timed with; by default a workload's rounds over its sets),
 #   FORGE_MAX_LAUNCHES (the kernels a candidate's call may launch, prepare's --max-launches: a structural change a
 #   brief asks for, one launch, made the task's correctness rather than advice),
@@ -264,6 +267,11 @@ loop_hours() {
 if [ -n "$END" ] && [ -z "$MAXH$PREP" ] && [[ $ACT == start || $ACT == --resume ]]; then
   loop_hours "$END" || exit 2
 fi
+if [[ $ACT == start || $ACT == --resume ]]; then  # the time boxes, whole seconds: a word or a 0 would reach the loop's flag
+  for v in FORGE_SESSION_SEC FORGE_PROFILE_SEC; do
+    [[ ${!v:-60} =~ ^[0-9]+$ ]] && [ "${!v:-60}" -ge 60 ] || { echo "$v=${!v}: whole seconds, 60 or more" >&2; exit 2; }
+  done
+fi
 if [ -n "$CKPT" ]; then
   [[ $CKPT =~ ^[0-9]+(\.[0-9]+)?:[0-9]+(\.[0-9]+)?(:[0-9]+)?$ ]] || { echo "--checkpoint MIN:LINE[:N], not $CKPT" >&2; exit 2; }
   [ -z "$PREP" ] || { echo "--checkpoint with --prepare-only: a prepare-only runs no loop to check" >&2; exit 2; }
@@ -432,6 +440,7 @@ start() {
       -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" -e FORGE_MFMA_MODE="${FORGE_MFMA_MODE:-gate}" -e FORGE_MFMA_ALLOW="${FORGE_MFMA_ALLOW:-}" \
       -e FORGE_START_MIN="${FORGE_START_MIN:-0.98}" -e FORGE_START_ALLOW="${FORGE_START_ALLOW:-}" \
       -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_ROWS="${FORGE_ROWS:-}" -e FORGE_PMC="${FORGE_PMC:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
+      -e FORGE_SESSION_SEC="${FORGE_SESSION_SEC:-}" -e FORGE_PROFILE_SEC="${FORGE_PROFILE_SEC:-}" \
       -e FORGE_SERVED_ROUTES="${FORGE_SERVED_ROUTES:-}" -e FORGE_SERVED_HITS="${FORGE_SERVED_HITS:-}" \
       -e FORGE_SERVED_SETS="${FORGE_SERVED_SETS:-}" \
       -e FORGE_SERVED_ROUNDS="${FORGE_SERVED_ROUNDS:-}" -e FORGE_MAX_LAUNCHES="${FORGE_MAX_LAUNCHES:-}" \

@@ -501,8 +501,21 @@ FE=$RUN/workspace/forge_experiments
 accuracy_pass  # before the loop: what accuracy.jsonl holds now (prepare's check) is no round's
 pmc_start  # the kernel's counters, read by round 1 (before the loop: the device is free)
 pmc_keeps  # the loop's first call: the rounds so far are no round's
-setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec 1200 \
-  --profile-timeout-sec 900 --no-experience-kb --no-kb-warmstart --no-pr-kb \
+# the time boxes: an implementer session (FORGE_SESSION_SEC) and the analysis (FORGE_PROFILE_SEC). KernelForge's own
+# defaults, a session of 90 to 210 minutes by the campaign's length and 7200 s for the analysis, leave a loop of one to
+# four hours no round; 1200 and 900 are ours. A session that ran out of its box was one of the seven in mm_msap (12-15).
+SESSION_SEC=${FORGE_SESSION_SEC:-1200}
+PROFILE_SEC=${FORGE_PROFILE_SEC:-900}
+# said before the loop starts: the hours, the whole sessions they hold, and what the analysis will read (KernelForge's
+# analysis is static-only in a campaign of 2 hours or less, whatever --profiling says: FORGE_PMC is what reads counters)
+st "4 LOOP_BUDGET $(python3 -c "
+import sys
+h, s, p = (float(a) for a in sys.argv[1:4])
+kind = 'profiled' if h > 2 else 'static-only (no counters under 2 hours: FORGE_PMC reads them)'
+print(f'{h:g} h of loop, implementer sessions up to {s / 60:g} min, the analysis up to {p / 60:g} min: '
+      f'{int((h * 3600 - p) // s)} whole sessions fit; KernelForge analysis {kind}')" "$H" "$SESSION_SEC" "$PROFILE_SEC")"
+setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec "$SESSION_SEC" \
+  --profile-timeout-sec "$PROFILE_SEC" --no-experience-kb --no-kb-warmstart --no-pr-kb \
   ${FORGE_NULL_PAIRS:+--null-control-pairs "$FORGE_NULL_PAIRS"} \
   >> "$T/logs/forge_loop.log" 2>&1 < /dev/null &
 echo $! > "$RUN/forge_loop.pid"
