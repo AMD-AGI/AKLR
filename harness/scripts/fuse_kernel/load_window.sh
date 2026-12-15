@@ -1,11 +1,12 @@
 #!/bin/bash
-# load_window.sh CLIENT [SECONDS] [CONC] [PROMPTS] [OPEN_AFTER]: serve_trace.sh's --between on a server started with
+# load_window.sh CLIENT [SECONDS] [CONC] [PROMPTS] [OPEN_AFTER] [RANKS]: serve_trace.sh's --between on a server started with
 # the profiler: the daily's load at CONC (8K in, 1K out, PROMPTS requests, default max(10 x CONC, 100)), and a
 # torch-profiler window of SECONDS (4) once the load has served OPEN_AFTER seconds (45), so that the window holds serving's
 # own mix at that level: decode steps and the steps that carry the prefills between them. A load's requests run in
 # waves (equal lengths, the synthetic acceptance): a window shorter than a wave can hold decode steps only (MiniMax-M3.1
 # at c48, 4 s, 12-14), and a load shorter than OPEN_AFTER + SECONDS ends before the window closes (c8's 80 requests run
-# about 40 s). The client is stopped once the window's traces are written. Out: $FK_OUT/prof/a0/*.trace.json.gz (every
+# about 40 s). The client is stopped once the window's traces are written: RANKS of them (the server's ranks, one
+# file each; unset, the ones there when two looks 2 s apart agree). Out: $FK_OUT/prof/a0/*.trace.json.gz (every
 # rank), $FK_OUT/a0_load.{json,log}; exit 1 where the load ended before the window or no trace came.
 set -uo pipefail
 CL=$1
@@ -13,6 +14,7 @@ HOLD=${2:-4}
 CONC=${3:-48}
 PROMPTS=${4:-$((10 * CONC > 100 ? 10 * CONC : 100))}
 OPEN=${5:-45}
+RANKS=${6:-}
 before=$(find "$FK_OUT/prof" -maxdepth 1 -name '*.gz' 2> /dev/null | sort)
 (cd "$CL" && PYTHONPATH=$CL python3 -m infx.bench_serving.benchmark_serving --backend vllm \
   --base-url "http://127.0.0.1:$FK_PORT" --model "$FK_SERVED" --tokenizer "$FK_MODEL" --trust-remote-code \
@@ -40,10 +42,12 @@ mkdir -p "$FK_OUT/prof/a0"
 ok=
 for _ in $(seq 300); do # every rank's file, whole (gzip reads it to its end)
   new=$(comm -13 <(echo "$before") <(find "$FK_OUT/prof" -maxdepth 1 -name '*.gz' 2> /dev/null | sort))
-  if [ -n "$new" ] && [ "$(echo "$new" | wc -l)" -ge 4 ] && echo "$new" | xargs -n 1 gzip -t 2> /dev/null; then
+  n=$(echo "$new" | grep -c .)
+  if [ "$n" -ge "${RANKS:-1}" ] && { [ -n "$RANKS" ] || [ "$n" = "${seen:-}" ]; } && echo "$new" | xargs -n 1 gzip -t 2> /dev/null; then
     ok=1
     break
   fi
+  seen=$n
   sleep 2
 done
 for f in $(comm -13 <(echo "$before") <(find "$FK_OUT/prof" -maxdepth 1 -name '*.gz' 2> /dev/null | sort)); do

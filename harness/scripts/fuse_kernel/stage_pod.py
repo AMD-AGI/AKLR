@@ -309,7 +309,7 @@ def _window(a) -> list[str]:
     return _a0(
         a,
         f"bash $T/harness/scripts/fuse_kernel/load_window.sh $W/src/InferenceX/inferencex-e2e {int(a.a0_seconds)} "
-        f"{int(a.window)} {int(prompts)} {int(a.window_open)}",
+        f"{int(a.window)} {int(prompts)} {int(a.window_open)} {len(a.gpus.split(','))}",  # a rank a card the server holds
     )
 
 
