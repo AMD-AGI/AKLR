@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import time
 import traceback
 import uuid
@@ -137,8 +138,7 @@ def run(args) -> int:
     from aklr.core.validation.validators.bench.validator import BenchValidator
 
     min_speedup = _min_speedup()
-    work = Path(f"/tmp/launch_census_{os.getpid()}")
-    work.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="launch_census_"))
     root = Path.cwd()
     unders = [u for u in str(args.under).split(",") if u]
     os.chdir(work)  # the process group's rendezvous file
