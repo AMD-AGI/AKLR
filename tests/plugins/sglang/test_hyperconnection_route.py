@@ -358,3 +358,15 @@ def test_a_reader_without_a_write_back_takes_the_down_projection(ops):
     _, residuals = MIX(writer, streams())
     COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
     assert len(ops["hc_combine_norm_down"].calls) == 1
+
+
+def test_a_write_back_the_logits_op_does_not_take_keeps_the_down_projection(ops):
+    """The next mix could take the injection logits, but its write-back could not use them: the down projection rides
+    on this write-back, as at a count the logits pair does not take."""
+    writer, reader = Mixer(), Mixer()
+    ops["hc_mix_inject_prefill"].ask = None
+    ops["hc_combine_norm_logits_prefill"].ask = FallbackReason.NO_WORKLOAD
+    MIX(reader, streams())
+    _, residuals = MIX(writer, streams())
+    COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert len(ops["hc_combine_norm_down"].calls) == 1

@@ -235,7 +235,8 @@ def _combine_norm_down(self, next_norm, args):
         return None
     down, up = mixer.input_mix_weight_down.weight, mixer.input_mix_weight_up.weight
     hyper_input = args[0]
-    # a count the logits pair takes: the next mix projects the streams it reads itself, down and injection together
+    # a count the logits pair takes: the next mix projects the streams it reads itself, down and injection together,
+    # and its write-back reads the logits in place of the streams
     inject = getattr(mixer, "block_inject_weight", None)
     if (
         inject is not None
@@ -244,7 +245,16 @@ def _combine_norm_down(self, next_norm, args):
         )
         is None
     ):
-        return None
+        logits = torch.empty(
+            (hyper_input.shape[0], self.hc_count), dtype=torch.float32, device=hyper_input.device
+        )
+        if (
+            hc_combine_norm_logits_prefill.fallback_reason(
+                *args[:2], logits, *args[4:], hc_count=self.hc_count
+            )
+            is None
+        ):
+            return None
     call = (*args[:5], down, args[5])
     # asked without t: a write-back the op does not take (a prefill chunk, the op turned off) allocates none
     if hc_combine_norm_down.fallback_reason(*call, hc_count=self.hc_count) is not None:
