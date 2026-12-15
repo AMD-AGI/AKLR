@@ -224,6 +224,21 @@ if [ -n "$SEARCH" ]; then  # search H hours: the loop's --max-hours H, and the e
   fi
   echo "search ${SEARCH} h: the loop's --max-hours $SEARCH, the run done by $END UTC (${SEARCH} h + 50 min); judge the checkpoint after LOOP_ENDED, by the best" >&2
 fi
+# the container's own rule (container.sh step 4), read before anything starts: the loop's hours are the end less 20
+# minutes, and under 1.0 the container stops at once (mm_oproj3, 12-15: its prepare passed, the loop was refused, the
+# card idle meanwhile)
+loop_hours() {
+  local h
+  h=$(awk -v s="$(($(date -u -d "${1%Z}Z" +%s) - $(date -u +%s)))" 'BEGIN { printf "%.1f", s / 3600 - 1 / 3 }')
+  awk -v h="$h" 'BEGIN { exit !(h >= 1.0) }' && return 0
+  echo "only $h h of loop before $1 (the end less 20 minutes; the loop needs 1.0): a later --end, or --max-hours" \
+    "1.0 (the loop then ends about $(date -u -d '+80 minutes' +%H:%M) UTC, past this end; 30 minutes of it the" \
+    "finalize's)" >&2
+  return 1
+}
+if [ -n "$END" ] && [ -z "$MAXH$PREP" ] && [[ $ACT == start || $ACT == --resume ]]; then
+  loop_hours "$END" || exit 2
+fi
 FORGE_TREE=$TREE AGENT=()  # what the agents' backend needs (--prepare-only runs no agent)
 if [ -z "$PREP" ]; then
   if [ "$LLM" = copilot ]; then AGENT=(FORGE_BRIDGE_DIR); else AGENT=(FORGE_MODEL); fi
@@ -358,6 +373,7 @@ start() {
   if [ -z "$MAXH$PREP" ]; then
     [ -n "$END" ] || END=$(squeue -j "${SLURM_JOB_ID:?no SLURM_JOB_ID: give --end or --max-hours}" -h -o %e 2> /dev/null)
     [[ $END =~ ^20[0-9-]+T[0-9:]+ ]] || die "no job end time (got '$END'): give --end or --max-hours"
+    loop_hours "$END" || exit 2
   fi
   if [ -z "$PREP" ] && [ "$LLM" = copilot ]; then bridge; fi  # --prepare-only runs no agent
   if [ -n "${FORGE_BOOKSNAP:-}" ]; then  # the book at a fixed commit, in place of the tree's own
