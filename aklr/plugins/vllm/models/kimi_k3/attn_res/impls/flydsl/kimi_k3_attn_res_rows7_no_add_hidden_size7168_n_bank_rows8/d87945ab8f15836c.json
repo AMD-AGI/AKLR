@@ -112,8 +112,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.419,
-      "microseconds": 37.6
+      "speedup": 1.389,
+      "microseconds": 37.5
     },
     {
       "axes": {
@@ -124,8 +124,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.25,
-      "microseconds": 69.5
+      "speedup": 1.243,
+      "microseconds": 69.0
     },
     {
       "axes": {
@@ -136,8 +136,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.26,
-      "microseconds": 94.3
+      "speedup": 1.262,
+      "microseconds": 93.8
     },
     {
       "axes": {
@@ -148,7 +148,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.308,
+      "speedup": 1.312,
       "microseconds": 123.0
     },
     {
@@ -160,8 +160,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.33,
-      "microseconds": 176.0
+      "speedup": 1.342,
+      "microseconds": 174.0
     },
     {
       "axes": {
@@ -172,8 +172,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.364,
-      "microseconds": 214.0
+      "speedup": 1.362,
+      "microseconds": 213.0
     },
     {
       "axes": {
@@ -184,8 +184,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.362,
-      "microseconds": 227.0
+      "speedup": 1.368,
+      "microseconds": 226.0
     },
     {
       "axes": {
@@ -196,8 +196,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.398,
-      "microseconds": 408.0
+      "speedup": 1.386,
+      "microseconds": 413.0
     },
     {
       "axes": {
@@ -208,7 +208,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.408,
+      "speedup": 1.381,
       "microseconds": 435.0
     }
   ],

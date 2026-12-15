@@ -253,35 +253,50 @@
         "n_sequences": 4,
         "n_slots": 10,
         "n_replay_rows": 10
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.521,
+      "microseconds": 100.0
     },
     {
       "axes": {
         "n_sequences": 8,
         "n_slots": 18,
         "n_replay_rows": 18
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.293,
+      "microseconds": 232.0
     },
     {
       "axes": {
         "n_sequences": 16,
         "n_slots": 34,
         "n_replay_rows": 34
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.529,
+      "microseconds": 390.0
     },
     {
       "axes": {
         "n_sequences": 32,
         "n_slots": 66,
         "n_replay_rows": 66
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.645,
+      "microseconds": 776.0
     },
     {
       "axes": {
         "n_sequences": 48,
         "n_slots": 98,
         "n_replay_rows": 98
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.524,
+      "microseconds": 1220.0
     }
   ],
   "layout_variants": {
