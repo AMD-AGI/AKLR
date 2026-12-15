@@ -792,11 +792,12 @@ below holds to on every model:
     dtype view, a page size, a top-k width, a pool over 2 GB; step 3).
     The served model must answer rightly, too: `stage-pod --check` and `pair.sh`'s accuracy arms run
     `accuracy.sh`'s sanity phase first (`sanity_eval.py`: a few questions any working model answers, "What is the
-    capital of France?" -> Paris, through the chat template, greedy), and one wrong answer fails the check,
-    whatever its served counts and acceptance length: a Kimi-K3.1 route taken inside a piecewise graph capture served
+    capital of France?" -> Paris, through the chat template, greedy, each alone and then all at once: a wrong step
+    size shows in the second), and one wrong answer fails the check (accuracy.sh exits 1 after its other evals,
+    pair.sh keeps no `.done` for the arm and pair_report says it), whatever its served counts and acceptance length: a Kimi-K3.1 route taken inside a piecewise graph capture served
     noise on its short steps, answered "123 Main Street", and its check had passed on served counts and an
     acceptance length, which only compares the draft with the target. The same prompts' raw completions (each alone,
-    then all at once) are said and gate only a base model's check (`--raw`): a chat model continues a bare prompt
+    then all at once) are said and gate only a base model's check (`SANITY_RAW=1`, `sanity_eval.py --raw`): a chat model continues a bare prompt
     with noise with every op off (MiniMax-M3.1-Flash on vLLM 0.35, AKLR off: 5 of 12 raw completions right, the
     four chat answers right; AKLR on: 2 of 12 and four), so compare a raw-completion failure with AKLR off before
     blaming an op. `python3 -m fuse_kernel diff --before <traces>

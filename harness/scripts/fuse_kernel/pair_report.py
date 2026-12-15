@@ -310,6 +310,11 @@ def accuracy_lines(out: Path) -> list[str]:
             change, interval = f"{m_on - m_off:+.1f}{mark}", f"+-{half:.1f}"
         shown = [f"{m:.1f}" if m is not None else "-" for m in (m_off, m_on)]
         lines.append(f"| NIAH 8K (mean of its tasks) | {shown[0]} | {shown[1]} | {change} | {interval} | |")
+    for arm in runs:  # the served model answers rightly too: a wrong answer in accuracy.sh's sanity phase fails the arm
+        said = summary.sanity(str(out / arm / "acc"))
+        if said and said[0] != "PASS":
+            lines += ["", f"(!) {arm}: sanity {said[0]} {said[1]}/{said[2]}: its accuracy numbers are not read"]
+            lines += [f"- {wrong}" for wrong in said[3][:6]]
     return lines
 
 

@@ -3,8 +3,10 @@
 # them (--setup: only the eval venv, before two runs that share it).
 # Meant as serve_trace.sh's --between command (FK_PORT, FK_SERVED and FK_MODEL come from it; pair.sh's accuracy arms),
 # or by hand against any server (PORT, SERVED, MODEL_PATH):
-#   sanity  a few prompts any working model continues rightly (sanity_eval.py: "The capital of France is" -> Paris),
-#         each alone and then all at once, greedy: a wrong answer fails a served check whatever its acceptance length
+#   sanity  a few prompts any working model answers rightly (sanity_eval.py: "What is the capital of France?" -> Paris,
+#         through the chat template; its raw completions are said, and gate with SANITY_RAW=1, a base model's), each alone
+#         and then all at once, greedy: a wrong answer fails the run (exit 1, after the other evals) whatever its
+#         acceptance length
 #   gsm   GSM8K in full (1319, InferenceX's infx/evals/gsm8k.yaml: lm-eval at InferenceX's pinned commit, 5-shot,
 #         greedy), CONC requests at once
 #   al    the acceptance length on real prompts (al_eval.py: AL_PROMPTS=FILE, else GSM8K's test questions; AL_N of
@@ -20,7 +22,7 @@
 # where the image has none, goes under $W/evalcache/uvtool, not into the image's python (a pod's is every job's).
 # Each phase stamps the server's speculative counters at both ends, for the acceptance length it saw. Out:
 # OUT/acc/<phase>/, <phase>.log, spec_<phase>_{t0,t1}.json, STATUS; summary.py reads them.
-# Env: EVALS (default "sanity gsm al niah"), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
+# Env: EVALS (default "sanity gsm al niah"), SANITY_RAW (1: a base model's raw completions gate too), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
 # (required), W (a work directory for the venv and the eval caches, default OUT/..), EV ($W/evalenv), DEADLINE
 # (epoch: a phase that would start after it is skipped, a running one is stopped at it), EVAL_MAX_MODEL_LEN (the
 # server's --max-model-len: InferenceX sizes max_tokens from the model's native context otherwise, and a server of a
@@ -86,6 +88,7 @@ phase() { # phase <name> <command...>
   date +%s > "$A/${name}_t1"
   spec "$A/spec_${name}_t1.json"
   log "$name: rc=$rc after $(($(cat "$A/${name}_t1") - $(cat "$A/${name}_t0"))) s"
+  return "$rc"
 }
 # InferenceX's eval command in the venv, from its checkout; the server's context bounds max_tokens
 infx_eval() { # infx_eval <stage dir> [VAR=VALUE...]
@@ -110,7 +113,9 @@ export -f infx_eval al_eval
 for e in ${EVALS:-sanity gsm al niah}; do
   case $e in
     sanity)
-      phase sanity python3 "$HERE/sanity_eval.py" --port "$PORT" --model "$SERVED" --out "$A/sanity/sanity.json"
+      phase sanity python3 "$HERE/sanity_eval.py" --port "$PORT" --model "$SERVED" --out "$A/sanity/sanity.json" \
+        ${SANITY_RAW:+--raw}
+      SANITY_RC=$?
       log "sanity: $(grep -a '^sanity:' "$A/sanity.log" 2> /dev/null | tail -n 1 || echo 'no verdict: FAIL')"
       ;;
     gsm) phase gsm infx_eval "$A/gsm" EVAL_TASKS_DIR=infx/evals/gsm8k.yaml ${EVAL_LIMIT:+EVAL_LIMIT=$EVAL_LIMIT} ;;
@@ -137,4 +142,9 @@ for e in ${EVALS:-sanity gsm al niah}; do
   esac
 done
 python3 "$HERE/summary.py" "$O" > "$A/summary.txt" 2>&1
+# a wrong answer in the sanity phase fails the run, whatever its other evals say (pair.sh then keeps no .done for the arm)
+if [ "${SANITY_RC:-0}" != 0 ]; then
+  log "accuracy: over, the sanity phase FAILED (rc $SANITY_RC)"
+  exit 1
+fi
 log "accuracy: over"

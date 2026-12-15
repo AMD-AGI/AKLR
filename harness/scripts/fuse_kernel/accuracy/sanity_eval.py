@@ -5,8 +5,9 @@ right when it holds its expected word. Each prompt goes once alone (a decode ste
 server replays) and then all of them twice at once (a few rows a step). A route that serves wrong rows only at some
 step sizes (one taken inside a piecewise graph capture, say) turns these answers to noise while the acceptance
 length, which only compares the draft with the target, stays as it was: a served check is not passed without them.
-The same questions go through /v1/chat/completions (the chat template, as served users send them; a reasoning
-model's answer is read from its reasoning and its content together), and those answers decide: a chat model's raw
+The same questions go through /v1/chat/completions (the chat template, as served users send them, each alone and
+then all of them twice at once; a reasoning model's answer is read from its reasoning and its content together), and
+those answers decide: a chat model's raw
 continuation of a bare prompt is noise with every op off (MiniMax-M3.1-Flash on vLLM 0.35, AKLR off: 5 of 12 raw
 completions right, the four chat answers right), so the raw completions are said, and gate only with --raw (a base
 model's check). Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n` (the gated answers); exits 1 on a
@@ -73,18 +74,27 @@ def chat(url: str, model: str, question: str, timeout: float = 300.0) -> tuple[s
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             msg = json.loads(r.read())["choices"][0]["message"]
-        return (msg.get("reasoning_content") or "") + (msg.get("content") or ""), ""
+        # vLLM's ChatMessage carries the reasoning as `reasoning` (`reasoning_content` is the request side's deprecated
+        # name, and an older server's response field): read either, or a reasoning model's answer sat unread in it
+        return (msg.get("reasoning") or msg.get("reasoning_content") or "") + (msg.get("content") or ""), ""
     except Exception as error:  # noqa: BLE001  (a failed request fails the check, whatever failed)
         return "", f"{type(error).__name__}: {error}"
 
 
 def run_chat(url: str, model: str) -> list[dict]:
-    """Each question alone through the chat template."""
+    """Each question alone through the chat template (a decode step of one row), then every question twice at once
+    (several rows a step): a route that is wrong only at some step sizes shows in the second, and the chat answers are
+    what decides."""
     rows = [dict(phase="chat", prompt=q, words=w) for q, w in CHAT]
     for row in rows:
         row["text"], row["error"] = chat(url, model, row["prompt"])
+    together = [dict(phase="chat-together", prompt=q, words=w) for q, w in CHAT * 2]
+    with ThreadPoolExecutor(len(together)) as pool:
+        for row, (text, error) in zip(together, pool.map(lambda r: chat(url, model, r["prompt"]), together)):
+            row["text"], row["error"] = text, error
+    for row in rows + together:
         row["right"] = not row["error"] and right(row["text"], row["words"])
-    return rows
+    return rows + together
 
 
 def run(url: str, model: str) -> list[dict]:
