@@ -85,6 +85,8 @@ ignore = [
 # The benchmark tests import their packages (agentx, e2e_perf, kernels_report, utils)
 # from benchmarks/.
 pythonpath = ["benchmarks"]
+# A marker is registered in a conftest.py; an unregistered one is an error.
+addopts = "--strict-markers"
 
 [tool.coverage.run]
 branch = true
