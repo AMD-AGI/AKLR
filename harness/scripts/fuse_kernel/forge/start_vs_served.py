@@ -4,7 +4,7 @@ The driver's --bench-mode log (one ``case_ms: <case> <ms>`` line a workload: the
 the prepared run's baseline.json (the framework's own call, what serving runs where the op's baseline is the
 framework's call): each case's ratio, serving's time over the start's. Every case at MIN (0.98) or more: OK; any under
 it: LOW; a case of either side missing, or no baseline: UNREAD. OUT's first line is the verdict, then a line a case.
-Exit 0 OK, 1 LOW, 2 UNREAD. The 384-row mxfp8_linear forge (12-15) carried one tile configuration for three row
+Exit 0 OK, 1 LOW, 2 UNREAD (also a baseline or a MIN it cannot read). The 384-row mxfp8_linear forge (12-15) carried one tile configuration for three row
 counts and searched from 0.925x serving: two rounds caught it up, and the checkpoint stopped it.
 """
 
@@ -52,10 +52,15 @@ def main(argv: list[str]) -> int:
         print(__doc__.split("\n\n")[0], file=sys.stderr)
         return 2
     log, base, out = Path(argv[0]), Path(argv[1]), Path(argv[2])
-    least = float(argv[3]) if len(argv) == 4 else MIN
-    start = start_times(log.read_text(errors="replace")) if log.is_file() else {}
-    baseline = json.loads(base.read_text()).get("case_times", {}) if base.is_file() else {}
-    word, lines = verdict(start, baseline, least)
+    try:  # a file or a number it cannot read is UNREAD (2), not a crash: Python's own exit code for one is 1, which is LOW
+        least = float(argv[3]) if len(argv) == 4 else MIN
+        start = start_times(log.read_text(errors="replace")) if log.is_file() else {}
+        baseline = json.loads(base.read_text()).get("case_times", {}) if base.is_file() else {}
+        if not isinstance(baseline, dict) or not all(isinstance(v, (int, float)) for v in baseline.values()):
+            raise ValueError("baseline.json's case_times is not a case -> ms object")
+        word, lines = verdict(start, baseline, least)
+    except (ValueError, OSError) as err:  # a JSONDecodeError is a ValueError
+        word, lines = "UNREAD", [f"UNREAD: {type(err).__name__}: {err}"]
     out.write_text("\n".join(lines) + "\n")
     print(lines[0])
     return {"OK": 0, "LOW": 1}.get(word, 2)

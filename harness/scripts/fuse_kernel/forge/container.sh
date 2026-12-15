@@ -457,7 +457,7 @@ if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this 
 fi
 
 # a loop that never ran (a fresh start, or a resume of a prepare-only): its start read against serving, held where LOW
-if [ ! -f "$RUN/run_state.json" ]; then
+if [ ! -f "$RUN/workspace/forge_experiments/run_state.json" ]; then
   if [ -f "$T/start_vs_served.txt" ]; then
     case $(head -c 3 "$T/start_vs_served.txt") in OK:) SVS=0 ;; LOW) SVS=1 ;; *) SVS=2 ;; esac
     st "START_VS_SERVED (the prepare-only's): $(head -n 1 "$T/start_vs_served.txt")"
