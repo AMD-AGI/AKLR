@@ -607,7 +607,7 @@ when the check ran) and the campaigns' environment:
 |---|---|
 | `MAIN_SHA` | The commit of `main` the run was dispatched at, which every job of the run checks out: the campaign starts from it. |
 | `REPOSITORY` | `<owner>/<name>` of this repository. |
-| `TIMEOUT_MINUTES` | `campaign.timeout_minutes`. |
+| `TIMEOUT_MINUTES` | `campaign.timeout_minutes`, at most the pod's `timeout_minutes` (the call's, or the resource configuration's default) less 30, so the outputs come back before SaFE ends the pod. |
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort`. |
 | `MAX_JOBS` | For several campaigns only: the pod's CPUs (the call's `cpu`, or the resource configuration's default): the compile jobs each may run, one campaign at a time. |
 

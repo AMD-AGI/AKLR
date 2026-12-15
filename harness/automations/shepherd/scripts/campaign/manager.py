@@ -172,6 +172,13 @@ def resolve_cpu_count(inputs):
     return parse_cpu_count(requested_cpu)
 
 
+def resolve_pod_minutes(inputs):
+    requested_minutes = inputs.get("timeout_minutes")
+    if requested_minutes in (None, ""):
+        return read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["defaults"]["timeout_minutes"]
+    return parse_integer(requested_minutes)
+
+
 def target_branch_pattern(issue):
     return re.compile(rf"shepherd/{issue}-[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -338,7 +345,9 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     env = {
         "MAIN_SHA": run_git(root, "rev-parse", "HEAD"),
         "REPOSITORY": os.environ["GITHUB_REPOSITORY"],
-        "TIMEOUT_MINUTES": str(config["campaign"]["timeout_minutes"]),
+        "TIMEOUT_MINUTES": str(
+            min(campaign_minutes, resolve_pod_minutes(inputs) - POD_AFTER_CAMPAIGN_MINUTES)
+        ),
         "HYPERLOOM_SHA": runtime["hyperloom_sha"],
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
