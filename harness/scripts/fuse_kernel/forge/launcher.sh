@@ -58,6 +58,8 @@
 # FORGE_MFMA_MODE (gate | log: the mfma-hazard gate, container.sh 3c; gate, the default, keeps no candidate, and
 # starts no loop on a start, that fails c-written off the known exceptions; log says and records every verdict and
 # holds none),
+# FORGE_START_MIN (0.98: a loop starts only on a start at that much of serving's time or better, case by case, read
+# after prepare: container.sh 3d, start_vs_served.py) and FORGE_START_ALLOW (why a slower start may be searched),
 # FORGE_MFMA_ALLOW (why a run under the gate mode may keep a candidate, or start, that fails: recorded with it),
 # FORGE_FW (sglang | vllm: install_aklr.sh's framework; sglang), FORGE_MODEL (copilot:
 #   copilot-claude-opus-5-5), FORGE_BOOKSNAP (a directory holding kernel-optimization-book/ and COMMIT, mounted at
@@ -368,8 +370,8 @@ start() {
   [ -d "$B/forge/Hyperloom" ] || die "$FORGE_HYPERLOOM_TGZ holds no Hyperloom/"
   { cp "$FORGE_CLAUDE_BIN" "$B/forge/claude" && chmod +x "$B/forge/claude" \
     && cp "$HERE/container.sh" "$HERE/book_check.py" "$HERE/book_prep.py" "$HERE/book_rule_msg.txt" \
-      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/stack_aiter.sh" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
-    || die "claude, container.sh, the book's files, accuracy_round.py, stack_aiter.sh, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
+      "$HERE/book_errata.txt" "$HERE/accuracy_round.py" "$HERE/start_vs_served.py" "$HERE/stack_aiter.sh" "$HERE/mfma_gate.py" "$(hazard_src)" "$(dirname "$(hazard_src)")/mfma_hazard_exceptions.json" "$B/"; } \
+    || die "claude, container.sh, the book's files, accuracy_round.py, start_vs_served.py, stack_aiter.sh, mfma_gate.py, mfma_hazard.py and its exceptions into $B"
   if [ -z "$MAXH$PREP" ]; then
     [ -n "$END" ] || END=$(squeue -j "${SLURM_JOB_ID:?no SLURM_JOB_ID: give --end or --max-hours}" -h -o %e 2> /dev/null)
     [[ $END =~ ^20[0-9-]+T[0-9:]+ ]] || die "no job end time (got '$END'): give --end or --max-hours"
@@ -396,6 +398,7 @@ start() {
       -e REGIME="$REGIME" -e FORGE_FAMILY="${FORGE_FAMILY:-}" -e KDIR="$KDIR" -e FORGE_FW="$FW" -e BOOKSRC="$booksrc" -e FORGE_LLM="$LLM" \
       -e FORGE_BACKEND="${FORGE_BACKEND:-flydsl}" -e FORGE_WHY_NOT_FLYDSL="${FORGE_WHY_NOT_FLYDSL:-}" \
       -e FORGE_FLYDSL_MIN="${FORGE_FLYDSL_MIN:-0.5}" -e FORGE_MFMA_MODE="${FORGE_MFMA_MODE:-gate}" -e FORGE_MFMA_ALLOW="${FORGE_MFMA_ALLOW:-}" \
+      -e FORGE_START_MIN="${FORGE_START_MIN:-0.98}" -e FORGE_START_ALLOW="${FORGE_START_ALLOW:-}" \
       -e FORGE_SERVED_MAKER="${FORGE_SERVED_MAKER:-}" -e FORGE_NULL_PAIRS="${FORGE_NULL_PAIRS:-}" \
       -e FORGE_SERVED_ROUTES="${FORGE_SERVED_ROUTES:-}" -e FORGE_SERVED_HITS="${FORGE_SERVED_HITS:-}" \
       -e FORGE_SERVED_SETS="${FORGE_SERVED_SETS:-}" \

@@ -375,15 +375,44 @@ else
   die "MFMA_GATE_FAILED rc=$rc on the workspace's kernel (the start, or the incumbent), mode gate: $said ($T/logs/mfma_gate.log); fix it, or start with FORGE_MFMA_ALLOW=<why> to record its failure and not hold it"
 fi
 
-if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this stack, beside baseline.json's
+# 3d. the starting kernel against serving, before any search: its times on this stack (the driver's --bench-mode)
+# over baseline.json's (the framework's own call), case by case, into $T/start_vs_served.txt (start_vs_served.py:
+# OK, LOW under FORGE_START_MIN 0.98, UNREAD). A loop does not start on a LOW start unless FORGE_START_ALLOW=<why>:
+# the 384-row mxfp8_linear forge (12-15) searched from 0.925x serving, a carry of one tile configuration for three row
+# counts, and two rounds only caught it up
+start_vs_served() {
   (cd "$RUN/workspace" && timeout 3600 python3 driver.py --bench-mode) > "$T/logs/start_kernel_bench.log" 2>&1
-  st "PREPARE_ONLY: rc=$? $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
+  local rc=$? said
+  said=$(python3 "$B/start_vs_served.py" "$T/logs/start_kernel_bench.log" "$RUN/baseline.json" "$T/start_vs_served.txt" \
+    "${FORGE_START_MIN:-0.98}")
+  SVS=$?
+  st "START_VS_SERVED bench rc=$rc: $said ($T/start_vs_served.txt)"
+}
+
+if [ "${PREPARE_ONLY:-}" = 1 ]; then  # the starting kernel's own times on this stack, beside baseline.json's
+  start_vs_served
+  st "PREPARE_ONLY: rc=0 $(grep -E '^(case_ms|median_ms):' "$T/logs/start_kernel_bench.log" | tr '\n' ' ' | cut -c1-600); no loop (start it with --resume)"
   # the tag's own follow-up on the same card, if it has one ($T/after_prepare.sh, given RUN, T, A and KDIR)
   if [ -f "$T/after_prepare.sh" ]; then
     env RUN="$RUN" T="$T" A="$A" KDIR="$KDIR" timeout 5400 bash "$T/after_prepare.sh" > "$T/logs/after_prepare.log" 2>&1
     st "AFTER_PREPARE rc=$?: $(tail -n 3 "$T/logs/after_prepare.log" | tr '\n' ' ' | cut -c1-400)"
   fi
   exit 0
+fi
+
+# a loop that never ran (a fresh start, or a resume of a prepare-only): its start read against serving, held where LOW
+if [ ! -f "$RUN/run_state.json" ]; then
+  if [ -f "$T/start_vs_served.txt" ]; then
+    case $(head -c 3 "$T/start_vs_served.txt") in OK:) SVS=0 ;; LOW) SVS=1 ;; *) SVS=2 ;; esac
+    st "START_VS_SERVED (the prepare-only's): $(head -n 1 "$T/start_vs_served.txt")"
+  else
+    start_vs_served
+  fi
+  if [ "$SVS" = 1 ] && [ -z "${FORGE_START_ALLOW:-}" ]; then
+    die "START_UNDER_SERVED: $(head -n 1 "$T/start_vs_served.txt"): no loop on a start slower than serving; mend the start (each row count its served configuration), or start with FORGE_START_ALLOW=<why>"
+  fi
+  [ "$SVS" = 1 ] && st "WARN START_UNDER_SERVED allowed: $FORGE_START_ALLOW"
+  [ "$SVS" = 2 ] && st "WARN START_VS_SERVED unread: $(head -n 1 "$T/start_vs_served.txt" 2> /dev/null): the loop starts, its anchor unchecked"
 fi
 
 # 4. the loop, fitted to the job's end (20 min kept), in a process group of its own
