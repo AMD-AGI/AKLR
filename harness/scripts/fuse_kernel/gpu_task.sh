@@ -7,6 +7,10 @@
 #                     [--new PATH[,PATH...]]   (a tree without .git: these paths, the change's new files, left out of
 #                     the `base` commit and committed on top, so validate --base base benches them)
 #                     [--memory 1900g]
+#                     [--jit-seed DIR]   (AITER's compiled modules, DIR/*.so, copied into the box's aiter-jit before its
+#                     install, never over one there: a stack AITER's first install compiles module_deepgemm_opus
+#                     single-threaded for about 20 minutes. Only modules of the same image and AITER commit; a
+#                     module another toolchain built can need a newer libstdc++ than the image has)
 #   gpu_task.sh run   --name C --work DIR --gpu N --tag T [--tree DIR] [--recipe JSON] [--minutes M] [--turn] [--wait] -- CMD...
 #                     (--minutes: 15, or 90 for a serve_trace task; --wait: return with the task's exit code once it ends,
 #                     for a script that goes on after it; without it run returns as the task starts)
@@ -78,18 +82,30 @@ fi
 TOOLS=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)   # harness/scripts: fuse_kernel and op_census
 mode=${1:-}; shift || true
 NAME=; IMAGE=; WORK=; GPU=; TREE=; FRAMEWORK=; TAG=; RECIPE=; MINUTES=; TO=; MEMORY=; MODEL=; READERS=48; RO=; TURN=0; NEW=
-WAIT=0; PULL=0
+WAIT=0; PULL=0; SEED=
 while [ $# -gt 0 ]; do
   case $1 in
     --name) NAME=$2; shift 2;; --image) IMAGE=$2; shift 2;; --work) WORK=$2; shift 2;; --gpu) GPU=$2; shift 2;;
     --tree) TREE=$2; shift 2;; --framework) FRAMEWORK=$2; shift 2;; --tag) TAG=$2; shift 2;;
     --recipe) RECIPE=$2; shift 2;; --minutes) MINUTES=$2; shift 2;; --to) TO=$2; shift 2;; --src) SRC=$2; shift 2;;
     --turn) TURN=1; shift;; --memory) MEMORY=$2; shift 2;; --model) MODEL=$2; shift 2;; --readers) READERS=$2; shift 2;; --ro) RO=$2; shift 2;; --new) NEW=$2; shift 2;;
-    --wait) WAIT=1; shift;; --pull) PULL=1; shift;;
+    --wait) WAIT=1; shift;; --pull) PULL=1; shift;; --jit-seed) SEED=$2; shift 2;;
     --) shift; break;; *) echo "unknown argument $1" >&2; exit 2;;
   esac
 done
 die() { echo "gpu_task: $*" >&2; exit 2; }
+seed_jit() {  # --jit-seed's modules into the box's aiter-jit, none over one already there; says how many
+  [ -n "$SEED" ] || return 0
+  ls "$SEED"/*.so > /dev/null 2>&1 || die "--jit-seed $SEED holds no .so"
+  mkdir -p "$WORK/cache/aiter-jit" || die "cannot write $WORK/cache/aiter-jit"
+  local f n=0
+  for f in "$SEED"/*.so; do
+    [ -e "$WORK/cache/aiter-jit/$(basename "$f")" ] && continue
+    cp "$f" "$WORK/cache/aiter-jit/" || die "copying $f"
+    n=$((n + 1))
+  done
+  echo "jit seed: $n module(s) from $SEED, $(ls "$WORK/cache/aiter-jit"/*.so 2> /dev/null | wc -l) in $WORK/cache/aiter-jit"
+}
 tree_base() {  # a tree sent without .git: one commit tagged `base` (validate --base base benches what differs from
   # it); --new's paths (comma-separated, relative to the tree) are left out of it and committed on top, so a tree sent
   # with the files a change adds already in it has them benched as new
@@ -138,6 +154,7 @@ box)
     { [ -n "$NAME" ] && [ -n "$WORK" ] && [ -n "$GPU" ]; } || die "box needs --name --work --gpu"
     pod_cards
     mkdir -p "$WORK/cache" "$WORK/logs" || die "cannot write $WORK"
+    seed_jit
     : > "$WORK/cards"  # no container: a task's cards are the pod's own numbers
     # what a container's -e gives its tasks, for run and cpu to source
     { echo "export HSA_COREDUMP_PATTERN=/dev/null PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 AITER_JIT_DIR=$WORK/cache/aiter-jit"
@@ -220,6 +237,7 @@ PY
     echo "pulling $IMAGE (--pull)"; timeout 1800 docker pull "$IMAGE" > /dev/null || die "docker pull $IMAGE failed or took over 30 minutes"
   fi
   mkdir -p "$WORK/cache" "$WORK/logs"
+  seed_jit
   # mounted below: a path docker has to create is root's, mode 755, and no gpulock can write its lock files there
   LOCKS=${GPULOCK_DIR:-/mnt/m2m_nobackup/.gpulock}
   mkdir -p "$LOCKS" && chmod a+rwx "$LOCKS" 2> /dev/null; [ -w "$LOCKS" ] || die "$LOCKS is not writable"
