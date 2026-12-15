@@ -3724,6 +3724,12 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180 and gpu["timeout-minutes"] <= 240
     mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
     assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"] and '--arg why "$why"' in mark["run"]
+    # the scripts that drive SaFE are the workflow's own commit's: the job checks out no pull request's head, the pod
+    # takes it from BOOK_HEAD (a book pull request opened before a change to those scripts would run its old ones)
+    checkout = next(step for step in gpu["steps"] if step.get("uses", "").startswith("actions/checkout"))
+    assert "ref" not in checkout.get("with", {}), (
+        "the GPU job must run the workflow's scripts, not the head's"
+    )
     pack = next(
         step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
     )
@@ -3765,7 +3771,7 @@ def test_the_opening_runs_corrections_table_reaches_the_update_through_every_pat
 
 
 def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
-    """A SaFE pod checks out the run's commit, main's, with no claims: the step body takes the head and the claims
+    """A SaFE pod checks out the run's commit, the workflow's, with no claims: the step body takes the head and the claims
     BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""
     gpu = yaml.safe_load((WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text())["jobs"]["gpu"]
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
