@@ -743,12 +743,11 @@ def gaps(
         if (
             not live and not mine
         ):  # or whose contract launches its kernel under its own name, or a build of it
-            # (kimi_k3_attn_res_all_reduce launches kimi_k3_attn_res_all_reduce_prefix_norm[_fp8], a name the
-            # schema's source builds at run time)
+            # (an op's contract launching <op>_prefix_norm[_fp8], a name the schema's source builds at run time)
             live = {p: c for p, c in in_tree.items() if c == family or family.startswith(c + "_")}
             longest = max(
                 (len(c) for c in live.values()), default=0
-            )  # kimi_k3_attn_res_all_reduce, not attn_res
+            )  # the longest family, not a shorter prefix of it
             live = {p: c for p, c in live.items() if len(c) == longest}
         note = ""
         # the log's points at the site's rows, or at its requests for an op keyed by them (MLA: batch)

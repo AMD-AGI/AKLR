@@ -100,9 +100,9 @@ What the look has found ([references/ledger.md](references/ledger.md), [referenc
   from the checkout's root as
   `PYTHONPATH=harness/scripts python3 -m fuse_kernel <command>` (`-h` lists the commands; `census` and `opcheck`
   need the checkout's root). Copy both to run them elsewhere.
-- `gpu_task.sh`'s defaults are the Crusoe cluster's: `GPULOCK_DIR` (where gpulock keeps its locks) and `SHARED`
-  (the shared directories a box mounts at the same path), as are op_census's `binds` and `--checkout`. In another
-  environment set them to its own.
+- `gpu_task.sh`'s defaults are one cluster's: `GPULOCK_DIR` (where gpulock keeps its locks: it has to exist, the script
+  makes none) and `SHARED` (the shared directories a box mounts at the same path). op_census's `binds` is empty unless
+  `host.json` lists some. In another environment set them to its own.
 - A serving trace of the model at the batch sizes it is served at, with AKLR on and `AKLR_TRACE=all`
   (torch-profiler windows: `serve_trace.sh` captures them; so does any `/start_profile` window). One rank's trace for
   the segments; every rank's, of the same window, for `pace`. On an image whose torch profiler records no GPU

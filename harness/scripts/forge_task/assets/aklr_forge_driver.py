@@ -1658,7 +1658,17 @@ def _pool_start(ranks: int) -> None:
 
 
 def _pool_request(ranks: int, mode: str, args: tuple) -> list[dict]:
-    """``mode``'s work on the pool's ranks (started where none is alive), their results in rank order."""
+    """``mode``'s work on the pool's ranks (started where none is alive), their results in rank order. The pool answers
+    one request at a time, and a workspace and the worktree beside it share it: callers take turns on a lock file
+    beside the pool's directory (which an ended pool removes), so a request is never written over another's."""
+    import fcntl
+
+    with open(RANK_POOL.parent / "rank_pool.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _pool_request_locked(ranks, mode, args)
+
+
+def _pool_request_locked(ranks: int, mode: str, args: tuple) -> list[dict]:
     if _pool_pids(ranks) is None:
         _pool_start(ranks)
     pids = _pool_pids(ranks) or []
