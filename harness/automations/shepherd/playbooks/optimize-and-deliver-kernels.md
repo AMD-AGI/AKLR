@@ -262,7 +262,9 @@ refuses an issue without the label.
    "Go on or stop". A target runs one campaign at a time.
 2. A schema whose Points mix small-M and large-M regimes is two targets, as forge-loop-campaign splits them.
    A kernel-less schema that is not plain GEMM needs a starting kernel forge_task cannot make: leave it out
-   and say so.
+   and say so. A pod has one GPU: a schema whose contract sets `ranks="<attr>"` (its `contract.py`) and
+   whose `attrs` give that attr above 1 (`tp_size: 8`) cannot be validated there (`cannot supply 8
+   resources`): leave it out and say so; none left: you cannot go on (`shepherd:needs-diagnose`).
 3. Call `run_on_safe` once per group of up to `campaigns_per_gpu` targets, in the gate's order: one
    target is a group of one. Its arguments are `task` `optimize-and-deliver-kernels`, `issue`,
    `workspace`, the pod sizes you chose as strings of whole numbers (`"cpu": "16"`; leave one out for its
