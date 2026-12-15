@@ -51,6 +51,11 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: shepherd-safe-capacity
+  cancel-in-progress: false
+  queue: max
+
 defaults:
   run:
     shell: bash
@@ -70,10 +75,6 @@ jobs:
       contents: read
       issues: read
       actions: read
-    concurrency:
-      group: shepherd-provision
-      cancel-in-progress: false
-      queue: max
     outputs:
       workload_id: ${{ steps.launch.outputs.workload_id }}
       attempt: ${{ github.run_attempt }}

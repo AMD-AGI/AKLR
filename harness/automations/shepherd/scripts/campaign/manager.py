@@ -478,6 +478,9 @@ def collect_run_record(
         "returned": [],
         "failed": None,
     }
+    if record["status"] in WAITING_JOB_STATUSES:
+        record["status"] = "queued"
+        return record
     if not harvest:
         return record
     artifacts, listing_error = [], None

@@ -101,26 +101,29 @@ What is not there says something too. Record why; "Go on or stop" says what foll
 - A completed run whose job `provision` failed started no pod: read its log with your GitHub tools. It
   refuses the same inputs `manager.py check` refuses, and a workspace or pod size outside "Resource
   configuration".
-- A `queued` campaign waits for its pod: see "Stuck pods".
+- A `queued` campaign waits for runner capacity or its pod: see "Stuck pods".
 - A `completed` campaign with nothing `returned` did not run: read its job `execute`'s log with your
   GitHub tools. Its step `Validate campaign inputs` prints `{"refused": [...]}` when an input broke a limit.
 
 ### Stuck pods
 
+GitHub admits one `run-on-safe` run at a time across requests. While a run waits for the previous run
+to finish, the index says `queued` even if it has no jobs or pod yet. Keep the run matched to its
+targets and wait for completion. Never dispatch those targets again while the run is queued.
+
 A run's job `provision` submits the pod `shepherd-<run id>-<attempt>` in the workspace you chose; its job
 `execute` waits for it in the step `Wait for SaFE pod`, then runs the campaigns in it in the step
-`Run campaigns as UID 65534`. A `queued` campaign waits for its pod, and a pass does nothing to it: it
-never stops or deletes a pod. While SaFE still lists the matched pod, read its phase, from
+`Run campaigns as UID 65534`. The campaign stays `queued` during the pod wait. Never stop or delete
+a pod. While SaFE still lists the matched pod, read its phase, from
 `workload_list`, and its `workload_events`, and record what they say under `## Campaigns`; once its run
 has ended, its pod is deleted, and its run's logs say what happened.
 
 The run bounds the wait itself: SaFE stops a pod that stays pending too long, and `Wait for SaFE pod`
 fails when the workload fails or its own wait limit passes; the
 run's job `cleanup` removes the pod, and the run's completion wakes
-the request. Before that, `execute` may wait for the shepherd's SaFE runner, which runs one job at a time;
-GitHub cancels a job that waits 24 hours for a runner, and a run that comes while 100 others wait to
-provision. Either ends the run and wakes the request. On that pass, a completed run whose step `Run
-campaigns as UID 65534` never started (read its job `execute`'s steps with your GitHub tools) did not run:
+the request. GitHub cancels a job that waits 24 hours for a runner or a new run when 100 runs
+already wait for capacity. Either ends the run and wakes the request. On that pass, a completed run
+without an `execute` job or whose step `Run campaigns as UID 65534` never started did not run:
 run its targets again in another workspace, as the "did not run" row of "Go on or stop" says.
 
 ## A pass over a request

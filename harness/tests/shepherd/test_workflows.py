@@ -1518,7 +1518,23 @@ def evaluate(expression, **given):
     return eval(expression.replace("&&", " and ").replace("||", " or "))
 
 
-def test_a_run_on_safe_provisions_its_pod_on_main_one_at_a_time_after_the_same_check_its_campaign_makes():
+def test_run_on_safe_reserves_the_runner_before_provision_through_cleanup():
+    _, workflow = run_on_safe()
+    assert workflow.get("concurrency") == {
+        "group": "shepherd-safe-capacity",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+    jobs = workflow["jobs"]
+    assert {name for name, job in jobs.items() if job["runs-on"] == SAFE_RUNNER} == {
+        "provision",
+        "execute",
+        "cleanup",
+    }
+    assert {name for name, job in jobs.items() if "concurrency" in job} == {"publish-track"}
+
+
+def test_a_run_on_safe_provisions_its_pod_on_main_after_the_same_check_its_campaign_makes():
     _, workflow = run_on_safe()
     jobs = workflow["jobs"]
     assert set(jobs) == {"provision", "execute", "cleanup", "publish-track"}
@@ -1528,11 +1544,6 @@ def test_a_run_on_safe_provisions_its_pod_on_main_one_at_a_time_after_the_same_c
     assert jobs["execute"]["permissions"] == reads, "both check the campaign in a private checkout"
     assert provision["environment"] == {"name": "shepherd", "deployment": False}
     assert provision["if"] == RUN_GATE and "needs" not in provision
-    assert provision["concurrency"] == {
-        "group": "shepherd-provision",
-        "cancel-in-progress": False,
-        "queue": "max",
-    }
     assert provision["outputs"] == {
         "workload_id": "${{ steps.launch.outputs.workload_id }}",
         "attempt": "${{ github.run_attempt }}",
@@ -1990,8 +2001,6 @@ def test_a_run_on_safe_links_its_pod_itself_and_starts_no_pass():
         == f"python3 -I harness/automations/shepherd/scripts/campaign/track.py --config {SAFE_CONFIG}"
     )
     assert "listWorkflowRuns" not in text and "github-script" not in text and "single" not in text
-    assert "concurrency" not in workflow
-    assert {name for name, job in jobs.items() if "concurrency" in job} == {"provision", "publish-track"}
     assert "updateComment" not in text and "track" not in jobs
 
 

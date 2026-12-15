@@ -430,11 +430,13 @@ avoids.
 - **What it reaches.** GitHub, Primus-SaFE's API, and the pods over SaFE's SSH. It needs `python3` with
   PyYAML, found under `python3 -I`, as the control runners do, `jq`, and OpenSSH's `ssh`, `scp` and
   `ssh-keygen`.
-- **Its queues.** A runner runs one job at a time, so every run's `provision`, `execute` and `cleanup`
-  queue for it, and an `execute` holds it while its pod waits for a GPU and while its campaigns run. A job
-  that waits 24 hours for a runner is cancelled by GitHub. `provision` waits besides in the group
-  `shepherd-provision` (`queue: max`), where GitHub keeps at most 100 waiting runs and cancels any more. A
-  run so cancelled has started no campaign, and its end wakes the request like any other.
+- **Its queue.** All `run-on-safe` runs in this repository share the workflow concurrency group
+  `shepherd-safe-capacity` (`queue: max`), regardless of issue, workspace or runner label. Each run waits
+  before `provision` so its pod cannot spend its lifetime waiting for another campaign to release the
+  runner. The run holds the group through the GPU wait, execution and cleanup. Its `publish-track` job
+  uses the issue's own lock on a control runner and can delay the next run if it finishes after cleanup.
+  GitHub keeps at most 100 waiting runs and cancels further arrivals. It also cancels a job that
+  waits 24 hours for a runner. Either cancellation wakes the request when the run ends.
 
 ## The GPU pods
 
@@ -668,7 +670,8 @@ agent of such a pass starts, `manager.py collect-results` uses the REST API to l
 runs created within `results.created_within_hours`. When
 `shepherd-wake.json` beside `<out>`, which the step before it wrote, names a request (`resume`'s `issue`,
 or `running`), it keeps that issue's runs alone, before it reads any artifact, and adds the issue's runs
-still `queued`, `in_progress`, `waiting`, `requested` or `pending` whenever they were created. For a
+still `queued`, `in_progress`, `waiting`, `requested` or `pending` whenever they were created. The index
+reports `waiting`, `requested` and `pending` as `queued` even before the run has any jobs. For a
 `resume` it also reads the woken run itself, which must be a dispatched run of `main` in this repository
 of this workflow and issue, at the wake's `attempt` or a later one: a later one is listed with its
 `attempt` but none of its artifacts. A handoff that is not that writes no index. It downloads each completed run's artifact of its current attempt
