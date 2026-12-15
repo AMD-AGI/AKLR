@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ctypes
 import itertools
+import json
 import os
 import re
 import signal
@@ -94,7 +95,7 @@ class IsaExtractor(Registrable):
     def extract_workloads(self, emulated: bool = False) -> None:
         import torch
 
-        from aklr.core.contract import semantics
+        from aklr.core.contract import locate, semantics
         from aklr.core.contract.registry import ContractRegistry
         from aklr.core.contract.spec import axes_text
         from aklr.core.runtime.builder import BuilderRegistry
@@ -107,11 +108,12 @@ class IsaExtractor(Registrable):
         from aklr.core.validation.validators._extract._index_draws import INDEX_DRAWS
         from aklr.core.validation.validators.contract_workload import ContractWorkload
 
-        if emulated and not torch.cuda.is_available():
-            raise RuntimeError("the emulated GPU is not available")
-
         torch.set_num_threads(1)
-        schema = ContractRegistry.default().parse_schema(self._schema_file.read_bytes(), self._schema_path)
+        data = self._schema_file.read_bytes()
+        package = locate.op_package_of(json.loads(data)["op_type"])
+        registry = ContractRegistry(locate.op_module(package, "contract").CONTRACTS)
+        schema = registry.parse_schema(data, self._schema_path)
+        contract = registry.get(schema.contract_id)
         target = self.target(schema.kernel)
         self._arch = target.arch if target is not None else ""
         self._install(schema)
@@ -148,14 +150,16 @@ class IsaExtractor(Registrable):
                         torch.cuda.current_stream = lambda device=None: None
                         torch.cuda.current_device = lambda: 0
                         torch._C._cuda_getCurrentRawStream = lambda index=0: 0
-                    contract = ContractRegistry.default().get(schema.contract_id)
                     self._where = self._directory / re.sub(r"[^\w=,.-]", "_", axes_text(workload.axes))
                     mutable = set(contract.mutable_tensors)
                     self._uninitialized = set(contract.allocated_outputs)
                     tensors: dict[str, Any] = {}
                     failure = None
                     try:
-                        drawn = ContractWorkload.of(schema, workload.axes)
+                        if emulated and device == "cpu":
+                            raise RuntimeError("the emulated GPU is not available")
+                        with registry.as_default():
+                            drawn = ContractWorkload.of(schema, workload.axes)
                         values = drawn.draw("trial 0", device)
                         values |= {
                             name: value.to(device)

@@ -919,10 +919,48 @@ def test_a_hip_kernel_is_extracted_on_the_gpu_rocjitsu_emulates_and_fails_withou
 
     (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
 
-    assert extraction.failure.startswith("extract: the extractor exited 1: ")
-    assert extraction.failure.endswith("the emulated GPU is not available")
+    assert extraction.failure == "extract: RuntimeError: the emulated GPU is not available"
     (call,) = calls.read_text().splitlines()
     assert call.split()[:4] == ["--config", str(config.resolve()), "--", sys.executable]
+
+
+# Record which process queries the GPU emulated by rocjitsu.
+_ONE_EMULATED_GPU = """\
+import os
+
+import torch
+
+parent_pid = os.getpid()
+
+
+def is_available():
+    with open({events!r}, "a", encoding="utf-8") as events:
+        events.write("child\\n" if os.getpid() != parent_pid else "parent\\n")
+    return True
+
+
+torch.cuda.is_available = is_available
+"""
+
+
+def test_only_the_workload_queries_the_emulated_gpu_in_a_process_that_may_use_it(
+    tmp_path, rocjitsu, monkeypatch
+):
+    events = tmp_path / "gpu.events"
+    site = tmp_path / "emulated"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(_ONE_EMULATED_GPU.format(events=str(events)), encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(site))
+    schema = OpCase.of("gemm@1.0").schema("this is no HIP\n", language="hip")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hip/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    queries = events.read_text(encoding="utf-8").splitlines()
+    assert "parent" not in queries
+    assert "child" in queries
 
 
 @pytest.mark.parametrize(

@@ -90,12 +90,15 @@ def test_without_rocjitsu_a_cpu_extraction_hands_the_kernel_the_index_values_the
 
 
 @pytest.mark.parametrize(
-    ("fails", "message"),
-    [(False, "the emulated GPU is not available"), (True, "no message")],
+    ("fails", "failure"),
+    [
+        (False, "extract: RuntimeError: the emulated GPU is not available"),
+        (True, "extract: the extractor exited 1: no message"),
+    ],
     ids=["emulates_no_gpu", "fails"],
 )
 def test_a_chunk_whose_index_values_the_emulated_gpu_fails_to_draw_is_extracted_on_the_emulated_gpu(
-    tmp_path, monkeypatch, fails, message
+    tmp_path, monkeypatch, fails, failure
 ):
     pytest.importorskip("triton")
     calls = _fake_rocjitsu(tmp_path, monkeypatch, fails=fails)
@@ -106,8 +109,7 @@ def test_a_chunk_whose_index_values_the_emulated_gpu_fails_to_draw_is_extracted_
 
     (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
 
-    assert extraction.failure.startswith("extract: the extractor exited 1: ")
-    assert extraction.failure.endswith(message)
+    assert extraction.failure == failure
     drawing, extracting = calls.read_text().splitlines()
     assert "draw_index_inputs" in drawing
     assert "extract_workloads" in extracting
