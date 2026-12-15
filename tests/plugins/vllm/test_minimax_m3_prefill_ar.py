@@ -23,6 +23,7 @@ from aklr.plugins.vllm.models.minimax_m3.prefill_ar import CODEC, MIN_BYTES, WID
 DECLARED = {declared.callee: declared for declared in hook.routes()}
 ROUTE = DECLARED["vllm.distributed.device_communicators.cuda_communicator.CudaCommunicator.all_reduce"]
 ROWS = -(-MIN_BYTES // (WIDTH * 2))  # the fewest rows the route takes
+REAL_KERNEL_GROUP = prefill_ar.kernel_group  # the fixture below stands it in
 
 
 def _layer(module):
@@ -50,7 +51,7 @@ def tp(monkeypatch):
     monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     monkeypatch.setitem(sys.modules, "vllm.forward_context", forward)
-    monkeypatch.setattr(prefill_ar, "kernel_group", lambda device, width, codec: object())
+    monkeypatch.setattr(prefill_ar, "kernel_group", lambda device, width, codec, rows=1: object())
 
     def op(inp, tp_size, codec):
         state["op"] = (inp, tp_size, codec)
@@ -103,7 +104,7 @@ def test_another_groups_all_reduce_stays_vllms(tp):
 
 def test_a_width_the_tp_group_declines_stays_vllms(tp, monkeypatch):
     comm, state = tp
-    monkeypatch.setattr(prefill_ar, "kernel_group", lambda device, width, codec: None)
+    monkeypatch.setattr(prefill_ar, "kernel_group", lambda device, width, codec, rows=1: None)
     assert ROUTE.route(comm, torch.zeros(ROWS, WIDTH, dtype=torch.bfloat16)) is FallbackReason.NO_WORKLOAD
     assert state["op"] is None
 
@@ -161,3 +162,91 @@ def test_the_all_reduce_runs_on_its_tables_workgroups_and_on_all_of_grid_past_it
     runtime.WORKGROUPS = ((8192, 32), (16384, 64))
     assert [runtime.workgroups(n) for n in (1, 8192, 8193, 16384, 16385)] == [32, 32, 64, 64, runtime.GRID]
     assert runtime.layout(4)["peer"] == peer
+
+
+def test_vllms_batch_invariant_mode_stays_vllms(tp, monkeypatch):
+    """The route's size cutoff and rank-owned shares make its sum depend on the batch: under VLLM_BATCH_INVARIANT the
+    all-reduce is vLLM's."""
+    comm, state = tp
+    x = torch.zeros(ROWS, WIDTH, dtype=torch.bfloat16)
+    envs = ModuleType("vllm.envs")
+    envs.VLLM_BATCH_INVARIANT = True
+    vllm = sys.modules["vllm"]
+    monkeypatch.setattr(vllm, "envs", envs, raising=False)
+    assert ROUTE.route(comm, x) is FallbackReason.OUT_OF_CONTRACT
+    assert state["op"] is None
+    envs.VLLM_BATCH_INVARIANT = False
+    assert torch.equal(ROUTE.route(comm, x), x + 1)
+
+
+@pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
+def test_no_more_rows_than_kimi_k3_all_reduce_takes_are_the_routes(tp, rows, taken):
+    """A call the op's contract does not take would pass the group's one-row probe and then raise on the rank that
+    declines it: past the contract's rows the call is vLLM's. (Meta tensors: no 800 MB allocation.)"""
+    assert KIMI_K3_ALL_REDUCE.axes["n_tokens"].hi == 65536
+    comm, state = tp
+    x = torch.empty(rows, WIDTH, dtype=torch.bfloat16, device="meta")
+    out = ROUTE.route(comm, x)
+    assert (state["op"] is not None) is taken
+    assert taken or out is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_an_operand_off_the_ops_alignment_reaches_it_as_an_aligned_copy(tp):
+    """A rank that declined for the address would leave the others waiting in the collective: the call is cloned."""
+    comm, state = tp
+    x = torch.zeros(ROWS * WIDTH + 1, dtype=torch.bfloat16)[1:].view(ROWS, WIDTH)
+    assert x.data_ptr() % 16 != 0
+    out = ROUTE.route(comm, x)
+    inp = state["op"][0]
+    assert inp.data_ptr() % 16 == 0 and inp is not x and torch.equal(inp, x) and torch.equal(out, inp + 1)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: torch.zeros(WIDTH, ROWS, dtype=torch.bfloat16).t(),
+        lambda: torch.zeros(ROWS * 2, WIDTH, dtype=torch.bfloat16)[::2],
+        lambda: torch.zeros(1, ROWS, WIDTH, dtype=torch.bfloat16),
+    ],
+    ids=["transposed", "strided rows", "three dimensions"],
+)
+def test_an_operand_that_is_not_a_contiguous_matrix_stays_vllms(tp, make):
+    comm, state = tp
+    assert ROUTE.route(comm, make()) is FallbackReason.OUT_OF_CONTRACT
+    assert state["op"] is None
+
+
+def test_a_call_outside_a_forward_stays_vllms(tp):
+    comm, state = tp
+    sys.modules["vllm.forward_context"].is_forward_context_available = lambda: False
+    assert ROUTE.route(comm, torch.zeros(ROWS, WIDTH, dtype=torch.bfloat16)) is FallbackReason.OUT_OF_CONTRACT
+    assert state["op"] is None
+
+
+def test_while_exporting_the_dispatcher_sees_every_call_of_a_declined_width_as_it_is(tp, monkeypatch):
+    """The export counts the model's all-reduces: the width's probe is its first call's rows, each later call is
+    asked too (kimi_k3's own entry does the same)."""
+    comm, _ = tp
+    asked = []
+    monkeypatch.setattr(prefill_ar, "kernel_group", REAL_KERNEL_GROUP)
+    prefill_ar.kernel_group.cache_clear()
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"],
+        "get_tp_group",
+        lambda: SimpleNamespace(world_size=4, device_communicator=comm, cpu_group=None),
+    )
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"], "get_pp_group", lambda: SimpleNamespace(world_size=1), raising=False
+    )
+
+    def serving(x, tp_size, codec):
+        asked.append(x.shape[0])
+        return FallbackReason.NO_SCHEMA
+
+    monkeypatch.setattr(all_reduce, "kimi_k3_all_reduce", SimpleNamespace(serving=serving))
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    for rows in (ROWS, ROWS, ROWS + 1):
+        assert ROUTE.route(comm, torch.zeros(rows, WIDTH, dtype=torch.bfloat16)) is FallbackReason.NO_WORKLOAD
+    assert asked == [ROWS, ROWS, ROWS + 1]
+    prefill_ar.kernel_group.cache_clear()

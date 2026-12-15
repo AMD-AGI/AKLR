@@ -18,7 +18,8 @@ on the dispatcher's verdict, then the kernel's runtime sets the group up over vL
 is watched after every step) are Kimi-K3's own.
 
 A call is taken only where it is MiniMax-M3's (the forward context's attention layers are vLLM's
-``models.minimax_m3``), on the TP group of 4 ranks, bf16 rows 6144 wide, contiguous, at least ``MIN_BYTES``, eager;
+``models.minimax_m3``), on the TP group of 4 ranks, bf16 rows 6144 wide, contiguous, at least ``MIN_BYTES`` and no more
+rows than the op takes, eager, vLLM not batch-invariant;
 every decision reads what every rank has alike, so the ranks take the same path. Every other all-reduce, any model's,
 is vLLM's. ``AKLR_DISABLE=kimi_k3_all_reduce@1.0`` turns it off."""
 
@@ -41,6 +42,8 @@ CODEC = "int4"
 # aiter's custom all-reduce takes the TP group's calls under 64 MiB; RCCL the rest
 MIN_BYTES = 64 << 20
 WIDTH = 6144  # MiniMax-M3's hidden size
+# the most rows kimi_k3_all_reduce's contract takes: more stay vLLM's (the ranks agree on that alike)
+_MAX_ROWS = KIMI_K3_ALL_REDUCE.axes["n_tokens"].hi
 _TP = 4
 _MODEL = "vllm.models.minimax_m3."
 # whether a forward context's attention layers are MiniMax-M3's, by the layers' table (vLLM's static forward context,
@@ -63,18 +66,31 @@ def _minimax() -> bool:
     return _SERVES[key][1]
 
 
+def _batch_invariant() -> bool:
+    """Whether vLLM runs batch-invariant (``VLLM_BATCH_INVARIANT``): its all-reduce then must not depend on the
+    batch, and this route's size cutoff and rank-owned shares do, so the call stays vLLM's."""
+    try:
+        from vllm import envs
+    except ImportError:
+        return False
+    return bool(envs.VLLM_BATCH_INVARIANT)
+
+
 def takes(inp: torch.Tensor, world: int) -> bool:
     """Whether an all-reduce of ``inp`` over ``world`` ranks is the route's (MiniMax-M3 aside): bf16 rows 6144 wide,
-    contiguous, ``MIN_BYTES`` or more, eager, the contract on. The same on every rank of a step."""
+    contiguous, ``MIN_BYTES`` or more and no more rows than the op takes, eager, the contract on, vLLM not
+    batch-invariant. The same on every rank of a step."""
     return (
         world == _TP
         and inp.dtype == torch.bfloat16
         and inp.dim() == 2
         and inp.shape[1] == WIDTH
+        and inp.shape[0] <= _MAX_ROWS
         and inp.is_contiguous()
         and inp.numel() * inp.element_size() >= MIN_BYTES
         and KIMI_K3_ALL_REDUCE.contract_id not in env.disabled_contracts()
         and not torch.cuda.is_current_stream_capturing()
+        and not _batch_invariant()
     )
 
 
@@ -89,12 +105,17 @@ def _all_reduce(self, input_):
     from vllm.distributed import get_tp_group
 
     from aklr.plugins.vllm.models.kimi_k3.all_reduce import kimi_k3_all_reduce
-    from aklr.plugins.vllm.models.kimi_k3.prefill_ar import kernel_group
+    from aklr.plugins.vllm.models.kimi_k3.prefill_ar import _AGREED, kernel_group
 
     tp = get_tp_group()
     if self is not tp.device_communicator or not takes(input_, tp.world_size) or not _minimax():
         return FallbackReason.OUT_OF_CONTRACT
-    if kernel_group(input_.device, WIDTH, CODEC) is None:
+    # the width's first call is kernel_group's probe: while exporting, its own rows (the export counts the real calls)
+    first = (input_.device, WIDTH, CODEC) not in _AGREED
+    if kernel_group(input_.device, WIDTH, CODEC, rows=input_.shape[0] if env.AKLR_EXPORT else 1) is None:
+        if env.AKLR_EXPORT and not first:
+            # a width the TP group declined: the dispatcher still sees the call, so the export counts it
+            kimi_k3_all_reduce.serving(input_, tp_size=tp.world_size, codec=CODEC)
         return FallbackReason.NO_WORKLOAD
     x = input_ if input_.data_ptr() % 16 == 0 else input_.clone()
     out = kimi_k3_all_reduce(x, tp_size=tp.world_size, codec=CODEC)
