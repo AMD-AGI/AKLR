@@ -360,7 +360,8 @@ The model gateway's URL is not a variable: `workflows/shared/agent-base.md` name
 
 Before the first real dispatch, and after a change to the SaFE account, the image or the runners:
 
-1. On each `aklr-shepherd` runner and on the SaFE runner, `python3 -I -c 'import yaml'` succeeds.
+1. On each `aklr-shepherd` runner, `python3 -I -c 'import yaml'` succeeds. The SaFE runner brings its own
+   PyYAML in each job (see [The SaFE runner](#the-safe-runner)).
 2. `SHEPHERD_APP_PRIVATE_KEY`, `SHEPHERD_SAFE_API_KEY` and `SHEPHERD_LLM_API_KEY` are each set in the
    `shepherd` environment or as repository secrets; in a fork, repository secrets are enough.
    `SHEPHERD_SAFE_KNOWN_HOSTS` is set in the `shepherd` environment or as a repository secret, with a host
@@ -388,9 +389,8 @@ The runner is a container with its own `/tmp` and Docker, because gh-aw writes u
 sandbox and MCP gateway with Docker. Its image is not in this repository; whoever runs the runner keeps it. It is
 `ghcr.io/actions/actions-runner` with `gh`, `jq`, coreutils `timeout`, `python3`, PyYAML for that `python3` (found under
 `python3 -I`, so not in a user site or `PYTHONPATH`) and `iptables` added, and an entrypoint that starts
-the inner Docker, registers the runner once and runs it. A job installs nothing, so a new dependency goes into
-the image before the workflow that needs it merges. Only these control runners need PyYAML; a pod does
-not.
+the inner Docker, registers the runner once and runs it. A job on it installs nothing, so a new dependency goes
+into the image before the workflow that needs it merges. A pod needs no PyYAML.
 
 ```sh
 docker run -d --name aklr-shepherd-runner --privileged --restart unless-stopped \
@@ -427,9 +427,12 @@ avoids.
   it in a runner group of its own, separate from the runners pull requests and CI use, restricted to this
   repository and to the workflow `.github/workflows/run-on-safe.yml` on `refs/heads/main` (Settings →
   Actions → Runner groups → "Selected workflows").
-- **What it reaches.** GitHub, Primus-SaFE's API, and the pods over SaFE's SSH. It needs `python3` with
-  PyYAML, found under `python3 -I`, as the control runners do, `jq`, and OpenSSH's `ssh`, `scp` and
-  `ssh-keygen`.
+- **What it reaches.** GitHub, Primus-SaFE's API, PyPI, and the pods over SaFE's SSH. It needs `jq` and
+  OpenSSH's `ssh`, `scp` and `ssh-keygen`. It may be SaFE's stock `ghcr.io/actions/actions-runner`
+  (Ubuntu, user `runner`, tool cache under `/home/runner`) without PyYAML: `provision`, `execute` and
+  `cleanup` each run `actions/setup-python` (v7.1.0, pinned by SHA) for Python 3.12 and
+  `python -m pip install pyyaml==6.0.3` into it right after checkout, so their `python3 -I` finds PyYAML.
+  `cleanup` needs it too, since `workload.py cleanup` and `ssh.py revoke` read the resource configuration.
 - **Its queue.** All `run-on-safe` runs in this repository share the workflow concurrency group
   `shepherd-safe-capacity` (`queue: max`), regardless of issue, workspace or runner label. Each run waits
   before `provision` so its pod cannot spend its lifetime waiting for another campaign to release the

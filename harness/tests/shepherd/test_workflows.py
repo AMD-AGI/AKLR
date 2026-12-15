@@ -1534,6 +1534,26 @@ def test_run_on_safe_reserves_the_runner_before_provision_through_cleanup():
     assert {name for name, job in jobs.items() if "concurrency" in job} == {"publish-track"}
 
 
+SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+
+
+def test_run_on_safe_brings_its_own_pyyaml_to_the_stock_safe_runner_before_any_script():
+    _, workflow = run_on_safe()
+    for name in ("provision", "execute", "cleanup"):
+        steps = workflow["jobs"][name]["steps"]
+        names = step_names(workflow["jobs"][name])
+        setup = names.index("actions/setup-python")
+        assert steps[setup]["uses"] == SETUP_PYTHON and steps[setup]["with"] == {"python-version": "3.12"}, (
+            name
+        )
+        assert steps[setup + 1] == {"name": "Install PyYAML", "run": "python -m pip install pyyaml==6.0.3"}, (
+            name
+        )
+        assert names.index("actions/checkout") < setup, name
+        first_script = next(index for index, step in enumerate(steps) if "python3 -I" in step.get("run", ""))
+        assert setup + 1 < first_script, name
+
+
 def test_a_run_on_safe_provisions_its_pod_on_main_after_the_same_check_its_campaign_makes():
     _, workflow = run_on_safe()
     jobs = workflow["jobs"]
@@ -1552,6 +1572,8 @@ def test_a_run_on_safe_provisions_its_pod_on_main_after_the_same_check_its_campa
     assert names == [
         "Start from an empty workspace",
         "actions/checkout",
+        "actions/setup-python",
+        "Install PyYAML",
         "Check the task",
         "Validate campaign inputs",
         "Create SaFE workload",
@@ -1699,6 +1721,8 @@ def test_a_run_on_safe_removes_its_pod_from_safe_once_its_campaign_ends():
     assert step_names(cleanup) == [
         "Start from an empty workspace",
         "actions/checkout",
+        "actions/setup-python",
+        "Install PyYAML",
         "Delete SaFE workload",
         "Revoke temporary SSH key",
     ]
@@ -1774,6 +1798,8 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
         "Verify the attempt's pod",
         "Start from an empty workspace",
         "actions/checkout",
+        "actions/setup-python",
+        "Install PyYAML",
         "Validate campaign inputs",
         WAIT_STEP,
         RUN_STEP,
@@ -1844,6 +1870,7 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
     assert {action for action, _ in used} == {
         "actions/checkout",
         "actions/create-github-app-token",
+        "actions/setup-python",
         "actions/upload-artifact",
     }
     for action, ref in used:
