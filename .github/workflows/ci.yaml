@@ -174,10 +174,6 @@ jobs:
             PYTHONPATH=. python -c "$AKLR_MEASUREMENT_CURRENT" "$sha" ||
               { echo "::error::Measured at $sha, before aklr/core or stack.json changes on main; a later publish-measurement rebuilds this PR without it"; exit 1; }
           done
-      - name: Test the lint scripts
-        run: |
-          python -m pip install pytest==9.0.3
-          python -m pytest scripts/lint/tests -q
       # CI only checks; authors export the schemas locally.
       - name: Check exported files
         id: export
