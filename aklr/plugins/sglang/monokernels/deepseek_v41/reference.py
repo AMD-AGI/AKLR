@@ -754,7 +754,6 @@ def _attn_ffn(calls, rank, tables, sharded=False):
     ambiguous = torch.stack([a.to(device) for _, a in moes]).any(0)[mine]
     streams, post, comb, pre = own[:4]
     return {
-        "partial": torch.tensor(bool(call.get("out_partial") and owners[0][0] is None)),
         "ambiguous_rows": ambiguous,
         "out": out.bfloat16(),
         "residual_out": streams.bfloat16(),
@@ -762,22 +761,6 @@ def _attn_ffn(calls, rank, tables, sharded=False):
         "comb_out": comb,
         "pre_out": pre,
     }
-
-
-# a rank's MoE partial in bf16, its experts' contributions summed in f32 (the full sum rounds each pick)
-_PARTIAL_SQNR_DB = 20.0
-
-
-def _partial_failure(got, want):
-    """Why ``got``, a rank's MoE partial, is not ``want`` within _PARTIAL_SQNR_DB, or None."""
-    got, want = got.float(), want.float()
-    if not torch.isfinite(got).all():
-        return "a partial value is not finite"
-    noise = (got - want).square().sum()
-    sqnr = 10 * torch.log10(want.square().sum() / noise.clamp(min=1e-30))
-    return (
-        None if sqnr >= _PARTIAL_SQNR_DB else f"partial sqnr {float(sqnr):.3g} dB (min {_PARTIAL_SQNR_DB} dB)"
-    )
 
 
 class _FfnReference(DistOpReference):
@@ -789,13 +772,7 @@ class _FfnReference(DistOpReference):
         if not torch.isfinite(outputs["out"][unsure].float()).all():
             return {"out": "a row of a near-tie route is not finite"}
         out = torch.where(unsure[:, None], expected["out"], outputs["out"])
-        if bool(expected["partial"]):
-            why = _partial_failure(out, expected["out"])
-            out = expected["out"]
-        failures = super().check({**outputs, "out": out}, expected, schema)
-        if bool(expected["partial"]) and why:
-            failures["out"] = why
-        return failures
+        return super().check({**outputs, "out": out}, expected, schema)
 
 
 class AttnFfnReference(_FfnReference):
@@ -958,39 +935,35 @@ def _shards(call, tp):
 
 
 class _LayerReference(DistOpReference):
-    """A fused layer's check: K1's pools by their decoded values, out on the rows whose route and top-k are sure (a
-    row of a near tie only finite, its every K2 output then free), residual_out on this rank's columns where the call
-    shards it (shard_out)."""
+    """A fused layer's check: K1's pools by their decoded values, the K2 outputs by the bounds on the rows whose
+    route and top-k are sure, residual_out on this rank's columns where the call shards it (shard_out). A row of a
+    near-tie route may take either route: its out is only required finite. A row of an unsure top-k reads other
+    keys: its every K2 output is only required finite."""
 
     pools = (("swa_cache", "written_slots"),)
 
     def check(self, outputs, expected, schema):
         unsure = expected["unsure_rows"]
+        route = expected["route_rows"] | unsure
         own = slice(None)
         if expected.get("shard_columns") is not None:
             own = slice(*expected["shard_columns"].tolist())
-        for name in ("out", "residual_out"):
-            got = outputs[name][unsure]
-            if not torch.isfinite((got[..., own] if name == "residual_out" else got).float()).all():
-                return {name: "a row of a near tie is not finite"}
         keep = {}
         for name in ("out", "residual_out", "post_out", "comb_out", "pre_out"):
             got = outputs[name]
-            mask = unsure.view(-1, *([1] * (got.dim() - 1)))
+            rows = route if name == "out" else unsure
+            free = got[rows][..., own] if name == "residual_out" else got[rows]
+            if not torch.isfinite(free.float()).all():
+                return {name: "a row of a near tie is not finite"}
+            mask = rows.view(-1, *([1] * (got.dim() - 1)))
             keep[name] = torch.where(mask, expected[name], got)
         if expected.get("shard_columns") is not None:
             lo, hi = expected["shard_columns"].tolist()
             residual = expected["residual_out"].clone()
             residual[..., lo:hi] = keep["residual_out"][..., lo:hi]
             keep["residual_out"] = residual
-        why = None
-        if bool(expected["partial"]):
-            why = _partial_failure(keep["out"], expected["out"])
-            keep["out"] = expected["out"]
         exact = [name for name, _ in self.pools] + [n for n in self.selected if n in outputs]
         failures = super().check({**outputs, **keep, **{k: expected[k] for k in exact}}, expected, schema)
-        if why:
-            failures["out"] = why
         failures |= _front_failures(outputs, expected, self.pools, False)
         failures |= self._selection_failures(outputs, expected)
         return failures
@@ -1015,12 +988,13 @@ class _LayerReference(DistOpReference):
             tables.append(_key_table(c["slots"], c["window_slots"], c["window_lens"], topk, c["topk_lens"]))
         call = calls[rank]
         out = _attn_ffn(k2s, rank, tables, _shards(call, tp))
-        unsure = out.pop("ambiguous_rows")
         expected = {**out, **{k: fronts[rank][0][k] for k in ("swa_cache", "written_slots")}}
+        expected["route_rows"] = expected.pop("ambiguous_rows")
+        unsure = torch.zeros_like(expected["route_rows"])
         if selections is not None:
             # a row reading fewer than it selected reads some of them, in no particular order
             selected = (selections[rank][0] >= 0).sum(-1)
-            unsure = unsure | selections[rank][2] | (call["topk_lens"].long() < selected)
+            unsure = selections[rank][2] | (call["topk_lens"].long() < selected)
         expected["unsure_rows"] = unsure
         if _shards(call, tp):
             span = HIDDEN // tp
@@ -1139,6 +1113,8 @@ class _IndexLayerReference(_LayerReference):
             if int((mine >= 0).sum()) != n or (mine[n:] != -1).any():
                 return {"topk_raw": f"row {t}: {int((mine >= 0).sum())} columns, want {n}"}
             cols = mine[:n]
+            if (cols >= int(expected["seq_lens"][t])).any():
+                return {"topk_raw": f"row {t}: a column past its seq_lens"}
             if not bool(expected["unsure_rows"][t]):
                 if not torch.equal(cols.sort().values, want[:n].sort().values):
                     return {"topk_raw": f"row {t}: another set of columns"}
