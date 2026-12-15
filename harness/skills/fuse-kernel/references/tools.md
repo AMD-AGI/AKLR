@@ -72,7 +72,13 @@ forges and now a tool:
 - *The compiled AITER modules before the box.* A stack AITER's first install compiles `module_deepgemm_opus`
   single-threaded for about 20 minutes, on a node whose cards wait. `--jit-seed DIR` is `gpu_task.sh box`'s: the modules
   copied into the box's cache before its install, never over one there, from the same image and AITER commit;
-  `--cold-jit` accepts the compile. The tool copies no module itself.
+  `--cold-jit` accepts the compile. The tool copies no module itself. The box stops where a stack AITER would compile
+  cold (it knows the recipe's AITER: an image-AITER recipe is not stopped); the slow module is the pinned AITER's,
+  `module_deepgemm_opus` by default, `GPU_TASK_COLD_MODULE` names another when the pin moves. `stage-pod --image
+  IMG@sha256:... [--jit-seed DIR | --cold-jit] [--warm-from WORKDIR [--warm-min-mb MB]] [--ro DIR] [--owner NAME]
+  [--gpulock CMD] [--min-minutes N]` writes a node's script, not a pod's: `--jit-seed` and `--cold-jit` are the
+  node's (an error without `--image`); `--warm-min-mb` (300, read off one model's tree: a copied cache under it is
+  said to be cold) is that model's size, give your own.
 
 | Step | Command | Leaves to you |
 |---|---|---|

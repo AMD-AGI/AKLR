@@ -12,7 +12,8 @@
 #                     single-threaded for about 20 minutes. Only modules of the same image and AITER commit; a
 #                     module another toolchain built can need a newer libstdc++ than the image has)
 #                     [--cold-jit]   (a node's box on a stack AITER with no compiled module_deepgemm_opus in its
-#                     aiter-jit, no seed and no copied cache, stops before it starts: this accepts the compile)
+#                     aiter-jit, no seed and no copied cache, stops before it starts: this accepts the compile; the
+#                     module is GPU_TASK_COLD_MODULE, the slow one of the pinned AITER, module_deepgemm_opus by default)
 #   gpu_task.sh run   --name C --work DIR --gpu N --tag T [--tree DIR] [--recipe JSON] [--minutes M] [--turn] [--wait] -- CMD...
 #                     (--minutes: 15, or 90 for a serve_trace task; --wait: return with the task's exit code once it ends,
 #                     for a script that goes on after it; without it run returns as the task starts)
@@ -85,6 +86,7 @@ TOOLS=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)   # harness/scripts: fu
 mode=${1:-}; shift || true
 NAME=; IMAGE=; WORK=; GPU=; TREE=; FRAMEWORK=; TAG=; RECIPE=; MINUTES=; TO=; MEMORY=; MODEL=; READERS=48; RO=; TURN=0; NEW=
 WAIT=0; PULL=0; SEED=; COLD=0
+COLD_MODULE=${GPU_TASK_COLD_MODULE:-module_deepgemm_opus}  # the slow one of the AITER stack.json pins: another once the pin moves
 while [ $# -gt 0 ]; do
   case $1 in
     --name) NAME=$2; shift 2;; --image) IMAGE=$2; shift 2;; --work) WORK=$2; shift 2;; --gpu) GPU=$2; shift 2;;
@@ -242,8 +244,8 @@ PY
   seed_jit
   if [ -n "$TREE" ]; then  # the install below compiles module_deepgemm_opus on a stack AITER where none is compiled
     recipe_stack
-    if [ "$AITER" = stack ] && [ "$COLD" != 1 ] && [ ! -f "$WORK/cache/aiter-jit/module_deepgemm_opus.so" ]; then
-      die "no compiled module_deepgemm_opus in $WORK/cache/aiter-jit: a stack AITER's install compiles it single-threaded for about 20 minutes (12-15: a card waited 25 minutes, a pod's 8 cards sat at 0%). Give --jit-seed DIR (compiled modules of this image and AITER), copy another box's cache here first, or --cold-jit to accept the compile"
+    if [ "$AITER" = stack ] && [ "$COLD" != 1 ] && [ ! -f "$WORK/cache/aiter-jit/$COLD_MODULE.so" ]; then
+      die "no compiled $COLD_MODULE in $WORK/cache/aiter-jit: a stack AITER's install compiles it single-threaded for about 20 minutes (a card has waited 25 minutes on it, a pod's 8 cards sat at 0%). Give --jit-seed DIR (compiled modules of this image and AITER), copy another box's cache here first, or --cold-jit to accept the compile (the module is GPU_TASK_COLD_MODULE: the slow one of the pinned AITER)"
     fi
   fi
   # mounted below: a path docker has to create is root's, mode 755, and no gpulock can write its lock files there

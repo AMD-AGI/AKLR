@@ -21,7 +21,7 @@ learned by hand is built in:
 - `route-check --framework vllm` before a server: a route its callee does not take ends the server's start, so none
   is started on it;
 - --warm-from: the compile caches another box left on the pod copied first (831 s cold, 200 s warm): the latest served
-  box's, not a validate's (a validate compiles its op alone; under WARM_MB copied, STATUS says the start is cold);
+  box's, not a validate's (a validate compiles its op alone; under --warm-min-mb copied, STATUS says the start is cold);
 - --pair: pair.sh's arms (AKLR off with aklr=0, on with the measured files), then each arm's plain passes, the ops it
   served (by contract and result), its server log and the accuracy arms' results copied out: what `fuse_kernel
   milestone` reads; --acc-off-from copies an off arm's accuracy run already made (the morning's daily);
@@ -62,7 +62,7 @@ PROGRESS_EVERY = 120  # seconds between progress.txt copies
 # (a forge's clock 5% on a node; milestone 2's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
 POD_GPUS = "0,1,2,3,4,5,6,7"
 MIN_MINUTES = {"pair": 15, "a0": 18, "check": 8}  # a step starts with at least these minutes to --end
-WARM_MB = 300  # a served box's compile caches on MiniMax-M3.1's tree: 347-392M (12-14 / 12-15)
+DEFAULT_WARM_MB = 300  # a default read off one model's tree (a served box's caches 347-392M, a validate's 131M): --warm-min-mb
 TOOLS = (
     "TREE_INFO",
     "harness/scripts/fuse_kernel/__main__.py",
@@ -195,8 +195,8 @@ def _setup(a) -> list[str]:
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
             "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
             "  # first start then compiled aiter's MoE modules for 12 minutes)",
-            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {WARM_MB} ] \\',
-            f"    || st \"(!) the cache copied is under {WARM_MB}M: --warm-from a served box's work directory, not a "
+            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {a.warm_min_mb} ] \\',
+            f"    || st \"(!) the cache copied is under {a.warm_min_mb}M: --warm-from a served box's work directory, not a "
             "validate's; this start is cold\"",
             "fi",
         ]
@@ -323,8 +323,8 @@ def _arms(a) -> list[str]:
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
             "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
             "  # first start then compiled aiter's MoE modules for 12 minutes)",
-            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {WARM_MB} ] \\',
-            f"    || st \"(!) the cache copied is under {WARM_MB}M: --warm-from a served box's work directory, not a "
+            f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {a.warm_min_mb} ] \\',
+            f"    || st \"(!) the cache copied is under {a.warm_min_mb}M: --warm-from a served box's work directory, not a "
             "validate's; this start is cold\"",
             "fi",
         ]
@@ -534,6 +534,10 @@ def main(argv: list[str] | None = None) -> int:
         help=f"--pair: the minutes to the end the pair needs to start (default {MIN_MINUTES['pair']}; five levels warm: 45)",
     )
     ap.add_argument("--warm-from", help="another box's work directory on the pod: its caches copied first")
+    ap.add_argument(
+        "--warm-min-mb", type=int, default=DEFAULT_WARM_MB,
+        help="with --warm-from: the copied caches under this many MB say the start is cold (a model's own: its served box's size)",
+    )  # fmt: skip
     ap.add_argument("--copy", action="append", default=[], help="a file copied into the work directory")
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--pair", action="store_true", help="pair.sh's arms, timed")
@@ -608,7 +612,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--cold-jit",
         action="store_true",
-        help="with --image: accept the 20-minute cold compile of module_deepgemm_opus (no --jit-seed, no --warm-from)",
+        help="with --image: accept a stack AITER's 20-minute cold compile (gpu_task box stops without a seed, a warm cache or this)",
     )
     ap.add_argument(
         "--gpulock", default="gpulock", help="with --image: the gpulock command (default: on the PATH)"
@@ -618,11 +622,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.accuracy and not a.niah:
         ap.error("--accuracy needs --niah")
-    if a.image and not (a.jit_seed or a.warm_from or a.cold_jit):
-        ap.error(
-            "--image needs --jit-seed (compiled AITER modules), --warm-from (another box's caches) or --cold-jit: a "
-            "stack AITER's first box compiles module_deepgemm_opus single-threaded for about 20 minutes"
-        )
+    if (a.jit_seed or a.cold_jit) and not a.image:
+        ap.error("--jit-seed and --cold-jit are a node's (gpu_task box on a host with docker): give --image")
     if a.arm and not a.pair:
         ap.error("--arm is a timed pair's: give --pair")
     if a.window:
