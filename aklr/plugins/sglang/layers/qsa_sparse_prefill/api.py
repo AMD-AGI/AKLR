@@ -28,6 +28,9 @@ def qsa_sparse_prefill(
 # A chunk with no cached prefix attends only its own rows, which sglang's kernel reads from the chunk's K/V without
 # packing anything: below this many rows it is faster than the op (measured on MI355X).
 NO_PREFIX_MIN_ROWS = 1024
+# A chunk without a cached prefix on an fp8 pool reaches the op through a table of 2 * rows positions a request (as
+# wide as the contract's Points need): past this many entries (16 MiB) such a chunk of many requests stays with sglang.
+CHUNK_TABLE_MAX_ENTRIES = 1 << 22
 
 
 def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
@@ -36,7 +39,8 @@ def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     own bf16 K/V rather than the pool's fp8 copy (the op reads them as they are); None for what stays with sglang:
     the speculative branches (verify, draft extend), context parallelism, a call that does not write the chunk, a pool
     that keeps only this rank's pages (sglang 1.0.0's logical-page KV sharding: its extend reads the prefix from the
-    shard scratch by that scratch's slot table), and a chunk with no cached prefix and few rows."""
+    shard scratch by that scratch's slot table), a chunk with no cached prefix and few rows, and one on an fp8 pool of
+    so many requests that its table would pass CHUNK_TABLE_MAX_ENTRIES."""
     import torch
 
     if topk_indices is None or not save_kv_cache:
@@ -59,19 +63,21 @@ def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     if topk_indices.shape[0] < NO_PREFIX_MIN_ROWS:
         return None
     # the layer's pool as the write below reaches it (no wait for a load-back: only its dtype is read)
-    bf16_pool = self.kv_layers.layer(layer.layer_id).key().dtype == torch.bfloat16
-    return "pool" if bf16_pool else "chunk"
+    if self.kv_layers.layer(layer.layer_id).key().dtype == torch.bfloat16:
+        return "pool"
+    return "chunk" if len(extend) * 2 * topk_indices.shape[0] <= CHUNK_TABLE_MAX_ENTRIES else None
 
 
 def _chunk_as_pool(k, v, layer, extend, cu_seqlens_q):
-    """The chunk's own K/V as a pool of its rows and a table that puts request b's position p at row
-    cu_seqlens_q[b] + p (positions past a request's rows, which no row attends, clamped into the chunk)."""
+    """The chunk's own K/V as a pool of its rows and a table of 2 * rows positions a request that puts request b's
+    position p at row cu_seqlens_q[b] + p (positions past a request's rows, which no row attends, clamped into the
+    chunk)."""
     import torch
 
     rows = sum(extend)
     k_rows = k[:rows].reshape(rows, -1, layer.head_dim).contiguous()
     v_rows = v[:rows].reshape(rows, -1, layer.head_dim).contiguous()
-    positions = torch.arange(max(extend), dtype=torch.int32, device=cu_seqlens_q.device)
+    positions = torch.arange(2 * rows, dtype=torch.int32, device=cu_seqlens_q.device)
     table = (cu_seqlens_q[:-1, None] + positions[None, :]).clamp_(max=rows - 1)
     requests = torch.arange(len(extend), dtype=torch.int32, device=cu_seqlens_q.device)
     return k_rows, v_rows, table, requests
