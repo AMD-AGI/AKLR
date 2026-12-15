@@ -7,8 +7,8 @@ pages carry the evidence.
 
 ## Read first, in this order
 
-1. `kb/SKILL.md`, Stop: bounded waits, per-call scratch, compile outside capture, the timer floor (on main: Rules
-   that hold everywhere; the timer floor is `pitfalls/profiled_timer_floor.md`).
+1. `kb/SKILL.md`, Rules that hold everywhere: bounded waits, per-call scratch, no synchronizing or timing in a
+   captured call; the timer floor is `pitfalls/profiled_timer_floor.md`.
 2. `kb/flydsl/kernels/flydsl_authoring_method.md`: count launches first, when fusion pays, silent failures.
 3. `kb/patterns/launch_floor_small_m.md`: the symptom page that leads to every launch-removal technique.
 4. `kb/gemm/small_m.md` sections 1 and 4: what a node costs on each ruler; split-K fold rules.
@@ -97,7 +97,7 @@ layout; the FlyDSL kernel takes 0.47-0.91 of its time.
 - Size the rows to the model, not to the kernel you started from. A kernel that tiles (query, head) into rows of a
   fixed head count pads what the model lacks: Kimi-K3's MLA verify ran 96 heads in rows of 128. Lowering the
   head count alone (fewer rows of 128) won 1.05-1.14; rows of the 96 heads one query has (the value GEMM 25%
-  smaller, the grid filling the CUs again) won 1.15-1.27 (round 27).
+  smaller, the grid filling the CUs again) won 1.15-1.27.
 - Nothing waits without a bound. A fold that polls is right only while every workgroup is resident, which a
   kernel cannot promise (another stream, another kernel holding CUs): bound the wait and hand the share off, or
   use the last-finisher form, where nobody waits.

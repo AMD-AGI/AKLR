@@ -7,14 +7,16 @@ All numbers: MI355X (gfx950), measured 2026-11-30 unless dated or a knowledge-ba
 | Clock | One more short kernel | Use it for |
 |---|---|---|
 | CUDA-graph replay, back to back (what serving pays) | 1.54-1.61 us (k empty kernels in a graph, slope) | pricing a candidate; the real gain of a fused kernel |
-| validate's clock (`bench_cudagraph`: kernels' traced time in a profiler scope, an L2 flush between calls) | 3.96 us slope; a floor of about 4.4 us per short kernel, true time from about 5.4 us up, on this branch's tracer (`kb/pitfalls/aklr_dispatch_floor.md`); on main since #468 the tracer signals only the timed kernels and the book's `pitfalls/profiled_timer_floor.md` reads about 2.2 us: re-measure before using either | acceptance (speedup >= 1.05) |
+| validate's clock (`bench_cudagraph`: kernels' traced time in a profiler scope, an L2 flush between calls) | a floor of about 2.2 us per short kernel (a one-workgroup empty kernel; more with the grid), 0.4-0.7 us over back to back, since #468 made the tracer signal only the timed kernels; before it 4.0-4.6 us (`kb/pitfalls/profiled_timer_floor.md`; `harness/skills/read-validation/references/dispatch_floor.md`): re-measure on your own tree | acceptance (speedup >= 1.05) |
 | torch profiler in serving | 3.7-4.2 us floor per kernel | counting and ordering kernels, never their time |
 
 Consequences:
-- validate rewards a removed launch about 4 us where serving gains 1.6: a fused kernel's validate speedup is not its
-  serving gain.
-- validate cannot rank kernels below its floor. A sparse-attention kernel in two launches reads 8.66 us on validate
-  and takes 4.38 us in a replay; a one-launch kernel reads 8.99 us and takes 8.27 us. `opcheck` prints both clocks.
+- A validate reading is not what a kernel adds to a graph: an empty kernel reads 0.25-0.69 us more than it adds,
+  three short kernels 0.06-0.34 us less (`dispatch_floor.md`, E11); before #468 a removed launch read about 4 us
+  where serving gained 1.6. A fused kernel's validate speedup is not its serving gain.
+- validate cannot rank kernels below its floor. Under the earlier tracer (before #468) a sparse-attention kernel in
+  two launches read 8.66 us on validate and took 4.38 us in a replay; a one-launch kernel read 8.99 us and took
+  8.27 us. `opcheck` prints both clocks.
 - A trace's kernel durations carry the tracer's cost: `chains` removes about 1 us a kernel (ledger.md) to estimate
   the step without it. Client-side median ITL is the check.
 
@@ -317,7 +319,7 @@ with AKLR on (2026-12-02, main 7ce3f948, one rank's windows at one request; us a
 |---|---|---|---|
 | attention front: norm [quant] -> projection -> norm [quant] -> projection | qkv_a, two norms, q_b: built, -3.4% ITL alone | `_rmsnorm_sinkhorn` 6.6 -> wqkv_a 5.5 -> `_rmsnorm_fake_quant_fp8` 4.3 -> wq_b 4.2, x36 a step: 4-5% | `_per_token_group_quant_8bit` 3.3 -> `kernel_gemm` 6.5, x115, and -> `Cijk` 6.6, x36: up to 3.5% |
 | attention tail: small projection [gate] -> quant -> output projection | value absorb, o_proj: built, -6% ITL alone | `_combine` 4.4 -> `_wo_a_partial` 4.6 -> `_wo_a_reduce` 4.5 -> `_mxfp8_quant` 4.4 -> wo_b, x30: 3% | in the row above (`_fused_sigmoid_mul` -> quant -> GEMM) |
-| MoE front: norm -> router -> gate [sort, quant] -> expert stage 1 | not built | `_rmsnorm_sinkhorn` 6.6 -> `_router_gemv_split_k` 4.5 -> `_router_gate` 4.5 -> `_stage1_0` 21.0, x40: 5-9% | open PR #413 |
+| MoE front: norm -> router -> gate [sort, quant] -> expert stage 1 | not built | `_rmsnorm_sinkhorn` 6.6 -> `_router_gemv_split_k` 4.5 -> `_router_gate` 4.5 -> `_stage1_0` 21.0, x40: 5-9% | built (#413, main 43c6b8b47) |
 
 Both built GLM pairs together: -9.2 / -8.2 / -6.6 / -3.5% median inter-token time at 1, 2, 4 and 8 requests on
 the MXFP4 checkpoint, -12.1 / -11.0 / -8.6 / -5.1% on the FP8 one (same node, same build, the op's measured file
@@ -441,7 +443,7 @@ weights, and on how to lay the stages out:
   larger one's time (the pair above); on Muse a boundary norm and a GEMV in one launch without waiting on each
   other took 8.72 us against 11.5 apart.
 
-Measured by another session on the same GPUs (K3.1, 2026-12-02), two limits to keep in mind: a small-row GEMM's
+Measured on the same GPUs (K3.1, 2026-12-02), two limits to keep in mind: a small-row GEMM's
 re-reads of the x operand and its weight loads draw on one budget, about 8.7 64-lane loads a microsecond a wave,
 hot or cold, so a kernel that reads a weight unit and an x unit per MFMA cannot reach the read-bandwidth roof;
 and a result pushed to another GPU and polled there costs at least 6 us (13-20 ns a 16-byte lane store a CU, in
@@ -560,12 +562,12 @@ design before writing it:
   loads, but through LDS DMA an L2 hit loads no faster than a cold read (about 38 KB/us: Kimi-K3's MoE front at 128
   rows, half its bytes re-read activations, estimated 14 us at 100 and ran 22.5). Writing split-K partial planes
   costs their bytes (15 MB in about 3.5 us, 4.3 TB/s): a wider tile that loads less can lose it back in planes and
-  their fold (round 24). Choose a split-K GEMM's tile by the bytes each CU loads, which are about
+  their fold. Choose a split-K GEMM's tile by the bytes each CU loads, which are about
   2 * (K / s) * (r + c) for an r-row, c-column tile split s ways (r * c / s = M * N / workgroups); L2 hits count
   the same. Kimi-K3's up-projection (N 7168, K 3584) won at 128 rows with s = 2 and one workgroup a 56-column band
-  of all rows, and at 256 with two workgroups a 112-column band, half the rows each (round 26); its 192 rows could
+  of all rows, and at 256 with two workgroups a 112-column band, half the rows each; its 192 rows could
   not go under 745 KB a CU. Where the split's tail is as long as what it saves, stop: Kimi-K3's KDA output
-  projection (N 7168, K 1536, 64-128 rows, 7-9 us) lost every two- and four-way split to its 2-3 us tail (round 28).
+  projection (N 7168, K 1536, 64-128 rows, 7-9 us) lost every two- and four-way split to its 2-3 us tail.
   The per-CU rate is a measured property of a kernel, not a constant: the same 7168 x 1536 kernel loaded about
   47 KB/us a CU cold and 75 warm; deeper operand rings did not help (slower at 2-3 times the depth), more CUs
   issuing the weight stream did (32 idle CUs prefetching into the L2: 7.75 -> 6.86 us cold at 64 rows; 224 -> 256
@@ -578,7 +580,7 @@ design before writing it:
   workgroup's start costs delay x workgroups / resident slots, and so does an empty workgroup between live ones:
   Kimi-K3's MoE gate_up at 128 rows (about 9,700 workgroups) lost 3-4 us to 0.4-0.6 us of job lookup each, and the
   job table's order was worth 12-15 us to its two grouped GEMMs (expert order, compact). An atomic the launch does
-  not wait on still holds its end: about 37 on one word added 2.8 us, 1.3 us over 8 copies (round 25). A stage's time
+  not wait on still holds its end: about 37 on one word added 2.8 us, 1.3 us over 8 copies. A stage's time
   is its bytes per CU over the rate its kernel ran at. A call's working set
   against the L2 (4 MiB per XCD) decides which: each launch of a committed kernel fit, the fused kernel's whole set
   (5.7 MB per XCD at one row) did not.
@@ -606,7 +608,7 @@ Two more ways to remove a launch that are not tiers of a chain:
     share  = launch_price / the served step                       (SKILL step 1; chains prints the trace's)
     calls  = every site the op's point serves in a step: one provider point can serve several layers (Kimi-K3's
              7168 x 1536 GEMM is the KDA and the MLA output projection, 93 calls a step; a fusion with one
-             neighbour reaches only that neighbour's 69, round 28)
+             neighbour reaches only that neighbour's 69)
 
 What a removed launch returns depends on what happens to its kernel's work (replay clock, measured):
 

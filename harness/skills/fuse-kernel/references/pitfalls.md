@@ -64,9 +64,9 @@
   ratio; deliver one by the validating machine's mean.
 - **A width validate passed that serving ran beside a side stream.** vLLM 0.35's MiniMax-M3.1 decode runs the
   shared expert's GEMM on a side stream while the routed experts run (vLLM's own comment there: 15-17 us lost at
-  96-128 rows). The MoE op validated 1.088x at 64 rows (83 us against vLLM's 90.3), alone on its card; served in the
-  milestone's tree, the 8 requests' level (64 rows) read a median ITL of 13.14 ms against 12.62 / 12.57 ms the
-  morning's pair gave without it, the off arms within 1% across both, every other level faster. The same tree had
+  96-128 rows). The MoE op validated 1.088x at 64 rows (83 us against vLLM's 90.3), alone on its card; served in a
+  milestone tree, the 8 requests' level (64 rows) read a median ITL of 13.14 ms against 12.62 / 12.57 ms an
+  earlier pair gave without it, the off arms within 1% across both, every other level faster. The same tree had
   also put the sparse decode on 64 rows, so two arms of that tree at 8 requests told them apart, each with a
   profiler window: on, against on with the MoE op alone turned off (`AKLR_DISABLE`). The ITL 13.12 against 12.50 ms;
   the MoE segment of a layer 127.4 against 111.2 us; the op itself 110.3 us served, 1.33x its validate time, where
@@ -92,7 +92,7 @@
   of two runs of one code (1.5%). The -4.2% first reported at 128 rows was against another candidate, the
   starting kernel having failed to build that round: a ratio counts against the start timed in the same round.
   Twice more since, a `vmcnt(0)` read in the ISA and priced as microseconds to save gave nothing measured: the
-  shared expert's tile read, and route A's gate-up structural skeleton at 8 and 16 rows (10 of 12 K tiles behind a
+  shared expert's tile read, and a gate-up structural skeleton at 8 and 16 rows (10 of 12 K tiles behind a
   `vmcnt(0)` at 8 rows, priced at 4-6 us: the next two K tiles' loads issued early, the weights first, the grid
   cut). In one round, 8 rows: the skeleton 33.00 us against the start's 32.15, slower, and a variant that only
   deepened the pipeline 31.59, 1.7% faster; 16 rows: level. At these row counts a wait the ISA shows is not time
@@ -106,7 +106,7 @@
   1.4.1 with the decoder the skill uses gave ATT's per-instruction totals only, no per-wave timeline files.)
   Too few loads in flight, which one wave's deeper prefetch did not change; the way not tried there raises the loads in
   flight across waves: split-K or a smaller tile, more workgroups resident at once, or fewer VGPRs (106 there) for
-  more waves a CU. That is a structural change, the next step for route A's gate-up at 8 rows if it is moved again.
+  more waves a CU. That is a structural change.
 - **A mixed step's idle read on its CPU span.** `fuse_kernel mixed` took a step's kernels by the runtime calls its
   CPU span launched; on a profiled window's eager mixed steps (vLLM 0.35 at c48) that left out the all-reduces another
   stream ran (2 of 244 NCCL kernels, 326 of 3804 kernels) and read the GPU 91% idle. Taken as every kernel within the
@@ -141,14 +141,14 @@
   off.
 - **A width's best config alone that ranked last beside the side stream.** MiniMax-M3.1's MoE op at 64 rows: the
   config the forge kept on a card to itself (1.10x vLLM there) read 0.91x on `opcheck --beside`, last of 35 variants,
-  where vLLM's own tiles in our kernel read 1.01-1.03x and the best variant 1.02-1.04x over two turns, at the noise.
+  where vLLM's own tiles in the kernel read 1.01-1.03x and the best variant 1.02-1.04x over two turns, at the noise.
   A width served beside a side stream is swept on the concurrent clock, never only alone.
 - **A forge whose op adds with atomics cannot hold a bitwise race gate.** MiniMax-M3.1's c48 MoE start (its second
   stage adds each route into the output with atomics) gave two runs on the same inputs 1.3e-3 apart, so its forge
   ran with `FORGE_NONDETERMINISTIC=1`, the reason written. Before delivery such an op runs the same inputs several
   times: each run within the contract's bound, and the runs no further apart than the start's own spread, measured on
   the same card and inputs first and kept in the forge's report as the criterion.
-- **A shared disk that filled and took its writers with it.** The cluster's NFS filled one night (not by our runs):
+- **A shared disk that filled and took its writers with it.** A cluster's NFS filled once:
   for half an hour a new file there failed with "Disk quota exceeded" while `df` still showed hundreds of GB free.
   A pod's job runner that failed to write its status file exited, and the pod with it; the fillers and the
   utilization samplers writing logs there died on three nodes. A long-lived script writes its logs and products to
@@ -210,8 +210,8 @@
   on the group's own gloo group (`all_gather_object`) and opens them (`hipIpcOpenMemHandle`), as AKLR's
   multi-rank kernels do: right in both. `carry --audit` names a source that uses the pool or the default store.
   vLLM 0.35's own custom all-reduce on ROCm takes the same pool: every multi-rank op whose baseline runs on
-  vLLM's TP group failed validate as a platform fault until the bench's ranks met on a TCP store on the
-  loopback (a core change, made for this and reviewed by the core's owner).
+  vLLM's TP group failed validate as a platform fault; the bench's ranks meeting on a TCP store on the loopback
+  fixed it (a core change, not in AKLR).
 - **A cache fence a wave on uncached peer memory.** A one-launch all-reduce + RMSNorm skeleton whose flag protocol
   wrote its L2 back (`buffer_wbl2 sc0 sc1`) before each wave's flag and invalidated it (`buffer_inv sc0 sc1`) before
   each slot it read took 144 us at 8 rows on four MI355X where vLLM's call took 15; its peer buffers were
@@ -251,7 +251,7 @@
 - A capture made before `fk_calls` recorded strides (a tree packed with an older harness) holds shapes and dtypes only: key-check takes its tensors contiguous and its verdict line says so. No verdict on strides, offsets or alignment then holds: MiniMax-M3.1's draft attention K and V, split from a [B, H, N, 2*hs] cache (strides [32768, 256, 32768, 1]), were read as dense and turned away. A capture is of the framework's function, not of what the route hands the op: the route's own changes (a 0-dim scale viewed as (1,), a window list made a tuple, a layout named) go in `--set`, else every call reads out of contract. Pack the capture's tree with `pack-tree --harness-ref` at the skill's head.
 
 - **A served count filled in between two measured widths.** MiniMax-M3.1's MoE contract drew its routes from the
-  experts a served step reads: 40 at 64 rows and 54 at 128, a chord between the 16 and 336 rows the 12-12 routes run
+  experts a served step reads: 40 at 64 rows and 54 at 128, a chord between the 16 and 336 rows the routes run of 2026-12-12
   measured. That run had no c8 or c16 decode step at all: vLLM's decode glue routes inside itself at 24-192 rows and
   the recorder sits on the router. Serving reads 65 and 82 there. The kernel tuned on the chord read 1.05-1.07x
   against vLLM's path on validate's clock and 0.94-1.02x on serving's routes; validate read 80 us at 128 rows where
@@ -265,10 +265,11 @@
   served pair read the step 2.8% shorter, four more (two of each, c8, the delivered tables) within the noise
   (-0.3% and +2.8%): the kernels' 0.1-0.2 ms a step went to the overlap given up, end to end nothing. validate times
   the op alone and reads neither; a change that moves work across a stream's join counts by a served pair.
-- **validate's floor flatters and hides.** A short kernel reads about 4.4 us on validate's clock with this branch's
-  tracer, though not every one (a `fill_` launch read 2.1 us in round 26: time the one you remove): a removed
-  launch reads as up to 4 us saved where serving saves 1.6, and two kernels under the floor cannot be told apart
-  ([method.md](method.md), What one launch costs). Judge on both clocks (`opcheck`).
+- **validate's floor flatters and hides.** A short kernel reads at a floor on validate's clock, about 2.2 us or more
+  by its grid (about 4.4 us before #468 made the tracer signal only the timed kernels): time the one you remove. A
+  removed launch's reading is not what it adds to a graph (before #468, up to 4 us saved where serving saved 1.6),
+  and two kernels under the floor cannot be told apart ([method.md](method.md), What one launch costs). Judge on
+  both clocks (`opcheck`).
 - **A warm single-GPU estimate undershot.** 32 calls back to back with warm caches predicted 0.44 ms a step for
   the quantizer-into-GEMM fusion; serving gained 0.86 ms: between a layer's two calls the caches go cold, and a
   removed kernel takes its cold reads with it. Price by launches, expect more, and measure in serving.
@@ -278,12 +279,12 @@
   screen; read it before and after.
 - **Fusing what upstream already fused.** vLLM's monokernel paths and SGLang's newer images fuse whole layers at
   some row counts and flags; a chain taken from an older trace can be gone. Check the image the model is served
-  with and the framework's in-flight PRs first.
+  with and the framework's unmerged PRs first.
 - **A fusion priced against the model's code, not against what the trace launches.** MiniMax-M3.1's draft layer's
   input norm and MXFP8 quantization read, in the model's Python, as a norm, a residual add and a quantization: a
   fusion priced at 4.5-5 us a layer. vLLM already ran that stretch as two fused launches (`_gemma_fused_add_rmsnorm_kernel`
   and a quantization kernel, 4.9 us together at 7 rows), and the new single launch came out 0.42-0.62x on the card
-  (12-14). Before pricing "fold X and Y into one launch", count and name the kernels the served trace shows for that
+  (2026-12-14). Before pricing "fold X and Y into one launch", count and name the kernels the served trace shows for that
   stretch: the saving a fusion can claim is the trace's time for the stretch less the new kernel's measured time.
 - **A segment's microseconds from another clock do not add up on validate's.** The c48 MoE front was priced at 8.4 us
   saved a layer, from its author's own bench of the unit. On `validate`'s clock the unit's first launch took 17.3 us,
@@ -295,12 +296,12 @@
 - **A server slow to load on a pod is not always the page cache.** serve_trace's warm.py line says how much of the
   weights the cache holds; at 99% the slowness is elsewhere. On a SaFE pod (128 cores) with two or three servers
   loading at once, MiniMax-M3.1's shards took 25-47 s each and its weights 1378 s; the same server alone was ready
-  in 716 s (12-14). Stagger the loads of a pod's servers, or serve on a node. serve_trace drops the cache
+  in 716 s (2026-12-14). Stagger the loads of a pod's servers, or serve on a node. serve_trace drops the cache
   only below 200 GiB of the host's free memory or where the recipe pins a CPU KV cache, and neither held.
 - **Two trees' jobs at once on a pod on stack.json's AITER.** With the recipe's `"aiter": "stack"`, gpu_task's box
   installs the tree's AKLR into the pod's one Python (install_aklr.sh), not by PYTHONPATH as on the image's AITER:
   a second tree's box installed beside a running task swaps the AKLR that task serves for its own (two trees' served
-  checks queued on one SaFE pod, MiniMax-M3.1, 12-14). gpu_task now refuses a box of another tree while a task of the
+  checks queued on one SaFE pod, MiniMax-M3.1, 2026-12-14). gpu_task now refuses a box of another tree while a task of the
   installed one runs, and a task whose box's tree was replaced since; submit a pod's jobs of different trees one after
   another, or give each tree a node.
 - **A fused path the image ships and the recipe refuses.** MiniMax-M3.1-Flash's survey priced its c1 / c2 light
@@ -371,10 +372,10 @@
 - **A kernel's time on a second stream is not its floor.** A framework that overlaps two branches on two streams
   (vLLM's shared expert beside the router) shows both branches' kernels longer than they are alone: a 4 MB router
   GEMM read 19 us. Do not price such a kernel from the trace; time it alone.
-- **A stretch off the critical path.** A fresh agent, given only this skill (2026-12-04), fused Kimi-K3.1's shared
-  experts on vLLM (gate_up, SiTU and down: 3 launches to 2, right at 46 row counts, served at 15-125 rows on all 8
-  ranks). It priced them at 2.5-2.9% of the step from another session's rocprofv3 trace of an earlier build, in
-  which every graph node sat on one queue. End to end: +0.2%, decode steps unchanged (21.065 against 21.088 ms at
+- **A stretch off the critical path.** Kimi-K3.1's shared experts on vLLM, fused from this skill alone (2026-12-04)
+  (gate_up, SiTU and down: 3 launches to 2, right at 46 row counts, served at 15-125 rows on all 8 ranks), were
+  priced at 2.5-2.9% of the step from a rocprofv3 trace of an earlier build, in which every graph node sat on one
+  queue. End to end: +0.2%, decode steps unchanged (21.065 against 21.088 ms at
   40 rows). In the build it served, the shared experts run on a second stream beside the 90-110 us routed-experts
   kernel; a trace of that build showed them in parallel, and moving them to the main stream slowed the step by
   only 0.16-0.43 ms. Read the stream in the source and trace the build being served before pricing.
@@ -483,7 +484,7 @@
   route pass `out`, and check the served lines (step 10) before an A/B: the DFlash op's first arm counted for
   nothing.
 - **A wait-free fold that was right and slower.** Kimi-K3's split-K GEMMs had their polling fold swapped for the
-  last finisher's, with a launch tag (12-06): right under every stress (1-64 CUs, the latest arrival rotated, stale
+  last finisher's, with a launch tag (2026-12-06): right under every stress (1-64 CUs, the latest arrival rotated, stale
   tags, preemption), and 2-26% slower, up to 73% for a 16-way split (n1280), most for reducer kernels with many
   slices (n8448, 7 slices, 10-26%); 83 of 141 workloads fell under 1.05 and two files lost every workload. The
   polling fold ran its reduction beside producers still storing, or spread it over the slices (the book's E41:
@@ -491,59 +492,59 @@
   the tile shape and the split anew with the fold, not the synchronization alone, and time the new fold before it
   replaces a waiting one.
 - **One IR dump for two kernels.** `FLYDSL_DUMP_IR=1` names its files by the kernel's name, and builds of one
-  source share it (`gemm_0`): dumping two variants in one process left the last one only (round 26). Dump each
+  source share it (`gemm_0`): dumping two variants in one process left the last one only. Dump each
   variant in a process of its own before reading counts off the ISA.
 - **A faster front that lost the op.** Kimi-K3's SGLang MoE front at 64 rows ran 6.6 us faster split along K, but
   the split moved the shared experts' 11 MB down projection out of the router launch, where it ran beside the
   routing and cost nothing, into a launch of its own, bound by its bytes: +2.6-4.8 us, and the op lost on every clock
-  (round 24, 12-06). At 128 rows the same front won (36.4 -> 24.4 us; the op 302.9 -> 293.4 cold). Price what a
+  (2026-12-06). At 128 rows the same front won (36.4 -> 24.4 us; the op 302.9 -> 293.4 cold). Price what a
   change moves out of its hiding place, and time the whole op, not the kernel you rewrote.
 - **validate's first file reads low.** An unchanged copy of Kimi-K3's SGLang MoE op, timed as a candidate against
-  itself, read 0.997 when it was the run's first file and 1.010 when it was second (round 24, 12-06): the first
-  file's first trial runs about 9 us slow. The round's candidate read 1.040-1.041 first and 1.053-1.056 after a
+  itself, read 0.997 when it was the run's first file and 1.010 when it was second (2026-12-06): the first
+  file's first trial runs about 9 us slow. The candidate read 1.040-1.041 first and 1.053-1.056 after a
   warm-up file, on either side of the 1.05 entry threshold. A new file counts as over 1.05 only when both readings are:
   measured alone (first in its run) and measured after a warm-up file (a copy of a costlier committed file of the op,
   saved as a new file: validate times only files new or changed against `--base`, so a committed file left as it is
   is not run, and both readings are the "alone" one; [tools.md](tools.md), validate); report both for a
-  ratio of 1.03-1.07, and the self-copy's ratio as the ruler's offset. A repro (12-06) found the first file's first
+  ratio of 1.03-1.07, and the self-copy's ratio as the ruler's offset. A repro (2026-12-06) found the first file's first
   trial 3-4% slow on one side, the candidate's or the incumbent's (30 us and 300 us ops alike: a fraction, not a
   fixed time), so that file's ratio moves 1-1.6% either way; and the 300 us MoE op's self-copy read 0.989-1.009 in
   any position: on it the ruler cannot tell 1% apart. For a provider op under `--base` the opponent is the
   framework's baseline, not the incumbent: a self-copy reads its own speedup. Compare its microseconds with the
   ones CI stored, not its speedup: the baseline itself drifts, and a self-copy's speedup moved 0.97-1.09 while its
-  microseconds stayed within -1.3 / +0.9% (round 27; round 26: within +0.9 / -1.7%). No first-file penalty showed
-  at 20-40 us (rounds 26, 27: under 0.5%).
+  microseconds stayed within -1.3 / +0.9% (in another run within +0.9 / -1.7%). No first-file penalty showed
+  at 20-40 us (under 0.5% in both runs).
   validate times its files most expensive first (workloads x input bytes), not in the order they are given:
   "alone" is the file in a run of its own, and "after a warm-up" needs a warm-up file that costs more, copied as a
-  new file (round 27 used another committed file of the op with twice the workloads).
+  new file (one run used another committed file of the op with twice the workloads).
 - **A bench that bypassed the builder.** A FlyDSL kernel timed by importing its `kernel.py` as a plain package ran
   30-55 ms a call: without an explicit compiled function, FlyDSL 0.5 traces the whole kernel again in Python on
   every call. AKLR's builder installs a cache for schemas it loads, so served ops trace once. Load a candidate
   through the builder (`opcheck`, validate, or the builder's own loader), the path serving takes, in every
   single-card bench; a graph replay hides the cost, an eager call pays it.
 - **A launch worth keeping.** Kimi-K3's SGLang MoE at 128 rows spends 4.6 us on `_build_jobs`, which writes the
-  grouped GEMMs a compact job table in expert order. Nine ways of doing without it (round 25: atomics into
+  grouped GEMMs a compact job table in expert order. Nine ways of doing without it (atomics into
   per-expert slots, job = expert number, a lookup at each workgroup's start) all cost more than the launch, and the
   best was 1% slower than with it. Before removing a launch, price what it hands the next stages (order, density),
   not only its own time.
-- **Per-kernel times differ between arms.** One file put in two arms of one comparison read 3-5 us apart per kernel
-  (round 25). Compare per-kernel splits only within an arm or against a self-copy arm; for a margin of 1% or less,
+- **Per-kernel times differ between arms.** One file put in two arms of one comparison read 3-5 us apart per kernel.
+  Compare per-kernel splits only within an arm or against a self-copy arm; for a margin of 1% or less,
   run one validate over [a self-copy, A, B].
-- **A core dump in the checkout.** A GPU fault under a lock left a 17 GB core in the tree twice (round 25), and a
-  scratch tree's `git add -A` once packed three of them (53 GB on NFS, 12-03). Start every GPU task with
+- **A core dump in the checkout.** A GPU fault under a lock left a 17 GB core in the tree twice, and a
+  scratch tree's `git add -A` once packed three of them (53 GB on NFS, 2026-12-03). Start every GPU task with
   `ulimit -c 0` and `HSA_COREDUMP_PATTERN=/dev/null`, and look before `git add -A`.
 - **A served check counting a size served in a graph's capture from the trace's lines alone.** AKLR_TRACE prints an
   `[aklr op]` line once a process: a size the load's eager profile run served already prints nothing more when its
   graph is captured, and the capture's window counts it 0 (K3.1's MoE prefill at 10240 rows judged FAIL,
-  12-15). A size served at load wants direct evidence of the replay: one step padded to that size, and a profile
+  2026-12-15). A size served at load wants direct evidence of the replay: one step padded to that size, and a profile
   trace of it (rocprofv3 or the engine's) showing the op's kernel by the name `census` gives it; the log's lines are
   corroboration, and `census --served` is not that evidence (it picks the scenarios from the log and times the kernels
   alone on a card). And a GEMM sharded inside an op is not the op's rows: vLLM 0.35's K3.1 at 8192 rows or more
   computes the routed down-proj's GEMM on ceil(T/8) rows a rank and all-gathers, so a log's m=1280 is the GEMM's
   shard, not a MoE taking another path.
-- **A forge searched from a start slower than serving.** The 384-row mxfp8_linear forge (MiniMax-M3.1, 12-15) carried
+- **A forge searched from a start slower than serving.** The 384-row mxfp8_linear forge (MiniMax-M3.1, 2026-12-15) carried
   AITER's FlyDSL GEMM with the 384-row tile configuration for 256, 384 and 512 rows, where AITER picks a configuration
-  a row count from its tuned table: the start read 0.925x serving at the forge's prepare, nobody read it before the
+  a row count from its tuned table: the start read 0.925x serving at the forge's prepare, it was not read before the
   search, and two rounds only caught it up. Carry a start with the table it is chosen from; the forge's prepare now
   reads each case against serving and holds a LOW start (`FORGE_START_MIN`, `FORGE_START_ALLOW`).
 

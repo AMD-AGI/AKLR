@@ -106,7 +106,7 @@ What the look has found ([references/ledger.md](references/ledger.md), [referenc
 - A serving trace of the model at the batch sizes it is served at, with AKLR on and `AKLR_TRACE=all`
   (torch-profiler windows: `serve_trace.sh` captures them; so does any `/start_profile` window). One rank's trace for
   the segments; every rank's, of the same window, for `pace`. On an image whose torch profiler records no GPU
-  activity (Kimi-K3.1's own vLLM image, 020490a; not the stack's vLLM 0.35, where `serve_trace.sh`'s windows come
+  activity (the Kimi-K3.1 ROCm preview image; not the stack's vLLM 0.35, where `serve_trace.sh`'s windows come
   first) take a rocprofv3 trace and convert its CSV with `harness/scripts/fuse_kernel/rocprof_trace.py` (the verify's
   tokens a request and a kernel that gives the rows, from the model's page). Never wrap `vllm serve` in rocprofv3
   from its start on vLLM 0.35 (pitfalls.md: a server rocprofv3 intercepts from its start that never got ready).
@@ -127,24 +127,21 @@ What the look has found ([references/ledger.md](references/ledger.md), [referenc
 
 ## Rules a campaign keeps
 
-Lessons of a 72-hour campaign on DeepSeek-V4.1-Flash and of MiniMax-M3.1-Flash's daily row, which the procedure
+Lessons measured on DeepSeek-V4.1-Flash and on MiniMax-M3.1-Flash's daily row, which the procedure
 below holds to on every model:
 
-- **Tests take under a tenth of the time** (the user's rule, 12-13). An op goes on once validate passes (the
+- **E2e and accuracy run at milestones, not for every candidate.** An op goes on once validate passes (the
   contract's SNR and accuracy bounds): no e2e pair, GSM8K or NIAH, stress, repeat or diagnostic arm of its own.
   E2e and accuracy run at milestones: every op that has passed so far in one tree, one AKLR off/on pair at the daily
-  levels, one pass, and one accuracy point. Stress and the bitwise checks run once, before a PR is pushed. Keep the
-  ledger in the campaign's evaluation table: each hour, the test card-hours over the card-hours the campaign holds,
-  and the session time tests took over the session's. A test that would take either past 10% waits for the next
-  milestone. Machines go to the kernels first: one forge a card, several lines at once. MiniMax-M3.1-Flash's first
-  12.7 hours ran an on/off pair, accuracy and stress after each op: tests took 98 of the 128 card-hours that ran (32%
-  of those held), kernels 22. Under the rule its tests went to none from the next hour to its first milestone, three
-  forges ran at once and then four, and the sparse decode forge went from 14 candidates past validate to 54 in under
+  levels, one pass, and one accuracy point. Stress and the bitwise checks run once, before a PR is pushed. A test
+  that is not due waits for the next milestone. Machines go to the kernels first: one forge a card, several lines at
+  once. On MiniMax-M3.1-Flash, dropping the on/off pair, accuracy and stress that had followed every op let three
+  forges run at once and then four, and the sparse decode forge went from 14 candidates past validate to 54 in under
   four hours (1.229x, then 1.665x).
-- **A PR asks for Copilot's review once** (the user's rule, 12-13). Its findings are fixed and pushed, and no
+- **A PR asks for Copilot's review once.** Its findings are fixed and pushed, and no
   review is asked for again on the fixes: each new round finds something of the same kind. A later thread that
   argues from an extreme value the op never takes is answered in a line and resolved, with no change to the code.
-- **FlyDSL first** (the user's rule, 12-13). The start a forge times, a hand-written skeleton and every candidate
+- **FlyDSL first.** The start a forge times, a hand-written skeleton and every candidate
   are FlyDSL; a kernel carried from the framework in another language is the baseline to beat, read for its
   structure. Another backend needs its reason in the brief and the progress: the FlyDSL feature the kernel needs
   and FlyDSL lacks, named. `forge_task prepare` refuses a Triton or Gluon run without `--why-not-flydsl` (the
@@ -157,8 +154,8 @@ below holds to on every model:
   The pair runs the daily recipe as it is: the daily row sets no `AKLR_MIN_SPEEDUP`, so AKLR serves an op only at
   the points validate measured at 1.05x or more, and an op under it at a served point gains the row nothing there;
   an arm with a setting the recipe lacks (the speedup floor at 0) is a diagnosis, not a gain. A PR gains where one
-  level is past 2% against the off arm in throughput, a step's time or the TTFT, in every pass of the pair (the
-  user's rule, 12-13: one level, not an average over the levels); `pair_report` says which (`## PR gate`).
+  level is past 2% against the off arm in throughput, a step's time or the TTFT, in every pass of the pair (one
+  level, not an average over the levels); `pair_report` says which (`## PR gate`).
   AKLR off against on is the row's gain, not one PR's: the on arm also serves main's routes for the model, which
   move the row on their own (MiniMax-M3.1-Flash's main, AKLR off against on: +2.9% decode rate at 1 request,
   -4.2% at 2). A PR's own share is read at a milestone: main's own off/on pair divided out is an estimate, and an
@@ -461,7 +458,7 @@ below holds to on every model:
      folded with a K-split GEMM's sums: 3.6-6.5 us a call on Kimi-K3.1 where the sums must be bitwise repeatable,
      less with the fold's inputs prefetched: method.md, What still pays past 16 rows), and where the rules leave a
      range across the bar, the return has fallen anywhere in it: weigh it with the work (Kimi-K3 vLLM's KDA decode at
-     8 requests, 1.45-2.3% (a blind agent's price on the served step, the rules below applied), returned 1.9%; its latent up-projection, against the served step: 2.3 / 2.1% at 8 / 16
+     8 requests, 1.45-2.3% (the price on the served step by the rules below), returned 1.9%; its latent up-projection, against the served step: 2.3 / 2.1% at 8 / 16
      requests with its floor kept, 1.4 / 1.25% with it halved, 0.6 / 0.5% for its launches alone; served, 0.18 ms a
      decode step at 16 requests, about the last: 2 us a call against 6.1 traced, its kernel 1.2 us under the addmm it
      replaced).
@@ -493,13 +490,12 @@ below holds to on every model:
      attention all-reduce to the MoE all-reduce, as one launch at 1-16 rows under `--monokernel`, which the daily
      recipe is refused for its NVFP4 KV, DSpark drafts and DBO, none of which that launch reads: carry such a path in
      before pricing anything it covers, and list what it does not match, as that checkpoint's MXFP8 shared experts
-     against the launch's MXFP4 slot), an upstream PR, AKLR's own open PRs on the same function (on 2026-12-01 every model
-     line had open PRs on its attention segment; on 2026-12-04 six PRs on Muse's ops opened in the hour before an op
-     on the same functions was built), its ops with `ranks` in their contract and `aklr/plugins/sglang/monokernels`
+     against the launch's MXFP4 slot), an upstream PR, AKLR's own open PRs on the same function (a model line's attention
+     segment often has some, and several can open within an hour), its ops with `ranks` in their contract and `aklr/plugins/sglang/monokernels`
      on origin/main (ops that span a collective and whole-layer kernels are not routes on a segment, and a census of
      routes does not show them), and its branches (`git branch -r | grep <the function's words>`, and `git log --all
-     --grep <words>` for local and test branches: one of 2026-11-20 held a 626-line FlyDSL kernel for the stretch a
-     later test rebuilt); without GitHub (no `gh`), read origin/main and the model's stack branch, and the open
+     --grep <words>` for local and test branches: a test branch once held a 626-line FlyDSL kernel for a stretch
+     that was rebuilt later); without GitHub (no `gh`), read origin/main and the model's stack branch, and the open
      PRs' heads where the remote serves them (`git ls-remote origin 'refs/pull/*/head'`, then `git fetch origin
      pull/<n>/head` for a candidate); say in the report that the PR list was not read. The same stretch fused in a
      sibling image (Kimi-K3.1's vLLM image runs the KDA decode that Kimi-K3's does in three launches as one) is the
@@ -508,8 +504,8 @@ below holds to on every model:
    - **The work, then rank.** Price the work too. A kernel inside an op is a new schema for the whole contract,
      but not a rewrite of all of it: in the op's own language (Triton, gluon, FlyDSL as it is written) only the
      stage changes and the rest is copied. Kimi-K3's SGLang latent MoE is one Triton schema of about 2,000 lines; a
-     FlyDSL rewrite of the whole op lost (its expert stages ran 209 us where the Triton ones ran 182), and round 24
-     replaced only the front, in Triton, 36.4 -> 21-22 us at 128 rows. Rank by what returns against the hours to a
+     FlyDSL rewrite of the whole op lost (its expert stages ran 209 us where the Triton ones ran 182), and replacing
+     only the front, in Triton, took it 36.4 -> 21-22 us at 128 rows. Rank by what returns against the hours to a
      checked kernel and the hours the machine has left. Without a trace, aiter's tuned tables
      (`aiter/configs/model_configs/*tuned_gemm*.csv`, the model's name at either end) give the incumbent GEMM's time
      at each row count.
@@ -564,7 +560,7 @@ below holds to on every model:
      fit, and no schema until it is picked; a capture (`serve_trace --calls`) records an integer tensor's range, which
      says whether -1 pads it. The pools they address (a block table's pages too, by the ids that fit) are var axes of
      any size, drawn small in the workloads (served sizes are gigabytes a trial; a pool in the points keyed
-     MiniMax-M3.1's sparse decode on one server's 97166 pages, and the next server's 102727 fell back); a scalar the framework passes from its configuration rather than the batch is served at that value in every graph-captured call (vLLM 0.35 captures attention metadata with max_seq_len = max_model_len, 1,048,576 in MiniMax-M3.1's daily recipe): the contract's range and the bench's workloads cover it and the ratio is timed there; an op whose ranks agree before a call keys the agreement on every axis its dispatcher reads (MiniMax-M3.1's indexer CP op, a range to 1<<18 and a key without max_seq_len: the agreement made eagerly at a small value was reused at capture, where the dispatcher declined out_of_contract, and one pair's on arm stopped at the engine's start, 12-14; its in-serving check had served eagerly, which never reaches the capture's values, so the check serves the daily recipe with its graphs); a uint8
+     MiniMax-M3.1's sparse decode on one server's 97166 pages, and the next server's 102727 fell back); a scalar the framework passes from its configuration rather than the batch is served at that value in every graph-captured call (vLLM 0.35 captures attention metadata with max_seq_len = max_model_len, 1,048,576 in MiniMax-M3.1's daily recipe): the contract's range and the bench's workloads cover it and the ratio is timed there; an op whose ranks agree before a call keys the agreement on every axis its dispatcher reads (MiniMax-M3.1's indexer CP op, a range to 1<<18 and a key without max_seq_len: the agreement made eagerly at a small value was reused at capture, where the dispatcher declined out_of_contract, and one pair's on arm stopped at the engine's start, 2026-12-14; its in-serving check had served eagerly, which never reaches the capture's values, so the check serves the daily recipe with its graphs); a uint8
      input of a format's bytes gets a TODO(bytes) with the distributions that take its shape; dims of equal size are
      one axis only where the source names them alike (the rest are listed to merge); an MX output pair is checked
      decoded together; a value every call passes alike is pinned in the route's condition; the baseline allocates
@@ -652,8 +648,8 @@ below holds to on every model:
    DIR` writes them from a kernel's module-level constants: `--kernel "$(cat DIR/list)"`). On a shared
    node, build everything before a lock times anything: the candidate's kernels (FlyDSL `COMPILE_ONLY=1`, Triton
    with a CPU driver) and the baseline's JIT modules too (Kimi-K3's MoE baseline built aiter's `module_moe_asm` for
-   minutes inside the first lock). Never build on a host where another session is measuring: a prewarm beside a vLLM
-   arm stalled its engine four times for 60-120 s and halved its c1 throughput (12-06). Build on an idle node, or
+   minutes inside the first lock). Never build on a host where another job is measuring: a prewarm beside a vLLM
+   arm stalled its engine four times for 60-120 s and halved its c1 throughput (2026-12-06). Build on an idle node, or
    in your own lock's window. Then the stress
    the technique calls for (techniques.md, Stress: `opcheck --stress N` for an op's kernel through the builder;
    forge's `driver.py --stress` for a forge task, and for its pick `opcheck --stress` against the start's file too:
@@ -675,12 +671,12 @@ below holds to on every model:
    routed experts at 128 rows read 80 us there and 125 us served (the kernels' own time in the trace), where a dense
    prefill MoE reading its whole 2 GB read the same on both; calibrate a cold clock on a served trace first. The same MoE at 128 rows on copies spread over 8 GiB of addresses still read about 80 us on validate's clock against 125 us served: that gap is not in the caches nor in the address translation. With `--cold` both columns are cold: CI's bar is validate's column of a run without it. For a kernel that streams
    its weights the cold replay and validate's clock decide, as serving reads weights cold: Kimi-K3's up-projection
-   at 128 rows won cold (1.13x) and lost warm (0.94x) (round 26). When the cold replay and validate's clock disagree, a kernel has to win
+   at 128 rows won cold (1.13x) and lost warm (0.94x). When the cold replay and validate's clock disagree, a kernel has to win
    on both: validate is the bar CI measures, the cold replay what serving pays (an L2 prefetch started earlier ran
-   faster cold and slower on validate, which flushes the caches before each call: round 28). Many variants fit one lock: keep their schemas
+   faster cold and slower on validate, which flushes the caches before each call). Many variants fit one lock: keep their schemas
    outside the tree and pass them to `opcheck --also` (8 variants x 3 row counts in about a minute). The baseline runs in the
-   shell's environment: set the recipe's `launch.env` first (a model with no recipe: the environment of the owner's
-   launch script; without it Kimi-K3.1 on SGLang, `SGLANG_USE_AITER=1`, and Kimi-K3's f_b timed hipBLASLt, not
+   shell's environment: set the recipe's `launch.env` first (a model with no recipe: the environment of the model's
+   published launch script; without it Kimi-K3.1 on SGLang, `SGLANG_USE_AITER=1`, and Kimi-K3's f_b timed hipBLASLt, not
    the aiter path that serves; `gpu_task.sh run --recipe R` sets it), and on vLLM the IR op priority as the server
    sets it (`VllmConfig` runs `KernelConfig.set_platform_defaults`, `vllm/config/vllm.py`; the worker then calls
    `kernel_config.ir_op_priority.set_default()`, `vllm/v1/worker/worker_base.py`): without it a norm ran as nine
@@ -743,8 +739,9 @@ below holds to on every model:
    validate's first file reads low). Its speedup is against the contract's
    baseline: where AKLR already serves part of the stretch it overstates what serving gains (Kimi-K3 SGLang's gated
    KDA verify: 3.2x against sglang's own path, 1.38-1.58x against what served). `--under` takes a directory: given a
-   schema file it reports nothing to validate and passes. `forge_task publish` writes a vLLM plugin op's schema under
-   `aiter/provider/`: move it to the op's `impls/`, and rename a file whose kernel changed to its new content hash.
+   schema file it reports nothing to validate and passes. `forge_task publish` writes to the op folder the schema's path
+   names under `plugins/` (`aklr/plugins/<that folder>/impls/...`); a schema kept outside a `plugins/` layout goes to
+   `aiter/provider/<its op folder's name>`.
    The measured file is written under `aklr_validation/schemas/`, not over the schema given: copy it back to serve it
    in a local arm (or point `AKLR_MEASURED_DIR` at it), never into a commit: only CI writes `speedup`, `accuracy` and
    `microseconds`, and audit reports a committed one as `perf_edited`. With measured files laid over the checkout,
@@ -754,17 +751,17 @@ below holds to on every model:
    and the new file, 1.24-1.39x faster on served shapes, lost batches 5, 6, 7 and 10 to the incumbent's larger stored
    numbers. Compare the stored speedups row by row before serving, and measure at the served values of such an axis.
 10. **Prove it in serving**, at a milestone with the other ops that passed validate since the last one, and stress
-    before the PR is pushed (Rules: tests under a tenth of the time). The milestone's tree goes to the node or pod as
+    before the PR is pushed (Rules: e2e and accuracy at milestones). The milestone's tree goes to the node or pod as
     one tarball from `fuse_kernel pack-tree --repo <checkout> --ref <the milestone's branch> --harness-ref <the
     skill's branch> --out <tree.tgz>` ([tools.md](references/tools.md)): a branch of main has none of the skill's
     tools, which the node runs from the tree (`gpu_task.sh`, `pair.sh`, `serve_trace.sh`, `route-check`), and
     pack-tree lays the skill's `harness/` over it, checks those are there and import, and writes nothing where they
-    are not (MiniMax-M3.1's second milestone tree, archived from a branch of main, had none: its pod would have
+    are not (a milestone tree archived from a branch of main had none: its pod would have
     stopped at its first step); put the md5 it prints in the node's script. A pod on stack.json's AITER serves one
     tree's AKLR at a time (its one Python holds it): its jobs of different trees go one after another, as gpu_task's
     box enforces (pitfalls.md: two trees' jobs at once on a pod). Before any arm, `fuse_kernel route-check` in
     the framework's image on the tree: validate installs no route, and a route whose parameters differ from the
-    function it replaces ends the server's start (a K3.1 milestone's on arm, rc 1, on a first parameter `spec`
+    function it replaces ends the server's start (a served arm ended with rc 1 on a first parameter `spec`
     where vLLM's method takes `self`). Serve the model as the daily e2e does (its request count and warm-ups: `serve_trace.sh
     --profile 0 --prompts daily`, [tools.md](references/tools.md), an arm), without and with the change, same node, without
     profiler windows in the runs whose client numbers count, with `AKLR_TRACE=all` (it logs each route and point once
@@ -778,8 +775,8 @@ below holds to on every model:
     SGLang: no gap over 8 s between batch lines, decode or prefill, as a wave of 8K prompts prefills for 9-21 s with
     no decode line, and no decode line at zero throughput), and a polluted arm is rerun once. serve_trace's `c<C>
     plain: ... longest gap` checks the gaps (8 s between SGLang's batch lines, 20 s between vLLM's stats lines);
-    grep vLLM's two strings yourself. A model with no recipe under `benchmarks/perf/e2e_perf/recipes/` (Kimi-K3.1-Pro has none) is served with
-    the launch script its owner runs today, and measured with the daily e2e's client and concurrencies: a launch
+    grep vLLM's two strings yourself. A model with no recipe under `benchmarks/perf/e2e_perf/recipes/` is served with
+    the model's published launch script, and measured with the daily e2e's client and concurrencies: a launch
     rebuilt from vLLM's published K3.1 preset left out the preset's AMD environment block the first time. Run the two
     arms one after the other: an arm's cleanup stops servers by process name, and a second arm in the same container
     dies with the first (a Qwen arm finished 24 of 80 requests that way). An arm with one op off: the daily harness's
@@ -821,7 +818,7 @@ below holds to on every model:
     write the gain it should show: (served us a call before - after) x calls a step / the step, from validate's
     microseconds and the trace's call count, not the gap to the floor. Kimi-K3's up-projection on SGLang at 16 requests was
     priced at 1.7% to its floor; the kernel saved about 1.7 us of 18.6 on about 100 calls a step, 0.4%, and the arm
-    read -0.9 to +0.4% in ITL, inside the base arms' spread (round 26, 12-06). A gain under the spread is shown by
+    read -0.9 to +0.4% in ITL, inside the base arms' spread (2026-12-06). A gain under the spread is shown by
     the served lines and a trace's per-kernel times (`fuse_kernel diff`), not by throughput. Add the op to
     the ledger's table of built ops (Three sources), with what the trace priced before.
     `pair.sh` runs all of this in one command and one lock (`gpu_task.sh run ... -- bash pair.sh --recipe R --model M
@@ -859,8 +856,7 @@ below holds to on every model:
     and pytest on the directories of the tests the branch changed. An error main gives too is main's and does not hold
     the PR; push only with none of the branch's own. A branch based on an older main misses the checks main has added
     since (the copyright header came after MiniMax-M3.1's first branches): pr-lint reads main's scripts, not the
-    branch's. MiniMax-M3.1's six PR branches: tests-scope 26 and 12 lines on two of them before their owner fixed
-    them; then all six clean but one, whose two FlyDSL schemas named no AITER version in `kernel.requires`, which
+    branch's. MiniMax-M3.1's six PR branches: tests-scope 26 and 12 lines on two of them before they were fixed; then all six clean but one, whose two FlyDSL schemas named no AITER version in `kernel.requires`, which
     `export check` fails and main passed; six Kimi-K3 tests failed on every branch and on main alike (the node's
     FlyDSL import), main's own.
 
@@ -875,9 +871,9 @@ below holds to on every model:
 - Do not price a stretch that runs on a side stream beside a longer kernel (step 6).
 - Do not fuse a MoE segment whose expert stages are at the bandwidth floor for the experts' sake: what is left is
   its light kernels, 0-6% of the step.
-- Do not judge by validate's clock alone: on this branch's tracer it reads every short kernel at about 4.4 us, so it
-  overpays a removed launch 2.5 times and cannot see a kernel faster than that floor
-  ([method.md](references/method.md)).
+- Do not judge by validate's clock alone: it reads every short kernel at a floor of about 2.2 us or more (4.0-4.6 us
+  before #468 made the tracer signal only the timed kernels), so it cannot see a kernel faster than that floor and
+  its speedup is not a removed launch's serving gain ([method.md](references/method.md)).
 - Do not let a workgroup wait without a bound for another, and do not add a zeroing or reduce launch to make a
   fold work: the launch is what is being removed ([techniques.md](references/techniques.md), Rules).
 - Do not merge the folds and stages of a chain already fused to its depth and already served right at these rows (step 5; four in-op
