@@ -547,4 +547,3 @@
   a row count from its tuned table: the start read 0.925x serving at the forge's prepare, it was not read before the
   search, and two rounds only caught it up. Carry a start with the table it is chosen from; the forge's prepare now
   reads each case against serving and holds a LOW start (`FORGE_START_MIN`, `FORGE_START_ALLOW`).
-
