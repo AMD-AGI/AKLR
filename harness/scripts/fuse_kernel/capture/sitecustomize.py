@@ -3,8 +3,9 @@ server's PYTHONPATH and set
 
     FK_CAPTURE="<regular expression on contract ids>;<calls kept a point>;<output directory>[;<every k-th call>]"
 
-Every process that imports AKLR's dispatcher then saves, for each point (the axes of a call), the first calls of the
-matching ops: {"contract", "axes", "call"} with every tensor up to FK_CAPTURE_MAX_MB (64) copied to the host and
+Every process that imports AKLR's dispatcher then saves, for each point (the axes of a call), calls of the matching
+ops, every k-th one (7 unless given: a point's first calls are a step's first layers, which route apart from the
+rest) until <calls kept a point> are kept: {"contract", "axes", "call"} with every tensor up to FK_CAPTURE_MAX_MB (64) copied to the host and
 larger ones (weights) left as None, one file a call; a tensor an earlier file holds (a weight's scales) is named
 there, not copied again (`fuse_kernel.records.load` puts it back). Only eager calls
 reach Python: a server replaying CUDA graphs calls the op once a point inside the capture (skipped here) and never
@@ -77,8 +78,8 @@ def _install(module) -> None:
 
     fields = os.environ["FK_CAPTURE"].split(";")
     pattern, per_point, out = fields[:3]
-    # every k-th call of a point: a point's first calls are a step's first layers (DeepSeek-V4.1's first MoE layers
-    # route apart from the rest: the experts they hit read 43% over what the trace allows)
+    # every k-th call of a point: a point's first calls are a step's first layers (one model's first MoE layers route
+    # apart from the rest: the experts they hit read 43% over what the trace allows)
     every = int(fields[3]) if len(fields) > 3 else 7
     calls: Counter = Counter()
     limit = int(os.environ.get("FK_CAPTURE_MAX_MB", "64")) << 20  # a tensor above this is not saved
@@ -90,7 +91,7 @@ def _install(module) -> None:
 
     def key_of(self, call):
         """The call's key; a dispatcher with no table (none of the op's files measured: every call `not_measured`,
-        Qwen3.8-Flash-Next's router_experts on 12-07) still takes calls: key them by the contract's own codec."""
+        a router_experts op of one model) still takes calls: key them by the contract's own codec."""
         if self.table is not None:
             return self.table.lookup(call)[0]
         fn = keyers.get(id(self.contract))

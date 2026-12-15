@@ -16,7 +16,7 @@ again with the daily count of requests.
 A hits file (`hits`) names where each count comes from: a width measured here, or one the run had to measure and did
 not (`missing`): every daily concurrency's rows a step (`expected_widths`: the concurrency times a request's verify
 rows) and every row an op's schema lists (MiniMax-M3.1's MoE half: 24-192, the widths vLLM's decode glue takes). A
-missing width is captured, never filled in from its neighbours: the 12-12 run had none of c8's 64 rows and c16's 128
+missing width is captured, never filled in from its neighbours: one run had none of c8's 64 rows and c16's 128
 (the glue routed them inside itself), the chord from 16 rows to 336 read 40 and 54 experts there, and serving read
 70-86 and 92-97.
 """

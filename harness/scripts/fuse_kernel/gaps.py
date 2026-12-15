@@ -87,7 +87,7 @@ STAGE_US = 1.5  # a hand-off between dependent stages inside one launch costs ab
 # all-reduce's time at 64 rows, measured in a graph replay, is its bytes at REMOTE_WRITE plus 2-3 us
 SYNC_US = 2.5
 REMOTE_WRITE = 330e9  # B/s a rank writes to its peers over xGMI, 8 MI355X: the same whatever the allocation,
-# cache bits, write width or grid (12-08), so a kernel that sends its bytes to the other ranks is bound by it
+# cache bits, write width or grid, so a kernel that sends its bytes to the other ranks is bound by it
 
 
 def _uniform_hit(experts: int, top_k: int, rows: int) -> float:
@@ -564,7 +564,7 @@ def _hash_of(path: str, tree: Path | None, cache: dict) -> str:
 
 def route_code(tree: Path, family: str, cache: dict) -> str | None:
     """The plugin directory under `tree` whose Python names a kernel `family` (a string starting with it:
-    f"k31_dcp_combine_m{mmax}..."): a kernel AKLR's route code builds outside any schema, a monokernel's stage."""
+    f"<family>_m{mmax}..."): a kernel AKLR's route code builds outside any schema, a monokernel's stage."""
     if "texts" not in cache:
         texts: dict[str, list[str]] = defaultdict(list)
         for path in sorted((tree / "aklr/plugins").glob("**/*.py")):

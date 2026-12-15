@@ -215,7 +215,7 @@ PY
         echo "AKLR from $TREE ($(git -C "$TREE" log -1 --format=%h)) by PYTHONPATH for $FRAMEWORK, its entry points in $WORK/meta, nothing installed into the pod's Python; serving AITER: image"
       else
         # install_aklr.sh puts the tree's AKLR into the pod's one Python: another tree's task still serving there would
-        # read this tree's code from then on (two trees' jobs at once on one pod, 12-14), so another tree waits for them
+        # read this tree's code from then on (two trees' jobs at once on one pod), so another tree waits for them
         this=$(tree_id "$TREE")
         if [ -f "$POD_TREE" ] && [ "$(cat "$POD_TREE")" != "$this" ]; then
           busy=$(pod_running | paste -sd, -)

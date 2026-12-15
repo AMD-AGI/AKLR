@@ -26,7 +26,7 @@ hints are counted: none of them holds. It compiles with --hazard-python (a Pytho
 default), the branch's tree then --hazard-path on its PYTHONPATH (that Python's site-packages, a stand-in for a
 library the host lacks). A kernel's last word is still its bits against the reference, or the SQNR bound, on a card.
 
-MiniMax-M3.1's six PR branches on 12-14: tests-scope, layout, copyright and ruff passed on all six; the MSA branch
+Six PR branches of one model: tests-scope, layout, copyright and ruff passed on all six; the MSA branch
 failed `aklr export check` (two FlyDSL schemas' kernel.requires named no AITER version), which main passed; every
 branch's pytest failed six Kimi-K3 tests that failed on main the same way (the node's FlyDSL import).
 """

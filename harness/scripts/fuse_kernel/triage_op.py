@@ -393,7 +393,7 @@ def _workgroups_csv(r: dict) -> int | None:
 
 
 def load_hits(given: str | Path) -> set[int]:
-    """The rows a MoE's routing was recorded at (`fuse_kernel hits`' {experts: {rows: distinct}})."""
+    """The rows a MoE's routing was recorded at: `fuse_kernel hits`' text, or its {experts: {rows: distinct}} JSON."""
     from . import price
 
     found = price.hits_of(

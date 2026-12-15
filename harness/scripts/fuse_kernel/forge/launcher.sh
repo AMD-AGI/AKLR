@@ -12,7 +12,7 @@
 #     --checkpoint: the run's checkpoint started with it (checkpoint.py, detached on the host, lines in
 #     <tag>/checkpoint.log): at MIN minutes the best over the start under LINE stops it after its round, and N rounds in
 #     a row without a KEEP stop it at any time; FORGE_CHECKPOINT_WEIGHTS=ROWS:W,... weights the cases by their row
-#     count (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=). A checkpoint script started by hand beside a run was not for 18 minutes
+#     count (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=).
 #   launcher.sh <tag> <gpu> <regime> stop [--now] [--reason TEXT]   (the reason goes to progress)
 #   launcher.sh <tag> <gpu> <regime> status
 #   launcher.sh <tag> <gpu> <regime> stress                          (driver.py --stress, after forge-finalize)
@@ -347,7 +347,7 @@ hazard_src() {  # the mfma-hazard scan the keep gate runs: beside this script in
 
 ranks_devices_ok() {  # <tree>: its forge_task driver gives validate a device a rank, as an op on several cards needs
   # (the skill's: --devices 0-<ranks - 1>); main's gives --devices 0 whatever the ranks, and prepare then stops at
-  # "cannot supply N resources" (an 8-rank forge, 12-14). Says why on stderr where it does not
+  # "cannot supply N resources" (an 8-rank forge). Says why on stderr where it does not
   python3 - "$1/harness/scripts/forge_task/assets/aklr_forge_driver.py" << 'PY'
 import sys
 from pathlib import Path

@@ -3,8 +3,8 @@
 # the profiler: the daily's load at CONC (8K in, 1K out, PROMPTS requests, default max(10 x CONC, 100)), and a
 # torch-profiler window of SECONDS (4) once the load has served OPEN_AFTER seconds (45), so that the window holds serving's
 # own mix at that level: decode steps and the steps that carry the prefills between them. A load's requests run in
-# waves (equal lengths, the synthetic acceptance): a window shorter than a wave can hold decode steps only (MiniMax-M3.1
-# at c48, 4 s, 12-14), and a load shorter than OPEN_AFTER + SECONDS ends before the window closes (c8's 80 requests run
+# waves (equal lengths, the synthetic acceptance): a window shorter than a wave can hold decode steps only (a 4 s
+# window at c48), and a load shorter than OPEN_AFTER + SECONDS ends before the window closes (c8's 80 requests run
 # about 40 s). The client is stopped once the window's traces are written: RANKS of them (the server's ranks, one
 # file each; unset, the ones there when two looks 2 s apart agree). Out: $FK_OUT/prof/a0/*.trace.json.gz (every
 # rank), $FK_OUT/a0_load.{json,log}; exit 1 where the load ended before the window or no trace came.

@@ -23,12 +23,12 @@ those rows, their floor the larger of the bytes and the matrix work; the dense w
 priced (a prefill's attention is matrix work over the context, sparse or not as the kernel is): its time is listed,
 its room left at 0. The GPU's idle share of these steps is listed apart: they run eager where the graphs stop (vLLM
 captures up to 2048 tokens), and the launches' gaps are host time. Each line is named for the work it opens:
-the collectives for an all-reduce overlapped with the experts (lossless) or quantized (lossy, the user's call), the
+the collectives for an all-reduce overlapped with the experts (lossless) or quantized (lossy: needs an accuracy sign-off), the
 experts for a prefill MoE kernel, the rest for what a profile of them shows.
 
 A window's steps that carry a prefill differ in size (a chunk of one prompt, or of several), and two windows' medians
-are of different steps: `--min-tokens N` reads only those of N tokens or more, priced and on the GPU's timeline (the
-prefill all-reduce's workgroup sweep, 12-15: at 32768-token steps 256 / 128 / 96 / 64 / 48 workgroups read 408.8 /
+are of different steps: `--min-tokens N` reads only those of N tokens or more, priced and on the GPU's timeline (a
+prefill all-reduce's workgroup sweep: at 32768-token steps 256 / 128 / 96 / 64 / 48 workgroups read 408.8 /
 371.8 / 363.6 / 345.7 / 369.1 ms, where every step's median put 96 ahead, its window's steps the smaller).
 """
 
@@ -45,8 +45,8 @@ from . import chains, price
 
 # what each line of the steps that carry a prefill opens (MiniMax-M3.1's c16 / c48 table names them so)
 OPENS = {
-    "collective": "the prefill's all-reduce: overlapped with the experts' chunks (lossless), or quantized (lossy: the "
-    "user's call)",
+    "collective": "the prefill's all-reduce: overlapped with the experts' chunks (lossless), or quantized (lossy: needs an "
+    "accuracy sign-off)",
     "experts": "a prefill MoE kernel at these rows",
     "dense": "the prefill's dense GEMMs at these rows",
     "attention": "the prefill attention (not priced here)",

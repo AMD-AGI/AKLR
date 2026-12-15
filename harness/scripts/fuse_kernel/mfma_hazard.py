@@ -507,7 +507,7 @@ _CARD: list = []  # card(): torch.cuda.is_available() as this process first read
 def card() -> bool:
     """Whether a card is visible, read once, before no_device's answers: with PYTORCH_NVML_BASED_CUDA_CHECK=1 (vLLM's
     image sets it) torch.cuda.is_available() asks device_count(), which no_device answers 1 for, and every schema
-    after the first was drawn on a card there is none of (hipErrorNoDevice; mxfp8_linear's 384-row forge, 12-15)."""
+    after the first was drawn on a card there is none of (hipErrorNoDevice)."""
     if not _CARD:
         import torch
 

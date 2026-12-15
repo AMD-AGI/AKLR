@@ -188,7 +188,7 @@ def deltas(off: dict, on: dict) -> dict:
     return d
 
 
-# A PR's e2e gain (the user's rule, 12-13): one level past this against the off arm, in throughput, a step's time
+# A PR's e2e gain (the project's PR gate): one level past this against the off arm, in throughput, a step's time
 # or the TTFT, in every pass of the pair (--repeat 2: the repeat holds it); no average over the levels asked
 PR_GAIN = 0.02
 _GATE = (

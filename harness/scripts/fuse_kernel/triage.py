@@ -820,7 +820,9 @@ def add_arguments(p) -> None:
         help="a family's grid by hand: one for every level, or a level each",
     )
     p.add_argument(
-        "--hits", default="", help="fuse_kernel hits' {experts: {rows: distinct}}: the rows routed"
+        "--hits",
+        default="",
+        help="fuse_kernel hits' output, its text or routes --hits' JSON {experts: {rows: distinct}}: the rows routed",
     )
     p.add_argument("--hits-op", default="moe", help="the ops --hits speaks for (a pattern on the op's name)")
     p.add_argument(

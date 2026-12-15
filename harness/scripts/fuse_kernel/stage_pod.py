@@ -1,7 +1,7 @@
 """A milestone's script for a SaFE pod's runner, written from its parameters rather than by hand.
 
   fuse_kernel stage-pod --name NAME --tree TGZ [--measured TGZ] --out-dir DIR --model DIR --recipe REL --client DIR
-      [--gpus 0,1,2,3] (--end 2026-12-13T23:20:00Z | --minutes N) [--warm-from WORKDIR] [--copy FILE ...]
+      [--gpus 0,1,2,3] (--end YYYY-MM-DDTHH:MM:SSZ | --minutes N) [--warm-from WORKDIR] [--copy FILE ...]
       (--pair --conc 1,2,8,16,48 [--arms off,on,acc_on] [--accuracy 48 --niah FILE] [--acc-off-from DIR]
          [--a0 SCRIPT [--a0-seconds 4]]
        | --check --conc 1,2 [--counts SCRIPT] [--al-against DIR] [--eval-work DIR]
@@ -10,7 +10,7 @@
   fuse_kernel stage-pod --name NAME --pair --arm off=TGZ@8,1 --arm cp=TGZ,MEASURED@8 --arm nri=TGZ,MEASURED@1 ...
 
 The script the runner takes from its inbox (`# SAFE_GPUS:` its first comment) runs on the pod's own disk under
-/tmp/NAME and writes what is read later to --out-dir on the shared disk: STATUS (ends NAME's OVER mark), and while a
+/tmp/NAME and writes what is read later to --out-dir on the shared disk: STATUS (UTC stamps; ends NAME's OVER mark), and while a
 long step runs, progress.txt, that step's own STATUS copied every 120 s. What a milestone written by hand
 learned is built in:
 - the tree is pack-tree's: its tools (gpu_task.sh, pair.sh, serve_trace.sh, the fuse_kernel package) and TREE_INFO
@@ -24,7 +24,7 @@ learned is built in:
   box's, not a validate's (a validate compiles its op alone; under --warm-min-mb copied, STATUS says the start is cold);
 - --pair: pair.sh's arms (AKLR off with aklr=0, on with the measured files), then each arm's plain passes, the ops it
   served (by contract and result), its server log and the accuracy arms' results copied out: what `fuse_kernel
-  milestone` reads; --acc-off-from copies an off arm's accuracy run already made (the morning's daily);
+  milestone` reads; --acc-off-from copies an off arm's accuracy run already made (an earlier run's);
 - --a0: after the arms, an AKLR-on server with the profiler and SCRIPT's load (SCRIPT CLIENT SECONDS) between, rank
   0's trace copied out;
 - --check: no timed pass (a single arm reads a routing noise as large as a small op's gain): one AKLR-on server with
@@ -39,10 +39,10 @@ learned is built in:
   its timed passes, unrun; a second pass is a run of its own after the first's accuracy, gated so);
 - --pair holds the whole pod (--hold, default its eight cards) and serves on --gpus: no filler beside a timed arm;
   an untimed step (--check) holds the cards it serves on, the runner filling the others: a TP4 check given --hold
-  of all eight left four idle (12-14, a pod at 11% against SaFE's 30%); a --window that times kernels beside
+  of all eight left four idle (a pod at 11% against SaFE's 30%); a --window that times kernels beside
   earlier windows takes --hold as they did, its cards beside idle as theirs were;
 - --jit-seed DIR / --warm-from WORKDIR / --cold-jit: a node's first box on a stack AITER compiles module_deepgemm_opus
-  single-threaded for about 20 minutes (12-15: a card waited 25 minutes, a pod's cards sat at 0%): --image takes one
+  single-threaded for about 20 minutes (a card has waited 25 minutes on it, a pod's cards sat at 0%): --image takes one
   of the three, and gpu_task stops a box with no compiled module and none of them;
 - --image: a node's host with docker rather than a pod (gpu_task's node mode): each box from that image (pulled where
   missing), --ro's directories read-only (the weights on the node's disk), the cards under gpulock (--owner); a
@@ -59,7 +59,7 @@ from pathlib import Path
 
 PROGRESS_EVERY = 120  # seconds between progress.txt copies
 # a timed pair holds the whole pod and runs on --gpus: the runner's filler on the cards beside a timed arm slowed it
-# (a forge's clock 5% on a node; a milestone's c48 read -2.7% with a filler on cards 4-7, its decode 4.9% faster)
+# (a forge's clock 5% on a node)
 POD_GPUS = "0,1,2,3,4,5,6,7"
 MIN_MINUTES = {"pair": 15, "a0": 18, "check": 8}  # a step starts with at least these minutes to --end
 
@@ -91,6 +91,7 @@ def _box(a) -> str:
     """A node's box: the stack's image (pulled where missing), read-only weights, the daily pod's memory cap."""
     if not a.image:
         return ""
+    # --memory 1900g: the memory limit of the daily's CI pod, so a node's box is no roomier than the pod it stands in for
     return (
         f" --image {q(a.image)} --pull"
         + (f" --ro {q(a.ro)}" if a.ro else "")
@@ -133,7 +134,7 @@ def _head(a) -> list[str]:
         f"GPUS={q(a.gpus)}",
         # the cards pair.sh puts in HIP_VISIBLE_DEVICES: a pod's job numbers its cards as the runner gave them; a node's box
         # sees only the cards it was made with, as 0..n-1 (--gpu 4,5,6,7: devices 0-3 in it, and HIP_VISIBLE_DEVICES=4,5,6,7
-        # there is no device at all: the server's workers stop at "requires Triton", 12-15)
+        # there is no device at all: the server's workers stop at "requires Triton")
         *(
             ['CARDS=$(seq -s, 0 $(($(echo "$GPUS" | tr "," "\\n" | wc -l) - 1)))']
             if a.image
@@ -150,7 +151,7 @@ def _head(a) -> list[str]:
             else []
         ),
         'mkdir -p "$W/logs" "$W/src/InferenceX" "$O"',
-        'st() { echo "$(TZ=Asia/Shanghai date \'+%m-%d %H:%M:%S\') $(hostname -s) $*" >> "$O/STATUS"; }',
+        'st() { echo "$(date -u \'+%m-%d %H:%M:%S\') $(hostname -s) $*" >> "$O/STATUS"; }',
         'mem() { echo "cgroup memory $(($(cat /sys/fs/cgroup/memory.current 2> /dev/null || echo 0) >> 30)) of '
         '$(($(cat /sys/fs/cgroup/memory.max 2> /dev/null || echo 0) >> 30)) GiB"; }',
         f'over() {{ [ -z "${{IDLE_PID:-}}" ] || kill "$IDLE_PID" 2> /dev/null; '
@@ -200,7 +201,7 @@ def _setup(a) -> list[str]:
             '  mkdir -p "$W/cache"',
             f'  for d in {q(a.warm_from)}/cache/*; do [ "${{d##*/}}" = pip ] || cp -a "$d" "$W/cache/"; done',
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
-            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
+            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M; the",
             "  # first start then compiled aiter's MoE modules for 12 minutes)",
             f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {a.warm_min_mb} ] \\',
             f"    || st \"(!) the cache copied is under {a.warm_min_mb}M: --warm-from a served box's work directory, not a "
@@ -269,13 +270,13 @@ def _pair(a) -> list[str]:
 def _a0(a, between: str) -> list[str]:
     """A server with the profiler and a load window between (--a0's script, or --window's load_window.sh), never
     beside a timed request; its window long enough to hold a wave's edge (a daily load's requests run in waves: 4 s at
-    c48 held decode steps only, 12-14). Rank 0's trace, the load's numbers and the ops served copied out."""
+    c48 held decode steps only). Rank 0's trace, the load's numbers and the ops served copied out."""
     lines = []
     for arm in a.a0_arms.split(","):
         out, aklr = (
             ("a0", '--aklr 1 --env "AKLR_MEASURED_DIR=$MEAS"') if arm == "on" else ("a0_off", "--aklr 0")
         )
-        # a cold start (716 s on a fresh pod, 12-14) and a long window's traces from every rank: 25 minutes, its log
+        # a cold start (716 s on a fresh pod) and a long window's traces from every rank: 25 minutes, its log
         # copied to progress.txt while it runs
         lines += [
             f'if [ "$(left)" -ge {MIN_MINUTES["a0"]} ]; then',
@@ -328,7 +329,7 @@ def _arms(a) -> list[str]:
             '  mkdir -p "$W/cache"',
             f'  for d in {q(a.warm_from)}/cache/*; do [ "${{d##*/}}" = pip ] || cp -a "$d" "$W/cache/"; done',
             '  st "cache: $(du -sh "$W/cache" 2> /dev/null | cut -f1) copied"',
-            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M, 12-15; the",
+            "  # a validate box compiles its op alone: its caches are not a served start's (131M against 390M; the",
             "  # first start then compiled aiter's MoE modules for 12 minutes)",
             f'  [ "$(du -sm "$W/cache" 2> /dev/null | cut -f1)" -ge {a.warm_min_mb} ] \\',
             f"    || st \"(!) the cache copied is under {a.warm_min_mb}M: --warm-from a served box's work directory, not a "
@@ -391,7 +392,7 @@ def _arms(a) -> list[str]:
             f" {q(envs[name])}" if name in envs else ""
         )
         if name in gates:
-            # the test budget's gate: an arm starts only within its minutes from the first arm's start, else it waits for
+            # a time-box gate: an arm starts only within its minutes from the first arm's start, else it waits for
             # another window whole (never cut inside an arm)
             g = int(gates[name])
             lines.append(
@@ -533,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
         help="the cards the runner gives the script (# SAFE_GPUS:); default --pair the whole pod, --check --gpus",
     )
     end = ap.add_mutually_exclusive_group(required=True)
-    end.add_argument("--end", help="UTC, e.g. 2026-12-13T23:20:00Z: no step starts that cannot end by it")
+    end.add_argument("--end", help="UTC, e.g. 2030-01-02T03:04:05Z: no step starts that cannot end by it")
     end.add_argument("--minutes", type=int, help="the run's minutes from its start")
     ap.add_argument(
         "--min-minutes",
@@ -602,7 +603,7 @@ def main(argv: list[str] | None = None) -> int:
         "--arm-gate",
         action="append",
         default=[],
-        help="NAME=MINUTES: that --arm starts only if the first arm started at most MINUTES ago (the test budget)",
+        help="NAME=MINUTES: that --arm starts only if the first arm started at most MINUTES ago (a time box on the arms)",
     )
     ap.add_argument("--mark", help="the STATUS line that ends the run (default NAME_OVER)")
     ap.add_argument(

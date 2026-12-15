@@ -41,7 +41,7 @@ MODEL_PATH=${FK_MODEL:-${MODEL_PATH:-}}
 CONC=${CONC:-48}
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 BASE=http://127.0.0.1:$PORT
-log() { echo "$(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') $*" >> "$A/STATUS"; }
+log() { echo "$(date -u '+%m-%d %H:%M:%S') $*" >> "$A/STATUS"; }
 [ -d "${IX:-}" ] || { log "no InferenceX checkout (IX=${IX:-})"; exit 1; }
 if [ ! -x "$EV/bin/python" ]; then # the eval client, once: a venv over the image's site packages, lm-eval in it
   mkdir -p "$W/evalcache"

@@ -212,7 +212,7 @@ def scan(g: dict) -> dict:
     }
     if verdict == "skip" and HAZARD is not None:
         # why neither read it: the card's first problem (the CPU's is the summary's) and each try's output, kept
-        # (the 384-row mxfp8_linear forge's card failure was gone with its ISA directory, 12-15)
+        # (a forge's card failure was gone with its ISA directory)
         card = (tried.get("card") or {}).get("problems") or []
         if device == "cpu" and card:
             record["summary"] += f"; on the card: {card[0]}"

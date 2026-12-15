@@ -144,7 +144,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _prepare(args: argparse.Namespace) -> int:
     aklr_root = args.aklr_root.resolve()
-    # FlyDSL first (the user's rule, 12-13): a forge in another backend says why, and its brief carries the reason
+    # FlyDSL is the default backend: a forge in another backend says why, and its brief carries the reason
     if args.kernel_backend != "flydsl" and not args.why_not_flydsl.strip():
         print(
             f"error: a forge in {args.kernel_backend} says why not FlyDSL: --why-not-flydsl '<the FlyDSL feature the "

@@ -84,8 +84,8 @@ book_round() {  # <a line of book_check.py>: the round's BOOK_READ, BOOK_MISSED,
 # summarizer, which starts as the round's result lands, when the book gate fires; orchestration resumes) is deleted as
 # that session ends: its workspace guard counts every new file in the workspace, git-ignored ones too, as a protected
 # file the session changed, and restores the workspace without it ("[lesson] no summary (WorkspaceSafetyError: the
-# read-only session changed the workspace ...)"); the next round's look finds nothing (k31v_kda_pre 12-13: the gate's
-# .stop at 15:50:54, the lesson's restore by 15:51:03, two more rounds). So the stop is an empty DIRECTORY, which no
+# read-only session changed the workspace ...)"); the next round's look finds nothing (a gate's .stop
+# was undone by the lesson's restore within seconds, and two more rounds ran). So the stop is an empty DIRECTORY, which no
 # guard inventories (they list files), and a request, $RUN/stop_after (the last round that may run, and why), to
 # which stop_guard holds the loop where the request came after KernelForge had looked.
 STOP_POLL=${STOP_POLL:-5} STOP_GRACE=${STOP_GRACE:-120}
@@ -434,7 +434,7 @@ fi
 # 3d. the starting kernel against serving, before any search: its times on this stack (the driver's --bench-mode)
 # over baseline.json's (the framework's own call), case by case, into $T/start_vs_served.txt (start_vs_served.py:
 # OK, LOW under FORGE_START_MIN 0.98, UNREAD). A loop does not start on a LOW start unless FORGE_START_ALLOW=<why>:
-# the 384-row mxfp8_linear forge (12-15) searched from 0.925x serving, a carry of one tile configuration for three row
+# a 384-row forge searched from 0.925x serving, a carry of one tile configuration for three row
 # counts, and two rounds only caught it up
 start_vs_served() {
   (cd "$RUN/workspace" && timeout 3600 python3 driver.py --bench-mode) > "$T/logs/start_kernel_bench.log" 2>&1
@@ -485,7 +485,7 @@ python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.0 else 1)" "$H" \
 SCRIPT=$RUN/forge_loop.sh
 # a prepared run whose loop never started has no run_state.json: its first loop is forge_loop.sh, also under --resume
 if [ "$FORGE_MODE" = resume ]; then
-  # a resume goes on: an earlier stop's .stop (a directory since 12-14, a file before) and request go
+  # a resume goes on: an earlier stop's .stop (a directory now, a file before) and request go
   rm -rf "$RUN/workspace/.stop" "$RUN/stop_after"
 fi
 if [ "$FORGE_MODE" = resume ] && [ -e "$RUN/workspace/forge_experiments/run_state.json" ]; then

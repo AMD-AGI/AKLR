@@ -25,7 +25,7 @@ calls; the thread logs how many. The kernel is a launch a routing call (4.6 us o
 A whole-layer kernel that routes inside itself (a monokernel) calls no router: serve the rows it takes without it
 (routing depends on the tokens only); the router calls then show up here. A framework's own decode glue can do the
 same: vLLM 0.35's MiniMax-M3 glue takes the pure-decode steps of 24-192 rows (its FlyDSL widths) and routes inside
-them, so the 12-12 daily routes run recorded 25948 calls a layer at 8 rows (c1), 2871 at 384 (c48), and one at 64 and
+them, so a daily routes run recorded 25948 calls a layer at 8 rows (c1), 2871 at 384 (c48), and one at 64 and
 at 128 (c8, c16). `serve_trace.sh --glue-off 1` serves with vLLM's routed-expert capture on, under which that glue
 steps aside: routes only, that server's times are not serving's. A width the daily serves with too few calls here is
 missing (`fuse_kernel routes --widths`), never filled in from its neighbours.

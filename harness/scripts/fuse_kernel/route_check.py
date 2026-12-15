@@ -6,8 +6,8 @@ the hook checks it when a server starts, on the CPU: no server, no card.
 
 validate tests an op and installs no route: a route whose parameters differ from the function it replaces (a
 name, a kind, the order, a method's first parameter `self`) passes validate everywhere and ends the server's start.
-On 12-13 a vLLM route whose first parameter was `spec`, where vLLM's method takes `self`, cost a K3.1 milestone's
-on arm its whole slot (rc 1). Run this in the framework's image, from the tree, before an arm is served.
+A vLLM route whose first parameter was `spec`, where vLLM's method takes `self`, once cost an arm its whole
+slot (rc 1). Run this in the framework's image, from the tree, before an arm is served.
 
 vLLM: the hook's own check (`aklr.plugins.vllm.hook`, a route's parameter names and kinds in order equal to its
 callee's) and that the caller calls the callee by name. SGLang: its hook checks nothing at start, so a mismatch

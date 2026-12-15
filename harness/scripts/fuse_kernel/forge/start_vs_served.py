@@ -4,7 +4,7 @@ The driver's --bench-mode log (one ``case_ms: <case> <ms>`` line a workload: the
 the prepared run's baseline.json (the framework's own call, what serving runs where the op's baseline is the
 framework's call): each case's ratio, serving's time over the start's. Every case at MIN (0.98) or more: OK; any under
 it: LOW; a case of either side missing, or no baseline: UNREAD. OUT's first line is the verdict, then a line a case.
-Exit 0 OK, 1 LOW, 2 UNREAD (also a baseline or a MIN it cannot read). The 384-row mxfp8_linear forge (12-15) carried one tile configuration for three row
+Exit 0 OK, 1 LOW, 2 UNREAD (also a baseline or a MIN it cannot read). A forge once carried one tile configuration for three row
 counts and searched from 0.925x serving: two rounds caught it up, and the checkpoint stopped it.
 """
 

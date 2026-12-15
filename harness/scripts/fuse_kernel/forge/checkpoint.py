@@ -10,8 +10,8 @@ with the reason appended (launcher.sh's stop: the round in progress the last). U
 seconds, N rounds in a row without a KEEP stop it the same way. It ends with the loop (a LOOP_ENDED written to PROGRESS after it started: a resume's earlier one is not the new loop's) or
 once it has stopped it. Unreadable: a line, no stop. --now: one reading, said, nothing waited for or stopped.
 
-What it closes (12-15): each run's checkpoint was a script of its own started beside it, and MSA's was not started
-for 18 minutes; and a line on the speedup alone let a run with no KEEP for round after round go on to its end.
+What it closes: a checkpoint that was a script of its own, started by hand beside each run and sometimes late; and a
+line on the speedup alone, which let a run with no KEEP for round after round go on to its end.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 
 # the row axes of a case id, in the order forge_task's schema takes them (its _ROW_AXES, which this host-side script cannot
 # import; a test holds the two equal): a MoE's case is n_tokens=<rows>, not m=<rows>
@@ -93,7 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--no-keep", type=int, default=0, help="N rounds in a row without a KEEP stop the run (0: never)"
     )
-    ap.add_argument("--weights", default="", help="ROWS:W,... (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=)")
+    ap.add_argument(
+        "--weights",
+        default="",
+        help="ROWS:W,... (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=)",
+    )
     ap.add_argument("--stop", default="", help="the command that stops the run, the reason appended")
     ap.add_argument("--log", type=Path)
     ap.add_argument("--poll", type=float, default=60)

@@ -4,16 +4,16 @@ A table (JSON) names the runs and how to reach them:
 
     {"remote": ["/path/to/run_on_login"],               # a prefix for every command (none: run here): a program
                                                         # that runs its argv as given on a host that reaches the jobs
-     "exec": ["spur", "exec", "{job}", "--"],           # how a command reaches a node, by its scheduler job
+     "exec": ["/path/to/exec_on_job", "{job}", "--"],    # how a command reaches a node, by its scheduler job
      "job_state": ["squeue", "-h", "-j", "{job}", "-o", "%T"],
      "lock_status": ["python3", "/path/gpulock.py", "status"],   # on a node: "gpu<i>: run ..." when taken
      "launcher": "/path/to/node_forge.sh",              # start | --resume | stop | status | bridge, per tag (below)
      "progress": "/path/to/runs/{tag}/progress",        # the launcher's progress file, on a shared disk
      "bridge": {"up": ["bash", "{launcher}", "bridge"],          # on the node, through exec
-                "key": ["bash", "/local/send_token.sh", "{job}", "start"]},   # here, never through remote
-     "bridged": ["415220"],                             # jobs whose node has the agent's bridge up
-     "spare": [{"job": "415671", "gpus": [0, 1]}],      # where a run may go on (the jobs, not who asks for them)
-     "runs": [{"tag": "moe_c48", "job": "415220", "gpu": 6, "regime": "/path/regime.json",
+                "key": ["bash", "/path/to/send_key.sh", "{job}", "start"]},   # here, never through remote
+     "bridged": ["12345"],                              # jobs whose node has the agent's bridge up
+     "spare": [{"job": "12346", "gpus": [0, 1]}],      # where a run may go on (the jobs, not who asks for them)
+     "runs": [{"tag": "my_tag", "job": "12345", "gpu": 6, "regime": "/path/regime.json",
                "env": {"FORGE_FW": "vllm"}, "args": ["--tree", "B", "--max-hours", "3"]}]}
 
 `args` are given to start and to every --resume alike: a resume must name the tree its start took (a launcher that
@@ -23,7 +23,7 @@ The launcher is the forge's own start script; this tool only calls it, the same 
 `env <env> bash <launcher> <tag> <gpu> <regime> start|--resume|stop|status [args]`, through `exec` on the run's
 job. Its progress file is read for the loop's markers: LOOP_STARTED (running), LOOP_ENDED rc=0 (ended), LOOP_ENDED
 with another rc or STOP (stopped by hand). A run whose job is gone while its loop had started and not ended was
-taken from it (a burst job preempted, a job's end): `watch` goes on with it on a spare job's free GPU with
+taken from it (a preempted job, a job's end): `watch` goes on with it on a spare job's free GPU with
 `--resume` (the run's directory is on the shared disk, so any node can go on with it) and writes where it went back
 into the table. It never asks for a node: with no spare GPU it says so and waits.
 

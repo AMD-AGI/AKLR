@@ -17,8 +17,9 @@ Each line also says what the book rule the loop is given asks of the implementer
 names (on a `KB: matched` line or a line that says "read"), which of them the implementer opened (`missed`: named,
 neither opened nor pasted under the plan's `## Book excerpts`), and the pages its lesson claims with `KB: matched`
 that it did not open (`unopened claims`). With the book root, only names of pages the book has count. And whether
-the plan pasted the named pages' passages under its `## Book excerpts` section, as the book rule asks of the
-planners: `excerpts k/n pages, L lines` (n: pages named outside that section), or `excerpts: none`.
+the plan pasted the named pages' passages under a `## Book excerpts` section, the book rule's earlier form (the
+current one names pages only, under `## Book pages`, no text pasted), counted for plans of that form:
+`excerpts k/n pages, L lines` (n: pages named outside that section), or `excerpts: none`.
 
 
 Each line ends with `| rule: SKILL.md k/m, first message j/m`: of the round's m implementer sessions, how many

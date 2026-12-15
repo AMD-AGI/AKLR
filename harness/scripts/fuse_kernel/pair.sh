@@ -14,13 +14,13 @@
 #    server through serve_trace.sh, every --conc level in the same order, the daily count of requests, no profiler,
 #    on --cards (default: the cards the lock gave) with the node otherwise quiet. --prime (auto: when --conc is one
 #    level): an untimed wave at each level before its timed pass (serve_trace.sh --prime), so that a kernel only that
-#    level's shapes reach compiles outside the timed window (a level rerun alone met its JIT inside it, 12-15).
+#    level's shapes reach compiles outside the timed window (a level rerun alone met its JIT inside it).
 #    --control: levels the change should
 #    not move (a monokernel's rows for an ordinary-path change): their move is the pair's drift, and a gain under it
 #    is no finding.
 # 2. Real acceptance (--real always, the default): both arms again with their drafts verified, the same levels and
-#    cards: a gain is judged on these, as a synthetic acceptance moves the prefills (it lands a wave's together: +11.7%
-#    synthetic, +2% verified, one change). --real auto runs them only where the gain sits in the prefills (the on
+#    cards: a gain is judged on these, as a synthetic acceptance moves the prefills (it lands a wave's together).
+#    --real auto runs them only where the gain sits in the prefills (the on
 #    arm's throughput over 2 points above its decode rate, 1/ITL, or its TTFT 5 points); --real never where they ran
 #    already (an arm's .done kept on another node).
 # 3. Accuracy (--accuracy C), last: both arms with the speculative config's synthetic acceptance removed (it accepts
@@ -31,7 +31,7 @@
 #    are phases of one server, and a server started again moves it 1-2% on MiniMax-M3.1; the gate fails only an on
 #    arm lower so), and NIAH
 #    (--niah: make_niah.py's set). Untimed: with --acc-cards (one card list an arm) the two run at once.
-# Out: DIR/{off,on}[2]/ (serve_trace's), DIR/real_{off,on}/, DIR/acc_{off,on}/, DIR/STATUS, DIR/command.txt and
+# Out: DIR/{off,on}[2]/ (serve_trace's), DIR/real_{off,on}/, DIR/acc_{off,on}/, DIR/STATUS (UTC stamps), DIR/command.txt and
 # DIR/report.md (pair_report.py): each level both ways with the deltas, the drift, the accuracy with its interval, what
 # does not count, and the command that reran it. An arm that ended well leaves DIR/<arm>.done: the same command again
 # (another node, a preempted job) runs only the arms that have none. Put DIR on shared storage for that.
@@ -68,7 +68,7 @@ done
 [ "$PRIME" = auto ] && { [[ $CONCS == *,* ]] && PRIME=0 || PRIME=1; }
 mkdir -p "$OUT"
 printf '%q ' "$0" "${ARGS[@]}" > "$OUT/command.txt"
-st() { echo "$(TZ=Asia/Shanghai date '+%m-%d %H:%M:%S') $*" | tee -a "$OUT/STATUS"; }
+st() { echo "$(date -u '+%m-%d %H:%M:%S') $*" | tee -a "$OUT/STATUS"; }
 settings() { # settings "SETTING ...": serve_trace's arguments for an arm
   local s
   for s in $1; do

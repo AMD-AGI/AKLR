@@ -24,7 +24,7 @@
 #                  [--glue-off 0|1]  (with --routes, vLLM: vLLM's routed-expert capture on (--enable-return-routed-
 #                  experts, with the prefix caching it requires), under which a model's decode glue that routes inside
 #                  itself steps aside, so that every routing call reaches fk_routes: vLLM 0.35's MiniMax-M3 glue takes
-#                  the pure-decode steps of 24-192 rows, and the 12-12 routes run recorded none of c8's and c16's.
+#                  the pure-decode steps of 24-192 rows, and an earlier routes run recorded none of c8's and c16's.
 #                  ROUTES ONLY: that server is not the daily's (no glue, a capture on), so no profile window, and its
 #                  passes are load, c<C>_load.json/.log, not plain passes: no timing is read from it)
 #
@@ -38,7 +38,7 @@
 # requests (default 2 x C, at least 4: a step time, not a daily number; `daily`: max(10 x C, 100), the daily e2e's
 # count, for an arm whose numbers count), after 2 x C warm-ups as the daily client's (--prime 1: and before those one
 # untimed wave of C requests at the level, whose numbers nobody reads: a kernel only this level's shapes reach compiles
-# there, not in the timed pass; a c8 rerun alone, 12-15, compiled Triton's _gemm_a16_w16 in its timed window three
+# there, not in the timed pass; a c8 rerun alone compiled Triton's _gemm_a16_w16 in its timed window three
 # times in four, where the five levels run together had compiled it between c1 and c2), and a pass of one wave of C requests with a
 # profiler window of --steps steps, opened once the C requests decode together (their prefills done). The trace counts once gzip reads it whole.
 # On SGLang the window opens after --settle-lines decode lines of (90% of) the C requests in a row: a decode
@@ -86,7 +86,7 @@ fi
   exit 2
 }
 # a hub cache's model directory (models--org--name with snapshots/) serves from the snapshot refs/main names: vLLM
-# takes a directory with config.json and refused the hub directory itself (Kimi-K3 on vLLM 0.35.0, 12-09)
+# takes a directory with config.json and refused the hub directory itself (Kimi-K3 on vLLM 0.35.0)
 if [ ! -f "$MODEL/config.json" ] && [ -d "$MODEL/snapshots" ]; then
   rev=$(cat "$MODEL/refs/main" 2> /dev/null)
   [ -n "$rev" ] || rev=$(find "$MODEL/snapshots" -mindepth 1 -maxdepth 1 -printf '%f\n' | head -1)
