@@ -525,7 +525,7 @@ def no_device(arch: str) -> None:
 
     if card():
         return
-    device = DEVICE.get(arch, DEVICE["gfx950"])
+    device = DEVICE[arch]  # a card of another arch is not stood in for as gfx950's
     props = types.SimpleNamespace(
         name=device["name"],
         gcnArchName=f"{arch}:sramecc+:xnack-",
@@ -901,7 +901,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--isa", type=Path, action="append", default=[], help=".s / .amdgcn / code object, or a directory"
     )
-    ap.add_argument("--arch", default="gfx950")
+    ap.add_argument(
+        "--arch",
+        default="gfx950",
+        choices=sorted(DEVICE),
+        help="the passes and the device are gfx950's (only)",
+    )
     ap.add_argument("--hints", action="store_true", help="list the hints too, not only the failures")
     ap.add_argument(
         "--out", type=Path, default=Path("mfma_hazard"), help="where --schema's compiles dump their ISA"
