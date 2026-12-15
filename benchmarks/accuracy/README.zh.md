@@ -234,9 +234,10 @@ python3 -m accuracy report \
 │   └── attempts/<attempt-id>/<phase>/       # reference 或 daily
 │       ├── server.log
 │       └── r<repeat>/
-│           ├── gsm8k/{client.log,lm-eval/}
+│           ├── gsm8k/{client.log,lm-eval/}  # lm-eval/ 只存 results_*.json
 │           └── niah-<length>/{tasks/,client.log,lm-eval/}
-├── work/ cache/                             # pipeline 的默认目录，运行后删除
+├── work/ cache/                             # pipeline 的默认目录，运行后删除；
+│                                            # work/lm-eval/ 存 lm-eval 的逐条样本日志
 └── site/
     ├── index.html
     ├── manifest.json

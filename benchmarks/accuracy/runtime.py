@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -105,7 +106,17 @@ def phase_items(plan: dict) -> list[tuple[str, int | None]]:
     return [("gsm8k", None), *(("niah", length) for length in plan["suites"]["niah"]["lengths"])]
 
 
-def run_phase(plan: dict, phase: dict, host: dict, out: Path, record: dict, save: Callable[[], None]) -> None:
+def keep_results(raw: Path, kept: Path) -> None:
+    """Copy lm-eval's results_*.json into the reports; its per-sample logs stay in the work directory."""
+    for source in raw.rglob("results_*.json"):
+        target = kept / source.relative_to(raw)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+
+def run_phase(
+    plan: dict, phase: dict, host: dict, out: Path, scratch: Path, record: dict, save: Callable[[], None]
+) -> None:
     """Start one server and run every repeat of every suite on it; a dead server leaves the rest not completed."""
     recipe, suites = plan["recipe"], plan["suites"]
     runtime = recipe["runtime"]
@@ -161,31 +172,38 @@ def run_phase(plan: dict, phase: dict, host: dict, out: Path, record: dict, save
                     item.update(status="not-completed", error=down)
                 else:
                     print(f"[{utc_now()}] AKLR {phase['mode']} · {name} · c{conc}", flush=True)
-                    where = out / f"r{repeat}" / (suite if length is None else f"niah-{length}")
+                    item_dir = Path(f"r{repeat}") / (suite if length is None else f"niah-{length}")
+                    where, raw = out / item_dir, scratch / item_dir / "lm-eval"
                     try:
                         if length is None:
                             argv = gsm8k.argv(
                                 host["python"], base_url, recipe["served_model_name"], host["inferencex"],
-                                conc, plan["max_model_len"], where / "lm-eval", suites["gsm8k"],
+                                conc, plan["max_model_len"], raw, suites["gsm8k"],
                             )  # fmt: skip
                             pythonpath = os.pathsep.join([str(host["patch"]), str(host["inferencex"])])
-                            evaluate(
-                                argv,
-                                {**host["env"], "PYTHONPATH": pythonpath},
-                                host["inferencex"],
-                                where / "client.log",
-                                runtime["suite_timeout_s"],
-                            )
+                            try:
+                                evaluate(
+                                    argv,
+                                    {**host["env"], "PYTHONPATH": pythonpath},
+                                    host["inferencex"],
+                                    where / "client.log",
+                                    runtime["suite_timeout_s"],
+                                )
+                            finally:
+                                keep_results(raw, where / "lm-eval")
                             item.update(gsm8k.parse(where / "lm-eval", suites["gsm8k"]))
                         else:
                             tasks = niah.write_tasks(where / "tasks", suites["niah"], length)
                             argv = niah.argv(
                                 host["python"], base_url, recipe["served_model_name"], host["model_path"],
-                                conc, plan["max_model_len"], tasks, length, where / "lm-eval", suites["niah"],
+                                conc, plan["max_model_len"], tasks, length, raw, suites["niah"],
                             )  # fmt: skip
-                            evaluate(
-                                argv, host["env"], where, where / "client.log", runtime["suite_timeout_s"]
-                            )
+                            try:
+                                evaluate(
+                                    argv, host["env"], where, where / "client.log", runtime["suite_timeout_s"]
+                                )
+                            finally:
+                                keep_results(raw, where / "lm-eval")
                             item.update(niah.parse(where / "lm-eval", suites["niah"], length))
                     except CleanupError:
                         raise
@@ -316,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                 phase,
                 host,
                 out / "attempts" / attempt_id / phase["name"],
+                work / "lm-eval" / attempt_id / phase["name"],
                 results["phases"][phase["name"]],
                 save,
             )

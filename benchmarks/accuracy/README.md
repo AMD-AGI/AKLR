@@ -234,9 +234,10 @@ python3 -m accuracy report \
 │   └── attempts/<attempt-id>/<phase>/       # reference or daily
 │       ├── server.log
 │       └── r<repeat>/
-│           ├── gsm8k/{client.log,lm-eval/}
+│           ├── gsm8k/{client.log,lm-eval/}  # lm-eval/: results_*.json only
 │           └── niah-<length>/{tasks/,client.log,lm-eval/}
-├── work/ cache/                             # pipeline's defaults, deleted after the run
+├── work/ cache/                             # pipeline's defaults, deleted after the run;
+│                                            # work/lm-eval/ keeps lm-eval's per-sample logs
 └── site/
     ├── index.html
     ├── manifest.json

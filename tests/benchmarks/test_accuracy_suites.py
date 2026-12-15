@@ -128,3 +128,14 @@ def test_the_client_keeps_its_hf_caches_in_the_work_directory(tmp_path):
     assert env["HF_HUB_CACHE"] == str(tmp_path / "hub")
     assert env["HF_DATASETS_CACHE"] == str(tmp_path / "datasets")
     assert env["HF_HUB_OFFLINE"] == env["HF_DATASETS_OFFLINE"] == "1"
+
+
+def test_the_reports_keep_lm_eval_results_but_not_its_samples(tmp_path):
+    """Per-sample logs hold every NIAH prompt, hundreds of MB; the reports return through the pod's log."""
+    from accuracy.runtime import keep_results
+
+    raw, kept = tmp_path / "work", tmp_path / "reports"
+    lm_eval_results(raw, {"niah_single_2": {"8192,none": 1.0}}, {"niah_single_2": 100})
+    (raw / "served-model" / "samples_niah_single_2_2026-12-02T08-00-00.jsonl").write_text("{}\n")
+    keep_results(raw, kept)
+    assert [path.name for path in kept.rglob("*") if path.is_file()] == ["results_2026-12-02T08-00-00.json"]
