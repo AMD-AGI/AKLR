@@ -1,6 +1,6 @@
 {
-  "model": "Kimi-K3.1-Pro, vLLM 0.0.0+kk31.020490a (Kimi-K3.1 ROCm image + stack aiter), TP8 + DCP8, DSpark 4 drafts, AKLR total8 (293c41b5)",
-  "read": "vLLM models/kimi_k3/amd (k31v_src3), amd_kernels b22dee3, AKLR k31-total8-base; rocprof traces k31e_p8 (total6), k31e_p48 (total7f)",
+  "model": "Kimi-K3.1-Pro on MI355X, the vLLM build in the Kimi-K3.1 ROCm preview image (not the stack's vLLM 0.35) with the aiter pinned in stack.json, TP8 + DCP8, DSpark 4 drafts",
+  "read": "vLLM models/kimi_k3/amd and the amd_kernels package of the Kimi-K3.1 ROCm preview image; rocprof traces of that server (2026-12-04)",
   "segments": {
     "moe": "moe_experts_a4w4|mfma_moe1|gemm2_a4w4|latent_moe_front|latent_tail|k3_mono_k2",
     "attention": "kda_decode|k3_mono_kda_pre|sparse_mla|dsa_prologue|q_b_push|dcp8_lse_combine|pa_mqa_logits|dcp_topk_merge|swa_gqa"

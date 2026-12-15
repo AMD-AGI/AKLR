@@ -23,8 +23,8 @@ matched with re.search against the kernel FAMILY name>": {"kind": "heavy" | "who
   Say "layer-invariant" in `why` where it applies; the tools do not read it, the page does.
 - The family name of a kernel is what `chains` prints for it; for a raw name:
   `python3 -c "from fuse_kernel import chains; print(chains.family('<name>'))"` from `harness/scripts`.
-- A value may be just the kind as a string. Only list kernels whose kind you read from source or that the report
-  states; mark the rest (inferred) or leave them out. Cross-GPU collectives are not listed (the tools cut chains
+- A value may be just the kind as a string. Only list kernels whose kind you read from source; mark the rest
+  (inferred) or leave them out. Cross-GPU collectives are not listed (the tools cut chains
   at them).
 - `"segments"` is optional and ordered: a segment (the kernels between two collectives) gets the first label
   whose pattern matches one of its kernels, `other` when none does. Name the kernels only that segment launches

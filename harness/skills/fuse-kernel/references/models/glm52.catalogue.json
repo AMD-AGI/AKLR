@@ -32,7 +32,7 @@
     },
     "^fp8lin_": {
       "kind": "heavy",
-      "why": "AKLR block_fp8_linear: the 1 x 128 quantizer and the FP8 GEMM in one FlyDSL launch"
+      "why": "block_fp8_linear (built and measured, not in AKLR): the 1 x 128 quantizer and the FP8 GEMM in one FlyDSL launch"
     },
     "^_fused_fp8_bmm_rope_cat_and_cache_mla_kernel$": {
       "kind": "once",

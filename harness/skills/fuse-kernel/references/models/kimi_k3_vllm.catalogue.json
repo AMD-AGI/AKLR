@@ -1,6 +1,6 @@
 {
   "model": "Kimi-K3, vLLM 0.34.0 stack image, the daily recipe (main 0deb2054d + measured schemas, 2026-12-05); built on kimi_k3.catalogue.json",
-  "read": "sglang v0.5.23 (297e54fd), vllm v0.34.0 (62d4bc3c), aiter a6c759b1f, AKLR main bbf6a308. Paths: S/ is sglang/python/sglang/, V/ is vllm/vllm/, A/ is the aiter checkout, P/ is AKLR's aklr/plugins/. A kernel that exists only in the K3.1 images is marked (inferred): its kind is the report's reading of its name, its place in the trace and the closest K3 code. Left out: k3_ag_attn_res_kernel (K3.1 only; it crosses GPUs, and the tools do not cut at its name), and dcp_global_slots_kernel, _localize_compact_kernel, _pack_valid_rows, _dcp_vup_rs_mask_lse_kernel (K3.1 only, no kind in the report).",
+  "read": "sglang v0.5.23 (297e54fd), vllm v0.34.0 (62d4bc3c), aiter a6c759b1f, AKLR main bbf6a308. Paths: S/ is sglang/python/sglang/, V/ is vllm/vllm/, A/ is the aiter checkout, P/ is AKLR's aklr/plugins/. A kernel that exists only in the K3.1 images is marked (inferred): its kind is read from its name, its place in the trace and the closest K3 code. Left out: k3_ag_attn_res_kernel (K3.1 only; it crosses GPUs, and the tools do not cut at its name), and dcp_global_slots_kernel, _localize_compact_kernel, _pack_valid_rows, _dcp_vup_rs_mask_lse_kernel (K3.1 only, no kind read).",
   "segments": {
     "moe": "moe|expert|gemm[12]_a\\d|latent_moe_front|sort_quant|_front_decode|_down_and_reduce|_shared_",
     "kda": "fused_recurrent_kda|kda_",
@@ -74,7 +74,7 @@
     },
     "^_agg_kernel$": {
       "kind": "whole",
-      "why": "writes state (prefix_out, a bank row). One workgroup per token computes that token's whole AttnRes readout: scores of 8 bank rows and the prefix, softmax, mix, RMSNorm (S/kernels/ops/attention/attn_res_hip.py:38-131). The tier A rule puts it in the launch of the GEMM after it: not real, every GEMM workgroup would re-read about 115 KB a row (report S5)"
+      "why": "writes state (prefix_out, a bank row). One workgroup per token computes that token's whole AttnRes readout: scores of 8 bank rows and the prefix, softmax, mix, RMSNorm (S/kernels/ops/attention/attn_res_hip.py:38-131). The tier A rule puts it in the launch of the GEMM after it: not real, every GEMM workgroup would re-read about 115 KB a row (inferred: 8 bank rows of 7168 bf16)"
     },
     "^_attn_res_regtile_kernel$": {
       "kind": "whole",
@@ -118,7 +118,7 @@
     },
     "^situ_and_mul_kernel$": {
       "kind": "each",
-      "why": "element by element on (gate[j], up[j]) of one row, rows may be strided (S/kernels/jit/csrc/kimi_k3/situ_and_mul.cuh:68-104). An epilogue of the front GEMM only where one workgroup owns columns j and j+768 (report S1)"
+      "why": "element by element on (gate[j], up[j]) of one row, rows may be strided (S/kernels/jit/csrc/kimi_k3/situ_and_mul.cuh:68-104). An epilogue of the front GEMM only where one workgroup owns columns j and j+768 (inferred)"
     },
     "^mla_output_gate_kernel$": {
       "kind": "each",
@@ -162,7 +162,7 @@
     },
     "^layer_norm_gated_fwd_kernel$": {
       "kind": "whole",
-      "why": "RMSNorm over the 128 channels of each (token, head) row, then the gate (S/kernels/ops/attention/fla/fused_norm_gate.py:27). It can ride in the KDA verify launch where one workgroup owns a head's 128 outputs (report S2), or in o_proj's prologue"
+      "why": "RMSNorm over the 128 channels of each (token, head) row, then the gate (S/kernels/ops/attention/fla/fused_norm_gate.py:27). It can ride in the KDA verify launch where one workgroup owns a head's 128 outputs, or in o_proj's prologue (inferred)"
     },
     "^fused_qk_rmsnorm_kernel$": {
       "kind": "whole",
@@ -174,7 +174,7 @@
     },
     "^_layer_norm_fwd_1pass_kernel$": {
       "kind": "whole",
-      "why": "LayerNorm over the N columns of a row (S/kernels/ops/attention/fla/layernorm_gated.py:75); an epilogue only if the GEMM tile before it owns the indexer key's 64 columns (report S3)"
+      "why": "LayerNorm over the N columns of a row (S/kernels/ops/attention/fla/layernorm_gated.py:75); an epilogue only if the GEMM tile before it owns the indexer key's 64 columns (inferred)"
     },
     "^indexer_k_quant_and_cache_kernel$": {
       "kind": "whole",
@@ -252,7 +252,7 @@
       "top_k": 16,
       "mb_per_expert": 1.462,
       "dtype": "fp4",
-      "why": "routed stage 1 (gate_up + SiTU): 896 experts, top-16, MXFP4 [2x384, 3584] a rank (moe_intermediate 3072 / TP8; h3584 = routed_expert_hidden_size), E8M0 scale per 32; at uniform routing. Served routing (a request's 5 verify rows pick mostly the same experts) reads far fewer, so this floor is high experts_hit: Kimi-K3's served routing, counted on SGLang's verify (8 rows 76, 64 rows 280): the same model and router; vLLM's rows (5 a request) fall between and past them. 12-09: re-counted on SGLang 1.0.0's verify, rank 0, the distinct experts a layer's call reads a step (mean; min-max 33-119 at 8 rows, 33-217 at 16, 72-495 at 64, 197-832 at 384)",
+      "why": "routed stage 1 (gate_up + SiTU): 896 experts, top-16, MXFP4 [2x384, 3584] a rank (moe_intermediate 3072 / TP8; h3584 = routed_expert_hidden_size), E8M0 scale per 32; at uniform routing. Served routing (a request's 5 verify rows pick mostly the same experts) reads far fewer, so this floor is high experts_hit: Kimi-K3's served routing, counted on SGLang's verify (8 rows 76, 64 rows 280): the same model and router; vLLM's rows (5 a request) fall between and past them. 2026-12-09: re-counted on SGLang 1.0.0's verify, rank 0, the distinct experts a layer's call reads a step (mean; min-max 33-119 at 8 rows, 33-217 at 16, 72-495 at 64, 197-832 at 384)",
       "experts_hit": {
         "8": 76.4,
         "16": 128.3,
@@ -265,7 +265,7 @@
       "top_k": 16,
       "mb_per_expert": 0.731,
       "dtype": "fp4",
-      "why": "routed stage 2 (down): MXFP4 [3584, 384] an expert a rank; uniform routing, as stage 1 experts_hit: Kimi-K3's served routing, counted on SGLang's verify (8 rows 76, 64 rows 280): the same model and router; vLLM's rows (5 a request) fall between and past them. 12-09: re-counted on SGLang 1.0.0's verify, rank 0, the distinct experts a layer's call reads a step (mean; min-max 33-119 at 8 rows, 33-217 at 16, 72-495 at 64, 197-832 at 384)",
+      "why": "routed stage 2 (down): MXFP4 [3584, 384] an expert a rank; uniform routing, as stage 1 experts_hit: Kimi-K3's served routing, counted on SGLang's verify (8 rows 76, 64 rows 280): the same model and router; vLLM's rows (5 a request) fall between and past them. 2026-12-09: re-counted on SGLang 1.0.0's verify, rank 0, the distinct experts a layer's call reads a step (mean; min-max 33-119 at 8 rows, 33-217 at 16, 72-495 at 64, 197-832 at 384)",
       "experts_hit": {
         "8": 76.4,
         "16": 128.3,
@@ -370,113 +370,107 @@
     },
     ">^(lamportAllReduceTwoShotWaveSplit|cross_device_reduce_2stage)$>(k_kimi_k3_attn_res|_attn_res_kernel)": {
       "remote_kb_per_row": 25.1,
-      "why": "12-09: the all-reduces of the residual stream at TP8, before attn_res (after attention's o_proj, and after the latent tail's up-projection), 7168 bf16 a row (14.3 KB), two-shot: 2 x 7/8 x 14.3 = 25.1 KB a row written to the peers at the xGMI write roof, plus the hand-off: 5.5 us at 40 rows, 20.8 at 240. Keyed by what it feeds: vLLM picks the lamport kernel at 40 rows and aiter's 2-stage from 80. SGLang's of the same width: 10.7 us measured at 64 rows in a graph replay against 7.4 of floor"
+      "why": "2026-12-09: the all-reduces of the residual stream at TP8, before attn_res (after attention's o_proj, and after the latent tail's up-projection), 7168 bf16 a row (14.3 KB), two-shot: 2 x 7/8 x 14.3 = 25.1 KB a row written to the peers at the xGMI write roof, plus the hand-off: 5.5 us at 40 rows, 20.8 at 240. Keyed by what it feeds: vLLM picks the lamport kernel at 40 rows and aiter's 2-stage from 80. SGLang's of the same width: 10.7 us measured at 64 rows in a graph replay against 7.4 of floor"
     },
     "^gemm2_a4w4_port>^(lamportAllReduceTwoShotWaveSplit|cross_device_reduce_2stage)$>": {
       "remote_kb_per_row": 12.5,
-      "why": "12-09 (inferred; either all-reduce kernel, as the one before attn_res): the all-reduce of the routed experts' output in the 3584 latent (routed_expert_hidden_size) before its up-projection: 3584 bf16 a row (7.2 KB), 2 x 7/8 x 7.2 = 12.5 KB a row to the peers plus the hand-off, 4.0 us at 40 rows. Its traced time (5.2 us at 8 requests, against 7.0 for 7168) fits half the bytes"
+      "why": "2026-12-09 (inferred; either all-reduce kernel, as the one before attn_res): the all-reduce of the routed experts' output in the 3584 latent (routed_expert_hidden_size) before its up-projection: 3584 bf16 a row (7.2 KB), 2 x 7/8 x 7.2 = 12.5 KB a row to the peers plus the hand-off, 4.0 us at 40 rows. Its traced time (5.2 us at 8 requests, against 7.0 for 7168) fits half the bytes"
     },
     "^kimi_k3_latent_up_proj_kernel$": {
       "mb": 6.42,
       "kb_per_row": 18.0,
-      "why": "12-09: AKLR's kimi_k3_latent_up_proj (contract kimi_k3_latent_up_proj@1.0): the latent RMSNorm and this rank's up-projection shard in one launch: up_weight [896, 3584] bf16 = 6.42 MB; a row reads the all-reduced latent (3584 bf16, 7.2 KB), writes normed (7.2 KB), and reads and writes its 896 columns of shared (3.6 KB): 18 KB. 7.1 MB at 40 rows: 1.1 us of bytes, a launch's worth"
+      "why": "2026-12-09: AKLR's kimi_k3_latent_up_proj (contract kimi_k3_latent_up_proj@1.0): the latent RMSNorm and this rank's up-projection shard in one launch: up_weight [896, 3584] bf16 = 6.42 MB; a row reads the all-reduced latent (3584 bf16, 7.2 KB), writes normed (7.2 KB), and reads and writes its 896 columns of shared (3.6 KB): 18 KB. 7.1 MB at 40 rows: 1.1 us of bytes, a launch's worth"
     },
     "^kda_core$": {
       "mb": 0.39,
       "kb_per_row": 937,
-      "why": "12-09: AKLR's kimi_k3_kda_core (contract kimi_k3_kda_core@1.0): f_b_proj (128 -> 1536 bf16, 0.39 MB) and the convolution, gated delta rule and gated norm in one launch. Every verify token has its own slot (state_indices distinct), so its 12 heads x 128 x 128 fp32 state (768 KB) is written for every row and read once a request, as aiter's fused_recurrent_kda_packed_decode: 937 KB a row at 5 rows a request (its floor's why). 37.9 MB at 40 rows: 5.7 us"
+      "why": "2026-12-09: AKLR's kimi_k3_kda_core (contract kimi_k3_kda_core@1.0): f_b_proj (128 -> 1536 bf16, 0.39 MB) and the convolution, gated delta rule and gated norm in one launch. Every verify token has its own slot (state_indices distinct), so its 12 heads x 128 x 128 fp32 state (768 KB) is written for every row and read once a request, as aiter's fused_recurrent_kda_packed_decode: 937 KB a row at 5 rows a request (its floor's why). 37.9 MB at 40 rows: 5.7 us"
     },
     ">^allgather_lastdim$>(tile_heads_kernel|mla_a8w8)": {
       "remote_kb_per_row": 48.4,
-      "why": "12-09: the MLA decode query's all-gather under DCP8 (aiter custom_all_reduce allgather_lastdim, a pull: each rank reads its 7 peers' heads): the query is fp8 (AKLR's mla_query_heads contract: one byte an element under the fp8 KV cache), 12 heads x 576 a rank, 7 x 12 x 576 B = 48.4 KB a row read from the peers, priced at the xGMI write roof plus the hand-off: 8.4 us at 40 rows, 37.7 at 240. Traced 9.4, 14.5 and 35.6 us at 40, 80 and 240 rows: at its roof (the pull reads about 350 GB/s at 240 rows, a little over the write roof, so it reads just under this floor there); a bf16 query would need 26 us at 80 rows. Keyed by the decode that reads it: tile_heads_kernel (AKLR's head tiling) or aiter's mla_a8w8"
+      "why": "2026-12-09: the MLA decode query's all-gather under DCP8 (aiter custom_all_reduce allgather_lastdim, a pull: each rank reads its 7 peers' heads): the query is fp8 (AKLR's mla_query_heads contract: one byte an element under the fp8 KV cache), 12 heads x 576 a rank, 7 x 12 x 576 B = 48.4 KB a row read from the peers, priced at the xGMI write roof plus the hand-off: 8.4 us at 40 rows, 37.7 at 240. Traced 9.4, 14.5 and 35.6 us at 40, 80 and 240 rows: at its roof (the pull reads about 350 GB/s at 240 rows, a little over the write roof, so it reads just under this floor there); a bf16 query would need 26 us at 80 rows. Keyed by the decode that reads it: tile_heads_kernel (AKLR's head tiling) or aiter's mla_a8w8"
     },
     "_dcp_a2a_pack_send_kernel>^ncclDevKernel_Generic$>_dcp_a2a_unpack_combine": {
       "remote_kb_per_row": 21.8,
-      "why": "12-09, vLLM 0.35.0 traces (the daily recipe, PR #574's tree): from 40 rows vLLM V-projects each head's partial before the DCP8 exchange (a Cijk bmm before _dcp_a2a_pack_send_kernel; at 5 rows it exchanges the 512 latent and projects after the combine): 7/8 of 96 heads x (128 + 2 LSE words) bf16 = 21.8 KB a row; at 240 rows NCCL carries it: 18.4 us with the hand-off against 33.5 traced, 55%"
+      "why": "2026-12-09, vLLM 0.35.0 traces (the daily recipe): from 40 rows vLLM V-projects each head's partial before the DCP8 exchange (a Cijk bmm before _dcp_a2a_pack_send_kernel; at 5 rows it exchanges the 512 latent and projects after the combine): 7/8 of 96 heads x (128 + 2 LSE words) bf16 = 21.8 KB a row; at 240 rows NCCL carries it: 18.4 us with the hand-off against 33.5 traced, 55%"
     },
     "^_rocm_fp32_router_gemm_kernel$": {
       "mb": 12.85,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): the router GEMM with fp32 output up to 32 tokens (fused_moe/router/rocm_fp32_router_gemm.py), 896 x 7168 bf16 replicated (12.85 MB; bf16 as the 0.34 front's router)"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): the router GEMM with fp32 output up to 32 tokens (fused_moe/router/rocm_fp32_router_gemm.py), 896 x 7168 bf16 replicated (12.85 MB; bf16 as the 0.34 front's router)"
     },
     "^k_kimi_k3_latent_moe_tail_small$": {
       "mb": 6.42,
       "remote_kb_per_row": 25.0,
       "stages": 2,
-      "why": "(inferred) 12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): AKLR's kimi_k3_latent_moe (contract kimi_k3_latent_moe): the latent all-reduce, its RMSNorm and this rank's 896 rows of the up-projection (6.42 MB) added to the shared partial, then the output made the same on every rank: about 12.5 KB a row to the peers for the latent's two stages and 12.5 KB for the rank's 896 columns, two dependent cross-rank stages"
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): AKLR's kimi_k3_latent_moe (contract kimi_k3_latent_moe): the latent all-reduce, its RMSNorm and this rank's 896 rows of the up-projection (6.42 MB) added to the shared partial, then the output made the same on every rank: about 12.5 KB a row to the peers for the latent's two stages and 12.5 KB for the rank's 896 columns, two dependent cross-rank stages"
     },
     "_dcp_a2a_unpack_combine_kernel>^Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs$>": {
       "mb": 1.57,
       "kb_per_row": 15.4,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): at 5 rows the DCP exchange carries the 512 latent and the V projection runs after the combine on the rank's 12 heads: w_vc 12 x 512 x 128 bf16 (1.57 MB), a row reading 12 x 512 and writing 12 x 128 bf16"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): at 5 rows the DCP exchange carries the 512 latent and the V projection runs after the combine on the rank's 12 heads: w_vc 12 x 512 x 128 bf16 (1.57 MB), a row reading 12 x 512 and writing 12 x 128 bf16"
     },
     ">^Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs$>_dcp_a2a_pack_send": {
       "mb": 12.6,
       "kb_per_row": 123,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): from 40 rows the V projection runs before the DCP exchange on every head's partial: w_vc 96 x 512 x 128 bf16 (12.6 MB), a row reading 96 x 512 and writing 96 x 128 bf16"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): from 40 rows the V projection runs before the DCP exchange on every head's partial: w_vc 96 x 512 x 128 bf16 (12.6 MB), a row reading 96 x 512 and writing 96 x 128 bf16"
     },
     "^_dcp_a2a_pack_send_kernel$": {
       "kb_per_row": 49.2,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): packs each head's partial and its LSE into the exchange's send slots: from 40 rows 96 x 128 bf16 read and written (49 KB a row; at 5 rows 96 x 512, 197 KB); a launch's worth at decode rows"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): packs each head's partial and its LSE into the exchange's send slots: from 40 rows 96 x 128 bf16 read and written (49 KB a row; at 5 rows 96 x 512, 197 KB); a launch's worth at decode rows"
     },
     "^_dcp_a2a_unpack_combine_kernel$": {
       "kb_per_row": 49.2,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): the LSE-weighted combine of the 8 ranks' partials of the rank's 12 heads (8 x 12 x 128 bf16 read, 12 x 128 written from 40 rows); a launch's worth"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): the LSE-weighted combine of the 8 ranks' partials of the rank's 12 heads (8 x 12 x 128 bf16 read, 12 x 128 written from 40 rows); a launch's worth"
     },
     "(k_kimi_k3_attn_res|_attn_res_kernel)>^(Cijk_Alik_Bljk_BSS_BH_Bias_S_HA_S_SAV_UserArgs|fly_sksk_f32_16x16)$>": {
       "mb": 12.85,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe): the router GEMM, 896 x 7168 bf16 replicated (12.85 MB), fp32 out: FlyDSL's fly_sksk_f32 at 10 rows, hipBLASLt (bf16 in, S out) from 40, its split-K folded by a PostGSU kernel at 240"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe): the router GEMM, 896 x 7168 bf16 replicated (12.85 MB), fp32 out: FlyDSL's fly_sksk_f32 at 10 rows, hipBLASLt (bf16 in, S out) from 40, its split-K folded by a PostGSU kernel at 240"
     },
     "(_rocm_fp32_router_gemm_kernel|Cijk_Alik_Bljk_BSS_BH_Bias_S_HA_S_SAV_UserArgs|fly_sksk_f32_16x16|Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU)>^(hgemm_bf16|gemm_family_splitk)$>hgemm_bf16": {
       "mb": 51.4,
-      "why": "(inferred) 12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): after the router, the routed experts' latent down-projection 3584 x 7168 bf16 replicated (51.4 MB), read off the 0.34 front's shapes and its time (9.7 us at 5 rows, 13.4 at 40); at 240 rows AKLR's gemm_family_splitk runs it after the router's fold",
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): after the router, the routed experts' latent down-projection 3584 x 7168 bf16 replicated (51.4 MB), read off the 0.34 front's shapes and its time (9.7 us at 5 rows, 13.4 at 40); at 240 rows AKLR's gemm_family_splitk runs it after the router's fold",
       "gflop_per_row": 0.0514
     },
     "(hgemm_bf16|gemm_family_splitk)>^hgemm_bf16$>topk_reg_kernel": {
       "mb": 22.0,
-      "why": "(inferred) 12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe; its merged front skips AKLR's latent_moe_front): the shared experts' gate_up at TP8, 1536 x 7168 bf16 a rank (22.0 MB), the GEMM before the router's top-k; it overlaps another stream (alone about half)",
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0 (the daily recipe; its merged front skips AKLR's latent_moe_front): the shared experts' gate_up at TP8, 1536 x 7168 bf16 a rank (22.0 MB), the GEMM before the router's top-k; it overlaps another stream (alone about half)",
       "gflop_per_row": 0.022
     },
     "^Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU": {
       "kb_per_row": 61,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe): hipBLASLt's split-K fold of the router at 240 rows: 16 fp32 partials of 896 columns read (57 KB a row), 896 fp32 written; a launch's worth"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe): hipBLASLt's split-K fold of the router at 240 rows: 16 fp32 partials of 896 columns read (57 KB a row), 896 fp32 written; a launch's worth"
     },
     ">^gemm_strip_rt$>fused_qk_rmsnorm": {
       "mb": 30.3,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe): MLA q_a + kv_a (+ rope), 7168 -> 2112 bf16 on every rank (30.3 MB), AKLR's gemm_strip_rt at 10 rows"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe): MLA q_a + kv_a (+ rope), 7168 -> 2112 bf16 on every rank (30.3 MB), AKLR's gemm_strip_rt at 10 rows"
     },
     "^dynamic_per_group_scaled_quant_kernel$": {
       "kb_per_row": 9.2,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe): the routed input's MXFP4 quantization before aiter's MoE at 240 rows: a row reads 3584 bf16 (7.2 KB) and writes 3584 fp4 with E8M0 scales (1.9 KB); a launch's worth"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe): the routed input's MXFP4 quantization before aiter's MoE at 240 rows: a row reads 3584 bf16 (7.2 KB) and writes 3584 fp4 with E8M0 scales (1.9 KB); a launch's worth"
     },
     "^mxfp4_moe_sort_kernel$": {
       "kb_per_row": 0.3,
-      "why": "12-09, vLLM 0.35.0 (PR #574's tree, the daily recipe): aiter's MoE sort of a row's 16 expert ids and weights into the experts' blocks; a launch's worth"
+      "why": "2026-12-09, vLLM 0.35.0 (the daily recipe): aiter's MoE sort of a row's 16 expert ids and weights into the experts' blocks; a launch's worth"
     },
     ">^latent_moe_front$>": {
       "mb": 64.23,
       "kb_per_row": 25,
       "scenario": "kimi_k3_latent_moe_front_hidden_size7168_n_experts896_latent_size3584_topk16",
-      "why": "AKLR vllm kimi_k3_latent_moe_front: router gate 896x7168 + routed_expert_down_proj 3584x7168, bf16, replicated on every rank (contract at main 0deb2054d); rows: x bf16 in, fp32 logits + latent out; after vLLM's own _attn_res_kernel where AKLR declines the attn_res call (48 of 92 a step at 240 rows); 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy: after the AR + AttnRes + norm launch, a collective that cuts the chain, so keyed by the kernel alone",
+      "why": "AKLR vllm kimi_k3_latent_moe_front: router gate 896x7168 + routed_expert_down_proj 3584x7168, bf16, replicated on every rank (contract at main 0deb2054d); rows: x bf16 in, fp32 logits + latent out; after vLLM's own _attn_res_kernel where AKLR declines the attn_res call (48 of 92 a step at 240 rows); keyed by the kernel alone",
       "gflop_per_row": 0.0642
     },
     "^k3_mono_kda_pre": {
       "mb": 45.5,
       "kb_per_row": 1080,
       "stages": 3,
-      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1 request: vLLM's own K1 kda_pre monokernel (mono/attention/kda.py): the AttnRes seam (8 bank rows, 143 KB a row), in_proj in fp8 per channel (6288 x 7168, 45.1 MB) with f_b (0.39 MB), the conv, the recurrence writing a token's 768 KB state and reading a request's (154 KB a row at 5 rows), the gated norm: 1080 KB a row; three dependent stages"
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0, 1 request: vLLM's own K1 kda_pre monokernel (mono/attention/kda.py): the AttnRes seam (8 bank rows, 143 KB a row), in_proj in fp8 per channel (6288 x 7168, 45.1 MB) with f_b (0.39 MB), the conv, the recurrence writing a token's 768 KB state and reading a request's (154 KB a row at 5 rows), the gated norm: 1080 KB a row; three dependent stages"
     },
     "^k3_vllm_mla_front": {
       "mb": 57.4,
       "kb_per_row": 150,
       "remote_kb_per_row": 48.4,
       "stages": 3,
-      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1-2 requests: AKLR's kimi_k3_mla_front (ranks tp_size): the AttnRes seam (143 KB a row), fused_qkv_a [q_a 1536 | kv_a 512 | rope 64 | gate 1536] x 7168 bf16 (52.3 MB), q_b for the rank's 12 heads (3.5 MB), the W_UK absorb (1.6 MB), the fp8 query's DCP all-gather (48.4 KB a row from the peers, as allgather_lastdim's) and the tile to 128 heads; three dependent stages"
-    },
-    "^kimi_k3_attn_res_all_reduce": {
-      "kb_per_row": 158,
-      "remote_kb_per_row": 25.1,
-      "stages": 2,
-      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 8-48 requests: AKLR's kimi_k3_attn_res_all_reduce (the prefix_norm, prefix_norm_fp8 and norm builds): the residual's two-shot all-reduce (2 x 7/8 x 7168 bf16, 25.1 KB a row to the peers), then the AttnRes read of 8 bank rows (143 KB a row) and the normed row out (14.3 KB, half in its fp8 build); two dependent stages"
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0, 1-2 requests: AKLR's kimi_k3_mla_front (ranks tp_size): the AttnRes seam (143 KB a row), fused_qkv_a [q_a 1536 | kv_a 512 | rope 64 | gate 1536] x 7168 bf16 (52.3 MB), q_b for the rank's 12 heads (3.5 MB), the W_UK absorb (1.6 MB), the fp8 query's DCP all-gather (48.4 KB a row from the peers, as allgather_lastdim's) and the tile to 128 heads; three dependent stages"
     },
     "^k3_mono(_k2)?$": {
       "mb": 125.7,
@@ -491,14 +485,14 @@
       },
       "remote_kb_per_row": 62.7,
       "stages": 4,
-      "why": "(inferred) 12-09, vLLM 0.35.0 on an AKLR branch of Kimi-K3 for vLLM 0.35.0 with its measured copy, 1-2 requests: vLLM's own K2 layer_post monokernel (models/kimi_k3/amd/specialized_decode/mono/layer.py): o_proj (1536 -> 7168, 22.0 MB), its all-reduce and the MLP AttnRes seam, then the latent MoE: router 12.85 MB, latent down 51.4 MB, shared gate_up 22.0 and down 11.0 MB, this rank's 896 rows of the up-projection 6.42 MB (125.7 MB of bf16), the routed experts' MXFP4 gate_up and down (2.19 MB an expert hit); to the peers about 62.7 KB a row (o_proj's all-reduce 25.1, the latent's 12.5, the output's 25.1); four dependent cross-rank stages"
+      "why": "(inferred) 2026-12-09, vLLM 0.35.0, 1-2 requests: vLLM's own K2 layer_post monokernel (models/kimi_k3/amd/specialized_decode/mono/layer.py): o_proj (1536 -> 7168, 22.0 MB), its all-reduce and the MLP AttnRes seam, then the latent MoE: router 12.85 MB, latent down 51.4 MB, shared gate_up 22.0 and down 11.0 MB, this rank's 896 rows of the up-projection 6.42 MB (125.7 MB of bf16), the routed experts' MXFP4 gate_up and down (2.19 MB an expert hit); to the peers about 62.7 KB a row (o_proj's all-reduce 25.1, the latent's 12.5, the output's 25.1); four dependent cross-rank stages"
     },
     ">^part_kernel$>": {
       "gflop_per_row": 0.222,
       "kb_per_row": 122,
       "dtype": "fp8",
       "scenario": "mla_decode_fwd_cprr_query_length5_n_heads128",
-      "why": "MLA decode (AKLR provider mla_decode_fwd_cprr, FlyDSL) at 8K/1K under DCP8: ~8.5K context / 8 = 1.06K keys a request a rank, all 96 query heads (padded to 128 by tile_heads; the padding is not in the floor), (576 + 512) x 2 FLOP a query-key pair; fp8 KV, 576 B a key, read once a request (122 KB a row over 5 rows); compute-bound; 12-09: keyed by the kernel alone (vLLM 0.35.0's mla_front path puts concat_and_cache_mla before it)"
+      "why": "MLA decode (AKLR provider mla_decode_fwd_cprr, FlyDSL) at 8K/1K under DCP8: ~8.5K context / 8 = 1.06K keys a request a rank, all 96 query heads (padded to 128 by tile_heads; the padding is not in the floor), (576 + 512) x 2 FLOP a query-key pair; fp8 KV, 576 B a key, read once a request (122 KB a row over 5 rows); compute-bound; 2026-12-09: keyed by the kernel alone (vLLM 0.35.0's mla_front path puts concat_and_cache_mla before it)"
     },
     "^part_kernel$>^Cijk_Ailk>": {
       "mb": 12.58,
@@ -512,14 +506,14 @@
       "us_per_call": 12.1,
       "raw": "ddaAllToAllIpc",
       "fill": "remote_kb_per_row by the row count (86 at 5 rows, 21.8 from 40) and a hand-off measured for RCCL's direct IPC",
-      "open": "12-09, vLLM 0.35.0 traces: RCCL's direct IPC all-to-all of the DCP partials at 5-80 rows, 5.4, 5.6 and 6.5 us at 5, 40 and 80 rows. It sends the 512 latent at 5 rows (86 KB a row) and the 128 projection from 40 (21.8 KB a row); at 80 rows 1.75 MB in 6.5 us is under the write roof plus SYNC_US (7.8 us): its hand-off costs less than an all-reduce's, so a floor here needs its own hand-off, measured"
+      "open": "2026-12-09, vLLM 0.35.0 traces: RCCL's direct IPC all-to-all of the DCP partials at 5-80 rows, 5.4, 5.6 and 6.5 us at 5, 40 and 80 rows. It sends the 512 latent at 5 rows (86 KB a row) and the 128 projection from 40 (21.8 KB a row); at 80 rows 1.75 MB in 6.5 us is under the write roof plus SYNC_US (7.8 us): its hand-off costs less than an all-reduce's, so a floor here needs its own hand-off, measured"
     },
     "^_dcp_a2a_pack_send_kernel$>^ncclDevKernel_Generic$": {
       "per_step": 24.0,
       "us_per_call": 32.4,
       "raw": "ncclDevKernel_Generic",
       "fill": "remote_kb_per_row (KB a row a rank writes to its peers), kb_per_row; read the payload off the image's vLLM (its DCP path) and aiter, not off the time",
-      "open": "12-09: the same all-to-all through NCCL at 240 rows (48 requests), 1.4% of the step"
+      "open": "2026-12-09: the same all-to-all through NCCL at 240 rows (48 requests), 1.4% of the step"
     }
   }
 }
