@@ -124,6 +124,14 @@ def _head(a) -> list[str]:
         f"RECIPE_FILE={q(a.recipe_file or '')}",
         f"CLIENT={q(a.client)}",
         f"GPUS={q(a.gpus)}",
+        # the cards pair.sh puts in HIP_VISIBLE_DEVICES: a pod's job numbers its cards as the runner gave them; a node's box
+        # sees only the cards it was made with, as 0..n-1 (--gpu 4,5,6,7: devices 0-3 in it, and HIP_VISIBLE_DEVICES=4,5,6,7
+        # there is no device at all: the server's workers stop at "requires Triton", 12-15)
+        *(
+            ['CARDS=$(seq -s, 0 $(($(echo "$GPUS" | tr "," "\\n" | wc -l) - 1)))']
+            if a.image
+            else ['CARDS="$GPUS"']
+        ),
         f"NAME={q(a.name)}",
         end,
         *(
@@ -221,7 +229,7 @@ def _pair(a) -> list[str]:
         '  (cd "$T" && bash "$G" run --name "$NAME" --work "$W" --gpu "$GPUS" --tag pair --tree "$T" --recipe "$T/$REL" \\',
         '    --minutes "$(left)" --wait -- bash harness/scripts/fuse_kernel/pair.sh --recipe "$T/$REL" --model "$M" \\',
         '    --client "$W/src/InferenceX/inferencex-e2e" --out "$W/run" --on "aklr=1 AKLR_MEASURED_DIR=$MEAS" \\',
-        f'    --off aklr=0 --conc {q(a.conc)} --arms {q(a.arms)} --repeat 1 --real never{acc} --cards "$GPUS") \\',
+        f'    --off aklr=0 --conc {q(a.conc)} --arms {q(a.arms)} --repeat 1 --real never{acc} --cards "$CARDS") \\',
         '    > "$O/pair.out" 2>&1',
         "  rc=$?",
         '  pkill -P "$m" 2> /dev/null; kill "$m" 2> /dev/null  # the loop and its sleep: nothing left holding the output',
@@ -353,7 +361,7 @@ def _arms(a) -> list[str]:
         '  (cd "$ta" && bash "$g" run --name "${NAME}_$n" --work "$W" --gpu "$GPUS" --tag "$n" --tree "$ta" \\',
         '    --recipe "$rec" --minutes "$(left)" --wait -- bash harness/scripts/fuse_kernel/pair.sh --recipe "$rec" \\',
         '    --model "$M" --client "$W/src/InferenceX/inferencex-e2e" --out "$W/run_$n" --on "aklr=1 AKLR_MEASURED_DIR=$ma${extra:+ $extra}" \\',
-        '    --off aklr=0 --conc "$conc" --arms "$which" --repeat 1 --real never --cards "$GPUS") > "$O/$n.out" 2>&1',
+        '    --off aklr=0 --conc "$conc" --arms "$which" --repeat 1 --real never --cards "$CARDS") > "$O/$n.out" 2>&1',
         "  rc=$?",
         '  pkill -P "$m" 2> /dev/null; kill "$m" 2> /dev/null',
         '  cp "$W/run_$n/STATUS" "$O/${n}_status.txt" 2> /dev/null',
