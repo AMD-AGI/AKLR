@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
@@ -21,6 +22,86 @@ TRUSTED_BOTS = [
     "copilot-pull-request-reviewer[bot]",
     "copilot-pull-request-reviewer",
 ]
+
+
+@pytest.fixture
+def maintenance(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import pr_maintenance
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
+    repo = {"full_name": "org/repo"}
+    pull = {
+        "number": 42,
+        "issue_url": "https://api.github.com/repos/org/repo/issues/42",
+        "state": "open",
+        "user": {"login": "aklr-shepherd[bot]"},
+        "base": {"ref": "main", "repo": repo},
+        "head": {"ref": "upgrade-stack/next", "repo": repo, "sha": "a" * 40},
+        "labels": [{"name": "upgrade-stack"}],
+    }
+    comment = {
+        "id": 7,
+        "issue_url": pull["issue_url"],
+        "user": {"login": "ann", "type": "User"},
+        "body": "@aklr-shepherd fix CI",
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:00:00Z",
+    }
+
+    def run_gh(command, path):
+        assert command == "api"
+        responses = {"repos/org/repo/pulls/42": pull, "repos/org/repo/issues/comments/7": comment}
+        return json.dumps(responses[path])
+
+    monkeypatch.setattr(pr_maintenance, "run_gh", run_gh)
+    return pr_maintenance.PullRequestMaintenance(), pull, comment
+
+
+def test_maintenance_requires_a_member_and_rechecks_the_request_before_writing(maintenance):
+    gate, _, comment = maintenance
+    assert gate.gate_pull_request("42", "ann", ["ann"])["due"]
+    assert not gate.gate_pull_request("42", "other", ["ann"])["due"]
+    request = ("42", "aklr-shepherd[bot]", ["ann"], "7")
+    assert gate.gate_pull_request(*request)["comment_id"] == "7"
+    comment["user"]["login"] = "other"
+    assert not gate.gate_pull_request(*request)["due"]
+    comment["user"]["login"] = "ann"
+    comment["updated_at"] = "2026-12-02T00:00:00Z"
+    assert not gate.gate_pull_request(*request)["due"]
+    with pytest.raises(ValueError, match="unedited"):
+        gate.verify_pr_head("42", "a" * 40, ["ann"], "7")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"state": "closed"},
+        {"user": {"login": "ann"}},
+        {"labels": []},
+        {"base": {"ref": "dev"}},
+        {"head": {"repo": {"full_name": "other/repo"}}},
+        {"head": {"ref": "feature"}},
+    ],
+)
+def test_maintenance_requires_an_eligible_upgrade_at_the_bound_head(maintenance, change):
+    gate, pull, _ = maintenance
+    bound = gate.gate_pull_request("42", "ann", ["ann"])
+    assert bound["head"] == "a" * 40
+    for key, value in change.items():
+        pull[key] = pull[key] | value if isinstance(value, dict) else value
+    assert not gate.gate_pull_request("42", "ann", ["ann"])["due"]
+    with pytest.raises(ValueError, match="no longer"):
+        gate.verify_pr_head("42", bound["head"], ["ann"])
+
+
+def test_maintenance_refuses_a_head_that_moved_after_admission(maintenance):
+    gate, pull, _ = maintenance
+    head = gate.gate_pull_request("42", "ann", ["ann"])["head"]
+    assert gate.verify_pr_head("42", head, ["ann"]) == {"pr": 42, "head": "a" * 40}
+    pull["head"]["sha"] = "b" * 40
+    with pytest.raises(ValueError, match="moved"):
+        gate.verify_pr_head("42", head, ["ann"])
 
 
 def load_workflow():
