@@ -61,7 +61,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
           GH_TOKEN: ${{ github.token }}
         run: >-
-          python3 -I harness/automations/shepherd/scripts/wake.py preflight
+          python3 -I harness/automations/shepherd/scripts/wake_preflight.py preflight
           --allowed-bot 'aklr-shepherd[bot]'
   # The called shepherd sees only the secrets it is handed, by name: a pass's three.
   resume:

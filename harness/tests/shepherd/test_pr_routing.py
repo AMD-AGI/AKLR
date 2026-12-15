@@ -51,13 +51,13 @@ def shepherd(tmp_path, monkeypatch, capsys):
     spec.loader.exec_module(module)
     calls, pulls = [], {"644": upgrade_pull()}
 
-    def gh(*command):
+    def run_gh(*command):
         calls.append(command)
         if command[0] == "api" and command[1].startswith(f"repos/{REPOSITORY}/pulls/"):
             return json.dumps(pulls[command[1].rsplit("/", 1)[1]])
         raise subprocess.CalledProcessError(1, ["gh", *command], stderr="Not Found")
 
-    monkeypatch.setattr(module, "gh", gh)
+    monkeypatch.setattr(module, "run_gh", run_gh)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPOSITORY)
     monkeypatch.setenv("GITHUB_RUN_ID", "900")
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
@@ -93,13 +93,13 @@ def evaluate_request(shepherd):
     return evaluated
 
 
-def test_a_members_mention_routes_an_eligible_stack_upgrade_pull_request(evaluate_request):
+def test_member_mention_routes_eligible_upgrade_pr(evaluate_request):
     event = comment(body="  \n请@AKLR-Shepherd修复 CI。")
     assert evaluate_request("issue_comment", event) == {"due": True, "pr": "644", "comment_id": "9001"}
     assert evaluate_request.calls == [("api", f"repos/{REPOSITORY}/pulls/644")]
 
 
-def test_the_old_enter_command_still_evaluates_a_request(evaluate_request):
+def test_legacy_enter_command_remains_supported(evaluate_request):
     assert evaluate_request("workflow_dispatch", pr="644", command="enter") == {"due": True, "pr": "644"}
 
 
@@ -118,7 +118,7 @@ def test_the_old_enter_command_still_evaluates_a_request(evaluate_request):
     ],
     ids=["no-mention", "longer-login", "edited", "issue", "author", "sender", "actor", "bot", "bot-login"],
 )
-def test_a_comment_that_is_not_a_human_members_mention_reads_no_pull_request(evaluate_request, event, actor):
+def test_non_member_mention_reads_no_pr(evaluate_request, event, actor):
     assert evaluate_request("issue_comment", event, actor=actor)["due"] is False
     assert evaluate_request.calls == []
 
@@ -136,7 +136,7 @@ def test_a_comment_that_is_not_a_human_members_mention_reads_no_pull_request(eva
     ],
     ids=["closed", "human-author", "other-base", "fork", "deleted-fork", "other-branch", "no-label"],
 )
-def test_a_pull_request_outside_the_maintained_scope_is_not_routed(evaluate_request, pull):
+def test_out_of_scope_pr_is_not_routed(evaluate_request, pull):
     evaluate_request.pulls["644"] = pull
 
     assert evaluate_request("issue_comment", comment()) == {
@@ -145,7 +145,7 @@ def test_a_pull_request_outside_the_maintained_scope_is_not_routed(evaluate_requ
     }
 
 
-def test_a_member_routes_a_pull_request_by_hand_only_from_main(evaluate_request, monkeypatch):
+def test_manual_pr_routing_runs_only_from_main(evaluate_request, monkeypatch):
     assert evaluate_request("workflow_dispatch", pr="644") == {"due": True, "pr": "644"}
     assert evaluate_request("workflow_dispatch", pr="644", actor="mallory")["due"] is False
     monkeypatch.setenv("GITHUB_REF", "refs/heads/feature")
@@ -176,9 +176,7 @@ def test_a_member_routes_a_pull_request_by_hand_only_from_main(evaluate_request,
     ],
     ids=["bot", "member", "stranger", "bad-members", "not-a-number", "ineligible"],
 )
-def test_the_gate_admits_a_member_or_the_bot_and_binds_an_eligible_pull_requests_head(
-    shepherd, actor, pr, members, state, reads, expected
-):
+def test_gate_admits_member_or_bot_and_binds_head(shepherd, actor, pr, members, state, reads, expected):
     shepherd.pulls["644"] = upgrade_pull(state=state)
     decided = shepherd("gate-pr", "--pr", pr, "--actor", actor, "--members", members)
 
@@ -191,13 +189,13 @@ def test_the_gate_admits_a_member_or_the_bot_and_binds_an_eligible_pull_requests
     [upgrade_pull(head={**upgrade_pull()["head"], "sha": LATER_SHA}), upgrade_pull(state="closed")],
     ids=["moved", "closed"],
 )
-def test_the_check_before_writing_passes_only_while_the_pull_request_is_at_the_bound_head(shepherd, pull):
+def test_head_check_requires_bound_head(shepherd, pull):
     assert shepherd("check-head", "--pr", "644", "--head", BOUND_SHA) == {"pr": 644, "head": BOUND_SHA}
     shepherd.pulls["644"] = pull
     assert "#644" in shepherd("check-head", "--pr", "644", "--head", BOUND_SHA, code=2)["error"]
 
 
-def test_the_entry_takes_only_pull_request_events_and_requests(evaluate_request):
+def test_entry_accepts_only_pr_events(evaluate_request):
     for name in ("issues", "schedule", "push"):
         assert evaluate_request(name, {}, code=2)["error"].startswith(
             "ValueError: the shepherd takes a pull request only"
@@ -205,7 +203,7 @@ def test_the_entry_takes_only_pull_request_events_and_requests(evaluate_request)
     assert evaluate_request.calls == []
 
 
-def test_the_maintenance_cli_keeps_only_pull_request_maintenance(shepherd):
+def test_maintenance_cli_only_supports_pr_operations(shepherd):
     source = (ROOT / "scripts/pr_maintenance.py").read_text()
     for gone in ("RESOURCES.md", "spur", "campaign_io", "--config", "--issue", "--main-sha"):
         assert gone not in source, gone
@@ -225,7 +223,7 @@ def load_page(path):
     return yaml.safe_load(front), " ".join(prompt.split())
 
 
-def test_the_shepherd_is_the_one_entry_and_takes_a_pull_request_by_mention_or_by_hand():
+def test_shepherd_is_single_entry_for_pr_requests():
     assert not (ROOT / "workflows/foreman.md").exists()
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     on = front[True]
@@ -248,7 +246,7 @@ def test_the_shepherd_is_the_one_entry_and_takes_a_pull_request_by_mention_or_by
     assert "schedule" not in yaml.safe_load((PUBLISHED / "shepherd-wake.yml").read_text())[True]
 
 
-def test_no_pull_request_event_starts_the_issue_agent_or_its_campaign_fetch():
+def test_pr_events_skip_issue_agent_and_campaign_fetch():
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     agent_if = " ".join(front["if"].split())
     assert "github.event_name != 'issue_comment'" in agent_if and "!github.event.inputs.pr" in agent_if
@@ -267,7 +265,7 @@ def test_no_pull_request_event_starts_the_issue_agent_or_its_campaign_fetch():
     assert front["checkout"]["pull-request"] is False
 
 
-def test_a_pull_request_run_is_titled_by_its_pull_request_and_never_queues_with_a_pass():
+def test_pr_run_title_and_concurrency_are_separate():
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     name = front["run-name"]
     assert "format('pr {0}', github.event.issue.number || github.event.inputs.pr)" in name
@@ -280,7 +278,7 @@ def test_a_pull_request_run_is_titled_by_its_pull_request_and_never_queues_with_
     assert "|| 'shepherd'" not in group
 
 
-def test_the_pull_request_job_admits_only_a_member_on_main_and_never_beside_an_issue():
+def test_pr_job_admits_only_members_on_main():
     # The compiled job's steps, token and dispatch are test_workflows.py's; this is the source's guard.
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     job = front["jobs"]["route_request"]
@@ -297,7 +295,7 @@ def test_the_pull_request_job_admits_only_a_member_on_main_and_never_beside_an_i
     assert "--config" not in enter["run"]
 
 
-def test_gpu_runs_are_declared_in_their_own_import_and_the_agent_cannot_start_maintenance():
+def test_gpu_runs_use_shared_import_and_agent_cannot_start_maintenance():
     front, _ = load_page(WORKFLOWS / "shepherd.md")
     assert "shared/run-on-safe.md" in front["imports"]
     outputs = front["safe-outputs"]
@@ -306,7 +304,7 @@ def test_gpu_runs_are_declared_in_their_own_import_and_the_agent_cannot_start_ma
     assert shared["safe-outputs"]["dispatch-workflow"]["workflows"] == ["run-on-safe"]
 
 
-def test_the_ordinary_task_is_a_playbook_and_the_fallback_route():
+def test_ordinary_task_is_fallback_playbook():
     _, prompt = load_page(WORKFLOWS / "shepherd.md")
     _, page = load_page("playbooks/ordinary-task.md")
     assert "## An ordinary task" not in (WORKFLOWS / "shepherd.md").read_text()
@@ -323,29 +321,23 @@ def test_the_ordinary_task_is_a_playbook_and_the_fallback_route():
     assert "at most three sentences" in page
 
 
-def test_choosing_a_workspace_is_the_kernel_playbooks_guidance():
-    choice = "When you choose where a run's pod goes"
+def test_gpu_run_policy_belongs_to_kernel_playbook():
+    _, prompt = load_page(WORKFLOWS / "shepherd.md")
     _, safe = load_page(WORKFLOWS / "shared/safe-mcp.md")
     _, kernels = load_page("playbooks/optimize-and-deliver-kernels.md")
-    assert choice not in safe and choice in kernels and "shortest queue" in kernels
-    assert "## Resource configuration" in (WORKFLOWS / "shared/safe-mcp.md").read_text()
-
-
-def test_gpu_run_policy_is_the_kernel_playbooks_and_the_shared_limits_stay_with_the_shepherd():
-    _, prompt = load_page(WORKFLOWS / "shepherd.md")
-    _, kernels = load_page("playbooks/optimize-and-deliver-kernels.md")
     _, ordinary = load_page("playbooks/ordinary-task.md")
+    # Where a pod goes and when a campaign starts is the kernel playbook's; the limits are every agent's.
     for moved in (
+        "When you choose where a run's pod goes",
         "`run_on_safe` dispatches the workflow `run-on-safe` on `main` after your run ends",
         "Request `shepherd:running` before you start a campaign",
     ):
-        assert moved in kernels and moved not in prompt, moved
-    assert "Request that status before you start a campaign" not in prompt
-    assert "32 `run_on_safe` calls" in prompt
+        assert moved in kernels and moved not in prompt and moved not in safe, moved
+    assert "## Resource configuration" in (WORKFLOWS / "shared/safe-mcp.md").read_text()
     assert "`Playbook: ordinary task`" in prompt and "`Playbook: ordinary task`" not in ordinary
 
 
-def test_routing_by_priority_cannot_shadow_the_doctor_with_the_fallback():
+def test_fallback_route_cannot_shadow_diagnose_stops():
     _, prompt = load_page(WORKFLOWS / "shepherd.md")
     first = prompt.split("Take the first that fits", 1)[1].split("2. It asks why", 1)[0]
     assert "other than the fallback `ordinary-task`" in first

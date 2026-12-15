@@ -1,4 +1,8 @@
-"""What the shepherd's agents read: its workflow sources, shared imports, playbooks and README."""
+"""What the shepherd's agents read: its workflow sources, shared imports, playbooks and README.
+
+The frontmatter, the compiled locks and run-on-safe's jobs are test_workflows.py's; this holds only what
+the prose must say for an agent or an operator to act right.
+"""
 
 import re
 from pathlib import Path
@@ -10,11 +14,10 @@ REPOSITORY = Path(__file__).resolve().parents[3]
 SHEPHERD = REPOSITORY / "harness/automations/shepherd"
 WORKFLOWS = SHEPHERD / "workflows"
 SAFE_MCP = WORKFLOWS / "shared/safe-mcp.md"
-RUN_ON_SAFE = WORKFLOWS / "shared/run-on-safe.md"
-SHEPHERD_SOURCE = WORKFLOWS / "shepherd.md"
-DOCTOR = WORKFLOWS / "diagnose-stops.md"
+DIAGNOSE_STOPS = WORKFLOWS / "diagnose-stops.md"
 PLAYBOOK = SHEPHERD / "playbooks/optimize-and-deliver-kernels.md"
 README = SHEPHERD / "README.md"
+RUN_ON_SAFE = REPOSITORY / ".github/workflows/run-on-safe.yml"
 OWNED = sorted([*WORKFLOWS.rglob("*.md"), *(SHEPHERD / "playbooks").glob("*.md"), README])
 REMOVED = (
     "cancel_safe_workload",
@@ -26,63 +29,21 @@ REMOVED = (
     "shepherd-jit",
     "resume_reason",
     "permission-administration",
+    "safe/driver.py",
+    "safe/run_in_pod.sh",
 )
-SAFE_READS = [
-    "workspace_list",
-    "workspace_get",
-    "flavor_list",
-    "flavor_avail",
-    "node_list",
-    "node_status",
-    "workload_list",
-    "workload_events",
-    "workload_logs",
-    "workload_pod_containers",
-    "workload_pod_logs",
-]
-STARTED_STEP, POD_WAIT_STEP = "Run campaigns as UID 65534", "Wait for SaFE pod"
+# The pages that tell an agent or an operator how to find a run's pod.
+POD_PAGES = [PLAYBOOK, README, SAFE_MCP]
 
 
-def split(path):
-    _, frontmatter, body = path.read_text().split("---\n", 2)
-    return yaml.safe_load(frontmatter), body
+def squeezed(path):
+    return " ".join(path.read_text().split())
 
 
 @pytest.mark.parametrize("path", OWNED, ids=[str(path.relative_to(SHEPHERD)) for path in OWNED])
 def test_no_source_names_a_removed_piece(path):
     text = path.read_text()
     assert [piece for piece in REMOVED if piece in text] == []
-
-
-def test_run_on_safe_grants_only_the_dispatch():
-    safe_outputs = split(RUN_ON_SAFE)[0]["safe-outputs"]
-    assert "jobs" not in safe_outputs
-    assert safe_outputs["dispatch-workflow"] == {
-        "workflows": ["run-on-safe"],
-        "target-ref": "main",
-        "max": 32,
-    }
-
-
-def test_safe_mcp_is_optional_and_read_only():
-    frontmatter, body = split(SAFE_MCP)
-    server = frontmatter["mcp-servers"]["primus-safe"]
-    assert server["required"] is False
-    assert server["type"] == "http"
-    assert server["url"] == "https://global.primus-safe.amd.com/api/v1/safe-mcp/mcp"
-    assert server["headers"] == {"Authorization": "Bearer ${{ secrets.SHEPHERD_SAFE_API_KEY }}"}
-    assert server["allowed"] == SAFE_READS
-    writes = ("create", "delete", "update", "patch", "stop", "submit")
-    assert [tool for tool in server["allowed"] if any(verb in tool for verb in writes)] == []
-    assert "SaFE could not be read" in body
-
-
-def test_shepherd_resumes_a_run_attempt_only():
-    frontmatter = split(SHEPHERD_SOURCE)[0]
-    on = frontmatter.get("on", frontmatter.get(True))
-    assert sorted(on["workflow_call"]["inputs"]) == ["resume_attempt", "resume_issue", "resume_run_id"]
-    assert "global.primus-safe.amd.com" in frontmatter["network"]["blocked"]
-    assert {"shared/safe-mcp.md", "shared/run-on-safe.md"} <= set(frontmatter["imports"])
 
 
 @pytest.mark.parametrize(
@@ -94,44 +55,47 @@ def test_shepherd_resumes_a_run_attempt_only():
     ],
     ids=["completed", "queue-deadline", "attempt-zero"],
 )
-def test_doctor_names_a_request_from_a_completed_wake_only(title, matches):
-    frontmatter, _ = split(DOCTOR)
-    assert "shared/safe-mcp.md" in frontmatter["imports"]
-    literal = re.search(r"\.match\(/(\^shepherd-wake .*?\$)/\)", DOCTOR.read_text()).group(1)
+def test_diagnose_stops_names_a_request_from_a_completed_wake_only(title, matches):
+    literal = re.search(r"\.match\(/(\^shepherd-wake .*?\$)/\)", DIAGNOSE_STOPS.read_text()).group(1)
     assert bool(re.match(literal, title)) is matches
 
 
 @pytest.mark.parametrize("path", [PLAYBOOK, README], ids=["playbook", "readme"])
-def test_started_means_the_campaign_step(path):
-    text = path.read_text()
-    assert STARTED_STEP in text
-    assert POD_WAIT_STEP in text
+def test_the_steps_a_page_tells_waiting_from_started_by_are_run_on_safes(path):
+    steps = {step.get("name") for step in yaml.safe_load(RUN_ON_SAFE.read_text())["jobs"]["execute"]["steps"]}
+    for name in ("Wait for SaFE pod", "Run campaigns as UID 65534"):
+        assert f"`{name}`" in path.read_text() and name in steps, name
 
 
-@pytest.mark.parametrize("path", [PLAYBOOK, README, DOCTOR], ids=["playbook", "readme", "doctor"])
-def test_a_deleted_pod_is_matched_from_its_runs_provision_log(path):
-    text = " ".join(path.read_text().split())
-    assert "`Start the pod`" in text and "`workload_name`" in text
-    assert "deleted" in text
+@pytest.mark.parametrize("path", [*POD_PAGES, DIAGNOSE_STOPS], ids=lambda path: path.name)
+def test_a_pod_is_found_from_the_runs_record_and_never_from_a_log(path):
+    text = squeezed(path)
+    # The shepherd's pass has the index; diagnose-stops reads no artifact, so it has the Track link alone.
+    assert ("`workload_id`" in text) is (path != DIAGNOSE_STOPS) and "`Track`" in text
+    assert "Create SaFE workload" not in text and "`provision` log" not in text and "JSON line" not in text
+    assert "step | " not in text, "a campaign's lines stay in the pod: its log_tail.txt is how they are read"
 
 
-def test_the_playbook_matches_the_exact_attempt_and_keeps_both_links():
-    text = " ".join(PLAYBOOK.read_text().split())
-    assert "`workload_name` is exactly `shepherd-<run id>-<attempt>`" in text
-    assert "never wait for it to appear" in text
-    assert "Keep both links of a matched run" in text
+def test_the_readme_says_where_a_runs_pod_record_comes_from():
+    text = squeezed(README)
+    assert "`safe-workload-<run attempt>`" in text and "`workload.json`" in text
+    assert "`index.json`" in text
 
 
 @pytest.mark.parametrize(
     "phrase",
     [
-        "SHEPHERD_SAFE_RUNNER",
-        "aklr-shepherd-safe",
         "USER_APIKEY",
         "SHEPHERD_SAFE_API_KEY",
         "Selected workflows",
         "registration_token",
+        # runs-on is read before the job has its environment, so an environment's variable never routes it.
+        "`SHEPHERD_SAFE_RUNNER` must be a repository or organization variable",
+        # A group with queue: max holds at most 100 waiting runs; GitHub cancels any past that.
+        "keeps at most 100 waiting",
+        # A job waits for its self-hosted runner at most 24 hours.
+        "waits 24 hours for a runner",
     ],
 )
-def test_readme_documents_the_safe_runner(phrase):
-    assert phrase in README.read_text()
+def test_readme_documents_the_safe_runner_and_its_queues(phrase):
+    assert phrase in squeezed(README)

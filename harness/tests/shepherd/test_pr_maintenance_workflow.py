@@ -44,7 +44,7 @@ def safe_output_config(lock):
     )
 
 
-def test_maintenance_queues_behind_the_stack_upgrade_in_one_concurrency_group():
+def test_maintenance_shares_stack_upgrade_concurrency_group():
     upgrade = yaml.safe_load(
         (REPOSITORY / ".github/workflows/fortnightly-stack-upgrade.lock.yml").read_text()
     )
@@ -52,7 +52,7 @@ def test_maintenance_queues_behind_the_stack_upgrade_in_one_concurrency_group():
     assert load_workflow()[2]["concurrency"] == {"group": group, "queue": "max"}
 
 
-def test_maintenance_reads_only_this_repository_through_github_mcp():
+def test_maintenance_reads_only_this_repository():
     front, _, lock, lock_text = load_workflow()
     github = front["tools"]["github"]
     assert github == {
@@ -79,7 +79,7 @@ def test_maintenance_reads_only_this_repository_through_github_mcp():
     assert "totalCount" in playbook and "total_count" in playbook and "report_incomplete" in playbook
 
 
-def test_maintenance_writes_only_native_safe_outputs_to_the_bound_upgrade_pull_request():
+def test_maintenance_writes_only_to_bound_upgrade_pr():
     front, _, lock, _ = load_workflow()
     outputs = front["safe-outputs"]
     assert set(outputs) == {
@@ -113,7 +113,7 @@ def test_maintenance_writes_only_native_safe_outputs_to_the_bound_upgrade_pull_r
     assert {"push_refused", "incomplete", "doctor"}.isdisjoint(jobs)
 
 
-def test_maintenance_orders_writes_by_native_dependencies_and_never_invents_a_commit():
+def test_maintenance_orders_writes_by_dependencies():
     playbook = load_playbook()
     for text in (
         "push_to_pull_request_branch",
@@ -127,7 +127,7 @@ def test_maintenance_orders_writes_by_native_dependencies_and_never_invents_a_co
         assert text in playbook, text
 
 
-def test_maintenance_uses_trusted_main_skills_and_shared_workflow_checks():
+def test_maintenance_uses_main_skills_and_shared_checks():
     front, _, lock, lock_text = load_workflow()
     assert front["if"] == "github.ref == 'refs/heads/main'" == front["jobs"]["gate"]["if"]
     assert front["checkout"]["pull-request"] is False and "Checkout PR branch" not in json.dumps(lock)
@@ -160,7 +160,7 @@ def test_maintenance_uses_trusted_main_skills_and_shared_workflow_checks():
     assert "failed-steps.log" not in handover and "artifacts" not in handover
 
 
-def test_maintenance_uses_its_cli_to_gate_and_check_the_bound_head():
+def test_maintenance_cli_gates_and_checks_bound_head():
     _, _, lock, lock_text = load_workflow()
     assert (REPOSITORY / MAINTENANCE).is_file()
     assert "shepherd.py" not in lock_text
@@ -184,7 +184,7 @@ def test_maintenance_uses_its_cli_to_gate_and_check_the_bound_head():
     assert jobs["gate"]["outputs"]["comment_id"] == "${{ steps.decide.outputs.comment_id }}"
 
 
-def test_the_workflow_binds_the_run_and_the_playbook_on_main_holds_what_maintenance_does():
+def test_workflow_binds_run_and_main_playbook_defines_maintenance():
     _, prompt, _, lock_text = load_workflow()
     compiled = " ".join(lock_text.split())
     # gh-aw fills in expressions in the workflow's prompt only: every binding of the run is there.

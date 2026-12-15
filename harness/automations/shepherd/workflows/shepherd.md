@@ -6,8 +6,8 @@ description: >-
   and comes back to it in a pass that shepherd-wake starts for that request when a run of its campaigns
   ends, however it ended, with no periodic scans. A run by hand without an issue starts one pass
   for each running request. Every run of one request holds that request's concurrency group, which
-  run-on-safe's publish-track and the doctor share, and keeps only that request's file. A request that asks why
-  the shepherd stopped goes to the doctor; one no other playbook fits is an ordinary task, which the agent
+  run-on-safe's publish-track and diagnose-stops share, and keeps only that request's file. A request that asks why
+  the shepherd stopped goes to diagnose-stops; one no other playbook fits is an ordinary task, which the agent
   does itself and answers with a draft pull request. A member's `@aklr-shepherd` comment on a maintained pull
   request, or a run by hand with `pr`, never reaches the agent: a script admits it and starts
   maintain-pull-requests.
@@ -60,7 +60,7 @@ on:
 
 concurrency:
   # One run of a request at a time, queued: its group is the issue's, which run-on-safe's publish-track and
-  # the doctor's run for the request share. A run that is no pass of one request takes a group of its own.
+  # the diagnose-stops run for the request share. A run that is no pass of one request takes a group of its own.
   group: >-
     ${{ (github.event_name == 'issue_comment' || github.event.inputs.pr) &&
     format('shepherd-pr-{0}', github.run_id) ||
@@ -122,7 +122,7 @@ tools:
     file-glob:
       - "${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}.md"
     max-patch-size: 262144
-    description: One file per shepherd request, <issue>.md, shared by the shepherd and the doctor.
+    description: One file per shepherd request, <issue>.md, shared by the shepherd and diagnose-stops.
   agentic-workflows:
   github:
     toolsets: [repos, issues, pull_requests, actions]
@@ -472,7 +472,7 @@ so must still have a run queued or in progress, or it cannot go on.
 ## The request
 
 A request is a GitHub issue a member labeled `shepherd`. You route it to a playbook, a page that says how
-one kind of work is done, and do that work; the doctor (the workflow `diagnose-stops`) looks at what
+one kind of work is done, and do that work; the workflow `diagnose-stops` looks at what
 stopped. You replace the label `shepherd` by the request's status, which is one label, changed only
 through `replace_label`:
 
@@ -480,8 +480,8 @@ through `replace_label`:
 |---|---|
 | `shepherd:running` | a playbook's work goes on: the shepherd comes back to it by itself when one of its runs ends |
 | `shepherd:idle` | nothing to do until its owner labels the issue `shepherd` again |
-| `shepherd:needs-diagnose` | something stopped it, or it needs an answer: the doctor (`diagnose-stops`) starts on this label |
-| `shepherd:needs-owner` | the doctor's question to its owner is on the issue; only the doctor sets it |
+| `shepherd:needs-diagnose` | something stopped it, or it needs an answer: `diagnose-stops` starts on this label |
+| `shepherd:needs-owner` | `diagnose-stops` asked its owner a question on the issue; only it sets it |
 | `shepherd:done` | finished |
 
 `replace_label` takes `item_number` (the issue), `label_to_remove` and `label_to_add`: the label the
@@ -491,7 +491,7 @@ issue has now and the one it gets. A `label_to_remove` the issue lacks is only n
 ### Its file
 
 Each request has one file in the shepherd's memory, `/tmp/gh-aw/repo-memory/default/<issue>.md`, on the
-branch `memory/shepherd`, which you share with the doctor. Read it before you decide anything
+branch `memory/shepherd`, which you share with `diagnose-stops`. Read it before you decide anything
 about the request, and write it before you end: what was decided, by which workflow run, and why. It holds:
 
 - `# Request #<issue>`, the line `Playbook: <name>` (the playbook that has it, or `diagnose-stops`), and
@@ -526,7 +526,7 @@ cannot go on (`shepherd:needs-diagnose`).
 | Playbook | The request asks | Not this | Page |
 |---|---|---|---|
 | `optimize-and-deliver-kernels` | to make AKLR kernels, ops, schemas or a model's kernels faster, to write kernels for schemas that have none, or to keep optimizing until a speedup or a budget is reached: "make Kimi-K3's GEMMs 20% faster", "bring `bmm_n128_k512` to its roofline", "optimize 32 random kernels" | a question about a kernel, a review of a kernel's pull request, a fix to a kernel's bug or test: ordinary tasks | `harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md` |
-| `diagnose-stops` | why a shepherd request stopped, or why a run of the shepherd or a campaign failed | a failing test or CI job that is not the shepherd's: an ordinary task | none: the doctor is a workflow of its own |
+| `diagnose-stops` | why a shepherd request stopped, or why a run of the shepherd or a campaign failed | a failing test or CI job that is not the shepherd's: an ordinary task | none: `diagnose-stops` is a workflow of its own |
 | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
 
 Take the first that fits, in this order:
@@ -546,9 +546,9 @@ the route, and no comment says only which was chosen.
    else.
 3. Do the work, in this same run:
    - **A playbook's page**: read the whole page now, and follow it for this request as you follow this
-     prompt. Read no other playbook's page. `playbooks/example.md` is a template, never a route.
+     prompt. Read no other playbook's page. `playbooks/example-playbook.md` is a template, never a route.
    - **`diagnose-stops`**: write what is asked as a dated line under `## Log`, set
-     `shepherd:needs-diagnose`, and comment nothing: the label starts the doctor, which answers.
+     `shepherd:needs-diagnose`, and comment nothing: the label starts `diagnose-stops`, which answers.
 4. Set the status, as "The status" says, and write the request's file.
 
 ## The status
@@ -579,7 +579,7 @@ every later one rewrites it, so each comment has the request's whole state.
   its playbook opened: `replace_label` reaches no other issue.
 - Follow a playbook's page for a request routed elsewhere, or do a playbook's work as an ordinary task.
 - Read, print or ask for a key or a secret's value.
-- Set `shepherd:needs-owner`, or ask a question on an issue: that is the doctor's.
+- Set `shepherd:needs-owner`, or ask a question on an issue: `diagnose-stops` does that.
 - Edit, rebase, approve, ready or merge a pull request; push other than through
   `push_to_pull_request_branch`; change a workflow, its source under
   `harness/automations/shepherd/workflows/`, `compile_workflows.sh` or a file under `.github/`.

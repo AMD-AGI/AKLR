@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
-SCRIPT = REPO / "harness/automations/shepherd/scripts/wake.py"
+SCRIPT = REPO / "harness/automations/shepherd/scripts/wake_preflight.py"
 TOKEN = "github-token"
 RUN_ON_SAFE_PATH = ".github/workflows/run-on-safe.yml"
 WAKE_RUN_ID = "900"
@@ -54,8 +54,8 @@ class FakeGitHubHandler(BaseHTTPRequestHandler):
         if parts[:2] == ["actions", "runs"] and len(parts) == 3 and parts[2] in state["runs"]:
             return self.respond(200, state["runs"][parts[2]])
         if parts[:2] == ["actions", "runs"] and parts[3:4] == ["attempts"] and len(parts) == 5:
-            found = state["wake_attempts"].get((parts[2], parts[4]))
-            return self.respond(200, found) if found else self.respond(404, {"message": path})
+            attempt = state["wake_attempts"].get((parts[2], parts[4]))
+            return self.respond(200, attempt) if attempt else self.respond(404, {"message": path})
         if parts[:2] == ["actions", "runs"] and parts[3:] == ["jobs"]:
             if query.get("filter") != ["all"]:
                 return self.respond(400, {"message": "every attempt's jobs are asked for"})
@@ -103,7 +103,7 @@ def completed_event(**more):
 
 
 def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", script=SCRIPT):
-    """Run `wake.py preflight` as the workflow's step does and return its outputs and its result."""
+    """Run `wake_preflight.py preflight` as the workflow's step does and return its outputs and its result."""
     event_path, output = tmp_path / "event.json", tmp_path / "output"
     event_path.write_text(json.dumps(event))
     output.write_text("")
@@ -119,20 +119,20 @@ def preflight(tmp_path, github, event_name, event, actor=APP, attempt="1", scrip
         "GITHUB_OUTPUT": str(output),
         "GH_TOKEN": TOKEN,
     }
-    done = subprocess.run(
+    process_result = subprocess.run(
         [sys.executable, "-I", str(script), "preflight", "--allowed-bot", APP],
         env=env,
         capture_output=True,
         text=True,
     )
     outputs = dict(line.split("=", 1) for line in output.read_text().splitlines() if "=" in line)
-    return outputs, done
+    return outputs, process_result
 
 
-def test_a_completed_campaign_run_resumes_its_running_issue(tmp_path, github):
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event())
+def test_completed_campaign_run_resumes_running_issue(tmp_path, github):
+    outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event())
 
-    assert done.returncode == 0, done.stderr
+    assert process_result.returncode == 0, process_result.stderr
     assert outputs == {
         "resume": "true",
         "issue": "42",
@@ -142,27 +142,27 @@ def test_a_completed_campaign_run_resumes_its_running_issue(tmp_path, github):
 
 
 @pytest.mark.parametrize("conclusion", ["success", "failure", "timed_out", "cancelled"])
-def test_every_attempts_end_resumes_that_attempt_of_its_request_however_it_ended(
-    tmp_path, github, conclusion
-):
+def test_any_attempt_end_resumes_that_attempt(tmp_path, github, conclusion):
     # A rerun's end wakes for its own attempt: the request and the attempt are what the pass is routed by.
     github.state["runs"]["123"].update(run_attempt=3, conclusion=conclusion)
 
-    outputs, done = preflight(
+    outputs, process_result = preflight(
         tmp_path, github, "workflow_run", completed_event(attempt=3, conclusion=conclusion)
     )
 
-    assert done.returncode == 0, done.stderr
+    assert process_result.returncode == 0, process_result.stderr
     assert outputs == {"resume": "true", "issue": "42", "run_id": "123", "attempt": "3"}
 
 
-def test_the_wake_needs_only_the_shared_github_modules_beside_it(tmp_path, github):
+def test_preflight_needs_only_shared_github_modules(tmp_path, github):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    for name in ("wake.py", "github_api.py", "run_on_safe.py"):
+    for name in ("wake_preflight.py", "github_api.py", "run_on_safe_status.py"):
         (scripts / name).write_bytes((SCRIPT.parent / name).read_bytes())
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event(), script=scripts / "wake.py")
-    assert done.returncode == 0, done.stderr
+    outputs, process_result = preflight(
+        tmp_path, github, "workflow_run", completed_event(), script=scripts / "wake_preflight.py"
+    )
+    assert process_result.returncode == 0, process_result.stderr
     assert outputs["resume"] == "true" and outputs["issue"] == "42"
 
 
@@ -194,25 +194,23 @@ def rerun(state):
         "pull-request",
     ],  # fmt: skip
 )
-def test_a_completion_of_a_superseded_or_foreign_run_or_of_an_idle_request_does_not_resume(
-    tmp_path, github, change
-):
+def test_stale_or_foreign_completion_does_not_resume(tmp_path, github, change):
     change(github.state)
 
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event())
+    outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event())
 
-    assert done.returncode == 0, done.stderr
+    assert process_result.returncode == 0, process_result.stderr
     assert outputs == {"resume": "false"}
-    assert "not resumed:" in done.stdout
+    assert "not resumed:" in process_result.stdout
 
 
-def test_a_closed_request_still_labeled_running_is_resumed_as_the_shepherds_pass_takes_it(tmp_path, github):
+def test_closed_running_request_is_resumed(tmp_path, github):
     # The shepherd's own pass lists shepherd:running issues of every state, to finish a closed one's work.
     github.state["issues"]["42"]["state"] = "closed"
 
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event())
+    outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event())
 
-    assert done.returncode == 0, done.stderr
+    assert process_result.returncode == 0, process_result.stderr
     assert outputs["resume"] == "true" and outputs["issue"] == "42"
 
 
@@ -228,11 +226,11 @@ def test_a_closed_request_still_labeled_running_is_resumed_as_the_shepherds_pass
     ],  # fmt: skip
     ids=["allowed-bot", "maintainer", "reader", "bot-not-allowed", "bot-not-installed", "not-a-collaborator"],
 )
-def test_only_an_allowed_active_bot_or_a_writer_can_wake_the_shepherd(tmp_path, github, actor, resumes):
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event(), actor=actor)
+def test_only_allowed_bot_or_writer_can_wake(tmp_path, github, actor, resumes):
+    outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event(), actor=actor)
 
-    assert outputs.get("resume") == ("true" if resumes else "false"), done.stdout
-    assert done.returncode == (0 if resumes else 1), done.stderr
+    assert outputs.get("resume") == ("true" if resumes else "false"), process_result.stdout
+    assert process_result.returncode == (0 if resumes else 1), process_result.stderr
 
 
 @pytest.mark.parametrize(
@@ -245,14 +243,14 @@ def test_only_an_allowed_active_bot_or_a_writer_can_wake_the_shepherd(tmp_path, 
     ],
     ids=["timer-dispatch", "schedule", "requested", "in-progress"],
 )
-def test_only_the_end_of_a_campaign_run_wakes_the_shepherd(tmp_path, github, event_name, event):
+def test_only_campaign_run_completion_wakes(tmp_path, github, event_name, event):
     # No timer and no scan: a run's end is the one wake, its queue deadline included, which the run's own
     # step budget turns into that end.
-    outputs, done = preflight(tmp_path, github, event_name, event)
+    outputs, process_result = preflight(tmp_path, github, event_name, event)
 
-    assert done.returncode == 1
+    assert process_result.returncode == 1
     assert outputs == {"resume": "false"}
-    assert "refused:" in done.stdout
+    assert "refused:" in process_result.stdout
     assert not [call for call in github.state["calls"] if "/collaborators/" not in call]
 
 
@@ -261,10 +259,10 @@ def test_only_the_end_of_a_campaign_run_wakes_the_shepherd(tmp_path, github, eve
     [{"id": "123/../1"}, {"id": True}, {"run_attempt": "2"}, {"run_attempt": 0}],
     ids=["path-in-id", "bool-id", "string-attempt", "zero-attempt"],
 )
-def test_a_completion_whose_run_is_not_a_run_is_refused_before_github_is_asked(tmp_path, github, run):
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event(**run))
+def test_malformed_run_is_refused_before_github_call(tmp_path, github, run):
+    outputs, process_result = preflight(tmp_path, github, "workflow_run", completed_event(**run))
 
-    assert done.returncode == 1
+    assert process_result.returncode == 1
     assert outputs == {"resume": "false"}
     assert not [call for call in github.state["calls"] if "/collaborators/" not in call]
 
@@ -319,15 +317,15 @@ KEY = "shepherd-wake 123-2 completed"
         "this-runs-failed-attempt",
     ],  # fmt: skip
 )
-def test_a_wake_an_earlier_attempt_resumed_in_full_is_not_resumed_again(
-    tmp_path, github, earlier, mine, resumes
-):
+def test_already_resumed_wake_is_not_resumed_again(tmp_path, github, earlier, mine, resumes):
     for run_id, (title, *attempts) in enumerate(earlier, start=800):
         earlier_wake(github.state, run_id, title, *attempts)
     # This run's own attempt in progress, after its earlier ones: a rerun of the run, as a person starts it.
     earlier_wake(github.state, int(WAKE_RUN_ID), KEY, *mine, ("success", None))
 
-    outputs, done = preflight(tmp_path, github, "workflow_run", completed_event(), attempt=str(len(mine) + 1))
+    outputs, process_result = preflight(
+        tmp_path, github, "workflow_run", completed_event(), attempt=str(len(mine) + 1)
+    )
 
-    assert done.returncode == 0, done.stderr
-    assert outputs["resume"] == ("true" if resumes else "false"), done.stdout
+    assert process_result.returncode == 0, process_result.stderr
+    assert outputs["resume"] == ("true" if resumes else "false"), process_result.stdout

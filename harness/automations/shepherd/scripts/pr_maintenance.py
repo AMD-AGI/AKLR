@@ -10,19 +10,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release import SHEPHERD_APP_LOGIN, UPGRADE_BRANCH_PATTERN, UPGRADE_LABEL  # noqa: E402
 
 MAINTENANCE_COMMAND = "@aklr-shepherd"
-MAINTENANCE_MENTION = re.compile(
+MAINTENANCE_MENTION_PATTERN = re.compile(
     rf"(?<![A-Za-z0-9_.@-]){re.escape(MAINTENANCE_COMMAND)}(?![A-Za-z0-9_-])", re.IGNORECASE
 )
 POSITIVE_ID_PATTERN = re.compile(r"[1-9][0-9]*")
 
 
-def gh(*command):
+def run_gh(*command):
     return subprocess.run(["gh", *command], capture_output=True, text=True, check=True).stdout
 
 
-def parse_allowed_members(given):
+def parse_allowed_members(members_json):
     try:
-        members = json.loads(given)
+        members = json.loads(members_json)
     except ValueError:
         return []
     if isinstance(members, list) and all(isinstance(login, str) and login for login in members):
@@ -35,7 +35,7 @@ class PullRequestMaintenance:
         self.repository = os.environ["GITHUB_REPOSITORY"]
 
     def fetch_eligible_pr(self, pr):
-        pull = json.loads(gh("api", f"repos/{self.repository}/pulls/{int(pr)}"))
+        pull = json.loads(run_gh("api", f"repos/{self.repository}/pulls/{int(pr)}"))
         head_repository = (pull["head"].get("repo") or {}).get("full_name")
         if (
             pull["state"] == "open"
@@ -50,17 +50,17 @@ class PullRequestMaintenance:
         return None
 
     def comment_rejection_reason(self, pull, comment_id, members):
-        found = json.loads(gh("api", f"repos/{self.repository}/issues/comments/{int(comment_id)}"))
-        author = found.get("user") or {}
+        comment = json.loads(run_gh("api", f"repos/{self.repository}/issues/comments/{int(comment_id)}"))
+        author = comment.get("user") or {}
         requested = (
-            str(found.get("id")) == comment_id
-            and found.get("issue_url") == pull["issue_url"]
+            str(comment.get("id")) == comment_id
+            and comment.get("issue_url") == pull["issue_url"]
             and author.get("type") == "User"
             and author.get("login") in members
             and not author["login"].endswith("[bot]")
-            and MAINTENANCE_MENTION.search(found.get("body") or "")
-            and found.get("created_at")
-            and found["created_at"] == found.get("updated_at")
+            and MAINTENANCE_MENTION_PATTERN.search(comment.get("body") or "")
+            and comment.get("created_at")
+            and comment["created_at"] == comment.get("updated_at")
         )
         if not requested:
             return f"comment {comment_id} is not a member's unedited request on #{pull['number']}"
@@ -108,7 +108,7 @@ class PullRequestMaintenance:
             command = (
                 event.get("action") == "created"
                 and (event.get("issue") or {}).get("pull_request")
-                and MAINTENANCE_MENTION.search((event.get("comment") or {}).get("body") or "")
+                and MAINTENANCE_MENTION_PATTERN.search((event.get("comment") or {}).get("body") or "")
                 and event["comment"]["user"].get("type") == "User"
                 and not event["comment"]["user"]["login"].endswith("[bot]")
             )
@@ -131,9 +131,9 @@ class PullRequestMaintenance:
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command", required=True)
+    subcommands = parser.add_subparsers(dest="command", required=True)
     for name in ("evaluate-request", "gate-pr", "check-head"):
-        command = sub.add_parser(name, aliases=["enter"] if name == "evaluate-request" else [])
+        command = subcommands.add_parser(name, aliases=["enter"] if name == "evaluate-request" else [])
         command.set_defaults(command=name)
         if name == "evaluate-request":
             command.add_argument("--event", help="the event's payload ($GITHUB_EVENT_PATH)")

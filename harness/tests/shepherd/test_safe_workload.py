@@ -11,11 +11,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from replayed_jobs import running_execute, waiting_execute
+from github_job_fixtures import running_execute, waiting_execute
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 SHEPHERD = REPOSITORY / "harness/automations/shepherd"
-SCRIPT = SHEPHERD / "scripts/safe/launcher.py"
+SCRIPT = SHEPHERD / "scripts/safe/workload.py"
 SAFE_CONFIG = SHEPHERD / "scripts/safe/config.py"
 CONFIG = SHEPHERD / "workflows/shared/safe-mcp.md"
 IMAGE = "registry.example/aiter@sha256:" + "a" * 64
@@ -27,6 +27,8 @@ WORKSPACES = ["crusoe-hyperloom-dev", "crusoe-primus-turbo-dev"]
 RUN_ID = "123456789"
 WORKFLOW = ".github/workflows/run-on-safe.yml"
 POD = f"shepherd-{RUN_ID}-2"
+# How SaFE itself says it has no such workload; a 404 without an errorCode is a gateway's, not SaFE's.
+MISSING = {"errorCode": "Primus.01001", "errorMessage": "Workload w-1 not found."}
 FRONTMATTER = """---
 mcp-servers:
   primus-safe:
@@ -58,15 +60,15 @@ RESOURCES = {
 }
 
 
-def a_page(frontmatter=FRONTMATTER, resources=None, before=""):
+def make_page(frontmatter=FRONTMATTER, resources=None, before=""):
     resources = RESOURCES if resources is None else resources
     block = json.dumps(resources, indent=2)
     return f"{frontmatter}\nPrimus-SaFE.\n{before}\n## Resource configuration\n\n```json\n{block}\n```\n"
 
 
-def a_config(tmp_path, frontmatter=FRONTMATTER, **more):
+def make_safe_config(tmp_path, frontmatter=FRONTMATTER, **more):
     path = tmp_path / "safe-mcp.md"
-    path.write_text(a_page(frontmatter, {**RESOURCES, **more}))
+    path.write_text(make_page(frontmatter, {**RESOURCES, **more}))
     return path
 
 
@@ -79,15 +81,15 @@ def safe_config():
 
 
 @pytest.fixture
-def launcher():
-    spec = importlib.util.spec_from_file_location("safe_launcher", SCRIPT)
+def safe_workload():
+    spec = importlib.util.spec_from_file_location("safe_workload", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-class FakeLauncherApi:
-    """GitHub's and Primus-SaFE's APIs, as far as the launcher calls them."""
+class FakeWorkflowApi:
+    """GitHub's and Primus-SaFE's APIs, as far as workload.py calls them."""
 
     def __init__(self):
         self.calls = []
@@ -179,9 +181,9 @@ class FakeLauncherApi:
 
 
 @pytest.fixture
-def fake(launcher, monkeypatch):
-    fake = FakeLauncherApi()
-    monkeypatch.setattr(launcher, "send", fake)
+def fake(safe_workload, monkeypatch):
+    fake = FakeWorkflowApi()
+    monkeypatch.setattr(safe_workload, "send_http_request", fake)
     return fake
 
 
@@ -192,7 +194,7 @@ def stack(tmp_path):
     return path
 
 
-def environment(**more):
+def make_runner_environment(**more):
     return {
         "GITHUB_API_URL": GITHUB,
         "GITHUB_SERVER_URL": SERVER,
@@ -206,7 +208,7 @@ def environment(**more):
 
 
 def inputs(**more):
-    """run-on-safe.yml's inputs as toJSON(inputs) gives them: what the launcher does not read included."""
+    """run-on-safe.yml's inputs as toJSON(inputs) gives them: what workload.py does not read included."""
     targets = [{"schema": "aklr/x/impls/flydsl/abc.json", "points": None, "mode": "new"}]
     return {
         "task": "optimize-and-deliver-kernels",
@@ -217,20 +219,20 @@ def inputs(**more):
     }
 
 
-def provision(launcher, capsys, tmp_path, stack, given=None, config=None, **env):
-    config = config or a_config(tmp_path)
+def provision(safe_workload, capsys, tmp_path, stack, given=None, config=None, **env):
+    config = config or make_safe_config(tmp_path)
     output = tmp_path / "github_output"
     output.write_text("")
-    environ = environment(**{"GITHUB_OUTPUT": str(output), **env})
+    environ = make_runner_environment(**{"GITHUB_OUTPUT": str(output), **env})
     if "SHEPHERD_INPUTS" not in environ:
         environ.setdefault("SHEPHERD_INPUTS_JSON", json.dumps(inputs() if given is None else given))
     argv = ["provision", "--config", str(config), "--stack", str(stack)]
-    code = launcher.main(argv, environ)
+    exit_code = safe_workload.main(argv, environ)
     printed = capsys.readouterr()
     for secret in (TOKEN, KEY, USER_KEY):
         assert secret not in printed.out + printed.err + output.read_text()
     response_json = json.loads(printed.out) if printed.out.strip() else None
-    return code, response_json, printed.err, output.read_text()
+    return exit_code, response_json, printed.err, output.read_text()
 
 
 def run_entry_point(tmp_path, entry):
@@ -245,11 +247,9 @@ def run_entry_point(tmp_path, entry):
     return finished, slept.read_text() if slept.exists() else None
 
 
-def test_provision_starts_an_idle_pod_for_the_run_attempt_with_safe_alone(
-    launcher, fake, capsys, tmp_path, stack
-):
-    code, response_json, err, output = provision(launcher, capsys, tmp_path, stack)
-    assert code == 0, err
+def test_provision_starts_idle_pod_with_safe_only(safe_workload, fake, capsys, tmp_path, stack):
+    exit_code, response_json, err, output = provision(safe_workload, capsys, tmp_path, stack)
+    assert exit_code == 0, err
     assert fake.steps() == ["GET /api/v1/workloads", "GET /api/v1/workloads", "POST /api/v1/workloads"]
     (started,) = fake.sent("POST", "/api/v1/workloads")
     pod = started["body"]
@@ -293,9 +293,9 @@ def test_provision_starts_an_idle_pod_for_the_run_attempt_with_safe_alone(
     assert slept == f"{360 * 60}\n"
 
 
-def test_provision_needs_no_github_token(launcher, fake, capsys, tmp_path, stack):
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, stack, GH_TOKEN="")
-    assert code == 0 and response_json["workload_id"] == "w-1", err
+def test_provision_needs_no_github_token(safe_workload, fake, capsys, tmp_path, stack):
+    exit_code, response_json, err, _ = provision(safe_workload, capsys, tmp_path, stack, GH_TOKEN="")
+    assert exit_code == 0 and response_json["workload_id"] == "w-1", err
     assert all(call["url"].startswith(SAFE) for call in fake.calls)
 
 
@@ -304,25 +304,23 @@ def test_provision_needs_no_github_token(launcher, fake, capsys, tmp_path, stack
     [({"USER_APIKEY": USER_KEY}, USER_KEY), ({"USER_APIKEY": ""}, KEY)],
     ids=["injected-key-first", "secret-fallback"],
 )
-def test_safe_is_called_with_the_runners_injected_key_before_the_secret(
-    launcher, fake, capsys, tmp_path, stack, keys, sent
-):
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack, **keys)
-    assert code == 0, err
+def test_provision_prefers_injected_safe_key(safe_workload, fake, capsys, tmp_path, stack, keys, sent):
+    exit_code, _, err, _ = provision(safe_workload, capsys, tmp_path, stack, **keys)
+    assert exit_code == 0, err
     assert {call["headers"]["Authorization"] for call in fake.calls} == {f"Bearer {sent}"}
 
 
-def test_without_a_safe_key_nothing_is_started(launcher, fake, capsys, tmp_path, stack):
-    code, response_json, err, _ = provision(
-        launcher, capsys, tmp_path, stack, SAFE_API_KEY="", USER_APIKEY=""
+def test_provision_without_safe_key_starts_nothing(safe_workload, fake, capsys, tmp_path, stack):
+    exit_code, response_json, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, SAFE_API_KEY="", USER_APIKEY=""
     )
-    assert code == 2 and response_json is None and "needs USER_APIKEY or SAFE_API_KEY" in err
+    assert exit_code == 2 and response_json is None and "needs USER_APIKEY or SAFE_API_KEY" in err
     assert fake.calls == []
 
 
-def test_the_cancel_command_is_gone(launcher, capsys, tmp_path):
+def test_cancel_command_is_removed(safe_workload, capsys, tmp_path):
     with pytest.raises(SystemExit, match="2"):
-        launcher.main(["cancel", "--config", str(a_config(tmp_path))], environment())
+        safe_workload.main(["cancel", "--config", str(make_safe_config(tmp_path))], make_runner_environment())
     assert "invalid choice: 'cancel'" in capsys.readouterr().err
 
 
@@ -342,132 +340,131 @@ METADATA = (
 )
 
 
-def a_row(target=f"`{SCHEMA}` (m=6)", status="planned", track="—"):
+def make_row(target=f"`{SCHEMA}` (m=6)", status="planned", track="—"):
     return f"| {target} | 1.10x over aiter | 1 campaign, 1.5 h | {status} | {track} |"
 
 
-def a_body(*rows, after=""):
-    rows = rows or (a_row(),)
+def make_body(*rows, after=""):
+    rows = rows or (make_row(),)
     table = "\n".join(
         ["| Target | Gate | Budget | Status | Track |", "| --- | --- | --- | --- | --- |", *rows]
     )
     return f"`optimize-and-deliver-kernels` started 1 campaign on 1 GPU.\n\n{table}\n\n{METADATA}{after}"
 
 
-def a_comment(comment_id, body=None, login="aklr-shepherd[bot]", kind="Bot"):
+def make_comment(comment_id, body=None, login="aklr-shepherd[bot]", kind="Bot"):
     return {
         "id": comment_id,
-        "body": a_body() if body is None else body,
+        "body": make_body() if body is None else body,
         "user": {"login": login, "type": kind},
     }
 
 
-def a_payload(*schemas, slug="gemm"):
+def make_payload(*schemas, slug="gemm"):
     return json.dumps({"slug": slug, "targets": [{"schema": schema} for schema in schemas or (SCHEMA,)]})
 
 
-def publish_track(launcher, capsys, tmp_path, **env):
+def publish_track(safe_workload, capsys, tmp_path, **env):
     track = {
         "ISSUE": "5",
         "WORKLOAD_ID": "w-1",
         "PROVISION_ATTEMPT": "2",
         "APP_SLUG": "aklr-shepherd",
-        "CAMPAIGN_PAYLOAD": a_payload(),
+        "CAMPAIGN_PAYLOAD": make_payload(),
     }
-    environ = environment(**{**track, **env})
-    code = launcher.main(["publish-track", "--config", str(a_config(tmp_path))], environ)
+    environ = make_runner_environment(**{**track, **env})
+    exit_code = safe_workload.main(["publish-track", "--config", str(make_safe_config(tmp_path))], environ)
     printed = capsys.readouterr()
     assert TOKEN not in printed.out + printed.err
-    return code, json.loads(printed.out) if printed.out.strip() else None, printed.err
+    return exit_code, json.loads(printed.out) if printed.out.strip() else None, printed.err
 
 
-def test_the_track_links_go_into_the_targets_cell_of_the_shepherds_own_progress_comment(
-    launcher, fake, capsys, tmp_path
-):
+def test_track_links_fill_target_cell(safe_workload, fake, capsys, tmp_path):
     fake.comments = [
-        a_comment(1),
-        a_comment(2, login="someone", kind="User"),
-        a_comment(3, body=f"{CALLER_MARKER}\n<!-- gh-aw-comment-type: reaction -->"),
-        a_comment(4, body="<!-- gh-aw-workflow-call-id: r/r/diagnose-stops -->"),
-        a_comment(5),
-        a_comment(6, login="github-actions[bot]"),
-        a_comment(7, body="<!-- gh-aw-workflow-call-id: r/r/shepherd-other -->"),
+        make_comment(1),
+        make_comment(2, login="someone", kind="User"),
+        make_comment(3, body=f"{CALLER_MARKER}\n<!-- gh-aw-comment-type: reaction -->"),
+        make_comment(4, body="<!-- gh-aw-workflow-call-id: r/r/diagnose-stops -->"),
+        make_comment(5),
+        make_comment(6, login="github-actions[bot]"),
+        make_comment(7, body="<!-- gh-aw-workflow-call-id: r/r/shepherd-other -->"),
     ]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0, err
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
     assert response_json == {"issue": 5, "comment_id": 5, "track": "added", "execute": "queued"}
     (edited,) = fake.sent("PATCH")
     assert edited["url"] == f"{GITHUB}/repos/r/r/issues/comments/5"
-    assert edited["body"] == {"body": a_body(a_row(status="queued", track=LINKS))}
+    assert edited["body"] == {"body": make_body(make_row(status="queued", track=LINKS))}
     assert edited["headers"]["Authorization"] == f"Bearer {TOKEN}"
     assert not fake.sent("GET", "/api/v1") and not fake.sent("POST")
 
 
-def test_the_links_appended_after_the_table_for_this_attempt_move_into_its_cell(
-    launcher, fake, capsys, tmp_path
-):
-    fake.comments = [a_comment(1, body=a_body(after=f"\n\n{TRACK_BLOCK}"))]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0 and response_json["track"] == "added", err
-    assert fake.comments[0]["body"] == a_body(a_row(status="queued", track=LINKS))
+def test_legacy_track_line_moves_into_cell(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(1, body=make_body(after=f"\n\n{TRACK_BLOCK}"))]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0 and response_json["track"] == "added", err
+    assert fake.comments[0]["body"] == make_body(make_row(status="queued", track=LINKS))
 
 
-def test_links_appended_for_another_attempt_are_kept(launcher, fake, capsys, tmp_path):
+def test_other_attempt_track_line_is_kept(safe_workload, fake, capsys, tmp_path):
     other = TRACK_BLOCK.replace(f"{RUN_ID}-2", f"{RUN_ID}-1")
-    fake.comments = [a_comment(1, body=a_body(after=f"\n\n{other}"))]
-    code, _, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0, err
-    assert fake.comments[0]["body"] == a_body(a_row(status="queued", track=LINKS), after=f"\n\n{other}")
+    fake.comments = [make_comment(1, body=make_body(after=f"\n\n{other}"))]
+    exit_code, _, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
+    assert fake.comments[0]["body"] == make_body(make_row(status="queued", track=LINKS), after=f"\n\n{other}")
 
 
 @pytest.mark.parametrize(
     ("payload", "rows", "expected"),
     [
         (
-            a_payload(SCHEMA),
-            [a_row(), a_row(f"`{SIBLING}`")],
-            [a_row(status="queued", track=LINKS), a_row(f"`{SIBLING}`")],
+            make_payload(SCHEMA),
+            [make_row(), make_row(f"`{SIBLING}`")],
+            [make_row(status="queued", track=LINKS), make_row(f"`{SIBLING}`")],
         ),
         (
-            a_payload(SCHEMA, SIBLING),
-            [a_row(), a_row(f"`{SIBLING}`", status="reworking", track=OTHER_LINKS)],
-            [a_row(status="queued", track=LINKS), a_row(f"`{SIBLING}`", status="reworking", track=LINKS)],
-        ),
-        (
-            a_payload(SCHEMA),
+            make_payload(SCHEMA, SIBLING),
+            [make_row(), make_row(f"`{SIBLING}`", status="reworking", track=OTHER_LINKS)],
             [
-                a_row("`gemm_n256_k6144/3c141b55f849fbfe.json` (m=6)"),
-                a_row("`gemm_n512_k7168/0123456789abcdef.json`"),
-            ],
-            [
-                a_row("`gemm_n256_k6144/3c141b55f849fbfe.json` (m=6)", status="queued", track=LINKS),
-                a_row("`gemm_n512_k7168/0123456789abcdef.json`"),
+                make_row(status="queued", track=LINKS),
+                make_row(f"`{SIBLING}`", status="reworking", track=LINKS),
             ],
         ),
         (
-            a_payload(SCHEMA),
-            [a_row(status="planned", track=OTHER_LINKS)],
-            [a_row(status="queued", track=LINKS)],
-        ),
-        (
-            a_payload(SCHEMA),
-            [a_row(status="running", track=LINKS.replace("id=w-1", "id=w-0"))],
-            [a_row(status="running", track=LINKS)],
-        ),
-        (
-            a_payload(SCHEMA, SCHEMA),
-            [a_row(f"`{SCHEMA}` `run:gemm` (m=6)"), a_row(f"`{SCHEMA}` `run:gemm` (m=4096)")],
+            make_payload(SCHEMA),
             [
-                a_row(f"`{SCHEMA}` `run:gemm` (m=6)", status="queued", track=LINKS),
-                a_row(f"`{SCHEMA}` `run:gemm` (m=4096)", status="queued", track=LINKS),
+                make_row("`gemm_n256_k6144/3c141b55f849fbfe.json` (m=6)"),
+                make_row("`gemm_n512_k7168/0123456789abcdef.json`"),
+            ],
+            [
+                make_row("`gemm_n256_k6144/3c141b55f849fbfe.json` (m=6)", status="queued", track=LINKS),
+                make_row("`gemm_n512_k7168/0123456789abcdef.json`"),
             ],
         ),
         (
-            a_payload(SCHEMA, slug="gemm-large"),
-            [a_row(f"`{SCHEMA}` `run:gemm` (m=6)"), a_row(f"`{SCHEMA}` `run:gemm-large` (m=4096)")],
+            make_payload(SCHEMA),
+            [make_row(status="planned", track=OTHER_LINKS)],
+            [make_row(status="queued", track=LINKS)],
+        ),
+        (
+            make_payload(SCHEMA),
+            [make_row(status="running", track=LINKS.replace("id=w-1", "id=w-0"))],
+            [make_row(status="running", track=LINKS)],
+        ),
+        (
+            make_payload(SCHEMA, SCHEMA),
+            [make_row(f"`{SCHEMA}` `run:gemm` (m=6)"), make_row(f"`{SCHEMA}` `run:gemm` (m=4096)")],
             [
-                a_row(f"`{SCHEMA}` `run:gemm` (m=6)"),
-                a_row(f"`{SCHEMA}` `run:gemm-large` (m=4096)", "queued", LINKS),
+                make_row(f"`{SCHEMA}` `run:gemm` (m=6)", status="queued", track=LINKS),
+                make_row(f"`{SCHEMA}` `run:gemm` (m=4096)", status="queued", track=LINKS),
+            ],
+        ),
+        (
+            make_payload(SCHEMA, slug="gemm-large"),
+            [make_row(f"`{SCHEMA}` `run:gemm` (m=6)"), make_row(f"`{SCHEMA}` `run:gemm-large` (m=4096)")],
+            [
+                make_row(f"`{SCHEMA}` `run:gemm` (m=6)"),
+                make_row(f"`{SCHEMA}` `run:gemm-large` (m=4096)", "queued", LINKS),
             ],
         ),
     ],
@@ -481,19 +478,17 @@ def test_links_appended_for_another_attempt_are_kept(launcher, fake, capsys, tmp
         "regimes-in-two-pods",
     ],
 )
-def test_the_links_go_into_each_row_of_the_campaigns_targets_alone(
-    launcher, fake, capsys, tmp_path, payload, rows, expected
-):
-    fake.comments = [a_comment(1, body=a_body(*rows))]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path, CAMPAIGN_PAYLOAD=payload)
-    assert code == 0 and response_json["track"] == "added", err
-    assert fake.comments[0]["body"] == a_body(*expected)
+def test_track_links_fill_only_campaign_rows(safe_workload, fake, capsys, tmp_path, payload, rows, expected):
+    fake.comments = [make_comment(1, body=make_body(*rows))]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path, CAMPAIGN_PAYLOAD=payload)
+    assert exit_code == 0 and response_json["track"] == "added", err
+    assert fake.comments[0]["body"] == make_body(*expected)
 
 
-def test_track_links_already_in_their_cell_are_not_written_again(launcher, fake, capsys, tmp_path):
-    fake.comments = [a_comment(1, body=a_body(a_row(status="running", track=LINKS)))]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0 and response_json == {
+def test_existing_track_links_are_not_rewritten(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(1, body=make_body(make_row(status="running", track=LINKS)))]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0 and response_json == {
         "issue": 5,
         "comment_id": 1,
         "track": "present",
@@ -505,24 +500,28 @@ def test_track_links_already_in_their_cell_are_not_written_again(launcher, fake,
 @pytest.mark.parametrize(
     ("rows", "payload", "reason"),
     [
-        ([a_row(f"`{SIBLING}`")], a_payload(), "no row"),
-        ([a_row(), a_row()], a_payload(), "untagged"),
-        ([a_row(status="running", track=OTHER_LINKS)], a_payload(), "another run"),
+        ([make_row(f"`{SIBLING}`")], make_payload(), "no row"),
+        ([make_row(), make_row()], make_payload(), "untagged"),
+        ([make_row(status="running", track=OTHER_LINKS)], make_payload(), "another run"),
         (
-            [a_row(), a_row(f"`{SIBLING}`", status="passed", track=OTHER_LINKS)],
-            a_payload(SCHEMA, SIBLING),
+            [make_row(), make_row(f"`{SIBLING}`", status="passed", track=OTHER_LINKS)],
+            make_payload(SCHEMA, SIBLING),
             "another run",
         ),
         (
-            [a_row("`gemm_n256_k6144/3c141b55f849fbfe.json`")],
-            a_payload(SCHEMA, SCHEMA.replace("/aiter/", "/vllm/")),
+            [make_row("`gemm_n256_k6144/3c141b55f849fbfe.json`")],
+            make_payload(SCHEMA, SCHEMA.replace("/aiter/", "/vllm/")),
             "2 targets",
         ),
-        ([a_row(), a_row("`gemm_n256_k6144/3c141b55f849fbfe.json`")], a_payload(), "untagged"),
-        ([a_row("`n256_k6144/3c141b55f849fbfe.json`")], a_payload(), "no row"),
-        ([a_row(f"`{SCHEMA}` `run:gemm`"), a_row()], a_payload(), "untagged"),
-        ([a_row(f"`{SCHEMA}` `run:gemm`")], a_payload(SCHEMA, SCHEMA), "1 rows for"),
-        ([a_row(f"`{SCHEMA}` `run:other`"), a_row(f"`{SCHEMA}` `run:gemm-2`")], a_payload(), "no row"),
+        ([make_row(), make_row("`gemm_n256_k6144/3c141b55f849fbfe.json`")], make_payload(), "untagged"),
+        ([make_row("`n256_k6144/3c141b55f849fbfe.json`")], make_payload(), "no row"),
+        ([make_row(f"`{SCHEMA}` `run:gemm`"), make_row()], make_payload(), "untagged"),
+        ([make_row(f"`{SCHEMA}` `run:gemm`")], make_payload(SCHEMA, SCHEMA), "1 rows for"),
+        (
+            [make_row(f"`{SCHEMA}` `run:other`"), make_row(f"`{SCHEMA}` `run:gemm-2`")],
+            make_payload(),
+            "no row",
+        ),
     ],
     ids=[
         "missing",
@@ -537,40 +536,38 @@ def test_track_links_already_in_their_cell_are_not_written_again(launcher, fake,
         "other-runs-tags",
     ],
 )
-def test_a_target_whose_cell_is_not_certain_writes_nothing(
-    launcher, fake, capsys, tmp_path, rows, payload, reason
-):
-    fake.comments = [a_comment(1, body=a_body(*rows, after=f"\n\n{TRACK_BLOCK}"))]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path, CAMPAIGN_PAYLOAD=payload)
-    assert code == 1 and response_json is None
-    assert err.startswith("launcher.py: refused: ") and reason in err
+def test_ambiguous_track_cell_writes_nothing(safe_workload, fake, capsys, tmp_path, rows, payload, reason):
+    fake.comments = [make_comment(1, body=make_body(*rows, after=f"\n\n{TRACK_BLOCK}"))]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path, CAMPAIGN_PAYLOAD=payload)
+    assert exit_code == 1 and response_json is None
+    assert err.startswith("workload.py: refused: ") and reason in err
     assert not fake.sent("PATCH")
 
 
-def test_the_progress_comment_is_found_on_any_page(launcher, fake, capsys, tmp_path):
-    fake.comments = [a_comment(n, body="other") for n in range(1, 101)] + [a_comment(101)]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0 and response_json["comment_id"] == 101, err
+def test_progress_comment_is_found_on_any_page(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(n, body="other") for n in range(1, 101)] + [make_comment(101)]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0 and response_json["comment_id"] == 101, err
     pages = [parse_qs(urlsplit(call["url"]).query) for call in fake.sent("GET", "/comments")]
     assert pages == [{"per_page": ["100"], "page": ["1"]}, {"per_page": ["100"], "page": ["2"]}]
 
 
-def test_without_a_progress_comment_nothing_is_written_and_the_job_fails(launcher, fake, capsys, tmp_path):
-    fake.comments = [a_comment(1, login="someone", kind="User"), a_comment(2, login="other[bot]")]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None
-    assert err.strip() == "launcher.py: refused: issue 5 has no progress comment of aklr-shepherd[bot]"
+def test_missing_progress_comment_fails(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(1, login="someone", kind="User"), make_comment(2, login="other[bot]")]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
+    assert err.strip() == "workload.py: refused: issue 5 has no progress comment of aklr-shepherd[bot]"
     assert not fake.sent("PATCH") and not fake.sent("POST")
 
 
-def test_a_track_edit_github_refuses_is_said(launcher, fake, capsys, tmp_path):
-    fake.comments = [a_comment(1)]
+def test_rejected_track_edit_is_reported(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(1)]
     fake.answers[("PATCH", "/issues/comments/1")] = (403, {"message": "forbidden"})
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None and "PATCH /repos/r/r/issues/comments/1: 403" in err
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None and "PATCH /repos/r/r/issues/comments/1: 403" in err
 
 
-def an_execute(status="queued", runner=None, steps=(), conclusion=None, **more):
+def make_execute_job(status="queued", runner=None, steps=(), conclusion=None, **more):
     return {
         "name": "execute",
         "status": status,
@@ -583,10 +580,10 @@ def an_execute(status="queued", runner=None, steps=(), conclusion=None, **more):
 
 
 RUNNER = "aklr-shepherd-safe-1"
-WAITING_FOR_POD = an_execute(
+WAITING_FOR_POD = make_execute_job(
     "in_progress", RUNNER, [("Set up job", "completed"), ("Wait for SaFE pod", "in_progress")]
 )
-STARTED = an_execute(
+STARTED = make_execute_job(
     "in_progress",
     RUNNER,
     [
@@ -600,14 +597,14 @@ STARTED = an_execute(
 @pytest.mark.parametrize(
     ("execute", "status", "expected", "live"),
     [
-        (an_execute(), "planned", "queued", "queued"),
+        (make_execute_job(), "planned", "queued", "queued"),
         (STARTED, "planned", "running", "running"),
-        (an_execute("queued", RUNNER), "planned", "queued", "queued"),
+        (make_execute_job("queued", RUNNER), "planned", "queued", "queued"),
         (WAITING_FOR_POD, "planned", "queued", "queued"),
         (STARTED, "queued", "running", "running"),
-        (an_execute(), "running", "running", "queued"),
+        (make_execute_job(), "running", "running", "queued"),
         (STARTED, "reworking", "reworking", "running"),
-        (an_execute(), "passed", "passed", "queued"),
+        (make_execute_job(), "passed", "passed", "queued"),
     ],
     ids=[
         "waiting",
@@ -620,19 +617,19 @@ STARTED = an_execute(
         "ended-kept",
     ],
 )
-def test_the_status_is_the_live_state_of_the_attempts_execute_job_and_never_goes_back(
-    launcher, fake, capsys, tmp_path, execute, status, expected, live
+def test_status_follows_execute_job_forward_only(
+    safe_workload, fake, capsys, tmp_path, execute, status, expected, live
 ):
     fake.jobs = [
         {"name": "provision", "status": "completed", "conclusion": "success", "run_attempt": 2},
         execute,
     ]
     fake.comments = [
-        a_comment(1, body=a_body(a_row(status=status, track=LINKS if status == "passed" else "—")))
+        make_comment(1, body=make_body(make_row(status=status, track=LINKS if status == "passed" else "—")))
     ]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0, err
-    assert fake.comments[0]["body"] == a_body(a_row(status=expected, track=LINKS))
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
+    assert fake.comments[0]["body"] == make_body(make_row(status=expected, track=LINKS))
     assert response_json["execute"] == live
     (jobs,) = fake.sent("GET", "/jobs")
     assert jobs["path"] == f"/repos/r/r/actions/runs/{RUN_ID}/attempts/2/jobs"
@@ -641,48 +638,52 @@ def test_the_status_is_the_live_state_of_the_attempts_execute_job_and_never_goes
 @pytest.mark.parametrize(
     ("run", "execute", "reason"),
     [
-        ({"run_attempt": 3}, an_execute(), f"run {RUN_ID} is at attempt 3, not 2"),
-        ({}, an_execute("completed", "r", [("Set up job", "completed")], "success"), "execute has ended"),
-        ({}, an_execute("completed", conclusion="cancelled"), "execute has ended"),
-        ({"status": "completed", "conclusion": "failure"}, an_execute(), f"run {RUN_ID} has completed"),
+        ({"run_attempt": 3}, make_execute_job(), f"run {RUN_ID} is at attempt 3, not 2"),
+        (
+            {},
+            make_execute_job("completed", "r", [("Set up job", "completed")], "success"),
+            "execute has ended",
+        ),
+        ({}, make_execute_job("completed", conclusion="cancelled"), "execute has ended"),
+        ({"status": "completed", "conclusion": "failure"}, make_execute_job(), f"run {RUN_ID} has completed"),
     ],
     ids=["later-attempt", "ended", "cancelled", "run-completed"],
 )
-def test_a_stale_attempt_or_an_ended_campaign_writes_nothing(
-    launcher, fake, capsys, tmp_path, run, execute, reason
+def test_stale_attempt_or_ended_campaign_is_skipped(
+    safe_workload, fake, capsys, tmp_path, run, execute, reason
 ):
     fake.run = {**fake.run, **run}
     fake.jobs = [execute]
-    fake.comments = [a_comment(1)]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0, err
+    fake.comments = [make_comment(1)]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
     assert response_json == {"issue": 5, "comment_id": 1, "track": "skipped", "reason": reason}
-    assert not fake.sent("PATCH") and fake.comments[0]["body"] == a_body()
+    assert not fake.sent("PATCH") and fake.comments[0]["body"] == make_body()
 
 
 @pytest.mark.parametrize(
     ("run", "jobs", "reason"),
     [
-        ({"path": ".github/workflows/other.yml"}, [an_execute()], "is not a run of run-on-safe.yml"),
-        ({"event": "push"}, [an_execute()], "is not a dispatched run of main in r/r"),
-        ({"head_branch": "feature"}, [an_execute()], "is not a dispatched run of main in r/r"),
+        ({"path": ".github/workflows/other.yml"}, [make_execute_job()], "is not a run of run-on-safe.yml"),
+        ({"event": "push"}, [make_execute_job()], "is not a dispatched run of main in r/r"),
+        ({"head_branch": "feature"}, [make_execute_job()], "is not a dispatched run of main in r/r"),
         (
             {"head_repository": {"full_name": "fork/r"}},
-            [an_execute()],
+            [make_execute_job()],
             "is not a dispatched run of main in r/r",
         ),
-        ({"head_repository": None}, [an_execute()], "is not a dispatched run of main in r/r"),
-        ({"display_title": "campaign #6 gemm x1"}, [an_execute()], "is not a campaign of issue 5"),
-        ({"display_title": None}, [an_execute()], "is not a campaign of issue 5"),
-        ({"status": None}, [an_execute()], "is None"),
+        ({"head_repository": None}, [make_execute_job()], "is not a dispatched run of main in r/r"),
+        ({"display_title": "campaign #6 gemm x1"}, [make_execute_job()], "is not a campaign of issue 5"),
+        ({"display_title": None}, [make_execute_job()], "is not a campaign of issue 5"),
+        ({"status": None}, [make_execute_job()], "is None"),
         ({}, [], "has 0 jobs execute, not one"),
-        ({}, [an_execute(), an_execute()], "has 2 jobs execute, not one"),
-        ({}, [an_execute(run_attempt=1)], "execute of attempt 1, not 2"),
-        ({}, [an_execute(run_attempt=None)], "execute of attempt None, not 2"),
-        ({}, [an_execute("unknown")], "execute is 'unknown'"),
-        ({}, [an_execute(None)], "execute is None"),
-        ({}, [an_execute(steps=[("Set up job", None)])], "execute is 'queued'"),
-        ({}, [{**an_execute(), "steps": "x"}], "execute is 'queued'"),
+        ({}, [make_execute_job(), make_execute_job()], "has 2 jobs execute, not one"),
+        ({}, [make_execute_job(run_attempt=1)], "execute of attempt 1, not 2"),
+        ({}, [make_execute_job(run_attempt=None)], "execute of attempt None, not 2"),
+        ({}, [make_execute_job("unknown")], "execute is 'unknown'"),
+        ({}, [make_execute_job(None)], "execute is None"),
+        ({}, [make_execute_job(steps=[("Set up job", None)])], "execute is 'queued'"),
+        ({}, [{**make_execute_job(), "steps": "x"}], "execute is 'queued'"),
     ],
     ids=[
         "other-workflow",
@@ -703,15 +704,13 @@ def test_a_stale_attempt_or_an_ended_campaign_writes_nothing(
         "steps-not-a-list",
     ],
 )
-def test_a_run_whose_campaign_job_is_not_certain_writes_nothing(
-    launcher, fake, capsys, tmp_path, run, jobs, reason
-):
+def test_uncertain_execute_job_writes_nothing(safe_workload, fake, capsys, tmp_path, run, jobs, reason):
     fake.run = {**fake.run, **run}
     fake.jobs = jobs
-    fake.comments = [a_comment(1)]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None
-    assert err.startswith("launcher.py: refused: ") and reason in err
+    fake.comments = [make_comment(1)]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
+    assert err.startswith("workload.py: refused: ") and reason in err
     assert not fake.sent("PATCH")
 
 
@@ -720,62 +719,65 @@ def test_a_run_whose_campaign_job_is_not_certain_writes_nothing(
     [(running_execute(2), "running"), (waiting_execute(2), "queued")],
     ids=["replayed-running", "pending-steps-waiting"],
 )
-def test_the_status_of_a_job_as_github_lists_it_with_pending_steps(
-    launcher, fake, capsys, tmp_path, execute, expected
-):
+def test_status_of_job_with_pending_steps(safe_workload, fake, capsys, tmp_path, execute, expected):
     fake.jobs = [execute]
-    fake.comments = [a_comment(1)]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0 and response_json["execute"] == expected, err
-    assert fake.comments[0]["body"] == a_body(a_row(status=expected, track=LINKS))
+    fake.comments = [make_comment(1)]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0 and response_json["execute"] == expected, err
+    assert fake.comments[0]["body"] == make_body(make_row(status=expected, track=LINKS))
 
 
-def test_the_track_is_published_without_primus_safes_key(launcher, fake, capsys, tmp_path):
-    fake.comments = [a_comment(1)]
-    code, response_json, err = publish_track(launcher, capsys, tmp_path, SAFE_API_KEY="")
-    assert code == 0 and response_json["track"] == "added", err
+def test_publish_track_needs_no_safe_key(safe_workload, fake, capsys, tmp_path):
+    fake.comments = [make_comment(1)]
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path, SAFE_API_KEY="")
+    assert exit_code == 0 and response_json["track"] == "added", err
     assert not [call for call in fake.calls if "/api/v1" in call["path"]]
     assert all(KEY not in json.dumps(call["headers"]) for call in fake.calls)
 
 
-def test_the_live_state_is_read_after_the_comment_and_just_before_the_write(
-    launcher, fake, capsys, tmp_path, monkeypatch
-):
-    fake.comments = [a_comment(1)]
+def test_live_state_is_read_just_before_write(safe_workload, fake, capsys, tmp_path, monkeypatch):
+    fake.comments = [make_comment(1)]
     answer = fake.answer
 
-    def execute_starts_while_the_comment_is_read(method, path, query):
+    def start_execute_while_reading_comment(method, path, query):
         if path.endswith("/comments"):
             fake.jobs = [STARTED]
         return answer(method, path, query)
 
-    monkeypatch.setattr(fake, "answer", execute_starts_while_the_comment_is_read)
-    code, response_json, err = publish_track(launcher, capsys, tmp_path)
-    assert code == 0 and response_json["execute"] == "running", err
+    monkeypatch.setattr(fake, "answer", start_execute_while_reading_comment)
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path)
+    assert exit_code == 0 and response_json["execute"] == "running", err
     assert fake.steps() == [
         "GET /issues/5/comments",
         f"GET /actions/runs/{RUN_ID}",
         f"GET /actions/runs/{RUN_ID}/attempts/2/jobs",
         "PATCH /issues/comments/1",
     ]
-    assert fake.comments[0]["body"] == a_body(a_row(status="running", track=LINKS))
+    assert fake.comments[0]["body"] == make_body(make_row(status="running", track=LINKS))
 
 
-def test_two_runs_of_one_request_each_keep_the_others_row(launcher, fake, capsys, tmp_path):
+def test_two_runs_keep_each_others_rows(safe_workload, fake, capsys, tmp_path):
     tagged = (f"`{SCHEMA}` `run:gemm` (m=6)", f"`{SCHEMA}` `run:gemm-large` (m=4096)")
-    fake.comments = [a_comment(1, body=a_body(a_row(tagged[0]), a_row(tagged[1])))]
+    fake.comments = [make_comment(1, body=make_body(make_row(tagged[0]), make_row(tagged[1])))]
     fake.jobs = [STARTED]
-    code, _, err = publish_track(launcher, capsys, tmp_path, CAMPAIGN_PAYLOAD=a_payload(slug="gemm-large"))
-    assert code == 0, err
-    other_links = LINKS.replace(RUN_ID, "987654321").replace("id=w-1", "id=w-2")
-    fake.run, fake.jobs = {**fake.run, "id": 987654321}, [an_execute()]
-    code, _, err = publish_track(
-        launcher, capsys, tmp_path, GITHUB_RUN_ID="987654321", WORKLOAD_ID="w-2", CAMPAIGN_PAYLOAD=a_payload()
+    exit_code, _, err = publish_track(
+        safe_workload, capsys, tmp_path, CAMPAIGN_PAYLOAD=make_payload(slug="gemm-large")
     )
-    assert code == 0, err
-    assert fake.comments[0]["body"] == a_body(
-        a_row(tagged[0], status="queued", track=other_links),
-        a_row(tagged[1], status="running", track=LINKS),
+    assert exit_code == 0, err
+    other_links = LINKS.replace(RUN_ID, "987654321").replace("id=w-1", "id=w-2")
+    fake.run, fake.jobs = {**fake.run, "id": 987654321}, [make_execute_job()]
+    exit_code, _, err = publish_track(
+        safe_workload,
+        capsys,
+        tmp_path,
+        GITHUB_RUN_ID="987654321",
+        WORKLOAD_ID="w-2",
+        CAMPAIGN_PAYLOAD=make_payload(),
+    )
+    assert exit_code == 0, err
+    assert fake.comments[0]["body"] == make_body(
+        make_row(tagged[0], status="queued", track=other_links),
+        make_row(tagged[1], status="running", track=LINKS),
     )
 
 
@@ -810,9 +812,9 @@ def test_two_runs_of_one_request_each_keep_the_others_row(launcher, fake, capsys
         "payload-slug",
     ],
 )
-def test_track_links_with_a_wrong_environment_write_nothing(launcher, fake, capsys, tmp_path, env):
-    code, response_json, err = publish_track(launcher, capsys, tmp_path, **env)
-    assert code == 2 and response_json is None and err and fake.calls == []
+def test_publish_track_with_bad_environment_writes_nothing(safe_workload, fake, capsys, tmp_path, env):
+    exit_code, response_json, err = publish_track(safe_workload, capsys, tmp_path, **env)
+    assert exit_code == 2 and response_json is None and err and fake.calls == []
 
 
 @pytest.mark.parametrize(
@@ -824,10 +826,10 @@ def test_track_links_with_a_wrong_environment_write_nothing(launcher, fake, caps
     ],
     ids=["numbers", "strings-null", "strings-empty"],
 )
-def test_pod_sizes_come_from_inputs_or_defaults(launcher, fake, capsys, tmp_path, stack, sizes):
+def test_pod_sizes_use_inputs_or_defaults(safe_workload, fake, capsys, tmp_path, stack, sizes):
     given = inputs(workspace=WORKSPACES[1], timeout_minutes="300", **sizes)
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, stack, given)
-    assert code == 0, err
+    exit_code, response_json, err, _ = provision(safe_workload, capsys, tmp_path, stack, given)
+    assert exit_code == 0, err
     (started,) = fake.sent("POST", "/api/v1/workloads")
     assert started["body"]["workspaceId"] == WORKSPACES[1]
     assert started["body"]["resources"] == [
@@ -862,45 +864,45 @@ def test_pod_sizes_come_from_inputs_or_defaults(launcher, fake, capsys, tmp_path
     ],
     ids=lambda value: None,
 )
-def test_inputs_outside_the_config_start_nothing(launcher, fake, capsys, tmp_path, stack, given, reason):
-    code, response_json, err, output = provision(launcher, capsys, tmp_path, stack, inputs(**given))
-    assert code == 1 and response_json is None and output == ""
-    assert err.strip() == f"launcher.py: refused: {reason}"
+def test_out_of_bounds_inputs_start_nothing(safe_workload, fake, capsys, tmp_path, stack, given, reason):
+    exit_code, response_json, err, output = provision(safe_workload, capsys, tmp_path, stack, inputs(**given))
+    assert exit_code == 1 and response_json is None and output == ""
+    assert err.strip() == f"workload.py: refused: {reason}"
     assert {call["method"] for call in fake.calls} <= {"GET"}
 
 
 @pytest.mark.parametrize("variable", ["SHEPHERD_INPUTS_JSON", "SHEPHERD_INPUTS"])
-def test_inputs_that_are_not_an_object_start_nothing(launcher, fake, capsys, tmp_path, stack, variable):
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack, **{variable: "[1]"})
-    assert code == 2 and f"{variable} is not a JSON object" in err and fake.calls == []
+def test_non_object_inputs_start_nothing(safe_workload, fake, capsys, tmp_path, stack, variable):
+    exit_code, _, err, _ = provision(safe_workload, capsys, tmp_path, stack, **{variable: "[1]"})
+    assert exit_code == 2 and f"{variable} is not a JSON object" in err and fake.calls == []
 
 
-def test_the_inputs_are_read_from_their_former_variable_too(launcher, fake, capsys, tmp_path, stack):
+def test_legacy_inputs_variable_is_supported(safe_workload, fake, capsys, tmp_path, stack):
     given = json.dumps(inputs(workspace=WORKSPACES[1]))
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, stack, SHEPHERD_INPUTS=given)
-    assert code == 0, err
+    exit_code, response_json, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, SHEPHERD_INPUTS=given
+    )
+    assert exit_code == 0, err
     assert response_json["workspace"] == WORKSPACES[1]
 
 
 @pytest.mark.parametrize("missing", ["GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT"])
-def test_a_provision_without_its_environment_says_what_is_missing(
-    launcher, fake, capsys, tmp_path, stack, missing
-):
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, stack, **{missing: ""})
-    assert code == 2 and response_json is None and f"needs {missing}" in err and fake.calls == []
+def test_provision_reports_missing_environment(safe_workload, fake, capsys, tmp_path, stack, missing):
+    exit_code, response_json, err, _ = provision(safe_workload, capsys, tmp_path, stack, **{missing: ""})
+    assert exit_code == 2 and response_json is None and f"needs {missing}" in err and fake.calls == []
 
 
 @pytest.mark.parametrize(("run_id", "attempt"), [("0", "1"), ("12a", "1"), (RUN_ID, "0"), (RUN_ID, "x")])
-def test_a_provision_in_a_run_that_is_not_one_starts_nothing(
-    launcher, fake, capsys, tmp_path, stack, run_id, attempt
+def test_provision_with_invalid_run_starts_nothing(
+    safe_workload, fake, capsys, tmp_path, stack, run_id, attempt
 ):
-    code, _, err, _ = provision(
-        launcher, capsys, tmp_path, stack, GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT=attempt
+    exit_code, _, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT=attempt
     )
-    assert code == 2 and "GITHUB_RUN_ID or GITHUB_RUN_ATTEMPT" in err and fake.calls == []
+    assert exit_code == 2 and "GITHUB_RUN_ID or GITHUB_RUN_ATTEMPT" in err and fake.calls == []
 
 
-def test_active_pods_are_counted_across_workspaces(launcher, fake, capsys, tmp_path, stack):
+def test_active_workloads_are_counted_across_workspaces(safe_workload, fake, capsys, tmp_path, stack):
     fake.listed = {
         WORKSPACES[0]: [
             {"displayName": "shepherd-11-1", "phase": "Running"},
@@ -916,17 +918,17 @@ def test_active_pods_are_counted_across_workspaces(launcher, fake, capsys, tmp_p
             {"displayName": "my-shepherd-16-1", "phase": "Pending"},
         ],
     }
-    code, response_json, err, _ = provision(
-        launcher, capsys, tmp_path, stack, config=a_config(tmp_path, max_concurrent=3)
+    exit_code, response_json, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, config=make_safe_config(tmp_path, max_concurrent=3)
     )
-    assert code == 0, err
+    assert exit_code == 0, err
     fake.calls.clear()
     fake.listed[WORKSPACES[1]].append({"displayName": "shepherd-17-3", "phase": "Running"})
-    code, response_json, err, output = provision(
-        launcher, capsys, tmp_path, stack, config=a_config(tmp_path, max_concurrent=3)
+    exit_code, response_json, err, output = provision(
+        safe_workload, capsys, tmp_path, stack, config=make_safe_config(tmp_path, max_concurrent=3)
     )
-    assert code == 1 and output == ""
-    assert err.strip() == "launcher.py: refused: 3 pods run, and max_concurrent is 3"
+    assert exit_code == 1 and output == ""
+    assert err.strip() == "workload.py: refused: 3 pods run, and max_concurrent is 3"
     listed = [parse_qs(urlsplit(call["url"]).query) for call in fake.sent("GET", "/api/v1/workloads")]
     assert listed == [
         {"limit": ["1000"], "offset": ["0"], "workspaceId": [workspace]} for workspace in WORKSPACES
@@ -934,23 +936,23 @@ def test_active_pods_are_counted_across_workspaces(launcher, fake, capsys, tmp_p
     assert [call["method"] for call in fake.calls] == ["GET", "GET"]
 
 
-def test_the_pods_that_run_are_counted_on_every_page_of_a_workspace(launcher, fake, capsys, tmp_path, stack):
+def test_active_workloads_are_counted_on_every_page(safe_workload, fake, capsys, tmp_path, stack):
     ended = [{"displayName": f"shepherd-{run}-1", "phase": "Succeeded"} for run in range(1, 1001)]
     fake.listed[WORKSPACES[0]] = ended + [{"displayName": "shepherd-2000-1", "phase": "Running"}]
-    code, _, err, _ = provision(
-        launcher, capsys, tmp_path, stack, config=a_config(tmp_path, max_concurrent=1)
+    exit_code, _, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, config=make_safe_config(tmp_path, max_concurrent=1)
     )
-    assert code == 1 and err.strip() == "launcher.py: refused: 1 pods run, and max_concurrent is 1"
+    assert exit_code == 1 and err.strip() == "workload.py: refused: 1 pods run, and max_concurrent is 1"
     offsets = [
         parse_qs(urlsplit(call["url"]).query)["offset"] for call in fake.sent("GET", "/api/v1/workloads")
     ]
     assert offsets == [["0"], ["1000"], ["0"]]
 
 
-def test_pods_that_cannot_be_counted_are_not_started(launcher, fake, capsys, tmp_path, stack):
+def test_uncountable_workloads_start_nothing(safe_workload, fake, capsys, tmp_path, stack):
     fake.answers[("GET", "/api/v1/workloads")] = (503, {"message": f"down, {KEY}"})
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack)
-    assert code == 1 and "could not count the running pods: GET /api/v1/workloads: 503" in err
+    exit_code, _, err, _ = provision(safe_workload, capsys, tmp_path, stack)
+    assert exit_code == 1 and "could not count the running pods: GET /api/v1/workloads: 503" in err
     assert [call["method"] for call in fake.calls] == ["GET"]
 
 
@@ -977,32 +979,32 @@ def test_pods_that_cannot_be_counted_are_not_started(launcher, fake, capsys, tmp
         "not-an-object",
     ],
 )
-def test_a_list_of_pods_that_may_not_be_whole_starts_nothing(launcher, fake, capsys, tmp_path, stack, listed):
+def test_incomplete_workload_list_starts_nothing(safe_workload, fake, capsys, tmp_path, stack, listed):
     fake.answers[("GET", "/api/v1/workloads")] = (200, listed)
-    code, _, err, output = provision(launcher, capsys, tmp_path, stack)
-    assert code == 1 and output == ""
+    exit_code, _, err, output = provision(safe_workload, capsys, tmp_path, stack)
+    assert exit_code == 1 and output == ""
     assert "could not count the running pods: GET /api/v1/workloads: not a whole list of workloads" in err
     assert [call["method"] for call in fake.calls] == ["GET"]
 
 
-def test_an_empty_list_of_pods_may_have_no_items(launcher, fake, capsys, tmp_path, stack):
+def test_empty_workload_list_may_omit_items(safe_workload, fake, capsys, tmp_path, stack):
     fake.answers[("GET", "/api/v1/workloads")] = (200, {"totalCount": 0, "items": None})
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack)
-    assert code == 0, err
+    exit_code, _, err, _ = provision(safe_workload, capsys, tmp_path, stack)
+    assert exit_code == 0, err
 
 
-def test_the_image_is_the_one_the_stack_pins_by_digest(launcher, fake, capsys, tmp_path):
+def test_image_must_be_pinned_by_digest(safe_workload, fake, capsys, tmp_path):
     unpinned = tmp_path / "unpinned.json"
     unpinned.write_text(json.dumps({"aiter_image": "registry.example/aiter:latest"}))
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, unpinned)
-    assert code == 2 and response_json is None and "pinned by digest" in err and fake.calls == []
+    exit_code, response_json, err, _ = provision(safe_workload, capsys, tmp_path, unpinned)
+    assert exit_code == 2 and response_json is None and "pinned by digest" in err and fake.calls == []
 
 
-def test_a_pod_safe_does_not_start_leaves_nothing_to_undo(launcher, fake, capsys, tmp_path, stack):
+def test_failed_create_needs_no_rollback(safe_workload, fake, capsys, tmp_path, stack):
     fake.answers[("POST", "/api/v1/workloads")] = (500, {"message": f"refused with {KEY} and {USER_KEY}"})
-    code, _, err, output = provision(launcher, capsys, tmp_path, stack, USER_APIKEY=USER_KEY)
-    assert code == 1 and output == ""
-    assert err.startswith("launcher.py: refused: POST /api/v1/workloads: 500 ") and "***" in err
+    exit_code, _, err, output = provision(safe_workload, capsys, tmp_path, stack, USER_APIKEY=USER_KEY)
+    assert exit_code == 1 and output == ""
+    assert err.startswith("workload.py: refused: POST /api/v1/workloads: 500 ") and "***" in err
     assert not fake.sent("DELETE")
 
 
@@ -1011,73 +1013,80 @@ def test_a_pod_safe_does_not_start_leaves_nothing_to_undo(launcher, fake, capsys
     ["", None, 7, "w-1\nworkload_id=w-9", "../workloads", "-w"],
     ids=["empty", "null", "number", "newline", "path", "dash"],
 )
-def test_a_pod_safe_names_no_id_for_writes_no_outputs(launcher, fake, capsys, tmp_path, stack, workload_id):
+def test_create_without_workload_id_writes_no_outputs(
+    safe_workload, fake, capsys, tmp_path, stack, workload_id
+):
     fake.answers[("POST", "/api/v1/workloads")] = (200, {"workloadId": workload_id})
-    code, _, err, output = provision(launcher, capsys, tmp_path, stack)
-    assert code == 1 and output == "" and "SaFE named no workload id" in err and "\nworkload_id" not in err
+    exit_code, _, err, output = provision(safe_workload, capsys, tmp_path, stack)
+    assert (
+        exit_code == 1 and output == "" and "SaFE named no workload id" in err and "\nworkload_id" not in err
+    )
     assert not fake.sent("DELETE")
 
 
-def test_outputs_that_cannot_be_written_remove_the_pod(launcher, fake, capsys, tmp_path, stack):
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack, GITHUB_OUTPUT=str(tmp_path / "no/such"))
-    assert code == 1 and "could not write the outputs" in err
+def test_unwritable_outputs_delete_workload(safe_workload, fake, capsys, tmp_path, stack):
+    exit_code, _, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, GITHUB_OUTPUT=str(tmp_path / "no/such")
+    )
+    assert exit_code == 1 and "could not write the outputs" in err
     assert err.strip().endswith("; removed workload w-1")
     assert fake.steps()[-2:] == ["POST /api/v1/workloads", "DELETE /api/v1/workloads/w-1"]
 
 
-def test_what_could_not_be_undone_is_said(launcher, fake, capsys, tmp_path, stack):
+def test_failed_rollback_is_reported(safe_workload, fake, capsys, tmp_path, stack):
     fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (500, b"gone wrong")
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack, GITHUB_OUTPUT=str(tmp_path / "no/such"))
-    assert code == 1 and err.strip().endswith(
+    exit_code, _, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, GITHUB_OUTPUT=str(tmp_path / "no/such")
+    )
+    assert exit_code == 1 and err.strip().endswith(
         "; could not remove workload w-1: DELETE /api/v1/workloads/w-1: 500 gone wrong"
     )
 
 
-def test_no_key_is_printed_whatever_fails(launcher, fake, capsys, tmp_path, stack):
+def test_keys_are_never_printed(safe_workload, fake, capsys, tmp_path, stack):
     fake.answers[("POST", "/api/v1/workloads")] = OSError(f"connection reset for {USER_KEY}")
-    code, _, err, _ = provision(launcher, capsys, tmp_path, stack, USER_APIKEY=USER_KEY)
+    exit_code, _, err, _ = provision(safe_workload, capsys, tmp_path, stack, USER_APIKEY=USER_KEY)
     assert (
-        code == 1 and err.strip() == "launcher.py: refused: POST /api/v1/workloads: connection reset for ***"
+        exit_code == 1
+        and err.strip() == "workload.py: refused: POST /api/v1/workloads: connection reset for ***"
     )
 
 
-def test_a_started_run_and_pod_are_tracked_in_the_step_summary(launcher, fake, capsys, tmp_path, stack):
+def test_step_summary_has_track_links(safe_workload, fake, capsys, tmp_path, stack):
     summary = tmp_path / "summary.md"
-    code, response_json, err, _ = provision(
-        launcher, capsys, tmp_path, stack, GITHUB_STEP_SUMMARY=str(summary)
+    exit_code, response_json, err, _ = provision(
+        safe_workload, capsys, tmp_path, stack, GITHUB_STEP_SUMMARY=str(summary)
     )
-    assert code == 0, err
+    assert exit_code == 0, err
     assert summary.read_text() == (
         f"Track: [{RUN_ID}]({SERVER}/r/r/actions/runs/{RUN_ID}) · "
         "[pod](https://global.primus-safe.amd.com/training/detail?id=w-1)\n"
     )
 
 
-def test_unwritable_summary_does_not_undo_provision(launcher, fake, capsys, tmp_path, stack):
-    code, response_json, err, output = provision(
-        launcher, capsys, tmp_path, stack, GITHUB_STEP_SUMMARY=str(tmp_path / "no/such")
+def test_unwritable_summary_does_not_undo_provision(safe_workload, fake, capsys, tmp_path, stack):
+    exit_code, response_json, err, output = provision(
+        safe_workload, capsys, tmp_path, stack, GITHUB_STEP_SUMMARY=str(tmp_path / "no/such")
     )
-    assert code == 0 and response_json["workload_id"] in output
+    assert exit_code == 0 and response_json["workload_id"] in output
     assert "could not write the step summary" in err
     assert not fake.sent("DELETE")
 
 
-def cleanup(launcher, capsys, tmp_path, config=None, **env):
-    config = config or a_config(tmp_path)
+def cleanup(safe_workload, capsys, tmp_path, config=None, **env):
+    config = config or make_safe_config(tmp_path)
     run = {"WORKLOAD_ID": "w-1", "GITHUB_RUN_ID": RUN_ID, "PROVISION_ATTEMPT": "2", "SAFE_API_KEY": KEY}
-    code = launcher.main(["cleanup", "--config", str(config)], {**run, **env})
+    exit_code = safe_workload.main(["cleanup", "--config", str(config)], {**run, **env})
     printed = capsys.readouterr()
     assert KEY not in printed.out + printed.err and USER_KEY not in printed.out + printed.err
-    return code, json.loads(printed.out) if printed.out.strip() else None, printed.err
+    return exit_code, json.loads(printed.out) if printed.out.strip() else None, printed.err
 
 
 @pytest.mark.parametrize("phase", ["Pending", "Running", "Succeeded", "Failed", "Evicted", "Stopped"])
-def test_a_cleanup_deletes_the_pod_of_its_run_attempt_whatever_its_phase(
-    launcher, fake, capsys, tmp_path, phase
-):
+def test_cleanup_deletes_attempt_workload_in_any_phase(safe_workload, fake, capsys, tmp_path, phase):
     fake.workload = {**fake.workload, "phase": phase}
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 0, err
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
     assert response_json == {
         "workload_id": "w-1",
         "name": POD,
@@ -1088,11 +1097,11 @@ def test_a_cleanup_deletes_the_pod_of_its_run_attempt_whatever_its_phase(
     assert {call["headers"]["Authorization"] for call in fake.calls} == {f"Bearer {KEY}"}
 
 
-def test_a_pod_gone_by_its_delete_is_confirmed_gone(launcher, fake, capsys, tmp_path):
-    fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (404, {"message": "not found"})
-    fake.answers[("GET", "/api/v1/workloads/w-1")] = [(200, fake.workload), (404, {"message": "not found"})]
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 0, err
+def test_cleanup_confirms_missing_workload_after_delete(safe_workload, fake, capsys, tmp_path):
+    fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (404, MISSING)
+    fake.answers[("GET", "/api/v1/workloads/w-1")] = [(200, fake.workload), (404, MISSING)]
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
     assert response_json == {"workload_id": "w-1", "name": POD, "workload": "absent"}
     assert fake.steps() == [
         "GET /api/v1/workloads/w-1",
@@ -1101,33 +1110,83 @@ def test_a_pod_gone_by_its_delete_is_confirmed_gone(launcher, fake, capsys, tmp_
     ]
 
 
-def test_a_pod_still_there_after_its_delete_found_nothing_is_refused(launcher, fake, capsys, tmp_path):
-    fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (404, {"message": "not found"})
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None
-    assert err.strip() == "launcher.py: refused: SaFE found no workload w-1 to delete, and still has it"
+def test_cleanup_rejects_workload_still_present_after_404(safe_workload, fake, capsys, tmp_path):
+    fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (404, MISSING)
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
+    assert err.strip() == "workload.py: refused: SaFE found no workload w-1 to delete, and still has it"
     assert fake.steps()[-2:] == ["DELETE /api/v1/workloads/w-1", "GET /api/v1/workloads/w-1"]
 
 
-def test_a_delete_safe_refuses_is_said(launcher, fake, capsys, tmp_path):
+def test_rejected_delete_is_reported(safe_workload, fake, capsys, tmp_path):
     fake.answers[("DELETE", "/api/v1/workloads/w-1")] = (500, {"message": f"down, {KEY}"})
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
     assert "DELETE /api/v1/workloads/w-1: 500" in err and "***" in err
 
 
-def test_a_cleanup_uses_the_runners_injected_key_before_the_secret(launcher, fake, capsys, tmp_path):
-    code, _, err = cleanup(launcher, capsys, tmp_path, USER_APIKEY=USER_KEY)
-    assert code == 0, err
+def test_cleanup_prefers_injected_safe_key(safe_workload, fake, capsys, tmp_path):
+    exit_code, _, err = cleanup(safe_workload, capsys, tmp_path, USER_APIKEY=USER_KEY)
+    assert exit_code == 0, err
     assert {call["headers"]["Authorization"] for call in fake.calls} == {f"Bearer {USER_KEY}"}
 
 
-def test_a_pod_already_gone_is_no_failure(launcher, fake, capsys, tmp_path):
-    fake.answers[("GET", "/api/v1/workloads/w-1")] = (404, {"message": "not found"})
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 0, err
+def test_cleanup_accepts_missing_workload(safe_workload, fake, capsys, tmp_path):
+    fake.answers[("GET", "/api/v1/workloads/w-1")] = (404, MISSING)
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 0, err
     assert response_json == {"workload_id": "w-1", "name": POD, "workload": "absent"}
     assert fake.steps() == ["GET /api/v1/workloads/w-1"]
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {("GET", "/api/v1/workloads/w-1"): (404, {"message": "not found"})},
+        {("GET", "/api/v1/workloads/w-1"): (404, b"<html>404 Not Found</html>")},
+        {
+            ("DELETE", "/api/v1/workloads/w-1"): (404, {"message": "not found"}),
+            ("GET", "/api/v1/workloads/w-1"): [(200, None), (404, MISSING)],
+        },
+        {
+            ("DELETE", "/api/v1/workloads/w-1"): (404, MISSING),
+            ("GET", "/api/v1/workloads/w-1"): [(200, None), (404, {"errorCode": None})],
+        },
+    ],
+    ids=["read-json", "read-html", "delete", "read-after-delete"],
+)
+def test_gateway_404_does_not_prove_workload_missing(safe_workload, fake, capsys, tmp_path, answers):
+    for key, value in answers.items():
+        if isinstance(value, list):
+            value = [(status, fake.workload if body is None else body) for status, body in value]
+        fake.answers[key] = value
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
+    assert "404, and the answer is not SaFE's own" in err
+
+
+@pytest.mark.parametrize(
+    ("answer", "transient"),
+    [
+        ((500, {"message": "down"}), True),
+        ((503, b""), True),
+        ((429, {"message": "slow down"}), True),
+        (ConnectionResetError("reset"), True),
+        (TimeoutError("timed out"), True),
+        ((401, {"message": "bad key"}), False),
+        ((404, {"message": "not found"}), False),
+        ((404, MISSING), False),
+        ((200, b"not json"), False),
+    ],
+    ids=["500", "503", "429", "reset", "timeout", "401", "gateway-404", "missing", "not-json"],
+)
+def test_transient_errors_are_connection_429_or_5xx(safe_workload, fake, tmp_path, answer, transient):
+    config = safe_workload.read_config(make_safe_config(tmp_path))
+    api_client = safe_workload.WorkflowApiClient(config, {"SAFE_API_KEY": KEY}, enable_github=False)
+    fake.answers[("GET", "/api/v1/workloads/w-1")] = answer
+    with pytest.raises(safe_workload.SafeRequestError) as raised:
+        safe_workload.fetch_verified_workload(api_client, config, "w-1", POD)
+    assert isinstance(raised.value, safe_workload.SafeTransientError) is transient
 
 
 @pytest.mark.parametrize(
@@ -1141,13 +1200,13 @@ def test_a_pod_already_gone_is_no_failure(launcher, fake, capsys, tmp_path):
     ],
     ids=["earlier-attempt", "other-run", "not-the-shepherds", "unnamed", "other-workspace"],
 )
-def test_a_cleanup_stops_nothing_but_the_pod_of_its_run_attempt_in_an_allowed_workspace(
-    launcher, fake, capsys, tmp_path, workload, reason
+def test_cleanup_only_deletes_attempt_workload_in_allowed_workspace(
+    safe_workload, fake, capsys, tmp_path, workload, reason
 ):
     fake.workload = {**fake.workload, **workload}
-    code, response_json, err = cleanup(launcher, capsys, tmp_path)
-    assert code == 1 and response_json is None
-    assert err.strip() == f"launcher.py: refused: workload w-1 {reason}"
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path)
+    assert exit_code == 1 and response_json is None
+    assert err.strip() == f"workload.py: refused: workload w-1 {reason}"
     assert fake.steps() == ["GET /api/v1/workloads/w-1"]
 
 
@@ -1165,22 +1224,22 @@ def test_a_cleanup_stops_nothing_but_the_pod_of_its_run_attempt_in_an_allowed_wo
     ],
     ids=["no-workload", "path", "subpath", "run", "no-run", "attempt", "no-attempt", "no-key"],
 )
-def test_a_cleanup_with_a_wrong_environment_does_nothing(launcher, fake, capsys, tmp_path, env):
-    code, response_json, err = cleanup(launcher, capsys, tmp_path, **env)
-    assert code == 2 and response_json is None and err and fake.calls == []
+def test_cleanup_with_bad_environment_does_nothing(safe_workload, fake, capsys, tmp_path, env):
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path, **env)
+    assert exit_code == 2 and response_json is None and err and fake.calls == []
 
 
-def test_the_verified_workload_is_the_named_pod_in_an_allowed_workspace(launcher, fake, tmp_path):
-    config = launcher.read_config(a_config(tmp_path))
-    apis = launcher.GitHubAndSafeClient(config, {"SAFE_API_KEY": KEY}, enable_github=False)
-    assert launcher.fetch_verified_workload(apis, config, "w-1", POD) == fake.workload
-    with pytest.raises(launcher.SafeRequestError, match=f"is '{POD}', not shepherd-{RUN_ID}-3"):
-        launcher.fetch_verified_workload(apis, config, "w-1", f"shepherd-{RUN_ID}-3")
+def test_verified_workload_matches_name_and_workspace(safe_workload, fake, tmp_path):
+    config = safe_workload.read_config(make_safe_config(tmp_path))
+    api_client = safe_workload.WorkflowApiClient(config, {"SAFE_API_KEY": KEY}, enable_github=False)
+    assert safe_workload.fetch_verified_workload(api_client, config, "w-1", POD) == fake.workload
+    with pytest.raises(safe_workload.SafeRequestError, match=f"is '{POD}', not shepherd-{RUN_ID}-3"):
+        safe_workload.fetch_verified_workload(api_client, config, "w-1", f"shepherd-{RUN_ID}-3")
 
 
-def test_the_launcher_runs_isolated(tmp_path):
+def test_workload_script_runs_isolated(tmp_path):
     process_result = subprocess.run(
-        [sys.executable, "-I", SCRIPT, "cleanup", "--config", a_config(tmp_path)],
+        [sys.executable, "-I", SCRIPT, "cleanup", "--config", make_safe_config(tmp_path)],
         env={"PATH": os.environ["PATH"], "SAFE_API_KEY": KEY},
         cwd=tmp_path,
         capture_output=True,
@@ -1190,39 +1249,43 @@ def test_the_launcher_runs_isolated(tmp_path):
     assert "ModuleNotFoundError" not in process_result.stderr
 
 
-def test_a_provision_or_cleanup_with_a_wrong_config_does_nothing(launcher, fake, capsys, tmp_path, stack):
-    config = a_config(tmp_path, "---\nmcp-servers:\n  primus-safe:\n    url: http://safe.example/\n---\n")
-    code, response_json, err, _ = provision(launcher, capsys, tmp_path, stack, config=config)
-    assert code == 2 and response_json is None and "primus-safe" in err and fake.calls == []
-    code, response_json, err = cleanup(launcher, capsys, tmp_path, config)
-    assert code == 2 and response_json is None and "primus-safe" in err and fake.calls == []
+def test_bad_config_does_nothing(safe_workload, fake, capsys, tmp_path, stack):
+    config = make_safe_config(
+        tmp_path, "---\nmcp-servers:\n  primus-safe:\n    url: http://safe.example/\n---\n"
+    )
+    exit_code, response_json, err, _ = provision(safe_workload, capsys, tmp_path, stack, config=config)
+    assert exit_code == 2 and response_json is None and "primus-safe" in err and fake.calls == []
+    exit_code, response_json, err = cleanup(safe_workload, capsys, tmp_path, config)
+    assert exit_code == 2 and response_json is None and "primus-safe" in err and fake.calls == []
 
 
-def test_safe_mcp_page_gives_resources_and_origin(safe_config):
+def test_safe_mcp_page_has_resources_and_origin(safe_config):
     config = safe_config.read_resources(CONFIG)
     assert config == {**RESOURCES, "url": "https://global.primus-safe.amd.com"}
 
 
-def test_a_json_block_is_the_first_of_the_page_or_of_its_section(safe_config, tmp_path):
+def test_read_json_block_reads_first_block_of_page_or_section(safe_config, tmp_path):
     path = tmp_path / "page.md"
     path.write_text(
         '# Page\n\n```json\n{"first": 1}\n```\n\n## Other\n\n```json\n{"other": 2}\n```\n'
         '\n## Wanted\n\ntext\n\n```json\n{"wanted": 3}\n```\n\n```json\n{"later": 4}\n```\n'
         "\n## Empty\n\nno block\n\n## Last\n\n```json\n{}\n```\n"
     )
-    assert safe_config.json_block(path) == {"first": 1}
-    assert safe_config.json_block(path, "Wanted") == {"wanted": 3}
+    assert safe_config.read_json_block(path) == {"first": 1}
+    assert safe_config.read_json_block(path, "Wanted") == {"wanted": 3}
     with pytest.raises(ValueError, match="has no json block in 'Empty'"):
-        safe_config.json_block(path, "Empty")
+        safe_config.read_json_block(path, "Empty")
     with pytest.raises(ValueError, match="has no json block in 'Missing'"):
-        safe_config.json_block(path, "Missing")
+        safe_config.read_json_block(path, "Missing")
 
 
-def test_resource_configuration_is_read_with_safe_origin(safe_config, tmp_path):
+def test_resources_include_safe_origin(safe_config, tmp_path):
     path = tmp_path / "safe-mcp.md"
-    path.write_text(a_page(FRONTMATTER.replace("global.primus-safe", "Global.Primus-SaFE"), {"defaults": {}}))
+    path.write_text(
+        make_page(FRONTMATTER.replace("global.primus-safe", "Global.Primus-SaFE"), {"defaults": {}})
+    )
     assert safe_config.read_resources(path) == {"defaults": {}, "url": "https://global.primus-safe.amd.com"}
-    path.write_text(a_page(resources={"url": "https://evil.example"}))
+    path.write_text(make_page(resources={"url": "https://evil.example"}))
     with pytest.raises(ValueError, match="not an object without a url"):
         safe_config.read_resources(path)
 
@@ -1245,15 +1308,15 @@ def test_resource_configuration_is_read_with_safe_origin(safe_config, tmp_path):
     ],
     ids=lambda value: None,
 )
-def test_a_resource_configuration_that_is_not_whole_is_refused(launcher, tmp_path, change, wrong):
+def test_incomplete_resource_configuration_is_rejected(safe_workload, tmp_path, change, wrong):
     for name in ("limits", "defaults"):
         if isinstance(change.get(name), dict):
             change = {name: {**RESOURCES[name], **change[name]}}
     with pytest.raises(ValueError, match=wrong):
-        launcher.read_config(a_config(tmp_path, **change))
+        safe_workload.read_config(make_safe_config(tmp_path, **change))
 
 
-def test_a_page_without_its_resource_configuration_is_refused(safe_config, tmp_path):
+def test_page_without_resource_configuration_is_rejected(safe_config, tmp_path):
     path = tmp_path / "safe-mcp.md"
     path.write_text(FRONTMATTER + '\n```json\n{"max_concurrent": 1}\n```\n')
     with pytest.raises(ValueError, match="has no json block in 'Resource configuration'"):
@@ -1293,18 +1356,18 @@ def private_tls(tmp_path):
     server.shutdown()
 
 
-def test_private_safe_ca_is_trusted_for_safe_only(launcher, private_tls):
+def test_private_ca_is_trusted_for_safe_only(safe_workload, private_tls):
     origin, ca = private_tls
     environ = {"GITHUB_REPOSITORY": "r/r", "GH_TOKEN": TOKEN, "SAFE_API_KEY": KEY, "GITHUB_API_URL": origin}
-    apis = launcher.GitHubAndSafeClient({"url": origin}, environ)
-    with pytest.raises(launcher.SafeRequestError, match="CERTIFICATE_VERIFY_FAILED"):
-        apis.safe("GET", "/hello")
-    apis = launcher.GitHubAndSafeClient({"url": origin}, {**environ, "SHEPHERD_SAFE_CA": ca})
-    assert apis.safe("GET", "/hello") == (200, {"ok": True})
+    api_client = safe_workload.WorkflowApiClient({"url": origin}, environ)
+    with pytest.raises(safe_workload.SafeRequestError, match="CERTIFICATE_VERIFY_FAILED"):
+        api_client.request_safe("GET", "/hello")
+    api_client = safe_workload.WorkflowApiClient({"url": origin}, {**environ, "SHEPHERD_SAFE_CA": ca})
+    assert api_client.request_safe("GET", "/hello") == (200, {"ok": True})
     # The CA is SaFE's alone: GitHub keeps the system's trust, and neither follows a redirect.
-    with pytest.raises(launcher.SafeRequestError, match="CERTIFICATE_VERIFY_FAILED"):
-        apis.github("GET", "/hello")
-    with pytest.raises(launcher.SafeRequestError, match=": 302"):
-        apis.safe("GET", "/moved")
+    with pytest.raises(safe_workload.SafeRequestError, match="CERTIFICATE_VERIFY_FAILED"):
+        api_client.request_github("GET", "/hello")
+    with pytest.raises(safe_workload.SafeRequestError, match=": 302"):
+        api_client.request_safe("GET", "/moved")
     with pytest.raises(ValueError, match="SHEPHERD_SAFE_CA"):
-        launcher.GitHubAndSafeClient({"url": origin}, {**environ, "SHEPHERD_SAFE_CA": "not a certificate"})
+        safe_workload.WorkflowApiClient({"url": origin}, {**environ, "SHEPHERD_SAFE_CA": "not a certificate"})

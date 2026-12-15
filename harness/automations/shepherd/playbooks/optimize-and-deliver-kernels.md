@@ -49,8 +49,10 @@ already has a status of the shepherd's has it, as every pass a wake started does
   than it counts, with the reason in `incomplete`) says whether every recent run is there. Per run: `issue`, `title` (`campaign #<issue> <slug>
   x<count>`, `x1` for one campaign), `status` (`queued`, `in_progress`, `completed`), `conclusion`,
   `created`, `updated`, `url`, `attempt` (a whole number), `workload_name` (`shepherd-<run id>-<attempt>`),
-  `returned` (the files of its artifact `campaign-<attempt>`, of the current attempt only) and `failed`
-  (why that artifact could not be read, or that the attempt has none).
+  `workload_id` and `workspace` (its pod, from that attempt's artifact `safe-workload-<attempt>`; absent
+  while the attempt has no valid record: one still provisioning, one whose record failed, or a run from
+  before records), `returned` (the files of its artifact `campaign-<attempt>`, of the current attempt
+  only) and `failed` (why that artifact could not be read, or that the attempt has none).
 - `<run id>/`: `result.json`, `log_tail.txt`, and `changes.patch`, the campaign's commits since
   `result.json`'s `start` as `git format-patch` writes them. A run of several campaigns has them in
   `<run id>/<n>/`, one folder per campaign, from 0, in the order of `targets`; `result.json`'s `target`
@@ -64,26 +66,23 @@ that has no run to the index run with the same `issue`, the same slug and count 
 of the file already holding it. Match only when exactly one run and one line fit; when several fit, match
 none of them this pass and say so in `## Log`. Record the run id and its `attempt`.
 
-Then find its pod in what the run itself recorded, never by asking SaFE: the run's job `cleanup` deletes
-the pod once the run ends, so a pod SaFE no longer lists is expected, and you never wait for it to appear.
-Take, in this order:
+Then find its pod in what the run itself recorded, never by asking SaFE and never from a job's log: the
+run's job `cleanup` deletes the pod once the run ends, so a pod SaFE no longer lists is expected, and you
+never wait for it to appear. Take, in this order:
 
-1. The JSON line the step `Start the pod` of the run's job `provision` printed, read from that job's log
-   with your GitHub tools: `workload_id`, `workload_name`, `attempt` and `workspace`. Use it only when it is
-   the log of that run's `provision` at the attempt the index has, its `attempt` is that attempt, and its
-   `workload_name` is exactly `shepherd-<run id>-<attempt>`.
-2. Otherwise the `Track` cell of that run's rows in the shepherd's own progress comment, which
-   `publish-track` writes: a `[pod](...)` link beside the link of exactly that run, while the run's attempt
-   is still the one recorded.
+1. The index's `workload_id` and `workspace` of that run, which are its current attempt's.
+2. Otherwise, for a run whose index entry has none, running or ended, the `Track` cell of that run's rows
+   in the shepherd's own progress comment, which `publish-track` writes: a `[pod](...)` link beside the
+   link of exactly that run, while the run's attempt is still the one recorded.
 
 Record its workload id and workspace. When neither gives exactly one pod, record nothing and look again
 next pass. Never match by a prefix, time, schema or a SaFE listing alone.
 
 A matched run whose index `attempt` is higher than the one recorded was re-run: record the new attempt,
 clear the old workload id and pod link (in the file and the comment), keep the workspace recorded at
-dispatch, and match its pod again from the new attempt's `provision` log. Never link by a workload id
-recorded for an older attempt. Keep both links of a matched run, its run and its pod, in its `Track`
-cells after its pod is deleted: the pod's page stays its record.
+dispatch, and match its pod again from the index. Never link by a workload id recorded for an older
+attempt. Keep both links of a matched run, its run and its pod, in its `Track` cells after its pod is
+deleted: the pod's page stays its record.
 
 What is not there says something too. Record why; "Go on or stop" says what follows.
 
@@ -102,7 +101,7 @@ What is not there says something too. Record why; "Go on or stop" says what foll
   configuration".
 - A `queued` campaign waits for its pod: see "Stuck pods".
 - A `completed` campaign with nothing `returned` did not run: read its job `execute`'s log with your
-  GitHub tools. Its step `Check the campaign` prints `{"refused": [...]}` when an input broke a limit.
+  GitHub tools. Its step `Validate campaign inputs` prints `{"refused": [...]}` when an input broke a limit.
 
 ### Stuck pods
 
@@ -115,9 +114,11 @@ has ended, its pod is deleted, and its run's logs say what happened.
 
 The run bounds the wait itself: `Wait for SaFE pod` fails after 360 minutes, or as soon as the workload is
 `Failed`, `Evicted` or `Stopped`; the run's job `cleanup` removes the pod, and the run's completion wakes
-the request. On that pass, a completed run whose step `Run campaigns as UID 65534` never started (read its
-job `execute`'s steps with your GitHub tools) did not run: run its targets again in another workspace, as
-the "did not run" row of "Go on or stop" says.
+the request. Before that, `execute` may wait for the shepherd's SaFE runner, which runs one job at a time;
+GitHub cancels a job that waits 24 hours for a runner, and a run that comes while 100 others wait to
+provision. Either ends the run and wakes the request. On that pass, a completed run whose step `Run
+campaigns as UID 65534` never started (read its job `execute`'s steps with your GitHub tools) did not run:
+run its targets again in another workspace, as the "did not run" row of "Go on or stop" says.
 
 ## A pass over a request
 
@@ -133,12 +134,12 @@ the "did not run" row of "Go on or stop" says.
    with a campaign `queued` or `in_progress` or one just dispatched, or with another status. That
    campaign is the request's only way back.
 
-**A request you cannot go on with** goes to the doctor at once, never to its owner: a target you cannot
+**A request you cannot go on with** goes to `diagnose-stops` at once, never to its owner: a target you cannot
 resolve, a limit the request does not fit, a failure that repeats, a request that is not kernel work at
 all. Write what stopped you, and what you would need to go on, as a dated line under `## Log`, then set
-`shepherd:needs-diagnose` and end the pass. No question on the issue: the doctor starts on the
+`shepherd:needs-diagnose` and end the pass. No question on the issue: `diagnose-stops` starts on the
 label, reads the file, and either settles it and returns the request to `shepherd:running`, or asks the
-owner. `shepherd:needs-owner` is the doctor's alone.
+owner. `shepherd:needs-owner` is set by `diagnose-stops` alone.
 
 ## Gate
 
@@ -446,7 +447,7 @@ the table: for a stop, its cause in one sentence; then what the owner has to do,
 what to change to get further.
 
 **A request you cannot go on with.** No question. Once there is a table: keep it, with the stopped
-targets' `Status`, and say after it in one sentence that the doctor has the request.
+targets' `Status`, and say after it in one sentence that `diagnose-stops` has the request.
 
 ## Never
 

@@ -18,14 +18,14 @@ def safe_config():
     return module
 
 
-def a_page(tmp_path, frontmatter):
+def make_page(tmp_path, frontmatter):
     path = tmp_path / "safe-mcp.md"
     block = json.dumps(RESOURCES)
     path.write_text(f"{frontmatter}\nPrimus-SaFE.\n\n## Resource configuration\n\n```json\n{block}\n```\n")
     return path
 
 
-def test_the_pods_sizes_are_the_five_the_configuration_bounds(safe_config):
+def test_resource_fields(safe_config):
     assert safe_config.RESOURCE_FIELDS == (
         "cpu",
         "memory_gi",
@@ -33,6 +33,32 @@ def test_the_pods_sizes_are_the_five_the_configuration_bounds(safe_config):
         "ephemeral_storage_gi",
         "timeout_minutes",
     )
+
+
+@pytest.mark.parametrize(
+    ("given", "number"),
+    [
+        (16, 16),
+        (0, 0),
+        (-64, -64),
+        (32.0, 32),
+        ("16", 16),
+        (" 128.0 ", 128),
+        ("1e2", 100),
+        (True, None),
+        (12.5, None),
+        ("12.5", None),
+        ("twelve", None),
+        ("", None),
+        (None, None),
+        ("inf", None),
+        (float("nan"), None),
+        ([12], None),
+    ],
+)
+def test_parse_integer_accepts_whole_numbers_and_text(safe_config, given, number):
+    parsed = safe_config.parse_integer(given)
+    assert parsed == number and (parsed is None or type(parsed) is int)
 
 
 @pytest.mark.parametrize(
@@ -47,8 +73,8 @@ def test_the_pods_sizes_are_the_five_the_configuration_bounds(safe_config):
     ],
     ids=["plain", "single-quoted", "double-quoted-comment", "reordered", "flow", "other-server"],
 )
-def test_origin_is_read_from_any_yaml_spelling(safe_config, tmp_path, frontmatter):
-    assert safe_config.safe_origin(a_page(tmp_path, frontmatter)) == "https://safe.example"
+def test_safe_origin_accepts_any_yaml_spelling(safe_config, tmp_path, frontmatter):
+    assert safe_config.read_safe_origin(make_page(tmp_path, frontmatter)) == "https://safe.example"
 
 
 SERVER = "mcp-servers:\n  primus-safe:\n    type: http\n"
@@ -97,20 +123,20 @@ SERVER = "mcp-servers:\n  primus-safe:\n    type: http\n"
         "not-a-map",
     ],
 )
-def test_frontmatter_without_one_plain_https_url_is_refused(safe_config, tmp_path, frontmatter):
+def test_frontmatter_without_plain_https_url_is_rejected(safe_config, tmp_path, frontmatter):
     with pytest.raises(ValueError, match="primus-safe") as refused:
-        safe_config.safe_origin(a_page(tmp_path, frontmatter))
+        safe_config.read_safe_origin(make_page(tmp_path, frontmatter))
     assert "user:pass" not in str(refused.value)
 
 
-def test_the_resources_are_read_without_pyyaml(tmp_path):
-    path = a_page(tmp_path, "")
-    code = (
+def test_resources_are_read_without_pyyaml(tmp_path):
+    path = make_page(tmp_path, "")
+    script = (
         "import sys; sys.modules['yaml'] = None; sys.path.insert(0, sys.argv[1]); import config as safe_config; "
-        "print(safe_config.json_block(sys.argv[2], safe_config.SECTION))"
+        "print(safe_config.read_json_block(sys.argv[2], safe_config.SECTION))"
     )
     process_result = subprocess.run(
-        [sys.executable, "-I", "-c", code, str(SCRIPTS / "safe"), str(path)], capture_output=True, text=True
+        [sys.executable, "-I", "-c", script, str(SCRIPTS / "safe"), str(path)], capture_output=True, text=True
     )
     assert process_result.returncode == 0, process_result.stderr
     assert process_result.stdout.strip() == str(RESOURCES)

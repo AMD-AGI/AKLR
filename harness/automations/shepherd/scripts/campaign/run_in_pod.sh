@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# A run's campaigns in their pod: one GPU, in the campaign's image. The transport has put this checkout's
-# scripts/ and the run's campaign/ (container.env, and spec.json for one campaign or <n>/spec.json for each of
-# several) under /root/shepherd, root's alone, and runs `bash /root/shepherd/scripts/safe/run_in_pod.sh` there
-# as root, with ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL and no runner's environment.
+# A run's campaigns in their pod: one GPU, in the campaign's image. execute.py has put the pod's part of this
+# checkout's scripts/ and the run's campaign/ (container.env, and spec.json for one campaign or <n>/spec.json
+# for each of several) under /root/shepherd, root's alone, and runs `bash scripts/campaign/run_in_pod.sh` there
+# once, as root, in a detached worker, with ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL and no runner's
+# environment.
 #
 # A campaign runs as UID 65534, without capabilities, in a directory of its own, with only the environment
 # allowed below: SaFE's key and this tree stay out of its reach. Before any campaign runs,
@@ -90,9 +91,9 @@ campaign_env+=(
   "ANTHROPIC_BASE_URL=$ANTHROPIC_BASE_URL"
 )
 
-groups=$CAMPAIGN_UID$(find /dev/kfd /dev/dri -type c -printf '%G\n' 2> /dev/null | sort -u | awk '$1 != 0 { printf ",%s", $1 }')
-drop=("--reuid=$CAMPAIGN_UID" "--regid=$CAMPAIGN_UID" "--groups=$groups")
-drop+=(--bounding-set=-all --inh-caps=-all --no-new-privs)
+device_group_ids=$CAMPAIGN_UID$(find /dev/kfd /dev/dri -type c -printf '%G\n' 2> /dev/null | sort -u | awk '$1 != 0 { printf ",%s", $1 }')
+setpriv_args=("--reuid=$CAMPAIGN_UID" "--regid=$CAMPAIGN_UID" "--groups=$device_group_ids")
+setpriv_args+=(--bounding-set=-all --inh-caps=-all --no-new-privs)
 
 # Run as the campaigns' user, in DIR, with the campaigns' environment and the given variables: exported by
 # the shell itself, so no value is ever a command's argument. Called in a subshell, which it ends.
@@ -103,14 +104,14 @@ run_dropped() {
   while IFS= read -r name; do unset "$name" 2> /dev/null; done < <(compgen -e)
   while read -r _ _ name; do unset -f "$name"; done < <(declare -Fx)
   for entry in "${campaign_env[@]}" "${extra_env[@]}"; do export "${entry?}"; done
-  exec "$setpriv_bin" "${drop[@]}" "$@"
+  exec "$setpriv_bin" "${setpriv_args[@]}" "$@"
 }
 
 # The uid a campaign runs as, as the very options and environment it runs with give it.
 extra_env=()
-given_uid=$(run_dropped / id -u 2> /dev/null)
-[[ $given_uid == "$CAMPAIGN_UID" ]] || die "setpriv gave uid '${given_uid:0:20}', not $CAMPAIGN_UID"
-if ! { printf '%s\n' "$given_uid" > "$uid_file.new" && chmod 600 "$uid_file.new" && mv -f "$uid_file.new" "$uid_file"; }; then
+effective_uid=$(run_dropped / id -u 2> /dev/null)
+[[ $effective_uid == "$CAMPAIGN_UID" ]] || die "setpriv gave uid '${effective_uid:0:20}', not $CAMPAIGN_UID"
+if ! { printf '%s\n' "$effective_uid" > "$uid_file.new" && chmod 600 "$uid_file.new" && mv -f "$uid_file.new" "$uid_file"; }; then
   die "could not write $uid_file"
 fi
 
@@ -138,7 +139,7 @@ chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give th
 
 # A line of one of several campaigns starts with its index.
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
-code=0 pids=()
+exit_code=0 campaign_pids=()
 for campaign_index in "${!specs[@]}"; do
   campaign_dir=${campaign_dirs[campaign_index]}
   (
@@ -147,10 +148,10 @@ for campaign_index in "${!specs[@]}"; do
     (run_dropped "$campaign_dir" "$bash_bin" "$campaign_dir/campaign/entrypoint.sh") 2>&1 |
       prefix_campaign_logs "$campaign_index"
   ) &
-  pids+=($!)
+  campaign_pids+=($!)
 done
-for pid in "${pids[@]}"; do
-  wait "$pid" || code=$?
+for pid in "${campaign_pids[@]}"; do
+  wait "$pid" || exit_code=$?
 done
 
 # Everything under the pod's directory is the campaigns' user's now and may point anywhere: root opens none
@@ -158,8 +159,8 @@ done
 # directory that user may stand in.
 cd / || die "cannot leave $shepherd_dir"
 for campaign_index in "${!campaign_dirs[@]}"; do
-  python3 -I -B "$scripts_dir/campaign/manager.py" take-outputs --uid "$CAMPAIGN_UID" \
+  python3 -I -B "$scripts_dir/campaign/manager.py" collect-outputs --uid "$CAMPAIGN_UID" \
     --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
-    { ((code)) || code=1; }
+    { ((exit_code)) || exit_code=1; }
 done
-exit "$code"
+exit "$exit_code"

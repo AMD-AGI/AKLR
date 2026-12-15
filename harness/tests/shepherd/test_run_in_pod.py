@@ -110,7 +110,7 @@ def run_in_pod(tmp_path, shepherd, **overrides):
         **overrides,
     }
     return subprocess.run(
-        ["bash", str(shepherd / "scripts/safe/run_in_pod.sh")],
+        ["bash", str(shepherd / "scripts/campaign/run_in_pod.sh")],
         cwd=shepherd,
         env={name: value for name, value in env.items() if value is not None},
         capture_output=True,
@@ -123,7 +123,7 @@ def returned(directory):
     return sorted(path.name for path in directory.iterdir()) if directory.exists() else []
 
 
-def test_one_campaign_runs_as_nobody_with_only_the_allowed_environment(tmp_path):
+def test_campaign_runs_as_nobody_with_allowed_env(tmp_path):
     shepherd = prepare_pod(tmp_path, [{"id": "c1"}])
     ran = run_in_pod(tmp_path, shepherd)
     assert ran.returncode == 0, ran.stdout + ran.stderr
@@ -165,7 +165,7 @@ def test_one_campaign_runs_as_nobody_with_only_the_allowed_environment(tmp_path)
         assert all(secret not in text for text in (*commands, ran.stdout, ran.stderr))
 
 
-def test_several_campaigns_share_the_pod_and_keep_a_failing_exit(tmp_path):
+def test_shared_pod_keeps_failing_exit_code(tmp_path):
     shepherd = prepare_pod(tmp_path, [{"id": "c1-0"}, {"id": "c1-1", "exit": 3}, {"id": "c1-2"}])
     ran = run_in_pod(tmp_path, shepherd)
     assert ran.returncode == 3, ran.stdout + ran.stderr
@@ -181,7 +181,7 @@ def test_several_campaigns_share_the_pod_and_keep_a_failing_exit(tmp_path):
     assert (shepherd / "uid").read_text() == "65534\n"
 
 
-def test_a_campaign_pointing_its_output_at_roots_files_returns_none_of_them(tmp_path):
+def test_symlinked_output_returns_no_root_files(tmp_path):
     victim = tmp_path / "victim"
     victim.mkdir()
     for name in RETURNED:
@@ -204,7 +204,7 @@ def test_a_campaign_pointing_its_output_at_roots_files_returns_none_of_them(tmp_
         ("not-root", "root"),
     ],
 )
-def test_a_pod_that_cannot_keep_the_campaign_in_bounds_runs_none(tmp_path, setup, message):
+def test_unsafe_pod_runs_no_campaign(tmp_path, setup, message):
     shepherd = prepare_pod(tmp_path, [{"id": "c1"}], gpus=2 if setup == "two-gpus" else 1)
     (shepherd / "uid").write_text("65534\n")
     overrides = {}

@@ -49,7 +49,7 @@ def clone(tmp_path, sources=()):
     return root, git
 
 
-def test_the_schema_file_holds_the_targets_points_and_no_measurement(tmp_path):
+def test_schema_file_keeps_target_points_only(tmp_path):
     root, _ = clone(tmp_path)
     points = [{"m": 1}, {"m": 2}]
     path = Path(
@@ -69,7 +69,7 @@ def test_the_schema_file_holds_the_targets_points_and_no_measurement(tmp_path):
     run("schema", spec(tmp_path, mode="reoptimize"), root, tmp_path / "v", code=2)
 
 
-def test_a_reoptimization_starts_from_the_kernel_the_schema_has(tmp_path):
+def test_reoptimization_starts_from_schema_kernel(tmp_path):
     root, _ = clone(tmp_path, sources=["kernel.py"])
     run("schema", spec(tmp_path), root, tmp_path / "new", code=2)
     path = Path(run("schema", spec(tmp_path, mode="reoptimize"), root, tmp_path / "t").strip())
@@ -77,7 +77,7 @@ def test_a_reoptimization_starts_from_the_kernel_the_schema_has(tmp_path):
     assert (tmp_path / "t/starting_kernel/kernel.py").read_text() == "# kernel\n"
 
 
-def test_env_is_the_specs_values_as_shell_assignments(tmp_path):
+def test_env_prints_spec_as_shell_assignments(tmp_path):
     assert run("env", spec(tmp_path)).splitlines() == [
         "BACKEND=flydsl",
         "MODE=new",
@@ -93,7 +93,7 @@ def test_env_is_the_specs_values_as_shell_assignments(tmp_path):
     ]
 
 
-def test_the_result_is_the_stage_the_files_show(tmp_path):
+def test_result_reports_reached_stage(tmp_path):
     root, git = clone(tmp_path)
     base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     run_dir = tmp_path / "run"
@@ -132,7 +132,7 @@ def test_the_result_is_the_stage_the_files_show(tmp_path):
     assert (read_result()["stage"], read_result()["checks"]["validate"]) == ("finalize", 1)
 
 
-def test_the_result_gives_the_stop_reason_and_a_knowledge_commit_is_not_a_kernel(tmp_path):
+def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
     root, git = clone(tmp_path)
     base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     run_dir = tmp_path / "run"
@@ -166,7 +166,7 @@ def test_the_result_gives_the_stop_reason_and_a_knowledge_commit_is_not_a_kernel
     assert (rejected["stage"], rejected["knowledge_commit"]) == ("finalize", head)
 
 
-def test_a_loop_that_ended_without_saying_why_used_its_hours(tmp_path):
+def test_unexplained_loop_end_uses_hours(tmp_path):
     root, git = clone(tmp_path)
     base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     run_dir = tmp_path / "run"
@@ -183,7 +183,7 @@ def test_a_loop_that_ended_without_saying_why_used_its_hours(tmp_path):
 @pytest.mark.parametrize(
     "sha", ["--upload-pack=touch pwned", "C" * 40, "c" * 39, "main", "", None], ids=lambda sha: repr(sha)[:12]
 )
-def test_a_start_sha_that_is_not_a_full_commit_is_refused_before_git(tmp_path, sha):
+def test_invalid_start_sha_is_refused_before_git(tmp_path, sha):
     start_from_spec = spec(tmp_path, start_from={"branch": "shepherd/5-abc", "sha": sha})
     assert run("env", start_from_spec, code=2) == ""
 
@@ -191,7 +191,7 @@ def test_a_start_sha_that_is_not_a_full_commit_is_refused_before_git(tmp_path, s
 ENTRY = SCRIPT.parent / "entrypoint.sh"
 
 
-def container(tmp_path, worker, minutes="1", key="model-key", code=0):
+def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0):
     """Run the container's entry with `worker` in place of run_campaign.sh, in folders of tmp_path."""
     folder = tmp_path / "campaign"
     folder.mkdir(exist_ok=True)
@@ -226,8 +226,8 @@ def container(tmp_path, worker, minutes="1", key="model-key", code=0):
     return text
 
 
-def test_the_entry_gives_the_worker_the_spec_and_the_model_gateway(tmp_path):
-    log = container(
+def test_entrypoint_passes_spec_and_model_gateway(tmp_path):
+    log = run_entrypoint(
         tmp_path,
         'echo "$MODE $BACKEND $LOOP_HOURS $ANTHROPIC_BASE_URL $ANTHROPIC_SMALL_FAST_MODEL";'
         ' echo "${ANTHROPIC_CUSTOM_HEADERS%%:*} ${#ANTHROPIC_API_KEY}"; exit 3',
@@ -239,26 +239,26 @@ def test_the_entry_gives_the_worker_the_spec_and_the_model_gateway(tmp_path):
     ]
 
 
-def test_a_container_without_the_models_key_says_so_and_runs_nothing(tmp_path):
-    log = container(tmp_path, "echo ran", key="", code=1)
+def test_entrypoint_without_model_key_runs_nothing(tmp_path):
+    log = run_entrypoint(tmp_path, "echo ran", key="", code=1)
     assert "step | " not in log and "ANTHROPIC_API_KEY" in log
     assert not (tmp_path / "out/result.json").exists()
 
 
-def test_the_entry_stops_a_worker_at_its_limit_and_still_returns_its_result(tmp_path):
-    container(tmp_path, "echo began; sleep 30", minutes="0.02", code=124)
+def test_entrypoint_timeout_still_returns_result(tmp_path):
+    run_entrypoint(tmp_path, "echo began; sleep 30", minutes="0.02", code=124)
     assert json.loads((tmp_path / "out/result.json").read_text())["stage"] == "started"
     assert "began" in (tmp_path / "out/log_tail.txt").read_text()
 
 
-def test_the_entry_prints_a_workers_line_while_the_worker_still_runs(tmp_path):
-    log = container(
+def test_entrypoint_streams_worker_output(tmp_path):
+    log = run_entrypoint(
         tmp_path, 'echo early; sleep 2; grep -q "^step | early" "$CONTAINER_LOG" && echo "seen in time"'
     )
     assert "step | seen in time" in log
 
 
-def test_the_entry_returns_the_result_the_patch_and_the_log_tail(tmp_path):
+def test_entrypoint_returns_result_patch_and_log_tail(tmp_path):
     worker = """
     git clone -q "$SOURCE" "$CAMPAIGN_WORK_DIR/clone" && cd "$CAMPAIGN_WORK_DIR/clone" || exit 1
     echo '{"stage": "prepare", "exit_code": 0}' > "$CAMPAIGN_WORK_DIR/run/stages.jsonl"

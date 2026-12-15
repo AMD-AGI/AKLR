@@ -35,7 +35,7 @@ why. A value outside a limit is checked and refused outside you, by a script: ne
 The playbook's own steps: do the work, deliver it through the shepherd's safe outputs, write the request's
 file (name the sections this playbook keeps there, beside what every request's file has), and say which status the pass ends with: `shepherd:running` while the work goes on,
 `shepherd:idle` or `shepherd:done` when it does not. A request you cannot go on with gets a dated line
-under `## Log` that says what stopped you, then `shepherd:needs-diagnose`: the doctor asks the owner,
+under `## Log` that says what stopped you, then `shepherd:needs-diagnose`: `diagnose-stops` asks the owner,
 never you.
 
 ## Output format

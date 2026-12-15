@@ -47,8 +47,9 @@ The server is optional: a run whose gateway cannot reach SaFE starts without it.
 tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
 `allowed_workspaces` in their listed order, spreading a pass's pods over them, and keep the `defaults`
 sizes unless the request says otherwise. Write under `## Log` that SaFE could not be read. Matching a run's
-pod needs no SaFE: its workload id comes from its `provision` log or its `Track` link. Nothing else
-changes: a run's own `Wait for SaFE pod` bounds how long its pod waits.
+pod needs no SaFE: its `workload_id` comes from the campaign index or, for a run the index has no pod
+for, its `Track` link. Nothing else changes: a run's own `Wait for SaFE pod` bounds how long its pod
+waits.
 
 A run's job `cleanup` deletes its pod once the run ends, so SaFE may no longer list the pod of a run that
 ended. That is expected: never wait for it to appear.

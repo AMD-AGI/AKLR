@@ -7,23 +7,23 @@ from pathlib import Path
 
 STAGES = ("prepare", "loop", "finalize", "validated")
 ENDINGS = ("gate", "plateau", "rounds", "hours", "crashed")
-BOOK = "harness/skills/kernel-optimization-book/"
+BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
-SHA = re.compile(r"[0-9a-f]{40}")
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 
-def tail(path, size=LOG_TAIL_CHARS):
+def read_tail(path, size=LOG_TAIL_CHARS):
     path = Path(path)
     return path.read_text(errors="replace")[-size:] if path.is_file() else None
 
 
-def schema_file(spec, clone, out):
-    target, out = spec["target"], Path(out)
+def write_target_schema(spec, clone, output_dir):
+    target, output_dir = spec["target"], Path(output_dir)
     source = Path(clone) / target["schema"]
     schema = json.loads(source.read_text())
     points = target.get("points")
     if points is not None:
-        selected_workloads = [w for w in schema["workloads"] if w.get("axes") in points]
+        selected_workloads = [workload for workload in schema["workloads"] if workload.get("axes") in points]
         if len(selected_workloads) != len(points):
             raise ValueError("target.points names axes the schema has no workload for")
         schema["workloads"] = selected_workloads
@@ -31,15 +31,18 @@ def schema_file(spec, clone, out):
         sources = schema["kernel"]["sources"]
         if not sources:
             raise ValueError("mode reoptimize needs a schema that has a kernel")
-        kernel = out / "starting_kernel"
+        kernel = output_dir / "starting_kernel"
         kernel.mkdir(parents=True)
         for file in sources:  # each {path, content}: the schema holds its kernel's files inline
             (kernel / Path(file["path"]).name).write_text(file["content"])
         schema["kernel"]["sources"] = []
     elif schema["kernel"]["sources"]:
         raise ValueError("mode new needs a schema without a kernel")
-    schema["workloads"] = [{k: w[k] for k in ("axes", "scalars") if k in w} for w in schema["workloads"]]
-    path = out.joinpath(*source.parts[-5:])
+    schema["workloads"] = [
+        {key: workload[key] for key in ("axes", "scalars") if key in workload}
+        for workload in schema["workloads"]
+    ]
+    path = output_dir.joinpath(*source.parts[-5:])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(schema, indent=2) + "\n")
     return path
@@ -56,8 +59,8 @@ def build_campaign_result(spec, run, clone, base):
     run, task = Path(run), Path(run) / "task"
     steps = read_stage_log(run)
     stage_exit_codes = {step["stage"]: step.get("exit_code") for step in steps}
-    loop_log = tail(task / "forge_loop.log")
-    finalize = tail(task / "workspace/forge_experiments/finalize.md")
+    loop_log = read_tail(task / "forge_loop.log")
+    finalize = read_tail(task / "workspace/forge_experiments/finalize.md")
     commits = subprocess.run(
         ["git", "-C", str(clone), "rev-list", "--count", f"{base}..HEAD"], capture_output=True, text=True
     ).stdout.strip()
@@ -65,9 +68,9 @@ def build_campaign_result(spec, run, clone, base):
         ["git", "-C", str(clone), "diff", "--name-only", base, "HEAD"], capture_output=True, text=True
     ).stdout.split()
     checks = {name: stage_exit_codes.get(name) for name in ("export-check", "validate", "stress")}
-    stress = tail(run / "stress.log", 2000)
-    non_book_files = [file for file in files if not file.startswith(BOOK)]
-    stop_reason = tail(run / "ended", 40)
+    stress = read_tail(run / "stress.log", 2000)
+    non_book_files = [file for file in files if not file.startswith(BOOK_DIR)]
+    stop_reason = read_tail(run / "ended", 40)
     if stop_reason is None and loop_log is not None and stage_exit_codes.get("agent") == 0:
         stop_reason = "hours"
     stop_reason = (stop_reason or "").strip()
@@ -104,7 +107,7 @@ def build_campaign_result(spec, run, clone, base):
         "stage": stage,
         "ended": stop_reason if stop_reason in ENDINGS else None,
         "knowledge_commit": first[0]
-        if first_commit_files and all(file.startswith(BOOK) for file in first_commit_files)
+        if first_commit_files and all(file.startswith(BOOK_DIR) for file in first_commit_files)
         else None,
         "steps": steps,
         "head": head.stdout.strip() or None,
@@ -112,15 +115,15 @@ def build_campaign_result(spec, run, clone, base):
         "changed_files": files,
         "checks": checks,
         "baseline": json.loads(baseline.read_text()) if baseline.is_file() else None,
-        "publish": tail(task / "publish.txt", 2000),
-        "validate_tail": tail(run / "validate.log"),
+        "publish": read_tail(task / "publish.txt", 2000),
+        "validate_tail": read_tail(run / "validate.log"),
         "stress_tail": stress,
-        "export_check_tail": tail(run / "export_check.log", 2000),
+        "export_check_tail": read_tail(run / "export_check.log", 2000),
         "forge_loop_tail": loop_log,
         "finalize_tail": finalize,
         "knowledge_patch": (task / "knowledge_patch/knowledge_patch.diff").is_file(),
-        "report": tail(run / "report.md", 12000),
-        "agent_log_tail": tail(run / "agent.log", 3000),
+        "report": read_tail(run / "report.md", 12000),
+        "agent_log_tail": read_tail(run / "agent.log", 3000),
     }
 
 
@@ -139,12 +142,12 @@ def main(argv):
         }
         if spec.get("start_from"):
             sha = spec["start_from"]["sha"]
-            if not isinstance(sha, str) or not SHA.fullmatch(sha):
+            if not isinstance(sha, str) or not SHA_PATTERN.fullmatch(sha):
                 raise ValueError("start_from.sha is not a full lowercase commit sha")
             values |= {"START_FROM": spec["start_from"]["branch"], "START_SHA": sha}
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
     elif command == "schema":
-        print(schema_file(spec, args[1], args[2]))
+        print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
     else:

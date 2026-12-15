@@ -2,9 +2,9 @@
 the run is done with it, and put the run's links in the shepherd's progress comment: the provision, cleanup
 and publish-track steps of run-on-safe.yml.
 
-    launcher.py provision --config safe-mcp.md --stack stack.json
-    launcher.py cleanup --config safe-mcp.md
-    launcher.py publish-track --config safe-mcp.md
+    workload.py provision --config safe-mcp.md --stack stack.json
+    workload.py cleanup --config safe-mcp.md
+    workload.py publish-track --config safe-mcp.md
 
 provision and cleanup read Primus-SaFE alone, at the origin of the primus-safe MCP server's url in the
 frontmatter of --config, harness/automations/shepherd/workflows/shared/safe-mcp.md, with USER_APIKEY, the
@@ -38,8 +38,9 @@ Status on to what the attempt's campaign is now. Its GH_TOKEN reads issues and a
 it has no SaFE key and calls SaFE for nothing: WORKLOAD_ID is the id the run's own provision job gave, of the
 form SaFE gives an id. It reads the comment and, just before it writes, the run and the jobs of the attempt
 PROVISION_ATTEMPT: the run must be this repository's dispatched run of run-on-safe.yml on main whose title
-names ISSUE, and its one job execute must be of that attempt. Status is what run_on_safe.execute_state
-makes of that job: `queued` until its campaign has started, `running` once it has; it goes from `planned`
+names ISSUE, and its one job execute must be of that attempt. Status is what
+run_on_safe_status.resolve_execute_state makes of that job: `queued` until its campaign has started,
+`running` once it has; it goes from `planned`
 to `queued` or `running`, or from `queued` to `running`, never back, and no other Status changes. An
 attempt that is no longer the run's latest, a run that has completed or an execute that has ended writes
 nothing: it prints `"track": "skipped"` with the reason and exits 0, the completed run's wake being the one
@@ -53,8 +54,10 @@ Track line that an earlier version appended after the table for this same attemp
 line stays as the comment has it. A target with no such row, rows that do not match its count or are
 untagged, a row that names two targets, or a Track of another run edits nothing and exits 1.
 
-fetch_verified_workload is the one check, for cleanup and for driver.py, that a workload id is the pod of
-one run attempt in an allowed workspace.
+fetch_verified_workload is the one check, for cleanup, ssh.py and campaign/execute.py, that a workload id is
+the pod of one run attempt in an allowed workspace. A 404 means SaFE has no such workload only with SaFE's
+own errorCode; a gateway's 404 is a failure. SafeTransientError is a failure the same call may get past: no
+connection, 429 or 5xx.
 
 Each exits 2 when its configuration or environment is wrong, having done nothing.
 """
@@ -62,7 +65,6 @@ Each exits 2 when its configuration or environment is wrong, having done nothing
 import argparse
 import base64
 import json
-import math
 import os
 import re
 import ssl
@@ -73,8 +75,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import run_on_safe  # noqa: E402
-from run_on_safe import EXECUTE_JOB_NAME, WAITING_JOB_STATUSES, WORKFLOW  # noqa: E402
+import run_on_safe_status  # noqa: E402
+from run_on_safe_status import EXECUTE_JOB_NAME, WAITING_JOB_STATUSES, WORKFLOW  # noqa: E402
 
 from safe import config as safe_config  # noqa: E402
 
@@ -84,13 +86,14 @@ WORKLOAD_PAGE_SIZE = 1000
 WORKLOAD_KIND = "PyTorchJob"
 RESOURCE_FIELDS = safe_config.RESOURCE_FIELDS
 RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
-WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+WORKLOAD_ID_PATTERN = safe_config.WORKLOAD_ID_PATTERN
+workload_name = safe_config.workload_name
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 ISSUE_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 SAFE_KEY_VARIABLES = ("USER_APIKEY", "SAFE_API_KEY")
 # SaFE's launcher runs the entry point with bash, or sh without it, and the pod ends when it returns.
-IDLE_ENTRY_POINT = (
+IDLE_ENTRYPOINT = (
     "# The campaign's pod: it idles until its timeout, while the run's job execute works in it over SSH.\n"
     "exec sleep {seconds}\n"
 )
@@ -101,9 +104,9 @@ COMMENT_PAGE_SIZE = 100
 MAX_COMMENT_LENGTH = 65536
 SCHEMA_PATH_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*\.json")
 CAMPAIGN_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-TABLE_CELL_SEPARATOR = re.compile(r"(?<!\\)\|")
-TABLE_DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
-CODE_SPAN = re.compile(r"`([^`]+)`")
+TABLE_CELL_SEPARATOR_PATTERN = re.compile(r"(?<!\\)\|")
+TABLE_DELIMITER_CELL_PATTERN = re.compile(r"\s*:?-+:?\s*")
+CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 EMPTY_TRACKS = ("", "—", "-")
 RELAUNCHED_STATUSES = ("planned", "reworking")
 LIVE_STATUSES = ("planned", "queued", "running")
@@ -115,6 +118,11 @@ class SafeRequestError(Exception):
     """A call this script does not do, or a step of it that failed."""
 
 
+class SafeTransientError(SafeRequestError):
+    """A call that did not get through, was throttled (429) or met a server error (5xx): the same call may
+    work again. Any other refusal is final."""
+
+
 class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -123,7 +131,7 @@ class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirectHandler)
 
 
-def trusting_opener(environ, ca_variable):
+def build_https_opener(environ, ca_variable):
     """An opener with the system's trust, and the CA chain of the variable (PEM) when one is given."""
     extra = environ.get(ca_variable, "").strip()
     if not extra:
@@ -136,7 +144,7 @@ def trusting_opener(environ, ca_variable):
     return urllib.request.build_opener(NoRedirectHandler, urllib.request.HTTPSHandler(context=context))
 
 
-def hide(*values):
+def register_sensitive_values(*values):
     """Keep these strings out of everything printed."""
     REDACTED_VALUES.update(value for value in values if isinstance(value, str) and value)
 
@@ -147,7 +155,7 @@ def redact(text):
     return text
 
 
-def send(method, url, headers, body, opener=OPENER):
+def send_http_request(method, url, headers, body, opener=OPENER):
     """The one call to the network: the answer's status and body."""
     request = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
@@ -157,9 +165,12 @@ def send(method, url, headers, body, opener=OPENER):
         return error.code, error.read(16 << 20)
 
 
-def call(method, url, token, body=None, accept="application/json", tolerated=(), quiet=False, opener=OPENER):
+def request_json(
+    method, url, token, body=None, accept="application/json", tolerated=(), quiet=False, opener=OPENER
+):
     """An API call whose answer is JSON or nothing; SafeRequestError for any status but 2xx and tolerated.
-    A quiet call's refusal gives only the status: its answer may echo a credential."""
+    A quiet call's refusal gives only the status: its answer may echo a credential. A tolerated status's
+    answer that is not JSON is None."""
     where = f"{method} {urllib.parse.urlsplit(url).path}"
     headers = {"Authorization": f"Bearer {token}", "Accept": accept, "User-Agent": "aklr-shepherd"}
     data = None
@@ -167,49 +178,56 @@ def call(method, url, token, body=None, accept="application/json", tolerated=(),
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     try:
-        status, text = send(method, url, headers, data, opener=opener)
+        status, text = send_http_request(method, url, headers, data, opener=opener)
     except OSError as error:
-        raise SafeRequestError(redact(f"{where}: {error}")) from None
+        raise SafeTransientError(redact(f"{where}: {error}")) from None
     if not 200 <= status < 300 and status not in tolerated:
+        failure = SafeTransientError if status == 429 or status >= 500 else SafeRequestError
         if quiet:
-            raise SafeRequestError(f"{where}: {status}")
+            raise failure(f"{where}: {status}")
         error_preview = redact(text.decode(errors="replace"))[:300]
-        raise SafeRequestError(redact(f"{where}: {status} {error_preview}"))
+        raise failure(redact(f"{where}: {status} {error_preview}"))
     if not text.strip():
         return status, None
     try:
         return status, json.loads(text)
     except ValueError:
+        if not 200 <= status < 300:
+            return status, None
         raise SafeRequestError(f"{where}: {status}, and the answer is not JSON") from None
 
 
-class GitHubAndSafeClient:
+class WorkflowApiClient:
     def __init__(self, config, environ, enable_github=True, enable_safe=True):
         if enable_github:
             require_env_vars(environ, "GITHUB_REPOSITORY", "GH_TOKEN")
         self.safe_api_key, self.github_token = None, None
         if enable_safe:
             keys = [environ.get(name) for name in SAFE_KEY_VARIABLES]
-            hide(*keys)
+            register_sensitive_values(*keys)
             self.safe_api_key = next((key for key in keys if key), None)
             if not self.safe_api_key:
                 raise ValueError(f"needs {' or '.join(SAFE_KEY_VARIABLES)}")
             self.safe_url = config["url"].rstrip("/") + "/api/v1"
-            self.safe_opener = trusting_opener(environ, "SHEPHERD_SAFE_CA")
+            self.safe_opener = build_https_opener(environ, "SHEPHERD_SAFE_CA")
         if enable_github:
             if not REPOSITORY_PATTERN.fullmatch(environ["GITHUB_REPOSITORY"]):
                 raise ValueError("GITHUB_REPOSITORY is not <owner>/<repo>")
             self.github_url = environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
             self.repository = environ["GITHUB_REPOSITORY"]
             self.github_token = environ["GH_TOKEN"]
-            hide(self.github_token)
+            register_sensitive_values(self.github_token)
 
-    def github(self, method, path, body=None, tolerated=(), quiet=False):
+    def request_github(self, method, path, body=None, tolerated=(), quiet=False):
         url = f"{self.github_url}/repos/{self.repository}{path}"
-        return call(method, url, self.github_token, body, "application/vnd.github+json", tolerated, quiet)
+        return request_json(
+            method, url, self.github_token, body, "application/vnd.github+json", tolerated, quiet
+        )
 
-    def safe(self, method, path, body=None, tolerated=(), quiet=False):
-        return call(
+    def request_safe(self, method, path, body=None, tolerated=(), quiet=False):
+        """A call to SaFE. A tolerated 404 is SaFE's own only with its errorCode: a gateway's 404 says
+        nothing of the workload, and is refused."""
+        status, answer = request_json(
             method,
             self.safe_url + path,
             self.safe_api_key,
@@ -218,9 +236,13 @@ class GitHubAndSafeClient:
             quiet=quiet,
             opener=self.safe_opener,
         )
+        if status == 404 and not (isinstance(answer, dict) and isinstance(answer.get("errorCode"), str)):
+            where = urllib.parse.urlsplit(self.safe_url + path).path
+            raise SafeRequestError(f"{method} {where}: 404, and the answer is not SaFE's own")
+        return status, answer
 
 
-def is_int_excluding_bool(value):
+def is_strict_integer(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -230,32 +252,16 @@ def require_env_vars(environ, *names):
         raise ValueError(f"needs {', '.join(missing)}")
 
 
-def track_line(environ, safe_origin, run_id, workload_id):
+def build_track_entry(environ, safe_origin, run_id, workload_id):
     """The Track links of a run and its pod, as the request's comment writes them, and the two URLs."""
     server = environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     run_url = f"{server}/{environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
     pod_url = f"{safe_origin}/training/detail?id={workload_id}"
-    return f"Track: {track_links(run_id, run_url, pod_url)}", run_url, pod_url
+    return f"Track: {format_track_links(run_id, run_url, pod_url)}", run_url, pod_url
 
 
-def track_links(run_id, run_url, pod_url):
+def format_track_links(run_id, run_url, pod_url):
     return f"[{run_id}]({run_url}) · [pod]({pod_url})"
-
-
-def parse_integral_value(value):
-    """An int, or a float or a string that is one; None for anything else."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str):
-        try:
-            value = float(value.strip())
-        except ValueError:
-            return None
-    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
-        return int(value)
-    return None
 
 
 def read_config(path):
@@ -266,36 +272,36 @@ def read_config(path):
     if extra:
         wrong.append(f"{safe_config.SECTION} has keys it should not: {', '.join(extra)}")
     max_concurrent = resources.get("max_concurrent")
-    if not is_int_excluding_bool(max_concurrent) or max_concurrent < 1:
+    if not is_strict_integer(max_concurrent) or max_concurrent < 1:
         wrong.append("max_concurrent is not a whole number of at least 1")
     workspaces = resources.get("allowed_workspaces")
     if not isinstance(workspaces, list) or not workspaces:
         wrong.append("allowed_workspaces is not a list of workspaces")
-    elif not all(isinstance(name, str) and name for name in workspaces):
+    elif not all(isinstance(workspace, str) and workspace for workspace in workspaces):
         wrong.append("allowed_workspaces is not a list of workspaces")
     defaults, limits = resources.get("defaults"), resources.get("limits")
     if not isinstance(defaults, dict) or not isinstance(limits, dict):
         wrong.append("defaults or limits is not an object")
         raise ValueError(f"{path}: {'; '.join(wrong)}")
-    for name, given in (("defaults", defaults), ("limits", limits)):
-        extra = sorted(set(given) - set(RESOURCE_FIELDS))
+    for section_name, section_values in (("defaults", defaults), ("limits", limits)):
+        extra = sorted(set(section_values) - set(RESOURCE_FIELDS))
         if extra:
-            wrong.append(f"{name} has keys it should not: {', '.join(extra)}")
-    for name in RESOURCE_FIELDS:
-        bounds = limits.get(name)
+            wrong.append(f"{section_name} has keys it should not: {', '.join(extra)}")
+    for field in RESOURCE_FIELDS:
+        bounds = limits.get(field)
         low, high = (bounds.get("min"), bounds.get("max")) if isinstance(bounds, dict) else (None, None)
-        if not (is_int_excluding_bool(low) and is_int_excluding_bool(high)) or low > high:
-            wrong.append(f"limits.{name} is not {{min, max}} of whole numbers")
+        if not (is_strict_integer(low) and is_strict_integer(high)) or low > high:
+            wrong.append(f"limits.{field} is not {{min, max}} of whole numbers")
             continue
-        value = defaults.get(name)
-        if not is_int_excluding_bool(value) or not low <= value <= high:
-            wrong.append(f"defaults.{name} is not a whole number within limits.{name}")
+        value = defaults.get(field)
+        if not is_strict_integer(value) or not low <= value <= high:
+            wrong.append(f"defaults.{field} is not a whole number within limits.{field}")
     if wrong:
         raise ValueError(f"{path}: {'; '.join(wrong)}")
     return resources
 
 
-def read_image(path):
+def read_aiter_image(path):
     image = json.loads(Path(path).read_text(encoding="utf-8")).get("aiter_image")
     if not isinstance(image, str) or "@sha256:" not in image:
         raise ValueError("stack.json's aiter_image is not an image pinned by digest")
@@ -304,16 +310,17 @@ def read_image(path):
 
 def resolve_resource_sizes(given_inputs, config):
     sizes = {}
-    for name in RESOURCE_FIELDS:
-        given = given_inputs.get(name)
-        given = config["defaults"][name] if given is None or given == "" else given
-        value = parse_integral_value(given)
+    for field in RESOURCE_FIELDS:
+        requested_size = given_inputs.get(field)
+        if requested_size is None or requested_size == "":
+            requested_size = config["defaults"][field]
+        value = safe_config.parse_integer(requested_size)
         if value is None:
-            raise SafeRequestError(f"{name} {given!r} is not a whole number")
-        low, high = config["limits"][name]["min"], config["limits"][name]["max"]
+            raise SafeRequestError(f"{field} {requested_size!r} is not a whole number")
+        low, high = config["limits"][field]["min"], config["limits"][field]["max"]
         if not low <= value <= high:
-            raise SafeRequestError(f"{name} {value} is outside limits.{name}, {low} to {high}")
-        sizes[name] = value
+            raise SafeRequestError(f"{field} {value} is outside limits.{field}, {low} to {high}")
+        sizes[field] = value
     return sizes
 
 
@@ -324,7 +331,7 @@ def build_provision_plan(given_inputs, config):
     return {"workspace": workspace, "sizes": resolve_resource_sizes(given_inputs, config)}
 
 
-def count_active_workloads(apis, config):
+def count_active_workloads(api_client, config):
     """The shepherd's pods on SaFE that have not ended, in every allowed workspace, page by page."""
     count = 0
     for workspace in config["allowed_workspaces"]:
@@ -333,22 +340,22 @@ def count_active_workloads(apis, config):
             query = urllib.parse.urlencode(
                 {"limit": WORKLOAD_PAGE_SIZE, "offset": offset, "workspaceId": workspace}
             )
-            _, listed = apis.safe("GET", f"/workloads?{query}")
-            listed = listed if isinstance(listed, dict) else {}
-            total, items = listed.get("totalCount"), listed.get("items")
+            _, workload_page = api_client.request_safe("GET", f"/workloads?{query}")
+            workload_page = workload_page if isinstance(workload_page, dict) else {}
+            total, items = workload_page.get("totalCount"), workload_page.get("items")
             items = [] if items is None and total == 0 else items
             whole_page = isinstance(items, list) and all(isinstance(item, dict) for item in items)
             if (
                 not whole_page
-                or not is_int_excluding_bool(total)
+                or not is_strict_integer(total)
                 or len(items) != min(WORKLOAD_PAGE_SIZE, max(total - offset, 0))
             ):
                 raise SafeRequestError("GET /api/v1/workloads: not a whole list of workloads")
             for item in items:
-                name, phase = item.get("displayName"), item.get("phase")
+                workload_name, phase = item.get("displayName"), item.get("phase")
                 if (
-                    isinstance(name, str)
-                    and WORKLOAD_NAME_PATTERN.fullmatch(name)
+                    isinstance(workload_name, str)
+                    and WORKLOAD_NAME_PATTERN.fullmatch(workload_name)
                     and phase not in TERMINAL_WORKLOAD_PHASES
                 ):
                     count += 1
@@ -356,26 +363,21 @@ def count_active_workloads(apis, config):
     return count
 
 
-def workload_name(run_id, attempt):
-    """The pod of one attempt of a run: the only name provision gives and cleanup deletes."""
-    return f"shepherd-{run_id}-{attempt}"
-
-
-def undo(what, step):
+def rollback_step(operation, step):
     """Undo one step; what it says of it, for the reason that is given."""
     try:
         step()
     except SafeRequestError as error:
-        return f"; could not remove {what}: {error}"
-    return f"; removed {what}"
+        return f"; could not remove {operation}: {error}"
+    return f"; removed {operation}"
 
 
-def start_workload(apis, image, plan, run, output):
+def create_workload(api_client, image, plan, run, output):
     """Start the run attempt's idle pod and give the run its id; remove the pod if the run cannot have it."""
-    name, sizes = workload_name(*run), plan["sizes"]
-    entry = IDLE_ENTRY_POINT.format(seconds=sizes["timeout_minutes"] * 60)
+    workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
+    entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
     body = {
-        "displayName": name,
+        "displayName": workload_name,
         "description": f"run {run[0]} attempt {run[1]} of {WORKFLOW}",
         "workspaceId": plan["workspace"],
         "groupVersionKind": {"kind": WORKLOAD_KIND, "version": "v1"},
@@ -394,19 +396,21 @@ def start_workload(apis, image, plan, run, output):
         ],
         "timeout": sizes["timeout_minutes"] * 60,
     }
-    _, workload = apis.safe("POST", "/workloads", body)
+    _, workload = api_client.request_safe("POST", "/workloads", body)
     workload_id = workload.get("workloadId") if isinstance(workload, dict) else None
     if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-        raise SafeRequestError(f"SaFE named no workload id for {name}")
+        raise SafeRequestError(f"SaFE named no workload id for {workload_name}")
     try:
         with open(output, "a", encoding="utf-8") as outputs:
             outputs.write(f"workload_id={workload_id}\nattempt={run[1]}\n")
     except OSError as error:
-        undone = undo(f"workload {workload_id}", lambda: apis.safe("DELETE", f"/workloads/{workload_id}"))
+        undone = rollback_step(
+            f"workload {workload_id}", lambda: api_client.request_safe("DELETE", f"/workloads/{workload_id}")
+        )
         raise SafeRequestError(f"could not write the outputs: {error.strerror}{undone}") from None
     return {
         "workload_id": workload_id,
-        "workload_name": name,
+        "workload_name": workload_name,
         "attempt": int(run[1]),
         "workspace": plan["workspace"],
         **sizes,
@@ -414,7 +418,7 @@ def start_workload(apis, image, plan, run, output):
 
 
 def provision(args, environ):
-    config, image = read_config(args.config), read_image(args.stack)
+    config, image = read_config(args.config), read_aiter_image(args.stack)
     legacy = environ.get("SHEPHERD_INPUTS") and not environ.get("SHEPHERD_INPUTS_JSON")
     inputs_var = "SHEPHERD_INPUTS" if legacy else "SHEPHERD_INPUTS_JSON"
     require_env_vars(environ, inputs_var, "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT")
@@ -424,59 +428,61 @@ def provision(args, environ):
     given_inputs = json.loads(environ[inputs_var])
     if not isinstance(given_inputs, dict):
         raise ValueError(f"{inputs_var} is not a JSON object")
-    apis = GitHubAndSafeClient(config, environ, enable_github=False)
+    api_client = WorkflowApiClient(config, environ, enable_github=False)
     try:
         plan = build_provision_plan(given_inputs, config)
         try:
-            running = count_active_workloads(apis, config)
+            running = count_active_workloads(api_client, config)
         except SafeRequestError as error:
             raise SafeRequestError(f"could not count the running pods: {error}") from None
         if running >= config["max_concurrent"]:
             raise SafeRequestError(f"{running} pods run, and max_concurrent is {config['max_concurrent']}")
-        provision_result = start_workload(apis, image, plan, run, environ["GITHUB_OUTPUT"])
+        provision_result = create_workload(api_client, image, plan, run, environ["GITHUB_OUTPUT"])
     except SafeRequestError as error:
-        print(redact(f"launcher.py: refused: {error}"), file=sys.stderr)
+        print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
     if environ.get("GITHUB_STEP_SUMMARY"):
-        line, _, _ = track_line(environ, config["url"], run[0], provision_result["workload_id"])
+        line, _, _ = build_track_entry(environ, config["url"], run[0], provision_result["workload_id"])
         try:
             with open(environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                 summary.write(f"{line}\n")
         except OSError as error:
             print(
-                f"launcher.py: warning: could not write the step summary: {error.strerror}",
+                f"workload.py: warning: could not write the step summary: {error.strerror}",
                 file=sys.stderr,
             )
     print(json.dumps(provision_result))
     return 0
 
 
-def fetch_verified_workload(apis, config, workload_id, expected, missing_ok=False):
+def fetch_verified_workload(api_client, config, workload_id, expected, missing_ok=False):
     """The workload, when it is still the pod named expected in an allowed workspace; None for one SaFE no
     longer has, when missing_ok. SafeRequestError for any other."""
     if not isinstance(workload_id, str) or not WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise SafeRequestError(f"{workload_id!r} is not a workload's id")
-    status, workload = apis.safe("GET", f"/workloads/{workload_id}", tolerated=(404,) if missing_ok else ())
+    status, workload = api_client.request_safe(
+        "GET", f"/workloads/{workload_id}", tolerated=(404,) if missing_ok else ()
+    )
     if status == 404:
         return None
     workload = workload if isinstance(workload, dict) else {}
-    name, workspace = workload.get("displayName"), workload.get("workspaceId")
-    if name != expected:
-        raise SafeRequestError(f"workload {workload_id} is {name!r}, not {expected}")
+    workload_name, workspace = workload.get("displayName"), workload.get("workspaceId")
+    if workload_name != expected:
+        raise SafeRequestError(f"workload {workload_id} is {workload_name!r}, not {expected}")
     if workspace not in config["allowed_workspaces"]:
         raise SafeRequestError(f"workload {workload_id} is in {workspace!r}, not one of allowed_workspaces")
     return workload
 
 
-def fetch_request_run(apis, run_id, issue):
+def fetch_request_run(api_client, run_id, issue):
     """The run, when it is this repository's dispatched run of run-on-safe.yml on main for the issue."""
-    _, run = apis.github("GET", f"/actions/runs/{run_id}")
+    _, run = api_client.request_github("GET", f"/actions/runs/{run_id}")
     run = run if isinstance(run, dict) else {}
     path = run.get("path")
     if (
         run.get("id") != int(run_id)
         or not isinstance(path, str)
-        or path.split("@", 1)[0] != run_on_safe.WORKFLOW_PATH
+        or path.split("@", 1)[0] != run_on_safe_status.WORKFLOW_PATH
     ):
         raise SafeRequestError(f"run {run_id} is not a run of {WORKFLOW}")
     head = run.get("head_repository")
@@ -484,53 +490,55 @@ def fetch_request_run(apis, run_id, issue):
         run.get("event") != "workflow_dispatch"
         or run.get("head_branch") != "main"
         or not isinstance(head, dict)
-        or head.get("full_name") != apis.repository
+        or head.get("full_name") != api_client.repository
     ):
-        raise SafeRequestError(f"run {run_id} is not a dispatched run of main in {apis.repository}")
-    if run_on_safe.issue_number_from_title(run) != issue:
+        raise SafeRequestError(f"run {run_id} is not a dispatched run of main in {api_client.repository}")
+    if run_on_safe_status.issue_number_from_title(run) != issue:
         raise SafeRequestError(
             f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}"
         )
     return run
 
 
-def fetch_execute_job(apis, run_id, attempt):
+def fetch_execute_job(api_client, run_id, attempt):
     """The attempt's one job execute, from a whole list of the attempt's jobs."""
-    _, listed = apis.github("GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
-    listed = listed if isinstance(listed, dict) else {}
-    jobs, total = listed.get("jobs"), listed.get("total_count")
-    if not isinstance(jobs, list) or not is_int_excluding_bool(total) or len(jobs) != total:
+    _, job_list = api_client.request_github(
+        "GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
+    )
+    job_list = job_list if isinstance(job_list, dict) else {}
+    jobs, total = job_list.get("jobs"), job_list.get("total_count")
+    if not isinstance(jobs, list) or not is_strict_integer(total) or len(jobs) != total:
         raise SafeRequestError(f"run {run_id} attempt {attempt}: not a whole list of jobs")
-    found = run_on_safe.execute_jobs(jobs)
-    if len(found) != 1:
+    execute_jobs = run_on_safe_status.find_execute_jobs(jobs)
+    if len(execute_jobs) != 1:
         raise SafeRequestError(
-            f"run {run_id} attempt {attempt} has {len(found)} jobs {EXECUTE_JOB_NAME}, not one"
+            f"run {run_id} attempt {attempt} has {len(execute_jobs)} jobs {EXECUTE_JOB_NAME}, not one"
         )
-    return found[0]
+    return execute_jobs[0]
 
 
-def live_campaign_state(apis, run_id, attempt, issue):
+def resolve_campaign_state(api_client, run_id, attempt, issue):
     """What the attempt's campaign is now, as GitHub has it: `queued` while its job execute waits for its
     pod's runner, `running` once a runner took it or it started a step; or None and why, for an attempt
     that is no longer the run's latest, or a run or job that has ended, whose rows are the completed run's
     wake's to write. The run must be this repository's dispatched run-on-safe on main for the issue; a
     state GitHub does not list is refused, never taken as running."""
-    run = fetch_request_run(apis, run_id, issue)
+    run = fetch_request_run(api_client, run_id, issue)
     latest = run.get("run_attempt")
-    if latest != int(attempt) or not is_int_excluding_bool(latest):
+    if latest != int(attempt) or not is_strict_integer(latest):
         return None, f"run {run_id} is at attempt {latest}, not {attempt}"
     status = run.get("status")
     if status == "completed":
         return None, f"run {run_id} has completed"
     if status not in (*WAITING_JOB_STATUSES, "in_progress"):
         raise SafeRequestError(f"run {run_id} is {status!r}, a status GitHub does not list")
-    job = fetch_execute_job(apis, run_id, attempt)
+    job = fetch_execute_job(api_client, run_id, attempt)
     job_attempt = job.get("run_attempt")
-    if job_attempt != int(attempt) or not is_int_excluding_bool(job_attempt):
+    if job_attempt != int(attempt) or not is_strict_integer(job_attempt):
         raise SafeRequestError(
             f"run {run_id} listed its job {EXECUTE_JOB_NAME} of attempt {job_attempt}, not {attempt}"
         )
-    state = run_on_safe.execute_state(job)
+    state = run_on_safe_status.resolve_execute_state(job)
     if state is None:
         raise SafeRequestError(
             f"run {run_id} attempt {attempt}: its job {EXECUTE_JOB_NAME} is {job.get('status')!r}"
@@ -553,31 +561,36 @@ def cleanup(args, environ):
         raise ValueError("WORKLOAD_ID is not a workload's id")
     if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
-    apis = GitHubAndSafeClient(config, environ, enable_github=False)
-    name = workload_name(run_id, attempt)
-    result = {"workload_id": workload_id, "name": name, "workload": "absent"}
+    api_client = WorkflowApiClient(config, environ, enable_github=False)
+    workload_name = safe_config.workload_name(run_id, attempt)
+    result = {"workload_id": workload_id, "name": workload_name, "workload": "absent"}
     try:
-        workload = fetch_verified_workload(apis, config, workload_id, name, missing_ok=True)
+        workload = fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
         if workload is not None:
-            status, _ = apis.safe("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
+            status, _ = api_client.request_safe("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
             if status != 404:
                 result = {**result, "workspace": workload["workspaceId"], "workload": "deleted"}
-            elif fetch_verified_workload(apis, config, workload_id, name, missing_ok=True) is not None:
+            elif (
+                fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
+                is not None
+            ):
                 raise SafeRequestError(f"SaFE found no workload {workload_id} to delete, and still has it")
     except SafeRequestError as error:
-        print(redact(f"launcher.py: refused: {error}"), file=sys.stderr)
+        print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
     print(json.dumps(result))
     return 0
 
 
-def find_progress_comment(apis, issue, bot_login):
+def find_progress_comment(api_client, issue, bot_login):
     """The comment gh-aw's add-comment of the shepherd rewrites: the latest of its App's comments on the issue
     that carry the shepherd's caller marker and are no reaction."""
-    marker = f"<!-- gh-aw-workflow-call-id: {apis.repository}/{SHEPHERD_WORKFLOW_ID} -->"
-    found, page = None, 1
+    marker = f"<!-- gh-aw-workflow-call-id: {api_client.repository}/{SHEPHERD_WORKFLOW_ID} -->"
+    progress_comment, page = None, 1
     while True:
-        _, comments = apis.github("GET", f"/issues/{issue}/comments?per_page={COMMENT_PAGE_SIZE}&page={page}")
+        _, comments = api_client.request_github(
+            "GET", f"/issues/{issue}/comments?per_page={COMMENT_PAGE_SIZE}&page={page}"
+        )
         if not isinstance(comments, list) or not all(isinstance(comment, dict) for comment in comments):
             raise SafeRequestError(f"GET /issues/{issue}/comments: not a list of comments")
         for comment in comments:
@@ -589,15 +602,15 @@ def find_progress_comment(apis, issue, bot_login):
                 and REACTION_MARKER not in body
                 and user.get("login") == bot_login
                 and user.get("type") == "Bot"
-                and is_int_excluding_bool(comment.get("id"))
+                and is_strict_integer(comment.get("id"))
             ):
-                found = comment
+                progress_comment = comment
         if len(comments) < COMMENT_PAGE_SIZE:
-            return found
+            return progress_comment
         page += 1
 
 
-def campaign_schemas(environ):
+def extract_campaign_schemas(environ):
     """The slug of CAMPAIGN_PAYLOAD and the schema path of each of its targets, in order."""
     try:
         payload = json.loads(environ.get("CAMPAIGN_PAYLOAD", ""))
@@ -618,20 +631,20 @@ def campaign_schemas(environ):
     return slug, schemas
 
 
-def table_cells(line):
+def parse_table_cells(line):
     """The cells of a Markdown table row between its outer pipes, or None for a line that is no row."""
     stripped = line.strip()
     if len(stripped) < 2 or not stripped.startswith("|") or not stripped.endswith("|"):
         return None
-    return TABLE_CELL_SEPARATOR.split(line[line.index("|") + 1 : line.rindex("|")])
+    return TABLE_CELL_SEPARATOR_PATTERN.split(line[line.index("|") + 1 : line.rindex("|")])
 
 
-def track_rows(lines):
+def find_track_rows(lines):
     """(line index, cells, Track column, Status column or None) of each body row of a table with a Track
     column."""
     rows, header, columns = [], None, None
     for index, line in enumerate(lines):
-        cells = table_cells(line)
+        cells = parse_table_cells(line)
         if cells is None:
             header = columns = None
         elif columns is not None:
@@ -640,7 +653,7 @@ def track_rows(lines):
         elif (
             header is not None
             and len(cells) == len(header)
-            and all(TABLE_DELIMITER_CELL.fullmatch(cell) for cell in cells)
+            and all(TABLE_DELIMITER_CELL_PATTERN.fullmatch(cell) for cell in cells)
         ):
             names = [cell.strip() for cell in header]
             status = names.index("Status") if "Status" in names else None
@@ -650,14 +663,14 @@ def track_rows(lines):
     return rows
 
 
-def place_track_links(body, slug, schemas, links, run_url, legacy_block, live):
+def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live):
     """The comment's body with the links in the Track cell of each target's row, and its Status moved on to
     the live state, never back."""
     lines = body.split("\n")
     rows_by_schema = {schema: [] for schema in schemas}
     unique_schemas = list(rows_by_schema)
-    for row in track_rows(lines):
-        codes = CODE_SPAN.findall(row[1][0])
+    for row in find_track_rows(lines):
+        codes = CODE_SPAN_PATTERN.findall(row[1][0])
         path = codes[0] if codes else None
         tag = next((code for code in codes[1:] if code.startswith("run:")), None)
         named = [
@@ -692,7 +705,7 @@ def place_track_links(body, slug, schemas, links, run_url, legacy_block, live):
 
 
 def publish_track(args, environ):
-    safe_origin = safe_config.safe_origin(args.config)
+    safe_origin = safe_config.read_safe_origin(args.config)
     require_env_vars(
         environ, "ISSUE", "WORKLOAD_ID", "PROVISION_ATTEMPT", "GITHUB_RUN_ID", "APP_SLUG", "CAMPAIGN_PAYLOAD"
     )
@@ -706,30 +719,30 @@ def publish_track(args, environ):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
     if not APP_SLUG_PATTERN.fullmatch(slug):
         raise ValueError("APP_SLUG is not a GitHub App's slug")
-    campaign_slug, schemas = campaign_schemas(environ)
-    apis = GitHubAndSafeClient({}, environ, enable_safe=False)
-    line, run_url, pod_url = track_line(environ, safe_origin, run_id, workload_id)
+    campaign_slug, schemas = extract_campaign_schemas(environ)
+    api_client = WorkflowApiClient({}, environ, enable_safe=False)
+    line, run_url, pod_url = build_track_entry(environ, safe_origin, run_id, workload_id)
     legacy_block = f"<!-- aklr-shepherd-track: {run_id}-{attempt} -->\n{line}"
     try:
-        comment = find_progress_comment(apis, issue, f"{slug}[bot]")
+        comment = find_progress_comment(api_client, issue, f"{slug}[bot]")
         if comment is None:
             raise SafeRequestError(f"issue {issue} has no progress comment of {slug}[bot]")
         body = comment["body"]
-        live, stale = live_campaign_state(apis, run_id, attempt, issue)
+        live, stale = resolve_campaign_state(api_client, run_id, attempt, issue)
         if live is None:
             skipped = {"issue": int(issue), "comment_id": comment["id"], "track": "skipped", "reason": stale}
             print(json.dumps(skipped))
             return 0
-        links = track_links(run_id, run_url, pod_url)
-        edited = place_track_links(body, campaign_slug, schemas, links, run_url, legacy_block, live)
+        links = format_track_links(run_id, run_url, pod_url)
+        edited = insert_track_links(body, campaign_slug, schemas, links, run_url, legacy_block, live)
         result = {"issue": int(issue), "comment_id": comment["id"], "track": "present", "execute": live}
         if edited != body:
             if len(edited) > MAX_COMMENT_LENGTH:
                 raise SafeRequestError(f"comment {comment['id']} would be longer than {MAX_COMMENT_LENGTH}")
-            apis.github("PATCH", f"/issues/comments/{comment['id']}", {"body": edited})
+            api_client.request_github("PATCH", f"/issues/comments/{comment['id']}", {"body": edited})
             result["track"] = "added"
     except SafeRequestError as error:
-        print(redact(f"launcher.py: refused: {error}"), file=sys.stderr)
+        print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
     print(json.dumps(result))
     return 0
@@ -739,10 +752,10 @@ def main(argv, environ=None):
     environ = os.environ if environ is None else environ
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("provision", "cleanup", "publish-track"):
-        command = commands.add_parser(name)
+    for command_name in ("provision", "cleanup", "publish-track"):
+        command = commands.add_parser(command_name)
         command.add_argument("--config", required=True)
-        if name == "provision":
+        if command_name == "provision":
             command.add_argument("--stack", required=True)
     args = parser.parse_args(argv)
     try:
@@ -753,7 +766,7 @@ def main(argv, environ=None):
         }
         return commands_by_name[args.command](args, environ)
     except (OSError, ValueError, KeyError, AttributeError) as error:
-        print(redact(f"launcher.py: {type(error).__name__}: {error}"), file=sys.stderr)
+        print(redact(f"workload.py: {type(error).__name__}: {error}"), file=sys.stderr)
         return 2
 
 

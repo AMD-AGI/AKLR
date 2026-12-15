@@ -1,4 +1,4 @@
-"""One file a campaign returns, read as the campaign's user: take-outputs in manager.py runs this, from its
+"""One file a campaign returns, read as the campaign's user: collect-outputs in manager.py runs this, from its
 stdin, as `python3 -I - PATH MAX_BYTES`, since the campaign's user cannot read root's checkout.
 
 It writes to stdout the regular file at the absolute PATH, no more than MAX_BYTES and a byte, and exits
