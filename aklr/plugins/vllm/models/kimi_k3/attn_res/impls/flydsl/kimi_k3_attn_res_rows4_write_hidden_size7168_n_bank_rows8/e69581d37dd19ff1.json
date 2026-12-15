@@ -123,8 +123,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.867,
-      "microseconds": 22.7
+      "speedup": 1.894,
+      "microseconds": 22.6
     },
     {
       "axes": {
@@ -135,8 +135,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.673,
-      "microseconds": 41.7
+      "speedup": 1.634,
+      "microseconds": 42.1
     },
     {
       "axes": {
@@ -147,8 +147,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.643,
-      "microseconds": 58.1
+      "speedup": 1.641,
+      "microseconds": 58.5
     },
     {
       "axes": {
@@ -159,8 +159,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.694,
-      "microseconds": 76.5
+      "speedup": 1.691,
+      "microseconds": 77.5
     },
     {
       "axes": {
@@ -171,7 +171,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.675,
+      "speedup": 1.682,
       "microseconds": 111.0
     },
     {
@@ -183,8 +183,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.66,
-      "microseconds": 138.0
+      "speedup": 1.671,
+      "microseconds": 139.0
     },
     {
       "axes": {
@@ -195,8 +195,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.699,
-      "microseconds": 146.0
+      "speedup": 1.653,
+      "microseconds": 147.0
     },
     {
       "axes": {
@@ -208,7 +208,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.646,
-      "microseconds": 276.0
+      "microseconds": 277.0
     },
     {
       "axes": {
@@ -219,8 +219,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.602,
-      "microseconds": 305.0
+      "speedup": 1.639,
+      "microseconds": 296.0
     }
   ],
   "layout_variants": {
