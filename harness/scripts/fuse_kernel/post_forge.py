@@ -146,6 +146,14 @@ def _tree(args: argparse.Namespace) -> int:
             argv += ["--harness-repo", str(repo), "--harness-ref", args.harness_ref]
         if args.main_base:
             argv += ["--base", args.main_base]
+        for flag, value in (
+            ("--hazard-python", args.hazard_python),
+            ("--hazard-path", args.hazard_path),
+            ("--mfma-mode", args.mfma_mode),
+            ("--mfma-allow", args.mfma_allow),
+        ):  # pack-tree's mfma-hazard scan: its own defaults where none is given
+            if value:
+                argv += [flag, value]
         code = pack_tree.main(argv)
         if code:
             return code
@@ -175,6 +183,18 @@ def _parser() -> argparse.ArgumentParser:
     t.add_argument("--out", type=Path, required=True)
     t.add_argument("--harness-ref", default="", help="the skill's harness laid over the tree (pack-tree's)")
     t.add_argument("--main-base", default="", help="what serves today, for pack-tree's mfma-hazard scan")
+    t.add_argument(
+        "--hazard-python",
+        default="",
+        help="pack-tree's: the Python mfma-hazard compiles with (FlyDSL, torch)",
+    )
+    t.add_argument(
+        "--hazard-path", default="", help="pack-tree's: after the tree on mfma-hazard's PYTHONPATH"
+    )
+    t.add_argument("--mfma-mode", default="", help="pack-tree's: gate (its default) or log")
+    t.add_argument(
+        "--mfma-allow", default="", help="pack-tree's: pack it though mfma-hazard holds it, the reason kept"
+    )
     t.add_argument("--no-checks", action="store_true", help="skip the audit and the export check")
     t.add_argument("--no-pack", action="store_true", help="stop before pack-tree")
     return parser
