@@ -6,7 +6,13 @@
 #   launcher.sh bridge                       the node's one Copilot bridge container (FORGE_LLM=copilot)
 #   launcher.sh <tag> <gpu> <regime.json under FORGE_SHARED> start [--kernel DIR|TGZ] [--tree BRANCH]
 #                                            [--search-hours H | --max-hours H | --end ISO_UTC] [--prepare-only]
+#                                            [--checkpoint MIN:LINE[:N]]
 #   launcher.sh <tag> <gpu> <regime> --resume [--tree BRANCH] [--search-hours H | --max-hours H | --end ISO_UTC]
+#                                            [--checkpoint MIN:LINE[:N]]
+#     --checkpoint: the run's checkpoint started with it (checkpoint.py, detached on the host, lines in
+#     <tag>/checkpoint.log): at MIN minutes the best over the start under LINE stops it after its round, and N rounds in
+#     a row without a KEEP stop it at any time; FORGE_CHECKPOINT_WEIGHTS=ROWS:W,... weights the cases by their row
+#     count (each case's m=<rows>). MSA's checkpoint (12-15), a script started beside the run, was not for 18 minutes
 #   launcher.sh <tag> <gpu> <regime> stop [--now] [--reason TEXT]   (the reason goes to progress)
 #   launcher.sh <tag> <gpu> <regime> status
 #   launcher.sh <tag> <gpu> <regime> stress                          (driver.py --stress, after forge-finalize)
@@ -198,7 +204,7 @@ done
 KDIR=${REGIME%.json}.kernel TREE=${FORGE_TREE:-}
 C=$PREFIX$TAG T=$N/$TAG B=${FORGE_WORK%/}/$TAG
 RUN=$T/run P=$T/progress
-END='' MAXH='' NOW='' PREP='' REASON='' SEARCH=''
+END='' MAXH='' NOW='' PREP='' REASON='' SEARCH='' CKPT=''
 while [ $# -gt 0 ]; do
   case $1 in
     --search-hours) SEARCH=$2; shift 2 ;;
@@ -209,6 +215,7 @@ while [ $# -gt 0 ]; do
     --now) NOW=1; shift ;;
     --prepare-only) PREP=1; shift ;;
     --reason) REASON=$2; shift 2 ;;
+    --checkpoint) CKPT=$2; shift 2 ;;
     *) echo "unknown $1" >&2; exit 2 ;;
   esac
 done
@@ -240,6 +247,10 @@ loop_hours() {
 }
 if [ -n "$END" ] && [ -z "$MAXH$PREP" ] && [[ $ACT == start || $ACT == --resume ]]; then
   loop_hours "$END" || exit 2
+fi
+if [ -n "$CKPT" ]; then
+  [[ $CKPT =~ ^[0-9]+(\.[0-9]+)?:[0-9]+(\.[0-9]+)?(:[0-9]+)?$ ]] || { echo "--checkpoint MIN:LINE[:N], not $CKPT" >&2; exit 2; }
+  [ -z "$PREP" ] || { echo "--checkpoint with --prepare-only: a prepare-only runs no loop to check" >&2; exit 2; }
 fi
 FORGE_TREE=$TREE AGENT=()  # what the agents' backend needs (--prepare-only runs no agent)
 if [ -z "$PREP" ]; then
@@ -411,6 +422,14 @@ start() {
     > "$T/logs/container_$(date -u +%m%d_%H%M).log" 2>&1 < /dev/null &
   say "gpulock pid $!; GPU $GPU taken as soon as it is free (fillers give it up)"
   [ -n "$PREP" ] && return
+  if [ -n "$CKPT" ]; then  # the checkpoint started with the run, on the host, the same settings' stop
+    IFS=: read -r cmin cline cn <<< "$CKPT"
+    setsid nohup python3 "$HERE/checkpoint.py" --dashboard "$RUN/workspace/forge_experiments/dashboard.json" \
+      --progress "$P" --due-minutes "$cmin" --line "$cline" ${cn:+--no-keep "$cn"} \
+      ${FORGE_CHECKPOINT_WEIGHTS:+--weights "$FORGE_CHECKPOINT_WEIGHTS"} --log "$T/checkpoint.log" \
+      --stop "bash $0 $TAG $GPU $REGIME stop --reason" > /dev/null 2>&1 < /dev/null &
+    say "CHECKPOINT pid $!: at $cmin min under ${cline}x stops it${cn:+, or $cn rounds in a row without a KEEP}${FORGE_CHECKPOINT_WEIGHTS:+, weights $FORGE_CHECKPOINT_WEIGHTS} ($T/checkpoint.log)"
+  fi
   if [ "$LLM" = copilot ] || [ -n "${FORGE_ENV_CMD:-}" ]; then
     setsid nohup bash "$0" "$TAG" "$GPU" "$REGIME" _pipe_env > /dev/null 2>&1 < /dev/null &
   else
