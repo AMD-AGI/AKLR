@@ -32,12 +32,23 @@ For each output (O, LSE, dQ, dK, dV) against an fp32 reference:
   determinism fail together *(field, E8, E20)*; the bitwise check earns its place on rare races that leave SNR
   clean (`../gemm/correctness.md` §3).
 - Score by the **worst** cell, not the mean; check dQ, dK and dV separately.
+- **Bound what a call writes; compare the rest exactly.** One SQNR over a whole state pool or ring dilutes an error in
+  the few entries a call writes and passes a change to an entry it must not touch; a whole-tensor `torch.equal` fails
+  on rows nobody writes (a `new_empty` row's NaN). Bound the written entries, compare the others word for word.
 
 ## 2. Inputs that reach the numerics
 - **Independent Gaussian inputs barely exercise the softmax range.** Build spike inputs: a few keys with large
   logits, away from the first KV tile, at several spike levels.
 - **Push the spike to failure, not to "enough":** a gate that stopped at spike 24 reported clean on a kernel that
   overflowed beyond it *(field, E4)*.
+- **Finite bf16 extremes overflow fp32 where the reference does not** (worked out from fp32's range): a square, product
+  or dot of values past about 2^64 is inf, so a norm returns 0 or NaN (scale the row by an exact power of two, 2^-64,
+  before squaring); `exp(A_log)` past about 88.7 is inf and inf · 0 is NaN where the gate's input is 0 (select 0
+  first); logits times `scale · log2 e` overflow before the max is subtracted; a block scale below 2^-128 (a block
+  maximum of 2^-126 over 127 levels) has an infinite reciprocal, so `x · rcp(s)` is not `round(x / s)`; a value near
+  fp32's maximum rounds to inf in its first bf16 plane. Zeros the reference lacks: softplus as `log(1 + e^x)` is 0 below x ≈ −16.6, where it is e^x (use
+  `log1p`); a variance expanded from its terms cancels where the branch cancels the stream (form the sum first); a
+  −3.0e38 "minus infinity" loses to finite scores below it (mask with −inf).
 - **Prove the gate on known-bad code** and the probe on known-good code (a reading the unmodified
   baseline reproduces belongs to the probe).
 

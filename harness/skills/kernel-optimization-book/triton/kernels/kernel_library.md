@@ -218,7 +218,7 @@ In the compiled-cache records *(field, E2)*: transposing LDS reads (`ds_read_b64
 
 ## 12. Qwen3.5 gated attention, one query token per sequence
 
-[cases/gated_attention_gluon](../../cases/gated_attention_gluon.md): rewritten for the kernels that replaced the library's nine; of the nine it keeps, under Earlier kernels, the speedups and a summary of the compiled resources. Triton side, measured on the nine: [attention](../attention.md) §6–§11, [gated-attention launches](../attention/gated_attention_launches.md). Many query tokens per sequence: [cases/gated_attention_many_tokens_gluon](../../cases/gated_attention_many_tokens_gluon.md).
+[cases/gated_attention_gluon](../../cases/gated_attention_gluon.md): rewritten for the kernels that replaced the library's nine (their speedups: `../attention.md` E3). Triton side, measured on the nine: [attention](../attention.md) §6–§11, [gated-attention launches](../attention/gated_attention_launches.md). Many query tokens per sequence: [cases/gated_attention_many_tokens_gluon](../../cases/gated_attention_many_tokens_gluon.md).
 
 ## 13. GatedDeltaNet, one token per sequence step
 

@@ -100,7 +100,7 @@ there (§ Counter-signals; one run each).
   hidden 6144 and 8192, they took 10–11% longer than aiter's store bits (1.096× at hidden 6144) (`../hip/memory_bound.md` E1).
 - **`epsilon` has to stay a runtime argument.** A copy of the RMSNorm kernel with `epsilon` hard-coded to 1e-5
   passed every check at its sizes, yet called with `epsilon` 1e-3 on inputs of scale 0.01 it was off by up to 224%,
-  the original kernel exact (`mxfp4_moe_gluon_dim6144.md` E11) ([triton/authoring](../triton/authoring.md) §4).
+  the original kernel exact (`../triton/authoring.md` E8, §4).
 - **The host has arms no size of the kernel takes.** The RMSNorm host picks the chunk width, the rows per program
   and the warp count from the token count and the hidden size, with arms for hidden sizes up to 1024 and up to
   4096 and one padded chunk for a hidden size that is not three times a power of two. Hidden size 6144 takes none.

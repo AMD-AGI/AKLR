@@ -18,7 +18,7 @@ measured:
 
 57 kernels: Qwen3.5 at 14 row counts, fp8 or bf16 output (14 each); Qwen3-Next fp8 at 1–128 rows for four contexts
 (29). Prologue, split-KV partials, merge that gates (Qwen3-Next's also quantizes; Qwen3.5 fp8 adds a fourth launch).
-Techniques (measured on nine earlier kernels, § Earlier kernels):
+Techniques (measured on nine earlier kernels, `../triton/attention.md` E3):
 [triton/attention](../triton/attention.md) §2, §6, §7, §10, §12,
 [triton/attention/gated_attention_launches](../triton/attention/gated_attention_launches.md); the library:
 [triton/kernels/kernel_library](../triton/kernels/kernel_library.md); many query tokens:
@@ -104,8 +104,9 @@ Qwen3.5, speedup (kernel µs), one run *(field, E1, E2)*, by mean keys a row:
 | 96–256 | the 32-row kernel's | 1.318–1.542 | 1.116–1.398 (256 at 24576) | | 1.375–1.557 | rows × 16 → rows × 8 × 2 (1) |
 
 Qwen3-Next, speedup range over 1–128 rows by maximum context *(field, E3)*: 8192 1.234–3.762, 16384 1.396–3.683,
-65536 1.286–2.93, 131072 1.868–2.627; the Qwen3-Next 131072 kernel read 2.108 (66.8) at 8 rows, the 8192 kernel 2.994 (18.3)
-at 16 rows. The 131072 kernel's attention serves all 13 kernels at 65536 and 131072 and 128 rows at 16384.
+65536 1.286–2.93, 131072 1.868–2.627; the Qwen3-Next 131072 kernel read 1.907 (64.1) at 8 rows *(field, E8)*, the 8192 kernel 2.362 (15.6)
+at 16 rows *(field, E9)*, after the timer's floor fell from about 4.3 to 2.2 µs (`../pitfalls/profiled_timer_floor.md`
+E9), E3 before it: part of each move is the timer's. The 131072 kernel's attention serves all 13 kernels at 65536 and 131072 and 128 rows at 16384.
 
 - **1 row.** Prologue 18 programs a row (8 query heads, key, value, 8 gate copies), the pool address made
   wave-uniform by `v_readfirstlane_b32`. `_grouped_dispatch`, 512 programs, picks a schedule from the length: up to
@@ -277,24 +278,12 @@ consumer's swizzle and copied into a linear alias ([triton/gluon/memory](../trit
 Baseline time over kernel time, one run per kernel, ruler not recorded ([triton/tuning](../triton/tuning.md) §1); per size in § Mechanism and E1–E3: Qwen3.5 fp8 1.116–2.128 (31 sizes), bf16 1.239–2.522 (17), Qwen3-Next
 1.234–3.762 (29). Not timed: any port; a kernel at another size; a second run; split counts, tiles, copy groupings against others.
 
-## Earlier kernels
-
-Nine earlier Qwen3.5 fp8 kernels (prologue, partials, a finish that merged, gated and quantized); the technique pages
-measured these. Speedups at 4096 keys a row *(field, E4)*:
-
-| Rows | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 |
-|---|---|---|---|---|---|---|---|---|---|
-| First run | 2.182 | 1.699 | 1.671 | 1.803 | 1.708 | 1.789 | 1.401 | 1.204 | 1.066 |
-| Second run | 2.221 | 1.685 | 1.668 | 1.842 | 1.729 | 1.785 | 1.398 | 1.206 | 1.085 |
-
-27 kernel functions, `num_warps` 1 (9), 2 (1), 4 (17); VGPR 25–192; LDS 0–70 KiB; no spills *(field, E5)*.
-
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] Qwen3.5 gated attention with one query token per row, fp8 group-quantized output, QKV dim 4608, pools of keys + rows slots; rows: speedup (µs) at the mean keys per row: 1: 2.127 (17.1) at 4096, 2.029 (19.0) at 32768, 2.065 (26.0) at 131072; 2: 2.128 (17.4), 1.791 (24.7), 1.505 (45.1); 4: 2.066 (17.8), 1.949 (30.9), 1.301 (72.0); 8: 1.934 (21.9) at 4096, 1.642 (72.5) at 32768; 16: 1.975 (26.7), 1.913 (90.0); 32: 1.776 (44.8), 1.546 (216.0); 64: 1.409 (64.5) at 4096, 1.401 (211.0) at 16384; 96: 1.456 (82.0) at 4096, 1.288 (475.0) at 32768; 120: 1.346 (82.2), 1.116 (533.0); 128: 1.511 (115.0), 1.291 (622.0); 136: 1.318 (92.6), 1.183 (496.0); 144: 1.449 (95.9), 1.271 (551.0); 192: 1.542 (119.0), 1.235 (886.0); 256: 1.502 (162.0) at 4096, 1.398 (765.0) at 24576; accuracy passed at each of the 31 sizes
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] Qwen3.5 gated attention with one query token per row, bf16 output, QKV dim 4608; rows: speedup (µs) at 4096 keys per row on average: 1: 2.522 (12.9); 2: 2.454 (13.3); 4: 2.434 (13.6); 8: 2.254 (16.2); 16: 2.171 (20.0); 32: 1.849 (45.8); 64: 1.733 (57.1); 96: 1.472 (76.3); 120: 1.39 (78.1); 128: 1.487 (90.9); 136: 1.375 (88.4); 144: 1.468 (92.5); 192: 1.532 (128.0); 256: 1.557 (154.0); at 32768: 128: 1.35 (660.0); 144: 1.239 (548.0); at 24576: 256: 1.388 (760.0); accuracy passed at each of the 17 sizes
 - E3 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] Qwen3-Next gated attention with one query token per row, fp8 group-quantized output, QKV dim 2560, maximum context + 4096 × (rows − 1) keys in all, the longest row at the maximum context; rows: speedup (µs) at maximum context 8192 / 16384 / 65536 / 131072: 1: 3.498 (14.0) / 3.614 (13.9) / 2.93 (19.1) / 2.627 (25.3); 2: 3.727 (13.6) / 3.683 (13.9) / 2.62 (22.8) / 2.262 (34.0); 4: 3.762 (13.6) / 3.305 (15.5) / 2.675 (26.7) / 2.491 (39.9); 8: 3.358 (15.1) / 3.106 (17.8) / 2.32 (40.1) / 2.108 (66.8); 16: 2.994 (18.3) / 2.771 (23.8) / 2.138 (61.5) / 1.998 (109.0); 32: 2.448 (27.5) / 2.341 (37.5) / 1.941 (109.0) / 1.868 (201.0); 64: 2.167 (40.4) / 1.815 (62.4) / 1.286 (203.0) / no kernel; 128: 1.234 (93.2) / 1.396 (112.0) / no kernel / no kernel; accuracy passed at each of the 29 sizes
-- E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, speedups as `../triton/tuning.md` §1 defines them] the nine earlier kernels: Qwen3.5 gated attention with one query token per row (QKV dim 4608, 1 KV head, head dim 256, 4096 keys per row on average), accuracy passed at each: 2.182 at 1 row, 1.699 at 2, 1.671 at 4, 1.803 at 8, 1.708 at 16, 1.789 at 32, 1.401 at 64, 1.204 at 128, 1.066 at 256; in a second run of the ruler 2.221, 1.685, 1.668, 1.842, 1.729, 1.785, 1.398, 1.206 and 1.085
-- E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, every kernel built and run once, each with its own compile cache, on 4 GPUs; the cached assembly and metadata read] the nine earlier kernels: 27 compiled kernel functions; `num_warps` 1 in 9, 2 in 1, 4 in 17; `waves_per_eu` 2 in 2, 3 in 1; VGPR 25–192, AGPRs in 1 (63); LDS 0–70 KiB; no spills; `v_mfma_f32_16x16x32_bf16` in 7, the fp16 one in 1
 - E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=6 at 256 rows and N=2 at 128 rows, 4 pairs per run in a fixed A/B order, the ruler] the earlier 128- and 256-row kernels: K and V (with Q) in one commit group waited with `wait_group(0)` before QK against two groups: 256 rows 1.102–1.108 over 6 runs and 24 pairs; 128 rows 138.9–139.2 against 118.7–119.2 µs (run means 1.167–1.169); no same-size A/A, so no mean-difference uncertainty
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=6 counterbalanced rounds per arm in one session (3 forward, 3 reverse), the ruler, paired-log 99% t CI of call time] the earlier 256-row kernel (Qwen3.5, 8 query heads, 4096 keys per row on average, 2 splits of 128-key tiles, a contiguous chunk each): 4 splits over its own 2, call time 0.7052 (CI 0.704074–0.706232), every timed arm accurate; the tiles per split and the records merged change with the split count
+- E8 [2026-12, gfx950 (MI355X), Triton version not recorded (the kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time, one run; the ruler's settings and the baseline's version not recorded] the Qwen3-Next kernel of E3 for maximum context 131072 at 8 rows; rows: speedup (µs): 8: 1.907 (64.1)
+- E9 [2026-12, gfx950 (MI355X), Triton version not recorded (the kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time, one run; the ruler's settings and the baseline's version not recorded] the Qwen3-Next kernel of E3 for maximum context 8192 at 16 rows; rows: speedup (µs): 16: 2.362 (15.6)

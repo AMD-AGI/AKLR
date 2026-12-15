@@ -33,6 +33,10 @@ sources:
 - **Each arm at its own best configuration** (`../gemm/measurement.md` §7). Attention form of the trap: the bench calls
   the builder with defaults while the launcher passes other `block_kv`, `waves_per_eu`, LSE folding. *(field, E3)* 1.3–1.4%
   on the same code. Make the builder's defaults the deployed values.
+- **Time the baseline as the framework calls it.** Work the framework does once a step and reuses across layers
+  (positions, tracking indices, metadata), a copy it never makes (`.contiguous()` on a strided slice), a path it takes
+  only at some widths, or eager ops it fuses inflate the speedup: prepare per-step work outside the timed call and pass
+  the views and paths the framework passes.
 
 ## 3. Zero points and guards
 Guard cells (unchanged by the candidate, scored `min(ratio, 1)`):

@@ -67,6 +67,8 @@ Rows 2–3 are not upstream.
   32 experts per GPU) ran compact. Opening the direct path gained 4.87% *(field, E8)*, together with retuned
   configurations (share of each not measured). Cost: worst-case room on every destination, twice with
   parity halves (about 384 MiB per half here, estimated); it does not fit at prefill token counts.
+- **A finalize reads the rank's own routes.** One that reads every route of every row reads the other ranks' too,
+  seven in eight at EP8: index the rank's routes alone.
 - **A barrier between the eight GPUs opens every launch** (S3), so a launch does not overwrite rows a peer still reads.
   Dropping it without another bound on how far the GPUs drift apart is a data race.
 - **A system-scope acquire per wave**: issue it once per workgroup, in order **wait for the plan's flag, acquire, then

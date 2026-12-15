@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1: the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "0.956–2.831; 0.956 at 64 tokens", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 256, 40 token counts from 1 to 256", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "0.956–2.593; 0.956 at 64 tokens", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 256, 40 token counts from 1 to 256", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.101–2.446", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 512, 8 token counts from 1 to 16384", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.087–3.008 over both intermediate dims; the kernel with a FlyDSL gate-up not timed", gpu: MI355X, workload: "fp32 correction bias, intermediate dim 256 (12 counts, 1–16) and 512 (17 counts, 1–32768)", date: "2026-12"}
 ---
@@ -32,15 +32,12 @@ workgroup); a FlyDSL gate-up kernel (fp32 bias, I 512, 4096–32768 tokens, a co
 
 ## Applies when
 
-- **Op.** Router logits rounded to bf16, sigmoid scores, plus the correction bias, rank the 256 experts (one group):
-  a token's routes are its 8 best biased scores, lower index first among equals, weighed by the unbiased scores
-  renormalized over the 8 × `routed_scaling_factor` 2.5. The shared expert (slot 256) is a ninth route at weight 1.
-  Each expert: down(silu(gate(x)) · up(x)), each linear's bf16 input quantized per 1 × 128 group to fp8 at amax / 448.
+- **Op.** That of [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md) § Applies when, with one group: a token's
+  routes are its 8 best biased scores of all 256 experts.
 - **Operands.** Hidden bf16 (tokens × 6144); router bf16 (256 × 6144); bias (256) bf16 or fp32; e4m3 weights in
   aiter's 16 × 16 shuffled layout with fp32 128 × 128 block scales: gate-up (257 × 2·I × 6144), down
   (257 × 6144 × I), I = 256 or 512; `out` bf16.
-- **Baseline.** SGLang's `DeepseekV2MoE.forward_normal` on aiter: tuned router GEMM, `biased_grouped_topk` with one
-  group, the shared expert appended, `fused_moe` at `per_128x128` over 257 slots, 9 routes a token. The timed bias is
+- **Baseline.** As there, `biased_grouped_topk` with one group. The timed bias is
   LeCun-normal (fan-in 6144) in the bf16 variants and about 8 (log-uniform 2^2.99–2^3.01) in the fp32 ones.
 - **Sizes.** Built for 113 token counts: bf16/256: 1–12, 62 from 14 to 512, 8192, 16384; bf16/512: 1, 2, 4, 8, 256,
   8193, 12288, 16384; fp32/256: 1, 2, 4, 8–16; fp32/512: those and 4096, 8192, 16384, 24576, 32768.
@@ -262,7 +259,9 @@ has run the launcher once ([flydsl/attention](../flydsl/attention.md)).
 
 Nothing was timed here: speedup over the baseline and kernel time, one run per kernel, ruler's settings not
 recorded, 77 of 113 sizes *(field, E1, E2, E3, E4)*. Under 1.0: 64 tokens (0.956); under 5% faster than the
-baseline: 128 tokens bf16/256 (1.047). Up to 3.008 at 1 token (fp32, I 256) and 1.474–1.59 at 4096–32768 tokens (fp32, I 512).
+baseline: 128 tokens bf16/256 (1.047). Up to 3.008 at 1 token (fp32, I 256) and 1.474–1.59 at 4096–32768 tokens (fp32, I 512). The bf16 I 256 1-token
+kernel read 2.593 (15.3 µs) *(field, E5)* after the timer's floor fell from about 4.3 to 2.2 µs
+(`../pitfalls/profiled_timer_floor.md` E9), E1 before it.
 Not timed: the FlyDSL gate-up kernel; any kernel on another bias dtype, intermediate dim or model dim.
 
 ## Evidence
@@ -271,3 +270,4 @@ Not timed: the FlyDSL gate-up kernel; any kernel on another bias dtype, intermed
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.446 (24.6); 2: 1.785 (40.3); 4: 1.481 (63.2); 8: 1.101 (105.0); 256: 1.196 (432.0); 8193: 1.264 (2150.0); 12288: 1.215 (3030.0); 16384: 1.132 (4070.0); accuracy passed at all 8 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, bf16 correction bias, intermediate dim 512)
 - E3 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 3.008 (19.3); 2: 2.563 (26.5); 4: 2.088 (36.9); 8: 1.547 (64.7); 9: 1.435 (71.2); 10: 1.335 (78.6); 11: 1.312 (79.2); 12: 1.252 (87.4); 13: 1.219 (90.4); 14: 1.219 (92.9); 15: 1.191 (95.5); 16: 1.211 (97.1); accuracy passed at all 12 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, fp32 correction bias, intermediate dim 256)
 - E4 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.596 (25.3); 2: 1.878 (39.9); 4: 1.551 (61.4); 8: 1.126 (106.0); 9: 1.238 (122.0); 10: 1.244 (126.0); 11: 1.243 (131.0); 12: 1.203 (139.0); 13: 1.171 (147.0); 14: 1.1 (161.0); 15: 1.128 (155.0); 16: 1.087 (172.0); 4096: 1.575 (1080.0); 8192: 1.59 (1700.0); 16384: 1.504 (3050.0); 24576: 1.477 (4520.0); 32768: 1.474 (5890.0); a seventh kernel, with a FlyDSL gate-up, for 4096 / 8192 / 16384 / 24576 / 32768 tokens, was not timed; accuracy passed at all 17 sizes (DeepSeek-V2 fp8 MoE, model dim 6144, one expert group, fp32 correction bias, intermediate dim 512)
+- E5 [2026-12, gfx950 (MI355X), Triton version not recorded (the kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time, one run; the ruler's settings and the baseline's version not recorded] the 1-token kernel of E1 (bf16 correction bias, intermediate dim 256); tokens: speedup (µs): 1: 2.593 (15.3)
