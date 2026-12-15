@@ -242,6 +242,22 @@ class Deployment:
                         f"{name} workspace: HTTP 200, {answer.get('phase')}, GPUs {avail.get('amd.com/gpu')} free"
                         f" of {total.get('amd.com/gpu')} by its quota"
                     )
+                    # what decides whether a pod waiting in it may displace a running one
+                    found = {}
+                    for key, value in answer.items():
+                        if re.search("preempt|queue", key, re.I):
+                            found[key] = value
+                        elif isinstance(value, dict):
+                            found.update(
+                                {
+                                    f"{key}.{inner}": v
+                                    for inner, v in value.items()
+                                    if re.search("preempt|queue", inner, re.I)
+                                }
+                            )
+                    lines.append(
+                        f"{name} workspace settings: {found or 'no field names preempt or queue'}; fields {sorted(answer)}"
+                    )
         print("\n".join(lines))
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(summary, "a") as output:
