@@ -36,6 +36,9 @@ python3 -m fuse_kernel mixed TRACE --concurrency C --model M --tp N: a window's 
 decode steps, their share, and those steps priced line by line (a window taken under load).
 python3 -m fuse_kernel pack-tree --repo DIR --ref REF [--harness-ref REF] --out FILE: a milestone's tree as one
 tarball, the skill's tools in it, checked before it goes to a node.
+python3 -m fuse_kernel post-forge schemas|tree|validate ...: the step after a forge: a branch's own schemas over the tree it
+is merged into (three dots), the branches merged and packed as one tree, its validate on a card beside the served impl
+and the forge's start, the compiled AITER modules seeded into the box.
 python3 -m fuse_kernel reprice --price LEVEL.json... --families NAMES --measured FILE.json [--old C=POINTS,...]: an op's
 points read again on its measured ratio and every kernel it replaces, against the points priced before.
 python3 -m fuse_kernel stage-pod --name NAME --tree TGZ ... (--pair | --check) --write FILE: a milestone's script for
@@ -611,6 +614,10 @@ def main(argv=None) -> int:
         from . import pack_tree
 
         return pack_tree.main((argv if argv is not None else sys.argv[1:])[1:])
+    if (argv if argv is not None else sys.argv[1:])[:1] == ["post-forge"]:
+        from . import post_forge
+
+        return post_forge.main((argv if argv is not None else sys.argv[1:])[1:])
     if (argv if argv is not None else sys.argv[1:])[:1] == ["reprice"]:
         from . import reprice
 
