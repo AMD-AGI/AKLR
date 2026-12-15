@@ -27,8 +27,10 @@ from aklr.plugins.vllm.layers.m3_dspark_swiglu_mxfp8.reference import M3DsparkSw
 
 __all__ = ["CONTRACTS", "M3_DSPARK_SWIGLU_MXFP8"]
 
-# the MXFP8 rows decoded with their scales against the float32 activation: E4M3's rounding alone
-MX_VALUES_SNR = SqnrBound(min_sqnr_db=25.0)
+# the MXFP8 rows decoded with their scales against the float32 activation: E4M3's rounding alone. A group of equal
+# values just above a binade start (1.0625 * 2**k) rounds to the nearest of 1.0 and 1.125, a relative error of 1/17, so
+# a correct quantizer reads 20 * log10(17) = 24.61 dB there, the floor for any group; random data reads about 31 dB
+MX_VALUES_SNR = SqnrBound(min_sqnr_db=24.0)
 
 M3_DSPARK_SWIGLU_MXFP8 = OpContract(
     contract_id="m3_dspark_swiglu_mxfp8@1.0",
