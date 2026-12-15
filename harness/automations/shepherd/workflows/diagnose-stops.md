@@ -1,5 +1,7 @@
 ---
 name: diagnose-stops
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && !inputs.issue && 'diagnose-stops sweep' || 'diagnose-stops' }}
 description: >-
   Finds why shepherd workflow runs failed or a shepherd request stopped (the label shepherd:needs-diagnose),
   from the failed runs' logs, the request's file and its campaigns' runs, and reports the cause; it alone
@@ -85,10 +87,12 @@ on:
             }
             monitoredWorkflows = [{ id: run.workflow_id, path: run.path, run }];
           } else if (isManualSweep) {
-            const passes = await github.rest.actions.listWorkflowRuns({
-              owner, repo, workflow_id: diagnosisWorkflowPath.split('/').pop(), event: 'workflow_dispatch', per_page: 100,
+            const passes = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              owner, repo, workflow_id: diagnosisWorkflowPath.split('/').pop(), event: 'workflow_dispatch',
+              branch: 'main', status: 'success', per_page: 100,
             });
-            const last = passes.data.workflow_runs.find(run => run.id !== context.runId && run.actor?.login !== 'aklr-shepherd[bot]');
+            const last = passes.find(run => run.id !== context.runId && run.display_title === 'diagnose-stops sweep' &&
+              run.actor?.login !== 'aklr-shepherd[bot]');
             const day = Date.now() - 24 * 3600 * 1000;
             cutoffMs = Math.max(day, last ? Date.parse(last.created_at) : Date.now() - 3600 * 1000);
             monitoredWorkflows = (await github.paginate(github.rest.actions.listRepoWorkflows, { owner, repo }));
@@ -96,6 +100,16 @@ on:
           monitoredWorkflows = monitoredWorkflows
             .filter(workflow => workflow.path !== diagnosisWorkflowPath)
             .filter(workflow => workflow.path.endsWith('.lock.yml') || [gpuWorkflowPath, wakePath].includes(workflow.path));
+          const hasOtherFailure = async (run, stops) => {
+            if (stops.some(other => other.id !== run.id && other.display_title === run.display_title)) return true;
+            for (let attempt = run.run_attempt - 1; attempt > 0; attempt--) {
+              const { data } = await github.rest.actions.getWorkflowRunAttempt({
+                owner, repo, run_id: run.id, attempt_number: attempt,
+              });
+              if (failureConclusions.includes(data.conclusion)) return true;
+            }
+            return false;
+          };
           const failed = [];
           for (const workflow of monitoredWorkflows) {
             const stops = [];
@@ -108,8 +122,8 @@ on:
             const candidates = workflow.run ? [workflow.run] : stops;
             for (const run of candidates) {
               if (run.head_branch !== 'main' || !failureConclusions.includes(run.conclusion)) continue;
-              const hasMatchingFailure = stops.some(other => other.id !== run.id && other.display_title === run.display_title);
-              if (Date.parse(run.updated_at) <= cutoffMs || (workflow.path === gpuWorkflowPath && !hasMatchingFailure)) continue;
+              if (Date.parse(run.updated_at) <= cutoffMs) continue;
+              if (workflow.path === gpuWorkflowPath && !(await hasOtherFailure(run, stops))) continue;
               if (workflow.path === releaseWorkflowPath) {
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
                   owner, repo, run_id: run.id, attempt_number: run.run_attempt,

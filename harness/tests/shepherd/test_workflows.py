@@ -2205,14 +2205,17 @@ const listRepoWorkflows = async () => ({ data: { workflows: given.workflows || [
 listRepoWorkflows.items = () => given.workflows || [];
 const listJobsForWorkflowRunAttempt = async () => ({ data: { jobs: [] } });
 listJobsForWorkflowRunAttempt.items = () => [];
+const listWorkflowRuns = async params => ({ data: { workflow_runs: listWorkflowRuns.items(params) } });
+listWorkflowRuns.items = ({ workflow_id, status, branch, event }) =>
+  ((given.runs || {})[String(workflow_id)] || []).filter(run =>
+    (!status || run.conclusion === status) && (!branch || run.head_branch === branch) && (!event || run.event === event));
 const github = {
   paginate: async (fn, params) => fn.items(params),
   rest: {
     actions: {
       listRepoWorkflows,
       listJobsForWorkflowRunAttempt,
-      listWorkflowRuns: async ({ workflow_id, status }) => ({ data: { workflow_runs:
-        ((given.runs || {})[String(workflow_id)] || []).filter(run => !status || run.conclusion === status) } }),
+      listWorkflowRuns,
       getWorkflowRunAttempt: async ({ run_id, attempt_number }) => {
         const run = (given.attempts || {})[`${run_id}-${attempt_number}`];
         if (!run) throw missing();
@@ -2358,12 +2361,69 @@ def test_a_failed_run_of_one_request_is_handed_to_the_diagnose_stops_run_for_tha
     assert seen["outputs"]["failed_runs"] == "7"
 
 
+@pytest.mark.parametrize("event", ["workflow_run", "workflow_dispatch"])
+@pytest.mark.parametrize(
+    ("prior", "expected"),
+    [([], ""), (["success", "cancelled"], ""), (["failure"], "7"), (["timed_out", "cancelled"], "7")],
+)
+def test_campaign_diagnosis_counts_only_failed_earlier_attempts(tmp_path, event, prior, expected):
+    run = stopped_run(7, GPU, "campaign #12 fix x2", attempt=len(prior) + 1)
+    seen = run_diagnose_stops_gate(
+        tmp_path,
+        event_name=event,
+        workflow_run=run if event == "workflow_run" else None,
+        workflows=[{"id": 2, "path": GPU}],
+        runs={"2": [run]},
+        attempts={
+            f"7-{number}": dict(run, run_attempt=number, conclusion=conclusion)
+            for number, conclusion in enumerate(prior, 1)
+        },
+        issues={"12": {"labels": ["shepherd:running"]}},
+    )
+    assert seen["outputs"]["failed_runs"] == expected
+    assert seen["outputs"]["handover"] == ("12" if expected and event == "workflow_run" else "")
+
+
+def manual_sweep(run_id, minutes):
+    return {
+        "id": run_id,
+        "created_at": (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(),
+        "actor": {"login": "a-member"},
+        "event": "workflow_dispatch",
+        "head_branch": "main",
+        "display_title": "diagnose-stops sweep",
+        "status": "completed",
+        "conclusion": "success",
+    }
+
+
+def test_only_a_successful_unscoped_main_sweep_advances_the_diagnosis_cutoff(tmp_path):
+    history = [
+        dict(manual_sweep(899, 5), display_title="diagnose-stops"),
+        dict(manual_sweep(898, 6), conclusion="failure"),
+        dict(manual_sweep(897, 7), status="in_progress", conclusion=None),
+        dict(manual_sweep(896, 8), head_branch="other"),
+        manual_sweep(895, 120),
+    ]
+    stops = [
+        dict(stopped_run(i, SHEPHERD_LOCK, "shepherd 12"), updated_at=manual_sweep(i, age)["created_at"])
+        for i, age in [(7, 90), (6, 150)]
+    ]
+    seen = run_diagnose_stops_gate(
+        tmp_path,
+        event_name="workflow_dispatch",
+        inputs={"issue": ""},
+        workflows=[{"id": 1, "path": SHEPHERD_LOCK}],
+        runs={"1": stops, "diagnose-stops.lock.yml": history},
+    )
+    assert seen["outputs"]["failed_runs"] == "7"
+
+
 def test_a_sweep_or_a_run_for_one_request_never_hands_a_request_over(tmp_path):
     stopped = stopped_run(7, SHEPHERD_LOCK, "shepherd 12")
     workflows = [{"id": 1, "path": SHEPHERD_LOCK}]
-    recent = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
     for starter, has_failure in [("aklr-shepherd[bot]", "true"), ("a-member", "false")]:
-        last = {"id": 800, "created_at": recent, "actor": {"login": starter}}
+        last = dict(manual_sweep(800, 10), actor={"login": starter})
         sweep = run_diagnose_stops_gate(
             tmp_path,
             event_name="workflow_dispatch",
@@ -2425,7 +2485,10 @@ def test_diagnose_stops_hands_a_request_over_with_the_shepherds_app_to_itself_on
     assert front["if"].split(" || ")[1] == (
         "github.event.inputs.issue != '' && needs.pre_activation.outputs.recovered != 'true'"
     )
-    assert "run-name" not in front
+    assert front["run-name"] == (
+        "${{ github.event_name == 'workflow_dispatch' && !inputs.issue && 'diagnose-stops sweep' "
+        "|| 'diagnose-stops' }}"
+    )
     jobs = compiled(DIAGNOSE_STOPS)["jobs"]
     assert jobs["pre_activation"]["environment"] == {"name": "shepherd", "deployment": False}
     assert jobs["pre_activation"]["permissions"] == {"actions": "read", "issues": "read"}
