@@ -9,9 +9,10 @@ The same questions go through /v1/chat/completions (the chat template, as served
 then all of them twice at once; a reasoning model's answer is read from its reasoning and its content together), and
 those answers decide: a chat model's raw
 continuation of a bare prompt is noise with every op off (MiniMax-M3.1-Flash on vLLM 0.35, AKLR off: 5 of 12 raw
-completions right, the four chat answers right), so the raw completions are said, and gate only with --raw (a base
-model's check). Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n` (the gated answers); exits 1 on a
-wrong gated answer or a failed gated request."""
+completions right, the four chat answers right), so the raw completions are said. With --raw (a base model's check)
+it is the other way: a base model has no chat template, its chat requests fail, so the raw completions decide and
+the chat answers are said. Prints each answer and `sanity: PASS n/n` or `sanity: FAIL k/n` (the gated answers); exits
+1 on a wrong gated answer or a failed gated request."""
 
 from __future__ import annotations
 
@@ -118,7 +119,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--model", required=True, help="the served model name")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--raw", action="store_true", help="the raw completions gate too (a base model)")
+    ap.add_argument(
+        "--raw",
+        action="store_true",
+        help="a base model's check: the raw completions decide, the chat answers are said (no chat template)",
+    )
     a = ap.parse_args(argv)
     base = f"http://127.0.0.1:{a.port}/v1"
     raw = run(f"{base}/completions", a.model)
@@ -126,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     for row in raw:
         row["gated"] = a.raw
     for row in chats:
-        row["gated"] = True
+        row["gated"] = not a.raw
     rows = raw + chats
     for row in rows:
         mark = ("ok " if row["right"] else "BAD") if row["gated"] else ("ok?" if row["right"] else "raw")
@@ -134,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     gated = [r for r in rows if r["gated"]]
     good = sum(r["right"] for r in gated)
     verdict = "PASS" if good == len(gated) else "FAIL"
-    said = "" if a.raw else f" (raw completions {sum(r['right'] for r in raw)}/{len(raw)}, said, not gated)"
+    said_rows, said_what = (chats, "chat answers") if a.raw else (raw, "raw completions")
+    said = f" ({said_what} {sum(r['right'] for r in said_rows)}/{len(said_rows)}, said, not gated)"
     print(f"sanity: {verdict} {good}/{len(gated)}{said}")
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)

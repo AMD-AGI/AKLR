@@ -794,7 +794,7 @@ below holds to on every model:
     pair.sh keeps no `.done` for the arm and pair_report says it), whatever its served counts and acceptance length: a Kimi-K3.1 route taken inside a piecewise graph capture served
     noise on its short steps, answered "123 Main Street", and its check had passed on served counts and an
     acceptance length, which only compares the draft with the target. The same prompts' raw completions (each alone,
-    then all at once) are said and gate only a base model's check (`SANITY_RAW=1`, `sanity_eval.py --raw`): a chat model continues a bare prompt
+    then all at once) are said, and decide only in a base model's check (`SANITY_RAW=1`, `sanity_eval.py --raw`, where the chat answers are said instead, a base model having no chat template): a chat model continues a bare prompt
     with noise with every op off (MiniMax-M3.1-Flash on vLLM 0.35, AKLR off: 5 of 12 raw completions right, the
     four chat answers right; AKLR on: 2 of 12 and four), so compare a raw-completion failure with AKLR off before
     blaming an op. `python3 -m fuse_kernel diff --before <traces>

@@ -4,7 +4,7 @@
 # Meant as serve_trace.sh's --between command (FK_PORT, FK_SERVED and FK_MODEL come from it; pair.sh's accuracy arms),
 # or by hand against any server (PORT, SERVED, MODEL_PATH):
 #   sanity  a few prompts any working model answers rightly (sanity_eval.py: "What is the capital of France?" -> Paris,
-#         through the chat template; its raw completions are said, and gate with SANITY_RAW=1, a base model's), each alone
+#         through the chat template; its raw completions are said; SANITY_RAW=1, a base model's, makes them decide and the chat answers said), each alone
 #         and then all at once, greedy: a wrong answer fails the run (exit 1, after the other evals) whatever its
 #         acceptance length
 #   gsm   GSM8K in full (1319, InferenceX's infx/evals/gsm8k.yaml: lm-eval at InferenceX's pinned commit, 5-shot,
@@ -22,7 +22,7 @@
 # where the image has none, goes under $W/evalcache/uvtool, not into the image's python (a pod's is every job's).
 # Each phase stamps the server's speculative counters at both ends, for the acceptance length it saw. Out:
 # OUT/acc/<phase>/, <phase>.log, spec_<phase>_{t0,t1}.json, STATUS; summary.py reads them.
-# Env: EVALS (default "sanity gsm al niah"), SANITY_RAW (1: a base model's raw completions gate too), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
+# Env: EVALS (default "sanity gsm al niah"), SANITY_RAW (1: a base model's check, the raw completions decide and the chat answers are said), CONC (48), NIAH, AL_RUNS (2), AL_PROMPTS, AL_N (64), AL_SEED (1234), IX
 # (required), W (a work directory for the venv and the eval caches, default OUT/..), EV ($W/evalenv), DEADLINE
 # (epoch: a phase that would start after it is skipped, a running one is stopped at it), EVAL_MAX_MODEL_LEN (the
 # server's --max-model-len: InferenceX sizes max_tokens from the model's native context otherwise, and a server of a
