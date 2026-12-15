@@ -1,0 +1,290 @@
+name: run-on-safe
+
+run-name: >-
+  campaign #${{ inputs.issue }} ${{ fromJSON(inputs.payload).slug }} x${{
+  fromJSON(inputs.payload).targets[3] && 4 || fromJSON(inputs.payload).targets[2] && 3
+  || fromJSON(inputs.payload).targets[1] && 2 || 1 }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: The playbook whose campaign the run does.
+        required: true
+        type: choice
+        options: [optimize-and-deliver-kernels]
+      issue:
+        description: The request's issue number.
+        required: true
+        type: string
+      workspace:
+        description: The Primus-SaFE workspace the pod runs in, one of the allowed workspaces.
+        required: true
+        type: string
+      cpu:
+        description: The pod's CPUs, a whole number within the limits; empty for the default.
+        required: false
+        type: string
+      memory_gi:
+        description: The pod's memory in GiB, a whole number within the limits; empty for the default.
+        required: false
+        type: string
+      shared_memory_gi:
+        description: The pod's shared memory in GiB, a whole number within the limits; empty for the default.
+        required: false
+        type: string
+      ephemeral_storage_gi:
+        description: The pod's ephemeral storage in GiB, a whole number within the limits; empty for the default.
+        required: false
+        type: string
+      timeout_minutes:
+        description: The pod's lifetime in minutes, a whole number within the limits; empty for the default.
+        required: false
+        type: string
+      payload:
+        description: >-
+          A JSON object: slug, the first target's slug of the plan; model, the campaigns' agents' model;
+          targets, a list of 1 to 4 campaigns that share the pod, each an object with schema, points,
+          mode, backend, loop_hours and start_from.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: shepherd-safe-capacity
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CAMPAIGN_DIR: harness/automations/shepherd/scripts/campaign
+
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      workload_id: ${{ steps.launch.outputs.workload_id }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Check the task
+        env:
+          TASK: ${{ inputs.task }}
+          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+        run: |
+          if [[ $TASK != optimize-and-deliver-kernels ]]; then
+            echo "::error::no campaign does the task $TASK"
+            exit 1
+          fi
+          if [[ ! $SHEPHERD_SAFE_KNOWN_HOSTS =~ [^[:space:]] ]]; then
+            echo "::error::SHEPHERD_SAFE_KNOWN_HOSTS is not set: no SSH host key to trust for SaFE"
+            exit 1
+          fi
+      - name: Validate campaign inputs
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          GH_TOKEN: ${{ github.token }}
+          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
+        run: >-
+          python3 -I "$CAMPAIGN_DIR/manager.py" check
+          --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
+          --out "$RUNNER_TEMP/check"
+      - id: launch
+        name: Create SaFE workload
+        env:
+          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/workload.py provision
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack stack.json
+          | tee "$RUNNER_TEMP/launch.json"
+      - name: Record SaFE workload metadata
+        run: |
+          record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" \
+            '{workload_id, workspace, $run_id, workload_name, attempt} | select(all(.[]; . != null))' \
+            "$RUNNER_TEMP/launch.json")
+          mkdir -p "$RUNNER_TEMP/safe-workload"
+          printf '%s\n' "$record" > "$RUNNER_TEMP/safe-workload/workload.json"
+      - name: Upload SaFE workload metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: safe-workload-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/safe-workload/workload.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Clean up campaign validation files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/check" "$RUNNER_TEMP/launch.json" "$RUNNER_TEMP/safe-workload"
+  publish-track:
+    needs: [provision]
+    if: needs.provision.result == 'success'
+    runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: shepherd-issue-${{ inputs.issue }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-actions: read
+      - name: Publish campaign tracking links
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          ISSUE: ${{ inputs.issue }}
+          CAMPAIGN_PAYLOAD: ${{ inputs.payload }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/campaign/track.py
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+  execute:
+    needs: [provision]
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 720
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - name: Verify the attempt's pod
+        if: needs.provision.outputs.attempt != github.run_attempt || needs.provision.outputs.workload_id == ''
+        run: |
+          echo "::error::this attempt has no pod of its own: Re-run all jobs"
+          exit 1
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Validate campaign inputs
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          GH_TOKEN: ${{ github.token }}
+          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
+        run: >-
+          python3 -I "$CAMPAIGN_DIR/manager.py" check
+          --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
+          --out "$RUNNER_TEMP/campaign"
+          | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Wait for SaFE pod
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Run campaigns as UID 65534
+        timeout-minutes: 320
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+          ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
+          ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/campaign/execute.py
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Upload campaign artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: campaign-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/campaign/out/
+          if-no-files-found: ignore
+          retention-days: 30
+  cleanup:
+    needs: [provision, execute]
+    if: always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]' && needs.provision.outputs.workload_id != ''
+    runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Delete SaFE workload
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/workload.py cleanup
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Revoke temporary SSH key
+        if: always()
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/ssh.py revoke
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
