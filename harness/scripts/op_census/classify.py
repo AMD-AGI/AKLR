@@ -22,8 +22,8 @@ RULES: list[tuple[str, str]] = [
         r"two_?shot|one_?shot|deepep|mooncake|lamport|dcp_pack_a2a",
     ),
     # A whole decoder layer (attention, MoE, GEMMs) in one launch: priced by the weights it reads, not split here.
-    # K3.1's k31_kda_layer_*_l68 runs 68 KDA layers whole: where it runs, the router, attention-residual and allreduce
-    # launches of those layers disappear from the step (92 -> 24 router calls).
+    # A fused KDA layer kernel runs the model's KDA layers whole: where it runs, the router, attention-residual and
+    # allreduce launches of those layers disappear from the step.
     (
         "fused_decoder_layers",
         r"_layers_s\d+_r\d+|monokernel|mono_k\d|k3_mono|megakernel|latency_specialized|"
@@ -50,7 +50,7 @@ RULES: list[tuple[str, str]] = [
     ),
     (
         "linear_attention",
-        r"chunk_gated_delta|gated_delta|chunk_gla|chunk_kda|kda_|_recompute_w_u|causal_conv1d|"
+        r"chunk_gated_delta|gated_delta|chunk_gla|chunk_kda|kda_|causal_conv1d|"
         r"verify_conv|conv_depthwise|"
         r"fused_recurrent|recurrent|replayssm|mamba|ssm_|selective_scan|gdn|delta_rule|"
         r"short_conv|linear_attn|chunk_fwd_kernel|chunk_scaled_dot|chunk_local_cumsum|solve_tril",
@@ -100,7 +100,7 @@ RULES: list[tuple[str, str]] = [
     (
         "kv_cache",
         r"kv_cache|store_kv|set_kv|reshape_and_cache|cache_kernel|kv_buffer|page_first|hicache|"
-        r"write_req_to_token|assign_req|copy_kv|kv_indices|transfer_kernel_impl",
+        r"write_req_to_token|assign_req|copy_kv|kv_indices",
     ),
     (
         "elementwise_copy",

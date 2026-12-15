@@ -58,7 +58,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# beside this file in a run and in a template folder; one folder up in the skill's tree
+# beside this file in a run; one folder up in the skill's tree
 HAZARD = next((p for p in (HERE / "mfma_hazard.py", HERE.parent / "mfma_hazard.py") if p.is_file()), None)
 MARK = "# mfma_gate: the forge's mfma-hazard gate (container.sh 3c)"
 NEEDED = (

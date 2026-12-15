@@ -346,7 +346,7 @@ def materialize(
         "taken whole"
         + (
             " (this task allows bits that differ, a sum by atomic adds; where the start's differed too, a row "
-            "3 dB further from the first run than the start's worst row is not correct either)"
+            "further from the first run than the start's worst row by opcheck's SPREAD_DB is not correct either)"
             if allow_nondeterministic
             else ""
         )

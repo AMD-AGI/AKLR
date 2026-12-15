@@ -36,7 +36,7 @@
 #   on Kimi-K3) filled a bare node, and the pages' migration once it was ready held the first prefill 1.5 s to over
 #   10 minutes, ranks spinning at 0% GPU; under the cap nothing migrates.
 #   CPUS caps the box's CPU share (docker --cpus, all of the host's cores online by default, not `nproc`: that is the caller's affinity, 1 under spur exec); CPUSET pins it to some host CPUs
-#   (--cpuset-cpus, e.g. 188-235): a share alone lets compile and load threads run on the cores a timing arm beside it
+#   (--cpuset-cpus, e.g. 0-31): a share alone lets compile and load threads run on the cores a timing arm beside it
 #   uses, a pin keeps them off.
 #   SHARED: the node's shared directories mounted read-write at the same path (comma-separated; by default the
 #   cluster's NFS where the node has it, none where it does not).

@@ -208,7 +208,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("plan")
     p.add_argument("--ref", default="main")
-    p.add_argument("--checkout", default="/tmp/op_census/inferencex")
+    p.add_argument(
+        "--checkout",
+        default="./inferencex",
+        help="InferenceX checkout: cleared and cloned again when it is not at --ref",
+    )
     p.add_argument("--target", default="mi355x")
     p.add_argument("--keys", help="comma-separated config keys (default: every SGLang/vLLM AgentX config)")
     p.add_argument("--out", default="plan.json")

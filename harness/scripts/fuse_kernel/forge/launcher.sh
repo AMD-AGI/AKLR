@@ -81,7 +81,7 @@
 #   llm-env.sh), FORGE_PREFIX (the forge containers' name prefix; forge_), FORGE_BRIDGE_NAME (forge_bridge),
 #   FORGE_BRIDGE_PORT (18766), FORGE_BRIDGE_RUN (the bridge's run directory; /dev/shm/forge-bridge),
 #   FORGE_GIT_NAME and FORGE_GIT_EMAIL (the clone's git identity; forge, forge@localhost).
-#   FORGE_CPUSET (the host CPUs the forge and stress containers run on, docker's --cpuset-cpus, e.g. 200-231:
+#   FORGE_CPUSET (the host CPUs the forge and stress containers run on, docker's --cpuset-cpus, e.g. 0-31:
 #   a node that times an arm beside the forge keeps the forge's compiles off the arm's CPUs; unset, any of them).
 #
 # start/--resume: detached `<gpulock> run --gpus <gpu> --owner <FORGE_OWNER> -- docker run <prefix><tag>` with
@@ -197,7 +197,8 @@ fi
 [ $# -ge 4 ] || usage
 TAG=$1 GPU=$2 REGIME=$3 ACT=$4
 shift 4
-# <gpu>: one card, or several comma-separated for an op that runs on several ranks (its forge times every rank)
+# <gpu>: one card, or several comma-separated for an op that runs on several ranks (its forge times every rank); the
+# forge's nodes have eight cards, 0-7
 [[ $TAG =~ ^[a-z0-9_]+$ && $GPU =~ ^[0-7](,[0-7])*$ ]] || { echo "bad tag '$TAG' or gpu '$GPU'" >&2; exit 2; }
 need FORGE_SHARED FORGE_WORK
 N=${FORGE_SHARED%/}
@@ -341,8 +342,8 @@ env_in() {  # the env verb: stdin, the agent's env file, into the running contai
   say "ENV_PIPED into $C (env verb)"
 }
 
-hazard_src() {  # the mfma-hazard scan the keep gate runs: beside this script in a template folder, one up in the skill
-  if [ -f "$HERE/mfma_hazard.py" ]; then echo "$HERE/mfma_hazard.py"; else echo "$HERE/../mfma_hazard.py"; fi
+hazard_src() {  # the mfma-hazard scan the keep gate runs: one up in the skill's tree
+  echo "$HERE/../mfma_hazard.py"
 }
 
 ranks_devices_ok() {  # <tree>: its forge_task driver gives validate a device a rank, as an op on several cards needs

@@ -33,7 +33,6 @@ from pathlib import Path
 
 from .schema import Schema, Workload
 
-FILE = "served_inputs.pt"
 SETS = 6
 
 

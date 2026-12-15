@@ -105,7 +105,7 @@ def _parser() -> argparse.ArgumentParser:
         help="hold no candidate to the starting kernel's bits (a split-K by atomic adds the start did not have): "
         "bits that differ between runs on the same inputs pass, as opcheck's stress passes them with no incumbent; "
         "by default bits that differ where the start's held are not correct, and where the start's differ too a row "
-        "3 dB further from the first run than the start's worst",
+        "further from the first run than the start's worst by opcheck's SPREAD_DB (3 dB now)",
     )
     prepare.add_argument(
         "--no-slice-gate",

@@ -171,15 +171,15 @@ the largest workload, 6 calls.
 A family: `--schema` (or `--schema-file`) again for each schema of one contract at other shapes, one kernel for all of
 them. The driver publishes the candidate as every schema's kernel, validates them in one run and scores every schema's
 workloads, each a case `<schema>/<workload>`; the run holds `schema.json` and `schema_<i>.json`. A loop scored on one
-shape tunes the kernel to it alone (a dense GEMM's: +6.8% on its shape, 0.995-1.008x on five siblings). Serving's
+shape tunes the kernel to it alone, at the siblings' cost. Serving's
 inputs are each schema's own (`--served-*` called with each), saved by those cases.
 
 An op of several ranks (`ranks`, a TP group's) is timed on one process a rank. With `FORGE_RANKS_POOL=1` (the forge
 container sets it) the bench and the served check run on a pool of rank processes beside the workspace
 (`rank_pool/`) that outlive the call: each rank joins its group and builds its calls (a layer's weights, serving's
-sets) once, and a call has them import the candidate again and time it, where a call that spawned its ranks took
-1.5-3 minutes for a two-rank layer kernel. A workload's served sets share its readings (each set ceil(rounds / sets), at least 5;
-`FORGE_SERVED_ROUNDS` gives each set that many): a two-rank layer kernel's 18 cases took 57-59 s a call at 30 each. The pool ends after `FORGE_RANKS_IDLE` seconds idle (1200), on a `stop`
+sets) once, and a call has them import the candidate again and time it, where a call that spawned its ranks paid
+every rank's start-up again. A workload's served sets share its readings (each set ceil(rounds / sets), at least 5;
+`FORGE_SERVED_ROUNDS` gives each set that many). The pool ends after `FORGE_RANKS_IDLE` seconds idle (1200), on a `stop`
 file, or when a request fails or is not answered in `FORGE_RANKS_TIMEOUT` (1800), the next call starting another.
 
 `--max-launches N`: a candidate whose call launches more than N kernels (one call captured in a graph, its kernel
@@ -216,7 +216,7 @@ of the starting kernel, else `check`; the workspace's git `head` and the kernel'
   `stress_verdict`, one rule for both tools). A run the contract fails, or bits that differ where the start's held
   (prepare's own check of the starting kernel, kept in `start_accuracy.json`), is not correct (`nondeterministic`,
   the first element that differs said with both values); where the start's bits differ too (a sum by atomic adds),
-  a row more than 3 dB further from the first run than the start's worst row is not correct, and any other passes,
+  a row further from the first run than the start's worst row by more than opcheck's `SPREAD_DB` (3 dB now) is not correct, and any other passes,
   not bitwise (stress's `differing`, its row reading and `SPREAD_DB`). A MiniMax-M3.1 draft attention's forged kernel
   raced: each request's fifth row at 29 dB, some elements of the wrong sign, two runs apart, its 20 dB bound on the
   whole tensor met. The schema's `compare.determinism` `bounded`, or prepare's `--allow-nondeterministic`
@@ -290,6 +290,4 @@ of the starting kernel, else `check`; the workspace's git `head` and the kernel'
 
 `python -m pytest harness/tests/forge_task` runs on a CPU against an AKLR stand-in. Two tests also need
 KernelForge installed (they read the driver's output with KernelForge's own parsers), and two need torch (they
-build the timed calls and read a report with this checkout's AKLR); each is skipped without it. `test_ranks.py`
-times an op of two ranks in a gloo group on the CPU, the GPU timer a clock each modeled kernel advances; it takes
-about a minute and a half.
+build the timed calls and read a report with this checkout's AKLR); each is skipped without it.

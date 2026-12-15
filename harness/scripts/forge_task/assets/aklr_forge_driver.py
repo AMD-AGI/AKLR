@@ -1539,8 +1539,7 @@ def _on_ranks(ranks: int, mode: str, *args) -> list[dict]:
     KernelForge's SIGUSR1 to a driver that outruns its timeout goes on to every rank, whose stacks say where it hung.
     """
     # Not under KernelForge's graph probe (GRAPH_PROBE_OUT, its preflight): the probe counts the replays of the
-    # driver's own processes, and a pool's ranks are not among them (0 replays failed the preflight, and the loop's
-    # task preparation set an agent to rewrite the driver)
+    # driver's own processes, and a pool's ranks are not among them
     if (
         mode in POOLED_MODES
         and os.environ.get("FORGE_RANKS_POOL") == "1"
@@ -1835,7 +1834,9 @@ def _rank_main(rank: int, ranks: int, directory: str, mode: str, args: tuple) ->
 def _rank_work(rank: int, ranks: int, directory: Path, mode: str, args: tuple) -> dict:
     """In rank ``rank``'s process: join the group, set the op up as validate's bench does, and do ``mode``'s work:
     ``bench`` times each case (``times``), ``served`` checks each served set (``served``), ``accuracy`` measures each
-    case against the contract's reference (``accuracy``), ``profile`` runs one workload (the largest, or the case asked for)."""
+    case against the contract's reference (``accuracy``), ``baseline`` compares each case's outputs with the baseline's
+    (``baseline``), ``launches`` counts the kernels one call launches a workload (``launches``), ``profile`` runs one
+    workload (the largest, or the case asked for)."""
     import torch
     import torch.distributed as dist
 

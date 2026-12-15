@@ -2,6 +2,7 @@
 
   python3 checkpoint.py --dashboard RUN/workspace/forge_experiments/dashboard.json --progress PROGRESS \
       --due-minutes MIN --line LINE [--no-keep N] [--weights ROWS:W,...] --stop CMD [--log FILE] [--poll S] [--now]
+  (--due-minutes is not needed with --now; --line always)
 
 At MIN minutes from its own start it reads the best kernel against the start: with --weights, each case's anchor over
 its best (the case's rows, `m=<rows>` or the schema's other row axis name, weighted by W: the decode steps' calls at that row count), over the run's
@@ -87,7 +88,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dashboard", type=Path, required=True)
     ap.add_argument("--progress", type=Path)
-    ap.add_argument("--due-minutes", type=float, default=75)
+    ap.add_argument(
+        "--due-minutes",
+        type=float,
+        help="minutes from its own start to the reading (required but with --now)",
+    )
     ap.add_argument("--line", type=float, required=True)
     ap.add_argument(
         "--no-keep", type=int, default=0, help="N rounds in a row without a KEEP stop the run (0: never)"
@@ -102,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--poll", type=float, default=60)
     ap.add_argument("--now", action="store_true")
     a = ap.parse_args(argv)
+    if a.due_minutes is None and not a.now:
+        ap.error("--due-minutes is required (but with --now)")
     weights = {int(r): float(w) for r, w in (p.split(":") for p in a.weights.split(",") if p)} or None
 
     def say(line: str) -> None:

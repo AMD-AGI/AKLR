@@ -7,8 +7,8 @@
 # container with PREPARE_FAILED, no retry); then forge_loop.sh (FORGE_MODE=start) or forge_loop_resume.sh
 # (FORGE_MODE=resume) in a process group of its own, and waits for it. The run directory is on shared storage
 # ($T/run), so a later job resumes it; the container, and gpulock's hold on the GPU, end with the loop.
-# Sourced, it only defines its functions (the tests check the backends' env with llm_env_check, the book per round
-# with book_round, the accuracy per round with accuracy_pass, the loop's stop with stop_request and stop_guard).
+# Sourced, it only defines its functions (llm_env_check, book_round, accuracy_pass, stop_request, stop_guard) and runs
+# nothing.
 
 url_host() {  # a URL's host[:port], without a user, path or query
   local h=${1#*://}

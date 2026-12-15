@@ -424,9 +424,8 @@ class PointRun:
         wait_gpus_free(self.gpus)
         self.log("gpus_free", gpus=self.gpus)
 
-    def run(self, capture_after_client: bool = True) -> dict:
+    def run(self) -> dict:
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "tmp").mkdir(exist_ok=True)
         (self.dir / "point.json").write_text(json.dumps(self.p, indent=1))
         self.events = open(self.dir / "events.jsonl", "a")
         status = {"point": self.name, "gpus": self.gpus}
@@ -459,7 +458,7 @@ class PointRun:
         return status
 
 
-AMD_SMI_FALLBACKS = ("/opt/rocm/bin/amd-smi", "/opt/venv/bin/amd-smi")
+AMD_SMI_FALLBACKS = ("/opt/rocm/bin/amd-smi",)
 
 
 def amd_smi() -> str:
