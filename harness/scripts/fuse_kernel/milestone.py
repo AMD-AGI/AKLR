@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import statistics
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -252,6 +253,21 @@ def render(pair: Path, measured: Path | None, expect: dict, per_request: list[in
     return "\n".join(out)
 
 
+def recorded_verify_rows(pair: Path) -> int | None:
+    """The rows a request's verify reads, from the recipe the pair was run with (`--recipe` in its command.txt) where
+    that file can be read here; None where it cannot."""
+    import shlex
+
+    from . import census
+
+    try:
+        words = shlex.split((pair / "command.txt").read_text())
+        recipe = Path(words[words.index("--recipe") + 1])
+        return census.verify_tokens(json.loads(recipe.read_text())["launch"]["command"])
+    except (OSError, ValueError, IndexError, KeyError, TypeError):
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="fuse_kernel milestone", description=__doc__.split("\n\n")[0])
     ap.add_argument("--pair", type=Path, required=True, help="pair.sh's output directory")
@@ -260,18 +276,26 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--expect", default="", help="C=LO:HI points of throughput gain a level, comma-separated")
     ap.add_argument(
-        "--rows-per-request", default="8,7", help="rows a request makes an op see (verify, draft)"
+        "--rows-per-request",
+        help="rows a request makes an op see, comma-separated (verify, draft: 8,7 for a 7-token speculative config); "
+        "left out, the verify rows of the recipe in the pair's command.txt where it can be read here, else required",
     )
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
     if not (args.pair / "off").is_dir() or not (args.pair / "on").is_dir():
         ap.error(f"{args.pair} has no off/ and on/")
-    text = render(
-        args.pair,
-        args.measured,
-        parse_expect(args.expect),
-        [int(r) for r in args.rows_per_request.split(",")],
-    )
+    if args.rows_per_request:
+        per_request = [int(r) for r in args.rows_per_request.split(",")]
+    elif (verify := recorded_verify_rows(args.pair)) is not None:
+        per_request = [verify]
+        print(
+            f"(rows a request makes: {verify}, the recipe's verify; a draft's rows count as no level's: give "
+            "--rows-per-request VERIFY,DRAFT to count them)",
+            file=sys.stderr,
+        )
+    else:
+        ap.error("give --rows-per-request: the rows a request makes an op see (verify, draft), e.g. 8,7")
+    text = render(args.pair, args.measured, parse_expect(args.expect), per_request)
     print(text)
     if args.out:
         args.out.write_text(text + "\n")
