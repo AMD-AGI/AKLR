@@ -1362,6 +1362,108 @@ def test_preflight_checks_a_campaigns_end_on_main_and_a_wake_never_once_cancelle
     assert "needs.preflight.outputs.resume == 'true'" in " ".join(jobs["resume"]["if"].split())
 
 
+@pytest.fixture
+def wake_gate(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SHEPHERD / "scripts"))
+    import wake_preflight
+
+    event, output = tmp_path / "event", tmp_path / "output"
+    event.write_text(json.dumps({"action": "completed", "workflow_run": {"id": 123, "run_attempt": 2}}))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
+    monkeypatch.setenv("GITHUB_RUN_ID", "900")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GH_TOKEN", "test")
+    run = {
+        "head_repository": {"full_name": "org/repo"},
+        "head_branch": "main",
+        "event": "workflow_dispatch",
+        "path": ".github/workflows/run-on-safe.yml",
+        "run_attempt": 2,
+        "display_title": "campaign #42 abc x2",
+    }
+    replies = {
+        "/actions/runs/123": run,
+        "/issues/42": {"labels": [{"name": "shepherd:running"}]},
+        "/actions/workflows/shepherd-wake.yml/runs": {"total_count": 0, "workflow_runs": []},
+    }
+
+    def request(client, method, path, **kwargs):
+        assert method == "GET"
+        return replies[urlsplit(path).path]
+
+    monkeypatch.setattr(wake_preflight.github_api.GitHubClient, "request", request)
+
+    def check(actor=APP, permission="read"):
+        monkeypatch.setenv("GITHUB_ACTOR", actor)
+        replies[f"/collaborators/{actor}/permission"] = {"permission": permission}
+        code = wake_preflight.preflight({APP})
+        return code, dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    return replies, check
+
+
+@pytest.mark.parametrize(
+    "actor,permission,allowed",
+    [(APP, "read", True), ("ann", "write", True), ("ann", "read", False), ("other[bot]", "write", False)],
+)
+def test_wake_gate_authorizes_the_actor(wake_gate, actor, permission, allowed):
+    _, check = wake_gate
+    if allowed:
+        expected = {"resume": "true", "issue": "42", "run_id": "123", "attempt": "2"}
+        assert check(actor, permission) == (0, expected)
+    else:
+        assert check(actor, permission) == (1, {"resume": "false"})
+
+
+@pytest.mark.parametrize(
+    "path,change",
+    [
+        ("/actions/runs/123", {"head_repository": {"full_name": "other/repo"}}),
+        ("/actions/runs/123", {"head_branch": "dev"}),
+        ("/actions/runs/123", {"path": ".github/workflows/other.yml"}),
+        ("/actions/runs/123", {"event": "push"}),
+        ("/actions/runs/123", {"run_attempt": 3}),
+        ("/issues/42", {"labels": []}),
+        ("/issues/42", {"pull_request": {"id": 42}}),
+    ],
+)
+def test_wake_gate_skips_foreign_or_stale_requests(wake_gate, path, change):
+    replies, check = wake_gate
+    replies[path].update(change)
+    assert check() == (0, {"resume": "false"})
+
+
+@pytest.mark.parametrize(
+    "attempt,agent,conclusion,resume",
+    [
+        (2, "success", "success", "false"),
+        (1, "success", "success", "true"),
+        (2, "skipped", "success", "true"),
+        (2, "success", "failure", "true"),
+    ],
+)
+def test_wake_gate_only_deduplicates_successful_resumes(wake_gate, attempt, agent, conclusion, resume):
+    replies, check = wake_gate
+    earlier = {"id": 800, "display_title": f"shepherd-wake 123-{attempt} completed"}
+    replies["/actions/workflows/shepherd-wake.yml/runs"] = {"total_count": 1, "workflow_runs": [earlier]}
+    job = {"id": 7, "name": "resume / agent", "run_attempt": 1, "conclusion": agent}
+    replies["/actions/runs/800/jobs"] = {"jobs": [job]}
+    replies["/actions/runs/800/attempts/1"] = {"conclusion": conclusion}
+    code, outputs = check()
+    assert code == 0 and outputs["resume"] == resume
+
+
+def test_wake_gate_fails_closed_on_an_incomplete_listing(wake_gate, tmp_path):
+    replies, check = wake_gate
+    replies["/actions/workflows/shepherd-wake.yml/runs"]["total_count"] = 1
+    with pytest.raises(RuntimeError, match="listed 0 of the 1"):
+        check()
+    assert not (tmp_path / "output").exists()
+
+
 def test_a_pass_grants_the_shepherd_what_its_jobs_need_and_no_more():
     levels = {"none": 0, "read": 1, "write": 2}
     needed = {}
