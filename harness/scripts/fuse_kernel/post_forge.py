@@ -164,7 +164,11 @@ def _tree(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="fuse_kernel post-forge", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="fuse_kernel post-forge",
+        description=__doc__.split("\n\n")[0],
+        epilog="validate (a tree's new schemas on a card) has its own options: fuse_kernel post-forge validate --help",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     s = sub.add_parser("schemas", help="the impl schema files a branch adds or changes over the tree")
     s.add_argument("--repo", type=Path, required=True)
