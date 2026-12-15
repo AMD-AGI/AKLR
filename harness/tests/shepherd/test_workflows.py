@@ -1588,14 +1588,19 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
         and gpu["env"]["SAFE_TIMEOUT_MINUTES"] > gpu["env"]["TIMEOUT_MINUTES"]
     )
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
-    assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS"
+    assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS SAFE_GPUS"
+    # SaFE is asked for the pairs the claims run on, not the node: an even number, and the same GPUs the run is told
+    assert gpu["env"]["SAFE_GPUS"] in (2, 4, 6, 8)
     pack = next(
         step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
     )
     assert pack["env"]["HEAD_SHA"] == "${{ needs.plan.outputs.head }}" and '>> "$GITHUB_ENV"' in pack["run"]
     assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
     assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
-    assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
+    assert (
+        '--out "$REPORTS/book-verify" --gpus "0-$((SAFE_GPUS - 1))" --minutes "$left" --run-minutes 30'
+        in run["run"]
+    )
     assert "secrets." not in (LOCKS / f"{VERIFY}.yaml").read_text()
     fallback = workflow["jobs"]["fallback"]
     assert fallback["needs"] == ["plan", "gpu"] and "needs.gpu.result != 'success'" in fallback["if"]

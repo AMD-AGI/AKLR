@@ -126,6 +126,10 @@ jobs:
       TIMEOUT_MINUTES: 150
       # SaFE counts from the dispatch, the wait for a node included: the job's own limit
       SAFE_TIMEOUT_MINUTES: 480
+      # The claims run two at a time, each on a pair of GPUs (book_verify.py), one pair after another on two GPUs: the
+      # whole claim list takes about 35 minutes there (12 on eight). Two GPUs and their share of the node's CPUs and
+      # memory is what SaFE is asked for, not the whole node.
+      SAFE_GPUS: 2
       AKLR_GPU_PRIORITY: medium
       IMAGE: ${{ needs.plan.outputs.image }}
       AKLR_BASELINE_AITER: ${{ needs.plan.outputs.aiter }}
@@ -156,7 +160,7 @@ jobs:
       - name: Run the claims on a GPU node, each on two GPUs
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
-          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS
+          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS SAFE_GPUS
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -182,7 +186,7 @@ jobs:
           # The claims get what the install left of TIMEOUT_MINUTES, 10 minutes kept to write and copy the results.
           left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))
           (( left >= 10 )) || left=10
-          python3 "$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30
+          python3 "$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --gpus "0-$((SAFE_GPUS - 1))" --minutes "$left" --run-minutes 30
       - name: Delete the GPU workload or local container
         if: always()
         run: bash .github/scripts/gpu_job.sh delete
