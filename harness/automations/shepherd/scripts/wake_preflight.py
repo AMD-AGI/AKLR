@@ -95,15 +95,11 @@ def build_wake_title(wake):
 
 
 def check_not_resumed(wake):
-    since = (datetime.now(timezone.utc) - DEDUPLICATION_WINDOW).strftime("%Y-%m-%dT%H:%M:%SZ")
-    runs, total, ended = github_api.fetch_paginated_items(
+    runs = github_api.fetch_items_created(
         f"/actions/workflows/{WAKE_WORKFLOW_FILE}/runs",
         "workflow_runs",
-        {"created": f">={since}"},
-        github_api.FILTERED_PAGES,
+        datetime.now(timezone.utc) - DEDUPLICATION_WINDOW,
     )
-    if (len(runs) < total) if isinstance(total, int) else not ended:
-        raise RuntimeError(f"GitHub listed {len(runs)} of the runs of {WAKE_WORKFLOW_FILE} since {since}")
     this = (os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"]))
     for earlier in runs:
         if earlier.get("display_title") != build_wake_title(wake):

@@ -1,6 +1,7 @@
 import os
 import re
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 
 import http_transport
 
@@ -64,3 +65,31 @@ def fetch_paginated_items(path, key, query=None, pages=None):
             break
         page += 1
     return found, total, False
+
+
+def format_github_time(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def fetch_items_created(path, key, start, end=None):
+    start = start.replace(microsecond=0)
+    created = (
+        f">={format_github_time(start)}"
+        if end is None
+        else f"{format_github_time(start)}..{format_github_time(end)}"
+    )
+    items, total, ended = fetch_paginated_items(path, key, {"created": created}, FILTERED_PAGES)
+    if isinstance(total, int) and total > FILTERED_PAGES * PER_PAGE:
+        upper = end or datetime.now(timezone.utc).replace(microsecond=0)
+        if upper <= start:
+            raise RuntimeError(
+                f"GitHub counts {total} of {path} created {created}, more than it lists for one second"
+            )
+        middle = start + (upper - start) // 2
+        middle = middle.replace(microsecond=0)
+        return fetch_items_created(path, key, start, middle) + fetch_items_created(
+            path, key, middle + timedelta(seconds=1), end
+        )
+    if (len(items) < total) if isinstance(total, int) else not ended:
+        raise RuntimeError(f"GitHub listed {len(items)} of the {total} of {path} created {created}")
+    return items
