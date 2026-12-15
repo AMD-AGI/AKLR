@@ -1055,9 +1055,13 @@ SENSITIVITY_TRIALS = 4
 SENSITIVITY_FACTOR = 3.0
 SENSITIVITY_FRACTION = 0.01
 # however chaotic the draw, the kernel's output stays this close: an all-zero output, or one as far as an unrelated
-# tensor of the same norm (0 and -3 dB), fails. Below 2 dB the reference itself goes: on the 640 experts' last-layers
-# draw at 1 request and a 2K context, its own hidden moves to 1.94 dB under 16 nudges
-SENSITIVITY_MIN_SQNR_DB = 1.0
+# tensor of the same norm (0 and -3 dB), fails
+SENSITIVITY_MIN_SQNR_DB = 2.0
+# the reference itself goes below 2 dB (on the 640 experts' last-layers draw at 1 request and a 2K context its own hidden
+# moves to 1.94 dB under 16 nudges): down to this floor an output passes when its norm is also within
+# SENSITIVITY_NORM_RATIO of the reference's, as a chaotic move keeps it; a scaled-down output (0.15x: 1.4 dB) fails
+SENSITIVITY_CHAOS_SQNR_DB = 1.0
+SENSITIVITY_NORM_RATIO = 1.25
 
 
 def _nudge(seed):
@@ -1129,16 +1133,23 @@ class _LayersReference(OpReference):
             sensitivity = expected.get("sensitivity_" + name)
             if not is_passed and sensitivity is not None and actual.is_floating_point():
                 noise, signal = _noise(actual, wanted), float(wanted.float().norm())
-                allowance = min(
-                    SENSITIVITY_FACTOR * float(sensitivity), signal * 10 ** (-SENSITIVITY_MIN_SQNR_DB / 20)
+                # the norms over the entries both hold finite
+                finite = actual.isfinite() & wanted.isfinite()
+                ratio = float(actual.float()[finite].norm()) / max(
+                    float(wanted.float()[finite].norm()), 1e-30
                 )
+                same_norm = 1 / SENSITIVITY_NORM_RATIO <= ratio <= SENSITIVITY_NORM_RATIO
+                floor = SENSITIVITY_CHAOS_SQNR_DB if same_norm else SENSITIVITY_MIN_SQNR_DB
+                allowance = min(SENSITIVITY_FACTOR * float(sensitivity), signal * 10 ** (-floor / 20))
                 # a value non-finite where the reference's is finite (or the reverse) fails outright
                 same_finite = bool((actual.isfinite() == wanted.isfinite()).all())
                 if same_finite and math.isfinite(float(sensitivity)) and noise <= allowance:
                     continue
                 why = (
                     f"{why}; error norm {noise:.4g} over {SENSITIVITY_FACTOR:g} x the sensitivity "
-                    f"{float(sensitivity):.4g} (at most {SENSITIVITY_MIN_SQNR_DB:g} dB below the signal)"
+                    f"{float(sensitivity):.4g} (at most {SENSITIVITY_MIN_SQNR_DB:g} dB below the signal, "
+                    f"{SENSITIVITY_CHAOS_SQNR_DB:g} dB at a norm within {SENSITIVITY_NORM_RATIO:g}x; norm ratio "
+                    f"{ratio:.3g})"
                 )
             if not is_passed:
                 failures[name] = why

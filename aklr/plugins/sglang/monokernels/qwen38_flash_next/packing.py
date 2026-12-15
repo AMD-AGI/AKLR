@@ -27,11 +27,19 @@ def check_moe_params(m):
     """Shape / dtype / layout asserts on the (sglang) MXFP4 MoE params the kernel reads: the intermediate size
     stored as one of ``INTERS``."""
     ip = m["w2"].shape[-1] * 2
-    assert ip in INTERS, m["w2"].shape
-    assert m["w13"].dtype == torch.uint8 and tuple(m["w13"].shape) == (EXPERTS, 2 * ip, HIDDEN // 2)
-    assert m["w2"].dtype == torch.uint8 and tuple(m["w2"].shape) == (EXPERTS, HIDDEN, ip // 2)
-    assert tuple(m["w13_scale"].shape) == (EXPERTS, 2 * ip, GU_SGROUPS), m["w13_scale"].shape
-    assert tuple(m["w2_scale"].shape) == (EXPERTS, HIDDEN, DN_SGROUPS), m["w2_scale"].shape
+    assert ip in INTERS, f"w2 {tuple(m['w2'].shape)}: an intermediate size of {ip}, not one of {INTERS}"
+    assert m["w13"].dtype == torch.uint8 and tuple(m["w13"].shape) == (EXPERTS, 2 * ip, HIDDEN // 2), (
+        f"w13 {m['w13'].dtype} {tuple(m['w13'].shape)} at an intermediate size of {ip}"
+    )
+    assert m["w2"].dtype == torch.uint8 and tuple(m["w2"].shape) == (EXPERTS, HIDDEN, ip // 2), (
+        f"w2 {m['w2'].dtype}"
+    )
+    assert tuple(m["w13_scale"].shape) == (EXPERTS, 2 * ip, GU_SGROUPS), (
+        f"w13_scale {tuple(m['w13_scale'].shape)}"
+    )
+    assert tuple(m["w2_scale"].shape) == (EXPERTS, HIDDEN, DN_SGROUPS), (
+        f"w2_scale {tuple(m['w2_scale'].shape)}"
+    )
     for k in ("w13", "w2", "w13_scale", "w2_scale"):
         assert m[k].is_contiguous() and m[k].element_size() == 1, k
 
