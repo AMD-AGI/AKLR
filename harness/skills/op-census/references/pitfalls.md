@@ -32,7 +32,7 @@ Each item is something that gave a wrong or missing number on MI355X, with how t
   acceptance length at launch (`SGLANG_SIMULATE_ACC_*`, vLLM `rejection_sample_method=synthetic`) and, for Kimi on
   vLLM, drops the tool and reasoning parsers. The plan applies the same overrides; a census without them measures a
   different decode.
-- **Host pinned memory.** MI355X nodes may have less GTT than the cluster InferenceX ran on (1375 GiB here). A
+- **Host pinned memory.** MI355X nodes may have less GTT than the cluster InferenceX ran on. A
   hierarchical-cache point that cannot allocate its host pool does not start; record any change made to start it.
 - **Page cache and huge pages.** Reading 1 TB+ of weights fragments host memory; a vLLM offload pool allocated with
   transparent huge pages then stalls in compaction. Drop the weights' page cache after load before such a point.
@@ -54,7 +54,7 @@ Each item is something that gave a wrong or missing number on MI355X, with how t
   --showpids`). Kill by process group or PID, never by a broad `pkill`.
 - **A queue started over a bare ssh PATH.** A driver started without `/opt/rocm/bin` on its PATH once lost its runner
   thread in the GPU-free check after a complete capture: no `status.json`, the GPUs never returned to the pool, the
-  queue hung silently. The runner now looks for `amd-smi` in the ROCm locations too, writes a status whatever the
+  queue hung silently. The runner looks for `amd-smi` in the ROCm locations too, writes a status whatever the
   teardown does, gives the GPUs back, and checks that a point's GPUs are free before starting it. A driver that
   waits with `pgrep -f "op_census run"` also waits for any shell whose command line merely contains that text.
 

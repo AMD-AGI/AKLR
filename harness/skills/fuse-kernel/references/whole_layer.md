@@ -250,7 +250,10 @@ are as on FP8. How it went, in the order that worked:
    the launch's mailboxes back after it ran. The first two put the fault outside the helpers in minutes; the
    third named the stage.
 
-The port that reads bf16, on eight MI355X, validate's clock, against the layer SGLang runs on this checkpoint:
+The port that reads bf16 (`glm53_moe_layer_mxfp4`, `glm53_moe_index_layer_mxfp4` and `glm53_dense_index_layer_bf16`)
+was built and measured but is not in AKLR, which holds the FP8 launch's `glm53_moe_layer`, `glm53_moe_index_layer`
+and `glm53_dense_index_layer`: what follows is the record, not code to open. On eight MI355X, validate's clock,
+against the layer SGLang runs on this checkpoint:
 
 | Op | The launch at 1-8 rows, us | SGLang's layer, us | Ratio | SQNR, dB (bound) |
 |---|---|---|---|---|

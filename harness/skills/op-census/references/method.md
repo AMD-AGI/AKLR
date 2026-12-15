@@ -11,8 +11,8 @@ speculative run forces. `apply_overrides` applies them. The result is the recipe
 `serving.server_command` turns `roles.agg.args` into flags the way `srtctl` does for a single-node aggregated worker:
 `python3 -m sglang.launch_server --model-path <checkpoint>` or `vllm serve <checkpoint>`; `true` is a bare flag,
 `false` and `null` are omitted, a mapping is JSON. Only local paths (checkpoint, tokenizer, draft model) and
-`--host`/`--port` change. `test_serving.py` checks this against the AgentX recipes AKLR reviewed
-(`benchmarks/agentx/recipes`): same flags, same server environment, same client environment.
+`--host`/`--port` change. To check a point, compare the server command and server environment that `op_census show`
+prints with the AgentX recipe of the same model in `benchmarks/perf/agentx/recipes`.
 
 For vLLM the runner adds `--profiler-config` (torch profiler, no stacks, no shapes), without which vLLM does not serve
 `/start_profile`. Nothing else is added.
