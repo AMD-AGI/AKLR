@@ -89,7 +89,7 @@ repos:
         entry: python3 scripts/lint/check_env_access.py
         language: system
         pass_filenames: false
-        files: ^(aklr|tests)/.*\.py$
+        files: ^(aklr|tests|benchmarks|harness)/.*\.py$
       - id: tests-layout
         name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
@@ -107,7 +107,7 @@ repos:
         entry: python3 scripts/lint/check_skills.py
         language: system
         pass_filenames: false
-        files: \.md$
+        always_run: true  # a commit that only deletes a linked file passes no file to the hook
       - id: shepherd-workflows
         name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
         entry: gh aw lint

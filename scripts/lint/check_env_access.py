@@ -5,8 +5,10 @@
 one it names is declared there: run from the repository root.
 
 An ``AKLR_*`` name in ``aklr/`` is an error when ``environment_variables`` in ``env.py`` has no entry of
-it, or when ``os.environ`` / ``os.getenv`` reads it. ``env.AKLR_*`` of an undeclared name is an error in
-``tests/`` too. ``env.py`` is parsed, not imported."""
+it, or when ``os.environ`` / ``os.getenv`` reads it: as a string there, a keyword argument included, or
+through a name the file binds to that string. A name built at run time is not seen. ``env.AKLR_*`` of an
+undeclared name is an error in ``tests/``, ``benchmarks/`` and ``harness/`` too, whose other variables
+are their own. ``env.py`` is parsed, not imported."""
 
 import ast
 import re
@@ -16,6 +18,7 @@ from pathlib import Path
 ENV_FILE = Path("aklr/core/platform/env.py")
 NAME = re.compile(r"AKLR_[A-Z0-9_]+")
 ENVIRON = re.compile(r"(^|\.)(environ(\.\w+)?|getenv)$")
+ATTRIBUTES_ONLY = ("tests", "benchmarks", "harness")
 
 
 def declared() -> set[str]:
@@ -26,21 +29,34 @@ def declared() -> set[str]:
     raise SystemExit(f"{ENV_FILE}: no environment_variables")
 
 
-def reads_environment(node: ast.AST) -> bool:
-    """Whether ``node``, the parent of a name, takes it to ``os.environ`` or ``os.getenv``."""
-    if isinstance(node, ast.Call):
-        return bool(ENVIRON.search(ast.unparse(node.func)))
-    if isinstance(node, ast.Subscript):
-        return bool(ENVIRON.search(ast.unparse(node.value)))
-    if isinstance(node, ast.Compare):
-        return any(ENVIRON.search(ast.unparse(comparator)) for comparator in node.comparators)
-    return False
+def environment_keys(node: ast.AST) -> list[ast.expr]:
+    """The expressions ``node`` takes to ``os.environ`` or ``os.getenv`` as a variable's name."""
+    if isinstance(node, ast.Call) and ENVIRON.search(ast.unparse(node.func)):
+        return [*node.args, *(keyword.value for keyword in node.keywords)]
+    if isinstance(node, ast.Subscript) and ENVIRON.search(ast.unparse(node.value)):
+        return [node.slice]
+    if isinstance(node, ast.Compare) and any(ENVIRON.search(ast.unparse(c)) for c in node.comparators):
+        return [node.left]
+    return []
+
+
+def bound_names(tree: ast.AST) -> dict[str, str]:
+    """The names the file binds to an ``AKLR_*`` string, with that string."""
+    bound = {}
+    for node in ast.walk(tree):
+        value = getattr(node, "value", None)
+        if not isinstance(node, ast.Assign | ast.AnnAssign) or not isinstance(value, ast.Constant):
+            continue
+        if isinstance(value.value, str) and NAME.fullmatch(value.value):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            bound.update({target.id: value.value for target in targets if isinstance(target, ast.Name)})
+    return bound
 
 
 def file_errors(path: Path, names: set[str], strings: bool) -> list[str]:
     errors = []
     tree = ast.parse(path.read_text(), str(path))
-    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    bound = bound_names(tree) if strings else {}
     undeclared = (
         f"not declared in {ENV_FILE}: add its TYPE_CHECKING declaration and environment_variables entry"
     )
@@ -48,14 +64,16 @@ def file_errors(path: Path, names: set[str], strings: bool) -> list[str]:
         if isinstance(node, ast.Attribute) and NAME.fullmatch(node.attr) and ast.unparse(node.value) == "env":
             if node.attr not in names:
                 errors.append(f"{path}:{node.lineno}: {node.attr}: {undeclared}")
-        elif strings and isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if not NAME.fullmatch(node.value):
-                continue
+        elif not strings:
+            continue
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and NAME.fullmatch(node.value):
             if node.value not in names:
                 errors.append(f"{path}:{node.lineno}: {node.value}: {undeclared}")
-            elif reads_environment(parents[node]):
+        for key in environment_keys(node):
+            name = key.value if isinstance(key, ast.Constant) else bound.get(ast.unparse(key))
+            if isinstance(name, str) and name in names:
                 errors.append(
-                    f"{path}:{node.lineno}: {node.value}: read it as env.{node.value} "
+                    f"{path}:{key.lineno}: {name}: read it as env.{name} "
                     "(from aklr.core.platform import env), not through os.environ or os.getenv"
                 )
     return errors
@@ -64,7 +82,7 @@ def file_errors(path: Path, names: set[str], strings: bool) -> list[str]:
 def main() -> int:
     names = declared()
     errors = []
-    for root in ("aklr", "tests"):
+    for root in ("aklr", *ATTRIBUTES_ONLY):
         for path in sorted(Path(root).rglob("*.py")):
             if path != ENV_FILE:
                 errors += file_errors(path, names, strings=root == "aklr")
