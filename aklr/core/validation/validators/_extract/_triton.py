@@ -52,9 +52,15 @@ class TritonIsaExtractor(IsaExtractor, name="triton"):
         CompiledKernel.launch_metadata = lambda kernel, grid, stream, *args: None
 
     def _built(self, runnable: Runnable) -> None:
+        from triton.backends.amd.driver import HIPDriver
         from triton.backends.compiler import GPUTarget
+        from triton.backends.driver import GPUDriver
         from triton.runtime import driver
 
+        if not HIPDriver.is_active():
+            compile_only = HIPDriver.__new__(HIPDriver)
+            GPUDriver.__init__(compile_only)
+            driver.set_active(compile_only)
         target = GPUTarget("hip", self._arch, 64)
         driver.active.get_current_target = lambda: target
 

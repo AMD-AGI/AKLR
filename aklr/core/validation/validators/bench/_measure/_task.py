@@ -15,10 +15,10 @@ from pydantic import TypeAdapter
 from aklr.core.contract.op import OpContract as Schema
 from aklr.core.validation._execution import RunnerCrashed, TaskTimeout
 from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
-from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 from aklr.core.validation.validators.bench._measure._op_bench import OpBench
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._result import WorkloadResult
+from aklr.core.validation.validators.contract_workload import ContractWorkload
 from aklr.core.validation.validators.report._finding import FindingCode, FindingRaised, Outcome
 from aklr.core.validation.validators.report._markdown import schema_short_name
 

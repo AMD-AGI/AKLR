@@ -31,6 +31,7 @@ __all__ = ["IsaExtractor"]
 
 class IsaExtractor(Registrable):
     LANGUAGE: ClassVar[str]
+    NEEDS_A_GPU: ClassVar[bool] = False
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         self._workloads = slice(int(first), int(first) + int(count))
@@ -90,7 +91,7 @@ class IsaExtractor(Registrable):
             }
         return fields | capsule
 
-    def extract_workloads(self) -> None:
+    def extract_workloads(self, emulated: bool = False) -> None:
         import torch
 
         from aklr.core.contract import semantics
@@ -103,13 +104,19 @@ class IsaExtractor(Registrable):
             WORKLOAD_TIMEOUT_SECONDS,
             Extraction,
         )
-        from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
+        from aklr.core.validation.validators._extract._index_draws import INDEX_DRAWS
+        from aklr.core.validation.validators.contract_workload import ContractWorkload
+
+        if emulated and not torch.cuda.is_available():
+            raise RuntimeError("the emulated GPU is not available")
 
         torch.set_num_threads(1)
         schema = ContractRegistry.default().parse_schema(self._schema_file.read_bytes(), self._schema_path)
         target = self.target(schema.kernel)
         self._arch = target.arch if target is not None else ""
         self._install(schema)
+        drawn_on_the_gpu = self._directory / INDEX_DRAWS
+        index_draws = torch.load(drawn_on_the_gpu) if drawn_on_the_gpu.is_file() else {}
         with (self._directory / MANIFEST).open("a", encoding="utf-8") as manifest:
             for workload in schema.workloads[self._workloads]:
                 child = os.fork()
@@ -149,7 +156,12 @@ class IsaExtractor(Registrable):
                     failure = None
                     try:
                         drawn = ContractWorkload.of(schema, workload.axes)
-                        call = drawn.assemble_call(drawn.draw("trial 0", device), device)
+                        values = drawn.draw("trial 0", device)
+                        values |= {
+                            name: value.to(device)
+                            for name, value in index_draws.get(axes_text(workload.axes), {}).items()
+                        }
+                        call = drawn.assemble_call(values, device)
                         for output in contract.allocated_outputs:
                             dtype = semantics.torch_dtypes(drawn.point.dtypes[output])[0]
                             call[output] = torch.empty(

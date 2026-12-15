@@ -119,6 +119,7 @@ class ExecutionRunner(Registrable, ABC):
 class ProcessExecutionRunner(ExecutionRunner):
     _POLL_SECS: Final = 0.25
     _JOIN_SECS: Final = 2.0
+    _SHUTDOWN_GRACE_SECS: Final = 5.0
     _KILL_WAIT_SECS: Final = 5.0
 
     @classmethod
@@ -321,9 +322,10 @@ class ProcessExecutionRunner(ExecutionRunner):
 
         is_orphaned = False
         if is_shutdown_sent and previous_state == RunnerState.READY:
+            grace_deadline = time.monotonic() + self._SHUTDOWN_GRACE_SECS
             for process in self._processes:
                 if process.pid is not None:
-                    process.join(timeout=self._JOIN_SECS)
+                    process.join(timeout=max(0.0, grace_deadline - time.monotonic()))
         for process in self._processes:
             if process.pid is None:
                 continue

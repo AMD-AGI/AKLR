@@ -10,6 +10,7 @@ import contextlib
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import CancelledError, Future, InvalidStateError
 from pathlib import Path
@@ -57,6 +58,8 @@ class ExecutionFuture(Future, Generic[T]):
         self._resource_ids: tuple[str, ...] = ()
         self._devices: tuple[str, ...] = ()
         self._directory: Path | None = None
+        self._started: float | None = None
+        self._ended: float | None = None
         self._metadata_lock = threading.RLock()
 
     @property
@@ -100,6 +103,13 @@ class ExecutionFuture(Future, Generic[T]):
         with self._metadata_lock:
             return self._directory
 
+    @property
+    def run_secs(self) -> float | None:
+        with self._metadata_lock:
+            if self._started is None or self._ended is None:
+                return None
+            return self._ended - self._started
+
     def assign(self, resource_ids: tuple[str, ...] | str, devices: tuple[str, ...] | str) -> bool:
         with self._metadata_lock:
             if self.done():
@@ -116,6 +126,7 @@ class ExecutionFuture(Future, Generic[T]):
             self.set_running_or_notify_cancel()
             self._directory = directory
             self._task_state = TaskState.RUNNING
+            self._started = time.monotonic()
         return True
 
     def cancel(self) -> bool:
@@ -134,9 +145,16 @@ class ExecutionFuture(Future, Generic[T]):
         super().add_done_callback(lambda future: _CallbackDispatcher.get_instance().submit(callback, future))
 
     def publish_result(self, result: T) -> None:
+        self._end()
         with contextlib.suppress(InvalidStateError):
             self.set_result(result)
 
     def publish_exception(self, error: BaseException) -> None:
+        self._end()
         with contextlib.suppress(InvalidStateError):
             self.set_exception(error)
+
+    def _end(self) -> None:
+        with self._metadata_lock:
+            if self._ended is None:
+                self._ended = time.monotonic()

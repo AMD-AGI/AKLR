@@ -31,19 +31,19 @@ class MeasurementProfile:
 
         bench = Path(__file__).parents[1]
         measure = (
-            "_op_bench.py",
-            "_built_kernel.py",
-            "_contract_workload.py",
-            "_input_sampler.py",
-            "_output_check.py",
-            "_result.py",
+            bench / "_measure" / "_op_bench.py",
+            bench / "_measure" / "_built_kernel.py",
+            bench.parent / "contract_workload.py",
+            bench / "_measure" / "_input_sampler.py",
+            bench / "_measure" / "_output_check.py",
+            bench / "_measure" / "_result.py",
         )
         sources = [
             *(
                 Path(utils.__file__).parent / name
                 for name in ("testing.py", "_kernel_profiler.py", "_kernel_tracer.cpp")
             ),
-            *(bench / "_measure" / name for name in measure),
+            *measure,
             *sorted((bench / "_custom").glob("*.py")),
             bench / "_plan" / "_threshold.py",
             bench / "_plan" / "_opponent.py",

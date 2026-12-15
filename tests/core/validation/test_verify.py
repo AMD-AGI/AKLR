@@ -2,6 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -710,6 +711,44 @@ def test_a_kernel_targeting_only_hardware_is_extracted_for_no_architecture(tmp_p
     assert extraction.failure == "target: the kernel names no architecture to extract its ISA for"
 
 
+# A Triton kernel copying the first elements of `a` to `out`.
+_COPY_TRITON = """\
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def copy(out, a, n, BLOCK: tl.constexpr):
+    offsets = tl.arange(0, BLOCK)
+    mask = offsets < n
+    tl.store(out + offsets, tl.load(a + offsets, mask=mask), mask=mask)
+
+
+def run(*, a, out, **_):
+    copy[(1,)](out, a, min(a.numel(), out.numel()), BLOCK=64)
+"""
+
+
+def test_a_triton_kernel_is_extracted_with_its_code_object_and_the_tensors_it_is_handed(tmp_path):
+    pytest.importorskip("triton")
+    schema = OpCase.of("gemm@1.0").schema(_COPY_TRITON, language="triton")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert extraction.kernel == "copy"
+    assert ".amdhsa_kernel copy" in Path(extraction.isa_path).read_text()
+    assert Path(extraction.code_object_path).is_file()
+    assert extraction.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+    assert {array["name"]: array["kind"] for array in extraction.launch["arrays"]} == {
+        "out": "out",
+        "a": "in",
+    }
+
+
 # Two pointers and the work dimension, so its code object lists `hidden_grid_dims`.
 _TWO_POINTERS_HIP = """\
 #include <hip/hip_runtime.h>
@@ -748,8 +787,7 @@ def _word_at(params, offset):
     raise LookupError(offset)
 
 
-@pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc to build the code object")
-def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
+def _copy_code_object(tmp_path):
     source = tmp_path / "copy.hip"
     source.write_text(_TWO_POINTERS_HIP)
     built = tmp_path / "copy.co"
@@ -759,6 +797,12 @@ def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
         check=True,
         capture_output=True,
     )
+    return built
+
+
+@pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc to build the code object")
+def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
+    built = _copy_code_object(tmp_path)
     schema = OpCase.of("gemm@1.0").schema(
         _ONE_SCRATCH_TWICE,
         language="hsaco",
@@ -797,6 +841,162 @@ def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
         {"offset": 0, "array": array["name"], "byte_offset": 0},
         {"offset": 8, "array": array["name"], "byte_offset": 0},
     ]
+
+
+# `a` copied to a scratch tensor of the call's own, freed when it returns.
+_INTO_A_SCRATCH = """\
+import struct
+
+import torch
+
+from aklr.core.jit import hsaco
+
+from .codeobjects import COPY
+
+_COPY = hsaco.Kernel(COPY, "copy")
+
+
+def run(*, a, **_):
+    scratch = torch.empty(64, dtype=torch.float32, device=a.device)
+    _COPY.launch((1,), (64,), struct.pack("<QQ", a.data_ptr(), scratch.data_ptr()), device=a.device)
+"""
+
+
+@pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc to build the code object")
+def test_a_scratch_tensor_freed_after_its_launch_is_replayed_as_a_workspace(tmp_path):
+    built = _copy_code_object(tmp_path)
+    schema = OpCase.of("gemm@1.0").schema(
+        _INTO_A_SCRATCH,
+        language="hsaco",
+        other_sources={"codeobjects.py": f'"""The copy kernel."""\n\nCOPY = {built.read_bytes()!r}\n'},
+    )
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hsaco/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert _word_at(extraction.launch["params"], 0) == {"ptr": "a"}
+    assert _word_at(extraction.launch["params"], 8) == {"ptr": "workspace8"}
+    assert {"name": "workspace8", "kind": "out", "dtype": "i32", "shape": [64]} in extraction.launch["arrays"]
+    capsule = json.loads(Path(extraction.capsule_path).read_text())
+    assert {"offset": 8, "array": "workspace8", "byte_offset": 0} in capsule["pointer_patches"]
+
+
+# rocjitsu, mocked: it logs its arguments and runs the program after `--`, emulating no GPU.
+_FAKE_ROCJITSU = """\
+#!{python}
+import os, sys
+with open({calls!r}, "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")
+program = sys.argv[sys.argv.index("--") + 1 :]
+os.execv(program[0], program)
+"""
+
+
+@pytest.fixture
+def rocjitsu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """rocjitsu, mocked on PATH with its gfx950 config: the file it logs its calls to, and that config."""
+    binary = tmp_path / "rocjitsu/bin/rocjitsu"
+    binary.parent.mkdir(parents=True)
+    calls = tmp_path / "rocjitsu.calls"
+    binary.write_text(_FAKE_ROCJITSU.format(python=sys.executable, calls=str(calls)), encoding="utf-8")
+    binary.chmod(0o755)
+    config = tmp_path / "rocjitsu/share/rocjitsu/configs/gfx950_mi350x.json"
+    config.parent.mkdir(parents=True)
+    config.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ['PATH']}")
+    return calls, config
+
+
+def test_a_hip_kernel_is_extracted_on_the_gpu_rocjitsu_emulates_and_fails_without_one(tmp_path, rocjitsu):
+    calls, config = rocjitsu
+    schema = OpCase.of("gemm@1.0").schema("this is no HIP\n", language="hip")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hip/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure.startswith("extract: the extractor exited 1: ")
+    assert extraction.failure.endswith("the emulated GPU is not available")
+    (call,) = calls.read_text().splitlines()
+    assert call.split()[:4] == ["--config", str(config.resolve()), "--", sys.executable]
+
+
+@pytest.mark.parametrize(
+    ("check", "failure", "n_emulated"),
+    [("", "", 0), ('assert False, "needs a GPU"\n', "extract: AssertionError: needs a GPU", 1)],
+    ids=["succeeds_on_the_cpu", "fails_on_the_cpu"],
+)
+def test_a_triton_kernel_is_extracted_again_on_the_gpu_rocjitsu_emulates_only_when_the_cpu_fails(
+    tmp_path, rocjitsu, check, failure, n_emulated
+):
+    pytest.importorskip("triton")
+    calls, _ = rocjitsu
+    run = "def run(*, a, out, **_):\n"
+    schema = OpCase.of("gemm@1.0").schema(_COPY_TRITON.replace(run, run + "    " + check), language="triton")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == failure
+    emulated = calls.read_text().splitlines() if calls.is_file() else []
+    assert len(emulated) == n_emulated
+
+
+# _COPY_TRITON, whose m=2 workload asserts that it runs on a GPU, as aiter's wrappers do.
+_COPY_TRITON_M2_ON_A_GPU = (
+    _COPY_TRITON
+    + """
+_copy = run
+
+
+def run(*, a, **kwargs):
+    assert a.shape[0] != 2, "needs a GPU"
+    _copy(a=a, **kwargs)
+"""
+)
+
+
+@pytest.mark.parametrize(
+    ("on_a_gpu", "failing", "emulated"),
+    [("a.shape[0] != 2", {2}, ["1", "1"]), ("a.shape[0] == 2", {1, 3}, ["0", "3"])],
+    ids=["one", "two_apart"],
+)
+def test_the_workloads_the_cpu_fails_are_extracted_again_by_one_emulated_gpu_run_and_the_rest_kept(
+    tmp_path, rocjitsu, on_a_gpu, failing, emulated
+):
+    pytest.importorskip("triton")
+    calls, _ = rocjitsu
+    schema = _schema(_COPY_TRITON_M2_ON_A_GPU.replace("a.shape[0] != 2", on_a_gpu), n=3, language="triton")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    extractions = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 3, None)
+
+    cpu_failure = (None, "extract: AssertionError: needs a GPU")
+    expected = {m: cpu_failure if m in failing else ("copy", "") for m in (1, 2, 3)}
+    assert {e.axes["m"]: (e.kernel, e.failure) for e in extractions} == expected
+    (call,) = calls.read_text().splitlines()
+    assert call.split()[-2:] == emulated
+
+
+def test_without_rocjitsu_a_hip_kernel_is_extracted_without_an_emulated_gpu(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.chdir("/")
+    schema = OpCase.of("gemm@1.0").schema("this is no HIP\n", language="hip")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hip/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure.startswith("extract: ")
 
 
 # A FlyDSL kernel handed raw pointers (`from_c_void_p`), as the committed GEMMs are: out[:8] = a[:8].

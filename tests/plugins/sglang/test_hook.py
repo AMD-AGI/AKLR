@@ -5,6 +5,7 @@
 
 import importlib
 import importlib.metadata
+import importlib.util
 import inspect
 import itertools
 import pkgutil
@@ -70,8 +71,41 @@ def parameters(fn, *, defaults=True):
     ]
 
 
+# binds aiter's GEMMs as its globals only on ROCm, when it is imported
+ROCM_ONLY_MODULE = "sglang.srt.layers.quantization.fp8_utils"
+# the GPU of sglang's image, as torch describes it
+MI355X = SimpleNamespace(name="AMD Instinct MI355X", gcnArchName="gfx950:sramecc+:xnack-", major=9, minor=5)
+
+
+@pytest.fixture
+def resolve_on_its_gpu(monkeypatch):
+    """Resolves a target as sglang's image does on its MI355X. A target of ROCM_ONLY_MODULE is read from a copy of
+    that module executed under torch's answers for that GPU, which stand in for it (tests/AGENTS.md: no GPU); the
+    process's own modules are left as they are."""
+    asked = []  # sglang's is_hip, which caches its answer
+
+    def resolve(target):
+        if not target.startswith(f"{ROCM_ONLY_MODULE}."):
+            return pkgutil.resolve_name(target)
+        from sglang.srt.utils import is_hip
+
+        importlib.import_module(ROCM_ONLY_MODULE)  # its imports, as this machine imports them
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        monkeypatch.setattr(torch.cuda, "get_device_properties", lambda *device: MI355X)
+        is_hip.cache_clear()
+        asked.append(is_hip)
+        spec = importlib.util.find_spec(ROCM_ONLY_MODULE)
+        copy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copy)
+        return getattr(copy, target.removeprefix(f"{ROCM_ONLY_MODULE}."))
+
+    yield resolve
+    for is_hip in asked:
+        is_hip.cache_clear()  # its answer under the stand-in
+
+
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.target for declared in DECLARED])
-def test_every_route_takes_its_targets_parameters(declared):
+def test_every_route_takes_its_targets_parameters(resolve_on_its_gpu, declared):
     target, versions, route, around = declared
     if not hook.sglang_version_matches(installed_sglang(), versions):
         pytest.skip("declared for another sglang, which holds its target")
@@ -80,7 +114,7 @@ def test_every_route_takes_its_targets_parameters(declared):
         if around:  # it takes sglang's own call first, then the target's parameters
             assert taken[0][0] == "orig", taken[0]
             taken = taken[1:]
-        assert taken == parameters(pkgutil.resolve_name(target))
+        assert taken == parameters(resolve_on_its_gpu(target))
         return
     # A newer aiter than the installed one adds parameters at the end, which the route takes too.
     aiters = pkgutil.resolve_name(target)

@@ -29,6 +29,12 @@ class MegaMoeBaseline(DistOpBaseline):
 
         torch._C._distributed_c10d._register_process_group("mori", dist.group.WORLD)
         mori.shmem.shmem_torch_process_group_init("mori")
+        # aiter's first import (about 2 s) on every rank at once: the Candidate's build would make
+        # it under its lock, one rank after another
+        try:
+            import aiter  # noqa: F401
+        except Exception:  # noqa: BLE001, S110 -- the Candidate's build imports it again and reports it
+            pass
 
     def teardown(self):
         """Drops the MegaMoEV2 instances, whose buffers are on mori's heap, then the heap."""
