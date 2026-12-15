@@ -34,7 +34,6 @@
    "--disable-radix-cache",
    "--watchdog-timeout",
    "3600",
-   "--enable-amd-monokernel",
    "--engram-config",
    "{\"placement\": \"cpu\"}",
    "--host",
@@ -43,6 +42,7 @@
    "${E2E_PORT}"
   ],
   "env": {
+   "SGLANG_PLUGINS": "aklr",
    "HF_HUB_OFFLINE": "1",
    "SGLANG_USE_ROCM700A": "0",
    "TORCH_BLAS_PREFER_HIPBLASLT": "1",
@@ -52,14 +52,6 @@
    "SGLANG_SIMULATE_ACC_LEN": "4.07",
    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
    "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token"
-  },
-  "mode_env": {
-   "disabled": {
-    "SGLANG_PLUGINS": "sgl_amd_mono"
-   },
-   "enabled": {
-    "SGLANG_PLUGINS": "aklr"
-   }
   }
  },
  "runtime": {
@@ -67,5 +59,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "SGLang v1.0.0 cookbook's MI355X High-Throughput command at TP4 with the radix cache off and --enable-amd-monokernel; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. The engram host table is --engram-config placement cpu (1.0 dropped the SGLANG_*ENGRAM_HOST_TABLE* env), and SGLANG_HIP_DSV41_INDEX_K_PAGE8=0 (1.0's default) in both modes, since the image's own monokernel plugin refuses PAGE8. mode_env picks one monokernel plugin a mode: AKLR off serves the image's own spec, AKLR on AKLR's own DeepSeek-V4.1 spec."
+ "notes": "SGLang v1.0.0 cookbook's MI355X High-Throughput command at TP4 with the radix cache off; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. The engram host table is --engram-config placement cpu (1.0 dropped the SGLANG_*ENGRAM_HOST_TABLE* env), and SGLANG_HIP_DSV41_INDEX_K_PAGE8=0 (1.0's default). No --enable-amd-monokernel: the image's own monokernel plugin crashes on its SGLang at capture, so both modes run SGLang's forward. SGLANG_PLUGINS=aklr leaves that plugin out."
 }
