@@ -611,9 +611,10 @@ def _hit(experts: Experts, given: dict | None, rows: int) -> tuple[float, str]:
     ), "uniform (no capture: reads more than serving)"
 
 
-def hits_of(text: str, counts: tuple[int, ...]) -> dict[int, dict]:
+def hits_of(text: str, counts: tuple[int, ...] | None) -> dict[int, dict]:
     """{experts a layer: {rows: experts read}} from `fuse_kernel hits` output, or from a JSON object of that shape;
-    a scenario goes to the expert count its name carries (n_experts384, n_experts=128)."""
+    a scenario goes to the expert count its name carries (n_experts384, n_experts=128). `counts` the expert counts
+    wanted; None keeps every scenario (one with no count in its name under None, the rows of those merged)."""
     text = text.strip()
     if text.startswith("{"):  # `routes --hits`: its measured widths (a missing one is no count)
         from .routes import measured
@@ -626,7 +627,9 @@ def hits_of(text: str, counts: tuple[int, ...]) -> dict[int, dict]:
         elif '"experts_hit":' in line:
             found = re.search(r"n_experts\D{0,2}(\d+)", scenario)
             n = int(found[1]) if found else None
-            if n in counts:
+            if counts is None:
+                out.setdefault(n, {}).update(json.loads(line.split(":", 1)[1]))
+            elif n in counts:
                 out[n] = json.loads(line.split(":", 1)[1])
     return out
 

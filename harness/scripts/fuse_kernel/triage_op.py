@@ -396,7 +396,9 @@ def load_hits(given: str | Path) -> set[int]:
     """The rows a MoE's routing was recorded at (`fuse_kernel hits`' {experts: {rows: distinct}})."""
     from . import price
 
-    found = price.hits_of(Path(given).read_text(), ())
+    found = price.hits_of(
+        Path(given).read_text(), None
+    )  # every scenario's rows, whatever expert count its name has
     return {int(r) for by_rows in found.values() for r in by_rows}
 
 
