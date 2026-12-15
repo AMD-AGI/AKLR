@@ -1976,19 +1976,27 @@ def _run_profile(case: str = "", iterations: int = 6) -> int:
 def _profile_case(case: str = "", iterations: int = 6) -> None:
     """``iterations`` calls of the candidate on ``case``'s inputs (the largest workload's without one): eager, no timer,
     nothing else dispatched, so a profiler pass sees the candidate's kernels alone (forge/pmc_round.py runs one a case
-    and counter group)."""
+    and counter group). A workload with served sets is those sets, `<workload>#served<i>`: its name asks for each of
+    them, as ``--bench-case`` reads it."""
     calls = _calls(_device())
-    if case and case not in calls:
-        raise SystemExit(f"--profile-case {case}: no such case; the task has {', '.join(calls)}")
-    chosen = case or max(
-        calls,
-        key=lambda case_id: sum(
-            int(part.split("=")[1]) for part in case_id.split("#")[0].split("/")[-1].split(",")
-        ),
-    )
+    if case:
+        chosen = [case_id for case_id in calls if case_id == case or case_id.split("#served")[0] == case]
+        if not chosen:
+            names = ", ".join(dict.fromkeys(case_id.split("#served")[0] for case_id in calls))
+            raise SystemExit(f"--profile-case {case}: no such case; the task has {names}")
+    else:
+        chosen = [
+            max(
+                calls,
+                key=lambda case_id: sum(
+                    int(part.split("=")[1]) for part in case_id.split("#")[0].split("/")[-1].split(",")
+                ),
+            )
+        ]
     candidate = _load_candidate()
-    for _ in range(iterations):
-        candidate.run(**calls[chosen])
+    for case_id in chosen:
+        for _ in range(iterations):
+            candidate.run(**calls[case_id])
     _synchronize()
 
 
