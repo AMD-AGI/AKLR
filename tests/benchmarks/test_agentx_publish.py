@@ -185,7 +185,7 @@ def test_the_site_workflow_deploys_only_after_main_runs():
     site = workflow("site.yaml")
     run = site[True]["workflow_run"]
     assert (run["workflows"], run["types"], run["branches"]) == (
-        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-render"],
+        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-render", "AKLR-crystal-site-data"],
         ["completed"],
         ["main"],
     )
