@@ -91,11 +91,10 @@ def _box(a) -> str:
     """A node's box: the stack's image (pulled where missing), read-only weights, the daily pod's memory cap."""
     if not a.image:
         return ""
-    # --memory 1900g: the memory limit of the daily's CI pod, so a node's box is no roomier than the pod it stands in for
     return (
         f" --image {q(a.image)} --pull"
         + (f" --ro {q(a.ro)}" if a.ro else "")
-        + " --memory 1900g"
+        + (f" --memory {q(a.box_memory)}" if a.box_memory else "")
         + (f" --jit-seed {q(a.jit_seed)}" if a.jit_seed else "")
         + (" --cold-jit" if a.cold_jit else "")
     )
@@ -475,9 +474,8 @@ def _check(a) -> list[str]:
 
 def _hold_idle(a) -> list[str]:
     """--pair on a node's host (--image): the node's other cards held idle under gpulock while the arms run, as a pod's
-    runner holds the whole pod (a filler or another's run beside a timed arm reads in it: a milestone's c48 -2.7% with a
-    filler on cards 4-7). The hold is taken before the first arm, or the arms do not start; it ends with the run."""
-    idle = [c for c in POD_GPUS.split(",") if c not in a.gpus.split(",")]
+    runner holds the whole pod (a filler or another's run beside a timed arm reads in it). The hold is taken before the first arm, or the arms do not start; it ends with the run."""
+    idle = [c for c in a.node_gpus.split(",") if c not in a.gpus.split(",")]
     if not (a.image and a.pair and idle):
         return []
     cards = ",".join(idle)
@@ -528,6 +526,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--client", required=True, help="InferenceX's inferencex-e2e directory")
     ap.add_argument("--gpus", default="0,1,2,3", help="the cards the servers run on")
+    ap.add_argument(
+        "--node-gpus",
+        default=POD_GPUS,
+        help="--image: all the cards of the node; the ones beside --gpus are held idle under gpulock during a timed pair",
+    )
+    ap.add_argument(
+        "--box-memory",
+        default="1900g",
+        help="--image: the memory cap of a node's box (docker --memory): the limit of the daily's CI pod, so a node's "
+        "box is no roomier than the pod it stands in for; empty: none",
+    )
     ap.add_argument("--work", help="the run's directory on the machine's own disk (default /tmp/NAME)")
     ap.add_argument(
         "--hold",
