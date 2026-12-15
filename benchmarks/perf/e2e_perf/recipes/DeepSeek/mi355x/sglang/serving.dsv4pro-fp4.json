@@ -18,6 +18,10 @@
    "${E2E_PORT}",
    "--attention-backend",
    "dsv4",
+   "--enable-prefill-cp",
+   "--cp-strategy",
+   "interleave",
+   "--enable-cp-decode-attn-tp",
    "--chunked-prefill-size",
    "16384",
    "--disable-radix-cache",
@@ -64,5 +68,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "SGLang cookbook's MI355X Pro Official low-latency command (TP8, DSpark) with the radix cache off for random input, admitting 32 as InferenceX's last DeepSeek-V4-Pro MI355X lane at c16, with its DSpark block size 6 at its golden AL 3.77 and its unified FP8 KV cache (SGLANG_DSV4_UNIFIED_KV_FP8)."
+ "notes": "SGLang cookbook's MI355X Pro Official low-latency command (TP8, DSpark) with the radix cache off for random input and interleave prefill context parallelism (InferenceX's last DeepSeek-V4-Pro MI355X lane from c16; here at every concurrency, one server for all), admitting 32 as InferenceX's last DeepSeek-V4-Pro MI355X lane at c16, with its DSpark block size 6 at its golden AL 3.77 and its unified FP8 KV cache (SGLANG_DSV4_UNIFIED_KV_FP8)."
 }
