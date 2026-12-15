@@ -37,7 +37,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: benchmarks/perf
+        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,7 +62,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BOT_LOGIN: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
         run: |
-          bash ../../.github/scripts/commit_site_data.sh agentx \
+          bash ../.github/scripts/commit_site_data.sh agentx \
             "agentx: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m agentx rerender
 
@@ -75,7 +75,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: benchmarks/perf
+        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,7 +98,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
         run: |
-          bash ../../.github/scripts/commit_site_data.sh e2e \
+          bash ../.github/scripts/commit_site_data.sh e2e \
             "e2e: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m e2e_perf rerender
 
@@ -138,6 +138,6 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          PYTHONPATH=benchmarks/kernels bash .github/scripts/commit_site_data.sh kernels \
+          PYTHONPATH=benchmarks bash .github/scripts/commit_site_data.sh kernels \
             "kernels: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m kernels_report --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"
