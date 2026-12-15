@@ -1,11 +1,13 @@
 name: book-gpu-verify
 # The GPU check of the weekly book change (harness/automations/shepherd, weekly-book-update): no model. When a run of
-# weekly-book-update ends, the claims its agent wrote (book-verify: a manifest and its tests) run on a SaFE GPU node,
+# weekly-book-update ends, the claims its agent wrote (book-verify: a manifest and its tests) run on a Primus-SaFE GPU node in a development workspace,
 # each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
 # run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
 # A person hands on a run workflow_run does not (one on another ref: workflow_run runs main's files and follows main's
 # runs alone) by dispatching this with that run's number, and the update after it with this run's (`verify_run`).
+# Dispatched with `probe`, it runs no claim and submits no pod: it prints what the runner's SaFE key sees of the
+# workspaces the claims go to (the nodes, the free GPUs), whatever SaFE answers, the refusals too.
 
 on:
   workflow_run:
@@ -15,9 +17,14 @@ on:
   workflow_dispatch:
     inputs:
       claims_run:
-        description: A run of weekly-book-update whose claims (the artifact book-verify) to run on the GPUs
-        required: true
+        description: A run of weekly-book-update whose claims (the artifact book-verify) to run on the GPUs; none with probe
+        required: false
         type: string
+      probe:
+        description: Run no claim, print what the runner's SaFE key sees of the development workspaces and the CI one
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: book-gpu-verify
@@ -30,10 +37,17 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
   VERIFY: harness/automations/shepherd/scripts/book_verify.py
   MAX_ROUNDS: '1'
+  # The claims go where people develop, not to the workspace of the CI jobs, and never to a queue there: the job looks
+  # at the nodes first (safe_gpu_job.py), takes the first workspace with a node that has the pair free, and looks again
+  # for SAFE_FREE_WAIT_MINUTES when there is none (no place in any queue held); then every claim is NOT_RUN with the
+  # free GPUs found as the reason. A pod no node takes in SAFE_PENDING_MINUTES is given up too.
+  SAFE_WORKSPACES: crusoe-hyperloom-dev,crusoe-primus-turbo-dev
 
 jobs:
   plan:
-    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.probe)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -48,6 +62,11 @@ jobs:
       image: ${{ steps.plan.outputs.image }}
       aiter: ${{ steps.plan.outputs.aiter }}
     steps:
+      - name: Refuse a dispatch that names no run
+        if: github.event_name == 'workflow_dispatch' && inputs.claims_run == ''
+        run: |
+          echo "::error::claims_run names the run of weekly-book-update whose claims to run"
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -116,16 +135,30 @@ jobs:
           name: book-verify-results
           path: ${{ runner.temp }}/results/
 
+  # What the SaFE key of the runners sees of the workspaces: no GPU, no pod, SaFE's answers printed as they are.
+  probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe
+    runs-on: aklr-safe
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the nodes and the workspaces with the runner's SaFE key
+        run: python3 .github/scripts/safe_gpu_job.py probe
+
   gpu:
     needs: plan
     if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
     runs-on: aklr-safe
-    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
-    timeout-minutes: 480
+    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the minutes it looks for a node.
+    timeout-minutes: 200
     env:
       TIMEOUT_MINUTES: 150
-      # SaFE counts from the dispatch, the wait for a node included: the job's own limit
-      SAFE_TIMEOUT_MINUTES: 480
+      # SaFE counts from the dispatch: the job's own limit, under the 3 hours a development workspace lets a pod live
+      SAFE_TIMEOUT_MINUTES: 180
+      SAFE_FREE_WAIT_MINUTES: 10
+      SAFE_PENDING_MINUTES: 5
       # The claims run two at a time, each on a pair of GPUs (book_verify.py), one pair after another on two GPUs: the
       # whole claim list takes about 35 minutes there (12 on eight). Two GPUs and their share of the node's CPUs and
       # memory is what SaFE is asked for, not the whole node.
@@ -201,8 +234,10 @@ jobs:
           mkdir -p "$results"
           [[ -f $results/manifest.json ]] || cp .book-verify/manifest.json "$results/"
           [[ ! -f .book-verify/corrections.tsv ]] || cp .book-verify/corrections.tsv "$results/"
-          # A run that ended before the claims ran (no node, a timeout) leaves every claim NOT_RUN.
-          [[ -f $results/results.json ]] || jq '{claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: "the GPU job did not finish", runs: []}}) | from_entries)}' \
+          # A run that ended before the claims ran (no GPU free, a timeout) leaves every claim NOT_RUN, for the reason
+          # safe_gpu_job.py left when no node had the GPUs free.
+          why=$(head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN" 2> /dev/null || echo "the GPU job did not finish")
+          [[ -f $results/results.json ]] || jq --arg why "$why" '{claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: $why, runs: []}}) | from_entries)}' \
             .book-verify/manifest.json > "$results/results.json"
           jq --argjson round "${{ needs.plan.outputs.round }}" --argjson pr "${{ needs.plan.outputs.pr }}" \
             --arg run_url "$RUN_URL" '. + {pr: $pr, round: $round, run_url: $run_url}' "$results/results.json" \

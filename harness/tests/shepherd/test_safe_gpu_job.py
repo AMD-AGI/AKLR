@@ -1,9 +1,14 @@
-"""The workload .github/scripts/safe_gpu_job.py asks SaFE for: the whole node unless a job names fewer GPUs."""
+"""The workload .github/scripts/safe_gpu_job.py asks SaFE for: the whole node unless a job names fewer GPUs, in the
+workspace of the jobs' own unless a job names others and one of them has the GPUs free."""
 
 import base64
 import importlib.util
 import json
+import time
+import types
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -22,25 +27,61 @@ ENV = {
 }
 
 
-def payload_for(monkeypatch, **env):
-    """The body create() posts, for a job whose environment is ENV and ``env``."""
+def deployment_for(monkeypatch, nodes=None, **env):
+    """The module, a deployment of a job whose environment is ENV and ``env``, what it posted and which workspaces
+    it asked the nodes of. ``nodes`` maps a workspace to the free GPUs of each of its nodes."""
     spec = importlib.util.spec_from_file_location("safe_gpu_job", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for name in ("SAFE_GPUS", "SAFE_MEMORY", "SAFE_TIMEOUT_MINUTES", "SAFE_WORKSPACE_STORAGE", "PASS_ENV"):
+    for name in (
+        "SAFE_GPUS",
+        "SAFE_MEMORY",
+        "SAFE_TIMEOUT_MINUTES",
+        "SAFE_WORKSPACE_STORAGE",
+        "SAFE_WORKSPACES",
+        "SAFE_FREE_WAIT_MINUTES",
+        "SAFE_PENDING_MINUTES",
+        "PASS_ENV",
+    ):
         monkeypatch.delenv(name, raising=False)
     for name, value in {**ENV, **env}.items():
         monkeypatch.setenv(name, value)
-    posted = []
+    posted, looked = [], []
     deployment = module.Deployment.__new__(module.Deployment)
     deployment.name = "aklr-1-1-gpu"
-    # SaFE answers the first GET with the workload, so create() does not wait
-    deployment.api = lambda method, suffix="", payload=None, allow=(): (
-        posted.append(payload) if method == "POST" else {"workloadId": deployment.name}
-    )
+
+    def api(method, suffix="", payload=None, allow=(), url=None):
+        if url == module.Deployment.NODES:
+            workspace = parse_qs(urlsplit(suffix).query)["workspaceId"][0]
+            looked.append(workspace)
+            return {"items": [{"availResources": {"amd.com/gpu": free}} for free in nodes[workspace]]}
+        # SaFE answers the first GET with the workload, so create() does not wait
+        return posted.append(payload) if method == "POST" else {"workloadId": deployment.name}
+
+    deployment.api = api
+    return module, deployment, posted, looked
+
+
+def payload_for(monkeypatch, nodes=None, **env):
+    """The body create() posts, for a job whose environment is ENV and ``env``."""
+    _, deployment, posted, _ = deployment_for(monkeypatch, nodes, **env)
     deployment.create("true\n")
     (body,) = posted
     return body
+
+
+def clock(monkeypatch, module):
+    """The module's own time, which moves only as the module sleeps, and a module that never stops is told so."""
+    now, slept = [1_000_000.0], []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        assert len(slept) < 2000, "the module sleeps for ever"
+        now[0] += seconds
+
+    fake = types.SimpleNamespace(time=lambda: now[0], sleep=sleep, strftime=time.strftime, gmtime=time.gmtime)
+    monkeypatch.setattr(module, "time", fake)
+    return fake
 
 
 def test_a_job_that_names_no_gpus_asks_for_the_whole_node(monkeypatch):
@@ -87,3 +128,215 @@ def test_the_script_the_pod_runs_is_the_one_handed_in(monkeypatch):
     body = payload_for(monkeypatch, SAFE_GPUS="2")
     assert base64.b64decode(body["env"]["AKLR_SCRIPT"]) == b"true\n"
     assert json.loads(json.dumps(body))["env"]["TIMEOUT_MINUTES"] == "150"
+
+
+def test_a_job_that_names_no_workspaces_goes_to_its_own_without_looking_and_is_let_off_the_low_use_stop(
+    monkeypatch,
+):
+    _, deployment, posted, looked = deployment_for(monkeypatch, SAFE_GPUS="2")
+    deployment.create("true\n")
+    (body,) = posted
+    assert body["workspaceId"] == "crusoe-hyperloom-cicd" and body["lowUtilizationExempt"] is True
+    assert looked == []
+
+
+def test_a_job_that_names_workspaces_goes_to_the_first_with_a_node_that_has_its_gpus_free(monkeypatch):
+    nodes = {"hl-dev": [0, 1, 0], "turbo-dev": [0, 2], "third": [8]}
+    body = payload_for(monkeypatch, nodes, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev,third")
+    assert body["workspaceId"] == "turbo-dev"
+    # a workspace other than the jobs' own keeps its limits on low use: the job is not let off them
+    assert "lowUtilizationExempt" not in body
+    # nothing else of the workload changes with the workspace
+    own = payload_for(monkeypatch, SAFE_GPUS="2")
+    assert {k: v for k, v in body.items() if k not in {"workspaceId", "lowUtilizationExempt"}} == {
+        k: v for k, v in own.items() if k not in {"workspaceId", "lowUtilizationExempt"}
+    }
+
+
+def test_the_first_workspace_with_the_gpus_free_takes_the_job_and_the_others_are_not_asked(monkeypatch):
+    module, deployment, posted, looked = deployment_for(
+        monkeypatch, {"hl-dev": [2], "turbo-dev": [8]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+    )
+    deployment.create("true\n")
+    assert posted[0]["workspaceId"] == "hl-dev" and looked == ["hl-dev"]
+
+
+def test_a_workspace_that_the_job_may_use_and_has_no_nodes_is_not_one_with_gpus_free(monkeypatch):
+    body = payload_for(
+        monkeypatch, {"empty": [], "turbo-dev": [4]}, SAFE_GPUS="4", SAFE_WORKSPACES="empty,turbo-dev"
+    )
+    assert body["workspaceId"] == "turbo-dev"
+
+
+def test_a_job_that_finds_no_node_with_its_gpus_free_asks_for_no_pod(monkeypatch):
+    module, deployment, posted, looked = deployment_for(
+        monkeypatch, {"hl-dev": [0, 1], "turbo-dev": [1]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+    )
+    clock(monkeypatch, module)
+    with pytest.raises(
+        module.NoGpu, match=r"no node of hl-dev, turbo-dev has 2 GPUs free .*hl-dev 1, turbo-dev 1"
+    ):
+        deployment.create("true\n")
+    assert posted == [] and looked == ["hl-dev", "turbo-dev"]
+
+
+def test_a_job_that_may_wait_looks_again_every_two_minutes_and_takes_what_has_come_free(monkeypatch):
+    nodes = {"hl-dev": [0]}
+    module, deployment, posted, looked = deployment_for(
+        monkeypatch, nodes, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="10"
+    )
+    fake = clock(monkeypatch, module)
+    sleeps = []
+    sleep = fake.sleep
+    fake.sleep = lambda seconds: (sleeps.append(seconds), sleep(seconds), nodes.update({"hl-dev": [0, 2]}))
+    deployment.create("true\n")
+    assert posted[0]["workspaceId"] == "hl-dev" and looked == ["hl-dev", "hl-dev"] and sleeps == [120]
+
+
+def test_a_job_that_may_wait_gives_up_after_its_minutes(monkeypatch):
+    module, deployment, posted, looked = deployment_for(
+        monkeypatch, {"hl-dev": [0]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="5"
+    )
+    clock(monkeypatch, module)
+    with pytest.raises(module.NoGpu):
+        deployment.create("true\n")
+    # at 0, 2 and 4 minutes it looked and slept; at 6 it looked and gave up
+    assert posted == [] and len(looked) == 4
+
+
+@pytest.mark.parametrize(
+    ("workspaces", "wait"), [("", "0"), (",", "0"), ("hl-dev", "x"), ("hl-dev", "-1"), ("hl-dev", "1.5")]
+)
+def test_workspaces_and_minutes_that_are_none_are_refused(monkeypatch, workspaces, wait):
+    with pytest.raises(ValueError, match="SAFE_WORKSPACES"):
+        payload_for(monkeypatch, {"hl-dev": [8]}, SAFE_WORKSPACES=workspaces, SAFE_FREE_WAIT_MINUTES=wait)
+
+
+def collected(monkeypatch, tmp_path, states, **env):
+    """collect() of a job whose workload answers each GET with the next of ``states``, the last one for good."""
+    module, deployment, _, _ = deployment_for(monkeypatch, **env)
+    clock(monkeypatch, module)
+    answers = iter(states)
+    last = []
+
+    def api(method, suffix="", payload=None, allow=(), url=None):
+        last[:] = [next(answers, last[0] if last else None)]
+        return last[0]
+
+    deployment.api = api
+    return deployment.collect(tmp_path / "reports")
+
+
+def test_a_pod_no_node_takes_in_the_minutes_the_job_names_is_given_up(monkeypatch, tmp_path):
+    waiting = {"phase": "Pending", "message": "waiting for resources", "pods": []}
+    with pytest.raises(
+        RuntimeError, match="no node took the pod in 5 minutes: Pending waiting for resources"
+    ) as raised:
+        collected(monkeypatch, tmp_path, [waiting], SAFE_PENDING_MINUTES="5")
+    assert type(raised.value).__name__ == "NoGpu"
+
+
+def test_a_pod_on_its_node_is_not_given_up_for_the_minutes_the_job_names(monkeypatch, tmp_path):
+    # on its node, waiting for the image: the job's own hour for that stands, not the minutes for a node
+    scheduled = {"phase": "Pending", "message": "", "pods": [{"podId": "p", "hostIP": "10.0.0.1"}]}
+    gone = {"phase": "Stopped"}
+    with pytest.raises(RuntimeError, match="ended before the tests: Stopped") as raised:
+        collected(monkeypatch, tmp_path, [scheduled] * 100 + [gone], SAFE_PENDING_MINUTES="5")
+    assert type(raised.value).__name__ == "RuntimeError"
+
+
+def test_a_job_that_names_no_minutes_for_a_node_waits_for_one(monkeypatch, tmp_path):
+    waiting = {"phase": "Pending", "message": "", "pods": []}
+    gone = {"phase": "Stopped"}
+    with pytest.raises(RuntimeError, match="ended before the tests: Stopped") as raised:
+        collected(monkeypatch, tmp_path, [waiting] * 1000 + [gone])
+    assert type(raised.value).__name__ == "RuntimeError"
+
+
+def test_a_number_of_minutes_for_a_node_that_is_none_is_refused(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="SAFE_PENDING_MINUTES"):
+        collected(monkeypatch, tmp_path, [{"phase": "Pending", "pods": []}], SAFE_PENDING_MINUTES="soon")
+
+
+def test_why_no_gpu_ran_the_job_is_left_for_its_later_steps(monkeypatch, tmp_path, capsys):
+    module, *_ = deployment_for(monkeypatch)
+    code = module.report_no_gpu(module.NoGpu("no node of a has 2 GPUs free"), tmp_path / "gpu-reports")
+    assert code == 75
+    assert (tmp_path / "gpu-reports" / "NOT_RUN").read_text() == "no node of a has 2 GPUs free\n"
+    assert "::warning::NOT_RUN, no node of a has 2 GPUs free" in capsys.readouterr().out
+
+
+def test_a_workspace_whose_nodes_come_back_as_null_has_no_gpus_free(monkeypatch):
+    module, deployment, posted, _ = deployment_for(
+        monkeypatch, {"turbo-dev": [2]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+    )
+    original = deployment.api
+
+    def api(method, suffix="", payload=None, allow=(), url=None):
+        # SaFE answers 200 with items null for a workspace the key may not read: nothing free there, not an error
+        if url == module.Deployment.NODES and "hl-dev" in suffix:
+            return {"items": None}
+        return original(method, suffix, payload, allow, url)
+
+    deployment.api = api
+    deployment.create("true\n")
+    assert posted[0]["workspaceId"] == "turbo-dev"
+
+
+def probe_of(monkeypatch, answers, **env):
+    """The lines probe() prints for a runner whose key SaFE answers with ``answers``, (what, workspace) to a body or
+    to the code of a refusal, and what the probe posted."""
+    module, deployment, posted, _ = deployment_for(monkeypatch, **env)
+
+    def api(method, suffix="", payload=None, allow=(), url=None):
+        assert (
+            method == "GET"
+            and payload is None
+            and url in {module.Deployment.NODES, module.Deployment.WORKSPACES}
+        )
+        if url == module.Deployment.NODES:
+            key = ("nodes", parse_qs(urlsplit(suffix).query)["workspaceId"][0])
+        else:
+            key = ("workspace", suffix.lstrip("/"))
+        if isinstance(answers[key], int):
+            raise HTTPError(url, answers[key], f"Forbidden from GET {suffix}: no", {}, None)
+        return answers[key]
+
+    deployment.api = api
+    return deployment.probe(), posted
+
+
+def test_a_probe_prints_what_the_key_sees_of_each_workspace_and_submits_nothing(monkeypatch, capsys):
+    quota = {"phase": "Running", "totalQuota": {"amd.com/gpu": 144}, "availQuota": {"amd.com/gpu": 96}}
+    nodes = [{"availResources": {"amd.com/gpu": 0}}, {"availResources": {"amd.com/gpu": 3}}]
+    lines, posted = probe_of(
+        monkeypatch,
+        {
+            ("nodes", "hl-dev"): {"items": nodes},
+            ("workspace", "hl-dev"): quota,
+            ("nodes", "turbo-dev"): {"items": None},
+            ("workspace", "turbo-dev"): 403,
+            ("nodes", "crusoe-hyperloom-cicd"): {"items": []},
+            ("workspace", "crusoe-hyperloom-cicd"): quota,
+        },
+        SAFE_WORKSPACES="hl-dev,turbo-dev",
+    )
+    assert lines == [
+        "hl-dev nodes: HTTP 200, 2 nodes, free GPUs per node [0, 3]",
+        "hl-dev workspace: HTTP 200, Running, GPUs 96 free of 144 by its quota",
+        "turbo-dev nodes: HTTP 200, 0 nodes, free GPUs per node []",
+        "turbo-dev workspace: HTTP 403 Forbidden from GET /turbo-dev: no",
+        "crusoe-hyperloom-cicd nodes: HTTP 200, 0 nodes, free GPUs per node []",
+        "crusoe-hyperloom-cicd workspace: HTTP 200, Running, GPUs 96 free of 144 by its quota",
+    ]
+    assert capsys.readouterr().out.splitlines() == lines and posted == []
+
+
+def test_a_probe_writes_the_lines_to_the_step_summary(monkeypatch, tmp_path):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    probe_of(
+        monkeypatch,
+        {("nodes", "crusoe-hyperloom-cicd"): {"items": []}, ("workspace", "crusoe-hyperloom-cicd"): 401},
+    )
+    assert "crusoe-hyperloom-cicd workspace: HTTP 401" in summary.read_text()

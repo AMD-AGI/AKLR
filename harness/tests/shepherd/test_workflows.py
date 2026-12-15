@@ -1566,17 +1566,35 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
             "inputs": {
                 "claims_run": {
                     "description": "A run of weekly-book-update whose claims (the artifact book-verify) to run on "
-                    "the GPUs",
-                    "required": True,
+                    "the GPUs; none with probe",
+                    "required": False,
                     "type": "string",
-                }
+                },
+                "probe": {
+                    "description": "Run no claim, print what the runner's SaFE key sees of the development "
+                    "workspaces and the CI one",
+                    "required": False,
+                    "type": "boolean",
+                    "default": False,
+                },
             }
         },
     }
-    plan, gpu, report = (workflow["jobs"][name] for name in ("plan", "gpu", "report"))
+    plan, gpu, report, probe = (workflow["jobs"][name] for name in ("plan", "gpu", "report", "probe"))
     assert plan["if"] == (
-        "github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'"
+        "github.event.workflow_run.conclusion == 'success' || "
+        "(github.event_name == 'workflow_dispatch' && !inputs.probe)"
     )
+    # a dispatch that names no run to verify and is no probe stops at the first step, not as a run of nothing
+    refuse = plan["steps"][0]
+    assert refuse["if"] == "github.event_name == 'workflow_dispatch' && inputs.claims_run == ''"
+    assert "claims_run names the run" in refuse["run"]
+    # the probe reads, on a runner that reaches SaFE, and nothing else: no GPU job's steps, no pod
+    assert probe["if"] == "github.event_name == 'workflow_dispatch' && inputs.probe"
+    assert probe["runs-on"] == "aklr-safe" and "needs" not in probe
+    assert [step.get("run") for step in probe["steps"] if "run" in step] == [
+        "python3 .github/scripts/safe_gpu_job.py probe"
+    ]
     # every download of the claims takes the run that ended, or the one a person names
     text = (LOCKS / f"{VERIFY}.yaml").read_text()
     assert text.count("run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}") == 3
@@ -1591,6 +1609,13 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS SAFE_GPUS"
     # SaFE is asked for the pairs the claims run on, not the node: an even number, and the same GPUs the run is told
     assert gpu["env"]["SAFE_GPUS"] in (2, 4, 6, 8)
+    # the pair goes to a development workspace that has it free now: the job looks, never queues there for long, and
+    # the pod lives under the 3 hours a development workspace allows
+    assert workflow["env"]["SAFE_WORKSPACES"] == "crusoe-hyperloom-dev,crusoe-primus-turbo-dev"
+    assert 0 <= gpu["env"]["SAFE_FREE_WAIT_MINUTES"] <= 15 and 0 < gpu["env"]["SAFE_PENDING_MINUTES"] <= 10
+    assert gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180 and gpu["timeout-minutes"] <= 240
+    mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
+    assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"] and '--arg why "$why"' in mark["run"]
     pack = next(
         step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
     )
