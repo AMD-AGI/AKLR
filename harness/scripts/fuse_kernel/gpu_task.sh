@@ -28,7 +28,8 @@
 #   gpu_task.sh keep  --work DIR --tag T --to DIR
 #
 # box: a container that sees only the job's cards (a job that sees some cards: the render nodes it sees; one that
-#   sees every card: those of --gpu N or N,M,..., which rocm-smi in the box then lists alone), capped at the job's cores, DIR mounted at the same path, the lock directory mounted, no core dumps; with --tree, AKLR's stack
+#   sees every card: those of --gpu N or N,M,..., which rocm-smi in the box then lists alone), capped at CPUS cores (the host's by
+#   default), DIR mounted at the same path, the lock directory mounted, no core dumps; with --tree, AKLR's stack
 #   for the framework installed from that checkout into DIR/cache (a checkout without .git is git-initialized
 #   first: the install reads its version from git). --memory caps the container's host memory as the daily CI pod's
 #   is (1900 GiB): a server that registers its host KV with the GPU driver (vLLM's CPU offload, about 209 GB a rank
@@ -365,7 +366,7 @@ run)
   if [ "$POD" = 1 ]; then
     INSIDE=$GPU  # no container: the job's cards by the pod's own numbers
   elif [ -n "$(tr -d '[:space:]' < "$WORK/cards" 2> /dev/null)" ]; then
-    INSIDE=$(python3 -c "import sys; cards = open(sys.argv[1]).read().split()[0].split(','); want = sys.argv[2].split(','); print(','.join(str(cards.index(g)) for g in want) if len(cards) > len(want) else '')" "$WORK/cards" "$GPU") \
+    INSIDE=$(python3 -c "import sys; cards = open(sys.argv[1]).read().split()[0].split(','); want = sys.argv[2].split(','); idx = [cards.index(g) for g in want]; print(','.join(map(str, idx)) if idx != list(range(len(cards))) else '')" "$WORK/cards" "$GPU") \
       || die "--gpu $GPU is not among the cards the box was made with ($(cat "$WORK/cards")): a box sees its own cards only; make one for these (box --name <another> --gpu $GPU, the same --work and --tree)"
   fi
   cat > "$WORK/logs/$TAG.sh" << EOF

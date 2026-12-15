@@ -255,9 +255,11 @@ fi
 # the container's own rule (container.sh step 4), read before anything starts: the loop's hours are the end less 20
 # minutes, and under 1.0 the container stops at once (mm_oproj3, 12-15: its prepare passed, the loop was refused, the
 # card idle meanwhile)
+# an --end with no zone is UTC; one with Z or an offset (+08:00) is what it says
+end_with_zone() { [[ $1 =~ (Z|[+-][0-9]{2}:?[0-9]{2})$ ]] && echo "$1" || echo "${1}Z"; }
 loop_hours() {
   local h
-  h=$(awk -v s="$(($(date -u -d "${1%Z}Z" +%s) - $(date -u +%s)))" 'BEGIN { printf "%.1f", int((s / 3600 - 1 / 3) * 10) / 10 }')
+  h=$(awk -v s="$(($(date -u -d "$(end_with_zone "$1")" +%s) - $(date -u +%s)))" 'BEGIN { printf "%.1f", int((s / 3600 - 1 / 3) * 10) / 10 }')
   awk -v h="$h" 'BEGIN { exit !(h >= 1.0) }' && return 0
   echo "only $h h of loop before $1 (the end less 20 minutes; the loop needs 1.0): a later --end, or --max-hours" \
     "1.0 (the loop then ends about $(date -u -d '+80 minutes' +%H:%M) UTC, past this end; 30 minutes of it the" \
@@ -271,6 +273,8 @@ if [[ $ACT == start || $ACT == --resume ]]; then  # the time boxes, whole second
   for v in FORGE_SESSION_SEC FORGE_PROFILE_SEC; do
     [[ ${!v:-60} =~ ^[0-9]+$ ]] && [ "${!v:-60}" -ge 60 ] || { echo "$v=${!v}: whole seconds, 60 or more" >&2; exit 2; }
   done
+  [[ ${FORGE_START_MIN:-0.98} =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "FORGE_START_MIN=$FORGE_START_MIN: a number (0.98)" >&2; exit 2; }
+  case ${FORGE_PMC:-start} in start | keep | off) ;; *) echo "FORGE_PMC=$FORGE_PMC: start, keep or off" >&2; exit 2 ;; esac
 fi
 if [ -n "$CKPT" ]; then
   [[ $CKPT =~ ^[0-9]+(\.[0-9]+)?:[0-9]+(\.[0-9]+)?(:[0-9]+)?$ ]] || { echo "--checkpoint MIN:LINE[:N], not $CKPT" >&2; exit 2; }
