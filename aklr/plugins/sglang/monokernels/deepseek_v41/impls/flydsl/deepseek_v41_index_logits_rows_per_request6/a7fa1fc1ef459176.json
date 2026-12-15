@@ -131,7 +131,8 @@
       "distribution": {
         "kind": "deepseekv41_walk_plan",
         "rows": "n_tokens",
-        "cols": "min(n_cols, 9216)",
+        "cols": "n_cols",
+        "draw_cols": "min(n_cols, 9216)",
         "rows_per_request": 6
       },
       "description": "The step's walk plan of seq_lens (deepseek_v41_index_walk_plan's), or one of longer lengths: the scorer stops each row at its seq_lens."

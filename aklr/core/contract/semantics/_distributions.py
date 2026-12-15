@@ -529,14 +529,16 @@ class Deepseekv41WalkPlanDistribution(Distribution):
     seeing ``cols`` columns, ``rows_per_request`` rows a request: [workgroups, 4] rows (lead,
     span, ch0, ch1), chunks [ch0, ch1) of 128 columns of a piece -- at most 6 adjacent rows of
     one request from lead -- split evenly at the smallest width that fits the workgroups; zeros
-    past the last task. Drawn for every row at ``cols`` columns, a plan that covers any lengths up to
-    them; any plan of the same pieces for lengths up to ``cols`` (a step's own) is in the domain."""
+    past the last task. Any plan of the same pieces for lengths up to ``cols`` (a step's own) is in
+    the domain; drawn for every row at ``draw_cols`` columns (at most ``cols``, the part of the
+    domain a benchmark times), a plan that covers any lengths up to them."""
 
     kind: Literal["deepseekv41_walk_plan"] = "deepseekv41_walk_plan"
     rows: str | int
     cols: str | int
+    draw_cols: str | int
     rows_per_request: str | int
-    expr_fields = ("rows", "cols", "rows_per_request")
+    expr_fields = ("rows", "cols", "draw_cols", "rows_per_request")
 
     def accepts_dtype(self, dtype):
         return dtype == DType.INT32
@@ -554,7 +556,7 @@ class Deepseekv41WalkPlanDistribution(Distribution):
 
     def _plan(self, ctas):
         # a row seeing at most 512 columns is not scored; 6 rows a piece, 128 columns a chunk
-        need = -(-self.cols // 128) if self.cols > 512 else 0
+        need = -(-self.draw_cols // 128) if self.draw_cols > 512 else 0
         pieces = self._pieces()
         live = need * len(pieces)
         lo = max(-(-live // ctas), 1)
@@ -570,6 +572,8 @@ class Deepseekv41WalkPlanDistribution(Distribution):
     def sample(self, shape, dtype, generator):
         import torch
 
+        if self.draw_cols > self.cols:
+            raise ValueError(f"draw_cols {self.draw_cols} is past cols {self.cols}")
         return torch.tensor(self._plan(shape[0]), dtype=torch_dtypes(dtype)[0]).reshape(shape)
 
     def contains(self, tensor, dtype):

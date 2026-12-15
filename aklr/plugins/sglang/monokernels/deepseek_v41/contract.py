@@ -1174,7 +1174,10 @@ DEEPSEEK_V41_INDEX_LOGITS = OpContract(
             (PLAN_CTAS, 4),
             _I32,
             Deepseekv41WalkPlanDistribution(
-                rows="n_tokens", cols=f"min(n_cols, {_SERVED_COLS})", rows_per_request="rows_per_request"
+                rows="n_tokens",
+                cols="n_cols",
+                draw_cols=f"min(n_cols, {_SERVED_COLS})",
+                rows_per_request="rows_per_request",
             ),
         ),
     },

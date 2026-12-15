@@ -7,8 +7,13 @@ import torch
 from aklr.core.contract.semantics import Deepseekv41WalkPlanDistribution, DType
 
 
-def _plan(rows, cols, rows_per_request, ctas=256):
-    distribution = Deepseekv41WalkPlanDistribution(rows=rows, cols=cols, rows_per_request=rows_per_request)
+def _plan(rows, cols, rows_per_request, ctas=256, draw_cols=None):
+    distribution = Deepseekv41WalkPlanDistribution(
+        rows=rows,
+        cols=cols,
+        draw_cols=cols if draw_cols is None else draw_cols,
+        rows_per_request=rows_per_request,
+    )
     return distribution, distribution.sample((ctas, 4), DType.INT32, None)
 
 
@@ -58,3 +63,14 @@ def test_walk_plan_rejects_a_gap_a_wrong_piece_and_a_stray_task():
     last = int((plan[:, 1] > 0).nonzero().max())
     past[last, 3] = 65
     assert not distribution.contains(past, DType.INT32)
+
+
+def test_walk_plan_domain_spans_cols_past_the_drawn_columns():
+    """Drawn at draw_cols, the domain still takes a plan of the full cols (a step past the timed lengths)."""
+    distribution, drawn = _plan(12, 65536, 1, draw_cols=9216)
+    assert int(drawn[:, 3].max()) == 72
+    _, full = _plan(12, 65536, 1)
+    assert int(full[:, 3].max()) == 512
+    assert distribution.contains(drawn, DType.INT32) and distribution.contains(full, DType.INT32)
+    with pytest.raises(ValueError):
+        _plan(1, 8192, 1, draw_cols=9216)
