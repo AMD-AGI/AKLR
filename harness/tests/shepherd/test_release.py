@@ -1624,6 +1624,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
             {"name": "audit", "status": "passed"},
             {"name": "bench", "status": "passed", "records": [record({"n": 1}), record({"n": 2})]}
             | {"demotions": [{}]},
+            {"name": "sanitize", "status": "passed", "records": [{"tool": "rocjitsu", "status": "clean"}]},
         ],
     }
     report["validators"][1]["records"].append(record({"n": 3}, "regressed", 0.9))
@@ -1635,16 +1636,36 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
         (artifacts / name / "report.json").write_text(json.dumps({**report, "head_sha": head}))
     (artifacts / "validation-check-vllm-test-1").mkdir()
     (artifacts / "validation-check-vllm-test-1/report.json").write_text(json.dumps({"validators": []}))
+    static = {
+        "head_sha": at["commit"],
+        "platform": {"hardware": "unknown"},
+        "validators": [
+            {"name": "sanitize", "status": "passed", "records": [{"tool": "rocjitsu", "status": "clean"}]},
+            {"name": "verify", "status": "passed", "path_records": [{"kernel": "kernel"}]},
+        ],
+    }
+    (artifacts / "validation-check-cpu-aiter-0of1-1").mkdir()
+    (artifacts / "validation-check-cpu-aiter-0of1-1/report.json").write_text(json.dumps(static))
     (artifacts / "validation-report-sglang-test-1").mkdir()
     result = perf(release, root, at["commit"], artifacts)
     assert (result["site_data"], result["models"], result["kernels"]) == (None, [], None)
-    aiter, vllm = result["validation"]
+    cpu, aiter, vllm = result["validation"]
+    assert cpu == {
+        "artifact": "validation-check-cpu-aiter-0of1-1",
+        "head_sha": at["commit"],
+        "matches_commit": True,
+        "hardware": "unknown",
+        "validators": {"sanitize": "passed", "verify": "passed"},
+        "points": 0,
+        "passed": 0,
+        "demoted": [],
+    }
     assert aiter == {
         "artifact": "validation-report-aiter-test-1",
         "head_sha": at["commit"],
         "matches_commit": True,
         "hardware": "MI355X",
-        "validators": {"audit": "passed", "bench": "passed"},
+        "validators": {"audit": "passed", "bench": "passed", "sanitize": "passed"},
         "points": 3,
         "passed": 2,
         "demoted": [
@@ -1661,6 +1682,26 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
     empty = perf(release, root, at["commit"])
     assert empty["site_data"] and empty["models"] == [] and empty["validation"] == []
     assert empty["kernels"] is None
+
+
+def test_a_rerun_replaces_only_the_reports_of_the_jobs_it_ran_again(release, history, tmp_path):
+    root, at = history
+    artifacts = tmp_path / "artifacts"
+    for name, status in (
+        ("validation-check-cpu-aiter-0of2-1", "passed"),
+        ("validation-check-cpu-aiter-1of2-1", "failed"),
+        ("validation-check-cpu-aiter-1of2-2", "passed"),
+        ("validation-report-aiter-test-1", "passed"),
+    ):
+        (artifacts / name).mkdir(parents=True)
+        report = {"head_sha": at["commit"], "validators": [{"name": "verify", "status": status}]}
+        (artifacts / name / "report.json").write_text(json.dumps(report))
+    validation = perf(release, root, at["commit"], artifacts)["validation"]
+    assert [(report["artifact"], report["validators"]) for report in validation] == [
+        ("validation-check-cpu-aiter-0of2-1", {"verify": "passed"}),
+        ("validation-check-cpu-aiter-1of2-2", {"verify": "passed"}),
+        ("validation-report-aiter-test-1", {"verify": "passed"}),
+    ]
 
 
 def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafting, capsys, monkeypatch):
