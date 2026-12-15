@@ -435,8 +435,11 @@ def _experts_apply(
             expert_tokens_meta,
             apply_router_weight_on_input,
         )
-    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone
-    self._park_route_output(route_output.view_as(output), expert_map)
+    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone. A row
+    # count of the MoE tail's is not that route's: its routes go without a mask, every one written (zeros for
+    # the other ranks' experts), for a tail that reads them all (the tail op, else vLLM's finalize without a map)
+    mask = None if n_tokens in moe_tail.committed_rows() else expert_map
+    self._park_route_output(route_output.view_as(output), mask)
     return None
 
 
