@@ -37,6 +37,17 @@ def _first(scale):
     return None if scale is None else scale.reshape(-1)[:1]
 
 
+def _batch_invariant() -> bool:
+    """Whether vLLM runs batch-invariant (``VLLM_BATCH_INVARIANT``): its ``unified_attention`` then never takes its
+    split-K launch, so a request's output does not depend on the batch. This op's segment count follows the batch
+    size (``segments_for``), so it stays vLLM's there."""
+    try:
+        from vllm import envs
+    except ImportError:
+        return False
+    return bool(envs.VLLM_BATCH_INVARIANT)
+
+
 @vllm_route(
     "vllm.v1.attention.backends.triton_attn.TritonAttentionImpl.forward",
     "vllm.v1.attention.backends.triton_attn.unified_attention",
@@ -107,10 +118,11 @@ def _unified_attention(
         or k.dtype != q.dtype
         or v.dtype != q.dtype
         or kv_quant_mode not in (None, 0, 1)  # vLLM's KVQuantMode: NONE, FP8_PER_TENSOR
+        or _batch_invariant()
         or k.element_size() == 1
         and (k_descale is None or v_descale is None)
         or q.element_size() == 1
-        and (q_descale is None or k.element_size() != 1)
+        and q_descale is None
     ):
         return FallbackReason.OUT_OF_CONTRACT
     result = triton_unified_attention(
