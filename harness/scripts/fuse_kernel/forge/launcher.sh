@@ -12,7 +12,7 @@
 #     --checkpoint: the run's checkpoint started with it (checkpoint.py, detached on the host, lines in
 #     <tag>/checkpoint.log): at MIN minutes the best over the start under LINE stops it after its round, and N rounds in
 #     a row without a KEEP stop it at any time; FORGE_CHECKPOINT_WEIGHTS=ROWS:W,... weights the cases by their row
-#     count (each case's m=<rows>). MSA's checkpoint (12-15), a script started beside the run, was not for 18 minutes
+#     count (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=). A checkpoint script started by hand beside a run was not for 18 minutes
 #   launcher.sh <tag> <gpu> <regime> stop [--now] [--reason TEXT]   (the reason goes to progress)
 #   launcher.sh <tag> <gpu> <regime> status
 #   launcher.sh <tag> <gpu> <regime> stress                          (driver.py --stress, after forge-finalize)

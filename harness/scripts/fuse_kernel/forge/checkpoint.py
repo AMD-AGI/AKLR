@@ -4,10 +4,10 @@
       --due-minutes MIN --line LINE [--no-keep N] [--weights ROWS:W,...] --stop CMD [--log FILE] [--poll S] [--now]
 
 At MIN minutes from its own start it reads the best kernel against the start: with --weights, each case's anchor over
-its best (the case's `m=<rows>`, weighted by W: the decode steps' calls at that row count), over the run's
+its best (the case's rows, `m=<rows>` or the schema's other row axis name, weighted by W: the decode steps' calls at that row count), over the run's
 search_start_mean_case_speedup; without, the best mean case speedup over the search start. Under LINE it runs CMD
 with the reason appended (launcher.sh's stop: the round in progress the last). Until then and after, every POLL
-seconds, N rounds in a row without a KEEP stop it the same way. It ends with the loop (LOOP_ENDED in PROGRESS) or
+seconds, N rounds in a row without a KEEP stop it the same way. It ends with the loop (a LOOP_ENDED written to PROGRESS after it started: a resume's earlier one is not the new loop's) or
 once it has stopped it. Unreadable: a line, no stop. --now: one reading, said, nothing waited for or stopped.
 
 What it closes (12-15): each run's checkpoint was a script of its own started beside it, and MSA's was not started
@@ -26,6 +26,20 @@ import time
 from pathlib import Path
 
 
+# the row axes of a case id, in the order forge_task's schema takes them (its _ROW_AXES, which this host-side script cannot
+# import; a test holds the two equal): a MoE's case is n_tokens=<rows>, not m=<rows>
+ROW_AXES = ("m", "n_tokens", "n_rows", "batch", "n_requests")
+
+
+def _rows(case_id: str):
+    """The match of a case id's rows (the first row axis it names), or None."""
+    for axis in ROW_AXES:
+        m = re.search(rf"\b{axis}=(\d+)", case_id)
+        if m:
+            return m
+    return None
+
+
 def reading(dashboard: Path, weights: dict[int, float] | None) -> tuple[float | None, str]:
     """(the best over the start, how), or (None, why unreadable)."""
     try:
@@ -37,7 +51,7 @@ def reading(dashboard: Path, weights: dict[int, float] | None) -> tuple[float | 
         num = den = 0.0
         per: dict[int, list[float]] = {}
         for case in d["cases"]:
-            m = re.search(r"\bm=(\d+)", case["case_id"])
+            m = _rows(case["case_id"])
             if (
                 not m
                 or int(m.group(1)) not in weights
@@ -79,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--no-keep", type=int, default=0, help="N rounds in a row without a KEEP stop the run (0: never)"
     )
-    ap.add_argument("--weights", default="", help="ROWS:W,... (each case's m=<rows>)")
+    ap.add_argument("--weights", default="", help="ROWS:W,... (each case's rows: m=, n_tokens=, n_rows=, batch= or n_requests=)")
     ap.add_argument("--stop", default="", help="the command that stops the run, the reason appended")
     ap.add_argument("--log", type=Path)
     ap.add_argument("--poll", type=float, default=60)
@@ -113,12 +127,17 @@ def main(argv: list[str] | None = None) -> int:
         + (f"; {a.no_keep} rounds in a row without a KEEP stop it" if a.no_keep else "")
     )
     judged = False
+    # progress is appended to for the run's whole life: a --resume leaves the earlier loop's LOOP_ENDED in it, and a
+    # checkpoint that read it ended before it judged anything. Only what is written after this one started counts.
+    seen = a.progress.stat().st_size if a.progress is not None and a.progress.is_file() else 0
     while True:
-        ended = (
-            a.progress is not None
-            and a.progress.is_file()
-            and "LOOP_ENDED" in a.progress.read_text(errors="replace")
-        )
+        ended = False
+        if a.progress is not None and a.progress.is_file():
+            if a.progress.stat().st_size < seen:  # truncated: a new file
+                seen = 0
+            with a.progress.open("rb") as f:
+                f.seek(seen)
+                ended = b"LOOP_ENDED" in f.read()
         if ended:
             say("the loop ended")
             return 0
