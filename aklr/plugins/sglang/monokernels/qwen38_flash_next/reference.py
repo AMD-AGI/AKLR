@@ -1055,8 +1055,9 @@ SENSITIVITY_TRIALS = 4
 SENSITIVITY_FACTOR = 3.0
 SENSITIVITY_FRACTION = 0.01
 # however chaotic the draw, the kernel's output stays this close: an all-zero output, or one as far as an unrelated
-# tensor of the same norm (0 and -3 dB), fails; the kernels' least at the bench's inputs is 4.2 dB
-SENSITIVITY_MIN_SQNR_DB = 2.0
+# tensor of the same norm (0 and -3 dB), fails. Below 2 dB the reference itself goes: on the 640 experts' last-layers
+# draw at 1 request and a 2K context, its own hidden moves to 1.94 dB under 16 nudges
+SENSITIVITY_MIN_SQNR_DB = 1.0
 
 
 def _nudge(seed):
