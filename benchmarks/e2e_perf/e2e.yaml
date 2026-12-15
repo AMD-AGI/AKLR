@@ -58,7 +58,7 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm]
-  dsv41flash-fp4-tp4:
+  dsv41flash-fp4:
     display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
     weights:
