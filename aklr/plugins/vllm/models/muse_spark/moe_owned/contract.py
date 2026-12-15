@@ -14,6 +14,11 @@ Triton experts, which leave those routes unwritten too).
 validation which routes were written. The vLLM route does not read it: what it hands the finalize is the experts'
 mask itself, the one source both ops and vLLM's expert map are made from.
 
+With ``rows`` 'mxfp4' the rows arrive already normalized and rounded to MXFP4, ``a1`` and ``a1_scale``:
+``muse_spark_row_quant``'s packed rows, which a token-sharded step gathers in place of the pooled rows themselves,
+or the rows vLLM's own Ulysses step pre-quantizes. The op then starts at the experts: ``hidden_states`` names the
+rows' shape and dtype as vLLM's placeholder does, and neither its values nor the norm's operands are read.
+
 The committed schemas' row counts stay apart from the MoE tail's (``moe_owned.api.committed_rows``)."""
 
 from __future__ import annotations
@@ -23,9 +28,10 @@ from aklr.core.contract.semantics import (
     MOE_MXFP4_SNR,
     DType,
     FiniteDistribution,
+    LogUniformDistribution,
     ToleranceBound,
 )
-from aklr.core.contract.spec import DTypeSpec, TensorSpec
+from aklr.core.contract.spec import DTypeSpec, TensorSpec, attr
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 from aklr.plugins.vllm.models.muse_spark.moe_owned.baseline import MuseSparkMoeOwnedBaseline
 from aklr.plugins.vllm.models.muse_spark.moe_owned.reference import MuseSparkMoeOwnedReference
@@ -47,6 +53,18 @@ MUSE_SPARK_MOE_OWNED = OpContract(
     op_type="moe_owned",
     axes=MUSE_SPARK_MOE.axes,
     constraints=MUSE_SPARK_MOE.constraints,
+    attrs={
+        "rows": attr(
+            "What the rows arrive as: 'pooled', hidden_states' values, which the op normalizes and rounds to "
+            "MXFP4; 'mxfp4', a1 and a1_scale, normalized and rounded already, and hidden_states' values, "
+            "norm_weight, eps and gain_center are not read.",
+            "pooled",
+            "mxfp4",
+            default="pooled",
+            param_name="rows",
+            optional=True,
+        ),
+    },
     inputs={
         **_INPUTS,
         "routed": TensorSpec(
@@ -64,6 +82,22 @@ MUSE_SPARK_MOE_OWNED = OpContract(
             error_bounds=MOE_MXFP4_SNR,
         ),
         **_SCALARS,
+        "a1": TensorSpec(
+            description="Each row's pre-expert RMSNorm rounded to MXFP4, the experts' input as aiter rounds it: "
+            "its fp4 values (muse_spark_row_quant's rows, or vLLM's pre-quantized ones).",
+            shape=("n_tokens", "model_dim"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT4_E2M1,)),
+            present_when="rows == 'mxfp4'",
+            distribution=FiniteDistribution(),
+        ),
+        "a1_scale": TensorSpec(
+            description="Per 1 x 32 block of a1.",
+            shape=("n_tokens", "model_blocks"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E8M0,)),
+            present_when="rows == 'mxfp4'",
+            # a normalized row's values are about its gain: the largest of 32 at a scale of 1/8 to 1
+            distribution=LogUniformDistribution(log2_lo=-4, log2_hi=1),
+        ),
     },
     outputs={
         "route_slots": TensorSpec(

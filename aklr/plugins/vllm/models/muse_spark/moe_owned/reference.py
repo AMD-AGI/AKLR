@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""muse_spark_moe's reference on the rank's own routes; the other routes keep routed's values, bit for bit."""
+"""muse_spark_moe's reference on the rank's own routes; the other routes keep routed's values, bit for bit.
+With ``rows`` 'mxfp4' the experts' half of that reference on the values ``a1`` and ``a1_scale`` stand for:
+rounding them to MXFP4 again, as the experts' reference does to its input, gives the same values."""
 
 import torch
 
 from aklr.core.contract.reference import OpReference
-from aklr.plugins.vllm.models.muse_spark.reference import MuseSparkMoeReference
+from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight
+from aklr.plugins.vllm.models.muse_spark.reference import MuseSparkMoeReference, route_outputs
 
 __all__ = ["MuseSparkMoeOwnedReference", "route_slots"]
 
@@ -27,9 +30,15 @@ def _changed_routes(actual, expected):
 
 
 class MuseSparkMoeOwnedReference(OpReference):
-    def reference(self, *, routed, topk_ids, expert_mask, **call):
+    def reference(self, *, routed, topk_ids, expert_mask, rows="pooled", a1=None, a1_scale=None, **call):
         """route_slots, and routed with each owned route's expert output."""
-        out = MuseSparkMoeReference().reference(topk_ids=topk_ids, expert_mask=expert_mask, **call)["out"]
+        if rows == "mxfp4":
+            # an MXFP4 value is a bf16 value too: the rows in hidden_states' dtype, as the experts take them
+            normalized = mxfp4_weight(a1, a1_scale).to(call["hidden_states"].dtype)
+            weights = {name: call[name] for name in ("w1", "w1_scale", "w2", "w2_scale")}
+            out = route_outputs(normalized, topk_ids=topk_ids, expert_mask=expert_mask, **weights)
+        else:
+            out = MuseSparkMoeReference().reference(topk_ids=topk_ids, expert_mask=expert_mask, **call)["out"]
         slots = route_slots(topk_ids, expert_mask)
         written = torch.where((slots >= 0).unsqueeze(-1), out.to(routed.dtype), routed)
         return {"route_slots": slots, "routed": written}

@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
 from aklr.plugins.vllm.models.muse_spark import _row_stream
@@ -21,6 +23,9 @@ from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 from aklr.plugins.vllm.models.muse_spark.moe_owned import api as moe_owned
 from aklr.plugins.vllm.models.muse_spark.moe_owned import muse_spark_moe_owned
 from aklr.plugins.vllm.models.muse_spark.moe_tail import api as moe_tail
+from aklr.plugins.vllm.models.muse_spark.row_quant import api as row_quant
+from aklr.plugins.vllm.models.muse_spark.row_quant import muse_spark_row_quant
+from aklr.plugins.vllm.models.muse_spark.row_quant.contract import MUSE_SPARK_ROW_QUANT
 
 __all__ = [
     "LAST_ROWS",
@@ -32,6 +37,7 @@ __all__ = [
     "owned_routes",
 ]
 
+_LOGGER = logging.getLogger(__name__)
 _VERSIONS = ("0.35.0",)
 # the routes whose callee and its call are vLLM 0.34.0's on vLLM 0.35.0 too
 _BOTH = ("0.34.0", "0.35.0")
@@ -51,6 +57,23 @@ _SERVES: dict[tuple[int, int], bool] = {}
 _TOPK_IDS: dict[tuple, object] = {}
 # the layers whose norm _defer_norm left and _experts_apply has not applied yet
 _PENDING: set[int] = set()
+# (layer, n_tokens) of the steps muse_spark_moe_owned served on their pooled rows the last time it was asked: what
+# a rank brings to the ranks' agreement on gathering a token-sharded step's rows as MXFP4 (_pool_quantized)
+_OWNED_SERVES: set[tuple[int, int]] = set()
+# and of the steps it served on rows that arrived as MXFP4 the last time it was handed them: what a rank brings to
+# the ranks' agreement after the size's trial step
+_OWNED_SERVES_MXFP4: set[tuple[int, int]] = set()
+# set on a layer's MoE: {(a token-sharded step's rows, a rank's own of them): None once the step has run once,
+# _TRIAL once the ranks have gathered one step of it as MXFP4, then whether they gather the pooled rows as MXFP4}.
+# On the module, so that no other layer inherits it.
+_GATHERS_MXFP4 = "_aklr_muse_gathers_mxfp4"
+_TRIAL = "trial"
+# what vLLM's ulysses_sp.attach_prequant sets on the experts' input: (the tokens' MXFP4 rows, their E8M0 scales),
+# which vLLM's experts take in place of the rows' values
+_PREQUANT = "_muse_ulysses_prequant"
+# set on the experts' input by _pool_quantized: (a1, a1_scale), the tokens' rows as muse_spark_row_quant wrote and
+# the ranks gathered them, for muse_spark_moe_owned at ``rows`` 'mxfp4'; the input's own values are not the rows
+_MXFP4_ROWS = "_aklr_muse_mxfp4_rows"
 # set on a parked route output muse_spark_moe_owned wrote: the other ranks' routes in it are unwritten
 _OWNED_ROUTES = "_aklr_muse_owned_routes"
 # set on the experts object: (its expert mask, the mask's version then, the finalize's expert map from it)
@@ -126,15 +149,17 @@ def _pool(self, hidden_states, shard=None):
     and the TP all-gather (_tp_shard), as on 0.34.0, then vLLM's own pooling of the pooled rows. vLLM 0.35.0 gives
     the pooler its default GEMM on MI355X, so the route on its PyTorch linear method (``_torch_linear``) has
     nothing to take there; and a token-sharded step (``shard``) hands the pooler this rank's own rows, which only
-    this call is told: that step, and any other pooler or call, is vLLM's. vLLM's decode MoE (a step of up to 2048
-    rows on a layer with MXFP4 experts) calls the pooler itself and not this function: the shard takes the layers
-    and steps it leaves, and a step AKLR's fused MoE ops run, which pool through this function."""
+    this call is told: that step is vLLM's, or where muse_spark_moe_owned serves the layer's experts,
+    ``_pool_quantized``'s; any other pooler or call is vLLM's. vLLM's decode MoE (a step of up to 2048 rows on a
+    layer with MXFP4 experts) calls the pooler itself and not this function: the shard takes the layers and steps
+    it leaves, and a step AKLR's fused MoE ops run, which pool through this function."""
     import torch.nn.functional as F
 
+    if shard is not None:
+        return _pool_quantized(self, hidden_states, shard)
     pooler = getattr(self, "pooler", None)
     if (
-        shard is not None
-        or type(pooler).__name__ != "ReplicatedLinear"
+        type(pooler).__name__ != "ReplicatedLinear"
         # a LoRA-wrapped or quantized pooler's weight is not the matrix the rows are multiplied by
         or type(getattr(pooler, "quant_method", None)).__name__ != "UnquantizedLinearMethod"
         or tuple(pooler.weight.shape) not in SHARDED_ROWS
@@ -161,6 +186,99 @@ def _pool(self, hidden_states, shard=None):
         top_k=self.top_k,
     )
     return original(_pool)(layer, pooled)
+
+
+def _pool_quantized(moe, hidden_states, shard):
+    """A token-sharded step's pooling where the ranks gather the pooled rows as MXFP4: the pooler on this rank's
+    own rows, then the pre-expert norm and the MXFP4 rounding of them as one op call (muse_spark_row_quant) and one
+    gather of its packed rows, 2176 bytes a row of 4096 values for the 8192 of the rows themselves. vLLM's Ulysses
+    step does the same with its own norm, aiter's quantization and two gathers (``_gather_mxfp4``). The placeholder
+    returned carries the gathered rows to the experts' route (_experts_apply), which hands them to
+    muse_spark_moe_owned as its ``a1`` and ``a1_scale``. Any other step is vLLM's.
+
+    What a rank gathers, every rank gathers: the ranks decide it together, for a layer's step of a size. A size's
+    first step is vLLM's, and tells each rank whether muse_spark_moe_owned serves the layer's experts at it (on the
+    pooled rows); at the second the ranks agree on that and on muse_spark_row_quant's dispatcher (the ranks'
+    ``agreed``) and gather the step as MXFP4, a trial: it tells each rank whether muse_spark_moe_owned serves the
+    rows that arrive as MXFP4 (another workload of it than the pooled rows'). At the third the ranks agree on that,
+    and from then on every step of the size is gathered the one way: as MXFP4 only where the experts' op takes the
+    rows on every rank, since vLLM's experts on pre-quantized rows after this gather are slower than its own step.
+    A rank whose dispatcher declines a step the ranks agreed on raises (``ranks.served``): its peers are gathering
+    packed rows, and wait in the all-gather until vLLM's worker times the step out."""
+    import torch
+
+    norm = getattr(moe, "pre_expert_norm", None)
+    # all of what decides here is the same on every rank: the layer, the shard's sizes and the committed schemas
+    if (
+        # a Ulysses step is vLLM's own _gather_mxfp4 already
+        type(shard).__name__ != "TokenShard"
+        or norm is None
+        or not norm.has_weight
+        or norm.applies_weight_before_norm
+        or not moe._experts_take_expanded_input
+        or hidden_states.dtype != torch.bfloat16
+        # the ranks' agreement is no part of a graph
+        or torch.cuda.is_current_stream_capturing()
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows, n_tokens = hidden_states.shape[0], shard.num_tokens
+    if rows not in row_quant.committed_rows() or not _owned_asked(True, n_tokens, True):
+        return FallbackReason.OUT_OF_CONTRACT
+    gathers = moe.__dict__.setdefault(_GATHERS_MXFP4, {})
+    size = (n_tokens, rows)
+    if size not in gathers:
+        # the size's first step: the experts' route is asked on the rows vLLM gathers
+        gathers[size] = None
+        return FallbackReason.OUT_OF_CONTRACT
+    if gathers[size] is False:
+        return FallbackReason.OUT_OF_CONTRACT
+    from vllm.distributed import get_tp_group
+
+    step = (id(norm.weight), n_tokens)
+    if gathers[size] is _TRIAL:
+        if not ranks.all_ranks(step in _OWNED_SERVES_MXFP4, get_tp_group().cpu_group):
+            gathers[size] = False
+            _LOGGER.warning(
+                "aklr Muse Spark: muse_spark_moe_owned did not take a token-sharded step's MXFP4 rows on every "
+                "rank (%d rows a step); the step's rows stay vLLM's gather",
+                n_tokens,
+            )
+            return FallbackReason.OUT_OF_CONTRACT
+        gathers[size] = True
+    pooled = hidden_states
+    if moe.pooler is not None:
+        pooled, _ = moe.pooler(hidden_states)
+    args = ranks.aligned(pooled.contiguous(), norm.weight)
+    kwargs = {"eps": float(norm.variance_epsilon), "gain_center": float(norm.fused_gain_center)}
+    if gathers[size] is None:
+        cpu_group = get_tp_group().cpu_group
+        reason = FallbackReason.OUT_OF_CONTRACT
+        if ranks.all_ranks(step in _OWNED_SERVES, cpu_group):
+            reason, _ = ranks.agreed(muse_spark_row_quant, args, kwargs, size, cpu_group, {})
+        if reason is not None:
+            # a verdict of the moment is asked again at the size's next step (a dispatcher answers NOT_WARMED
+            # inside a graph capture alone, where this is not reached: kept for what ``agreed`` may answer)
+            if reason is not FallbackReason.NOT_WARMED:
+                gathers[size] = False
+            return FallbackReason.OUT_OF_CONTRACT
+        # the trial: this step is gathered as MXFP4, and the experts' route notes whether its op took the rows
+        gathers[size] = _TRIAL
+        _OWNED_SERVES_MXFP4.discard(step)
+    packed = ranks.served(
+        muse_spark_row_quant, args, kwargs, "Muse Spark's MXFP4 rows", MUSE_SPARK_ROW_QUANT.contract_id
+    )
+    # as bf16 words, so that the same all-gather as the rows' carries them (vLLM's gather_bytes)
+    gathered = shard.gather(packed.view(torch.bfloat16)).view(torch.uint8)
+    placeholder = pooled.new_empty((n_tokens, pooled.shape[1]))
+    # each of the two on its own: a dispatcher takes a row-major tensor (muse_spark_moe_owned's a1 and a1_scale), as
+    # vLLM's experts do, and the packed rows' two parts are views at the packed rows' stride
+    parts = tuple(part.contiguous() for part in row_quant.split(gathered, pooled.shape[1]))
+    setattr(placeholder, _MXFP4_ROWS, parts)
+    # the norm's weight with the rows, as _defer_norm leaves it: the experts' route names the layer by it, and
+    # the op's call takes it (at ``rows`` 'mxfp4' it reads neither it nor the placeholder's values)
+    setattr(placeholder, _DEFERRED_NORM, (norm.weight, norm.variance_epsilon, norm.fused_gain_center))
+    _PENDING.add(id(norm.weight))
+    return placeholder
 
 
 @vllm_route(
@@ -314,12 +432,14 @@ def _defer_norm(x, weight, eps, gain_center, input_scale, repeats):
     return x
 
 
-def _owned_asked(owned: bool, n_tokens: int) -> bool:
+def _owned_asked(owned: bool, n_tokens: int, mxfp4: bool = False) -> bool:
     """Whether the experts' route asks muse_spark_moe_owned at a step of ``n_tokens`` rows, ``owned`` saying the
-    MoE is one it may serve (no tensor parallelism): at the row counts its committed schemas serve, the MoE tail's
-    apart. The tail's ranks agree on a step together and decline a finalize that carries an expert map, which the
-    owned routes of a single rank would bring: at a row count of the tail's every rank keeps muse_spark_moe."""
-    return owned and n_tokens in moe_owned.committed_rows() and n_tokens not in moe_tail.committed_rows()
+    MoE is one it may serve (no tensor parallelism): at the row counts its committed schemas serve on the rows as
+    they arrive (pooled, or with ``mxfp4`` as MXFP4), the MoE tail's apart. The tail's ranks agree on a step
+    together and decline a finalize that carries an expert map, which the owned routes of a single rank would
+    bring: at a row count of the tail's every rank keeps muse_spark_moe."""
+    committed = moe_owned.committed_mxfp4_rows() if mxfp4 else moe_owned.committed_rows()
+    return owned and n_tokens in committed and n_tokens not in moe_tail.committed_rows()
 
 
 def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
@@ -385,7 +505,9 @@ def _experts_apply(
 ):
     """The norm _defer_norm left and the experts as one op call: muse_spark_moe_owned where it is asked
     (_owned_asked) and serves, else muse_spark_moe. Without a norm left it is vLLM's apply, and where both ops
-    fall back, vLLM's norm, then its apply."""
+    fall back, vLLM's norm, then its apply. Rows that arrive as MXFP4 (_pool_quantized) are
+    muse_spark_moe_owned's alone to take, as its ``a1`` and ``a1_scale``, and where it falls back vLLM's apply
+    takes them as it does its Ulysses step's."""
     deferred = getattr(hidden_states, _DEFERRED_NORM, None)
     if deferred is None:
         if _PENDING:
@@ -401,6 +523,8 @@ def _experts_apply(
     route_output = FallbackReason.OUT_OF_CONTRACT
     owned_reason = None
     n_tokens, topk = topk_ids.shape
+    # the rows' values are these, not hidden_states': muse_spark_moe would read the latter
+    mxfp4 = getattr(hidden_states, _MXFP4_ROWS, None)
     _EXPERTS[layer] = None
     # what vLLM's apply does other than the op: no expert parallelism, rows another rank
     # sent, router weights on the input, another activation or padded experts
@@ -423,8 +547,9 @@ def _experts_apply(
         # as the experts left them: a tensor-parallel MoE all-reduces them before the norm
         owned = parallel is not None and parallel.tp_size == 1
         _EXPERTS[layer] = (topk, topk_ids.dtype, expert_map, w1, quant.w1_scale, w2, quant.w2_scale, owned)
-        if _owned_asked(owned, n_tokens):
+        if _owned_asked(owned, n_tokens, mxfp4 is not None):
             routed = output.view(n_tokens, topk, -1)
+            arriving = {} if mxfp4 is None else {"rows": "mxfp4", "a1": mxfp4[0], "a1_scale": mxfp4[1]}
             slots = muse_spark_moe_owned(
                 hidden_states,
                 weight,
@@ -437,27 +562,59 @@ def _experts_apply(
                 routed,
                 eps=float(eps),
                 gain_center=float(gain_center),
+                **arriving,
             )
             if not isinstance(slots, FallbackReason):
-                # the op's own verdict, which _would_serve cannot ask for
-                _SERVES[(layer, n_tokens)] = True
+                if mxfp4 is None:
+                    # the op's own verdict on the pooled rows, which _would_serve cannot ask for
+                    _SERVES[(layer, n_tokens)] = True
+                    _OWNED_SERVES.add((layer, n_tokens))
+                else:
+                    _OWNED_SERVES_MXFP4.add((layer, n_tokens))
+                    delattr(hidden_states, _MXFP4_ROWS)
                 parked = routed.view_as(output)
                 setattr(parked, _OWNED_ROUTES, True)
                 self._park_route_output(parked, expert_map)
                 return None
             owned_reason = slots
-        route_output = muse_spark_moe(
+        if mxfp4 is None:
+            _OWNED_SERVES.discard((layer, n_tokens))
+            route_output = muse_spark_moe(
+                hidden_states,
+                weight,
+                topk_ids,
+                expert_map,
+                w1,
+                quant.w1_scale,
+                w2,
+                quant.w2_scale,
+                eps=float(eps),
+                gain_center=float(gain_center),
+                out=output,
+            )
+    if mxfp4 is not None:
+        # muse_spark_moe_owned did not take the MXFP4 rows (it returned above if it did): vLLM's apply does, as
+        # the rows and scales its own Ulysses step attaches, each tensor on its own
+        _OWNED_SERVES_MXFP4.discard((layer, n_tokens))
+        delattr(hidden_states, _MXFP4_ROWS)
+        setattr(hidden_states, _PREQUANT, mxfp4)
+        return original(_experts_apply)(
+            self,
+            output,
             hidden_states,
-            weight,
-            topk_ids,
-            expert_map,
             w1,
-            quant.w1_scale,
             w2,
-            quant.w2_scale,
-            eps=float(eps),
-            gain_center=float(gain_center),
-            out=output,
+            topk_weights,
+            topk_ids,
+            activation,
+            global_num_experts,
+            expert_map,
+            a1q_scale,
+            a2_scale,
+            workspace13,
+            workspace2,
+            expert_tokens_meta,
+            apply_router_weight_on_input,
         )
     if isinstance(route_output, FallbackReason):
         if FallbackReason.NOT_WARMED not in (route_output, owned_reason):
