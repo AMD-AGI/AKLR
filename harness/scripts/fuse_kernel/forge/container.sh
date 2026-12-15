@@ -443,7 +443,19 @@ SEEN=${SEEN:-0}
     accuracy_pass
     hazard_pass
   }
-  while kill -0 "$(cat "$RUN/forge_loop.pid")" 2> /dev/null; do book_pass; sleep 20; done
+  # a heartbeat in progress while the loop is alive and progress has been quiet HEARTBEAT_MIN minutes (5): what the
+  # loop's log last says. An analysis bundle built for 30 minutes wrote nothing, and a watch called the run idle
+  # (mm_msap, 12-15)
+  beat=$(date +%s) every=$((${HEARTBEAT_MIN:-5} * 60))
+  while kill -0 "$(cat "$RUN/forge_loop.pid")" 2> /dev/null; do
+    book_pass
+    now=$(date +%s) quiet=$(($(date +%s) - $(stat -c %Y "$P" 2> /dev/null || date +%s)))
+    if [ "$quiet" -ge "$every" ] && [ $((now - beat)) -ge "$every" ]; then
+      st "HEARTBEAT loop alive (pgid $(cat "$RUN/forge_loop.pid")), progress quiet $((quiet / 60)) min; its log: $(grep -v '^\s*$' "$T/logs/forge_loop.log" 2> /dev/null | tail -n 1 | cut -c1-160)"
+      beat=$now
+    fi
+    sleep 20
+  done
   book_pass
 ) &
 WATCH=$!
