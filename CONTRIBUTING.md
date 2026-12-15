@@ -52,52 +52,44 @@ kernel against it.
 
 ## GPU CI runners
 
-The `aiter-test`, `sglang-test` and `vllm-test` jobs use exactly one backend per workflow
-run, after the lint/audit job passes:
+`.github/workflows/ci.yaml` runs every validation job on SaFE's ephemeral `aklr-validation` runners,
+after `code-lint` passes its audit:
 
-| Trigger | Backend |
+| Trigger | Validation jobs |
 | --- | --- |
-| PR with `ci:gpu` | `aklr-safe`: submit GPU workloads through the existing SaFE API |
-| PR with `ci:gpu-direct` | `aklr-gpu`: execute tests in Docker on the runner, without SaFE |
-| PR with both labels | `aklr-gpu` only; the direct label takes precedence |
-| PR with neither label | Skip GPU tests |
-| Push to `main` | `aklr-safe` (existing default) |
-| Manual run | Choose `aklr-safe` or `aklr-gpu` in the `gpu_runner` dropdown; defaults to SaFE |
+| PR with `ci:gpu` | Run (`ci:gpu-direct` is an alias of `ci:gpu`) |
+| PR without `ci:gpu` or `ci:gpu-direct` | Skipped |
+| Push to `main` | Run |
+| Manual run | Run |
 
-Selection is defined in `.github/workflows/ci.yaml`. Adding or removing a label restarts the PR
-workflow and cancels its previous run.
-To switch a direct PR run back to SaFE, remove `ci:gpu-direct` and keep `ci:gpu`.
+Adding or removing a label restarts the PR workflow and cancels its previous run.
 
-SaFE workloads carry a priority; `aklr-gpu` has none:
+The `aiter-prepare`, `sglang-prepare` and `vllm-prepare` jobs run each stack's unit tests with
+coverage on `aklr-validation-cpu` and, when the stack benches, precompile its bench kernels. The
+`static-validation` shards sanitize and verify on `aklr-validation-cpu`, without a GPU. The
+`aiter-test`, `sglang-test` and `vllm-test` jobs run only bench on `aklr-validation-gpu`, each only
+when the plan benches its stack. Each job runs in its stack's image, pinned by digest in
+`stack.json`. A PR's jobs get no secrets.
 
-| Trigger | SaFE priority |
+The runs carry a priority. High selects the `-high` variant of each runner label:
+
+| Trigger | Priority |
 | --- | --- |
 | PR with `ci:gpu` | medium |
 | PR with `ci:gpu` and `ci:priority-high` | high |
 | Push to `main` | high: its run takes the published measurements |
 | Manual run | Choose in the `gpu_priority` dropdown; defaults to medium |
 
-`ci:priority-high` alone starts no GPU job. It stays on the PR, so every later push runs at high
-too: remove it once the urgent run is done.
+`ci:priority-high` alone starts no validation job. It stays on the PR, so every later push runs at
+high too: remove it once the urgent run is done.
 It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always runs on SaFE, to
 high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
 Scheduled e2e perf runs stay at medium.
 
-An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
-network access to the images in `stack.json`, and enough local disk for image pulls, source
-copies and builds. Docker must run on the runner host. Dedicate the visible GPUs to this
-runner: each test container uses its visible devices, and multiple runner services on the
-same GPU host would run competing tests. One runner service executes one job at a time.
-The three test jobs may run in parallel when multiple runners are available.
-
-The local container receives only the test environment variables and a copy of the checkout.
-Its per-stage timeout is unchanged, failing tests still upload reports, and the final cleanup
-step removes the job's container. This does not change the separate AgentX workflow.
-There is no automatic fallback between backends when the selected runners are busy or offline.
-
-For PRs changing only kernel schemas under `aklr/plugins/aiter` (optionally with Markdown case
-notes under `harness/skills/kernel-optimization-book/cases/`), AITER's GPU baseline/reference comparison
-runs every small point for the affected contract IDs. A replacement includes the IDs
-from both versions. Unrecognized changes or a contract without a small point use the
-full comparison. The other unit tests and per-image kernel validation keep their usual
-coverage. Pushes and manual runs perform the full unit suite.
+The four pools `aklr-validation-cpu`, `aklr-validation-cpu-high`, `aklr-validation-gpu` and
+`aklr-validation-gpu-high` require external provisioning, by SaFE ARC or an equivalent isolated
+ephemeral JIT provisioner, and are not deployed yet. A job with no matching runner stays queued for
+up to 24 hours. Each runner takes one job. Its job pod must hold no runner home, JIT secret or SaFE
+`USER_APIKEY`, and needs an init process, `64Gi` shared memory, and on GPU pools `/dev/kfd` and
+render nodes. `harness/skills/read-validation/references/ci.md` describes what each job validates
+and where its report is.

@@ -1,13 +1,35 @@
 # What CI Validates and Where Its Report Is
 
-Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test` jobs),
+Sources: `.github/workflows/ci.yaml` (`aiter-prepare`, `sglang-prepare`, `vllm-prepare`, `static-validation`,
+`aiter-test`, `sglang-test`, `vllm-test` and `coverage-report` jobs), `.github/scripts/validation_shards.py`,
 `aklr/core/validation/validators/validation_scope.py` (`ValidationScope.of_working_tree`).
 
 ## Scope
 
-- GPU jobs run on a PR labelled `ci:gpu`: the Primus-SaFE runner `aklr-safe` submits each as a
-  workload on one GPU node (`.github/scripts/safe_gpu_job.py`). An external contributor's run waits
-  for a maintainer's approval.
+- `ci.yaml` runs on PRs, pushes to main and dispatches. On a PR, validation jobs need the `ci:gpu` label
+  (`ci:gpu-direct` is an alias). `code-lint` and `coverage-report` run on GitHub-hosted `ubuntu-latest`.
+  CPU validation jobs use `aklr-validation-cpu` (SaFE `global-cpu`, no GPU), GPU jobs use
+  `aklr-validation-gpu`, and high priority adds `-high`. Each job runs in the stack image pinned by digest
+  in `stack.json`. A PR's jobs get no secrets.
+- The four SaFE pools `aklr-validation-cpu`, `aklr-validation-cpu-high`, `aklr-validation-gpu` and
+  `aklr-validation-gpu-high` require external provisioning, by SaFE ARC or an equivalent isolated
+  ephemeral JIT provisioner, and are not deployed yet. A job with no matching runner stays queued for up
+  to 24 hours. Each runner takes one job. Its job pod must hold no runner home, JIT secret or SaFE
+  `USER_APIKEY`, and needs an init process, `64Gi` shared memory, and on GPU pools `/dev/kfd` and render
+  nodes.
+- `code-lint` runs the audit on CPU. A failed audit stops every downstream validation job.
+- `<stack>-prepare` first precompiles the stack's bench kernels on CPU into
+  `bench-cache-<stack>-<attempt>`, then runs unit tests with coverage. `static-validation` shards
+  `sanitize` and `verify` on CPU (`<stack>-static-<index>`), planned from the audit report and weighed
+  by `schema_weight`, the same weight `--shard` splits a scope by.
+  `<stack>-test` runs only `bench` on a GPU after `code-lint` and its own prepare job. A missing cache fails
+  it, and a partial cache makes bench compile the misses.
+- A stack gets shards and a GPU job only when it validates a bench path: its own plugins', or, for `sglang`
+  and `vllm`, `aklr/plugins/aiter`'s, checked in their images. A change to `aklr/plugins/sglang` schemas
+  alone runs `sglang-test` and skips `aiter-test` and `vllm-test`. `coverage-report` fails the run unless
+  each needed job succeeded and each prepare job left coverage and, with bench paths, a cache.
+- A SaFE CPU job asks for at most `264Gi` ephemeral storage, 60% of a `global-cpu` node's `440Gi`: SaFE
+  rejects `300Gi` there.
 - `python -m aklr validate --base <base>` with no schema paths, as CI runs it, picks:
   - **every committed schema** when the PR changes `aklr/core/` (but a `*.md` there) or
     `stack.json` (`ValidationScope.path_kind`; one such run: 88 schemas, 559 Points, 39 minutes on
@@ -19,7 +41,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
 
 ## Where the result is
 
-- The test jobs' `Run unit tests ... and validation on a GPU node` steps, whose log ends with the validation (`aiter-test`: `aklr/plugins/aiter`; `sglang-test` and `vllm-test`: their plugins, then `aklr/plugins/aiter` untimed): a line per batch (schema, Points, speedup range, accuracy),
+- The GPU jobs' bench steps, whose log ends with bench (`aiter-test`: `aklr/plugins/aiter`; `sglang-test` and `vllm-test`: their plugins, then `aklr/plugins/aiter` untimed): a line per batch (schema, Points, speedup range, accuracy),
   then the validator's findings, e.g. `no_qualifying_workload <schema>: no workload passed accuracy and cleared Hard Entry (1.05), or Soft Entry (1.03) where the base holds this kernel`,
   and its count of demotions. A finding names the schema; a demotion's Point is in the report.
 - The run's artifacts `validation-report-<job>-<attempt>` for each of the three jobs, and
@@ -29,9 +51,16 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   trace calls it was measured on and each one's ratio (`assets/traces/`); then the demotions, the schemas
   skipped for a `kernel.requires` the image misses, and the findings), `report.json` and `schemas/`
   (the schemas with the measured fields).
-- Nothing else is kept: the job deletes its GPU workload and that workload's files when it ends.
-  Use the artifact. A job cancelled or timed out before its tests ended has no reports, only its
-  step log.
+- Each static shard uploads `validation-check-cpu-<stack>-<index>of<count>-<attempt>` with `sanitize` and
+  `verify` for its share of the stack's plugins (`index` from 0), even when its share is empty. `sglang` and
+  `vllm` shards also upload `validation-check-cpu-aiter-<stack>-<index>of<count>-<attempt>` for
+  `aklr/plugins/aiter` in their images. Read every shard of a stack: one shard's report covers only its share.
+- The prepare jobs upload `unittest-<stack>-cpu-<attempt>-logs` and `coverage-<stack>-cpu-<attempt>`.
+- A rerun uploads new names under its own attempt, and the run keeps the earlier attempts' artifacts. A job
+  the rerun did not run again keeps its artifact from the attempt that ran it: for each name without its
+  `-<attempt>`, read the highest attempt.
+- Nothing else is kept: each runner and its files go when its job ends. Use the artifact. A job cancelled
+  or timed out before its tests ended has no reports, only its step log.
 
 ## `report.json`
 
@@ -48,7 +77,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   validator adds `path_records[]` (`schema_path`, `workload`, `kernel`, and `verdicts[]`: each
   rule's `status`, `proved`, `rejected` or `unchecked`, with its `detail`), `rules` (each rule's
   number) and `tools` (the Volta build).
-- Each validator runs whatever the others report: a failed audit does not skip the bench, so one
+- Within one `python -m aklr validate` invocation, each validator runs whatever the others report, so one
   run can list both (`report.md`'s first line: `failed (audit), aborted (bench)`). Exit 1 when any
   validator failed, else 3 when any aborted, else 0. `skipped` means the run had no schema.
 - A record: `schema_path`, `workload`, `verdict` (its first finding's code, or `passed`),
