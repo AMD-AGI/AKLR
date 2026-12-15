@@ -220,8 +220,24 @@ def test_no_cached_prefix_on_an_fp8_pool_goes_to_the_op_from_the_chunks_own_kv(m
     assert table[requests[0], :3].tolist() == [0, 1, 2]
     assert table[requests[1], :5].tolist() == [3, 4, 5, 6, 7]
     assert int(table.min()) >= 0 and int(table.max()) < ROWS
+    # as wide as the contract's Points need: max_context at least twice the chunk's rows
+    assert table.shape == (len(EXTEND), 2 * ROWS)
     assert c["seq_lens"].tolist() == EXTEND and c["cu_seqlens_q"].tolist() == [0, 3, 8]
     assert output.shape == (ROWS, HEADS * DIM)
+
+
+def test_a_cold_chunk_whose_row_table_would_be_too_large_goes_to_sglang(monkeypatch):
+    """The table holds 2 * rows entries per request: a chunk of many requests past CHUNK_TABLE_MAX_ENTRIES goes to
+    sglang's own call before anything is written or allocated."""
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    monkeypatch.setattr(api, "NO_PREFIX_MIN_ROWS", ROWS)
+    monkeypatch.setattr(api, "CHUNK_TABLE_MAX_ENTRIES", len(EXTEND) * 2 * ROWS - 1)
+    backend, orig = Backend(torch.float8_e4m3fn), Orig()
+
+    assert call(backend, batch(prefix=(0, 0)), orig=orig) == "sglang"
+    assert orig.calls == [True]
+    assert op.calls == [] and backend.token_to_kv_pool.writes == []
 
 
 def test_a_short_chunk_without_a_cached_prefix_goes_to_sglang(monkeypatch):
