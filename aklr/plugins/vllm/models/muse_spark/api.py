@@ -8,8 +8,9 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark import _row_stream
+from aklr.plugins.vllm.models.muse_spark import _row_stream, _shard_attention
 from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS, ROW_WEIGHTS_ROWS
+from aklr.plugins.vllm.models.muse_spark._shard_attention import SHARD_ATTENTION_ROWS
 from aklr.plugins.vllm.models.muse_spark._tp_shard import (
     LAST_ROWS,
     SHARDED_ROWS,
@@ -26,6 +27,7 @@ __all__ = [
     "LAST_ROWS",
     "ROW_STREAM_ROWS",
     "ROW_WEIGHTS_ROWS",
+    "SHARD_ATTENTION_ROWS",
     "SHARDED_ROWS",
     "SKINNY_ROWS",
     "muse_spark_moe",
@@ -156,8 +158,9 @@ def _weights_reloading(self, weights_iterator=None, weights_path=None, is_checkp
     """A reload of the model's weights starts, on every worker (``Worker.reload_weights``): vLLM writes them into
     the parameters in place from here on, so the row-kept stream's copies of the other ranks' attention weights
     are dropped before the first write (a reload that fails midway has changed weights too), then vLLM's reload
-    runs."""
+    runs. The token-sharded attention's are set aside until the post-load hook refills them (_shard_attention)."""
     _row_stream.weights_changed(self.get_model())
+    _shard_attention.weights_changing(self.get_model())
     return FallbackReason.OUT_OF_CONTRACT
 
 
@@ -183,9 +186,11 @@ def _weights_replaced(self):
 def _weight_update_started(self, is_draft=False):
     """A weight transfer into the target model starts, on every worker: its engine may move weights from here on
     and writes them chunk by chunk until ``finish_weight_update``, so the row-kept stream's copies are dropped
-    before the first of them, not at the end. A transfer into the draft model leaves the target's weights."""
+    before the first of them, not at the end; the token-sharded attention's are set aside until the post-load hook
+    refills them (_shard_attention). A transfer into the draft model leaves the target's weights."""
     if not is_draft:
         _row_stream.weights_changed(self.model_runner.get_model())
+        _shard_attention.weights_changing(self.model_runner.get_model())
     return FallbackReason.OUT_OF_CONTRACT
 
 
@@ -196,9 +201,41 @@ def _weight_update_started(self, is_draft=False):
 )
 def _weights_zeroed(model):
     """The worker zeroes the model's weights in place (``reset_weights``, on every worker): the row-kept
-    stream's copies are dropped first."""
+    stream's copies are dropped first, the token-sharded attention's set aside (_shard_attention)."""
     _row_stream.weights_changed(model)
+    _shard_attention.weights_changing(model)
     return FallbackReason.OUT_OF_CONTRACT
+
+
+@vllm_route(
+    "vllm.model_executor.model_loader.utils.process_weights_after_loading",
+    "vllm.models.muse_spark.amd.model.MuseSparkForCausalLM.process_weights_after_loading",
+    versions=_VERSIONS,
+)
+def _weights_loaded(self):
+    """Muse Spark's post-load hook, which vLLM runs on every worker at the end of a load and of every weight update
+    (``finalize_model_weights``, from the loader's ``process_weights_after_loading`` and from the reload and
+    weight-transfer paths) and in which it builds its own Ulysses copies: after it, the attention layers gather
+    every rank's projection weights for the token-sharded steps, or refill the ones they hold
+    (``_shard_attention``). ``finalize_model_weights`` fetches the hook with ``getattr`` and calls it under another
+    name, which the install's check of a caller (a call by the callee's name) does not find: the caller declared is
+    the loader's function, which reaches it."""
+    original(_weights_loaded)(self)
+    _shard_attention.hold(self.model)
+
+
+@vllm_route(
+    "vllm.models.muse_spark.amd.model.MuseSparkDecoderLayer.forward",
+    "vllm.models.muse_spark.amd.model.MuseSparkAttention.forward",
+    versions=_VERSIONS,
+)
+def _attention(self, positions, hidden_states, shard=None):
+    """A layer's attention of a token-sharded step (``shard``: a prompt chunk, whose rows vLLM gathers before the
+    QKV projection and reduce-scatters after ``o_proj``): where the ranks hold each other's projection weights
+    they exchange what each rank needs instead (``_shard_attention``). Any other step is vLLM's."""
+    if shard is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    return _shard_attention.attention(self, positions, hidden_states, shard)
 
 
 @vllm_route(
