@@ -1,0 +1,205 @@
+# Submits main's GPU tests (ci.yaml's aiter-test, sglang-test and vllm-test, full validation) to the
+# HTCondor pool, reports each as a check on the commit, and keeps the pool's SaFE workers. A name of
+# its own: these checks are asynchronous and never stand in for AKLR-CI's in a release.
+# Opt-in: vars.AKLR_CONDOR_ENABLED, main only. Only the runner group aklr-condor-ap (restricted to this
+# workflow on main) reaches the HTCondor access point; it runs main's code alone, never a PR's.
+name: AKLR Condor CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: submit this commit's GPU tests, reconcile finished jobs, or cancel a run's jobs
+        type: choice
+        options:
+          - submit
+          - reconcile
+          - cancel
+        default: reconcile
+      run_id:
+        description: The run whose HTCondor jobs to cancel (cancel only)
+        type: string
+      gpu_priority:
+        description: HTCondor job priority (submit only)
+        type: choice
+        options:
+          - medium
+          - high
+        default: medium
+  # Reconcile and keep capacity every ten minutes, off the top of the hour.
+  schedule:
+    - cron: '7-59/10 * * * *'
+
+permissions: {}
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  AKLR_CONDOR_POOL: ${{ vars.AKLR_CONDOR_POOL }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Submits only a commit whose latest AKLR-CI push run on main passed code-lint (the audit gate) in its
+  # latest attempt: a later failure supersedes an earlier success.
+  require-code-lint:
+    if: >-
+      vars.AKLR_CONDOR_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'submit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Require code-lint to have passed on this commit in AKLR-CI on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          [[ -n $run ]] || { echo "::error::No AKLR-CI push run on main for $GITHUB_SHA"; exit 1; }
+          lint=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name == "code-lint") | .conclusion')
+          [[ $lint == success ]] || { echo "::error::code-lint in AKLR-CI run $run on $GITHUB_SHA: ${lint:-missing}"; exit 1; }
+          echo "✅ code-lint passed on $GITHUB_SHA in AKLR-CI run $run"
+
+  # ci.yaml's test legs, in the images stack.json names, through the same gpu_tests.sh.
+  submit:
+    needs: require-code-lint
+    if: >-
+      vars.AKLR_CONDOR_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'submit'
+    runs-on:
+      group: aklr-condor-ap
+    timeout-minutes: 15
+    permissions: &adapter_permissions
+      actions: read
+      checks: write
+      contents: read
+    strategy:
+      # A failed submission leaves the other legs to finish theirs.
+      fail-fast: false
+      matrix:
+        include:
+          - job: aiter-test
+            image: aiter_image
+            timeout_minutes: 180
+            tests: tests/core tests/plugins/aiter tests/benchmarks
+          - job: sglang-test
+            image: sglang_image
+            timeout_minutes: 150
+            tests: tests/plugins/sglang
+            plugins: --under aklr/plugins/sglang
+          - job: vllm-test
+            image: vllm_image
+            timeout_minutes: 150
+            tests: tests/plugins/vllm
+            plugins: --under aklr/plugins/vllm
+    steps:
+      - &checkout
+        name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without BASE every schema is benched: a full validation.
+      - name: Submit ${{ matrix.job }} to HTCondor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AKLR_GPU_PRIORITY: ${{ inputs.gpu_priority }}
+          JOB: ${{ matrix.job }}
+          IMAGE_KEY: ${{ matrix.image }}
+          TIMEOUT_MINUTES: ${{ matrix.timeout_minutes }}
+          TESTS: ${{ matrix.tests }}
+          PLUGINS: ${{ matrix.plugins }}
+          VALIDATE: 'true'
+          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
+        run: |
+          IMAGE=$(jq -er --arg key "$IMAGE_KEY" '.[$key] | select(test("^[A-Za-z0-9._/:@-]+$"))' stack.json)
+          export IMAGE
+          if [[ $JOB == aiter-test ]]; then
+            AKLR_BASELINE_AITER=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)
+            export AKLR_BASELINE_AITER
+          fi
+          python3 .github/scripts/condor_checks.py submit "$JOB" .github/scripts/gpu_tests.sh
+
+  cancel:
+    if: >-
+      vars.AKLR_CONDOR_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'cancel'
+    runs-on:
+      group: aklr-condor-ap
+    timeout-minutes: 15
+    permissions: *adapter_permissions
+    steps:
+      - *checkout
+      - name: Cancel the run's HTCondor jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: python3 .github/scripts/condor_checks.py cancel "$RUN_ID"
+
+  # Reports finished jobs whether or not capacity succeeds. A failed upload leaves their checks open
+  # for the next reconciliation to stage again.
+  reconcile:
+    if: >-
+      vars.AKLR_CONDOR_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.operation == 'reconcile')
+    runs-on:
+      group: aklr-condor-ap
+    timeout-minutes: 30
+    concurrency:
+      group: aklr-condor-reconcile
+      cancel-in-progress: false
+    permissions: *adapter_permissions
+    steps:
+      - *checkout
+      - name: Update the jobs' checks and stage finished jobs' results
+        id: reconcile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/condor_checks.py reconcile
+      - name: Upload the finished jobs' results
+        id: upload
+        if: steps.reconcile.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: condor-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/condor-results/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Conclude the uploaded jobs' checks
+        id: finish
+        if: steps.reconcile.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: python3 .github/scripts/condor_checks.py finish
+
+  capacity:
+    if: >-
+      vars.AKLR_CONDOR_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.operation == 'reconcile') && vars.AKLR_CONDOR_CAPACITY != ''
+    runs-on:
+      group: aklr-condor-ap
+    # Holds the SaFE key as an environment secret; the environment admits main alone.
+    environment: aklr-condor-capacity
+    timeout-minutes: 15
+    concurrency:
+      group: aklr-condor-capacity
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      # The AP administrator installs condor_pool.py and condor_worker.sh in /opt/aklr-condor from the
+      # provisioning bundle (.github/scripts/ there). They import safe_gpu_job.py from main's checkout and
+      # read its stack.json.
+      - name: Keep the pool's SaFE workers at capacity
+        env:
+          USER_APIKEY: ${{ secrets.AKLR_CONDOR_SAFE_APIKEY }}
+          AKLR_CONDOR_COLLECTOR: ${{ vars.AKLR_CONDOR_COLLECTOR }}
+          AKLR_CONDOR_SECRET_ID: ${{ vars.AKLR_CONDOR_SECRET_ID }}
+          AKLR_CONDOR_CAPACITY: ${{ vars.AKLR_CONDOR_CAPACITY }}
+          AKLR_CONDOR_HOURS: ${{ vars.AKLR_CONDOR_HOURS || '72' }}
+        run: PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 /opt/aklr-condor/condor_pool.py --apply
