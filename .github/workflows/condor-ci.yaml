@@ -103,9 +103,13 @@ jobs:
         with:
           persist-credentials: false
       # Without BASE every schema is benched: a full validation.
+      # Before any check run, for a pool capacity keeps: the installed condor_pool.py (see capacity)
+      # refuses an image no machine can take before the job's deadline, from AKLR_CONDOR_CAPACITY and
+      # condor_status, without the SaFE key.
       - name: Submit ${{ matrix.job }} to HTCondor
         env:
           GH_TOKEN: ${{ github.token }}
+          AKLR_CONDOR_CAPACITY: ${{ vars.AKLR_CONDOR_CAPACITY }}
           AKLR_GPU_PRIORITY: ${{ inputs.gpu_priority }}
           JOB: ${{ matrix.job }}
           IMAGE_KEY: ${{ matrix.image }}
@@ -117,6 +121,9 @@ jobs:
         run: |
           IMAGE=$(jq -er --arg key "$IMAGE_KEY" '.[$key] | select(test("^[A-Za-z0-9._/:@-]+$"))' stack.json)
           export IMAGE
+          if [[ -n $AKLR_CONDOR_CAPACITY ]]; then
+            PYTHONPATH="$GITHUB_WORKSPACE/.github/scripts" python3 /opt/aklr-condor/condor_pool.py preflight --image "$IMAGE"
+          fi
           if [[ $JOB == aiter-test ]]; then
             AKLR_BASELINE_AITER=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)
             export AKLR_BASELINE_AITER

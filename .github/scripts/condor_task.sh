@@ -36,8 +36,8 @@ status=0
 timeout --signal=TERM --kill-after=60s "${AKLR_TIMEOUT_SECONDS}s" bash ../task.sh || status=$?
 # A link would hand the access point a file of the worker.
 find "$REPORTS" -type l -delete
-# 124, or 137 after the KILL: timeout's own codes. SIGALRM tells condor_job.py status the job timed out.
+# 124, or 137 after the KILL: timeout's own codes. aklr-timeout tells condor_job.py the job timed out.
 if (( (status == 124 || status == 137) && SECONDS - started >= AKLR_TIMEOUT_SECONDS )); then
-  kill -s ALRM $$
+  touch "$REPORTS/aklr-timeout"
 fi
 exit "$status"
