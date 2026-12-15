@@ -1,0 +1,287 @@
+import argparse
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS_DIR))
+from campaign import manager
+from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, OUTPUT_MAX_BYTES
+from safe import client, ssh
+from safe import config as safe_config
+
+POD_DIR = "/root/shepherd"
+POD_SCRIPT_PATHS = ("campaign/pod", "campaign/runtime")
+CAMPAIGN_UID = "65534"
+STATUS_WAIT_SECONDS = 60
+UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
+START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
+STATUS_REPLY = re.compile(rb"(?P<state>running|lost|unlaunched)\n|ended (?P<exit_code>[0-9]{1,3})\n")
+REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
+
+
+def log_message(text, to_stdout=False):
+    ssh.log_message(text, to_stdout, "execute.py")
+
+
+def collect_campaign_inputs(campaign):
+    if campaign.is_symlink() or not campaign.is_dir():
+        raise ValueError(f"{campaign} is not the checked campaign's directory")
+    names = {entry.name for entry in campaign.iterdir()}
+    if "container.env" not in names:
+        raise ValueError(f"{campaign} has no container.env")
+    if "spec.json" in names:
+        campaign_subdirs = [""]
+    else:
+        campaign_count = len([name for name in names if name.isdigit()])
+        max_campaigns = manager.max_campaigns_per_gpu()
+        if not 2 <= campaign_count <= max_campaigns:
+            raise ValueError(
+                f"{campaign} has no spec.json, nor 2 to {max_campaigns} campaigns' <n>/spec.json"
+            )
+        campaign_subdirs = [str(campaign_index) for campaign_index in range(campaign_count)]
+    files = [
+        "container.env",
+        *(f"{subdir}/spec.json" if subdir else "spec.json" for subdir in campaign_subdirs),
+    ]
+    unexpected = sorted(names - {name.split("/")[0] for name in files}) + sorted(
+        f"{subdir}/{name}"
+        for subdir in campaign_subdirs
+        if subdir and (campaign / subdir).is_dir() and not (campaign / subdir).is_symlink()
+        for name in {entry.name for entry in (campaign / subdir).iterdir()} - {"spec.json"}
+    )
+    if unexpected:
+        raise ValueError(
+            f"{campaign} has what manager.py check did not write this run: {', '.join(unexpected)}"
+        )
+    for name in files:
+        path = campaign / name
+        if path.is_symlink() or not path.is_file() or (path.parent != campaign and path.parent.is_symlink()):
+            raise ValueError(f"{campaign}: {name} is not a regular file")
+    return files, campaign_subdirs
+
+
+def filter_archive_member(info):
+    if "__pycache__" in info.name.split("/") or info.name.endswith(".pyc"):
+        return None
+    if not (info.isfile() or info.isdir()):
+        raise ValueError(f"{info.name} is not a regular file or folder")
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    info.mode = 0o700 if info.isdir() or info.mode & 0o100 else 0o600
+    return info
+
+
+def build_upload_archive(campaign, files):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+        for name in POD_SCRIPT_PATHS:
+            archive.add(SCRIPTS_DIR / name, f"scripts/{name}", filter=filter_archive_member)
+        for name in files:
+            archive.add(campaign / name, f"campaign/{name}", filter=filter_archive_member)
+    return buffer.getvalue()
+
+
+def wrap_pod_command(script):
+    return f"cd {shlex.quote(POD_DIR)} || exit 90\n{script}"
+
+
+def build_upload_command():
+    pod_dir = shlex.quote(POD_DIR)
+    return (
+        "umask 077\n"
+        f"if [ -e {pod_dir}/started ]; then cat > /dev/null; echo launched-before; exit 0; fi\n"
+        f"rm -rf {pod_dir} && mkdir -p {pod_dir} && tar -x --no-same-owner -f - -C {pod_dir} && echo uploaded\n"
+    )
+
+
+def build_start_command():
+    return wrap_pod_command(
+        "IFS= read -r ANTHROPIC_API_KEY && IFS= read -r ANTHROPIC_BASE_URL || exit 91\n"
+        "export ANTHROPIC_API_KEY ANTHROPIC_BASE_URL\n"
+        "exec 9>> lock || exit 92\n"
+        "flock -n 9 && [ ! -e started ] || { echo launched-before; exit 0; }\n"
+        ": > started || exit 93\n"
+        "setsid bash -c 'bash scripts/campaign/pod/run.sh 9>&-; echo $? > exit_code.tmp;"
+        " mv -f exit_code.tmp exit_code' < /dev/null > run.log 2>&1 &\n"
+        "echo launched\n"
+    )
+
+
+def build_status_command():
+    return wrap_pod_command(
+        "[ -e started ] || { echo unlaunched; exit 0; }\n"
+        "exec 9>> lock || exit 92\n"
+        "flock -n -E 75 9; held=$?\n"
+        "if [ $held = 75 ]; then echo running; exit 0; fi\n"
+        "[ $held = 0 ] || exit 94\n"
+        "[ -e exit_code ] || { echo lost; exit 0; }\n"
+        "code=$(cat exit_code) || exit 95\n"
+        "case $code in ''|*[!0-9]*) exit 96;; esac\n"
+        "printf 'ended %s\\n' \"$code\"\n"
+    )
+
+
+def build_output_report_command(candidates):
+    return wrap_pod_command(
+        'uid=; if [ -f uid ] && [ ! -L uid ]; then uid=$(head -c 20 uid); fi; printf "%s\\n" "$uid"\n'
+        "if cd campaign/out 2> /dev/null; then\n"
+        f"  for f in {' '.join(candidates)}; do\n"
+        '    if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "${f%/*}" ]; then echo "$f"; fi\n'
+        "  done\n"
+        "fi\n"
+        "echo listed\n"
+    )
+
+
+def wait_for_campaign(ssh_client):
+    while True:
+        status = ssh_client.run_command("reading the campaign", build_status_command(), STATUS_REPLY)
+        if status["state"] == b"running":
+            time.sleep(STATUS_WAIT_SECONDS)
+            continue
+        if status["state"] == b"lost":
+            return None
+        if status["state"] == b"unlaunched":
+            raise client.SafeRequestError("the pod has no started campaign to read")
+        return int(status["exit_code"])
+
+
+def output_validation_error(path, name):
+    if path.is_symlink() or not path.is_file():
+        return "did not come back as a regular file"
+    if path.stat().st_size > OUTPUT_MAX_BYTES:
+        return f"is larger than {OUTPUT_MAX_BYTES} bytes"
+    if name == "result.json":
+        try:
+            if not isinstance(json.loads(path.read_bytes()), dict):
+                return "is not a JSON object"
+        except ValueError:
+            return "is not JSON"
+    return None
+
+
+def download_campaign_outputs(
+    ssh_client, campaign_subdirs, available_outputs, output_dir, work_dir, campaign_succeeded
+):
+    problems, staging = [], work_dir / "fetched"
+    staging.mkdir()
+    for subdir in campaign_subdirs:
+        missing = []
+        for name in CAMPAIGN_ARTIFACT_FILES:
+            relative = f"{subdir}/{name}" if subdir else name
+            if relative not in available_outputs:
+                missing.append(name)
+                continue
+            local_path = staging / relative.replace("/", "-")
+            ssh_client.download_file(f"{POD_DIR}/campaign/out/{relative}", local_path)
+            problem = output_validation_error(local_path, name)
+            if problem:
+                problems.append(f"out/{relative} {problem}")
+                continue
+            (output_dir / subdir).mkdir(parents=True, exist_ok=True)
+            os.replace(local_path, output_dir / relative)
+        if campaign_succeeded and missing:
+            problems.append(f"the campaign ended 0 but out/{subdir or '.'} lacks {', '.join(missing)}")
+    return problems
+
+
+def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs, output_dir, work_dir):
+    state = ssh_client.run_command("uploading the campaign", build_upload_command(), UPLOAD_REPLY, archive)
+    state = state["state"].decode()
+    if state != "launched-before":
+        state = ssh_client.run_command("starting the campaign", build_start_command(), START_REPLY, secrets)
+        state = state["state"].decode()
+    log_message(f"campaign in {POD_DIR} of pod {pod_id}: {state}", to_stdout=True)
+    exit_code, problems = wait_for_campaign(ssh_client), []
+    if exit_code is None:
+        exit_code = 1
+        problems.append(
+            "the campaign's worker in the pod ended without an exit code; it is not started again"
+        )
+    else:
+        log_message(f"the campaign ended, exit {exit_code}", to_stdout=True)
+    candidates = [
+        f"{subdir}/{name}" if subdir else name
+        for subdir in campaign_subdirs
+        for name in CAMPAIGN_ARTIFACT_FILES
+    ]
+    report = ssh_client.run_command(
+        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
+    )
+    uid = report["uid"].decode(errors="replace")
+    available_outputs = report["outputs"].decode(errors="replace").splitlines()
+    if uid == CAMPAIGN_UID:
+        log_message(f"{POD_DIR}/uid: the campaigns ran as uid {CAMPAIGN_UID}", to_stdout=True)
+    else:
+        problems.append(
+            f"{POD_DIR}/uid is not {CAMPAIGN_UID}: the campaigns did not run as uid {CAMPAIGN_UID}"
+        )
+    try:
+        problems += download_campaign_outputs(
+            ssh_client, campaign_subdirs, set(available_outputs), output_dir, work_dir, exit_code == 0
+        )
+    except client.SafeRequestError as error:
+        problems.append(str(error))
+    return exit_code, problems
+
+
+def execute_campaigns(args, environ):
+    config = safe_config.read_config(args.config)
+    workload_id, workload_name = ssh.workload_identity_from_env(environ)
+    runner_temp = environ.get("RUNNER_TEMP", "")
+    if not runner_temp or not Path(runner_temp).is_dir():
+        raise ValueError("RUNNER_TEMP is not a directory")
+    model_key, model_url = environ.get("ANTHROPIC_API_KEY", ""), environ.get("ANTHROPIC_BASE_URL", "")
+    if not model_key or not model_url or any(mark in model_key + model_url for mark in "\n\r\0"):
+        raise ValueError("ANTHROPIC_API_KEY or ANTHROPIC_BASE_URL is empty or not one line")
+    client.register_sensitive_values(model_key)
+    campaign = Path(runner_temp) / "campaign"
+    files, campaign_subdirs = collect_campaign_inputs(campaign)
+    archive = build_upload_archive(campaign, files)
+    api_client = client.SafeClient(config, environ)
+    secrets = f"{model_key}\n{model_url}\n".encode()
+    work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
+    exit_code, problems = 1, []
+    try:
+        with ssh.open_pod_session(api_client, config, environ, workload_id, workload_name, work_dir) as (
+            ssh_client,
+            pod_id,
+        ):
+            exit_code, problems = run_remote_campaigns(
+                ssh_client, pod_id, archive, secrets, campaign_subdirs, campaign / "out", work_dir
+            )
+    except client.SafeRequestError as error:
+        problems.append(f"refused: {error}")
+        exit_code = exit_code or 1
+    except ssh.RunnerInterrupted as stop:
+        exit_code, problems = 128 + stop.signum, [*problems, f"stopped by {stop}"]
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+    for problem in problems:
+        log_message(problem)
+    return exit_code or (1 if problems else 0)
+
+
+def main(argv, environ=None):
+    environ = os.environ if environ is None else environ
+    parser = argparse.ArgumentParser(description="Run one attempt's campaigns in its Primus-SaFE pod.")
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args(argv)
+    try:
+        return execute_campaigns(args, environ)
+    except (OSError, ValueError, KeyError) as error:
+        log_message(f"{type(error).__name__}: {error}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

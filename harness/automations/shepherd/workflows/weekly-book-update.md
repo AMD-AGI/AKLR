@@ -2,7 +2,7 @@
 name: weekly-book-update
 description: >-
   The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the
-  GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still
+  GPU check it starts. Each Sunday, unless a book pull request of an earlier week is still
   open, a script reads the pull requests merged into main from the day after the newest merged book pull request's
   window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what
   their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert
@@ -33,8 +33,12 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/shepherd.md]
+imports: [shared/agent-base.md]
 inlined-imports: true
+
+environment:
+  name: shepherd
+  deployment: false
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
@@ -125,6 +129,8 @@ post-steps:
       retention-days: 90
 
 tools:
+  bash: [":*"]
+  edit:
   cli-proxy: true
   github: false
   timeout: 600
@@ -332,36 +338,6 @@ jobs:
             jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")",
               "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
-  doctor:
-    needs: [activation, gate, agent, detection, residue, safe_outputs, push_refused, incomplete]
-    detection-gate: status-only
-    if: always() && contains(needs.*.result, 'failure')
-    runs-on: aklr-shepherd
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-      SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
-      POLICY: harness/automations/shepherd/RESOURCES.md
-    steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - id: app
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-actions: write
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Start the doctor for this run
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 -I "$SHEPHERD" start --config "$POLICY" --doctor-run "$GITHUB_RUN_ID"
 ---
 
 # Weekly book change
