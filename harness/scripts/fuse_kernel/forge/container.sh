@@ -158,6 +158,11 @@ pmc_pass() {  # <label>: the hardware counters of the workspace's kernel on ever
   } > "$inbox/.note.tmp" && mv "$inbox/.note.tmp" "$inbox/$note"  # atomic: a round never reads half a note
 }
 
+pmc_start() {  # before the loop: the starting kernel's counters, label start; a resume runs this again on the kernel the loop
+  # had kept by then: a label of its own, the starting kernel's report stays
+  if [ -f "$RUN/pmc/start/summary.json" ]; then pmc_pass "resume-$(date -u +%H%M%S)"; else pmc_pass start; fi
+}
+
 pmc_keeps() {  # the rounds ended since the last call: with FORGE_PMC=keep, the last kept one's kernel profiled (the
   # rounds that ended together share it), in the background beside the loop; $RUN/pmc_seen holds the rounds read
   [ "${FORGE_PMC:-start}" = keep ] || return 0
@@ -494,7 +499,7 @@ FE=$RUN/workspace/forge_experiments
 # FORGE_NULL_PAIRS: the incumbent's pairs beside itself that measure the noise floor (KernelForge's 5 by default; a
 # two-rank layer kernel's took 33 minutes before its rank pool, and 3 leave a 3-hour loop more rounds)
 accuracy_pass  # before the loop: what accuracy.jsonl holds now (prepare's check) is no round's
-pmc_pass start  # the starting kernel's counters, read by round 1 (before the loop: the device is free)
+pmc_start  # the kernel's counters, read by round 1 (before the loop: the device is free)
 pmc_keeps  # the loop's first call: the rounds so far are no round's
 setsid "$SCRIPT" --max-hours "$H" --model "$MODEL" "${GPU_ARG[@]}" --lanes 3 --session-timeout-sec 1200 \
   --profile-timeout-sec 900 --no-experience-kb --no-kb-warmstart --no-pr-kb \
