@@ -78,10 +78,6 @@ def tokens(step) -> int:
     return (step.context_tokens + step.generation_tokens) or step.tokens or step.bs
 
 
-# vLLM 0.35's dual-batch overlap splits a step of this many tokens or more in two and runs each half's all-reduce
-# beside the other's compute (the daily recipe's --dbo-prefill-token-threshold): what an op overlapping a prefill's
-# all-reduce can add is the steps under it
-DBO_TOKENS = 16384
 # a share of the steps with no kernel running past which the window reads host time (a profiled window's eager
 # launches), and each line's share of the GPU's busy time is the one to read
 IDLE_HOST = 0.5
@@ -100,7 +96,10 @@ class Mixed:
     level: price.Level | None  # those steps priced at `rows`
     served: tuple | None = None  # (decode share of the pass, how)
     notes: list = field(default_factory=list)
-    split: int = 0  # of those steps, those of DBO_TOKENS or more: the framework's microbatches overlap their all-reduce
+    split: int = 0  # of those steps, those of dbo_tokens or more: the framework's microbatches overlap their all-reduce
+    dbo_tokens: int = (
+        0  # the framework's dual-batch overlap threshold, 0 where not given (nothing is said of it)
+    )
     timeline: dict | None = None  # on_gpu's: those steps on the GPU's timeline
     min_tokens: int = 0  # only the steps that carry a prefill of this many tokens or more read
     every: int = 0  # the steps that carry a prefill, whatever their tokens
@@ -182,9 +181,11 @@ def analyse(
     hit: dict,
     served=None,
     min_tokens: int = 0,
+    dbo_tokens: int = 0,
 ) -> Mixed:
     """The window's steps by kind, and those that carry a prefill priced (see the module's doc); `min_tokens`: only
-    those of that many tokens or more."""
+    those of that many tokens or more; `dbo_tokens`: the framework's dual-batch overlap threshold (a step of that many
+    tokens or more has its all-reduce run beside the other microbatch's compute), counted where given."""
     by: dict[str, list] = {}
     for s in steps:
         if any(a[0] == "kernel" for a in s.activities):
@@ -213,7 +214,7 @@ def analyse(
             line.floor_us = line.real_us = line.sprint_us = line.kernel_us
             line.why = "not priced: a prefill's attention is matrix work over the context"
     level.notes = [n for n in level.notes if not n.startswith("attention reads")]
-    split = sum(tokens(s) >= DBO_TOKENS for s in carry)
+    split = sum(tokens(s) >= dbo_tokens for s in carry) if dbo_tokens else 0
     return Mixed(
         concurrency,
         shares,
@@ -223,6 +224,7 @@ def analyse(
         level,
         served,
         split=split,
+        dbo_tokens=dbo_tokens,
         min_tokens=min_tokens,
         every=every,
         kept=len(carry),
@@ -278,10 +280,11 @@ def render(m: Mixed, ar_alone: float = AR_ALONE) -> str:
             f"  read: those of {m.min_tokens} tokens or more, {m.kept} of the {m.every} steps that carry a prefill "
             "(--min-tokens); the lines and the timeline are theirs"
         )
-    out.append(
-        f"  {m.split} of {carried} of them of {DBO_TOKENS} tokens or more: the framework's dual-batch overlap "
-        "runs their all-reduce beside the other microbatch's compute"
-    )
+    if m.dbo_tokens:
+        out.append(
+            f"  {m.split} of {carried} of them of {m.dbo_tokens} tokens or more: the framework's dual-batch overlap "
+            "runs their all-reduce beside the other microbatch's compute"
+        )
     t = m.timeline
     if t:
         out.append(
@@ -354,6 +357,14 @@ def main(argv: list[str] | None = None) -> int:
         help="only the steps that carry a prefill of this many tokens or more (two windows' steps alike)",
     )
     ap.add_argument(
+        "--dbo-tokens",
+        type=int,
+        default=0,
+        help="the framework's dual-batch overlap threshold, in tokens (vLLM 0.35's --dbo-prefill-token-threshold; "
+        "the daily recipe's 16384): the steps of that many tokens or more have their all-reduce run beside the other "
+        "microbatch's compute, and are counted; 0, the default, says nothing of it",
+    )
+    ap.add_argument(
         "--ar-alone",
         type=float,
         default=AR_ALONE,
@@ -376,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
             served = price.served_share(
                 Path(result), args.concurrency, args.step_ms, Path(log[0]) if log else None
             )
-    m = analyse(steps, args.concurrency, book, w, args.tp, hit, served, args.min_tokens)
+    m = analyse(steps, args.concurrency, book, w, args.tp, hit, served, args.min_tokens, args.dbo_tokens)
     m.timeline, m.prompts = timeline, prompts
     print(render(m, args.ar_alone))
     if args.json:
