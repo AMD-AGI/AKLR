@@ -456,6 +456,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3's KDA speculative step after its projections shrunk to two heads: two sequences of three tokens, a
+    # slot's convolution state of 6 positions (3 taps of history and one a token), then its recurrent states
+    PointSpec(
+        contract_id="kimi_k3_kda_spec_fused@1.0",
+        axes={"n_seqs": 2, "n_tokens": 6, "n_slots": 9, "n_heads": 2, "head_dim": 128, "slot_rows": 548},
+        dtypes={
+            "mixed_qkv": "bfloat16",
+            "conv_weight": "float32",
+            "states": "bfloat16",
+            "raw_g": "bfloat16",
+            "raw_beta": "bfloat16",
+            "a_log": "float32",
+            "g_bias": "float32",
+            "out_gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "state_indices": "int32",
+            "num_accepted_tokens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's KDA prefill shrunk to two heads: two sequences in vLLM's paged state cache
     PointSpec(
         contract_id="kimi_k3_kda_prefill@1.0",
