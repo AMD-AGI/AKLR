@@ -27,6 +27,7 @@ TITLE = {"en": "AKLR Dashboard", "zh": "AKLR 看板"}
 # Status keys a section's status_counts may hold, in display order; any other key is shown as is.
 STATUS_LABELS = {
     "ok": ("OK", "成功"),
+    "informational": ("Informational", "仅供参考"),
     "partial": ("Partial", "部分成功"),
     "failed": ("Failed", "失败"),
     "resolve-failed": ("Resolve failed", "解析失败"),
