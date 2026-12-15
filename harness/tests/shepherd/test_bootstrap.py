@@ -211,7 +211,7 @@ def commit_files(repository, files, message):
     ).stdout.strip()
 
 
-def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, **more):
+def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, branch_kernel=False, **more):
     schema_path = "aklr/ops/toy/impls/toy/toy.json"
     fork = tmp_path / "github/someone/fork.git"
     subprocess.run(["git", "init", "-q", str(fork)], check=True)
@@ -223,16 +223,21 @@ def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, **more):
         },
         "main",
     )
-    branch_sha = commit_files(
-        fork,
-        {"harness/scripts/forge_task/__main__.py": RECORDING_FORGE_TASK.format(tree="branch")},
-        "the branch's earlier rounds",
-    )
+    branch_files = {"harness/scripts/forge_task/__main__.py": RECORDING_FORGE_TASK.format(tree="branch")}
+    if branch_kernel:
+        delivered = {
+            "kernel": {"sources": [{"path": "kernel.py", "content": "DELIVERED = True\n"}]},
+            "workloads": [],
+        }
+        branch_files[schema_path] = json.dumps(delivered)
+    branch_sha = commit_files(fork, branch_files, "the branch's earlier rounds")
     tools = tmp_path / "tools"
     tools.mkdir()
     (tools / "claude").write_text('#!/bin/sh\necho "$FORGE_TASK $LOOP_MAX_HOURS" > "$AGENT"\n')
     (tools / "claude").chmod(0o755)
     spec = {"target": {"schema": schema_path}, "mode": "new"}
+    if branch_kernel:
+        spec["start_from"] = {"branch": "shepherd/5-toy", "sha": branch_sha}
     env = {
         "REPOSITORY": "someone/fork",
         "GIT_CONFIG_COUNT": "1",
@@ -272,6 +277,16 @@ def test_campaign_from_a_branch_prepares_and_publishes_with_main_tools(tmp_path)
     assert arguments[arguments.index("--aklr-root") + 1] == str(tmp_path / "0/b/clone")
     assert Path(publisher).is_relative_to(tmp_path / "0/b/aklr")
     assert "branch" not in (Path(publisher) / "__main__.py").read_text()
+    assert "--anchor" not in arguments and "--starting-kernel" not in arguments
+
+
+def test_new_campaign_continuing_a_delivered_kernel_scores_against_it(tmp_path):
+    run_branch_campaign(tmp_path, branch_kernel=True)
+    _, command, *arguments = (tmp_path / "prepared").read_text().splitlines()
+    assert command == "prepare"
+    kernel = Path(arguments[arguments.index("--starting-kernel") + 1])
+    assert (kernel / "kernel.py").read_text() == "DELIVERED = True\n"
+    assert arguments[arguments.index("--anchor") + 1] == "start"
 
 
 VENV_PYTHON = """

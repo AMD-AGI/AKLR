@@ -64,8 +64,8 @@ fi
 MERGE_BASE_SHA=$(git merge-base "$MAIN_SHA" HEAD) || exit 0
 prepared_schema_path=$(python3 "$INPUT_DIR/campaign_io.py" schema "$spec_path" "$REPO_DIR" "$CAMPAIGN_WORK_DIR/target") || exit 0
 starting_kernel_args=()
-[[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]] && starting_kernel_args=(--starting-kernel "$CAMPAIGN_WORK_DIR/target/starting_kernel")
-[[ $MODE == reoptimize ]] && starting_kernel_args+=(--anchor start)
+[[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]] &&
+  starting_kernel_args=(--starting-kernel "$CAMPAIGN_WORK_DIR/target/starting_kernel" --anchor start)
 run_stage prepare timeout 30m python "$FORGE_TASK" prepare --aklr-root "$REPO_DIR" --schema-file "$prepared_schema_path" \
   --kernel-backend "$BACKEND" --run-dir "$RUN_DIR/task" "${starting_kernel_args[@]}" || exit 0
 
