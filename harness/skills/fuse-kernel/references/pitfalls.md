@@ -532,3 +532,16 @@
 - **A core dump in the checkout.** A GPU fault under a lock left a 17 GB core in the tree twice (round 25), and a
   scratch tree's `git add -A` once packed three of them (53 GB on NFS, 12-03). Start every GPU task with
   `ulimit -c 0` and `HSA_COREDUMP_PATTERN=/dev/null`, and look before `git add -A`.
+- **A served check counting a size served in a graph's capture from the trace's lines alone.** AKLR_TRACE prints an
+  `[aklr op]` line once a process: a size the load's eager profile run served already prints nothing more when its
+  graph is captured, and the capture's window counts it 0 (K3.1's MoE prefill at 10240 rows judged FAIL,
+  12-15). A size served at load wants direct evidence of the replay: one step padded to that size, and `census
+  --served` or a rocprofv3 kernel trace showing the kernel ran in it; the trace's lines are corroboration. And a GEMM
+  sharded inside an op is not the op's rows: vLLM 0.35's K3.1 at 8192 rows or more computes the routed down-proj's GEMM
+  on ceil(T/8) rows a rank and all-gathers, so a log's m=1280 is the GEMM's shard, not a MoE taking another path.
+- **A forge searched from a start slower than serving.** The 384-row mxfp8_linear forge (MiniMax-M3.1, 12-15) carried
+  AITER's FlyDSL GEMM with the 384-row tile configuration for 256, 384 and 512 rows, where AITER picks a configuration
+  a row count from its tuned table: the start read 0.925x serving at the forge's prepare, nobody read it before the
+  search, and two rounds only caught it up. Carry a start with the table it is chosen from; the forge's prepare now
+  reads each case against serving and holds a LOW start (`FORGE_START_MIN`, `FORGE_START_ALLOW`).
+
