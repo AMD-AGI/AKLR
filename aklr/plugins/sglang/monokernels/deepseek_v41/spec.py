@@ -263,7 +263,7 @@ SGLANG_READS = {
         "w2_weight",
         "w13_weight_scale_inv",
         '"w2_weight_scale_inv"',
-        "block_fp8_mxfp8_ready",  # aklr: one key a file (sgl-amd-mono#221 repeats it, dropping these)
+        "block_fp8_mxfp8_ready",  # aklr: one key a file
     ),
     "srt/layers/quantization/fp8_hip.py": (
         "mxfp8_native_ready",
@@ -2314,7 +2314,7 @@ class _Built:
             return hidden, pre_hc_head
         packed = self._packed[: hidden.shape[0]]
         if tok_par:
-            # the drafter needs only the head's output and captures, gathered as ROCm/ATOM does
+            # the drafter needs only the head's output and captures, gathered
             hidden, packed = self._gather_rows([hidden, packed])
             pre_hc_head = None
         # every captured layer wrote its block: the logits processor reads them packed
@@ -2547,7 +2547,7 @@ class _Built:
 
     def _engram_rows(self, hash_ids, staged=None) -> dict:
         """Every Engram layer's rows of the step by hash layer, staged ahead of the
-        layers as ROCm/ATOM does.
+        layers.
 
         Each rank gathers its shards' rows (zeros for the rest) and one all-reduce
         reassembles them all, in place of SGLang's all-reduce per Engram layer. Empty

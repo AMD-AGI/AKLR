@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """A DSpark verify step's head in one launch: the tokens'
 embeddings broadcast to the mHC streams (``embed`` then ``hc_broadcast``) and every Engram layer's rows of
 this rank's shard (``EngramHasher``'s MODE_VERIFY hash ids, then ``engram_rows``), each value as those

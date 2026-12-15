@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Every Engram layer's shard rows of a step in one gather launch (``SGLANG_AMD_MONO_DSV41_ENGRAM_ONE``):
 SGLang's ``engram_gather`` arithmetic (``_dequant_rows``) for up to two layers, reading each layer's ids
 straight from ``hash_ids`` [T, hash layers, heads] (no transposed copy) into ``out`` [layers, T, heads, dim]."""

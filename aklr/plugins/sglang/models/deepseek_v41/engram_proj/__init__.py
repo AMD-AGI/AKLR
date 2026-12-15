@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Every Engram layer's wkv projection of a step in one launch (``engram_proj.hip``): each rank its rows of
 the fp8 weight times the staged bf16 rows, its output columns put straight to every rank's exchange buffer,
 in place of the MXFP8 quant, the GEMM, the all-gather and the diagonal copy (spec.py ``_engram_kv``)."""

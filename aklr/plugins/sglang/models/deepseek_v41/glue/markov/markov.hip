@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Adapted from AKLR (https://github.com/AMD-AGI/AKLR, MIT, Copyright (C) 2025-2026 Advanced Micro Devices, Inc.).
+// Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 // A sampled DSpark draft's Markov step on this rank's vocab shard as SGLang's MarkovSampleStep: the bias GEMV, the
 // Philox Gumbel-max scores and the shard's bests (step), then the ranks' bests swapped through peer buffers (finish).
 #include <climits>

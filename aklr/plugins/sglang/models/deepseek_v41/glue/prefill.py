@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """Prefill indexer kernels compiled once, not per context length: aiter's FP4 MQA logits with
 the block-table stride an argument (bitwise aiter's, checked at the first call), the schedule's
 Triton kernels unspecialized and prewarmed. ``SGLANG_AMD_MONO_DSV41_PREFILL_JIT=0`` keeps them.

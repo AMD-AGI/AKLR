@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """The DSpark draft's vocab projection in FP8 (SGLang's FP8 lm_head path), its per-row quant
 in one launch bitwise SGLang's; only the proposals see it, the target verifies in bf16.
 Off by default, as SGLang's ``SGLANG_ROCM_OPT_DSPARK_FP8_LM_HEAD``: it lowers the

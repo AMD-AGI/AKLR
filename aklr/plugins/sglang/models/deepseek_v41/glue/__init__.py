@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """DeepSeek-V4.1-Flash's DSpark step and prefill glue, on the monokernel's forward and on SGLang's own.
 
 Each piece wraps an SGLang function in fewer launches (the steps' attention metadata in one launch, the

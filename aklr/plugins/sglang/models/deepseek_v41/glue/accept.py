@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """The static verify graph's accept: SGLang's one-launch tail without the accept-site TP
 broadcast, a site SGLang's ``init`` and ``rng`` presets leave off too. An explicit
 ``SGLANG_SPEC_TP_SYNC`` or ``SGLANG_AMD_MONO_DSV41_ACCEPT=0`` keeps SGLang's."""

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """The DSpark draft's sampled Markov steps on gfx950 (``markov.hip``): a step's bias
 GEMV, scores, Gumbel-max pick and the ranks' bests swapped in two launches, or every
 step of a block in one launch of resident CTAs (``markov_sample_block``), every

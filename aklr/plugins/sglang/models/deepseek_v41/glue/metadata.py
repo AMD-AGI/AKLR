@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """A DSpark verify step's attention metadata (``make_forward_metadata_from_raw_verify``,
 ~40 launches) and a draft block's (~12), with their SWA write slots, in one launch each,
 every tensor as SGLang writes it. ``SGLANG_AMD_MONO_DSV41_METADATA=0`` keeps SGLang's."""

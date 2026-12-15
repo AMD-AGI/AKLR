@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """A sampled DSpark draft's Markov block in one launch (``markov``'s
 ``markov_sample_block``; CTAs that are not all resident: two launches a step), offered through SGLang's draft sampler entry; checked against
 SGLang's ``draft_markov_block`` before capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0``
