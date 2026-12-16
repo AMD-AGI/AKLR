@@ -700,3 +700,27 @@ def test_the_runtime_helpers_compile_into_tritons_and_tvm_ffis_caches(batch, tmp
     outcome = next(outcome for outcome in results if outcome.key == "runtime helpers")
     assert outcome.status == "compiled" and not outcome.fallbacks, outcome
     assert list((tmp_path / "triton").rglob("_flush_l2_cache_kernel.hsaco"))
+
+
+def test_verify_flydsl_artifacts_handles_v05_string_keys_and_rejects_empty_disk(tmp_path):
+    compiler = Compiler(MI355X)
+    cache = tmp_path / "flydsl-runtime"
+    cache.mkdir()
+    k1, k2 = "a" * 64, "b" * 64
+    # Empty disk never counts as compiled even when requested_kernels returned keys.
+    assert compiler.verify_flydsl_artifacts({k1, k2}, time.time_ns(), flydsl_cache_dir=cache) == (0, 0)
+
+    fn_dir = cache / "launch_moe_gemm"
+    fn_dir.mkdir()
+    p1 = fn_dir / ("1" * 64 + ".pkl")
+    p2 = fn_dir / ("2" * 64 + ".pkl")
+    p1.write_bytes(b"bin1")
+    p2.write_bytes(b"bin2")
+    before = min(p1.stat().st_mtime_ns, p2.stat().st_mtime_ns)
+    # Empty requested_kernels never counts disk files from unrelated work.
+    assert compiler.verify_flydsl_artifacts(set(), before, flydsl_cache_dir=cache) == (0, 0)
+    # Newly written files match written count.
+    assert compiler.verify_flydsl_artifacts({k1, k2}, before, flydsl_cache_dir=cache) == (2, 0)
+    # Pre-existing files (mtime before started_ns) count as reused.
+    later = max(p1.stat().st_mtime_ns, p2.stat().st_mtime_ns) + 1
+    assert compiler.verify_flydsl_artifacts({k1, k2}, later, flydsl_cache_dir=cache) == (0, 2)

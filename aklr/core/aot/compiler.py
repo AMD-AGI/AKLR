@@ -166,10 +166,11 @@ class Compiler:
         return kernel, (hits[-1] if hits else False)
 
     @contextmanager
-    def compile_context(self) -> Iterator[set[tuple[str, Any]]]:
+    def compile_context(self) -> Iterator[set[Any]]:
         """Official ``aiter.aot.flydsl.dry_run.dry_run`` paired with ``requested_kernels``: compiles every
-        FlyDSL launch reached under ``COMPILE_ONLY=1`` and yields the set of ``(manager_key, cache_key)``
-        pairs FlyDSL derived. Requires the process to start with aiter's ``replay_env`` for this target."""
+        FlyDSL launch reached under ``COMPILE_ONLY=1`` and yields the set of cache identities FlyDSL derived
+        (``str`` artifact keys on FlyDSL >= 0.5 or ``(manager_key, cache_key)`` pairs on older releases).
+        Requires the process to start with aiter's ``replay_env`` for this target."""
         from aiter.aot.flydsl.common import check_replay_process
         from aiter.aot.flydsl.dry_run import dry_run
         from aiter.aot.flydsl.replay import requested_kernels
@@ -183,13 +184,16 @@ class Compiler:
 
     def verify_flydsl_artifacts(
         self,
-        kernels: Iterable[tuple[str, Any]],
+        kernels: Iterable[Any],
         started_ns: int,
         *,
         flydsl_cache_dir: Path | None = None,
     ) -> tuple[int, int]:
         """Counts real ``.pkl`` artifacts on disk in ``FLYDSL_RUNTIME_CACHE_DIR`` matching ``kernels``:
         ``(written, reused)`` by whether each file's mtime is at least ``started_ns``."""
+        items = list(kernels)
+        if not items:
+            return 0, 0
         root_text = (
             str(flydsl_cache_dir)
             if flydsl_cache_dir is not None
@@ -202,24 +206,50 @@ class Compiler:
             return 0, 0
         written: set[Path] = set()
         reused: set[Path] = set()
-        for manager_key, cache_key in kernels:
-            safe = hashlib.sha256(str(cache_key).encode()).hexdigest()[:16]
-            matches = [
-                path
-                for pattern in (f"*_{manager_key}/{safe}.pkl", f"{manager_key}/{safe}.pkl")
-                for path in root.glob(pattern)
-                if path.is_file() and not path.is_symlink()
-            ]
-            if not matches:
+        unmatched = 0
+        for item in items:
+            if isinstance(item, tuple) and len(item) == 2:
+                manager_key, cache_key = item
+                safe = hashlib.sha256(str(cache_key).encode()).hexdigest()[:16]
                 matches = [
                     path
-                    for pattern in (f"*_{manager_key}/*.pkl", f"{manager_key}/*.pkl")
+                    for pattern in (f"*_{manager_key}/{safe}.pkl", f"{manager_key}/{safe}.pkl")
                     for path in root.glob(pattern)
                     if path.is_file() and not path.is_symlink()
                 ]
+                if not matches:
+                    matches = [
+                        path
+                        for pattern in (f"*_{manager_key}/*.pkl", f"{manager_key}/*.pkl")
+                        for path in root.glob(pattern)
+                        if path.is_file() and not path.is_symlink()
+                    ]
+            else:
+                key = str(item)
+                matches = [
+                    path for path in root.glob(f"*/{key}.pkl") if path.is_file() and not path.is_symlink()
+                ]
+                if not matches:
+                    unmatched += 1
+                    continue
             for path in matches:
                 (written if path.stat().st_mtime_ns >= started_ns else reused).add(path)
-        return len(written), len(reused - written)
+        w_count = len(written)
+        r_count = len(reused - written)
+        if unmatched:
+            matched = written | reused
+            extras = [
+                path
+                for path in root.glob("*/*.pkl")
+                if path not in matched and path.is_file() and not path.is_symlink()
+            ]
+            fresh = sum(1 for path in extras if path.stat().st_mtime_ns >= started_ns)
+            existing = len(extras) - fresh
+            extra_w = min(unmatched, fresh)
+            extra_r = min(unmatched - extra_w, existing)
+            w_count += extra_w
+            r_count += extra_r
+        return w_count, r_count
 
     def hip_package(self, schema: OpContract) -> str | None:
         """The torch extension package name a HIP schema builds into, or None for other languages."""
