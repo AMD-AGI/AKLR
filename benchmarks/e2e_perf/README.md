@@ -212,7 +212,6 @@ models:
     family: GLM
     weights:
       repo: amd/GLM-5.2-MXFP4
-      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
@@ -238,7 +237,7 @@ models:
 | `models.<id>` | Model identity for CLI selection, directories and results; 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` | Required name shown in reports |
 | `family` | Required model series; its recipes live in `recipes/<family>/` |
-| `weights.repo` / `weights.revision` | Hugging Face repository and pinned commit SHA; the server loads that snapshot from the hub |
+| `weights.repo` / `weights.revision` | Hugging Face repository, and an optional commit SHA. Without one the server loads the snapshot the hub's `refs/main` names, else the repository's only snapshot, and the results record the revision it loaded; the run key then does not follow the hub's copy, so a new copy is measured on the next change to the group |
 | `concurrency` | Non-empty list of distinct positive integers; every workload runs at each |
 | `targets.<target-id>` | Hardware target, with the same ID rules, such as `mi355x` |
 | Target-level `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count` | Every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count` |
@@ -263,13 +262,14 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 
 Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
 
+Each group's SaFE pod reads the weights, and any draft a recipe pins, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a pinned draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+
 ## 4. Repository Settings
 
 1. Set these variables under **Settings → Secrets and variables → Actions → Variables**:
 
 | Repository variable | Required | Value and purpose |
 | --- | --- | --- |
-| `AKLR_SHARED_HF_HUB_DIR` | Yes | Absolute path to the HF hub cache under `/shared_nfs` that each group's SaFE pod reads the weights from, mounted read-only; the sweep fails without it |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
 | `AKLR_E2E_PERF_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `23 2 */2 * *`. When unset, 02:23 UTC daily |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | To hide the e2e section | Set to `false` (any case) to omit the e2e section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |

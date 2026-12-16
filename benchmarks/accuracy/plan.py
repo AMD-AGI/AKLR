@@ -147,6 +147,7 @@ def build(args: argparse.Namespace) -> dict:
                         "gpu_runner": args.gpu_runner,
                         "run_key": item["run_key"],
                         "reference_key": item["reference_key"],
+                        "mode": args.mode,
                         "phases": item["phases"],
                         "reference": reference,
                     },

@@ -50,7 +50,7 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
     argv = ["--plan", str(group), "--out", str(out), "--work", str(tmp_path / "work"), "--hub", str(hub)]
     assert runtime.main(argv) == 0
 
-    # the client tokenizes with the pinned snapshot the server loads
+    # the client tokenizes with the snapshot the server loads, the hub's only one, and the results record it
     assert hosts == [str(snapshot)]
     assert [side for side, _ in served] == ["baseline", "aklr"]
     (_, off), (_, on) = served
@@ -62,6 +62,7 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
     assert (on["AKLR_DISABLE"], on["AKLR_SGLANG_PLUGIN"], on["SGLANG_PLUGINS"]) == ("0", "1", "aklr")
     results = json.loads((out / "results.json").read_text())
     assert results["run"]["completed"] is True
+    assert results["run"]["weights"] == {"repo": "deepseek-ai/DeepSeek-V4-Pro-0813", "revision": REVISION}
     assert {side: record["point"]["status"] for side, record in results["sides"].items()} == {
         "baseline": "failed",
         "aklr": "ok",

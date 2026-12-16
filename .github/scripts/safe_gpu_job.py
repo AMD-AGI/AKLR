@@ -175,10 +175,13 @@ class Deployment:
         source = base64.b64encode(Path(__file__).read_bytes()).decode()
         command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" pod'
         passed = {name: env[name] for name in env.get("PASS_ENV", "").split() if name in env}
-        # off: no workspace volume (ci.yaml); readonly: /shared_nfs read-only, e.g. the e2e weights.
         storage = env.get("SAFE_WORKSPACE_STORAGE", "off")
         if storage not in {"off", "readonly"}:
             raise ValueError(f"SAFE_WORKSPACE_STORAGE must be off or readonly, not {storage!r}")
+        # Node directories to mount at the same path, e.g. /mnt/hf_cache, the e2e weights.
+        hostpaths = env.get("SAFE_HOSTPATH", "").split()
+        if any(not path.startswith("/") for path in hostpaths):
+            raise ValueError(f"SAFE_HOSTPATH must list absolute paths, not {env['SAFE_HOSTPATH']!r}")
         limit = env.get("SAFE_TIMEOUT_MINUTES", "480")
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
@@ -205,6 +208,7 @@ class Deployment:
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
+            hostpath=hostpaths,
             entryPoints=[base64.b64encode(command.encode()).decode()],
             priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]] if own else 0,
             # SaFE counts from the workload's start, the wait in the queue not included (Primus-SaFE's

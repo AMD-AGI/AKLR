@@ -101,7 +101,7 @@ site-data/accuracy/
 
 | Phase | AKLR | Repeats | When |
 | --- | --- | --- | --- |
-| `reference` | off | 3 (`reference.repeats`) | Mode `reference`, or mode `auto` when site-data holds no complete reference for the group's reference key |
+| `reference` | off | 3 (`reference.repeats`) | Mode `reference`, or mode `auto` when site-data holds no complete reference for the group's reference key, or the reference served another weights revision than the hub cache now holds |
 | `daily` | on | 1 | Every evaluated group, after the reference phase if any |
 
 Both phases apply the compatibility patches (`AKLR_COMPAT_PATCHES`, default `all`), so they differ only in AKLR.
@@ -268,7 +268,7 @@ python3 -m accuracy report \
 | `suites.<suite>.dataset.repo` / `revision` | Dataset and its pinned 40-hex revision, fetched before the evaluations; GSM8K's task and NIAH's essay haystack read it at that revision, offline, from a cache of these pins only |
 | `models.<id>` | Model identity: 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` / `family` | Name shown in reports; model series, whose recipes live in `recipes/<family>/` |
-| `weights.repo` / `weights.revision` | Hugging Face repository and pinned commit SHA; the server loads that snapshot from the hub |
+| `weights.repo` | Hugging Face repository |
 | `concurrency` | GSM8K concurrency, a positive integer |
 | `targets.<target-id>.hardware` | `gpu_name_pattern`, `gpu_arch`, `gpu_count`: every visible GPU must match, and the count must equal `gpu_count` |
 | `targets.<target-id>.frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
@@ -294,7 +294,6 @@ Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model
 
 | Repository variable | Required | Value and purpose |
 | --- | --- | --- |
-| `AKLR_SHARED_HF_HUB_DIR` | Yes | Absolute path to the HF hub cache under `/shared_nfs` that each group's SaFE pod reads the weights from, mounted read-only; the sweep fails without it |
 | `AKLR_ACCURACY_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only |
 | `AKLR_ACCURACY_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `47 4 * * *`. When unset, 04:47 UTC daily |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | To hide the accuracy section | Set to `false` (any case) to omit the accuracy section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
