@@ -110,7 +110,7 @@ def find_track_rows(lines):
     return rows
 
 
-def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live):
+def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live, *, finished=None):
     lines = body.split("\n")
     rows_by_schema = {schema: [] for schema in schemas}
     unique_schemas = list(rows_by_schema)
@@ -139,7 +139,10 @@ def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live):
         state = cells[status].strip() if status is not None else ""
         current = cells[track].strip()
         if not (current in EMPTY_TRACKS or f"({run_url})" in current or state in RELAUNCHED_STATUSES):
-            raise TrackError(f"the Track of {schema} is another run's: {current}")
+            prefix = re.escape(run_url.rsplit("/", 1)[0])
+            prior = re.findall(rf"\({prefix}/([1-9][0-9]*)\)", current)
+            if state != "queued" or not finished or not prior or not all(map(finished, prior)):
+                raise TrackError(f"the Track of {schema} is another run's: {current}")
         cells[track] = f" {links} "
         if state in LIVE_STATUSES and LIVE_STATUSES.index(state) < LIVE_STATUSES.index(live):
             cells[status] = cells[status].replace(state, live)
@@ -176,12 +179,19 @@ def publish_track(config_path, environ):
         if comment is None:
             raise TrackError(f"issue {issue} has no progress comment of {slug}[bot]")
         body = comment["body"]
-        live, stale, _ = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue, f"{slug}[bot]")
+        live, stale, run = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue, f"{slug}[bot]")
         if live is None:
             skipped = {"issue": int(issue), "comment_id": comment["id"], "track": "skipped", "reason": stale}
             print(json.dumps(skipped))
             return 0
-        edited = insert_track_links(body, campaign_slug, schemas, links, run_url, legacy_block, live)
+
+        def finished(previous_id):
+            previous = run_on_safe.fetch_request_run(client, previous_id, issue)
+            return previous["status"] == "completed" and previous["created_at"] < run["created_at"]
+
+        edited = insert_track_links(
+            body, campaign_slug, schemas, links, run_url, legacy_block, live, finished=finished
+        )
         result = {"issue": int(issue), "comment_id": comment["id"], "track": "present", "execute": live}
         if edited != body:
             if len(edited) > MAX_COMMENT_LENGTH:

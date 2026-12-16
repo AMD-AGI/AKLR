@@ -34,6 +34,18 @@ def read_status(body=None):
     return progress.read_status(status_body() if body is None else body, LIMITS, NOW)
 
 
+def test_queued_retry_replaces_only_a_finished_campaign_link():
+    url = "https://github.com/org/repo/actions/runs"
+    previous = f"run 1: [70]({url}/70) (failed, no checkpoint); run 2 pending"
+    body = status_body(rows=[f"| `{SCHEMA}` `target:a` | — | queued | {previous} |"])
+    links = f"[80]({url}/80)"
+    args = body, "a", [SCHEMA], links, f"{url}/80", "", "running"
+    updated = progress.track.insert_track_links(*args, finished=lambda run: run == "70")
+    assert f"| running | {links} |" in updated
+    with pytest.raises(progress.track.TrackError, match="another run"):
+        progress.track.insert_track_links(*args, finished=lambda run: False)
+
+
 def run_record(title="campaign #5 a", status="completed", attempt=1, returned=("result.json",), **fields):
     record = {"issue": "5", "title": title, "status": status, "created": "2026-12-16T01:00:00Z"}
     return record | {"attempt": attempt, "returned": list(returned), "failed": None} | fields

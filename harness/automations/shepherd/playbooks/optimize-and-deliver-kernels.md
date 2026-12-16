@@ -248,7 +248,8 @@ two sentences after.
 
 **Status** is `planned`, `queued`, `running`, `reworking`, `passed`, `stopped` or `skipped`. **Track** is
 `[<run id>](<url>)`, plus ` · [pod](https://global.primus-safe.amd.com/training/detail?id=<workload id>)`
-once matched, or `—`. Keep existing links unless a new run starts and never invent one. The first cell
+once matched, or `—`. On dispatch set Track to `—` for the selected row, including a resumed target.
+The workflow fills it with the current run and pod. Put earlier evidence below the table. The first cell
 holds the full `schema` path in backticks, then `` `target:<slug>` ``, and `` `run:<slug>` `` with the
 run's payload slug when a path starts several rows. Give the pinned comparator and scored Points
 in that cell. Describe other correctness or regression checks separately.
