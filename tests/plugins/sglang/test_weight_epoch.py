@@ -134,8 +134,30 @@ def rebind(model):
     model.weight.weight_loader = lambda param, loaded: None
 
 
+def transpose(model):
+    model.weight.data = model.weight.data.t()
+
+
+def retype(model):
+    model.bias.requires_grad_(False)
+    model.bias.data = model.bias.data.view(torch.int32)
+
+
+def unload(model):
+    model.bias.weight_loader = None
+
+
 @pytest.mark.parametrize(
-    ("callback", "named"), [(replace, "weight"), (move, "bias"), (strip, "weight"), (rebind, "weight")]
+    ("callback", "named"),
+    [
+        (replace, "weight"),
+        (move, "bias"),
+        (strip, "weight"),
+        (rebind, "weight"),
+        (transpose, "weight"),
+        (retype, "bias"),
+        (unload, "bias"),
+    ],
 )
 def test_a_callback_that_changes_a_parameter_ends_the_update(on_change, callback, named):
     """sglang loads the next update through each parameter's weight_loader, into the memory its captured graphs
@@ -143,6 +165,21 @@ def test_a_callback_that_changes_a_parameter_ends_the_update(on_change, callback
     on_change(callback)
     with pytest.raises(RuntimeError, match=rf"{callback.__name__}.*\b{named}\b"):
         END(sglangs([]), updater(), run_post_load=False)
+
+
+def test_a_callback_that_unties_a_parameter_ends_the_update(on_change):
+    """A weight two modules share (an lm_head on the embedding) is checked at each name it is bound to."""
+    model = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Linear(4, 4))
+    model[1].weight = model[0].weight
+
+    def untie(model):
+        del model[1].weight
+
+    on_change(untie)
+    with pytest.raises(RuntimeError, match=r"untie.*\b1\.weight\b"):
+        END(
+            lambda self, *, run_post_load: None, SimpleNamespace(get_model=lambda: model), run_post_load=False
+        )
 
 
 def test_a_callback_refreshes_its_copy_in_place(on_change):

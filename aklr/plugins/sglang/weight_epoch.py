@@ -27,8 +27,8 @@ A callback leaves the requests' state alone. Under ``pause_generation(mode="in_p
 rollouts) the running requests resume after the update on their KV cache and their recurrent states (the conv and
 SSM pools of a GDN or KDA layer, sglang's ``state_layer_cache``), which the weights alone do not determine. It
 leaves the parameters alone as well: sglang loads the next update through each parameter's ``weight_loader``,
-into the memory its captured graphs and its peers hold, so a callback that replaced a parameter, moved its memory
-or changed its ``weight_loader`` ends the update with an error."""
+into the memory its captured graphs and its peers hold, so a callback that replaced a parameter (at any name it is
+bound to), moved or reshaped its memory, or changed its ``weight_loader`` ends the update with an error."""
 
 from __future__ import annotations
 
@@ -60,10 +60,20 @@ def on_weight_epoch_change(callback: Callable) -> Callable:
 
 
 def _parameters(model) -> dict:
-    """What sglang's next update needs of each parameter: the tensor, its memory and its ``weight_loader``."""
+    """What sglang's next update needs of each parameter, at every name it is bound to (a tied weight has two):
+    the tensor, its memory and layout, and its ``weight_loader``, absent or set."""
     return {
-        name: (param, param.data_ptr(), getattr(param, "weight_loader", None))
-        for name, param in model.named_parameters()
+        name: (
+            param,
+            param.data_ptr(),
+            tuple(param.shape),
+            param.stride(),
+            param.dtype,
+            param.device,
+            hasattr(param, "weight_loader"),
+            getattr(param, "weight_loader", None),
+        )
+        for name, param in model.named_parameters(remove_duplicate=False)
     }
 
 
@@ -84,16 +94,16 @@ def _advance(model, source: str) -> None:
         )
         if changed:
             raise RuntimeError(
-                f"aklr: the weight-epoch callback {callback.__module__}.{callback.__qualname__} replaced, moved or "
-                f"changed the weight_loader of {len(changed)} parameters ({', '.join(changed[:5])}): sglang's next "
-                "weight update and its captured graphs would miss them"
+                f"aklr: the weight-epoch callback {callback.__module__}.{callback.__qualname__} replaced, moved, "
+                f"reshaped or changed the weight_loader of {len(changed)} parameters ({', '.join(changed[:5])}): "
+                "sglang's next weight update and its captured graphs would miss them"
             )
     _LOGGER.info(
         "aklr weight epoch %d (%s): %d callbacks, weight_loader on %d of %d parameters",
         _EPOCH,
         source,
         len(_CALLBACKS),
-        sum(loader is not None for _, _, loader in held.values()),
+        sum(kept[-1] is not None for kept in held.values()),
         len(held),
     )
 
