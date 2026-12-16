@@ -3,7 +3,9 @@
 
 """What sglang 0.5.23 runs on aiter on gfx950 for the experts of a block-fp8 MoE with a clamped
 SwiGLU under expert parallelism (GLM-5.3-Flash): AiterRunnerCore.run's fused_moe call, with the
-expert mask sglang's dispatcher builds."""
+expert mask sglang's dispatcher builds; and, for the op that adds the shared expert's shard, what
+sglang 1.0.0's DeepseekV2MoE.forward_normal runs around that call: DeepseekV2MLP on the same rows
+and the add."""
 
 import functools
 
@@ -11,7 +13,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["Fp8MoeExpertsEpBaseline"]
+__all__ = ["Fp8MoeExpertsEpBaseline", "Fp8MoeExpertsEpSharedBaseline"]
 
 
 def _check_aiter_path():
@@ -87,3 +89,74 @@ class Fp8MoeExpertsEpBaseline(OpBaseline):
                 moe_sorting_dispatch_policy=_MOE_SORTING_DISPATCH_POLICY,
             )
         }
+
+
+def _shared_expert(x, w1, w1_scale, w2, w2_scale, swiglu_limit):
+    """DeepseekV2MLP.forward for a block-fp8 shared expert with a swiglu_limit on gfx950, its down
+    projection not reduced over the ranks: the gate-up fp8 linear (aiter quantizes the rows per
+    1 x 128), aiter's fused clamp, SiLU, multiply and fp8 quant, and the down fp8 linear on that
+    fp8 input."""
+    from aiter import dtypes
+    from aiter.ops.triton.fusions.fused_clamp_act_mul import fused_clamp_act_mul
+    from sglang.srt.layers.quantization import fp8_utils
+
+    on_bpreshuffle = fp8_utils._use_aiter_bpreshuffle_gfx95
+    gate_up = fp8_utils.aiter_w8a8_block_fp8_linear(x, w1, [128, 128], w1_scale)
+    transposed = fp8_utils.emit_transposed_bpreshuffle_scale(
+        gate_up.shape[0], on_bpreshuffle_gfx95=on_bpreshuffle
+    )
+    activated, scale = fused_clamp_act_mul(
+        gate_up,
+        swiglu_limit=swiglu_limit,
+        activation="silu",
+        dtype_quant=dtypes.fp8,
+        transpose_scale=transposed,
+    )
+    if transposed:
+        scale = fp8_utils.view_aiter_fused_rms_transposed_fp8_scale(scale)
+    elif on_bpreshuffle:
+        scale = fp8_utils.materialize_bpreshuffle_fp8_scale(scale)
+    return fp8_utils.aiter_w8a8_block_fp8_linear(activated, w2, [128, 128], w2_scale, input_scale=scale)
+
+
+class Fp8MoeExpertsEpSharedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        hidden_states,
+        topk_weights,
+        topk_ids,
+        w1,
+        w1_scale,
+        w2,
+        w2_scale,
+        shared_w1,
+        shared_w1_scale,
+        shared_w2,
+        shared_w2_scale,
+        swiglu_limit=10.0,
+        expert_offset=0,
+        ep_size=1,
+        out_dtype=None,
+        out=None,
+    ):
+        """forward_normal's launches from the shared expert to the add, the router and top-k apart:
+        the shared expert's shard (_shared_expert), Fp8MoeExpertsEpBaseline's fused_moe, and the
+        shard added to its output in place."""
+        shared = _shared_expert(
+            hidden_states, shared_w1, shared_w1_scale, shared_w2, shared_w2_scale, swiglu_limit
+        )
+        routed = Fp8MoeExpertsEpBaseline().baseline(
+            hidden_states=hidden_states,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            w1=w1,
+            w1_scale=w1_scale,
+            w2=w2,
+            w2_scale=w2_scale,
+            swiglu_limit=swiglu_limit,
+            expert_offset=expert_offset,
+            ep_size=ep_size,
+        )["out"]
+        routed += shared
+        return {"out": routed}

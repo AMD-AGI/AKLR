@@ -822,6 +822,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"ep_size": 2},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same with the rank's shard of the shared expert added: 128 of its intermediate columns
+    # (512 of 2048 at TP4)
+    PointSpec(
+        contract_id="fp8_moe_experts_ep_shared@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "inter_dim": 256,
+            "n_experts": 8,
+            "topk": 8,
+            "shared_inter_dim": 128,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "w1": "float8_e4m3fn",
+            "w1_scale": "float32",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float32",
+            "shared_w1": "float8_e4m3fn",
+            "shared_w1_scale": "float32",
+            "shared_w2": "float8_e4m3fn",
+            "shared_w2_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="shuffled_16x16",
+    ),
     # Kimi-K3.1's KDA chain verify shrunk: two heads (12 at TP8), chains of 3 tokens (5), a ring of 4
     # rows (16); then the softplus gate on one head. No padding request is drawn: sglang's kernel
     # leaves a padding request's output rows unwritten, which the GPU baseline test would compare.
@@ -861,6 +890,43 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         for n_requests, n_verify_tokens, n_heads, n_slots, n_lines, ring_len, has_lower_bound in (
             (4, 3, 2, 8, 4, 4, True),
             (3, 2, 1, 5, 3, 2, False),
+        )
+    ),
+    # GLM-5.3-Flash's KDA chain verify in snapshot mode shrunk: two heads (16 at TP4), chains of 3 tokens (6), the
+    # convolution input and beta as rows of a wider output (sglang's fused projection's); then dense, the softplus
+    # gate on one head, a window line more than requests. No padding request is drawn, as for kda_chain_verify_ring.
+    *(
+        PointSpec(
+            contract_id="kda_chain_verify_snapshots@1.0",
+            axes={
+                "n_requests": n_requests,
+                "n_tokens": n_requests * n_verify_tokens,
+                "n_verify_tokens": n_verify_tokens,
+                "n_heads": n_heads,
+                "n_slots": n_slots,
+                "n_lines": n_lines,
+            },
+            dtypes={
+                "mixed_qkv": "bfloat16",
+                "conv_weight": "float32",
+                "conv_state": "bfloat16",
+                "cache_indices": "int32",
+                "conv_window": "bfloat16",
+                "window_indices": "int32",
+                "a": "bfloat16",
+                "b": "bfloat16",
+                "a_log": "float32",
+                "dt_bias": "float32",
+                "ssm_state": "float32",
+                "state_snapshots": "float32",
+                "output": "bfloat16",
+            },
+            attrs={"has_lower_bound": has_lower_bound},
+            layout_variant_name=layout,
+        )
+        for n_requests, n_verify_tokens, n_heads, n_slots, n_lines, has_lower_bound, layout in (
+            (4, 3, 2, 8, 4, True, "strided_rows"),
+            (3, 2, 1, 5, 4, False, "row_major"),
         )
     ),
     PointSpec(
