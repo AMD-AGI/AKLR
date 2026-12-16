@@ -8,8 +8,8 @@ run opens no pull request (its agent ends with `noop`) and leaves the window in 
 GitHub keeps 90 days. The next window starts the day after the newest finished one ends. Until one is finished it
 starts where the earliest unmerged one did (or seven days back, when there is none), so a window whose pull request
 was closed unmerged is read again whole, a window given by hand too.
-A window is at most `MAX_WINDOW_DAYS` long, a week: one that would be longer, after weeks of closed pull requests,
-ends that many days after it starts, and the next run goes on from there.
+A window is at most `MAX_WINDOW_DAYS` long, a week: one that would be longer ends that many days after it starts.
+The timer runs daily and does nothing while the window is shorter; a window given by hand is read however short.
 While a book pull request is open the timer does nothing: its GPU check and its review come first.
 
 A run that book-gpu-verify started is an update of the open book pull request: it reads the results of that GPU
@@ -37,9 +37,7 @@ LABEL, BRANCH_PREFIX = "book-weekly", "book-weekly/"
 DAY = r"\d{4}-\d{2}-\d{2}"
 BRANCH_PATTERN = re.compile(rf"{re.escape(BRANCH_PREFIX)}({DAY})_({DAY})")
 FIRST_WINDOW_DAYS = 7
-# One week, as much as one run decides: 2026-12-07 to 12-13 merged 88 pull requests into main, 56 of them read (a
-# kernel plugin changed), 288 candidates to decide in them and 56 case pages drifted; three weeks at that pace are
-# about 860 candidates, more than a run of 600 turns decides one by one. A longer window is read a week at a time.
+# a week at December 2026's pace, about 290 candidates, is as much as one run decides one by one
 MAX_WINDOW_DAYS = 7
 # GitHub starts no workflow when the update's run ends: a timed or dispatched run, its GPU check and the update are as
 # far as workflow_run chains them (seen 12-14), so a second GPU check would never run and its pull request would stay
@@ -84,12 +82,12 @@ def finished_windows():
     )
     runs = set()
     for line in listed.splitlines():
-        artifact = json.loads(line) if line.strip() else {}
+        artifact = json.loads(line)
         run = artifact.get("workflow_run") or {}
         if not artifact.get("expired") and run.get("head_branch") == "main":
             runs.add(run["id"])
     ends = []
-    for run in sorted(runs):
+    for run in runs:
         if (
             run_gh("run", "view", str(run), "--json", "conclusion", "--jq", ".conclusion").strip()
             != "success"
@@ -144,6 +142,11 @@ def phase(today=None, since=None):
         return {
             **off,
             "reason": f"the window would start {since} ({source}), after {until}, the last day over",
+        }
+    if source != "given" and (until - since).days < MAX_WINDOW_DAYS - 1:
+        return {
+            **off,
+            "reason": f"the week is not over: the window would be {since} ({source}) to {until}",
         }
     if (until - since).days >= MAX_WINDOW_DAYS:
         until = since + timedelta(days=MAX_WINDOW_DAYS - 1)

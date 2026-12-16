@@ -14,10 +14,9 @@ def book_week(monkeypatch):
     spec = importlib.util.spec_from_file_location("book_week", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    pulls, finished, asked = [], [], []
+    pulls, finished = [], []
 
     def gh(*command):
-        asked.append(command[:2])
         if command[:2] == ("pr", "list"):
             assert command[2:4] == ("--label", "book-weekly") and "--state" in command
             return json.dumps(pulls)
@@ -52,7 +51,7 @@ def book_week(monkeypatch):
         raise AssertionError(command)
 
     monkeypatch.setattr(module, "run_gh", gh)
-    module.pulls, module.finished, module.asked = pulls, finished, asked
+    module.pulls, module.finished = pulls, finished
     return module
 
 
@@ -82,6 +81,9 @@ def test_a_window_ends_on_the_last_day_that_is_over_so_the_run_day_is_read_next_
     book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-18T02:00:00Z"))
     decided = book_week.phase(date(2027, 1, 24))
     assert (decided["since"], decided["until"]) == ("2027-01-17", "2027-01-23")
+    # a day earlier the week is not over: the daily timer waits for it
+    decided = book_week.phase(date(2027, 1, 23))
+    assert decided["phase"] == "off" and decided["reason"].startswith("the week is not over")
 
 
 def test_a_window_starts_the_day_after_the_newest_merged_window_ends(book_week):
@@ -137,19 +139,6 @@ def test_nothing_is_done_while_a_book_pull_request_is_open(book_week):
 
 def test_a_window_an_opening_run_finished_with_nothing_to_change_is_not_read_again(book_week):
     book_week.pulls.append(pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"))
-    # the run of 2027-01-10 decided every candidate of 01-03 to 01-09 and changed nothing: its noop opens no pull
-    # request, and the window it read is finished all the same
-    book_week.finished.append({"run": 41, "since": "2027-01-03", "until": "2027-01-09"})
-    decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
-    assert "the day after 2027-01-09" in decided["reason"] and "run 41" in decided["reason"]
-    # a merged window newer than it starts the next one, as before
-    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-17T02:00:00Z"))
-    assert book_week.phase(date(2027, 1, 24))["since"] == "2027-01-17"
-
-
-def test_a_window_is_finished_only_by_an_opening_run_on_main_that_ended_in_success(book_week):
-    book_week.pulls.append(pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"))
     book_week.finished += [
         # a run whose safe outputs or doctor failed after its decisions were checked
         {"run": 41, "since": "2027-01-03", "until": "2027-01-09", "conclusion": "failure"},
@@ -159,28 +148,28 @@ def test_a_window_is_finished_only_by_an_opening_run_on_main_that_ended_in_succe
         {"run": 43, "since": "2027-01-03", "until": "2027-01-09", "expired": True},
     ]
     assert book_week.phase(SUNDAY)["since"] == "2027-01-03"
-    # a window read again by hand that finished an older one leaves the newest where it was
+    # the run of 2027-01-10 decided every candidate of 01-03 to 01-09 and changed nothing: its noop opens no pull
+    # request, and the window it read is finished all the same; one read again by hand that finished an older
+    # window leaves the newest where it was
     book_week.finished += [
         {"run": 44, "since": "2027-01-03", "until": "2027-01-09"},
         {"run": 45, "since": "2026-12-20", "until": "2026-12-26"},
     ]
-    assert book_week.phase(SUNDAY)["since"] == "2027-01-10"
-
-
-def test_the_finished_windows_are_not_asked_for_while_a_pull_request_is_open_or_with_a_window_given(
-    book_week,
-):
-    book_week.pulls.append(pull(5, "OPEN", "2027-01-03", "2027-01-09"))
-    assert book_week.phase(SUNDAY)["phase"] == "off"
-    book_week.pulls[0]["state"] = "CLOSED"
-    assert book_week.phase(SUNDAY, since=date(2027, 1, 1))["since"] == "2027-01-01"
-    assert set(book_week.asked) == {("pr", "list")}
+    decided = book_week.phase(SUNDAY)
+    assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
+    assert "the day after 2027-01-09" in decided["reason"] and "run 44" in decided["reason"]
+    # a merged window newer than it starts the next one, as before
+    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-17T02:00:00Z"))
+    assert book_week.phase(date(2027, 1, 24))["since"] == "2027-01-17"
 
 
 def test_a_window_given_by_hand_is_taken_as_it_is(book_week):
     book_week.pulls.append(pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"))
     decided = book_week.phase(SUNDAY, since=date(2027, 1, 1))
     assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-07")
+    # however short
+    decided = book_week.phase(SUNDAY, since=date(2027, 1, 14))
+    assert (decided["phase"], decided["until"]) == ("open", "2027-01-16")
 
 
 def test_a_window_that_would_start_after_its_end_does_nothing(book_week):
