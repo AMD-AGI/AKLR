@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""fp8_moe_experts_ep@1.0's domain: GLM-5.3-Flash's experts on a rank of EP4 are a scenario of it."""
+"""fp8_moe_experts_ep@1.0's domain: GLM-5.3-Flash's experts on a rank of EP4 are a scenario of it;
+fp8_moe_experts_ep_shared@1.0 is that op with the rank's shard of the shared expert added."""
 
 import pytest
 import torch
 
-from aklr.plugins.sglang.layers.moe_fp8_experts.contract import FP8_MOE_EXPERTS_EP
+from aklr.plugins.sglang.layers.moe_fp8_experts.contract import (
+    FP8_MOE_EXPERTS_EP,
+    FP8_MOE_EXPERTS_EP_SHARED,
+)
 from tests.op_case import OpCase
 from tests.plugins.sglang.cases import SMALL_POINTS
 
@@ -84,3 +88,67 @@ def test_a_kernel_gets_the_routing_the_experts_the_clamp_and_the_rank_s_first_ex
         "out_dtype",
         "out",
     ]
+
+
+SHARED = "fp8_moe_experts_ep_shared@1.0"
+ROUTED_INPUTS = ("hidden_states", "topk_weights", "topk_ids", "w1", "w1_scale", "w2", "w2_scale")
+SHARED_WEIGHTS = ("shared_w1", "shared_w1_scale", "shared_w2", "shared_w2_scale")
+
+
+@pytest.mark.parametrize("n_tokens", [1, 576, 8192], ids=["decode", "widest_graph", "prefill"])
+def test_takes_glm_5_3_flash_s_experts_and_shared_expert_shard_on_a_rank(n_tokens):
+    """At TP4 a rank holds 512 of the shared expert's 2048 intermediate columns."""
+    small = OpCase.of(SHARED).point
+    point = small.model_copy(
+        update={"axes": FLASH | {"n_tokens": n_tokens, "shared_inter_dim": 512}, "attrs": {"ep_size": 4}}
+    )
+    assert FP8_MOE_EXPERTS_EP_SHARED.domain.contains(point)
+    assert not FP8_MOE_EXPERTS_EP_SHARED.domain.contains(
+        point.model_copy(update={"axes": point.axes | {"shared_inter_dim": 500}})
+    )
+
+
+def test_a_kernel_gets_the_shared_expert_s_shard_after_the_routed_experts():
+    assert list(OpCase.of(SHARED).schema().kernel_call_keys) == [
+        *ROUTED_INPUTS,
+        *SHARED_WEIGHTS,
+        "ep_size",
+        "swiglu_limit",
+        "expert_offset",
+        "out_dtype",
+        "out",
+    ]
+
+
+def shared_reference(**changed):
+    inputs = OpCase.of(SHARED).inputs() | changed
+    return inputs, FP8_MOE_EXPERTS_EP_SHARED.reference.reference(**inputs)["out"]
+
+
+def test_a_shard_whose_down_projection_is_zero_leaves_the_routed_experts_output():
+    shard = OpCase.of(SHARED).inputs()["shared_w2"]
+    inputs, out = shared_reference(shared_w2=torch.zeros_like(shard))
+    routed = {name: inputs[name] for name in (*ROUTED_INPUTS, "swiglu_limit", "expert_offset")}
+    assert torch.equal(out, FP8_MOE_EXPERTS_EP.reference.reference(**routed)["out"])
+    assert bool(out.any())
+
+
+def test_a_token_without_a_route_gets_the_shard_alone_at_weight_1():
+    """The shard is an expert of the routed experts' form: with every route's weight 0, out is what
+    the routed experts' op gives one expert of the shard's weights that every token routes to at weight 1."""
+    weights = OpCase.of(SHARED).inputs()["topk_weights"]
+    inputs, out = shared_reference(topk_weights=torch.zeros_like(weights))
+    rows = inputs["hidden_states"].shape[0]
+    one_expert = FP8_MOE_EXPERTS_EP.reference.reference(
+        hidden_states=inputs["hidden_states"],
+        topk_weights=torch.ones(rows, 1),
+        topk_ids=torch.zeros(rows, 1, dtype=torch.int32),
+        w1=inputs["shared_w1"][None],
+        w1_scale=inputs["shared_w1_scale"][None],
+        w2=inputs["shared_w2"][None],
+        w2_scale=inputs["shared_w2_scale"][None],
+        swiglu_limit=inputs["swiglu_limit"],
+        expert_offset=0,
+    )["out"]
+    assert torch.equal(out, one_expert)
+    assert bool(out.any(dim=1).all())

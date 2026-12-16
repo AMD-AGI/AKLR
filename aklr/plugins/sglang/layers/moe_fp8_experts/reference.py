@@ -11,7 +11,7 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["Fp8MoeExpertsEpReference"]
+__all__ = ["Fp8MoeExpertsEpReference", "Fp8MoeExpertsEpSharedReference"]
 
 _FP8_BLOCK = 128
 
@@ -57,14 +57,57 @@ class Fp8MoeExpertsEpReference(OpReference):
         expert_offset + n_experts - 1 (w1's index: the id less expert_offset), both linears of
         each an fp8 one (_fp8_linear) around the clamped SwiGLU, weighed and summed; the routes to
         the other ranks' experts add nothing."""
-        x, weights = hidden_states.float(), topk_weights.float()
-        local = topk_ids.long() - expert_offset
-        out = torch.zeros_like(x)
-        for e in local.unique().tolist():
-            if not 0 <= e < w1.shape[0]:
-                continue
-            tokens, slots = (local == e).nonzero(as_tuple=True)
-            gate_up = _fp8_linear(x[tokens], w1[e].float(), w1_scale[e].float())
-            down = _fp8_linear(_clamped_swiglu(gate_up, swiglu_limit), w2[e].float(), w2_scale[e].float())
-            out.index_add_(0, tokens, weights[tokens, slots, None] * down)
+        out = _routed(
+            hidden_states, topk_weights, topk_ids, w1, w1_scale, w2, w2_scale, swiglu_limit, expert_offset
+        )
+        return {"out": out.to(hidden_states.dtype)}
+
+
+def _expert(x, w1, w1_scale, w2, w2_scale, limit):
+    """One expert on the fp32 rows ``x``: both linears fp8 ones around the clamped SwiGLU."""
+    gate_up = _fp8_linear(x, w1.float(), w1_scale.float())
+    return _fp8_linear(_clamped_swiglu(gate_up, limit), w2.float(), w2_scale.float())
+
+
+def _routed(hidden_states, topk_weights, topk_ids, w1, w1_scale, w2, w2_scale, limit, expert_offset):
+    """The routed experts' weighed sum per token, in fp32."""
+    x, weights = hidden_states.float(), topk_weights.float()
+    local = topk_ids.long() - expert_offset
+    out = torch.zeros_like(x)
+    for e in local.unique().tolist():
+        if not 0 <= e < w1.shape[0]:
+            continue
+        tokens, slots = (local == e).nonzero(as_tuple=True)
+        down = _expert(x[tokens], w1[e], w1_scale[e], w2[e], w2_scale[e], limit)
+        out.index_add_(0, tokens, weights[tokens, slots, None] * down)
+    return out
+
+
+class Fp8MoeExpertsEpSharedReference(OpReference):
+    def reference(
+        self,
+        *,
+        hidden_states,
+        topk_weights,
+        topk_ids,
+        w1,
+        w1_scale,
+        w2,
+        w2_scale,
+        shared_w1,
+        shared_w1_scale,
+        shared_w2,
+        shared_w2_scale,
+        swiglu_limit,
+        expert_offset,
+        **_,
+    ):
+        """Fp8MoeExpertsEpReference's sum, and on every token the shared expert's shard at weight
+        1: an expert of the same form (_expert) on shared_w1 and shared_w2. Summed in fp32."""
+        out = _routed(
+            hidden_states, topk_weights, topk_ids, w1, w1_scale, w2, w2_scale, swiglu_limit, expert_offset
+        )
+        out += _expert(
+            hidden_states.float(), shared_w1, shared_w1_scale, shared_w2, shared_w2_scale, swiglu_limit
+        )
         return {"out": out.to(hidden_states.dtype)}

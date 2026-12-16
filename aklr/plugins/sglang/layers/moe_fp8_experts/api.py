@@ -3,17 +3,34 @@
 
 """GLM-5.3-Flash's fp8 experts on one rank of an expert-parallel group, and which call of sglang's
 aiter runner is that op's (``aiter_runner_arguments``, for the runner's route in
-``layers/moe_topk/dsv4_moe_experts_route.py``)."""
+``layers/moe_topk/dsv4_moe_experts_route.py``).
+
+``fp8_moe_experts_ep_shared`` is the same call with the rank's shard of the shared expert added.
+The runner's call does not hold the shared expert, which sglang runs in the MoE block around it, so
+the block's route (``models/deepseek_v2/api.py``) offers the shard for the length of its experts'
+call (``shared_expert``) and the runner's route takes it up (``shared_expert_arguments``)."""
 
 from __future__ import annotations
 
+import contextlib
 import weakref
+from contextvars import ContextVar
+from dataclasses import dataclass
 
 from aklr.core.runtime.dispatch import api
-from aklr.plugins.sglang.layers.moe_fp8_experts.contract import FP8_MOE_EXPERTS_EP
+from aklr.plugins.sglang.layers.moe_fp8_experts.contract import (
+    FP8_MOE_EXPERTS_EP,
+    FP8_MOE_EXPERTS_EP_SHARED,
+)
 from aklr.plugins.sglang.models import moe_blocks
 
-__all__ = ["aiter_runner_arguments", "fp8_moe_experts_ep"]
+__all__ = [
+    "aiter_runner_arguments",
+    "fp8_moe_experts_ep",
+    "fp8_moe_experts_ep_shared",
+    "shared_expert",
+    "shared_expert_arguments",
+]
 
 
 @api(FP8_MOE_EXPERTS_EP)
@@ -29,6 +46,73 @@ def fp8_moe_experts_ep(
     swiglu_limit=10.0,
     expert_offset=0,
 ): ...
+
+
+@api(FP8_MOE_EXPERTS_EP_SHARED)
+def fp8_moe_experts_ep_shared(
+    hidden_states,
+    topk_weights,
+    topk_ids,
+    w1,
+    w1_scale,
+    w2,
+    w2_scale,
+    shared_w1,
+    shared_w1_scale,
+    shared_w2,
+    shared_w2_scale,
+    ep_size=1,
+    swiglu_limit=10.0,
+    expert_offset=0,
+): ...
+
+
+@dataclass
+class SharedExpertOffer:
+    """A MoE block's shard of its shared expert, offered to the block's experts' call: the weights
+    as ``fp8_moe_experts_ep_shared`` names them, the shard's SwiGLU clamp, and whether the call
+    added the shard to its output (``taken``), which leaves the block nothing to add."""
+
+    weights: dict
+    swiglu_limit: float
+    taken: bool = False
+
+
+_offer: ContextVar[SharedExpertOffer | None] = ContextVar("aklr_moe_shared_expert_offer", default=None)
+
+
+@contextlib.contextmanager
+def shared_expert(shared_w1, shared_w1_scale, shared_w2, shared_w2_scale, swiglu_limit):
+    """Offer a block's shard of its shared expert to the experts' call made inside."""
+    offer = SharedExpertOffer(
+        {
+            "shared_w1": shared_w1,
+            "shared_w1_scale": shared_w1_scale,
+            "shared_w2": shared_w2,
+            "shared_w2_scale": shared_w2_scale,
+        },
+        swiglu_limit,
+    )
+    token = _offer.set(offer)
+    try:
+        yield offer
+    finally:
+        _offer.reset(token)
+
+
+def shared_expert_arguments(arguments: dict) -> tuple[SharedExpertOffer, dict] | None:
+    """The offer open around an experts' call of ``arguments`` (``aiter_runner_arguments``) and
+    ``fp8_moe_experts_ep_shared``'s arguments with it, or None: no block offers a shard, or its
+    shard is clamped at another limit than the experts, which the op clamps at one."""
+    offer = _offer.get()
+    if offer is None or offer.taken or offer.swiglu_limit != arguments["swiglu_limit"]:
+        return None
+    routed = ("hidden_states", "topk_weights", "topk_ids", "w1", "w1_scale", "w2", "w2_scale")
+    return offer, {
+        **{name: arguments[name] for name in routed},
+        **offer.weights,
+        **{name: value for name, value in arguments.items() if name not in routed},
+    }
 
 
 # expert masks seen to be a rank's block, by id: (the mask, its first expert, its expert count)

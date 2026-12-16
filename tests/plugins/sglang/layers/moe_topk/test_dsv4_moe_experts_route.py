@@ -81,9 +81,10 @@ def sglang(monkeypatch):
 
 @pytest.fixture
 def ops(monkeypatch):
-    """The two ops the route hands calls to, each taking every call."""
-    ops = SimpleNamespace(flash=Op(), dsv4=Op())
+    """The ops the route hands calls to, each taking every call."""
+    ops = SimpleNamespace(flash=Op(), flash_shared=Op(), dsv4=Op())
     monkeypatch.setattr(moe_fp8_experts, "fp8_moe_experts_ep", ops.flash)
+    monkeypatch.setattr(moe_fp8_experts, "fp8_moe_experts_ep_shared", ops.flash_shared)
     monkeypatch.setattr(dsv4_moe_experts_route, "fused_moe", ops.dsv4)
     return ops
 
@@ -175,6 +176,77 @@ def test_a_call_the_fp8_experts_op_does_not_serve_stays_on_sglang_with_its_reaso
 
     assert ROUTE(*flash_call(), {}) is FallbackReason.NOT_MEASURED
     assert ops.flash.calls == [] and sglang.presorts_dropped == 0
+
+
+def shard():
+    """A rank's shard of GLM-5.3-Flash's shared expert (sizes shrunk), as the MoE block offers it."""
+    return {
+        "shared_w1": torch.zeros(2, HIDDEN),
+        "shared_w1_scale": torch.ones(1, 1),
+        "shared_w2": torch.zeros(HIDDEN, 1),
+        "shared_w2_scale": torch.ones(1, 1),
+    }
+
+
+def test_experts_whose_block_offers_its_shared_expert_s_shard_go_to_the_op_that_adds_it(sglang, ops):
+    runner, runner_input, quant_info = flash_call(2)
+    weights = shard()
+
+    with moe_fp8_experts.shared_expert(**weights, swiglu_limit=10.0) as offer:
+        output = ROUTE(runner, runner_input, quant_info, {})
+
+    (call,) = ops.flash_shared.calls
+    assert list(call) == [
+        "hidden_states",
+        "topk_weights",
+        "topk_ids",
+        "w1",
+        "w1_scale",
+        "w2",
+        "w2_scale",
+        "shared_w1",
+        "shared_w1_scale",
+        "shared_w2",
+        "shared_w2_scale",
+        "ep_size",
+        "swiglu_limit",
+        "expert_offset",
+    ]
+    assert all(call[name] is weight for name, weight in weights.items())
+    assert call["w1"] is quant_info.w13_weight and call["expert_offset"] == 144
+    assert output.hidden_states is ops.flash_shared.out
+    assert offer.taken and ops.flash.calls == [] and sglang.presorts_dropped == 1
+
+
+def undo_the_offer(offer):
+    offer.swiglu_limit = 7.0
+
+
+@pytest.mark.parametrize(
+    "decline",
+    [
+        lambda ops, offer: setattr(ops.flash_shared, "reason", FallbackReason.NOT_MEASURED),
+        lambda ops, offer: undo_the_offer(offer),
+    ],
+    ids=["rows_the_op_does_not_serve", "a_shard_clamped_at_another_limit"],
+)
+def test_a_shard_the_op_does_not_add_is_left_to_the_block_and_the_experts_go_alone(sglang, ops, decline):
+    runner, runner_input, quant_info = flash_call()
+
+    with moe_fp8_experts.shared_expert(**shard(), swiglu_limit=10.0) as offer:
+        decline(ops, offer)
+        output = ROUTE(runner, runner_input, quant_info, {})
+
+    assert ops.flash_shared.calls == [] and not offer.taken
+    assert len(ops.flash.calls) == 1 and output.hidden_states is ops.flash.out
+
+
+def test_a_shard_is_offered_only_inside_its_block(sglang, ops):
+    with moe_fp8_experts.shared_expert(**shard(), swiglu_limit=10.0):
+        pass
+    ROUTE(*flash_call(), {})
+
+    assert ops.flash_shared.calls == [] and len(ops.flash.calls) == 1
 
 
 def other_rank_s_mask(runner, runner_input, quant_info):
