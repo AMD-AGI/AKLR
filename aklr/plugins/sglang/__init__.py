@@ -51,6 +51,8 @@ def _register() -> None:
         # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
         # hand to AKLR
         importlib.import_module(f"{__name__}.aiter_gemm")
+        # moves the weight epoch where sglang ends an online weight update, for the copies routes derive from the weights
+        importlib.import_module(f"{__name__}.weight_epoch")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_verify_logits,

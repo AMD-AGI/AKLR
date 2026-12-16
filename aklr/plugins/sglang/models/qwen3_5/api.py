@@ -5,7 +5,7 @@ import torch
 
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.hook import SGLANG_MILES, sglang_route
 from aklr.plugins.sglang.models.qwen3_5.contract import (
     GATED_ATTENTION_DECODE,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
@@ -344,7 +344,7 @@ def gdn_prefill_sigmoid_gate(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0",))
+@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0", SGLANG_MILES))
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang relabels a decode under DP attention a one-token extend, the decode kept as
     # logical_forward_mode: such a batch stays on sglang
@@ -952,7 +952,7 @@ ONE_QUANT_ROUTE_ID = "qwen3_5_gdn_in_proj_one_quant@1.0"
 @sglang_route(
     # the method, Quark's per-token FP8 linear and apply_fp8_linear's ROCm path are the same code at 1.0.0
     "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj",
-    versions=("0.5.22", "0.5.23", "1.0.0"),
+    versions=("0.5.22", "0.5.23", "1.0.0", SGLANG_MILES),
 )
 def _gdn_forward_input_proj(self, hidden_states):
     """sglang's own GDN input projections (prefill, and what the layer route leaves to sglang) with one
@@ -1090,7 +1090,9 @@ def _no_bias(size, dtype, device):
     return torch.zeros(size, dtype=dtype, device=device)
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("1.0.0",))
+@sglang_route(
+    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("1.0.0", SGLANG_MILES)
+)
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,
     fused_sigmoid_mul), graph capture too, and the prefill of fresh sequences (its

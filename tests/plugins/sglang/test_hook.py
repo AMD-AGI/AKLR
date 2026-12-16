@@ -27,6 +27,7 @@ for package in op_packages():
         importlib.import_module(f"{package}.api")
 for step in ("dspark_verify_logits", "dsv41_glue"):
     importlib.import_module(f"aklr.plugins.sglang.speculative.{step}")
+importlib.import_module("aklr.plugins.sglang.weight_epoch")
 DECLARED = hook.routes()  # before any test declares its own
 
 
@@ -313,7 +314,11 @@ def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, regist
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    routes = ["aklr.plugins.sglang.x.y.api", "aklr.plugins.sglang.aiter_gemm"]
+    routes = [
+        "aklr.plugins.sglang.x.y.api",
+        "aklr.plugins.sglang.aiter_gemm",
+        "aklr.plugins.sglang.weight_epoch",
+    ]
     expected = ["monokernel specs", *routes, "install"] if on else []
     assert register_calls == ["compat sglang", "aklr starts", *expected]
 
