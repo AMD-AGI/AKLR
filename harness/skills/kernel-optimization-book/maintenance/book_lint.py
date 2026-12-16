@@ -357,11 +357,15 @@ def _flat_front(text: str) -> dict:
 
 
 def _parse_front(text: str) -> tuple[dict, str | None]:
-    """The front matter and, when it is not valid YAML, why."""
+    """The front matter and, when it is not valid YAML, why. Stops when PyYAML is not installed: read line by line,
+    every page's lists and nested fields would be wrong, and each page would fail with errors it does not have."""
     try:
         import yaml
     except ImportError:
-        return _flat_front(text), None
+        raise SystemExit(
+            "book_lint.py: PyYAML is not installed for this Python; install it (pip install pyyaml) or run the "
+            "lint with a Python that has it"
+        ) from None
     try:
         loaded = yaml.safe_load(text)
     except yaml.YAMLError as exc:

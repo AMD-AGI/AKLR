@@ -10,16 +10,14 @@ those of its past states, from the results they already hold, with this checkout
 from __future__ import annotations
 
 import argparse
-import re
-import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from utils import history
-from utils.files import read_json, utc_now, write_json
+from utils.files import read_json
 from utils.gh import ConfigError, repo_url
-from utils.site import git_descends, remove_tree, write_summary
+from utils.site import git_descends, merge_groups, rerender_groups, write_summary
 
 from e2e_perf.model_config import (
     DEFAULT_CONFIG,
@@ -49,19 +47,6 @@ def usable(row: dict | None) -> bool:
     return bool(row and row.get("report") and row.get("matched"))
 
 
-def attempt(row: dict, source: dict) -> dict:
-    """A failed attempt to note beside the last good results it did not replace."""
-    return {
-        "status": row["status"],
-        "error": row.get("error"),
-        "run_key": row.get("run_key"),
-        "run_id": source["run_id"],
-        "run_url": row.get("run_url") or source["run_url"],
-        "commit": source["commit"],
-        "at": utc_now(),
-    }
-
-
 def merge(
     site: Path,
     section: Path,
@@ -79,52 +64,21 @@ def merge(
     Groups are dropped only when no published group is newer than this run, so an older config cannot
     remove groups added since.
     """
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", source["run_id"]):
-        raise ConfigError(f"invalid run id {source['run_id']!r}")
     loaded = load_config(config)
-    enabled = {
-        group_key(g["model"]["id"], g["target"]["id"], g["framework"]["id"]): g for g in groups(loaded)
-    }
-    run = {row["key"]: row for row in read_json(site / "manifest.json")["groups"]}
-    if missing := sorted(key for key in run if key not in enabled):
-        raise ConfigError(f"the run measured groups that are not configured: {', '.join(missing)}")
-    previous = history.archive(section, source["run_id"], skip=("runs",))
-    latest_path = section / "latest.json"
-    prior = read_json(latest_path) if latest_path.is_file() else {}
-    entries = dict(prior.get("groups", {})) if prior.get("schema") == SCHEMA else {}
-    newer = {
-        key
-        for key, entry in entries.items()
-        if (commit := (entry.get("source") or {}).get("commit")) and descends(commit, source["commit"])
-    }
-    for key, row in run.items():
-        if key in newer:
-            print(f"{key}: kept the result of newer commit {entries[key]['source']['commit'][:12]}")
-            continue
-        relative = group_path(*key.split("/"))
-        prior_row = entries.get(key)
-        if not row.get("complete") and usable(prior_row) and (section / relative / "results.json").is_file():
-            entries[key] = {**prior_row, "last_attempt": attempt(row, source)}
-            print(f"{key}: {row['status']}; kept the results of run {prior_row['source']['run_id']}")
-            continue
-        remove_tree(section / relative, section)
-        if (site / relative).is_dir():
-            shutil.copytree(site / relative, section / relative)
-            if (site / relative / "results.json").is_file():
-                archive = section / "runs" / source["run_id"] / relative / "results.json"
-                archive.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(site / relative / "results.json", archive)
-        entries[key] = {**row, "run_url": row.get("run_url") or source["run_url"], "source": source}
-    if newer:
-        entries = {key: entries[key] for key in [*enabled, *entries] if key in entries}
-    else:
-        entries = {key: entries[key] for key in enabled if key in entries}
-    for path in section.glob("models/*/targets/*/frameworks/*"):
-        if path.is_dir() and group_key(path.parts[-5], path.parts[-3], path.parts[-1]) not in entries:
-            remove_tree(path, section)
-    latest = {"schema": SCHEMA, "updated_at": utc_now(), "groups": entries}
-    write_json(latest_path, latest)
-    rows = list(entries.values())
+    configured = [
+        group_key(g["model"]["id"], g["target"]["id"], g["framework"]["id"]) for g in groups(loaded)
+    ]
+    latest, previous = merge_groups(
+        site,
+        section,
+        source,
+        configured,
+        group_path=group_path,
+        keeps=lambda published, _attempt: usable(published),
+        descends=descends,
+        schema=SCHEMA,
+    )
+    rows = list(latest["groups"].values())
     workloads = index_workloads(section, rows, loaded["workloads"])
     (section / "index.html").write_text(render_index(rows, repo_url(), workloads))
     write_summary(section, "e2e", TITLE, latest, source)
@@ -139,27 +93,12 @@ def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG, home: str = 
 
     `home` is the dashboard home seen from the section's index.
     """
-    latest_path = section / "latest.json"
-    latest = read_json(latest_path)
-    if latest.get("schema") != SCHEMA:
-        raise ValueError(f"site-data/e2e latest.json schema {latest.get('schema')!r} is not {SCHEMA}")
-    repo = repo_url()
-    for key, row in latest["groups"].items():
-        path = section / group_path(*key.split("/")) / "results.json"
-        if not row.get("report") or not path.is_file():
-            continue
-        results = read_json(path)
-        if group_key(results["model"]["id"], results["target"]["id"], results["framework"]["id"]) != key:
-            raise ValueError(f"{key} holds results of another group")
-        fresh = {**entry(row, results, row.get("run_url")), "source": row.get("source")}
-        if row.get("last_attempt"):
-            fresh["last_attempt"] = row["last_attempt"]
-        (path.parent / "index.html").write_text(render_group(results, fresh, repo))
-        latest["groups"][key] = fresh
-    write_json(latest_path, latest)
+    latest = rerender_groups(
+        section, group_path=group_path, entry=entry, render_group=render_group, schema=SCHEMA
+    )
     rows = list(latest["groups"].values())
     workloads = index_workloads(section, rows, load_config(config)["workloads"])
-    (section / "index.html").write_text(render_index(rows, repo, workloads, home=home))
+    (section / "index.html").write_text(render_index(rows, repo_url(), workloads, home=home))
     summary = section / "section.json"
     write_summary(
         section, "e2e", TITLE, latest, read_json(summary).get("last_run") if summary.is_file() else None
