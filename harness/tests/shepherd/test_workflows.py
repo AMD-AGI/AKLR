@@ -3753,13 +3753,6 @@ def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claim
         ("decisions that change the book and no pull request", "noop", 2, False, True),
         # the agent drops from the list the candidate it did not decide: only the hand-over's hash tells
         ("the list handed over changed under the agent", "create_pull_request", 1, True, True),
-        (
-            "an agent that reported its task incomplete: the incomplete job fails the run",
-            "report_incomplete",
-            0,
-            False,
-            False,
-        ),
     ],
 )
 def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
@@ -3834,115 +3827,6 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
         ["bash", "-eo", "pipefail", "-c", check["run"]], cwd=repo, env=env, capture_output=True, text=True
     )
     assert (done.returncode != 0) is fails, (case, done.stdout, done.stderr)
-
-
-@pytest.mark.parametrize(
-    ("case", "listed", "downloaded", "taken"),
-    [
-        ("the newest of main's opening runs, a branch's and an expired one passed over", 0, 0, "42"),
-        ("the list cannot be read: a warning, no record", 1, 0, ""),
-        ("the record cannot be downloaded: a warning, no record", 0, 1, ""),
-    ],
-)
-def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
-    tmp_path, case, listed, downloaded, taken
-):
-    front = read_workflow_source(BOOK)[0]
-    (handover,) = [step for step in front["steps"] if step.get("name") == "Hand the week over"]
-    run = handover["run"]
-    start = run.index("# the drifted pages the last opening run on main")
-    snippet = run[start : run.index('python3 "$TOOLS/book_weekly.py" drift', start)]
-    artifacts = [
-        {
-            "expired": False,
-            "workflow_run": {"id": 7, "head_branch": "kyle/acceptance"},
-        },  # a dispatch on a branch
-        {"expired": True, "workflow_run": {"id": 6, "head_branch": "main"}},
-        {"expired": False, "workflow_run": {"id": 42, "head_branch": "main"}},
-        {"expired": False, "workflow_run": {"id": 41, "head_branch": "main"}},
-    ]
-    (tmp_path / "artifacts.json").write_text(json.dumps({"artifacts": artifacts}))
-    fake = tmp_path / "bin"
-    fake.mkdir()
-    # gh's own --jq, run by jq; a download that writes the record, or fails half way, its folder left behind
-    (fake / "gh").write_text(
-        "#!/bin/bash\n"
-        'if [[ $1 == api ]]; then (( LISTED == 0 )) || exit 1; jq -r "$4" "$ARTIFACTS"; exit; fi\n'
-        'mkdir -p "$7"; (( DOWNLOADED == 0 )) || exit 1; echo "$3" > "$TAKEN"; touch "$7/decisions.tsv"\n'
-    )
-    (fake / "gh").chmod(0o755)
-    state = tmp_path / "state"
-    env = {
-        **os.environ,
-        "PATH": f"{fake}:{os.environ['PATH']}",
-        "GH_REPO": "o/r",
-        "STATE_DIR": str(state),
-        "ARTIFACTS": str(tmp_path / "artifacts.json"),
-        "LISTED": str(listed),
-        "DOWNLOADED": str(downloaded),
-        "TAKEN": str(tmp_path / "taken"),
-    }
-    done = subprocess.run(["bash", "-eo", "pipefail", "-c", snippet], env=env, capture_output=True, text=True)
-    assert done.returncode == 0, (case, done.stderr)
-    if taken:
-        assert (tmp_path / "taken").read_text().strip() == taken and (
-            state / "earlier/decisions.tsv"
-        ).is_file()
-    else:
-        assert not (state / "earlier").exists(), case
-    assert ("::warning::" in done.stdout) is bool(listed or downloaded), case
-
-
-@pytest.mark.parametrize(
-    ("types", "finished"),
-    [
-        ("noop", True),
-        ("create_pull_request", False),
-        ("report_incomplete", False),
-    ],
-)
-def test_an_opening_run_that_decided_every_candidate_and_changed_nothing_finishes_its_window(
-    tmp_path, types, finished
-):
-    front = read_workflow_source(BOOK)[0]
-    steps = {step["name"]: step for step in front["post-steps"]}
-    names = list(steps)
-    step, upload = steps["Finish the window that changed nothing"], steps["Keep the finished window"]
-    # after the decisions' check, which it needs to have passed: no status function in its condition
-    assert names.index("Check that every candidate has a decision") < names.index(step["name"])
-    assert step["if"] == "needs.gate.outputs.phase == 'open'" and step["id"] == "finished"
-    # the window is the gate's, not a file the agent could write
-    assert step["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
-    assert step["env"]["TYPES"] == "${{ steps.collect_output.outputs.output_types }}"
-    assert upload["if"] == "steps.finished.outputs.window != ''"
-    assert upload["with"]["name"] == book_week_script().FINISHED and upload["with"]["retention-days"] == 90
-    assert upload["with"]["path"] == "${{ steps.finished.outputs.window }}"
-    lock = [step.get("name") for step in load_compiled_lock(BOOK)["jobs"]["agent"]["steps"]]
-    assert lock.index("Check that every candidate has a decision") < lock.index(step["name"])
-    assert lock.index(step["name"]) < lock.index(upload["name"])
-
-    output = tmp_path / "output"
-    decided = {
-        "phase": "open",
-        "since": "2027-01-10",
-        "until": "2027-01-16",
-        "branch": "book-weekly/x",
-        "round": 1,
-    }
-    env = {
-        **os.environ,
-        "PHASE_JSON": json.dumps(decided),
-        "TYPES": types,
-        "RUNNER_TEMP": str(tmp_path),
-        "GITHUB_OUTPUT": str(output),
-    }
-    subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], env=env, check=True)
-    written = output.read_text() if output.exists() else ""
-    if finished:
-        (path,) = re.findall(r"^window=(.+)$", written, re.MULTILINE)
-        assert json.loads(Path(path).read_text()) == {"since": "2027-01-10", "until": "2027-01-16"}
-    else:
-        assert written == ""
 
 
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails():

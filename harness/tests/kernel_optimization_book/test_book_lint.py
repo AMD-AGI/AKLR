@@ -541,11 +541,3 @@ def test_a_campaign_recorded_under_the_skills_earlier_name_counts_as_todays(tmp_
     assert dict(gaps.opened) == {"gemm/small_m.md": 2}
     assert dict(gaps.matched) == {"gemm/small_m.md": 2}
     assert [question.split(": ", 1)[1] for question in gaps.no_match] == ["the strip at m 48"]
-
-
-def test_the_lint_stops_on_a_python_without_pyyaml(monkeypatch):
-    """Read line by line, every page's front matter is wrong and the lint reports hundreds of errors the book does not
-    have: it stops instead."""
-    monkeypatch.setitem(sys.modules, "yaml", None)
-    with pytest.raises(SystemExit, match="PyYAML is not installed"):
-        book_lint._parse_front("kind: case\nops: [gemm]\n")

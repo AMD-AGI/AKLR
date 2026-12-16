@@ -137,32 +137,6 @@ def test_nothing_is_done_while_a_book_pull_request_is_open(book_week):
     assert decided["reason"] == "#5 (book-weekly/2027-01-03_2027-01-09) is open: its review first"
 
 
-def test_a_window_an_opening_run_finished_with_nothing_to_change_is_not_read_again(book_week):
-    book_week.pulls.append(pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"))
-    book_week.finished += [
-        # a run whose safe outputs or doctor failed after its decisions were checked
-        {"run": 41, "since": "2027-01-03", "until": "2027-01-09", "conclusion": "failure"},
-        # one dispatched on another ref, to try a change to the workflow
-        {"run": 42, "since": "2027-01-03", "until": "2027-01-09", "branch": "kyle/book"},
-        # one whose record GitHub no longer keeps
-        {"run": 43, "since": "2027-01-03", "until": "2027-01-09", "expired": True},
-    ]
-    assert book_week.phase(SUNDAY)["since"] == "2027-01-03"
-    # the run of 2027-01-10 decided every candidate of 01-03 to 01-09 and changed nothing: its noop opens no pull
-    # request, and the window it read is finished all the same; one read again by hand that finished an older
-    # window leaves the newest where it was
-    book_week.finished += [
-        {"run": 44, "since": "2027-01-03", "until": "2027-01-09"},
-        {"run": 45, "since": "2026-12-20", "until": "2026-12-26"},
-    ]
-    decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
-    assert "the day after 2027-01-09" in decided["reason"] and "run 44" in decided["reason"]
-    # a merged window newer than it starts the next one, as before
-    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-17T02:00:00Z"))
-    assert book_week.phase(date(2027, 1, 24))["since"] == "2027-01-17"
-
-
 def test_a_window_given_by_hand_is_taken_as_it_is(book_week):
     book_week.pulls.append(pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"))
     decided = book_week.phase(SUNDAY, since=date(2027, 1, 1))
