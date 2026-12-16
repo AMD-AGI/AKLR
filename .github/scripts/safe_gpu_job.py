@@ -14,7 +14,6 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from fractions import Fraction
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -313,30 +312,17 @@ class Deployment:
         limit = env.get("SAFE_TIMEOUT_MINUTES", "480")
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
-        # A job that needs fewer GPUs asks SaFE for those and their share of the node's CPUs and memory, not the
-        # whole node: a node with two GPUs free takes it, where a whole node's request waits for eight.
-        gpus = env.get("SAFE_GPUS", self.RESOURCES["gpu"])
-        if not re.fullmatch(r"[1-8]", gpus):
-            raise ValueError(f"SAFE_GPUS must be a number of GPUs from 1 to 8, not {gpus!r}")
-        share = Fraction(int(gpus), int(self.RESOURCES["gpu"]))
         # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
-        memory = env.get("SAFE_MEMORY", f"{int(int(self.RESOURCES['memory'][:-2]) * share)}Gi")
+        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
         if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
             raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
-        resources = dict(
-            self.RESOURCES,
-            gpu=gpus,
-            cpu=str(int(int(self.RESOURCES["cpu"]) * share)),
-            memory=memory,
-            sharedMemory=f"{int(int(self.RESOURCES['sharedMemory'][:-2]) * share)}Gi",
-        )
-        workspace = self.pick_workspace(int(gpus))
+        workspace = self.pick_workspace(int(self.RESOURCES["gpu"]))
         payload = dict(
             workloadId=self.name,
             displayName=self.name,
             workspaceId=workspace,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[resources],
+            resources=[dict(self.RESOURCES, memory=memory)],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
@@ -351,7 +337,7 @@ class Deployment:
                 AKLR_REPO=f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}",
                 AKLR_COMMIT=env["GITHUB_SHA"],
                 AKLR_SCRIPT=base64.b64encode(script.encode()).decode(),
-                # The pod has a share of the node's CPUs, SGLang binds each GPU to its share of the node's.
+                # The pod has RESOURCES' 96 CPUs, SGLang binds each GPU to its share of the node's.
                 SGLANG_SET_CPU_AFFINITY="0",
             ),
         )

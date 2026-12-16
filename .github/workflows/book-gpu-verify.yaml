@@ -167,10 +167,8 @@ jobs:
       SAFE_TIMEOUT_MINUTES: 180
       SAFE_FREE_WAIT_MINUTES: 0
       SAFE_PENDING_MINUTES: 150
-      # The claims run two at a time, each on a pair of GPUs (book_verify.py), four pairs at once on a whole node: the
-      # claim list takes about 12 minutes there (35 on two GPUs). A whole node of eight GPUs is what Crusoe is asked
-      # for, as always (no pod of one or two GPUs), and its nodes are what the workspaces' pods hold.
-      SAFE_GPUS: 8
+      # The pod is a whole node of eight GPUs, as Crusoe is always asked: the claims run two at a time, each on a pair
+      # of them (book_verify.py), four pairs at once; the claim list takes about 12 minutes.
       # the CI workspace's priority; a pod that waits where people develop asks with the default one (safe_gpu_job.py)
       AKLR_GPU_PRIORITY: medium
       IMAGE: ${{ needs.plan.outputs.image }}
@@ -205,7 +203,7 @@ jobs:
       - name: Run the claims on a GPU node, each on two GPUs
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
-          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS SAFE_GPUS
+          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -231,7 +229,7 @@ jobs:
           # The claims get what the install left of TIMEOUT_MINUTES, 10 minutes kept to write and copy the results.
           left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))
           (( left >= 10 )) || left=10
-          python3 "$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --gpus "0-$((SAFE_GPUS - 1))" --minutes "$left" --run-minutes 30
+          python3 "$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --gpus 0-7 --minutes "$left" --run-minutes 30
       - name: Delete the GPU workload or local container
         if: always()
         run: bash .github/scripts/gpu_job.sh delete

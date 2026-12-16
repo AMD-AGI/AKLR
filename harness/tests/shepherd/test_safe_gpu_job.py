@@ -34,7 +34,6 @@ def deployment_for(monkeypatch, nodes=None, **env):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     for name in (
-        "SAFE_GPUS",
         "SAFE_MEMORY",
         "SAFE_TIMEOUT_MINUTES",
         "SAFE_WORKSPACE_STORAGE",
@@ -97,36 +96,8 @@ def test_a_job_that_names_its_memory_keeps_it_on_the_whole_node(monkeypatch):
     assert resources["gpu"] == "8" and resources["cpu"] == "96" and resources["memory"] == "1900Gi"
 
 
-@pytest.mark.parametrize(
-    ("gpus", "cpu", "memory", "shared"),
-    [("1", "12", "64Gi", "8Gi"), ("2", "24", "128Gi", "16Gi"), ("4", "48", "256Gi", "32Gi")],
-)
-def test_a_job_that_names_fewer_gpus_asks_for_their_share_of_the_node(monkeypatch, gpus, cpu, memory, shared):
-    body = payload_for(monkeypatch, SAFE_GPUS=gpus)
-    (resources,) = body["resources"]
-    assert resources == dict(
-        replica=1, gpu=gpus, cpu=cpu, memory=memory, sharedMemory=shared, ephemeralStorage="300Gi"
-    )
-    # nothing else of the workload changes with the GPUs
-    whole = payload_for(monkeypatch)
-    assert {k: v for k, v in body.items() if k != "resources"} == {
-        k: v for k, v in whole.items() if k != "resources"
-    }
-
-
-def test_a_job_that_names_fewer_gpus_and_its_memory_keeps_the_memory(monkeypatch):
-    (resources,) = payload_for(monkeypatch, SAFE_GPUS="2", SAFE_MEMORY="300Gi")["resources"]
-    assert resources["gpu"] == "2" and resources["memory"] == "300Gi" and resources["cpu"] == "24"
-
-
-@pytest.mark.parametrize("gpus", ["0", "9", "16", "two", "", "2.5", "-1"])
-def test_a_number_of_gpus_outside_one_to_eight_is_refused(monkeypatch, gpus):
-    with pytest.raises(ValueError, match="SAFE_GPUS"):
-        payload_for(monkeypatch, SAFE_GPUS=gpus)
-
-
 def test_the_script_the_pod_runs_is_the_one_handed_in(monkeypatch):
-    body = payload_for(monkeypatch, SAFE_GPUS="2")
+    body = payload_for(monkeypatch)
     assert base64.b64decode(body["env"]["AKLR_SCRIPT"]) == b"true\n"
     assert json.loads(json.dumps(body))["env"]["TIMEOUT_MINUTES"] == "150"
 
@@ -134,7 +105,7 @@ def test_the_script_the_pod_runs_is_the_one_handed_in(monkeypatch):
 def test_a_job_that_names_no_workspaces_goes_to_its_own_without_looking_and_is_let_off_the_low_use_stop(
     monkeypatch,
 ):
-    _, deployment, posted, looked = deployment_for(monkeypatch, SAFE_GPUS="2")
+    _, deployment, posted, looked = deployment_for(monkeypatch)
     deployment.create("true\n")
     (body,) = posted
     assert body["workspaceId"] == "crusoe-hyperloom-cicd" and body["lowUtilizationExempt"] is True
@@ -142,13 +113,13 @@ def test_a_job_that_names_no_workspaces_goes_to_its_own_without_looking_and_is_l
 
 
 def test_a_job_that_names_workspaces_goes_to_the_first_with_a_node_that_has_its_gpus_free(monkeypatch):
-    nodes = {"hl-dev": [0, 1, 0], "turbo-dev": [0, 2], "third": [8]}
-    body = payload_for(monkeypatch, nodes, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev,third")
+    nodes = {"hl-dev": [0, 7, 0], "turbo-dev": [0, 8], "third": [8]}
+    body = payload_for(monkeypatch, nodes, SAFE_WORKSPACES="hl-dev,turbo-dev,third")
     assert body["workspaceId"] == "turbo-dev"
     # a workspace other than the jobs' own keeps its limits on low use: the job is not let off them
     assert "lowUtilizationExempt" not in body
     # nothing else of the workload changes with the workspace
-    own = payload_for(monkeypatch, SAFE_GPUS="2")
+    own = payload_for(monkeypatch)
     assert {
         k: v for k, v in body.items() if k not in {"workspaceId", "lowUtilizationExempt", "priority"}
     } == {k: v for k, v in own.items() if k not in {"workspaceId", "lowUtilizationExempt", "priority"}}
@@ -158,26 +129,24 @@ def test_a_job_that_names_workspaces_goes_to_the_first_with_a_node_that_has_its_
 
 def test_the_first_workspace_with_the_gpus_free_takes_the_job_and_the_others_are_not_asked(monkeypatch):
     module, deployment, posted, looked = deployment_for(
-        monkeypatch, {"hl-dev": [2], "turbo-dev": [8]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+        monkeypatch, {"hl-dev": [8], "turbo-dev": [8]}, SAFE_WORKSPACES="hl-dev,turbo-dev"
     )
     deployment.create("true\n")
     assert posted[0]["workspaceId"] == "hl-dev" and looked == ["hl-dev"]
 
 
 def test_a_workspace_that_the_job_may_use_and_has_no_nodes_is_not_one_with_gpus_free(monkeypatch):
-    body = payload_for(
-        monkeypatch, {"empty": [], "turbo-dev": [4]}, SAFE_GPUS="4", SAFE_WORKSPACES="empty,turbo-dev"
-    )
+    body = payload_for(monkeypatch, {"empty": [], "turbo-dev": [8]}, SAFE_WORKSPACES="empty,turbo-dev")
     assert body["workspaceId"] == "turbo-dev"
 
 
 def test_a_job_that_finds_no_node_with_its_gpus_free_asks_for_no_pod(monkeypatch):
     module, deployment, posted, looked = deployment_for(
-        monkeypatch, {"hl-dev": [0, 1], "turbo-dev": [1]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+        monkeypatch, {"hl-dev": [0, 7], "turbo-dev": [1]}, SAFE_WORKSPACES="hl-dev,turbo-dev"
     )
     clock(monkeypatch, module)
     with pytest.raises(
-        module.NoGpu, match=r"no node of hl-dev, turbo-dev has 2 GPUs free .*hl-dev 1, turbo-dev 1"
+        module.NoGpu, match=r"no node of hl-dev, turbo-dev has 8 GPUs free .*hl-dev 7, turbo-dev 1"
     ):
         deployment.create("true\n")
     assert posted == [] and looked == ["hl-dev", "turbo-dev"]
@@ -186,19 +155,19 @@ def test_a_job_that_finds_no_node_with_its_gpus_free_asks_for_no_pod(monkeypatch
 def test_a_job_that_may_wait_looks_again_every_two_minutes_and_takes_what_has_come_free(monkeypatch):
     nodes = {"hl-dev": [0]}
     module, deployment, posted, looked = deployment_for(
-        monkeypatch, nodes, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="10"
+        monkeypatch, nodes, SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="10"
     )
     fake = clock(monkeypatch, module)
     sleeps = []
     sleep = fake.sleep
-    fake.sleep = lambda seconds: (sleeps.append(seconds), sleep(seconds), nodes.update({"hl-dev": [0, 2]}))
+    fake.sleep = lambda seconds: (sleeps.append(seconds), sleep(seconds), nodes.update({"hl-dev": [0, 8]}))
     deployment.create("true\n")
     assert posted[0]["workspaceId"] == "hl-dev" and looked == ["hl-dev", "hl-dev"] and sleeps == [120]
 
 
 def test_a_job_that_may_wait_gives_up_after_its_minutes(monkeypatch):
     module, deployment, posted, looked = deployment_for(
-        monkeypatch, {"hl-dev": [0]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="5"
+        monkeypatch, {"hl-dev": [0]}, SAFE_WORKSPACES="hl-dev", SAFE_FREE_WAIT_MINUTES="5"
     )
     clock(monkeypatch, module)
     with pytest.raises(module.NoGpu):
@@ -213,7 +182,6 @@ def test_a_job_that_names_a_workspace_to_queue_in_asks_for_the_pod_there_when_no
     module, deployment, posted, looked = deployment_for(
         monkeypatch,
         {"hl-dev": [0, 0], "turbo-dev": [0]},
-        SAFE_GPUS="8",
         SAFE_WORKSPACES="hl-dev,turbo-dev",
         SAFE_QUEUE_IN="hl-dev",
         SAFE_FREE_WAIT_MINUTES="0",
@@ -234,14 +202,12 @@ def test_a_job_that_names_a_workspace_to_queue_in_asks_for_the_pod_there_when_no
 def test_the_line_that_names_a_workload_in_a_development_workspace_says_the_default_priority(
     monkeypatch, capsys
 ):
-    _, deployment, posted, _ = deployment_for(
-        monkeypatch, {"hl-dev": [8]}, SAFE_GPUS="8", SAFE_WORKSPACES="hl-dev"
-    )
+    _, deployment, posted, _ = deployment_for(monkeypatch, {"hl-dev": [8]}, SAFE_WORKSPACES="hl-dev")
     deployment.create("true\n")
     assert posted[0]["priority"] == 0
     assert " at default priority" in capsys.readouterr().out
     # the CI workspace's own job still says the priority of the job
-    _, deployment, posted, _ = deployment_for(monkeypatch, SAFE_GPUS="8")
+    _, deployment, posted, _ = deployment_for(monkeypatch)
     capsys.readouterr()
     deployment.create("true\n")
     assert posted[0]["priority"] == 1 and " at medium priority" in capsys.readouterr().out
@@ -251,7 +217,6 @@ def test_a_workspace_with_the_gpus_free_takes_the_job_before_the_one_it_queues_i
     body = payload_for(
         monkeypatch,
         {"hl-dev": [0], "turbo-dev": [8]},
-        SAFE_GPUS="8",
         SAFE_WORKSPACES="hl-dev,turbo-dev",
         SAFE_QUEUE_IN="hl-dev",
     )
@@ -261,9 +226,7 @@ def test_a_workspace_with_the_gpus_free_takes_the_job_before_the_one_it_queues_i
 def test_a_job_without_a_workspace_to_queue_in_still_gives_up_and_a_pod_asks_for_no_pending_timeout(
     monkeypatch,
 ):
-    module, deployment, posted, _ = deployment_for(
-        monkeypatch, {"hl-dev": [0]}, SAFE_GPUS="8", SAFE_WORKSPACES="hl-dev"
-    )
+    module, deployment, posted, _ = deployment_for(monkeypatch, {"hl-dev": [0]}, SAFE_WORKSPACES="hl-dev")
     clock(monkeypatch, module)
     with pytest.raises(module.NoGpu):
         deployment.create("true\n")
@@ -348,7 +311,7 @@ def test_why_no_gpu_ran_the_job_is_left_for_its_later_steps(monkeypatch, tmp_pat
 
 def test_a_workspace_whose_nodes_come_back_as_null_has_no_gpus_free(monkeypatch):
     module, deployment, posted, _ = deployment_for(
-        monkeypatch, {"turbo-dev": [2]}, SAFE_GPUS="2", SAFE_WORKSPACES="hl-dev,turbo-dev"
+        monkeypatch, {"turbo-dev": [8]}, SAFE_WORKSPACES="hl-dev,turbo-dev"
     )
     original = deployment.api
 
