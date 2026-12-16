@@ -1,0 +1,450 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_greedy_verify_no_synthetic_n_cols32320_vocab129280_n_steps5",
+  "contract_id": "deepseek_v41_greedy_verify@1.0",
+  "description": "A DSpark verify step of greedy requests on the vocabulary split over the TP group, every request's rows cu_num_logits[r] .. cu_num_logits[r + 1] - 1 of logits, its last one the bonus row. A row's token is the lowest column of its largest value among the ranks' columns side by side, cut to vocab, compared in float32, NaN as -inf. Request r of slot s = idx_mapping[r], its row t = cu_num_logits[r] + i verifying draft i: the draft is input_ids[logits_indices[t + 1]], none (-1) where positions[logits_indices[t + 1]] - (i + 1) < prefill_len[s]; with rates (synthetic acceptance) it is accepted where it is one and u < rates[i], u = max(tl.rand(seeds[s], positions[logits_indices[t]]), 4.6566127342e-10) (Triton's Philox 4x32-10, as vLLM's tl_rand32), else where it is the row's token. Verification stops at the first draft not accepted, whose row's token is sampled in its place; with every draft accepted the bonus row's token follows. num_sampled is the accepted drafts plus one, num_rejected the request's rows less that, both 0 where seq_lens[r] < prefill_len[s] (a chunk of a prefill); sampled holds the sampled tokens, then -1. num_drafted counts the slot's draft_tokens other than -1, num_verified is the smaller of that and the request's rows less one. Then vLLM's post_update on the slot: with L = total_len[s], the sampled tokens go to all_token_ids[s, L ..] and are counted one by one in output_bin_counts[s], the last one to last_sampled_tokens[s], total_len[s] grows by num_sampled, num_computed_tokens[s] by the request's query length (query_start_loc) less num_rejected.",
+  "op_type": "greedy_verify",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests verified."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets of the requests' rows: requests + 1."
+    },
+    "n_logits": {
+      "type": "var",
+      "description": "Logit rows: every request's drafts' rows and its bonus row."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step's input ids and positions (padded)."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots of the request state."
+    },
+    "max_len": {
+      "type": "var",
+      "description": "Tokens a slot's history holds."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32320,
+      "description": "Columns of a rank's shard of the vocabulary."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 129280,
+      "description": "The columns verified, of every rank's side by side."
+    },
+    "n_steps": {
+      "type": "const",
+      "value": 5,
+      "description": "Draft tokens a request at most."
+    },
+    "n_sampled_cols": {
+      "type": "const",
+      "value": 6,
+      "description": "Tokens a request samples at most."
+    }
+  },
+  "attrs": {
+    "synthetic": false,
+    "tp_size": 4
+  },
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_logits",
+        "n_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's columns of the target's logits of every verified row."
+    },
+    "idx_mapping": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's slot."
+    },
+    "cu_num_logits": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "n_logits",
+        "max_seqlen": 6
+      },
+      "description": "Where each request's rows start, then where the last ends."
+    },
+    "logits_indices": {
+      "shape": [
+        "n_logits"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_tokens - 1",
+        "distinct": false
+      },
+      "description": "Each row's token in input_ids and positions."
+    },
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "The step's input tokens: a request's drafts at its rows' tokens after the first."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each input token's position."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each request's sequence length after the step."
+    },
+    "query_start_loc": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each request's input tokens start, then where the last ends."
+    },
+    "prefill_len": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "draw_lo": 0,
+        "draw_hi": 67108864
+      },
+      "description": "Each slot's prefill length."
+    },
+    "seeds": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -4611686018427387904,
+        "hi": 4611686018427387904,
+        "distinct": false
+      },
+      "description": "Each slot's sampling seed."
+    },
+    "draft_tokens": {
+      "shape": [
+        "n_slots",
+        "n_steps"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's draft tokens of the step before (-1: none), which num_drafted counts."
+    },
+    "num_computed_tokens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each slot's computed tokens."
+    },
+    "last_sampled_tokens": {
+      "shape": [
+        "n_slots",
+        1
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's last sampled token."
+    },
+    "output_bin_counts": {
+      "shape": [
+        "n_slots",
+        "vocab"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1024,
+        "distinct": false
+      },
+      "description": "Each slot's count of every token it sampled."
+    },
+    "all_token_ids": {
+      "shape": [
+        "n_slots",
+        "max_len"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's tokens."
+    },
+    "total_len": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_len - n_sampled_cols",
+        "draw_lo": 0,
+        "draw_hi": "max_len // 16"
+      },
+      "description": "Each slot's tokens so far."
+    }
+  },
+  "outputs": {
+    "sampled": {
+      "shape": [
+        "n_reqs",
+        "n_sampled_cols"
+      ],
+      "dtype": "int64",
+      "description": "Each request's sampled tokens, then -1."
+    },
+    "num_sampled": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each request's sampled tokens."
+    },
+    "num_rejected": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each request's rows not sampled from."
+    },
+    "num_drafted": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's drafted tokens."
+    },
+    "num_verified": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's verified drafts."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_offsets": 2,
+        "n_logits": 6,
+        "n_tokens": 6,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_offsets": 3,
+        "n_logits": 12,
+        "n_tokens": 12,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_offsets": 4,
+        "n_logits": 18,
+        "n_tokens": 18,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_offsets": 5,
+        "n_logits": 24,
+        "n_tokens": 24,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_offsets": 6,
+        "n_logits": 30,
+        "n_tokens": 30,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_offsets": 7,
+        "n_logits": 36,
+        "n_tokens": 36,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_offsets": 8,
+        "n_logits": 42,
+        "n_tokens": 42,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_offsets": 9,
+        "n_logits": 48,
+        "n_tokens": 48,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_offsets": 17,
+        "n_logits": 96,
+        "n_tokens": 96,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_offsets": 33,
+        "n_logits": 192,
+        "n_tokens": 192,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_offsets": 65,
+        "n_logits": 384,
+        "n_tokens": 384,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The verify tail of a DSpark step of greedy requests on a vocabulary split over the TP ranks: two launches around\nthe group's all-gather of each row's bests.\n\nThe first launch is a grid of (row, block of this rank's columns): a program loads its block of the row's logits as\nfloat32, NaN as -inf and the columns past the vocabulary as -inf, and writes its largest value and the lowest token\nholding it as a (value, token as a float) pair. The ranks' pairs then meet side by side on every rank\n(``all_gather_into_tensor`` over torch.distributed's default group), so a row's pairs are in ascending token order.\n\nThe second launch is a program a request, as vLLM's rejection kernel is: a row's token is the first largest of its\npairs, i.e. the lowest token among the vocabulary's equal largest values, vLLM's argmax order on every row without\nNaN. The program verifies the request's drafts as vLLM 0.35.0 does for greedy requests (the placeholder rule of\n``_gather_draft_sampled_kernel``, then ``_rejection_kernel``'s greedy branch, its synthetic draw vLLM's\n``tl_rand32``: ``tl.rand`` floored at its least positive value), samples the bonus row's token where every draft is\naccepted, counts the request's sampled and rejected rows (``_get_num_sampled_and_rejected_kernel``), its drafted and\nverified drafts (``_get_num_drafted_and_verified``) and runs ``_post_update_kernel``'s update of the request state.\n\"\"\"\n\nimport torch\nimport torch.distributed as dist\nimport triton\nimport triton.language as tl\n\nBLOCK = 4096  # columns a program of the first launch\nRAND_MIN = tl.constexpr(4.6566127342e-10)  # vLLM's floor of a synthetic draw\n\n\n@triton.jit\ndef _bests(\n    logits_ptr, logits_stride, pairs_ptr, first_token, n_valid, BLOCKS: tl.constexpr, BLOCK: tl.constexpr\n):\n    row = tl.program_id(0).to(tl.int64)\n    block = tl.program_id(1)\n    columns = block * BLOCK + tl.arange(0, BLOCK)\n    x = tl.load(logits_ptr + row * logits_stride + columns, mask=columns < n_valid, other=float(\"-inf\"))\n    x = x.to(tl.float32)\n    x = tl.where(x != x, float(\"-inf\"), x)\n    best = tl.max(x, axis=0)\n    first = tl.min(tl.where(x == best, columns, 1 << 30), axis=0)\n    at = pairs_ptr + (row * BLOCKS + block) * 2\n    tl.store(at, best)\n    tl.store(at + 1, (first_token + first).to(tl.float32))\n\n\n@triton.jit\ndef _token(pairs_ptr, row, n_logits, BLOCKS: tl.constexpr, PAIRS: tl.constexpr, PAIRS_PAD: tl.constexpr):\n    \"\"\"The token of the first largest of a row's pairs, every rank's side by side.\"\"\"\n    j = tl.arange(0, PAIRS_PAD)\n    at = (((j // BLOCKS) * n_logits + row) * BLOCKS + j % BLOCKS) * 2\n    value = tl.load(pairs_ptr + at, mask=j < PAIRS, other=float(\"-inf\"))\n    first = tl.min(tl.where(value == tl.max(value, axis=0), j, PAIRS_PAD), axis=0)\n    token = tl.load(pairs_ptr + (((first // BLOCKS) * n_logits + row) * BLOCKS + first % BLOCKS) * 2 + 1)\n    return token.to(tl.int64)\n\n\n@triton.jit\ndef _tail(\n    pairs_ptr,\n    idx_mapping_ptr,\n    cu_num_logits_ptr,\n    logits_indices_ptr,\n    input_ids_ptr,\n    positions_ptr,\n    seq_lens_ptr,\n    query_start_loc_ptr,\n    prefill_len_ptr,\n    seeds_ptr,\n    rates_ptr,\n    draft_tokens_ptr,\n    num_computed_ptr,\n    last_sampled_ptr,\n    bin_counts_ptr,\n    bin_counts_stride,\n    all_token_ids_ptr,\n    all_token_ids_stride,\n    total_len_ptr,\n    sampled_ptr,\n    num_sampled_ptr,\n    num_rejected_ptr,\n    num_drafted_ptr,\n    num_verified_ptr,\n    n_logits,\n    STEPS: tl.constexpr,\n    STEPS_PAD: tl.constexpr,\n    COLS_PAD: tl.constexpr,\n    BLOCKS: tl.constexpr,\n    PAIRS: tl.constexpr,\n    PAIRS_PAD: tl.constexpr,\n    SYNTHETIC: tl.constexpr,\n):\n    req = tl.program_id(0)\n    slot = tl.load(idx_mapping_ptr + req)\n    start = tl.load(cu_num_logits_ptr + req)\n    end = tl.load(cu_num_logits_ptr + req + 1)\n    n_drafts = end - start - 1\n    prefill_len = tl.load(prefill_len_ptr + slot)\n    seed = tl.load(seeds_ptr + slot)\n    # the request's tokens, kept in registers: post_update reads them back\n    cols = tl.arange(0, COLS_PAD)\n    tokens = tl.full((COLS_PAD,), -1, tl.int64)\n\n    accepted = tl.zeros((), tl.int32)\n    verifying = True\n    for i in range(n_drafts):\n        if verifying:\n            row = start + i\n            token_row = tl.load(logits_indices_ptr + row + 1)\n            draft = tl.load(input_ids_ptr + token_row).to(tl.int64)\n            # a draft slot of a step that starts within the prefill is a placeholder\n            is_valid = (draft >= 0) & (tl.load(positions_ptr + token_row) - (i + 1) >= prefill_len)\n            target = _token(pairs_ptr, row, n_logits, BLOCKS, PAIRS, PAIRS_PAD)\n            if SYNTHETIC:\n                u = tl.rand(seed, tl.load(positions_ptr + tl.load(logits_indices_ptr + row)))\n                accept = tl.maximum(u, RAND_MIN) < tl.load(rates_ptr + i)\n            else:\n                accept = target == draft\n            accept &= is_valid\n            tokens = tl.where(cols == i, tl.where(accept, draft, target), tokens)\n            verifying = accept\n            accepted += accept.to(tl.int32)\n    bonus = _token(pairs_ptr, end - 1, n_logits, BLOCKS, PAIRS, PAIRS_PAD)\n    tokens = tl.where((cols == n_drafts) & (accepted == n_drafts), bonus, tokens)\n\n    # a chunk of a prefill samples nothing\n    is_chunk = tl.load(seq_lens_ptr + req) < prefill_len\n    n_sampled = tl.where(is_chunk, 0, accepted + 1)\n    n_rejected = tl.where(is_chunk, 0, n_drafts - accepted)\n    tokens = tl.where(cols < n_sampled, tokens, -1)\n    tl.store(sampled_ptr + req * (STEPS + 1) + cols, tokens, mask=cols < STEPS + 1)\n    tl.store(num_sampled_ptr + req, n_sampled)\n    tl.store(num_rejected_ptr + req, n_rejected)\n\n    steps = tl.arange(0, STEPS_PAD)\n    drafts = tl.load(draft_tokens_ptr + slot * STEPS + steps, mask=steps < STEPS, other=-1)\n    n_drafted = tl.sum((drafts != -1).to(tl.int64), axis=0)\n    tl.store(num_drafted_ptr + req, n_drafted)\n    tl.store(num_verified_ptr + req, tl.minimum(n_drafts.to(tl.int64), n_drafted))\n\n    # vLLM's post_update\n    length = tl.load(total_len_ptr + slot)\n    if n_sampled > 0:\n        tl.store(last_sampled_ptr + slot, tl.sum(tl.where(cols == n_sampled - 1, tokens, 0), axis=0))\n        tl.store(total_len_ptr + slot, length + n_sampled)\n    is_sampled = cols < n_sampled\n    tl.store(\n        all_token_ids_ptr + slot * all_token_ids_stride + length + cols, tokens.to(tl.int32), mask=is_sampled\n    )\n    # a token sampled twice counts twice\n    tl.atomic_add(bin_counts_ptr + slot * bin_counts_stride + tokens, 1, mask=is_sampled, sem=\"relaxed\")\n    query_len = tl.load(query_start_loc_ptr + req + 1) - tl.load(query_start_loc_ptr + req)\n    delta = query_len - n_rejected\n    if delta != 0:\n        tl.store(num_computed_ptr + slot, tl.load(num_computed_ptr + slot) + delta)\n\n\ndef run(\n    *,\n    logits,\n    idx_mapping,\n    cu_num_logits,\n    logits_indices,\n    input_ids,\n    positions,\n    seq_lens,\n    query_start_loc,\n    prefill_len,\n    seeds,\n    draft_tokens,\n    num_computed_tokens,\n    last_sampled_tokens,\n    output_bin_counts,\n    all_token_ids,\n    total_len,\n    tp_size,\n    rates,\n    sampled,\n    num_sampled,\n    num_rejected,\n    num_drafted,\n    num_verified,\n):\n    n_logits, n_cols = logits.shape\n    first_token = dist.get_rank() * n_cols\n    n_valid = min(n_cols, output_bin_counts.shape[1] - first_token)\n    blocks = triton.cdiv(n_cols, BLOCK)\n    pairs = torch.empty((n_logits, blocks * 2), dtype=torch.float32, device=logits.device)\n    _bests[(n_logits, blocks)](\n        logits, logits.stride(0), pairs, first_token, n_valid, BLOCKS=blocks, BLOCK=BLOCK\n    )\n    gathered = torch.empty((tp_size * n_logits, blocks * 2), dtype=torch.float32, device=logits.device)\n    dist.all_gather_into_tensor(gathered, pairs)\n    steps = draft_tokens.shape[1]\n    _tail[(idx_mapping.shape[0],)](\n        gathered,\n        idx_mapping,\n        cu_num_logits,\n        logits_indices,\n        input_ids,\n        positions,\n        seq_lens,\n        query_start_loc,\n        prefill_len,\n        seeds,\n        rates,\n        draft_tokens,\n        num_computed_tokens,\n        last_sampled_tokens,\n        output_bin_counts,\n        output_bin_counts.stride(0),\n        all_token_ids,\n        all_token_ids.stride(0),\n        total_len,\n        sampled,\n        num_sampled,\n        num_rejected,\n        num_drafted,\n        num_verified,\n        n_logits,\n        STEPS=steps,\n        STEPS_PAD=triton.next_power_of_2(steps),\n        COLS_PAD=triton.next_power_of_2(steps + 1),\n        BLOCKS=blocks,\n        PAIRS=tp_size * blocks,\n        PAIRS_PAD=triton.next_power_of_2(tp_size * blocks),\n        SYNTHETIC=rates is not None,\n        num_warps=1,\n    )\n"
+      }
+    ]
+  }
+}
