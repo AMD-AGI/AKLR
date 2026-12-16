@@ -15,6 +15,10 @@ pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
+# the activation checkout is sparse and gh-aw's save step walks .agents and .claude: their skills links point into
+# harness, which must be checked out for the links to resolve (a root folder name: the step rejects paths)
+ambient-folders: [harness]
+
 network:
   allowed: [defaults, github, llm-api.amd.com]
 

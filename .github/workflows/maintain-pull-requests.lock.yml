@@ -256,6 +256,7 @@ jobs:
             .gemini
             .pi
             harness
+            harness
           sparse-checkout-cone-mode: true
           fetch-depth: 1
       - name: Check compile-agentic version
@@ -630,6 +631,20 @@ jobs:
           path: /tmp/gh-aw/aw_info.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
+      - name: Stage ambient folders for activation artifact
+        env:
+          GH_AW_AMBIENT_FOLDERS: "harness"
+        run: |
+          mkdir -p /tmp/gh-aw/ambient-folders
+          for folder in $GH_AW_AMBIENT_FOLDERS; do
+            src="$GITHUB_WORKSPACE/$folder"
+            dst="/tmp/gh-aw/ambient-folders/$folder"
+            if [ -e "$src" ]; then
+              mkdir -p "$(dirname "$dst")"
+              rm -rf "$dst"
+              cp -a "$src" "$dst"
+            fi
+          done
       - name: Stage prompt files for artifact upload
         run: |
           mkdir -p /tmp/gh-aw/aw-prompts
@@ -651,6 +666,7 @@ jobs:
             /tmp/gh-aw/aw-prompts/prompt-literal-values.json
             /tmp/gh-aw/github_rate_limits.jsonl
             /tmp/gh-aw/base
+            /tmp/gh-aw/ambient-folders
             /tmp/gh-aw/.claude/agents
             /tmp/gh-aw/.claude/skills
             /tmp/gh-aw/skill_inventory.json
@@ -821,6 +837,19 @@ jobs:
         with:
           name: activation
           path: /tmp/gh-aw
+      - name: Restore ambient folders from activation artifact
+        env:
+          GH_AW_AMBIENT_FOLDERS: "harness"
+        run: |
+          for folder in $GH_AW_AMBIENT_FOLDERS; do
+            src="/tmp/gh-aw/ambient-folders/$folder"
+            dst="$GITHUB_WORKSPACE/$folder"
+            if [ -e "$src" ]; then
+              mkdir -p "$(dirname "$dst")"
+              rm -rf "$dst"
+              cp -a "$src" "$dst"
+            fi
+          done
       - name: Install what code-lint checks with
         run: |
           python3 -m venv --clear "$LINT_ENV"
