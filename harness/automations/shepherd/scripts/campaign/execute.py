@@ -291,7 +291,7 @@ def run_remote_campaigns(
 
 def execute_campaigns(args, environ):
     config = safe_config.read_config(args.config)
-    workload_id, workload_name = ssh.workload_identity_from_env(environ)
+    workload_id, workload_name, workspace = ssh.workload_identity_from_env(environ, config)
     runner_temp = environ.get("RUNNER_TEMP", "")
     if not runner_temp or not Path(runner_temp).is_dir():
         raise ValueError("RUNNER_TEMP is not a directory")
@@ -310,10 +310,9 @@ def execute_campaigns(args, environ):
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
     exit_code, problems = 1, []
     try:
-        with ssh.open_pod_session(api_client, config, environ, workload_id, workload_name, work_dir) as (
-            ssh_client,
-            pod_id,
-        ):
+        with ssh.open_pod_session(
+            api_client, config, environ, workload_id, workload_name, workspace, work_dir
+        ) as (ssh_client, pod_id):
             exit_code, problems = run_remote_campaigns(
                 ssh_client,
                 pod_id,

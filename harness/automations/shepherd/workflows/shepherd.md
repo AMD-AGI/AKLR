@@ -6,9 +6,9 @@ description: >-
   and comes back to it in a pass that shepherd-wake starts for that request when a run of its campaigns
   ends, however it ended, with no periodic scans. A run by hand without an issue starts one pass
   for each running request. Every run of one request holds that request's concurrency group, which
-  run-on-safe-track and diagnose-stops share, and keeps only that request's file. A request that asks why
-  the shepherd stopped goes to diagnose-stops; one no other playbook fits is an ordinary task, which the agent
-  does itself and answers with a draft pull request. A member's `@aklr-shepherd` comment on a maintained pull
+  run-on-safe's publish-track job and diagnose-stops share, and keeps only that request's file. A request
+  that asks why the shepherd stopped goes to diagnose-stops; one no other playbook fits is an ordinary task,
+  which the agent does itself and answers with a draft pull request. A member's `@aklr-shepherd` comment on a maintained pull
   request, or a run by hand with `pr`, never reaches the agent: a script admits it and starts
   maintain-pull-requests.
 
@@ -173,7 +173,6 @@ safe-outputs:
       env:
         ISSUE: ${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-        OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
       with:
         script: |
           const fs = require("fs");
@@ -193,12 +192,23 @@ safe-outputs:
             core.setFailed("The agent's output cannot be read as a list of items: the handler writes none of them.");
             return;
           }
-          const targets = {
-            add_comment: ["item_number", "issue_number", "pr-number", "pull_request_number", "pr_number", "pr", "pull_number"],
-            push_to_pull_request_branch: ["pull_request_number", "pullRequestNumber", "target", "pr_number", "pull_number", "item_number", "pr"],
-            add_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
+          const metadata = ["type", "output_id", "depends-on"];
+          const fields = {
+            add_comment: ["item_number", "body", "temporary_id"],
+            push_to_pull_request_branch: ["pull_request_number", "branch", "message"],
+            add_labels: ["item_number", "labels"],
+            create_pull_request: [
+              "base", "body", "branch", "dependencies", "draft", "labels", "stack_position", "stack_root",
+              "temporary_id", "title",
+            ],
+            dispatch_workflow: ["workflow_name", "ref", "inputs"],
+            replace_label: ["item_number", "label_to_add", "label_to_remove"],
           };
-          const comments = ["comment_id", "commentId", "comment-id"];
+          const targets = { add_comment: "item_number", push_to_pull_request_branch: "pull_request_number", add_labels: "item_number" };
+          const dispatched = [
+            "task", "issue", "workspace", "cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi",
+            "timeout_minutes", "payload",
+          ];
           const number = (value, form) =>
             Number.isSafeInteger(value) && value > 0 ? value
               : typeof value === "string" && form.test(value) ? Number(value.replace("#", "")) : null;
@@ -216,48 +226,35 @@ safe-outputs:
               String(pull.head?.ref).startsWith(`shepherd/${issue}-`) &&
               (pull.labels || []).some(label => label?.name === "shepherd-pr");
           }
-          let refused = 0;
-          for (const [index, item] of items.entries()) {
-            if (item?.type === "dispatch_workflow") {
+          async function own(item) {
+            if (Object.keys(item).some(key => !metadata.includes(key) && !fields[item.type].includes(key))) return false;
+            if (item.type === "dispatch_workflow") {
               const inputs = item.inputs;
               const plain = inputs !== null && typeof inputs === "object" && !Array.isArray(inputs);
-              const named = plain ? Object.keys(inputs).filter(key => key.toLowerCase().replace(/[^a-z0-9]/g, "") === "issue") : [];
-              if (named.length !== 1 || number(inputs.issue, /^[1-9][0-9]{0,9}$/) !== issue) {
-                core.error(`Output ${index + 1}, a dispatch_workflow, is not for request #${issue}.`);
-                refused++;
-              }
-            } else if (item?.type === "create_pull_request") {
-              if (typeof item.branch !== "string" || !new RegExp(`^shepherd/${issue}-[a-z0-9][a-z0-9-]*$`).test(item.branch)) {
-                core.error(`Output ${index + 1}, a create_pull_request, is not on a branch shepherd/${issue}-<slug>.`);
-                refused++;
-              }
-            } else if (Object.hasOwn(targets, item?.type ?? "")) {
-              const given = targets[item.type].filter(key => item[key] !== undefined && item[key] !== null);
-              const found = given.length === 1 ? number(item[given[0]], /^#?[1-9][0-9]{0,9}$/) : null;
-              const reuses = item.type === "add_comment" && comments.some(key => Object.hasOwn(item, key));
-              const own = found !== null && ((item.type === "add_comment" && found === issue) || (await shepherdsPull(found)));
-              if (reuses || !own) {
-                core.error(`Output ${index + 1}, a ${item.type}, is not for request #${issue} or a pull request the shepherd opened for it.`);
-                refused++;
-              }
+              return plain && Object.keys(inputs).every(key => dispatched.includes(key)) &&
+                number(inputs.issue, /^[1-9][0-9]{0,9}$/) === issue;
             }
+            if (item.type === "create_pull_request") {
+              return typeof item.branch === "string" && new RegExp(`^shepherd/${issue}-[a-z0-9][a-z0-9-]*$`).test(item.branch);
+            }
+            if (!Object.hasOwn(targets, item.type)) return true;
+            const found = number(item[targets[item.type]], /^#?[1-9][0-9]{0,9}$/);
+            return found !== null && ((item.type === "add_comment" && found === issue) || (await shepherdsPull(found)));
+          }
+          let refused = 0;
+          for (const [index, item] of items.entries()) {
+            if (typeof item?.type !== "string" || !Object.hasOwn(fields, item.type) || (await own(item))) continue;
+            core.error(`Output ${index + 1}, a ${item.type}, is not for request #${issue} or a pull request the shepherd opened for it, or has a field its type does not take.`);
+            refused++;
           }
           if (refused) {
             core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
             return;
           }
+          const dispatches = items.some(item => item?.type === "dispatch_workflow");
           const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
-          let open;
-          try {
-            open = JSON.parse(process.env.OPEN_RUNS || "");
-          } catch {
-            open = null;
-          }
-          const why = !Array.isArray(open) ? "its runs of run-on-safe could not be read before its agent started"
-            : open.length ? `run(s) ${open.join(", ")} of run-on-safe had not ended before its agent started`
-            : items.some(item => item?.type === "dispatch_workflow") ? "this pass also dispatches a run" : null;
-          if (settles && why) {
-            core.setFailed(`Request #${issue} stays shepherd:running: ${why}. The handler writes none of its safe outputs.`);
+          if (dispatches && settles) {
+            core.setFailed(`Request #${issue} stays shepherd:running: this pass also dispatches a run. The handler writes none of its safe outputs.`);
           }
   add-comment:
     footer: false
@@ -268,6 +265,7 @@ safe-outputs:
   replace-label:
     max: 8
     target: "${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}"
+    allowed-add: ["${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}"]
     allowed-transitions:
       - {from: "shepherd", to: "shepherd:running"}
       - {from: "shepherd", to: "shepherd:done"}
@@ -589,8 +587,10 @@ A request a playbook goes on with is `shepherd:running`.
 The runs of `run-on-safe` of this request that had not ended when this run checked it, before you started:
 `${{ needs.check_request.outputs.open_runs }}`. While that list is not empty, or this pass dispatches a
 run, set no status but `shepherd:running`, even for a listed run you see ended since: the end of each
-listed run wakes the request after this pass, and that pass finishes it. The safe-output step refuses
-every output of a pass that sets another status then, and the failed run goes to `diagnose-stops`.
+listed run wakes the request after this pass, and that pass finishes it. While the list is not empty,
+`replace_label` adds `shepherd:running` alone: it refuses a call that adds another status, and only that
+call, and the run fails. A pass that dispatches a run and sets another status is refused whole: none of
+its outputs is written. Either failed run goes to `diagnose-stops`.
 
 ## Output format
 

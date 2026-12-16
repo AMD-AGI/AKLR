@@ -12,6 +12,7 @@ RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "lim
 HOST_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")
 URL_PATTERN = re.compile(r"[A-Za-z0-9._~:/%-]+")
 WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+REPO_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 
 
 class ResourceRequestError(Exception):
@@ -20,6 +21,10 @@ class ResourceRequestError(Exception):
 
 def workload_name(run_id, attempt):
     return f"shepherd-{run_id}-{attempt}"
+
+
+def workload_id(repo_id, run_id, attempt):
+    return f"shepherd-{repo_id}-{run_id}-{attempt}"
 
 
 def build_pod_url(safe_origin, workload_id):

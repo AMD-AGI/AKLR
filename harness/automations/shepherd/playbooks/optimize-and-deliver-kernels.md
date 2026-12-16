@@ -76,8 +76,8 @@ never wait for it to appear. Take, in this order:
 
 1. The index's `workload_id` and `workspace` of that run, which are its current attempt's.
 2. Otherwise, for a run whose index entry has none, running or ended, the `Track` cell of that run's rows
-   in the shepherd's own progress comment, which the workflow `run-on-safe-track` writes: a `[pod](...)` link beside the
-   link of exactly that run, while the run's attempt is still the one recorded.
+   in the shepherd's own progress comment, which `run-on-safe`'s job `publish-track` writes: a `[pod](...)`
+   link beside the link of exactly that run, while the run's attempt is still the one recorded.
 
 Record its workload id and workspace. When neither gives exactly one pod, record nothing and look again
 next pass. Never match by a prefix, time, schema or a SaFE listing alone.
@@ -105,8 +105,8 @@ What is not there says something too. Record why; "Go on or stop" says what foll
 - A completed run whose job `provision` failed may still have created its pod, before it lost its runner
   or failed to record the pod. Read `provision`'s log and then the run's job `cleanup` with your GitHub
   tools. `provision` refuses a workspace or pod size outside "Resource configuration", and starts no pod
-  while `max_concurrent` shepherd pods have not ended. `cleanup` looks for the pod by its name and prints
-  `{"name": ..., "workloads": [...]}` with every pod it deleted. When `cleanup` failed, or did not run,
+  while `max_concurrent` shepherd pods have not ended. `cleanup` derives the attempt's workload id
+  itself and prints `{"name": ..., "workloads": [...]}` with that pod, deleted or absent. When `cleanup` failed, or did not run,
   record under `## Campaigns` that the pod `shepherd-<run id>-<attempt>` may still exist. Never delete it
   yourself: its lifetime limit ends it.
 - A `queued` campaign waits for runner capacity or its pod: see "Stuck pods".
@@ -171,9 +171,9 @@ dispatched line no run matches yet, until the `safe_outputs` log shows its dispa
 whose prompt lists no run of the request, whose index has none `queued` or `in_progress`, and that has no
 such line, sets `shepherd:needs-diagnose`. That pass rewrites the comment first, with every target's final
 `Status` and `Track` and no row left `planned`, `queued` or `running`: call `add_comment` before
-`replace_label`, and dispatch nothing in that pass. A pass that sets another status while a run is listed,
-or that dispatches, writes nothing at all: the safe-output step refuses all of it. No question on the
-issue: `diagnose-stops` starts
+`replace_label`, and dispatch nothing in that pass. A pass that dispatches and sets another status writes
+nothing at all: the safe-output step refuses all of it. While a run is listed, `replace_label` refuses any
+status but `shepherd:running`, and the run fails. No question on the issue: `diagnose-stops` starts
 on the label, reads the file, and either settles it and returns the request to `shepherd:running`, or asks
 the owner. `shepherd:needs-owner` is set by `diagnose-stops` alone.
 
@@ -279,15 +279,16 @@ A target that runs again may get other values than its last round had: say which
 
 A pod's campaigns have `C` minutes in all: `campaign.timeout_minutes`, or the pod's `timeout_minutes`
 less 30 when that is smaller. The campaign's check and each campaign in its pod size the loop by one rule,
-`loop_budget` in `scripts/campaign/runtime/campaign_io.py`: a campaign's `slot_minutes` keeps 5 minutes
-at its end and `after_loop_minutes` = min(`slot_minutes // 3`, 75) for its checks, and the loop gets the
-rest, at most `int(loop_hours * 60)`: under 20 it runs no loop. The check gives each of `n` campaigns
-`slot_minutes` = `C // n` and nothing spent yet: that is the ceiling. The effective loop is less, because
-in the pod the rule runs on the minutes actually left once the campaign's setup is done: a pod of several
-first runs its shared install (up to 45 minutes; one of #735's took 42) and gives each campaign in turn the
-minutes left divided by the campaigns not yet run, a campaign that ends early leaving its minutes to those
-after it. Plan with this estimate: 45 minutes for a shared install, 10 for a pod of one's own, and 10 for
-each `prepare`. With `C` 300, the default:
+`loop_budget` in `scripts/campaign/runtime/campaign_io.py`: from a campaign's `slot_minutes` it keeps a
+margin at the end and `after_loop_minutes` for the campaign's checks, gives the loop the rest, at most
+`loop_hours`, and runs no loop when what is left is too short. Read the margin, the checks' share and the
+shortest loop there; do not copy them. The check gives each of `n` campaigns `slot_minutes` = `C // n`
+and nothing spent yet: that is the ceiling. The effective loop is less, because in the pod the rule runs
+on the minutes actually left once the campaign's setup is done: a pod of several first runs its shared
+install (up to 45 minutes; one of #735's took 42) and gives each campaign in turn the minutes left divided
+by the campaigns not yet run, a campaign that ends early leaving its minutes to those after it. Plan with
+this estimate: 45 minutes for a shared install, 10 for a pod of one's own, and 10 for each `prepare`. With
+`C` 300, the default, `loop_budget` gives:
 
 | Campaigns in the pod | Ceiling (the check) | Estimate (plan with it) |
 |---|---|---|
@@ -497,8 +498,8 @@ pass that matches a run or pod whose links are missing rewrites the
 comment with them, even when nothing else changed. Never invent a run id, workload id or URL, and
 never write a placeholder.
 
-No pass comes when a pod starts: the workflow `run-on-safe-track`, which a run of `run-on-safe` starts,
-updates your table itself, between passes over the request, never during one. It first reads its run's current attempt and that attempt's job `execute`. In each row
+No pass comes when a pod starts: the job `publish-track` of a run of `run-on-safe`, once its `provision`
+has recorded the pod, updates your table itself, between passes over the request, never during one. It first reads its run's current attempt and that attempt's job `execute`. In each row
 of one of its run's targets that is still `planned`, it writes `[<run id>](<url>) · [pod](<url>)` in
 `Track` and sets `running` once the step `Run campaigns as UID 65534` of that attempt's `execute` has
 started, and `queued` otherwise, a runner having taken `execute` and its step `Wait for SaFE pod`

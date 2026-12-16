@@ -129,7 +129,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: write
     concurrency:
       group: shepherd-safe-provision
       cancel-in-progress: false
@@ -163,12 +162,9 @@ jobs:
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack stack.json
           | tee "$RUNNER_TEMP/launch.json"
       - name: Record SaFE workload metadata
-        env:
-          CAMPAIGN_PAYLOAD: ${{ inputs.payload }}
         run: |
-          record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" --argjson payload "$CAMPAIGN_PAYLOAD" \
-            '{workload_id, workspace, $run_id, workload_name, attempt, slug: $payload.slug,
-              schemas: [$payload.targets[].schema]} | select(all(.[]; . != null))' \
+          record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" \
+            '{workload_id, workspace, $run_id, workload_name, attempt} | select(all(.[]; . != null))' \
             "$RUNNER_TEMP/launch.json")
           mkdir -p "$RUNNER_TEMP/safe-workload"
           printf '%s\n' "$record" > "$RUNNER_TEMP/safe-workload/workload.json"
@@ -179,12 +175,43 @@ jobs:
           path: ${{ runner.temp }}/safe-workload/workload.json
           if-no-files-found: error
           retention-days: 30
-      - name: Show the campaign queued in its Track
-        continue-on-error: true
+  publish-track:
+    needs: [provision]
+    if: needs.provision.result == 'success'
+    runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: shepherd-issue-${{ inputs.issue }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - *empty-workspace
+      - *checkout
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-actions: read
+      - name: Publish campaign tracking links
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
           ISSUE: ${{ inputs.issue }}
-        run: python3 -I harness/automations/shepherd/scripts/campaign/track.py signal
+          CAMPAIGN_PAYLOAD: ${{ inputs.payload }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/campaign/track.py
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
   execute:
     needs: [provision]
     runs-on: aklr-shepherd-safe
@@ -194,7 +221,6 @@ jobs:
     timeout-minutes: 720
     permissions:
       contents: read
-      actions: write
     outputs:
       released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
     steps:
@@ -220,6 +246,7 @@ jobs:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
           WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKSPACE: ${{ inputs.workspace }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
@@ -230,16 +257,13 @@ jobs:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
           WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKSPACE: ${{ inputs.workspace }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
-          ISSUE: ${{ inputs.issue }}
-          TRACK_TOKEN: ${{ github.token }}
-        run: |
-          GH_TOKEN="$TRACK_TOKEN" python3 -I harness/automations/shepherd/scripts/campaign/track.py signal ||
-            echo "::warning::could not ask run-on-safe-track to show the campaign running"
-          unset TRACK_TOKEN
-          python3 -I harness/automations/shepherd/scripts/campaign/execute.py --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/campaign/execute.py
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
       - name: Upload campaign artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -256,6 +280,7 @@ jobs:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
           WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKSPACE: ${{ inputs.workspace }}
           PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt || github.run_attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py cleanup

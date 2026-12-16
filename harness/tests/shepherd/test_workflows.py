@@ -18,7 +18,7 @@ SHEPHERD = REPOSITORY / "harness/automations/shepherd"
 WORKFLOWS_DIR = REPOSITORY / ".github/workflows"
 SOURCE_DIR = SHEPHERD / "workflows"
 SOURCES = sorted(SOURCE_DIR.glob("*.md"))
-NATIVE = ("run-on-safe.yml", "run-on-safe-track.yml", "shepherd-wake.yml", "book-gpu-verify.yaml")
+NATIVE = ("run-on-safe.yml", "shepherd-wake.yml", "book-gpu-verify.yaml")
 AGENT, DIAGNOSE_STOPS = "shepherd", "diagnose-stops"
 MAINTAIN = "maintain-pull-requests"
 RELEASE, UPGRADE = "fortnightly-release", "fortnightly-stack-upgrade"
@@ -416,15 +416,15 @@ SAFE_KEY = {"SAFE_API_KEY": "${{ secrets.SHEPHERD_SAFE_API_KEY }}", **SAFE_CA}
 WORKLOAD = {"WORKLOAD_ID": "${{ needs.provision.outputs.workload_id }}"}
 CHECKED_OUT = "always() && steps.checkout.outcome == 'success'"
 POD_ATTEMPT = {"PROVISION_ATTEMPT": "${{ needs.provision.outputs.attempt || github.run_attempt }}"}
-TRACK_WORKFLOW = "run-on-safe-track"
 TRACK = "python3 -I harness/automations/shepherd/scripts/campaign/track.py"
-SIGNAL_TRACK = {"ISSUE": "${{ inputs.issue }}"}
+TRACK_JOB, TRACK_STEP = "publish-track", "Publish campaign tracking links"
+CONTROL_RUNNER = "aklr-shepherd"
+WORKSPACE = {"WORKSPACE": "${{ inputs.workspace }}"}
 KNOWN_HOSTS = {"SHEPHERD_SAFE_KNOWN_HOSTS": "${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}"}
 SSH = "python3 -I harness/automations/shepherd/scripts/safe/ssh.py"
 EXECUTE = "python3 -I harness/automations/shepherd/scripts/campaign/execute.py"
 WAIT_STEP, RUN_STEP = "Wait for SaFE pod", "Run campaigns as UID 65534"
 RECORD_STEP, UPLOAD_RECORD_STEP = "Record SaFE workload metadata", "Upload SaFE workload metadata"
-QUEUED_STEP = "Show the campaign queued in its Track"
 MODEL_KEY = {
     "ANTHROPIC_API_KEY": "${{ secrets.SHEPHERD_LLM_API_KEY }}",
     "ANTHROPIC_BASE_URL": "${{ vars.SHEPHERD_LLM_BASE_URL }}",
@@ -530,7 +530,8 @@ def test_primus_safe_is_read_through_its_mcp_server_with_its_reading_tools_alone
     }
     for size, (low, high) in {"cpu": (4, 32), "timeout_minutes": (30, 360)}.items():
         assert runner["limits"][size] == {"min": low, "max": high}, size
-    assert runner["max_concurrent"] == 10
+    assert runner["max_concurrent"] == 32
+    assert "aklr-shepherd-safe" not in body and "runner pool" not in body
     assert runner["allowed_workspaces"] == ["crusoe-hyperloom-dev", "crusoe-primus-turbo-dev"]
     for path in SOURCES:
         own, _ = read_workflow_source(path.stem)
@@ -671,6 +672,108 @@ def pull_request(branch, repository="r/r", labels=("ci:gpu", "shepherd-pr"), aut
     }
 
 
+OUTPUT_METADATA = {"type", "output_id", "depends-on"}
+CANONICAL_FIELDS = {
+    "add_comment": {"item_number", "body", "temporary_id"},
+    "push_to_pull_request_branch": {"pull_request_number", "branch", "message"},
+    "add_labels": {"item_number", "labels"},
+    "create_pull_request": {
+        "base",
+        "body",
+        "branch",
+        "dependencies",
+        "draft",
+        "labels",
+        "stack_position",
+        "stack_root",
+        "temporary_id",
+        "title",
+    },
+    "dispatch_workflow": {"workflow_name", "ref", "inputs"},
+    "replace_label": {"item_number", "label_to_add", "label_to_remove"},
+}
+TARGET_ALIASES = (
+    "issue_number",
+    "issueNumber",
+    "pr-number",
+    "pullRequestNumber",
+    "pull_request_number",
+    "item_number",
+    "pr_number",
+    "pr",
+    "pull_number",
+    "number",
+    "target",
+    "comment_id",
+    "commentId",
+    "comment-id",
+    "reply_to_id",
+    "repo",
+    "unknown",
+)
+OPEN_RUNS_ADD = "${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}"
+
+
+def guard_lists(script, name):
+    block = script.split(f"const {name} = ", 1)[1].split(";\n", 1)[0]
+    if block.startswith("["):
+        return set(re.findall(r'"([^"]+)"', block))
+    return {
+        kind: set(re.findall(r'"([^"]+)"', listed))
+        for kind, listed in re.findall(r"(\w+): \[([^\]]*)\]", block)
+    }
+
+
+def test_the_guard_takes_only_the_canonical_fields_gh_aw_declares_for_each_output():
+    mine, _ = read_workflow_source(AGENT)
+    (guard,) = mine["safe-outputs"]["steps"]
+    script = guard["with"]["script"]
+    assert guard_lists(script, "metadata") == OUTPUT_METADATA
+    assert guard_lists(script, "fields") == CANONICAL_FIELDS
+    inputs = yaml.safe_load((WORKFLOWS_DIR / f"{RUN_ON_SAFE_WORKFLOW}.yml").read_text())[True][
+        "workflow_dispatch"
+    ]["inputs"]
+    assert guard_lists(script, "dispatched") == set(inputs)
+    validation = next(
+        json.loads(step["env"]["GH_AW_VALIDATION_JSON"])
+        for job in compiled(AGENT)["jobs"].values()
+        for step in job.get("steps", [])
+        if "GH_AW_VALIDATION_JSON" in step.get("env", {})
+    )
+    for kind, fields in CANONICAL_FIELDS.items():
+        declared = set(validation[kind]["fields"])
+        assert fields <= declared - {"repo"}, kind
+    assert set(validation) & set(CANONICAL_FIELDS) == set(CANONICAL_FIELDS)
+    assert "OPEN_RUNS" not in json.dumps(guard) and "open_runs" not in script
+
+
+def test_a_status_other_than_running_is_refused_natively_while_a_run_is_listed():
+    mine, _ = read_workflow_source(AGENT)
+    replace = mine["safe-outputs"]["replace-label"]
+    assert replace["allowed-add"] == [OPEN_RUNS_ADD]
+    assert replace["target"] == "${{ %s }}" % ISSUE
+    (expression,) = replace["allowed-add"]
+    for open_runs, allowed in (
+        ("[]", "*"),
+        ("[49567387581]", "shepherd:running"),
+        ("[1, 2]", "shepherd:running"),
+        ("", "shepherd:running"),
+        ("not json", "shepherd:running"),
+    ):
+        assert evaluate(expression, **{"needs.check_request.outputs.open_runs": open_runs}) == allowed
+    jobs = compiled(AGENT)["jobs"]
+    assert "check_request" in jobs["agent"]["needs"] and "check_request" in jobs["safe_outputs"]["needs"]
+    config = next(
+        json.loads(step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"])
+        for step in jobs["safe_outputs"]["steps"]
+        if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+    )
+    handled = config["replace_label"]
+    assert handled["allowed_add"] == [OPEN_RUNS_ADD]
+    assert handled["max"] == 8 and handled["target"] == "${{ %s }}" % ISSUE
+    assert {"from": "shepherd:running", "to": "shepherd:done"} in handled["allowed_transitions"]
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="actions/github-script runs on Node")
 def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_nothing(tmp_path):
     mine, _ = read_workflow_source(AGENT)
@@ -680,7 +783,6 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
     assert guard["env"] == {
         "ISSUE": "${{ %s }}" % ISSUE,
         "AGENT_OUTPUT": "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
-        "OPEN_RUNS": "${{ needs.check_request.outputs.open_runs }}",
     }
     assert mine["safe-outputs"]["needs"] == ["check_request"]
     assert mine["safe-outputs"]["add-comment"]["target"] == "*"
@@ -713,7 +815,7 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
         14: pull_request("shepherd/120-gemm", repository=None),
     }
 
-    def run(items, issue="120", raw=None, path=None, open_runs="[]"):
+    def run(items, issue="120", raw=None, path=None):
         output = tmp_path / "agent_output.json"
         output.write_text(raw if raw is not None else json.dumps({"items": items}))
         given = {
@@ -722,8 +824,6 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
             "AGENT_OUTPUT": str(output) if path is None else path,
             "PULLS": json.dumps(pulls),
         }
-        if open_runs is not None:
-            given["OPEN_RUNS"] = open_runs
         ran = subprocess.run(
             ["node", "-e", GITHUB_SCRIPT, str(script)], env=given, capture_output=True, text=True, check=True
         )
@@ -736,35 +836,80 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
     dispatch = {"type": "dispatch_workflow", "workflow_name": RUN_ON_SAFE_WORKFLOW, "inputs": inputs}
     label = {"type": "replace_label", "item_number": 120, "label_to_add": "shepherd:running"}
     comment = {"type": "add_comment", "item_number": "120", "body": "Started.", "temporary_id": "aw_nUk9pnLL"}
+    push = {
+        "type": "push_to_pull_request_branch",
+        "branch": "shepherd/120-gemm-n2304-k1536",
+        "pull_request_number": 7,
+        "message": "Round 2 of gemm-n2304-k1536.",
+    }
+    labels = {"type": "add_labels", "labels": ["ci:gpu"], "item_number": 7}
+    opened = {
+        "type": "create_pull_request",
+        "branch": "shepherd/120-gemm-n2304-k1536",
+        "title": "t",
+        "body": "b",
+    }
+    sizes = {name: "12" for name in RESOURCE_FIELDS}
+
     assert not refused(
         [label, comment, {**dispatch, "ref": "refs/heads/main"}, {"type": "noop", "message": "x"}]
     )
     assert not refused([{**dispatch, "inputs": {**inputs, "issue": 120}}, {**comment, "item_number": 120}])
-    for alias in (
-        "item_number",
-        "issue_number",
-        "pr-number",
-        "pull_request_number",
-        "pr_number",
-        "pr",
-        "pull_number",
-    ):
-        assert not refused([{"type": "add_comment", "body": "Round 2.", alias: 7}]), alias
-    for form in ("7", "#7"):
+    assert not refused([{**dispatch, "inputs": {**inputs, **sizes}}])
+    assert not refused([{**comment, "output_id": "c1"}, {**label, "depends-on": ["c1"]}])
+    assert not refused([{"type": "missing_tool", "tool": "x", "repo": "o/r", "issue_number": 9}])
+    for form in (7, "7", "#7"):
         assert not refused([{"type": "add_comment", "body": "Round 2.", "item_number": form}]), form
-    assert not refused([{**comment, "issue_number": None}])
+    assert not refused([push, labels, opened])
+    assert not refused(
+        [
+            {
+                **opened,
+                "base": "main",
+                "draft": True,
+                "labels": ["shepherd-pr"],
+                "dependencies": [],
+                "stack_position": 1,
+                "stack_root": "shepherd/120-gemm-n2304-k1536",
+                "temporary_id": "aw_pr1",
+            }
+        ]
+    )
+    assert not refused([{**label, "label_to_remove": "shepherd"}])
     assert not refused([])
     assert not refused([], path="")
     for raw in ("", "{not json", '{"items": {}}', "[]", "null"):
         assert refused([], raw=raw), raw
     assert refused([], path=str(tmp_path / "missing.json"))
 
+    for kind, item in (
+        ("add_comment", comment),
+        ("push_to_pull_request_branch", push),
+        ("add_labels", labels),
+        ("create_pull_request", opened),
+        ("dispatch_workflow", dispatch),
+        ("replace_label", label),
+    ):
+        for alias in TARGET_ALIASES:
+            if alias in CANONICAL_FIELDS[kind]:
+                continue
+            for value in (7, "7", "#7", "o/r", None):
+                assert refused([{**item, alias: value}]), (kind, alias, value)
+        bare = {
+            key: value for key, value in item.items() if key not in ("item_number", "pull_request_number")
+        }
+        for alias in ("issue_number", "pullRequestNumber", "pr-number", "pr_number", "target"):
+            if kind in ("add_comment", "push_to_pull_request_branch", "add_labels"):
+                assert refused([{**bare, alias: 7}]), (kind, alias)
+
     for issue in ("121", 121, "0120", " 120", "120 ", "#120", "#aw_abc", "120abc", 120.5, True, "", None):
         assert refused([{**dispatch, "inputs": {**inputs, "issue": issue}}]), issue
     assert refused([{**dispatch, "inputs": {key: value for key, value in inputs.items() if key != "issue"}}])
-    assert refused([{**dispatch, "inputs": {**inputs, "Issue": "121"}}])
+    for key in ("Issue", "issue_number", "ref", "repo", "runner_label", "resume_issue"):
+        assert refused([{**dispatch, "inputs": {**inputs, key: "120"}}]), key
     assert refused([{**dispatch, "inputs": [inputs]}])
     assert refused([{**dispatch, "inputs": json.dumps(inputs)}])
+    assert refused([{**dispatch, "inputs": None}])
 
     for number in (
         121,
@@ -787,38 +932,10 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
     ):
         assert refused([{**comment, "item_number": number}]), number
     assert refused([{key: value for key, value in comment.items() if key != "item_number"}])
-    for alias in ("issue_number", "pull_request_number", "pr", "pr-number"):
-        assert refused([{**comment, alias: 7}]), alias
-    for key in ("comment_id", "commentId", "comment-id"):
-        assert refused([{**comment, key: 5}]), key
-        assert refused([{**comment, key: "5"}]), key
     assert refused([{**comment, "item_number": 11}])
-
-    push = {
-        "type": "push_to_pull_request_branch",
-        "branch": "shepherd/120-gemm-n2304-k1536",
-        "pull_request_number": 7,
-        "repo": "r/r",
-        "message": "Round 2 of gemm-n2304-k1536.",
-    }
-    labels = {"type": "add_labels", "labels": ["ci:gpu"], "item_number": 7}
-    opened = {
-        "type": "create_pull_request",
-        "branch": "shepherd/120-gemm-n2304-k1536",
-        "title": "t",
-        "body": "b",
-    }
-    assert not refused([push, labels, opened])
-    for alias in ("pullRequestNumber", "target", "pr_number", "pull_number", "item_number", "pr"):
-        bare = {key: value for key, value in push.items() if key != "pull_request_number"}
-        assert not refused([{**bare, alias: "#7"}]), alias
-    for alias in ("issue_number", "pr_number", "pull_number"):
-        assert not refused([{"type": "add_labels", "labels": ["ci:gpu"], alias: 7}]), alias
     for number in (8, 120, 12, 13, None, "7 "):
         assert refused([{**push, "pull_request_number": number}]), number
         assert refused([{**labels, "item_number": number}]), number
-    assert refused([{**push, "item_number": 8}])
-    assert refused([{**labels, "issue_number": 8}])
     for branch in (
         "shepherd/121-gemm",
         "shepherd/1200-gemm",
@@ -833,29 +950,32 @@ def test_a_pass_dispatches_and_comments_for_its_own_request_alone_or_writes_noth
     for issue in ("", "0", "abc", "120 "):
         assert refused([comment], issue=issue), issue
     said = run(
-        [{**comment, "item_number": "121\n::error::forged"}, {**dispatch, "inputs": {"issue": "::x::"}}]
+        [
+            {**comment, "item_number": "121\n::error::forged"},
+            {**dispatch, "inputs": {"issue": "::x::"}},
+            {**comment, "::error::field": 1},
+        ]
     )
-    assert said["failed"] and not any("forged" in line or "::x::" in line for line in said["said"])
+    assert said["failed"] and not any("forged" in line or "::" in line for line in said["said"])
 
     def status(remove, add):
         return {"type": "replace_label", "item_number": 120, "label_to_remove": remove, "label_to_add": add}
 
     stop = status("shepherd:running", "shepherd:needs-diagnose")
     relabeled = [status("shepherd", "shepherd:done"), status("shepherd:running", "shepherd:done")]
-    for items, open_runs in (
-        ([comment, stop], "[49567387581]"),
-        ([comment, stop], None),
-        ([comment, stop], "not json"),
-        ([comment, dispatch, stop], "[]"),
-        (relabeled, "[1]"),
-    ):
-        said = run(items, open_runs=open_runs)
+    for items in ([comment, dispatch, stop], [dispatch, *relabeled], [stop, dispatch]):
+        said = run(items)
         assert said["failed"] and any("stays shepherd:running" in line for line in said["said"]), items
         assert json.loads((tmp_path / "agent_output.json").read_text())["items"] == items
-    for items, open_runs in (([comment, stop], "[]"), (relabeled, "[]"), ([label, comment, dispatch], "[1]")):
-        assert not refused(items, open_runs=open_runs), items
+    for items in (
+        [comment, stop],
+        relabeled,
+        [label, comment, dispatch],
+        [status("shepherd", "shepherd:running"), dispatch],
+    ):
+        assert not refused(items), items
         assert json.loads((tmp_path / "agent_output.json").read_text())["items"] == items
-    assert refused([stop, {**comment, "item_number": 121}], open_runs="[1]")
+    assert refused([stop, {**comment, "item_number": 121}])
     assert "writeFileSync" not in guard["with"]["script"]
 
 
@@ -1340,7 +1460,8 @@ def test_a_pass_checks_its_issue_and_goes_on_over_a_running_request_only_while_i
     assert '--open-runs "$OPEN_RUNS"' in results["run"]
     status = " ".join(prompt.split("\n## The status\n", 1)[1].split("\n## ", 1)[0].split())
     assert "`${{ needs.check_request.outputs.open_runs }}`" in status
-    assert "set no status but `shepherd:running`" in status and "refuses every output" in status
+    assert "set no status but `shepherd:running`" in status
+    assert "`replace_label` adds `shepherd:running` alone" in status and "is refused whole" in status
     activation = compiled(AGENT)["jobs"]["activation"]
     assert "check_request" in activation["needs"]
     assert "needs.check_request.outputs.stale != 'true'" in activation["if"]
@@ -1624,25 +1745,29 @@ def run_on_safe_steps(job):
 def test_run_on_safe_admits_one_pod_at_a_time_and_runs_the_campaigns_in_parallel():
     _, workflow = run_on_safe()
     jobs = workflow["jobs"]
-    assert "concurrency" not in workflow and list(jobs) == ["check", "provision", "execute", "cleanup"]
-    assert all(job["runs-on"] == SAFE_RUNNER for job in jobs.values())
+    assert "concurrency" not in workflow
+    assert list(jobs) == ["check", "provision", TRACK_JOB, "execute", "cleanup"]
+    assert {name: job["runs-on"] for name, job in jobs.items()} == {
+        **{name: SAFE_RUNNER for name in jobs},
+        TRACK_JOB: CONTROL_RUNNER,
+    }
     assert all(job["environment"] == {"name": "shepherd", "deployment": False} for job in jobs.values())
     assert jobs["provision"]["concurrency"] == {
         "group": "shepherd-safe-provision",
         "cancel-in-progress": False,
         "queue": "max",
     }
-    assert [name for name, job in jobs.items() if "concurrency" in job] == ["provision"]
+    assert [name for name, job in jobs.items() if "concurrency" in job] == ["provision", TRACK_JOB]
     assert [jobs[name].get("needs") for name in jobs] == [
         None,
         ["check"],
         ["provision"],
+        ["provision"],
         ["provision", "execute"],
     ]
     assert jobs["check"]["permissions"] == {"contents": "read", "issues": "read", "actions": "read"}
-    assert jobs["provision"]["permissions"] == {"contents": "read", "actions": "write"}
-    assert jobs["execute"]["permissions"] == {"contents": "read", "actions": "write"}
-    assert jobs["cleanup"]["permissions"] == {"contents": "read"}
+    for name in ("provision", TRACK_JOB, "execute", "cleanup"):
+        assert jobs[name]["permissions"] == {"contents": "read"}, name
     assert jobs["check"]["outputs"] == {"attempt": "${{ github.run_attempt }}"}
     assert jobs["provision"]["outputs"] == {
         "workload_id": "${{ steps.launch.outputs.workload_id }}",
@@ -1662,6 +1787,9 @@ def test_only_the_check_installs_what_validation_needs_and_the_rest_install_pyya
     text, workflow = run_on_safe()
     for name, job in workflow["jobs"].items():
         steps, names = job["steps"], step_names(job)
+        if name == TRACK_JOB:
+            assert "actions/setup-python" not in names and "Install Python packages" not in names
+            continue
         setup = names.index("actions/setup-python")
         assert steps[setup]["uses"] == SETUP_PYTHON and steps[setup]["with"] == {"python-version": "3.12"}
         packages = CHECK_PACKAGES if name == "check" else "python -m pip install pyyaml==6.0.3"
@@ -1713,7 +1841,6 @@ def test_a_run_on_safe_checks_its_campaigns_before_it_waits_its_turn_to_submit_a
         "Create SaFE workload",
         RECORD_STEP,
         UPLOAD_RECORD_STEP,
-        QUEUED_STEP,
     ]
     provision = run_on_safe_steps("provision")
     launch = provision["Create SaFE workload"]
@@ -1740,7 +1867,8 @@ def test_a_run_on_safe_checks_its_campaigns_before_it_waits_its_turn_to_submit_a
     ):
         assert retired not in text, retired
     assert "set -x" not in text
-    assert "create-github-app-token" not in text and "SHEPHERD_APP" not in text
+    safe_jobs = json.dumps({name: job for name, job in jobs.items() if name != TRACK_JOB})
+    assert "create-github-app-token" not in safe_jobs and "SHEPHERD_APP" not in safe_jobs
     assert "SCHEDULER" not in text.upper() and "WAKEUP" not in text.upper()
 
 
@@ -1777,7 +1905,7 @@ def test_a_partial_rerun_never_reuses_an_earlier_attempts_campaign_or_pod(job, s
 
 
 LAUNCHED = {
-    "workload_id": "shepherd-49239758281-2-x7k2p",
+    "workload_id": "shepherd-1066242451-49239758281-2",
     "workload_name": "shepherd-49239758281-2",
     "attempt": 2,
     "workspace": "crusoe-hyperloom-dev",
@@ -1793,13 +1921,6 @@ def record_workload(tmp_path, launched):
         "PATH": os.environ["PATH"],
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_RUN_ID": "49239758281",
-        "CAMPAIGN_PAYLOAD": json.dumps(
-            {
-                "slug": "gemm-n256",
-                "model": "m",
-                "targets": [{"schema": "a/b.json", "points": [1]}, {"schema": "c/d.json"}],
-            }
-        ),
     }
     return subprocess.run(
         ["bash", "-e", "-o", "pipefail", "-c", steps[RECORD_STEP]["run"]],
@@ -1813,7 +1934,7 @@ def test_a_run_on_safe_keeps_its_attempts_workload_as_an_artifact_of_that_attemp
     steps = run_on_safe_steps("provision")
     launch, record, upload = steps["Create SaFE workload"], steps[RECORD_STEP], steps[UPLOAD_RECORD_STEP]
     assert launch["run"].endswith(' | tee "$RUNNER_TEMP/launch.json"')
-    assert record["env"] == {"CAMPAIGN_PAYLOAD": "${{ inputs.payload }}"}
+    assert "env" not in record and "payload" not in record["run"]
     assert "${{" not in record["run"] and "if" not in record and "if" not in upload
     assert upload["uses"] == "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
     assert upload["with"] == {
@@ -1830,13 +1951,11 @@ def test_a_workload_record_is_what_provision_created_and_nothing_more(tmp_path):
     assert recorded.returncode == 0, recorded.stderr
     assert [path.name for path in (tmp_path / "safe-workload").iterdir()] == ["workload.json"]
     assert json.loads((tmp_path / "safe-workload/workload.json").read_text()) == {
-        "workload_id": "shepherd-49239758281-2-x7k2p",
+        "workload_id": "shepherd-1066242451-49239758281-2",
         "workspace": "crusoe-hyperloom-dev",
         "run_id": "49239758281",
         "workload_name": "shepherd-49239758281-2",
         "attempt": 2,
-        "slug": "gemm-n256",
-        "schemas": ["a/b.json", "c/d.json"],
     }
 
 
@@ -1907,7 +2026,7 @@ def test_both_paths_remove_the_provision_attempts_pod_and_key_once_checked_out()
         remove, revoke = jobs[name]["steps"][-2:]
         assert (remove["id"], revoke["id"]) == ("delete", "revoke")
         assert remove["if"] == revoke["if"] == CHECKED_OUT
-        assert remove["env"] == {**SAFE_KEY, **WORKLOAD, **POD_ATTEMPT}
+        assert remove["env"] == {**SAFE_KEY, **WORKLOAD, **WORKSPACE, **POD_ATTEMPT}
         assert revoke["env"] == {**SAFE_KEY, **POD_ATTEMPT}
         assert remove["run"] == (
             f"python3 -I harness/automations/shepherd/scripts/safe/workload.py cleanup --config {SAFE_CONFIG}"
@@ -1953,11 +2072,25 @@ def test_a_campaign_runs_only_in_the_pod_its_own_attempt_provisioned():
         if "WORKLOAD_ID" in json.dumps(step.get("env", {}))
     ]
     assert pods == [
+        (TRACK_JOB, TRACK_STEP),
         ("execute", WAIT_STEP),
         ("execute", RUN_STEP),
         ("execute", "Delete SaFE workload"),
         ("cleanup", "Delete SaFE workload"),
     ]
+    workspaces = [
+        (job_name, step.get("name"))
+        for job_name, job in workflow["jobs"].items()
+        for step in job["steps"]
+        if "WORKSPACE" in step.get("env", {})
+    ]
+    assert workspaces == pods[1:]
+    assert all(
+        step["env"]["WORKSPACE"] == WORKSPACE["WORKSPACE"]
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "WORKSPACE" in step.get("env", {})
+    )
     assert "steps.launch.outputs.workload_id" not in json.dumps(workflow["jobs"]["execute"])
     download = run_on_safe_steps("execute")["Download checked campaign"]
     assert download["uses"] == "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
@@ -2000,21 +2133,10 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
     )
     assert campaign["timeout-minutes"] >= wait_minutes + run["timeout-minutes"] + 10
     assert wait["run"] == f"{SSH} wait --config {SAFE_CONFIG}"
-    assert run["run"] == (
-        f'GH_TOKEN="$TRACK_TOKEN" {TRACK} signal ||\n'
-        '  echo "::warning::could not ask run-on-safe-track to show the campaign running"\n'
-        "unset TRACK_TOKEN\n"
-        f"{EXECUTE} --config {SAFE_CONFIG}\n"
-    )
-    assert wait["env"] == {**SAFE_KEY, **WORKLOAD, **KNOWN_HOSTS}
-    assert run["env"] == {
-        **SAFE_KEY,
-        **WORKLOAD,
-        **KNOWN_HOSTS,
-        **MODEL_KEY,
-        **SIGNAL_TRACK,
-        "TRACK_TOKEN": "${{ github.token }}",
-    }
+    assert run["run"] == f"{EXECUTE} --config {SAFE_CONFIG}"
+    assert wait["env"] == {**SAFE_KEY, **WORKLOAD, **WORKSPACE, **KNOWN_HOSTS}
+    assert run["env"] == {**SAFE_KEY, **WORKLOAD, **WORKSPACE, **KNOWN_HOSTS, **MODEL_KEY}
+    assert "TOKEN" not in json.dumps(run) and "track.py" not in json.dumps(campaign)
     host_key_readers = [
         (job_name, step.get("name"))
         for job_name, job in workflow["jobs"].items()
@@ -2036,7 +2158,7 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
         for step in job["steps"]
         if "continue-on-error" in step
     ]
-    assert continued == [("provision", QUEUED_STEP)]
+    assert continued == []
     assert "inputs." not in json.dumps([step.get("run") for step in campaign["steps"]])
     assert not re.search(r"docker|setpriv|SHEPHERD_IMAGE|SHEPHERD_CARD|/dev/dri", json.dumps(campaign), re.I)
     assert "SHEPHERD_APP" not in json.dumps(campaign) and "SPUR" not in text
@@ -2056,6 +2178,7 @@ def test_a_campaign_waits_for_its_pod_then_runs_in_it_over_ssh_and_returns_its_f
         "actions/setup-python",
         "actions/upload-artifact",
         "actions/download-artifact",
+        "actions/create-github-app-token",
     }
     for action, ref in used:
         assert f"{action}@{ref}" in pinned, action
@@ -2173,50 +2296,42 @@ def test_a_campaigns_files_are_read_as_its_user_through_no_link(tmp_path, layout
     assert root.returncode == 2 and "not root" in root.stderr
 
 
-def run_on_safe_track():
-    return yaml.safe_load((WORKFLOWS_DIR / f"{TRACK_WORKFLOW}.yml").read_text())
-
-
-def test_a_run_on_safe_asks_for_its_track_when_its_pod_is_created_and_when_its_campaigns_start():
+def test_a_run_on_safe_publishes_its_track_itself_and_starts_no_pass_or_workflow():
     text, workflow = run_on_safe()
     jobs = workflow["jobs"]
     assert "wake" not in jobs and "notify-provisioned" not in jobs, (
         "the end of a run starts a pass from outside: shepherd-wake"
     )
     assert "gh workflow run" not in text and "shepherd-scheduled-check" not in text
-    queued = run_on_safe_steps("provision")[QUEUED_STEP]
-    assert queued == {
-        "name": QUEUED_STEP,
-        "continue-on-error": True,
-        "env": {"GH_TOKEN": "${{ github.token }}", **SIGNAL_TRACK},
-        "run": f"{TRACK} signal",
-    }
+    assert "run-on-safe-track" not in text and "signal" not in text
+    assert not (WORKFLOWS_DIR / "run-on-safe-track.yml").exists()
+    assert "TRACK_WORKFLOW" not in (SHEPHERD / "scripts/github/run_on_safe.py").read_text()
     tokens = [
         (job_name, step.get("name"))
         for job_name, job in jobs.items()
         for step in job["steps"]
         if "github.token" in json.dumps(step)
     ]
-    assert tokens == [
-        ("check", "Validate campaign inputs"),
-        ("provision", QUEUED_STEP),
-        ("execute", RUN_STEP),
-    ]
-    assert "publish-track" not in jobs and "issues: write" not in text
+    assert tokens == [("check", "Validate campaign inputs")]
+    writers = [name for name, job in jobs.items() if "write" in json.dumps(job.get("permissions"))]
+    assert writers == [] and not re.search(r"^\s*(?:actions|issues): write$", text, re.M)
 
 
-def test_run_on_safe_track_writes_a_requests_comment_in_its_group_on_the_control_runner_alone():
-    workflow = run_on_safe_track()
-    assert workflow["name"] == TRACK_WORKFLOW and workflow["permissions"] == {}
-    assert set(workflow[True]) == {"workflow_dispatch"} and "concurrency" not in workflow
-    inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"issue", "run_id", "attempt"}
-    assert all(value["required"] and value["type"] == "string" for value in inputs.values())
-    assert workflow["run-name"] == "track #${{ inputs.issue }} run ${{ inputs.run_id }}-${{ inputs.attempt }}"
-    ((name, job),) = workflow["jobs"].items()
-    assert name == "publish"
-    assert job["if"] == "github.ref == 'refs/heads/main' && github.actor == 'github-actions[bot]'"
-    assert job["runs-on"] == "aklr-shepherd"
+@pytest.mark.parametrize(
+    ("provision", "publishes"),
+    [("success", True), ("failure", False), ("cancelled", False), ("skipped", False)],
+)
+def test_publish_track_starts_only_once_provision_recorded_the_pod(provision, publishes):
+    track = run_on_safe()[1]["jobs"][TRACK_JOB]
+    assert track["needs"] == ["provision"]
+    assert evaluate(track["if"], **{"needs.provision.result": provision}) is publishes
+
+
+def test_publish_track_writes_a_requests_comment_in_its_group_on_the_control_runner_alone():
+    text, workflow = run_on_safe()
+    job = workflow["jobs"][TRACK_JOB]
+    assert job["if"] == "needs.provision.result == 'success'"
+    assert job["runs-on"] == CONTROL_RUNNER
     assert job["environment"] == {"name": "shepherd", "deployment": False}
     assert job["permissions"] == {"contents": "read"} and job["timeout-minutes"] == 10
     assert job["concurrency"] == {
@@ -2224,36 +2339,44 @@ def test_run_on_safe_track_writes_a_requests_comment_in_its_group_on_the_control
         "cancel-in-progress": False,
         "queue": "max",
     }
-    lock = compiled(AGENT)
-    assert "format('shepherd-issue-{0}'" in lock["concurrency"]["group"]
+    assert "format('shepherd-issue-{0}'" in compiled(AGENT)["concurrency"]["group"]
+    assert "shepherd-issue-" in json.dumps(compiled(DIAGNOSE_STOPS)["concurrency"])
     assert step_names(job) == [
         "Start from an empty workspace",
         "actions/checkout",
         "actions/create-github-app-token",
-        "Publish campaign tracking links",
+        TRACK_STEP,
     ]
     steps = dict(zip(step_names(job), job["steps"]))
     assert steps["actions/checkout"]["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
     app = steps["actions/create-github-app-token"]
     assert app["id"] == "app"
-    assert {key: value for key, value in app["with"].items() if key.startswith("permission-")} == {
+    assert app["with"] == {
+        "client-id": "${{ vars.SHEPHERD_APP_ID }}",
+        "private-key": "${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}",
+        "owner": "${{ github.repository_owner }}",
+        "repositories": "${{ github.event.repository.name }}",
         "permission-issues": "write",
         "permission-actions": "read",
     }
-    add = steps["Publish campaign tracking links"]
+    add = steps[TRACK_STEP]
     assert add["env"] == {
         "GH_TOKEN": "${{ steps.app.outputs.token }}",
         "APP_SLUG": "${{ steps.app.outputs.app-slug }}",
         "ISSUE": "${{ inputs.issue }}",
-        "CAMPAIGN_RUN_ID": "${{ inputs.run_id }}",
-        "CAMPAIGN_ATTEMPT": "${{ inputs.attempt }}",
+        "CAMPAIGN_PAYLOAD": "${{ inputs.payload }}",
+        "WORKLOAD_ID": "${{ needs.provision.outputs.workload_id }}",
+        "PROVISION_ATTEMPT": "${{ needs.provision.outputs.attempt }}",
     }
-    assert add["run"] == f"{TRACK} publish --config {SAFE_CONFIG}"
-    text = json.dumps(workflow)
-    assert "SAFE_API_KEY" not in text and "SHEPHERD_SAFE" not in text and "LLM" not in text
-    assert "upload-artifact" not in text and "download-artifact" not in text
-    script = (SHEPHERD / "scripts/github/run_on_safe.py").read_text()
-    assert f'TRACK_WORKFLOW = "{TRACK_WORKFLOW}.yml"' in script
+    assert add["run"] == f"{TRACK} --config {SAFE_CONFIG}"
+    assert "if" not in add and "continue-on-error" not in add
+    own = json.dumps(job)
+    assert "SAFE_API_KEY" not in own and "SHEPHERD_SAFE" not in own and "LLM" not in own
+    assert "upload-artifact" not in own and "download-artifact" not in own
+    holders = [
+        name for name, other in workflow["jobs"].items() if "create-github-app-token" in json.dumps(other)
+    ]
+    assert holders == [TRACK_JOB]
 
 
 RETIRED_WAYS_BACK = (
@@ -2451,17 +2574,24 @@ def test_only_the_diagnose_stops_run_that_holds_a_requests_group_changes_the_req
 DIAGNOSE_STOPS_GATE_DRIVER = r"""
 const fs = require('fs');
 const given = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const seen = { outputs: {}, failed: null, read_issues: [] };
+const seen = { outputs: {}, failed: null, read_issues: [], listings: [] };
 const missing = () => Object.assign(new Error('Not Found'), { status: 404 });
 const listRepoWorkflows = async () => ({ data: { workflows: given.workflows || [] } });
 listRepoWorkflows.items = () => given.workflows || [];
 const listJobsForWorkflowRunAttempt = async params => ({ data: { jobs: listJobsForWorkflowRunAttempt.items(params) } });
 listJobsForWorkflowRunAttempt.items = ({ run_id, attempt_number }) => (given.jobs || {})[`${run_id}-${attempt_number}`] || [];
 const listWorkflowRuns = async params => ({ data: { workflow_runs: listWorkflowRuns.items(params) } });
-listWorkflowRuns.items = ({ workflow_id, status, branch, event }) =>
-  ((given.runs || {})[String(workflow_id)] || []).filter(run =>
+listWorkflowRuns.items = params => {
+  const { workflow_id, status, branch, event, created } = params;
+  seen.listings.push(params);
+  if (created !== undefined && !/^>=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(created)) {
+    throw new Error(`created is ${created}`);
+  }
+  const after = created === undefined ? null : Date.parse(created.slice(2));
+  return ((given.runs || {})[String(workflow_id)] || []).filter(run =>
     (!status || run.conclusion === status || run.status === status) && (!branch || run.head_branch === branch) &&
-    (!event || run.event === event));
+    (!event || run.event === event) && (after === null || Date.parse(run.created_at) >= after));
+};
 const attemptsOf = run_id => Object.entries(given.attempts || {})
   .filter(([key]) => key.startsWith(`${run_id}-`)).map(([, run]) => run);
 const github = {
@@ -2577,9 +2707,18 @@ SIGSTORE_DNS = (
 )
 
 
+FAILED_AT = datetime(2026, 12, 16, 1, 30, tzinfo=timezone.utc)
+
+
+def at(minutes):
+    return (FAILED_AT + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+
+
 def failed_wake(attempt=1, latest=None, actor="aklr-shepherd[bot]", event=(), **given):
     wake = stopped_run(7, WAKE, "shepherd-wake 555-1 completed", event="workflow_run", attempt=attempt)
-    wake.update(actor={"login": actor}, triggering_actor={"login": actor})
+    wake.update(
+        actor={"login": actor}, triggering_actor={"login": actor}, created_at=at(-10), updated_at=at(0)
+    )
     defaults = {
         "attempts": {
             "555-1": stopped_run(555, GPU, "campaign #12 fix x1"),
@@ -2590,6 +2729,41 @@ def failed_wake(attempt=1, latest=None, actor="aklr-shepherd[bot]", event=(), **
         "logs": {"71": SIGSTORE_DNS},
     }
     return dict(wake, **dict(event)), {**defaults, **given}
+
+
+def later_wake(
+    created=5,
+    updated=30,
+    started=10,
+    status="completed",
+    conclusion="success",
+    agent="success",
+    request="12",
+    failed_updated=None,
+):
+    wake = dict(
+        stopped_run(8, WAKE, "shepherd-wake 556-1 completed", event="workflow_run"),
+        status=status,
+        conclusion=conclusion,
+        created_at=at(created),
+        updated_at=at(updated),
+    )
+    job = {"id": 81, "name": "resume / agent", "conclusion": agent, "steps": []}
+    if started is not None:
+        job["started_at"] = started if isinstance(started, str) else at(started)
+    failed = failed_wake()[0]
+    if failed_updated is not None:
+        failed["updated_at"] = failed_updated
+    return failed_wake(
+        event={"updated_at": failed["updated_at"]},
+        runs={"3": [wake]},
+        attempts={
+            "555-1": stopped_run(555, GPU, "campaign #12 fix x1"),
+            "556-1": stopped_run(556, GPU, f"campaign #{request} fix x2"),
+            "7-1": failed,
+        },
+        jobs={"7-1": wake_jobs(), "8-1": [job]},
+    )
 
 
 @pytest.mark.parametrize(
@@ -2696,77 +2870,24 @@ def failed_wake(attempt=1, latest=None, actor="aklr-shepherd[bot]", event=(), **
             "",
         ),
         (*failed_wake(issues={"12": {"labels": ["shepherd:needs-diagnose"]}}), "12", "true", ""),
-        (
-            *failed_wake(
-                runs={
-                    "3": [
-                        dict(
-                            stopped_run(8, WAKE, "shepherd-wake 556-1 completed", event="workflow_run"),
-                            status="queued",
-                            conclusion=None,
-                        )
-                    ]
-                },
-                attempts={
-                    "555-1": stopped_run(555, GPU, "campaign #12 fix x1"),
-                    "556-1": stopped_run(556, GPU, "campaign #12 fix x2"),
-                    "7-1": failed_wake()[0],
-                },
-            ),
-            "",
-            "false",
-            "",
-        ),
-        (
-            *failed_wake(
-                runs={
-                    "3": [
-                        dict(
-                            stopped_run(8, WAKE, "shepherd-wake 556-1 completed", event="workflow_run"),
-                            conclusion="success",
-                            created_at="2026-12-16T02:00:00Z",
-                        )
-                    ]
-                },
-                attempts={
-                    "555-1": stopped_run(555, GPU, "campaign #12 fix x1"),
-                    "556-1": stopped_run(556, GPU, "campaign #12 fix x2"),
-                    "7-1": dict(failed_wake()[0], created_at="2026-12-16T01:00:00Z"),
-                },
-                jobs={
-                    "7-1": wake_jobs(),
-                    "8-1": [{"id": 81, "name": "resume / agent", "conclusion": "success", "steps": []}],
-                },
-            ),
-            "",
-            "false",
-            "",
-        ),
-        (
-            *failed_wake(
-                runs={
-                    "3": [
-                        dict(
-                            stopped_run(8, WAKE, "shepherd-wake 556-1 completed", event="workflow_run"),
-                            conclusion="success",
-                            created_at="2026-12-16T02:00:00Z",
-                        )
-                    ]
-                },
-                attempts={
-                    "555-1": stopped_run(555, GPU, "campaign #12 fix x1"),
-                    "556-1": stopped_run(556, GPU, "campaign #12 fix x2"),
-                    "7-1": dict(failed_wake()[0], created_at="2026-12-16T01:00:00Z"),
-                },
-                jobs={
-                    "7-1": wake_jobs(),
-                    "8-1": [{"id": 81, "name": "resume / agent", "conclusion": "skipped", "steps": []}],
-                },
-            ),
-            "12",
-            "true",
-            "7",
-        ),
+        *[
+            (*later_wake(status=status, conclusion=None), "12", "true", "7")
+            for status in ("requested", "waiting", "pending", "queued", "in_progress")
+        ],
+        (*later_wake(status="in_progress"), "12", "true", "7"),
+        (*later_wake(), "", "false", ""),
+        (*later_wake(created=-20, started=5), "", "false", ""),
+        (*later_wake(created=-30, updated=1, started=1), "", "false", ""),
+        (*later_wake(started=-5), "12", "true", "7"),
+        (*later_wake(started=0), "12", "true", "7"),
+        (*later_wake(started=None), "12", "true", "7"),
+        (*later_wake(started="not a date"), "12", "true", "7"),
+        (*later_wake(agent="skipped"), "12", "true", "7"),
+        (*later_wake(updated=0, started=5), "12", "true", "7"),
+        (*later_wake(conclusion="failure"), "12", "true", "7"),
+        (*later_wake(request="13"), "12", "true", "7"),
+        (*later_wake(created=-24 * 60 - 1), "12", "true", "7"),
+        (*later_wake(failed_updated="not a date"), "12", "true", ""),
         (
             *failed_wake(
                 logs={
@@ -2879,9 +3000,25 @@ def failed_wake(attempt=1, latest=None, actor="aklr-shepherd[bot]", event=(), **
         "wake-whose-agent-ran",
         "wake-that-failed-for-no-network",
         "wake-of-a-request-not-running",
+        "wake-with-another-wake-of-its-request-requested",
+        "wake-with-another-wake-of-its-request-waiting",
         "wake-with-another-wake-of-its-request-pending",
-        "wake-with-a-later-wake-of-its-request-resumed",
-        "wake-with-a-later-wake-of-its-request-that-did-not-resume",
+        "wake-with-another-wake-of-its-request-queued",
+        "wake-with-another-wake-of-its-request-in-progress",
+        "wake-listed-as-success-while-in-progress",
+        "wake-resumed-since-its-failure",
+        "wake-created-before-the-failed-one-resumed-since-its-failure",
+        "wake-resumed-a-minute-after-the-failure",
+        "wake-whose-agent-started-before-the-failure",
+        "wake-whose-agent-started-at-the-failure",
+        "wake-whose-agent-has-no-start",
+        "wake-whose-agent-start-is-no-date",
+        "wake-whose-agent-did-not-succeed",
+        "wake-not-updated-since-the-failure",
+        "wake-that-failed-too",
+        "wake-of-another-request-resumed-since",
+        "wake-created-over-a-day-before-the-failure",
+        "failed-wake-with-no-update-time",
         "wake-whose-network-error-is-its-error-line",
         "wake-whose-network-error-is-after-its-error-line",
         "wake-whose-only-line-is-a-network-error",
@@ -2907,6 +3044,32 @@ def test_a_failed_run_of_one_request_is_handed_to_the_diagnose_stops_run_for_tha
     assert seen["outputs"]["has_failure"] == has_failure
     assert seen["outputs"]["failed_runs"] == "7"
     assert seen["outputs"]["rerun"] == rerun
+
+
+def test_a_failed_wake_reads_only_the_successful_wakes_of_the_day_before_its_failure(tmp_path):
+    stopped, given = later_wake()
+    issues = given.pop("issues", {"12": {"labels": ["shepherd:running"]}})
+    seen = run_diagnose_stops_gate(
+        tmp_path, event_name="workflow_run", workflow_run=stopped, issues=issues, **given
+    )
+    wakes = [listing for listing in seen["listings"] if listing["workflow_id"] == 3]
+    assert wakes == [
+        {
+            "owner": "o",
+            "repo": "r",
+            "workflow_id": 3,
+            "branch": "main",
+            "event": "workflow_run",
+            "per_page": 100,
+            "status": "success",
+            "created": ">="
+            + (FAILED_AT - timedelta(days=1)).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+    ]
+    assert seen["outputs"]["handover"] == "" and seen["outputs"]["has_failure"] == "false"
+    script = " ".join(source(DIAGNOSE_STOPS)[0][True]["steps"][0]["with"]["script"].split())
+    for unfinished in ("'requested'", "'waiting'", "'pending'", "'queued'", "'in_progress'"):
+        assert unfinished not in script.split("const decideFailedWake", 1)[1].split("let hasFailure", 1)[0]
 
 
 @pytest.mark.parametrize("event", ["workflow_run", "workflow_dispatch"])
@@ -3061,7 +3224,6 @@ def test_diagnose_stops_hands_a_request_over_with_the_shepherds_app_to_itself_on
 def test_every_job_that_reads_a_secret_or_a_variable_of_the_shepherds_is_in_its_environment():
     environment = {"name": "shepherd", "deployment": False}
     workflows = [compiled(path.stem) for path in SOURCES]
-    workflows.append(run_on_safe_track())
     workflows.append(yaml.safe_load((WORKFLOWS_DIR / f"{RUN_ON_SAFE_WORKFLOW}.yml").read_text()))
     workflows.append(shepherd_wake())
     for path in SOURCES:

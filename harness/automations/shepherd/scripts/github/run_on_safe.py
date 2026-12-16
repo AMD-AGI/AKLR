@@ -2,7 +2,6 @@ import re
 
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
-TRACK_WORKFLOW = "run-on-safe-track.yml"
 PROVISION_JOB_NAME = "provision"
 EXECUTE_JOB_NAME = "execute"
 CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"

@@ -41,8 +41,6 @@ from safe.config import SECTION as RESOURCE_SECTION
 TASK_ID = "optimize-and-deliver-kernels"
 WORKLOAD_RECORD_FILENAME = "workload.json"
 WORKLOAD_RECORD_FIELDS = {"workload_id", "workspace", "run_id", "workload_name", "attempt"}
-WORKLOAD_TRACK_FIELDS = {"slug", "schemas"}
-WORKLOAD_SCHEMA_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*\.json")
 WORKLOAD_RECORD_MAX_BYTES = 4 << 10
 WORKLOAD_ARTIFACT_MAX_BYTES = 64 << 10
 WORKLOAD_RECORD_ERRORS = (
@@ -468,10 +466,7 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         record = json.loads(text) if len(text) <= WORKLOAD_RECORD_MAX_BYTES else None
     except WORKLOAD_RECORD_ERRORS:
         return {}
-    if not isinstance(record, dict) or set(record) not in (
-        WORKLOAD_RECORD_FIELDS,
-        WORKLOAD_RECORD_FIELDS | WORKLOAD_TRACK_FIELDS,
-    ):
+    if not isinstance(record, dict) or set(record) != WORKLOAD_RECORD_FIELDS:
         return {}
     workload_id, workspace = record["workload_id"], record["workspace"]
     if (
@@ -485,21 +480,7 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         or workspace not in workspaces
     ):
         return {}
-    found = {"workload_id": workload_id, "workspace": workspace}
-    if WORKLOAD_TRACK_FIELDS <= set(record):
-        slug, schemas = record["slug"], record["schemas"]
-        if (
-            not isinstance(slug, str)
-            or not SLUG_PATTERN.fullmatch(slug)
-            or not isinstance(schemas, list)
-            or not 1 <= len(schemas) <= max_campaigns_per_gpu()
-            or not all(
-                isinstance(schema, str) and WORKLOAD_SCHEMA_PATTERN.fullmatch(schema) for schema in schemas
-            )
-        ):
-            return {}
-        found.update(slug=slug, schemas=schemas)
-    return found
+    return {"workload_id": workload_id, "workspace": workspace}
 
 
 def collect_run_record(

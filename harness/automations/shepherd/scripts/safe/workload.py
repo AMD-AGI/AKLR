@@ -14,11 +14,12 @@ from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN, WORKFLOW
 
 from safe import client
 from safe import config as safe_config
-from safe.client import SafeRequestError, redact
+from safe.client import SafeRequestError, SafeTransientError, redact
 
 WORKLOAD_NAME_PATTERN = re.compile(r"shepherd-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}")
 TERMINAL_WORKLOAD_PHASES = ("Succeeded", "Failed", "Stopped", "Evicted")
 WORKLOAD_PAGE_SIZE = 1000
+LISTING_PAGE_SIZE = 100
 WORKLOAD_KIND = "PyTorchJob"
 PENDING_TIMEOUT_SECONDS = 6 * 60 * 60
 IDLE_ENTRYPOINT = "exec sleep {seconds}\n"
@@ -83,13 +84,65 @@ def list_active_workloads(api_client, config):
     return [workload for workload in workloads if workload.get("phase") not in TERMINAL_WORKLOAD_PHASES]
 
 
-def wait_until_listed(api_client, config, workload_id, workload_name):
+def fetch_current_user_id(api_client):
+    _, user = api_client.request("GET", "/users/self")
+    user_id = user.get("id") if isinstance(user, dict) else None
+    if not (isinstance(user_id, str) and user_id.strip()):
+        raise SafeRequestError("GET /api/v1/users/self: no user id")
+    return user_id
+
+
+def verify_workload_ownership(
+    workload_details, expected_id, expected_name, expected_workspace, expected_user_id, config
+):
+    if not isinstance(workload_details, dict):
+        raise SafeRequestError(f"workload {expected_id} is not an object")
+    wrong = []
+    for field, expected in (("workloadId", expected_id), ("displayName", expected_name)):
+        if workload_details.get(field) != expected:
+            wrong.append(f"its {field} is {workload_details.get(field)!r}, not {expected!r}")
+    workspace = workload_details.get("workspaceId")
+    if workspace != expected_workspace:
+        wrong.append(f"its workspaceId is {workspace!r}, not {expected_workspace!r}")
+    elif workspace not in config["allowed_workspaces"]:
+        wrong.append(f"its workspaceId {workspace!r} is not one of allowed_workspaces")
+    if workload_details.get("userId") != expected_user_id:
+        wrong.append(f"its userId is {workload_details.get('userId')!r}, not {expected_user_id!r}")
+    gvk = workload_details.get("groupVersionKind")
+    kind = gvk.get("kind") if isinstance(gvk, dict) else None
+    if kind != WORKLOAD_KIND:
+        wrong.append(f"its kind is {kind!r}, not {WORKLOAD_KIND!r}")
+    if wrong:
+        raise SafeRequestError(f"workload {expected_id} is not this attempt's: {'; '.join(wrong)}")
+    return workload_details
+
+
+def is_owned_listing(item, workload_id, workload_name, workspace, user_id, config):
+    try:
+        verify_workload_ownership(item, workload_id, workload_name, workspace, user_id, config)
+    except SafeRequestError:
+        return False
+    return True
+
+
+def wait_until_listed(api_client, config, workload_id, workload_name, workspace, user_id):
+    query = urllib.parse.urlencode(
+        {"limit": LISTING_PAGE_SIZE, "offset": 0, "workspaceId": workspace, "workloadId": workload_id}
+    )
     deadline = time.monotonic() + LISTING_SECONDS
     while True:
-        workloads = list_shepherd_workloads(api_client, config)
+        _, listed = api_client.request("GET", f"/workloads?{query}")
+        listed = listed if isinstance(listed, dict) else {}
+        total, items = listed.get("totalCount"), listed.get("items")
+        items = [] if items is None and total == 0 else items
+        if (
+            not safe_config.is_strict_integer(total)
+            or not isinstance(items, list)
+            or not all(isinstance(item, dict) for item in items)
+        ):
+            raise SafeRequestError("GET /api/v1/workloads: not a list of workloads")
         if any(
-            workload.get("workloadId") == workload_id and workload["displayName"] == workload_name
-            for workload in workloads
+            is_owned_listing(item, workload_id, workload_name, workspace, user_id, config) for item in items
         ):
             return
         if time.monotonic() >= deadline:
@@ -99,10 +152,23 @@ def wait_until_listed(api_client, config, workload_id, workload_name):
         time.sleep(LISTING_INTERVAL_SECONDS)
 
 
-def submit_workload(api_client, image, plan, run):
+def adopt_existing_workload(api_client, config, expected_id, workload_name, workspace, user_id, missing_ok):
+    existing = fetch_verified_workload(
+        api_client, config, expected_id, workload_name, workspace, user_id, missing_ok=missing_ok
+    )
+    if existing is None:
+        return None
+    phase = existing.get("phase")
+    if phase in TERMINAL_WORKLOAD_PHASES:
+        raise SafeRequestError(f"workload {expected_id} already exists and is {phase}")
+    return expected_id
+
+
+def submit_workload(api_client, image, plan, run, expected_id, expected_user_id, config):
     workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
     entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
     body = {
+        "workloadId": expected_id,
         "displayName": workload_name,
         "description": f"run {run[0]} attempt {run[1]} of {WORKFLOW}",
         "workspaceId": plan["workspace"],
@@ -123,11 +189,19 @@ def submit_workload(api_client, image, plan, run):
         "timeout": sizes["timeout_minutes"] * 60,
         "pendingTimeout": PENDING_TIMEOUT_SECONDS,
     }
-    _, workload = api_client.request("POST", "/workloads", body)
-    workload_id = workload.get("workloadId") if isinstance(workload, dict) else None
-    if not isinstance(workload_id, str) or not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-        raise SafeRequestError(f"SaFE named no workload id for {workload_name}")
-    return workload_id
+    owner = (api_client, config, expected_id, workload_name, plan["workspace"], expected_user_id)
+    try:
+        status, workload = api_client.request("POST", "/workloads", body, tolerated=(409,))
+    except SafeTransientError:
+        if adopt_existing_workload(*owner, missing_ok=True) is None:
+            raise
+        return expected_id
+    if status == 409:
+        return adopt_existing_workload(*owner, missing_ok=False)
+    answered = workload.get("workloadId") if isinstance(workload, dict) else None
+    if answered != expected_id:
+        raise SafeRequestError(f"SaFE answered the create of {expected_id} with {answered!r}")
+    return expected_id
 
 
 def write_outputs(output, workload_id, attempt):
@@ -138,36 +212,50 @@ def write_outputs(output, workload_id, attempt):
         raise SafeRequestError(f"could not write the outputs: {error.strerror}") from None
 
 
+def read_repository_id(environ):
+    repo_id = environ["GITHUB_REPOSITORY_ID"]
+    if not safe_config.REPO_ID_PATTERN.fullmatch(repo_id):
+        raise ValueError("GITHUB_REPOSITORY_ID is not a whole number of at least 1")
+    return repo_id
+
+
 def provision(args, environ):
     config, image = safe_config.read_config(args.config), read_aiter_image(args.stack)
     legacy = environ.get("SHEPHERD_INPUTS") and not environ.get("SHEPHERD_INPUTS_JSON")
     inputs_var = "SHEPHERD_INPUTS" if legacy else "SHEPHERD_INPUTS_JSON"
-    require_env_vars(environ, inputs_var, "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT")
+    require_env_vars(
+        environ, inputs_var, "GITHUB_REPOSITORY_ID", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT"
+    )
+    repo_id = read_repository_id(environ)
     run = (environ["GITHUB_RUN_ID"], environ["GITHUB_RUN_ATTEMPT"])
     if not RUN_ID_PATTERN.fullmatch(run[0]) or not RUN_ATTEMPT_PATTERN.fullmatch(run[1]):
         raise ValueError("GITHUB_RUN_ID or GITHUB_RUN_ATTEMPT is not a whole number of at least 1")
     given_inputs = json.loads(environ[inputs_var])
     if not isinstance(given_inputs, dict):
         raise ValueError(f"{inputs_var} is not a JSON object")
+    expected_id = safe_config.workload_id(repo_id, *run)
+    workload_name = safe_config.workload_name(*run)
     api_client = client.SafeClient(config, environ)
     try:
         plan = build_provision_plan(given_inputs, config)
+        user_id = fetch_current_user_id(api_client)
         running = len(list_active_workloads(api_client, config))
         if running >= config["max_concurrent"]:
             raise SafeRequestError(f"{running} pods run, and max_concurrent is {config['max_concurrent']}")
-        workload_name = safe_config.workload_name(*run)
-        workload_id = submit_workload(api_client, image, plan, run)
+        workload_id = submit_workload(api_client, image, plan, run, expected_id, user_id, config)
         try:
-            wait_until_listed(api_client, config, workload_id, workload_name)
+            wait_until_listed(api_client, config, workload_id, workload_name, plan["workspace"], user_id)
             write_outputs(environ["GITHUB_OUTPUT"], workload_id, run[1])
         except SafeRequestError as error:
             try:
-                delete_verified_workload(api_client, config, workload_id, workload_name)
+                removed = delete_verified_workload(
+                    api_client, config, workload_id, workload_name, plan["workspace"], user_id
+                )
             except SafeRequestError as rollback_error:
                 raise SafeRequestError(
                     f"{error}; could not remove workload {workload_id}: {rollback_error}"
                 ) from None
-            raise SafeRequestError(f"{error}; removed workload {workload_id}") from None
+            raise SafeRequestError(f"{error}; workload {workload_id} is {removed['workload']}") from None
         provision_result = {
             "workload_id": workload_id,
             "workload_name": workload_name,
@@ -194,67 +282,60 @@ def provision(args, environ):
     return 0
 
 
-def fetch_verified_workload(api_client, config, workload_id, expected, missing_ok=False):
+def fetch_verified_workload(
+    api_client, config, workload_id, expected_name, expected_workspace, expected_user_id, missing_ok=False
+):
     if not isinstance(workload_id, str) or not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise SafeRequestError(f"{workload_id!r} is not a workload's id")
-    status, workload = api_client.request(
+    if expected_workspace not in config["allowed_workspaces"]:
+        raise SafeRequestError(f"workspace {expected_workspace!r} is not one of allowed_workspaces")
+    status, workload_details = api_client.request(
         "GET", f"/workloads/{workload_id}", tolerated=(404,) if missing_ok else ()
     )
     if status == 404:
         return None
-    workload = workload if isinstance(workload, dict) else {}
-    workload_name, workspace = workload.get("displayName"), workload.get("workspaceId")
-    if workload_name != expected:
-        raise SafeRequestError(f"workload {workload_id} is {workload_name!r}, not {expected}")
-    if workspace not in config["allowed_workspaces"]:
-        raise SafeRequestError(f"workload {workload_id} is in {workspace!r}, not one of allowed_workspaces")
-    return workload
+    verify_workload_ownership(
+        workload_details, workload_id, expected_name, expected_workspace, expected_user_id, config
+    )
+    return workload_details
 
 
-def delete_verified_workload(api_client, config, workload_id, workload_name):
+def delete_verified_workload(api_client, config, workload_id, workload_name, workspace, user_id):
+    identity = (api_client, config, workload_id, workload_name, workspace, user_id)
     result = {"workload_id": workload_id, "workload": "absent"}
-    workload = fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
-    if workload is None:
+    workload_details = fetch_verified_workload(*identity, missing_ok=True)
+    if workload_details is None:
         return result
     status, _ = api_client.request("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
     if status != 404:
-        return {**result, "workspace": workload["workspaceId"], "workload": "deleted"}
-    if fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True) is not None:
+        return {**result, "workspace": workload_details["workspaceId"], "workload": "deleted"}
+    if fetch_verified_workload(*identity, missing_ok=True) is not None:
         raise SafeRequestError(f"SaFE found no workload {workload_id} to delete, and still has it")
     return result
 
 
 def cleanup(args, environ):
     config = safe_config.read_config(args.config)
-    require_env_vars(environ, "GITHUB_RUN_ID", "PROVISION_ATTEMPT")
-    workload_id, run_id, attempt = (
-        environ.get("WORKLOAD_ID", ""),
-        environ["GITHUB_RUN_ID"],
-        environ["PROVISION_ATTEMPT"],
-    )
-    if workload_id and not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-        raise ValueError("WORKLOAD_ID is not a workload's id")
+    require_env_vars(environ, "GITHUB_REPOSITORY_ID", "GITHUB_RUN_ID", "PROVISION_ATTEMPT", "WORKSPACE")
+    repo_id = read_repository_id(environ)
+    run_id, attempt = environ["GITHUB_RUN_ID"], environ["PROVISION_ATTEMPT"]
     if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
-    api_client = client.SafeClient(config, environ)
+    expected_id = safe_config.workload_id(repo_id, run_id, attempt)
     workload_name = safe_config.workload_name(run_id, attempt)
+    workspace, given_id = environ["WORKSPACE"], environ.get("WORKLOAD_ID", "")
+    api_client = client.SafeClient(config, environ)
     try:
-        workload_ids = (
-            [workload_id]
-            if workload_id
-            else [
-                workload.get("workloadId")
-                for workload in list_shepherd_workloads(api_client, config)
-                if workload["displayName"] == workload_name
-            ]
-        )
-        removed = [
-            delete_verified_workload(api_client, config, found_id, workload_name) for found_id in workload_ids
-        ]
+        if workspace not in config["allowed_workspaces"]:
+            raise SafeRequestError(f"WORKSPACE {workspace!r} is not one of allowed_workspaces")
+        if given_id and given_id != expected_id:
+            raise SafeRequestError(f"WORKLOAD_ID {given_id!r} is not this attempt's workload {expected_id}")
+        user_id = fetch_current_user_id(api_client)
+        removed = delete_verified_workload(api_client, config, expected_id, workload_name, workspace, user_id)
     except SafeRequestError as error:
         print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
-    print(json.dumps({"name": workload_name, "workloads": removed}))
+    print(json.dumps({"name": workload_name, "workloads": [removed]}))
     return 0
 
 
