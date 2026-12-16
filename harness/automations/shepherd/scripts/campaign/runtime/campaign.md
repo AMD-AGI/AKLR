@@ -21,7 +21,6 @@ you; do not repeat its work.
   either way. `HIP_VISIBLE_DEVICES` is already your card: pass KernelForge no `--gpu`, `--gpus` or
   `--gpu-pool`.
 - `$LOOP_MAX_HOURS`: the most the loop may run. `$EFFORT`: the agents' reasoning effort.
-- `$ENDED`: the file you write, once the loop has ended, with one word for why it ended (below).
 - `$RUNTIME_DIR/review_guide/`: the two review guides forge-finalize takes.
 
 ## What to do
@@ -36,15 +35,10 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
 3. Watch it: `sleep` up to 20 minutes in one command, then look at the log's end and each finished
    round's account (`$RUN/workspace/forge_experiments/lessons/`). Do nothing else while it runs, and never
    end your turn before the loop has ended. Stop it after its current round (`touch $RUN/workspace/.stop`)
-   when one of these holds, and write the word to `$ENDED` once it has ended:
-
-   | When | `$ENDED` |
-   |---|---|
-   | `plateau_rounds` rounds in a row kept nothing faster than the kernel kept before them | `plateau` |
-
-   A loop that ends by itself has used its hours, or found its directions mined out: write `hours` or
-   `plateau`. If the loop crashes before finishing a round, resume it once; if it crashes again, write
-   `crashed`, stop and report. What the loop kept is finalized whatever it ended on.
+   when `plateau_rounds` rounds in a row kept nothing faster than the kernel kept before them, and only
+   then. Why the loop ended is what KernelForge records in `$RUN/workspace/forge_experiments/run_state.json`
+   when it stops; the checks after you read it there. If the loop crashes before finishing a round, resume
+   it once; if it crashes again, stop and report. What the loop kept is finalized whatever it ended on.
 4. Once the loop has ended: forge-finalize (with `--agent-reasoning-effort $EFFORT`, the lint commands
    and the review guides of the README; no review guides for a Triton or Gluon kernel), then
    `python $RUN/workspace/driver.py --stress`, which must end with `stress: PASS`. Skip forge-ablate.

@@ -158,10 +158,11 @@ steps:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       GH_TOKEN: ${{ github.token }}
+      OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
     run: >-
       python3 -I harness/automations/shepherd/scripts/campaign/manager.py collect-results
       --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
-      --out /tmp/gh-aw/agent/shepherd-campaigns
+      --out /tmp/gh-aw/agent/shepherd-campaigns --open-runs "$OPEN_RUNS"
 
 safe-outputs:
   allowed-domains: [global.primus-safe.amd.com]
@@ -182,10 +183,9 @@ safe-outputs:
           }
           const issue = Number(process.env.ISSUE);
           if (!process.env.AGENT_OUTPUT) return;
-          let output, items;
+          let items;
           try {
-            output = JSON.parse(fs.readFileSync(process.env.AGENT_OUTPUT, "utf8"));
-            items = output.items;
+            items = JSON.parse(fs.readFileSync(process.env.AGENT_OUTPUT, "utf8")).items;
           } catch {
             items = null;
           }
@@ -246,7 +246,7 @@ safe-outputs:
             core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
             return;
           }
-          const settles = items.filter(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
+          const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
           let open;
           try {
             open = JSON.parse(process.env.OPEN_RUNS || "");
@@ -256,11 +256,8 @@ safe-outputs:
           const why = !Array.isArray(open) ? "its runs of run-on-safe could not be read before its agent started"
             : open.length ? `run(s) ${open.join(", ")} of run-on-safe had not ended before its agent started`
             : items.some(item => item?.type === "dispatch_workflow") ? "this pass also dispatches a run" : null;
-          if (settles.length && why) {
-            core.warning(`Request #${issue} stays shepherd:running: ${why}.`);
-            const kept = items.flatMap(item => !settles.includes(item) ? [item]
-              : item.label_to_remove === "shepherd" ? [{ ...item, label_to_add: "shepherd:running" }] : []);
-            fs.writeFileSync(process.env.AGENT_OUTPUT, JSON.stringify({ ...output, items: kept }));
+          if (settles && why) {
+            core.setFailed(`Request #${issue} stays shepherd:running: ${why}. The handler writes none of its safe outputs.`);
           }
   add-comment:
     footer: false
@@ -359,17 +356,22 @@ jobs:
             }
             core.setOutput('stale', String(stale));
             const number = name ? Number(process.env[name]) : context.payload.issue?.number;
-            const open = [];
+            const open = new Set();
             if (Number.isSafeInteger(number)) {
               const title = new RegExp(`^campaign #${number} `);
-              for (const status of ['queued', 'in_progress', 'waiting', 'pending', 'requested']) {
+              const listingLimit = 1000;
+              for (const status of ['requested', 'pending', 'queued', 'waiting', 'in_progress']) {
                 const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                   ...context.repo, workflow_id: 'run-on-safe.yml', status, per_page: 100,
                 });
-                open.push(...runs.filter(run => title.test(run.display_title ?? '')).map(run => run.id));
+                if (runs.length >= listingLimit) {
+                  core.setFailed(`GitHub lists at most ${listingLimit} runs of run-on-safe ${status} per query`);
+                  return;
+                }
+                runs.filter(run => title.test(run.display_title ?? '')).forEach(run => open.add(run.id));
               }
             }
-            core.setOutput('open_runs', JSON.stringify(open.sort((one, other) => one - other)));
+            core.setOutput('open_runs', JSON.stringify([...open].sort((one, other) => one - other)));
   route_request:
     needs: [pre_activation]
     if: >-
@@ -583,6 +585,12 @@ the shepherd's the issue has:
 2. From the status label the issue had before, when it is another one.
 
 A request a playbook goes on with is `shepherd:running`.
+
+The runs of `run-on-safe` of this request that had not ended when this run checked it, before you started:
+`${{ needs.check_request.outputs.open_runs }}`. While that list is not empty, or this pass dispatches a
+run, set no status but `shepherd:running`, even for a listed run you see ended since: the end of each
+listed run wakes the request after this pass, and that pass finishes it. The safe-output step refuses
+every output of a pass that sets another status then, and the failed run goes to `diagnose-stops`.
 
 ## Output format
 

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -21,6 +22,8 @@ WORKLOAD_PAGE_SIZE = 1000
 WORKLOAD_KIND = "PyTorchJob"
 PENDING_TIMEOUT_SECONDS = 6 * 60 * 60
 IDLE_ENTRYPOINT = "exec sleep {seconds}\n"
+LISTING_SECONDS = 120
+LISTING_INTERVAL_SECONDS = 2
 
 
 def require_env_vars(environ, *names):
@@ -43,8 +46,8 @@ def build_provision_plan(given_inputs, config):
     return {"workspace": workspace, "sizes": safe_config.resolve_resource_sizes(given_inputs, config)}
 
 
-def count_active_workloads(api_client, config):
-    count = 0
+def list_shepherd_workloads(api_client, config):
+    workloads = []
     for workspace in config["allowed_workspaces"]:
         offset, total = 0, None
         while total is None or offset < total:
@@ -62,27 +65,41 @@ def count_active_workloads(api_client, config):
                 or len(items) != min(WORKLOAD_PAGE_SIZE, max(total - offset, 0))
             ):
                 raise SafeRequestError("GET /api/v1/workloads: not a whole list of workloads")
-            for item in items:
-                workload_name, phase = item.get("displayName"), item.get("phase")
-                if (
-                    isinstance(workload_name, str)
-                    and WORKLOAD_NAME_PATTERN.fullmatch(workload_name)
-                    and phase not in TERMINAL_WORKLOAD_PHASES
-                ):
-                    count += 1
+            workloads.extend(
+                {"workspaceId": workspace, **item}
+                for item in items
+                if isinstance(item.get("displayName"), str)
+                and WORKLOAD_NAME_PATTERN.fullmatch(item["displayName"])
+            )
             offset += len(items)
-    return count
+    return workloads
 
 
-def rollback_step(operation, step):
+def list_active_workloads(api_client, config):
     try:
-        step()
+        workloads = list_shepherd_workloads(api_client, config)
     except SafeRequestError as error:
-        return f"; could not remove {operation}: {error}"
-    return f"; removed {operation}"
+        raise SafeRequestError(f"could not count the running pods: {error}") from None
+    return [workload for workload in workloads if workload.get("phase") not in TERMINAL_WORKLOAD_PHASES]
 
 
-def create_workload(api_client, image, plan, run, output):
+def wait_until_listed(api_client, config, workload_id, workload_name):
+    deadline = time.monotonic() + LISTING_SECONDS
+    while True:
+        workloads = list_shepherd_workloads(api_client, config)
+        if any(
+            workload.get("workloadId") == workload_id and workload["displayName"] == workload_name
+            for workload in workloads
+        ):
+            return
+        if time.monotonic() >= deadline:
+            raise SafeRequestError(
+                f"SaFE did not list workload {workload_id} within {LISTING_SECONDS} seconds"
+            )
+        time.sleep(LISTING_INTERVAL_SECONDS)
+
+
+def submit_workload(api_client, image, plan, run):
     workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
     entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
     body = {
@@ -110,21 +127,15 @@ def create_workload(api_client, image, plan, run, output):
     workload_id = workload.get("workloadId") if isinstance(workload, dict) else None
     if not isinstance(workload_id, str) or not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise SafeRequestError(f"SaFE named no workload id for {workload_name}")
+    return workload_id
+
+
+def write_outputs(output, workload_id, attempt):
     try:
         with open(output, "a", encoding="utf-8") as outputs:
-            outputs.write(f"workload_id={workload_id}\nattempt={run[1]}\n")
+            outputs.write(f"workload_id={workload_id}\nattempt={attempt}\n")
     except OSError as error:
-        undone = rollback_step(
-            f"workload {workload_id}", lambda: api_client.request("DELETE", f"/workloads/{workload_id}")
-        )
-        raise SafeRequestError(f"could not write the outputs: {error.strerror}{undone}") from None
-    return {
-        "workload_id": workload_id,
-        "workload_name": workload_name,
-        "attempt": int(run[1]),
-        "workspace": plan["workspace"],
-        **sizes,
-    }
+        raise SafeRequestError(f"could not write the outputs: {error.strerror}") from None
 
 
 def provision(args, environ):
@@ -141,13 +152,29 @@ def provision(args, environ):
     api_client = client.SafeClient(config, environ)
     try:
         plan = build_provision_plan(given_inputs, config)
-        try:
-            running = count_active_workloads(api_client, config)
-        except SafeRequestError as error:
-            raise SafeRequestError(f"could not count the running pods: {error}") from None
+        running = len(list_active_workloads(api_client, config))
         if running >= config["max_concurrent"]:
             raise SafeRequestError(f"{running} pods run, and max_concurrent is {config['max_concurrent']}")
-        provision_result = create_workload(api_client, image, plan, run, environ["GITHUB_OUTPUT"])
+        workload_name = safe_config.workload_name(*run)
+        workload_id = submit_workload(api_client, image, plan, run)
+        try:
+            wait_until_listed(api_client, config, workload_id, workload_name)
+            write_outputs(environ["GITHUB_OUTPUT"], workload_id, run[1])
+        except SafeRequestError as error:
+            try:
+                delete_verified_workload(api_client, config, workload_id, workload_name)
+            except SafeRequestError as rollback_error:
+                raise SafeRequestError(
+                    f"{error}; could not remove workload {workload_id}: {rollback_error}"
+                ) from None
+            raise SafeRequestError(f"{error}; removed workload {workload_id}") from None
+        provision_result = {
+            "workload_id": workload_id,
+            "workload_name": workload_name,
+            "attempt": int(run[1]),
+            "workspace": plan["workspace"],
+            **plan["sizes"],
+        }
     except (SafeRequestError, safe_config.ResourceRequestError) as error:
         print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
@@ -184,36 +211,50 @@ def fetch_verified_workload(api_client, config, workload_id, expected, missing_o
     return workload
 
 
+def delete_verified_workload(api_client, config, workload_id, workload_name):
+    result = {"workload_id": workload_id, "workload": "absent"}
+    workload = fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
+    if workload is None:
+        return result
+    status, _ = api_client.request("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
+    if status != 404:
+        return {**result, "workspace": workload["workspaceId"], "workload": "deleted"}
+    if fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True) is not None:
+        raise SafeRequestError(f"SaFE found no workload {workload_id} to delete, and still has it")
+    return result
+
+
 def cleanup(args, environ):
     config = safe_config.read_config(args.config)
-    require_env_vars(environ, "WORKLOAD_ID", "GITHUB_RUN_ID", "PROVISION_ATTEMPT")
+    require_env_vars(environ, "GITHUB_RUN_ID", "PROVISION_ATTEMPT")
     workload_id, run_id, attempt = (
-        environ["WORKLOAD_ID"],
+        environ.get("WORKLOAD_ID", ""),
         environ["GITHUB_RUN_ID"],
         environ["PROVISION_ATTEMPT"],
     )
-    if not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
+    if workload_id and not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise ValueError("WORKLOAD_ID is not a workload's id")
     if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
     api_client = client.SafeClient(config, environ)
     workload_name = safe_config.workload_name(run_id, attempt)
-    result = {"workload_id": workload_id, "name": workload_name, "workload": "absent"}
     try:
-        workload = fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
-        if workload is not None:
-            status, _ = api_client.request("DELETE", f"/workloads/{workload_id}", tolerated=(404,))
-            if status != 404:
-                result = {**result, "workspace": workload["workspaceId"], "workload": "deleted"}
-            elif (
-                fetch_verified_workload(api_client, config, workload_id, workload_name, missing_ok=True)
-                is not None
-            ):
-                raise SafeRequestError(f"SaFE found no workload {workload_id} to delete, and still has it")
+        workload_ids = (
+            [workload_id]
+            if workload_id
+            else [
+                workload.get("workloadId")
+                for workload in list_shepherd_workloads(api_client, config)
+                if workload["displayName"] == workload_name
+            ]
+        )
+        removed = [
+            delete_verified_workload(api_client, config, found_id, workload_name) for found_id in workload_ids
+        ]
     except SafeRequestError as error:
         print(redact(f"workload.py: refused: {error}"), file=sys.stderr)
         return 1
-    print(json.dumps(result))
+    print(json.dumps({"name": workload_name, "workloads": removed}))
     return 0
 
 

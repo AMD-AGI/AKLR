@@ -79,7 +79,7 @@ def _prepare(args: argparse.Namespace) -> int:
     aklr_root = args.aklr_root.resolve()
     try:
         schema = load(args.schema_file or find(aklr_root, args.schema))
-        scored = scored_case_ids(schema, _read_points(args.points)) if args.points else ()
+        scored = scored_case_ids(schema.workloads, _read_points(args.points)) if args.points else ()
         starting_kernel = (
             workspace.read_starting_kernel(args.starting_kernel)
             if args.starting_kernel

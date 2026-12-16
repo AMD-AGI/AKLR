@@ -14,7 +14,13 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
 from campaign import manager
-from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, OUTPUT_MAX_BYTES, STEP_NAMES, find_failure
+from campaign.pod.result import (
+    CAMPAIGN_ARTIFACT_FILES,
+    OUTPUT_MAX_BYTES,
+    STEP_NAMES,
+    find_failure,
+    find_loop_ending,
+)
 from safe import client, ssh
 from safe import config as safe_config
 
@@ -192,12 +198,10 @@ def campaign_result_problem(result, campaign_id, label, folder):
     if result.get("id") != campaign_id:
         return f"{label}'s result.json is not campaign {campaign_id}'s"
     steps, ended = result.get("steps"), result.get("ended")
-    if (
-        not isinstance(steps, list)
-        or not all(map(is_step, steps))
-        or not (ended is None or isinstance(ended, str))
-    ):
-        return f"{label}'s result.json has no well-formed steps and ended"
+    if not isinstance(steps, list) or not all(map(is_step, steps)):
+        return f"{label}'s result.json has no well-formed steps"
+    if ended != find_loop_ending(result.get("loop")):
+        return f"{label}'s result.json has an ended its loop state does not give"
     failure = find_failure(steps, ended)
     if "failure" not in result or result["failure"] != failure:
         return f"{label}'s result.json has a failure that does not match its steps"

@@ -3,8 +3,8 @@ import re
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
 TRACK_WORKFLOW = "run-on-safe-track.yml"
+PROVISION_JOB_NAME = "provision"
 EXECUTE_JOB_NAME = "execute"
-POD_WAIT_STEP_NAME = "Wait for SaFE pod"
 CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"
 RECORD_STEP_NAMES = ("Create SaFE workload", "Upload SaFE workload metadata")
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
@@ -47,10 +47,6 @@ def format_track_line(run_id, run_url, pod_url):
     return f"Track: {format_track_links(run_id, run_url, pod_url)}"
 
 
-def find_execute_jobs(jobs):
-    return [job for job in jobs if isinstance(job, dict) and job.get("name") == EXECUTE_JOB_NAME]
-
-
 def get_started_step_names(job):
     steps = job.get("steps") or []
     if not isinstance(steps, list) or not all(
@@ -72,16 +68,40 @@ def step_succeeded(job, name):
     )
 
 
-def resolve_execute_state(job):
-    status, started_step_names = job.get("status"), get_started_step_names(job)
-    if started_step_names is None:
+def find_attempt_job(jobs, name, attempt):
+    listed = [job for job in jobs if isinstance(job, dict) and job.get("name") == name]
+    if len(listed) > 1:
+        raise RunStateError(f"has {len(listed)} jobs {name}, not one")
+    if not listed:
         return None
-    if status == "completed":
-        return "ended"
-    if status in (*WAITING_JOB_STATUSES, "in_progress"):
-        started = CAMPAIGN_STEP_NAME in started_step_names or step_succeeded(job, POD_WAIT_STEP_NAME)
-        return "started" if started else "waiting"
-    return None
+    job = listed[0]
+    job_attempt = job.get("run_attempt")
+    if not is_strict_integer(job_attempt) or job_attempt != int(attempt):
+        raise RunStateError(f"listed its job {name} of attempt {job_attempt}, not {attempt}")
+    if job.get("status") not in STEP_STATUSES or get_started_step_names(job) is None:
+        raise RunStateError(
+            f"its job {name} is {job.get('status')!r} with steps, a state GitHub does not list"
+        )
+    return job
+
+
+def resolve_attempt_state(jobs, attempt):
+    provision = find_attempt_job(jobs, PROVISION_JOB_NAME, attempt)
+    execute = find_attempt_job(jobs, EXECUTE_JOB_NAME, attempt)
+    if provision is None:
+        raise RunStateError(f"has 0 jobs {PROVISION_JOB_NAME}, not one")
+    recorded = all(step_succeeded(provision, name) for name in RECORD_STEP_NAMES)
+    if execute is None:
+        if not recorded:
+            return "unrecorded"
+        provision_failed = provision["status"] == "completed" and provision.get("conclusion") != "success"
+        return "provision-ended" if provision_failed else "waiting"
+    if not recorded:
+        raise RunStateError(f"has {EXECUTE_JOB_NAME} before its pod's record")
+    started = CAMPAIGN_STEP_NAME in get_started_step_names(execute)
+    if execute["status"] == "completed":
+        return "ended" if started else "skipped"
+    return "started" if started else "waiting"
 
 
 def fetch_request_run(client, run_id, issue):
@@ -103,7 +123,7 @@ def fetch_request_run(client, run_id, issue):
     return run
 
 
-def fetch_execute_job(client, run_id, attempt):
+def fetch_attempt_jobs(client, run_id, attempt):
     job_list = client.request(
         "GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}"
     )
@@ -111,12 +131,7 @@ def fetch_execute_job(client, run_id, attempt):
     jobs, total = job_list.get("jobs"), job_list.get("total_count")
     if not isinstance(jobs, list) or not is_strict_integer(total) or len(jobs) != total:
         raise RunStateError(f"run {run_id} attempt {attempt}: not a whole list of jobs")
-    execute_jobs = find_execute_jobs(jobs)
-    if len(execute_jobs) != 1:
-        raise RunStateError(
-            f"run {run_id} attempt {attempt} has {len(execute_jobs)} jobs {EXECUTE_JOB_NAME}, not one"
-        )
-    return execute_jobs[0]
+    return jobs
 
 
 def resolve_campaign_state(client, run_id, attempt, issue, bot):
@@ -132,20 +147,16 @@ def resolve_campaign_state(client, run_id, attempt, issue, bot):
         return None, f"run {run_id} has completed", run
     if status not in (*WAITING_JOB_STATUSES, "in_progress"):
         raise RunStateError(f"run {run_id} is {status!r}, a status GitHub does not list")
-    job = fetch_execute_job(client, run_id, attempt)
-    job_attempt = job.get("run_attempt")
-    if job_attempt != int(attempt) or not is_strict_integer(job_attempt):
-        raise RunStateError(
-            f"run {run_id} listed its job {EXECUTE_JOB_NAME} of attempt {job_attempt}, not {attempt}"
-        )
-    state = resolve_execute_state(job)
-    if state is None:
-        raise RunStateError(
-            f"run {run_id} attempt {attempt}: its job {EXECUTE_JOB_NAME} is {job.get('status')!r}"
-            " with steps, a state GitHub does not list"
-        )
-    if state == "ended":
-        return None, f"{EXECUTE_JOB_NAME} has ended", run
-    if not all(step_succeeded(job, name) for name in RECORD_STEP_NAMES):
-        return None, f"run {run_id} attempt {attempt} has not recorded its pod", run
-    return ("queued" if state == "waiting" else "running"), None, run
+    try:
+        state = resolve_attempt_state(fetch_attempt_jobs(client, run_id, attempt), attempt)
+    except RunStateError as error:
+        raise RunStateError(f"run {run_id} attempt {attempt}: {error}") from None
+    skipped = {
+        "unrecorded": f"run {run_id} attempt {attempt} has not recorded its pod",
+        "provision-ended": f"{PROVISION_JOB_NAME} has ended without {EXECUTE_JOB_NAME}",
+        "ended": f"{EXECUTE_JOB_NAME} has ended",
+        "skipped": f"{EXECUTE_JOB_NAME} has ended",
+    }
+    if state in skipped:
+        return None, skipped[state], run
+    return ("running" if state == "started" else "queued"), None, run

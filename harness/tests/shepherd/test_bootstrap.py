@@ -372,19 +372,9 @@ def test_failed_prepare_ends_the_campaign_with_its_code_and_log(tmp_path):
     assert read_events(tmp_path) == []
 
 
-POINTS_CAMPAIGN_IO = """import json, pathlib, sys
-command, spec, clone, target = sys.argv[1:5]
-schema = json.loads(pathlib.Path(spec).read_text())["target"]["schema"]
-path = pathlib.Path(target) / schema
-path.parent.mkdir(parents=True)
-path.write_text((pathlib.Path(clone) / schema).read_text())
-(pathlib.Path(target) / "points.json").write_text('[{"m": 1}]')
-print(path)
-"""
-
-
 def test_selected_points_reach_prepare(tmp_path):
-    run_branch_campaign(tmp_path, inputs={"campaign_io.py": POINTS_CAMPAIGN_IO})
+    spec = {"target": {"schema": "aklr/ops/toy/impls/toy/toy.json", "points": [{"m": 1}]}, "mode": "new"}
+    run_branch_campaign(tmp_path, inputs={"spec.json": json.dumps(spec)})
     _, _, *arguments = (tmp_path / "prepared").read_text().splitlines()
     assert arguments[arguments.index("--points") + 1] == str(tmp_path / "0/b/target/points.json")
 

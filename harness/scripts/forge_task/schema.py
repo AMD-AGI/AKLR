@@ -68,10 +68,10 @@ def find(aklr_root: Path, name: str) -> Path:
     return matches[0]
 
 
-def scored_case_ids(schema: Schema, points: object) -> tuple[str, ...]:
+def scored_case_ids(workloads: tuple[Workload, ...], points: object) -> tuple[str, ...]:
     if not isinstance(points, list) or not points:
         raise SchemaError("points is not a non-empty JSON list of Points' axes")
-    by_axes = {json.dumps(w.axes, sort_keys=True): w.case_id for w in schema.workloads}
+    by_axes = {json.dumps(w.axes, sort_keys=True): w.case_id for w in workloads}
     keys = [json.dumps(point, sort_keys=True) for point in points]
     unknown = [point for point, key in zip(points, keys) if key not in by_axes]
     if unknown:

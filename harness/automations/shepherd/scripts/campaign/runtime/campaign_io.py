@@ -6,13 +6,19 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
-from result import CHECKS, build_base_result, find_failure
+from result import CHECKS, build_base_result, find_failure, find_loop_ending
 
 STAGES = ("prepare", "loop", "finalize", "validated")
-ENDINGS = ("gate", "plateau", "rounds", "hours", "crashed")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
+DEADLINE_MARGIN_MINUTES = 5
+AFTER_LOOP_MAX_MINUTES = 75
+MIN_LOOP_MINUTES = 20
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+LOOP_STATE_FILE = "workspace/forge_experiments/run_state.json"
+LOOP_STATE_FIELDS = ("session_status", "termination_reason", "iteration")
+MAX_VALIDATION_FINDINGS = 50
+FINDING_DETAIL_CHARS = 500
 
 
 def read_tail(path, size=LOG_TAIL_CHARS):
@@ -20,14 +26,25 @@ def read_tail(path, size=LOG_TAIL_CHARS):
     return path.read_text(errors="replace")[-size:] if path.is_file() else None
 
 
+def loop_budget(slot_minutes, elapsed_seconds, loop_hours):
+    after_loop_minutes = min(slot_minutes // 3, AFTER_LOOP_MAX_MINUTES)
+    remaining_minutes = (slot_minutes * 60 - DEADLINE_MARGIN_MINUTES * 60 - elapsed_seconds) // 60
+    return min(int(loop_hours * 60), remaining_minutes - after_loop_minutes), after_loop_minutes
+
+
+def format_budget(slot_minutes, elapsed_seconds, loop_hours):
+    loop_minutes, after_loop_minutes = loop_budget(int(slot_minutes), int(elapsed_seconds), float(loop_hours))
+    if loop_minutes < MIN_LOOP_MINUTES:
+        return "no-time"
+    agent_minutes = loop_minutes + after_loop_minutes - DEADLINE_MARGIN_MINUTES
+    return f"{agent_minutes} {round(loop_minutes / 60, 2)}"
+
+
 def write_target_schema(spec, clone, output_dir):
     target, output_dir = spec["target"], Path(output_dir)
     source = Path(clone) / target["schema"]
     schema = json.loads(source.read_text())
     points = target.get("points")
-    if points is not None:
-        if any(point not in [workload.get("axes") for workload in schema["workloads"]] for point in points):
-            raise ValueError("target.points names axes the schema has no workload for")
     if spec["mode"] == "reoptimize" or (spec.get("start_from") and schema["kernel"]["sources"]):
         sources = schema["kernel"]["sources"]
         if not sources:
@@ -58,6 +75,119 @@ def read_stage_log(run):
     )
 
 
+def read_json_file(path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def read_loop_state(task):
+    path = Path(task) / LOOP_STATE_FILE
+    if not path.is_file():
+        return None
+    state = read_json_file(path)
+    if not isinstance(state, dict):
+        return {}
+    return {field: state.get(field) for field in LOOP_STATE_FIELDS}
+
+
+def summarize_finding(finding):
+    workload = finding.get("workload")
+    return {
+        "code": finding.get("code"),
+        "schema_path": finding.get("schema_path"),
+        "workload": workload.get("axes") if isinstance(workload, dict) else None,
+        "detail": str(finding.get("detail"))[:FINDING_DETAIL_CHARS],
+    }
+
+
+def axes_key(axes):
+    return json.dumps(axes, sort_keys=True)
+
+
+def is_complete_point(record, evaluation):
+    accuracy = evaluation.get("accuracy")
+    timed = evaluation.get("speedup") is not None and evaluation.get("microseconds") is not None
+    return (
+        isinstance(record.get("verdict"), str)
+        and bool(record["verdict"])
+        and accuracy in ("passed", "failed")
+        and (accuracy == "failed" or timed)
+    )
+
+
+def summarize_validation(spec, report_dir, clone, base):
+    schema_path = spec["target"]["schema"]
+    workloads = json.loads((Path(clone) / schema_path).read_text())["workloads"]
+    summary = {
+        "head": None,
+        "base": None,
+        "validators": {},
+        "findings": [],
+        "findings_total": 0,
+        "points": [],
+        "missing_points": [workload["axes"] for workload in workloads],
+        "problems": [],
+    }
+    report = read_json_file(Path(report_dir) / "report.json")
+    if not isinstance(report, dict):
+        summary["problems"].append("aklr validate wrote no report.json")
+        return summary
+    head = subprocess.run(
+        ["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    validators = report.get("validators") or []
+    findings = [finding for validator in validators for finding in validator.get("findings") or []]
+    bench = next((validator for validator in validators if validator.get("name") == "bench"), {})
+    records = {
+        axes_key(record["workload"]["axes"]): record
+        for record in bench.get("records") or []
+        if record.get("schema_path") == schema_path
+    }
+    evaluations = {
+        axes_key(evaluation["axes"]): evaluation
+        for evaluation in ((bench.get("evaluations") or {}).get(schema_path) or {}).values()
+    }
+    summary |= {
+        "head": report.get("head_sha"),
+        "base": report.get("base_sha"),
+        "validators": {validator.get("name"): validator.get("status") for validator in validators},
+        "findings": [summarize_finding(finding) for finding in findings[:MAX_VALIDATION_FINDINGS]],
+        "findings_total": len(findings),
+        "missing_points": [],
+    }
+    for workload in workloads:
+        axes = workload["axes"]
+        record, evaluation = records.get(axes_key(axes)), evaluations.get(axes_key(axes))
+        if record is None or evaluation is None or not is_complete_point(record, evaluation):
+            summary["missing_points"].append(axes)
+            continue
+        summary["points"].append(
+            {
+                "axes": axes,
+                "verdict": record.get("verdict"),
+                "accuracy": evaluation.get("accuracy"),
+                "speedup": evaluation.get("speedup"),
+                "microseconds": evaluation.get("microseconds"),
+                "versus": " ".join(
+                    part for part in (record.get("versus"), record.get("versus_name")) if part
+                ),
+                "ratio": (record.get("comparison") or {}).get("ratio"),
+            }
+        )
+    if summary["head"] != head:
+        summary["problems"].append(f"the report is not of HEAD {head}")
+    if summary["base"] != base:
+        summary["problems"].append(f"the report is not against {base}")
+    if summary["missing_points"]:
+        summary["problems"].append(
+            f"{len(summary['missing_points'])} of the schema's {len(workloads)} Points have no complete measurement"
+            f" of {schema_path} in the report"
+        )
+    return summary
+
+
 def build_campaign_result(spec, run, clone, base):
     run, task = Path(run), Path(run) / "task"
     steps = read_stage_log(run)
@@ -73,10 +203,7 @@ def build_campaign_result(spec, run, clone, base):
     checks = {name: stage_exit_codes.get(name) for name in CHECKS}
     stress = read_tail(run / "stress.log", 2000)
     non_book_files = [file for file in files if not file.startswith(BOOK_DIR)]
-    stop_reason = read_tail(run / "ended", 40)
-    if stop_reason is None and loop_log is not None and stage_exit_codes.get("agent") == 0:
-        stop_reason = "hours"
-    stop_reason = (stop_reason or "").strip()
+    loop_state = read_loop_state(task)
     first = subprocess.run(
         ["git", "-C", str(clone), "rev-list", "--reverse", f"{base}..HEAD"], capture_output=True, text=True
     ).stdout.split()[:1]
@@ -88,7 +215,7 @@ def build_campaign_result(spec, run, clone, base):
     )
     passed = {
         "prepare": stage_exit_codes.get("prepare") == 0,
-        "loop": loop_log is not None,
+        "loop": loop_state is not None,
         "finalize": bool(non_book_files),
         "validated": bool(non_book_files)
         and all(code == 0 for code in checks.values())
@@ -101,10 +228,11 @@ def build_campaign_result(spec, run, clone, base):
         stage = name
     baseline = task / "baseline.json"
     head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True)
-    ended = stop_reason if stop_reason in ENDINGS else None
+    ended = find_loop_ending(loop_state)
     return build_base_result(spec, base) | {
         "stage": stage,
         "ended": ended,
+        "loop": loop_state,
         "failure": find_failure(steps, ended),
         "knowledge_commit": first[0]
         if first_commit_files and all(file.startswith(BOOK_DIR) for file in first_commit_files)
@@ -114,6 +242,7 @@ def build_campaign_result(spec, run, clone, base):
         "commits": int(commits or 0),
         "changed_files": files,
         "checks": checks,
+        "validation": read_json_file(run / "validation.json"),
         "baseline": json.loads(baseline.read_text()) if baseline.is_file() else None,
         "publish": read_tail(task / "publish.txt", 2000),
         "validate_tail": read_tail(run / "validate.log"),
@@ -131,6 +260,9 @@ def build_campaign_result(spec, run, clone, base):
 
 def main(argv):
     command, *args = argv
+    if command == "budget":
+        print(format_budget(*args))
+        return 0
     spec = json.loads(Path(args[0]).read_text())
     if command == "env":
         target = Path(spec["target"]["schema"])
@@ -152,6 +284,10 @@ def main(argv):
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
+    elif command == "validation":
+        summary = summarize_validation(spec, *args[1:4])
+        print(json.dumps(summary))
+        return 1 if summary["problems"] else 0
     else:
         raise ValueError(f"unknown command {command}")
     return 0
@@ -160,6 +296,14 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        subprocess.CalledProcessError,
+    ) as exc:
         print(f"campaign_io.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)

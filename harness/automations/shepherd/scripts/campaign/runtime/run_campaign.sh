@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 set -uo pipefail
 source "$INPUT_DIR/retry.sh"
-DEADLINE_EPOCH_SECONDS=$(( $(date +%s) + ${TIMEOUT_MINUTES%.*} * 60 - 300 ))
+started_at_s=$(date +%s)
 export CACHE_ROOT=${CACHE_ROOT:-$CAMPAIGN_WORK_DIR/tmp} RUN_DIR=$CAMPAIGN_WORK_DIR/run REPO_DIR=$CAMPAIGN_WORK_DIR/clone
 spec_path=$INPUT_DIR/spec.json
 mkdir -p "$RUN_DIR" "$CACHE_ROOT/tmp"
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
-remaining_minutes() { echo $(( (DEADLINE_EPOCH_SECONDS - $(date +%s)) / 60 )); }
-slot_minutes=${TIMEOUT_MINUTES%.*}
-after_loop_minutes=$(( slot_minutes / 3 < 75 ? slot_minutes / 3 : 75 ))
 
 record_stage() {
   echo "{\"stage\": \"$1\", \"exit_code\": $2, \"start\": $3, \"end\": $(date +%s)}" >> "$RUN_DIR/stages.jsonl"
@@ -25,7 +22,7 @@ end_campaign() {
   exit "$1"
 }
 
-log "bootstrap ($(remaining_minutes) min left)"
+log "bootstrap (${TIMEOUT_MINUTES%.*} min slot)"
 bootstrap_runtime() { timeout 45m bash "$INPUT_DIR/bootstrap.sh" > "$RUN_DIR/bootstrap.log" 2>&1; }
 bootstrap_failed() {
   log "bootstrap failed"; tail -n 60 "$RUN_DIR/bootstrap.log"
@@ -59,7 +56,7 @@ export VIRTUAL_ENV=$RUNTIME_DIR/venv PATH=$RUNTIME_DIR/venv/bin:$PATH
 unset PYTHONHOME
 export FORGE_TASK=$RUNTIME_DIR/aklr/harness/scripts/forge_task
 
-export RUN=$RUN_DIR/task REPORT=$RUN_DIR/report.md ENDED=$RUN_DIR/ended
+export RUN=$RUN_DIR/task REPORT=$RUN_DIR/report.md
 export START=${START_SHA:-$MAIN_SHA} MERGE_BASE_SHA
 export FLYDSL_RUNTIME_CACHE_DIR=$CACHE_ROOT/flydsl TRITON_CACHE_DIR=$CACHE_ROOT/triton AKLR_KERNEL_CACHE_DIR=$CACHE_ROOT/aklr-kernels
 export PYTHONPATH=$REPO_DIR TMPDIR=$CACHE_ROOT/tmp
@@ -100,16 +97,17 @@ if [[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]]; then
   }
 fi
 
-loop_minutes=$(( $(remaining_minutes) - after_loop_minutes )); requested_loop_minutes=$(python3 -c "print(int($LOOP_HOURS * 60))")
-(( loop_minutes > requested_loop_minutes )) && loop_minutes=$requested_loop_minutes
-if (( loop_minutes < 20 )); then
+budget=$(python3 "$INPUT_DIR/campaign_io.py" budget "${TIMEOUT_MINUTES%.*}" "$(( $(date +%s) - started_at_s ))" "$LOOP_HOURS") ||
+  end_campaign $?
+if [[ $budget == no-time ]]; then
   log "no time left for a loop"; echo '{"stage": "no-time"}' >> "$RUN_DIR/stages.jsonl"
   end_campaign 1
 fi
-export LOOP_MAX_HOURS; LOOP_MAX_HOURS=$(python3 -c "print(round($loop_minutes / 60, 2))")
+read -r agent_minutes LOOP_MAX_HOURS <<< "$budget"
+export LOOP_MAX_HOURS
 log "the agent runs the loop for up to $LOOP_MAX_HOURS hours"
 BASH_DEFAULT_TIMEOUT_MS=600000 BASH_MAX_TIMEOUT_MS=1800000 run_stage agent \
-  timeout -k 2m "$(( loop_minutes + after_loop_minutes - 5 ))m" claude -p "Read $INPUT_DIR/campaign.md and do what it says. The campaign's spec is $spec_path." \
+  timeout -k 2m "${agent_minutes}m" claude -p "Read $INPUT_DIR/campaign.md and do what it says. The campaign's spec is $spec_path." \
   --model "$MODEL" --dangerously-skip-permissions >> "$RUN_DIR/agent.log" 2>&1
 agent_exit_code=$?
 pkill -KILL -f "$RUN_DIR/task" 2> /dev/null
@@ -126,7 +124,13 @@ mapfile -t changed < <(git diff --name-only --diff-filter=d "$MERGE_BASE_SHA" HE
 exit_code=$agent_exit_code
 keep_first_failure() { ((exit_code)) || exit_code=$1; }
 run_stage export-check python -m aklr export check > "$RUN_DIR/export_check.log" 2>&1 || keep_first_failure $?
-run_stage validate timeout 60m python -m aklr validate --base "$MERGE_BASE_SHA" "${changed[@]}" > "$RUN_DIR/validate.log" 2>&1 ||
-  keep_first_failure $?
+validate_started_at_s=$(date +%s) validate_exit_code=0 summary_exit_code=0
+timeout 60m python -m aklr validate --base "$MERGE_BASE_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
+  > "$RUN_DIR/validate.log" 2>&1 || validate_exit_code=$?
+python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MERGE_BASE_SHA" \
+  > "$RUN_DIR/validation.json" || summary_exit_code=$?
+((validate_exit_code)) || validate_exit_code=$summary_exit_code
+record_stage validate "$validate_exit_code" "$validate_started_at_s"
+((validate_exit_code)) && keep_first_failure "$validate_exit_code"
 run_stage stress timeout 30m python "$RUN_DIR/task/workspace/driver.py" --stress > "$RUN_DIR/stress.log" 2>&1 || keep_first_failure $?
 end_campaign "$exit_code"

@@ -59,25 +59,31 @@ env:
   CAMPAIGN_DIR: harness/automations/shepherd/scripts/campaign
 
 jobs:
-  execute:
+  check:
     if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
     runs-on: aklr-shepherd-safe
     environment:
       name: shepherd
       deployment: false
-    timeout-minutes: 720
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: read
-      actions: write
+      actions: read
+    outputs:
+      attempt: ${{ github.run_attempt }}
     steps:
-      - name: Start from an empty workspace
+      - &empty-workspace
+        name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - &setup-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
       - name: Install Python packages
@@ -107,6 +113,45 @@ jobs:
           --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
           --out "$RUNNER_TEMP/campaign"
           | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload checked campaign
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: campaign-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/campaign/
+          if-no-files-found: error
+          retention-days: 1
+  provision:
+    needs: [check]
+    runs-on: aklr-shepherd-safe
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: shepherd-safe-provision
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      workload_id: ${{ steps.launch.outputs.workload_id }}
+      attempt: ${{ steps.launch.outputs.attempt }}
+    steps:
+      - name: Check the attempt's campaign
+        env:
+          CHECK_ATTEMPT: ${{ needs.check.outputs.attempt }}
+        run: |
+          if [[ $CHECK_ATTEMPT != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::attempt $GITHUB_RUN_ATTEMPT has no checked campaign of its own: re-run all jobs"
+            exit 1
+          fi
+      - *empty-workspace
+      - *checkout
+      - *setup-python
+      - &install-pyyaml
+        name: Install Python packages
+        run: python -m pip install pyyaml==6.0.3
       - id: launch
         name: Create SaFE workload
         env:
@@ -140,11 +185,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: python3 -I harness/automations/shepherd/scripts/campaign/track.py signal
+  execute:
+    needs: [provision]
+    runs-on: aklr-shepherd-safe
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 720
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
+    steps:
+      - *empty-workspace
+      - *checkout
+      - name: Check the attempt's pod
+        env:
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: |
+          if [[ $PROVISION_ATTEMPT != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::attempt $GITHUB_RUN_ATTEMPT has no pod of its own: re-run all jobs"
+            exit 1
+          fi
+      - *setup-python
+      - *install-pyyaml
+      - name: Download checked campaign
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: campaign-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/campaign
       - name: Wait for SaFE pod
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
@@ -154,7 +229,7 @@ jobs:
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
@@ -173,23 +248,45 @@ jobs:
           path: ${{ runner.temp }}/campaign/out/
           if-no-files-found: ignore
           retention-days: 30
-      - name: Delete SaFE workload
-        if: always() && steps.launch.outputs.workload_id != ''
+      - &delete-workload
+        id: delete
+        name: Delete SaFE workload
+        if: always() && steps.checkout.outcome == 'success'
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
-          PROVISION_ATTEMPT: ${{ github.run_attempt }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt || github.run_attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py cleanup
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-      - name: Revoke temporary SSH key
-        if: always() && steps.launch.outputs.workload_id != ''
+      - &revoke-key
+        id: revoke
+        name: Revoke temporary SSH key
+        if: always() && steps.checkout.outcome == 'success'
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
-          PROVISION_ATTEMPT: ${{ github.run_attempt }}
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt || github.run_attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py revoke
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+  cleanup:
+    needs: [provision, execute]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
+      && needs.provision.result != 'skipped' && needs.execute.outputs.released != 'true'
+    runs-on: aklr-shepherd-safe
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *empty-workspace
+      - *checkout
+      - *setup-python
+      - *install-pyyaml
+      - *delete-workload
+      - *revoke-key

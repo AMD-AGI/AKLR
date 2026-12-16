@@ -70,7 +70,8 @@ of the file already holding it. Match only when exactly one run and one line fit
 none of them this pass and say so in `## Log`. Record the run id and its `attempt`.
 
 Then find its pod in what the run itself recorded, never by asking SaFE and never from a job's log: the
-run's step `Delete SaFE workload` deletes the pod once its campaigns end, so a pod SaFE no longer lists is expected, and you
+run's step `Delete SaFE workload` in its job `execute`, or its job `cleanup` when `execute` could not,
+deletes the pod once its campaigns end, so a pod SaFE no longer lists is expected, and you
 never wait for it to appear. Take, in this order:
 
 1. The index's `workload_id` and `workspace` of that run, which are its current attempt's.
@@ -99,12 +100,21 @@ What is not there says something too. Record why; "Go on or stop" says what foll
   `safe_outputs` job logs with the `agentic-workflows` tools and list the runs of `run-on-safe` with your
   GitHub tools. Dispatch again only when the log shows the dispatch failed, or no run of that issue, slug
   and count exists after it; otherwise wait for a later pass.
-- A completed run whose job `execute` failed before `Wait for SaFE pod` started no pod: read its log
-  with your GitHub tools. It refuses the same inputs `manager.py check` refuses, and a workspace or pod
-  size outside "Resource configuration".
+- A completed run whose job `check` failed started no pod: `check` refuses what `manager.py check`
+  refuses, and its step `Validate campaign inputs` prints `{"refused": [...]}` when an input broke a limit.
+- A completed run whose job `provision` failed may still have created its pod, before it lost its runner
+  or failed to record the pod. Read `provision`'s log and then the run's job `cleanup` with your GitHub
+  tools. `provision` refuses a workspace or pod size outside "Resource configuration", and starts no pod
+  while `max_concurrent` shepherd pods have not ended. `cleanup` looks for the pod by its name and prints
+  `{"name": ..., "workloads": [...]}` with every pod it deleted. When `cleanup` failed, or did not run,
+  record under `## Campaigns` that the pod `shepherd-<run id>-<attempt>` may still exist. Never delete it
+  yourself: its lifetime limit ends it.
 - A `queued` campaign waits for runner capacity or its pod: see "Stuck pods".
-- A `completed` campaign with nothing `returned` did not run: read its job `execute`'s log with your
-  GitHub tools. Its step `Validate campaign inputs` prints `{"refused": [...]}` when an input broke a limit.
+- A `completed` campaign with nothing `returned` is missing its evidence, which does not prove it did not
+  run. Read its job `execute` with your GitHub tools. When its step `Run campaigns as UID 65534` never
+  started, the campaign did not run. When the step started, the campaign ran and its result is unknown:
+  record what the logs of that step and of `Upload campaign artifacts` say, and never count it as "did
+  not run".
 - A `completed` run has ended whatever its `conclusion`: a `failure` run can still have `returned` files
   of campaigns that ran (a check that failed, a technical failure after the loop); judge them as Harvest
   says. A run whose artifact is missing (`failed`) has ended too: record why for each of its targets and
@@ -112,20 +122,22 @@ What is not there says something too. Record why; "Go on or stop" says what foll
 
 ### Stuck pods
 
-GitHub admits one `run-on-safe` run at a time across requests. While a run waits for the previous run
-to finish, the index says `queued` even if it has no jobs or pod yet. Keep the run matched to its
-targets and wait for completion. Never dispatch those targets again while the run is queued.
+GitHub admits one `run-on-safe` job `provision` at a time across requests, and the other jobs of
+different runs side by side. While a run waits for its turn to provision, for a runner, or for its pod,
+the index says `queued`, even if it has no jobs or pod yet. Keep the run matched to its targets and wait
+for completion. Never dispatch those targets again while the run is queued.
 
-A run's one job `execute` submits the pod `shepherd-<run id>-<attempt>` in the workspace you chose, waits
-for it in the step `Wait for SaFE pod`, then runs the campaigns in it in the step
-`Run campaigns as UID 65534`. The campaign stays `queued` during the pod wait. Never stop or delete
+A run's job `check` checks its inputs, its job `provision` submits the pod `shepherd-<run id>-<attempt>`
+in the workspace you chose, and its job `execute` waits for the pod in the step `Wait for SaFE pod`, then
+runs the campaigns in it in the step `Run campaigns as UID 65534`. The campaign stays `queued` during
+the pod wait. Never stop or delete
 a pod. While SaFE still lists the matched pod, read its phase, from
 `workload_list`, and its `workload_events`, and record what they say under `## Campaigns`; once its run
 has ended, its pod is deleted, and its run's logs say what happened.
 
 The run bounds the wait itself: SaFE stops a pod that stays pending too long, and `Wait for SaFE pod`
 fails when the workload fails or its own wait limit passes; the
-run's step `Delete SaFE workload` removes the pod, and the run's completion wakes
+run's step `Delete SaFE workload`, or its job `cleanup`, removes the pod, and the run's completion wakes
 the request. GitHub cancels a job that waits 24 hours for a runner or a new run when 100 runs
 already wait for capacity. Either ends the run and wakes the request. On that pass, a completed run
 without an `execute` job or whose step `Run campaigns as UID 65534` never started did not run:
@@ -136,9 +148,9 @@ its targets go on as the "did not run" row of "Go on or stop" says.
 1. Read the issue with your GitHub tools and the request's file, when you have not in this run.
 2. Match the request's runs and pods, as "Match runs and pods" says.
 3. **Closed issue.** Dispatch and deliver nothing; its open pull requests stay. While the index has a run
-   of it `queued` or `in_progress`, keep `shepherd:running` and record what each completed run returned;
-   the pass whose index has none rewrites the comment with every target's final status, then sets
-   `shepherd:done`.
+   of it `queued` or `in_progress`, or your prompt lists one as not ended, keep `shepherd:running` and
+   record what each completed run returned; the pass with none of either rewrites the comment with every
+   target's final status, then sets `shepherd:done`.
 4. Do the sections the request calls for, in this order: Gate (no `## Gate` in the file yet, or a new
    text), Stuck pods (a matched campaign that is `queued`), Harvest (a completed campaign of the request that the file has not judged), Pull requests (one
    of the request's pull requests merged, closed or failing), Launch (a target with no campaign `queued` or
@@ -153,15 +165,15 @@ all. Write what stopped you, and what you would need to go on, as a dated line u
 with `Stopping:`. From that pass on the request dispatches nothing more: no Launch and no target runs
 again, until `diagnose-stops` returns it. The runs it already dispatched still end and are harvested as
 usual, deliveries included, because their completions are the request's only way back: a request with a
-run `queued` or `in_progress` in the index stays `shepherd:running`. A run counts until a pass's index has
-it `completed`, even when you see it ended since, and so does a dispatched line no run matches yet, until
-the `safe_outputs` log shows its dispatch failed. Only the pass whose index has no run of the request
-`queued` or `in_progress`, and no such line, sets `shepherd:needs-diagnose`. That pass rewrites the
-comment first, with every target's final `Status` and `Track` and no row left `planned`, `queued` or
-`running`: call `add_comment` before `replace_label`, and dispatch nothing in that pass. The shepherd's
-safe outputs write no status other than `shepherd:running` while a run of the request it found before
-your pass has not ended, or in a pass that dispatches: the request then stays `shepherd:running`, and
-that run's wake finishes it. No question on the issue: `diagnose-stops` starts
+run `queued` or `in_progress` in the index, or one your prompt lists as not ended when this run checked
+the request, stays `shepherd:running`. A listed run counts even when you see it ended since, and so does a
+dispatched line no run matches yet, until the `safe_outputs` log shows its dispatch failed. Only the pass
+whose prompt lists no run of the request, whose index has none `queued` or `in_progress`, and that has no
+such line, sets `shepherd:needs-diagnose`. That pass rewrites the comment first, with every target's final
+`Status` and `Track` and no row left `planned`, `queued` or `running`: call `add_comment` before
+`replace_label`, and dispatch nothing in that pass. A pass that sets another status while a run is listed,
+or that dispatches, writes nothing at all: the safe-output step refuses all of it. No question on the
+issue: `diagnose-stops` starts
 on the label, reads the file, and either settles it and returns the request to `shepherd:running`, or asks
 the owner. `shepherd:needs-owner` is set by `diagnose-stops` alone.
 
@@ -176,7 +188,8 @@ The gate is the requester's goal, written down once, from the text, under `## Ga
 ```
 
 - **Targets.** A target is a schema file on `main`, `aklr/**/impls/**/<name>.json`, and optionally the
-  Points the loop optimizes (`points`: the Points' axes, as the schema's `workloads[].axes` write them). `git ls-files
+  Points the loop optimizes (`points`: the Points' axes, with the very JSON values the schema's
+  `workloads[].axes` write, `16` and never `16.0` or `true`). `git ls-files
   'aklr/**/impls/**/*.json'` lists them; a schema whose `kernel.sources` is empty has no kernel
   (`mode: new`), one with sources has (`mode: reoptimize`).
 
@@ -265,14 +278,16 @@ A target that runs again may get other values than its last round had: say which
 ### Fit a group into its pod
 
 A pod's campaigns have `C` minutes in all: `campaign.timeout_minutes`, or the pod's `timeout_minutes`
-less 30 when that is smaller. The campaign's check counts each of `n` campaigns in a pod as having
-`slot_minutes` = `C // n`, keeps 5 minutes at its end and `after_loop_minutes` = min(`slot_minutes // 3`,
-75) for its checks, and gives the loop the rest, at most `int(loop_hours * 60)`: under 20 it runs no
-loop. That is the ceiling. The effective loop is less: a pod of several first runs its shared install (up
-to 45 minutes; one of #735's took 42) and gives each campaign in turn the minutes left divided by the
-campaigns not yet run, a campaign that ends early leaving its minutes to those after it, and each
-campaign spends its setup before its loop. Plan with this estimate: 45 minutes for a shared install, 10
-for a pod of one's own, and 10 for each `prepare`. With `C` 300, the default:
+less 30 when that is smaller. The campaign's check and each campaign in its pod size the loop by one rule,
+`loop_budget` in `scripts/campaign/runtime/campaign_io.py`: a campaign's `slot_minutes` keeps 5 minutes
+at its end and `after_loop_minutes` = min(`slot_minutes // 3`, 75) for its checks, and the loop gets the
+rest, at most `int(loop_hours * 60)`: under 20 it runs no loop. The check gives each of `n` campaigns
+`slot_minutes` = `C // n` and nothing spent yet: that is the ceiling. The effective loop is less, because
+in the pod the rule runs on the minutes actually left once the campaign's setup is done: a pod of several
+first runs its shared install (up to 45 minutes; one of #735's took 42) and gives each campaign in turn the
+minutes left divided by the campaigns not yet run, a campaign that ends early leaving its minutes to those
+after it. Plan with this estimate: 45 minutes for a shared install, 10 for a pod of one's own, and 10 for
+each `prepare`. With `C` 300, the default:
 
 | Campaigns in the pod | Ceiling (the check) | Estimate (plan with it) |
 |---|---|---|
@@ -342,26 +357,34 @@ refuses an issue without the label.
    A request already `shepherd:running` needs no label. Never put a `run_on_safe` `output_id` in any
    `depends-on`: gh-aw does not confirm a dispatch's success, so what depends on one is refused.
 4. Record each call under `## Campaigns` as dispatched, with its slug, targets, workspace and pod sizes.
-   The run's job `execute` checks it again before it starts a pod: it refuses a closed issue or one
-   without `shepherd:running`, too many campaigns, a `start_from` that is not one of the request's target
-   branches, an input outside a limit, or a workspace or pod size outside "Resource configuration".
+   The run's job `check` checks it again before `provision` starts a pod: it refuses a closed issue or
+   one without `shepherd:running`, too many campaigns, a `start_from` that is not one of the request's
+   target branches, or an input outside a limit; `provision` refuses a workspace or pod size outside
+   "Resource configuration".
 5. Nothing to launch and nothing running: go to Close.
 
 ## Harvest
 
 For each completed campaign the file has not judged (`report` in `result.json` is the campaign agent's
-claim, checked against the other fields; `ended` is why its loop ended), judge it against every row of the
-gate from `validate_tail`, which measures the target's whole kernel, earlier rounds included, against
-`main`. Its target is **ending** when it reached the gate, when you decide it gets no more campaigns, or when
-this pass goes on to Close.
+claim, checked against the other fields; `ended` is why its loop ended, read from KernelForge's own
+`run_state.json`, which `loop` keeps), judge it against every row of the gate from `validation`: AKLR's
+`report.json` of the check, with per Point of the schema its `verdict`, `accuracy`, `speedup` (what the
+schema records, over AKLR's baseline), `microseconds`, and `versus` and `ratio` (what the change rules
+compared it with), measuring the target's whole kernel, earlier rounds included. `validate_tail` is the
+console's end, for why a check failed. A `failure` at `loop` is a loop KernelForge did not record as
+ended: judge it as `ended` `crashed`. Its target is **ending** when it reached the gate, when you decide it
+gets no more campaigns, or when this pass goes on to Close.
 
 - `stage: validated` (export check, validate and stress passed in a clone without model access), every
   one of its `changed_files` under `aklr/**`, `tests/**` or
   `harness/skills/kernel-optimization-book/**` (and never under `aklr/core/runtime/**`), and faster than what the target's pull request holds: a
-  verified gain. Deliver it, whether or not it reached the gate. Its `validate_tail` must cover every
-  Point of the schema on `main`, not only `points`, and pass on each; for `reoptimize`, a Point slower
-  than the kernel it replaces, chosen or not, refuses the delivery: record it.
-- `stage: loop` (the loop ran and kept no kernel): no gain; record the best measured and why nothing was kept.
+  verified gain. Deliver it, whether or not it reached the gate. The check refuses a kernel whose
+  `validation` lacks a complete measurement of any Point of the schema, not only of `points`, or is not
+  of its `head` against its merge base; a Point whose `verdict` is not `passed` still refuses the
+  delivery, and for `reoptimize`, so does a Point slower than the kernel it replaces, chosen or not:
+  record it.
+- `stage: loop` (KernelForge recorded its loop's end, and the loop kept no kernel): no gain; record the best
+  measured and why nothing was kept.
 - An earlier stage: the campaign did not run its loop; record why from `log_tail.txt`.
 - A target ending with no kernel ever delivered and a `knowledge_commit` in its latest round: deliver that
   round's patch with only its knowledge commit, as below; its title is
@@ -392,7 +415,7 @@ this pass goes on to Close.
 
 Then write the pull request's body, or for a later round a comment on the pull request (your comment there is
 rewritten too, so it says where the pull request is now, every round of it), as
-`harness/skills/open-pr/SKILL.md` says for a kernel, from `result.json`'s validate output, measured on
+`harness/skills/open-pr/SKILL.md` says for a kernel, from `result.json`'s `validation`, measured on
 the campaign's `main` commit: name it as the base. State the gate and, per row and Point, whether it was
 reached and by how much it was missed. The body has the lines `shepherd-target: <issue>-<slug>` and
 `Refs #<issue>`. No line credits a model or a tool. A pull request below the gate stays a draft: its body
@@ -414,7 +437,7 @@ budget is left, and never stop only because one round missed. Record the decisio
 | was refused by its check | dispatch it corrected, or not at all |
 | failed in a deterministic way: `prepare` ended with exit 2 (forge_task refused the schema, its Points, the starting kernel or its baseline check), `cannot supply <n> resources`, or the same error as its last round | never run again as it was: correct the input, or stop the target; leave out before dispatch every other target the same cause holds for, and when it holds for all that are left, you cannot go on |
 | did not run for its pod or runner: the pod was lost or never started, or `Run campaigns as UID 65534` never started | run it again once, in another workspace; a second time, you cannot go on |
-| ended `crashed` or before its loop for a cause `log_tail.txt` does not name | you cannot go on: no rerun on a guess |
+| ended `crashed` or before its loop for a cause `log_tail.txt` does not name, or ran and returned nothing | you cannot go on: no rerun on a guess |
 | any, when the budget's `campaigns` or `limits.campaigns_per_request` has no campaign left for it | stop |
 
 A target that stops is delivered as it is: its best verified gain stays in its draft pull request, and the
@@ -443,8 +466,9 @@ merge `main`.
 
 ## Close
 
-Once no campaign of the request is `queued` or `in_progress` and nothing is left to launch: one comment with
-every target, as "Output format" says, before the status. Merging is the owner's. Then `shepherd:done`;
+Once no campaign of the request is `queued` or `in_progress`, your prompt lists no run of it as not ended,
+and nothing is left to launch: one comment with every target, as "Output format" says, before the status.
+Merging is the owner's. Then `shepherd:done`;
 `shepherd:idle` when a target stopped short and more campaigns could still pay, so its owner labels the
 issue again to go on.
 

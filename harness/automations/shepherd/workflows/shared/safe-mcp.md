@@ -63,7 +63,12 @@ ended. That is expected: never wait for it to appear.
 
 Every shepherd pod has one GPU and only these workspaces. A size left out takes its default; a size given
 stays within its `limits`. `max_concurrent` counts the shepherd pods that have not ended in all these
-workspaces.
+workspaces. It equals the slots of the SaFE runner pool `aklr-shepherd-safe`, since each pod needs one
+of them to run its campaigns. A pass may still dispatch up to 32 runs: their pods are admitted one at a
+time, and a run that finds `max_concurrent` pods not yet ended is refused before it submits one.
+When you plan a pass's dispatches, count with `workload_list` the shepherd pods not yet ended and dispatch
+only as many runs as `max_concurrent` leaves room for; leave the rest for a later pass, which the end of a
+run starts.
 
 When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,
 CPUs, memory or workloads), count that user's workloads there that have not ended against it, and size and
@@ -74,7 +79,7 @@ pass. When none fits and the request has no run `queued` or `in_progress`, it ca
 
 ```json
 {
-  "max_concurrent": 32,
+  "max_concurrent": 10,
   "allowed_workspaces": [
     "crusoe-hyperloom-dev",
     "crusoe-primus-turbo-dev"

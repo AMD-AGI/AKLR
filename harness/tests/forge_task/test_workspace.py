@@ -114,9 +114,10 @@ def test_the_brief_marks_the_scored_workloads_and_keeps_every_one(aklr_root: Pat
 
 def test_points_name_the_schemas_workloads_by_their_case_ids(aklr_root: Path):
     schema = load(find(aklr_root, SCHEMA_NAME))
-    assert scored_case_ids(schema, [{"m": 16}]) == ("m=16",)
-    with pytest.raises(SchemaError, match="points"):
-        scored_case_ids(schema, [{"m": 3}])
+    assert scored_case_ids(schema.workloads, [{"m": 16}]) == ("m=16",)
+    for points in ([{"m": 3}], [{"m": 16.0}], [{"m": True}]):
+        with pytest.raises(SchemaError, match="no workload for"):
+            scored_case_ids(schema.workloads, points)
 
 
 @pytest.mark.parametrize(
