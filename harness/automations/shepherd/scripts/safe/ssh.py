@@ -262,6 +262,10 @@ class PodSshClient:
 
     def read_reply(self, command, data, reply):
         exit_code, stdout = self.run_ssh_command(command, data)
+        # Status and output listing have no input. Their scripts reserve 90–96
+        # for errors and report the campaign's own exit code in stdout.
+        if exit_code == 1 and not data and not stdout:
+            raise SshConnectionError("read-only pod command returned 1 without a reply")
         if exit_code != 0:
             return exit_code, None
         match = reply.fullmatch(stdout)

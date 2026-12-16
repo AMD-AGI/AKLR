@@ -13,6 +13,20 @@ execute = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(execute)
 checkpoint = execute.checkpoint
 
+
+@pytest.mark.parametrize("code,retry", [(1, True), (94, False)])
+def test_status_read_retries_an_interrupted_poll_only(monkeypatch, code, retry):
+    client = object.__new__(execute.ssh.PodSshClient)
+    replies = iter([(code, b""), (0, b"ended 1\n")])
+    monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
+    monkeypatch.setattr(execute.ssh.time, "sleep", lambda _: None)
+    if retry:
+        assert execute.wait_for_campaign(client) == 1
+    else:
+        with pytest.raises(execute.client.SafeRequestError, match="exited 94"):
+            execute.wait_for_campaign(client)
+
+
 MAIN_SHA = "a" * 40
 ENVIRON = {
     "SHEPHERD_CHECKPOINT_KEY": "11" * 32,
