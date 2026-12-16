@@ -5,12 +5,10 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,14 +25,15 @@ DESCRIPTION = """What a bench compiles, compiled ahead on a CPU, packed, and res
     python .github/scripts/bench_cache.py static --cache-dir DIR --artifact-dir DIR [options]
     python .github/scripts/bench_cache.py restore --cache-dir DIR --artifact-dir DIR [--static-triton-dir DIR] [options]
 
-prepare runs ``python -m aklr.core.validation._prepare.precompile`` on each target (``--stack aiter``:
-aklr/plugins/aiter, timed; ``--stack sglang|vllm``: aklr/plugins/<stack>, timed, and aklr/plugins/aiter
-untimed), then saves the files a later bench reuses with aklr.core.aot.artifacts into bench-cache.tar and
-manifest.json, bound to this job: commit, image, base, stack, targets and trials. restore loads them back, all
-of them or none, after checking the manifest against its own job. Both need the compilers' cache variables to
-name the directories of --cache-dir (CACHES, and OPTIONAL_CACHES when set), set before the process starts, and
-are run from the checkout; neither imports a compiler or AITER, whose import builds modules into the directory
-restore fills.
+prepare compiles on this CPU what each target's bench compiles on the GPU (``--stack aiter``: aklr/plugins/aiter,
+timed; ``--stack sglang|vllm``: aklr/plugins/<stack>, timed, and aklr/plugins/aiter untimed) by
+aklr.core.validation's BenchValidator.precompile, in this process, through aklr.core.aot's Compiler and its worker
+processes; then saves the files a later bench reuses with aklr.core.aot.artifacts into aot-cache.tar and
+manifest.json, bound to this job: commit, image, base, stack, targets and trials. restore loads them back, all of
+them or none, after checking the manifest against its own job. Both need the compilers' cache variables to name the
+directories of --cache-dir (CACHES, and OPTIONAL_CACHES when set), set before the process starts, and are run from
+the checkout; this process imports no compiler or AITER (the precompile's workers do), and restore none at all:
+AITER's import builds modules into the directory restore fills.
 
 static, in a static-validation shard whose validation passed, saves the complete Triton groups (and the files
 they name) its validation compiled into --cache-dir/triton, bound to the same job and to the shard: SHARD
@@ -51,7 +50,6 @@ autotune results timed on the CPU).
 Exit status: 0 done, 1 refused (the reason on stderr), 2 usage.
 """
 
-PRECOMPILE = "aklr.core.validation._prepare.precompile"
 CACHES = {
     "TRITON_CACHE_DIR": "triton",
     "FLYDSL_RUNTIME_CACHE_DIR": "flydsl-runtime",
@@ -70,7 +68,7 @@ STACKS = ("aiter", "sglang", "vllm")
 
 @dataclass(frozen=True)
 class PrecompileTarget:
-    selection: tuple[str, ...]
+    under: str
     timed: bool = True
 
 
@@ -86,11 +84,8 @@ class Job:
 
 def stack_targets(stack: str) -> tuple[PrecompileTarget, ...]:
     if stack == "aiter":
-        return (PrecompileTarget(("--under", "aklr/plugins/aiter")),)
-    return (
-        PrecompileTarget(("--under", f"aklr/plugins/{stack}")),
-        PrecompileTarget(("--under", "aklr/plugins/aiter"), timed=False),
-    )
+        return (PrecompileTarget("aklr/plugins/aiter"),)
+    return (PrecompileTarget(f"aklr/plugins/{stack}"), PrecompileTarget("aklr/plugins/aiter", timed=False))
 
 
 def check_cache_env(cache_dir: Path) -> None:
@@ -146,7 +141,7 @@ def binding(job: Job) -> dict:
         "commit": commit(),
         "base": job.base or "",
         "num_trials": job.num_trials,
-        "targets": [{"selection": list(target.selection), "timed": target.timed} for target in job.targets],
+        "targets": [{"under": target.under, "timed": target.timed} for target in job.targets],
         "optional_caches": sorted(
             variable for variable in ("AITER_JIT_DIR", *OPTIONAL_CACHES) if variable in os.environ
         ),
@@ -198,36 +193,23 @@ def static_shards(directory: Path | None, job: Job, job_binding: dict) -> dict[P
     return shards
 
 
-def run_precompile(job: Job, work: Path) -> list[dict]:
+def run_precompile(job: Job, dirs: dict[str, Path]) -> list[dict]:
+    from aklr.core.validation import BenchValidator, ValidationScope
+
     results = []
-    for index, target in enumerate(job.targets):
-        out = work / f"precompile-{index}.json"
-        command = [
-            sys.executable,
-            "-m",
-            PRECOMPILE,
-            *target.selection,
-            *(["--base", job.base] if job.base else []),
-            *([] if target.timed else ["--no-timing"]),
-            *(["--num-trials", str(job.num_trials)] if job.num_trials is not None else []),
-            "--target",
-            job.device.arch,
-            "--hardware",
-            job.device.hardware,
-            "--out",
-            str(out),
-        ]
-        print("+", " ".join(command), flush=True)
-        code = subprocess.run(command, check=False).returncode
-        if code != 0:
-            raise ArtifactError(f"the precompile of {' '.join(target.selection)} failed (exit {code})")
+    for target in job.targets:
+        trials = {} if job.num_trials is None else {"num_trials": job.num_trials}
+        bench = BenchValidator((), timed=target.timed, **trials)
+        print(f"+ precompile {target.under}{'' if target.timed else ' (untimed)'}", flush=True)
         try:
-            stats = json.loads(out.read_text())
-        except (OSError, ValueError) as error:
-            raise ArtifactError(
-                f"the precompile of {' '.join(target.selection)} wrote no readable stats: {error}"
-            ) from error
-        results.append({"selection": list(target.selection), "timed": target.timed, "stats": stats})
+            scope = ValidationScope.of_working_tree(job.base, None).under(target.under)
+            stats = bench.precompile(scope, job.device, cache_dirs=dirs)
+        except ValueError as error:
+            raise ArtifactError(f"the precompile of {target.under} failed: {error}") from error
+        for outcome in stats["outcomes"]:
+            if outcome["status"] in ("failed", "timed_out", "not_started"):
+                print(f"  {outcome['status']}: {outcome['key']}: {outcome['reason'][:300]}", flush=True)
+        results.append({"under": target.under, "timed": target.timed, "stats": stats})
     return results
 
 
@@ -240,8 +222,7 @@ def prepare(cache_dir: Path, artifact_dir: Path, job: Job) -> str:
     shipped = dirs[AITER_JIT] != cache_dir / AITER_JIT
     since = {AITER_JIT: artifacts.snapshot(dirs[AITER_JIT])} if shipped else {}
     started = time.monotonic()
-    with tempfile.TemporaryDirectory() as work:
-        stats = run_precompile(job, Path(work))
+    stats = run_precompile(job, dirs)
     compile_secs = time.monotonic() - started
     saved = artifacts.save(
         artifact_dir,
@@ -258,28 +239,15 @@ def prepare(cache_dir: Path, artifact_dir: Path, job: Job) -> str:
             "precompile": stats,
         },
     )
-
-    schemas, ok, total, modules, hip = {}, 0, 0, [], []
+    statuses: dict[str, int] = {}
     for entry in stats:
-        for status, count in (entry["stats"].get("schemas") or {}).items():
-            schemas[status] = schemas.get(status, 0) + count
-        calls = entry["stats"].get("calls") or {}
-        ok, total = ok + calls.get("ok", 0), total + calls.get("total", 0)
-        modules += entry["stats"].get("aiter_modules") or []
-        hip += entry["stats"].get("hip") or []
-    unbuilt = [module["module"] for module in modules if module["status"] != "compiled"]
-    unbuilt_text = f" (not built: {', '.join(unbuilt)})" if unbuilt else ""
-    statuses = ", ".join(
-        f"{status} {count}" for status, count in sorted(schemas.items()) if count and status != "planned"
-    )
+        for status, count in entry["stats"]["statuses"].items():
+            statuses[status] = statuses.get(status, 0) + count
+    counted = ", ".join(f"{status} {count}" for status, count in statuses.items() if count)
     left_out = saved.triton_entries_left_out
-    hip_compiled = sum(result["status"] == "compiled" for result in hip)
     return (
-        f"CPU precompile{f' ({job.label})' if job.label else ''}: {schemas.get('planned', 0)} schemas planned "
-        f"({statuses or 'none'}), {ok}/{total} calls returned, "
-        f"{len(modules) - len(unbuilt)}/{len(modules)} AITER modules built"
-        f"{unbuilt_text}, {hip_compiled}/{len(hip)} HIP candidates compiled; "
-        f"precompile wall time {compile_secs:.0f} s; "
+        f"CPU precompile{f' ({job.label})' if job.label else ''}: {sum(statuses.values())} tasks "
+        f"({counted or 'none'}); precompile wall time {compile_secs:.0f} s; "
         f"{saved.files} files, {saved.bytes / 2**20:.1f} MiB packed"
         f"{f', {left_out} incomplete Triton entries left out' if left_out else ''}"
     )

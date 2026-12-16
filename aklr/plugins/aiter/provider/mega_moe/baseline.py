@@ -2,6 +2,7 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import os
+import sys
 
 import torch
 import torch.distributed as dist
@@ -21,8 +22,24 @@ class MegaMoeBaseline(DistOpBaseline):
     # capacity (SGLANG_AMD_FLYDSL_MEGA_MOE_MTPR) and the contract's MXFP8 activations on MXFP4 weights
     max_tokens_per_rank = 8192
     quant = "a8w4"
-    # what it calls with one rank: FusedMoeBaseline's modules
-    single_rank_aiter_modules = FusedMoeBaseline.aiter_modules
+
+    def aot_modules(self, schema, ranks):
+        """With one rank it calls FusedMoeBaseline, whose modules those are; MegaMoEV2 is FlyDSL's."""
+        return FusedMoeBaseline.aiter_modules if ranks == 1 else ()
+
+    def aot_commands(self, schema, axes, ranks):
+        """On aiter's MegaMoE profiles' 8 ranks, aiter's MegaMoE AOT of the MegaMoEV2 it builds at the
+        workload: its Point's shape, the workload's swiglu_limit, its capacity and quant."""
+        if ranks != 8:
+            return ()
+        point = schema.point(axes)
+        scalars = next(workload.scalars for workload in schema.workloads if workload.axes == axes)
+        shape = point.axes
+        command = (sys.executable, "-m", "aiter.aot.flydsl.mega_moe", "--world-size", str(ranks))
+        command += ("--experts-per-rank", str(shape["n_experts"]), "--topk", str(shape["topk"]))
+        command += ("--model-dim", str(shape["model_dim"]), "--inter-dim", str(shape["inter_dim"]))
+        command += ("--swiglu-limit", str(float(scalars["swiglu_limit"])))
+        return ((*command, "--mtpr", str(self.max_tokens_per_rank), "--quant", self.quant),)
 
     def setup(self):
         """mori's symmetric heap over the group, as aiter's MoriAll2AllManager sets it up: the
