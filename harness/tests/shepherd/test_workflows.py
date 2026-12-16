@@ -3570,7 +3570,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     # the drifted case pages are the refresh's work; a page the last opening run found nothing to refresh on is last
     assert '"$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt"' in handover["run"]
     assert '--reviewed "$STATE_DIR/earlier"' in handover["run"]
-    assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR" --since "$since" --until "$until"' in handover["run"]
+    assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR"' in handover["run"]
     assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "book_case_kernels.py").is_file()
     assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "cases").is_dir() and (
         REPOSITORY / "stack.json"
@@ -3812,7 +3812,7 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
     ).stdout.strip()
     lines = [
         ("a1", "changed", "gemm/fold.md", "the wait is bounded"),
-        ("b2", "not-kernel-knowledge", "-", "a CI nit"),
+        ("b2", "not-kernel-knowledge", "-", "a CI runner's flaky retry"),
     ]
     (state / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines[:decided]))
     if tampered:

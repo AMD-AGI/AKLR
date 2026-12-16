@@ -114,7 +114,7 @@ steps:
           stored=$STATE_DIR/drift_stored/$(basename "$page" .md).txt
           python3 "$KERNEL_BOOK/book_case_kernels.py" --stored "$page" > "$stored" || [[ -s $stored ]]
         done
-        python3 "$TOOLS/book_weekly.py" digest "$STATE_DIR" --since "$since" --until "$until"
+        python3 "$TOOLS/book_weekly.py" digest "$STATE_DIR"
         # what the agent is handed to decide, for the check after it
         echo "handed=$(cat "$STATE_DIR/todo.tsv" "$STATE_DIR/drift.tsv" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       fi
@@ -480,12 +480,12 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | File | Holds |
 |---|---|
 | `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final`, `reason`, and in `update` `check_run` |
-| `window.json` | `open`: each pull request merged in the window, read or, with why (`skip`), only listed: one that changed no kernel plugin, and the measurement bot's; and those gh listed from outside the window, left out |
+| `window.json` | `open`: each pull request merged in the window, read or, with why (`skip`), only listed: one that changed no kernel plugin, and the measurement bot's |
 | `prs.jsonl` | `open`: the candidates of the pull requests read, from `maintenance/book_weekly.py prs`, one JSON object a line: `id`, `source`, `kind`, `where`, `text`, `signals`, `state`, `pr`, `merged`, and `skip`, why it is not one to decide (empty when it is); a description's `section`, a review thread's `path`, a follow-up's `follows` |
 | `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, a one-line summary |
 | `digest.md` | `open`: the same candidates by pull request, each with its text; the drifted case pages; what was not read and why, counted |
 | `drift.txt` | `open`: `harness/scripts/kernel_book/book_case_kernels.py`'s report on `main`; its DRIFT lines name each Evidence line whose "speedup (µs)" pairs `main` no longer stores |
-| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:` and the page's name), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: the decision of the last run that found nothing to refresh on the same drift, taken last |
+| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:` and the page's name), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: `not-drifted` when a run found nothing to refresh on the same drift, taken last |
 | `drift_stored/<name>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page, by its name: what `main` stores today for each kernel the page maps |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
 | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
@@ -520,8 +520,10 @@ one of:
 | `needs-claim-no-test` | a GPU must confirm and no test can be written for, listed in the body |
 | `deferred` | is none of these yet: the reason says what is missing to decide it |
 
-At most one candidate in five is deferred, and each deferral gives its own reason: "not read", "no time", "next
-window" or one sentence copied onto many is none. A drifted page you take (Order of the work, 4) has its line too,
+At most one candidate in five is deferred. Every decision that leaves the book as it is (`not-kernel-knowledge`,
+`repo-rule`, `serving-defect`, `needs-claim-no-test`, `cannot-check-alone`, `deferred`) gives a reason of its own, of
+four words or more, at most three lines sharing one: "not read", "no time", "next window" or one sentence copied onto
+many is none. A drifted page you take (Order of the work, 4) has its line too,
 its id from `drift.tsv`, decided:
 
 - `refreshed`, with the kernel folders it refreshed in the page column, comma-separated, each measured by a validate
@@ -652,7 +654,7 @@ Neither of the lists above names a defect of a kernel, or whose kernel it is.
 A change that states a measured number, a speed order, a correct or wrong result, or a hang is confirmed on a GPU
 before the pull request is ready. A statement that source or the ISA settles (`basis: source-semantics`) cites the
 public line, or says what this repository's source does and cites nothing (`CONTRIBUTING.md`), and needs no GPU; a
-number moved to another page, or a sentence shortened, with its numbers unchanged is no new claim. For each such
+line moved to another page unchanged, or a sentence shortened with its numbers unchanged, is no new claim. For each such
 change write a claim, and when it needs one a test, into `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs
 them on a GPU node of a development workspace, each on two GPUs, once this run has ended.
 
@@ -660,8 +662,8 @@ In `open` the claims are this run's output, not an option: a refreshed kernel an
 anew go to the GPUs this week, or not into the book. `python3 -I harness/automations/shepherd/scripts/book_verify.py
 unclaimed --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>` prints each line the change
 adds to a page with a measured number (a speedup and its time, a time, a ratio, a share, a bandwidth) that no claim's
-or copy's `new` text on that page states, a number the page held or one a removed line held aside; a script after
-this run refuses a pull request for which it prints a line. It reads numbers alone: a speed order or a correct or
+or copy's `new` text on that page states, a number the page held, or a line moved unchanged from any page, aside; a
+script after this run refuses a pull request for which it prints a line. It reads numbers alone: a speed order or a correct or
 wrong result with no number ("the fold is faster than the split", "slower from m 256 on") needs its claim as much,
 and no script will tell you that it is missing.
 
@@ -732,8 +734,8 @@ branch started from:
 
 - `harness/skills/kernel-optimization-book/maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly
   --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases`: every
-  candidate decided, at most one in five deferred, each deferral with its own reason, drifted pages taken until five
-  are refreshed, and each refreshed kernel folder with its claim.
+  candidate decided, at most one in five deferred, each decision that leaves the book with its own reason, drifted
+  pages taken until five are refreshed, and each refreshed kernel folder with its claim.
 - `python3 -I harness/automations/shepherd/scripts/book_verify.py unclaimed --manifest
   /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>`: no measured number added that no claim states.
 - `harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --corrections
