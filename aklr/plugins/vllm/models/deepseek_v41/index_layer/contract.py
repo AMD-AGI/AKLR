@@ -69,11 +69,11 @@ def _shared(description, shape, dtype, distribution, *, weight=False):
     )
 
 
-# the mono layer's inputs but its top-k (this layer's output) and its compressed pool, which it always reads
+# the mono layer's inputs but its top-k (this layer's output), its compressed pool, which it always reads, and aux
 _LAYER_INPUTS = {
     name: spec
     for name, spec in _MONO.inputs.items()
-    if name not in ("topk_indices", "comp_cache", "comp_block_table")
+    if name not in ("topk_indices", "comp_cache", "comp_block_table", "aux")
 }
 _INDEX_INPUTS = {
     # vLLM's: the index keys' pages are blocks of the same buffer as both pools'

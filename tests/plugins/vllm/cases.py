@@ -729,7 +729,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     # DeepSeek-V4.1-Flash's mono layer on vLLM shrunk to eight experts: two rows of a compressed (ratio 2) layer
-    # folding the owed post in, its pools two pages of 16 records
+    # folding the owed post in and capturing its input for DSpark, its pools two pages of 16 records
     PointSpec(
         contract_id="deepseek_v41_mono_layer@1.0",
         axes={
@@ -761,6 +761,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "token_to_req": "int32",
             "topk_indices": "int32",
             "comp_cache": "uint8",
+            "aux": "bfloat16",
             "comp_block_table": "int32",
             "hc_fn": "float32",
             "hc_scale": "float32",
@@ -798,7 +799,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "comb_out": "float32",
             "pre_out": "float32",
         },
-        attrs={"compressed": True, "ratio": 2, "fold": True, "topk": 6, "tp_size": 4},
+        attrs={"compressed": True, "ratio": 2, "fold": True, "topk": 6, "tp_size": 4, "capture": True},
         layout_variant_name="row_major",
     ),
     # DeepSeek-V4.1-Flash's mono index consumer on vLLM shrunk to eight experts: a verify step of six rows seeing

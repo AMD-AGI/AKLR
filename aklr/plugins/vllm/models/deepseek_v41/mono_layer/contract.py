@@ -204,7 +204,8 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
         "are the FFN seam's streams (residual_out) and mixes (post_out, comb_out, pre_out), which the next layer "
         "folds out with. A call with out_partial leaves out as this rank's partial for the next layer's call to sum "
         "(x_partial), in place of the group's last sum, and with shard_out its FFN seam by this rank's columns, which "
-        "the next call's attention seam takes with shard_in."
+        "the next call's attention seam takes with shard_in. With capture, the call also writes aux: each row's mean "
+        "over the streams its attention seam reads, the hidden state the DSpark draft takes of the layer's input."
     ),
     op_type="mono_layer",
     axes={
@@ -270,6 +271,14 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
         ),
         "topk": attr("Routed experts a token.", 6, 3, default=6, param_name="topk"),
         "tp_size": attr("Ranks of the TP group.", 4, default=4, param_name="tp_size"),
+        "capture": attr(
+            "Whether the call also writes aux: the streams its attention seam reads captured as one hidden state, as "
+            "the DSpark draft takes a target layer's input.",
+            False,
+            True,
+            default=False,
+            param_name="capture",
+        ),
     },
     constraints=(
         "compressed == (ratio > 0)",
@@ -357,6 +366,15 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
             "n_comp_pages",
             "comp_page",
             present_when="compressed",
+        ),
+        "aux": _step(
+            "Written in place with capture (else untouched): each row's mean over the four streams the attention seam "
+            "reads (the owed post folded in), the f32 sum of their bf16 values in stream order times 1/4, to bf16; "
+            "with shard_in, this rank's columns alone.",
+            ("n_tokens", HIDDEN),
+            _BF16,
+            mutable=True,
+            error_bounds=_STREAM_OUT_BOUND,
         ),
         "comp_block_table": _step(
             "Each request's compressed blocks: the pages of comp_cache. Unread where the layer is not compressed.",

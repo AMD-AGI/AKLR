@@ -9,6 +9,7 @@ each kind of layer (the target's 384 experts, top-6 and 128-wide window; the DSp
 The op is validated on idle cards, every card of the group: both launches need each card's every compute unit at
 once, and another process's work on a card is in both timings."""
 
+import torch
 import torch.distributed as dist
 
 from aklr.core.contract.baseline import DistOpBaseline
@@ -90,6 +91,7 @@ class MonoLayerBaseline(DistOpBaseline):
         shared_down,
         shared_down_scale,
         comp_cache=None,
+        aux=None,
         x_partial=False,
         out_partial=False,
         shard_in=False,
@@ -98,6 +100,7 @@ class MonoLayerBaseline(DistOpBaseline):
         fold=True,
         topk=6,
         tp_size=4,
+        capture=False,
         layout="row_major",
         out=None,
         residual_out=None,
@@ -110,8 +113,15 @@ class MonoLayerBaseline(DistOpBaseline):
         output buffers are not written); the rows' records written into swa_cache. The routed experts as vLLM's
         loader leaves them (``layout`` moe_shuffled). The hand-off flags change nothing: vLLM's runner sums every
         layer's MoE output over the group in the layer's last launch, and the next layer takes the sum whole.
-        ``select(normed, qr)``: an index source's selection into topk_indices between the launches."""
+        ``select(normed, qr)``: an index source's selection into topk_indices between the launches. ``capture``:
+        vLLM's capture of a DSpark target layer's input into ``aux`` before the launches (``DeepseekV4Model.
+        _run_layers``: the owed post's streams, then their mean)."""
         from vllm.models.deepseek_v41.amd.mono.runner import AttnWeights, MonoLayerWeights
+
+        if capture:
+            from vllm.model_executor.kernels.mhc import mhc_post_aiter
+
+            torch.mean(mhc_post_aiter(x, residual, post, comb) if fold else residual, dim=1, out=aux)
 
         swa_width = window_slots.shape[1]
         runner = self._runner(x.device, router_weight.shape[0], topk, swa_width)

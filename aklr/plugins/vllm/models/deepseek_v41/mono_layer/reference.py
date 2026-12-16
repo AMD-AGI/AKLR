@@ -391,6 +391,21 @@ def _moe(call, x):
     return _bf(out + shared), unsure
 
 
+def _aux(calls, call, streams, rank):
+    """The capture: each row's mean over the attention seam's streams, the f32 sum of their bf16 values in stream
+    order times 1/4, to bf16; a sharded seam (shard_in) writes the rank's columns alone."""
+    total = streams[:, 0]
+    for h in range(1, HC):
+        total = total + streams[:, h]
+    mean = _bf(total * (1.0 / HC)).bfloat16()
+    if not _shard_in(calls, call):
+        return mean
+    columns = _columns(len(calls))[rank]
+    aux = call["aux"].clone()
+    aux[:, columns] = mean[:, columns]
+    return aux
+
+
 class MonoLayerReference(DistOpReference):
     """The layer on every rank: each rank's front on its own weights, the group's attention outputs summed in rank
     order, each rank's FFN seam and MoE, the group's MoE outputs summed in rank order.
@@ -436,6 +451,8 @@ class MonoLayerReference(DistOpReference):
         if _shard_out(calls, call):
             columns = _columns(tp)[rank]
             expected["shard_columns"] = torch.tensor([columns.start, columns.stop])
+        if "aux" in call:  # an index layer's call has none
+            expected["aux"] = _aux(calls, call, fronts[rank][0][0], rank) if call["capture"] else call["aux"]
         return expected
 
     def check(self, outputs, expected, schema):
