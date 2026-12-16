@@ -441,8 +441,10 @@ current attempts since the recorded start. It writes the index and measurements 
 `/tmp/gh-aw/agent/shepherd-campaigns/` before the agent starts.
 
 [progress.py](scripts/campaign/progress.py) computes `progress.json` from validated experiments.
-It reports minimum and geometric mean direct speedups over the target's pinned comparator and
-`remaining_gpu_minutes`. Running pods reserve their full allocation. For completed attempts the estimate
+It reports minimum and geometric mean direct speedups by measured comparator. For reoptimization,
+the worker also benchmarks the original and published sources with the same Forge task driver,
+including regression-only Points. The `incumbent` summary records those ratios separately from
+AKLR admission. Running pods reserve their full allocation. For completed attempts the estimate
 uses elapsed minutes from pod readiness through workflow completion, rounded up and capped by the
 allocation. When readiness is unknown the estimate starts at provisioning.
 Shepherd judges the goal against one verified experiment and compares only

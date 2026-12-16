@@ -161,24 +161,37 @@ def measure(result, targets, experiment_id, issue):
         scoped = list(measured.values())
     else:
         scoped = [measured.get(axes_key(axes), {}) for axes in points]
-    if not all(
+    if not scoped or not all(
         point.get("opponent") in OPPONENTS and is_positive_finite(point.get("direct_speedup"))
         for point in scoped
     ):
         return None
     opponents = {point["opponent"] for point in scoped}
-    if len(opponents) != 1:
-        return None
-    speedups = [float(point["direct_speedup"]) for point in scoped]
-    return {
+    measurement = {
         "id": experiment_id,
         "start_from": start_from,
         "target": {"schema": claimed["schema"], "points": points},
-        "opponent": opponents.pop(),
-        "min_speedup": min(speedups),
-        "geomean_speedup": statistics.geometric_mean(speedups),
-        "count": len(speedups),
+        "count": len(scoped),
     }
+    if len(opponents) == 1:
+        speedups = [float(point["direct_speedup"]) for point in scoped]
+        measurement.update(
+            opponent=opponents.pop(),
+            min_speedup=min(speedups),
+            geomean_speedup=statistics.geometric_mean(speedups),
+        )
+    if all(
+        is_positive_finite(point.get("original_ms")) and is_positive_finite(point.get("delivered_ms"))
+        for point in measured.values()
+    ):
+        ratios = {key: p["original_ms"] / p["delivered_ms"] for key, p in measured.items()}
+        selected = [ratios[axes_key(p["axes"])] for p in scoped]
+        measurement["incumbent"] = {
+            "min_speedup": min(selected),
+            "geomean_speedup": statistics.geometric_mean(selected),
+            "all_points_min": min(ratios.values()),
+        }
+    return measurement if "opponent" in measurement or "incumbent" in measurement else None
 
 
 def calculate(status, index, output_dir, issue, now, limit):

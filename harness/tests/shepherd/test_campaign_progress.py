@@ -80,6 +80,24 @@ def calculate(output_dir, campaigns, status=None, complete=True, limit=512):
     return progress.calculate(request_status, index, output_dir, "5", NOW, limit)
 
 
+def test_reoptimization_measures_the_original_kernel_separately(tmp_path):
+    value = result("c70", {256: 1.038, 512: 1.222, 1024: 1.15}, points=[{"m": 256}, {"m": 512}])
+    for point, old, new in zip(value["validation"]["points"], [12, 14, 25], [10, 10, 26]):
+        point["original_ms"] = old / 1000
+        point["delivered_ms"] = new / 1000
+    write(tmp_path, "70/result.json", value)
+    record = run_record(returned=["result.json"])
+    measured = calculate(tmp_path, {"70": record})["measurements"][0]
+    assert measured["opponent"] == "baseline"
+    assert measured["incumbent"]["geomean_speedup"] == pytest.approx((1.2 * 1.4) ** 0.5)
+    assert measured["incumbent"]["all_points_min"] == pytest.approx(25 / 26)
+    value["validation"]["points"][0]["opponent"] = "incumbent"
+    write(tmp_path, "70/result.json", value)
+    mixed = calculate(tmp_path, {"70": record})["measurements"][0]
+    assert mixed["incumbent"] == measured["incumbent"]
+    assert "geomean_speedup" not in mixed
+
+
 def test_read_status_takes_the_budget_line_and_target_rows():
     assert read_status() == {
         "goal_line": GOAL,

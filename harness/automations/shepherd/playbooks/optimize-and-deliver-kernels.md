@@ -199,6 +199,12 @@ with positive `remaining_gpu_minutes`. When the open PR backlog blocks new work,
 Use each Point's `direct_speedup` over the target's pinned comparator. Review every Point for delivery,
 including those outside the goal.
 
+For a goal against the original kernel, use the measurement's `incumbent` summary. It compares the
+original and published sources on the same driver (`original_ms / delivered_ms` per Point).
+`all_points_min` includes regression-only Points. AKLR admission can independently compare against
+aiter. If the requested comparison is missing, report the gap in evidence. Keep loop estimates
+separate from the verified result.
+
 - **Verified result**: `stage: validated`, the pinned comparator, changes only under `aklr/**`,
   `tests/**` or `harness/skills/kernel-optimization-book/**` (never `aklr/core/runtime/**`), and no
   Point slower on `reoptimize`. Record it as the best only if it beats the target's current best.
@@ -239,6 +245,8 @@ A merged PR finishes its target, and an owner's closure stands. Leave CI failure
 **Close** when no run is open and no target is eligible: deliver each target's best verified result, write
 the final status, then `shepherd:done`, or
 `shepherd:idle` when the deadline or budget stopped a target short of the goal.
+Give a threshold gap only for Reach. For Maximize, report the best measured gain and the reason
+exploration ended. A resource limit leaves the achievable maximum unknown.
 
 ## Output format
 

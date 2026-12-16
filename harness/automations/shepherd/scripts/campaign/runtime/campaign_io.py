@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import tempfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -301,7 +302,36 @@ def direct_speedup(record):
     return float(value) if is_positive_finite(value) else None
 
 
-def summarize_validation(spec, report_dir, clone, base):
+def compare_original(spec, summary, clone, start, forge_task):
+    """AKLR may time a replacement against the provider baseline even on reoptimization."""
+    sys.path.insert(0, str(Path(forge_task).parent))
+    from forge_task import schema, workspace
+
+    original = json.loads(read_git(clone, "show", f"{start}:{spec['target']['schema']}"))
+    delivered = schema.load(Path(clone) / summary["schema_path"])
+    points = {axes_key(point["axes"]): point for point in summary["points"]}
+    with tempfile.TemporaryDirectory() as folder:
+        for field, data in (("original_ms", original), ("delivered_ms", read_json_file(delivered.path))):
+            sources = {Path(f["path"]).name: f["content"] for f in data["kernel"]["sources"]}
+            run = workspace.materialize(
+                delivered,
+                Path(folder) / field,
+                aklr_root=Path(clone),
+                language=data["kernel"]["language"],
+                starting_kernel=sources,
+                anchor="start",
+            )
+            bench = workspace.run_driver(run, "--bench-mode")
+            bench.check_returncode()
+            times = dict(re.findall(r"^case_ms: (\S+) ([0-9.]+)$", bench.stdout, re.MULTILINE))
+            for workload in delivered.workloads:
+                ms = float(times[workload.case_id])
+                if not is_positive_finite(ms):
+                    raise ValueError(f"no usable {field} for {workload.case_id}")
+                points[axes_key(workload.axes)][field] = ms
+
+
+def summarize_validation(spec, report_dir, clone, base, forge_task=None):
     target_schema_path = spec["target"]["schema"]
     target_path = PurePosixPath(target_schema_path)
     start_from = spec.get("start_from")
@@ -398,6 +428,8 @@ def summarize_validation(spec, report_dir, clone, base):
             f"{len(summary['missing_points'])} of the schema's {len(workloads)} Points have no complete measurement"
             f" of {delivered_schema_path} in the report"
         )
+    if forge_task and spec["mode"] == "reoptimize" and not summary["problems"]:
+        compare_original(spec, summary, clone, start_rev, forge_task)
     return summary
 
 
@@ -529,7 +561,7 @@ def main(argv):
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
     elif command == "validation":
-        summary = summarize_validation(spec, *args[1:4])
+        summary = summarize_validation(spec, *args[1:])
         print(json.dumps(summary))
         return 1 if summary["problems"] else 0
     else:
