@@ -1,5 +1,6 @@
-"""python3 -m fuse_kernel daily-recipe --inferencex DIR --lane ID --family F --out FILE: a model's daily e2e recipe
-from the InferenceX lane its owners run, every source and deviation in the recipe's notes (CPU)."""
+"""python3 -m fuse_kernel daily-recipe --inferencex DIR --lane ID --family F --out FILE [--agentx-points LIST
+--agentx-out FILE]: a model's daily e2e recipe, and its AgentX points' recipe, from the InferenceX lane its owners run,
+every source and deviation named (CPU)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     dr = sub.add_parser(
         "daily-recipe",
-        help="a model's daily e2e recipe from an InferenceX lane, its sources and deviations in its notes (CPU)",
+        help="a model's daily e2e recipe and AgentX recipe from an InferenceX lane, its sources and deviations named (CPU)",
     )
     from . import daily_recipe
 

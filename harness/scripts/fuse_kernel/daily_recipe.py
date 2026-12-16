@@ -417,10 +417,32 @@ def add_arguments(p) -> None:
     p.add_argument("--model-id", default=None, help="e2e.yaml's id (default <model-prefix>-<precision>)")
     p.add_argument("--display-name", default=None)
     p.add_argument("--family", required=True, help="e2e.yaml's family: the recipe's directory")
-    p.add_argument("--out", required=True, help="the recipe file to write")
+    p.add_argument("--out", default=None, help="the daily e2e recipe file to write")
+    p.add_argument(
+        "--agentx-points",
+        default=None,
+        help="the lane's AgentX points to write a recipe for: CONC[@kv=dram+tp=4...] comma-separated, or a YAML file "
+        "(see agentx_recipe.py); with --agentx-out",
+    )
+    p.add_argument("--agentx-out", default=None, help="the AgentX recipe file to write")
+    p.add_argument(
+        "--precision", default=None, help="agentx.yaml's precision of the model (default the lane's)"
+    )
 
 
 def run(args) -> int:
+    if bool(args.agentx_points) != bool(args.agentx_out):
+        raise SystemExit("daily-recipe: --agentx-points and --agentx-out go together")
+    if not args.out and not args.agentx_out:
+        raise SystemExit(
+            "daily-recipe: --out (the daily e2e recipe), --agentx-out (its AgentX points) or both"
+        )
+    if args.agentx_out:
+        from . import agentx_recipe
+
+        agentx_recipe.run(args)
+        if not args.out:
+            return 0
     recipe, block = build(args)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
