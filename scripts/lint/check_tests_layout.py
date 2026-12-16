@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Check the layout rules of tests/AGENTS.md that ruff cannot: run from the repository root."""
+"""Check the layout of tests/, which ruff cannot: run from the repository root.
+
+Every directory has an ``__init__.py``; ``tests/<path>/test_<what>.py`` tests code in ``aklr/<path>/``
+(``tests/benchmarks/`` tests ``benchmarks/`` at the repository root); no module imports a ``test_*.py`` or
+a ``conftest.py``; a fixture is in a ``conftest.py`` or a test module, and a ``conftest.py`` holds fixtures
+and hooks only; no ``unittest.TestCase``."""
 
 import ast
 import sys
@@ -54,6 +59,21 @@ def main() -> int:
                         errors.append(
                             f"{path}:{node.lineno}: fixture {node.name} outside conftest.py and test_*.py"
                         )
+            elif isinstance(node, ast.ClassDef):
+                if any(ast.unparse(base).rpartition(".")[2] == "TestCase" for base in node.bases):
+                    errors.append(
+                        f"{path}:{node.lineno}: {node.name}: a unittest.TestCase; write plain "
+                        "`def test_<behaviour>` functions with bare assert"
+                    )
+        if path.name == "conftest.py":
+            for node in ast.parse(path.read_text(), str(path)).body:
+                if not isinstance(node, ast.FunctionDef) or node.name.startswith("pytest_"):
+                    continue
+                if not any("fixture" in ast.unparse(decorator) for decorator in node.decorator_list):
+                    errors.append(
+                        f"{path}:{node.lineno}: {node.name}: a conftest.py holds fixtures and hooks only; "
+                        "shared code goes in a plain module beside the tests"
+                    )
     print("\n".join(errors), file=sys.stderr, end="\n" if errors else "")
     return bool(errors)
 

@@ -1,5 +1,5 @@
 ---
-title: "MLA of one query token per request over a page-size-1 fp8 latent cache, 12 heads, bf16 query, in Gluon (Kimi-K3, 1–256 requests): one source, a schedule per request count, two launches — fp32 partials over 32 interleaved splits, value blocks sized to keep 256 programs at 1–8 requests; bf16 partials from 24 requests, 8 contiguous splits from 40; lowest 1.31"
+title: "MLA in Gluon, one bf16 query per request, page-size-1 fp8 latent cache, 12 heads, 1–256 requests — a schedule per request count, two launches"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]
@@ -7,9 +7,9 @@ regimes: ["one query token per request", "12 heads", "requests 1-8", "requests 1
 accuracy: bounded
 gens: [gfx950]
 triton: 3.8.0
-basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the rest is read from the kernel's source"
+basis: "measured N=1 for the speedups, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over SGLang 0.5.23's own Triton attention for the call (its Lean kernel from 8 requests, else its grouped split-K kernel), as stored with the kernel, one run", value: "pool of 655,361 rows / of 4,194,304 rows: 5.797 / 5.419 at 1 request, 4.224 / 4.011 at 2, 4.606 / 4.069 at 4, 5.8 / 6.098 at 8, 3.298 / 3.329 at 12, 3.505 / 3.136 at 16, 2.335 / 2.397 at 24, 1.986 / 2.085 at 32, 1.31 / 1.347 at 40, 1.374–1.872 / 1.396–2.163 at 48–80, 1.909–3.35 / 2.426–3.939 at 88–256", gpu: MI355X, workload: "12 heads, bf16 query of 576, fp8 cache rows of 576; 36 request counts from 1 to 256, 8,192 rows a request up to 80 requests and 655,360 rows in all above; two pool sizes", date: "2026-12"}
+  - {metric: "speedup over SGLang 0.5.23's own Triton attention for the call (its Lean kernel from 8 requests, else its grouped split-K kernel), one run", value: "pool of 655,361 rows / of 4,194,304 rows: 5.797 / 5.419 at 1 request, 4.224 / 4.011 at 2, 4.606 / 4.069 at 4, 5.8 / 6.098 at 8, 3.298 / 3.329 at 12, 3.505 / 3.136 at 16, 2.335 / 2.397 at 24, 1.986 / 2.085 at 32, 1.31 / 1.347 at 40, 1.374–1.872 / 1.396–2.163 at 48–80, 1.909–3.35 / 2.426–3.939 at 88–256", gpu: MI355X, workload: "12 heads, bf16 query of 576, fp8 cache rows of 576; 36 request counts from 1 to 256, 8,192 rows a request up to 80 requests and 655,360 rows in all above; two pool sizes", date: "2026-12"}
 ---
 
 # MLA of one query token per request in Gluon (12 heads, fp8 latent cache, 1–256 requests): a schedule per request count
@@ -18,17 +18,10 @@ One Gluon source for an absorbed MLA attention with one query token a request: 1
 latent and 64 rotary values, and a page-size-1 fp8 cache whose rows a CSR pair names per request. `run` picks one
 of seven schedules by the request count and every schedule is two launches, partials and a merge, with no atomic.
 The schedules differ in how a request's rows are cut, how many value columns a program takes, and in what
-precision the partials are kept. This page has the stored sizes, what each band launches, and the two schedules
+precision the partials are kept. This page has the measured sizes, what each band launches, and the two schedules
 read in full: 1 request and 40–256. The same op at 96 heads in FlyDSL is
 [cases/mla_one_query_fp8_pool_96_heads](mla_one_query_fp8_pool_96_heads.md); Gluon's decisions for one query
 token over a long KV are in [triton/attention](../triton/attention.md) §1, §2 and §10.
-
-The kernels this page describes are written whole under `sources/mla_one_query_gluon_12_heads/` from the delivered files
-(CONTRIBUTING.md § Code):
-
-| File under `sources/mla_one_query_gluon_12_heads/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | Gluon, one query token a request, 12 heads, bf16 query, fp8 cache rows of 576: seven schedules by request count, each a partial launch over splits of the rows, then a merge launch; bf16 MFMAs for the logits, f16 (bf16 at 12 and 16 requests) for the values; 1–256 requests (72 sizes) | 2,152 |
 
 ## Applies when
 
@@ -41,35 +34,34 @@ The kernels this page describes are written whole under `sources/mla_one_query_g
   write. The baseline is what SGLang 0.5.23 runs there as a CUDA graph bakes it: its Lean kernel from 8 requests
   on, else its grouped split-K kernel at the splits SGLang's own rule picks, with the backend's buffers allocated
   once. Each baseline call also computes those splits as SGLang does once a forward (`torch.diff(kv_indptr)`, then
-  `get_num_kv_splits_triton`), so the stored ratios set the kernel against attention plus these two small kernels.
+  `get_num_kv_splits_triton`), so the ratios set the kernel against attention plus these two small kernels.
 - **Sizes.** 36 request counts: 1, 2, 4, 8, 12, 16, 24, 32, then every 8 from 40 to 256, each at a pool of
   655,361 rows and at one of 4,194,304. A request has 8,192 rows on average up to 80 requests; above, the call has
   655,360 rows in all, 7,447 a request at 88 and 2,560 at 256. Lengths are unequal and sum to the table. `run`
   raises a `KeyError` for any other request count.
 - **Accuracy.** `bounded`: `output` is held to an SQNR floor of 20 dB against an fp32 reference, and nothing is
-  asked across runs. The check stored with each of the 72 sizes reads passed. The bound's note puts SGLang's own
-  kernel, which rounds the query and the softmax weights to fp8, at about 27–29 dB on these sizes; this kernel's
-  own SQNR is not stored.
-- **Toolchain.** The kernel requires Triton 3.8 or later; the version of the stored run is not recorded.
+  asked across runs. Accuracy passed at all 72 sizes. SGLang's own kernel rounds the query and the softmax
+  weights to fp8; this kernel's own SQNR is not recorded.
+- **Toolchain.** The kernel requires Triton 3.8 or later; the version of the run is not recorded.
 
 ## Counter-signals
 
 - **The lowest sizes sit just past a schedule switch.** 1.31 and 1.347 at 40 requests, 1.374 and 1.396 at 48
-  *(field, E1)*; no stored size is under 1.05. From 32 to 40 requests the kernel's stored time goes from 142 to
+  *(field, E1)*. From 32 to 40 requests the kernel's time goes from 142 to
   233 µs at the smaller pool and from 167 to 304 µs at the larger, for a quarter more rows *(field, E1)*. 32
   requests run 16 splits a request, 512 programs; 40 run 8 splits, 320 programs that each walk twice the rows
   (§ Mechanism). The two schedules were not timed at one request count.
-- **Above 80 requests the stored sizes get shorter, not larger.** The total stays 655,360 rows, so the time
+- **Above 80 requests the measured sizes get shorter, not larger.** The total stays 655,360 rows, so the time
   falls from 247 µs at 80 requests to 179 µs at 256 at the smaller pool *(field, E1)* and the speedup rises with
-  it. Nothing is stored for many long requests.
+  it. Nothing was measured for many long requests.
 - **The two pools take different load paths.** A cache of 2 GiB or more is read through 64-bit addresses
   (`gl.load` and `global_load_to_shared` in place of buffer loads); the pool of 4,194,304 rows is 2.25 GiB and
-  takes them, the other does not. The larger pool stored the longer time at 31 of the 36 request counts
+  takes them, the other does not. The larger pool took the longer time at 31 of the 36 request counts
   *(field, E1)*; how much of that is the pool's size and how much the load path was not separated.
-- **About 22% of the file is not reachable from `run`.** Two schedules, for 128 and for 256 requests with their
-  device functions (lines 291–529 and 1253–1491), are in no entry of the schedule table: 128 and 256 requests run
+- **About 22% of the source is not reachable from `run`.** Two schedules, for 128 and for 256 requests with their
+  device functions, are in no entry of the schedule table: 128 and 256 requests run
   the 40–256 schedule. A third function, a generic one-launch kernel, runs only when the 12- and 16-request
-  schedule's test on shapes and dtypes fails. None of these was checked or timed by a stored size
+  schedule's test on shapes and dtypes fails. None of these was checked or timed
   ([triton/tuning](../triton/tuning.md) §14).
 - **Scratch is allocated in every call.** Every schedule calls `torch.empty` or `new_empty` for its partials and
   statistics before the two launches; every schedule but the 12- and 16-request one also allocates an output it
@@ -84,10 +76,10 @@ The kernels this page describes are written whole under `sources/mla_one_query_g
 
 ## Mechanism
 
-The seven schedules, from the host functions (grid and warps) and the stored values *(field, E1)*; speedups and
+The seven schedules, from the host functions (grid and warps) and the measured values *(field, E1)*; speedups and
 times are given as smaller pool / larger pool:
 
-| Requests | Splits a request | Partial launch: programs × warps | Merge launch: programs | Stored speedup | Kernel, µs |
+| Requests | Splits a request | Partial launch: programs × warps | Merge launch: programs | Speedup | Kernel, µs |
 |---|---|---|---|---|---|
 | 1 | 32 | 256 × 4 (8 blocks of 64 value columns) | 192 | 5.797 / 5.419 | 16.1 / 17.3 |
 | 2 | 32 | 256 × 4 (4 blocks of 128) | 192 | 4.224 / 4.011 | 19.6 / 25.9 |
@@ -160,8 +152,6 @@ the split is a contiguous span of ⌈length / 512⌉ · 64 rows, walked in block
 - **A log-sum-exp output.** The statistics hold each split's max and sum; no merge writes them out.
 
 ## Code
-
-The whole source is `sources/mla_one_query_gluon_12_heads/kernel_1.py`: port from the file.
 
 ### 1. The value block that keeps the grid at 256 programs
 
@@ -247,7 +237,7 @@ From `_m64_mla_split` and its softmax helper. `SPLITS` is 8 and `BLOCK_TOKENS` 6
 
 ## Result
 
-Nothing was timed for this page. What is stored with the kernel *(field, E1)*, against the baseline of § Applies
+Nothing was timed for this page. One run of the kernel *(field, E1)*, against the baseline of § Applies
 when, smaller pool / larger pool: 5.797 / 5.419 at 1 request, 4.224 / 4.011 at 2, 4.606 / 4.069 at 4, 5.8 / 6.098
 at 8, 3.298 / 3.329 at 12, 3.505 / 3.136 at 16, 2.335 / 2.397 at 24, 1.986 / 2.085 at 32, 1.31 / 1.347 at 40,
 1.374 / 1.396 at 48, 1.411 / 1.672 at 56, 1.612 / 1.414 at 64, 1.591 / 2.006 at 72, 1.872 / 2.163 at 80, then
@@ -260,4 +250,4 @@ any size with more than 8,192 rows a request; any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] 12 heads, bf16 query, fp8 cache rows of 576, `sm_scale` 0.0722, baseline SGLang 0.5.23's own Triton attention as a CUDA graph bakes it; 72 sizes, requests: speedup (µs) at a pool of 655,361 rows / of 4,194,304 rows: 1: 5.797 (16.1) / 5.419 (17.3); 2: 4.224 (19.6) / 4.011 (25.9); 4: 4.606 (34.6) / 4.069 (33.4); 8: 5.8 (43.4) / 6.098 (46.1); 12: 3.298 (78.1) / 3.329 (74.1); 16: 3.505 (60.7) / 3.136 (98.0); 24: 2.335 (115.0) / 2.397 (132.0); 32: 1.986 (142.0) / 2.085 (167.0); 40: 1.31 (233.0) / 1.347 (304.0); 48: 1.374 (268.0) / 1.396 (322.0); 56: 1.411 (268.0) / 1.672 (283.0); 64: 1.612 (260.0) / 1.414 (399.0); 72: 1.591 (287.0) / 2.006 (289.0); 80: 1.872 (247.0) / 2.163 (305.0); 88–256 in steps of 8: 1.909–3.35 (157.0–253.0) / 2.426–3.939 (178.0–276.0), 2.947 (179.0) / 3.671 (197.0) at 256; none below 1.05; the larger pool's time is the longer at 31 of the 36 request counts; the accuracy check stored with every size reads passed (MLA, one query token a request, 12 heads, Gluon)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] 12 heads, bf16 query, fp8 cache rows of 576, `sm_scale` 0.0722, baseline SGLang 0.5.23's own Triton attention as a CUDA graph bakes it; 72 sizes, requests: speedup (µs) at a pool of 655,361 rows / of 4,194,304 rows: 1: 5.797 (16.1) / 5.419 (17.3); 2: 4.224 (19.6) / 4.011 (25.9); 4: 4.606 (34.6) / 4.069 (33.4); 8: 5.8 (43.4) / 6.098 (46.1); 12: 3.298 (78.1) / 3.329 (74.1); 16: 3.505 (60.7) / 3.136 (98.0); 24: 2.335 (115.0) / 2.397 (132.0); 32: 1.986 (142.0) / 2.085 (167.0); 40: 1.31 (233.0) / 1.347 (304.0); 48: 1.374 (268.0) / 1.396 (322.0); 56: 1.411 (268.0) / 1.672 (283.0); 64: 1.612 (260.0) / 1.414 (399.0); 72: 1.591 (287.0) / 2.006 (289.0); 80: 1.872 (247.0) / 2.163 (305.0); 88–256 in steps of 8: 1.909–3.35 (157.0–253.0) / 2.426–3.939 (178.0–276.0), 2.947 (179.0) / 3.671 (197.0) at 256; the larger pool's time is the longer at 31 of the 36 request counts; accuracy passed at every size (MLA, one query token a request, 12 heads, Gluon)

@@ -119,8 +119,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.933,
-      "microseconds": 18.5
+      "speedup": 0.934,
+      "microseconds": 19.3
     },
     {
       "axes": {
@@ -130,8 +130,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.928,
-      "microseconds": 32.3
+      "speedup": 0.956,
+      "microseconds": 32.5
     },
     {
       "axes": {
@@ -141,8 +141,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.199,
-      "microseconds": 38.0
+      "speedup": 1.227,
+      "microseconds": 38.1
     },
     {
       "axes": {
@@ -152,7 +152,7 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.147,
+      "speedup": 1.158,
       "microseconds": 46.9
     },
     {
@@ -163,8 +163,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.238,
-      "microseconds": 50.0
+      "speedup": 1.235,
+      "microseconds": 50.2
     },
     {
       "axes": {
@@ -174,8 +174,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 0.967,
-      "microseconds": 55.8
+      "speedup": 0.965,
+      "microseconds": 55.5
     },
     {
       "axes": {
@@ -185,8 +185,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.299,
-      "microseconds": 76.6
+      "speedup": 1.307,
+      "microseconds": 76.5
     },
     {
       "axes": {
@@ -196,7 +196,7 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.165,
+      "speedup": 1.173,
       "microseconds": 101.0
     },
     {
@@ -207,8 +207,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.062,
-      "microseconds": 117.0
+      "speedup": 1.08,
+      "microseconds": 116.0
     },
     {
       "axes": {
@@ -218,8 +218,8 @@
         "max_seq_len": 310080
       },
       "accuracy": "passed",
-      "speedup": 1.107,
-      "microseconds": 180.0
+      "speedup": 1.106,
+      "microseconds": 181.0
     }
   ],
   "layout_variants": {
