@@ -13,6 +13,11 @@ aiter of sglang's ROCm images has no such interface, so the calls never reach AK
 calls at sglang's functions instead, under the conditions of the provider's selectors: what an op does not serve
 stays aiter's, which sglang's function then calls as before.
 
+GLM-5.3-Flash's layer (``glm5_next.py``) fuses its attention post with its FFN pre only up to 16 tokens, the range
+sglang measured aiter's fused kernel ahead of the separate post and pre; above it the layer answers ``None`` and its
+caller runs ``hc_post`` and ``hc_pre``. A route around the layer's boundary asks ``mhc_fused_post_pre`` there: a
+Point the op serves is one launch chain in place of the two ops, and one it declines stays the layer's ``None``.
+
 Nothing here reads a tensor's values or waits for the GPU: the calls run inside sglang's CUDA graph captures."""
 
 from __future__ import annotations
@@ -25,6 +30,11 @@ __all__: list[str] = []
 
 # aiter's default, which its ops run with when sglang passes no norm weight (nothing reads it then)
 _AITER_NORM_EPS = 1e-6
+
+# sglang 1.0.0's glm5_next.py: the tokens up to which its layer fuses the boundary itself
+# (_MHC_FUSED_BOUNDARY_MAX_TOKENS), and the post multiplier of its mHC pre (_MHC_POST_MULT_VALUE)
+_GLM5_NEXT_FUSED_BOUNDARY_MAX_TOKENS = 16
+_GLM5_NEXT_POST_MULTIPLIER = 2.0
 
 
 def _norm_eps(norm_weight, norm_eps, rms_eps):
@@ -135,3 +145,54 @@ def _try_aiter_fused_mhc_post_pre(
         return out
     next_post_mix, next_comb_mix, layer_input_out, next_residual = out
     return next_residual, layer_input_out, next_post_mix.squeeze(-1), next_comb_mix, norm_weight is not None
+
+
+@sglang_route(
+    "sglang.srt.models.glm5_next.Glm5NextDecoderLayer.hc_ffn_post_pre", versions=("1.0.0",), around=True
+)
+def _glm5_next_hc_ffn_post_pre(
+    orig, self, hidden_states, residual, h_res, h_post, out_norm_weight, out_norm_eps
+):
+    """GLM-5.3-Flash's fused attention post + FFN pre above the tokens sglang fuses itself: one
+    ``mhc_fused_post_pre`` call, returned as the layer returns its own, (layer_input, streams as (tokens,
+    4 * hidden), comb mix as (tokens, 16), post mix as (tokens, 4), whether the norm was applied). ``None``, the
+    layer's answer for a boundary it does not fuse, where the op declines: the layer's caller then runs the
+    separate post and pre. Up to sglang's cut the layer's own code runs."""
+    tokens, hidden = hidden_states.shape
+    if tokens <= _GLM5_NEXT_FUSED_BOUNDARY_MAX_TOKENS:
+        return orig(
+            self,
+            hidden_states=hidden_states,
+            residual=residual,
+            h_res=h_res,
+            h_post=h_post,
+            out_norm_weight=out_norm_weight,
+            out_norm_eps=out_norm_eps,
+        )
+    config = self.config
+    streams = config.hc_mult
+    fused = _try_aiter_fused_mhc_post_pre(
+        hidden_states,
+        residual.view(tokens, streams, hidden),
+        h_post.view(tokens, streams),
+        h_res.view(tokens, streams, streams),
+        self.hc_ffn_fn,
+        self.hc_ffn_scale,
+        self.hc_ffn_base,
+        config.rms_norm_eps,
+        config.hc_eps,
+        _GLM5_NEXT_POST_MULTIPLIER,
+        config.hc_sinkhorn_iters,
+        out_norm_weight,
+        out_norm_eps,
+    )
+    if isinstance(fused, FallbackReason):
+        return None
+    next_residual, layer_input, post, comb, norm_fused = fused
+    return (
+        layer_input,
+        next_residual.reshape(tokens, -1),
+        comb.reshape(tokens, streams * streams),
+        post.reshape(tokens, streams),
+        norm_fused,
+    )
