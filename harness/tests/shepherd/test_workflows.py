@@ -3418,7 +3418,8 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert {"bash", "edit"} <= set(mine["tools"])
     on = front[True]
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
-    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * 0"]
+    # daily: book_week.py starts a window once a whole week has passed, a backlog a week a day
+    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * *"]
     # a GPU check cancelled after its fallback wrote results still hands them on
     assert on["workflow_run"] == {
         "workflows": [VERIFY],
@@ -3426,10 +3427,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "branches": ["main"],
         "conclusion": [*WORKFLOW_RUN_CONCLUSIONS, "cancelled"],
     }
-    assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
+    assert list(on["workflow_dispatch"]["inputs"]) == ["since", "verify_run"]
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False
-    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 5000
+    assert front["max-turns"] == 600 and 0 < front["max-ai-credits"] <= 5000
 
     outputs = front["safe-outputs"]
     assert set(outputs) - BUILT_IN_OUTPUTS == {
@@ -3506,6 +3507,18 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$BOOK_WEEK" phase "${given[@]}")' in decide_step["run"]
     assert 'gh run download "$VERIFY_RUN" -n book-verify-results' in decide_step["run"]
     assert '"$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")' in decide_step["run"]
+    # the update follows a workflow_run's GPU check, or one a person names on any ref
+    relay = "${{ github.event.workflow_run.id || inputs.verify_run }}"
+    assert decide_step["env"]["VERIFY_RUN"] == relay
+    for step in (*agent["steps"], *residue["steps"]):
+        assert step.get("env", {}).get("VERIFY_RUN", relay) == relay, step.get("name")
+    named = subprocess.run(
+        ["bash", "-c", decide_step["run"]],
+        env={**os.environ, "VERIFY_RUN": "1; true"},
+        capture_output=True,
+        text=True,
+    )
+    assert named.returncode == 1 and "verify_run is a run's number" in named.stdout
     assert "needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'" in agent["if"]
     assert set(jobs["safe_outputs"]["needs"]) >= {"gate", "residue"}
     assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
@@ -3515,6 +3528,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$VERIFY" forbidden --base "$base"' in residue_run
     assert '"$VERIFY" outside --base "$before"' in residue_run
     assert '"$VERIFY" uncovered --base "$base"' in residue_run
+    # in the opening phase a measured number a page gains is one of the run's claims, or no pull request opens
+    assert '"$VERIFY" unclaimed --manifest "$RUNNER_TEMP/claims/manifest.json" --base "$base"' in residue_run
+    (claims,) = [step for step in residue["steps"] if step.get("name") == "Take the opening run's claims"]
+    assert claims["with"]["name"] == "book-verify" and claims["if"] == "needs.gate.outputs.phase == 'open'"
     (phase_step,) = [
         step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
     ]
@@ -3524,6 +3541,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         ("update", "push_to_pull_request_branch,update_pull_request", False),
         ("open", "create_pull_request", False),
         ("open", "create_pull_request,mark_pull_request_as_ready_for_review", True),
+        # an agent that reported its task incomplete writes nothing, in either phase: the incomplete job fails the
+        # run, and safe_outputs, which needs this job, publishes nothing
+        ("open", "create_pull_request,report_incomplete", True),
+        ("open", "report_incomplete", False),
     ):
         done = subprocess.run(
             ["bash", "-c", phase_step["run"]],
@@ -3545,6 +3566,15 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert handover["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
     assert handover["env"]["STATE_DIR"] == "/tmp/gh-aw/agent/book-weekly"
     assert '"$TOOLS/book_weekly.py" prs --since "$since" --until "$until"' in handover["run"]
+    assert "--under aklr/plugins/ --out" in handover["run"]
+    # the drifted case pages are the refresh's work; a page the last opening run found nothing to refresh on is last
+    assert '"$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt"' in handover["run"]
+    assert '--reviewed "$STATE_DIR/earlier"' in handover["run"]
+    assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR"' in handover["run"]
+    assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "book_case_kernels.py").is_file()
+    assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "cases").is_dir() and (
+        REPOSITORY / "stack.json"
+    ).is_file()
     assert '"$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"' in handover["run"]
     assert 'gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"' in handover["run"]
     assert "|| true" not in handover["run"]
@@ -3555,10 +3585,15 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
 
     prompt = " ".join(prompt.split())
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
-    assert "book_budget.py --check <base> --weekly" in prompt and "--check origin/main" not in prompt
+    assert "book_budget.py --check <base> --corrections" in prompt and "--check origin/main" not in prompt
+    assert "--weekly" not in prompt and "book_weekly.py decisions /tmp/gh-aw/agent/book-weekly" in prompt
     assert "--base origin/main" not in prompt
     assert "`<base>` is `git merge-base HEAD origin/main`, the `main` your branch started from" in prompt
-    assert "A week's change leaves the book smaller than it found it, by no set amount" in prompt
+    assert (
+        "book_verify.py unclaimed --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
+        in prompt
+    )
+    assert "Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/python`" in prompt
     assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
     assert "it belongs under `## Unverified records`" not in prompt
@@ -3601,20 +3636,31 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "search the book for every page, index row, title and front matter field that says it" in prompt
 
 
-def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_on():
+def test_the_gpu_check_runs_the_claims_where_people_develop_and_hands_only_results_on():
     workflow = yaml.safe_load((WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text())
     assert workflow["name"] == VERIFY and workflow["permissions"] == {"contents": "read"}
-    assert workflow[True] == {
-        "workflow_run": {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]}
-    }
+    # a person hands on a run of another ref, which workflow_run does not follow
+    on = workflow[True]
+    assert on["workflow_run"] == {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]}
+    (claims_run,) = on["workflow_dispatch"]["inputs"].values()
+    assert claims_run["required"] is True and claims_run["type"] == "string"
     plan, gpu, report = (workflow["jobs"][name] for name in ("plan", "gpu", "report"))
-    assert plan["if"] == "github.event.workflow_run.conclusion == 'success'"
-    assert gpu["runs-on"] == "aklr-safe" and gpu["needs"] == "plan"
-    assert gpu["env"]["AKLR_GPU_PRIORITY"] == "medium"
     assert (
-        gpu["env"]["TIMEOUT_MINUTES"] >= 120
-        and gpu["env"]["SAFE_TIMEOUT_MINUTES"] > gpu["env"]["TIMEOUT_MINUTES"]
+        plan["if"]
+        == "github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'"
     )
+    # every download of the claims takes the run that ended, or the one a person names
+    text = (WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text()
+    assert text.count("run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}") == 3
+    assert gpu["runs-on"] == SAFE_RUNNER and gpu["needs"] == "plan"
+    # the pod waits in a development workspace's queue for a while, lives under the 3 hours one allows, and the job's
+    # limit covers the wait and the run
+    assert gpu["env"]["SAFE_WORKSPACE"] == "crusoe-hyperloom-dev" and gpu["env"]["SAFE_PENDING_MINUTES"] > 0
+    assert gpu["env"]["TIMEOUT_MINUTES"] >= 120 and gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180
+    assert gpu["timeout-minutes"] >= gpu["env"]["SAFE_PENDING_MINUTES"] + gpu["env"]["TIMEOUT_MINUTES"] + 30
+    # the scripts that drive SaFE with the key are the workflow's commit's, not the pull request's head
+    checkout = next(step for step in gpu["steps"] if step.get("uses", "").startswith("actions/checkout"))
+    assert "ref" not in checkout.get("with", {})
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS"
     pack = next(
@@ -3624,7 +3670,10 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
     assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
     assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
-    assert "secrets." not in (WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text()
+    # the claims NOT_RUN for the reason safe_gpu_job.py left
+    mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
+    assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"]
+    assert "secrets." not in text
     fallback = workflow["jobs"]["fallback"]
     assert fallback["needs"] == ["plan", "gpu"] and "needs.gpu.result != 'success'" in fallback["if"]
     fallback_run = "\n".join(step.get("run", "") for step in fallback["steps"])
@@ -3655,12 +3704,12 @@ def test_the_opening_runs_corrections_table_reaches_the_update_through_every_pat
 
 
 def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
-    """A SaFE pod checks out the run's commit, main's, with no claims: the step body takes the head and the claims
-    BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""
+    """A SaFE pod checks out the run's commit with no claims: the step body takes the head and the claims BOOK_HEAD and
+    BOOK_CLAIMS hand it."""
     gpu = yaml.safe_load((WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text())["jobs"]["gpu"]
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     body = run["run"]
-    start = body.index('if [[ $(git rev-parse HEAD) != "$BOOK_HEAD" ]]')
+    start = body.index('git fetch -q "${AKLR_REPO:?}" "$BOOK_HEAD"')
     preamble = body[start : body.index("echo '::group::Install")]
 
     def git(*args, cwd):
@@ -3688,19 +3737,96 @@ def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claim
         "BOOK_HEAD": head,
         "BOOK_CLAIMS": base64.b64encode(packed).decode(),
     }
-    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: main's commit, fetched alone
+    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: the run's commit, fetched alone
     pod.mkdir()
     git("init", "-q", cwd=pod)
     git("fetch", "-q", str(origin), main, cwd=pod)
     git("checkout", "-q", "--detach", main, cwd=pod)
     subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env=env, check=True)
     assert git("rev-parse", "HEAD", cwd=pod) == head and (pod / ".book-verify/manifest.json").is_file()
-    # a runner's own GPUs: the workspace is the head, with its claims, and needs no repository
-    (pod / ".book-verify/manifest.json").write_text('{"claims": [1]}')
-    subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env={**env, "AKLR_REPO": ""}, check=True
+
+
+@pytest.mark.parametrize(
+    ("case", "types", "decided", "tampered", "fails"),
+    [
+        ("every candidate decided and a pull request opened", "create_pull_request", 2, False, False),
+        ("decisions that change the book and no pull request", "noop", 2, False, True),
+        # the agent drops from the list the candidate it did not decide: only the hand-over's hash tells
+        ("the list handed over changed under the agent", "create_pull_request", 1, True, True),
+    ],
+)
+def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
+    tmp_path, case, types, decided, tampered, fails
+):
+    front = read_workflow_source(BOOK)[0]
+    (handover,) = [step for step in front["steps"] if step.get("name") == "Hand the week over"]
+    (check,) = [
+        step
+        for step in front["post-steps"]
+        if step.get("name") == "Check that every candidate has a decision"
+    ]
+    assert handover["id"] == "week" and check["env"]["HANDED"] == "${{ steps.week.outputs.handed }}"
+    assert check["if"] == "needs.gate.outputs.phase == 'open'" and check["shell"] == "bash"
+    # the agent job's own record of what the agent wrote, ingested before the post-steps run
+    assert check["env"]["TYPES"] == "${{ steps.collect_output.outputs.output_types }}"
+    steps = load_compiled_lock(BOOK)["jobs"]["agent"]["steps"]
+    names = [step.get("id") or step.get("name") for step in steps]
+    assert names.index("collect_output") < names.index("Check that every candidate has a decision")
+    assert names.index("Check that every candidate has a decision") < names.index("claims")
+    (kept,) = [step for step in front["post-steps"] if step.get("name") == "Keep the decisions"]
+    # only decisions the check passed are handed on: the next run takes its reviewed pages from them
+    assert "always()" not in kept["if"] and "report_incomplete" in kept["if"]
+    assert "decisions.tsv" in kept["with"]["path"]
+    assert "verify/manifest.json" in kept["with"]["path"]
+    assert '--manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"' in check["run"]
+
+    # the tool the check runs is the run's commit's: a checkout of it, beside a state folder the agent wrote
+    tools = check["env"]["TOOLS"]
+    repo = tmp_path / "repo"
+    (repo / tools).mkdir(parents=True)
+    for name in ("book_weekly.py", "book_gaps.py"):
+        shutil.copy(REPOSITORY / tools / name, repo / tools / name)
+    git = ["git", "-C", str(repo), "-c", "user.name=a", "-c", "user.email=a@b"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "tools"], check=True)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "todo.tsv").write_text(
+        "id\tpr\tkind\tstate\tsummary\na1\t5\tfix-commit\t-\tfix: x\nb2\t6\treview-thread\taccepted\ty\n"
     )
-    assert (pod / ".book-verify/manifest.json").read_text() == '{"claims": [1]}'
+    (state / "drift.tsv").write_text("id\tpage\tstack\tlines\tpairs\tfolders\tchanged\n")
+    handed = subprocess.run(
+        f"cat {state}/todo.tsv {state}/drift.tsv | sha256sum | cut -d ' ' -f 1",
+        shell=True,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    lines = [
+        ("a1", "changed", "gemm/fold.md", "the wait is bounded"),
+        ("b2", "not-kernel-knowledge", "-", "a CI runner's flaky retry"),
+    ]
+    (state / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines[:decided]))
+    if tampered:
+        (state / "todo.tsv").write_text("id\tpr\tkind\tstate\tsummary\na1\t5\tfix-commit\t-\tfix: x\n")
+    head = subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    env = {
+        **os.environ,
+        **check["env"],
+        "STATE_DIR": str(state),
+        "HANDED": handed,
+        "TYPES": types,
+        "GITHUB_SHA": head,
+        "RUNNER_TEMP": str(tmp_path),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", check["run"]], cwd=repo, env=env, capture_output=True, text=True
+    )
+    assert (done.returncode != 0) is fails, (case, done.stdout, done.stderr)
 
 
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails():
