@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from aklr.core.validation._prepare.triton_aot import compile_triton_candidates
+
 if TYPE_CHECKING:
     from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import BenchValidator, ValidationScope
@@ -37,6 +39,8 @@ AOT_FAILURES = ("failed", "timed_out", "not_started")
 AOT_CONTRACT_ID = "mega_moe@1.0"
 AOT_RANKS = 8
 AOT_FIXED = ("--mtpr", "8192", "--quant", "a8w4")
+AITER_MODULE_BUILDS = 2
+MEMORY_PER_COMPILE_JOB = 1_500_000_000
 
 
 @dataclass(frozen=True)
@@ -89,11 +93,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--replay", nargs=2, type=Path, metavar=("PLAN", "RESULT"), help=argparse.SUPPRESS)
     parser.add_argument("--replay-runner", type=Path, metavar="RESULT", help=argparse.SUPPRESS)
+    parser.add_argument("--build-aiter-module", metavar="NAME", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.replay:
         return replay_schema(*args.replay)
     if args.replay_runner:
         return replay_runner(args.replay_runner)
+    if args.build_aiter_module:
+        return build_aiter_module(args.build_aiter_module)
     if args.out is None:
         parser.error("--out is required")
     if args.workers is not None and args.workers < 1:
@@ -123,13 +130,25 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(error))
     counts = ", ".join(f"{n} {s}" for s, n in stats["schemas"].items() if n and s != "planned")
     calls = stats["calls"]
+    modules = stats["aiter_modules"]
+    built = sum(module["status"] == "compiled" for module in modules)
+    triton = stats["triton"]
+    compiled = sum(result["status"] == "compiled" for result in triton)
     print(
         f"precompile: {stats['schemas']['planned']} schemas ({counts or 'none'}), "
-        f"{calls['ok']}/{calls['total']} calls returned, {stats['elapsed_secs']} s on {stats['workers']} workers"
+        f"{calls['ok']}/{calls['total']} calls returned, {built}/{len(modules)} AITER modules built, "
+        f"{compiled}/{len(triton)} Triton candidates compiled; wall time {stats['elapsed_secs']} s, "
+        f"{stats['workers']} replay workers"
     )
     for result in stats["results"]:
         if result["status"] != "compiled":
             print(f"  {result['status']}: {result['schema']}: {result.get('reason', '')[:300]}")
+    for module in modules:
+        if module["status"] != "compiled":
+            print(f"  {module['status']}: {module['module']}: {module.get('reason', '')[:300]}")
+    for result in triton:
+        if result["status"] != "compiled":
+            print(f"  Triton {result['status']}: {result['schema']}: {result.get('reason', '')[:300]}")
     if any(r["status"] in ("failed", "timed_out", "not_started") for r in stats["results"]):
         print(f"precompile: some schemas were not compiled; {args.out} says why")
     return 0
@@ -159,14 +178,27 @@ def precompile(
     cpus, memory = available_resources(Path("/sys/fs/cgroup"), Path("/proc/meminfo"))
     workers = workers or worker_count(cpus, memory)
     threads = max(1, cpus // workers)
-    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch:
+    modules = aiter_modules(plans)
+    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch, ThreadPoolExecutor(2) as background:
+        module_units = aiter_module_units(
+            modules, Path(scratch), *left_for_aiter_modules(cpus, memory, workers)
+        )
+        deadline = started + budget_secs
+        building = background.submit(
+            run_units, module_units, AITER_MODULE_BUILDS, dict(os.environ), timeout_secs, deadline
+        )
         units, results = schema_units(plans, profile, gpu, Path(scratch), threads)
+        schemas = {plan.path: plan.schema for plan in plans}
+        replayed = {unit.name: schemas[unit.name] for unit in units if unit.result is not None}
+        compiling = background.submit(
+            compile_triton_candidates, scope.root, replayed, target, workers=workers, deadline=deadline
+        )
         runner = None
         if units:
             env, unsupported = replay_environment(threads, gpu)
             if unsupported is None:
                 with_runner = [*units, runner_unit(Path(scratch))]
-                done = run_units(with_runner, workers, env, timeout_secs, started + budget_secs)
+                done = run_units(with_runner, workers, env, timeout_secs, deadline)
                 *done, runner = done
                 results += schema_results(units, done)
             else:
@@ -174,6 +206,10 @@ def precompile(
                 results += [
                     {"schema": name, "status": "unsupported", "reason": unsupported} for name in names
                 ]
+        built = [
+            {"module": r["schema"]} | {k: v for k, v in r.items() if k != "schema"} for r in building.result()
+        ]
+        triton = compiling.result()
     stats = {
         "schema_paths": sorted(map(scope.relative_path, scope.bench_paths)),
         "base": scope.base_sha,
@@ -187,6 +223,8 @@ def precompile(
         "schemas": {"planned": len(results)} | {s: sum(r["status"] == s for r in results) for s in STATUSES},
         "calls": {k: sum(r.get("calls", {}).get(k, 0) for r in results) for k in ("total", "ok", "failed")},
         "runner": runner,
+        "aiter_modules": built,
+        "triton": sorted(triton, key=lambda r: r["schema"]),
         "results": sorted(results, key=lambda r: r["schema"]),
     }
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -243,6 +281,67 @@ def schema_units(
             )
         )
     return units, results
+
+
+def aiter_modules(plans: list[Any]) -> list[str]:
+    from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent
+
+    rank: dict[str, int] = {}
+    for plan in plans:
+        if plan.schema is None or plan.findings or plan.skipped is not None:
+            continue
+        if not any(isinstance(workload.opponent, BaselineOpponent) for workload in plan.workloads):
+            continue
+        for index, module in enumerate(getattr(plan.schema.baseline, "aiter_modules", ())):
+            rank[module] = min(index, rank.get(module, index))
+    return sorted(rank, key=rank.__getitem__)
+
+
+def left_for_aiter_modules(cpus: int, memory: int, workers: int) -> tuple[int, int]:
+    return max(1, cpus - workers), max(0, memory - workers * MEMORY_PER_WORKER)
+
+
+def aiter_module_units(modules: list[str], scratch: Path, cpus: int, memory: int) -> list[Unit]:
+    builds = max(1, min(len(modules), AITER_MODULE_BUILDS))
+    jobs = max(1, min(cpus, memory // MEMORY_PER_COMPILE_JOB) // builds)
+    return [
+        Unit(
+            name,
+            [sys.executable, "-m", MODULE, "--build-aiter-module", name],
+            None,
+            scratch / f"{name}.log",
+            cost=len(modules) - index,
+            env={"AITER_MAX_JOBS": str(jobs)},
+        )
+        for index, name in enumerate(modules)
+    ]
+
+
+def build_aiter_module(name: str) -> int:
+    from aiter.jit import core
+
+    if Path(core.get_user_jit_dir(), f"{name}.so").is_file():
+        return 0
+    args = core.get_args_of_build(name)
+    if not args["srcs"]:
+        sys.exit(f"aiter's optCompilerConfig.json has no module {name}")
+    core.build_module(
+        md_name=name,
+        srcs=args["srcs"],
+        flags_extra_cc=args["flags_extra_cc"],
+        flags_extra_hip=args["flags_extra_hip"],
+        flags_extra_hip_per_source=args.get("flags_extra_hip_per_source", {}),
+        blob_gen_cmd=args["blob_gen_cmd"],
+        extra_include=args["extra_include"],
+        extra_ldflags=args["extra_ldflags"],
+        verbose=args["verbose"],
+        is_python_module=args["is_python_module"],
+        is_standalone=args["is_standalone"],
+        torch_exclude=args["torch_exclude"],
+        third_party=args.get("third_party", []),
+        hipify=args.get("hipify", False),
+    )
+    return 0
 
 
 def baseline_aot(plan: Any, ranks: int) -> tuple[list[tuple[str, ...]], str | None]:

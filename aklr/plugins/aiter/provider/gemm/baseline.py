@@ -15,6 +15,8 @@ __all__ = [
 
 
 class GemmBaseline(OpBaseline):
+    aiter_modules = ("module_deepgemm_opus", "module_custom", "module_gemm_a16w16_asm")
+
     def baseline(self, *, a, b, trans_b=True, bias=None, out_dtype=None, out=None):
         """aiter's tuned 16-bit gemm, b as (n, k) only."""
         from aiter.tuned_gemm import gemm_a16w16
@@ -25,6 +27,12 @@ class GemmBaseline(OpBaseline):
 
 
 class GemmA8w8Baseline(OpBaseline):
+    aiter_modules = (
+        "module_gemm_a8w8_bpreshuffle_cktile",
+        "module_gemm_a8w8",
+        "module_gemm_a8w8_bpreshuffle",
+    )
+
     def baseline(self, *, a, b, a_scale, b_scale, trans_b=True, bias=None, out_dtype=None, out=None):
         """aiter's CK 8-bit gemm, b as (n, k) only; on a shuffled b, its preshuffled gemm, as vLLM calls it."""
         from aiter.ops.gemm_op_a8w8 import gemm_a8w8, gemm_a8w8_bpreshuffle
@@ -37,6 +45,13 @@ class GemmA8w8Baseline(OpBaseline):
 
 
 class GemmA8w8BlockwiseScaledBaseline(OpBaseline):
+    aiter_modules = (
+        "module_gemm_a8w8_blockscale",
+        "module_gemm_a8w8_blockscale_bpreshuffle_cktile",
+        "module_gemm_a8w8_blockscale_bpreshuffle",
+        "module_gemm_a8w8_blockscale_bpreshuffle_asm",
+    )
+
     def baseline(
         self,
         *,
@@ -93,6 +108,8 @@ class GemmA4w4Mxfp4Baseline(OpBaseline):
 
 
 class BmmBaseline(OpBaseline):
+    aiter_modules = ("module_batched_gemm_bf16",)
+
     def baseline(self, *, a, b, trans_b=True, bias=None, out_dtype=None, out=None):
         """aiter's CK 16-bit batched gemm when b is (batch, n, k); otherwise torch.bmm, which sglang runs for an MLA
         layer's absorbed w_kc and w_vc products (no bias) and which aiter has no batched gemm for."""

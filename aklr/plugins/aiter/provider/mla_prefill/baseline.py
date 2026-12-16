@@ -58,6 +58,8 @@ _REDUCE_HEADS = (1, 2, 4, 8, 10, 16, 32, 40, 64, 128)
 
 
 class MlaPrefillVarlenBaseline(OpBaseline):
+    aiter_modules = ("module_fmha_v3_varlen_fwd", "module_ps_metadata", "module_mla_reduce", "module_mla_asm")
+
     def baseline(self, *, q, k, v, cu_seqlens_q, qkv_fp8=True, cu_seqlens_k=None, sm_scale=None, output=None):
         """sglang's MLA prefill on aiter: with qkv_fp8 its fp8 path (the heads tiled up to one aiter's
         reduce instantiates, q, k and v cast to fp8, the ASM prefill over aiter's persistent plan, then
@@ -182,6 +184,8 @@ def _aiter_reduces_whole_tiles():
 
 
 class MlaPrefillVarlenLseBaseline(OpBaseline):
+    aiter_modules = ("module_fmha_v3_varlen_fwd", "module_ps_metadata", "module_mla_reduce", "module_mla_asm")
+
     def baseline(
         self,
         *,

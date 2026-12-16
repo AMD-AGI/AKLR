@@ -9,6 +9,8 @@ __all__ = ["PerGroupQuantFp8Baseline", "PerGroupQuantMxfp8Baseline"]
 
 
 class PerGroupQuantFp8Baseline(OpBaseline):
+    aiter_modules = ("module_quant",)
+
     def baseline(self, *, x, quantized=None, scales=None):
         from aiter.ops.quant import per_group_quant_hip
 
@@ -20,6 +22,8 @@ class PerGroupQuantFp8Baseline(OpBaseline):
 
 
 class PerGroupQuantMxfp8Baseline(OpBaseline):
+    aiter_modules = ("module_quant",)
+
     def baseline(self, *, x, quantized=None, scales=None):
         from aiter import dtypes
         from aiter.ops.quant import per_1x32_mx_quant_hip

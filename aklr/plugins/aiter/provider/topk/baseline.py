@@ -7,6 +7,8 @@ __all__ = ["BiasedGroupedTopkBaseline", "TopkTransformPagedBaseline"]
 
 
 class BiasedGroupedTopkBaseline(OpBaseline):
+    aiter_modules = ("module_moe_asm",)
+
     def baseline(
         self,
         *,
