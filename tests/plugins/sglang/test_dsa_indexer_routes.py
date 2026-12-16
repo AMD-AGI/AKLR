@@ -211,3 +211,128 @@ def test_a_bf16_head_gate_stays_with_sglang(sglang, ops):
     layer.bf16_head_gate = True
     assert forward(layer) is FallbackReason.OUT_OF_CONTRACT
     assert not ops.prepare.calls
+
+
+# ------------------------------------------- RocmNoPEPrologue.forward: Kimi-K3.1's NoPE indexer after its GEMMs
+
+NOPE = ROUTES["sglang.srt.layers.attention.dsa.indexer_prologue_hip.RocmNoPEPrologue.forward"]
+
+
+class NopeTail(Op):
+    """dsa_indexer_nope_tail's api: asked first (``reason`` is its answer), then called."""
+
+    def __init__(self, reason=None):
+        super().__init__((torch.zeros(TOKENS, HEADS, HEAD_DIM), torch.zeros(TOKENS, HEADS)))
+        self.reason, self.asked = reason, []
+
+    def fallback_reason(self, **kwargs):
+        self.asked.append(kwargs)
+        return self.reason
+
+
+@pytest.fixture
+def nope(sglang, monkeypatch):
+    """The NoPE prologue's modules over ``sglang``'s: DCP 8 with this rank 3, the monokernel's fused k_norm store
+    off; its pool records the layers whose index buffer the route invalidates; its GEMMs record their calls."""
+    state = SimpleNamespace(gemms=[], invalidated=[], fuses_k_norm=False)
+    indexer = sys.modules["sglang.srt.layers.attention.dsa.dsa_indexer"]
+    # the sglang fixture's stand-in of the indexer module, made for this test
+    vars(indexer).update(_index_k_dcp=lambda: (8, 3))
+    hip = ModuleType("sglang.srt.layers.attention.dsa.dsa_indexer_hip")
+    hip.fuse_index_k_norm = lambda indexer, forward_batch: state.fuses_k_norm
+    monkeypatch.setitem(sys.modules, hip.__name__, hip)
+    monkeypatch.setattr(sys.modules["sglang.srt.layers.attention.dsa"], "dsa_indexer_hip", hip, raising=False)
+    pool = SimpleNamespace(
+        index_page_size=PAGE_SIZE,
+        get_index_k_with_scale_buffer=lambda layer_id: torch.zeros(
+            PAGES * PAGE_SIZE * (HEAD_DIM + 4), dtype=torch.uint8
+        ),
+        invalidate_index_buffer_for_layer=state.invalidated.append,
+    )
+    context = sys.modules["sglang.srt.model_executor.forward_context"]
+    monkeypatch.setattr(context, "get_token_to_kv_pool", lambda: pool)
+    return state
+
+
+def nope_layers(state, **changed):
+    """(RocmNoPEPrologue, its Indexer) of Kimi-K3.1 on the op's branch: the merged [wk | weights_proj] weight, k_norm
+    a float32 LayerNorm, plain fp8 index-K; ``changed`` replaces what the route reads of either."""
+    k_norm = LayerNorm()
+    k_norm.weight, k_norm.bias = k_norm.weight.float(), k_norm.bias.float()
+
+    def merged_gemm(layer, x):
+        state.gemms.append("key_gate")
+        return x.new_zeros(x.shape[0], layer.weight.shape[0])
+
+    def wq_b(q_lora):
+        state.gemms.append("wq_b")
+        return q_lora.new_zeros(q_lora.shape[0], HEADS * HEAD_DIM), None
+
+    indexer = {
+        "k_norm": k_norm,
+        "fp4_index_k": False,
+        "head_dim": HEAD_DIM,
+        "block_size": 128,
+        "scale_fmt": "ue8m0",
+        "softmax_scale": HEAD_DIM**-0.5,
+        "n_heads": HEADS,
+        "wk": SimpleNamespace(quant_method=SimpleNamespace(apply=merged_gemm)),
+        "wq_b": wq_b,
+    }
+    prologue = {
+        "mono_k_norm": False,
+        "k_gate_weight": torch.zeros(HEAD_DIM + HEADS, MODEL, dtype=torch.bfloat16),
+    }
+    for name, value in changed.items():
+        (prologue if name in prologue else indexer)[name] = value
+    return SimpleNamespace(**prologue), SimpleNamespace(**indexer)
+
+
+def nope_forward(prologue, indexer):
+    q_lora = torch.zeros(TOKENS, Q_LORA, dtype=torch.bfloat16)
+    return NOPE(prologue, indexer, hidden(), q_lora, batch(), LAYER_ID, None)
+
+
+def test_the_nope_tail_takes_the_decode_after_sglangs_two_gemms(nope, monkeypatch):
+    """Served: sglang's merged GEMM and wq_b once each, the layer's index buffer invalidated once, the op on their
+    outputs at this rank of DCP 8 and the batch's slots; the head weights [tokens, heads, 1], as sglang's."""
+    op = NopeTail()
+    monkeypatch.setattr(api, "dsa_indexer_nope_tail", op)
+    q_fp8, head_weights = nope_forward(*nope_layers(nope))
+    assert nope.gemms == ["key_gate", "wq_b"] and nope.invalidated == [LAYER_ID]
+    (call,) = op.calls
+    assert call["key_gate"].shape == (TOKENS, HEAD_DIM + HEADS) and call["query"].shape == (
+        TOKENS,
+        HEADS,
+        HEAD_DIM,
+    )
+    assert (call["rank"], call["cp_world_size"]) == (3, 8) and call["out_cache_loc"].equal(
+        torch.arange(TOKENS)
+    )
+    assert q_fp8.shape == (TOKENS, HEADS, HEAD_DIM) and head_weights.shape == (TOKENS, HEADS, 1)
+
+
+# what keeps the NoPE indexer with sglang, each named for the setup
+NOPE_ELSEWHERE = {
+    "monokernel_hand_over": lambda state: {"_mono_pre": object()},
+    "store_applies_k_norm": lambda state: setattr(state, "fuses_k_norm", True) or {"mono_k_norm": True},
+    "unmerged_wk": lambda state: {"k_gate_weight": None},
+    "fp4_index_keys": lambda state: {"fp4_index_k": True},
+    "other_scale_format": lambda state: {"scale_fmt": "fp32"},
+}
+
+
+@pytest.mark.parametrize("change", NOPE_ELSEWHERE.values(), ids=list(NOPE_ELSEWHERE))
+def test_a_nope_indexer_sglang_runs_another_way_stays_with_sglang_before_its_gemms(nope, monkeypatch, change):
+    op = NopeTail()
+    monkeypatch.setattr(api, "dsa_indexer_nope_tail", op)
+    assert nope_forward(*nope_layers(nope, **change(nope))) is FallbackReason.OUT_OF_CONTRACT
+    assert nope.gemms == [] and nope.invalidated == [] and op.asked == [] and op.calls == []
+
+
+def test_a_call_the_nope_tail_declines_runs_its_gemms_once_on_sglang(nope, monkeypatch):
+    """The op is asked before the GEMMs: a call it does not serve returns why, nothing run or invalidated."""
+    op = NopeTail(reason=FallbackReason.NO_WORKLOAD)
+    monkeypatch.setattr(api, "dsa_indexer_nope_tail", op)
+    assert nope_forward(*nope_layers(nope)) is FallbackReason.NO_WORKLOAD
+    assert len(op.asked) == 1 and op.calls == [] and nope.gemms == [] and nope.invalidated == []
