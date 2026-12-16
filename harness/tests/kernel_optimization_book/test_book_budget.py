@@ -144,23 +144,22 @@ def test_cutting_the_prose_of_a_page_over_its_evidence_share_is_no_growth(monkey
     assert "grows it" in line
 
 
-def test_a_page_over_its_words_loses_a_word_for_each_it_gains(monkeypatch):
+def test_a_page_over_its_words_may_be_edited_and_does_not_grow(monkeypatch):
     before = page("cases/c.md", prose=4000)
-    assert check_one(monkeypatch, before, page("cases/c.md", prose=4000), 100, 100) == []
-    (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=3990), 100, 90)
-    assert "remove 1x what you add on it" in line
+    # the two words more that git's diff sees are in its front matter, which the page's words leave out
+    assert check_one(monkeypatch, before, page("cases/c.md", prose=4000), 102, 100) == []
     (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=4020), 120, 100)
     assert "grows it" in line
 
 
 def test_a_correction_may_add_words_to_a_page_over_its_words(monkeypatch):
-    before = page("cases/d.md", prose=4000)
     # git's diff sees the 60 words a correction added and 20 it took out; with it undone the page is unchanged
-    unchanged = page("cases/d.md", prose=4000)
-    assert check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (0, 0)}) == []
-    # besides the correction, 10 words added and 5 removed: the page over its words is held to the ratio
-    (line,) = check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (10, 5)})
-    assert "remove 1x what you add on it" in line
+    monkeypatch.setattr(book_budget, "edited", lambda rev: {"cases/d.md"})
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"cases/d.md": (60, 20)})
+    pages = {"cases/d.md": page("cases/d.md", prose=4000)}
+    assert book_budget.check(pages, pages, "main", {"cases/d.md": (0, 0)}) == []
+    (line,) = book_budget.check(pages, pages, "main")
+    assert "words added 60, removed 20" in line
 
 
 def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refused(tmp_path):

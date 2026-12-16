@@ -24,9 +24,9 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
   have no word cap;
 - a page over a cap that the change edits (git's diff names it, but for the case pages of its `sources`, which
   book_index.py writes, the links book_redirect.py moves, their text and `§n` with them, and a title made shorter)
-  is cut in what it is over: over its words, the change removes `REMOVE_PER_ADD` times the words it adds there;
-  over its title, the title comes under `TITLE_WORDS`; over the Evidence share, the share drops, or the page's
-  front matter says `split:` why its evidence lines are not duplicates and what to split.
+  is cut in what it is over: over its title, the title comes under `TITLE_WORDS`; over the Evidence share, the
+  share drops, or the page's front matter says `split:` why its evidence lines are not duplicates and what to
+  split. Over its words, it does not grow (above).
 
 A correction is never held back for words. `--corrections` names a table, one a line, tab-separated:
 `<page> <kind> <old text> <new text>`, the kind one of narrow, correct, retract, qualify, the texts as in the
@@ -387,11 +387,6 @@ def check(
         if path not in changed or newly or grown or not (added or removed):
             continue  # not edited, already refused, or edited by its corrections alone
         # a page over a cap is cut in what it is over
-        if "words" in reasons and removed < REMOVE_PER_ADD * added:
-            broken.append(
-                f"{path} is over its words ({reasons['words']}) and the change adds {added} words there and removes "
-                f"{removed}: remove {REMOVE_PER_ADD:g}x what you add on it"
-            )
         if "title" in reasons:
             broken.append(f"{path} is edited and its title is over the cap ({reasons['title']}): shorten it")
         if "evidence" in reasons and not now["evidence"] < then["evidence"] and not page.split:
