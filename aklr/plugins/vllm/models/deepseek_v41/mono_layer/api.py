@@ -124,7 +124,7 @@ def _unread(device: torch.device) -> dict[str, torch.Tensor]:
     return _UNREAD[device]
 
 
-def _agreed(args, kwargs, key) -> FallbackReason | None:
+def _agreed(op, args, kwargs, key) -> FallbackReason | None:
     """The dispatcher's verdict on the call, the same on every rank of vLLM's TP group: None where every rank's serves
     it, else the reason of the first rank, in rank order, whose declines it. Agreed at a key's first call, which every
     rank reaches at the same point, and kept for its later calls, but for NOT_WARMED: a Point warms at its first eager
@@ -133,7 +133,7 @@ def _agreed(args, kwargs, key) -> FallbackReason | None:
         return _VERDICTS[key]
     from vllm.distributed import get_tp_group
 
-    served = deepseek_v41_mono_layer.serving(*args, **kwargs)
+    served = op.serving(*args, **kwargs)
     local = served.value if isinstance(served, FallbackReason) else None
     group = get_tp_group().cpu_group
     reasons = [None] * dist.get_world_size(group)
@@ -242,6 +242,13 @@ def _forward(
             "aklr DeepSeek-V4.1 mono layer: a layer left its MoE output as partials for a call that does not take "
             "them (AKLR_DISABLE=deepseek_v41_mono_layer@1.0 runs vLLM's runner)"
         )
+    if select is not None and left is None and outs is None and not defer:
+        from aklr.plugins.vllm.models.deepseek_v41.index_layer.api import serve
+
+        reason = serve(self, w, select, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
+                       swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, _agreed)  # fmt: skip
+        if not isinstance(reason, FallbackReason):
+            return reason
     reason = _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
                     swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer,
                     left if takes else None, leaves)  # fmt: skip
@@ -292,7 +299,7 @@ def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_map
     }
     capturing = torch.cuda.is_current_stream_capturing()
     key = (x.device, rows, ratio, fold, self.experts, self.topk, self.swa_width, capturing)
-    reason = _agreed(args, kwargs, key)
+    reason = _agreed(deepseek_v41_mono_layer, args, kwargs, key)
     if reason is not None:
         _once(f"{rows} rows, ratio {ratio}, {self.experts} experts: {reason.value}")
         return reason

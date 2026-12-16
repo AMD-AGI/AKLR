@@ -47,6 +47,19 @@ class TestPoolDistributions:
         pages = pool.reshape(600, -1)
         assert len(torch.unique(pages, dim=0)) == 600
 
+    def test_mxfp4_index_k_pages_all_differ(self) -> None:
+        """An MXFP4 index-K pool longer than its tiled value pages: every page differs, each key's
+        E8M0 codes (a page's last 4 B a key) finite powers of two around 2^0; a 0xFF code is out."""
+        distribution = semantics.Mxfp4IndexKCacheDistribution()
+        pool = distribution.sample((300, 128, 1, 68), "uint8", torch.Generator().manual_seed(0))
+        assert pool.shape == (300, 128, 1, 68) and distribution.contains(pool, "uint8")
+        pages = pool.reshape(300, -1)
+        assert len(torch.unique(pages, dim=0)) == 300
+        codes = pages[:, 128 * 64 :]
+        assert ((codes >= 120) & (codes <= 127)).all()
+        pages[7, -1] = 0xFF
+        assert not distribution.contains(pool, "uint8")
+
     def test_byte_pool_covers_its_range(self) -> None:
         """A uint8 int_range 0..63 pool takes every value in range and none outside."""
         distribution = semantics.IntRangeDistribution(lo=0, hi=63)

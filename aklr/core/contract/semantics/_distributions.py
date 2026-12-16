@@ -930,6 +930,50 @@ class DsaIndexKCacheDistribution(Distribution):
         return bool(is_power.all() & ((codes & 0x7F) != 0x7F).all())
 
 
+# aiter's MXFP4 index-K cache, as vLLM's ROCm indexer holds it: a page of keys' 128 E2M1 values two a byte (64 B a
+# key, in aiter's tile order), then their E8M0 codes (4 B a key)
+_MXFP4_KEY_BYTES, _MXFP4_KEY_VALUES = 68, 64
+
+
+def _mxfp4_index_k_pages(shape: Sequence[int]) -> tuple[int, int]:
+    if len(shape) != 4 or tuple(shape[-2:]) != (1, _MXFP4_KEY_BYTES):
+        raise ValueError(f"an MXFP4 index-K cache of shape {tuple(shape)} is not (pages, page_size, 1, 68)")
+    return shape[0], shape[1]
+
+
+class Mxfp4IndexKCacheDistribution(Distribution):
+    """Pages of aiter's MXFP4 index-K cache (vLLM's ROCm indexer's): any E2M1 value bytes, then each key's E8M0
+    codes around 2^0, as the indexer's normed keys take. The value bytes of ``_DISTINCT_PAGES`` pages repeat across
+    the pool; each page's codes are drawn on their own."""
+
+    kind: Literal["mxfp4_index_k_cache"] = "mxfp4_index_k_cache"
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.UINT8
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        pages, page_size = _mxfp4_index_k_pages(shape)
+        values = page_size * _MXFP4_KEY_VALUES
+        distinct = min(pages, _DISTINCT_PAGES)
+        tile = torch.randint(0, 256, (distinct, values), generator=generator, dtype=torch.uint8)
+        raw = torch.empty((pages, page_size * _MXFP4_KEY_BYTES), dtype=torch.uint8)
+        for start in range(0, pages, distinct):
+            stop = min(start + distinct, pages)
+            raw[start:stop, :values] = tile[: stop - start]
+        raw[:, values:] = torch.randint(
+            120, 128, (pages, raw.shape[1] - values), generator=generator, dtype=torch.uint8
+        )
+        return raw.reshape(shape)
+
+    def contains(self, tensor, dtype):
+        """E8M0 codes of finite powers of two (not 0xFF)."""
+        pages, page_size = _mxfp4_index_k_pages(tensor.shape)
+        codes = tensor.reshape(pages, -1)[:, page_size * _MXFP4_KEY_VALUES :]
+        return bool((codes != 0xFF).all())
+
+
 class Mxfp8NopeRowsDistribution(Distribution):
     """448 E4M3FN codes, fourteen E8M0 bytes, then padding to 512 bytes.
 
@@ -981,6 +1025,7 @@ DistributionUnion = Annotated[
     | Deepseekv4Fp8KvCacheDistribution
     | Mxfp8NopeRowsDistribution
     | DsaIndexKCacheDistribution
+    | Mxfp4IndexKCacheDistribution
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution

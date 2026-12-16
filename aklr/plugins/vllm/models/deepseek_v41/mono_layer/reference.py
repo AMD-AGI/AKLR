@@ -251,7 +251,8 @@ def _shard_out(calls, call):
 
 
 def _front(calls, rank):
-    """The rank's attention seam and front: (seam, q, the SWA pool with the rows' records written). wqkv_a's input is
+    """The rank's attention seam and front: (seam, q, the SWA pool with the rows' records written, q_norm's output
+    qr). wqkv_a's input is
     the MXFP8 of bf16(bf16(layer input) x norm weight), without the rstd, which q_norm and kv_norm cancel. A sharded
     seam (shard_in) takes each rank's column slice of the streams from that rank's call."""
     call = calls[rank]
@@ -274,7 +275,7 @@ def _front(calls, rank):
     q = torch.cat((q[..., :NOPE], _rope(q[..., NOPE:], cos[:, None], sin[:, None])), dim=-1)
     cache = call["swa_cache"].clone(memory_format=torch.contiguous_format)  # pages a block apart
     _write_records(cache, call["slots"], kv)
-    return seam, _bf(q), cache
+    return seam, _bf(q), cache, qr
 
 
 def _topk(call):
@@ -405,10 +406,10 @@ class MonoLayerReference(DistOpReference):
         attention = _bf(
             sum(
                 _attention(c, q, cache, _key_table(c)).to(device)
-                for c, (_, q, cache) in zip(calls, fronts, strict=True)
+                for c, (_, q, cache, _) in zip(calls, fronts, strict=True)
             )
         )
-        seams = [tuple(t.to(device) for t in seam[:4]) for seam, _, _ in fronts]
+        seams = [tuple(t.to(device) for t in front[0][:4]) for front in fronts]
         moes = []
         for r, c in enumerate(calls):
             # a sharded FFN seam (shard_out) takes each rank's column slice of the streams from that rank's seam
