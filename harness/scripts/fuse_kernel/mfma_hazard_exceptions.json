@@ -1,0 +1,10 @@
+[
+  {
+    "rule": "c-written",
+    "op": "aklr/plugins/aiter/provider/fused_moe",
+    "scenario": "fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_inter_dim3072_global_experts896",
+    "kernel": "gemm2_a4w4_port_hmax8192_imax3072_bm64_bn256_bk128_atomic_a8",
+    "why": "A true positive no daily recipe reaches. The down GEMM's branch that skips a 16-row chunk holding no route (an expert's tail block of 1-16 routes, every call) has a VALU write the MFMA's C (the next scale, into the C's first register) 4 wait states after an 8-pass FP8 x FP4 MFMA, where LLVM's own rule wants 7: its hazard recognizer, walking back across the branch's two predecessors with one visited set, counts only the long path. validate reaches the branch every trial and passes at 35-38 dB against the 20 dB bound: a few rows go wrong. The schema serves Kimi-K3 / K3.1 on SGLang with EP8 and AITER_SITUV2_A8W4=1 (expert_mask given) at 9397 or 16384 tokens a call; the daily recipes run TP8 (SGLang) or a4w4 (vLLM).",
+    "before": "Before anyone serves SGLang EP8 with AITER_SITUV2_A8W4=1: a directed stress on one card at 9397 tokens (16384 too), each local expert given 64k+13 routes and each token one local expert, compared with the reference element by element at the tail blocks' rows 0, 4, 8, 12 and columns 48-63 of every 64 (about 1 relative error where the hazard bites, 1e-2 elsewhere); 200 calls, beside a control with tails of 17-63 routes and a run with load on another stream; about 15 minutes. Or keep the C register from being reused (a scheduling barrier) and scan again."
+  }
+]

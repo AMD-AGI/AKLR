@@ -1,5 +1,7 @@
 # Program: implement @NAME@ in @LANGUAGE@
 
+@BACKEND@
+
 ## Objective
 
 Make `run` in `kernel.py` faster than AKLR's baseline on as many of the @N_WORKLOADS@ workloads below as

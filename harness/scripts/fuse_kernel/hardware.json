@@ -1,0 +1,5 @@
+{
+  "_doc": "The caches a timing has to outrun, by the device's architecture (torch's gcnArchName before its first colon): the memory-side MALL (AMD Infinity Cache) and the L2 of each XCD, and the XCDs a device has. opcheck --cold reads it (the L2 from the device's properties where torch reports one); a device whose architecture is not here is named, not guessed.",
+  "gfx942": {"devices": "MI300X, MI325X", "mall_bytes": 268435456, "l2_bytes_per_xcd": 4194304, "xcds": 8},
+  "gfx950": {"devices": "MI350X, MI355X", "mall_bytes": 268435456, "l2_bytes_per_xcd": 4194304, "xcds": 8}
+}
