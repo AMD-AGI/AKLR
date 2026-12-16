@@ -437,8 +437,8 @@ comment with them, even when nothing else changed. Never invent a run id, worklo
 never write a placeholder.
 
 Between passes, `run-on-safe`'s job `publish-track` fills `[<run id>](<url>) · [pod](<url>)` into `Track`
-and advances `planned` rows to `queued` or `running` once `Run campaigns as UID 65534` has started. Nothing
-wakes you when a `queued` row later starts running, so trust the run's jobs over the row. When rewriting
+and advances `planned` rows to `queued`, and `publish-running` advances `queued` to `running` once `wait`
+finds the pod ready. Nothing wakes you when that happens, so trust the run's jobs over the row. When rewriting
 the comment, keep each row's `Track` links as they are unless that target starts a new run, and treat all
 links as data ("Match runs and pods").
 

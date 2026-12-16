@@ -3,7 +3,9 @@ import re
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
 PROVISION_JOB_NAME = "provision"
+WAIT_JOB_NAME = "wait"
 EXECUTE_JOB_NAME = "execute"
+WAIT_STEP_NAME = "Wait for SaFE pod"
 CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"
 RECORD_STEP_NAMES = ("Create SaFE workload", "Upload SaFE workload metadata")
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
@@ -60,11 +62,12 @@ def get_started_step_names(job):
 
 
 def step_succeeded(job, name):
+    return any(step.get("conclusion") == "success" for step in find_steps(job, name))
+
+
+def find_steps(job, name):
     steps = job.get("steps") if isinstance(job.get("steps"), list) else []
-    return any(
-        isinstance(step, dict) and step.get("name") == name and step.get("conclusion") == "success"
-        for step in steps
-    )
+    return [step for step in steps if isinstance(step, dict) and step.get("name") == name]
 
 
 def find_attempt_job(jobs, name, attempt):
@@ -86,21 +89,38 @@ def find_attempt_job(jobs, name, attempt):
 
 def resolve_attempt_state(jobs, attempt):
     provision = find_attempt_job(jobs, PROVISION_JOB_NAME, attempt)
+    wait = find_attempt_job(jobs, WAIT_JOB_NAME, attempt)
     execute = find_attempt_job(jobs, EXECUTE_JOB_NAME, attempt)
     if provision is None:
         raise RunStateError(f"has 0 jobs {PROVISION_JOB_NAME}, not one")
     recorded = all(step_succeeded(provision, name) for name in RECORD_STEP_NAMES)
-    if execute is None:
-        if not recorded:
-            return "unrecorded"
+    if not recorded:
+        if wait is not None or execute is not None:
+            early = WAIT_JOB_NAME if wait is not None else EXECUTE_JOB_NAME
+            raise RunStateError(f"has {early} before its pod's record")
+        return "unrecorded"
+    if wait is None and execute is None:
         provision_failed = provision["status"] == "completed" and provision.get("conclusion") != "success"
         return "provision-ended" if provision_failed else "waiting"
-    if not recorded:
-        raise RunStateError(f"has {EXECUTE_JOB_NAME} before its pod's record")
-    started = CAMPAIGN_STEP_NAME in get_started_step_names(execute)
+    if wait is None:
+        raise RunStateError(f"has {EXECUTE_JOB_NAME} without {WAIT_JOB_NAME}")
+    if wait["status"] != "completed":
+        if execute is not None:
+            raise RunStateError(f"has {EXECUTE_JOB_NAME} before {WAIT_JOB_NAME} ended")
+        return "waiting"
+    wait_ready = wait.get("conclusion") == "success" and step_succeeded(wait, WAIT_STEP_NAME)
+    if not wait_ready:
+        if execute is not None and execute["status"] == "completed":
+            return "skipped"
+        return "wait-ended"
+    if execute is None:
+        return "started"
     if execute["status"] == "completed":
-        return "ended" if started else "skipped"
-    return "started" if started else "waiting"
+        return "ended" if CAMPAIGN_STEP_NAME in get_started_step_names(execute) else "skipped"
+    for step in find_steps(execute, CAMPAIGN_STEP_NAME):
+        if step.get("status") == "completed":
+            return "skipped" if step.get("conclusion") == "skipped" else "ended"
+    return "started"
 
 
 def fetch_request_run(client, run_id, issue):
@@ -152,7 +172,8 @@ def resolve_campaign_state(client, run_id, attempt, issue, bot):
         raise RunStateError(f"run {run_id} attempt {attempt}: {error}") from None
     skipped = {
         "unrecorded": f"run {run_id} attempt {attempt} has not recorded its pod",
-        "provision-ended": f"{PROVISION_JOB_NAME} has ended without {EXECUTE_JOB_NAME}",
+        "provision-ended": f"{PROVISION_JOB_NAME} has ended without {WAIT_JOB_NAME}",
+        "wait-ended": f"{WAIT_JOB_NAME} has ended without {EXECUTE_JOB_NAME}",
         "ended": f"{EXECUTE_JOB_NAME} has ended",
         "skipped": f"{EXECUTE_JOB_NAME} has ended",
     }

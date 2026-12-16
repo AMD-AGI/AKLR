@@ -175,6 +175,39 @@ jobs:
           path: ${{ runner.temp }}/safe-workload/workload.json
           if-no-files-found: error
           retention-days: 30
+  wait:
+    needs: [provision]
+    runs-on: aklr-shepherd-safe
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 390
+    permissions:
+      contents: read
+    steps:
+      - *empty-workspace
+      - *checkout
+      - &check-attempt-pod
+        name: Check the attempt's pod
+        env:
+          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
+        run: |
+          if [[ $PROVISION_ATTEMPT != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::attempt $GITHUB_RUN_ATTEMPT has no pod of its own: re-run all jobs"
+            exit 1
+          fi
+      - *setup-python
+      - *install-pyyaml
+      - name: Wait for SaFE pod
+        env:
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKSPACE: ${{ inputs.workspace }}
+          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
   publish-track:
     needs: [provision]
     if: needs.provision.result == 'success'
@@ -192,7 +225,8 @@ jobs:
     steps:
       - *empty-workspace
       - *checkout
-      - id: app
+      - &track-app-token
+        id: app
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
@@ -201,7 +235,8 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
           permission-actions: read
-      - name: Publish campaign tracking links
+      - &publish-track-links
+        name: Publish campaign tracking links
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -212,13 +247,32 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/campaign/track.py
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+  publish-running:
+    needs: [provision, wait]
+    if: needs.provision.result == 'success' && needs.wait.result == 'success'
+    runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: shepherd-issue-${{ inputs.issue }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - *empty-workspace
+      - *checkout
+      - *track-app-token
+      - *publish-track-links
   execute:
-    needs: [provision]
+    needs: [provision, wait]
     runs-on: aklr-shepherd-safe
     environment:
       name: shepherd
       deployment: false
-    timeout-minutes: 720
+    timeout-minutes: 360
     permissions:
       contents: read
     outputs:
@@ -226,14 +280,7 @@ jobs:
     steps:
       - *empty-workspace
       - *checkout
-      - name: Check the attempt's pod
-        env:
-          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
-        run: |
-          if [[ $PROVISION_ATTEMPT != "$GITHUB_RUN_ATTEMPT" ]]; then
-            echo "::error::attempt $GITHUB_RUN_ATTEMPT has no pod of its own: re-run all jobs"
-            exit 1
-          fi
+      - *check-attempt-pod
       - *setup-python
       - *install-pyyaml
       - name: Download checked campaign
@@ -241,16 +288,6 @@ jobs:
         with:
           name: campaign-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/campaign
-      - name: Wait for SaFE pod
-        env:
-          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
-          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
-          WORKSPACE: ${{ inputs.workspace }}
-          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
-        run: >-
-          python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
-          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
       - name: Run campaigns as UID 65534
         timeout-minutes: 320
         env:
@@ -297,7 +334,7 @@ jobs:
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py revoke
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
   cleanup:
-    needs: [provision, execute]
+    needs: [provision, wait, execute]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
       && needs.provision.result != 'skipped' && needs.execute.outputs.released != 'true'
