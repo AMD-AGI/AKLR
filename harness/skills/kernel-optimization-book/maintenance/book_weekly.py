@@ -5,24 +5,11 @@ one by one.
 Three sources. The first two are written as JSON lines of candidates (`source`, `kind`, `where`, `text`, `signals`,
 `state`, `id`):
 
-- `prs`: the pull requests merged into the repository's main in a window, read through `gh` (GET only), searched
-  as one range (`merged:<since>..<until>`: two `merged:` qualifiers are either one, not both, in GitHub's older
-  search) and kept by their merge day, whatever gh returned; a window of `PR_LIMIT` or more is refused rather than
-  read in part. A pull request is read whole unless it is the measurement bot's (its numbers reach the book through
-  `drift`) or, with `--under`, it changed no file under that folder (the kernels'); those are only listed, with why
-  (`window.json`). From each one read: the sections of its description (Tradeoffs, Not run, Risk, Tried and left
-  out, Known limits, Review fixes); its inline review threads with the author's reply, classed as accepted ("Fixed
-  in", "Confirmed", ...), declined ("Kept", "Pre-existing", ...), replied or unanswered; its own fix and revert
-  commits (squashed away on main, kept on the pull request); and the later commits on main that fix or revert the
-  files it changed under `--under`, found by the files, since a follow-up rarely names the pull request it fixes,
-  once however many of the window's pull requests it follows (`follows`). A candidate the week does not decide
-  says why in `skip`: a section other than Tradeoffs, Known limits and Tried and left out; a thread its author did
-  not answer, or on a file outside `--under`; a housekeeping fix commit, or one an accepted thread the week decides
-  names; a commit, by its SHA, an earlier pull request of the window carries too (one stacked on it), when nothing
-  else skips it; a later change, not a revert, to the files of more than `FOLLOWED_AT_MOST` of the window's pull
-  requests. A revert, the pull request's own or a later one on main, is always decided, once. Each carries its pull
-  request's merge time (`merged`). A pull request's files are gh's first 100 and, past those, GitHub's whole list,
-  paged (up to its 3000), however the pull request was merged.
+- `prs`: the pull requests merged into the repository's main in a window, read through `gh` (GET only); a window of
+  `PR_LIMIT` or more is refused rather than read in part. From each one read: the sections of its description; its
+  inline review threads with the author's reply; its own fix and revert commits (squashed away on main, kept on the
+  pull request); and the later commits on main that fix or revert the files it changed. A pull request not read is
+  listed with why (`window.json`); a candidate the week does not decide says why in `skip` (`skip_reason`).
 - `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
   agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
   what was measured; operator messages (forge-say); the validator's findings and demotions
@@ -31,23 +18,20 @@ Three sources. The first two are written as JSON lines of candidates (`source`, 
   when one does (a page that exists and still did not help). A campaign is named by its folder, its task folder
   `$RUN`, its workspace or its forge_experiments/.
 - `drift`: the case pages whose Evidence pairs `book_case_kernels.py` reports as no longer stored with their
-  kernels (its DRIFT lines), one a line in `drift.tsv`: the page, the Evidence lines and pairs that drifted, and
-  `stack`: `new` when a kernel folder the page maps (`--cases`, the mapping files) changed on the checkout's HEAD
-  after the file that pins the stack (`--stack`) last did (it was measured again on today's stack), `old` when none
-  did.
+  kernels, one a line in `drift.tsv` (`drifted_pages`).
 
 `digest` writes the candidates to decide, by pull request with their texts (`digest.md`), and one a line
 (`todo.tsv`); `decisions` checks the table of decisions an agent or a person writes against them
 (`decisions.tsv`: `<id> <decision> <page or -> <reason>`, tab-separated): every candidate decided, at most
-`DEFERRED_SHARE` of them deferred, each with a reason of its own, and drifted pages taken from the top until
-`DRIFT_PAGES` are refreshed or none is left; with `--manifest` (the claims), each refreshed page names its kernel
-folders and each has a claim of its own.
+`DEFERRED_SHARE` of them deferred, each that leaves the book as it is with a reason of its own, and drifted pages
+taken from the top until `DRIFT_PAGES` are refreshed or none is left; with `--manifest` (the claims), each
+refreshed page names its kernel folders and each has a claim of its own.
 
     python maintenance/book_weekly.py prs --since 2026-12-03 --until 2026-12-09 --out week/   # prs.jsonl, window.json
     python maintenance/book_weekly.py forge <campaign> ... --out week/            # writes week/forge.jsonl
     python .../book_case_kernels.py > week/drift.txt                              # the case mappings' report
     python maintenance/book_weekly.py drift week/drift.txt --cases <mappings> --stack <file> --out week/
-    python maintenance/book_weekly.py digest week/ --since 2026-12-03 --until 2026-12-09   # digest.md, todo.tsv
+    python maintenance/book_weekly.py digest week/                                # digest.md, todo.tsv
     python maintenance/book_weekly.py decisions week/                             # checks week/decisions.tsv
 
 `--ledger FILE` (with `prs`) skips the pull requests the file lists and, once their candidates are written, adds the
@@ -75,8 +59,8 @@ from book_gaps import campaign_name, experiments_dir, lessons
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
 BODY_SECTION_RE = re.compile(
-    r"^(#{2,4})\s*(Tradeoffs?|Not run|Risks?|Tried and left out|Known limits?|Limitations|Review fixes|"
-    r"Review follow-ups?)\b.*$",
+    r"^(#{2,4})\s*((?:Tradeoffs?|Not run|Risks?|Tried and left out|Known limits?|Limitations|Review fixes|"
+    r"Review follow-ups?)\b.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 ACCEPTED_RE = re.compile(
@@ -96,11 +80,13 @@ FIX_SUBJECT_RE = re.compile(
 # (shepherd's deliveries), is read whole.
 MEASUREMENT_RE = re.compile(r"^perf: measurements\b")
 PR_LIMIT = 1000  # gh's --limit: a window this full may have lost some, and a later window starts after it
-# The sections of a description the week decides: what a change gave up. "Not run", "Risk" and the review sections
-# say what was tested and how review went, which the threads themselves carry.
+# The sections of a description the week decides, by a word of their heading: what a change gave up. "Not run",
+# "Risk" and the review sections say what was tested and how review went, which the threads themselves carry.
 READ_SECTIONS = ("tradeoff", "known limit", "limitation", "tried and left out")
+# a housekeeping commit, by the start of its subject: `chore: ...`, `fix(gemm): ruff ...`
 HOUSEKEEPING_RE = re.compile(
-    r"^(?:style|chore|ci|tests?|docs|build|merge)\b|\b(?:lint|formatting|typos?|ruff|pre-commit|rebased?)\b",
+    r"^(?:style|chore|ci|tests?|docs|build|merge)\b|"
+    r"^\w+(?:\([\w-]*\))?:\s*(?:lint|format|typo|ruff|pre-commit|rebase)",
     re.IGNORECASE,
 )
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
@@ -222,13 +208,13 @@ def gh_paged(path: str) -> list:
 
 
 def body_sections(body: str) -> list[tuple[str, str]]:
-    """Each section of a description the pattern names, to the next heading of its level or above: its own
-    subsections stay in it."""
+    """Each section of a description the pattern names, by its whole heading, to the next heading of its level or
+    above: its own subsections stay in it."""
     out = []
     for match in BODY_SECTION_RE.finditer(body or ""):
         rest = body[match.end() :]
         nxt = re.search(rf"^#{{1,{len(match.group(1))}}}\s", rest, re.MULTILINE)
-        out.append((match.group(2), rest[: nxt.start() if nxt else len(rest)].strip()))
+        out.append((match.group(2).strip(), rest[: nxt.start() if nxt else len(rest)].strip()))
     return out
 
 
@@ -256,30 +242,15 @@ def reply_state(author: str, replies: list) -> tuple[str, str]:
     return "replied", text
 
 
-def follow_ups(repo_dir: Path, merged_at: str, files: list[str], number: int) -> list[tuple[str, str]]:
+def _git(top: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True).stdout.strip()
+
+
+def follow_ups(top: Path, merged_at: str, files: list[str], number: int) -> list[tuple[str, str]]:
     """Commits on main after the merge that fix or revert a file the pull request changed: (sha, message)."""
     if not files:
         return []
-    # the pull request's paths are the repository's: run git from its top
-    top = subprocess.run(
-        ["git", "-C", str(repo_dir), "rev-parse", "--show-toplevel"], capture_output=True, text=True
-    )
-    repo_dir = Path(top.stdout.strip() or repo_dir)
-    out = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repo_dir),
-            "log",
-            main_ref(repo_dir),
-            f"--since={merged_at}",
-            "--format=%H%x1f%B%x1e",
-            "--",
-            *files[:200],
-        ],
-        capture_output=True,
-        text=True,
-    ).stdout
+    out = _git(top, "log", main_ref(top), f"--since={merged_at}", "--format=%H%x1f%B%x1e", "--", *files[:200])
     found = []
     for record in out.split("\x1e"):
         if "\x1f" not in record:
@@ -312,17 +283,13 @@ def rest_login(login: str) -> str:
     return f"{login.removeprefix('app/')}[bot]" if login.startswith("app/") else login
 
 
-def main_ref(repo_dir: Path) -> str:
+@functools.cache
+def main_ref(top: Path) -> str:
     """The checkout's main: origin's, another remote's fetched copy, or the local branch."""
     for ref in ("origin/main", "gh/main", "main"):
-        if (
-            subprocess.run(
-                ["git", "-C", str(repo_dir), "rev-parse", "--verify", "-q", ref], capture_output=True
-            ).returncode
-            == 0
-        ):
+        if _git(top, "rev-parse", "--verify", "-q", ref):
             return ref
-    raise SystemExit(f"{repo_dir} has no main to look for follow-ups in")
+    raise SystemExit(f"{top} has no main to look for follow-ups in")
 
 
 def search_window(since: str, until: str | None) -> str:
@@ -337,15 +304,6 @@ def merged_in(pr: dict, since: str, until: str | None) -> bool:
     return since <= day <= (until or "9999-12-31")
 
 
-def unread(pr: dict, files: list[str], under: str | None) -> str:
-    """Why a pull request of the window is listed and not read, or '' when it is read."""
-    if MEASUREMENT_RE.match(pr["title"]):
-        return "the measurement bot's: what it measured reaches the book through the drifted pages"
-    if under and not any(path.startswith(under) for path in files):
-        return f"no file under {under}"
-    return ""
-
-
 def skip_reason(row: dict, named: set[str] | frozenset[str] = frozenset(), under: str | None = None) -> str:
     """Why the week does not decide a candidate of a pull request it reads, or '' when it does. `named`: the
     commits (their first 7 hex digits) that the author's accepted replies on the threads of that pull request the
@@ -353,14 +311,14 @@ def skip_reason(row: dict, named: set[str] | frozenset[str] = frozenset(), under
     kind = row["kind"]
     if kind == "description":
         section = (row.get("section") or "").lower()
-        return "" if section.startswith(READ_SECTIONS) else f"its {row.get('section')} section"
+        return "" if any(word in section for word in READ_SECTIONS) else f"its {row.get('section')} section"
     if kind == "review-thread":
         if row.get("state") == "unanswered":
             return "its author did not answer it"
         outside = under and row.get("path") and not row["path"].startswith(under)
         return f"on a file outside {under}" if outside else ""
     if kind == "fix-commit":
-        if HOUSEKEEPING_RE.search(row["text"].splitlines()[0] if row["text"] else ""):
+        if HOUSEKEEPING_RE.search(row["text"]) and not row["signals"]:
             return "a housekeeping commit"
         if row["where"].rsplit("/", 1)[-1][:7] in named:
             return "the fix an accepted review thread names"
@@ -378,10 +336,9 @@ def collect_prs(
     ledger: Path | None,
     base: str = "main",
     under: str | None = None,
-) -> tuple[list[dict], list[dict], list[dict]]:
-    """The candidates of the window's pull requests into `base` that `ledger` does not list; the ledger's lines for
-    those, to add once the candidates are written, each with why it was not read (`skip`, '' when it was); and the
-    pull requests gh listed that were not merged in the window, left out."""
+) -> tuple[list[dict], list[dict]]:
+    """The candidates of the window's pull requests into `base` that `ledger` does not list, and the ledger's lines
+    for those, to add once the candidates are written, each with why it was not read (`skip`, '' when it was)."""
     prs = gh_json(
         "pr",
         "list",
@@ -396,20 +353,18 @@ def collect_prs(
         "--limit",
         str(PR_LIMIT),
         "--json",
-        "number,title,author,mergedAt,body,files,mergeCommit",
+        "number,title,author,mergedAt,body,files",
     )
     if len(prs) >= PR_LIMIT:
         raise WindowTooFull(
             f"{len(prs)} pull requests merged into {base} from {since} to {until or 'now'}: gh lists at most "
             f"{PR_LIMIT}, so some may be missing; read a shorter window"
         )
-    outside = [pr for pr in prs if not merged_in(pr, since, until)]
+    outside = sum(not merged_in(pr, since, until) for pr in prs)
     if outside:
         print(
-            f"book_weekly.py prs: gh listed {len(outside)} pull requests merged outside {since} to "
-            f"{until or 'now'}, left out: "
-            + ", ".join(f"#{pr['number']} ({(pr.get('mergedAt') or '?')[:10]})" for pr in outside[:10])
-            + (" ..." if len(outside) > 10 else ""),
+            f"book_weekly.py prs: gh listed {outside} pull requests merged outside {since} to {until or 'now'}, "
+            "left out",
             file=sys.stderr,
         )
     prs = [pr for pr in prs if merged_in(pr, since, until)]
@@ -418,13 +373,17 @@ def collect_prs(
         done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
     # carried: each fix and revert commit of the pull requests read, by its SHA, and the first that carries it
     rows, read, followed, carried = [], [], {}, {}
+    # the pull requests' paths are the repository's: git runs from its top
+    top = Path(_git(repo_dir, "rev-parse", "--show-toplevel") or repo_dir)
     for pr in sorted(prs, key=lambda p: p["number"]):
         number, author = pr["number"], rest_login((pr.get("author") or {}).get("login", ""))
         if number in done:
             continue
-        # the measurement bot's are not read: their files, thousands, are not asked for
-        files = [] if MEASUREMENT_RE.match(pr["title"]) else pr_files(repo, pr)
-        why = unread(pr, files, under)
+        # why it is not read, '' when it is: the measurement bot's files, thousands, are not asked for
+        files, why = [], "the measurement bot's: what it measured reaches the book through the drifted pages"
+        if not MEASUREMENT_RE.match(pr["title"]):
+            files = pr_files(repo, pr)
+            why = f"no file under {under}" if under and not any(f.startswith(under) for f in files) else ""
         read.append({"pr": number, "merged": pr["mergedAt"], "title": pr["title"], "skip": why})
         if why:
             continue
@@ -466,7 +425,7 @@ def collect_prs(
                     row["skip"] = f"an earlier pull request of the window carries it too (#{first})"
                 mine.append(row)
         mine_files = [path for path in files if path.startswith(under or "")]
-        for sha, message in follow_ups(repo_dir, pr["mergedAt"], mine_files, number):
+        for sha, message in follow_ups(top, pr["mergedAt"], mine_files, number):
             if sha in followed:
                 # a commit that changes the files of several of the window's pull requests is one candidate
                 followed[sha]["follows"].append(number)
@@ -482,7 +441,7 @@ def collect_prs(
     # a later commit's `follows` is whole once every pull request is read
     for row in followed.values():
         row["skip"] = skip_reason(row, under=under)
-    return rows, read, outside
+    return rows, read
 
 
 # ---------------------------------------------------------------------------------------------------------- forge
@@ -672,17 +631,13 @@ def collect_forge(paths: list[Path]) -> list[dict]:
 
 # ---------------------------------------------------------------------------------------------------------- drift
 
-DRIFT_RE = re.compile(r"^DRIFT (cases/\S+\.md) (.+?): (\d+) of its (\d+) speedup")
+DRIFT_RE = re.compile(r"^DRIFT (cases/\S+\.md) .+?: (\d+) of its \d+ speedup")
 SUMMARY_RE = re.compile(r"^\d+ case pages listed, ")
 DRIFT_COLUMNS = ("id", "page", "stack", "lines", "pairs", "kernels", "changed", "fingerprint", "reviewed")
 
 
 class ReportCut(Exception):
-    """A report of book_case_kernels.py that did not run to its end."""
-
-
-def _git(top: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True).stdout.strip()
+    """A report of book_case_kernels.py that did not run to its end, or with a DRIFT line this tool cannot read."""
 
 
 def changed_at(top: Path, path: str) -> int:
@@ -690,18 +645,22 @@ def changed_at(top: Path, path: str) -> int:
     return int(_git(top, "log", "-1", "--format=%ct", "HEAD", "--", path) or 0)
 
 
-def mapped_folders(cases: Path, page: str) -> list[str]:
-    """The kernel folders a case page's mapping file names, from the checkout's top (its `sources`' `dir`)."""
+def mapping(cases: Path, page: str) -> list[dict]:
+    """The entries of a case page's mapping file (its `sources`); none when it has no file."""
     try:
         record = json.loads((cases / f"{Path(page).stem}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
+    return [entry for entry in (record.get("sources") or {}).values() if isinstance(entry, dict)]
+
+
+def mapped_folders(cases: Path, page: str) -> list[str]:
+    """The kernel folders a case page's mapping file names, from the checkout's top (its `sources`' `dir`)."""
     return sorted(
         {
             role["dir"]
-            for source in (record.get("sources") or {}).values()
-            if isinstance(source, dict)
-            for role in source.values()
+            for entry in mapping(cases, page)
+            for role in entry.values()
             if isinstance(role, dict) and isinstance(role.get("dir"), str)
         }
     )
@@ -709,26 +668,12 @@ def mapped_folders(cases: Path, page: str) -> list[str]:
 
 def definition_resolver(cases: Path):
     """How a mapping entry names the kernel definition it is taken from: the resolver kept beside the case mappings
-    (`book_sources.py`, which finds the definition in the entry's folder by its anchor lines), or, with none there,
-    the entry's folder itself."""
+    (`book_sources.py`, which finds the definition in the entry's folder by its anchor lines)."""
     tool = cases.parent / "book_sources.py"
-    if not tool.is_file():
-        return lambda top, entry: (entry.get("kernel") or {}).get("dir") or ""
     spec = importlib.util.spec_from_file_location("book_sources_beside_the_cases", tool)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.definition_path
-
-
-def mapped_definitions(cases: Path, page: str, top: Path, resolve) -> tuple[list[str], int]:
-    """The kernel definitions a case page's whole kernels are taken from, from the checkout's top, and how many
-    entries its mapping file has (an entry that resolves to none counts, and has no definition)."""
-    try:
-        record = json.loads((cases / f"{Path(page).stem}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return [], 0
-    entries = [entry for entry in (record.get("sources") or {}).values() if isinstance(entry, dict)]
-    return sorted({resolve(top, entry) for entry in entries} - {""}), len(entries)
 
 
 def fingerprint(lines: list[str]) -> str:
@@ -737,25 +682,23 @@ def fingerprint(lines: list[str]) -> str:
     return hashlib.sha1("\n".join(sorted(lines)).encode()).hexdigest()[:12]
 
 
-REVIEWED = (
-    "not-drifted",
-    "cannot-check-alone",
-)  # what a page whose drift has not changed since is not taken again for
+REVIEWED = "not-drifted"  # the decision a page is taken last for while its drift stays the same
 
 
-def reviewed_before(folder: Path | None) -> dict[str, tuple[str, str]]:
-    """Per drifted page id, an earlier run's fingerprint and its decision, when that decision found nothing to
-    refresh (`REVIEWED`): from that run's drift.tsv and decisions.tsv in `folder`."""
+def reviewed_before(folder: Path | None) -> dict[str, str]:
+    """Per drifted page id, its fingerprint when an earlier run found nothing to refresh on it (`REVIEWED`): by that
+    run's decisions.tsv, or for a page it has no line for (one taken last is seldom decided) by its drift.tsv's
+    `reviewed`; both in `folder`."""
     if folder is None:
         return {}
-    prints = {row["id"]: row.get("fingerprint", "") for row in read_tsv(folder / "drift.tsv")}
-    found = {}
-    path = folder / "decisions.tsv"
-    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
-        fields = [field.strip() for field in line.split("\t", 3)]
-        if len(fields) == 4 and fields[1] in REVIEWED and prints.get(fields[0]):
-            found[fields[0]] = (prints[fields[0]], fields[1])
-    return found
+    decided = {
+        fields[0]: fields[1] for _, fields in decision_lines(folder / "decisions.tsv") if len(fields) == 4
+    }
+    return {
+        row["id"]: row["fingerprint"]
+        for row in read_tsv(folder / "drift.tsv")
+        if row.get("fingerprint") and decided.get(row["id"], row.get("reviewed")) == REVIEWED
+    }
 
 
 def drifted_pages(
@@ -765,7 +708,7 @@ def drifted_pages(
     stored; whether main stored the values of a kernel definition the page is taken from after `stack` last changed
     (`new`: the commit that wrote the definition, whose file name changes with its values), of none (`old`), or the
     page resolves to no definition (`-`); and a page an earlier run found nothing to refresh on with the same drift
-    (`reviewed`, its decision). Taken in this order: not reviewed first, `new`, then the most drifted pairs."""
+    (`reviewed`, by its fingerprint). Taken in this order: not reviewed first, `new`, then the most drifted pairs."""
     if not any(SUMMARY_RE.match(line) for line in report.splitlines()):
         raise ReportCut("the report has no summary line: book_case_kernels.py did not run to its end")
     resolve = resolve or definition_resolver(cases)
@@ -775,15 +718,18 @@ def drifted_pages(
         match = DRIFT_RE.match(line)
         if match:
             pages[match.group(1)].append(line)
-            pairs[match.group(1)] += int(match.group(3))
+            pairs[match.group(1)] += int(match.group(2))
+        elif line.startswith("DRIFT "):
+            raise ReportCut(f"a DRIFT line this tool cannot read, its page would be dropped: {line[:120]}")
     stacked = changed_at(top, stack)
     rows = []
     for page, lines in pages.items():
-        definitions, entries = mapped_definitions(cases, page, top, resolve)
+        # an entry that resolves to no definition counts among the entries
+        entries = mapping(cases, page)
+        definitions = sorted({resolve(top, entry) for entry in entries} - {""})
         times = [changed_at(top, definition) for definition in definitions]
         after = sum(when > stacked for when in times)
         ident, mark = f"drift:{Path(page).stem}", fingerprint(lines)
-        before = (reviewed or {}).get(ident)
         rows.append(
             {
                 "id": ident,
@@ -791,10 +737,10 @@ def drifted_pages(
                 "stack": "-" if not definitions or not stacked else ("new" if after else "old"),
                 "lines": len(lines),
                 "pairs": pairs[page],
-                "kernels": f"{after}/{entries}",
+                "kernels": f"{after}/{len(entries)}",
                 "changed": time.strftime("%Y-%m-%d", time.gmtime(max(times))) if any(times) else "-",
                 "fingerprint": mark,
-                "reviewed": before[1] if before and before[0] == mark else "-",
+                "reviewed": REVIEWED if (reviewed or {}).get(ident) == mark else "-",
             }
         )
     order = {"new": 0, "-": 1, "old": 2}
@@ -836,22 +782,14 @@ def one_line(text: str, chars: int) -> str:
     return folded if len(folded) <= chars else folded[: chars - 1] + "…"
 
 
-def digest(
-    folder: Path, since: str | None = None, until: str | None = None
-) -> tuple[str, list[dict], list[str]]:
+def digest(folder: Path) -> tuple[str, list[dict]]:
     """The week's candidates to decide, by pull request (forge records by campaign) with their texts, then the
-    drifted case pages and what was not read; the same candidates one a line; and the candidates of a pull request
-    merged outside the window, which the week cannot be read with."""
+    drifted case pages and what was not read; and the same candidates one a line, in that order."""
     rows = []
     for name in ("prs.jsonl", "forge.jsonl"):
         rows += _json_lines(folder / name)
     unique = list({row["id"]: row for row in rows}.values())
     todo = [row for row in unique if not row.get("skip")]
-    outside = [
-        f"{row['id']} ({row['where']}) was merged {row.get('merged') or 'on no day'}, outside {since} to {until}"
-        for row in todo
-        if row["source"] == "pr" and since and not merged_in({"mergedAt": row.get("merged")}, since, until)
-    ]
     try:
         window = json.loads((folder / "window.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -879,8 +817,7 @@ def digest(
         read = [entry for entry in listed if not entry.get("skip")]
         lines += [
             f"Window {window.get('since')} to {window.get('until')}: {len(listed)} pull requests merged, "
-            f"{len(read)} read, {len(listed) - len(read)} listed only (Not read, below); "
-            f"{len(window.get('outside', []))} that gh listed from outside the window left out.",
+            f"{len(read)} read, {len(listed) - len(read)} listed only (Not read, below).",
             "",
         ]
     to_decide = Counter(row["kind"] for row in todo)
@@ -888,6 +825,7 @@ def digest(
     lines += ["| kind | to decide | not decided |", "|---|---|---|"]
     for kind in sorted(set(to_decide) | set(dropped), key=lambda kind: -to_decide[kind]):
         lines.append(f"| {kind} | {to_decide[kind]} | {dropped[kind]} |")
+    table = []
     for key in sorted(groups, key=group_order):
         items = sorted(groups[key], key=kind_order)
         title = titles.get(int(key[1:]), "") if key.startswith("#") else ""
@@ -909,6 +847,15 @@ def digest(
                 "",
                 *(f"> {line}" for line in text.splitlines()),
             ]
+            table.append(
+                {
+                    "id": item["id"],
+                    "pr": item["pr"] if item["source"] == "pr" else item.get("campaign", "-"),
+                    "kind": item["kind"],
+                    "state": item.get("state") or "-",
+                    "summary": one_line(item["text"], 160),
+                }
+            )
     if drift:
         lines += ["", "## Drifted case pages", "", "| " + " | ".join(DRIFT_COLUMNS) + " |"]
         lines.append("|" + "---|" * len(DRIFT_COLUMNS))
@@ -921,24 +868,7 @@ def digest(
         if why:
             lines += ["", "| kind | why it is not decided | candidates |", "|---|---|---|"]
             lines += [f"| {kind} | {reason} | {n} |" for (kind, reason), n in why.most_common()]
-    order = sorted(
-        todo,
-        key=lambda row: (
-            group_order(f"#{row['pr']}" if row["source"] == "pr" else f"forge {row.get('campaign', '?')}"),
-            kind_order(row),
-        ),
-    )
-    table = [
-        {
-            "id": row["id"],
-            "pr": row["pr"] if row["source"] == "pr" else row.get("campaign", "-"),
-            "kind": row["kind"],
-            "state": row.get("state") or "-",
-            "summary": one_line(row["text"], 160),
-        }
-        for row in order
-    ]
-    return "\n".join(lines) + "\n", table, outside
+    return "\n".join(lines) + "\n", table
 
 
 # ------------------------------------------------------------------------------------------------------ decisions
@@ -957,11 +887,20 @@ CANDIDATE_DECISIONS = (
 DRIFT_DECISIONS = ("refreshed", "not-drifted", "cannot-check-alone", "corrected", "old-stack", "deferred")
 ON_A_PAGE = ("changed", "corrected", "qualified", "already-in-book")
 CHANGES = ("changed", "corrected", "qualified", "refreshed")  # a decision that changes the book
+# the decisions that leave the book as it is with nothing else to check: each gives a reason of its own
+OWN_REASON = (
+    "not-kernel-knowledge",
+    "repo-rule",
+    "serving-defect",
+    "needs-claim-no-test",
+    "cannot-check-alone",
+    "deferred",
+)
 DEFERRED_SHARE = 0.2  # of the candidates, at most
 DRIFT_PAGES = 5  # drifted pages refreshed a run, at least (until none is left to take)
 MOVE_RE = re.compile(r"\d+(?:\.\d+)?\s*%")  # a not-drifted page's reason gives the largest move it found
-REASON_WORDS = 4  # a deferral's reason has at least this many words
-SAME_REASON_AT_MOST = 3  # deferrals that may share one reason
+REASON_WORDS = 4  # an OWN_REASON decision's reason has at least this many words
+SAME_REASON_AT_MOST = 3  # OWN_REASON decisions that may share one reason
 NO_REASON_RE = re.compile(
     r"^\W*(?:not (?:yet )?(?:read|looked at|reviewed)|no time|out of time|later|left for later|"
     r"next (?:week|window|run)|deferred|todo|tbd)\b",
@@ -1011,6 +950,16 @@ def refresh_problems(
     return problems
 
 
+def decision_lines(path: Path) -> list[tuple[int, list[str]]]:
+    """decisions.tsv's lines but blank ones, comments and a header: each one's number and its fields, stripped."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return [
+        (n, [field.strip() for field in line.split("\t", 3)])
+        for n, line in enumerate(lines, 1)
+        if line.strip() and not line.startswith(("#", "id\t"))
+    ]
+
+
 def check_decisions(
     folder: Path, opened: bool = True, manifest: Path | None = None, cases: Path | None = None
 ) -> tuple[list[str], list[str]]:
@@ -1021,16 +970,11 @@ def check_decisions(
     candidates = {row["id"]: row for row in read_tsv(folder / "todo.tsv")}
     pages = {row["id"]: row for row in read_tsv(folder / "drift.tsv")}
     claims = refresh_claims(manifest) if manifest is not None else {}
-    path = folder / "decisions.tsv"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     wrong, decided, reasons = [], {}, defaultdict(list)
-    for n, line in enumerate(lines, 1):
-        if not line.strip() or line.startswith("#") or line.startswith("id\t"):
-            continue
-        fields = [field.strip() for field in line.split("\t", 3)]
+    for n, fields in decision_lines(folder / "decisions.tsv"):
         if len(fields) < 4:
             wrong.append(
-                f"line {n}: not four tab-separated fields (id, decision, page, reason): {line[:100]}"
+                f"line {n}: not four tab-separated fields (id, decision, page, reason): {' '.join(fields)[:100]}"
             )
             continue
         ident, decision, page, reason = fields
@@ -1060,9 +1004,9 @@ def check_decisions(
             )
         if not reason:
             wrong.append(f"line {n}: {ident} gives no reason")
-        elif decision == "deferred":
+        elif decision in OWN_REASON:
             if len(re.findall(r"\w+", reason)) < REASON_WORDS or NO_REASON_RE.search(reason):
-                wrong.append(f"line {n}: {ident} is deferred with no reason of its own: {reason!r}")
+                wrong.append(f"line {n}: {ident} is {decision} with no reason of its own: {reason!r}")
             reasons[re.sub(r"\W+", " ", reason).strip().lower()].append(ident)
     missing = [ident for ident in candidates if ident not in decided]
     if missing:
@@ -1077,7 +1021,7 @@ def check_decisions(
         )
     for reason, idents in reasons.items():
         if len(idents) > SAME_REASON_AT_MOST:
-            wrong.append(f"{len(idents)} deferrals share one reason ({reason!r}): each says what keeps it")
+            wrong.append(f"{len(idents)} decisions share one reason ({reason!r}): each gives its own")
     # the pages to take, in drift.tsv's order: not old, and none an earlier run found nothing to refresh on
     order = [
         ident for ident, row in pages.items() if row["stack"] != "old" and row.get("reviewed", "-") == "-"
@@ -1156,14 +1100,12 @@ def main(argv: list[str] | None = None) -> int:
     drift.add_argument(
         "--reviewed",
         type=Path,
-        help="an earlier run's drift.tsv and decisions.tsv: a page it found nothing to refresh on, with the same drift, "
-        "is taken last",
+        help="an earlier run's drift.tsv and decisions.tsv: a page it found nothing to refresh on, with the same "
+        "drift, is taken last",
     )
     drift.add_argument("--out", type=Path, required=True)
     dig = sub.add_parser("digest", help="the candidates to decide, by pull request, and todo.tsv")
     dig.add_argument("folder", type=Path)
-    dig.add_argument("--since", help="the window's first day: a candidate merged before it is refused")
-    dig.add_argument("--until", help="the window's last day")
     dec = sub.add_parser("decisions", help="check decisions.tsv against todo.tsv and drift.tsv")
     dec.add_argument("folder", type=Path)
     dec.add_argument(
@@ -1180,7 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.repo:
             args.repo = gh_json("repo", "view", "--json", "nameWithOwner", cwd=args.repo_dir)["nameWithOwner"]
         try:
-            rows, read, outside = collect_prs(
+            rows, read = collect_prs(
                 args.since, args.until, args.repo, args.repo_dir, args.ledger, args.base, args.under
             )
         except WindowTooFull as error:
@@ -1192,17 +1134,12 @@ def main(argv: list[str] | None = None) -> int:
             kept = {row["id"]: row for row in _json_lines(out)}
             rows = list({**kept, **{row["id"]: row for row in rows}}.values())
         write_rows(out, rows)
-        window = {
-            "since": args.since,
-            "until": args.until,
-            "outside": [{"pr": pr["number"], "merged": pr.get("mergedAt")} for pr in outside],
-            "prs": read,
-        }
+        window = {"since": args.since, "until": args.until, "prs": read}
         (args.out / "window.json").write_text(json.dumps(window, indent=1) + "\n", encoding="utf-8")
         print(
             f"{len(read)} pull requests merged {args.since} to {args.until or 'now'}: "
             f"{sum(not entry['skip'] for entry in read)} read, {sum(bool(entry['skip']) for entry in read)} "
-            f"listed only; {len(outside)} listed from outside the window, left out"
+            "listed only"
         )
         if args.ledger and read:
             with args.ledger.open("a", encoding="utf-8") as handle:
@@ -1232,13 +1169,10 @@ def main(argv: list[str] | None = None) -> int:
             f"taken last -> {args.out / 'drift.tsv'}"
         )
     elif args.cmd == "digest":
-        text, table, outside = digest(args.folder, args.since, args.until)
+        text, table = digest(args.folder)
         (args.folder / "digest.md").write_text(text, encoding="utf-8")
         write_tsv(args.folder / "todo.tsv", TODO_COLUMNS, table)
         print(text.split("\n\n## ", 1)[0])
-        for line in outside:
-            print(f"book_weekly.py digest: {line}", file=sys.stderr)
-        return 1 if outside else 0
     else:
         report, wrong = check_decisions(args.folder, not args.no_pull_request, args.manifest, args.cases)
         print("\n".join(report))
