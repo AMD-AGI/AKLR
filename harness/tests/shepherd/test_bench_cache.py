@@ -52,9 +52,9 @@ class BenchValidator:
     def __init__(self, devices, *, timed=True, num_trials=3):
         self.timed, self.num_trials = timed, num_trials
 
-    def precompile(self, scope, target, *, cache_dirs=None):
+    def precompile(self, scope, target):
         call = {"under": scope.directory, "base": scope.base, "timed": self.timed, "num_trials": self.num_trials}
-        call |= {"arch": target.arch, "hardware": target.hardware, "caches": sorted(cache_dirs)}
+        call |= {"arch": target.arch, "hardware": target.hardware}
         with open(os.environ["PRECOMPILE_CALLS"], "a") as calls:
             calls.write(json.dumps(call) + "\\n")
         if os.environ.get("PRECOMPILE_FAIL"):
@@ -268,7 +268,6 @@ def test_a_prepared_cache_restores_its_reusable_files_under_another_root(tmp_pat
             "num_trials": 3,
             "arch": "gfx950",
             "hardware": "MI355X",
-            "caches": ["aiter-jit", "aklr-kernels", "flydsl-runtime", "tilelang", "triton", "tvm-ffi"],
         }
     ]
     manifest = json.loads((artifact / "manifest.json").read_text())

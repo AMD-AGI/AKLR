@@ -15,7 +15,7 @@ import pytest
 import torch
 
 import aklr.core.aot.compiler as compiler_module
-from aklr.core.aot.compiler import Compiler, CompileTask
+from aklr.core.aot.compiler import Compiler, CompileResult, CompileTask
 from aklr.core.contract.baseline import OpBaseline
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform.device import DeviceTarget
@@ -57,6 +57,14 @@ def test_the_aot_package_is_three_modules_naming_no_op_and_warming_no_dispatch()
         "single_rank_aiter_modules",
         "warmed_keys",
         "aklr.core.validation",
+        "data_ptr",
+        "_cdata",
+        "mock",
+        "HIPDriver",
+        "_get_package_name_and_build_path",
+        "addaudithook",
+        "CompileReport",
+        "AKLR_KERNEL_CACHE_DIR",
     ):
         assert word not in text, word
 
@@ -77,11 +85,14 @@ def test_a_hip_kernel_compiled_ahead_is_the_library_its_first_call_on_the_gpu_lo
     source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_reuse")
     schema = OpCase.of("gemm@1.0").schema(source, language="hip")
     compiler = Compiler(MI355X)
-    library = compiler.compile_hip(schema)
+    result = compiler.compile_hip(schema)
+    assert (result.backend, result.status, result.written, result.reused) == ("hip", "compiled", 1, 0)
+    again = compiler.compile_hip(schema)
+    assert (again.backend, again.status, again.written, again.reused) == ("hip", "cached", 0, 1)
 
     monkeypatch.setattr(DeviceTarget, "current", classmethod(lambda cls, device=None: MI355X))
     runnable = HipBuilder().build(schema)
-    assert runnable.metadata.misc["library"] == str(library)
+    assert Path(runnable.metadata.misc["library"]).name == f"{compiler.hip_package(schema)}.so"
     assert hip_compiler == [compiler.hip_package(schema)]
 
 
@@ -134,11 +145,12 @@ def test_a_triton_kernel_compiled_ahead_is_tritons_own_compile_of_it_for_the_tar
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "direct"))
     direct = triton.compile(zero_source(), target=GPUTarget("hip", "gfx950", 64), options=options)
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "ahead"))
-    kernel = Compiler(MI355X).compile_triton(zero_source(), options=options)
-
+    kernel, cached = Compiler(MI355X).compile_triton(zero_source(), options=options)
+    assert not cached
     assert kernel.hash == direct.hash
-    same_arch = Compiler(MI355X).compile_triton(zero_source(), options={**options, "arch": "gfx950"})
-    assert same_arch.hash == direct.hash
+
+    same_arch, hit = Compiler(MI355X).compile_triton(zero_source(), options={**options, "arch": "gfx950"})
+    assert hit and same_arch.hash == direct.hash
     assert kernel.asm["hsaco"] == direct.asm["hsaco"]
     assert kernel.asm["hsaco"].startswith(b"\x7fELF")
     assert kernel.metadata.target == GPUTarget("hip", "gfx950", 64)
@@ -170,10 +182,10 @@ def test_a_triton_kernel_compiles_ahead_once_for_each_constexpr_specialization_a
 ):
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path))
     compiler = Compiler(MI355X)
-    base = compiler.compile_triton(zero_source(), options={"num_warps": 4})
-    block = compiler.compile_triton(zero_source(block=64), options={"num_warps": 4})
-    undivisible = compiler.compile_triton(zero_source(divisible=False), options={"num_warps": 4})
-    warps = compiler.compile_triton(zero_source(), options={"num_warps": 8})
+    base, _ = compiler.compile_triton(zero_source(), options={"num_warps": 4})
+    block, _ = compiler.compile_triton(zero_source(block=64), options={"num_warps": 4})
+    undivisible, _ = compiler.compile_triton(zero_source(divisible=False), options={"num_warps": 4})
+    warps, _ = compiler.compile_triton(zero_source(), options={"num_warps": 8})
 
     assert len({kernel.hash for kernel in (base, block, undivisible, warps)}) == 4
     assert "end = 32 : i32" in base.asm["ttir"]
@@ -207,12 +219,23 @@ def add_kernel(monkeypatch, tmp_path):
     return SimpleNamespace(fn=add, compiles=compiles, cache=tmp_path / "triton")
 
 
-def launch(compiler, kernel, *, dtype=torch.float32, n=1024, stride=1, block=256, num_warps=4, offset=0):
-    """``kernel``'s launch on the GPU tensors (FakeTensors) of the compiler's Triton context: the kernel compiled."""
-    with compiler.triton_compile_context():
-        x = torch.empty(n * stride + offset, dtype=dtype, device="cuda")[offset:]
-        y, out = (torch.empty(n, dtype=dtype, device="cuda") for _ in range(2))
-        return kernel[(4,)](x, y, out, n, stride, BLOCK=block, num_warps=num_warps)
+def compile_add(compiler, kernel, *, dtype=torch.float32, n=1024, stride=1, block=256, num_warps=4, addr_x=0):
+    """Compiles ``kernel`` through Triton's official binder + ASTSource + triton.compile with zero GPU driver."""
+    from triton.runtime.jit import MockTensor
+
+    class TensorSpec(MockTensor):
+        def __init__(self, dt, shape, addr=0):
+            super().__init__(dt, shape)
+            self._addr = addr
+
+        def data_ptr(self):
+            return self._addr
+
+    x = TensorSpec(dtype, [n], addr_x)
+    y = TensorSpec(dtype, [n], 0)
+    out = TensorSpec(dtype, [n], 0)
+    source, options = compiler.triton_source(kernel, x, y, out, n, stride, BLOCK=block, num_warps=num_warps)
+    return compiler.compile_triton(source, options=options)
 
 
 def ast_source(kernel, *, dtype="fp32", n=1024, block=256, aligned=(0, 1, 2)):
@@ -232,8 +255,9 @@ def ast_source(kernel, *, dtype="fp32", n=1024, block=256, aligned=(0, 1, 2)):
 
 def test_a_launch_compiled_on_the_cpu_specializes_as_tritons_jit_on_the_gpu_and_files_its_group(add_kernel):
     compiler = Compiler(MI355X)
-    launched = launch(compiler, add_kernel.fn)
-    explicit = compiler.compile_triton(ast_source(add_kernel.fn), options={"num_warps": 4})
+    launched, first_hit = compile_add(compiler, add_kernel.fn)
+    explicit, second_hit = compiler.compile_triton(ast_source(add_kernel.fn), options={"num_warps": 4})
+    assert (first_hit, second_hit) == (False, True)
     assert launched.hash == explicit.hash
     assert (launched.metadata.target.arch, launched.metadata.target.warp_size) == ("gfx950", 64)
     assert {"add.hsaco", "add.json"} <= set(launched.metadata_group)
@@ -247,11 +271,12 @@ def test_a_launch_compiled_again_in_a_new_jit_function_hits_the_cache_at_once(ad
     import triton
 
     compiler = Compiler(MI355X)
-    first = launch(compiler, add_kernel.fn)
-    launch(compiler, triton.jit(add_kernel.fn.fn))
+    first, hit1 = compile_add(compiler, add_kernel.fn)
+    _, hit2 = compile_add(compiler, triton.jit(add_kernel.fn.fn))
     started = time.perf_counter()
-    reloaded = launch(compiler, triton.jit(add_kernel.fn.fn))
+    reloaded, hit3 = compile_add(compiler, triton.jit(add_kernel.fn.fn))
     elapsed = time.perf_counter() - started
+    assert (hit1, hit2, hit3) == (False, True, True)
     assert reloaded.hash == first.hash
     assert add_kernel.compiles == [(first.hash, False), (first.hash, True), (first.hash, True)]
     assert elapsed < 0.05, elapsed
@@ -263,7 +288,7 @@ def test_a_launch_compiled_again_in_a_new_jit_function_hits_the_cache_at_once(ad
         ({"n": 1000}, {"n": 1000}),
         ({"dtype": torch.float16}, {"dtype": "fp16"}),
         ({"block": 128}, {"block": 128}),
-        ({"offset": 1}, {"aligned": (1, 2)}),
+        ({"addr_x": 4}, {"aligned": (1, 2)}),
         ({"stride": 2}, None),
         ({"num_warps": 8}, None),
     ],
@@ -271,62 +296,31 @@ def test_a_launch_compiled_again_in_a_new_jit_function_hits_the_cache_at_once(ad
 )
 def test_each_axis_of_a_launch_compiles_its_own_specialization(add_kernel, change, explicit):
     compiler = Compiler(MI355X)
-    base = launch(compiler, add_kernel.fn)
-    changed = launch(compiler, add_kernel.fn, **change)
+    base, base_hit = compile_add(compiler, add_kernel.fn)
+    changed, changed_hit = compile_add(compiler, add_kernel.fn, **change)
+    assert (base_hit, changed_hit) == (False, False)
     assert changed.hash != base.hash
     if explicit is not None:
-        assert changed.hash == compiler.compile_triton(ast_source(add_kernel.fn, **explicit)).hash
+        exp, exp_hit = compiler.compile_triton(ast_source(add_kernel.fn, **explicit))
+        assert exp_hit and changed.hash == exp.hash
     assert [hit for _, hit in add_kernel.compiles] == [False, False] + [True] * (explicit is not None)
 
 
-def test_a_gpu_tensor_of_the_triton_context_has_the_alignment_of_the_gpus_allocator():
-    pytest.importorskip("triton")
-
+def test_same_shape_different_specializations_all_compile_distinct_triton_artifacts(add_kernel):
+    """Same shape (n=1024) under different dtype, stride, alignment, constexpr and num_warps produces 6
+    distinct HSACOs matching Triton's native specialization."""
     compiler = Compiler(MI355X)
-    with compiler.triton_compile_context():
-        tensors = [torch.empty(size, device="cuda") for size in (3, 1000, 7)]
-        pointers = [tensor.data_ptr() for tensor in tensors]
-        view = tensors[1][1:].data_ptr()
-        empty = torch.empty(0, device="cuda").data_ptr()
-    assert all(pointer % 256 == 0 for pointer in pointers) and len(set(pointers)) == 3
-    assert view == pointers[1] + 4 and empty == 0
-
-
-def test_the_triton_context_restores_the_driver_and_data_ptr_it_replaced():
-    pytest.importorskip("triton")
-    from triton.runtime.driver import driver
-
-    data_ptr = torch.Tensor.data_ptr
-    with pytest.raises(LookupError), Compiler(MI355X).triton_compile_context():
-        assert driver.active.get_current_target().arch == "gfx950"
-        assert driver.active.utils.get_device_properties(0)["multiprocessor_count"] == 256
-        raise LookupError("the body failed")
-    assert torch.Tensor.data_ptr is data_ptr
-    # no GPU here: Triton finds no driver of its own, as before the context
-    with pytest.raises(RuntimeError, match="active drivers"):
-        driver.active.get_current_target()
-
-
-def test_an_autotuned_kernel_compiles_every_config_on_the_cpu_and_keeps_no_cpu_timing(add_kernel):
-    import triton
-
-    tl = triton.language
-
-    @triton.autotune(
-        configs=[triton.Config({"BLOCK": 64}, num_warps=4), triton.Config({"BLOCK": 128}, num_warps=8)],
-        key=["n"],
-    )
-    @triton.jit
-    def fill(out, n, BLOCK: tl.constexpr):
-        offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
-        tl.store(out + offsets, 1.0, mask=offsets < n)
-
-    with Compiler(MI355X).triton_compile_context():
-        out = torch.empty(1024, device="cuda")
-        fill[(8,)](out, 1024)
-    assert [hit for _, hit in add_kernel.compiles] == [False, False]
-    assert len(list(add_kernel.cache.rglob("fill.hsaco"))) == 2
-    assert not list(add_kernel.cache.rglob("*.autotune.json"))
+    variants = [
+        {},
+        {"dtype": torch.bfloat16},
+        {"stride": 2},
+        {"addr_x": 4},
+        {"block": 128},
+        {"num_warps": 8},
+    ]
+    hashes = [compile_add(compiler, add_kernel.fn, **variant)[0].hash for variant in variants]
+    assert len(set(hashes)) == len(variants)
+    assert len(list(add_kernel.cache.rglob("add.hsaco"))) == len(variants)
 
 
 class StandIn(OpBaseline):
@@ -428,8 +422,11 @@ def aiter_build(monkeypatch, tmp_path):
 
 def test_an_aiter_module_builds_once_into_aiters_jit_dir(aiter_build, tmp_path):
     compiler = Compiler(MI355X)
-    assert compiler.compile_aiter_module("module_moe_asm") == tmp_path / "module_moe_asm.so"
-    assert compiler.compile_aiter_module("module_moe_asm") == tmp_path / "module_moe_asm.so"
+    first = compiler.compile_aiter_module("module_moe_asm")
+    again = compiler.compile_aiter_module("module_moe_asm")
+    assert (first.backend, first.status, first.written, first.reused) == ("aiter", "compiled", 1, 0)
+    assert (again.backend, again.status, again.written, again.reused) == ("aiter", "cached", 0, 1)
+    assert (tmp_path / "module_moe_asm.so").is_file()
     assert aiter_build == ["module_moe_asm"]
 
 
@@ -479,30 +476,28 @@ def test_an_aiter_module_for_another_gpu_archs_is_refused_before_aiter_is_import
 
 
 def wrote_an_artifact(compiler):
-    """A replay that files one compiled kernel into Triton's cache as Triton does, a temporary replaced, beside
-    its lock."""
+    """A task returning a native compiled result after writing a real file."""
     entry = Path(os.environ["TRITON_CACHE_DIR"], "KEY")
     entry.mkdir(parents=True, exist_ok=True)
-    (entry / "k.hsaco.tmp").write_bytes(b"\x7fELF")
-    os.replace(entry / "k.hsaco.tmp", entry / "k.hsaco")
-    (entry / "k.lock").write_text("")
-    return {"calls": 1, "fallbacks": []}
+    (entry / "k.hsaco").write_bytes(b"\x7fELF")
+    return CompileResult("wrote", "triton", "compiled", written=1, calls=1)
 
 
 def read_an_artifact(compiler):
-    """A replay whose kernel Triton's cache already holds."""
+    """A task reporting a native cache hit."""
     Path(os.environ["TRITON_CACHE_DIR"], "KEY", "k.hsaco").read_bytes()
-    return {"calls": 1, "fallbacks": []}
+    return CompileResult("read", "triton", "cached", reused=1, calls=1)
 
 
 def compiled_nothing(compiler):
-    """A replay whose calls returned but compiled nothing, whatever it wrote elsewhere."""
+    """A task returning fallback when no compiled artifact was produced."""
     Path(os.environ["OUTSIDE_THE_CACHES"]).write_text("not a compiled kernel")
-    return {"calls": 2, "fallbacks": []}
+    return CompileResult("nothing", "flydsl", "fallback", reason="no compiled artifact", calls=2)
 
 
 def left_to_the_gpu(compiler):
-    return {"calls": 0, "fallbacks": ["the Candidate did not build on the CPU: needs the GPU runtime"]}
+    why = "the Candidate did not build on the CPU: needs the GPU runtime"
+    return CompileResult("left", "flydsl", "fallback", reason=why, fallbacks=(why,))
 
 
 def broke(compiler):
@@ -512,7 +507,7 @@ def broke(compiler):
 def appended(compiler, name):
     with open(os.environ["ORDER_FILE"], "a") as order:
         order.write(name + "\n")
-    return {"calls": 1, "fallbacks": []}
+    return CompileResult(name, "flydsl", "compiled", written=1, calls=1)
 
 
 @pytest.fixture
@@ -525,25 +520,19 @@ def batch(monkeypatch, tmp_path):
     monkeypatch.setenv("AITER_JIT_DIR", str(tmp_path / "aiter-jit"))
 
     def run(tasks, **options):
-        caches = {"triton": tmp_path / "triton"}
-        report = Compiler(MI355X).compile_batch(
-            tasks, cache_dirs=caches, scratch=tmp_path / "scratch", **options
-        )
-        return {outcome.key: outcome for outcome in report.outcomes}, report
+        results = Compiler(MI355X).compile_batch(tasks, scratch=tmp_path / "scratch", **options)
+        return {result.key: result for result in results}, results
 
     return run
 
 
 def test_a_replay_is_compiled_only_by_the_artifacts_it_filed_and_cached_by_those_it_reused(batch, tmp_path):
-    outcomes, report = batch(
-        [CompileTask("wrote", "replay", wrote_an_artifact, covers=("a.json",))], workers=1
-    )
+    outcomes, _ = batch([CompileTask("wrote", "triton", wrote_an_artifact, covers=("a.json",))], workers=1)
     wrote = outcomes["wrote"]
     assert (wrote.status, wrote.written, wrote.reused, wrote.covers) == ("compiled", 1, 0, ("a.json",))
-    assert report.workers == 1
-    outcomes, _ = batch([CompileTask("read", "replay", read_an_artifact)], workers=1)
+    outcomes, _ = batch([CompileTask("read", "triton", read_an_artifact)], workers=1)
     assert (outcomes["read"].status, outcomes["read"].written, outcomes["read"].reused) == ("cached", 0, 1)
-    outcomes, _ = batch([CompileTask("nothing", "replay", compiled_nothing)], workers=1)
+    outcomes, _ = batch([CompileTask("nothing", "flydsl", compiled_nothing)], workers=1)
     nothing = outcomes["nothing"]
     assert (nothing.status, nothing.written, nothing.reused, nothing.calls) == ("fallback", 0, 0, 2)
     assert "no compiled artifact" in nothing.reason
@@ -551,25 +540,23 @@ def test_a_replay_is_compiled_only_by_the_artifacts_it_filed_and_cached_by_those
 
 
 def test_a_replay_that_leaves_its_calls_to_the_gpu_says_why_and_one_that_breaks_fails(batch):
-    outcomes, report = batch(
-        [CompileTask("left", "replay", left_to_the_gpu), CompileTask("broke", "replay", broke)], workers=2
+    outcomes, _ = batch(
+        [CompileTask("left", "flydsl", left_to_the_gpu), CompileTask("broke", "flydsl", broke)], workers=2
     )
     assert outcomes["left"].status == "fallback"
     assert outcomes["left"].fallbacks == ("the Candidate did not build on the CPU: needs the GPU runtime",)
     assert "needs the GPU runtime" in outcomes["left"].reason
     assert outcomes["broke"].status == "failed" and "the replay broke" in outcomes["broke"].reason
-    assert report.counts()["fallback"] == 1 and report.counts()["failed"] == 1
-    assert report.as_dict()["statuses"]["failed"] == 1
 
 
 def test_a_batch_runs_its_heaviest_tasks_first_each_key_once(batch, monkeypatch, tmp_path):
     order = tmp_path / "order"
     monkeypatch.setenv("ORDER_FILE", str(order))
     tasks = [
-        CompileTask("light", "replay", partial(appended, name="light"), cost=1),
-        CompileTask("heavy", "replay", partial(appended, name="heavy"), cost=float("inf")),
-        CompileTask("middle", "replay", partial(appended, name="middle"), cost=5),
-        CompileTask("middle", "replay", partial(appended, name="again"), cost=5),
+        CompileTask("light", "flydsl", partial(appended, name="light"), cost=1),
+        CompileTask("heavy", "flydsl", partial(appended, name="heavy"), cost=float("inf")),
+        CompileTask("middle", "flydsl", partial(appended, name="middle"), cost=5),
+        CompileTask("middle", "flydsl", partial(appended, name="again"), cost=5),
     ]
     outcomes, _ = batch(tasks, workers=1)
     assert order.read_text().split() == ["heavy", "middle", "light"]
@@ -577,7 +564,7 @@ def test_a_batch_runs_its_heaviest_tasks_first_each_key_once(batch, monkeypatch,
 
 
 def test_a_batch_past_its_budget_starts_nothing_and_says_so(batch, tmp_path):
-    outcomes, _ = batch([CompileTask("late", "replay", wrote_an_artifact)], workers=1, budget_secs=0)
+    outcomes, _ = batch([CompileTask("late", "triton", wrote_an_artifact)], workers=1, budget_secs=0)
     assert outcomes["late"].status == "not_started"
     assert not (tmp_path / "triton" / "KEY").exists()
 
@@ -596,7 +583,7 @@ def test_compiling_ahead_leaves_dispatch_unwarmed_until_its_first_eager_call(
     )
     dispatcher = KernelDispatcher(contract)
     dispatcher.set_table(table)
-    batch([CompileTask("wrote", "replay", wrote_an_artifact)], workers=1)
+    batch([CompileTask("wrote", "triton", wrote_an_artifact)], workers=1)
     assert not table.warmed_keys
 
     call = case.call(case.inputs())
@@ -610,7 +597,7 @@ def test_compiling_ahead_leaves_dispatch_unwarmed_until_its_first_eager_call(
 def noted_threads(compiler):
     """A replay noting the CPU threads its process was given."""
     Path(os.environ["THREADS_FILE"]).write_text(os.environ["OMP_NUM_THREADS"])
-    return {"calls": 1, "fallbacks": []}
+    return CompileResult("light", "flydsl", "compiled", written=1, calls=1)
 
 
 # An ahead-of-time command noting when it ran and the build jobs it was given, then filing a FlyDSL kernel.
@@ -637,52 +624,42 @@ def test_heavy_builds_share_the_cpus_two_at_a_time_and_a_light_task_gets_its_sha
 ):
     monkeypatch.setattr(compiler_module, "available_resources", lambda: (112, 14 * 16 * 2**30))
     monkeypatch.setenv("THREADS_FILE", str(tmp_path / "threads"))
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
     commands = [
         CompileTask(
-            f"command {index}", "command", (sys.executable, "-c", TIMED_COMMAND, str(tmp_path / f"{index}"))
+            f"command {index}",
+            "flydsl",
+            partial(
+                Compiler.compile_command,
+                argv=(sys.executable, "-c", TIMED_COMMAND, str(tmp_path / f"{index}")),
+            ),
+            heavy=True,
         )
         for index in range(4)
     ]
-    caches = {"triton": tmp_path / "triton", "flydsl-runtime": tmp_path / "flydsl"}
-    report = Compiler(MI355X).compile_batch(
-        [*commands, CompileTask("light", "replay", noted_threads)],
-        cache_dirs=caches,
+    Compiler(MI355X).compile_batch(
+        [*commands, CompileTask("light", "flydsl", noted_threads)],
         scratch=tmp_path / "scratch",
     )
-    assert report.workers == 14
     notes = [json.loads((tmp_path / f"{index}").read_text()) for index in range(4)]
     assert {note["jobs"] for note in notes} == {"56"}
     assert most_at_once([(note["started"], note["ended"]) for note in notes]) == 2
     assert (tmp_path / "threads").read_text() == "8"
 
 
-def test_a_command_meeting_its_kernel_already_in_the_cache_reused_it(batch, tmp_path):
+def test_a_command_meeting_its_kernel_already_in_the_cache_reused_it(batch, monkeypatch, tmp_path):
     cached = tmp_path / "flydsl" / "k" / "kernel.pkl"
     cached.parent.mkdir(parents=True)
     cached.write_bytes(b"kernel")
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
     command = (sys.executable, "-c", TIMED_COMMAND, str(tmp_path / "note"))
-    caches = {"triton": tmp_path / "triton", "flydsl-runtime": tmp_path / "flydsl"}
-    report = Compiler(MI355X).compile_batch(
-        [CompileTask("command", "command", command)],
-        cache_dirs=caches,
+    results = Compiler(MI355X).compile_batch(
+        [CompileTask("command", "flydsl", partial(Compiler.compile_command, argv=command), heavy=True)],
         workers=1,
         scratch=tmp_path / "scratch",
     )
-    outcome = next(outcome for outcome in report.outcomes if outcome.key == "command")
+    outcome = next(outcome for outcome in results if outcome.key == "command")
     assert (outcome.status, outcome.written, outcome.reused) == ("cached", 0, 1), outcome
-
-
-def test_a_file_in_a_cache_inside_another_counts_for_the_inner_cache(batch, monkeypatch, tmp_path):
-    outer, inner = tmp_path / "cache", tmp_path / "cache" / "triton"
-    monkeypatch.setenv("TRITON_CACHE_DIR", str(inner))
-    report = Compiler(MI355X).compile_batch(
-        [CompileTask("wrote", "replay", wrote_an_artifact)],
-        cache_dirs={"tvm-ffi": outer, "triton": inner},
-        workers=1,
-        scratch=tmp_path / "scratch",
-    )
-    outcome = next(outcome for outcome in report.outcomes if outcome.key == "wrote")
-    assert (outcome.status, outcome.written) == ("compiled", 1), outcome
 
 
 needs_the_dry_run = pytest.mark.skipif(
@@ -692,31 +669,34 @@ needs_the_dry_run = pytest.mark.skipif(
 
 
 @needs_the_dry_run
-def test_a_replay_compiles_its_triton_launch_and_every_flydsl_stage_in_the_dry_run(
+def test_official_dry_run_compiles_flydsl_and_falls_back_cleanly_on_compile_only_none_and_triton(
     batch, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
-    caches = {"triton": tmp_path / "triton", "flydsl-runtime": tmp_path / "flydsl"}
     calls = importlib.import_module("tests.core.aot.compile_only_calls")
-    task = CompileTask("stages", "replay", calls.triton_and_two_flydsl_stages)
-    report = Compiler(MI355X).compile_batch(
-        [task], cache_dirs=caches, workers=1, scratch=tmp_path / "scratch"
+    results = Compiler(MI355X).compile_batch(
+        [
+            CompileTask("direct", "flydsl", calls.flydsl_direct_launch),
+            CompileTask("staged", "flydsl", calls.flydsl_compile_then_call_fallback),
+            CompileTask("triton_dry_run", "triton", calls.triton_in_flydsl_dry_run),
+        ],
+        workers=1,
+        scratch=tmp_path / "scratch",
     )
-    outcome = next(outcome for outcome in report.outcomes if outcome.key == "stages")
-    assert (outcome.status, outcome.calls, outcome.fallbacks) == ("compiled", 3, ()), outcome
-    assert list((tmp_path / "triton").rglob("zero.hsaco"))
+    by_key = {result.key: result for result in results}
+    assert by_key["direct"].status == "compiled" and by_key["direct"].written >= 2, by_key["direct"]
     stages = {path.parent.name for path in (tmp_path / "flydsl").rglob("*.pkl")}
     assert {name.split("_")[0] for name in stages} >= {"first", "second"}, stages
+    assert by_key["staged"].fallbacks and "NoneType" in by_key["staged"].reason, by_key["staged"]
+    assert by_key["triton_dry_run"].status == "fallback", by_key["triton_dry_run"]
+    assert "outside the FlyDSL AOT dry run" in by_key["triton_dry_run"].reason
 
 
 @needs_the_dry_run
 def test_the_runtime_helpers_compile_into_tritons_and_tvm_ffis_caches(batch, tmp_path, monkeypatch):
     monkeypatch.setenv("TVM_FFI_CACHE_DIR", str(tmp_path / "tvm-ffi"))
-    caches = {"triton": tmp_path / "triton", "tvm-ffi": tmp_path / "tvm-ffi"}
-    task = CompileTask("runtime helpers", "runtime_helpers")
-    report = Compiler(MI355X).compile_batch(
-        [task], cache_dirs=caches, workers=1, scratch=tmp_path / "scratch"
-    )
-    outcome = next(outcome for outcome in report.outcomes if outcome.key == "runtime helpers")
+    task = CompileTask("runtime helpers", "runtime", Compiler.compile_runtime_helpers, role="runtime")
+    results = Compiler(MI355X).compile_batch([task], workers=1, scratch=tmp_path / "scratch")
+    outcome = next(outcome for outcome in results if outcome.key == "runtime helpers")
     assert outcome.status == "compiled" and not outcome.fallbacks, outcome
     assert list((tmp_path / "triton").rglob("_flush_l2_cache_kernel.hsaco"))

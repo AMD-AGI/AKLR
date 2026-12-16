@@ -193,7 +193,7 @@ def static_shards(directory: Path | None, job: Job, job_binding: dict) -> dict[P
     return shards
 
 
-def run_precompile(job: Job, dirs: dict[str, Path]) -> list[dict]:
+def run_precompile(job: Job) -> list[dict]:
     from aklr.core.validation import BenchValidator, ValidationScope
 
     results = []
@@ -203,7 +203,7 @@ def run_precompile(job: Job, dirs: dict[str, Path]) -> list[dict]:
         print(f"+ precompile {target.under}{'' if target.timed else ' (untimed)'}", flush=True)
         try:
             scope = ValidationScope.of_working_tree(job.base, None).under(target.under)
-            stats = bench.precompile(scope, job.device, cache_dirs=dirs)
+            stats = bench.precompile(scope, job.device)
         except ValueError as error:
             raise ArtifactError(f"the precompile of {target.under} failed: {error}") from error
         for outcome in stats["outcomes"]:
@@ -222,7 +222,7 @@ def prepare(cache_dir: Path, artifact_dir: Path, job: Job) -> str:
     shipped = dirs[AITER_JIT] != cache_dir / AITER_JIT
     since = {AITER_JIT: artifacts.snapshot(dirs[AITER_JIT])} if shipped else {}
     started = time.monotonic()
-    stats = run_precompile(job, dirs)
+    stats = run_precompile(job)
     compile_secs = time.monotonic() - started
     saved = artifacts.save(
         artifact_dir,

@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, wait
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -31,8 +31,6 @@ from aklr.core.validation.validators.report._finding import Finding, FindingCode
 from aklr.core.validation.validators.validator import Validator
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from aklr.core.validation._execution import ExecutionFuture
     from aklr.core.validation.report import PlatformRecord
     from aklr.core.validation.validators.validation_scope import ValidationScope
@@ -62,7 +60,6 @@ class BenchValidator(Validator, name="bench"):
         scope: ValidationScope,
         target: DeviceTarget,
         *,
-        cache_dirs: Mapping[str, Path] | None = None,
         workers: int | None = None,
         timeout_secs: float = 1800.0,
         budget_secs: float = 2700.0,
@@ -71,7 +68,6 @@ class BenchValidator(Validator, name="bench"):
             scope,
             self,
             target,
-            cache_dirs=cache_dirs,
             workers=workers,
             timeout_secs=timeout_secs,
             budget_secs=budget_secs,
