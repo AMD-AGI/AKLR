@@ -1,5 +1,5 @@
 """.github/scripts/bench_cache.py: the kernels a CPU job compiled, packed for the bench of the same stack and
-restored there. Runs a copy of aklr/core with a stand-in precompile module."""
+restored there. Runs a copy of aklr/core with a stand-in aklr.core.validation."""
 
 import hashlib
 import io
@@ -20,24 +20,25 @@ BASE = "b" * 40
 IMAGE = "example/sglang:v1@sha256:" + "1" * 64
 SCRIPT = REPOSITORY / ".github/scripts/bench_cache.py"
 
-# A stand-in for aklr.core.validation._prepare.precompile: writes the files PRECOMPILE_PLAN names for its
-# --under into the caches the environment names, records its arguments and writes its stats.
-FAKE_PRECOMPILE = """
-import argparse, importlib.util, json, os, sys
+# A stand-in for aklr.core.validation, whose BenchValidator.precompile bench_cache.py calls: writes the files
+# PRECOMPILE_PLAN names for the scope's directory into the caches the environment names, records its arguments and
+# returns its stats; PRECOMPILE_FAIL makes it refuse, as a precompile that cannot run does.
+FAKE_VALIDATION = """
+import importlib.util, json, os
 from pathlib import Path
 
-parser = argparse.ArgumentParser()
-parser.add_argument("paths", nargs="*")
-parser.add_argument("--under", required=True)
-parser.add_argument("--base")
-parser.add_argument("--no-timing", action="store_true")
-parser.add_argument("--num-trials", type=int)
-parser.add_argument("--target", required=True)
-parser.add_argument("--hardware", required=True)
-parser.add_argument("--out", required=True)
-args = parser.parse_args()
-with open(os.environ["PRECOMPILE_CALLS"], "a") as calls:
-    calls.write(json.dumps(sys.argv[1:]) + "\\n")
+
+class ValidationScope:
+    def __init__(self, base, under=None):
+        self.base, self.directory = base, under
+
+    @classmethod
+    def of_working_tree(cls, base, paths):
+        return cls(base)
+
+    def under(self, directory):
+        return ValidationScope(self.base, directory)
+
 
 def root(name):
     if name == "AITER_JIT":
@@ -46,21 +47,35 @@ def root(name):
         return Path(importlib.util.find_spec("aiter").submodule_search_locations[0]) / "jit"
     return Path(os.environ[name])
 
-for entry in json.loads(os.environ["PRECOMPILE_PLAN"]).get(args.under, []):
-    path = root(entry["root"]) / entry["path"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if "children" in entry:
-        path.write_text(json.dumps({"child_paths": {name: str(path.parent / name) for name in entry["children"]}}))
-    elif "hex" in entry:
-        path.write_bytes(bytes.fromhex(entry["hex"]))
-    else:
-        path.write_text(entry.get("text", entry["path"]))
-modules = [{"module": "module_gemm", "status": "compiled"}, {"module": "module_moe", "status": "failed"}]
-hip = [{"package": "aklr_hip_a", "schemas": ["c.json", "d.json"], "status": "compiled"}]
-stats = {"under": args.under, "elapsed_secs": 12.5, "calls": {"total": 3, "ok": 2, "failed": 1}}
-stats |= {"aiter_modules": modules, "hip": hip}
-Path(args.out).write_text(json.dumps(stats))
-sys.exit(int(os.environ.get("PRECOMPILE_EXIT", "0")))
+
+class BenchValidator:
+    def __init__(self, devices, *, timed=True, num_trials=3):
+        self.timed, self.num_trials = timed, num_trials
+
+    def precompile(self, scope, target, *, cache_dirs=None):
+        call = {"under": scope.directory, "base": scope.base, "timed": self.timed, "num_trials": self.num_trials}
+        call |= {"arch": target.arch, "hardware": target.hardware, "caches": sorted(cache_dirs)}
+        with open(os.environ["PRECOMPILE_CALLS"], "a") as calls:
+            calls.write(json.dumps(call) + "\\n")
+        if os.environ.get("PRECOMPILE_FAIL"):
+            raise ValueError(os.environ["PRECOMPILE_FAIL"])
+        for entry in json.loads(os.environ["PRECOMPILE_PLAN"]).get(scope.directory, []):
+            path = root(entry["root"]) / entry["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if "children" in entry:
+                children = {name: str(path.parent / name) for name in entry["children"]}
+                path.write_text(json.dumps({"child_paths": children}))
+            elif "hex" in entry:
+                path.write_bytes(bytes.fromhex(entry["hex"]))
+            else:
+                path.write_text(entry.get("text", entry["path"]))
+        outcomes = [
+            {"key": "module_gemm", "action": "aiter_module", "status": "compiled", "reason": ""},
+            {"key": "module_moe", "action": "aiter_module", "status": "failed", "reason": "exit 1: no hipcc"},
+            {"key": "c.json", "action": "replay", "status": "fallback", "reason": "a C++ op needs the GPU"},
+        ]
+        statuses = {"compiled": 1, "cached": 0, "fallback": 1, "failed": 1}
+        return {"elapsed_secs": 12.5, "statuses": statuses, "outcomes": outcomes}
 """
 
 # tvm_ffi looks its torch addon up by this name on a ROCm GPU; the CPU precompile builds it for the bench.
@@ -136,17 +151,14 @@ def git(checkout, *args):
 
 @pytest.fixture(scope="module")
 def package(tmp_path_factory):
-    """aklr/core as it is here, with the stand-in precompile module."""
+    """aklr/core as it is here, with the stand-in aklr.core.validation."""
     site = tmp_path_factory.mktemp("package")
     (site / "aklr").mkdir()
     shutil.copy(REPOSITORY / "aklr/__init__.py", site / "aklr")
     shutil.copytree(
         REPOSITORY / "aklr/core", site / "aklr/core", ignore=shutil.ignore_patterns("__pycache__")
     )
-    prepare = site / "aklr/core/validation/_prepare"
-    prepare.mkdir(exist_ok=True)
-    (prepare / "__init__.py").write_text("")
-    (prepare / "precompile.py").write_text(FAKE_PRECOMPILE)
+    (site / "aklr/core/validation/__init__.py").write_text(FAKE_VALIDATION)
     return site
 
 
@@ -246,16 +258,23 @@ def prepared(tmp_path, checkout, package, artifact=None, **kwargs):
 
 def test_a_prepared_cache_restores_its_reusable_files_under_another_root(tmp_path, checkout, package):
     cpu_cache, artifact = prepared(tmp_path, checkout, package)
-    assert sorted(path.name for path in artifact.iterdir()) == ["bench-cache.tar", "manifest.json"]
+    assert sorted(path.name for path in artifact.iterdir()) == ["aot-cache.tar", "manifest.json"]
     calls = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
-    assert len(calls) == 1 and calls[0][:4] == ["--under", "aklr/plugins/aiter", "--base", BASE]
-    assert "--no-timing" not in calls[0] and "--num-trials" not in calls[0]
-    assert calls[0][calls[0].index("--target") + 1] == "gfx950"
-    assert calls[0][calls[0].index("--hardware") + 1] == "MI355X"
+    assert calls == [
+        {
+            "under": "aklr/plugins/aiter",
+            "base": BASE,
+            "timed": True,
+            "num_trials": 3,
+            "arch": "gfx950",
+            "hardware": "MI355X",
+            "caches": ["aiter-jit", "aklr-kernels", "flydsl-runtime", "tilelang", "triton", "tvm-ffi"],
+        }
+    ]
     manifest = json.loads((artifact / "manifest.json").read_text())
     (stats,) = manifest["precompile"]
-    assert stats["selection"] == ["--under", "aklr/plugins/aiter"] and stats["timed"]
-    assert stats["stats"]["calls"] == {"total": 3, "ok": 2, "failed": 1}
+    assert stats["under"] == "aklr/plugins/aiter" and stats["timed"]
+    assert stats["stats"]["statuses"] == {"compiled": 1, "cached": 0, "fallback": 1, "failed": 1}
 
     gpu_cache = tmp_path / "gpu-cache"
     summary = tmp_path / "summary.md"
@@ -286,13 +305,13 @@ def test_a_prepared_cache_restores_its_reusable_files_under_another_root(tmp_pat
     assert str(cpu_cache) not in json.dumps(group)
 
 
-def test_prepare_says_how_many_aiter_modules_and_hip_candidates_were_compiled(tmp_path, checkout, package):
+def test_prepare_says_what_its_compile_tasks_did_and_names_each_failure(tmp_path, checkout, package):
     cache, artifact = tmp_path / "cpu-cache", tmp_path / "artifact"
     done = artifacts(checkout, "prepare", cache, artifact, job_env(tmp_path, package, cache))
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "1/2 AITER modules built (not built: module_moe)" in done.stdout
-    assert "Triton candidates" not in done.stdout
-    assert "1/1 HIP candidates compiled" in done.stdout
+    assert "CPU precompile (aiter): 3 tasks (compiled 1, fallback 1, failed 1)" in done.stdout
+    assert "failed: module_moe: exit 1: no hipcc" in done.stdout
+    assert "c.json" not in done.stdout, "a JIT fallback is in the manifest, not the log"
 
 
 def test_a_local_run_names_its_job_by_options_instead_of_the_environment(tmp_path, checkout, package):
@@ -304,8 +323,7 @@ def test_a_local_run_names_its_job_by_options_instead_of_the_environment(tmp_pat
     done = artifacts(checkout, "prepare", cache, artifact, env, *options)
     assert done.returncode == 0, done.stdout + done.stderr
     (call,) = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
-    assert call[call.index("--num-trials") + 1] == "7"
-    assert call[call.index("--target") + 1] == "gfx950"
+    assert call["num_trials"] == 7 and call["arch"] == "gfx950" and call["base"] == BASE
 
     gpu_cache = tmp_path / "gpu-cache"
     env = job_env(tmp_path, package, gpu_cache)
@@ -329,11 +347,10 @@ def test_an_engine_image_packs_only_the_aiter_modules_its_precompile_built(
     fake_aiter(tmp_path / "cpu-site", ["module_prebuilt.so"])
     _, artifact = prepared(tmp_path, checkout, package, stack=stack, plan=plan, site=tmp_path / "cpu-site")
     calls = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
-    assert [call[:2] for call in calls] == [
-        ["--under", f"aklr/plugins/{stack}"],
-        ["--under", "aklr/plugins/aiter"],
+    assert [(call["under"], call["timed"]) for call in calls] == [
+        (f"aklr/plugins/{stack}", True),
+        ("aklr/plugins/aiter", False),
     ]
-    assert ["--no-timing" in call for call in calls] == [False, True]
 
     gpu_jit = fake_aiter(tmp_path / "gpu-site", ["module_prebuilt.so"])
     gpu_cache = tmp_path / "gpu-cache"
@@ -424,9 +441,9 @@ def test_a_restore_refuses_a_job_whose_aiter_jit_directory_is_chosen_otherwise(t
 
 def test_prepare_fails_when_the_precompile_fails(tmp_path, checkout, package):
     cache, artifact = tmp_path / "cpu-cache", tmp_path / "artifact"
-    env = job_env(tmp_path, package, cache) | {"PRECOMPILE_EXIT": "2"}
+    env = job_env(tmp_path, package, cache) | {"PRECOMPILE_FAIL": "GPU_ARCHS is gfx942, not gfx950"}
     done = artifacts(checkout, "prepare", cache, artifact, env)
-    refused(done, "prepare", "precompile")
+    refused(done, "prepare", "precompile of aklr/plugins/aiter", "GPU_ARCHS is gfx942")
     assert not (artifact / "manifest.json").exists()
 
 
@@ -457,7 +474,7 @@ def test_a_restore_refuses_an_artifact_that_does_not_match_its_job(tmp_path, che
     elif change == "unreadable manifest":
         (artifact / "manifest.json").write_text("{")
     elif change == "archive digest":
-        with (artifact / "bench-cache.tar").open("ab") as archive:
+        with (artifact / "aot-cache.tar").open("ab") as archive:
             archive.write(b"\0")
     elif change == "image":
         env["IMAGE"] = "example/sglang:v2@sha256:" + "2" * 64
@@ -487,7 +504,7 @@ def test_a_restore_refuses_an_artifact_that_does_not_match_its_job(tmp_path, che
 
 def rewrite_archive(artifact, member, data):
     """Add `member` to the archive and to the manifest, with the digests the manifest checks."""
-    archive = artifact / "bench-cache.tar"
+    archive = artifact / "aot-cache.tar"
     with tarfile.open(archive, "a") as tar:
         tar.addfile(member, io.BytesIO(data) if member.isfile() else None)
     manifest = json.loads((artifact / "manifest.json").read_text())
@@ -551,7 +568,7 @@ def test_a_restore_refuses_a_tvm_ffi_file_other_than_this_torchs_rocm_addon(
 
 def replace_archive(artifact, members):
     """Make the archive hold exactly `members` (name: content), with the digests the manifest checks."""
-    archive = artifact / "bench-cache.tar"
+    archive = artifact / "aot-cache.tar"
     with tarfile.open(archive, "w") as tar:
         for name, data in members.items():
             member = tarfile.TarInfo(name)
@@ -657,7 +674,7 @@ def test_a_restore_refuses_a_malformed_triton_group_file(tmp_path, checkout, pac
 def test_a_restore_refuses_an_archive_it_cannot_read(tmp_path, checkout, package):
     """An archive whose digests match the manifest but that is no tar file."""
     _, artifact = prepared(tmp_path, checkout, package)
-    archive = artifact / "bench-cache.tar"
+    archive = artifact / "aot-cache.tar"
     archive.write_bytes(b"not a tar file" * 100)
     manifest = json.loads((artifact / "manifest.json").read_text())
     content = archive.read_bytes()
@@ -942,7 +959,7 @@ def test_a_bench_refuses_static_shards_that_are_not_this_runs_and_writes_nothing
         manifest["binding"]["commit"] = "c" * 40
         (shard / "manifest.json").write_text(json.dumps(manifest))
     elif change == "a corrupt archive":
-        with (shard / "bench-cache.tar").open("ab") as archive:
+        with (shard / "aot-cache.tar").open("ab") as archive:
             archive.write(b"\0")
     elif change == "a static root that is a file":
         shutil.rmtree(downloads)

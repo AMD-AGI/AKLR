@@ -260,7 +260,11 @@ is the contract's `baseline`; every contract has exactly one:
 - Is for timing only: kernels are checked against the reference.
 - `aiter_modules`, on a baseline that calls aiter's C++ ops: the names of the jit modules (aiter's
   `jit/optCompilerConfig.json`) its calls build at their first call on a GPU, heaviest first. The CPU precompile of
-  a timed bench builds them ahead, as aiter's dry run answers C++ ops with their fakes and builds nothing.
+  a timed bench builds them ahead (`aklr.core.aot`), as aiter's dry run answers C++ ops with their fakes and builds
+  nothing. `aot_modules(schema, ranks)` names them for the ranks the calls run on (`aiter_modules` by default;
+  mega_moe's are FusedMoeBaseline's on one rank, none on more), and `aot_commands(schema, axes, ranks)` the commands
+  that compile ahead, into FlyDSL's runtime cache, what a workload's calls compile on the GPU (none by default;
+  mega_moe on 8 ranks: aiter's MegaMoE AOT of its profile).
 
 An output's `error_bounds` allow the difference two correct implementations make (another float32 summation order,
 a rounding at a tie), measured at the op's shapes.

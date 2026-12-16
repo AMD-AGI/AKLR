@@ -8,7 +8,7 @@ the caches of another machine, where the compilers find them as their own.
     loaded = load(artifact_dir, caches, target, binding={...})
 
 ``caches`` maps each cache of :data:`CACHES` to its directory, which may differ between the save and the
-load. The artifact is ``bench-cache.tar`` and ``manifest.json``, written last. The manifest binds the target,
+load. The artifact is ``aot-cache.tar`` and ``manifest.json``, written last. The manifest binds the target,
 Python, the machine, the :data:`PACKAGES` installed and the compilers' variables (by digest) to the caller's
 ``binding``; a load checks all of them, the archive and each file's sha256, then writes every file or none.
 Neither imports a compiler: AITER's import builds modules into the directory a load fills.
@@ -18,7 +18,7 @@ files they name; ``load(..., triton_groups={directory: binding})`` loads such ar
 checked and staged before any file is placed, a group several hold once and conflicting files not at all.
 
 Saved of each cache: triton (an entry whose group file names a missing file is left out: Triton would miss
-it), flydsl-runtime, aklr-kernels (no build locks), tilelang (no tmp/), tvm-ffi (only the torch addon
+it; never an autotuner's ``*.autotune.json``, timings of the machine that compiled), flydsl-runtime, aklr-kernels (no build locks), tilelang (no tmp/), tvm-ffi (only the torch addon
 tvm_ffi loads on a ROCm GPU, for the installed torch and this machine), aiter-jit (``*.so`` and flydsl_aot/)
 and aiter-root (``build/<name>/lib.so``, a csrc/cpp_itfs template op). Never saved: locks, Triton's
 ``tmp.pid_*`` directories, symlinks.
@@ -58,7 +58,7 @@ __all__ = [
 ]
 
 FORMAT = 3
-ARCHIVE = "bench-cache.tar"
+ARCHIVE = "aot-cache.tar"
 MANIFEST = "manifest.json"
 CACHES = ("triton", "flydsl-runtime", "aklr-kernels", "tilelang", "tvm-ffi", "aiter-jit", "aiter-root")
 PACKAGES = ("torch", "triton", "flydsl", "amd-aiter", "tilelang", "apache-tvm-ffi")
@@ -198,10 +198,13 @@ def load(
     packages: Sequence[str] = PACKAGES,
     occupied: Collection[str] = (),
     triton_groups: Mapping[Path, Mapping[str, object]] | None = None,
+    incremental: bool = False,
 ) -> Loaded:
     """Writes the files of the artifact saved for ``target`` and ``binding`` into ``caches``: all of them
     or none. A cache must hold no file, except those of ``occupied`` (a jit directory an installed package
-    ships), where a file of the same name must have the same content. ``triton_groups`` maps more artifact
+    ships), where a file of the same name must have the same content. ``incremental`` lets every cache hold
+    files: one of the artifact's names with the same content stays and counts as present, so loading again
+    places nothing, and one with other content refuses the load before any file is placed. ``triton_groups`` maps more artifact
     directories, each holding only complete Triton groups, to the binding each was saved for; they load
     with the first, a group they share once, and a file two of them hold otherwise refuses the load."""
     with refusing():
@@ -215,7 +218,7 @@ def load(
             (*checked_archive(Path(path), dict(bound or {}) | current), only) for path, bound, only in given
         ]
         for category, root in roots.items():
-            check_load_root(root, may_hold_files=category in occupied)
+            check_load_root(root, may_hold_files=incremental or category in occupied)
         return place(artifacts, roots)
 
 
@@ -375,6 +378,8 @@ def kept(category: str, parts: tuple[str, ...], addon: str | None) -> bool:
         return (len(parts) == 1 and parts[0].endswith(".so")) or parts[0] == "flydsl_aot"
     if category == "aiter-root":
         return len(parts) == 3 and parts[0] == "build" and parts[2] == "lib.so"
+    if category == "triton":
+        return not parts[-1].endswith(".autotune.json")
     return True
 
 

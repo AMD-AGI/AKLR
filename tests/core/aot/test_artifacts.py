@@ -8,7 +8,7 @@ import tarfile
 
 import pytest
 
-from aklr.core.aot.artifacts import ArtifactError, load, read_manifest, save, snapshot
+from aklr.core.aot.artifacts import ARCHIVE, ArtifactError, load, read_manifest, save, snapshot
 from aklr.core.platform.device import DeviceTarget
 
 MI355X = DeviceTarget.from_names("gfx950", "MI355X")
@@ -57,6 +57,7 @@ def test_saved_caches_load_under_other_directories_as_the_compilers_find_them(tm
     source, artifact = built
     saved = save(artifact, caches(source), MI355X, binding=BINDING)
     assert (saved.files, saved.triton_entries_left_out) == (5, 1)
+    assert sorted(path.name for path in artifact.iterdir()) == ["aot-cache.tar", "manifest.json"]
     manifest = read_manifest(artifact)
     assert manifest["binding"]["commit"] == "c" * 40
     assert (manifest["binding"]["arch"], manifest["binding"]["hardware"]) == ("gfx950", "MI355X")
@@ -179,6 +180,86 @@ def test_an_occupied_cache_keeps_its_own_build_of_a_file_and_takes_nothing(tmp_p
     assert (target / "aiter-jit/module_gemm.so").read_text() == "another build"
 
 
+def test_an_incremental_load_places_only_the_missing_files_and_loads_again_as_a_no_op(tmp_path, built):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    target = tmp_path / "loaded"
+    first = load(artifact, caches(target), MI355X)
+    (target / "triton/GOOD/k.hsaco").unlink()
+    write(target, {"triton/OWN/o.hsaco": "compiled here", "aiter-jit/module_prebuilt.so": "prebuilt"})
+
+    refilled = load(artifact, caches(target), MI355X, incremental=True)
+    assert (refilled.placed, refilled.present, refilled.triton_groups) == (1, 4, 1)
+    again = load(artifact, caches(target), MI355X, incremental=True)
+    assert (again.placed, again.present) == (0, 5)
+    assert files_under(target) == {
+        *(f"triton/GOOD/{name}" for name in ("k.hsaco", "k.json", "__grp__k.json")),
+        "triton/OWN/o.hsaco",
+        "aklr-kernels/hip/pkg/key/lib.so",
+        "aiter-jit/module_gemm.so",
+        "aiter-jit/module_prebuilt.so",
+    }
+    assert first.placed == 5
+    assert not list(target.rglob(".*"))
+
+
+@pytest.mark.parametrize("held", ["other content", "symlink", "directory"])
+def test_an_incremental_load_refuses_a_file_held_otherwise_before_writing_anything(tmp_path, built, held):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    target = tmp_path / "loaded"
+    conflict = target / "aiter-jit/module_gemm.so"
+    conflict.parent.mkdir(parents=True)
+    if held == "other content":
+        conflict.write_text("another build")
+    elif held == "symlink":
+        (tmp_path / "elsewhere.so").write_text("module")
+        conflict.symlink_to(tmp_path / "elsewhere.so")
+    else:
+        conflict.mkdir()
+    with pytest.raises(ArtifactError, match="module_gemm.so"):
+        load(artifact, caches(target), MI355X, incremental=True)
+    assert files_under(target) == (set() if held == "directory" else {"aiter-jit/module_gemm.so"})
+    assert conflict.is_symlink() == (held == "symlink")
+    assert not list(target.rglob(".*"))
+
+
+def test_an_incremental_load_that_fails_while_placing_unlinks_what_it_placed(tmp_path, built, monkeypatch):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    target = tmp_path / "loaded"
+    write(target, {"triton/OWN/o.hsaco": "compiled here"})
+    real_link, linked = os.link, []
+
+    def link_twice(source_path, final):
+        if len(linked) == 2:
+            raise OSError("disk full")
+        real_link(source_path, final)
+        linked.append(final)
+
+    monkeypatch.setattr(os, "link", link_twice)
+    with pytest.raises(ArtifactError, match="disk full"):
+        load(artifact, caches(target), MI355X, incremental=True)
+    assert len(linked) == 2
+    assert files_under(target) == {"triton/OWN/o.hsaco"}
+    monkeypatch.setattr(os, "link", real_link)
+    assert load(artifact, caches(target), MI355X, incremental=True).placed == 5
+
+
+def test_the_artifacts_module_names_no_caller_of_its_own():
+    from aklr.core.aot import artifacts
+
+    text = open(artifacts.__file__).read().lower()
+    assert [word for word in ("bench", "shard", "validation", " ci ") if word in text] == []
+
+
+def test_tritons_autotune_timings_taken_on_a_cpu_are_never_packed(tmp_path, built):
+    source, artifact = built
+    write(source, {"triton/AUTOTUNED/fill.autotune.json": '{"configs_timings": []}'})
+    save(artifact, caches(source), MI355X)
+    assert "triton/AUTOTUNED/fill.autotune.json" not in read_manifest(artifact)["files"]
+
+
 @pytest.mark.parametrize("link", ["triton", "triton/GOOD", "aiter-jit/dangling"])
 def test_a_load_refuses_caches_that_hold_a_symlink(tmp_path, built, link):
     source, artifact = built
@@ -292,14 +373,14 @@ def repack(artifact, members):
     """Rewrites ``artifact`` to hold ``members``, its manifest listing them as a save would."""
     manifest = read_manifest(artifact)
     write(artifact / "members", members)
-    with tarfile.open(artifact / "bench-cache.tar", "w") as tar:
+    with tarfile.open(artifact / ARCHIVE, "w") as tar:
         for name in members:
             tar.add(artifact / "members" / name, arcname=name)
     manifest["files"] = {
         name: {"sha256": hashlib.sha256(content.encode()).hexdigest(), "bytes": len(content.encode())}
         for name, content in members.items()
     }
-    data = (artifact / "bench-cache.tar").read_bytes()
+    data = (artifact / ARCHIVE).read_bytes()
     manifest["archive"] |= {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
     (artifact / "manifest.json").write_text(json.dumps(manifest))
 
@@ -350,12 +431,12 @@ def test_a_load_refuses_any_bad_triton_group_shard_and_writes_nothing(tmp_path, 
     elif case == "other shard binding":
         bound = BINDING | {"shard": "9"}
     elif case == "corrupt archive":
-        with (bad / "bench-cache.tar").open("r+b") as stream:
+        with (bad / ARCHIVE).open("r+b") as stream:
             stream.seek(600)
             stream.write(b"X")
     elif case == "symlinked archive":
-        (bad / "bench-cache.tar").rename(tmp_path / "elsewhere.tar")
-        (bad / "bench-cache.tar").symlink_to(tmp_path / "elsewhere.tar")
+        (bad / ARCHIVE).rename(tmp_path / "elsewhere.tar")
+        (bad / ARCHIVE).symlink_to(tmp_path / "elsewhere.tar")
     elif case == "same directory twice":
         bad = artifact
     target = tmp_path / "loaded"

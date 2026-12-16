@@ -543,18 +543,18 @@ def test_a_gpu_job_hands_validation_its_caches_from_outside_the_checkout(tmp_pat
         'touch "$RUNNER_TEMP/static"\n'
     )
     (checkout / STAGING / "precompile").mkdir(parents=True)
-    for name in ("manifest.json", "bench-cache.tar"):
+    for name in ("manifest.json", "aot-cache.tar"):
         (checkout / STAGING / "precompile" / name).write_text(name)
         for shard in shards:
             (checkout / STAGING / "static-triton" / shard).mkdir(parents=True, exist_ok=True)
             (checkout / STAGING / "static-triton" / shard / name).write_text(name)
     done = run_step(ci_step("vllm-test", "Bench (gpu)"), checkout, RUNNER_TEMP=str(temp))
     assert done.returncode == 0, done.stdout + done.stderr
-    assert (temp / "seen").read_text() == "bench-cache.tar\nmanifest.json\n"
+    assert (temp / "seen").read_text() == "aot-cache.tar\nmanifest.json\n"
     assert (temp / "static").read_text().splitlines() == [
         f"{temp}/static-triton/{shard}/{name}"
         for shard in shards
-        for name in ("bench-cache.tar", "manifest.json")
+        for name in ("aot-cache.tar", "manifest.json")
     ]
     assert not (checkout / STAGING).exists()
 
