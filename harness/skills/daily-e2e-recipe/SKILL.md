@@ -132,6 +132,12 @@ Check it before the PR on the CPU: `cd benchmarks && python3 -m agentx check-rec
   adds the row ([benchmarks/e2e_perf/README.md](../../../benchmarks/e2e_perf/README.md) section 2.3), the whole node
   one lock. A request that allows the CPU only stops at `e2e_perf plan`, `agentx check-recipes` and `agentx plan` and
   the PR's `Not run` says so.
+- **The AITER cache.** stack.json's AITER comes without built modules and builds each at its first call, into
+  `<cache>/aiter-jit` (`--cache` of the sweep); install_aklr.sh builds `module_deepgemm_opus` alone. The cache a run starts
+  with holds what other models' servers built, so a new model's first server compiles its own while it loads:
+  GLM-5.3-Flash's AKLR-off server, building an fp8 MoE (CK) module, was ready in 8.4 minutes against 4.4 with the cache.
+  Serve a new model once on the cache before a timed run, so its modules are built and its first server is not the
+  slow one.
 - **Tests.** The generic plan tests (`tests/benchmarks`) plan every row of e2e.yaml, so a row needs none of its own;
   add one, as the Kimi-K3.1-Pro and MiniMax-M3 rows have, only for something the row has to keep that they do not see
   (a pinned draft, the command's bash wrapper, the GPU count and AITER its plan names).
