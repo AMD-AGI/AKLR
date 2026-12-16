@@ -877,6 +877,43 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (3, 2, 1, 5, 3, 2, False),
         )
     ),
+    # GLM-5.3-Flash's KDA chain verify in snapshot mode shrunk: two heads (16 at TP4), chains of 3 tokens (6), the
+    # convolution input and beta as rows of a wider output (sglang's fused projection's); then dense, the softplus
+    # gate on one head, a window line more than requests. No padding request is drawn, as for kda_chain_verify_ring.
+    *(
+        PointSpec(
+            contract_id="kda_chain_verify_snapshots@1.0",
+            axes={
+                "n_requests": n_requests,
+                "n_tokens": n_requests * n_verify_tokens,
+                "n_verify_tokens": n_verify_tokens,
+                "n_heads": n_heads,
+                "n_slots": n_slots,
+                "n_lines": n_lines,
+            },
+            dtypes={
+                "mixed_qkv": "bfloat16",
+                "conv_weight": "float32",
+                "conv_state": "bfloat16",
+                "cache_indices": "int32",
+                "conv_window": "bfloat16",
+                "window_indices": "int32",
+                "a": "bfloat16",
+                "b": "bfloat16",
+                "a_log": "float32",
+                "dt_bias": "float32",
+                "ssm_state": "float32",
+                "state_snapshots": "float32",
+                "output": "bfloat16",
+            },
+            attrs={"has_lower_bound": has_lower_bound},
+            layout_variant_name=layout,
+        )
+        for n_requests, n_verify_tokens, n_heads, n_slots, n_lines, has_lower_bound, layout in (
+            (4, 3, 2, 8, 4, True, "strided_rows"),
+            (3, 2, 1, 5, 4, False, "row_major"),
+        )
+    ),
     PointSpec(
         contract_id="gdn_prefill_group_fp8_quant@1.0",
         axes={
