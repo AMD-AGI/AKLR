@@ -33,6 +33,9 @@ kimi_k3_moe_fused_front: what sglang 1.0.0's ROCm decode path runs for the step:
 kimi_k3_moe_fused_front_sorted: that front, then the sort of the routes aiter's fused_moe makes for its BM = 16
 experts (moe_sorting, which also zeroes the experts' output).
 
+kimi_k3_routed_moe_mxfp8: sglang's own gfx950 A8W4 experts, k3_a8w4_moe, on the input its
+row-sharded front gathered in MXFP8 (a_mx): aiter's moe_sorting, then its gateup, down and reduce kernels.
+
 kimi_k3_dcp_verify_exchange: the asm cp round-robin verify's two masked_fill_s of the empty
 shards (_forward_verify_dcp), then dcp_a2a_lse_reduce on the DCP group (pack, the group's
 all-to-all on its pynccl communicator, LSE combine); gated, the o_proj wrapper's fused
@@ -57,6 +60,7 @@ __all__ = [
     "KimiK3MoeFrontSharedBaseline",
     "KimiK3MoeFusedFrontBaseline",
     "KimiK3MoeFusedFrontSortedBaseline",
+    "KimiK3RoutedMoeMxfp8Baseline",
 ]
 
 
@@ -412,6 +416,60 @@ class KimiK3MoeFusedFrontSortedBaseline(KimiK3MoeFusedFrontBaseline):
             "m_indices": m_indices,
             "reverse_sorted": reverse_sorted,
         }
+
+
+class KimiK3RoutedMoeMxfp8Baseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        a,
+        a_scale,
+        topk_ids,
+        topk_weights,
+        w1,
+        w1_scale,
+        w2,
+        w2_scale,
+        beta,
+        linear_beta,
+        out_dtype=None,
+        out=None,
+    ):
+        """sglang's k3_a8w4_moe(..., a_mx=(a, a_scale)), as KimiK3MoEHipMixin._run_a8w4 calls it: aiter's
+        moe_sorting into block_m-row blocks, gateup, down and the fp32 top-k reduce into out."""
+        num_tokens, hidden = a.shape
+        num_experts, top_k, inter_dim = w1.shape[0], topk_ids.shape[1], w1.shape[1] // 2
+        # KimiK3MoEHipMixin._a8w4_moe_min_tokens: the experts are built for these; elsewhere aiter's fused_moe runs
+        if hidden % 512 or inter_dim not in (384, 512) or top_k != 16 or num_experts > 1024:
+            raise NotImplementedError(
+                "sglang's k3_a8w4_moe: a hidden size a multiple of 512, inter 384 or 512, top-16, 1024 experts at most"
+            )
+        # the only layout k3_a8w4_moe reads is aiter's gate-up-interleaved preshuffle, its scales 2-D; the
+        # row-major variant's are 3-D
+        if w1_scale.dim() != 2 or w2_scale.dim() != 2:
+            raise NotImplementedError(
+                "sglang's k3_a8w4_moe: gate-up-interleaved weights and their 2-D scales, not row-major ones"
+            )
+        from sglang.kernels.ops.moe.k3_a8w4_gfx950 import k3_a8w4_moe
+
+        if out is None:
+            out = torch.empty(num_tokens, w2.shape[1], dtype=torch.bfloat16, device=a.device)
+        # with a_mx, hidden_states gives the shape alone; the kernels read the codes and scales as bytes, as
+        # sglang's quant_mxfp8 hands them
+        k3_a8w4_moe(
+            a,
+            topk_ids,
+            topk_weights,
+            w1,
+            w1_scale,
+            w2,
+            w2_scale,
+            beta=float(beta),
+            linear_beta=float(linear_beta),
+            out=out,
+            a_mx=(a.view(torch.uint8), a_scale.view(torch.uint8)),
+        )
+        return {"out": out}
 
 
 class _DcpGroup:

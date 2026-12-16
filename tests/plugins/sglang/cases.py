@@ -228,6 +228,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's sparse MLA prefill on its fp8_ds_mla pool shrunk: a few heads, a short top-k over a small
+    # pool
+    PointSpec(
+        contract_id="dsa_sparse_mla_fp8_ds_prefill@1.0",
+        axes={"n_tokens": 4, "n_heads": 4, "topk": 64, "n_slots": 512},
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "output": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
     # top-k list per token, sglang's padded V4 pages; then the same with the inverse RoPE
     PointSpec(
@@ -498,6 +513,26 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "float32"},
         attrs={},
         layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's routed experts on the MXFP8 input its row-sharded front hands k3_a8w4_moe, shrunk to
+    # 32 experts of latent size 512: the smallest sglang's kernels take (hidden a multiple of 512, inter
+    # 384 or 512, top-16)
+    PointSpec(
+        contract_id="kimi_k3_routed_moe_mxfp8@1.0",
+        axes={"n_tokens": 4, "latent_dim": 512, "n_routed": 32, "topk": 16, "inter_dim": 384},
+        dtypes={
+            "a": "float8_e4m3fn",
+            "a_scale": "float8_e8m0",
+            "topk_ids": "int32",
+            "topk_weights": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="gate_up_interleaved",
     ),
     # Kimi-K3's prefill reduce-scatter and all-gather shrunk, a one-rank group in the int8 and the int4
     # codecs (the generic tests draw one rank's inputs)

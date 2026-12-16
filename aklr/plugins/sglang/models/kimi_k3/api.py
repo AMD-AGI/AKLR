@@ -24,6 +24,7 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_MOE_FRONT_SHARED,
     KIMI_K3_MOE_FUSED_FRONT,
     KIMI_K3_MOE_FUSED_FRONT_SORTED,
+    KIMI_K3_ROUTED_MOE_MXFP8,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ __all__ = [
     "kimi_k3_moe_fused_front_sorted",
     "KimiK3MoeLayer",
     "SglangKimiK3",
+    "kimi_k3_routed_moe_mxfp8",
     "latent_moe_falls_back",
     "moe_layer",
     "sglang_kimi_k3",
@@ -245,6 +247,70 @@ def _k3_bf16_gemm(x, weight, out=None, out_dtype=None):
     if get_bf16_gemm_backend().is_cutedsl():
         return FallbackReason.OUT_OF_CONTRACT
     return kimi_k3_moe_front_gemm(x=x, weight=weight, out_dtype=torch.float32)
+
+
+@api(KIMI_K3_ROUTED_MOE_MXFP8)
+def kimi_k3_routed_moe_mxfp8(
+    a,
+    a_scale,
+    topk_ids,
+    topk_weights,
+    w1,
+    w1_scale,
+    w2,
+    w2_scale,
+    beta,
+    linear_beta,
+    out_dtype=None,
+    out=None,
+): ...
+
+
+# sglang's own gfx950 kernels (python/sglang/kernels/jit/csrc/moe/k3_a8w4_gfx950.cuh), which Kimi-K3.1's MoE
+# runs from 2048 tokens (KimiK3MoEHipMixin._run_a8w4)
+@sglang_route("sglang.kernels.ops.moe.k3_a8w4_gfx950.k3_a8w4_moe", versions=("1.0.0",))
+def _k3_a8w4_moe(
+    hidden_states,
+    topk_ids,
+    topk_weights,
+    w13,
+    w13_scale,
+    w2,
+    w2_scale,
+    *,
+    beta,
+    linear_beta,
+    out=None,
+    a_mx=None,
+):
+    """The experts on the input the row-sharded front gathered in MXFP8 (a_mx: e4m3 rows and their
+    e8m0 scales, as uint8; hidden_states then only gives the shape). A bf16 input, which the
+    experts would quantize themselves, stays on sglang. The weights and their scales arrive as
+    uint8 in the only layout k3_a8w4_moe reads, aiter's gate-up-interleaved preshuffle
+    (shuffle_weight_a16w4 / shuffle_scale_a16w4, the scales 2-D): viewed as MXFP4 and e8m0, the
+    weights marked shuffled. The output is bf16, into ``out``: the one caller that passes a_mx
+    (KimiK3MoEHipMixin's row-sharded front) passes the dense rows latent_rows[:num_tokens]."""
+    import torch
+
+    if a_mx is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    a, a_scale = a_mx
+    w1, w2 = w13.view(torch.float4_e2m1fn_x2), w2.view(torch.float4_e2m1fn_x2)
+    w1.is_shuffled = w2.is_shuffled = True
+    return kimi_k3_routed_moe_mxfp8(
+        a=a.view(torch.float8_e4m3fn),
+        a_scale=a_scale.view(torch.float8_e8m0fnu),
+        topk_ids=topk_ids,
+        topk_weights=topk_weights,
+        w1=w1,
+        w1_scale=w13_scale.view(torch.float8_e8m0fnu),
+        w2=w2,
+        w2_scale=w2_scale.view(torch.float8_e8m0fnu),
+        beta=float(beta),
+        linear_beta=float(linear_beta),
+        out_dtype=torch.bfloat16,
+        out=out,
+    )
 
 
 @api(KIMI_K3_MLA_PREFILL_GATE)

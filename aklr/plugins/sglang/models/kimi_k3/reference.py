@@ -9,7 +9,7 @@ import math
 import torch
 
 from aklr.core.contract.reference import DistOpReference, OpReference
-from aklr.core.contract.semantics import rounded_to_bfloat16
+from aklr.core.contract.semantics import rounded_to_bfloat16, to_float32
 from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight, mxfp8
 
 __all__ = [
@@ -22,7 +22,10 @@ __all__ = [
     "KimiK3MoeFrontSharedReference",
     "KimiK3MoeFusedFrontReference",
     "KimiK3MoeFusedFrontSortedReference",
+    "KimiK3RoutedMoeMxfp8Reference",
 ]
+
+_BLOCK = 32
 
 
 def _situ(gate, up, beta=4.0, linear_beta=25.0):
@@ -74,6 +77,27 @@ class KimiK3MoeFrontGemmReference(OpReference):
     def reference(self, *, x, weight, **_):
         """out = x @ weight.T, the bf16 values decoded exactly and each dot product summed in float32."""
         return {"out": x.float() @ weight.float().T}
+
+
+class KimiK3RoutedMoeMxfp8Reference(OpReference):
+    def reference(
+        self, *, a, a_scale, topk_ids, topk_weights, w1, w1_scale, w2, w2_scale, beta, linear_beta, **_
+    ):
+        """out, the routed experts' weighed sum. Rounding points: the input is the MXFP8 it is given; each
+        expert's SiTUv2 product to bf16, then to MXFP8 per 1 x 32 for the down projection, as sglang's
+        k3_a8w4 experts take it."""
+        beta, linear_beta = float(beta), float(linear_beta)
+        x = a.float() * to_float32(a_scale, "float8_e8m0").repeat_interleave(_BLOCK, dim=-1)
+        ids, weights = topk_ids.long(), topk_weights.float()
+        out = torch.zeros_like(x)
+        for e in ids.unique().tolist():
+            tokens, slots = (ids == e).nonzero(as_tuple=True)
+            g, u = (x[tokens] @ mxfp4_weight(w1[e], w1_scale[e]).T).chunk(2, dim=-1)
+            h = rounded_to_bfloat16(_situ(g, u, beta, linear_beta))
+            out.index_add_(
+                0, tokens, weights[tokens, slots, None] * (mxfp8(h) @ mxfp4_weight(w2[e], w2_scale[e]).T)
+            )
+        return {"out": out.to(torch.bfloat16)}
 
 
 class KimiK3MlaVcOutputGateReference(OpReference):
