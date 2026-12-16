@@ -394,13 +394,13 @@ def _replay_role(
     started_ns = time.time_ns()
     started_mono = time.monotonic()
     fallbacks = list(initial_fallbacks)
-    requested: set[tuple[str, Any]] = set()
+    requested: set[Any] = set()
     calls = 0
     for workload in workloads:
         sampler = bench.sampler(workload)
         for trial in replay_trials(sampler):
             sizes = sampler.sizes_of(trial)
-            kernels: set[tuple[str, Any]] = set()
+            kernels: set[Any] = set()
             try:
                 drawn = sampler.draw_meta(trial)
                 strides = device_strides(drawn)
