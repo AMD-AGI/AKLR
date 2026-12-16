@@ -41,24 +41,26 @@ What it writes, and what it leaves to you:
   matters, and report both rows).
 - **No framework monokernel flag** (`--monokernel`, `--enable-amd-monokernel`): a daily point is ordinary decode;
   `--keep-monokernel` keeps it.
-- **The framework image stack.json names**, on its own AITER (`--aiter image`, the recipe has no `aiter` key) or on
-  stack.json's (`--aiter stack`; `--aiter-note` says why): install_aklr.sh's stack path installs stack.json's AITER over
-  the image's, so on an image whose AITER already is that commit as a wheel it stops with `KeyError: 'vcs_info'`;
-  serve such an image's own AITER, which carries `aiter.plugin`.
+- **The framework image stack.json names**, on the image's own AITER (`--aiter image`, the recipe has no `aiter` key) or
+  on stack.json's (`--aiter stack`, which install_aklr.sh installs over the image's, removing the image's amd-aiter
+  first: an image whose AITER has stack.json's version takes it as well). The runtimes document `stack` as the AITER with
+  the `aiter.plugin` interface, through which the enabled mode serves AITER's ops from AKLR's kernels
+  ([benchmarks/agentx/README.md](../../../benchmarks/agentx/README.md) section 3.1), and the default is `image`: take
+  what the family's other rows of the framework take, and say why in `--aiter-note`.
 - **`HF_HUB_OFFLINE`** and the 7200 s ready timeout of every e2e recipe.
-- **The e2e.yaml block** is printed (the revision from `--hub`'s `refs/main`); add it with the family's targets, and a
-  plan test as the family's rows have one.
+- **The e2e.yaml block** is printed, its id the lane's prefix and precision without dots (`glm5.3flash` gives
+  `glm53flash-fp8`; e2e_perf and AgentX take `[a-z0-9][a-z0-9_-]{0,63}` and the tool refuses any other `--model-id`) and
+  its revision from `--hub`'s `refs/main`; add it with the family's targets.
 
 What it does not check, and the notes cannot say: whether the stack's framework version starts the model at all
 (an architecture the version does not register, as vLLM 0.35.0 with a model newer than it), a flag the lane's image
 names differently from the stack's (SGLang 1.0.0's `--speculative-dflash-block-size` for a dev image's
 `--speculative-num-draft-tokens`), a variable the stack's version does not read, the draft's own revision pin, and
-per-point tuning such as a graph capture list that has to cover the admission. A row that was edited by hand after
-the tool wrote it names its own deviations in its notes.
-
-The row's numbers, as CI measures them, before the PR: e2e_perf's own plan, sweep and report on a node, from the
-checkout that adds the row ([benchmarks/e2e_perf/README.md](../../../benchmarks/e2e_perf/README.md) section 2.3),
-the whole node one lock. `--hub` is an HF hub cache (`models--<org>--<name>/snapshots/<revision>`).
+per-point tuning such as a graph capture list that has to cover the admission. On SGLang 1.0.0 with stack.json's AITER,
+JIT kernels that include AITER's headers (a DSA model's decode, the fused indexer) look for them where the image's own
+AITER has them and the pip install does not: Kimi-K3.1-Pro's SGLang row runs its command under bash to link them, its
+notes say how, and whether another model needs it only a GPU run shows. A row that was edited by hand after the tool
+wrote it names its own deviations in its notes.
 
 # A model's AgentX points
 
@@ -77,8 +79,11 @@ python3 -m fuse_kernel daily-recipe --inferencex <inferencex-e2e> --lane <lane i
 ```
 
 `--agentx-out` goes with `--agentx-points`; with `--out` as well one run writes both recipes, and either may be given
-alone. The `agentx.yaml` block is printed (the InferenceX checkout's commit is its `ref`, `--revision` the weights'
-commit): add it under `models:`.
+alone. The `agentx.yaml` block is printed (`--revision` the weights' commit): add it under `models:`
+([benchmarks/agentx/README.md](../../../benchmarks/agentx/README.md) section 3.2). Its `ref` is the commit of the
+InferenceX checkout the recipe was read at, which AgentX's report prints and plan only reads as a locator, so `main`
+(as the older entries have) plans just the same but names no reading; keep the commit unless the owners want the entry to
+follow the lane.
 
 **The points are an input.** Which points a model is measured at is a choice (the issue lists the ones on the lane's
 Pareto frontier), so give the list as the issue states it, inline or as a file:
@@ -106,10 +111,33 @@ What it writes, and what it leaves to you:
 - **Arm names** from the arm's parallelism, KV offloading and speculation (`tp8-ep1-dcp8-dram-vllm-simple-spec-mtp`).
 
 What it does not do: the registry's `display_name`, `precision` and id are yours (`--display-name`, `--precision`,
-`--model-id`; the defaults are the model's name, the lane's precision and `<model-prefix>-<precision>`), and the
+`--model-id`; the defaults are the model's name, the lane's precision and `<model-prefix>-<precision>` without dots), and the
 points of one recipe come from one InferenceX commit. The cautions of the daily recipe (a stack that does not start
 the model, a flag named differently, a variable the stack does not read, the draft's revision pin) hold here, and a
 deviation made by hand is named in `agentx.yaml` next to the `ref`, as K3's is.
 
 Check it before the PR on the CPU: `cd benchmarks && python3 -m agentx check-recipes`, and `python3 -m agentx plan
 --models <id> --targets mi355x --out <dir>` reports the run `resolved` with the points' count.
+
+# Before the PR
+
+- **The weights.** `--hub` is an HF hub cache (`models--<org>--<name>/snapshots/<revision>`), read for `refs/main`, the
+  revision. A `refs/main` can name a snapshot of the metadata alone, with the shards under another revision: the tool
+  then warns on stderr that the snapshot holds no safetensors, or lacks shards its index names, and for AgentX that
+  `refs/main` is not exactly the revision (the runtime's offline tokenizer reads the ref verbatim, so another revision or
+  a trailing newline stops it: the revision to pin is the one `refs/main` names). A hub that cannot be read where the
+  tool runs (`--revision` instead of `--hub`) is not checked: look at `snapshots/<revision>` and `refs/main` there, and
+  have the hub's maintainers link the shards into the snapshot `refs/main` names.
+- **The row's numbers**, as CI measures them: e2e_perf's own plan, sweep and report on a node, from the checkout that
+  adds the row ([benchmarks/e2e_perf/README.md](../../../benchmarks/e2e_perf/README.md) section 2.3), the whole node
+  one lock. A request that allows the CPU only stops at `e2e_perf plan`, `agentx check-recipes` and `agentx plan` and
+  the PR's `Not run` says so.
+- **Tests.** The generic plan tests (`tests/benchmarks`) plan every row of e2e.yaml, so a row needs none of its own;
+  add one, as the Kimi-K3.1-Pro and MiniMax-M3 rows have, only for something the row has to keep that they do not see
+  (a pinned draft, the command's bash wrapper, the GPU count and AITER its plan names).
+- **Labels.** open-pr counts `benchmarks/` as code, which asks for `ci:gpu`; the kernel playbook gives `ci:gpu` to
+  a change under `aklr/**` or `tests/**`, so a PR of recipes and registry rows alone has none. What measures a row is
+  its own CI: the `ci:e2e-perf-mi355x` and `ci:agentx-mi355x` labels, and an allowlisted reviewer's
+  `/e2e-perf-mi355x <id>` or `/agentx-mi355x <id>` comment naming the model, which a PR run never publishes
+  ([e2e_perf](../../../benchmarks/e2e_perf/README.md) section 1.2, [agentx](../../../benchmarks/agentx/README.md)
+  section 1.2). The labels are the owner's to add.

@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -151,34 +150,34 @@ def resolve(rows: list[dict], spec: dict) -> dict:
 def machine(inferencex: Path) -> SimpleNamespace:
     """InferenceX's own expansion of a lane into its points (each with its DRAM share, from the runners' inventory) and
     its selection of the one recipe variant the launcher runs for a point, from the checkout."""
-    sys.path.insert(0, str(inferencex))
     try:
-        from infx.matrix.generate import FullSweepOptions, expand_full_sweep
-        from infx.matrix.validation import load_runner_file
-        from infx.srt_slurm.generate import point_environment
-        from infx.srt_slurm.single_node import select_recipe
-        from infx.srt_slurm.variants import expand_variants
+        with dr.on_path(inferencex, fresh=False):
+            from infx.matrix.generate import FullSweepOptions, expand_full_sweep
+            from infx.matrix.validation import load_runner_file
+            from infx.srt_slurm.generate import point_environment
+            from infx.srt_slurm.single_node import select_recipe
+            from infx.srt_slurm.variants import expand_variants
     except ImportError as error:
         raise SystemExit(
             f"daily-recipe: {inferencex} has no InferenceX matrix to read an AgentX point with: {error}"
         ) from error
-    finally:
-        sys.path.remove(str(inferencex))
     runners = load_runner_file(str(inferencex / "configs" / "runners.yaml"))
 
     def points(lane: str, entry: dict) -> list[dict]:
         options = FullSweepOptions(scenario_types=[AGENTIC])
-        return expand_full_sweep({lane: entry}, runners, options=options, root=inferencex)
+        with dr.on_path(inferencex, fresh=False):
+            return expand_full_sweep({lane: entry}, runners, options=options, root=inferencex)
 
     def variant(row: dict) -> dict:
         """The recipe variant InferenceX runs for the point."""
         try:
-            return select_recipe(
-                str(inferencex / row["srt-recipe"]),
-                point_environment(row),
-                root=inferencex,
-                expand=expand_variants,
-            )[1]
+            with dr.on_path(inferencex, fresh=False):
+                return select_recipe(
+                    str(inferencex / row["srt-recipe"]),
+                    point_environment(row),
+                    root=inferencex,
+                    expand=expand_variants,
+                )[1]
         except (ValueError, KeyError) as error:
             raise SystemExit(
                 f"daily-recipe: InferenceX binds no one recipe to c{row['conc']} of {name(row)}: {error}"
@@ -289,7 +288,7 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
         raise SystemExit("daily-recipe: --agentx-points lists a point twice")
     points.sort(key=lambda p: (p["arm"], p["conc"]))
     recipe = {"schema": 4, "source": {"kind": "inferencex", "config_key": args.lane}, "points": points}
-    model_id = args.model_id or f"{entry['model-prefix']}-{entry['precision']}"
+    model_id = dr.model_id(args, entry)
     precision = args.precision or entry["precision"]
     sha = subprocess.run(
         ["git", "-C", str(ix), "rev-parse", "HEAD"], capture_output=True, text=True

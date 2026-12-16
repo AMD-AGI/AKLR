@@ -29,7 +29,9 @@ e2e.yaml block to add is printed.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,6 +45,8 @@ SRT_RECIPES = "benchmarks/single_node/srt-slurm-recipes"
 # the thinking mode InferenceX's AgentX throughput points take their golden acceptance length in
 THINKING = "thinking_on"
 IMAGES = {"vllm": "vllm_image", "sglang": "sglang_image"}
+# e2e_perf's and AgentX's model_config.validate_id
+MODEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # a lane that offloads KV (a vLLM connector, an SGLang host cache) keeps the prefix cache it is built on
 KEEPS_RADIX = ("enable-hierarchical-cache", "mamba-radix-cache-strategy")
 # what InferenceX's synthetic_acceptance.build_overrides sets on an SGLang worker beside the length itself
@@ -56,29 +60,42 @@ MONOKERNEL = {"vllm": "monokernel", "sglang": "enable-amd-monokernel"}
 ADMISSION = {"vllm": ("max-num-seqs",), "sglang": ("max-running-requests", "cuda-graph-max-bs-decode")}
 
 
+@contextlib.contextmanager
+def on_path(inferencex: Path, fresh: bool = True):
+    """The checkout's ``infx`` importable, with no bytecode written into it (a checkout is read only), and with the
+    modules of another checkout dropped when ``fresh``."""
+    if fresh:
+        for name in [m for m in sys.modules if m == "infx" or m.startswith("infx.")]:
+            del sys.modules[name]
+    written = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(inferencex))
+    try:
+        yield
+    finally:
+        sys.path.remove(str(inferencex))
+        sys.dont_write_bytecode = written
+
+
 def planner(inferencex: Path) -> SimpleNamespace:
     """InferenceX's own reading of a recipe, from the checkout the lane is read from: the variants its planner binds
     to a point (``expand_variants``), a speculative worker's parameters, and the golden acceptance length its
     throughput runs simulate (``acceptance_length``); PyYAML and the standard library are all they need. The
     checkout's code is the reading at the commit the notes name, so a lane's selector, a null that deletes a key and
     a curve's identity mean what they mean there."""
-    for name in [m for m in sys.modules if m == "infx" or m.startswith("infx.")]:
-        del sys.modules[name]
-    sys.path.insert(0, str(inferencex))
     try:
-        from infx.srt_slurm import synthetic_acceptance
-        from infx.srt_slurm.variants import expand_variants
+        with on_path(inferencex):
+            from infx.srt_slurm import synthetic_acceptance
+            from infx.srt_slurm.variants import expand_variants
 
-        acceptance_length, spec_parameters = (
-            synthetic_acceptance.acceptance_length,
-            synthetic_acceptance.spec_parameters,
-        )
+            acceptance_length, spec_parameters = (
+                synthetic_acceptance.acceptance_length,
+                synthetic_acceptance.spec_parameters,
+            )
     except (ImportError, AttributeError) as error:
         raise SystemExit(
             f"daily-recipe: {inferencex} has no InferenceX planner to read the lane with: {error}"
         ) from error
-    finally:
-        sys.path.remove(str(inferencex))
     return SimpleNamespace(
         expand_variants=expand_variants, spec_parameters=spec_parameters, acceptance_length=acceptance_length
     )
@@ -91,6 +108,19 @@ def lane_entry(inferencex: Path, lane: str) -> tuple[Path, dict]:
         if entry:
             return path, entry
     raise SystemExit(f"daily-recipe: no lane {lane} in {inferencex / 'configs'}/*-master.yaml")
+
+
+def model_id(args, entry: dict) -> str:
+    """The model's id in e2e.yaml and agentx.yaml: ``--model-id``, else the lane's prefix and precision with what the
+    ids do not allow (a dot) left out; refused when e2e_perf or AgentX would refuse it."""
+    chosen = args.model_id or re.sub(
+        r"[^a-z0-9_-]", "", f"{entry['model-prefix']}-{entry['precision']}".lower()
+    )
+    if not MODEL_ID.fullmatch(chosen):
+        raise SystemExit(
+            f"daily-recipe: model id {chosen!r} is not one e2e_perf and AgentX take ({MODEL_ID.pattern}); give --model-id"
+        )
+    return chosen
 
 
 def arm(entry: dict, point: int | None, offload: str) -> tuple[str, dict, int]:
@@ -153,6 +183,10 @@ def variant(infx: SimpleNamespace, raw: dict, selector: str, point: int, tp: int
     return chosen[0][0], chosen[0][1], same
 
 
+def _unset(value) -> str:
+    return "unset" if value is None else _show(value)
+
+
 def _show(value) -> str:
     if value is None or value is False:
         return "off"
@@ -193,6 +227,28 @@ def per_point(mine: dict, same: list, concs: list[int], point: int) -> list[str]
     return out
 
 
+def lane_admission(
+    recipe: dict, same: list, concs: list[int], point: int, framework: str
+) -> dict[int, object]:
+    """The lane's admission (its engine's running-requests flag) at each daily concurrency it has a variant for, and
+    at ``point``."""
+    key = ADMISSION[framework][0]
+    lane = {point: _agg(recipe).get("args", {}).get(key)}
+    for _, r in same:
+        if _point(r).isdigit() and int(_point(r)) in concs:
+            lane.setdefault(int(_point(r)), _agg(r).get("args", {}).get(key))
+    return dict(sorted(lane.items()))
+
+
+def admission_note(admission: int, lane: dict[int, object]) -> str:
+    """The deviation of one server with the same admission at every concurrency, against what the lane sets at its
+    points."""
+    note = f"one server for every concurrency of the daily e2e with admission 2x the highest ({admission} sequences"
+    if {json.dumps(v) for v in lane.values()} == {json.dumps(admission)}:
+        return note + ", as the lane's at every point)"
+    return note + f"; the lane's {', '.join(f'c{c}: {_unset(v)}' for c, v in lane.items())})"
+
+
 def emit(key: str, value, framework: str) -> list[str]:
     if value is None or value is False:
         return []
@@ -229,7 +285,8 @@ def acceptance(
     return None if length is None else (length, spec["num_speculative_tokens"])
 
 
-def build(args) -> tuple[dict, str]:
+def build(args) -> tuple[dict, str, list[str]]:
+    """(the recipe, the e2e.yaml block, the deviations its notes list)."""
     inferencex = Path(args.inferencex).resolve()
     infx = planner(inferencex)
     config_path, entry = lane_entry(inferencex, args.lane)
@@ -253,10 +310,7 @@ def build(args) -> tuple[dict, str]:
     env = {k: str(v) for k, v in agg.get("env", {}).items()}
     concs = [int(c) for c in args.conc.split(",")]
     admission = 2 * max(concs)
-    deviations = [
-        f"one server for every concurrency of the daily e2e with admission 2x the highest ({admission} sequences, "
-        "the lane 2x each point's)"
-    ]
+    deviations = [admission_note(admission, lane_admission(recipe, same, concs, point, framework))]
     deviations += per_point(recipe, same, concs, point)
     mono = MONOKERNEL[framework]
     if values.get(mono) and not args.keep_monokernel:
@@ -361,7 +415,7 @@ def build(args) -> tuple[dict, str]:
     recipe["notes"] = notes
     revision = args.revision or _hub_revision(args.hub, entry["model"])
     block = (
-        f"  {args.model_id or entry['model-prefix'] + '-' + entry['precision']}:\n"
+        f"  {model_id(args, entry)}:\n"
         f"    display_name: {args.display_name or entry['model'].split('/')[-1]}\n"
         f"    family: {args.family}\n"
         "    weights:\n"
@@ -369,7 +423,7 @@ def build(args) -> tuple[dict, str]:
         f"      revision: {revision}\n"
         f"    concurrency: [{', '.join(str(c) for c in concs)}]\n"
     )
-    return recipe, block
+    return recipe, block, deviations
 
 
 def _hub_revision(hub: str | None, repo: str) -> str:
@@ -377,6 +431,39 @@ def _hub_revision(hub: str | None, repo: str) -> str:
         return "<the revision the HF hub holds>"
     ref = Path(hub) / ("models--" + repo.replace("/", "--")) / "refs" / "main"
     return ref.read_text().strip() if ref.is_file() else "<no refs/main in the hub>"
+
+
+def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[str]:
+    """What keeps the hub's copy of ``repo`` at ``revision`` from serving it: no snapshot, no weight shards (refs/main
+    can name a snapshot of the metadata alone), the shards its index names missing; for AgentX, a refs/main that is
+    not exactly the revision (its runtime's offline tokenizer reads the ref verbatim)."""
+    if not hub or revision.startswith("<"):
+        return []
+    model = Path(hub) / ("models--" + repo.replace("/", "--"))
+    snapshot = model / "snapshots" / revision
+    gaps = []
+    if not snapshot.is_dir():
+        return [f"the hub has no snapshot {revision} of {repo}"]
+    index = snapshot / "model.safetensors.index.json"
+    if index.is_file():
+        shards = sorted(set(json.loads(index.read_text()).get("weight_map", {}).values()))
+    else:
+        shards = sorted(path.name for path in snapshot.glob("*.safetensors"))
+    missing = [name for name in shards if not (snapshot / name).exists()]
+    if not shards:
+        gaps.append(f"the hub's snapshot {revision[:9]} of {repo} holds no safetensors")
+    elif missing:
+        gaps.append(
+            f"the hub's snapshot {revision[:9]} of {repo} lacks {len(missing)} of {len(shards)} weight shards "
+            f"({missing[0]}...): a sweep cannot load it"
+        )
+    ref = model / "refs" / "main"
+    if agentx and ref.is_file() and ref.read_text() != revision:
+        gaps.append(
+            f"refs/main of {repo} is {ref.read_text()!r}, not {revision!r}: AgentX's runtime wants exactly the "
+            "revision in it, no trailing newline"
+        )
+    return gaps
 
 
 def add_arguments(p) -> None:
@@ -400,7 +487,12 @@ def add_arguments(p) -> None:
         help="the srt recipe's variant (override_<name> or zip_override_<name>[<i>]) when the lane's row names none "
         "and several fit the point",
     )
-    p.add_argument("--aiter", choices=("image", "stack"), default="image")
+    p.add_argument(
+        "--aiter",
+        choices=("image", "stack"),
+        default="image",
+        help="the AITER the image serves on: its own, or stack.json's installed over it (the one with aiter.plugin)",
+    )
     p.add_argument("--aiter-note", default="", help="why that AITER, for the notes")
     p.add_argument("--keep-prefix-caching", action="store_true")
     p.add_argument("--keep-monokernel", action="store_true", help="keep the lane's framework monokernel flag")
@@ -414,7 +506,11 @@ def add_arguments(p) -> None:
         "--hub", default=None, help="an HF hub cache holding the model (its refs/main: the revision)"
     )
     p.add_argument("--revision", default=None)
-    p.add_argument("--model-id", default=None, help="e2e.yaml's id (default <model-prefix>-<precision>)")
+    p.add_argument(
+        "--model-id",
+        default=None,
+        help="the model's id in e2e.yaml and agentx.yaml (default <model-prefix>-<precision>, without dots)",
+    )
     p.add_argument("--display-name", default=None)
     p.add_argument("--family", required=True, help="e2e.yaml's family: the recipe's directory")
     p.add_argument("--out", default=None, help="the daily e2e recipe file to write")
@@ -437,13 +533,17 @@ def run(args) -> int:
         raise SystemExit(
             "daily-recipe: --out (the daily e2e recipe), --agentx-out (its AgentX points) or both"
         )
+    _, entry = lane_entry(Path(args.inferencex).resolve(), args.lane)
+    revision = args.revision or _hub_revision(args.hub, entry["model"])
+    for gap in hub_gaps(args.hub, entry["model"], revision, bool(args.agentx_out)):
+        print(f"daily-recipe: warning: {gap}", file=sys.stderr)
     if args.agentx_out:
         from . import agentx_recipe
 
         agentx_recipe.run(args)
         if not args.out:
             return 0
-    recipe, block = build(args)
+    recipe, block, deviations = build(args)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recipe, indent=1) + "\n")
@@ -451,6 +551,6 @@ def run(args) -> int:
     print("e2e.yaml models: (its targets as the family's other rows)")
     print(block, end="")
     print("deviations, in its notes:")
-    for d in recipe["notes"].split("Deviations: ", 1)[1].rstrip(".").split("; "):
+    for d in deviations:
         print(f"  - {d}")
     return 0
