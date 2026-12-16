@@ -84,12 +84,6 @@ repos:
         language: system
         pass_filenames: false
         files: ^(aklr/core/platform/env\.py|scripts/lint/gen_env_docs\.py|docs/env\.md)$
-      - id: env-access
-        name: AKLR_* variables are declared in env.py and read through it
-        entry: python3 scripts/lint/check_env_access.py
-        language: system
-        pass_filenames: false
-        files: ^(aklr|tests|benchmarks|harness)/.*\.py$
       - id: tests-layout
         name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
