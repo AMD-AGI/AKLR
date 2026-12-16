@@ -3,7 +3,8 @@
 
 """Route: sglang's aiter MoE runner. DeepSeek-V4.1's MoE experts as one ``fused_moe`` call of
 AKLR's own, and GLM-5.3-Flash's fp8 experts on a rank of an expert-parallel group as one
-``fp8_moe_experts_ep`` call.
+``fp8_moe_experts_ep`` call, or one ``fp8_moe_experts_ep_shared`` call where the MoE block offers
+its shard of the shared expert for the call to add.
 
 ``fused_moe@1.0`` is an op of the AITER provider, which AKLR serves through ``aiter.plugin``. The
 AITER the DeepSeek-V4.1 recipes serve on (the SGLang image's) has no such plugin, so no call of
@@ -164,12 +165,14 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
 @sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("0.5.23", "1.0.0"))
 def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None):
     """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, rank-local or under expert
-    parallelism, and GLM-5.3-Flash's as one ``fp8_moe_experts_ep`` call, returned as an
-    ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
+    parallelism, and GLM-5.3-Flash's as one ``fp8_moe_experts_ep`` call (``fp8_moe_experts_ep_shared``
+    with a shared expert's shard its block offers), returned as an ``AiterRunnerOutput``; every
+    other call of sglang's aiter runner stays on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
     if _aside.get() or _deterministic():
         return FallbackReason.OUT_OF_CONTRACT
+    offer = None
     if not _falls_back(self, runner_input, quant_info, hooks):
         op, arguments = (
             fused_moe,
@@ -195,6 +198,12 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
         arguments = moe_fp8_experts.aiter_runner_arguments(self, runner_input, quant_info, hooks)
         if arguments is None:
             return FallbackReason.OUT_OF_CONTRACT
+        offered = moe_fp8_experts.shared_expert_arguments(arguments)
+        if offered is not None:
+            with_shard = moe_fp8_experts.fp8_moe_experts_ep_shared
+            # a shard the op does not add stays the block's to add: the experts go alone
+            if with_shard.fallback_reason(**offered[1]) is None:
+                offer, (op, arguments) = offered[0], (with_shard, offered[1])
     reason = op.fallback_reason(**arguments)
     if reason is not None:
         return reason
@@ -203,4 +212,6 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
     out = op(**arguments)
     if isinstance(out, FallbackReason):
         return out
+    if offer is not None:
+        offer.taken = True
     return AiterRunnerOutput(hidden_states=out)
