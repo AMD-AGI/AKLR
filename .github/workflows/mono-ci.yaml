@@ -207,7 +207,7 @@ jobs:
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: aklr-safe
-    timeout-minutes: 720
+    timeout-minutes: 1080
     env:
       MONO_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
     steps:
@@ -253,7 +253,7 @@ jobs:
           # side's point (its ready timeout, then an hour). SAFE_TIMEOUT_MINUTES limits the workload, its wait
           # for a node included.
           TIMEOUT_MINUTES: 540
-          SAFE_TIMEOUT_MINUTES: 660
+          SAFE_TIMEOUT_MINUTES: 1080
           # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node.
           SAFE_MEMORY: 1900Gi
           PASS_ENV: >-
