@@ -61,9 +61,13 @@ ended. That is expected: never wait for it to appear.
 
 ## Resource configuration
 
-Every shepherd pod has one GPU and only these workspaces. A size left out takes its default; a size given
-stays within its `limits`. `max_concurrent` counts the shepherd pods that have not ended in all these
-workspaces. A pass may dispatch up to 32 runs: their pods are admitted one at a time, and a run that finds
+Only these workspaces are allowed. Each pod gets as many GPUs as its targets' schema requires (derived by
+`check` from the schema's `ranks`; targets sharing a pod must need the same GPU count). The `defaults` and
+`limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` are per GPU: for a pod of
+`N` GPUs, their default and `max` scale by `N` while `min` and `timeout_minutes` do not. A size left out
+takes its default; a size given stays within its scaled `limits`. `max_concurrent` counts the shepherd pods
+that have not ended in all these workspaces. A pass may dispatch up to 32 runs: their pods are admitted one
+at a time, and a run that finds
 `max_concurrent` pods not yet ended is refused before it submits one.
 When you plan a pass's dispatches, count with `workload_list` the shepherd pods not yet ended and dispatch
 only as many runs as `max_concurrent` leaves room for; leave the rest for a later pass, which the end of a

@@ -40,11 +40,13 @@ def read_aiter_image(path):
     return image
 
 
-def build_provision_plan(given_inputs, config):
+def build_provision_plan(given_inputs, config, gpus=1):
     workspace = given_inputs.get("workspace")
     if not isinstance(workspace, str) or workspace not in config["allowed_workspaces"]:
         raise SafeRequestError(f"workspace {workspace!r} is not one of allowed_workspaces")
-    return {"workspace": workspace, "sizes": safe_config.resolve_resource_sizes(given_inputs, config)}
+    gpus = safe_config.parse_positive_gpu_count(gpus, "POD_GPUS")
+    sizes = safe_config.resolve_resource_sizes(given_inputs, config, gpus=gpus)
+    return {"workspace": workspace, "gpus": gpus, "sizes": sizes}
 
 
 def list_shepherd_workloads(api_client, config):
@@ -179,7 +181,7 @@ def submit_workload(api_client, image, plan, run, expected_id, expected_user_id,
         "resources": [
             {
                 "replica": 1,
-                "gpu": str(safe_config.POD_GPUS),
+                "gpu": str(plan["gpus"]),
                 "cpu": str(sizes["cpu"]),
                 "memory": f"{sizes['memory_gi']}Gi",
                 "sharedMemory": f"{sizes['shared_memory_gi']}Gi",
@@ -224,7 +226,13 @@ def provision(args, environ):
     legacy = environ.get("SHEPHERD_INPUTS") and not environ.get("SHEPHERD_INPUTS_JSON")
     inputs_var = "SHEPHERD_INPUTS" if legacy else "SHEPHERD_INPUTS_JSON"
     require_env_vars(
-        environ, inputs_var, "GITHUB_REPOSITORY_ID", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_OUTPUT"
+        environ,
+        inputs_var,
+        "POD_GPUS",
+        "GITHUB_REPOSITORY_ID",
+        "GITHUB_RUN_ID",
+        "GITHUB_RUN_ATTEMPT",
+        "GITHUB_OUTPUT",
     )
     repo_id = read_repository_id(environ)
     run = (environ["GITHUB_RUN_ID"], environ["GITHUB_RUN_ATTEMPT"])
@@ -237,7 +245,7 @@ def provision(args, environ):
     workload_name = safe_config.workload_name(*run)
     api_client = client.SafeClient(config, environ)
     try:
-        plan = build_provision_plan(given_inputs, config)
+        plan = build_provision_plan(given_inputs, config, gpus=environ["POD_GPUS"])
         user_id = fetch_current_user_id(api_client)
         running = len(list_active_workloads(api_client, config))
         if running >= config["max_concurrent"]:
@@ -261,6 +269,7 @@ def provision(args, environ):
             "workload_name": workload_name,
             "attempt": int(run[1]),
             "workspace": plan["workspace"],
+            "gpus": plan["gpus"],
             **plan["sizes"],
         }
     except (SafeRequestError, safe_config.ResourceRequestError) as error:

@@ -29,7 +29,6 @@ from github.run_on_safe import (
     issue_number_from_title,
 )
 from safe.config import (
-    POD_GPUS,
     RESOURCE_FIELDS,
     WORKLOAD_ID_PATTERN,
     parse_integer,
@@ -176,10 +175,10 @@ def parse_cpu_count(value):
     return number if number is not None and number >= 1 else None
 
 
-def resolve_cpu_count(inputs):
+def resolve_cpu_count(inputs, pod_gpus=1):
     requested_cpu = inputs.get("cpu")
     if requested_cpu in (None, ""):
-        return read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["defaults"]["cpu"]
+        return read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["defaults"]["cpu"] * pod_gpus
     return parse_cpu_count(requested_cpu)
 
 
@@ -210,14 +209,15 @@ def fetch_branch_tip_sha(issue, branch):
 
 
 def campaign_validation_errors(item, limits, root, issue, branch_tip_sha):
-    reasons = []
+    reasons, ranks = [], None
     target = item["target"]
     data = read_schema_at_revision(root, target["schema"], branch_tip_sha)
     if data is None:
         where = "main" if branch_tip_sha is None else f"{item['start_from']} at {branch_tip_sha[:9]}"
         reasons.append(f"schema {target['schema']!r} is not a schema file on {where}")
     else:
-        reasons += schema_validation_errors(root, target["schema"], data, target["points"])
+        schema_errors, ranks = schema_validation_errors(root, target["schema"], data, target["points"])
+        reasons += schema_errors
     if item["mode"] not in ALLOWED_MODES:
         reasons.append(f"mode {item['mode']!r} is not one of {sorted(ALLOWED_MODES)}")
     if not MODEL_OR_BACKEND_PATTERN.fullmatch(item["backend"]):
@@ -237,7 +237,7 @@ def campaign_validation_errors(item, limits, root, issue, branch_tip_sha):
             reasons.append(f"start_from {branch!r} is not a branch shepherd/{issue}-<slug>")
         elif branch_tip_sha is None:
             reasons.append(f"start_from {branch!r} does not exist in the repository")
-    return reasons
+    return reasons, ranks
 
 
 @functools.cache
@@ -255,7 +255,9 @@ def schema_validation_errors(root, schema_path, data, points):
         schema = registry.parse_schema(data, schema_path)
         ranks = op_bench.for_op(schema.op_type).ranks(schema)
     except ValueError as error:
-        return [f"schema {schema_path!r} is not a schema of main's contracts: {str(error).splitlines()[0]}"]
+        return [
+            f"schema {schema_path!r} is not a schema of main's contracts: {str(error).splitlines()[0]}"
+        ], None
     reasons = []
     if points is not None:
         workloads = tuple(Workload(axes=workload["axes"]) for workload in json.loads(data)["workloads"])
@@ -263,11 +265,10 @@ def schema_validation_errors(root, schema_path, data, points):
             scored_case_ids(workloads, points)
         except SchemaError as error:
             reasons.append(str(error))
-    if ranks > POD_GPUS:
-        reasons.append(
-            f"schema {schema_path!r} runs on {ranks} GPUs at once, a campaign's pod has {POD_GPUS}"
-        )
-    return reasons
+    if not is_strict_integer(ranks) or ranks < 1:
+        reasons.append(f"schema {schema_path!r} runs on {ranks!r} GPUs, not a whole number of at least 1")
+        ranks = None
+    return reasons, ranks
 
 
 def read_schema_at_revision(root, schema, branch_tip_sha):
@@ -309,9 +310,18 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     if RUNNING_LABEL not in [label["name"] for label in request.get("labels", [])]:
         reasons.append(f"issue #{issue} does not have the label {RUNNING_LABEL}")
     branch_tip_shas = [fetch_branch_tip_sha(issue, campaign["start_from"]) for campaign in campaigns]
+    target_ranks = []
     for campaign_index, (campaign, branch_tip_sha) in enumerate(zip(campaigns, branch_tip_shas)):
-        campaign_errors = campaign_validation_errors(campaign, limits, root, issue, branch_tip_sha)
+        campaign_errors, ranks = campaign_validation_errors(campaign, limits, root, issue, branch_tip_sha)
         reasons += [f"targets[{campaign_index}] {reason}" for reason in campaign_errors]
+        if ranks is not None:
+            target_ranks.append(ranks)
+    if len(set(target_ranks)) > 1:
+        reasons.append(
+            f"targets sharing a pod need different GPU counts ({', '.join(str(count) for count in target_ranks)});"
+            " group targets with the same GPU count in one pod"
+        )
+    pod_gpus = target_ranks[0] if target_ranks else 1
     timeout = inputs.get("timeout_minutes")
     minutes = parse_integer(timeout)
     pod_minutes = resolve_pod_minutes(inputs)
@@ -378,21 +388,22 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         "HYPERLOOM_SHA": runtime["hyperloom_sha"],
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
+        "POD_GPUS": str(pod_gpus),
     }
     if len(specs) > 1:
-        env["MAX_JOBS"] = str(resolve_cpu_count(inputs))
+        env["MAX_JOBS"] = str(resolve_cpu_count(inputs, pod_gpus))
     for campaign_index, spec in enumerate(specs):
         folder = output_dir / str(campaign_index) if several else output_dir
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "spec.json").write_text(json.dumps(spec) + "\n")
     (output_dir / "container.env").write_text("".join(f"{name}={value}\n" for name, value in env.items()))
     if not several:
-        return {"campaign": specs[0]}
+        return {"gpus": pod_gpus, "campaign": specs[0]}
     schedule = [
         {"id": spec["id"], "slot_minutes": slot, "max_loop_minutes": loop}
         for spec, (loop, _) in zip(specs, loops)
     ]
-    return {"campaigns": specs, "schedule": schedule}
+    return {"gpus": pod_gpus, "campaigns": specs, "schedule": schedule}
 
 
 def download_artifact(artifact, max_archive_bytes):

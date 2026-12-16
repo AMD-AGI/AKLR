@@ -11,6 +11,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/campaign/runtime/campaign_io.py"
 RESULT = SCRIPT.parents[1] / "pod/result.py"
 SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/name/abc.json"
+DELIVERED = SCHEMA.replace("abc.json", "0123456789abcdef.json")
 
 
 def run(*args, code=0):
@@ -37,17 +38,32 @@ def spec(tmp_path, **more):
     return tmp_path / "spec.json"
 
 
-def clone(tmp_path, sources=()):
-    root = tmp_path / "clone"
-    (root / SCHEMA).parent.mkdir(parents=True)
+def schema_json(sources=()):
     workloads = [{"axes": {"m": m}, "speedup": 2.0, "microseconds": 9.0} for m in (1, 2, 512)]
     inline = [{"path": name, "content": "# kernel\n"} for name in sources]
-    (root / SCHEMA).write_text(json.dumps({"kernel": {"sources": inline}, "workloads": workloads}))
+    return json.dumps({"kernel": {"sources": inline}, "workloads": workloads})
+
+
+def clone(tmp_path, sources=(), schema=SCHEMA):
+    root = tmp_path / "clone"
+    (root / schema).parent.mkdir(parents=True)
+    (root / schema).write_text(schema_json(sources))
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "base"], check=True)
     return root, git
+
+
+def commit(root, git, added=(), removed=()):
+    for path in added:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(schema_json(["kernel.py"]) if path.endswith(".json") else "changed\n")
+    for path in removed:
+        (root / path).unlink()
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "change"], check=True)
+    return subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
 def test_schema_file_keeps_every_workload_and_writes_target_points(tmp_path):
@@ -58,7 +74,7 @@ def test_schema_file_keeps_every_workload_and_writes_target_points(tmp_path):
             "schema", spec(tmp_path, target={"schema": SCHEMA, "points": points}), root, tmp_path / "t"
         ).strip()
     )
-    assert path.parts[-5:] == Path(SCHEMA).parts[-5:] and root not in path.parents
+    assert path == tmp_path / "t" / SCHEMA and root not in path.parents
     assert json.loads(path.read_text())["workloads"] == [{"axes": {"m": m}} for m in (1, 2, 512)]
     assert json.loads((tmp_path / "t/points.json").read_text()) == points
     run("schema", spec(tmp_path), root, tmp_path / "all")
@@ -67,6 +83,16 @@ def test_schema_file_keeps_every_workload_and_writes_target_points(tmp_path):
     run("schema", spec(tmp_path, target={"schema": SCHEMA, "points": unknown}), root, tmp_path / "u")
     assert json.loads((tmp_path / "u/points.json").read_text()) == unknown
     run("schema", spec(tmp_path, mode="reoptimize"), root, tmp_path / "v", code=2)
+
+
+def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
+    schema = "aklr/plugins/vllm/models/kimi_k3/mla_front/impls/flydsl/kimi_k3_mla_front/e74c478bc2c668ec.json"
+    root = tmp_path / "clone"
+    (root / schema).parent.mkdir(parents=True)
+    (root / schema).write_text(json.dumps({"kernel": {"sources": []}, "workloads": [{"axes": {"m": 1}}]}))
+    path = Path(run("schema", spec(tmp_path, target={"schema": schema}), root, tmp_path / "t").strip())
+    assert path == tmp_path / "t" / schema
+    assert json.loads(path.read_text())["workloads"] == [{"axes": {"m": 1}}]
 
 
 @pytest.mark.parametrize(
@@ -272,9 +298,9 @@ def test_only_a_whole_campaign_succeeds(stages, ended, failure):
     assert load_result_module().find_failure(steps, ended) == expected
 
 
-def bench_record(m):
+def bench_record(m, schema=DELIVERED):
     return {
-        "schema_path": SCHEMA,
+        "schema_path": schema,
         "workload": {"axes": {"m": m}},
         "verdict": "passed",
         "is_demoted": False,
@@ -287,7 +313,7 @@ def bench_record(m):
     }
 
 
-def validation_report(head, base, measured=(1, 2, 512), findings=()):
+def validation_report(head, base, measured=(1, 2, 512), findings=(), schema=DELIVERED):
     evaluations = {
         f"m={m}": {"axes": {"m": m}, "accuracy": "passed", "speedup": 1.5, "microseconds": 6.0}
         for m in measured
@@ -295,7 +321,7 @@ def validation_report(head, base, measured=(1, 2, 512), findings=()):
     return {
         "head_sha": head,
         "base_sha": base,
-        "bench_paths": [SCHEMA],
+        "bench_paths": [schema],
         "validators": [
             {"name": "audit", "status": "passed", "detail": "", "findings": [], "elapsed_secs": 1.0},
             {
@@ -304,27 +330,33 @@ def validation_report(head, base, measured=(1, 2, 512), findings=()):
                 "detail": "",
                 "findings": list(findings),
                 "elapsed_secs": 9.0,
-                "records": [bench_record(m) for m in measured],
-                "evaluations": {SCHEMA: evaluations} if measured else {},
+                "records": [bench_record(m, schema) for m in measured],
+                "evaluations": {schema: evaluations} if measured else {},
             },
         ],
     }
 
 
-def check_validation(tmp_path, report, code=0):
-    root, git = clone(tmp_path)
-    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+def summarize(tmp_path, root, base, head, report, code=0, **more):
     report_dir = tmp_path / "validation"
     report_dir.mkdir()
     if report is not None:
-        text = report if isinstance(report, str) else json.dumps(report(head, "b" * 40))
+        text = report if isinstance(report, str) else json.dumps(report(head, base))
         (report_dir / "report.json").write_text(text)
-    return json.loads(run("validation", spec(tmp_path), report_dir, root, "b" * 40, code=code))
+    return json.loads(run("validation", spec(tmp_path, **more), report_dir, root, base, code=code))
+
+
+def check_validation(tmp_path, report, code=0, added=(DELIVERED,), removed=()):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = commit(root, git, added, removed)
+    return summarize(tmp_path, root, base, head, report, code)
 
 
 def test_validation_summarizes_every_point_of_the_schema(tmp_path):
     summary = check_validation(tmp_path, validation_report)
     assert summary["problems"] == [] and summary["missing_points"] == []
+    assert summary["schema_path"] == DELIVERED
     assert summary["validators"] == {"audit": "passed", "bench": "passed"}
     assert [point["axes"] for point in summary["points"]] == [{"m": 1}, {"m": 2}, {"m": 512}]
     assert summary["points"][2] == {
@@ -379,8 +411,91 @@ def test_validation_keeps_its_findings_bounded(tmp_path):
     assert summary["findings"][0]["workload"] == {"m": 2}
 
 
+@pytest.mark.parametrize("removed", [(), (SCHEMA,)], ids=["target-kept", "target-replaced"])
+def test_validation_measures_the_schema_publish_wrote_under_a_new_uuid(tmp_path, removed):
+    summary = check_validation(tmp_path, validation_report, removed=removed)
+    assert summary["problems"] == [] and summary["missing_points"] == []
+    assert summary["schema_path"] == DELIVERED
+    assert [point["axes"] for point in summary["points"]] == [{"m": 1}, {"m": 2}, {"m": 512}]
+
+
+def test_validation_of_the_target_path_alone_misses_every_point(tmp_path):
+    report = lambda head, base: validation_report(head, base, schema=SCHEMA)
+    summary = check_validation(tmp_path, report, code=1)
+    assert summary["schema_path"] == DELIVERED and summary["points"] == []
+    assert summary["problems"] == [
+        f"3 of the schema's 3 Points have no complete measurement of {DELIVERED} in the report"
+    ]
+
+
+def test_validation_finds_a_kernel_delivered_in_another_backend(tmp_path):
+    target = SCHEMA.replace("/flydsl/", "/triton/").replace("abc.json", "old.json")
+    delivered = SCHEMA.replace("abc.json", "new.json")
+    root, git = clone(tmp_path, schema=target)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = commit(root, git, [delivered])
+    report = lambda head, base: validation_report(head, base, schema=delivered)
+    summary = summarize(tmp_path, root, base, head, report, target={"schema": target, "points": None})
+    assert summary["problems"] == [] and summary["schema_path"] == delivered
+    assert len(summary["points"]) == 3
+
+
+def test_validation_of_a_continued_campaign_measures_only_its_own_delivery(tmp_path):
+    first, earlier, delivered = (SCHEMA.replace("abc.json", f"v{n}.json") for n in range(3))
+    root, git = clone(tmp_path, schema=first)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    start = commit(root, git, [earlier])
+    head = commit(root, git, [delivered])
+    report = lambda head, base: validation_report(head, base, schema=delivered)
+    summary = summarize(
+        tmp_path,
+        root,
+        base,
+        head,
+        report,
+        target={"schema": earlier, "points": None},
+        start_from={"branch": "shepherd/5-abc", "sha": start},
+    )
+    assert summary["problems"] == [] and summary["schema_path"] == delivered
+
+
+def test_validation_without_a_delivered_schema_keeps_its_diagnosis(tmp_path):
+    finding = {"code": "regressed", "schema_path": SCHEMA, "workload": {"axes": {"m": 2}}, "detail": "slow"}
+    report = lambda head, base: validation_report(head, base, findings=[finding])
+    summary = check_validation(tmp_path, report, code=1, added=["harness/notes.txt"])
+    delivered_dir = SCHEMA.rsplit("/", 1)[0]
+    assert summary["problems"] == [f"no schema under {delivered_dir} was changed"]
+    assert summary["schema_path"] is None and summary["points"] == []
+    assert summary["missing_points"] == [{"m": 1}, {"m": 2}, {"m": 512}]
+    assert summary["validators"] == {"audit": "passed", "bench": "failed"}
+    assert summary["findings_total"] == 1 and summary["findings"][0]["code"] == "regressed"
+
+
+def test_validation_with_two_delivered_schemas_is_refused(tmp_path):
+    other = SCHEMA.replace("abc.json", "fedcba9876543210.json")
+    summary = check_validation(tmp_path, validation_report, code=1, added=[DELIVERED, other])
+    delivered_dir = SCHEMA.rsplit("/", 1)[0]
+    assert summary["problems"] == [
+        f"more than one schema under {delivered_dir} was changed: {DELIVERED}, {other}"
+    ]
+    assert summary["schema_path"] is None and summary["points"] == []
+    assert summary["validators"] == {"audit": "passed", "bench": "passed"}
+
+
+@pytest.mark.parametrize("field", ["base", "start"])
+@pytest.mark.parametrize("sha", ["--output=pwned", "C" * 40, "main"], ids=lambda sha: repr(sha)[:12])
+def test_validation_refuses_a_revision_that_is_not_a_sha_before_git(tmp_path, field, sha):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    report_dir = tmp_path / "validation"
+    report_dir.mkdir()
+    more = {"start_from": {"branch": "shepherd/5-abc", "sha": sha}} if field == "start" else {}
+    run("validation", spec(tmp_path, **more), report_dir, root, base if field == "start" else sha, code=2)
+    assert not (root / "pwned").exists() and not Path("pwned").exists()
+
+
 def last_evaluation(bench):
-    return bench["evaluations"][SCHEMA]["m=512"]
+    return bench["evaluations"][DELIVERED]["m=512"]
 
 
 def drop_accuracy(bench):
@@ -411,8 +526,8 @@ def fail_accuracy(bench):
 
 
 def rename_evaluation_keys(bench):
-    evaluations = bench["evaluations"][SCHEMA]
-    bench["evaluations"][SCHEMA] = {
+    evaluations = bench["evaluations"][DELIVERED]
+    bench["evaluations"][DELIVERED] = {
         f"point {index}": value for index, value in enumerate(evaluations.values())
     }
 

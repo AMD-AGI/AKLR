@@ -6,8 +6,8 @@ from pathlib import Path
 
 JSON_BLOCK_PATTERN = re.compile(r"^```json\n(.*?)\n```$", re.M | re.S)
 SECTION = "Resource configuration"
-POD_GPUS = 1
 RESOURCE_FIELDS = ("cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi", "timeout_minutes")
+SCALED_RESOURCE_FIELDS = ("cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi")
 RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
 HOST_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")
 URL_PATTERN = re.compile(r"[A-Za-z0-9._~:/%-]+")
@@ -145,16 +145,25 @@ def read_config(path):
     return resources
 
 
-def resolve_resource_sizes(given_inputs, config):
+def parse_positive_gpu_count(value, label="gpus"):
+    number = parse_integer(value)
+    if number is None or number < 1:
+        raise ResourceRequestError(f"{label} {value!r} is not a whole number of at least 1")
+    return number
+
+
+def resolve_resource_sizes(given_inputs, config, gpus=1):
+    gpus = parse_positive_gpu_count(gpus, "gpus")
     sizes = {}
     for field in RESOURCE_FIELDS:
+        scale = gpus if field in SCALED_RESOURCE_FIELDS else 1
         requested_size = given_inputs.get(field)
         if requested_size is None or requested_size == "":
-            requested_size = config["defaults"][field]
+            requested_size = config["defaults"][field] * scale
         value = parse_integer(requested_size)
         if value is None:
             raise ResourceRequestError(f"{field} {requested_size!r} is not a whole number")
-        low, high = config["limits"][field]["min"], config["limits"][field]["max"]
+        low, high = config["limits"][field]["min"], config["limits"][field]["max"] * scale
         if not low <= value <= high:
             raise ResourceRequestError(f"{field} {value} is outside limits.{field}, {low} to {high}")
         sizes[field] = value

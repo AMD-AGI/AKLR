@@ -239,7 +239,23 @@ def test_kernelforge_is_given_every_file_of_a_kernel_of_several(aklr_root: Path,
 
 
 def test_the_op_folder_comes_from_where_aklr_keeps_the_schema(aklr_root: Path):
-    assert load(find(aklr_root, SCHEMA_NAME)).op_dir == "gemm"
+    assert load(find(aklr_root, SCHEMA_NAME)).op_dir == "aklr/plugins/aiter/provider/gemm"
+
+
+@pytest.mark.parametrize(
+    "op_path", ["vllm/models/kimi_k3/mla_front", "sglang/layers/attention", "aiter/norm"]
+)
+def test_a_schema_of_any_plugin_is_found_and_keeps_its_plugin_path(tmp_path: Path, op_path):
+    root = install_aklr(tmp_path / "aklr_checkout")
+    write_schema(root, schema_payload("plugin_demo"), op_path=op_path)
+    assert load(find(root, "plugin_demo")).op_dir == f"aklr/plugins/{op_path}"
+
+
+def test_a_schema_outside_a_checkout_keeps_its_op_folder(aklr_root: Path, tmp_path: Path):
+    copy = tmp_path / "gemm/impls/flydsl" / SCHEMA_NAME / "0123456789abcdef.json"
+    copy.parent.mkdir(parents=True)
+    shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
+    assert load(copy).op_dir == "gemm"
 
 
 @pytest.mark.parametrize("parent", ["copy", "a/b/c/d"])
@@ -248,5 +264,5 @@ def test_a_schema_outside_aklr_ops_is_refused(aklr_root: Path, tmp_path: Path, p
     copy = tmp_path / parent / "schema.json"
     copy.parent.mkdir(parents=True)
     shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
-    with pytest.raises(SchemaError, match="not under aklr/plugins/aiter"):
+    with pytest.raises(SchemaError, match="not under aklr/plugins/"):
         load(copy)

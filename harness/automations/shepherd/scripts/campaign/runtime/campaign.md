@@ -18,7 +18,7 @@ you; do not repeat its work.
   the tip of the target's branch, which holds the earlier rounds' kernel and knowledge on top of the `main`
   commit `$MERGE_BASE_SHA`. You are in it. For `new` the loop scores against AKLR's baseline; for `reoptimize`,
   or with `start_from`, against the schema's kernel at `$START`. AKLR's verdict is validate against `$MERGE_BASE_SHA`
-  either way. `HIP_VISIBLE_DEVICES` is already your card: pass KernelForge no `--gpu`, `--gpus` or
+  either way. `HIP_VISIBLE_DEVICES` is already your GPU(s): pass KernelForge no `--gpu`, `--gpus` or
   `--gpu-pool`.
 - `$LOOP_MAX_HOURS`: the most the loop may run. `$EFFORT`: the agents' reasoning effort.
 - `$RUNTIME_DIR/review_guide/`: the two review guides forge-finalize takes.

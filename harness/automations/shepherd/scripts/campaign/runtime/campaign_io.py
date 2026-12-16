@@ -3,7 +3,7 @@ import re
 import shlex
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
 from result import CHECKS, build_base_result, find_failure, find_loop_ending
@@ -60,7 +60,7 @@ def write_target_schema(spec, clone, output_dir):
         {key: workload[key] for key in ("axes", "scalars") if key in workload}
         for workload in schema["workloads"]
     ]
-    path = output_dir.joinpath(*source.parts[-5:])
+    path = output_dir / target["schema"]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(schema, indent=2) + "\n")
     if points is not None:
@@ -117,10 +117,33 @@ def is_complete_point(record, evaluation):
     )
 
 
+def read_git(clone, *args):
+    return subprocess.run(
+        ["git", "--literal-pathspecs", "-C", str(clone), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
 def summarize_validation(spec, report_dir, clone, base):
-    schema_path = spec["target"]["schema"]
-    workloads = json.loads((Path(clone) / schema_path).read_text())["workloads"]
+    target_schema_path = spec["target"]["schema"]
+    target_path = PurePosixPath(target_schema_path)
+    start_from = spec.get("start_from")
+    start_rev = start_from["sha"] if start_from else base
+    for name, rev in (("start_from.sha", start_rev), ("base", base)):
+        if not isinstance(rev, str) or not SHA_PATTERN.fullmatch(rev):
+            raise ValueError(f"{name} is not a full lowercase commit sha")
+    delivered_dir = (target_path.parents[3] / "impls" / spec["backend"] / target_path.parent.name).as_posix()
+    workloads = json.loads(read_git(clone, "show", f"{start_rev}:{target_schema_path}"))["workloads"]
+    changed = read_git(
+        clone, "diff", "--name-only", "--diff-filter=d", start_rev, "HEAD", "--", delivered_dir
+    )
+    delivered = [
+        path
+        for path in changed.splitlines()
+        if PurePosixPath(path).parent.as_posix() == delivered_dir and path.endswith(".json")
+    ]
+    delivered_schema_path = delivered[0] if len(delivered) == 1 else None
     summary = {
+        "schema_path": delivered_schema_path,
         "head": None,
         "base": None,
         "validators": {},
@@ -134,29 +157,39 @@ def summarize_validation(spec, report_dir, clone, base):
     if not isinstance(report, dict):
         summary["problems"].append("aklr validate wrote no report.json")
         return summary
-    head = subprocess.run(
-        ["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    head = read_git(clone, "rev-parse", "HEAD").strip()
     validators = report.get("validators") or []
     findings = [finding for validator in validators for finding in validator.get("findings") or []]
-    bench = next((validator for validator in validators if validator.get("name") == "bench"), {})
-    records = {
-        axes_key(record["workload"]["axes"]): record
-        for record in bench.get("records") or []
-        if record.get("schema_path") == schema_path
-    }
-    evaluations = {
-        axes_key(evaluation["axes"]): evaluation
-        for evaluation in ((bench.get("evaluations") or {}).get(schema_path) or {}).values()
-    }
     summary |= {
         "head": report.get("head_sha"),
         "base": report.get("base_sha"),
         "validators": {validator.get("name"): validator.get("status") for validator in validators},
         "findings": [summarize_finding(finding) for finding in findings[:MAX_VALIDATION_FINDINGS]],
         "findings_total": len(findings),
-        "missing_points": [],
     }
+    if summary["head"] != head:
+        summary["problems"].append(f"the report is not of HEAD {head}")
+    if summary["base"] != base:
+        summary["problems"].append(f"the report is not against {base}")
+    if not delivered:
+        summary["problems"].append(f"no schema under {delivered_dir} was changed")
+        return summary
+    if len(delivered) > 1:
+        summary["problems"].append(
+            f"more than one schema under {delivered_dir} was changed: {', '.join(delivered)}"
+        )
+        return summary
+    bench = next((validator for validator in validators if validator.get("name") == "bench"), {})
+    records = {
+        axes_key(record["workload"]["axes"]): record
+        for record in bench.get("records") or []
+        if record.get("schema_path") == delivered_schema_path
+    }
+    evaluations = {
+        axes_key(evaluation["axes"]): evaluation
+        for evaluation in ((bench.get("evaluations") or {}).get(delivered_schema_path) or {}).values()
+    }
+    summary["missing_points"] = []
     for workload in workloads:
         axes = workload["axes"]
         record, evaluation = records.get(axes_key(axes)), evaluations.get(axes_key(axes))
@@ -176,14 +209,10 @@ def summarize_validation(spec, report_dir, clone, base):
                 "ratio": (record.get("comparison") or {}).get("ratio"),
             }
         )
-    if summary["head"] != head:
-        summary["problems"].append(f"the report is not of HEAD {head}")
-    if summary["base"] != base:
-        summary["problems"].append(f"the report is not against {base}")
     if summary["missing_points"]:
         summary["problems"].append(
             f"{len(summary['missing_points'])} of the schema's {len(workloads)} Points have no complete measurement"
-            f" of {schema_path} in the report"
+            f" of {delivered_schema_path} in the report"
         )
     return summary
 

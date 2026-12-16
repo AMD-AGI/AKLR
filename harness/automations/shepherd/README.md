@@ -114,8 +114,8 @@ workflow.
    read-only MCP server (`workflows/shared/safe-mcp.md`) and picks each run's workspace and pod sizes.
    The run's jobs `check`, `provision`, `wait`, `execute` and `cleanup` run on the dedicated SaFE runner pool
    `aklr-shepherd-safe` (see [The SaFE runner](#the-safe-runner)). `check` checks the call. `provision`
-   admits the run while fewer than `max_concurrent` shepherd pods have not ended, submits the one-GPU pod
-   `shepherd-<run id>-<attempt>`, whose entry point only sleeps, and keeps the workload as `workload.json`,
+   admits the run while fewer than `max_concurrent` shepherd pods have not ended, submits the pod
+   with as many GPUs as the targets' schema requires (`shepherd-<run id>-<attempt>`), whose entry point only sleeps, and keeps the workload as `workload.json`,
    the only file of the artifact `safe-workload-<run attempt>`, which the pass's `index.json` reads.
    `wait` waits for the pod (`Wait for SaFE pod`), `execute` runs the campaigns in it over SSH (`Run campaigns as
    UID 65534`) and deletes the pod however that ended; `cleanup` deletes it when `execute` did not. None of
@@ -328,8 +328,8 @@ its merged pull request, or by an opening run on `main` that decided every candi
 | [`workflows/`](workflows) | The gh-aw sources of `shepherd` (issues and PR routing), `maintain-pull-requests` (one PR), `diagnose-stops` (failures), the scheduled and CI-driven `fortnightly-stack-upgrade` and `fortnightly-release`, and the weekly `weekly-book-update`, and the imports under `shared/`. GitHub runs their locks in `.github/workflows/`. |
 | [`compile_workflows.sh`](compile_workflows.sh) | Compiles the sources and publishes their locks; `--check` only compares. See [Change the workflows](#change-the-workflows). |
 | [`.github/workflows/shepherd-wake.yml`](../../../.github/workflows/shepherd-wake.yml), [`scripts/wake_preflight.py`](scripts/wake_preflight.py) | Hand-written: a `run-on-safe` run attempt's end on `main`, however it ended, checked by `wake_preflight.py preflight` and resumed as one request's pass of `shepherd.lock.yml`. |
-| [`workflows/shared/safe-mcp.md`](workflows/shared/safe-mcp.md) | Primus-SaFE's read-only MCP server, how agents read it, and its `## Resource configuration`: `allowed_workspaces`, `defaults` and `limits` for `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, and `max_concurrent`. Every pod is a `PyTorchJob` with one MI355X GPU, fixed in code; its image is `stack.json`'s `aiter_image`, and `workload.py`'s API origin comes from the MCP URL. The shepherd and `diagnose-stops` have it in their prompts; `scripts/safe/config.py` reads its resources for `workload.py`, from this path in the run's checkout. |
-| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`) and its one GPU (`POD_GPUS`) and reads the resource configuration; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `client.py` is the SaFE API client (its origin, TLS trust, errors and retries). `workload.py` submits the pod (`provision`) under the workload id `shepherd-<repo_id>-<run_id>-<attempt>` it derives from the run attempt and, in `execute`'s step `Delete SaFE workload` or the job `cleanup`, deletes that one workload of the run attempt (its command `cleanup`). `ssh.py` reaches the pod over SaFE's SSH, trusting only the host keys of `SHEPHERD_SAFE_KNOWN_HOSTS`, which it writes to a temporary file of its own when it runs: it is `wait`'s step `Wait for SaFE pod` (`wait`) and `execute`/`cleanup`'s step `Revoke temporary SSH key` (`revoke`). |
+| [`workflows/shared/safe-mcp.md`](workflows/shared/safe-mcp.md) | Primus-SaFE's read-only MCP server, how agents read it, and its `## Resource configuration`: `allowed_workspaces`, per-GPU `defaults` and `limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi`, `timeout_minutes`, and `max_concurrent`. Every pod is a `PyTorchJob` whose MI355X GPU count is derived by `check` from its targets' schema (`ranks`); its image is `stack.json`'s `aiter_image`, and `workload.py`'s API origin comes from the MCP URL. The shepherd and `diagnose-stops` have it in their prompts; `scripts/safe/config.py` reads and scales its resources for `workload.py`, from this path in the run's checkout. |
+| [`scripts/safe/`](scripts/safe) | `config.py` names the pod sizes (`RESOURCE_FIELDS`, `SCALED_RESOURCE_FIELDS`) and reads and scales the resource configuration for a pod's GPU count; only its `safe_origin` parses the frontmatter, with PyYAML imported there, so `scripts/campaign/manager.py` and the pods need no PyYAML. `client.py` is the SaFE API client (its origin, TLS trust, errors and retries). `workload.py` submits the pod (`provision`) under the workload id `shepherd-<repo_id>-<run_id>-<attempt>` it derives from the run attempt and, in `execute`'s step `Delete SaFE workload` or the job `cleanup`, deletes that one workload of the run attempt (its command `cleanup`). `ssh.py` reaches the pod over SaFE's SSH, trusting only the host keys of `SHEPHERD_SAFE_KNOWN_HOSTS`, which it writes to a temporary file of its own when it runs: it is `wait`'s step `Wait for SaFE pod` (`wait`) and `execute`/`cleanup`'s step `Revoke temporary SSH key` (`revoke`). |
 | [`scripts/campaign/`](scripts/campaign) | The kernel playbook's own code (see [Kernel campaigns](#kernel-campaigns)). On the runner: `manager.py` (checks a campaign, fetches what campaigns returned), `execute.py` (`execute`'s step `Run campaigns as UID 65534`, over `scripts/safe/ssh.py`) and `track.py` (`run-on-safe`'s jobs `publish-track` and `publish-running`: the Track links and status). In the pod, `pod/` is the trusted supervisor and collector: `run.sh` (what that step runs in the pod as root), `reap.py` (ends every process a campaign left), `collect_outputs.py` (takes in what each campaign returned, or writes the outputs of one that did not start), `result.py` (the returned files and the shape of `result.json`, which `runtime/campaign_io.py` shares) and `read_output.py` (reads one returned file, run after `setpriv` as the campaign's user). `runtime/` is what a campaign runs as its user, copied whole into each campaign's own directory in the pod, with its agent's prompt `campaign.md`. Only `pod/` and `runtime/` go into the pod. |
 | [`scripts/github/`](scripts/github), [`scripts/http_transport.py`](scripts/http_transport.py) | What the scripts share, standard library alone: `http_transport.py` is the HTTPS transport of `github/api.py` and `safe/client.py`; `api.py` reads GitHub's REST API (pages, errors), and `run_on_safe.py` is what they agree on about a `run-on-safe` run (its published path, its title, its jobs `provision`, `wait` and `execute` and an attempt's state from them). |
 | [`playbooks/`](playbooks) | Each agent reads its task instructions from `main`. The kernel playbook also defines campaign limits under `## Task configuration`. [`example-playbook.md`](playbooks/example-playbook.md) is a template for issue playbooks. |
@@ -530,7 +530,7 @@ are not its to give.
 | Value | More about it |
 |---|---|
 | `runner.allowed_workspaces` | The agent picks one per run from what Primus-SaFE's MCP tools show free, within any quota they report; `provision` refuses any other. |
-| `runner.defaults`, `runner.limits` | The pod's sizes when the call gives none, and the ranges a call's sizes stay within. Every pod has one GPU, which is not a setting. |
+| `runner.defaults`, `runner.limits` | The pod's per-GPU sizes when the call gives none, and the ranges a call's sizes stay within: for a pod of `N` GPUs (derived by `check` from its targets' schema `ranks`), `defaults` and `limits.*.max` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` scale by `N`, while `min` and `timeout_minutes` do not. |
 | `runner.defaults.ephemeral_storage_gi` | What the campaign writes in the pod (its clones, its environment, its caches), not the image. |
 | `runner.defaults.timeout_minutes` | SaFE's time limit of a pod, counted from when it runs: it must cover the 320 minutes of `execute`'s step `Run campaigns as UID 65534` (`campaign.timeout_minutes` and 20 more), and at least `limits.loop_hours.max` and 90 minutes more. It and `runner.limits.timeout_minutes.max` are 360: SaFE refuses a longer timeout in the allowed workspaces without the long-runtime grant. A test holds all three. |
 | `runner.max_concurrent` | 32: the most shepherd pods not yet ended at once over every allowed workspace, orphans included; `provision` refuses a run when it lists this many. Runs' `provision` jobs take turns, so no two count at once. It bounds SaFE's pods, not the SaFE runner pool. |
@@ -556,7 +556,7 @@ hold only `contents: read`. Each checks out `github.sha`, the commit of `main` t
    cancelling none; GitHub keeps at most 100 waiting in a group and cancels any more).
    [`scripts/safe/workload.py`](scripts/safe/workload.py) `provision` lists the shepherd pods not yet
    ended in every allowed workspace, refuses the run at `max_concurrent`, and submits one pod named
-   `shepherd-<run id>-<run attempt>`: one replica with one GPU, in the image, whose entry point only sleeps
+   `shepherd-<run id>-<run attempt>`: one replica with the GPU count `check` derived from its targets' schema (`POD_GPUS`), in the image, whose entry point only sleeps
    until the pod's time limit. No credential is in the pod's `entryPoints`. The pod's `workloadId` is not
    SaFE's to choose: the attempt names it `shepherd-<repo_id>-<run_id>-<attempt>` (the repository's id,
    the run's id and its attempt), so a create that SaFE answers late, or answers `409`, finds the same
@@ -662,7 +662,7 @@ for any campaign of the run: `loop_hours`
 is outside `limits.loop_hours`; `schema` is not a schema file at the run's commit of `main`, or with `start_from` at that branch's tip, where an earlier
 round may have replaced the target's schema, or `main`'s contracts do not parse it; `points` are not Points
 of it, as `forge_task prepare --points` matches them (`scored_case_ids`: the same JSON values as the
-schema's `workloads[].axes`, each Point once); a Point needs more GPUs (`ranks`) than the pod's one;
+schema's `workloads[].axes`, each Point once); a schema's `ranks` is not a positive integer, or targets sharing one pod require different GPU counts;
 `mode` is not `new` or `reoptimize`; `backend` or `model` is not a plain name (letters, digits, `.`, `_`,
 `-`, not starting with `-`), or `backend` is not one `forge_task prepare` takes (`flydsl`, `gluon`,
 `triton`); `start_from` is not a branch `shepherd/<issue>-<slug>` of this issue
@@ -683,12 +683,13 @@ when the check ran) and the campaigns' environment:
 | `REPOSITORY` | `<owner>/<name>` of this repository. |
 | `TIMEOUT_MINUTES` | `campaign.timeout_minutes`, at most the pod's `timeout_minutes` (the call's, or the resource configuration's default) less 30, so the outputs come back before SaFE ends the pod. |
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort`. |
-| `MAX_JOBS` | For several campaigns only: the pod's CPUs (the call's `cpu`, or the resource configuration's default): the compile jobs each may run, one campaign at a time. |
+| `POD_GPUS` | The GPU count derived by `check` from the targets' schema `ranks`, which `provision` requests and `pod/run.sh` verifies. |
+| `MAX_JOBS` | For several campaigns only: the pod's CPUs (the call's `cpu`, or the per-GPU default scaled by `POD_GPUS`): the compile jobs each may run, one campaign at a time. |
 
 The check runs on the SaFE runner, not in the pod. The step `Run campaigns as UID 65534` then copies the
 checked specs and this commit's scripts into the pod over SSH, into a directory only root reads, and runs
 [`scripts/campaign/pod/run.sh`](scripts/campaign/pod/run.sh) there as root, the campaigns' trusted supervisor. It fails when the pod sees
-another number of GPUs than one. It copies [`scripts/campaign/runtime/`](scripts/campaign/runtime) and
+another number of GPUs than `POD_GPUS`. It copies [`scripts/campaign/runtime/`](scripts/campaign/runtime) and
 the spec into a directory of the campaign's own, and runs the campaign there with `setpriv` under `pod/reap.py`, which ends every process the campaign left: as UID 65534
 (`nobody`) with the GPU devices' groups, no capability and no way to gain one. It gives the campaign the
 values above, the image's runtime variables that name no credential, and the model gateway's key and URL.

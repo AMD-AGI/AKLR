@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import ast
 import faulthandler
+import functools
 import hashlib
 import importlib
 import importlib.util
@@ -130,7 +131,8 @@ def _publish() -> Path:
     _, _, schema_relative_path, _ = _aklr()
     text, uuid = _candidate_text()
     raw = json.loads(text)
-    path = Path("aklr/plugins/aiter/provider", OP_DIR, schema_relative_path(raw["name"], LANGUAGE, uuid))
+    base = Path(OP_DIR) if "/" in OP_DIR else Path("aklr/plugins/aiter/provider", OP_DIR)
+    path = base / schema_relative_path(raw["name"], LANGUAGE, uuid)
     (AKLR_ROOT / path).parent.mkdir(parents=True, exist_ok=True)
     (AKLR_ROOT / path).write_text(text, encoding="utf-8")
     return path
@@ -140,22 +142,36 @@ def _platform_failed(report: dict) -> bool:
     return any(f["code"] == "platform_fault" for v in report["validators"] for f in v.get("findings", []))
 
 
+@functools.cache
+def _schema_ranks() -> int:
+    registry, *_ = _aklr()
+    from aklr.core.validation import OpBench
+
+    schema = registry.parse_schema(SCHEMA_JSON.read_bytes(), str(SCHEMA_JSON))
+    return OpBench.for_op(schema.op_type).ranks(schema)
+
+
+def _kernel_digest() -> str:
+    sources = sorted(kernel_sources().items())
+    return hashlib.sha256(json.dumps(sources).encode()).hexdigest()[:16]
+
+
 def _report() -> dict:
     """AKLR's validation report for the current kernel, running validate once per kernel and once more when the
     platform failed the run: a tracer fault aborts every workload, and it is the platform's, not the kernel's.
     """
-    sources = sorted(kernel_sources().items())
-    digest = hashlib.sha256(json.dumps(sources).encode()).hexdigest()[:16]
+    digest = _kernel_digest()
     report = _validate(VALIDATE_DIR / digest)
     if _platform_failed(report):
         report = _validate(VALIDATE_DIR / f"{digest}-rerun")
     return report
 
 
-def _validate(out: Path) -> dict:
+def _validate(out: Path, *, validators: str = "audit,bench", extra_args: tuple[str, ...] = ()) -> dict:
     report = out / "report.json"
     if report.is_file():
         return json.loads(report.read_text(encoding="utf-8"))
+    ranks = _schema_ranks()
     path = _publish()
     # `python -m` run from the checkout's root imports that checkout's aklr.
     command = [
@@ -164,11 +180,12 @@ def _validate(out: Path) -> dict:
         "aklr",
         "validate",
         "--validators",
-        "audit,bench",
+        validators,
         "--devices",
-        "0",
+        "0" if ranks == 1 else f"0-{ranks - 1}",
         "--out",
         str(out),
+        *extra_args,
     ]
     try:
         completed = subprocess.run(
@@ -213,7 +230,10 @@ def _outcomes(report: dict) -> dict[str, dict]:
     from aklr.core.validation.validators.workload_key import WorkloadKey
 
     workloads = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))["workloads"]
-    outcomes = {str(WorkloadKey(w["axes"])): {"incorrect": [], "baseline_ms": None} for w in workloads}
+    outcomes = {
+        str(WorkloadKey(w["axes"])): {"incorrect": [], "baseline_ms": None, "candidate_ms": None}
+        for w in workloads
+    }
     for name in ("audit", "bench"):
         found = _validator(report, name)
         for finding in (*found.get("findings", []), *found.get("demotions", [])):
@@ -231,6 +251,8 @@ def _outcomes(report: dict) -> dict[str, dict]:
         comparison = record.get("comparison")
         if comparison and record.get("versus") == "baseline":
             outcome["baseline_ms"] = statistics.median(comparison["opponent_ms"])
+        if comparison and comparison.get("candidate_ms"):
+            outcome["candidate_ms"] = statistics.median(comparison["candidate_ms"])
     unaudited = _unaudited(report)
     for outcome in outcomes.values():
         rejected = bool(outcome["incorrect"])
@@ -324,7 +346,21 @@ def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
 
 def _run_bench(warmup: int, iterations: int) -> int:
     """Emit one ``case_ms`` line per workload plus the suite aggregate."""
-    times = _measure_candidate(warmup, max(1, iterations))
+    if _schema_ranks() > 1:
+        outcomes = _outcomes(_report())
+        failed = {
+            case_id: outcome
+            for case_id, outcome in outcomes.items()
+            if outcome["incorrect"] or outcome["candidate_ms"] is None
+        }
+        for case_id, outcome in failed.items():
+            found = " ".join(sorted(set(outcome["incorrect"]))) or "no candidate time"
+            print(f"bench: AKLR timed no correct candidate on {case_id}: {found}", file=sys.stderr)
+        if failed:
+            return 1
+        times = {case_id: outcome["candidate_ms"] for case_id, outcome in outcomes.items()}
+    else:
+        times = _measure_candidate(warmup, max(1, iterations))
     for case_id, milliseconds in times.items():
         tag = " unscored" if SCORED_CASES and case_id not in SCORED_CASES else ""
         print(f"case_ms: {case_id} {milliseconds:.6f}{tag}")
@@ -388,6 +424,9 @@ def _load_candidate():
 
 def _run_profile() -> int:
     """Dispatch only the candidate on the largest workload, so a profiler sees its kernels."""
+    if _schema_ranks() > 1:
+        outcomes = _outcomes(_validate(VALIDATE_DIR / f"{_kernel_digest()}-profile"))
+        return 1 if any(outcome["incorrect"] for outcome in outcomes.values()) else 0
     import torch
 
     calls = _calls("cuda")
@@ -542,6 +581,8 @@ def _run_stress(device: str = "cuda") -> int:
     that does not finish is reported as hung and ends the check: the device is still running it. A mutable input is
     put back to what the call alone started from before every stressed call, and the state each call leaves in it is
     compared as an output is."""
+    if _schema_ranks() > 1:
+        return _run_ranked_stress()
     candidate = _load_candidate()
     outputs = _output_names()
     mutable = _mutable_input_names()
@@ -578,6 +619,16 @@ def _run_stress(device: str = "cuda") -> int:
                     break
     for failure in failed:
         print(f"stress: differs from the call alone: {failure}")
+    print(f"stress: {'FAIL' if failed else 'PASS'}")
+    return 1 if failed else 0
+
+
+def _run_ranked_stress() -> int:
+    op_type = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))["op_type"]
+    report = _validate(VALIDATE_DIR / f"{_kernel_digest()}-stress", extra_args=("--isolate", op_type))
+    failed = {case_id: outcome for case_id, outcome in _outcomes(report).items() if outcome["incorrect"]}
+    for case_id, outcome in failed.items():
+        print(f"stress: {case_id} {' '.join(sorted(set(outcome['incorrect'])))}")
     print(f"stress: {'FAIL' if failed else 'PASS'}")
     return 1 if failed else 0
 

@@ -239,7 +239,7 @@ values under `## Plan`, with one line of why.
 | `points` | The Points the loop optimizes: every Point, unless the text names a regime or the schema is split into two targets. It narrows only the loop's score: `prepare` checks the baseline of every Point, and the campaign's checks run on every Point of the schema on `main`. |
 | `model` | The text's, or `claude-opus-5-5`. |
 | `workspace` | Chosen before each dispatch with the `primus-safe` tools, as below; a relaunch after a pod that never started goes to another workspace. |
-| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits`; leave one out for its `defaults`, which fit a pod of up to four campaigns. More `cpu` and memory for a campaign that compiles much, less when the workspace's free nodes are small. `timeout_minutes` is at least a campaign's `loop_hours` plus 90 minutes; leave it out for a shared pod, or give `"360"`. |
+| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits` (for a pod of `N` GPUs, `defaults` and `limits.*.max` of the first four scale by `N`, while `min` and `timeout_minutes` do not); leave one out for its default, which fits a pod of up to four campaigns. More `cpu` and memory for a campaign that compiles much, less when the workspace's free nodes are small. `timeout_minutes` is at least a campaign's `loop_hours` plus 90 minutes; leave it out for a shared pod, or give `"360"`. |
 | rounds of a target | No fixed number: "Go on or stop" decides after each round, inside the budget's `campaigns` and `limits.campaigns_per_request`. A number the text gives ("try each twice") is the most. |
 
 A target that runs again may get other values than its last round had: say which changed and why.
@@ -276,9 +276,9 @@ refuses an issue without the label.
    "Go on or stop". A target runs one campaign at a time.
 2. A schema whose Points mix small-M and large-M regimes is two targets, as forge-loop-campaign splits them.
    A kernel-less schema that is not plain GEMM needs a starting kernel forge_task cannot make: leave it out
-   and say so. A pod has one GPU: leave out as `skipped` any schema where any Point requires more than 1
-   rank (`OpContract.ranks_at` > 1), since single-GPU checks cannot run it regardless of `points`. None
-   left: you cannot go on.
+   and say so. Each pod gets as many GPUs as its targets' schema requires (`OpContract.ranks_at`): verify
+   with `primus-safe` that the chosen workspace has nodes with enough free GPUs, and only group targets that
+   require the same GPU count into one pod. None left: you cannot go on.
 3. Call `run_on_safe` once per group of up to `campaigns_per_gpu` targets, in the gate's order: one
    target is a group of one. Its arguments are `task` `optimize-and-deliver-kernels`, `issue`,
    `workspace`, the pod sizes you chose as strings of whole numbers (`"cpu": "16"`; leave one out for its
@@ -375,7 +375,7 @@ budget is left, and never stop only because one round missed. Record the decisio
 | ended `plateau` with a gain | go on once, only when the gap left is small against what this round gained; otherwise stop |
 | ended `plateau` without a gain, or a second round in a row gained less than a quarter of the gap left | stop: more of the same does not reach the gate |
 | was refused by its check | dispatch it corrected, or not at all |
-| failed deterministically (`prepare` exit 2, multi-GPU / resource refusal, or same error as last round) | never run again as it was: correct the input or stop the target, skip sibling targets with the same cause, and if none are left you cannot go on |
+| failed deterministically (`prepare` exit 2, resource refusal, or same error as last round) | never run again as it was: correct the input or stop the target, skip sibling targets with the same cause, and if none are left you cannot go on |
 | did not run (pod lost/never started, or `Run campaigns as UID 65534` never started) | run it again once, in another workspace; a second time, you cannot go on |
 | ended `crashed` or before its loop for a cause `log_tail.txt` does not name, or ran and returned nothing | you cannot go on: no rerun on a guess |
 | any, when the budget's `campaigns` or `limits.campaigns_per_request` has no campaign left for it | stop |
