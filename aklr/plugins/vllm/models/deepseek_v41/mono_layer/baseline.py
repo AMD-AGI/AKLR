@@ -90,6 +90,10 @@ class MonoLayerBaseline(DistOpBaseline):
         shared_down,
         shared_down_scale,
         comp_cache=None,
+        x_partial=False,
+        out_partial=False,
+        shard_in=False,
+        shard_out=False,
         ratio=2,
         fold=True,
         topk=6,
@@ -103,7 +107,8 @@ class MonoLayerBaseline(DistOpBaseline):
     ):
         """vLLM's (out, residual_out, post_out, comb_out, pre_out), the runner's own tensors as vLLM takes them (the
         output buffers are not written); the rows' records written into swa_cache. The routed experts as vLLM's
-        loader leaves them (``layout`` moe_shuffled)."""
+        loader leaves them (``layout`` moe_shuffled). The hand-off flags change nothing: vLLM's runner sums every
+        layer's MoE output over the group in the layer's last launch, and the next layer takes the sum whole."""
         from vllm.models.deepseek_v41.amd.mono.runner import AttnWeights, MonoLayerWeights
 
         swa_width = window_slots.shape[1]

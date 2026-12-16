@@ -36,6 +36,7 @@ from aklr.core.contract.spec import (
     LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
+    ScalarSpec,
     TensorSpec,
     attr,
     axis,
@@ -49,6 +50,7 @@ from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import (
     MOE_INTER,
     Q_RANK,
     RECORD,
+    SHARD_ROWS,
     TOPK,
     MonoLayerReference,
 )
@@ -143,6 +145,33 @@ def _pool(description, pages, page, **kwargs):
     return _tensor(description, (pages, page, 1, RECORD), _U8, Deepseekv4Fp8KvCacheDistribution(), **kwargs)
 
 
+def _flag(description):
+    return ScalarSpec(description=description, dtype=DType.BOOL, values=(False, True), default=False)
+
+
+# the hand-offs between two layers' launches: the MoE's last sum, and a sharded FFN seam's residual
+_HANDOFF = {
+    "x_partial": _flag(
+        "Whether x is this rank's partial of the previous layer's MoE output, as a call with out_partial leaves it: "
+        "the value folded in is the group's x summed in rank order in f32, rounded to bf16. Read where a post is owed "
+        "(fold)."
+    ),
+    "out_partial": _flag(
+        "Whether out is this rank's partial of the MoE's output (its routed experts' share of their intermediate "
+        "and its shared expert's, summed to bf16), for the next layer's call to fold in as x_partial; else the "
+        "group's sum."
+    ),
+    "shard_in": _flag(
+        "Whether the residual's columns outside this rank's slice (hidden / tp_size of them from rank * hidden / "
+        "tp_size) are unread, each slice its owner's, as the call before left them with shard_out. Taken with "
+        f"x_partial on a call of at most {SHARD_ROWS} rows; else the residual is read whole."
+    ),
+    "shard_out": _flag(
+        "Whether residual_out's columns outside this rank's slice are left unwritten, for the next layer's call to "
+        f"take with shard_in. Taken with out_partial on a call of at most {SHARD_ROWS} rows; else residual_out is "
+        "written whole."
+    ),
+}
 _STREAM_OUT_BOUND = ((None, tolerance(DType.BFLOAT16)),)
 _POOLS = {"swa_cache": StridedPages(), "comp_cache": StridedPages()}
 
@@ -173,7 +202,9 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
         "clamp(up, -10, 10)) on its MXFP4 weights and MXFP8 activations, the shared expert the same on its MXFP8 "
         "weights at weight 1, the routed and shared outputs summed over the group in rank order (out). The outputs "
         "are the FFN seam's streams (residual_out) and mixes (post_out, comb_out, pre_out), which the next layer "
-        "folds out with."
+        "folds out with. A call with out_partial leaves out as this rank's partial for the next layer's call to sum "
+        "(x_partial), in place of the group's last sum, and with shard_out its FFN seam by this rank's columns, which "
+        "the next call's attention seam takes with shard_in."
     ),
     op_type="mono_layer",
     axes={
@@ -391,10 +422,14 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
         **_mxfp8_linear(
             "shared_down", "the shared expert's down", HIDDEN, "shared_dim", HIDDEN // 32, "shared_dim_blocks"
         ),
+        **_HANDOFF,
     },
     outputs={
         "out": TensorSpec(
-            description="The MoE's output, summed over the group: the next layer's owed post's sublayer output.",
+            description=(
+                "The MoE's output, summed over the group (this rank's partial with out_partial): the next layer's "
+                "owed post's sublayer output."
+            ),
             shape=("n_tokens", HIDDEN),
             dtype=_BF16,
             # the routed experts in MXFP4 summed in the kernel's order, on the whole layer's rounding; a near-tie
@@ -403,7 +438,10 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
             error_bounds=SqnrBound(min_sqnr_db=20.0),
         ),
         "residual_out": TensorSpec(
-            description="The four streams with the attention's output folded in by the attention seam's post and comb.",
+            description=(
+                "The four streams with the attention's output folded in by the attention seam's post and comb (this "
+                "rank's columns alone with shard_out)."
+            ),
             shape=("n_tokens", HC, HIDDEN),
             dtype=_BF16,
             # the attention's output (its p in bf16, its sums in other orders) folded in: a value that cancels takes

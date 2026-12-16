@@ -18,7 +18,17 @@ from aklr.core.contract.semantics import rounded_to_bfloat16
 from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight
 from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterReference
 
-__all__ = ["HC", "HIDDEN", "MAX_ROWS", "MOE_INTER", "Q_RANK", "RECORD", "TOPK", "MonoLayerReference"]
+__all__ = [
+    "HC",
+    "HIDDEN",
+    "MAX_ROWS",
+    "MOE_INTER",
+    "Q_RANK",
+    "RECORD",
+    "SHARD_ROWS",
+    "TOPK",
+    "MonoLayerReference",
+]
 
 HIDDEN = 5120
 HC = 4  # the residual's streams
@@ -27,6 +37,7 @@ TOPK = 512  # a compressed layer's top-k compressed rows
 RECORD = 584  # a V4 record's bytes: 576 of data, then 8 of scales
 MOE_INTER = 2304  # a routed and the shared expert's intermediate width, split over the TP group
 MAX_ROWS = 16  # the rows one launch takes: a token tile
+SHARD_ROWS = 16  # the rows a sharded seam takes at most (one token tile)
 
 KEYS = TOPK + 256  # a row's keys at most: its top-k rows and its widest window
 DATA = RECORD - 8  # a record's data: 448 E4M3 nope values, then 64 bf16 rope values
@@ -162,22 +173,29 @@ def _pool_failure(actual, expected, slots):
 
 
 # ---------------------------------------------------------------- the seams and the front
-def _seam(call, prefix, streams, x, fold, post_in, comb_in, pre_in):
+def _seam(call, prefix, parts, x, fold):
     """(streams, post, comb, pre, normed, layer input) of a seam on call's rows, its weights call's ``prefix`` ones
     (``ffn_``: the FFN seam's): with fold, stream k of the residual takes ((post_k x + comb_0k r_0) + comb_1k r_1) +
     comb_2k r_2 + comb_3k r_3, to bf16; the mixes, hc_fn times the streams over their RMS, make this sublayer's pre,
-    post and comb; the layer input is the streams weighted by pre_in, to bf16, through RMSNorm to bf16."""
-    streams = streams.float()
-    if fold:
-        post, comb = post_in.float().reshape(-1, HC), comb_in.float()
-        mixed = post[..., None] * x.float()[:, None] + comb[:, 0, :, None] * streams[:, :1]
-        for j in range(1, HC):
-            mixed = mixed + comb[:, j, :, None] * streams[:, j : j + 1]
-        streams = _bf(mixed)
-    pre_in = pre_in.float()
-    layer_input = pre_in[:, 0, None] * streams[:, 0]
-    for h in range(1, HC):
-        layer_input = layer_input + pre_in[:, h, None] * streams[:, h]
+    post and comb; the layer input is the streams weighted by pre_in, to bf16, through RMSNorm to bf16.
+    ``parts``: [(streams, post_in, comb_in, pre_in, columns)], each column slice of the streams and the layer input
+    its part's (a sharded seam's: each rank's slice its own; else one part of every column)."""
+    settled, layer_parts = [], []
+    for streams, post_in, comb_in, pre_in, columns in parts:
+        streams = streams[..., columns].float()
+        if fold:
+            post, comb = post_in.float().reshape(-1, HC), comb_in.float()
+            mixed = post[..., None] * x[..., columns].float()[:, None] + comb[:, 0, :, None] * streams[:, :1]
+            for j in range(1, HC):
+                mixed = mixed + comb[:, j, :, None] * streams[:, j : j + 1]
+            streams = _bf(mixed)
+        pre_in = pre_in.float()
+        layer_input = pre_in[:, 0, None] * streams[:, 0]
+        for h in range(1, HC):
+            layer_input = layer_input + pre_in[:, h, None] * streams[:, h]
+        settled.append(streams)
+        layer_parts.append(layer_input)
+    streams, layer_input = torch.cat(settled, -1), torch.cat(layer_parts, -1)
     flat = streams.flatten(1)
     mix = flat @ call[f"{prefix}hc_fn"].float().T
     mix = mix * (flat.square().sum(-1, keepdim=True) / flat.shape[1] + _EPS).rsqrt()
@@ -194,10 +212,58 @@ def _seam(call, prefix, streams, x, fold, post_in, comb_in, pre_in):
     return streams, post, comb, pre, normed, layer_input
 
 
-def _front(call):
+def _columns(tp):
+    """Each rank's column slice of a sharded seam: hidden / tp columns from rank * hidden / tp."""
+    span = HIDDEN // tp
+    return [slice(r * span, (r + 1) * span) for r in range(tp)]
+
+
+def _x(calls, call):
+    """The x a call folds in: the group's x summed in rank order in f32, to bf16, where it takes x as partials
+    (x_partial, a post owed); else its own."""
+    if not (call.get("x_partial") and call["fold"]):
+        return call["x"]
+    device = call["x"].device
+    total = calls[0]["x"].float().to(device)
+    for c in calls[1:]:
+        total = total + c["x"].float().to(device)
+    return _bf(total)
+
+
+def _shard_in(calls, call):
+    """Whether a call's attention seam is sharded: shard_in with x_partial, a post owed, on a call of at most
+    SHARD_ROWS rows of a group of more than one rank."""
+    rows = call["positions"].shape[0]
+    return bool(
+        call.get("shard_in")
+        and call.get("x_partial")
+        and call["fold"]
+        and len(calls) > 1
+        and rows <= SHARD_ROWS
+    )
+
+
+def _shard_out(calls, call):
+    """Whether a call's FFN seam is sharded: shard_out with out_partial on a call of at most SHARD_ROWS rows of a
+    group of more than one rank."""
+    rows = call["positions"].shape[0]
+    return bool(call.get("shard_out") and call.get("out_partial") and len(calls) > 1 and rows <= SHARD_ROWS)
+
+
+def _front(calls, rank):
     """The rank's attention seam and front: (seam, q, the SWA pool with the rows' records written). wqkv_a's input is
-    the MXFP8 of bf16(bf16(layer input) x norm weight), without the rstd, which q_norm and kv_norm cancel."""
-    seam = _seam(call, "", call["residual"], call["x"], call["fold"], call["post"], call["comb"], call["pre"])
+    the MXFP8 of bf16(bf16(layer input) x norm weight), without the rstd, which q_norm and kv_norm cancel. A sharded
+    seam (shard_in) takes each rank's column slice of the streams from that rank's call."""
+    call = calls[rank]
+    device = call["residual"].device
+    owners = (
+        zip(calls, _columns(len(calls)), strict=True) if _shard_in(calls, call) else [(call, slice(None))]
+    )
+    parts = [
+        tuple(c[n].to(device) for n in ("residual", "post", "comb", "pre")) + (columns,)
+        for c, columns in owners
+    ]
+    seam = _seam(call, "", parts, _x(calls, call), call["fold"])
     x8 = _mxfp8(_bf(_bf(seam[5]) * call["norm_weight"].float()))
     qkv = x8 @ _mx_weight(call["wqkv"], call["wqkv_scale"]).T
     qr = _bf(_rms_norm(_bf(qkv[:, :Q_RANK]), call["q_norm_weight"]))
@@ -333,21 +399,30 @@ class MonoLayerReference(DistOpReference):
     finite."""
 
     def reference(self, calls, rank):
-        device = calls[rank]["residual"].device
-        fronts = [_front(c) for c in calls]
+        call, tp = calls[rank], len(calls)
+        device = call["residual"].device
+        fronts = [_front(calls, r) for r in range(tp)]
         attention = _bf(
             sum(
                 _attention(c, q, cache, _key_table(c)).to(device)
                 for c, (_, q, cache) in zip(calls, fronts, strict=True)
             )
         )
+        seams = [tuple(t.to(device) for t in seam[:4]) for seam, _, _ in fronts]
         moes = []
-        for c, (seam, _, _) in zip(calls, fronts, strict=True):
-            ffn = _seam(c, "ffn_", seam[0], attention, True, seam[1], seam[2], seam[3])
+        for r, c in enumerate(calls):
+            # a sharded FFN seam (shard_out) takes each rank's column slice of the streams from that rank's seam
+            owners = (
+                zip(seams, _columns(tp), strict=True) if _shard_out(calls, c) else [(seams[r], slice(None))]
+            )
+            ffn = _seam(c, "ffn_", [(*seam, columns) for seam, columns in owners], attention, True)
             moes.append((ffn, _moe(c, ffn[4])))
-        out = _bf(sum(o.to(device) for _, (o, _) in moes))
+        if call.get("out_partial"):
+            out = moes[rank][1][0]  # this rank's partial, which the next layer's call sums
+        else:
+            out = _bf(sum(o.to(device) for _, (o, _) in moes))
         streams, post, comb, pre = moes[rank][0][:4]
-        return {
+        expected = {
             "out": out.bfloat16(),
             "residual_out": streams.bfloat16(),
             "post_out": post.unsqueeze(-1),
@@ -357,14 +432,26 @@ class MonoLayerReference(DistOpReference):
             "written_slots": calls[rank]["slots"],
             "unsure_rows": torch.stack([u.to(device) for _, (_, u) in moes]).any(0),
         }
+        if _shard_out(calls, call):
+            columns = _columns(tp)[rank]
+            expected["shard_columns"] = torch.tensor([columns.start, columns.stop])
+        return expected
 
     def check(self, outputs, expected, schema):
         unsure = expected["unsure_rows"]
         if not torch.isfinite(outputs["out"][unsure].float()).all():
             return {"out": "a row of a near-tie route is not finite"}
         out = torch.where(unsure[:, None], expected["out"], outputs["out"])
+        residual = outputs["residual_out"]
+        if expected.get("shard_columns") is not None:
+            # with shard_out the call writes its own columns alone
+            lo, hi = expected["shard_columns"].tolist()
+            residual = expected["residual_out"].clone()
+            residual[..., lo:hi] = outputs["residual_out"][..., lo:hi]
         failures = super().check(
-            {**outputs, "out": out, "swa_cache": expected["swa_cache"]}, expected, schema
+            {**outputs, "out": out, "residual_out": residual, "swa_cache": expected["swa_cache"]},
+            expected,
+            schema,
         )
         pool = _pool_failure(outputs["swa_cache"], expected["swa_cache"], expected["written_slots"])
         if pool is not None:

@@ -9,7 +9,14 @@ same on every rank: the layer's kind, the step's rows, whether a graph is being 
 verdict, which the ranks agree on over the TP group at a key's first call. The kernel keeps its group's state (its
 peer buffer) in its own sources (``runtime.py``), over torch.distributed's default group, which is vLLM's TP group
 where the route serves; a wait past its deadline stops the launch on every rank. ``AKLR_DISABLE=
-deepseek_v41_mono_layer@1.0`` hands every call to vLLM's runner."""
+deepseek_v41_mono_layer@1.0`` hands every call to vLLM's runner.
+
+Between two layers the op serves, the first leaves its MoE output as each rank's partial and the second sums it
+(``out_partial`` / ``x_partial``), and on a step of one token tile the residual between them stays sharded by
+columns (``shard_out`` / ``shard_in``): the group's last sum of the first runs inside the second. A layer leaves
+partials only where vLLM hands its outputs to the next layer's call and nothing else (``link_layers``: no Engram
+write, no captured hidden state, no hook between) and the next layer's call is one the op serves: the same step, a
+layer that does not index, whose verdict the ranks agreed on at an earlier call."""
 
 from __future__ import annotations
 
@@ -21,7 +28,7 @@ import torch.distributed as dist
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.deepseek_v41.mono_layer.contract import DEEPSEEK_V41_MONO_LAYER
-from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import HC, MAX_ROWS, TOPK
+from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import HC, HIDDEN, MAX_ROWS, SHARD_ROWS, TOPK
 
 __all__ = ["deepseek_v41_mono_layer"]
 
@@ -32,6 +39,10 @@ _VERDICTS: dict[tuple, FallbackReason | None] = {}
 # unread operands by device: a comb [rows, HC, HC] for a layer without a post owed, whose caller passes the first
 # pre-mix there, and a layer without compressed rows' top-k and block table
 _UNREAD: dict[torch.device, dict[str, torch.Tensor]] = {}
+# by vLLM runner: whether its next call leaves its MoE output as partials (``_defers``, read by ``_forward``)
+_DEFERS: dict[int, bool] = {}
+# by device: the partials the last served call left, (out's address, rows, sharded residual)
+_LEFT: dict[torch.device, tuple[int, int, bool]] = {}
 
 
 @api(DEEPSEEK_V41_MONO_LAYER)
@@ -80,6 +91,10 @@ def deepseek_v41_mono_layer(
     shared_down,
     shared_down_scale,
     comp_cache=None,
+    x_partial=False,
+    out_partial=False,
+    shard_in=False,
+    shard_out=False,
     ratio=2,
     fold=True,
     topk=6,
@@ -129,6 +144,50 @@ def _agreed(args, kwargs, key) -> FallbackReason | None:
     return verdict
 
 
+def _verdict(key) -> FallbackReason | None | bool:
+    """The agreed verdict of a call's key, else of its eager form (a graph's calls run eagerly first, where they
+    warm), else False: no call of either agreed on one yet."""
+    eager = (*key[:-1], False)
+    return _VERDICTS.get(key, _VERDICTS.get(eager, False))
+
+
+@vllm_route(
+    "vllm.models.deepseek_v41.amd.mono_decode.MonoDecodeLayer.__call__",
+    "vllm.models.deepseek_v41.amd.mono_decode.MonoDecodeLayer._defers",
+    versions=("0.35.0",),
+)
+def _defers(self, layer, runner, rows):
+    """Records whether the layer's call (next, on ``runner``) leaves partials for the next layer's: where vLLM hands
+    the next layer this one's outputs alone (``next_layer``), on a step the next takes whole, and the op serves the
+    next's call. vLLM's own choice (a merged launch's) is then its ``_defers``'."""
+    from vllm.models.deepseek_v41.amd.mono_decode import _hooked
+
+    nxt, leaves = self.next_layer, False
+    if nxt is not None and not runner.merges(rows) and not _hooked(layer, nxt):
+        mono = nxt.mono
+        if mono is not None and not mono.ffn_only and nxt.attn.indexer is None:
+            capturing = torch.cuda.is_current_stream_capturing()
+            ratio = nxt.attn.compress_ratio
+            key = (runner.device, rows, ratio, True, runner.experts, runner.topk, runner.swa_width, capturing)
+            leaves = _verdict(key) is None and mono._whole_step(nxt, rows)[0] is None
+    _DEFERS[id(runner)] = leaves
+    return FallbackReason.OUT_OF_CONTRACT
+
+
+def _settle_for_vllm(x, residual, shard) -> None:
+    """The sums of a call's partials, in place, where a call the op does not serve takes them: x summed over the
+    group, and a sharded residual's columns gathered from their owners."""
+    from vllm.distributed import tensor_model_parallel_all_gather, tensor_model_parallel_all_reduce
+
+    x.copy_(tensor_model_parallel_all_reduce(x))
+    if shard:
+        from vllm.distributed import get_tensor_model_parallel_rank
+
+        span = HIDDEN // dist.get_world_size()
+        own = residual[..., get_tensor_model_parallel_rank() * span :][..., :span].contiguous()
+        residual.copy_(tensor_model_parallel_all_gather(own, dim=-1))
+
+
 def _out_of_contract(runner, select, outs, defer) -> str | None:
     """What of the call no contract states, the same on every rank."""
     if select is not None:
@@ -173,7 +232,27 @@ def _forward(
 ):
     """A decode step's layer that does not index (the target's and the DSpark draft's) in one launch a rank, from
     vLLM's mono decode inputs: the step's rows of vLLM's SWA indices and top-k buffers, its caches as V4 records.
-    Returns what vLLM's runner does: (out, residual, post_mix, res_mix, pre_mix), fresh tensors."""
+    Returns what vLLM's runner does: (out, residual, post_mix, res_mix, pre_mix), fresh tensors; out as this rank's
+    partial, and the residual sharded, where ``_defers`` found the next layer's call takes them so."""
+    rows, leaves = x.shape[0], _DEFERS.pop(id(self), False)
+    left = _LEFT.pop(x.device, None)
+    takes = left is not None and fold and left[:2] == (x.data_ptr(), rows)
+    if left is not None and not takes:
+        raise RuntimeError(
+            "aklr DeepSeek-V4.1 mono layer: a layer left its MoE output as partials for a call that does not take "
+            "them (AKLR_DISABLE=deepseek_v41_mono_layer@1.0 runs vLLM's runner)"
+        )
+    reason = _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
+                    swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer,
+                    left if takes else None, leaves)  # fmt: skip
+    if isinstance(reason, FallbackReason) and takes:
+        _settle_for_vllm(x, residual, left[2])
+    return reason
+
+
+def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens,
+           token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer, left, leaves):  # fmt: skip
+    """``_forward``'s call served, else why not; ``left``: the partials x is, ``leaves``: whether out is left so."""
     why = _out_of_contract(self, select, outs, defer)
     if why is not None:
         _once(why)
@@ -198,8 +277,13 @@ def _forward(
         w.hc_ffn_fn, w.hc_ffn_scale, w.hc_ffn_base, w.ffn_norm,
         w.gate_w, w.bias, w.w13, w.w13_s, w.w2, w.w2_s, w.sgu, w.sgu_s, w.sw2, w.sw2_s,
     )  # fmt: skip
+    shard = rows <= SHARD_ROWS
     kwargs = {
         **comp,
+        "x_partial": left is not None,
+        "out_partial": leaves,
+        "shard_in": left is not None and left[2],
+        "shard_out": leaves and shard,
         "ratio": ratio,
         "fold": fold,
         "topk": self.topk,
@@ -219,4 +303,6 @@ def _forward(
             "agreed to serve; the other ranks have launched it (AKLR_DISABLE=deepseek_v41_mono_layer@1.0 runs "
             "vLLM's runner)"
         )
+    if leaves:
+        _LEFT[x.device] = (served[0].data_ptr(), rows, shard)
     return served
