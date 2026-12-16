@@ -1,0 +1,27 @@
+"""python3 -m fuse_kernel daily-recipe --inferencex DIR --lane ID --family F --out FILE: a model's daily e2e recipe
+from the InferenceX lane its owners run, every source and deviation in the recipe's notes (CPU)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="fuse_kernel", description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    dr = sub.add_parser(
+        "daily-recipe",
+        help="a model's daily e2e recipe from an InferenceX lane, its sources and deviations in its notes (CPU)",
+    )
+    from . import daily_recipe
+
+    daily_recipe.add_arguments(dr)
+    args = parser.parse_args(argv)
+    if args.command == "daily-recipe":
+        return daily_recipe.run(args)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
