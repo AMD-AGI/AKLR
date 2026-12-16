@@ -13,7 +13,6 @@ import sys
 import tempfile
 import threading
 import time
-from collections import Counter
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -112,28 +111,27 @@ def print_diagnostics():
 
 
 class NoGpu(RuntimeError):
-    """No node had the GPUs free, or none took the pod in time: the job is NOT_RUN, not failed."""
+    """No node took the pod in the minutes the job waits for one (SAFE_PENDING_MINUTES)."""
 
 
 def report_no_gpu(error, reports):
-    """Leave why no GPU ran the job where the job's later steps look, and give EX_TEMPFAIL."""
+    """Leave why no GPU ran the job where the job's later steps look, and fail the step."""
     reports.mkdir(parents=True, exist_ok=True)
     (reports / "NOT_RUN").write_text(f"{error}\n")
     print(f"::warning::NOT_RUN, {error}")
-    return 75
+    return 1
 
 
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = "https://global.primus-safe.amd.com/api/v1/workloads"
-    NODES = "https://global.primus-safe.amd.com/api/v1/nodes"
-    WORKSPACES = "https://global.primus-safe.amd.com/api/v1/workspaces"
     # SaFE's certificate is signed by AMD's own CA.
     CA_URLS = (
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
     WORKSPACE = "crusoe-hyperloom-cicd"
+    pending = None  # the minutes a job in SAFE_WORKSPACE waits for a node there
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
@@ -147,10 +145,8 @@ class Deployment:
         certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
 
-    def api(self, method, suffix="", payload=None, allow=(), url=None):
-        request = Request(
-            (url or self.URL) + suffix, method=method, data=payload and json.dumps(payload).encode()
-        )
+    def api(self, method, suffix="", payload=None, allow=()):
+        request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
         request.add_header("Content-Type", "application/json")
         # Unredirected: a redirect never receives the key.
         request.add_unredirected_header("Authorization", "Bearer " + os.environ["USER_APIKEY"])
@@ -174,132 +170,6 @@ class Deployment:
                     raise
             time.sleep(2**retry)
 
-    def pick_workspace(self, gpus):
-        """The workspace the pod goes to. A job that names SAFE_WORKSPACES, in the order it prefers them, looks at what
-        is free first, as the shepherd's campaigns do: the first workspace with a node that has the GPUs free takes
-        the pod. None has: SAFE_FREE_WAIT_MINUTES (default 0) of looking again every two minutes, which holds no
-        place in any queue, then NoGpu: the pod is never asked for, so it never waits in a workspace others work in.
-        A job that also names SAFE_QUEUE_IN, one of those workspaces, asks for the pod there instead of giving up and
-        waits in its queue (SAFE_PENDING_MINUTES): a workspace whose nodes are held whole by long pods has no free
-        GPUs at any one look, and the first node a pod frees goes to the pod that waits."""
-        env = os.environ
-        queue = env.get("SAFE_QUEUE_IN", "")
-        if "SAFE_WORKSPACES" not in env:
-            if queue:
-                raise ValueError("SAFE_QUEUE_IN must be one of SAFE_WORKSPACES")
-            return self.WORKSPACE
-        names = [name for name in env["SAFE_WORKSPACES"].split(",") if name]
-        wait = env.get("SAFE_FREE_WAIT_MINUTES", "0")
-        if not names or not wait.isdigit():
-            raise ValueError(
-                "SAFE_WORKSPACES must list workspaces, SAFE_FREE_WAIT_MINUTES a number of minutes"
-            )
-        if queue and queue not in names:
-            raise ValueError(f"SAFE_QUEUE_IN must be one of SAFE_WORKSPACES, not {queue!r}")
-        deadline = time.time() + int(wait) * 60
-        while True:
-            free = {}
-            for name in names:
-                nodes = self.api(
-                    "GET", f"?workspaceId={quote(name, safe='')}&available=true&limit=200", url=self.NODES
-                )
-                # A node reports what is free of it now: what its workloads and the system hold is not.
-                free[name] = max(
-                    (
-                        int((node.get("availResources") or {}).get("amd.com/gpu") or 0)
-                        for node in nodes.get("items") or []
-                    ),
-                    default=0,
-                )
-                if free[name] >= gpus:
-                    print(f"📍 {name} has a node with {free[name]} GPUs free, the job needs {gpus}")
-                    return name
-            if time.time() >= deadline:
-                seen = ", ".join(f"{name} {count}" for name, count in free.items())
-                if queue:
-                    print(
-                        f"⏳ no node of {', '.join(names)} has {gpus} GPUs free ({seen}): the pod waits in {queue}"
-                    )
-                    return queue
-                raise NoGpu(
-                    f"no node of {', '.join(names)} has {gpus} GPUs free at {time.strftime('%H:%M', time.gmtime())} UTC"
-                    f" (the most free on one node: {seen})"
-                )
-            time.sleep(120)
-
-    def probe(self):
-        """What this runner's key sees of the workspaces a job may use and of the CI one: SaFE's answer to a read of
-        the nodes and of the workspace itself, for each. Nothing is submitted. Returns the lines it printed."""
-        names = [name for name in os.environ.get("SAFE_WORKSPACES", "").split(",") if name] + [self.WORKSPACE]
-        lines = []
-        for name in names:
-            quoted = quote(name, safe="")
-            for what, url, suffix in (
-                ("nodes", self.NODES, f"?workspaceId={quoted}&limit=200"),
-                ("workspace", self.WORKSPACES, f"/{quoted}"),
-                ("workloads", None, f"?workspaceId={quoted}&limit=500"),
-            ):
-                try:
-                    answer = self.api("GET", suffix, url=url)
-                except HTTPError as error:
-                    lines.append(f"{name} {what}: HTTP {error.code} {error.msg}")
-                    continue
-                if what == "nodes":
-                    free = [
-                        int((node.get("availResources") or {}).get("amd.com/gpu") or 0)
-                        for node in answer.get("items") or []
-                    ]
-                    lines.append(f"{name} nodes: HTTP 200, {len(free)} nodes, free GPUs per node {free}")
-                elif what == "workloads":
-                    # how many workloads of which size are in it: what is asked of the workspace, nobody's name
-                    sizes = Counter()
-                    for workload in answer.get("items") or []:
-                        resource = workload.get("resources")
-                        resource = (
-                            resource[0] if isinstance(resource, list) and resource else resource
-                        ) or {}
-                        resource = resource if isinstance(resource, dict) else {}
-                        sizes[(workload.get("phase"), resource.get("gpu"), resource.get("replica"))] += 1
-                    lines.append(
-                        f"{name} workloads: HTTP 200, {sum(sizes.values())} in all, by (phase, GPUs, replicas)"
-                        f" {sorted(sizes.items(), key=str)[:16]}"
-                    )
-                else:
-                    total, avail = (answer.get(quota) or {} for quota in ("totalQuota", "availQuota"))
-                    lines.append(
-                        f"{name} workspace: HTTP 200, {answer.get('phase')}, GPUs {avail.get('amd.com/gpu')} free"
-                        f" of {total.get('amd.com/gpu')} by its quota"
-                    )
-                    # what decides whether a pod waiting in it may displace a running one
-                    found = {}
-                    for key, value in answer.items():
-                        if re.search("preempt|queue", key, re.I):
-                            found[key] = value
-                        elif isinstance(value, dict):
-                            found.update(
-                                {
-                                    f"{key}.{inner}": v
-                                    for inner, v in value.items()
-                                    if re.search("preempt|queue", inner, re.I)
-                                }
-                            )
-                    lines.append(
-                        f"{name} workspace settings: {found or 'no field names preempt or queue'}; fields {sorted(answer)}"
-                    )
-                    shown = (
-                        "accessPolicy scopes flavorId gpuProduct isDefault external usedQuota poolUsedQuota"
-                        " currentNodeCount targetNodeCount usedNodeCount abnormalNodeCount abnormalQuota"
-                    ).split()
-                    lines.append(
-                        f"{name} workspace values: "
-                        + str({key: str(answer[key])[:200] for key in shown if key in answer})
-                    )
-        print("\n".join(lines))
-        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-            with open(summary, "a") as output:
-                output.write("What this runner's SaFE key sees:\n\n```\n" + "\n".join(lines) + "\n```\n")
-        return lines
-
     def create(self, script):
         env = os.environ
         source = base64.b64encode(Path(__file__).read_bytes()).decode()
@@ -316,7 +186,16 @@ class Deployment:
         memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
         if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
             raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
-        workspace = self.pick_workspace(int(self.RESOURCES["gpu"]))
+        # SAFE_WORKSPACE, a workspace people develop in: the job asks as they do, at the default priority and with no
+        # exemption from the low-use stop, and waits in its queue for at most SAFE_PENDING_MINUTES.
+        workspace = env.get("SAFE_WORKSPACE", self.WORKSPACE)
+        own = workspace == self.WORKSPACE
+        if not own:
+            if not env.get("SAFE_PENDING_MINUTES", "").isdigit():
+                raise ValueError(
+                    "A job in SAFE_WORKSPACE names SAFE_PENDING_MINUTES, the minutes it waits for a node"
+                )
+            self.pending = int(env["SAFE_PENDING_MINUTES"])
         payload = dict(
             workloadId=self.name,
             displayName=self.name,
@@ -327,9 +206,10 @@ class Deployment:
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
             entryPoints=[base64.b64encode(command.encode()).decode()],
-            priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]],
-            # SaFE counts from the start of the workload, the wait in the queue not included, and the pod limits the
-            # tests itself: this only stops a Deployment no job deleted, at the job's own limit.
+            priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]] if own else 0,
+            # SaFE counts from the workload's start, the wait in the queue not included (Primus-SaFE's
+            # SaFE/docs/apis/workload.md), and the pod limits the tests itself: this only stops a Deployment no job
+            # deleted.
             timeout=int(limit) * 60,
             env=dict(
                 passed,
@@ -341,25 +221,19 @@ class Deployment:
                 SGLANG_SET_CPU_AFFINITY="0",
             ),
         )
-        # The unit tests leave the GPUs idle for longer than the workspace lets a workload be: this workspace lets this
-        # job off. The others' limits stand, as for anyone who works there.
-        if workspace == self.WORKSPACE:
+        if own:
+            # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
             payload["lowUtilizationExempt"] = True
         else:
-            # Where people develop the job asks as they do, with the default priority of 0: it does not go ahead of
-            # a pod that waits there for a node.
-            payload["priority"] = 0
-        # A job that waits for a node for SAFE_PENDING_MINUTES leaves the wait to SaFE too, five minutes later than the
-        # job's own, so a pod that nobody deletes, a runner lost, is stopped and removed from the queue.
-        if env.get("SAFE_PENDING_MINUTES", "").isdigit():
-            payload["pendingTimeout"] = (int(env["SAFE_PENDING_MINUTES"]) + 5) * 60
+            # SaFE removes it from the queue five minutes after the job gives up, should no job delete it.
+            payload["pendingTimeout"] = (self.pending + 5) * 60
         self.api("POST", payload=payload)
         # SaFE answers 404 for the first moments after it accepts a workload.
         for _ in range(30):
             if self.api("GET", "/" + self.name, allow=(404,)):
                 break
             time.sleep(2)
-        priority = {0: "default", 1: "medium", 2: "high"}[payload["priority"]]
+        priority = env["AKLR_GPU_PRIORITY"] if own else "default"
         print(f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {priority} priority")
 
     def delete(self):
@@ -375,11 +249,7 @@ class Deployment:
         reports.mkdir(parents=True, exist_ok=True)
         shown = pod = boot = ""
         printed = deadline = 0
-        # A job that names SAFE_PENDING_MINUTES waits that long for a node to take its pod, not until its own limit.
-        pending = os.environ.get("SAFE_PENDING_MINUTES", "")
-        if pending and not pending.isdigit():
-            raise ValueError(f"SAFE_PENDING_MINUTES must be a number of minutes, not {pending!r}")
-        placed = time.time() + int(pending) * 60 if pending else None
+        placed = time.time() + 60 * (self.pending or 0)
         while True:
             state = self.api("GET", "/" + self.name, allow=(404,))
             if not state or state["phase"] in {"Stopped", "Failed", "Succeeded"}:
@@ -406,8 +276,8 @@ class Deployment:
             elif pods and pods[0].get("hostIP"):
                 # On its node, the queue behind it: this limits an image that never arrives.
                 deadline = deadline or time.time() + 60 * 60
-            elif placed and time.time() > placed:
-                raise NoGpu(f"no node took the pod in {pending} minutes: {status}")
+            elif self.pending is not None and time.time() > placed:
+                raise NoGpu(f"no node took the pod in {self.pending} minutes: {status}")
             if status != shown:
                 print(f"⏳ Workload {self.name}: {status}")
                 shown = status
@@ -510,8 +380,6 @@ if __name__ == "__main__":
         Deployment.run_in_pod()
     elif sys.argv[1] == "delete":
         Deployment().delete()
-    elif sys.argv[1] == "probe":
-        Deployment().probe()
     else:
         deployment = Deployment()
         reports = Path(os.environ["RUNNER_TEMP"], "gpu-reports")

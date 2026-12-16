@@ -3664,84 +3664,44 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "search the book for every page, index row, title and front matter field that says it" in prompt
 
 
-def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_on():
+def test_the_gpu_check_runs_the_claims_where_people_develop_and_hands_only_results_on():
     workflow = yaml.safe_load((WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text())
     assert workflow["name"] == VERIFY and workflow["permissions"] == {"contents": "read"}
-    assert workflow[True] == {
-        "workflow_run": {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]},
-        # a person hands on a run of another ref, which workflow_run does not follow
-        "workflow_dispatch": {
-            "inputs": {
-                "claims_run": {
-                    "description": "A run of weekly-book-update whose claims (the artifact book-verify) to run on "
-                    "the GPUs; none with probe",
-                    "required": False,
-                    "type": "string",
-                },
-                "probe": {
-                    "description": "Run no claim, print what the runner's SaFE key sees of the development "
-                    "workspaces and the CI one",
-                    "required": False,
-                    "type": "boolean",
-                    "default": False,
-                },
-            }
-        },
-    }
-    plan, gpu, report, probe = (workflow["jobs"][name] for name in ("plan", "gpu", "report", "probe"))
-    assert plan["if"] == (
-        "github.event.workflow_run.conclusion == 'success' || "
-        "(github.event_name == 'workflow_dispatch' && !inputs.probe)"
+    # a person hands on a run of another ref, which workflow_run does not follow
+    on = workflow[True]
+    assert on["workflow_run"] == {"workflows": [BOOK], "types": ["completed"], "branches": ["main"]}
+    (claims_run,) = on["workflow_dispatch"]["inputs"].values()
+    assert claims_run["required"] is True and claims_run["type"] == "string"
+    plan, gpu, report = (workflow["jobs"][name] for name in ("plan", "gpu", "report"))
+    assert (
+        plan["if"]
+        == "github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'"
     )
-    # a dispatch that names no run to verify and is no probe stops at the first step, not as a run of nothing
-    refuse = plan["steps"][0]
-    assert refuse["if"] == "github.event_name == 'workflow_dispatch' && inputs.claims_run == ''"
-    assert "claims_run names the run" in refuse["run"]
-    # the probe reads, on a runner that reaches SaFE, and nothing else: no GPU job's steps, no pod
-    assert probe["if"] == "github.event_name == 'workflow_dispatch' && inputs.probe"
-    assert probe["runs-on"] == SAFE_RUNNER and "needs" not in probe
-    assert [step.get("run") for step in probe["steps"] if "run" in step] == [
-        "python3 .github/scripts/safe_gpu_job.py probe"
-    ]
     # every download of the claims takes the run that ended, or the one a person names
     text = (WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text()
     assert text.count("run-id: ${{ github.event.workflow_run.id || inputs.claims_run }}") == 3
-    assert "run-id: ${{ github.event.workflow_run.id }}" not in text
     assert gpu["runs-on"] == SAFE_RUNNER and gpu["needs"] == "plan"
-    assert gpu["env"]["AKLR_GPU_PRIORITY"] == "medium"
-    assert (
-        gpu["env"]["TIMEOUT_MINUTES"] >= 120
-        and gpu["env"]["SAFE_TIMEOUT_MINUTES"] > gpu["env"]["TIMEOUT_MINUTES"]
-    )
+    # the pod waits in a development workspace's queue for a while, lives under the 3 hours one allows, and the job's
+    # limit covers the wait and the run
+    assert gpu["env"]["SAFE_WORKSPACE"] == "crusoe-hyperloom-dev" and gpu["env"]["SAFE_PENDING_MINUTES"] > 0
+    assert gpu["env"]["TIMEOUT_MINUTES"] >= 120 and gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180
+    assert gpu["timeout-minutes"] >= gpu["env"]["SAFE_PENDING_MINUTES"] + gpu["env"]["TIMEOUT_MINUTES"] + 30
+    # the scripts that drive SaFE with the key are the workflow's commit's, not the pull request's head
+    checkout = next(step for step in gpu["steps"] if step.get("uses", "").startswith("actions/checkout"))
+    assert "ref" not in checkout.get("with", {})
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS"
-    # Crusoe is asked for a whole node of eight GPUs, as always (safe_gpu_job.py asks for nothing less): the claims
-    # take pairs of them
-    assert "SAFE_GPUS" not in gpu["env"]
-    # the node goes to a development workspace that has one free now; when none has, the pod waits in the queue of the
-    # one named, for a long while (the pod's own limit does not count the wait: SaFE counts it from the start, under
-    # the 3 hours a development workspace allows), and the job's limit covers the wait and the run
-    assert workflow["env"]["SAFE_WORKSPACES"] == "crusoe-hyperloom-dev,crusoe-primus-turbo-dev"
-    assert workflow["env"]["SAFE_QUEUE_IN"] in workflow["env"]["SAFE_WORKSPACES"].split(",")
-    assert gpu["env"]["SAFE_FREE_WAIT_MINUTES"] == 0 and 60 <= gpu["env"]["SAFE_PENDING_MINUTES"] <= 180
-    assert gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180
-    assert gpu["timeout-minutes"] >= gpu["env"]["SAFE_PENDING_MINUTES"] + gpu["env"]["TIMEOUT_MINUTES"] + 30
-    mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
-    assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"] and '--arg why "$why"' in mark["run"]
-    # the scripts that drive SaFE are the workflow's own commit's: the job checks out no pull request's head, the pod
-    # takes it from BOOK_HEAD (a book pull request opened before a change to those scripts would run its old ones)
-    checkout = next(step for step in gpu["steps"] if step.get("uses", "").startswith("actions/checkout"))
-    assert "ref" not in checkout.get("with", {}), (
-        "the GPU job must run the workflow's scripts, not the head's"
-    )
     pack = next(
         step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
     )
     assert pack["env"]["HEAD_SHA"] == "${{ needs.plan.outputs.head }}" and '>> "$GITHUB_ENV"' in pack["run"]
     assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
     assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
-    assert '--out "$REPORTS/book-verify" --gpus 0-7 --minutes "$left" --run-minutes 30' in run["run"]
-    assert "secrets." not in (WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text()
+    assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
+    # the claims NOT_RUN for the reason safe_gpu_job.py left
+    mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
+    assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"]
+    assert "secrets." not in text
     fallback = workflow["jobs"]["fallback"]
     assert fallback["needs"] == ["plan", "gpu"] and "needs.gpu.result != 'success'" in fallback["if"]
     fallback_run = "\n".join(step.get("run", "") for step in fallback["steps"])
@@ -3772,12 +3732,12 @@ def test_the_opening_runs_corrections_table_reaches_the_update_through_every_pat
 
 
 def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
-    """A SaFE pod checks out the run's commit, the workflow's, with no claims: the step body takes the head and the claims
-    BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""
+    """A SaFE pod checks out the run's commit with no claims: the step body takes the head and the claims BOOK_HEAD and
+    BOOK_CLAIMS hand it."""
     gpu = yaml.safe_load((WORKFLOWS_DIR / f"{VERIFY}.yaml").read_text())["jobs"]["gpu"]
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     body = run["run"]
-    start = body.index('if [[ $(git rev-parse HEAD) != "$BOOK_HEAD" ]]')
+    start = body.index('git fetch -q "${AKLR_REPO:?}" "$BOOK_HEAD"')
     preamble = body[start : body.index("echo '::group::Install")]
 
     def git(*args, cwd):
@@ -3805,19 +3765,13 @@ def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claim
         "BOOK_HEAD": head,
         "BOOK_CLAIMS": base64.b64encode(packed).decode(),
     }
-    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: main's commit, fetched alone
+    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: the run's commit, fetched alone
     pod.mkdir()
     git("init", "-q", cwd=pod)
     git("fetch", "-q", str(origin), main, cwd=pod)
     git("checkout", "-q", "--detach", main, cwd=pod)
     subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env=env, check=True)
     assert git("rev-parse", "HEAD", cwd=pod) == head and (pod / ".book-verify/manifest.json").is_file()
-    # a runner's own GPUs: the workspace is the head, with its claims, and needs no repository
-    (pod / ".book-verify/manifest.json").write_text('{"claims": [1]}')
-    subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env={**env, "AKLR_REPO": ""}, check=True
-    )
-    assert (pod / ".book-verify/manifest.json").read_text() == '{"claims": [1]}'
 
 
 @pytest.mark.parametrize(
