@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from fractions import Fraction
 from http.client import HTTPException
 from pathlib import Path
@@ -224,6 +225,7 @@ class Deployment:
             for what, url, suffix in (
                 ("nodes", self.NODES, f"?workspaceId={quoted}&limit=200"),
                 ("workspace", self.WORKSPACES, f"/{quoted}"),
+                ("workloads", None, f"?workspaceId={quoted}&limit=500"),
             ):
                 try:
                     answer = self.api("GET", suffix, url=url)
@@ -236,6 +238,20 @@ class Deployment:
                         for node in answer.get("items") or []
                     ]
                     lines.append(f"{name} nodes: HTTP 200, {len(free)} nodes, free GPUs per node {free}")
+                elif what == "workloads":
+                    # how many workloads of which size are in it: what is asked of the workspace, nobody's name
+                    sizes = Counter()
+                    for workload in answer.get("items") or []:
+                        resource = workload.get("resources")
+                        resource = (
+                            resource[0] if isinstance(resource, list) and resource else resource
+                        ) or {}
+                        resource = resource if isinstance(resource, dict) else {}
+                        sizes[(workload.get("phase"), resource.get("gpu"), resource.get("replica"))] += 1
+                    lines.append(
+                        f"{name} workloads: HTTP 200, {sum(sizes.values())} in all, by (phase, GPUs, replicas)"
+                        f" {sorted(sizes.items(), key=str)[:16]}"
+                    )
                 else:
                     total, avail = (answer.get(quota) or {} for quota in ("totalQuota", "availQuota"))
                     lines.append(
@@ -257,6 +273,14 @@ class Deployment:
                             )
                     lines.append(
                         f"{name} workspace settings: {found or 'no field names preempt or queue'}; fields {sorted(answer)}"
+                    )
+                    shown = (
+                        "accessPolicy scopes flavorId gpuProduct isDefault external usedQuota poolUsedQuota"
+                        " currentNodeCount targetNodeCount usedNodeCount abnormalNodeCount abnormalQuota"
+                    ).split()
+                    lines.append(
+                        f"{name} workspace values: "
+                        + str({key: str(answer[key])[:200] for key in shown if key in answer})
                     )
         print("\n".join(lines))
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

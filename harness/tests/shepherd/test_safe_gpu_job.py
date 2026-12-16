@@ -292,10 +292,13 @@ def probe_of(monkeypatch, answers, **env):
         assert (
             method == "GET"
             and payload is None
-            and url in {module.Deployment.NODES, module.Deployment.WORKSPACES}
+            and url in {None, module.Deployment.NODES, module.Deployment.WORKSPACES}
         )
         if url == module.Deployment.NODES:
             key = ("nodes", parse_qs(urlsplit(suffix).query)["workspaceId"][0])
+        elif url is None:
+            key = ("workloads", parse_qs(urlsplit(suffix).query)["workspaceId"][0])
+            answers.setdefault(key, {"items": []})
         else:
             key = ("workspace", suffix.lstrip("/"))
         if isinstance(answers[key], int):
@@ -322,15 +325,21 @@ def test_a_probe_prints_what_the_key_sees_of_each_workspace_and_submits_nothing(
         SAFE_WORKSPACES="hl-dev,turbo-dev",
     )
     fields = "fields ['availQuota', 'phase', 'totalQuota']"
+    none = "by (phase, GPUs, replicas) []"
     assert lines == [
         "hl-dev nodes: HTTP 200, 2 nodes, free GPUs per node [0, 3]",
         "hl-dev workspace: HTTP 200, Running, GPUs 96 free of 144 by its quota",
         f"hl-dev workspace settings: no field names preempt or queue; {fields}",
+        "hl-dev workspace values: {}",
+        f"hl-dev workloads: HTTP 200, 0 in all, {none}",
         "turbo-dev nodes: HTTP 200, 0 nodes, free GPUs per node []",
         "turbo-dev workspace: HTTP 403 Forbidden from GET /turbo-dev: no",
+        f"turbo-dev workloads: HTTP 200, 0 in all, {none}",
         "crusoe-hyperloom-cicd nodes: HTTP 200, 0 nodes, free GPUs per node []",
         "crusoe-hyperloom-cicd workspace: HTTP 200, Running, GPUs 96 free of 144 by its quota",
         f"crusoe-hyperloom-cicd workspace settings: no field names preempt or queue; {fields}",
+        "crusoe-hyperloom-cicd workspace values: {}",
+        f"crusoe-hyperloom-cicd workloads: HTTP 200, 0 in all, {none}",
     ]
     assert capsys.readouterr().out.splitlines() == lines and posted == []
 
@@ -364,3 +373,37 @@ def test_a_probe_prints_the_fields_of_a_workspace_that_name_preemption_or_a_queu
         "crusoe-hyperloom-cicd workspace settings: {'enablePreempt': True, 'spec.queuePolicy': 'fifo'};"
         " fields ['availQuota', 'enablePreempt', 'phase', 'spec', 'totalQuota']"
     ) in lines
+
+
+def test_a_probe_prints_the_sizes_of_the_workloads_of_a_workspace_and_a_few_of_its_fields(monkeypatch):
+    workspace = {
+        "phase": "Running",
+        "accessPolicy": {"mode": "node"},
+        "flavorId": "mi355",
+        "managers": ["somebody"],
+        "totalQuota": {"amd.com/gpu": 8},
+        "availQuota": {"amd.com/gpu": 2},
+    }
+    workloads = {
+        "items": [
+            {"phase": "Running", "resources": [{"gpu": "8", "replica": 1}], "userName": "somebody"},
+            {"phase": "Running", "resources": [{"gpu": "8", "replica": 1}]},
+            {"phase": "Pending", "resources": [{"gpu": "2", "replica": 1}]},
+            {"phase": "Running", "resources": None},
+        ]
+    }
+    lines, _ = probe_of(
+        monkeypatch,
+        {
+            ("nodes", "crusoe-hyperloom-cicd"): {"items": []},
+            ("workspace", "crusoe-hyperloom-cicd"): workspace,
+            ("workloads", "crusoe-hyperloom-cicd"): workloads,
+        },
+    )
+    text = "\n".join(lines)
+    assert "workspace values: {'accessPolicy': \"{'mode': 'node'}\", 'flavorId': 'mi355'}" in text
+    assert "somebody" not in text
+    assert (
+        "workloads: HTTP 200, 4 in all, by (phase, GPUs, replicas) "
+        "[(('Pending', '2', 1), 1), (('Running', '8', 1), 2), (('Running', None, None), 1)]"
+    ) in text
