@@ -295,9 +295,6 @@ The checkout is `main` with all history, the tags and the `upgrade-stack/*` bran
 has no token here: what a run needs of the pull request and its CI is in the files above. No GPU is here.
 `git push` has no credentials here: every write is a safe output, below.
 
-`git status` can show files under `harness/` whose mode alone changed: the runner restored that folder
-without its executable bits. They are not yours. Stage what you changed by path, never everything.
-
 ## How you write
 
 Each is one call. Write a call's JSON object to a file and give it on stdin, such as

@@ -10,16 +10,17 @@ you; do not repeat its work.
   `mode`, `backend`, `loop_hours`, `plateau_rounds`, `model`, and `start_from` when it goes on from earlier
   rounds. How the kernel is optimized is KernelForge's: do not steer its agents.
 - `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json`, `workspace/`).
+  With `target.points`, the loop scores only those Points; every Point of the schema is still checked,
+  stressed, validated and reported.
 - `$FORGE_TASK`: the `forge_task` of `main`'s commit `$MAIN_SHA`, which prepared the task. Publish with it, not
   with the one in `$REPO_DIR`, which `start_from` may have left older.
 - `$REPO_DIR`: your own AKLR clone, checked out at `$START`: `main`'s commit `$MAIN_SHA`, or, with `start_from`,
   the tip of the target's branch, which holds the earlier rounds' kernel and knowledge on top of the `main`
   commit `$MERGE_BASE_SHA`. You are in it. For `new` the loop scores against AKLR's baseline; for `reoptimize`,
   or with `start_from`, against the schema's kernel at `$START`. AKLR's verdict is validate against `$MERGE_BASE_SHA`
-  either way. `HIP_VISIBLE_DEVICES` is already your card: pass KernelForge no `--gpu`, `--gpus` or
+  either way. `HIP_VISIBLE_DEVICES` is already your GPU(s): pass KernelForge no `--gpu`, `--gpus` or
   `--gpu-pool`.
 - `$LOOP_MAX_HOURS`: the most the loop may run. `$EFFORT`: the agents' reasoning effort.
-- `$ENDED`: the file you write, once the loop has ended, with one word for why it ended (below).
 - `$RUNTIME_DIR/review_guide/`: the two review guides forge-finalize takes.
 
 ## What to do
@@ -34,15 +35,10 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
 3. Watch it: `sleep` up to 20 minutes in one command, then look at the log's end and each finished
    round's account (`$RUN/workspace/forge_experiments/lessons/`). Do nothing else while it runs, and never
    end your turn before the loop has ended. Stop it after its current round (`touch $RUN/workspace/.stop`)
-   when one of these holds, and write the word to `$ENDED` once it has ended:
-
-   | When | `$ENDED` |
-   |---|---|
-   | `plateau_rounds` rounds in a row kept nothing faster than the kernel kept before them | `plateau` |
-
-   A loop that ends by itself has used its hours, or found its directions mined out: write `hours` or
-   `plateau`. If the loop crashes before finishing a round, resume it once; if it crashes again, write
-   `crashed`, stop and report. What the loop kept is finalized whatever it ended on.
+   when `plateau_rounds` rounds in a row kept nothing faster than the kernel kept before them, and only
+   then. Why the loop ended is what KernelForge records in `$RUN/workspace/forge_experiments/run_state.json`
+   when it stops; the checks after you read it there. If the loop crashes before finishing a round, resume
+   it once; if it crashes again, stop and report. What the loop kept is finalized whatever it ended on.
 4. Once the loop has ended: forge-finalize (with `--agent-reasoning-effort $EFFORT`, the lint commands
    and the review guides of the README; no review guides for a Triton or Gluon kernel), then
    `python $RUN/workspace/driver.py --stress`, which must end with `stress: PASS`. Skip forge-ablate.

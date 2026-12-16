@@ -51,8 +51,19 @@ else
   shopt -u nullglob
   ((${#specs[@]})) || die "campaign/ has no spec.json and no <n>/spec.json"
 fi
+pod_minutes='' main_sha='' pod_gpus='' container_env=()
+while IFS= read -r line || [[ -n $line ]]; do
+  [[ $line == *=* ]] || continue
+  [[ ${line%%=*} =~ ^[A-Z][A-Z0-9_]*$ ]] || die "campaign/container.env names a variable no campaign takes"
+  [[ ${line%%=*} == TIMEOUT_MINUTES ]] && pod_minutes=${line#*=}
+  [[ ${line%%=*} == MAIN_SHA ]] && main_sha=${line#*=}
+  [[ ${line%%=*} == POD_GPUS ]] && pod_gpus=${line#*=}
+  container_env+=("$line")
+done < "$staging_dir/container.env"
+[[ $pod_minutes =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no TIMEOUT_MINUTES in whole minutes"
+[[ $pod_gpus =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no POD_GPUS in whole GPUs"
 gpu_count=$(find /dev/dri -name 'renderD*' 2> /dev/null | wc -l)
-((gpu_count == 1)) || die "the pod has $gpu_count GPUs, not one"
+((gpu_count == pod_gpus)) || die "the pod has $gpu_count GPUs, not $pod_gpus"
 
 declare -A pod_env=()
 while IFS= read -r name; do
@@ -68,17 +79,10 @@ campaign_env=()
 for name in "${!pod_env[@]}"; do
   if allowed_name "$name"; then campaign_env+=("$name=${pod_env[$name]}"); fi
 done
-pod_minutes='' main_sha=''
-while IFS= read -r line || [[ -n $line ]]; do
-  [[ $line == *=* ]] || continue
-  [[ ${line%%=*} =~ ^[A-Z][A-Z0-9_]*$ ]] || die "campaign/container.env names a variable no campaign takes"
-  [[ ${line%%=*} == TIMEOUT_MINUTES ]] && pod_minutes=${line#*=}
-  [[ ${line%%=*} == MAIN_SHA ]] && main_sha=${line#*=}
-  campaign_env+=("$line")
-done < "$staging_dir/container.env"
-[[ $pod_minutes =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no TIMEOUT_MINUTES in whole minutes"
+default_devices=$(seq -s, 0 $((pod_gpus - 1)))
 campaign_env+=(
-  "HIP_VISIBLE_DEVICES=${pod_env[HIP_VISIBLE_DEVICES]:-0}"
+  "${container_env[@]}"
+  "HIP_VISIBLE_DEVICES=${pod_env[HIP_VISIBLE_DEVICES]:-$default_devices}"
   "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
   "ANTHROPIC_BASE_URL=$ANTHROPIC_BASE_URL"
 )

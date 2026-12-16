@@ -499,9 +499,6 @@ You have a shell. Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/pytho
 `book_lint.py` and `book_index.py` stop. `gh` has no token here and `git push` has no credentials: every write is a
 safe output, below. No GPU is here: a claim runs on one after this run ends.
 
-`git status` can show files under `harness/` whose mode alone changed: the runner restored that folder without
-its executable bits. They are not yours. Stage what you changed by path, never everything.
-
 ## Every candidate gets a decision
 
 The candidates are the run's work: read each one of `todo.tsv`, a pull request's together in `digest.md`, with the

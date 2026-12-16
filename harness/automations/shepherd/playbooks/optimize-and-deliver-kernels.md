@@ -19,10 +19,11 @@ A pass a wake started reads the wake in `/tmp/gh-aw/agent/shepherd-wake.json`'s 
 
 - A pass that leaves the request `shepherd:running` must leave a run of it `queued` or `in_progress`, or
   dispatch one in this pass. When none is and you wait for something else (an ambiguous match, a missing
-  index), you cannot go on (`shepherd:needs-diagnose`): write what you wait for.
+  index), you cannot go on: write what you wait for, and stop as "A request you cannot go on with" says.
 - A wake names `run_id` and `attempt`. Write them on the pass's line under `## Log`. A wake may come
   twice or late: one whose `run_id` and `attempt` the log already has, or whose `attempt` is older than
-  the run's in the index, changes nothing; record it and end the pass as it found the request.
+  the run's in the index, changes nothing; record it and end the pass as it found the request, unless
+  a `Stopping:` line or Close waits only for runs the index now has `completed`: then finish it.
 
 ## The request's file
 
@@ -69,13 +70,13 @@ of the file already holding it. Match only when exactly one run and one line fit
 none of them this pass and say so in `## Log`. Record the run id and its `attempt`.
 
 Then find its pod in what the run itself recorded, never by asking SaFE and never from a job's log: the
-run's job `cleanup` deletes the pod once the run ends, so a pod SaFE no longer lists is expected, and you
+run deletes its pod once its campaigns end, so a pod SaFE no longer lists is expected, and you
 never wait for it to appear. Take, in this order:
 
 1. The index's `workload_id` and `workspace` of that run, which are its current attempt's.
 2. Otherwise, for a run whose index entry has none, running or ended, the `Track` cell of that run's rows
-   in the shepherd's own progress comment, which `publish-track` writes: a `[pod](...)` link beside the
-   link of exactly that run, while the run's attempt is still the one recorded.
+   in the shepherd's own progress comment, which `run-on-safe`'s job `publish-track` writes: a `[pod](...)`
+   link beside the link of exactly that run, while the run's attempt is still the one recorded.
 
 Record its workload id and workspace. When neither gives exactly one pod, record nothing and look again
 next pass. Never match by a prefix, time, schema or a SaFE listing alone.
@@ -98,40 +99,35 @@ What is not there says something too. Record why; "Go on or stop" says what foll
   `safe_outputs` job logs with the `agentic-workflows` tools and list the runs of `run-on-safe` with your
   GitHub tools. Dispatch again only when the log shows the dispatch failed, or no run of that issue, slug
   and count exists after it; otherwise wait for a later pass.
-- A completed run whose job `provision` failed started no pod: read its log with your GitHub tools. It
-  refuses the same inputs `manager.py check` refuses, and a workspace or pod size outside "Resource
-  configuration".
+- A completed run whose job `check` failed started no pod (read its `Validate campaign inputs` log).
+- A completed run whose job `provision` failed may still have created its pod before losing its runner or
+  failing to record it: read `provision` and `cleanup` logs; if `cleanup` failed or did not run, note under
+  `## Campaigns` that `shepherd-<run id>-<attempt>` may still exist (never delete it yourself).
 - A `queued` campaign waits for runner capacity or its pod: see "Stuck pods".
-- A `completed` campaign with nothing `returned` did not run: read its job `execute`'s log with your
-  GitHub tools. Its step `Validate campaign inputs` prints `{"refused": [...]}` when an input broke a limit.
+- A `completed` run has ended whatever its `conclusion`: judge any `returned` files as Harvest says, and
+  never leave its rows `queued` or `running`. If nothing was `returned`, read `execute`: only when its step
+  `Run campaigns as UID 65534` never started did the campaign not run; if that step started, its result is
+  unknown — record the step and artifact-upload logs and never count it as "did not run".
 
 ### Stuck pods
 
-GitHub admits one `run-on-safe` run at a time across requests. While a run waits for the previous run
-to finish, the index says `queued` even if it has no jobs or pod yet. Keep the run matched to its
-targets and wait for completion. Never dispatch those targets again while the run is queued.
+`run-on-safe` serializes only `provision` across requests; other jobs run in parallel. While a run waits
+for `provision`, a runner, or its pod (`Wait for SaFE pod`), the index says `queued` — keep it matched,
+never stop, delete, or re-dispatch its targets, and inspect the matched pod with `workload_list` and
+`workload_events` while SaFE still lists it.
 
-A run's job `provision` submits the pod `shepherd-<run id>-<attempt>` in the workspace you chose; its job
-`execute` waits for it in the step `Wait for SaFE pod`, then runs the campaigns in it in the step
-`Run campaigns as UID 65534`. The campaign stays `queued` during the pod wait. Never stop or delete
-a pod. While SaFE still lists the matched pod, read its phase, from
-`workload_list`, and its `workload_events`, and record what they say under `## Campaigns`; once its run
-has ended, its pod is deleted, and its run's logs say what happened.
-
-The run bounds the wait itself: SaFE stops a pod that stays pending too long, and `Wait for SaFE pod`
-fails when the workload fails or its own wait limit passes; the
-run's job `cleanup` removes the pod, and the run's completion wakes
-the request. GitHub cancels a job that waits 24 hours for a runner or a new run when 100 runs
-already wait for capacity. Either ends the run and wakes the request. On that pass, a completed run
-without an `execute` job or whose step `Run campaigns as UID 65534` never started did not run:
-run its targets again in another workspace, as the "did not run" row of "Go on or stop" says.
+The run bounds its own wait (SaFE pending timeout, `Wait for SaFE pod`, or GitHub queue cancellation),
+deletes its pod on exit, and wakes the request when it completes. A completed run without an `execute` job
+or whose `Run campaigns as UID 65534` step never started follows the "did not run" row of "Go on or stop".
 
 ## A pass over a request
 
 1. Read the issue with your GitHub tools and the request's file, when you have not in this run.
 2. Match the request's runs and pods, as "Match runs and pods" says.
-3. **Closed issue.** Set `shepherd:done`, record it, and end the pass. A campaign of it that still
-   runs ends by itself and is not harvested. Its open pull requests stay.
+3. **Closed issue.** Dispatch and deliver nothing; keep open pull requests. Follow "The status" in your
+   prompt: while any run of the request is open (in `index.json` or listed in your prompt), stay
+   `shepherd:running` and record completed runs; once none is open, rewrite the comment with final statuses
+   and set `shepherd:done`.
 4. Do the sections the request calls for, in this order: Gate (no `## Gate` in the file yet, or a new
    text), Stuck pods (a matched campaign that is `queued`), Harvest (a completed campaign of the request that the file has not judged), Pull requests (one
    of the request's pull requests merged, closed or failing), Launch (a target with no campaign `queued` or
@@ -140,12 +136,15 @@ run its targets again in another workspace, as the "did not run" row of "Go on o
    with a campaign `queued` or `in_progress` or one just dispatched, or with another status. That
    campaign is the request's only way back.
 
-**A request you cannot go on with** goes to `diagnose-stops` at once, never to its owner: a target you cannot
-resolve, a limit the request does not fit, a failure that repeats, a request that is not kernel work at
-all. Write what stopped you, and what you would need to go on, as a dated line under `## Log`, then set
-`shepherd:needs-diagnose` and end the pass. No question on the issue: `diagnose-stops` starts on the
-label, reads the file, and either settles it and returns the request to `shepherd:running`, or asks the
-owner. `shepherd:needs-owner` is set by `diagnose-stops` alone.
+**A request you cannot go on with** goes to `diagnose-stops`, never to its owner (unresolvable target,
+unfit limit, repeating failure, or non-kernel request). Write a dated `Stopping:` line under `## Log`
+stating what stopped you and stop dispatching until `diagnose-stops` returns it. Continue harvesting
+already-dispatched runs while any run is open (listed in your prompt, `queued`/`in_progress` in
+`index.json`, or an unmatched dispatch whose failure is not confirmed in `safe_outputs` logs), keeping
+`shepherd:running` as "The status" in your prompt says. Once none is open, rewrite the comment with final
+`Status` and `Track` (no row left `planned`, `queued` or `running`), calling `add_comment` before
+`replace_label` to `shepherd:needs-diagnose`. Never ask the owner a question:
+`shepherd:needs-owner` is set by `diagnose-stops` alone.
 
 ## Gate
 
@@ -157,8 +156,9 @@ The gate is the requester's goal, written down once, from the text, under `## Ga
  "budget": {"campaigns": 3, "loop_hours": 2, "campaigns_per_gpu": 1}}
 ```
 
-- **Targets.** A target is a schema file on `main`, `aklr/**/impls/**/<name>.json`, and optionally some of
-  its Points (`points`: the Points' axes, as the schema's `workloads[].axes` write them). `git ls-files
+- **Targets.** A target is a schema file on `main`, `aklr/**/impls/**/<name>.json`, and optionally the
+  Points the loop optimizes (`points`: the Points' axes, with the very JSON values the schema's
+  `workloads[].axes` write, `16` and never `16.0` or `true`). `git ls-files
   'aklr/**/impls/**/*.json'` lists them; a schema whose `kernel.sources` is empty has no kernel
   (`mode: new`), one with sources has (`mode: reoptimize`).
 
@@ -232,25 +232,39 @@ values under `## Plan`, with one line of why.
 
 | Value | Derive it from |
 |---|---|
-| `loop_hours` | How far the gate is and how hard the kernel is, within `limits.loop_hours`. A loop surveys for some 45 minutes, then each round takes some 20. `min`: a small step (up to about 1.10x) on a plain GEMM with few Points. 2 to 3: 1.10x to 1.20x. `max`: 1.30x and more, a kernel written from nothing for an op that is not plain GEMM, many Points or mixed regimes, or a target whose last round ended with `hours` while still gaining. A budget in hours or money for the request is divided over its campaigns first. It is the most a loop runs: in a shared pod, the cap below may cut it. |
-| `campaigns_per_gpu` | The request's, in the gate's budget. `limits.campaigns_per_gpu.default`, unless the text names a number, so every target gets a pod of its own and its whole `loop_hours`. A pod runs its campaigns in turn within `campaign.timeout_minutes`, each only once every process of the one before has ended: each gets an equal part of the minutes left when it starts, and keeps up to a third of that part, at most 75 minutes, for setup and checks, so each loop gets at most about 100 minutes of a pod of 2, 67 of 3 and 50 of 4; time a campaign leaves unused goes to those after it. When the shared install fails or no minutes are left, the targets not yet run do not start, and each target keeps its own failure outputs. Only when the text asks for campaigns to share a pod, GPU or node, use its number, at most `limits.campaigns_per_gpu.max`. |
+| `loop_hours` | How far the gate is and how hard the kernel is, within `limits.loop_hours`. A loop surveys for some 45 minutes, then each round takes some 20. `min`: a small step (up to about 1.10x) on a plain GEMM with few Points. 2 to 3: 1.10x to 1.20x. `max`: 1.30x and more, a kernel written from nothing for an op that is not plain GEMM, many Points or mixed regimes, or a target whose last round ended with `hours` while still gaining. A budget in hours or money for the request is divided over its campaigns first. It is the most a loop runs: its pod's effective loop, as "Fit a group into its pod" says, may cut it. |
+| `campaigns_per_gpu` | The request's, in the gate's budget. `limits.campaigns_per_gpu.default`, unless the text names a number, so every target gets a pod of its own. When the text asks for campaigns to share a pod, GPU or node, plan the group as "Fit a group into its pod" says. |
 | `mode` | `new` for a schema whose `kernel.sources` is empty, `reoptimize` for one with sources. |
 | `backend` | The schema's language, unless the text names another. |
-| `points` | Every Point, unless the text names a regime or the schema is split into two targets. |
+| `points` | The Points the loop optimizes: every Point, unless the text names a regime or the schema is split into two targets. It narrows only the loop's score: `prepare` checks the baseline of every Point, and the campaign's checks run on every Point of the schema on `main`. |
 | `model` | The text's, or `claude-opus-5-5`. |
 | `workspace` | Chosen before each dispatch with the `primus-safe` tools, as below; a relaunch after a pod that never started goes to another workspace. |
-| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits`; leave one out for its `defaults`, which fit a pod of up to four campaigns. More `cpu` and memory for a campaign that compiles much, less when the workspace's free nodes are small. `timeout_minutes` is at least a campaign's `loop_hours` plus 90 minutes; leave it out for a shared pod, or give `"360"`. |
+| pod sizes | `cpu`, `memory_gi`, `shared_memory_gi`, `ephemeral_storage_gi` and `timeout_minutes`, each within the resource configuration's `limits` (for a pod of `N` GPUs, `defaults` and `limits.*.max` of the first four scale by `N`, while `min` and `timeout_minutes` do not); leave one out for its default, which fits a pod of up to four campaigns. More `cpu` and memory for a campaign that compiles much, less when the workspace's free nodes are small. `timeout_minutes` is at least a campaign's `loop_hours` plus 90 minutes; leave it out for a shared pod, or give `"360"`. |
 | rounds of a target | No fixed number: "Go on or stop" decides after each round, inside the budget's `campaigns` and `limits.campaigns_per_request`. A number the text gives ("try each twice") is the most. |
 
 A target that runs again may get other values than its last round had: say which changed and why.
 
-When you choose where a run's pod goes, pick an allowed workspace with free MI355X GPUs and the shortest queue
-of `Pending` pods. When one workspace has fewer free GPUs than the pods you need, spread them over the
-allowed workspaces.
-When the `primus-safe` tools are absent or their calls fail, do not guess what is free: take the
-workspaces of `allowed_workspaces` in their listed order, spreading the pass's pods over them, keep the
-`defaults` sizes unless the request says otherwise, and write under `## Log` that SaFE could not be read.
-Matching pods needs no SaFE. Nothing else changes: the run's `Wait for SaFE pod` bounds the wait.
+### Fit a group into its pod
+
+Both `manager.py check` and the pod runtime size each loop via `loop_budget` in
+`scripts/campaign/runtime/campaign_io.py` (taking `C = min(campaign.timeout_minutes, pod timeout - 30)`).
+Plan with `45m` for a shared install (`10m` for a single-target pod) and `10m` per `prepare`. At default
+`C = 300`:
+
+| Campaigns in the pod | Ceiling (`check`) | Effective loop estimate |
+|---|---|---|
+| 1 | 220 minutes | 200 minutes |
+| 2 | 95 minutes | 70 minutes |
+| 3 | 62 minutes | 42 minutes |
+| 4 | 45 minutes | 27 minutes |
+
+Give each target its own pod unless the text asks to share. If a requested group size cuts loops short,
+prefer a smaller group that fits (unless the text insists on the exact count, up to
+`limits.campaigns_per_gpu.max`); never cut loops silently. Record each target's estimate and ceiling under
+`## Plan` and note any cut in the comment after the table.
+
+Choose an allowed workspace with free MI355X GPUs and the shortest `Pending` queue within your quota,
+spreading across `allowed_workspaces` when needed; if `primus-safe` is unavailable, follow "Primus-SaFE" in your prompt.
 
 ## Launch
 
@@ -262,7 +276,9 @@ refuses an issue without the label.
    "Go on or stop". A target runs one campaign at a time.
 2. A schema whose Points mix small-M and large-M regimes is two targets, as forge-loop-campaign splits them.
    A kernel-less schema that is not plain GEMM needs a starting kernel forge_task cannot make: leave it out
-   and say so.
+   and say so. Each pod gets as many GPUs as its targets' schema requires (`OpContract.ranks_at`): verify
+   with `primus-safe` that the chosen workspace has nodes with enough free GPUs, and only group targets that
+   require the same GPU count into one pod. None left: you cannot go on.
 3. Call `run_on_safe` once per group of up to `campaigns_per_gpu` targets, in the gate's order: one
    target is a group of one. Its arguments are `task` `optimize-and-deliver-kernels`, `issue`,
    `workspace`, the pod sizes you chose as strings of whole numbers (`"cpu": "16"`; leave one out for its
@@ -291,25 +307,24 @@ refuses an issue without the label.
    give every `run_on_safe` call the label's and the comment's `output_id`s: `["<label>", "<comment>"]`.
    A request already `shepherd:running` needs no label. Never put a `run_on_safe` `output_id` in any
    `depends-on`: gh-aw does not confirm a dispatch's success, so what depends on one is refused.
-4. Record each call under `## Campaigns` as dispatched, with its slug, targets, workspace and pod sizes.
-   The run's `provision` job checks it again before it starts a pod: it refuses a closed issue or one
-   without `shepherd:running`, too many campaigns, a `start_from` that is not one of the request's target
-   branches, an input outside a limit, or a workspace or pod size outside "Resource configuration".
+4. Record each call under `## Campaigns` as dispatched, with its slug, targets, workspace and pod sizes;
+   `run-on-safe` re-checks all task and resource limits before starting a pod.
 5. Nothing to launch and nothing running: go to Close.
 
 ## Harvest
 
-For each completed campaign the file has not judged (`report` in `result.json` is the campaign agent's
-claim, checked against the other fields; `ended` is why its loop ended), judge it against every row of the
-gate from `validate_tail`, which measures the target's whole kernel, earlier rounds included, against
-`main`. Its target is **ending** when it reached the gate, when you decide it gets no more campaigns, or when
-this pass goes on to Close.
+For each unjudged completed campaign, treat `report` in `result.json` as the campaign agent's claim and
+judge the target's whole kernel against every row of the gate using `validation` (AKLR's structured
+`report.json` across every Point of the schema on `main`; use `validate_tail` for check failure details).
+`ended` comes from KernelForge's `run_state.json`; treat a `failure` at `loop` as `ended` `crashed`. A
+target is **ending** when it reached the gate, gets no more campaigns, or this pass goes to Close.
 
 - `stage: validated` (export check, validate and stress passed in a clone without model access), every
   one of its `changed_files` under `aklr/**`, `tests/**` or
-  `harness/skills/kernel-optimization-book/**` (and never under `aklr/core/runtime/**`), and faster than what the target's pull request holds: a
-  verified gain. Deliver it, whether or not it reached the gate.
-- `stage: loop` (the loop ran and kept no kernel): no gain; record the best measured and why nothing was kept.
+  `harness/skills/kernel-optimization-book/**` (never `aklr/core/runtime/**`), and faster than what the
+  target's pull request holds (with no Point slower on `reoptimize`): a verified gain — deliver it whether
+  or not it reached the gate.
+- `stage: loop` (loop ended and kept no kernel): no gain; record the best measured and why nothing was kept.
 - An earlier stage: the campaign did not run its loop; record why from `log_tail.txt`.
 - A target ending with no kernel ever delivered and a `knowledge_commit` in its latest round: deliver that
   round's patch with only its knowledge commit, as below; its title is
@@ -332,7 +347,7 @@ this pass goes on to Close.
    branch moved since the round started: do not apply, record it, and run the target again from the new tip.
    `git checkout -q -b shepherd/<issue>-<slug> origin/shepherd/<issue>-<slug>`, `git am --3way <
    changes.patch`, and request `push_to_pull_request_branch` with `branch` `shepherd/<issue>-<slug>`,
-   `pull_request_number` the pull request's number, `repo` this repository as `<owner>/<repo>` and a `message` that
+   `pull_request_number` the pull request's number and a `message` that
    names the campaign. When this round adds the first kernel to a pull request of knowledge alone, call
    `add_labels` with `ci:gpu` and `item_number` the pull request's number. A target never gets a second pull
    request. Pushing to a pull request you created in this same run does not work: that waits for the next
@@ -340,7 +355,7 @@ this pass goes on to Close.
 
 Then write the pull request's body, or for a later round a comment on the pull request (your comment there is
 rewritten too, so it says where the pull request is now, every round of it), as
-`harness/skills/open-pr/SKILL.md` says for a kernel, from `result.json`'s validate output, measured on
+`harness/skills/open-pr/SKILL.md` says for a kernel, from `result.json`'s `validation`, measured on
 the campaign's `main` commit: name it as the base. State the gate and, per row and Point, whether it was
 reached and by how much it was missed. The body has the lines `shepherd-target: <issue>-<slug>` and
 `Refs #<issue>`. No line credits a model or a tool. A pull request below the gate stays a draft: its body
@@ -360,7 +375,9 @@ budget is left, and never stop only because one round missed. Record the decisio
 | ended `plateau` with a gain | go on once, only when the gap left is small against what this round gained; otherwise stop |
 | ended `plateau` without a gain, or a second round in a row gained less than a quarter of the gap left | stop: more of the same does not reach the gate |
 | was refused by its check | dispatch it corrected, or not at all |
-| ended `crashed`, did not reach its loop, or did not run (the pod was lost or never started, the runtime could not be installed) | run it again once as it was; a second time, you cannot go on (`shepherd:needs-diagnose`) |
+| failed deterministically (`prepare` exit 2, resource refusal, or same error as last round) | never run again as it was: correct the input or stop the target, skip sibling targets with the same cause, and if none are left you cannot go on |
+| did not run (pod lost/never started, or `Run campaigns as UID 65534` never started) | run it again once, in another workspace; a second time, you cannot go on |
+| ended `crashed` or before its loop for a cause `log_tail.txt` does not name, or ran and returned nothing | you cannot go on: no rerun on a guess |
 | any, when the budget's `campaigns` or `limits.campaigns_per_request` has no campaign left for it | stop |
 
 A target that stops is delivered as it is: its best verified gain stays in its draft pull request, and the
@@ -389,9 +406,10 @@ merge `main`.
 
 ## Close
 
-Once no campaign of the request is `queued` or `in_progress` and nothing is left to launch: one comment with
-every target, as "Output format" says. Merging is the owner's. Then `shepherd:done`; `shepherd:idle` when
-a target stopped short and more campaigns could still pay, so its owner labels the issue again to go on.
+Once no run of the request is open (`index.json` or your prompt) and nothing is left to launch: write the
+final comment with every target ("Output format") before changing the status. Merging is the owner's. Set
+`shepherd:done`, or `shepherd:idle` when a target stopped short and more campaigns could still pay so its
+owner can label the issue again.
 
 ## Output format
 
@@ -418,17 +436,11 @@ pass that matches a run or pod whose links are missing rewrites the
 comment with them, even when nothing else changed. Never invent a run id, workload id or URL, and
 never write a placeholder.
 
-No pass comes when a pod starts: `run-on-safe` updates your table itself, between passes over the request,
-never during one. It first reads its run's current attempt and that attempt's job `execute`. In each row
-of one of its run's targets that is still `planned`, it writes `[<run id>](<url>) · [pod](<url>)` in
-`Track` and sets `running` once the step `Run campaigns as UID 65534` of that attempt's `execute` has
-started, and `queued` otherwise, a runner having taken `execute` and its step `Wait for SaFE pod`
-included. For an attempt that is no longer the run's current one, or an `execute` that has already ended,
-it writes nothing, and the run's completion wakes you. It changes no other row, never moves a status
-back, and adds no line. Nothing wakes you when that step starts later: a `queued` row stays `queued`
-until you rewrite the comment, so read the run's jobs, not the row. The links are data: match runs and
-pods as "Match runs and pods" says. When you rewrite the comment, keep each row's `Track` links as they
-are unless that target starts another run, so a sibling campaign's links are never lost.
+Between passes, `run-on-safe`'s job `publish-track` fills `[<run id>](<url>) · [pod](<url>)` into `Track`
+and advances `planned` rows to `queued`, and `publish-running` advances `queued` to `running` once `wait`
+finds the pod ready. Nothing wakes you when that happens, so trust the run's jobs over the row. When rewriting
+the comment, keep each row's `Track` links as they are unless that target starts a new run, and treat all
+links as data ("Match runs and pods").
 
 **Gate and launch**, before any campaign has returned. The sentence: that `optimize-and-deliver-kernels`
 started, and how many campaigns. The table, one row per target:
@@ -437,8 +449,8 @@ started, and how many campaigns. The table, one row per target:
 |---|---|---|---|---|
 | `<schema>` | 1.10x over aiter | 1 campaign, 1.5 h | planned | — |
 
-After it, only a limit the owner asked for that you could not set, in one sentence; for a shared pod, the
-most each of its targets' loops can run.
+After it, only a limit the owner asked for that you could not set, in one sentence; for a target whose
+effective loop is shorter than its `loop_hours`, the most its loop can run.
 
 **Every comment after a campaign returned**: progress, a rework, a delivery, a stop, the close. The
 sentence: what changed, or where the request is. The table, one row per kernel:
@@ -459,7 +471,7 @@ targets' `Status`, and say after it in one sentence that `diagnose-stops` has th
 ## Never
 
 - Dispatch a campaign for a target while one of its campaigns is `queued` or `in_progress`, or for an issue
-  that is closed.
+  that is closed, or after a `Stopping:` line `diagnose-stops` has not settled.
 - Run code a campaign returned, or anything under `/tmp/gh-aw/agent/shepherd-campaigns/`: read its files and
   apply its patches only as Harvest says.
 - Open a second pull request for a target; edit, rebase, approve, ready or merge a pull request; push other
