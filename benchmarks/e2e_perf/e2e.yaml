@@ -71,7 +71,7 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        frameworks: [sglang]
+        frameworks: [sglang, vllm]
   dsv4pro-fp4:
     display_name: DeepSeek-V4-Pro
     family: DeepSeek

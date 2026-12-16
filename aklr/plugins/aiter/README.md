@@ -192,12 +192,15 @@ read through the op's `contract.py`); a schema file's `inputs` and `outputs` ite
   trailing 1 is accepted too), `lifetime` and `description`. `lifetime` `weight` means address and value stay
   fixed across calls in production, `per_call` that they change on every call. `mutable` (only when `true`, on a
   required input such as a KV cache) lets the kernel write it in place; it is not required to, and the input shares
-  no byte with another input. The outputs and the mutable inputs are the op's mutable tensors
+  no byte with another input but those its `same_buffer_as` names: views of the same buffer at bytes the kernel
+  never writes, such as vLLM's KV cache groups' pages in the blocks of one buffer (DeepSeek-V4.1's SWA and
+  compressed pages). The outputs and the mutable inputs are the op's mutable tensors
   (`OpContract.mutable_tensors`): each is checked against the reference after a call, under its `error_bounds`;
   every other input must be left unchanged. `shared` (only when `true`, on a tensor input of a contract with
   `ranks`; `OpContract` refuses it on an output or without `ranks`) states that every rank of the group passes the
   same values, such as a tensor-parallel layer's replicated weights: the bench draws it from rank 0's seed on every
-  rank, a rank's other inputs from its own. Like `mutable`, it is not part of a schema file's text.
+  rank, a rank's other inputs from its own. Like `mutable` and `same_buffer_as`, it is not part of a schema file's
+  text.
 - `storage_shape` is the shape of the bytes the kernel receives: const axes are ints, var axes stay names or
   expressions such as `ceil_div(m, 256) * 256`. A 4-bit dtype packs two values into one stored element along the
   last dimension. For integers, call `storage_shape_of(tensor, point)` on the op's contract; from the json alone,

@@ -188,6 +188,30 @@ class TestScaleLayouts:
         assert (ones[padding] == pad).all()
 
 
+class TestStridedPages:
+    """``StridedPages``: a pool's pages each row-major, any distance apart."""
+
+    @staticmethod
+    def _holds(tensor: torch.Tensor) -> bool:
+        return bool(eval(semantics.StridedPages().storage_test(), {"T": tensor}))  # noqa: S307 -- the layout's own text
+
+    def test_encode_keeps_the_values_pages_apart(self) -> None:
+        pool = torch.arange(3 * 4 * 1 * 8, dtype=torch.uint8).view(3, 4, 1, 8)
+        stored = semantics.StridedPages().encode(pool)
+        assert torch.equal(stored, pool)
+        assert stored.stride(0) == 2 * 4 * 8
+        assert self._holds(stored) and self._holds(pool)
+
+    def test_storage_test(self) -> None:
+        """vLLM's layer pages, a block of a shared buffer apart, hold; pages closer than a
+        page, or rows not dense, do not."""
+        blocks = torch.zeros(5, 360 * 584, dtype=torch.uint8)
+        assert self._holds(blocks[:, 584:][:, : 32 * 584].view(5, 32, 1, 584))
+        overlapping = torch.zeros(4 * 1 * 8 + 4 * 8, dtype=torch.uint8).as_strided((5, 4, 1, 8), (8, 8, 8, 1))
+        assert not self._holds(overlapping)
+        assert not self._holds(torch.zeros(3, 1, 4, 8, dtype=torch.uint8).transpose(1, 2))
+
+
 def test_ranks_draw_shared_inputs_alike() -> None:
     """``row_major_inputs`` of another rank: its shared inputs are rank 0's, the rest its own."""
     case = OpCase.of("muse_spark_moe_tail@1.0")

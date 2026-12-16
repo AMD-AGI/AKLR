@@ -59,6 +59,7 @@ from ._layouts import (
     Layout,
     Preshuffle,
     RowMajor,
+    StridedPages,
     StridedRows,
     stored_inputs,
 )
@@ -102,6 +103,7 @@ __all__ = [
     "SharedPageRowsDistribution",
     "SparseTopkDistribution",
     "SqnrBound",
+    "StridedPages",
     "StridedRows",
     "ToleranceBound",
     "TopkStaticPlanDistribution",

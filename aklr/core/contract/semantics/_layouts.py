@@ -250,6 +250,26 @@ class KvSplitPages(Layout):
         )
 
 
+class StridedPages(Layout):
+    """A ``(pages, page_size, heads, width)`` pool whose pages are each row-major and any
+    distance apart, at least a page: a layer's pages in the blocks of vLLM's KV cache, which
+    keeps every KV cache group's pages of a block in one buffer. A row-major pool is one too."""
+
+    kind: Literal["strided_pages"] = "strided_pages"
+
+    def encode(self, tensor):
+        pages = tensor.flatten(1)
+        stored = pages.new_zeros(pages.shape[0], 2 * pages.shape[1])
+        stored[:, : pages.shape[1]] = pages
+        return stored[:, : pages.shape[1]].view(tensor.shape)
+
+    def storage_test(self):
+        return (
+            "T.stride()[1:] == (T.shape[2] * T.shape[3], T.shape[3], 1)"
+            " and T.stride(0) >= T.shape[1] * T.shape[2] * T.shape[3]"
+        )
+
+
 class StridedRows(Layout):
     """A ``(rows, heads, head_dim)`` or ``(rows, width)`` tensor whose rows are dense and
     any distance apart, at least a row: rows of a wider row-major buffer, as a query or a
@@ -279,6 +299,7 @@ LayoutUnion = Annotated[
     | GateUpInterleavedScales
     | Deepseekv4KvPages
     | KvSplitPages
+    | StridedPages
     | StridedRows,
     Field(discriminator="kind"),
 ]

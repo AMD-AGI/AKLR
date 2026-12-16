@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""The mono layer's api and its vLLM route.
+
+The op's kernel waits inside itself on every other rank of the TP group, so a rank that serves a call while another
+declines it leaves the first spinning until its wait gives up. Every decision here therefore reads only what is the
+same on every rank: the layer's kind, the step's rows, whether a graph is being captured, and the dispatcher's
+verdict, which the ranks agree on over the TP group at a key's first call. The kernel keeps its group's state (its
+peer buffer) in its own sources (``runtime.py``), over torch.distributed's default group, which is vLLM's TP group
+where the route serves; a wait past its deadline stops the launch on every rank. ``AKLR_DISABLE=
+deepseek_v41_mono_layer@1.0`` hands every call to vLLM's runner."""
+
+from __future__ import annotations
+
+import logging
+
+import torch
+import torch.distributed as dist
+
+from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm.hook import vllm_route
+from aklr.plugins.vllm.models.deepseek_v41.mono_layer.contract import DEEPSEEK_V41_MONO_LAYER
+from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import HC, MAX_ROWS, TOPK
+
+__all__ = ["deepseek_v41_mono_layer"]
+
+_LOGGER = logging.getLogger(__name__)
+_SEEN: set[str] = set()
+# the dispatcher's agreed verdict by (device, rows, the layer's kind, capturing)
+_VERDICTS: dict[tuple, FallbackReason | None] = {}
+# unread operands by device: a comb [rows, HC, HC] for a layer without a post owed, whose caller passes the first
+# pre-mix there, and a layer without compressed rows' top-k and block table
+_UNREAD: dict[torch.device, dict[str, torch.Tensor]] = {}
+
+
+@api(DEEPSEEK_V41_MONO_LAYER)
+def deepseek_v41_mono_layer(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    positions,
+    slots,
+    swa_cache,  # written in place
+    window_slots,
+    window_lens,
+    token_to_req,
+    topk_indices,
+    comp_block_table,
+    hc_fn,
+    hc_scale,
+    hc_base,
+    norm_weight,
+    wqkv,
+    wqkv_scale,
+    q_norm_weight,
+    kv_norm_weight,
+    wqb,
+    wqb_scale,
+    cos_sin,
+    sink,
+    woa,
+    woa_scale,
+    wob,
+    wob_scale,
+    ffn_hc_fn,
+    ffn_hc_scale,
+    ffn_hc_base,
+    ffn_norm_weight,
+    router_weight,
+    correction_bias,
+    w13,
+    w13_scale,
+    w2,
+    w2_scale,
+    shared_gate_up,
+    shared_gate_up_scale,
+    shared_down,
+    shared_down_scale,
+    comp_cache=None,
+    ratio=2,
+    fold=True,
+    topk=6,
+    tp_size=4,
+    layout="row_major",
+    out=None,
+    residual_out=None,
+    post_out=None,
+    comb_out=None,
+    pre_out=None,
+): ...
+
+
+def _once(reason: str) -> None:
+    if reason not in _SEEN:
+        _SEEN.add(reason)
+        _LOGGER.info("aklr DeepSeek-V4.1 mono layer falls back: %s", reason)
+
+
+def _unread(device: torch.device) -> dict[str, torch.Tensor]:
+    if device not in _UNREAD:
+        _UNREAD[device] = {
+            "comb": torch.zeros(MAX_ROWS, HC, HC, dtype=torch.float32, device=device),
+            "topk_indices": torch.full((MAX_ROWS, TOPK), -1, dtype=torch.int32, device=device),
+            "comp_block_table": torch.zeros(1, 1, dtype=torch.int32, device=device),
+        }
+    return _UNREAD[device]
+
+
+def _agreed(args, kwargs, key) -> FallbackReason | None:
+    """The dispatcher's verdict on the call, the same on every rank of vLLM's TP group: None where every rank's serves
+    it, else the reason of the first rank, in rank order, whose declines it. Agreed at a key's first call, which every
+    rank reaches at the same point, and kept for its later calls, but for NOT_WARMED: a Point warms at its first eager
+    call."""
+    if key in _VERDICTS:
+        return _VERDICTS[key]
+    from vllm.distributed import get_tp_group
+
+    served = deepseek_v41_mono_layer.serving(*args, **kwargs)
+    local = served.value if isinstance(served, FallbackReason) else None
+    group = get_tp_group().cpu_group
+    reasons = [None] * dist.get_world_size(group)
+    dist.all_gather_object(reasons, local, group=group)
+    verdict = next((FallbackReason(r) for r in reasons if r is not None), None)
+    if verdict is not FallbackReason.NOT_WARMED:
+        _VERDICTS[key] = verdict
+    return verdict
+
+
+def _out_of_contract(runner, select, outs, defer) -> str | None:
+    """What of the call no contract states, the same on every rank."""
+    if select is not None:
+        return "an index source's selection between its launches"
+    if outs is not None or defer or runner.pending:
+        return "a merged launch's buffers"
+    if runner.timeline or runner.generic:
+        return "a timeline or generic runner"
+    from vllm.distributed import get_tp_group
+
+    if get_tp_group().world_size != dist.get_world_size():
+        return "a TP group that is not the default group"
+    return None
+
+
+@vllm_route(
+    "vllm.models.deepseek_v41.amd.mono_decode.MonoDecodeLayer.__call__",
+    "vllm.models.deepseek_v41.amd.mono.runner.DSV41MonoLayer.forward",
+    versions=("0.35.0",),
+)
+def _forward(
+    self,
+    w,
+    x,
+    residual,
+    post_mix,
+    res_mix,
+    pre_mix,
+    positions,
+    slot_mapping,
+    swa_cache,
+    swa_indices,
+    swa_lens,
+    token_to_req,
+    topk_indices=None,
+    comp_cache=None,
+    comp_block_table=None,
+    outs=None,
+    fold=True,
+    select=None,
+    defer=False,
+):
+    """A decode step's layer that does not index (the target's and the DSpark draft's) in one launch a rank, from
+    vLLM's mono decode inputs: the step's rows of vLLM's SWA indices and top-k buffers, its caches as V4 records.
+    Returns what vLLM's runner does: (out, residual, post_mix, res_mix, pre_mix), fresh tensors."""
+    why = _out_of_contract(self, select, outs, defer)
+    if why is not None:
+        _once(why)
+        return FallbackReason.OUT_OF_CONTRACT
+    rows, a = x.shape[0], w.attn
+    if rows > MAX_ROWS:
+        return FallbackReason.OUT_OF_CONTRACT
+    heads, ratio, unread = a.wq_b.shape[0] // 512, a.ratio, _unread(x.device)
+    if not fold and res_mix.dim() != 3:  # the first layer's: the first pre-mix stands for the unread mixes
+        post_mix, res_mix = pre_mix.view(rows, HC, 1), unread["comb"][:rows]
+    comp = {}
+    if ratio:
+        comp = {"comp_cache": comp_cache.unsqueeze(2)}
+    else:
+        topk_indices, comp_block_table = unread["topk_indices"], unread["comp_block_table"]
+    args = (
+        x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache.unsqueeze(2),
+        swa_indices[:rows].view(rows, -1), swa_lens[:rows], token_to_req[:rows], topk_indices[:rows], comp_block_table,
+        w.hc_attn_fn, w.hc_attn_scale, w.hc_attn_base, w.attn_norm,
+        a.wqkv, a.wqkv_scale, a.q_norm, a.kv_norm, a.wq_b, a.wq_b_scale, a.cos_sin, a.attn_sink[:heads],
+        a.wo_a, a.wo_a_scale, a.wo_b, a.wo_b_scale,
+        w.hc_ffn_fn, w.hc_ffn_scale, w.hc_ffn_base, w.ffn_norm,
+        w.gate_w, w.bias, w.w13, w.w13_s, w.w2, w.w2_s, w.sgu, w.sgu_s, w.sw2, w.sw2_s,
+    )  # fmt: skip
+    kwargs = {
+        **comp,
+        "ratio": ratio,
+        "fold": fold,
+        "topk": self.topk,
+        "tp_size": self.tp,
+        "layout": "moe_shuffled",
+    }
+    capturing = torch.cuda.is_current_stream_capturing()
+    key = (x.device, rows, ratio, fold, self.experts, self.topk, self.swa_width, capturing)
+    reason = _agreed(args, kwargs, key)
+    if reason is not None:
+        _once(f"{rows} rows, ratio {ratio}, {self.experts} experts: {reason.value}")
+        return reason
+    served = deepseek_v41_mono_layer(*args, **kwargs)
+    if isinstance(served, FallbackReason):
+        raise RuntimeError(
+            f"aklr DeepSeek-V4.1 mono layer: this rank's dispatcher declines ({served.value}) a call every TP rank's "
+            "agreed to serve; the other ranks have launched it (AKLR_DISABLE=deepseek_v41_mono_layer@1.0 runs "
+            "vLLM's runner)"
+        )
+    return served

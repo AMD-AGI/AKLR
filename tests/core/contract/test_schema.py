@@ -287,6 +287,16 @@ class TestMutableInput:
         with pytest.raises(ValueError, match="delta_state: a mutable input is required"):
             _with_tensor(optional, "delta_state", present_when="has_delta_state")
 
+    def test_same_buffer_as_rules(self) -> None:
+        """``same_buffer_as`` is a mutable input's, and names other tensor inputs."""
+        contract = ContractRegistry.default().get("gdn_decode@1.0")
+        assert _with_tensor(contract, "delta_state", same_buffer_as=("conv_state",))
+        with pytest.raises(ValueError, match="projected_qkvz: only a mutable input has same_buffer_as"):
+            _with_tensor(contract, "projected_qkvz", same_buffer_as=("conv_state",))
+        for names in [("delta_state",), ("nothing",)]:
+            with pytest.raises(ValueError, match="delta_state: same_buffer_as names"):
+                _with_tensor(contract, "delta_state", same_buffer_as=names)
+
     def test_compare_checks_it(self) -> None:
         """``OpReference.check`` checks a state as the call leaves it: one element off its
         reference fails it."""

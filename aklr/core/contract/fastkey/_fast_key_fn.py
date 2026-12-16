@@ -132,9 +132,11 @@ class FastKeyFnGenerator(ClosureGenerator):
                 self.body += fill_statements("D = None", D=dt)
                 read = [ast.If(fill_expr("T is not None", T=name), read, [])]
             self.body += read
-        # the kernel writes a mutable input in place: it shares no byte with another input
+        # the kernel writes a mutable input in place: it shares no byte with another input,
+        # but those it names as views of its buffer (same_buffer_as)
         for name in self.contract.mutable_inputs:
-            self.body += self._overlap_checks(name, [n for n in self.inputs if n != name])
+            shares = {name, *self.inputs[name].same_buffer_as}
+            self.body += self._overlap_checks(name, [n for n in self.inputs if n not in shares])
 
     def _emit_layout(self) -> None:  # structure: allow S4 a generate() step
         variants = self.contract.layout_variants.by_name.values()

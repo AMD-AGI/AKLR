@@ -213,6 +213,10 @@ class OpContract(FrozenModel):
         for name, spec in inputs.items():
             if spec.mutable and (spec.present_when is not None or spec.lifetime != TensorLifetime.PER_CALL):
                 raise ValueError(f"{name}: a mutable input is required and per_call")
+            if spec.same_buffer_as and not spec.mutable:
+                raise ValueError(f"{name}: only a mutable input has same_buffer_as")
+            if unknown := sorted(set(spec.same_buffer_as) - (inputs.keys() - {name})):
+                raise ValueError(f"{name}: same_buffer_as names {unknown}, not other tensor inputs")
         presence_attrs = {n for n, a in self.attrs.items() if a.param_name is None}
         for axis, readers in self._axis_readers.items():
             first = tensors[readers[0]] if readers else None

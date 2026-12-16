@@ -35,6 +35,7 @@ aklr/plugins/
 │   ├── stack.py              runs each vLLM step from a CPython frame chunk of its own
 │   ├── layers/               routes from vLLM's layers to aiter's functions, mirrors vLLM's model_executor/layers/
 │   └── models/               routes from the model files vLLM runs uncompiled, mirrors vLLM's models/
+│       ├── deepseek_v41/     DeepSeek-V4.1-Flash on ROCm (vLLM's models/deepseek_v41/amd): its mono decode's layers
 │       └── muse_spark/       Muse Spark on ROCm (vLLM's models/muse_spark/amd)
 └── aiter/                    AKLR on aiter's side (aiter/README.md)
     └── provider/             AKLR as a kernel plugin of aiter: its ops, one package per op family
@@ -354,6 +355,31 @@ not what is computed, so it has no contract and no `aklr validate`.
   route, and against the route with vLLM's own all-reduce inside. On a step's own partials
   the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
   goes through RCCL there.
+
+## DeepSeek-V4.1-Flash's mono decode layer on vLLM
+
+`vllm/models/deepseek_v41/mono_layer/`, an op (`deepseek_v41_mono_layer@1.0`) and its route on vLLM 0.35.0's mono
+decode runner (`--monokernel`, `models/deepseek_v41/amd/mono`), TP4 on gfx950. vLLM runs each decoder layer of a
+decode step as two launches a rank (`DSV41MonoLayer.forward`: K1 the attention front, K2 the attention, its sum and
+the MoE); the op runs a layer that does not index as one, the kernel AKLR's SGLang DeepSeek-V4.1 port fused
+(sgl-amd-mono's launches, Apache-2.0, their sources in the schema files), here on vLLM's inputs: its SWA indices,
+and a compressed layer's top-k as vLLM's indices local to the request's compressed blocks, which the launch turns
+into slots through vLLM's block table itself.
+
+- Taken: the target's layers (384 experts, top 6, a 128-wide window; compress ratio 2, 1 or none) on verify steps of
+  1 to 6 rows, and the DSpark draft's (128 experts, top 3, 192-wide SWA indices) of 1, 2, 5 or 10 rows, as the
+  schema files list; with the post owed folded in or not (the first layer, after an Engram write). Measured 1.17x to
+  1.34x vLLM's two launches there; at 12 rows and more vLLM's are as fast, and the op is not taken.
+- Left to vLLM: an index source (its K1 hands the indexer its query), a merged or deferred launch, the timeline and
+  generic runners, a TP group that is not torch.distributed's default group, and steps of more than 16 rows.
+- vLLM's pools: every KV cache group's pages of a block are in one buffer, so a layer's SWA and compressed pages are
+  views of it a block (210240 bytes) apart, the two of a compressed layer at the same or nearby addresses in other
+  blocks. The contract states that (`StridedPages`, and `same_buffer_as` on the SWA pool, which the rows' records
+  are written into).
+- The ranks agree: the kernel waits on every rank of the group inside itself, so each decision reads what is the
+  same on every rank, and the dispatcher's verdict is agreed over the TP group at a layer kind's first call.
+- With `--monokernel` off vLLM's standard forward runs, and the route is never reached.
+- `AKLR_DISABLE=deepseek_v41_mono_layer@1.0` turns it off.
 
 ## Validation and tests
 

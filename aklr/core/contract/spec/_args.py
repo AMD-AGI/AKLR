@@ -79,6 +79,10 @@ class TensorSpec(FrozenModel):
     # inputs of a ranks contract only: every rank of the group passes the same values (a
     # tensor-parallel layer's replicated weights and activations), drawn once for the group
     shared: bool = False
+    # mutable inputs only: the inputs that may view the same buffer, never the bytes it
+    # writes (a layer's KV cache groups' pages in the blocks of one vLLM buffer); only
+    # their overlap with it is not declined
+    same_buffer_as: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _check(self) -> TensorSpec:

@@ -11,6 +11,7 @@ import torch
 
 import aklr.plugins.aiter.provider.gemm
 from aklr.core.contract.export import read_calls
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
@@ -254,6 +255,25 @@ class TestKernelDispatcher:
         before = conv_bytes.clone()
         assert dispatcher.dispatch(call) is FallbackReason.OUT_OF_CONTRACT
         assert torch.equal(conv_bytes, before)
+
+    def test_mutable_input_shares_its_buffer_as_declared(self, builder_registry: BuilderRegistry) -> None:
+        """A mutable input may view one buffer with the inputs it names (``same_buffer_as``):
+        vLLM's SWA and compressed pages of a DeepSeek-V4.1 layer, blocks of one buffer, pass
+        the key; another input in that buffer still falls back."""
+        base = OpCase.of("deepseek_v41_mono_layer@1.0").point
+        case = OpCase(base.model_copy(update={"layout_variant_name": "moe_shuffled"}))
+        codec = FastKeyCodec.from_contract(case.contract)
+        fast_key = FastKeyFnGenerator(codec, torch.device("cpu")).generate()
+        call = case.call(case.inputs())
+        swa, comp = call["swa_cache"], call["comp_cache"]
+        page = swa[0].numel()
+        blocks = torch.zeros(max(swa.shape[0], comp.shape[0]), page + comp[0].numel(), dtype=torch.uint8)
+        call["swa_cache"] = blocks[: swa.shape[0], :page].view(swa.shape)
+        call["comp_cache"] = blocks[: comp.shape[0], page:].view(comp.shape)
+        assert fast_key(call) == codec.to_fast_key(case.point)
+        sink = call["sink"]  # within the SWA pages' span, at the first compressed page
+        call["sink"] = blocks.view(-1)[page : page + 4 * sink.numel()].view(torch.float32).view(sink.shape)
+        assert fast_key(call) is None
 
     def test_failing_kernel_raises(
         self, builder_registry: BuilderRegistry, caplog: pytest.LogCaptureFixture
