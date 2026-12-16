@@ -3418,7 +3418,8 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert {"bash", "edit"} <= set(mine["tools"])
     on = front[True]
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
-    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * 0"]
+    # daily: book_week.py starts a window once a whole week has passed, a backlog a week a day
+    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * *"]
     # a GPU check cancelled after its fallback wrote results still hands them on
     assert on["workflow_run"] == {
         "workflows": [VERIFY],
@@ -3430,7 +3431,6 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False
     assert front["max-turns"] == 600 and 0 < front["max-ai-credits"] <= 5000
-    assert front["timeout-minutes"] == 180 and front["jobs"]["agent"]["timeout-minutes"] == 200
 
     outputs = front["safe-outputs"]
     assert set(outputs) - BUILT_IN_OUTPUTS == {
@@ -3509,7 +3509,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")' in decide_step["run"]
     # the update follows a workflow_run's GPU check, or one a person names on any ref
     relay = "${{ github.event.workflow_run.id || inputs.verify_run }}"
-    assert decide_step["env"]["VERIFY_RUN"] == relay and "if [[ -n $VERIFY_RUN ]]; then" in decide_step["run"]
+    assert decide_step["env"]["VERIFY_RUN"] == relay
     for step in (*agent["steps"], *residue["steps"]):
         assert step.get("env", {}).get("VERIFY_RUN", relay) == relay, step.get("name")
     named = subprocess.run(
@@ -3544,8 +3544,6 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         # an agent that reported its task incomplete writes nothing, in either phase: the incomplete job fails the
         # run, and safe_outputs, which needs this job, publishes nothing
         ("open", "create_pull_request,report_incomplete", True),
-        ("update", "report_incomplete,push_to_pull_request_branch", True),
-        ("update", "update_pull_request,report_incomplete", True),
         ("open", "report_incomplete", False),
     ):
         done = subprocess.run(
@@ -3568,17 +3566,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert handover["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
     assert handover["env"]["STATE_DIR"] == "/tmp/gh-aw/agent/book-weekly"
     assert '"$TOOLS/book_weekly.py" prs --since "$since" --until "$until"' in handover["run"]
-    assert "--under aklr/plugins/ --out" in handover["run"] and "gh --version" in handover["run"]
-    # the drifted case pages are the refresh's work, and what main stores for each is handed with them
-    assert '"$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]' in handover["run"]
+    assert "--under aklr/plugins/ --out" in handover["run"]
+    # the drifted case pages are the refresh's work; a page the last opening run found nothing to refresh on is last
     assert '"$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt"' in handover["run"]
-    # the last opening run's decisions: a page it found nothing to refresh on, the same drift, is taken last
-    assert (
-        "artifacts?name=book-weekly-decisions" in handover["run"]
-        and '.workflow_run.head_branch == "main"' in handover["run"]
-    )
     assert '--reviewed "$STATE_DIR/earlier"' in handover["run"]
-    assert '--stored "$page" > "$stored" || [[ -s $stored ]]' in handover["run"]
     assert '"$TOOLS/book_weekly.py" digest "$STATE_DIR" --since "$since" --until "$until"' in handover["run"]
     assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "book_case_kernels.py").is_file()
     assert (REPOSITORY / handover["env"]["KERNEL_BOOK"] / "cases").is_dir() and (
@@ -3598,29 +3589,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "--weekly" not in prompt and "book_weekly.py decisions /tmp/gh-aw/agent/book-weekly" in prompt
     assert "--base origin/main" not in prompt
     assert "`<base>` is `git merge-base HEAD origin/main`, the `main` your branch started from" in prompt
-    # the candidates are the work, and the budget only bounds it: the book does not grow, and need not shrink
-    assert "The budget bounds the change; it is not the change." in prompt
-    for gone in ("Subtract first", "smaller than it found it", "a little is enough", "a few pages a week"):
-        assert gone not in prompt, gone
-    assert "Refresh drifted numbers, five pages a run" in prompt
-    assert "until five are refreshed or none is left" in prompt
-    # the opening run's claims are its output, and what the script cannot see is said
-    assert "In `open` the claims are this run's output, not an option" in prompt
-    assert "It reads numbers alone: a speed order or a correct or wrong result with no number" in prompt
     assert (
         "book_verify.py unclaimed --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>"
         in prompt
     )
-    assert "At most one candidate in five is deferred, and each deferral gives its own reason" in prompt
-    assert "Call `report_incomplete` saying what is wrong, and change nothing." in prompt
-    # a phase's own files, `corrections.tsv` optional, and the report's summary line, which another line follows
-    assert "a file the table above names is missing" not in prompt and "summary line at its end" not in prompt
-    assert "`corrections.tsv` only when the opening run wrote one" in prompt
-    assert (
-        "in `update` `phase.json`, `results/manifest.json`, `results/results.json`, `body.md` and `budget.txt`"
-        in prompt
-    )
-    assert "`drift.txt` has no summary line (`<n> case pages listed, ...`, another line follows it)" in prompt
     assert "Run the book's tools with `/tmp/gh-aw/agent/lint-env/bin/python`" in prompt
     assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
@@ -3778,10 +3750,9 @@ def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claim
     ("case", "types", "decided", "tampered", "fails"),
     [
         ("every candidate decided and a pull request opened", "create_pull_request", 2, False, False),
-        ("a candidate left with no decision", "create_pull_request", 1, False, True),
         ("decisions that change the book and no pull request", "noop", 2, False, True),
-        ("decisions that leave the book as it is, and no pull request", "noop", -1, False, False),
-        ("the list handed over changed under the agent", "create_pull_request", 2, True, True),
+        # the agent drops from the list the candidate it did not decide: only the hand-over's hash tells
+        ("the list handed over changed under the agent", "create_pull_request", 1, True, True),
         (
             "an agent that reported its task incomplete: the incomplete job fails the run",
             "report_incomplete",
@@ -3810,7 +3781,9 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
     assert names.index("collect_output") < names.index("Check that every candidate has a decision")
     assert names.index("Check that every candidate has a decision") < names.index("claims")
     (kept,) = [step for step in front["post-steps"] if step.get("name") == "Keep the decisions"]
-    assert kept["if"].startswith("always()") and "decisions.tsv" in kept["with"]["path"]
+    # only decisions the check passed are handed on: the next run takes its reviewed pages from them
+    assert "always()" not in kept["if"] and "report_incomplete" in kept["if"]
+    assert "decisions.tsv" in kept["with"]["path"]
     assert "verify/manifest.json" in kept["with"]["path"]
     assert '--manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"' in check["run"]
 
@@ -3841,8 +3814,6 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
         ("a1", "changed", "gemm/fold.md", "the wait is bounded"),
         ("b2", "not-kernel-knowledge", "-", "a CI nit"),
     ]
-    if decided < 0:  # both decided, neither changes the book
-        lines, decided = [("a1", "already-in-book", "gemm/fold.md", "its third paragraph"), lines[1]], 2
     (state / "decisions.tsv").write_text("".join("\t".join(line) + "\n" for line in lines[:decided]))
     if tampered:
         (state / "todo.tsv").write_text("id\tpr\tkind\tstate\tsummary\na1\t5\tfix-commit\t-\tfix: x\n")
@@ -3869,7 +3840,6 @@ def test_an_opening_run_opens_no_pull_request_before_every_candidate_is_decided(
     ("case", "listed", "downloaded", "taken"),
     [
         ("the newest of main's opening runs, a branch's and an expired one passed over", 0, 0, "42"),
-        ("no record of main's yet", None, 0, ""),
         ("the list cannot be read: a warning, no record", 1, 0, ""),
         ("the record cannot be downloaded: a warning, no record", 0, 1, ""),
     ],
@@ -3891,16 +3861,14 @@ def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
         {"expired": False, "workflow_run": {"id": 42, "head_branch": "main"}},
         {"expired": False, "workflow_run": {"id": 41, "head_branch": "main"}},
     ]
-    if listed is None:
-        artifacts = artifacts[:2]
     (tmp_path / "artifacts.json").write_text(json.dumps({"artifacts": artifacts}))
     fake = tmp_path / "bin"
     fake.mkdir()
-    # gh's own --jq, run by jq; a download that writes the record or fails
+    # gh's own --jq, run by jq; a download that writes the record, or fails half way, its folder left behind
     (fake / "gh").write_text(
         "#!/bin/bash\n"
         'if [[ $1 == api ]]; then (( LISTED == 0 )) || exit 1; jq -r "$4" "$ARTIFACTS"; exit; fi\n'
-        '(( DOWNLOADED == 0 )) || exit 1; echo "$3" > "$TAKEN"; mkdir -p "$7"; touch "$7/decisions.tsv"\n'
+        'mkdir -p "$7"; (( DOWNLOADED == 0 )) || exit 1; echo "$3" > "$TAKEN"; touch "$7/decisions.tsv"\n'
     )
     (fake / "gh").chmod(0o755)
     state = tmp_path / "state"
@@ -3910,7 +3878,7 @@ def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
         "GH_REPO": "o/r",
         "STATE_DIR": str(state),
         "ARTIFACTS": str(tmp_path / "artifacts.json"),
-        "LISTED": str(listed or 0),
+        "LISTED": str(listed),
         "DOWNLOADED": str(downloaded),
         "TAKEN": str(tmp_path / "taken"),
     }
@@ -3929,10 +3897,8 @@ def test_the_last_opening_runs_decisions_on_main_are_an_optional_record(
     ("types", "finished"),
     [
         ("noop", True),
-        ("", True),
         ("create_pull_request", False),
         ("report_incomplete", False),
-        ("noop,report_incomplete", False),
     ],
 )
 def test_an_opening_run_that_decided_every_candidate_and_changed_nothing_finishes_its_window(

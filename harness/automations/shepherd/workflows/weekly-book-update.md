@@ -1,25 +1,18 @@
 ---
 name: weekly-book-update
 description: >-
-  The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the
-  GPU check it starts. Each Sunday, unless a book pull request of an earlier week is still
-  open, a script reads the pull requests merged into main from the day after the newest finished window (a merged
-  book pull request's, or one a run decided whole and changed nothing by) to the day before the run, in whole UTC
-  days (the seven days before the run when none is finished), those
-  that changed a kernel plugin: the tradeoffs and known limits their descriptions give, the review threads their
-  authors answered, their fix and revert commits, and main's later fixes of their plugin files; the case pages whose
-  numbers main no longer stores (book_case_kernels.py's DRIFT); and the book's budget. Its agent decides each
-  candidate and changes the book by them, refreshes at least five drifted pages, and keeps the book from growing;
-  a script refuses a run that left a candidate undecided. For each change only a GPU can confirm it writes a claim
-  and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages and
-  the files that map its case pages to kernels and nothing else. book-gpu-verify runs the claims on a CI GPU
-  node; when it ends, this workflow starts again on the pull request: it keeps what the GPUs confirmed, with their
-  numbers, takes back or rewrites the rest, and makes the pull request ready for review. A person reviews and merges
-  it.
+  The weekly change to the kernel optimization book (harness/automations/shepherd). A daily timer starts it once a
+  week has passed after the newest finished window and no book pull request is open (book_week.py); a script reads
+  that week's pull requests that changed a kernel plugin, the case pages whose numbers main no longer stores, and the
+  book's budget. Its agent decides each candidate, refreshes drifted pages, keeps the book from growing, writes a
+  claim and a throwaway test for each change only a GPU can confirm, and opens one draft pull request, labeled
+  book-weekly, that changes the book's pages and their kernel mappings alone. book-gpu-verify runs the claims on a
+  GPU node of a development workspace; when it ends, this workflow starts again on the pull request, keeps what the
+  GPUs confirmed, takes back or rewrites the rest, and makes it ready for review. A person reviews and merges it.
 
 on:
   schedule:
-    - cron: "13 13 * * 0"
+    - cron: "13 13 * * *"
   workflow_run:
     workflows: [book-gpu-verify]
     types: [completed]
@@ -98,7 +91,6 @@ steps:
         [[ ! -f $STATE_DIR/results/corrections.tsv ]] || mv "$STATE_DIR/results/corrections.tsv" "$STATE_DIR/"
         gh pr view "$(jq -r .pr "$STATE_DIR/phase.json")" --json body --jq .body > "$STATE_DIR/body.md"
       else
-        gh --version
         since=$(jq -r .since "$STATE_DIR/phase.json")
         until=$(jq -r .until "$STATE_DIR/phase.json")
         python3 "$TOOLS/book_weekly.py" prs --since "$since" --until "$until" --repo "$GH_REPO" --repo-dir . \
@@ -167,12 +159,13 @@ post-steps:
       python3 "$tools/book_weekly.py" decisions "$STATE_DIR" "${opened[@]}" \
         --manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"
   - name: Keep the decisions
-    if: always() && needs.gate.outputs.phase == 'open'
+    if: >-
+      needs.gate.outputs.phase == 'open' &&
+      !contains(steps.collect_output.outputs.output_types, 'report_incomplete')
     uses: actions/upload-artifact@v7.0.2
     with:
       name: book-weekly-decisions
       path: |
-        /tmp/gh-aw/agent/book-weekly/window.json
         /tmp/gh-aw/agent/book-weekly/todo.tsv
         /tmp/gh-aw/agent/book-weekly/drift.tsv
         /tmp/gh-aw/agent/book-weekly/decisions.tsv
@@ -492,8 +485,8 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, a one-line summary |
 | `digest.md` | `open`: the same candidates by pull request, each with its text; the drifted case pages; what was not read and why, counted |
 | `drift.txt` | `open`: `harness/scripts/kernel_book/book_case_kernels.py`'s report on `main`; its DRIFT lines name each Evidence line whose "speedup (µs)" pairs `main` no longer stores |
-| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:<page>`), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: the decision of the last run that found nothing to refresh on the same drift, taken last |
-| `drift_stored/<page>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page: what `main` stores today for each kernel the page maps |
+| `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:` and the page's name), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: the decision of the last run that found nothing to refresh on the same drift, taken last |
+| `drift_stored/<name>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page, by its name: what `main` stores today for each kernel the page maps |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
 | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
@@ -539,17 +532,11 @@ its id from `drift.tsv`, decided:
   of it measured since the stack changed).
 
 Take pages from the top of `drift.tsv` until five are refreshed or none is left; a page you do not take needs no
-line. `maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly --manifest
-/tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases` checks the table and
-the claims and prints its counts; a script after this run checks it again and refuses a pull request it fails.
+line. `book_weekly.py decisions` checks the table (Before the pull request); a script after this run checks it again
+and refuses a pull request it fails.
 
-This is most of the run, which has 180 minutes and 600 turns: one that defers a candidate before it has used half of
-either has not done its work. When the input is wrong, stop rather than work around it: a file this phase needs is
-missing (in `open` `phase.json`, `window.json`, `prs.jsonl`, `todo.tsv`, `digest.md`, `drift.txt`, `drift.tsv`,
-`budget.txt` and a `drift_stored/` file for each page of `drift.tsv`; in `update` `phase.json`,
-`results/manifest.json`, `results/results.json`, `body.md` and `budget.txt`; `corrections.tsv` only when the opening
-run wrote one), a candidate's `merged` day is outside the window, or `drift.txt` has no summary line (`<n> case pages
-listed, ...`, another line follows it). Call `report_incomplete` saying what is wrong, and change nothing.
+When a file this phase needs is missing or plainly wrong, call `report_incomplete` saying what is wrong, and change
+nothing.
 
 ## Order of the work
 
@@ -565,8 +552,8 @@ listed, ...`, another line follows it). Call `report_incomplete` saying what is 
    GPU must confirm), measured on two GPUs before it stays. The new number is what `main` keeps for the kernel now,
    since the GPUs time `main` as it is, not a run inside the window: `drift_stored/<page>.txt` (`python3
    harness/scripts/kernel_book/book_case_kernels.py --stored <page>`) gives it per kernel the page maps; a value
-   `main` stored before `stack.json` last changed (`git log -1 -- stack.json`, and `git log -1 -- <its folder>` for
-   the kernel's) is of another stack than the GPUs run: leave that kernel until `main` measures it again. A move
+   `main` stored before `stack.json` last changed (`drift.tsv`'s `kernels` lists the definitions written since) is of
+   another stack than the GPUs run: leave that kernel until `main` measures it again. A move
    under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the old number, and one within
    the spread of the window's own runs of that kernel is noise: a kernel whose numbers all moved less is left, and so
    is a size whose kernel time is under twice an empty kernel's on either ruler, or near that line
@@ -636,7 +623,7 @@ Each of these reached a pull request once; do not repeat them.
 - **A rule narrowed by its correction.** A correction adds the condition it found; it does not replace the rule
   it qualifies.
 - **A page removed with what only it carried.** Removals took kernels, shapes and M ranges no other page held,
-  and left ranges of an op's index routed to no page (Order of the work, 1).
+  and left ranges of an op's index routed to no page (Order of the work, 5).
 - **A reason nobody counted.** A body said nearly all of a page's numbers had drifted when most had not, and
   that pages were over a cap they were under. A count, share or cap in the body is one a tool printed or you
   counted.
@@ -645,9 +632,6 @@ Each of these reached a pull request once; do not repeat them.
   failure or its author's.
 - **Values squeezed to make the cut.** The per-size values of evidence lines were merged into ranges to save
   words. An evidence line is kept with its values or removed whole, with the statements that rest on it.
-- **The week put off in one sentence.** A run removed a few duplicates, left every candidate undecided with one
-  reason, and left the drifted numbers for a measurement `main` had already made. Each candidate is decided on its
-  own, and a page waits for the stack only when `drift.tsv` says `old`.
 
 ## Not in the book
 
@@ -670,7 +654,7 @@ before the pull request is ready. A statement that source or the ISA settles (`b
 public line, or says what this repository's source does and cites nothing (`CONTRIBUTING.md`), and needs no GPU; a
 number moved to another page, or a sentence shortened, with its numbers unchanged is no new claim. For each such
 change write a claim, and when it needs one a test, into `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs
-them on a CI GPU node, each on two GPUs, once this run has ended.
+them on a GPU node of a development workspace, each on two GPUs, once this run has ended.
 
 In `open` the claims are this run's output, not an option: a refreshed kernel and every number the change states
 anew go to the GPUs this week, or not into the book. `python3 -I harness/automations/shepherd/scripts/book_verify.py
@@ -694,9 +678,12 @@ and no script will tell you that it is missing.
 | `old_expect` | When the numbers of `old` and `new` differ, a number added included, what the `old` numbers would show, in the same form; a qualifier that keeps a number checks it at a size the old text covered and the new does not. A claim that meets its `old_expect` too is not confirmed: the check could not tell the old text from the new |
 
 A refresh is one claim per kernel, sharing no copy with another claim: `where` takes every size its new text gives a
-number for, sizes at a timer's floor aside, and an expect with `at` (`{"m": 1}`) checks each: `range` [v, v] on
-`main`'s value, or, where the window's own runs of the kernel spread wider than 4%, `within` their lowest and highest
-each 4% further out; a `range` checks the sizes of a stated range, and `old_expect` the page's numbers. A record moved
+number for, sizes at a timer's floor aside, and an expect with `at` (`{"m": 1}`) checks each size that moved 9% or
+more, the move at which `main`'s value and the page's stop overlapping within 4% each: `range` [v, v] on `main`'s
+value, or, where the window's own runs of the kernel spread wider than 4%, `within` their lowest and highest each 4%
+further out; a `range` checks the sizes of a stated range, and `old_expect` the page's numbers at the sizes checked.
+The other sizes go into the new evidence line unchecked one by one. A `tolerance` above 0.04 needs a larger move,
+(1 + t) / (1 − t) − 1, at each size it checks. A record moved
 out of `## Unverified records` is a new claim. A kernel whose folder holds another definition measured at the same
 sizes cannot be checked alone: leave its numbers.
 
@@ -751,7 +738,8 @@ branch started from:
   /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>`: no measured number added that no claim states.
 - `harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --corrections
   /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, prose words or bytes; as many prose words
-  removed as added; two pages removed for each page added; each page over a cap cut in what it is over. A correction, a narrowing, a retraction or a qualifier is never held back for words:
+  removed as added; two pages removed for each page added; each page over a cap cut in what it is over. A
+  correction, a narrowing, a retraction or a qualifier is never held back for words:
   list each in that table, one a line, tab-separated, `<page> <narrow|correct|retract|qualify> <old text> <new text>`
   (the texts as at `<base>` and in your commit, each on one line), and the budget leaves its words out. Every line of
   the table is in the body with its source; a line that is none of these four is a cut you did not make.
@@ -790,7 +778,7 @@ No commit trailer and no line in the body credits a model or a tool. An opening 
 it ends: when its decisions change the book it opens its pull request; when they leave the book as it is, or there
 was nothing to decide, it ends with `noop` and one line that says why. A script after it refuses one whose table
 fails `book_weekly.py decisions`, or whose decisions changed the book with no pull request. An update never ends
-with `noop`: it makes the pull request ready or writes a new claim.
+with `noop`: it makes the pull request ready.
 
 A pull request that changes a file other than the book's pages (`SKILL.md`, `profile.md` and the topic
 folders), the case pages' mappings to kernels (`harness/scripts/kernel_book/cases/*.json`) and the measured
