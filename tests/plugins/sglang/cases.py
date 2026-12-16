@@ -349,6 +349,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # GLM-5.3-Flash's K-pool indexer shrunk: 16 heads (32 on the model) and narrow projections; its
+    # 128-value heads and keys, no RoPE, an fp32 k_norm and weights_proj's bf16 values
+    PointSpec(
+        contract_id="dsa_kpool_indexer_prepare@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "q_lora_rank": 256, "n_heads": 16},
+        dtypes={
+            "x": "bfloat16",
+            "q_lora": "bfloat16",
+            "wq_b": "bfloat16",
+            "wk": "bfloat16",
+            "compress_gate": "bfloat16",
+            "weights_proj": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+            "index_key": "bfloat16",
+            "gate_score": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="dsa_indexer_key_prepare@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "n_positions": 64, "n_pages": 1},

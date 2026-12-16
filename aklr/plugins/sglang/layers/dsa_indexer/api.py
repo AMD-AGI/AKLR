@@ -9,10 +9,16 @@ from aklr.plugins.sglang.layers.dsa_indexer.contract import (
     DSA_INDEXER_KEY_PREPARE,
     DSA_INDEXER_PREPARE,
     DSA_INDEXER_PREPARE_FP8,
+    DSA_KPOOL_INDEXER_PREPARE,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE, ROPE_DIM
 
-__all__ = ["dsa_indexer_key_prepare", "dsa_indexer_prepare", "dsa_indexer_prepare_fp8"]
+__all__ = [
+    "dsa_indexer_key_prepare",
+    "dsa_indexer_prepare",
+    "dsa_indexer_prepare_fp8",
+    "dsa_kpool_indexer_prepare",
+]
 
 # Indexer's quantization, as deepseek_v2 builds it: one scale per 128 values, rounded up to a
 # power of two
@@ -75,6 +81,24 @@ def dsa_indexer_key_prepare(
     index_k_cache,
     k_norm_eps=1e-6,
     no_values=None,
+): ...
+
+
+@api(DSA_KPOOL_INDEXER_PREPARE)
+def dsa_kpool_indexer_prepare(
+    x,
+    q_lora,
+    wq_b,
+    wk,
+    compress_gate,
+    weights_proj,
+    k_norm_weight,
+    k_norm_bias,
+    k_norm_eps=1e-6,
+    q_fp8=None,
+    head_weights=None,
+    index_key=None,
+    gate_score=None,
 ): ...
 
 
@@ -252,13 +276,8 @@ def _linears(module):
 def _unquantized_bf16(layer) -> bool:
     """Whether a linear is unquantized, bf16 and unbiased: what replicated_linear replays."""
     import torch
-    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
 
-    return (
-        type(getattr(layer, "quant_method", None)) is UnquantizedLinearMethod
-        and layer.weight.dtype == torch.bfloat16
-        and getattr(layer, "bias", None) is None
-    )
+    return _unquantized(layer, torch.bfloat16)
 
 
 def _block_fp8(layer) -> bool:
@@ -382,3 +401,139 @@ def _key_arguments(module, hidden, positions, forward_batch, index_k_cache):
         "index_k_cache": index_k_cache,
         "k_norm_eps": module.k_norm.variance_epsilon,
     }
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.dsa_indexer_kpool.IndexerKPool._forward_cuda_target_verify",
+    versions=("1.0.0",),
+)
+def _kpool_forward_cuda_target_verify(
+    self,
+    x,
+    q_lora,
+    positions,
+    forward_batch,
+    layer_id,
+    act_quant,
+    metadata,
+    enable_dual_stream,
+    return_indices=True,
+):
+    """_forward_cuda_target_verify (a target verify's and a draft extend's rows) with its
+    preparation (_get_q_k_bf16, _compute_gate_score_if_missing, act_quant,
+    _get_logits_head_gate) as the op, then sglang's tail write on the op's key and gate score and
+    its scores and top-k on the op's query and head weights. sglang keeps the dual-stream
+    capture, a call for the keys alone, an indexer with RoPE, and projections, a k_norm or a
+    quantization other than the op's."""
+    import torch
+
+    hidden = _hidden_bf16(x)
+    if (
+        hidden is None
+        or not isinstance(q_lora, torch.Tensor)
+        or q_lora.dtype != torch.bfloat16
+        or enable_dual_stream
+        or not return_indices
+        or _kpool_module_falls_back(self)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    plan = metadata.attn_metadata.kpool_write_plan
+    weights_proj = _bf16_values(self.weights_proj.weight)
+    if plan is None or weights_proj is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    arguments = {
+        "x": hidden,
+        "q_lora": q_lora,
+        "wq_b": self.wq_b.weight,
+        "wk": self.wk.weight,
+        "compress_gate": self.index_kpool_compress_gate,
+        "weights_proj": weights_proj,
+        "k_norm_weight": self.k_norm.weight,
+        "k_norm_bias": self.k_norm.bias,
+        "k_norm_eps": self.k_norm.variance_epsilon,
+    }
+    reason = dsa_kpool_indexer_prepare.fallback_reason(**arguments)
+    if reason is not None:
+        return reason
+    result = dsa_kpool_indexer_prepare(**arguments)
+    if isinstance(result, FallbackReason):
+        return result
+    q_fp8, head_weights, index_key, gate_score = result
+    from sglang.srt.layers.attention.dsa.kpool_fp8_index import kpool_write_tail_and_maybe_compress
+    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
+
+    pool = get_token_to_kv_pool()
+    tail_k, tail_score = pool.get_compress_tail_buffers(layer_id)
+    # the write plan's rows alone, as sglang writes: the rows after them are the graph's padding
+    written = plan.req.shape[0] * plan.num_draft_tokens
+    kpool_write_tail_and_maybe_compress(
+        pool=pool,
+        buf=pool.get_index_k_with_scale_buffer(layer_id=layer_id),
+        key=index_key[:written],
+        score=gate_score[:written],
+        tail_k=tail_k,
+        tail_score=tail_score,
+        ape=self.index_kpool_compress_ape,
+        req_pool_indices=plan.req,
+        write_start=plan.write_start,
+        tail_logical_start=plan.tail_logical_start,
+        write_loc=plan.write_loc,
+        out_cache_loc=forward_batch.out_cache_loc[:written],
+        num_draft_tokens=plan.num_draft_tokens,
+        round_scale=self.scale_fmt is not None,
+        effective_n_per_batch=plan.effective_n_per_batch,
+    )
+    # [tokens, heads, 1], as _get_logits_head_gate returns them
+    return self._get_topk_paged(forward_batch, layer_id, q_fp8, head_weights.unsqueeze(-1), metadata)
+
+
+def _kpool_module_falls_back(module) -> bool:
+    """Whether the K-pool layer prepares its query and keys other than the op: RoPE in the
+    indexer, an RMSNorm or unbiased k_norm, another head width or quantization, fnuz fp8,
+    quantized or biased wq_b or wk, a weights_proj or a compress gate of another dtype, or a
+    LoRA adapter on a projection."""
+    import torch
+    from sglang.kernels.ops.quantization.fp8_kernel import is_fp8_fnuz
+    from sglang.srt.layers.layernorm import LayerNorm
+
+    k_norm = module.k_norm
+    gate = module.index_kpool_compress_gate
+    return (
+        (not module.skip_rope and module.rope_head_dim > 0)
+        or not isinstance(k_norm, LayerNorm)
+        or not (k_norm.elementwise_affine and k_norm.use_bias)
+        or k_norm.weight.dtype != torch.float32
+        or module.head_dim != HEAD_DIM
+        or (module.block_size, module.scale_fmt) != (_QUANT_BLOCK, _SCALE_FMT)
+        or is_fp8_fnuz()
+        or not (_unquantized_bf16(module.wq_b) and _unquantized_bf16(module.wk))
+        or not _unquantized(module.weights_proj, torch.float32)
+        or gate.dtype != torch.bfloat16
+        or any(getattr(getattr(module, name), "set_lora", False) for name in ("wq_b", "wk", "weights_proj"))
+    )
+
+
+def _unquantized(layer, dtype) -> bool:
+    """Whether a linear is unquantized, of ``dtype`` and unbiased."""
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    return (
+        type(getattr(layer, "quant_method", None)) is UnquantizedLinearMethod
+        and layer.weight.dtype == dtype
+        and getattr(layer, "bias", None) is None
+    )
+
+
+def _bf16_values(weight):
+    """A float32 weight's values in bf16, made once per tensor; None where a value is not a bf16
+    value, or inside a graph capture that would have to make them (the check reads the device)."""
+    import torch
+
+    held = getattr(weight, "_aklr_bf16_values", None)
+    if held is None:
+        if weight.is_cuda and torch.cuda.is_current_stream_capturing():
+            return None
+        values = weight.detach().to(torch.bfloat16)
+        held = values if torch.equal(values.float(), weight.detach()) else False
+        weight._aklr_bf16_values = held
+    return None if held is False else held
