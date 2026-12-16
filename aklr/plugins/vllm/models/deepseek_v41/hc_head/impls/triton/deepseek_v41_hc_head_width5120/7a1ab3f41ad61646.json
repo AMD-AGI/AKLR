@@ -1,0 +1,152 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_hc_head_width5120",
+  "contract_id": "deepseek_v41_hc_head@1.0",
+  "description": "With the 4 mHC streams of a row: each stream j = bf16(sum over i of comb[i, j] * residual[i] + post[j] * x), every product and sum in float32 (vLLM's mhc_post_torch); out = bf16(sum over j of pre[j] * stream j), accumulated in float32 from 0 in stream order (vLLM's hc_collapse_triton).",
+  "op_type": "hc_head",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows: the draft's positions of a step."
+    },
+    "width": {
+      "type": "const",
+      "value": 5120,
+      "description": "Hidden width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The last layer's output: the branch its owed post adds to every stream."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams the last layer read."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        4,
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The owed post's weight of the branch, a value a stream."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The owed post's mix of the streams: comb[i, j] takes stream i into j."
+    },
+    "pre": {
+      "shape": [
+        "n_tokens",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The last layer's pre-mix: the collapse's weight of each stream."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The head's hidden state, before the final norm."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The head of DeepSeek-V4.1's DSpark draft in one launch: a program a (row, block of the width) settles the owed\npost on its block of the four streams (float32, each stream to bf16) and collapses them by the pre-mix (float32 from\n0 in stream order, to bf16), as vLLM's mhc_post_torch and hc_collapse_triton do in seven launches.\"\"\"\n\nimport triton\nimport triton.language as tl\n\nBLOCK = 1024\n\n\n@triton.jit\ndef _hc_head(X, R, POST, COMB, PRE, OUT, WIDTH: tl.constexpr, HC: tl.constexpr, BLOCK: tl.constexpr):\n    t = tl.program_id(0).to(tl.int64)\n    cols = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)\n    keep = cols < WIDTH\n    x = tl.load(X + t * WIDTH + cols, mask=keep, other=0.0).to(tl.float32)\n    acc = tl.zeros((BLOCK,), dtype=tl.float32)\n    for j in tl.static_range(HC):\n        mixed = tl.zeros((BLOCK,), dtype=tl.float32)\n        for i in tl.static_range(HC):\n            r = tl.load(R + (t * HC + i) * WIDTH + cols, mask=keep, other=0.0).to(tl.float32)\n            mixed += tl.load(COMB + (t * HC + i) * HC + j) * r\n        stream = (mixed + tl.load(POST + t * HC + j) * x).to(tl.bfloat16).to(tl.float32)\n        acc += tl.load(PRE + t * HC + j) * stream\n    tl.store(OUT + t * WIDTH + cols, acc.to(tl.bfloat16), mask=keep)\n\n\ndef run(*, x, residual, post, comb, pre, out):\n    rows, width = x.shape\n    _hc_head[(rows, triton.cdiv(width, BLOCK))](\n        x, residual, post, comb, pre, out, WIDTH=width, HC=residual.shape[1], BLOCK=BLOCK, num_warps=4\n    )\n"
+      }
+    ]
+  }
+}
