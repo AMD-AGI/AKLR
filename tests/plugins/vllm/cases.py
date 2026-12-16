@@ -882,7 +882,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
         },
         attrs={"fold": True, "rows_per_request": 6, "topk": 6, "tp_size": 4},
-        layout_variant_name="moe_shuffled",
+        layout_variant_name="preshuffled",
     ),
     # DeepSeek-V4.1-Flash's mono ratio-2 KV source on vLLM shrunk to eight experts: a verify step of six rows at
     # positions 119 .. 124, writing three groups' records and keys, seeing up to 62 keys of one index page
@@ -970,7 +970,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
         },
         attrs={"fold": True, "rows_per_request": 6, "topk": 6, "tp_size": 4},
-        layout_variant_name="moe_shuffled",
+        layout_variant_name="preshuffled",
     ),
     # DeepSeek-V4.1-Flash's mono candidate source on vLLM shrunk to eight experts: a verify step of six rows at
     # positions 119 .. 124, writing their records and keys, seeing up to 125 keys of one index page, each row's
@@ -1057,7 +1057,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
         },
         attrs={"fold": True, "rows_per_request": 6, "topk": 6, "tp_size": 4},
-        layout_variant_name="moe_shuffled",
+        layout_variant_name="preshuffled",
     ),
     # DeepSeek-V4.1-Flash's greedy verify tail shrunk to 64 columns a rank: two requests of three drafts, at
     # synthetic acceptance rates

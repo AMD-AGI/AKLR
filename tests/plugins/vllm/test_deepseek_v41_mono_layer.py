@@ -7,6 +7,7 @@ layers' calls. The route hands a capture to the next layer's call where that cal
 launch writes it, or its fallback makes vLLM's), and makes vLLM's capture where the call does not reach that route,
 or where the call does not take it."""
 
+import inspect
 import sys
 import types
 from types import SimpleNamespace
@@ -152,3 +153,82 @@ def test_steps_without_a_capture_between_two_calls_are_vllms():
         m = Model([Layer(i) for i in range(LAYERS)], captures=captures)
         assert run(m) is FallbackReason.OUT_OF_CONTRACT
         assert all(layer.calls == 0 for layer in m.layers)
+
+
+# The dense linears a call hands the op: vLLM's MXFP8 linears keep their weight row-major for the mono decode and a
+# copy in aiter's (16, 16) preshuffle for aiter's GEMMs (``weight_preshuffled``); the op reads wqkv, wq_b and wo_b
+# from the copies where the layer has all three.
+DEFERS = _route("vllm.models.deepseek_v41.amd.mono_decode.MonoDecodeLayer._defers")
+TP, MONO_ROWS = 4, 6
+
+
+@pytest.fixture
+def tp_group(monkeypatch):
+    """vLLM's TP group of four ranks on the default group, every rank answering as this one, outside a capture."""
+    module = types.ModuleType("vllm.distributed")
+    module.get_tp_group = lambda: SimpleNamespace(cpu_group=object(), world_size=TP)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: TP)
+
+    def all_gather_object(object_list, obj, group=None):
+        object_list[:] = [obj] * len(object_list)
+
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+
+
+def linears(copies):
+    """A layer's attention linears; ``copies``: which of fused_wqa_wkv, wq_b and wo_b keep a preshuffled copy."""
+    names = ("fused_wqa_wkv", "wq_b", "wo_b")
+    return {n: SimpleNamespace(weight_preshuffled=torch.zeros(1) if n in copies else None) for n in names}
+
+
+def asked(monkeypatch, attn_linears):
+    """What the op is asked to serve (its arguments by name) for a ratio-0 layer's call of MONO_ROWS rows through
+    vLLM's mono decode, ``_defers`` then the runner's forward, with ``attn_linears`` (``linears``)."""
+    seen = []
+
+    def serving(*args, **kwargs):
+        seen.append(inspect.signature(api.deepseek_v41_mono_layer).bind_partial(*args, **kwargs).arguments)
+        return FallbackReason.NOT_WARMED
+
+    monkeypatch.setattr(api.deepseek_v41_mono_layer, "serving", serving)
+    t = torch.zeros
+    attn = SimpleNamespace(
+        wqkv=t(1), wqkv_scale=t(1), q_norm=t(1), kv_norm=t(1), wq_b=t(2 * 512, 1), wq_b_scale=t(1), cos_sin=t(1),
+        attn_sink=t(2), wo_a=t(1), wo_a_scale=t(1), wo_b=t(1), wo_b_scale=t(1), ratio=0,
+    )  # fmt: skip
+    w = SimpleNamespace(attn=attn, **{n: t(1) for n in (
+        "hc_attn_fn", "hc_attn_scale", "hc_attn_base", "attn_norm", "hc_ffn_fn", "hc_ffn_scale", "hc_ffn_base",
+        "ffn_norm", "gate_w", "bias", "w13", "w13_s", "w2", "w2_s", "sgu", "sgu_s", "sw2", "sw2_s",
+    )})  # fmt: skip
+    layer = SimpleNamespace(attn=SimpleNamespace(**attn_linears))
+    decode = SimpleNamespace(next_layer=None, weights=lambda layer: w)
+    runner = SimpleNamespace(
+        pending=False, timeline=False, generic=False, experts=384, topk=6, tp=TP, swa_width=128
+    )
+    assert DEFERS(decode, layer, runner, MONO_ROWS) is FallbackReason.OUT_OF_CONTRACT
+    rows = MONO_ROWS
+    reason = FORWARD(
+        runner, w, t(rows, HIDDEN), t(rows, HC, HIDDEN), t(rows, HC, 1), t(rows, HC, HC), t(rows, HC),
+        t(rows, dtype=torch.long), t(rows, dtype=torch.long), t(4, 64, 584, dtype=torch.uint8),
+        t(rows, 1, 128, dtype=torch.int32), t(rows, dtype=torch.int32), t(rows, dtype=torch.int32),
+    )  # fmt: skip
+    assert reason is FallbackReason.NOT_WARMED
+    (call,) = seen
+    return call, w.attn
+
+
+def test_a_layer_with_preshuffled_copies_hands_them(monkeypatch, tp_group):
+    attn_linears = linears(("fused_wqa_wkv", "wq_b", "wo_b"))
+    call, _ = asked(monkeypatch, attn_linears)
+    assert call["layout"] == "preshuffled"
+    assert call["wqkv"] is attn_linears["fused_wqa_wkv"].weight_preshuffled
+    assert call["wqb"] is attn_linears["wq_b"].weight_preshuffled
+    assert call["wob"] is attn_linears["wo_b"].weight_preshuffled
+
+
+def test_a_layer_without_every_copy_hands_the_row_major_weights(monkeypatch, tp_group):
+    call, attn = asked(monkeypatch, linears(("fused_wqa_wkv", "wq_b")))
+    assert call["layout"] == "moe_shuffled"
+    assert call["wqkv"] is attn.wqkv and call["wqb"] is attn.wq_b and call["wob"] is attn.wo_b

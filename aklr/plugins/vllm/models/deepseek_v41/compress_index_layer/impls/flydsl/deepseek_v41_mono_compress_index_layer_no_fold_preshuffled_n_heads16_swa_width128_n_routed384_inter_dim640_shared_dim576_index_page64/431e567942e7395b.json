@@ -1,13 +1,13 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_mono_layer_no_compressed_ratio0_topk3_moe_shuffled_n_heads16_swa_width192_n_routed128_inter_dim640_shared_dim576",
-  "contract_id": "deepseek_v41_mono_layer@1.0",
-  "description": "A DeepSeek-V4.1-Flash decoder layer that does not index, on one rank of the TP group, in one launch, as vLLM's mono decode runs it on a step of at most 16 rows. With a post owed (fold), each stream k of the residual first takes ((post_k x + comb_0k r_0) + comb_1k r_1) + comb_2k r_2 + comb_3k r_3 in f32, rounded to bf16. The attention seam: the mixes are hc_fn times the four streams' columns over their RMS (sum of squares / (4 hidden) + 1e-20); pre = sigmoid(mix hc_scale[0] + hc_base) + 1e-6, post = 2 sigmoid(mix hc_scale[1] + hc_base), comb = 20 Sinkhorn rounds (eps 1e-6) of softmax(mix hc_scale[2] + hc_base); the layer input is the streams weighted by the call's pre, each product rounded, then RMSNorm (eps 1e-20) by norm_weight to bf16; wqkv_a's input is the MXFP8 of bf16(bf16(layer input) norm_weight) without the RMSNorm's rstd, which q_norm and kv_norm cancel. The front: wqkv_a's q_a and latent rounded to bf16, q = q_norm(q_a) to bf16 in MXFP8 through wq_b to bf16, its rope dims 448.. turned GPT-J style at the row's position; kv = kv_norm(latent), its rope dims turned, written at the row's slot of swa_cache as a V4 record: the nope dims E4M3 at a 64-block's scale 2^ceil(log2(max(amax, 1e-4) / 448)), the rope dims bf16. Each row's keys: with ratio > 0 its first min((position + 1) // ratio, 512) top-k indices, each local index i >= 0 the record comp_block_table[token_to_req, i // comp_page] * comp_page + i % comp_page of comp_cache, then its window_lens window slots (>= 0) of swa_cache. Each head attends them (scores q . k / sqrt(512), the head's sink in the softmax's denominator), its output's rope dims turned back; each group's eight heads' outputs (bf16, then MXFP8) through wo_a in MXFP8 through wo_b, summed over the group in rank order to bf16: the attention's output. The FFN seam folds it into the streams by the attention seam's post and comb and mixes them by ffn_hc_fn as the attention seam does, the layer input weighted by its pre, then RMSNorm by ffn_norm_weight. The MoE on it: router logits in f32, sqrt(softplus) scores, the topk experts by score plus correction_bias, weights the renormalized scores times 1.5; each expert down(silu(min(gate, 10)) * clamp(up, -10, 10)) on its MXFP4 weights and MXFP8 activations, the shared expert the same on its MXFP8 weights at weight 1, the routed and shared outputs summed over the group in rank order (out). The outputs are the FFN seam's streams (residual_out) and mixes (post_out, comb_out, pre_out), which the next layer folds out with. A call with out_partial leaves out as this rank's partial for the next layer's call to sum (x_partial), in place of the group's last sum, and with shard_out its FFN seam by this rank's columns, which the next call's attention seam takes with shard_in. With capture, the call also writes aux: each row's mean over the streams its attention seam reads, the hidden state the DSpark draft takes of the layer's input.",
-  "op_type": "mono_layer",
+  "name": "deepseek_v41_mono_compress_index_layer_no_fold_preshuffled_n_heads16_swa_width128_n_routed384_inter_dim640_shared_dim576_index_page64",
+  "contract_id": "deepseek_v41_mono_compress_index_layer@1.0",
+  "description": "A DeepSeek-V4.1-Flash KV source of compress ratio 2 on one rank of the TP group, in one launch, as vLLM's mono decode runs it on one request's verify step: deepseek_v41_mono_index_layer (ratio 2, dense) with the step's compressed rows and index keys written first. The compressor: each row's kv_score = the layer input (bf16) through comp_wkv_gate in f32, its kv then score halves; the row's raw kv_score into its ring slot. A row at an odd position p closes group p // 2 with the row before it: the first row with ring row (s - 1) % 8 of its slot s's page, as read before the step's writes (pooled = (kv_p w_p + kv_c w_c) / (w_p + w_c), w = exp(score less the pair's elementwise max)), any other with the step's row before it (pooled = the kvs weighted by the scores' softmax over the pair); latent = RMSNorm(pooled, eps 1e-20) by comp_norm_weight, to bf16. Unless the row is a pad (slot -1), the latent's V4 record (its rope dims turned GPT-J style at position 2 (p // 2)) goes into comp_cache at compressed slot comp_block_table[token_to_req, i // comp_page] * comp_page + i % comp_page, i = p // 2; its index key, k = bf16(latent index_wk^T), k_norm (RMSNorm eps 1e-20 by index_k_norm_weight) to bf16, dims 64.. turned at position 2 (p // 2), each product sum to bf16, in aiter's one-step MXFP4 (as the index query), goes into index_k at entry i of the request's index blocks. Then the index layer's selection over keys 0 .. (p + 1) // 2 - 1 of each row (every key, in order, where they are 512 or fewer) and the layer's attention on the updated compressed cache.",
+  "op_type": "compress_index_layer",
   "axes": {
     "n_tokens": {
       "type": "var",
-      "description": "Rows in this call: the step's tokens, one token tile at most."
+      "description": "Rows in this call: one request's verify step."
     },
     "n_heads": {
       "type": "const",
@@ -53,8 +53,16 @@
     },
     "swa_width": {
       "type": "const",
-      "value": 192,
+      "value": 128,
       "description": "vLLM's SWA indices a row: the window, plus the block's keys for the DSpark draft."
+    },
+    "n_comp_pages": {
+      "type": "var",
+      "description": "Pages of the compressed cache."
+    },
+    "comp_page": {
+      "type": "var",
+      "description": "Records a compressed page."
     },
     "n_requests": {
       "type": "var",
@@ -66,7 +74,7 @@
     },
     "n_routed": {
       "type": "const",
-      "value": 128,
+      "value": 384,
       "description": "Routed experts: the router's rows."
     },
     "inter_dim": {
@@ -103,15 +111,30 @@
       "type": "const",
       "value": 18,
       "description": "32-blocks of the shared intermediate."
+    },
+    "n_index_pages": {
+      "type": "var",
+      "description": "Pages of the index-K cache."
+    },
+    "index_page": {
+      "type": "const",
+      "value": 64,
+      "description": "Keys an index-K page."
+    },
+    "n_index_blocks": {
+      "type": "var",
+      "description": "Index blocks the request's table row holds: at least its keys', at most 16384's."
+    },
+    "n_state_pages": {
+      "type": "var",
+      "description": "Pages of the compressor's ring, 8 rows each."
     }
   },
   "attrs": {
-    "compressed": false,
-    "ratio": 0,
-    "fold": true,
-    "topk": 3,
-    "tp_size": 4,
-    "capture": false
+    "fold": false,
+    "rows_per_request": 6,
+    "topk": 6,
+    "tp_size": 4
   },
   "inputs": {
     "x": {
@@ -184,12 +207,17 @@
       ],
       "dtype": "int64",
       "distribution": {
-        "kind": "int_range",
-        "lo": 0,
-        "hi": "n_positions - 1",
-        "distinct": false
+        "kind": "verify_batch",
+        "field": "positions",
+        "requests": 1,
+        "steps": "n_tokens",
+        "context": "min(min(n_positions, 2 * n_index_blocks * index_page), 2 * n_table_blocks * comp_page)",
+        "kv_slots": "min(min(n_positions, 2 * n_index_blocks * index_page), 2 * n_table_blocks * comp_page)",
+        "slots": 8,
+        "cache_slots": 1,
+        "ring": 4
       },
-      "description": "Each row's position."
+      "description": "Each row's position, consecutive: row t at the first row's p + t (one request's verify step). A row at p sees (p + 1) // 2 index keys and compressed rows."
     },
     "slots": {
       "shape": [
@@ -239,7 +267,7 @@
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": 192,
+        "hi": 128,
         "distinct": false
       },
       "description": "The window slots each row attends."
@@ -256,45 +284,6 @@
         "distinct": false
       },
       "description": "Each row's request: its row of comp_block_table."
-    },
-    "topk_indices": {
-      "shape": [
-        "n_tokens",
-        512
-      ],
-      "dtype": "int32",
-      "distribution": {
-        "kind": "int_range",
-        "lo": -1,
-        "hi": -1,
-        "distinct": false
-      },
-      "description": "Each row's top-512 compressed rows, local to its request's compressed blocks; -1: none. Unread where the layer is not compressed."
-    },
-    "aux": {
-      "shape": [
-        "n_tokens",
-        5120
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Written in place with capture (else untouched): each row's mean over the four streams the attention seam reads (the owed post folded in), the f32 sum of their bf16 values in stream order times 1/4, to bf16; with shard_in, this rank's columns alone."
-    },
-    "comp_block_table": {
-      "shape": [
-        "n_requests",
-        "n_table_blocks"
-      ],
-      "dtype": "int32",
-      "distribution": {
-        "kind": "int_range",
-        "lo": 0,
-        "hi": 0,
-        "distinct": false
-      },
-      "description": "Each request's compressed blocks: the pages of comp_cache. Unread where the layer is not compressed."
     },
     "hc_fn": {
       "shape": [24, 20480],
@@ -648,6 +637,148 @@
       "shape": null,
       "dtype": "bool",
       "description": "Whether residual_out's columns outside this rank's slice are left unwritten, for the next layer's call to take with shard_in. Taken with out_partial on a call of at most 16 rows; else residual_out is written whole."
+    },
+    "comp_cache": {
+      "shape": [
+        "n_comp_pages",
+        "comp_page",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "This layer's compressed cache, as swa_cache's: the step's closed groups' records written."
+    },
+    "comp_block_table": {
+      "shape": [
+        "n_requests",
+        "n_table_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_comp_pages - 1",
+        "distinct": false
+      },
+      "description": "Each request's compressed blocks: the pages of comp_cache."
+    },
+    "index_wqb": {
+      "shape": [4096, 1280],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 1280
+      },
+      "description": "The indexer's wq_b: each index head's 128 rows over q_norm's output."
+    },
+    "index_wqb_scale": {
+      "shape": [128, 40],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 120,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "Its E8M0 scale code per 32 x 32 block."
+    },
+    "index_weights_proj": {
+      "shape": [32, 5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 5120
+      },
+      "description": "The indexer's weights_proj: a row an index head over the layer input."
+    },
+    "index_k": {
+      "shape": [
+        "n_index_pages",
+        "index_page",
+        1,
+        68
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "mxfp4_index_k_cache"
+      },
+      "description": "The index keys of the earlier layer (its compressed rows'), aiter's MXFP4 cache pages of index_page keys: a page's keys' 128 E2M1 values two a byte, 32 keys a run, a run chunk g's 16 B of its 32 keys in turn (key e's at page byte (e // 32) * 2048 + g * 512 + (e % 32) * 16), then their E8M0 codes (key e's code of dims 32 s .. 32 s + 31 at index_page * 64 + (e // 32) * 128 + (s % 2) * 64 + (e % 32) * 2 + s // 2). The step's closed groups' keys written."
+    },
+    "index_block_table": {
+      "shape": [
+        1,
+        "n_index_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_index_pages - 1",
+        "distinct": true
+      },
+      "description": "The request's index blocks, distinct: key i of a row is page index_block_table[0, i // index_page], entry i % index_page."
+    },
+    "comp_wkv_gate": {
+      "shape": [1024, 5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 5120
+      },
+      "description": "The compressor's fused_wkv_wgate: 512 kv rows, then 512 score rows, over the layer input."
+    },
+    "comp_norm_weight": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The compressor's RMSNorm weight."
+    },
+    "comp_state": {
+      "shape": [
+        "n_state_pages",
+        8,
+        1,
+        1024
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The compressor's ring (vLLM's CompressorStateCache): pages of 8 float32 rows, a row a position's raw kv then score projection."
+    },
+    "comp_state_slots": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "ring_slots",
+        "blocks": "n_state_pages",
+        "ring": 8
+      },
+      "description": "Each row's ring slot (vLLM's state slot mapping): 8 b + position % 8 of its request's ring page b."
+    },
+    "index_wk": {
+      "shape": [128, 512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 512
+      },
+      "description": "The indexer's wk: an index key's 128 rows over the compressed latent."
+    },
+    "index_k_norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The indexer's k_norm weight."
     }
   },
   "outputs": {
@@ -693,33 +824,51 @@
       ],
       "dtype": "float32",
       "description": "The FFN sublayer's pre: sigmoid(mix) + 1e-6, each stream's weight in its input."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_tokens",
+        512
+      ],
+      "dtype": "int32",
+      "description": "Each row's top-512 keys (compressed positions) in any order, -1 past them: vLLM's topk_indices_buffer rows."
     }
   },
   "workloads": [
     {
       "axes": {
-        "n_tokens": 1,
-        "n_positions": 4096,
+        "n_tokens": 6,
+        "n_positions": 128,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 2,
+        "n_index_pages": 3,
+        "n_index_blocks": 2,
+        "n_state_pages": 16
       },
       "scalars": {
-        "x_partial": true,
+        "x_partial": false,
         "out_partial": true,
-        "shard_in": true,
+        "shard_in": false,
         "shard_out": true
       }
     },
     {
       "axes": {
-        "n_tokens": 1,
-        "n_positions": 8192,
+        "n_tokens": 6,
+        "n_positions": 256,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 2,
+        "n_index_pages": 3,
+        "n_index_blocks": 2,
+        "n_state_pages": 16
       },
       "scalars": {
         "x_partial": false,
@@ -730,28 +879,59 @@
     },
     {
       "axes": {
-        "n_tokens": 2,
-        "n_positions": 4096,
+        "n_tokens": 6,
+        "n_positions": 4608,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 72,
+        "n_index_pages": 73,
+        "n_index_blocks": 72,
+        "n_state_pages": 16
       },
       "scalars": {
-        "x_partial": true,
+        "x_partial": false,
         "out_partial": true,
-        "shard_in": true,
+        "shard_in": false,
         "shard_out": true
       }
     },
     {
       "axes": {
-        "n_tokens": 2,
-        "n_positions": 8192,
+        "n_tokens": 6,
+        "n_positions": 8160,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 128,
+        "n_index_pages": 129,
+        "n_index_blocks": 128,
+        "n_state_pages": 16
+      },
+      "scalars": {
+        "x_partial": false,
+        "out_partial": true,
+        "shard_in": false,
+        "shard_out": true
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_positions": 9216,
+        "n_swa_pages": 64,
+        "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
+        "n_requests": 1,
+        "n_table_blocks": 72,
+        "n_index_pages": 73,
+        "n_index_blocks": 72,
+        "n_state_pages": 16
       },
       "scalars": {
         "x_partial": false,
@@ -762,28 +942,17 @@
     },
     {
       "axes": {
-        "n_tokens": 5,
-        "n_positions": 4096,
+        "n_tokens": 6,
+        "n_positions": 16320,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
-      },
-      "scalars": {
-        "x_partial": true,
-        "out_partial": true,
-        "shard_in": true,
-        "shard_out": true
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 5,
-        "n_positions": 8192,
-        "n_swa_pages": 64,
-        "swa_page": 64,
-        "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 128,
+        "n_index_pages": 129,
+        "n_index_blocks": 128,
+        "n_state_pages": 16
       },
       "scalars": {
         "x_partial": false,
@@ -794,28 +963,38 @@
     },
     {
       "axes": {
-        "n_tokens": 10,
-        "n_positions": 4096,
+        "n_tokens": 6,
+        "n_positions": 16384,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 256,
+        "n_index_pages": 257,
+        "n_index_blocks": 256,
+        "n_state_pages": 16
       },
       "scalars": {
-        "x_partial": true,
+        "x_partial": false,
         "out_partial": true,
-        "shard_in": true,
+        "shard_in": false,
         "shard_out": true
       }
     },
     {
       "axes": {
-        "n_tokens": 10,
-        "n_positions": 8192,
+        "n_tokens": 6,
+        "n_positions": 32768,
         "n_swa_pages": 64,
         "swa_page": 64,
+        "n_comp_pages": 64,
+        "comp_page": 64,
         "n_requests": 1,
-        "n_table_blocks": 64
+        "n_table_blocks": 256,
+        "n_index_pages": 257,
+        "n_index_blocks": 256,
+        "n_state_pages": 16
       },
       "scalars": {
         "x_partial": false,
@@ -827,7 +1006,7 @@
   ],
   "layout_variants": {
     "by_name": {
-      "moe_shuffled": {
+      "preshuffled": {
         "layouts": {
           "swa_cache": {
             "kind": "strided_pages"
@@ -850,13 +1029,35 @@
           "w2_scale": {
             "kind": "gate_up_interleaved_scales",
             "gate_up": false
+          },
+          "wqkv": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "wqb": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "wob": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "index_k": {
+            "kind": "strided_pages"
+          },
+          "index_wqb": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "comp_state": {
+            "kind": "strided_pages"
           }
         },
         "detect_facts": [
           {
             "location": "arg",
             "name": "layout",
-            "expected_value": "moe_shuffled"
+            "expected_value": "preshuffled"
           }
         ]
       }
@@ -878,7 +1079,7 @@
       "aiter": ">=0.1.21"
     },
     "author": "LI MOU",
-    "entry_point": "kernel.py::run",
+    "entry_point": "kernel.py::run_compress_index_layer",
     "sources": [
       {
         "path": "attn_gemv.py",
@@ -926,7 +1127,7 @@
       },
       {
         "path": "kernel.py",
-        "content": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"deepseek_v41_mono_layer (``run``): a DeepSeek-V4.1-Flash decoder layer that does not index, on\ngfx950, as one launch a rank on vLLM's mono decode inputs (layer.py ``build_mono_layer``): the previous\nlayer's owed mHC post folded in, the attention seam (mixes, collapse and RMSNorm), wqkv_a, the q / kv\nnorms, RoPE, the window's KV record at each row's slot and wq_b (front.py), the sparse attention over the\nwindow's and the compressed rows' records with the sinks, wo_a, wo_b and the TP group's sum (back.py),\nthe FFN seam, the MoE (router, MXFP4 routed experts, the FP8 shared expert) and the group's last sum\n(seam.py, moe.py).\n\nEvery workgroup of a persistent grid, one a CU, runs the stages that fall on it; a stage hands its\nresults on through tagged mailboxes in device memory past every cache, the group's sums through each\nrank's peer buffer (runtime.py). Every rank calls the same launches in the same order on one stream. A\nwait past its deadline stops the launch on every rank (guard.py).\n\nA call whose ``out_partial`` is set leaves its MoE's TP partials in the peer buffer for the next call to\nsum (``x_partial``) and writes this rank's into ``out``; ``shard_out`` / ``shard_in`` shard the FFN seam\nof one and the attention seam of the next by columns. Where the launch before a call did not leave what\nit reads, the call runs a hand-off launch first (handoff.py), so that each call computes what its\ncontract says whatever ran before it.\n\nThe launch is vLLM's mono decode K1 and K2 (``models/deepseek_v41/amd/mono``) as AKLR's\ndeepseek_v41_layer fused them into one; for vLLM (``aklr vllm:`` in the code) a compressed layer reads\nvLLM's top-k, each row's indices local to its request's compressed blocks, and turns the first\nmin((position + 1) // ratio, 512) of them into slots through vLLM's block table inside the launch\n(``MonoBuild.vkt``), so no step converts them first.\n\"\"\"\n\nimport functools\nimport struct\nfrom typing import NamedTuple\n\nimport torch\nfrom aiter.ops.flydsl.kernels.tensor_shim import _run_compiled\n\nfrom . import handoff\nfrom . import index_plan as ip\nfrom .attn_plan import KEYS\nfrom .layer import (\n    HIDDEN,\n    MAX_TOKENS,\n    NO_COMP,\n    NO_VIDX,\n    SLICES,\n    THREADS,\n    MonoBuild,\n    build_mono_layer,\n    ilayer_fits,\n    iw_split_fits,\n    layer_fits,\n    sx8_fits,\n    vsel_per,\n)\nfrom .runtime import qk_scale_bits, route, runtime, scratch\n\nHC = 4\n# an index source's head weights' scale: softmax_scale (128^-0.5) times n_heads^-0.5, 2^-6 exactly\nINDEX_WEIGHT_SCALE_BITS = 0x3C800000\n\n\nclass Handoff(NamedTuple):\n    \"\"\"What a launch left in the peer buffer for the next: its MoE partials (its ``out``, ``rows``\n    rows), to each column's owner alone (``owners``), with its sharded FFN seam's attention partials\n    kept for the next launch to re-arm (``kept``). Holding ``out`` keeps its address from another\n    tensor, so a call whose x is at that address is that launch's consumer.\"\"\"\n\n    out: torch.Tensor\n    rows: int\n    owners: bool\n    kept: bool\n\n\n@functools.cache\ndef _layer(key):\n    return build_mono_layer(key)\n\n\ndef _settle(rt, consumer, x, rows, shard_in):\n    \"\"\"Before a launch: drain what the launch before left unless this call reads it (``x`` partials of\n    ``rows`` rows with ``shard_in``'s owners), else (``consumer`` and nothing matching left) put this\n    rank's x first (handoff.py). -> whether the launch reads partials (``MonoBuild.pend_peer``).\"\"\"\n    left, rt.state[\"left\"] = rt.state.get(\"left\"), None\n    matched = (\n        consumer\n        and left is not None\n        and left.out.data_ptr() == x.data_ptr()\n        and left.rows == rows\n        and left.owners == shard_in\n    )\n    stream = torch.cuda.current_stream()\n    drained = left is not None and not matched\n    if drained:\n        drain = handoff.build_drain(left.rows, rt.tp, left.owners, left.kept)\n        _run_compiled(drain, rt.sym, rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    if drained or (consumer and not matched):\n        # every rank's drain done before a peer's next puts reach the half it re-arms\n        _run_compiled(handoff.build_barrier(rt.tp), rt.sym, rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    if consumer and not matched:\n        publish = handoff.build_publish(rows, rt.tp, shard_in)\n        _run_compiled(publish, x.data_ptr(), rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    return consumer\n\n\n@functools.cache\ndef _buffers(device, tokens):\n    \"\"\"A width's buffers the launch hands on between its stages (q, the attention seam's streams and\n    mixes, the key table; an index source's normed input, index query and head weights, and each row's\n    own index in the step), which no call returns.\"\"\"\n    bf, f32, i32 = torch.bfloat16, torch.float32, torch.int32\n    z = functools.partial(torch.zeros, device=device)\n    return {\n        \"q\": z(tokens, 32, 512, dtype=bf),\n        \"res_mid\": z(tokens, HC, HIDDEN, dtype=bf),\n        \"post\": z(tokens, HC, dtype=f32),\n        \"comb\": z(tokens, HC, HC, dtype=f32),\n        \"pre\": z(tokens, HC, dtype=f32),\n        \"kt\": z(tokens * KEYS, dtype=i32),\n        \"klen\": z(2 * tokens, dtype=i32),\n        \"normed\": z(tokens, HIDDEN, dtype=bf),\n        \"iq\": z(tokens, ip.HEADS, ip.DIM // 2, dtype=torch.int8),\n        \"iqs\": z(tokens, 1, 4, 16, 4, dtype=torch.uint8),\n        \"iw\": z(tokens, ip.HEADS, dtype=bf),\n        \"rows\": torch.arange(tokens, dtype=i32, device=device),\n    }\n\n\n@functools.cache\ndef _logits(device, cols):\n    \"\"\"The index layers' scores of each row's columns [MAX_TOKENS, cols], read by their select alone.\"\"\"\n    return torch.empty(MAX_TOKENS * cols, dtype=torch.float32, device=device)\n\n\ndef _launch(call, key, keys, index_args, vidx_args, comp_args=NO_COMP):\n    \"\"\"K1 and K2 of a layer as one launch on a call's tensors (``call``: the contract's names), the step's\n    key arguments ``keys`` and an index source's ``index_args`` / ``vidx_args`` (``build_mono_layer``'s).\"\"\"\n    positions, tp_size = call[\"positions\"], call[\"tp_size\"]\n    tokens, device = positions.shape[0], positions.device\n    rt = runtime(device, tp_size)\n    x, residual, post, comb = call[\"x\"], call[\"residual\"], call[\"post\"], call[\"comb\"]\n    if not key.fold:  # unread: the seam takes the residual as it is\n        x = post = comb = residual\n    swa_cache, comp_cache = call[\"swa_cache\"], call[\"comp_cache\"]\n    aux = call[\"aux\"] if call.get(\"capture\") else None\n    rr = route(tokens, call[\"router_weight\"].shape[0], call[\"topk\"], call[\"window_slots\"].shape[1])\n    buf = _buffers(device, tokens)\n    slots = call[\"slots\"]\n    _run_compiled(\n        _layer(key),\n        residual.data_ptr(),\n        x.data_ptr(),\n        post.data_ptr(),\n        comb.data_ptr(),\n        call[\"pre\"].data_ptr(),\n        call[\"hc_fn\"].data_ptr(),\n        call[\"hc_scale\"].data_ptr(),\n        call[\"hc_base\"].data_ptr(),\n        call[\"norm_weight\"].data_ptr(),\n        buf[\"res_mid\"].data_ptr(),\n        0 if aux is None else aux.data_ptr(),  # the captured hidden state (``aux_on``)\n        HIDDEN if aux is None else aux.stride(0),\n        buf[\"post\"].data_ptr(),\n        buf[\"comb\"].data_ptr(),\n        buf[\"pre\"].data_ptr(),\n        call[\"wqkv\"].data_ptr(),\n        call[\"wqkv_scale\"].data_ptr(),\n        call[\"q_norm_weight\"].data_ptr(),\n        call[\"kv_norm_weight\"].data_ptr(),\n        call[\"wqb\"].data_ptr(),\n        call[\"wqb_scale\"].data_ptr(),\n        call[\"cos_sin\"].data_ptr(),\n        positions.data_ptr(),\n        slots.data_ptr(),\n        slots.element_size() // 4,\n        swa_cache.data_ptr(),\n        swa_cache.stride(0),\n        swa_cache.shape[1],\n        *(t.data_ptr() for t in keys),\n        comp_cache.data_ptr(),\n        comp_cache.stride(0),\n        comp_cache.shape[1],\n        call[\"sink\"].data_ptr(),\n        qk_scale_bits(),\n        call[\"woa\"].data_ptr(),\n        call[\"woa_scale\"].data_ptr(),\n        call[\"wob\"].data_ptr(),\n        call[\"wob_scale\"].data_ptr(),\n        rt.zero_record.data_ptr(),\n        call[\"ffn_hc_fn\"].data_ptr(),\n        call[\"ffn_hc_scale\"].data_ptr(),\n        call[\"ffn_hc_base\"].data_ptr(),\n        call[\"ffn_norm_weight\"].data_ptr(),\n        call[\"residual_out\"].data_ptr(),\n        call[\"post_out\"].data_ptr(),\n        call[\"comb_out\"].data_ptr(),\n        call[\"pre_out\"].data_ptr(),\n        *(call[n].data_ptr() for n in _FFN_WEIGHTS),\n        call[\"out\"].data_ptr(),\n        scratch(rt, tokens, rr).data_ptr(),\n        rt.sym,\n        rt.peers.data_ptr(),\n        rt.rank,\n        rt.epoch.data_ptr(),\n        *index_args,\n        *comp_args,\n        *vidx_args,\n        torch.cuda.current_stream(),\n    )\n\n\n_FFN_WEIGHTS = (\n    \"router_weight\", \"correction_bias\", \"w13\", \"w13_scale\", \"w2\", \"w2_scale\", \"shared_gate_up\",\n    \"shared_gate_up_scale\", \"shared_down\", \"shared_down_scale\",\n)  # fmt: skip\n\n\ndef _key(call, **index):\n    \"\"\"The call's build key (``index``: an index source's fields), its hand-offs settled first.\"\"\"\n    positions, tp_size, fold = call[\"positions\"], call[\"tp_size\"], call[\"fold\"]\n    tokens, device = positions.shape[0], positions.device\n    rt = runtime(device, tp_size)\n    rr = route(tokens, call[\"router_weight\"].shape[0], call[\"topk\"], call[\"window_slots\"].shape[1])\n    sharding = tp_size > 1 and SLICES % tp_size == 0 and sx8_fits(tokens)\n    shard_a = sharding and call[\"shard_in\"] and call[\"x_partial\"] and fold\n    pend = _settle(rt, fold and call[\"x_partial\"] and tp_size > 1, call[\"x\"], tokens, shard_a)\n    defer = call[\"out_partial\"] and tp_size > 1\n    shard_f = sharding and defer and call[\"shard_out\"]\n    key = MonoBuild(\n        tokens,\n        tp_size,\n        compressed=call[\"comp_cache\"] is not None,\n        fused=True,\n        fold=fold,\n        pend_peer=pend,\n        defer_red=defer,\n        sent=tp_size > 1,\n        shard_a=shard_a,\n        shard_f=shard_f,\n        vkt=call[\"ratio\"] if call[\"comp_cache\"] is not None else 0,\n        sx8=sx8_fits(tokens),\n        **index,\n        **rr,\n    )\n    return key, rt, (shard_a, shard_f, defer)\n\n\ndef _leave(rt, call, tokens, handoffs):\n    shard_a, shard_f, defer = handoffs\n    if defer:\n        rt.state[\"left\"] = Handoff(call[\"out\"], tokens, shard_f, shard_a and shard_f)\n\n\ndef run(\n    *,\n    x,\n    residual,\n    post,\n    comb,\n    pre,\n    positions,\n    slots,\n    swa_cache,\n    window_slots,\n    window_lens,\n    token_to_req,\n    topk_indices,\n    comp_block_table,\n    hc_fn,\n    hc_scale,\n    hc_base,\n    norm_weight,\n    wqkv,\n    wqkv_scale,\n    q_norm_weight,\n    kv_norm_weight,\n    wqb,\n    wqb_scale,\n    cos_sin,\n    sink,\n    woa,\n    woa_scale,\n    wob,\n    wob_scale,\n    ffn_hc_fn,\n    ffn_hc_scale,\n    ffn_hc_base,\n    ffn_norm_weight,\n    router_weight,\n    correction_bias,\n    w13,\n    w13_scale,\n    w2,\n    w2_scale,\n    shared_gate_up,\n    shared_gate_up_scale,\n    shared_down,\n    shared_down_scale,\n    comp_cache=None,\n    aux=None,\n    x_partial=False,\n    out_partial=False,\n    shard_in=False,\n    shard_out=False,\n    ratio,\n    fold,\n    topk,\n    tp_size,\n    capture=False,\n    layout,\n    out,\n    residual_out,\n    post_out,\n    comb_out,\n    pre_out,\n):\n    \"\"\"deepseek_v41_mono_layer on its tensors: the outputs and the rows' SWA records written in place.\n    The dense linears are row-major, the routed experts in aiter's shuffle (``layout`` moe_shuffled).\n    ``out_partial``: the MoE's TP partials stay in the peer buffer for the next call to sum\n    (``x_partial``), this rank's in ``out``; ``shard_out`` / ``shard_in``: the FFN seam of one and the\n    attention seam of the next by columns, on a step of one token tile. ``capture``: also each row's mean over\n    the streams the attention seam reads into ``aux`` (the DSpark draft's captured hidden state).\"\"\"\n    assert layout == \"moe_shuffled\", layout\n    call = dict(locals())\n    tokens = positions.shape[0]\n    key, rt, handoffs = _key(call)\n    if not layer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused layer of {key}\")\n    z = _buffers(positions.device, tokens)[\"klen\"].data_ptr()\n    if comp_cache is not None:\n        # aklr vllm: a row's top-k (vLLM's local indices), and the block table, its row stride and each\n        # row's request where an index source's arguments are (``layer.build_mono_layer``, vkt)\n        keys = (window_slots, window_lens, topk_indices, window_lens)\n        index_args = (z, z, z, z, 0, 0, z, z, z) + (\n            z, 0, token_to_req.data_ptr(), comp_block_table.data_ptr(), comp_block_table.stride(0),\n            z, z, z, z, z, z, z, 0,\n        )  # fmt: skip\n    else:  # unread: the window's keys only\n        call[\"comp_cache\"] = swa_cache\n        keys = (window_slots, window_lens, window_lens, window_lens)\n        index_args = (z, z, z, z, 0, 0, z, z, z) + (z, 0, z, z, 0, z, z, z, z, z, z, z, 0)\n    _launch(call, key, keys, index_args, NO_VIDX)\n    _leave(rt, call, tokens, handoffs)\n\n\ndef run_index_layer(\n    *,\n    x,\n    residual,\n    post,\n    comb,\n    pre,\n    positions,\n    slots,\n    swa_cache,\n    window_slots,\n    window_lens,\n    token_to_req,\n    hc_fn,\n    hc_scale,\n    hc_base,\n    norm_weight,\n    wqkv,\n    wqkv_scale,\n    q_norm_weight,\n    kv_norm_weight,\n    wqb,\n    wqb_scale,\n    cos_sin,\n    sink,\n    woa,\n    woa_scale,\n    wob,\n    wob_scale,\n    ffn_hc_fn,\n    ffn_hc_scale,\n    ffn_hc_base,\n    ffn_norm_weight,\n    router_weight,\n    correction_bias,\n    w13,\n    w13_scale,\n    w2,\n    w2_scale,\n    shared_gate_up,\n    shared_gate_up_scale,\n    shared_down,\n    shared_down_scale,\n    comp_cache,\n    comp_block_table,\n    index_wqb,\n    index_wqb_scale,\n    index_weights_proj,\n    index_k,\n    index_block_table,\n    candidates,\n    fold,\n    rows_per_request,\n    x_partial=False,\n    out_partial=False,\n    shard_in=False,\n    shard_out=False,\n    topk,\n    tp_size,\n    layout,\n    out,\n    residual_out,\n    post_out,\n    comb_out,\n    pre_out,\n    topk_indices,\n):\n    \"\"\"deepseek_v41_mono_index_layer: an index source's K1 with its index query (aiter's one-step MXFP4), its\n    keys in vLLM's MXFP4 index cache scored and each row's top-512 columns selected into ``topk_indices``\n    (vLLM's top-k buffer rows), and its K2 reading them through the compressed cache's block table, as one\n    launch (``layer.build_mono_layer``, ``MonoBuild.vidx``).\"\"\"\n    assert layout == \"moe_shuffled\", layout\n    ratio = 1  # a consumer: compress ratio 1\n    call = dict(locals())\n    tokens, device = positions.shape[0], positions.device\n    index = dict(\n        index=True, iq=True, ksel=2, iw_split=iw_split_fits(tokens, tp_size, False), vidx=128 // ratio,\n    )  # fmt: skip\n    key, rt, handoffs = _key(call, **index)\n    if not ilayer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused index layer of {key}\")\n    buf = _buffers(device, tokens)\n    cols = vsel_per(key) * THREADS\n    keys = (window_slots, window_lens, window_lens, window_lens)\n    index_args = (\n        buf[\"normed\"].data_ptr(),\n        index_wqb.data_ptr(),\n        index_wqb_scale.data_ptr(),\n        index_weights_proj.data_ptr(),\n        INDEX_WEIGHT_SCALE_BITS,\n        cos_sin.shape[0],\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        _logits(device, cols).data_ptr(),\n        cols,\n        buf[\"klen\"].data_ptr(),  # unread: each row's columns are (position + 1) // ratio\n        index_block_table.data_ptr(),\n        index_block_table.stride(0),\n        topk_indices.data_ptr(),\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        index_k.data_ptr(),\n        0,\n        buf[\"rows\"].data_ptr(),\n        index_block_table.shape[1],\n    )\n    vidx_args = (\n        index_k.stride(0) * index_k.element_size(),\n        comp_block_table.data_ptr(),\n        comp_block_table.stride(0),\n        token_to_req.data_ptr(),\n        candidates.data_ptr(),\n        candidates.stride(0),\n    )\n    _launch(call, key, keys, index_args, vidx_args + NO_VIDX[len(vidx_args) :])\n    _leave(rt, call, tokens, handoffs)\n\n\ndef _f32_bits(v):\n    return struct.unpack(\"<i\", struct.pack(\"<f\", v))[0]\n\n\n_SOURCE_PARAMS = \"\"\"x residual post comb pre positions slots swa_cache window_slots window_lens token_to_req hc_fn hc_scale\nhc_base norm_weight wqkv wqkv_scale q_norm_weight kv_norm_weight wqb wqb_scale cos_sin sink woa woa_scale wob wob_scale\nffn_hc_fn ffn_hc_scale ffn_hc_base ffn_norm_weight router_weight correction_bias w13 w13_scale w2 w2_scale\nshared_gate_up shared_gate_up_scale shared_down shared_down_scale comp_cache comp_block_table index_wqb\nindex_wqb_scale index_weights_proj index_k index_block_table comp_wkv_gate comp_norm_weight index_wk\nindex_k_norm_weight fold rows_per_request topk tp_size layout out residual_out post_out comb_out pre_out\ntopk_indices\"\"\".split()\n\n\ndef run_compress_index_layer(*, comp_state, comp_state_slots, x_partial=False, out_partial=False, shard_in=False,\n                             shard_out=False, **call):  # fmt: skip\n    \"\"\"deepseek_v41_mono_compress_index_layer: a ratio-2 KV source as one launch (``layer.build_mono_layer``,\n    ``MonoBuild.vidx`` with ``comp``): run_index_layer's launch with vLLM's compressor in it, on the GEMM CTAs\n    in q's wait (its normed rows through ``comp_wkv_gate`` in f32) and a row a finish CTA: its raw row into its\n    ring slot (``comp_state_slots``) of ``comp_state``, the closed groups pooled, RMSNorm, the V4 record at the\n    compressed slot, ``index_wk``, k_norm, RoPE and the MXFP4 key at the index slot, flagged for the scorers,\n    which score the step's own keys past them.\"\"\"\n    handoffs = dict(x_partial=x_partial, out_partial=out_partial, shard_in=shard_in, shard_out=shard_out)\n    # the ring: its block table (a request's block, column 0) and its pool's block and row strides in floats\n    ring = (comp_state.data_ptr(), comp_state_slots.data_ptr(), comp_state.stride(0), comp_state.stride(1))\n    _run_source(call | handoffs, 2, ring, None)\n\n\ndef run_candidate_layer(*, candidates, x_partial=False, out_partial=False, shard_in=False, shard_out=False,\n                        **call):  # fmt: skip\n    \"\"\"deepseek_v41_mono_candidate_layer: the ratio-1 KV source that publishes the candidate pool, as one launch\n    (``layer.build_mono_layer``, ``MonoBuild.vidx`` with ``comp`` at ratio 1): run_compress_index_layer's with\n    vLLM's ratio-1 compressor (``comp_wkv_gate``: wkv alone, every live row's latent unpooled, no ring) and each\n    row's candidate blocks written into ``candidates`` by its select (``layer._write_pool``).\"\"\"\n    handoffs = dict(x_partial=x_partial, out_partial=out_partial, shard_in=shard_in, shard_out=shard_out)\n    _run_source(call | handoffs, 1, (0, 0, 0, 0), candidates)\n\n\ndef _run_source(call, ratio, ring, candidates):\n    \"\"\"A KV source's launch at ``ratio`` (``call``: the contract's names, ``ring``: the compressor state's\n    pointer, slots and strides, ``candidates``: the candidate source's pool, else None).\"\"\"\n    assert sorted(call) == sorted(_SOURCE_PARAMS + [\"x_partial\", \"out_partial\", \"shard_in\", \"shard_out\"]), call\n    assert call[\"layout\"] == \"moe_shuffled\", call[\"layout\"]\n    call = call | {\"ratio\": ratio}\n    positions, tp_size = call[\"positions\"], call[\"tp_size\"]\n    tokens, device = positions.shape[0], positions.device\n    index = dict(\n        index=True, iq=True, ksel=2, iw_split=iw_split_fits(tokens, tp_size, False), vidx=128 // ratio,\n        comp=call[\"rows_per_request\"], comp_k=True, comp_r=ratio,\n    )  # fmt: skip\n    key, rt, handoffs = _key(call, **index)\n    if not ilayer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused KV source layer of {key}\")\n    buf = _buffers(device, tokens)\n    cols = vsel_per(key) * THREADS\n    index_k, itab, cos_sin = call[\"index_k\"], call[\"index_block_table\"], call[\"cos_sin\"]\n    window_slots, window_lens = call[\"window_slots\"], call[\"window_lens\"]\n    keys = (window_slots, window_lens, window_lens, window_lens)\n    index_args = (\n        buf[\"normed\"].data_ptr(),\n        call[\"index_wqb\"].data_ptr(),\n        call[\"index_wqb_scale\"].data_ptr(),\n        call[\"index_weights_proj\"].data_ptr(),\n        INDEX_WEIGHT_SCALE_BITS,\n        cos_sin.shape[0],\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        _logits(device, cols).data_ptr(),\n        cols,\n        buf[\"klen\"].data_ptr(),  # unread: each row's columns are (position + 1) // ratio\n        itab.data_ptr(),\n        itab.stride(0),\n        call[\"topk_indices\"].data_ptr(),\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        index_k.data_ptr(),\n        0,\n        buf[\"rows\"].data_ptr(),\n        itab.shape[1],\n    )\n    comp_cache = call[\"comp_cache\"]\n    # COMP_ARGS64 then COMP_ARGS32 (``layer``), vLLM's: the slots come from the tables (``compressor``)\n    comp_args = (\n        call[\"comp_wkv_gate\"].data_ptr(),\n        call[\"comp_norm_weight\"].data_ptr(),\n        cos_sin.data_ptr(),\n        call[\"token_to_req\"].data_ptr(),\n        0,  # comp_loc: the compressed slots from comp_block_table\n        0,  # comp_iloc: the index slots from index_block_table\n        ring[0],\n        comp_cache.data_ptr(),\n        comp_cache.stride(0),\n        call[\"index_wk\"].data_ptr(),\n        call[\"index_k_norm_weight\"].data_ptr(),\n        index_k.data_ptr(),\n        0,  # comp_iscale: the codes are in the index cache's pages\n        0,  # comp_loc_words\n        0,  # comp_ring_size: the ring slots are vLLM's (comp_state_slots)\n        comp_cache.shape[1],\n        _f32_bits(1e-20),\n        _f32_bits(1e-20),\n    )\n    pool = buf[\"rows\"] if candidates is None else candidates  # unread: a ratio-2 row sees every key\n    ctab = call[\"comp_block_table\"]\n    vidx_args = (\n        index_k.stride(0) * index_k.element_size(),\n        ctab.data_ptr(),\n        ctab.stride(0),\n        call[\"token_to_req\"].data_ptr(),\n        pool.data_ptr(),\n        pool.stride(0),\n        *ring[1:],\n    )\n    _launch(call, key, keys, index_args, vidx_args, comp_args)\n    _leave(rt, call, tokens, handoffs)\n"
+        "content": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"deepseek_v41_mono_layer (``run``): a DeepSeek-V4.1-Flash decoder layer that does not index, on\ngfx950, as one launch a rank on vLLM's mono decode inputs (layer.py ``build_mono_layer``): the previous\nlayer's owed mHC post folded in, the attention seam (mixes, collapse and RMSNorm), wqkv_a, the q / kv\nnorms, RoPE, the window's KV record at each row's slot and wq_b (front.py), the sparse attention over the\nwindow's and the compressed rows' records with the sinks, wo_a, wo_b and the TP group's sum (back.py),\nthe FFN seam, the MoE (router, MXFP4 routed experts, the FP8 shared expert) and the group's last sum\n(seam.py, moe.py).\n\nEvery workgroup of a persistent grid, one a CU, runs the stages that fall on it; a stage hands its\nresults on through tagged mailboxes in device memory past every cache, the group's sums through each\nrank's peer buffer (runtime.py). Every rank calls the same launches in the same order on one stream. A\nwait past its deadline stops the launch on every rank (guard.py).\n\nA call whose ``out_partial`` is set leaves its MoE's TP partials in the peer buffer for the next call to\nsum (``x_partial``) and writes this rank's into ``out``; ``shard_out`` / ``shard_in`` shard the FFN seam\nof one and the attention seam of the next by columns. Where the launch before a call did not leave what\nit reads, the call runs a hand-off launch first (handoff.py), so that each call computes what its\ncontract says whatever ran before it.\n\nThe launch is vLLM's mono decode K1 and K2 (``models/deepseek_v41/amd/mono``) as AKLR's\ndeepseek_v41_layer fused them into one; for vLLM (``aklr vllm:`` in the code) a compressed layer reads\nvLLM's top-k, each row's indices local to its request's compressed blocks, and turns the first\nmin((position + 1) // ratio, 512) of them into slots through vLLM's block table inside the launch\n(``MonoBuild.vkt``), so no step converts them first.\n\"\"\"\n\nimport functools\nimport struct\nfrom typing import NamedTuple\n\nimport torch\nfrom aiter.ops.flydsl.kernels.tensor_shim import _run_compiled\n\nfrom . import handoff\nfrom . import index_plan as ip\nfrom .attn_plan import KEYS\nfrom .layer import (\n    HIDDEN,\n    MAX_TOKENS,\n    NO_COMP,\n    NO_VIDX,\n    SLICES,\n    THREADS,\n    MonoBuild,\n    build_mono_layer,\n    ilayer_fits,\n    iw_split_fits,\n    layer_fits,\n    sx8_fits,\n    vsel_per,\n)\nfrom .runtime import qk_scale_bits, route, runtime, scratch\n\nHC = 4\n# an index source's head weights' scale: softmax_scale (128^-0.5) times n_heads^-0.5, 2^-6 exactly\nINDEX_WEIGHT_SCALE_BITS = 0x3C800000\n\n\nclass Handoff(NamedTuple):\n    \"\"\"What a launch left in the peer buffer for the next: its MoE partials (its ``out``, ``rows``\n    rows), to each column's owner alone (``owners``), with its sharded FFN seam's attention partials\n    kept for the next launch to re-arm (``kept``). Holding ``out`` keeps its address from another\n    tensor, so a call whose x is at that address is that launch's consumer.\"\"\"\n\n    out: torch.Tensor\n    rows: int\n    owners: bool\n    kept: bool\n\n\n# the dense linears row-major, or wqkv, wq_b and wo_b in aiter's (16, 16) preshuffle as vLLM's MXFP8 linears keep a\n# copy for aiter's GEMMs; the routed experts in aiter's shuffle either way\nLAYOUTS = (\"moe_shuffled\", \"preshuffled\")\n\n\n@functools.cache\ndef _layer(key):\n    return build_mono_layer(key)\n\n\ndef _settle(rt, consumer, x, rows, shard_in):\n    \"\"\"Before a launch: drain what the launch before left unless this call reads it (``x`` partials of\n    ``rows`` rows with ``shard_in``'s owners), else (``consumer`` and nothing matching left) put this\n    rank's x first (handoff.py). -> whether the launch reads partials (``MonoBuild.pend_peer``).\"\"\"\n    left, rt.state[\"left\"] = rt.state.get(\"left\"), None\n    matched = (\n        consumer\n        and left is not None\n        and left.out.data_ptr() == x.data_ptr()\n        and left.rows == rows\n        and left.owners == shard_in\n    )\n    stream = torch.cuda.current_stream()\n    drained = left is not None and not matched\n    if drained:\n        drain = handoff.build_drain(left.rows, rt.tp, left.owners, left.kept)\n        _run_compiled(drain, rt.sym, rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    if drained or (consumer and not matched):\n        # every rank's drain done before a peer's next puts reach the half it re-arms\n        _run_compiled(handoff.build_barrier(rt.tp), rt.sym, rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    if consumer and not matched:\n        publish = handoff.build_publish(rows, rt.tp, shard_in)\n        _run_compiled(publish, x.data_ptr(), rt.peers.data_ptr(), rt.rank, rt.epoch.data_ptr(), stream)\n    return consumer\n\n\n@functools.cache\ndef _buffers(device, tokens):\n    \"\"\"A width's buffers the launch hands on between its stages (q, the attention seam's streams and\n    mixes, the key table; an index source's normed input, index query and head weights, and each row's\n    own index in the step), which no call returns.\"\"\"\n    bf, f32, i32 = torch.bfloat16, torch.float32, torch.int32\n    z = functools.partial(torch.zeros, device=device)\n    return {\n        \"q\": z(tokens, 32, 512, dtype=bf),\n        \"res_mid\": z(tokens, HC, HIDDEN, dtype=bf),\n        \"post\": z(tokens, HC, dtype=f32),\n        \"comb\": z(tokens, HC, HC, dtype=f32),\n        \"pre\": z(tokens, HC, dtype=f32),\n        \"kt\": z(tokens * KEYS, dtype=i32),\n        \"klen\": z(2 * tokens, dtype=i32),\n        \"normed\": z(tokens, HIDDEN, dtype=bf),\n        \"iq\": z(tokens, ip.HEADS, ip.DIM // 2, dtype=torch.int8),\n        \"iqs\": z(tokens, 1, 4, 16, 4, dtype=torch.uint8),\n        \"iw\": z(tokens, ip.HEADS, dtype=bf),\n        \"rows\": torch.arange(tokens, dtype=i32, device=device),\n    }\n\n\n@functools.cache\ndef _logits(device, cols):\n    \"\"\"The index layers' scores of each row's columns [MAX_TOKENS, cols], read by their select alone.\"\"\"\n    return torch.empty(MAX_TOKENS * cols, dtype=torch.float32, device=device)\n\n\ndef _launch(call, key, keys, index_args, vidx_args, comp_args=NO_COMP):\n    \"\"\"K1 and K2 of a layer as one launch on a call's tensors (``call``: the contract's names), the step's\n    key arguments ``keys`` and an index source's ``index_args`` / ``vidx_args`` (``build_mono_layer``'s).\"\"\"\n    positions, tp_size = call[\"positions\"], call[\"tp_size\"]\n    tokens, device = positions.shape[0], positions.device\n    rt = runtime(device, tp_size)\n    x, residual, post, comb = call[\"x\"], call[\"residual\"], call[\"post\"], call[\"comb\"]\n    if not key.fold:  # unread: the seam takes the residual as it is\n        x = post = comb = residual\n    swa_cache, comp_cache = call[\"swa_cache\"], call[\"comp_cache\"]\n    aux = call[\"aux\"] if call.get(\"capture\") else None\n    rr = route(tokens, call[\"router_weight\"].shape[0], call[\"topk\"], call[\"window_slots\"].shape[1])\n    buf = _buffers(device, tokens)\n    slots = call[\"slots\"]\n    _run_compiled(\n        _layer(key),\n        residual.data_ptr(),\n        x.data_ptr(),\n        post.data_ptr(),\n        comb.data_ptr(),\n        call[\"pre\"].data_ptr(),\n        call[\"hc_fn\"].data_ptr(),\n        call[\"hc_scale\"].data_ptr(),\n        call[\"hc_base\"].data_ptr(),\n        call[\"norm_weight\"].data_ptr(),\n        buf[\"res_mid\"].data_ptr(),\n        0 if aux is None else aux.data_ptr(),  # the captured hidden state (``aux_on``)\n        HIDDEN if aux is None else aux.stride(0),\n        buf[\"post\"].data_ptr(),\n        buf[\"comb\"].data_ptr(),\n        buf[\"pre\"].data_ptr(),\n        call[\"wqkv\"].data_ptr(),\n        call[\"wqkv_scale\"].data_ptr(),\n        call[\"q_norm_weight\"].data_ptr(),\n        call[\"kv_norm_weight\"].data_ptr(),\n        call[\"wqb\"].data_ptr(),\n        call[\"wqb_scale\"].data_ptr(),\n        call[\"cos_sin\"].data_ptr(),\n        positions.data_ptr(),\n        slots.data_ptr(),\n        slots.element_size() // 4,\n        swa_cache.data_ptr(),\n        swa_cache.stride(0),\n        swa_cache.shape[1],\n        *(t.data_ptr() for t in keys),\n        comp_cache.data_ptr(),\n        comp_cache.stride(0),\n        comp_cache.shape[1],\n        call[\"sink\"].data_ptr(),\n        qk_scale_bits(),\n        call[\"woa\"].data_ptr(),\n        call[\"woa_scale\"].data_ptr(),\n        call[\"wob\"].data_ptr(),\n        call[\"wob_scale\"].data_ptr(),\n        rt.zero_record.data_ptr(),\n        call[\"ffn_hc_fn\"].data_ptr(),\n        call[\"ffn_hc_scale\"].data_ptr(),\n        call[\"ffn_hc_base\"].data_ptr(),\n        call[\"ffn_norm_weight\"].data_ptr(),\n        call[\"residual_out\"].data_ptr(),\n        call[\"post_out\"].data_ptr(),\n        call[\"comb_out\"].data_ptr(),\n        call[\"pre_out\"].data_ptr(),\n        *(call[n].data_ptr() for n in _FFN_WEIGHTS),\n        call[\"out\"].data_ptr(),\n        scratch(rt, tokens, rr).data_ptr(),\n        rt.sym,\n        rt.peers.data_ptr(),\n        rt.rank,\n        rt.epoch.data_ptr(),\n        *index_args,\n        *comp_args,\n        *vidx_args,\n        torch.cuda.current_stream(),\n    )\n\n\n_FFN_WEIGHTS = (\n    \"router_weight\", \"correction_bias\", \"w13\", \"w13_scale\", \"w2\", \"w2_scale\", \"shared_gate_up\",\n    \"shared_gate_up_scale\", \"shared_down\", \"shared_down_scale\",\n)  # fmt: skip\n\n\ndef _key(call, **index):\n    \"\"\"The call's build key (``index``: an index source's fields), its hand-offs settled first.\"\"\"\n    positions, tp_size, fold = call[\"positions\"], call[\"tp_size\"], call[\"fold\"]\n    tokens, device = positions.shape[0], positions.device\n    rt = runtime(device, tp_size)\n    rr = route(tokens, call[\"router_weight\"].shape[0], call[\"topk\"], call[\"window_slots\"].shape[1])\n    sharding = tp_size > 1 and SLICES % tp_size == 0 and sx8_fits(tokens)\n    shard_a = sharding and call[\"shard_in\"] and call[\"x_partial\"] and fold\n    pend = _settle(rt, fold and call[\"x_partial\"] and tp_size > 1, call[\"x\"], tokens, shard_a)\n    defer = call[\"out_partial\"] and tp_size > 1\n    shard_f = sharding and defer and call[\"shard_out\"]\n    key = MonoBuild(\n        tokens,\n        tp_size,\n        compressed=call[\"comp_cache\"] is not None,\n        fused=True,\n        fold=fold,\n        pend_peer=pend,\n        defer_red=defer,\n        sent=tp_size > 1,\n        shard_a=shard_a,\n        shard_f=shard_f,\n        vkt=call[\"ratio\"] if call[\"comp_cache\"] is not None else 0,\n        sx8=sx8_fits(tokens),\n        shuffled=call[\"layout\"] == \"preshuffled\",\n        **index,\n        **rr,\n    )\n    return key, rt, (shard_a, shard_f, defer)\n\n\ndef _leave(rt, call, tokens, handoffs):\n    shard_a, shard_f, defer = handoffs\n    if defer:\n        rt.state[\"left\"] = Handoff(call[\"out\"], tokens, shard_f, shard_a and shard_f)\n\n\ndef run(\n    *,\n    x,\n    residual,\n    post,\n    comb,\n    pre,\n    positions,\n    slots,\n    swa_cache,\n    window_slots,\n    window_lens,\n    token_to_req,\n    topk_indices,\n    comp_block_table,\n    hc_fn,\n    hc_scale,\n    hc_base,\n    norm_weight,\n    wqkv,\n    wqkv_scale,\n    q_norm_weight,\n    kv_norm_weight,\n    wqb,\n    wqb_scale,\n    cos_sin,\n    sink,\n    woa,\n    woa_scale,\n    wob,\n    wob_scale,\n    ffn_hc_fn,\n    ffn_hc_scale,\n    ffn_hc_base,\n    ffn_norm_weight,\n    router_weight,\n    correction_bias,\n    w13,\n    w13_scale,\n    w2,\n    w2_scale,\n    shared_gate_up,\n    shared_gate_up_scale,\n    shared_down,\n    shared_down_scale,\n    comp_cache=None,\n    aux=None,\n    x_partial=False,\n    out_partial=False,\n    shard_in=False,\n    shard_out=False,\n    ratio,\n    fold,\n    topk,\n    tp_size,\n    capture=False,\n    layout,\n    out,\n    residual_out,\n    post_out,\n    comb_out,\n    pre_out,\n):\n    \"\"\"deepseek_v41_mono_layer on its tensors: the outputs and the rows' SWA records written in place.\n    The routed experts in aiter's shuffle; the dense linears row-major (``layout`` moe_shuffled), or wqkv, wq_b and\n    wo_b in aiter's (16, 16) preshuffle (preshuffled: ``MonoBuild.shuffled``).\n    ``out_partial``: the MoE's TP partials stay in the peer buffer for the next call to sum\n    (``x_partial``), this rank's in ``out``; ``shard_out`` / ``shard_in``: the FFN seam of one and the\n    attention seam of the next by columns, on a step of one token tile. ``capture``: also each row's mean over\n    the streams the attention seam reads into ``aux`` (the DSpark draft's captured hidden state).\"\"\"\n    assert layout in LAYOUTS, layout\n    call = dict(locals())\n    tokens = positions.shape[0]\n    key, rt, handoffs = _key(call)\n    if not layer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused layer of {key}\")\n    z = _buffers(positions.device, tokens)[\"klen\"].data_ptr()\n    if comp_cache is not None:\n        # aklr vllm: a row's top-k (vLLM's local indices), and the block table, its row stride and each\n        # row's request where an index source's arguments are (``layer.build_mono_layer``, vkt)\n        keys = (window_slots, window_lens, topk_indices, window_lens)\n        index_args = (z, z, z, z, 0, 0, z, z, z) + (\n            z, 0, token_to_req.data_ptr(), comp_block_table.data_ptr(), comp_block_table.stride(0),\n            z, z, z, z, z, z, z, 0,\n        )  # fmt: skip\n    else:  # unread: the window's keys only\n        call[\"comp_cache\"] = swa_cache\n        keys = (window_slots, window_lens, window_lens, window_lens)\n        index_args = (z, z, z, z, 0, 0, z, z, z) + (z, 0, z, z, 0, z, z, z, z, z, z, z, 0)\n    _launch(call, key, keys, index_args, NO_VIDX)\n    _leave(rt, call, tokens, handoffs)\n\n\ndef run_index_layer(\n    *,\n    x,\n    residual,\n    post,\n    comb,\n    pre,\n    positions,\n    slots,\n    swa_cache,\n    window_slots,\n    window_lens,\n    token_to_req,\n    hc_fn,\n    hc_scale,\n    hc_base,\n    norm_weight,\n    wqkv,\n    wqkv_scale,\n    q_norm_weight,\n    kv_norm_weight,\n    wqb,\n    wqb_scale,\n    cos_sin,\n    sink,\n    woa,\n    woa_scale,\n    wob,\n    wob_scale,\n    ffn_hc_fn,\n    ffn_hc_scale,\n    ffn_hc_base,\n    ffn_norm_weight,\n    router_weight,\n    correction_bias,\n    w13,\n    w13_scale,\n    w2,\n    w2_scale,\n    shared_gate_up,\n    shared_gate_up_scale,\n    shared_down,\n    shared_down_scale,\n    comp_cache,\n    comp_block_table,\n    index_wqb,\n    index_wqb_scale,\n    index_weights_proj,\n    index_k,\n    index_block_table,\n    candidates,\n    fold,\n    rows_per_request,\n    x_partial=False,\n    out_partial=False,\n    shard_in=False,\n    shard_out=False,\n    topk,\n    tp_size,\n    layout,\n    out,\n    residual_out,\n    post_out,\n    comb_out,\n    pre_out,\n    topk_indices,\n):\n    \"\"\"deepseek_v41_mono_index_layer: an index source's K1 with its index query (aiter's one-step MXFP4), its\n    keys in vLLM's MXFP4 index cache scored and each row's top-512 columns selected into ``topk_indices``\n    (vLLM's top-k buffer rows), and its K2 reading them through the compressed cache's block table, as one\n    launch (``layer.build_mono_layer``, ``MonoBuild.vidx``).\"\"\"\n    assert layout in LAYOUTS, layout\n    ratio = 1  # a consumer: compress ratio 1\n    call = dict(locals())\n    tokens, device = positions.shape[0], positions.device\n    index = dict(\n        index=True, iq=True, ksel=2, iw_split=iw_split_fits(tokens, tp_size, False), vidx=128 // ratio,\n    )  # fmt: skip\n    key, rt, handoffs = _key(call, **index)\n    if not ilayer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused index layer of {key}\")\n    buf = _buffers(device, tokens)\n    cols = vsel_per(key) * THREADS\n    keys = (window_slots, window_lens, window_lens, window_lens)\n    index_args = (\n        buf[\"normed\"].data_ptr(),\n        index_wqb.data_ptr(),\n        index_wqb_scale.data_ptr(),\n        index_weights_proj.data_ptr(),\n        INDEX_WEIGHT_SCALE_BITS,\n        cos_sin.shape[0],\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        _logits(device, cols).data_ptr(),\n        cols,\n        buf[\"klen\"].data_ptr(),  # unread: each row's columns are (position + 1) // ratio\n        index_block_table.data_ptr(),\n        index_block_table.stride(0),\n        topk_indices.data_ptr(),\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        index_k.data_ptr(),\n        0,\n        buf[\"rows\"].data_ptr(),\n        index_block_table.shape[1],\n    )\n    vidx_args = (\n        index_k.stride(0) * index_k.element_size(),\n        comp_block_table.data_ptr(),\n        comp_block_table.stride(0),\n        token_to_req.data_ptr(),\n        candidates.data_ptr(),\n        candidates.stride(0),\n    )\n    _launch(call, key, keys, index_args, vidx_args + NO_VIDX[len(vidx_args) :])\n    _leave(rt, call, tokens, handoffs)\n\n\ndef _f32_bits(v):\n    return struct.unpack(\"<i\", struct.pack(\"<f\", v))[0]\n\n\n_SOURCE_PARAMS = \"\"\"x residual post comb pre positions slots swa_cache window_slots window_lens token_to_req hc_fn hc_scale\nhc_base norm_weight wqkv wqkv_scale q_norm_weight kv_norm_weight wqb wqb_scale cos_sin sink woa woa_scale wob wob_scale\nffn_hc_fn ffn_hc_scale ffn_hc_base ffn_norm_weight router_weight correction_bias w13 w13_scale w2 w2_scale\nshared_gate_up shared_gate_up_scale shared_down shared_down_scale comp_cache comp_block_table index_wqb\nindex_wqb_scale index_weights_proj index_k index_block_table comp_wkv_gate comp_norm_weight index_wk\nindex_k_norm_weight fold rows_per_request topk tp_size layout out residual_out post_out comb_out pre_out\ntopk_indices\"\"\".split()\n\n\ndef run_compress_index_layer(*, comp_state, comp_state_slots, x_partial=False, out_partial=False, shard_in=False,\n                             shard_out=False, **call):  # fmt: skip\n    \"\"\"deepseek_v41_mono_compress_index_layer: a ratio-2 KV source as one launch (``layer.build_mono_layer``,\n    ``MonoBuild.vidx`` with ``comp``): run_index_layer's launch with vLLM's compressor in it, on the GEMM CTAs\n    in q's wait (its normed rows through ``comp_wkv_gate`` in f32) and a row a finish CTA: its raw row into its\n    ring slot (``comp_state_slots``) of ``comp_state``, the closed groups pooled, RMSNorm, the V4 record at the\n    compressed slot, ``index_wk``, k_norm, RoPE and the MXFP4 key at the index slot, flagged for the scorers,\n    which score the step's own keys past them.\"\"\"\n    handoffs = dict(x_partial=x_partial, out_partial=out_partial, shard_in=shard_in, shard_out=shard_out)\n    # the ring: its block table (a request's block, column 0) and its pool's block and row strides in floats\n    ring = (comp_state.data_ptr(), comp_state_slots.data_ptr(), comp_state.stride(0), comp_state.stride(1))\n    _run_source(call | handoffs, 2, ring, None)\n\n\ndef run_candidate_layer(*, candidates, x_partial=False, out_partial=False, shard_in=False, shard_out=False,\n                        **call):  # fmt: skip\n    \"\"\"deepseek_v41_mono_candidate_layer: the ratio-1 KV source that publishes the candidate pool, as one launch\n    (``layer.build_mono_layer``, ``MonoBuild.vidx`` with ``comp`` at ratio 1): run_compress_index_layer's with\n    vLLM's ratio-1 compressor (``comp_wkv_gate``: wkv alone, every live row's latent unpooled, no ring) and each\n    row's candidate blocks written into ``candidates`` by its select (``layer._write_pool``).\"\"\"\n    handoffs = dict(x_partial=x_partial, out_partial=out_partial, shard_in=shard_in, shard_out=shard_out)\n    _run_source(call | handoffs, 1, (0, 0, 0, 0), candidates)\n\n\ndef _run_source(call, ratio, ring, candidates):\n    \"\"\"A KV source's launch at ``ratio`` (``call``: the contract's names, ``ring``: the compressor state's\n    pointer, slots and strides, ``candidates``: the candidate source's pool, else None).\"\"\"\n    assert sorted(call) == sorted(_SOURCE_PARAMS + [\"x_partial\", \"out_partial\", \"shard_in\", \"shard_out\"]), call\n    assert call[\"layout\"] in LAYOUTS, call[\"layout\"]\n    call = call | {\"ratio\": ratio}\n    positions, tp_size = call[\"positions\"], call[\"tp_size\"]\n    tokens, device = positions.shape[0], positions.device\n    index = dict(\n        index=True, iq=True, ksel=2, iw_split=iw_split_fits(tokens, tp_size, False), vidx=128 // ratio,\n        comp=call[\"rows_per_request\"], comp_k=True, comp_r=ratio,\n    )  # fmt: skip\n    key, rt, handoffs = _key(call, **index)\n    if not ilayer_fits(key):\n        raise ValueError(f\"DeepSeek-V4.1: no fused KV source layer of {key}\")\n    buf = _buffers(device, tokens)\n    cols = vsel_per(key) * THREADS\n    index_k, itab, cos_sin = call[\"index_k\"], call[\"index_block_table\"], call[\"cos_sin\"]\n    window_slots, window_lens = call[\"window_slots\"], call[\"window_lens\"]\n    keys = (window_slots, window_lens, window_lens, window_lens)\n    index_args = (\n        buf[\"normed\"].data_ptr(),\n        call[\"index_wqb\"].data_ptr(),\n        call[\"index_wqb_scale\"].data_ptr(),\n        call[\"index_weights_proj\"].data_ptr(),\n        INDEX_WEIGHT_SCALE_BITS,\n        cos_sin.shape[0],\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        _logits(device, cols).data_ptr(),\n        cols,\n        buf[\"klen\"].data_ptr(),  # unread: each row's columns are (position + 1) // ratio\n        itab.data_ptr(),\n        itab.stride(0),\n        call[\"topk_indices\"].data_ptr(),\n        buf[\"iq\"].data_ptr(),\n        buf[\"iqs\"].data_ptr(),\n        buf[\"iw\"].data_ptr(),\n        index_k.data_ptr(),\n        0,\n        buf[\"rows\"].data_ptr(),\n        itab.shape[1],\n    )\n    comp_cache = call[\"comp_cache\"]\n    # COMP_ARGS64 then COMP_ARGS32 (``layer``), vLLM's: the slots come from the tables (``compressor``)\n    comp_args = (\n        call[\"comp_wkv_gate\"].data_ptr(),\n        call[\"comp_norm_weight\"].data_ptr(),\n        cos_sin.data_ptr(),\n        call[\"token_to_req\"].data_ptr(),\n        0,  # comp_loc: the compressed slots from comp_block_table\n        0,  # comp_iloc: the index slots from index_block_table\n        ring[0],\n        comp_cache.data_ptr(),\n        comp_cache.stride(0),\n        call[\"index_wk\"].data_ptr(),\n        call[\"index_k_norm_weight\"].data_ptr(),\n        index_k.data_ptr(),\n        0,  # comp_iscale: the codes are in the index cache's pages\n        0,  # comp_loc_words\n        0,  # comp_ring_size: the ring slots are vLLM's (comp_state_slots)\n        comp_cache.shape[1],\n        _f32_bits(1e-20),\n        _f32_bits(1e-20),\n    )\n    pool = buf[\"rows\"] if candidates is None else candidates  # unread: a ratio-2 row sees every key\n    ctab = call[\"comp_block_table\"]\n    vidx_args = (\n        index_k.stride(0) * index_k.element_size(),\n        ctab.data_ptr(),\n        ctab.stride(0),\n        call[\"token_to_req\"].data_ptr(),\n        pool.data_ptr(),\n        pool.stride(0),\n        *ring[1:],\n    )\n    _launch(call, key, keys, index_args, vidx_args, comp_args)\n    _leave(rt, call, tokens, handoffs)\n"
       },
       {
         "path": "layer.py",

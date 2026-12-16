@@ -24,6 +24,7 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     LecunNormalDistribution,
     LogUniformDistribution,
+    Preshuffle,
     SqnrBound,
     StridedPages,
     ToleranceBound,
@@ -174,6 +175,13 @@ _HANDOFF = {
 }
 _STREAM_OUT_BOUND = ((None, tolerance(DType.BFLOAT16)),)
 _POOLS = {"swa_cache": StridedPages(), "comp_cache": StridedPages()}
+_MOE_SHUFFLED = {
+    **_POOLS,
+    "w13": GateUpInterleavedWeight(gate_up=True),
+    "w13_scale": GateUpInterleavedScales(gate_up=True),
+    "w2": GateUpInterleavedWeight(gate_up=False),
+    "w2_scale": GateUpInterleavedScales(gate_up=False),
+}
 
 DEEPSEEK_V41_MONO_LAYER = OpContract(
     contract_id="deepseek_v41_mono_layer@1.0",
@@ -489,19 +497,16 @@ DEEPSEEK_V41_MONO_LAYER = OpContract(
     # row_major, or vLLM's (moe_shuffled): the dense linears row-major, the routed experts in aiter's gate-up
     # interleaved shuffle, as its MXFP4 MoE keeps them (w13's gate and up tiles alternating; w2 and its scales
     # shuffled as one block), and the pools' pages a block apart in vLLM's KV buffer, which holds every KV cache
-    # group's pages of a block (StridedPages); the route names the variant (``layout``)
+    # group's pages of a block (StridedPages); or moe_shuffled's with wqkv, wq_b and wo_b in aiter's (16, 16)
+    # preshuffle (preshuffled), the copies vLLM's MXFP8 linears keep for aiter's GEMMs (their scales as they are);
+    # the route names the variant (``layout``)
     layout_variants=LayoutVariantsSpec(
         by_name={
             "row_major": LayoutVariant(detect_facts=_layout_facts("row_major")),
-            "moe_shuffled": LayoutVariant(
-                layouts={
-                    **_POOLS,
-                    "w13": GateUpInterleavedWeight(gate_up=True),
-                    "w13_scale": GateUpInterleavedScales(gate_up=True),
-                    "w2": GateUpInterleavedWeight(gate_up=False),
-                    "w2_scale": GateUpInterleavedScales(gate_up=False),
-                },
-                detect_facts=_layout_facts("moe_shuffled"),
+            "moe_shuffled": LayoutVariant(layouts=_MOE_SHUFFLED, detect_facts=_layout_facts("moe_shuffled")),
+            "preshuffled": LayoutVariant(
+                layouts={**_MOE_SHUFFLED, **{n: Preshuffle(tile=(16, 16)) for n in ("wqkv", "wqb", "wob")}},
+                detect_facts=_layout_facts("preshuffled"),
             ),
         }
     ),

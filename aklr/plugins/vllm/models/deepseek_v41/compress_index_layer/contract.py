@@ -193,13 +193,13 @@ DEEPSEEK_V41_MONO_COMPRESS_INDEX_LAYER = OpContract(
     layout_variants=LayoutVariantsSpec(
         by_name={
             "row_major": _INDEX.layout_variants.by_name["row_major"],
-            "moe_shuffled": LayoutVariant(
-                layouts={
-                    **_INDEX.layout_variants.by_name["moe_shuffled"].layouts,
-                    "comp_state": StridedPages(),
-                },
-                detect_facts=_INDEX.layout_variants.by_name["moe_shuffled"].detect_facts,
-            ),
+            **{
+                name: LayoutVariant(
+                    layouts={**_INDEX.layout_variants.by_name[name].layouts, "comp_state": StridedPages()},
+                    detect_facts=_INDEX.layout_variants.by_name[name].detect_facts,
+                )
+                for name in ("moe_shuffled", "preshuffled")
+            },
         }
     ),
     compare=_INDEX.compare,

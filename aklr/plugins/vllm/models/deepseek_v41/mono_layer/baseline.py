@@ -9,6 +9,8 @@ each kind of layer (the target's 384 experts, top-6 and 128-wide window; the DSp
 The op is validated on idle cards, every card of the group: both launches need each card's every compute unit at
 once, and another process's work on a card is in both timings."""
 
+import weakref
+
 import torch
 import torch.distributed as dist
 
@@ -22,6 +24,20 @@ class MonoLayerBaseline(DistOpBaseline):
         """The gloo group the runners trade their peer memory handles over: every rank's, before its first call."""
         self.group = dist.new_group(backend="gloo")
         self.runners = {}
+        self.row_major = {}
+
+    def _row_major(self, weight):
+        """``weight``, in aiter's (16, 16) preshuffle, row-major as vLLM's runner takes it (vLLM's linears keep
+        both): made at the weight's first call, which the clock makes outside its timed calls, and kept while the
+        weight lives."""
+        key = id(weight)
+        if key not in self.row_major:
+            rows, cols = weight.shape
+            vector = 16 // weight.element_size()  # elements per 16-byte load
+            tiles = weight.view(rows // 16, cols // 32, 32 // vector, 16, vector)
+            self.row_major[key] = tiles.permute(0, 3, 1, 2, 4).reshape(rows, cols)
+            weakref.finalize(weight, self.row_major.pop, key, None)
+        return self.row_major[key]
 
     def _runner(self, device, experts, topk, swa_width):
         """vLLM's runner of this kind of layer on ``device``, made at its first call (every rank's together)."""
@@ -111,7 +127,8 @@ class MonoLayerBaseline(DistOpBaseline):
     ):
         """vLLM's (out, residual_out, post_out, comb_out, pre_out), the runner's own tensors as vLLM takes them (the
         output buffers are not written); the rows' records written into swa_cache. The routed experts as vLLM's
-        loader leaves them (``layout`` moe_shuffled). The hand-off flags change nothing: vLLM's runner sums every
+        loader leaves them (``layout`` moe_shuffled); wqkv, wqb and wob row-major again where they come
+        preshuffled (``layout`` preshuffled). The hand-off flags change nothing: vLLM's runner sums every
         layer's MoE output over the group in the layer's last launch, and the next layer takes the sum whole.
         ``select(normed, qr)``: an index source's selection into topk_indices between the launches. ``capture``:
         vLLM's capture of a DSpark target layer's input into ``aux`` before the launches (``DeepseekV4Model.
@@ -123,6 +140,8 @@ class MonoLayerBaseline(DistOpBaseline):
 
             torch.mean(mhc_post_aiter(x, residual, post, comb) if fold else residual, dim=1, out=aux)
 
+        if layout == "preshuffled":
+            wqkv, wqb, wob = (self._row_major(w) for w in (wqkv, wqb, wob))
         swa_width = window_slots.shape[1]
         runner = self._runner(x.device, router_weight.shape[0], topk, swa_width)
         attn = AttnWeights(

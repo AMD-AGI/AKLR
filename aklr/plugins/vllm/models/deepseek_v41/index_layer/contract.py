@@ -212,18 +212,21 @@ DEEPSEEK_V41_MONO_INDEX_LAYER = OpContract(
     },
     # row_major, or vLLM's (moe_shuffled): the dense linears row-major but the indexer's wq_b, (16, 16)-preshuffled
     # as its MXFP8 linear keeps it, the routed experts as deepseek_v41_mono_layer's moe_shuffled, every pool's pages a
-    # block apart
+    # block apart; or moe_shuffled's with wqkv, wq_b and wo_b preshuffled too (deepseek_v41_mono_layer's preshuffled)
     layout_variants=LayoutVariantsSpec(
         by_name={
             "row_major": _MONO.layout_variants.by_name["row_major"],
-            "moe_shuffled": LayoutVariant(
-                layouts={
-                    **_MONO.layout_variants.by_name["moe_shuffled"].layouts,
-                    "index_k": StridedPages(),
-                    "index_wqb": Preshuffle(tile=(16, 16)),
-                },
-                detect_facts=(LayoutFact(location="arg", name="layout", expected_value="moe_shuffled"),),
-            ),
+            **{
+                name: LayoutVariant(
+                    layouts={
+                        **_MONO.layout_variants.by_name[name].layouts,
+                        "index_k": StridedPages(),
+                        "index_wqb": Preshuffle(tile=(16, 16)),
+                    },
+                    detect_facts=(LayoutFact(location="arg", name="layout", expected_value=name),),
+                )
+                for name in ("moe_shuffled", "preshuffled")
+            },
         }
     ),
     compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),

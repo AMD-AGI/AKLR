@@ -183,9 +183,12 @@ def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions,
     if why is not None:
         _once(why)
         return FallbackReason.OUT_OF_CONTRACT
+    from aklr.plugins.vllm.models.deepseek_v41.mono_layer.api import dense_linears, preshuffled
+
     attn = layer.attn
     a, indexer = w.attn, attn.indexer
     heads = a.wq_b.shape[0] // 512
+    layout, wqkv, wqb, wob = dense_linears(a, preshuffled(layer))
     if not fold and res_mix.dim() != 3:  # the first layer's: unread mixes
         post_mix = pre_mix.view(rows, HC, 1)
         res_mix = torch.zeros(rows, HC, HC, dtype=torch.float32, device=x.device)
@@ -196,8 +199,8 @@ def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions,
         x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache.unsqueeze(2),
         swa_indices[:rows].view(rows, -1), swa_lens[:rows], token_to_req[:rows],
         w.hc_attn_fn, w.hc_attn_scale, w.hc_attn_base, w.attn_norm,
-        a.wqkv, a.wqkv_scale, a.q_norm, a.kv_norm, a.wq_b, a.wq_b_scale, a.cos_sin, a.attn_sink[:heads],
-        a.wo_a, a.wo_a_scale, a.wo_b, a.wo_b_scale,
+        wqkv, a.wqkv_scale, a.q_norm, a.kv_norm, wqb, a.wq_b_scale, a.cos_sin, a.attn_sink[:heads],
+        a.wo_a, a.wo_a_scale, wob, a.wo_b_scale,
         w.hc_ffn_fn, w.hc_ffn_scale, w.hc_ffn_base, w.ffn_norm,
         w.gate_w, w.bias, w.w13, w.w13_s, w.w2, w.w2_s, w.sgu, w.sgu_s, w.sw2, w.sw2_s,
         comp_cache.unsqueeze(2), comp_block_table, indexer.wq_b.weight, indexer.wq_b.weight_scale.view(torch.uint8),
@@ -210,11 +213,11 @@ def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions,
         "rows_per_request": rows,
         "topk": runner.topk,
         "tp_size": runner.tp,
-        "layout": "moe_shuffled",
+        "layout": layout,
         "topk_indices": attn.topk_indices_buffer[:rows],
     }
     capturing = torch.cuda.is_current_stream_capturing()
-    key = ("index", x.device, rows, fold, capturing)
+    key = ("index", x.device, rows, fold, layout, capturing)
     reason = agreed(deepseek_v41_mono_index_layer, args, kwargs, key)
     if reason is not None:
         _once(f"{rows} rows: {reason.value}")
