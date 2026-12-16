@@ -73,11 +73,25 @@ def workload_name_from_env(environ, attempt_variable):
     return safe_config.workload_name(run_id, attempt)
 
 
-def workload_identity_from_env(environ):
+def workload_identity_from_env(environ, config):
+    repo_id = environ.get("GITHUB_REPOSITORY_ID", "")
+    if not safe_config.REPO_ID_PATTERN.fullmatch(repo_id):
+        raise ValueError("GITHUB_REPOSITORY_ID is not a whole number of at least 1")
+    workload_name = workload_name_from_env(environ, "GITHUB_RUN_ATTEMPT")
     workload_id = environ.get("WORKLOAD_ID", "")
     if not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
         raise ValueError("WORKLOAD_ID is not a workload's id")
-    return workload_id, workload_name_from_env(environ, "GITHUB_RUN_ATTEMPT")
+    expected_id = safe_config.workload_id(repo_id, environ["GITHUB_RUN_ID"], environ["GITHUB_RUN_ATTEMPT"])
+    if workload_id != expected_id:
+        raise ValueError(f"WORKLOAD_ID {workload_id!r} is not this attempt's workload {expected_id}")
+    workspace = environ.get("WORKSPACE", "")
+    if workspace not in config["allowed_workspaces"]:
+        raise ValueError(f"WORKSPACE {workspace!r} is not one of allowed_workspaces")
+    return workload_id, workload_name, workspace
+
+
+def fetch_safe_user_id(api_client):
+    return retry_transient_errors("reading the SaFE user", lambda: workload.fetch_current_user_id(api_client))
 
 
 def load_pinned_gateways(environ):
@@ -161,19 +175,22 @@ def resolve_ssh_target(workload_details, workload_id, config, gateways):
 
 def wait_for_pod(args, environ):
     config = safe_config.read_config(args.config)
-    workload_id, workload_name = workload_identity_from_env(environ)
+    workload_id, workload_name, workspace = workload_identity_from_env(environ, config)
     gateways = load_pinned_gateways(environ)
     api_client = client.SafeClient(config, environ)
-    last, deadline = None, time.monotonic() + POD_WAIT_SECONDS
+    last, deadline, user_id = None, time.monotonic() + POD_WAIT_SECONDS, None
 
     def fetch_before_deadline():
         if time.monotonic() >= deadline:
             raise SafeRequestError(
                 f"{workload_name} did not run with SSH within {POD_WAIT_SECONDS // 60} minutes"
             )
-        return workload.fetch_verified_workload(api_client, config, workload_id, workload_name)
+        return workload.fetch_verified_workload(
+            api_client, config, workload_id, workload_name, workspace, user_id
+        )
 
     try:
+        user_id = fetch_safe_user_id(api_client)
         while True:
             workload_details = retry_transient_errors(
                 f"reading workload {workload_id}", fetch_before_deadline
@@ -337,7 +354,7 @@ def register_public_key(api_client, work_dir, marker, environment, registered):
 
 
 @contextlib.contextmanager
-def open_pod_session(api_client, config, environ, workload_id, workload_name, work_dir):
+def open_pod_session(api_client, config, environ, workload_id, workload_name, workspace, work_dir):
     gateways = load_pinned_gateways(environ)
     openssh_path(work_dir)
     known_hosts_file = work_dir / "known_hosts"
@@ -347,9 +364,12 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
         signal.signal(signum, stop_on_signal)
     registered, failing = [], False
     try:
+        user_id = fetch_safe_user_id(api_client)
         workload_details = retry_transient_errors(
             f"reading workload {workload_id}",
-            lambda: workload.fetch_verified_workload(api_client, config, workload_id, workload_name),
+            lambda: workload.fetch_verified_workload(
+                api_client, config, workload_id, workload_name, workspace, user_id
+            ),
         )
         ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
         if not ready:

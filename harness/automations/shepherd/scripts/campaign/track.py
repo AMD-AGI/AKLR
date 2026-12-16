@@ -169,13 +169,14 @@ def publish_track(config_path, environ):
     run_url = run_on_safe.build_run_url(environ, run_id)
     pod_url = safe_config.build_pod_url(safe_origin, workload_id)
     links = run_on_safe.format_track_links(run_id, run_url, pod_url)
-    legacy_block = f"<!-- aklr-shepherd-track: {run_id}-{attempt} -->\n{run_on_safe.format_track_line(run_id, run_url, pod_url)}"
+    line = run_on_safe.format_track_line(run_id, run_url, pod_url)
+    legacy_block = f"<!-- aklr-shepherd-track: {run_id}-{attempt} -->\n{line}"
     try:
         comment = find_progress_comment(client, issue, f"{slug}[bot]")
         if comment is None:
             raise TrackError(f"issue {issue} has no progress comment of {slug}[bot]")
         body = comment["body"]
-        live, stale = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue)
+        live, stale, _ = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue, f"{slug}[bot]")
         if live is None:
             skipped = {"issue": int(issue), "comment_id": comment["id"], "track": "skipped", "reason": stale}
             print(json.dumps(skipped))
