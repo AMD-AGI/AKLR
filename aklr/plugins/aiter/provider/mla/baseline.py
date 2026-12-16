@@ -153,7 +153,7 @@ class Fp8PagedMqaLogitsVerifyBaseline(OpBaseline):
 
 
 class MlaDecodeFwdBaseline(OpBaseline):
-    aiter_modules = ("module_mla_reduce", "module_mla_asm")
+    aiter_modules = ("module_mla_metadata", "module_mla_reduce", "module_mla_asm")
 
     def baseline(
         self, *, q, kv_buffer, kv_indptr, kv_indices, q_scale, kv_scale, sm_scale=None, o=None, lse=None
@@ -245,7 +245,7 @@ class MlaDecodeFwdBaseline(OpBaseline):
 
 
 class MlaDecodeFwdCprrBaseline(OpBaseline):
-    aiter_modules = ("module_mla_reduce", "module_mla_asm")
+    aiter_modules = ("module_mla_metadata", "module_mla_reduce", "module_mla_asm")
 
     def baseline(
         self,

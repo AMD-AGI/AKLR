@@ -724,3 +724,30 @@ def test_verify_flydsl_artifacts_handles_v05_string_keys_and_rejects_empty_disk(
     # Pre-existing files (mtime before started_ns) count as reused.
     later = max(p1.stat().st_mtime_ns, p2.stat().st_mtime_ns) + 1
     assert compiler.verify_flydsl_artifacts({k1, k2}, later, flydsl_cache_dir=cache) == (0, 2)
+
+
+def test_worker_abort_on_missing_rocm_device_falls_back_cleanly(batch, tmp_path):
+    results = Compiler(MI355X).compile_batch(
+        [
+            CompileTask("no_gpu_abort", "flydsl", abort_no_rocm_device, role="baseline"),
+            CompileTask("other_abort", "flydsl", abort_unexpected, role="baseline"),
+        ],
+        workers=2,
+        scratch=tmp_path / "scratch",
+    )
+    by_key = {result.key: result for result in results}
+    assert by_key["no_gpu_abort"].status == "fallback", by_key["no_gpu_abort"]
+    assert "no ROCm-capable device is detected" in by_key["no_gpu_abort"].reason
+    assert by_key["other_abort"].status == "failed", by_key["other_abort"]
+
+
+def abort_no_rocm_device(_compiler):
+    sys.stderr.write("fail to call hipGetDeviceCount ---> [HIP error](no ROCm-capable device is detected)\n")
+    sys.stderr.flush()
+    os.kill(os.getpid(), 6)
+
+
+def abort_unexpected(_compiler):
+    sys.stderr.write("unexpected native assertion failure\n")
+    sys.stderr.flush()
+    os.kill(os.getpid(), 6)

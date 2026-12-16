@@ -198,19 +198,56 @@ def bench_tasks(
                 )
             )
         replay_baseline = bool(baseline_workloads)
-        if replay_candidate or replay_baseline or replay_incumbent:
-            trials = sum(len(w.trace_calls) or 1 for w in plan.workloads)
-            role = "candidate" if replay_candidate else ("baseline" if replay_baseline else "incumbent")
+        trials = sum(len(w.trace_calls) or 1 for w in plan.workloads)
+        if replay_candidate:
             call = functools.partial(
                 replay_plan,
                 plan,
                 profile,
-                replay_candidate=replay_candidate,
-                replay_baseline=replay_baseline,
-                replay_incumbent=replay_incumbent,
+                replay_candidate=True,
+                replay_baseline=False,
+                replay_incumbent=False,
             )
             replays.append(
-                CompileTask(plan.path, "flydsl", call, role=role, cost=trials, covers=(plan.path,))
+                CompileTask(plan.path, "flydsl", call, role="candidate", cost=trials, covers=(plan.path,))
+            )
+        if replay_baseline:
+            call = functools.partial(
+                replay_plan,
+                plan,
+                profile,
+                replay_candidate=False,
+                replay_baseline=True,
+                replay_incumbent=False,
+            )
+            replays.append(
+                CompileTask(
+                    f"{plan.path} [baseline]",
+                    "flydsl",
+                    call,
+                    role="baseline",
+                    cost=trials,
+                    covers=(plan.path,),
+                )
+            )
+        if replay_incumbent:
+            call = functools.partial(
+                replay_plan,
+                plan,
+                profile,
+                replay_candidate=False,
+                replay_baseline=False,
+                replay_incumbent=True,
+            )
+            replays.append(
+                CompileTask(
+                    f"{plan.path} [incumbent]",
+                    "flydsl",
+                    call,
+                    role="incumbent",
+                    cost=trials,
+                    covers=(plan.path,),
+                )
             )
     tasks = [
         CompileTask(
