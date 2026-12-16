@@ -822,6 +822,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"ep_size": 2},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same with the rank's shard of the shared expert added: 128 of its intermediate columns
+    # (512 of 2048 at TP4)
+    PointSpec(
+        contract_id="fp8_moe_experts_ep_shared@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "inter_dim": 256,
+            "n_experts": 8,
+            "topk": 8,
+            "shared_inter_dim": 128,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "w1": "float8_e4m3fn",
+            "w1_scale": "float32",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float32",
+            "shared_w1": "float8_e4m3fn",
+            "shared_w1_scale": "float32",
+            "shared_w2": "float8_e4m3fn",
+            "shared_w2_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="shuffled_16x16",
+    ),
     # Kimi-K3.1's KDA chain verify shrunk: two heads (12 at TP8), chains of 3 tokens (5), a ring of 4
     # rows (16); then the softplus gate on one head. No padding request is drawn: sglang's kernel
     # leaves a padding request's output rows unwritten, which the GPU baseline test would compare.
