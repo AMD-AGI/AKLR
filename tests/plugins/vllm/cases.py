@@ -1101,4 +1101,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"synthetic": True, "tp_size": 4},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4.1-Flash's draft Markov steps on a split vocabulary shrunk: three requests of three steps on a
+    # vocabulary of 64, four ranks of 16 columns
+    PointSpec(
+        contract_id="deepseek_v41_draft_markov_split@1.0",
+        axes={"n_reqs": 3, "n_steps": 3, "n_cols": 16, "vocab": 64, "rank": 16, "n_slots": 8, "n_tokens": 8},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "input_ids": "int32",
+            "anchor_idx": "int64",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "cache": "bfloat16",
+            "tokens": "int64",
+        },
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
 )

@@ -1,0 +1,254 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_draft_markov_split_n_steps5_n_cols32320_vocab129280_rank256",
+  "contract_id": "deepseek_v41_draft_markov_split@1.0",
+  "description": "Every rank of the TP group calls the op once, logits its columns [rank * n_cols, (rank + 1) * n_cols) of the draft's base logits; the other inputs are the same on every rank. For each request r, step s = 0 .. n_steps - 1, with t = input_ids[anchor_idx[r]] at step 0 and tokens[r, s - 1] after: bias = bf16(float32(proj_weight) @ float32(embed_weight[t])); a column v's logit x = bf16(float32(base[r, s, v]) + float32(bias[v])), base the ranks' logits side by side; with the slot q = slots[r, s] >= 0 and temperature[q] != 0, its score is x / temperature[q] + noise(seeds[q], s, positions[r, s] - 1, v), else x; tokens[r, s] is the column of the largest score, the lowest of equal ones (-0 equal to +0), the same on every rank. A step with a slot q stores x into cache[q, s]: every column where the temperature is not 0 (a request vLLM samples, whose verification reads the row), at least this rank's columns where it is 0 (vLLM never reads a greedy request's draft logits; its other columns are unspecified). Two requests with one slot at a step leave that cache row unspecified; every other cache row is left as it is. The noise is vLLM's float32 draft Gumbel noise: murmur3 over the seed with s in its high word, the position plus 2**30 and the token id, as a uniform u in (0, 1), then -log(-log1p(-u)). vLLM's fused launches compute each bias as a float32 sum in their own order: the tokens and logits are theirs, bit for bit, where the op is served.",
+  "op_type": "draft_markov_split",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests drafted in this call."
+    },
+    "n_steps": {
+      "type": "const",
+      "value": 5,
+      "description": "Draft tokens a request: the Markov steps."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32320,
+      "description": "Columns of a rank: its share of the vocabulary."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 129280,
+      "description": "Vocabulary size."
+    },
+    "rank": {
+      "type": "const",
+      "value": 256,
+      "description": "Width of the Markov embedding."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots: rows of temperature, seeds and cache."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Entries of the step's input ids."
+    }
+  },
+  "attrs": {
+    "tp_size": 4
+  },
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_reqs",
+        "n_steps",
+        "n_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft's base logits of every request's draft steps, on this rank's columns."
+    },
+    "embed_weight": {
+      "shape": [
+        "vocab",
+        "rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The Markov head's embedding of the previous token (markov_w1)."
+    },
+    "proj_weight": {
+      "shape": [
+        "vocab",
+        "rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 256
+      },
+      "description": "The Markov head's projection to a bias (markov_w2), every row: a rank's call reads its columns' rows."
+    },
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "The step's input ids: a request's token before its first draft step is at its anchor."
+    },
+    "anchor_idx": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_tokens - 1",
+        "distinct": false
+      },
+      "description": "Each request's anchor: the index of its token before the draft steps in input_ids."
+    },
+    "slots": {
+      "shape": [
+        "n_reqs",
+        "n_steps"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request's slot at each step (vLLM's sample_idx_mapping), -1 for none (a padding request)."
+    },
+    "positions": {
+      "shape": [
+        "n_reqs",
+        "n_steps"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "The position of each draft token; its noise is keyed by the position before it."
+    },
+    "temperature": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "leading_finite",
+        "filled": "n_slots // 2",
+        "dim": 0
+      },
+      "description": "Each slot's sampling temperature; 0 takes the largest logit."
+    },
+    "seeds": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -4611686018427387904,
+        "hi": 4611686018427387904,
+        "distinct": false
+      },
+      "description": "Each slot's sampling seed."
+    },
+    "cache": {
+      "shape": [
+        "n_slots",
+        "n_steps",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft logits kept for verification, before temperature (vLLM's replicated draft logits cache)."
+    }
+  },
+  "outputs": {
+    "tokens": {
+      "shape": [
+        "n_reqs",
+        "n_steps"
+      ],
+      "dtype": "int64",
+      "description": "Each request's draft tokens, the same on every rank."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_slots": 64,
+        "n_tokens": 16384
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_slots": 64,
+        "n_tokens": 16384
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_slots": 64,
+        "n_tokens": 16384
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_slots": 64,
+        "n_tokens": 16384
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_slots": 64,
+        "n_tokens": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/deepseek_v41/amd/ops/fused_markov.py (_markov_step_kernel: the block's bias, logits, cache\n# store and Gumbel-max) and vllm/v1/worker/gpu/sample/gumbel.py (gumbel_noised_argmax and its murmur3 noise, the\n# float32 path), as in vLLM 0.35.0\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/deepseek_v41/draft_markov_split: the vocabulary split over the TP ranks (a\n# rank's columns and its rows of markov_w2), every draft step in one launch, the ranks' bests exchanged as tagged\n# words through peer memory (runtime.py), the slices of sampled rows pushed to the peers\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"DeepSeek-V4.1-Flash's DSpark draft Markov chain on this rank's columns of the vocabulary, every draft step in one\nlaunch, the ranks exchanging their bests through peer memory inside it.\n\nOne program a block of 256 of the rank's columns, every one resident at once. A step of a row runs vLLM's\n``_markov_step_kernel`` on the block, the same Triton code at the same block, chunk and warp counts: the bias of the\nblock's markov_w2 rows against markov_w1 of the previous token (four 64-wide chunks of a float32 dot, rounded to\nbf16), the biased logits rounded to bf16 and stored into the draft logits cache at the request's slot, and the\nblock's Gumbel-max of vLLM's draft noise, keyed by the global token id. So each token's value is vLLM's bit for bit,\nand the step's token, the lexicographic largest (value, then lowest token id), is the one vLLM's fused path picks.\n\nThe bests travel as 64-bit words: the value in an order-preserving integer (-0 as +0), the token id inverted, and the\nlaunch's tag (its epoch and the step) in the low bits, so that one integer max is the lexicographic best and a word\nof an earlier launch is never read as this one's. Each program stores its block's best of every row into the\nrank's KEYS; program 0 polls them until all carry the tag, takes the rank's best of each row and stores it into\nevery rank's MAIL; every program polls MAIL until the group's words of the step carry the tag and takes the best of\nthe ranks, which is the next step's previous token on every rank alike. Program 0 writes the draft tokens. The tags\nrepeat every 2**15 launches, so every 4096th launch (the first among them) also writes the words a later launch may\npoll that it does not, its tags alone in them: no word a launch polls is older than 4096 launches.\n\nA row with a slot and a temperature other than 0 is sampled: vLLM's rejection sampler reads its whole cache row,\nso each program also stores the row's logits of its block into every peer's STAGING (by launch parity), and after\nits last step releases its flag in every peer's FLAGS; once the flags of the peers' same program are in, it copies\nthe peers' columns of its block from STAGING into the cache. A greedy row moves only its 64-bit words between the\nranks, and its cache row holds this rank's columns alone, which vLLM never reads at temperature 0.\n\nA wait gives up after the group's timeout, records itself in the rank's health words and sets the group's FAILED\nword on every rank (runtime.py); a wait that finds that word set ends too.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\nfrom . import runtime\n\nBLOCK = 256  # a program's columns, as vLLM's fused step kernel\nK_CHUNK = 64  # markov rank columns a product takes at a time, as vLLM's\nNUM_WARPS = 4  # as vLLM's: the bias's float32 sums are its tree\nTAG_BITS = 15\nTICKS_PER_SECOND = 100_000_000  # s_memrealtime\n\n# draft noise salt of vLLM's sampler (gumbel.py)\n_DRAFT_NOISE_SALT = tl.constexpr(1 << 30)\n# launches between the writes of every word a launch may poll: well inside the tags' 2**15\n_REFRESH = tl.constexpr(4096)\n\n\n@triton.jit\ndef spec_step_seed(seed, step):\n    \"\"\"Mix a speculative step into the high bits of a request seed.\"\"\"\n    return seed ^ (tl.cast(step, tl.int64) << 32)\n\n\n@triton.jit\ndef _murmur3_rotl32(value, shift: tl.constexpr):\n    return (value << shift) | (value >> (32 - shift))\n\n\n@triton.jit\ndef _murmur3_mix(h, key):\n    key *= 0xCC9E2D51\n    key = _murmur3_rotl32(key, 15)\n    key *= 0x1B873593\n    h ^= key\n    h = _murmur3_rotl32(h, 13)\n    return h * 5 + 0xE6546B64\n\n\n@triton.jit\ndef _murmur3_fmix32(h):\n    h ^= h >> 16\n    h *= 0x85EBCA6B\n    h ^= h >> 13\n    h *= 0xC2B2AE35\n    return h ^ (h >> 16)\n\n\n@triton.jit\ndef murmur3_hash32(seed, pos, offset, domain: tl.constexpr = 0):\n    seed = seed.to(tl.int64)\n    pos = pos.to(tl.int64)\n    offset = offset.to(tl.uint32)\n    h = (seed ^ seed).to(tl.uint32)\n    h ^= domain\n    h = _murmur3_mix(h, (seed & 0xFFFFFFFF).to(tl.uint32))\n    h = _murmur3_mix(h, ((seed >> 32) & 0xFFFFFFFF).to(tl.uint32))\n    h = _murmur3_mix(h, (pos & 0xFFFFFFFF).to(tl.uint32))\n    h = _murmur3_mix(h, offset)\n    return _murmur3_fmix32(h ^ 16)\n\n\n@triton.jit\ndef murmur3_uniform32(seed, pos, offset):\n    random32 = murmur3_hash32(seed, pos, offset)\n    hi16 = (random32 >> 16).to(tl.int32)\n    lo16 = (random32 & 0xFFFF).to(tl.int32)\n    return hi16.to(tl.float32) * 1.52587890625e-05 + (lo16.to(tl.float32) + 0.5) * 2.3283064365386963e-10\n\n\n@triton.jit\ndef _log1p_neg_stable(value):\n    polynomial = 1.0 / 8.0\n    polynomial = 1.0 / 7.0 + value * polynomial\n    polynomial = 1.0 / 6.0 + value * polynomial\n    polynomial = 1.0 / 5.0 + value * polynomial\n    polynomial = 1.0 / 4.0 + value * polynomial\n    polynomial = 1.0 / 3.0 + value * polynomial\n    polynomial = 1.0 / 2.0 + value * polynomial\n    polynomial = 1.0 + value * polynomial\n    series = -value * polynomial\n\n    direct = tl.log(tl.maximum(1.0 - value, 5.960464477539063e-08))\n    return tl.where(value < 0.25, series, direct)\n\n\n@triton.jit\ndef gumbel_noised_argmax(logits, keys, mask, seed, pos, temp):\n    \"\"\"vLLM's gumbel_noised_argmax with IS_DRAFTING, APPLY_TEMPERATURE and float32: the block's largest value and its\n    first index, the logits alone at temperature 0.\"\"\"\n    if temp != 0.0:\n        logits = logits / temp\n    if temp != 0.0:\n        pos = pos + _DRAFT_NOISE_SALT\n        u = murmur3_uniform32(seed, pos, keys)\n        gumbel_noise = -tl.log(-_log1p_neg_stable(u))\n        logits = tl.where(mask, logits + gumbel_noise, float(\"-inf\"))\n\n    return tl.max(logits, axis=0, return_indices=True)\n\n\n@triton.jit\ndef _clock():\n    \"\"\"s_memrealtime (100 MHz) once it has landed: its counter is lgkmcnt, which Triton's own memrealtime does not\n    wait for (it waits for vmcnt) and so reads a stale register.\"\"\"\n    return tl.inline_asm_elementwise(\"s_memrealtime $0\\n s_waitcnt lgkmcnt(0)\", \"=r\", [], dtype=tl.int64,\n                                     is_pure=False, pack=1)  # fmt: skip\n\n\n@triton.jit\ndef _key(value, token, tag, TAG_BITS: tl.constexpr, MAX_VOCAB: tl.constexpr):\n    \"\"\"(value, then the lowest token) as one int64 whose signed order is theirs, the tag in its low bits.\"\"\"\n    value = tl.where(value == 0.0, 0.0, value)\n    bits = value.to(tl.int32, bitcast=True)\n    ordered = tl.where(bits < 0, bits ^ 0x7FFFFFFF, bits)\n    inverted = (MAX_VOCAB - 1 - token).to(tl.int64)\n    return (ordered.to(tl.int64) << 32) | (inverted << TAG_BITS) | tag\n\n\n@triton.jit\ndef _token(key, TAG_BITS: tl.constexpr, MAX_VOCAB: tl.constexpr):\n    return MAX_VOCAB - 1 - ((key >> TAG_BITS) & (MAX_VOCAB - 1))\n\n\n@triton.jit\ndef _give_up(own, peers_ptr, step, tag, TP: tl.constexpr, HEALTH_AT: tl.constexpr, FAILED_AT: tl.constexpr):\n    \"\"\"Record this wait in the rank's health words and set the group's FAILED word on every rank.\"\"\"\n    health = (own + HEALTH_AT).to(tl.pointer_type(tl.int32))\n    tl.store(health + 1, step, cache_modifier=\".wt\")\n    tl.store(health + 2, tag.to(tl.int32), cache_modifier=\".wt\")\n    tl.store(health + 3, tl.program_id(0), cache_modifier=\".wt\")\n    tl.store(health, 1, cache_modifier=\".wt\")\n    for p in tl.static_range(TP):\n        tl.store((tl.load(peers_ptr + p) + FAILED_AT).to(tl.pointer_type(tl.int32)), 1, cache_modifier=\".wt\")\n\n\n@triton.jit\ndef _poll(ptrs, mask, tag, own, peers_ptr, step, wait_ticks, TP: tl.constexpr, TAG_BITS: tl.constexpr,\n          HEALTH_AT: tl.constexpr, FAILED_AT: tl.constexpr):  # fmt: skip\n    \"\"\"The words at ``ptrs`` once every one under ``mask`` carries ``tag``; past ``wait_ticks``, or once the group's\n    FAILED word is set, gives up and returns them as they are.\"\"\"\n    words = tl.load(ptrs, mask=mask, other=tag, volatile=True, cache_modifier=\".cv\")\n    ready = tl.min(((words & ((1 << TAG_BITS) - 1)) == tag).to(tl.int32))\n    if ready == 0:\n        failed_word = (own + FAILED_AT).to(tl.pointer_type(tl.int32))\n        start = _clock()\n        while ready == 0:\n            words = tl.load(ptrs, mask=mask, other=tag, volatile=True, cache_modifier=\".cv\")\n            ready = tl.min(((words & ((1 << TAG_BITS) - 1)) == tag).to(tl.int32))\n            if ready == 0:\n                late = _clock() - start > wait_ticks\n                failed = tl.load(failed_word, volatile=True, cache_modifier=\".cv\") != 0\n                if late | failed:\n                    _give_up(own, peers_ptr, step, tag, TP, HEALTH_AT, FAILED_AT)\n                    ready = 1\n    return words\n\n\n@triton.jit\ndef _spare_mail(peers_ptr, rank, call, spare_mask, refresh, STEPS: tl.constexpr, TP: tl.constexpr,\n                MAX_ROWS: tl.constexpr, MAX_TP: tl.constexpr, TAG_BITS: tl.constexpr,\n                MAIL_AT: tl.constexpr):  # fmt: skip\n    \"\"\"On a refresh launch, this rank's packets of the rows under ``spare_mask`` in every rank's MAIL: its tags.\"\"\"\n    if refresh:\n        spare = tl.arange(0, MAX_ROWS)\n        for p in tl.static_range(TP):\n            dst = (tl.load(peers_ptr + p) + MAIL_AT).to(tl.pointer_type(tl.int64))\n            for t in tl.static_range(STEPS):\n                tag = (call * STEPS + t) & ((1 << TAG_BITS) - 1)\n                tl.store(dst + (t * MAX_ROWS + spare) * MAX_TP + rank, tl.zeros([MAX_ROWS], dtype=tl.int64) + tag,\n                         mask=spare_mask, cache_modifier=\".wt\")  # fmt: skip\n\n\n@triton.jit(do_not_specialize=[\"rank\", \"wait_ticks\", \"active\"])\ndef _markov_split_kernel(\n    base_ptr,  # this rank's base logits: row r, step s at r * base_row + s * base_step\n    base_row,\n    base_step,\n    w1_ptr,  # markov_w1 [vocab, RANK]\n    w2_ptr,  # this rank's rows of markov_w2 [n_cols, RANK]\n    ids_ptr,  # input_ids: step 0's previous token of row r is ids[anchor[r]]\n    anchor_ptr,\n    slot_ptr,  # [rows, steps] the request slot of a row's step, -1 for none\n    slot_row,\n    pos_ptr,  # [rows, steps] the sampled token's position\n    pos_row,\n    temp_ptr,\n    seed_ptr,\n    cache_ptr,  # [slots, steps, vocab] the draft logits cache\n    cache_slot,\n    cache_step,\n    tok_ptr,  # [rows, steps] the draft tokens\n    tok_row,\n    peers_ptr,  # [TP] int64: every rank's peer buffer\n    rank,\n    n_cols,\n    num_blocks,\n    wait_ticks,\n    active,\n    ROWS: tl.constexpr,\n    ROWS_POW2: tl.constexpr,\n    STEPS: tl.constexpr,\n    TP: tl.constexpr,\n    TP_POW2: tl.constexpr,\n    RANK: tl.constexpr,\n    BLOCK: tl.constexpr,\n    K_CHUNK: tl.constexpr,\n    BLOCKS_POW2: tl.constexpr,\n    TAG_BITS: tl.constexpr,\n    MAX_ROWS: tl.constexpr,\n    MAX_STEPS: tl.constexpr,\n    MAX_TP: tl.constexpr,\n    MAX_BLOCKS: tl.constexpr,\n    MAX_VOCAB: tl.constexpr,\n    MAIL_AT: tl.constexpr,\n    KEYS_AT: tl.constexpr,\n    EPOCH_AT: tl.constexpr,\n    HEALTH_AT: tl.constexpr,\n    FAILED_AT: tl.constexpr,\n    FLAGS_AT: tl.constexpr,\n    STAGING_AT: tl.constexpr,\n):\n    if active == 0:  # the compile's empty launch\n        return\n    b = tl.program_id(0)\n    own = tl.load(peers_ptr + rank)\n    mail = (own + MAIL_AT).to(tl.pointer_type(tl.int64))\n    keys = (own + KEYS_AT).to(tl.pointer_type(tl.int64))\n    epoch_ptr = (own + EPOCH_AT).to(tl.pointer_type(tl.int32))\n    epoch = tl.load(epoch_ptr, volatile=True, cache_modifier=\".cv\")\n    call = (epoch + 1).to(tl.int64)\n    parity = call & 1\n    first = rank * n_cols\n    v = b * BLOCK + tl.arange(0, BLOCK)\n    vmask = v < n_cols\n    g = first + v\n    rows = tl.arange(0, ROWS_POW2)\n    srcs = tl.arange(0, TP_POW2)\n    row_ok = rows < ROWS\n    mail_mask = row_ok[:, None] & (srcs[None, :] < TP)\n    j = tl.arange(0, BLOCKS_POW2)\n    key_mask = row_ok[:, None] & (j[None, :] < num_blocks)\n    toks = tl.zeros([ROWS_POW2], dtype=tl.int64)\n    sampled_any = 0\n    # the block's markov_w2 rows, read once for every step and row\n    tl.static_assert(RANK == 4 * K_CHUNK)\n    w_rows = w2_ptr + v[:, None].to(tl.int64) * RANK + tl.arange(0, K_CHUNK)[None, :]\n    w0 = tl.load(w_rows, mask=vmask[:, None], other=0.0)\n    w1 = tl.load(w_rows + K_CHUNK, mask=vmask[:, None], other=0.0)\n    w2 = tl.load(w_rows + 2 * K_CHUNK, mask=vmask[:, None], other=0.0)\n    w3 = tl.load(w_rows + 3 * K_CHUNK, mask=vmask[:, None], other=0.0)\n    spare = tl.arange(0, MAX_ROWS)\n    refresh = (call & (_REFRESH - 1)) == 1\n    if refresh:\n        # this block's words of the rows past this launch's: its tags alone\n        for s in tl.static_range(STEPS):\n            tag = (call * STEPS + s) & ((1 << TAG_BITS) - 1)\n            tl.store(keys + (s * MAX_ROWS + spare) * MAX_BLOCKS + b, tl.zeros([MAX_ROWS], dtype=tl.int64) + tag,\n                     mask=spare >= ROWS, cache_modifier=\".wt\")  # fmt: skip\n    for s in tl.static_range(STEPS):\n        tag = (call * STEPS + s) & ((1 << TAG_BITS) - 1)\n        if s > 0:\n            # the step before's token of every row: the best of the ranks' words\n            words = _poll(mail + ((s - 1) * MAX_ROWS + rows[:, None]) * MAX_TP + srcs[None, :], mail_mask,\n                          (call * STEPS + s - 1) & ((1 << TAG_BITS) - 1), own, peers_ptr, s - 1, wait_ticks, TP,\n                          TAG_BITS, HEALTH_AT, FAILED_AT)  # fmt: skip\n            toks = _token(tl.max(tl.where(mail_mask, words, -(2**63)), axis=1), TAG_BITS, MAX_VOCAB)\n            if b == 0:\n                tl.store(tok_ptr + rows * tok_row + (s - 1), toks, mask=row_ok)\n                if s == 1:\n                    # every rank is past the launch before (its step 0 is in): this rank's packets of the rows past\n                    # this launch's, its tags alone, into every rank's MAIL\n                    _spare_mail(peers_ptr, rank, call, spare >= ROWS, refresh, STEPS, TP, MAX_ROWS, MAX_TP, TAG_BITS,\n                                MAIL_AT)  # fmt: skip\n        best = tl.zeros([ROWS_POW2], dtype=tl.int64)\n        sampled = 0\n        for r in tl.static_range(ROWS):\n            if s == 0:\n                prev = tl.load(ids_ptr + tl.load(anchor_ptr + r)).to(tl.int64)\n            else:\n                prev = tl.sum(tl.where(rows == r, toks, 0))\n            # vLLM's _markov_step_kernel on the block: four chunks of K_CHUNK, summed in turn\n            kc = tl.arange(0, K_CHUNK)\n            e_row = w1_ptr + prev * RANK + kc\n            acc = tl.sum(w0.to(tl.float32) * tl.load(e_row).to(tl.float32)[None, :], axis=1)\n            acc += tl.sum(w1.to(tl.float32) * tl.load(e_row + K_CHUNK).to(tl.float32)[None, :], axis=1)\n            acc += tl.sum(w2.to(tl.float32) * tl.load(e_row + 2 * K_CHUNK).to(tl.float32)[None, :], axis=1)\n            acc += tl.sum(w3.to(tl.float32) * tl.load(e_row + 3 * K_CHUNK).to(tl.float32)[None, :], axis=1)\n            bias = acc.to(tl.bfloat16).to(tl.float32)\n            base = tl.load(base_ptr + r * base_row + s * base_step + v, mask=vmask, other=0.0)\n            logits = (base.to(tl.float32) + bias).to(tl.bfloat16)\n            req = tl.load(slot_ptr + r * slot_row + s).to(tl.int64)\n            valid = req >= 0\n            tl.store(cache_ptr + req * cache_slot + s * cache_step + g, logits, mask=vmask & valid)\n            temp = tl.load(temp_ptr + req, mask=valid, other=0.0).to(tl.float32)\n            if temp != 0.0:\n                # a sampled row: its logits of the block into every peer's staging\n                for p in tl.static_range(TP):\n                    if p != rank:\n                        stage = (tl.load(peers_ptr + p) + STAGING_AT).to(tl.pointer_type(tl.bfloat16))\n                        at = ((parity * MAX_ROWS + r) * MAX_STEPS + s) * MAX_VOCAB\n                        tl.store(stage + at + g, logits, mask=vmask, cache_modifier=\".wt\")\n                sampled = 1\n            seed = spec_step_seed(tl.load(seed_ptr + req, mask=valid, other=0), s)\n            pos = tl.load(pos_ptr + r * pos_row + s) - 1\n            lf = tl.where(vmask, logits.to(tl.float32), float(\"-inf\"))\n            value, idx = gumbel_noised_argmax(lf, g, vmask, seed, pos, temp)\n            key = _key(value, first + b * BLOCK + idx, tag, TAG_BITS, MAX_VOCAB)\n            best = tl.where(rows == r, key, best)\n        sampled_any = sampled_any | sampled\n        tl.store(keys + (s * MAX_ROWS + rows) * MAX_BLOCKS + b, best, mask=row_ok, cache_modifier=\".wt\")\n        if b == 0:\n            # the rank's best of each row, to every rank\n            blocks = _poll(keys + (s * MAX_ROWS + rows[:, None]) * MAX_BLOCKS + j[None, :], key_mask, tag, own,\n                           peers_ptr, s, wait_ticks, TP, TAG_BITS, HEALTH_AT, FAILED_AT)  # fmt: skip\n            mine = tl.max(tl.where(key_mask, blocks, -(2**63)), axis=1)\n            for p in tl.static_range(TP):\n                dst = (tl.load(peers_ptr + p) + MAIL_AT).to(tl.pointer_type(tl.int64))\n                tl.store(dst + (s * MAX_ROWS + rows) * MAX_TP + rank, mine, mask=row_ok, cache_modifier=\".wt\")\n    last = STEPS - 1\n    if b == 0:\n        words = _poll(mail + (last * MAX_ROWS + rows[:, None]) * MAX_TP + srcs[None, :], mail_mask,\n                      (call * STEPS + last) & ((1 << TAG_BITS) - 1), own, peers_ptr, last, wait_ticks, TP, TAG_BITS,\n                      HEALTH_AT, FAILED_AT)  # fmt: skip\n        toks = _token(tl.max(tl.where(mail_mask, words, -(2**63)), axis=1), TAG_BITS, MAX_VOCAB)\n        tl.store(tok_ptr + rows * tok_row + last, toks, mask=row_ok)\n        # every program read the epoch: each stored its bests of the last step, which this one has taken\n        tl.store(epoch_ptr, epoch + 1, cache_modifier=\".wt\")\n    # this program's flag on every peer, after the slices it pushed (the same program there copies them); every rank\n    # is past the launch before, as this program has its step 0's tokens\n    done = (call * STEPS) & ((1 << TAG_BITS) - 1)\n    if sampled_any != 0:\n        for p in tl.static_range(TP):\n            if p != rank:\n                flags = (tl.load(peers_ptr + p) + FLAGS_AT).to(tl.pointer_type(tl.int64))\n                tl.atomic_xchg(flags + rank * MAX_BLOCKS + b, done, sem=\"release\", scope=\"sys\")\n        flags = (own + FLAGS_AT).to(tl.pointer_type(tl.int64))\n        _poll(flags + srcs * MAX_BLOCKS + b, (srcs < TP) & (srcs != rank), done, own, peers_ptr, STEPS, wait_ticks,\n              TP, TAG_BITS, HEALTH_AT, FAILED_AT)  # fmt: skip\n        # no read of staging before the flags were seen\n        tl.atomic_add(flags + rank * MAX_BLOCKS + b, 0, sem=\"acquire\", scope=\"sys\")\n        # the peers' columns of this block of each sampled row, from staging into the cache\n        stage = (own + STAGING_AT).to(tl.pointer_type(tl.bfloat16))\n        for s in tl.static_range(STEPS):\n            for r in tl.static_range(ROWS):\n                req = tl.load(slot_ptr + r * slot_row + s).to(tl.int64)\n                valid = req >= 0\n                temp = tl.load(temp_ptr + req, mask=valid, other=0.0).to(tl.float32)\n                if temp != 0.0:\n                    at = ((parity * MAX_ROWS + r) * MAX_STEPS + s) * MAX_VOCAB\n                    for p in tl.static_range(TP):\n                        if p != rank:\n                            cols = p * n_cols + v\n                            x = tl.load(stage + at + cols, mask=vmask, cache_modifier=\".cv\")\n                            tl.store(cache_ptr + req * cache_slot + s * cache_step + cols, x, mask=vmask)\n    elif refresh:\n        for p in tl.static_range(TP):\n            if p != rank:\n                flags = (tl.load(peers_ptr + p) + FLAGS_AT).to(tl.pointer_type(tl.int64))\n                tl.store(flags + rank * MAX_BLOCKS + b, done, cache_modifier=\".wt\")\n\n\ndef run(*, logits, embed_weight, proj_weight, input_ids, anchor_idx, slots, positions, temperature, seeds, cache,\n        tp_size, tokens):  # fmt: skip\n    \"\"\"tokens and this rank's columns of cache (a sampled row's whole row); every rank of the group calls it with\n    the same rows, slots, positions, temperatures and seeds.\"\"\"\n    n_reqs, n_steps, n_cols = logits.shape\n    vocab, rank_dim = proj_weight.shape\n    assert vocab == n_cols * tp_size <= runtime.MAX_VOCAB and rank_dim == 4 * K_CHUNK\n    # two steps at least: a rank overwrites a peer's packets only once their step's successor shows the peer is past\n    # the launch before\n    assert 1 <= n_reqs <= runtime.MAX_ROWS and 2 <= n_steps <= runtime.MAX_STEPS and tp_size <= runtime.MAX_TP\n    num_blocks = triton.cdiv(n_cols, BLOCK)\n    assert num_blocks <= runtime.MAX_BLOCKS\n    device = logits.device\n    # the group the caller set up (vLLM's route), else one over torch.distributed's default group\n    group = runtime.GROUPS.get(device) or runtime.default_group(device.index)\n    w2 = proj_weight.narrow(0, group.rank * n_cols, n_cols)\n    args = (\n        logits, logits.stride(0), logits.stride(1),\n        embed_weight, w2, input_ids, anchor_idx,\n        slots, slots.stride(0), positions, positions.stride(0),\n        temperature, seeds,\n        cache, cache.stride(0), cache.stride(1),\n        tokens, tokens.stride(0),\n        group.peer_table, group.rank, n_cols, num_blocks, int(group.wait_seconds * TICKS_PER_SECOND),\n    )  # fmt: skip\n    consts = dict(\n        ROWS=n_reqs,\n        ROWS_POW2=max(2, triton.next_power_of_2(n_reqs)),\n        STEPS=n_steps,\n        TP=tp_size,\n        TP_POW2=max(2, triton.next_power_of_2(tp_size)),\n        RANK=rank_dim,\n        BLOCK=BLOCK,\n        K_CHUNK=K_CHUNK,\n        BLOCKS_POW2=max(2, triton.next_power_of_2(num_blocks)),\n        TAG_BITS=TAG_BITS,\n        MAX_ROWS=runtime.MAX_ROWS,\n        MAX_STEPS=runtime.MAX_STEPS,\n        MAX_TP=runtime.MAX_TP,\n        MAX_BLOCKS=runtime.MAX_BLOCKS,\n        MAX_VOCAB=runtime.MAX_VOCAB,\n        MAIL_AT=runtime.MAIL_AT,\n        KEYS_AT=runtime.KEYS_AT,\n        EPOCH_AT=runtime.EPOCH_AT,\n        HEALTH_AT=runtime.HEALTH_AT,\n        FAILED_AT=runtime.FAILED_AT,\n        FLAGS_AT=runtime.FLAGS_AT,\n        STAGING_AT=runtime.STAGING_AT,\n        num_warps=NUM_WARPS,\n    )\n    grid = (num_blocks,)\n    build = (n_reqs, n_steps, tp_size, n_cols, rank_dim)\n    if build not in group.warmed:\n        # the build's first launch compiles it: an empty one on every rank, then every rank past it, so that no\n        # rank's first real launch waits on another's compile\n        _markov_split_kernel[grid](*args, 0, **consts)\n        group.warmed.add(build)\n        runtime.every_rank_compiled(group, build)\n    _markov_split_kernel[grid](*args, 1, **consts)\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/peer.py (PeerBuffer, tp_agree; itself adapted from\n# ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276, through AKLR's kimi_k3_latent_moe_tail runtime\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/deepseek_v41/draft_markov_split: the regions of the vocab-split Markov\n# draft (its packets, its block bests, its launch epoch and the slices of sampled rows) in one uncached buffer\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"What the vocab-split Markov kernel keeps per rank between calls: one uncached buffer that every rank of the group\nhas mapped (``peer_table``, the ranks' base addresses). Every word the kernel's programs hand each other lives in it,\nuncached, so that a program on one XCD reads what a program on another wrote without a cache fence:\n\n    MAIL      [MAX_STEPS][MAX_ROWS][MAX_TP] int64   the ranks' packets of a step's best, written by the peers\n    KEYS      [MAX_STEPS][MAX_ROWS][MAX_BLOCKS] int64 this rank's block bests, written by its programs\n    EPOCH     int32                                 this rank's launches so far: the tag of every word above\n    HEALTH    RECORD_WORDS int32                    this rank's give-up record: FAILED, the step, the tag, clock\n    FAILED_AT int32                                 the group's FAILED word, set on every rank by any rank\n    FLAGS     [MAX_TP][MAX_BLOCKS] int64            a peer's program's flag: its slices of sampled rows landed\n    STAGING   [2][MAX_ROWS][MAX_STEPS][MAX_VOCAB] bf16 the peers' slices of sampled rows, by launch parity\n\nA packet or a block best is one 64-bit word whose low ``TAG_BITS`` are the launch's tag, so nothing is ever zeroed\nbetween calls: every rank's epoch advances together as long as every rank launches the kernel the same number of\ntimes, which the caller ensures by declining alike on every rank.\n\nA rank whose in-kernel wait gives up (``WAIT_SECONDS``) records the wait in its health words and sets the group's\nFAILED word in every rank's buffer; a wait that ends because that word is set does the same. The word is sticky:\na rank's own copy (``MarkovGroup.failed_word``), read after its step's launches, says whether its step saw one.\n\nThe group is set up collectively, once a device: by the caller over its group (vLLM's route, over vLLM's TP group,\nthrough ``setup`` before its first call), else by the kernel's first call over torch.distributed's default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"EPOCH_AT\",\n    \"FAILED_AT\",\n    \"FLAGS_AT\",\n    \"GROUPS\",\n    \"HEALTH_AT\",\n    \"KEYS_AT\",\n    \"MAIL_AT\",\n    \"MAX_BLOCKS\",\n    \"MAX_ROWS\",\n    \"MAX_STEPS\",\n    \"MAX_TP\",\n    \"MAX_VOCAB\",\n    \"PEER_BYTES\",\n    \"STAGING_AT\",\n    \"WAIT_SECONDS\",\n    \"Hip\",\n    \"MarkovGroup\",\n    \"default_group\",\n    \"every_rank_compiled\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\n\nMAX_STEPS = 8  # draft steps a launch\nMAX_ROWS = 8  # rows (requests) a launch\nMAX_TP = 8  # ranks of the group\nMAX_BLOCKS = 512  # programs of a launch: a rank's columns over the kernel's block of 256\nMAX_VOCAB = 1 << 17  # the vocabulary: a token id in 17 bits\nRECORD_WORDS = 8  # a health record: given up, step, rows, tag, seen, program, clock low, clock high\n\nMAIL_AT = 0\nKEYS_AT = MAIL_AT + MAX_STEPS * MAX_ROWS * MAX_TP * 8\nEPOCH_AT = KEYS_AT + MAX_STEPS * MAX_ROWS * MAX_BLOCKS * 8\nHEALTH_AT = EPOCH_AT + 64\nFAILED_AT = HEALTH_AT + 64\nFLAGS_AT = FAILED_AT + 64\nSTAGING_AT = 1 << 20\nPEER_BYTES = STAGING_AT + 2 * MAX_ROWS * MAX_STEPS * MAX_VOCAB * 2\nWAIT_SECONDS = 10  # an in-kernel wait gives up after this long\n\n# each device's group state, the one ``setup`` made\nGROUPS: dict[torch.device, MarkovGroup] = {}\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group, or None for one rank) passed ``ok``; every rank must\n    call it at the same point.\"\"\"\n    if group is None:\n        return ok\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The HIP runtime calls of uncached IPC memory, through the runtime torch has loaded.\"\"\"\n\n    HANDLE_BYTES = 64\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipMemcpyAsync\", [void_p, void_p, ctypes.c_size_t, ctypes.c_int, void_p]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n                (\"hipIpcCloseMemHandle\", [void_p]),\n                (\"hipFree\", [void_p]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @classmethod\n    def alloc_uncached(cls, nbytes: int) -> int:\n        \"\"\"Zeroed uncached device memory on the current device, whole pages (IPC handles of uncached memory need\n        them); the zeros land before a peer can map it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        nbytes = -(-nbytes // 4096) * 4096\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), nbytes, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, nbytes), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def copy_word(cls, host: torch.Tensor, address: int, stream: int) -> None:\n        \"\"\"The int32 at device ``address`` into ``host`` (one pinned int32), queued on ``stream``.\"\"\"\n        lib, d2h = cls.lib(), 2  # hipMemcpyDeviceToHost\n        err = lib.hipMemcpyAsync(ctypes.c_void_p(host.data_ptr()), ctypes.c_void_p(address), 4, d2h,\n                                 ctypes.c_void_p(stream))  # fmt: skip\n        cls.check(err, \"hipMemcpyAsync\")\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, cls.HANDLE_BYTES)\n        cls.check(\n            cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\"\n        )\n        return int(ptr.value)\n\n    @classmethod\n    def close(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipIpcCloseMemHandle(ctypes.c_void_p(ptr)), \"hipIpcCloseMemHandle\")\n\n    @classmethod\n    def free(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipFree(ctypes.c_void_p(ptr)), \"hipFree\")\n\n\ndef _all_gather_objects(obj: Any, group: Any) -> list[Any]:\n    \"\"\"``obj`` of every rank of ``group``, in group-rank order (CPU broadcasts).\"\"\"\n    ranks = dist.get_process_group_ranks(group)\n    objs = [[None] for _ in ranks]\n    objs[dist.get_rank(group)][0] = obj\n    for i, global_rank in enumerate(ranks):\n        dist.broadcast_object_list(objs[i], src=global_rank, group=group, device=\"cpu\")\n    return [o[0] for o in objs]\n\n\nclass MarkovGroup:\n    \"\"\"One rank's state of the kernel's group, made by ``setup``: what its launches read and write.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, peer_table: torch.Tensor, local: int,\n                 hip: Any) -> None:  # fmt: skip\n        self.cpu_group, self.rank, self.world, self.hip = cpu_group, rank, world, hip\n        self.peer_table = peer_table\n        # this rank's group FAILED word, the address a step's check reads (``hip.copy_word``)\n        self.failed_word = local + FAILED_AT\n        # the kernel's wait timeout (a caller lengthens it) and the builds compiled on every rank\n        self.wait_seconds = WAIT_SECONDS\n        self.warmed: set[Any] = set()\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device, hip: Any = Hip) -> MarkovGroup | None:\n    \"\"\"This rank's group state, made collectively: every rank of ``cpu_group`` (a CPU process group of the ``world``\n    ranks, ``rank`` this one's) must call it at the same point. None on every rank when any rank cannot take part\n    (more ranks than the kernel's packets hold, a failed allocation, export or mapping); an earlier group of the device\n    is kept. ``hip`` makes the HIP calls (``Hip``'s).\n\n    The ranks agree after each step that can fail on one rank alone, before any of them goes on to the next\n    collective: a rank that skipped one the others entered would leave them waiting in it for ever.\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    failure = None if 1 <= world <= MAX_TP else RuntimeError(f\"{world} ranks, past the kernel's {MAX_TP}\")\n    if not _agreed(failure, cpu_group, \"the group check\"):\n        return None\n    local = handle = None\n    try:\n        with torch.cuda.device(device):\n            local = hip.alloc_uncached(PEER_BYTES)\n        handle = hip.handle(local) if world > 1 else None\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"allocating or exporting the peer buffer\"):\n        _release(hip, [], local)\n        return None\n    handles = _all_gather_objects(handle, cpu_group) if world > 1 else [None]\n    opened, group = [], None\n    try:\n        addresses = []\n        with torch.cuda.device(device):\n            for peer, peer_handle in enumerate(handles):\n                if peer == rank:\n                    addresses.append(local)\n                else:\n                    opened.append(hip.open(peer_handle))\n                    addresses.append(opened[-1])\n        table = torch.tensor(addresses, dtype=torch.int64, device=device)\n        group = MarkovGroup(cpu_group, rank, world, table, local, hip)\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"mapping the peers' buffers\"):\n        _release(hip, opened, local)\n        return None\n    GROUPS[device] = group\n    return group\n\n\ndef _release(hip: Any, opened: list[int], local: int | None) -> None:\n    \"\"\"Unmap ``opened`` and free ``local`` after the ranks agreed to give up: a failure here is only logged, as no\n    rank waits on this one any more.\"\"\"\n    try:\n        for base in opened:\n            hip.close(base)\n        if local:\n            hip.free(local)\n    except Exception as e:\n        _LOGGER.warning(\"vocab-split Markov: releasing the peer memory failed (%r)\", e)\n\n\ndef _agreed(failure: BaseException | None, cpu_group: Any, what: str) -> bool:\n    \"\"\"Whether no rank's ``failure`` is set (every rank calls it at the same point); the warning where one is.\"\"\"\n    if tp_agree(failure is None, cpu_group):\n        return True\n    _LOGGER.warning(\"vocab-split Markov: %s failed on %s rank (%r); the kernel is off\",\n                    what, \"this\" if failure else \"another\", failure)  # fmt: skip\n    return False\n\n\n@functools.cache\ndef default_group(device_index: int) -> MarkovGroup:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call that no\n    caller set a group up for (validation's ranks, a process each in the default group, which calls the kernel's\n    Points in the same order on every rank): set up collectively, as ``setup``.\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    group = setup(dist.group.WORLD, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(\"vocab-split Markov: the group's peer memory could not be set up\")\n    return group\n\n\n@functools.cache\ndef every_rank_compiled(group: MarkovGroup, launch: Any) -> None:\n    \"\"\"Every rank of ``group`` past its first launch of ``launch``, the empty one that compiled it: no rank's first\n    real launch then waits on another rank's compile (a barrier on the group's CPU group, once a build).\"\"\"\n    tp_agree(True, group.cpu_group)\n"
+      }
+    ]
+  }
+}
