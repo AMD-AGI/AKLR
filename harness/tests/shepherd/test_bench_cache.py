@@ -57,8 +57,9 @@ for entry in json.loads(os.environ["PRECOMPILE_PLAN"]).get(args.under, []):
         path.write_text(entry.get("text", entry["path"]))
 modules = [{"module": "module_gemm", "status": "compiled"}, {"module": "module_moe", "status": "failed"}]
 triton = [{"schema": "a.json", "status": "compiled"}, {"schema": "b.json", "status": "partial"}]
+hip = [{"package": "aklr_hip_a", "schemas": ["c.json", "d.json"], "status": "compiled"}]
 stats = {"under": args.under, "elapsed_secs": 12.5, "calls": {"total": 3, "ok": 2, "failed": 1}}
-stats |= {"aiter_modules": modules, "triton": triton}
+stats |= {"aiter_modules": modules, "triton": triton, "hip": hip}
 Path(args.out).write_text(json.dumps(stats))
 sys.exit(int(os.environ.get("PRECOMPILE_EXIT", "0")))
 """
@@ -287,12 +288,15 @@ def test_a_prepared_cache_restores_its_reusable_files_under_another_root(tmp_pat
     assert str(cpu_cache) not in json.dumps(group)
 
 
-def test_prepare_says_how_many_aiter_modules_and_triton_candidates_were_compiled(tmp_path, checkout, package):
+def test_prepare_says_how_many_aiter_modules_and_triton_and_hip_candidates_were_compiled(
+    tmp_path, checkout, package
+):
     cache, artifact = tmp_path / "cpu-cache", tmp_path / "artifact"
     done = artifacts(checkout, "prepare", cache, artifact, job_env(tmp_path, package, cache))
     assert done.returncode == 0, done.stdout + done.stderr
     assert "1/2 AITER modules built (not built: module_moe)" in done.stdout
     assert "1/2 Triton candidates compiled" in done.stdout
+    assert "1/1 HIP candidates compiled" in done.stdout
 
 
 def test_a_local_run_names_its_job_by_options_instead_of_the_environment(tmp_path, checkout, package):

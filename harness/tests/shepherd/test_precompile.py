@@ -785,9 +785,10 @@ def test_aiter_modules_get_the_cpus_and_memory_the_replays_leave():
 def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_and_the_stats_written(
     tmp_path,
 ):
-    # The aiter modules and the Triton candidates start against the same budget as the schemas: none starts once it
-    # is spent.
+    # The aiter modules, the Triton and the HIP candidates start against the same budget as the schemas: none starts
+    # once it is spent.
     _, path = toy_gemm(tmp_path, "toy", TRITON_LAUNCH)
+    hip = hip_gemm(tmp_path, "hip")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(tmp_path)]
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "toy"]):
         subprocess.run(git + args, check=True)
@@ -797,8 +798,19 @@ def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_a
         "PYTHONPATH": str(REPOSITORY),
         "GPU_ARCHS": "gfx950",
         "TRITON_CACHE_DIR": str(triton),
+        "AKLR_KERNEL_CACHE_DIR": str(tmp_path / "aklr-kernels"),
     }
-    argv = [sys.executable, "-m", precompile.MODULE, str(path), "--budget-secs", "0", "--out", str(out)]
+    argv = [
+        sys.executable,
+        "-m",
+        precompile.MODULE,
+        str(path),
+        str(hip),
+        "--budget-secs",
+        "0",
+        "--out",
+        str(out),
+    ]
     done = subprocess.run(argv, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
     stats = json.loads(out.read_text())
@@ -806,6 +818,10 @@ def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_a
         (str(path.relative_to(tmp_path)), "not_started")
     ]
     assert not triton.exists() or not any(triton.iterdir())
+    assert [(r["schemas"], r["status"]) for r in stats["hip"]] == [
+        ([str(hip.relative_to(tmp_path))], "not_started")
+    ]
+    assert not (tmp_path / "aklr-kernels").exists()
     modules = stats["aiter_modules"]
     assert [(m["module"], m["status"]) for m in modules] == [
         ("module_deepgemm_opus", "not_started"),
@@ -813,6 +829,7 @@ def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_a
         ("module_gemm_a16w16_asm", "not_started"),
     ]
     assert "0/3 AITER modules built" in done.stdout
+    assert "0/1 HIP candidates compiled" in done.stdout
 
 
 def test_an_aiter_module_is_built_by_aiters_prebuild_into_its_jit_directory_or_fails_by_name(tmp_path):
@@ -857,3 +874,47 @@ def test_a_triton_candidate_is_compiled_into_tritons_cache_beside_the_replays(tm
     assert (result["schema"], result["status"]) == (str(path.relative_to(tmp_path)), "compiled"), result
     assert list(triton.rglob("zero.hsaco"))
     assert "1/1 Triton candidates compiled" in done.stdout
+
+
+def hip_gemm(tmp_path, name):
+    from tests.op_case import HIP_GEMM_KERNEL_SOURCE, OpCase
+
+    schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
+    path = tmp_path / f"aklr/plugins/aiter/provider/gemm/impls/hip/{name}/{0:016}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(schema.schema_text(), encoding="utf-8")
+    return path
+
+
+def test_hip_candidates_of_one_package_are_compiled_once_on_the_cpu_for_the_planned_arch(tmp_path):
+    # The replay cannot build a HIP Candidate: the runtime's HipBuilder builds for the GPU it runs on. The library is
+    # compiled beside the replays, where the GPU bench's HipBuilder only loads it, and counted apart from the replays.
+    from aklr.core.jit import hip_extension
+
+    if not hip_extension.is_available():
+        pytest.skip("the build needs a ROCm torch, hipcc and ninja")
+    paths = [hip_gemm(tmp_path, "one"), hip_gemm(tmp_path, "two")]
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(tmp_path)]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "toy"]):
+        subprocess.run(git + args, check=True)
+    out, kernels = tmp_path / "stats.json", tmp_path / "cache" / "aklr-kernels"
+    environment = os.environ | {
+        "PYTHONPATH": str(REPOSITORY),
+        "GPU_ARCHS": "gfx950",
+        "AKLR_KERNEL_CACHE_DIR": str(kernels),
+        "TRITON_CACHE_DIR": str(tmp_path / "cache" / "triton"),
+        "FLYDSL_RUNTIME_CACHE_DIR": str(tmp_path / "cache" / "flydsl"),
+    }
+    argv = [sys.executable, "-m", precompile.MODULE, *map(str, paths), "--no-timing", "--out", str(out)]
+    done = subprocess.run(argv, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
+    stats = json.loads(out.read_text())
+    (result,) = stats["hip"]
+    assert result["status"] == "compiled", result
+    assert result["schemas"] == sorted(str(path.relative_to(tmp_path)) for path in paths)
+    package = result["package"]
+    (library,) = (kernels / "hip" / package).glob(f"*/{package}.so")
+    assert (library.parent / "built").is_file()
+    assert "--offload-arch=gfx950" in (library.parent / "build.ninja").read_text()
+    assert stats["schemas"]["planned"] == 2
+    assert "1/1 HIP candidates compiled" in done.stdout

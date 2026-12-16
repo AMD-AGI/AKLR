@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--replay", nargs=2, type=Path, metavar=("PLAN", "RESULT"), help=argparse.SUPPRESS)
     parser.add_argument("--replay-runner", type=Path, metavar="RESULT", help=argparse.SUPPRESS)
     parser.add_argument("--build-aiter-module", metavar="NAME", help=argparse.SUPPRESS)
+    parser.add_argument("--build-hip", nargs=2, metavar=("SCHEMA", "ARCH"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.replay:
         return replay_schema(*args.replay)
@@ -101,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         return replay_runner(args.replay_runner)
     if args.build_aiter_module:
         return build_aiter_module(args.build_aiter_module)
+    if args.build_hip:
+        return build_hip(Path(args.build_hip[0]), args.build_hip[1])
     if args.out is None:
         parser.error("--out is required")
     if args.workers is not None and args.workers < 1:
@@ -134,11 +137,13 @@ def main(argv: list[str] | None = None) -> int:
     built = sum(module["status"] == "compiled" for module in modules)
     triton = stats["triton"]
     compiled = sum(result["status"] == "compiled" for result in triton)
+    hip = stats["hip"]
+    hip_compiled = sum(result["status"] == "compiled" for result in hip)
     print(
         f"precompile: {stats['schemas']['planned']} schemas ({counts or 'none'}), "
         f"{calls['ok']}/{calls['total']} calls returned, {built}/{len(modules)} AITER modules built, "
-        f"{compiled}/{len(triton)} Triton candidates compiled; wall time {stats['elapsed_secs']} s, "
-        f"{stats['workers']} replay workers"
+        f"{compiled}/{len(triton)} Triton candidates compiled, {hip_compiled}/{len(hip)} HIP candidates compiled; "
+        f"wall time {stats['elapsed_secs']} s, {stats['workers']} replay workers"
     )
     for result in stats["results"]:
         if result["status"] != "compiled":
@@ -149,6 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     for result in triton:
         if result["status"] != "compiled":
             print(f"  Triton {result['status']}: {result['schema']}: {result.get('reason', '')[:300]}")
+    for result in hip:
+        if result["status"] != "compiled":
+            print(
+                f"  HIP {result['status']}: {', '.join(result['schemas'])}: {result.get('reason', '')[:300]}"
+            )
     if any(r["status"] in ("failed", "timed_out", "not_started") for r in stats["results"]):
         print(f"precompile: some schemas were not compiled; {args.out} says why")
     return 0
@@ -179,7 +189,7 @@ def precompile(
     workers = workers or worker_count(cpus, memory)
     threads = max(1, cpus // workers)
     modules = aiter_modules(plans)
-    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch, ThreadPoolExecutor(2) as background:
+    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch, ThreadPoolExecutor(3) as background:
         module_units = aiter_module_units(
             modules, Path(scratch), *left_for_aiter_modules(cpus, memory, workers)
         )
@@ -193,6 +203,8 @@ def precompile(
         compiling = background.submit(
             compile_triton_candidates, scope.root, replayed, target, workers=workers, deadline=deadline
         )
+        hip = hip_units(replayed, gpu, Path(scratch))
+        hip_building = background.submit(run_units, hip, 1, dict(os.environ), timeout_secs, deadline)
         runner = None
         if units:
             env, unsupported = replay_environment(threads, gpu)
@@ -210,6 +222,11 @@ def precompile(
             {"module": r["schema"]} | {k: v for k, v in r.items() if k != "schema"} for r in building.result()
         ]
         triton = compiling.result()
+        hip_built = [
+            {"package": r["schema"], "schemas": list(unit.schemas)}
+            | {k: v for k, v in r.items() if k != "schema"}
+            for unit, r in zip(hip, hip_building.result(), strict=True)
+        ]
     stats = {
         "schema_paths": sorted(map(scope.relative_path, scope.bench_paths)),
         "base": scope.base_sha,
@@ -225,6 +242,7 @@ def precompile(
         "runner": runner,
         "aiter_modules": built,
         "triton": sorted(triton, key=lambda r: r["schema"]),
+        "hip": sorted(hip_built, key=lambda r: r["package"]),
         "results": sorted(results, key=lambda r: r["schema"]),
     }
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -341,6 +359,30 @@ def build_aiter_module(name: str) -> int:
         third_party=args.get("third_party", []),
         hipify=args.get("hipify", False),
     )
+    return 0
+
+
+def hip_units(schemas: dict[str, Any], gpu: Gpu, scratch: Path) -> list[Unit]:
+    from aklr.core.validation._prepare.hip import CpuHipBuilder
+
+    builder = CpuHipBuilder()
+    packages: dict[str, list[str]] = {}
+    for path, schema in sorted(schemas.items()):
+        if builder.can_build(schema):
+            packages.setdefault(builder.package(schema), []).append(path)
+    units = []
+    for package, paths in packages.items():
+        schema_file = scratch / f"{package}.schema"
+        schema_file.write_bytes(pickle.dumps(schemas[paths[0]]))
+        argv = [sys.executable, "-m", MODULE, "--build-hip", str(schema_file), gpu.arch]
+        units.append(Unit(package, argv, None, scratch / f"{package}.log", cost=1, schemas=tuple(paths)))
+    return units
+
+
+def build_hip(schema_file: Path, arch: str) -> int:
+    from aklr.core.validation._prepare.hip import CpuHipBuilder
+
+    CpuHipBuilder().build_library(pickle.loads(schema_file.read_bytes()), arch)
     return 0
 
 
