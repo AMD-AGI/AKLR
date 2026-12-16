@@ -231,6 +231,22 @@ def test_a_job_that_names_a_workspace_to_queue_in_asks_for_the_pod_there_when_no
     assert resources["gpu"] == "8"
 
 
+def test_the_line_that_names_a_workload_in_a_development_workspace_says_the_default_priority(
+    monkeypatch, capsys
+):
+    _, deployment, posted, _ = deployment_for(
+        monkeypatch, {"hl-dev": [8]}, SAFE_GPUS="8", SAFE_WORKSPACES="hl-dev"
+    )
+    deployment.create("true\n")
+    assert posted[0]["priority"] == 0
+    assert " at default priority" in capsys.readouterr().out
+    # the CI workspace's own job still says the priority of the job
+    _, deployment, posted, _ = deployment_for(monkeypatch, SAFE_GPUS="8")
+    capsys.readouterr()
+    deployment.create("true\n")
+    assert posted[0]["priority"] == 1 and " at medium priority" in capsys.readouterr().out
+
+
 def test_a_workspace_with_the_gpus_free_takes_the_job_before_the_one_it_queues_in(monkeypatch):
     body = payload_for(
         monkeypatch,

@@ -373,9 +373,8 @@ class Deployment:
             if self.api("GET", "/" + self.name, allow=(404,)):
                 break
             time.sleep(2)
-        print(
-            f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {env['AKLR_GPU_PRIORITY']} priority"
-        )
+        priority = {0: "default", 1: "medium", 2: "high"}[payload["priority"]]
+        print(f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {priority} priority")
 
     def delete(self):
         # Twice: SaFE does not see a workload for the first moments after it accepts one, and
