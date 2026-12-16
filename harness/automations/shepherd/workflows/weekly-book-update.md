@@ -384,9 +384,6 @@ checkout is `main` with all history and the `book-weekly/*` branches. You have a
 and `git push` has no credentials: every write is a safe output, below. No GPU is here: a claim runs on one after
 this run ends.
 
-`git status` can show files under `harness/` whose mode alone changed: the runner restored that folder without
-its executable bits. They are not yours. Stage what you changed by path, never everything.
-
 ## Order of the work
 
 1. **Subtract first.** A week's change leaves the book smaller than it found it, by no set amount: `book_budget.py

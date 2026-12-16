@@ -96,7 +96,7 @@ def create_workload(api_client, image, plan, run, output):
         "resources": [
             {
                 "replica": 1,
-                "gpu": "1",
+                "gpu": str(safe_config.POD_GPUS),
                 "cpu": str(sizes["cpu"]),
                 "memory": f"{sizes['memory_gi']}Gi",
                 "sharedMemory": f"{sizes['shared_memory_gi']}Gi",

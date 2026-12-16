@@ -68,6 +68,19 @@ def find(aklr_root: Path, name: str) -> Path:
     return matches[0]
 
 
+def scored_case_ids(schema: Schema, points: object) -> tuple[str, ...]:
+    if not isinstance(points, list) or not points:
+        raise SchemaError("points is not a non-empty JSON list of Points' axes")
+    by_axes = {json.dumps(w.axes, sort_keys=True): w.case_id for w in schema.workloads}
+    keys = [json.dumps(point, sort_keys=True) for point in points]
+    unknown = [point for point, key in zip(points, keys) if key not in by_axes]
+    if unknown:
+        raise SchemaError(f"points names {unknown}, which the schema has no workload for")
+    if len(set(keys)) != len(keys):
+        raise SchemaError("points names a Point twice")
+    return tuple(by_axes[key] for key in keys)
+
+
 def load(path: Path) -> Schema:
     """Load a schema file kept where AKLR keeps them, aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/<uuid>.json: the
     op folder is where a delivered kernel goes."""

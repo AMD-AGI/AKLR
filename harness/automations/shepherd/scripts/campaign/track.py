@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import http_transport
+from campaign import manager
 from github import api, run_on_safe
 from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN
 from safe import config as safe_config
@@ -17,8 +18,6 @@ ISSUE_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 APP_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 COMMENT_PAGE_SIZE = 100
 MAX_COMMENT_LENGTH = 65536
-SCHEMA_PATH_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*\.json")
-CAMPAIGN_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 TABLE_CELL_SEPARATOR_PATTERN = re.compile(r"(?<!\\)\|")
 TABLE_DELIMITER_CELL_PATTERN = re.compile(r"\s*:?-+:?\s*")
 CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
@@ -61,24 +60,16 @@ def find_progress_comment(client, issue, bot_login):
         page += 1
 
 
-def extract_campaign_schemas(environ):
-    try:
-        payload = json.loads(environ.get("CAMPAIGN_PAYLOAD", ""))
-    except json.JSONDecodeError as error:
-        raise ValueError(f"CAMPAIGN_PAYLOAD is not JSON: {error}") from None
-    targets = payload.get("targets") if isinstance(payload, dict) else None
-    if not isinstance(targets, list) or not targets:
-        raise ValueError("CAMPAIGN_PAYLOAD has no targets")
-    slug = payload.get("slug")
-    if not isinstance(slug, str) or not CAMPAIGN_SLUG_PATTERN.fullmatch(slug):
-        raise ValueError("CAMPAIGN_PAYLOAD has no slug")
-    schemas = []
-    for target in targets:
-        schema = target.get("schema") if isinstance(target, dict) else None
-        if not isinstance(schema, str) or not SCHEMA_PATH_PATTERN.fullmatch(schema):
-            raise ValueError(f"CAMPAIGN_PAYLOAD target {target!r} has no schema path")
-        schemas.append(schema)
-    return slug, schemas
+def read_pod_record(client, run, attempt, config):
+    name = f"safe-workload-{attempt}"
+    listing = client.request("GET", f"/actions/runs/{run['id']}/artifacts?name={name}")
+    artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
+    record = manager.read_workload_record(
+        run, int(attempt), artifacts if isinstance(artifacts, list) else [], config["allowed_workspaces"]
+    )
+    if "schemas" not in record:
+        raise TrackError(f"run {run['id']} attempt {attempt} has no valid record of its pod")
+    return record
 
 
 def parse_table_cells(line):
@@ -150,37 +141,36 @@ def insert_track_links(body, slug, schemas, links, run_url, legacy_block, live):
 
 
 def publish_track(config_path, environ):
-    safe_origin = safe_config.read_safe_origin(config_path)
-    require_env_vars(
-        environ, "ISSUE", "WORKLOAD_ID", "PROVISION_ATTEMPT", "GITHUB_RUN_ID", "APP_SLUG", "CAMPAIGN_PAYLOAD"
-    )
-    issue, workload_id = environ["ISSUE"], environ["WORKLOAD_ID"]
-    run_id, attempt, slug = environ["GITHUB_RUN_ID"], environ["PROVISION_ATTEMPT"], environ["APP_SLUG"]
+    config = safe_config.read_config(config_path)
+    require_env_vars(environ, "ISSUE", "CAMPAIGN_RUN_ID", "CAMPAIGN_ATTEMPT", "APP_SLUG")
+    issue, run_id = environ["ISSUE"], environ["CAMPAIGN_RUN_ID"]
+    attempt, slug = environ["CAMPAIGN_ATTEMPT"], environ["APP_SLUG"]
     if not ISSUE_PATTERN.fullmatch(issue):
         raise ValueError("ISSUE is not an issue's number")
-    if not safe_config.WORKLOAD_ID_PATTERN.fullmatch(workload_id):
-        raise ValueError("WORKLOAD_ID is not a workload's id")
     if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
-        raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
+        raise ValueError("CAMPAIGN_RUN_ID or CAMPAIGN_ATTEMPT is not a whole number of at least 1")
     if not APP_SLUG_PATTERN.fullmatch(slug):
         raise ValueError("APP_SLUG is not a GitHub App's slug")
-    campaign_slug, schemas = extract_campaign_schemas(environ)
     client = api.GitHubClient(environ)
     run_url = run_on_safe.build_run_url(environ, run_id)
-    pod_url = safe_config.build_pod_url(safe_origin, workload_id)
-    links = run_on_safe.format_track_links(run_id, run_url, pod_url)
-    legacy_block = f"<!-- aklr-shepherd-track: {run_id}-{attempt} -->\n{run_on_safe.format_track_line(run_id, run_url, pod_url)}"
     try:
         comment = find_progress_comment(client, issue, f"{slug}[bot]")
         if comment is None:
             raise TrackError(f"issue {issue} has no progress comment of {slug}[bot]")
         body = comment["body"]
-        live, stale = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue)
+        live, stale, run = run_on_safe.resolve_campaign_state(client, run_id, attempt, issue, f"{slug}[bot]")
         if live is None:
             skipped = {"issue": int(issue), "comment_id": comment["id"], "track": "skipped", "reason": stale}
             print(json.dumps(skipped))
             return 0
-        edited = insert_track_links(body, campaign_slug, schemas, links, run_url, legacy_block, live)
+        record = read_pod_record(client, run, attempt, config)
+        pod_url = safe_config.build_pod_url(config["url"], record["workload_id"])
+        links = run_on_safe.format_track_links(run_id, run_url, pod_url)
+        line = run_on_safe.format_track_line(run_id, run_url, pod_url)
+        legacy_block = f"<!-- aklr-shepherd-track: {run_id}-{attempt} -->\n{line}"
+        edited = insert_track_links(
+            body, record["slug"], record["schemas"], links, run_url, legacy_block, live
+        )
         result = {"issue": int(issue), "comment_id": comment["id"], "track": "present", "execute": live}
         if edited != body:
             if len(edited) > MAX_COMMENT_LENGTH:
@@ -199,15 +189,42 @@ def publish_track(config_path, environ):
     return 0
 
 
+def signal_track(environ):
+    require_env_vars(environ, "ISSUE", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")
+    issue, run_id, attempt = environ["ISSUE"], environ["GITHUB_RUN_ID"], environ["GITHUB_RUN_ATTEMPT"]
+    if not ISSUE_PATTERN.fullmatch(issue):
+        raise ValueError("ISSUE is not an issue's number")
+    if not RUN_ID_PATTERN.fullmatch(run_id) or not RUN_ATTEMPT_PATTERN.fullmatch(attempt):
+        raise ValueError("GITHUB_RUN_ID or GITHUB_RUN_ATTEMPT is not a whole number of at least 1")
+    client = api.GitHubClient(environ)
+    inputs = {"issue": issue, "run_id": run_id, "attempt": attempt}
+    try:
+        client.request(
+            "POST",
+            f"/actions/workflows/{run_on_safe.TRACK_WORKFLOW}/dispatches",
+            {"ref": "main", "inputs": inputs},
+        )
+    except (api.GitHubApiError, http_transport.MalformedJsonError) as error:
+        print(client.redact(f"track.py: refused: {error}"), file=sys.stderr)
+        return 1
+    print(json.dumps({"dispatched": run_on_safe.TRACK_WORKFLOW, **inputs}))
+    return 0
+
+
 def main(argv, environ=None):
     environ = os.environ if environ is None else environ
     parser = argparse.ArgumentParser(
-        description="Put a run-on-safe run's and its pod's links in its targets' rows of the request's comment."
+        description=(
+            "Ask run-on-safe-track for a run-on-safe attempt's Track (signal), or put that run's and its pod's"
+            " links and state in its targets' rows of the request's comment (publish)."
+        )
     )
-    parser.add_argument("--config", required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("signal")
+    commands.add_parser("publish").add_argument("--config", required=True)
     args = parser.parse_args(argv)
     try:
-        return publish_track(args.config, environ)
+        return signal_track(environ) if args.command == "signal" else publish_track(args.config, environ)
     except (OSError, ValueError, KeyError, AttributeError) as error:
         message = f"track.py: {type(error).__name__}: {error}"
         token = environ.get("GH_TOKEN")

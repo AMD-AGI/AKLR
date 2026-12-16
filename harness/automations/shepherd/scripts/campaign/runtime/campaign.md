@@ -10,6 +10,8 @@ you; do not repeat its work.
   `mode`, `backend`, `loop_hours`, `plateau_rounds`, `model`, and `start_from` when it goes on from earlier
   rounds. How the kernel is optimized is KernelForge's: do not steer its agents.
 - `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json`, `workspace/`).
+  With `target.points`, the loop scores only those Points; every Point of the schema is still checked,
+  stressed, validated and reported.
 - `$FORGE_TASK`: the `forge_task` of `main`'s commit `$MAIN_SHA`, which prepared the task. Publish with it, not
   with the one in `$REPO_DIR`, which `start_from` may have left older.
 - `$REPO_DIR`: your own AKLR clone, checked out at `$START`: `main`'s commit `$MAIN_SHA`, or, with `start_from`,

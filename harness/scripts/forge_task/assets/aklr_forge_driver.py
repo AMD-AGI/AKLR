@@ -30,6 +30,7 @@ LANGUAGE = "@LANGUAGE@"
 # One validate run per kernel serves correctness and the baseline anchor: it also times the baseline, which takes
 # longer than KernelForge allows a single benchmark, so the bench mode times the candidate alone.
 VALIDATE_DIR = Path("@VALIDATE_DIR@")
+SCORED_CASES = frozenset(json.loads("@SCORED_CASES@"))
 WORKSPACE = Path(__file__).resolve().parent
 KERNEL = WORKSPACE / "kernel.py"
 # The package the candidate's sources are imported into, a package made in memory, after the prefix AKLR's builder
@@ -325,7 +326,8 @@ def _run_bench(warmup: int, iterations: int) -> int:
     """Emit one ``case_ms`` line per workload plus the suite aggregate."""
     times = _measure_candidate(warmup, max(1, iterations))
     for case_id, milliseconds in times.items():
-        print(f"case_ms: {case_id} {milliseconds:.6f}")
+        tag = " unscored" if SCORED_CASES and case_id not in SCORED_CASES else ""
+        print(f"case_ms: {case_id} {milliseconds:.6f}{tag}")
     # A schema is served workload by workload, but the loop reads one aggregate: the whole set's time.
     print(f"median_ms: {sum(times.values()):.6f}")
     return 0

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
-from result import CHECKS, build_base_result
+from result import CHECKS, build_base_result, find_failure
 
 STAGES = ("prepare", "loop", "finalize", "validated")
 ENDINGS = ("gate", "plateau", "rounds", "hours", "crashed")
@@ -26,10 +26,8 @@ def write_target_schema(spec, clone, output_dir):
     schema = json.loads(source.read_text())
     points = target.get("points")
     if points is not None:
-        selected_workloads = [workload for workload in schema["workloads"] if workload.get("axes") in points]
-        if len(selected_workloads) != len(points):
+        if any(point not in [workload.get("axes") for workload in schema["workloads"]] for point in points):
             raise ValueError("target.points names axes the schema has no workload for")
-        schema["workloads"] = selected_workloads
     if spec["mode"] == "reoptimize" or (spec.get("start_from") and schema["kernel"]["sources"]):
         sources = schema["kernel"]["sources"]
         if not sources:
@@ -48,6 +46,8 @@ def write_target_schema(spec, clone, output_dir):
     path = output_dir.joinpath(*source.parts[-5:])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(schema, indent=2) + "\n")
+    if points is not None:
+        (output_dir / "points.json").write_text(json.dumps(points) + "\n")
     return path
 
 
@@ -101,9 +101,11 @@ def build_campaign_result(spec, run, clone, base):
         stage = name
     baseline = task / "baseline.json"
     head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True)
+    ended = stop_reason if stop_reason in ENDINGS else None
     return build_base_result(spec, base) | {
         "stage": stage,
-        "ended": stop_reason if stop_reason in ENDINGS else None,
+        "ended": ended,
+        "failure": find_failure(steps, ended),
         "knowledge_commit": first[0]
         if first_commit_files and all(file.startswith(BOOK_DIR) for file in first_commit_files)
         else None,
@@ -116,6 +118,8 @@ def build_campaign_result(spec, run, clone, base):
         "publish": read_tail(task / "publish.txt", 2000),
         "validate_tail": read_tail(run / "validate.log"),
         "stress_tail": stress,
+        "prepare_tail": read_tail(run / "prepare.log", 2000),
+        "baseline_stress_tail": read_tail(run / "baseline_stress.log", 2000),
         "export_check_tail": read_tail(run / "export_check.log", 2000),
         "forge_loop_tail": loop_log,
         "finalize_tail": finalize,

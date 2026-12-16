@@ -1,4 +1,5 @@
 import argparse
+import functools
 import io
 import json
 import os
@@ -25,6 +26,7 @@ from github.run_on_safe import (
     issue_number_from_title,
 )
 from safe.config import (
+    POD_GPUS,
     RESOURCE_FIELDS,
     WORKLOAD_ID_PATTERN,
     parse_integer,
@@ -36,6 +38,8 @@ from safe.config import SECTION as RESOURCE_SECTION
 TASK_ID = "optimize-and-deliver-kernels"
 WORKLOAD_RECORD_FILENAME = "workload.json"
 WORKLOAD_RECORD_FIELDS = {"workload_id", "workspace", "run_id", "workload_name", "attempt"}
+WORKLOAD_TRACK_FIELDS = {"slug", "schemas"}
+WORKLOAD_SCHEMA_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*\.json")
 WORKLOAD_RECORD_MAX_BYTES = 4 << 10
 WORKLOAD_ARTIFACT_MAX_BYTES = 64 << 10
 WORKLOAD_RECORD_ERRORS = (
@@ -62,6 +66,10 @@ MODEL_OR_BACKEND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 KERNEL_BACKENDS = ("flydsl", "gluon", "triton")
 CAMPAIGN_MARGIN_MINUTES = 90
 POD_AFTER_CAMPAIGN_MINUTES = 30
+RUNTIME_DEADLINE_MARGIN_MINUTES = 5
+AFTER_LOOP_MAX_MINUTES = 75
+MIN_LOOP_MINUTES = 20
+RAW_ACCEPT = "application/vnd.github.raw+json"
 TASK_CONFIG_SECTION = "Task configuration"
 WAKE_HANDOFF_FILENAME = "shepherd-wake.json"
 OUTSTANDING_RUN_STATUSES = (*WAITING_JOB_STATUSES, "in_progress")
@@ -185,6 +193,15 @@ def resolve_pod_minutes(inputs):
     return parse_integer(requested_minutes)
 
 
+def campaign_timeout_minutes(config, pod_minutes):
+    return min(config["campaign"]["timeout_minutes"], pod_minutes - POD_AFTER_CAMPAIGN_MINUTES)
+
+
+def longest_loop_minutes(slot_minutes, loop_hours):
+    kept = RUNTIME_DEADLINE_MARGIN_MINUTES + min(slot_minutes // 3, AFTER_LOOP_MAX_MINUTES)
+    return min(int(loop_hours * 60), slot_minutes - kept), kept
+
+
 def target_branch_pattern(issue):
     return re.compile(rf"shepherd/{issue}-[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -203,12 +220,12 @@ def fetch_branch_tip_sha(issue, branch):
 def campaign_validation_errors(item, limits, root, issue, branch_tip_sha):
     reasons = []
     target = item["target"]
-    schema = read_schema_at_revision(root, target["schema"], branch_tip_sha)
-    if schema is None:
+    data = read_schema_at_revision(root, target["schema"], branch_tip_sha)
+    if data is None:
         where = "main" if branch_tip_sha is None else f"{item['start_from']} at {branch_tip_sha[:9]}"
         reasons.append(f"schema {target['schema']!r} is not a schema file on {where}")
     else:
-        reasons += point_validation_errors(target["points"], schema)
+        reasons += schema_validation_errors(root, target["schema"], data, target["points"])
     if item["mode"] not in ALLOWED_MODES:
         reasons.append(f"mode {item['mode']!r} is not one of {sorted(ALLOWED_MODES)}")
     if not MODEL_OR_BACKEND_PATTERN.fullmatch(item["backend"]):
@@ -231,12 +248,35 @@ def campaign_validation_errors(item, limits, root, issue, branch_tip_sha):
     return reasons
 
 
-def point_validation_errors(points, schema):
+@functools.cache
+def main_contracts(root):
+    sys.path.insert(1, str(root))
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.core.validation import OpBench
+
+    return ContractRegistry.default(), OpBench
+
+
+def schema_validation_errors(root, schema_path, data, points):
+    registry, op_bench = main_contracts(root)
+    try:
+        schema = registry.parse_schema(data, schema_path)
+        ranks = op_bench.for_op(schema.op_type).ranks(schema)
+    except ValueError as error:
+        return [f"schema {schema_path!r} is not a schema of main's contracts: {str(error).splitlines()[0]}"]
+    reasons = point_validation_errors(points, [workload.axes for workload in schema.workloads])
+    if ranks > POD_GPUS:
+        reasons.append(
+            f"schema {schema_path!r} runs on {ranks} GPUs at once, a campaign's pod has {POD_GPUS}"
+        )
+    return reasons
+
+
+def point_validation_errors(points, axes):
     if points is None:
         return []
     if not isinstance(points, list) or not points or not all(isinstance(point, dict) for point in points):
         return ["points is neither empty nor a JSON list of Points' axes"]
-    axes = [workload.get("axes") for workload in schema.get("workloads", []) if isinstance(workload, dict)]
     reasons = [
         f"points names {point}, which is no Point of the schema" for point in points if point not in axes
     ]
@@ -254,19 +294,15 @@ def read_schema_at_revision(root, schema, branch_tip_sha):
     try:
         if branch_tip_sha is None:
             process_result = subprocess.run(
-                ["git", "-C", str(root), "show", f"HEAD:{path}"], capture_output=True, text=True
+                ["git", "-C", str(root), "show", f"HEAD:{path}"], capture_output=True
             )
-            schema_data = json.loads(process_result.stdout) if process_result.returncode == 0 else None
-        else:
-            contents_path = f"/contents/{urllib.parse.quote(str(path))}?ref={branch_tip_sha}"
-            schema_data = get_github_json(contents_path, accept="application/vnd.github.raw+json")
+            return process_result.stdout if process_result.returncode == 0 else None
+        contents_path = f"/contents/{urllib.parse.quote(str(path))}?ref={branch_tip_sha}"
+        return GitHubClient().request("GET", contents_path, accept=RAW_ACCEPT, decode=False)
     except GitHubApiError as error:
         if error.code != 404:
             raise
         return None
-    except ValueError:
-        return None
-    return schema_data if isinstance(schema_data, dict) else None
 
 
 def run_git(root, *args):
@@ -293,21 +329,22 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         reasons += [f"targets[{campaign_index}] {reason}" for reason in campaign_errors]
     timeout = inputs.get("timeout_minutes")
     minutes = parse_integer(timeout)
+    pod_minutes = resolve_pod_minutes(inputs)
     hours = [
         limits["loop_hours"]["default"] if campaign["loop_hours"] is None else campaign["loop_hours"]
         for campaign in campaigns
     ]
-    campaign_minutes = config["campaign"]["timeout_minutes"]
-    needed = min(
-        sum(hour * 60 + CAMPAIGN_MARGIN_MINUTES for hour in hours),
-        campaign_minutes + POD_AFTER_CAMPAIGN_MINUTES,
-    )
-    if minutes is not None and several and minutes < needed:
-        reasons.append(
-            f"timeout_minutes {timeout} is under {needed:g}, what {len(hours)} campaigns run in turn in one pod"
-            f" need: each one's loop_hours plus {CAMPAIGN_MARGIN_MINUTES} minutes, at most the campaign's"
-            f" {campaign_minutes} minutes plus {POD_AFTER_CAMPAIGN_MINUTES}"
-        )
+    slot = loops = None
+    if several and pod_minutes is not None:
+        slot = campaign_timeout_minutes(config, pod_minutes) // len(campaigns)
+        loops = [longest_loop_minutes(slot, hour) for hour in hours]
+        shortest, kept = min(loops)
+        if shortest < MIN_LOOP_MINUTES:
+            reasons.append(
+                f"timeout_minutes {pod_minutes if minutes is None else timeout} leaves each of the"
+                f" {len(campaigns)} campaigns run in turn at most {shortest} minutes of loop, under the"
+                f" {MIN_LOOP_MINUTES} a loop needs: a slot of {slot} minutes less {kept} kept for setup and checks"
+            )
     elif minutes is not None and hours and minutes < max(hours) * 60 + CAMPAIGN_MARGIN_MINUTES:
         reasons.append(
             f"timeout_minutes {timeout} is under the longest loop_hours, {max(hours):g},"
@@ -351,9 +388,7 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     env = {
         "MAIN_SHA": run_git(root, "rev-parse", "HEAD"),
         "REPOSITORY": os.environ["GITHUB_REPOSITORY"],
-        "TIMEOUT_MINUTES": str(
-            min(campaign_minutes, resolve_pod_minutes(inputs) - POD_AFTER_CAMPAIGN_MINUTES)
-        ),
+        "TIMEOUT_MINUTES": str(campaign_timeout_minutes(config, pod_minutes)),
         "HYPERLOOM_SHA": runtime["hyperloom_sha"],
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
@@ -365,7 +400,13 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "spec.json").write_text(json.dumps(spec) + "\n")
     (output_dir / "container.env").write_text("".join(f"{name}={value}\n" for name, value in env.items()))
-    return specs if several else specs[0]
+    if not several:
+        return {"campaign": specs[0]}
+    schedule = [
+        {"id": spec["id"], "slot_minutes": slot, "max_loop_minutes": loop}
+        for spec, (loop, _) in zip(specs, loops)
+    ]
+    return {"campaigns": specs, "schedule": schedule}
 
 
 def download_artifact(artifact, max_archive_bytes):
@@ -444,7 +485,10 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         record = json.loads(text) if len(text) <= WORKLOAD_RECORD_MAX_BYTES else None
     except WORKLOAD_RECORD_ERRORS:
         return {}
-    if not isinstance(record, dict) or set(record) != WORKLOAD_RECORD_FIELDS:
+    if not isinstance(record, dict) or set(record) not in (
+        WORKLOAD_RECORD_FIELDS,
+        WORKLOAD_RECORD_FIELDS | WORKLOAD_TRACK_FIELDS,
+    ):
         return {}
     workload_id, workspace = record["workload_id"], record["workspace"]
     if (
@@ -458,7 +502,21 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         or workspace not in workspaces
     ):
         return {}
-    return {"workload_id": workload_id, "workspace": workspace}
+    found = {"workload_id": workload_id, "workspace": workspace}
+    if WORKLOAD_TRACK_FIELDS <= set(record):
+        slug, schemas = record["slug"], record["schemas"]
+        if (
+            not isinstance(slug, str)
+            or not SLUG_PATTERN.fullmatch(slug)
+            or not isinstance(schemas, list)
+            or not 1 <= len(schemas) <= max_campaigns_per_gpu()
+            or not all(
+                isinstance(schema, str) and WORKLOAD_SCHEMA_PATTERN.fullmatch(schema) for schema in schemas
+            )
+        ):
+            return {}
+        found.update(slug=slug, schemas=schemas)
+    return found
 
 
 def collect_run_record(
@@ -634,17 +692,17 @@ def main(argv):
         inputs = json.loads(inputs_json)
         if not isinstance(inputs, dict):
             raise CampaignValidationError(["the inputs are not a JSON object"])
-        spec = validate_and_write_specs(config, inputs, root, Path(args.out))
+        summary = validate_and_write_specs(config, inputs, root, Path(args.out))
     except CampaignValidationError as error:
         print(json.dumps({"refused": error.args[0]}))
         return 1
-    print(json.dumps({"campaigns" if isinstance(spec, list) else "campaign": spec}))
+    print(json.dumps(summary))
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, RuntimeError, ImportError, subprocess.CalledProcessError) as exc:
         print(f"manager.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)

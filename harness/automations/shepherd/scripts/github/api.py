@@ -32,7 +32,7 @@ class GitHubClient:
     def redact(self, text):
         return text.replace(self.token, "***")
 
-    def request(self, method, path, body=None, accept=JSON_ACCEPT):
+    def request(self, method, path, body=None, accept=JSON_ACCEPT, decode=True):
         url = f"{self.url}/repos/{self.repository}{path}"
         where = http_transport.describe(method, url)
         try:
@@ -42,7 +42,7 @@ class GitHubClient:
         if not 200 <= status < 300:
             preview = http_transport.error_preview(text, self.redact)
             raise GitHubApiError(self.redact(f"{where}: {status} {preview}"), status)
-        return http_transport.decode_json(where, status, text)
+        return http_transport.decode_json(where, status, text) if decode else text
 
 
 def get_github_json(path, accept=JSON_ACCEPT):

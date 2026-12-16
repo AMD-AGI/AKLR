@@ -152,7 +152,9 @@ $RUN/
 
 Options: `--schema-file <file>` instead of `--schema <name>`; `--starting-kernel <kernel.py|dir>`; `--kernel-backend
 flydsl|triton|gluon` (default `flydsl`); `--anchor start` to score against the starting kernel instead of AKLR's
-baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`).
+baseline; `--points <file>`, a JSON list of Points' axes as the schema's `workloads[].axes` write them, to score
+only those workloads (the others are timed as `unscored`, KernelForge's tag, and still checked, anchored,
+stressed and published); `--run-dir` (default `./aklr-runs/<schema>-<time>`).
 
 ## How a candidate is judged
 

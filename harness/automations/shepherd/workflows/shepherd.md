@@ -6,7 +6,7 @@ description: >-
   and comes back to it in a pass that shepherd-wake starts for that request when a run of its campaigns
   ends, however it ended, with no periodic scans. A run by hand without an issue starts one pass
   for each running request. Every run of one request holds that request's concurrency group, which
-  run-on-safe's publish-track and diagnose-stops share, and keeps only that request's file. A request that asks why
+  run-on-safe-track and diagnose-stops share, and keeps only that request's file. A request that asks why
   the shepherd stopped goes to diagnose-stops; one no other playbook fits is an ordinary task, which the agent
   does itself and answers with a draft pull request. A member's `@aklr-shepherd` comment on a maintained pull
   request, or a run by hand with `pr`, never reaches the agent: a script admits it and starts
@@ -165,12 +165,14 @@ steps:
 
 safe-outputs:
   allowed-domains: [global.primus-safe.amd.com]
+  needs: [check_request]
   steps:
     - name: Write for this run's request alone
       uses: actions/github-script@v9.0.0
       env:
         ISSUE: ${{ github.event.issue.number || inputs.item_number || inputs.running_issue || inputs.resume_issue }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+        OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
       with:
         script: |
           const fs = require("fs");
@@ -180,9 +182,10 @@ safe-outputs:
           }
           const issue = Number(process.env.ISSUE);
           if (!process.env.AGENT_OUTPUT) return;
-          let items;
+          let output, items;
           try {
-            items = JSON.parse(fs.readFileSync(process.env.AGENT_OUTPUT, "utf8")).items;
+            output = JSON.parse(fs.readFileSync(process.env.AGENT_OUTPUT, "utf8"));
+            items = output.items;
           } catch {
             items = null;
           }
@@ -239,7 +242,26 @@ safe-outputs:
               }
             }
           }
-          if (refused) core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
+          if (refused) {
+            core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
+            return;
+          }
+          const settles = items.filter(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
+          let open;
+          try {
+            open = JSON.parse(process.env.OPEN_RUNS || "");
+          } catch {
+            open = null;
+          }
+          const why = !Array.isArray(open) ? "its runs of run-on-safe could not be read before its agent started"
+            : open.length ? `run(s) ${open.join(", ")} of run-on-safe had not ended before its agent started`
+            : items.some(item => item?.type === "dispatch_workflow") ? "this pass also dispatches a run" : null;
+          if (settles.length && why) {
+            core.warning(`Request #${issue} stays shepherd:running: ${why}.`);
+            const kept = items.flatMap(item => !settles.includes(item) ? [item]
+              : item.label_to_remove === "shepherd" ? [{ ...item, label_to_add: "shepherd:running" }] : []);
+            fs.writeFileSync(process.env.AGENT_OUTPUT, JSON.stringify({ ...output, items: kept }));
+          }
   add-comment:
     footer: false
     max: 8
@@ -301,9 +323,11 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
+      actions: read
       issues: read
     outputs:
       stale: ${{ steps.request.outputs.stale }}
+      open_runs: ${{ steps.request.outputs.open_runs }}
     steps:
       - name: Check the request of the run
         id: request
@@ -334,6 +358,18 @@ jobs:
               core.info(`#${issue.number} ${stale ? 'no longer runs' : 'runs'}`);
             }
             core.setOutput('stale', String(stale));
+            const number = name ? Number(process.env[name]) : context.payload.issue?.number;
+            const open = [];
+            if (Number.isSafeInteger(number)) {
+              const title = new RegExp(`^campaign #${number} `);
+              for (const status of ['queued', 'in_progress', 'waiting', 'pending', 'requested']) {
+                const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                  ...context.repo, workflow_id: 'run-on-safe.yml', status, per_page: 100,
+                });
+                open.push(...runs.filter(run => title.test(run.display_title ?? '')).map(run => run.id));
+              }
+            }
+            core.setOutput('open_runs', JSON.stringify(open.sort((one, other) => one - other)));
   route_request:
     needs: [pre_activation]
     if: >-

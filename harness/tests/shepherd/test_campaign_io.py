@@ -49,7 +49,7 @@ def clone(tmp_path, sources=()):
     return root, git
 
 
-def test_schema_file_keeps_target_points_only(tmp_path):
+def test_schema_file_keeps_every_workload_and_writes_target_points(tmp_path):
     root, _ = clone(tmp_path)
     points = [{"m": 1}, {"m": 2}]
     path = Path(
@@ -58,7 +58,10 @@ def test_schema_file_keeps_target_points_only(tmp_path):
         ).strip()
     )
     assert path.parts[-5:] == Path(SCHEMA).parts[-5:] and root not in path.parents
-    assert json.loads(path.read_text())["workloads"] == [{"axes": {"m": 1}}, {"axes": {"m": 2}}]
+    assert json.loads(path.read_text())["workloads"] == [{"axes": {"m": m}} for m in (1, 2, 512)]
+    assert json.loads((tmp_path / "t/points.json").read_text()) == points
+    run("schema", spec(tmp_path), root, tmp_path / "all")
+    assert not (tmp_path / "all/points.json").exists()
     run(
         "schema",
         spec(tmp_path, target={"schema": SCHEMA, "points": [{"m": 3}]}),
@@ -181,6 +184,57 @@ def test_unexplained_loop_end_uses_hours(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("steps", "ended", "logs", "failure", "evidence"),
+    [
+        (
+            [("prepare", 2), ("end", 2)],
+            None,
+            {"prepare.log": "cannot supply 8 resources\n"},
+            {"stage": "prepare", "code": 2},
+            ("prepare_tail", "cannot supply 8 resources"),
+        ),
+        (
+            [("prepare", 0), ("baseline-stress", 1), ("end", 1)],
+            None,
+            {"baseline_stress.log": "stress: differs from the call alone: m=528\nstress: FAIL\n"},
+            {"stage": "baseline-stress", "code": 1},
+            ("baseline_stress_tail", "m=528"),
+        ),
+        (
+            [("prepare", 0), ("agent", 0), ("export-check", 0), ("validate", 0), ("stress", 1), ("end", 1)],
+            "plateau",
+            {"stress.log": "stress: FAIL\n"},
+            {"stage": "stress", "code": 1},
+            ("stress_tail", "stress: FAIL"),
+        ),
+        ([("prepare", 0), ("agent", 0), ("end", 0)], "crashed", {}, {"stage": "loop", "code": None}, None),
+        ([("prepare", 0), ("no-time", None)], None, {}, {"stage": "no-time", "code": None}, None),
+        ([("prepare", 0), ("agent", 0)], None, {}, {"stage": "end", "code": None}, None),
+        ([("prepare", 0), ("baseline-stress", 0), ("agent", 0), ("end", 0)], "plateau", {}, None, None),
+    ],
+    ids=["prepare", "baseline-stress", "stress", "crashed", "no-time", "unfinished", "no-gain"],
+)
+def test_result_names_the_first_failed_step_with_its_evidence(
+    tmp_path, steps, ended, logs, failure, evidence
+):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    run_dir = tmp_path / "run"
+    (run_dir / "task").mkdir(parents=True)
+    records = [{"stage": name} | ({} if code is None else {"exit_code": code}) for name, code in steps]
+    (run_dir / "stages.jsonl").write_text("\n".join(map(json.dumps, records)))
+    if ended:
+        (run_dir / "ended").write_text(ended)
+    for name, text in logs.items():
+        (run_dir / name).write_text(text)
+    result = json.loads(run("result", spec(tmp_path), run_dir, root, base))
+    assert result["failure"] == failure
+    assert {"prepare_tail", "baseline_stress_tail"} <= set(result)
+    if evidence:
+        assert evidence[1] in result[evidence[0]]
+
+
+@pytest.mark.parametrize(
     "sha", ["--upload-pack=touch pwned", "C" * 40, "c" * 39, "main", "", None], ids=lambda sha: repr(sha)[:12]
 )
 def test_invalid_start_sha_is_refused_before_git(tmp_path, sha):
@@ -248,7 +302,8 @@ def test_entrypoint_without_model_key_runs_nothing(tmp_path):
 
 def test_entrypoint_timeout_still_returns_result(tmp_path):
     run_entrypoint(tmp_path, "echo began; sleep 30", minutes="0.02", code=124)
-    assert json.loads((tmp_path / "out/result.json").read_text())["stage"] == "started"
+    result = json.loads((tmp_path / "out/result.json").read_text())
+    assert (result["stage"], result["failure"]) == ("started", {"stage": "end", "code": None})
     assert "began" in (tmp_path / "out/log_tail.txt").read_text()
 
 

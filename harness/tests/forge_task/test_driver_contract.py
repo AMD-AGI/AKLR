@@ -30,7 +30,9 @@ SPLIT_KERNEL = {
 }
 
 
-def _materialize(aklr_root: Path, tmp_path: Path, kernel: dict | None = None) -> workspace.Run:
+def _materialize(
+    aklr_root: Path, tmp_path: Path, kernel: dict | None = None, scored: tuple[str, ...] = ()
+) -> workspace.Run:
     return workspace.materialize(
         load(find(aklr_root, SCHEMA_NAME)),
         tmp_path / "run",
@@ -38,6 +40,7 @@ def _materialize(aklr_root: Path, tmp_path: Path, kernel: dict | None = None) ->
         language="flydsl",
         starting_kernel=kernel or {"kernel.py": STARTING_KERNEL},
         anchor="baseline",
+        scored=scored,
     )
 
 
@@ -166,6 +169,20 @@ def test_bench_output_parses_into_every_case(run, monkeypatch, capsys):
     assert set(case_times) == set(CASES)
     assert not unscored and not duplicates
     assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
+
+
+def test_bench_tags_the_workloads_outside_the_points_unscored(aklr_root: Path, tmp_path: Path, capsys):
+    driver = _import_driver(_materialize(aklr_root, tmp_path, scored=("m=16",)))
+    driver._measure_candidate = lambda warmup, rounds: {"m=8": 0.01, "m=16": 0.02}
+    assert driver._run_bench(1, 2) == 0
+    stdout = capsys.readouterr().out
+    assert "case_ms: m=8 0.010000 unscored\n" in stdout and "case_ms: m=16 0.020000\n" in stdout
+    assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
+    runner = pytest.importorskip("kernelforge.evaluation.benchmark.runner")
+    case_times, unscored, _ = runner.parse_case_timings(stdout)
+    assert unscored == ["m=8"]
+    baseline = {"m=8": 1.0, "m=16": 0.04}
+    assert runner.calculate_mean_case_speedup(case_times, baseline, unscored) == pytest.approx(2.0)
 
 
 def test_bench_times_the_candidate_without_validating_it(run, aklr_root: Path, monkeypatch):

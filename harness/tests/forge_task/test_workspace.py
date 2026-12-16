@@ -13,13 +13,17 @@ from pathlib import Path
 import pytest
 from fake_aklr import CASES, SCHEMA_NAME, install_aklr, schema_payload, write_schema
 from forge_task import workspace
-from forge_task.schema import SchemaError, find, load
+from forge_task.schema import SchemaError, find, load, scored_case_ids
 
 KERNEL = '"""Start."""\n\nimport torch\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    torch.matmul(a, b.t(), out=out)\n'
 
 
 def _materialize(
-    aklr_root: Path, tmp_path: Path, kernel: str = KERNEL, anchor: str = "baseline"
+    aklr_root: Path,
+    tmp_path: Path,
+    kernel: str = KERNEL,
+    anchor: str = "baseline",
+    scored: tuple[str, ...] = (),
 ) -> workspace.Run:
     return workspace.materialize(
         load(find(aklr_root, SCHEMA_NAME)),
@@ -28,6 +32,7 @@ def _materialize(
         language="flydsl",
         starting_kernel={"kernel.py": kernel},
         anchor=anchor,
+        scored=scored,
     )
 
 
@@ -97,6 +102,21 @@ def test_the_brief_states_the_operator_and_points_at_aklrs_rules(aklr_root: Path
 def test_the_start_anchor_is_said_in_the_brief(aklr_root: Path, tmp_path: Path):
     run = _materialize(aklr_root, tmp_path, anchor="start")
     assert "not faster than AKLR's baseline" in run.program_md.read_text(encoding="utf-8")
+
+
+def test_the_brief_marks_the_scored_workloads_and_keeps_every_one(aklr_root: Path, tmp_path: Path):
+    brief = _materialize(aklr_root, tmp_path, scored=("m=16",)).program_md.read_text(encoding="utf-8")
+    assert "| `m=8` | 8 | no |" in brief and "| `m=16` | 16 | yes |" in brief
+    assert "only the workloads marked scored" in brief
+    every = _materialize(aklr_root, tmp_path / "every").program_md.read_text(encoding="utf-8")
+    assert "| `m=8` | 8 |\n" in every and "marked scored" not in every
+
+
+def test_points_name_the_schemas_workloads_by_their_case_ids(aklr_root: Path):
+    schema = load(find(aklr_root, SCHEMA_NAME))
+    assert scored_case_ids(schema, [{"m": 16}]) == ("m=16",)
+    with pytest.raises(SchemaError, match="points"):
+        scored_case_ids(schema, [{"m": 3}])
 
 
 @pytest.mark.parametrize(

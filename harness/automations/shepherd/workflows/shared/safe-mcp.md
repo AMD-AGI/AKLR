@@ -56,7 +56,7 @@ pod needs no SaFE: its `workload_id` comes from the campaign index or, for a run
 for, its `Track` link. Nothing else changes: a run's own `Wait for SaFE pod` bounds how long its pod
 waits.
 
-A run's job `cleanup` deletes its pod once the run ends, so SaFE may no longer list the pod of a run that
+A run's step `Delete SaFE workload` deletes its pod once its campaigns end, so SaFE may no longer list the pod of a run that
 ended. That is expected: never wait for it to appear.
 
 ## Resource configuration
@@ -64,6 +64,13 @@ ended. That is expected: never wait for it to appear.
 Every shepherd pod has one GPU and only these workspaces. A size left out takes its default; a size given
 stays within its `limits`. `max_concurrent` counts the shepherd pods that have not ended in all these
 workspaces.
+
+When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,
+CPUs, memory or workloads), count that user's workloads there that have not ended against it, and size and
+place the pass's pods to fit what is left. Never dispatch a pod a hard quota has no room for, not even
+to have a run that wakes the request: dispatch only the pods that fit, and leave the rest for a later
+pass. When none fits and the request has no run `queued` or `in_progress`, it cannot go on: write under
+`## Log` which quota is full. A quota no tool reports changes nothing.
 
 ```json
 {

@@ -7,13 +7,14 @@ KernelForge runs the task itself; see README.md."""
 from __future__ import annotations
 
 import argparse
+import json
 import shlex
 import sys
 import time
 from pathlib import Path
 
 from . import workspace
-from .schema import SchemaError, find, load
+from .schema import SchemaError, find, load, scored_case_ids
 
 # The checkout this file is in: <root>/harness/scripts/forge_task/cli.py.
 DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[3]
@@ -55,16 +56,30 @@ def _parser() -> argparse.ArgumentParser:
         default="baseline",
         help="score against AKLR's baseline (default) or the starting kernel",
     )
+    prepare.add_argument(
+        "--points",
+        type=Path,
+        help="a JSON list of Points' axes, as the schema's workloads[].axes write them: the loop scores only "
+        "these, and every workload is still checked (default: every workload is scored)",
+    )
 
     publish = commands.add_parser("publish", help="write the task's kernel.py into the AKLR checkout")
     publish.add_argument("run_dir", type=Path)
     return parser
 
 
+def _read_points(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SchemaError(f"points {path}: {error}") from None
+
+
 def _prepare(args: argparse.Namespace) -> int:
     aklr_root = args.aklr_root.resolve()
     try:
         schema = load(args.schema_file or find(aklr_root, args.schema))
+        scored = scored_case_ids(schema, _read_points(args.points)) if args.points else ()
         starting_kernel = (
             workspace.read_starting_kernel(args.starting_kernel)
             if args.starting_kernel
@@ -78,6 +93,7 @@ def _prepare(args: argparse.Namespace) -> int:
             language=args.kernel_backend,
             starting_kernel=starting_kernel,
             anchor=args.anchor,
+            scored=scored,
         )
         workspace.check_starting_kernel(run)
         anchored = args.anchor == "baseline"

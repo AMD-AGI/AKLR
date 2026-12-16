@@ -2,9 +2,11 @@ import re
 
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
+TRACK_WORKFLOW = "run-on-safe-track.yml"
 EXECUTE_JOB_NAME = "execute"
 POD_WAIT_STEP_NAME = "Wait for SaFE pod"
 CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"
+RECORD_STEP_NAMES = ("Create SaFE workload", "Upload SaFE workload metadata")
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
 STARTED_STEP_STATUSES = ("in_progress", "completed")
 STEP_STATUSES = (*WAITING_JOB_STATUSES, *STARTED_STEP_STATUSES)
@@ -62,6 +64,14 @@ def get_started_step_names(job):
     ]
 
 
+def step_succeeded(job, name):
+    steps = job.get("steps") if isinstance(job.get("steps"), list) else []
+    return any(
+        isinstance(step, dict) and step.get("name") == name and step.get("conclusion") == "success"
+        for step in steps
+    )
+
+
 def resolve_execute_state(job):
     status, started_step_names = job.get("status"), get_started_step_names(job)
     if started_step_names is None:
@@ -69,7 +79,8 @@ def resolve_execute_state(job):
     if status == "completed":
         return "ended"
     if status in (*WAITING_JOB_STATUSES, "in_progress"):
-        return "started" if CAMPAIGN_STEP_NAME in started_step_names else "waiting"
+        started = CAMPAIGN_STEP_NAME in started_step_names or step_succeeded(job, POD_WAIT_STEP_NAME)
+        return "started" if started else "waiting"
     return None
 
 
@@ -108,14 +119,17 @@ def fetch_execute_job(client, run_id, attempt):
     return execute_jobs[0]
 
 
-def resolve_campaign_state(client, run_id, attempt, issue):
+def resolve_campaign_state(client, run_id, attempt, issue, bot):
     run = fetch_request_run(client, run_id, issue)
+    actor = (run.get("actor") or {}).get("login")
+    if actor != bot:
+        raise RunStateError(f"run {run_id} was not started by {bot}: {actor!r}")
     latest = run.get("run_attempt")
     if latest != int(attempt) or not is_strict_integer(latest):
-        return None, f"run {run_id} is at attempt {latest}, not {attempt}"
+        return None, f"run {run_id} is at attempt {latest}, not {attempt}", run
     status = run.get("status")
     if status == "completed":
-        return None, f"run {run_id} has completed"
+        return None, f"run {run_id} has completed", run
     if status not in (*WAITING_JOB_STATUSES, "in_progress"):
         raise RunStateError(f"run {run_id} is {status!r}, a status GitHub does not list")
     job = fetch_execute_job(client, run_id, attempt)
@@ -131,5 +145,7 @@ def resolve_campaign_state(client, run_id, attempt, issue):
             " with steps, a state GitHub does not list"
         )
     if state == "ended":
-        return None, f"{EXECUTE_JOB_NAME} has ended"
-    return ("queued" if state == "waiting" else "running"), None
+        return None, f"{EXECUTE_JOB_NAME} has ended", run
+    if not all(step_succeeded(job, name) for name in RECORD_STEP_NAMES):
+        return None, f"run {run_id} attempt {attempt} has not recorded its pod", run
+    return ("queued" if state == "waiting" else "running"), None, run

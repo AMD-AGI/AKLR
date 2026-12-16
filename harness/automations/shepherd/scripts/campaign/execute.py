@@ -14,7 +14,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
 from campaign import manager
-from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, OUTPUT_MAX_BYTES
+from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, OUTPUT_MAX_BYTES, STEP_NAMES, find_failure
 from safe import client, ssh
 from safe import config as safe_config
 
@@ -26,6 +26,15 @@ UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
 START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
 STATUS_REPLY = re.compile(rb"(?P<state>running|lost|unlaunched)\n|ended (?P<exit_code>[0-9]{1,3})\n")
 REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
+FAILURE_EVIDENCE = {
+    "prepare": "prepare_tail",
+    "baseline-stress": "baseline_stress_tail",
+    "agent": "agent_log_tail",
+    "loop": "forge_loop_tail",
+    "export-check": "export_check_tail",
+    "validate": "validate_tail",
+    "stress": "stress_tail",
+}
 
 
 def log_message(text, to_stdout=False):
@@ -155,46 +164,91 @@ def wait_for_campaign(ssh_client):
         return int(status["exit_code"])
 
 
-def output_validation_error(path, name):
+def read_output(path, name):
     if path.is_symlink() or not path.is_file():
-        return "did not come back as a regular file"
+        return None, "did not come back as a regular file"
     if path.stat().st_size > OUTPUT_MAX_BYTES:
-        return f"is larger than {OUTPUT_MAX_BYTES} bytes"
-    if name == "result.json":
-        try:
-            if not isinstance(json.loads(path.read_bytes()), dict):
-                return "is not a JSON object"
-        except ValueError:
-            return "is not JSON"
-    return None
+        return None, f"is larger than {OUTPUT_MAX_BYTES} bytes"
+    if name != "result.json":
+        return None, None
+    try:
+        result = json.loads(path.read_bytes())
+    except (ValueError, RecursionError):
+        return None, "is not JSON"
+    if not isinstance(result, dict):
+        return None, "is not a JSON object"
+    return result, None
+
+
+def is_step(step):
+    return (
+        isinstance(step, dict)
+        and step.get("stage") in STEP_NAMES
+        and ("exit_code" not in step or (type(step["exit_code"]) is int and 0 <= step["exit_code"] <= 255))
+    )
+
+
+def campaign_result_problem(result, campaign_id, label, folder):
+    if result.get("id") != campaign_id:
+        return f"{label}'s result.json is not campaign {campaign_id}'s"
+    steps, ended = result.get("steps"), result.get("ended")
+    if (
+        not isinstance(steps, list)
+        or not all(map(is_step, steps))
+        or not (ended is None or isinstance(ended, str))
+    ):
+        return f"{label}'s result.json has no well-formed steps and ended"
+    failure = find_failure(steps, ended)
+    if "failure" not in result or result["failure"] != failure:
+        return f"{label}'s result.json has a failure that does not match its steps"
+    if failure is None:
+        return None
+    exit_text = "" if failure["code"] is None else f" (exit {failure['code']})"
+    evidence = FAILURE_EVIDENCE.get(failure["stage"])
+    where = f"{evidence} in result.json" if evidence else "log_tail.txt"
+    return f"{label} failed at {failure['stage']}{exit_text}: see {where} of out/{folder} in the artifact"
 
 
 def download_campaign_outputs(
-    ssh_client, campaign_subdirs, available_outputs, output_dir, work_dir, campaign_succeeded
+    ssh_client, campaign_subdirs, campaign_ids, available_outputs, output_dir, work_dir
 ):
     problems, staging = [], work_dir / "fetched"
     staging.mkdir()
-    for subdir in campaign_subdirs:
-        missing = []
+    for subdir, campaign_id in zip(campaign_subdirs, campaign_ids):
+        missing, result = [], None
         for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
             if relative not in available_outputs:
                 missing.append(name)
                 continue
             local_path = staging / relative.replace("/", "-")
-            ssh_client.download_file(f"{POD_DIR}/campaign/out/{relative}", local_path)
-            problem = output_validation_error(local_path, name)
+            try:
+                ssh_client.download_file(f"{POD_DIR}/campaign/out/{relative}", local_path)
+            except client.SafeRequestError as error:
+                problems.append(f"out/{relative} could not be fetched: {error}")
+                continue
+            content, problem = read_output(local_path, name)
             if problem:
                 problems.append(f"out/{relative} {problem}")
                 continue
             (output_dir / subdir).mkdir(parents=True, exist_ok=True)
             os.replace(local_path, output_dir / relative)
-        if campaign_succeeded and missing:
-            problems.append(f"the campaign ended 0 but out/{subdir or '.'} lacks {', '.join(missing)}")
+            if name == "result.json":
+                result = content
+        if missing:
+            problems.append(f"out/{subdir or '.'} lacks {', '.join(missing)}")
+        if result is not None:
+            problem = campaign_result_problem(
+                result, campaign_id, f"campaign {subdir}".strip(), subdir or "."
+            )
+            if problem:
+                problems.append(problem)
     return problems
 
 
-def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs, output_dir, work_dir):
+def run_remote_campaigns(
+    ssh_client, pod_id, archive, secrets, campaign_subdirs, campaign_ids, output_dir, work_dir
+):
     state = ssh_client.run_command("uploading the campaign", build_upload_command(), UPLOAD_REPLY, archive)
     state = state["state"].decode()
     if state != "launched-before":
@@ -225,12 +279,9 @@ def run_remote_campaigns(ssh_client, pod_id, archive, secrets, campaign_subdirs,
         problems.append(
             f"{POD_DIR}/uid is not {CAMPAIGN_UID}: the campaigns did not run as uid {CAMPAIGN_UID}"
         )
-    try:
-        problems += download_campaign_outputs(
-            ssh_client, campaign_subdirs, set(available_outputs), output_dir, work_dir, exit_code == 0
-        )
-    except client.SafeRequestError as error:
-        problems.append(str(error))
+    problems += download_campaign_outputs(
+        ssh_client, campaign_subdirs, campaign_ids, set(available_outputs), output_dir, work_dir
+    )
     return exit_code, problems
 
 
@@ -246,6 +297,9 @@ def execute_campaigns(args, environ):
     client.register_sensitive_values(model_key)
     campaign = Path(runner_temp) / "campaign"
     files, campaign_subdirs = collect_campaign_inputs(campaign)
+    campaign_ids = [
+        json.loads((campaign / subdir / "spec.json").read_text())["id"] for subdir in campaign_subdirs
+    ]
     archive = build_upload_archive(campaign, files)
     api_client = client.SafeClient(config, environ)
     secrets = f"{model_key}\n{model_url}\n".encode()
@@ -257,7 +311,14 @@ def execute_campaigns(args, environ):
             pod_id,
         ):
             exit_code, problems = run_remote_campaigns(
-                ssh_client, pod_id, archive, secrets, campaign_subdirs, campaign / "out", work_dir
+                ssh_client,
+                pod_id,
+                archive,
+                secrets,
+                campaign_subdirs,
+                campaign_ids,
+                campaign / "out",
+                work_dir,
             )
     except client.SafeRequestError as error:
         problems.append(f"refused: {error}")

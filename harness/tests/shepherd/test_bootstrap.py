@@ -117,7 +117,14 @@ def test_shared_pod_installs_one_read_only_runtime_before_its_campaigns(tmp_path
     ((installed, install_code),) = run_campaigns(tmp_path, 1, "bootstrap", RUNTIME_DIR=str(runtime))
     assert install_code == 0, installed
     ended = run_campaigns(tmp_path, 3, RUNTIME_DIR=str(runtime))
-    assert [code for _, code in ended] == [0, 0, 0], ended
+    assert [code for _, code in ended] == [128, 128, 128], ended
+    for campaign_index in range(3):
+        assert read_steps(tmp_path, campaign_index) == [
+            ("runtime", 0),
+            ("clone", 0),
+            ("merge-base", 128),
+            ("end", 128),
+        ]
     assert (tmp_path / "count").read_text().count("run") == 1
     assert not runtime.stat().st_mode & 0o222 and not (runtime / "aiter-jit/module.so").stat().st_mode & 0o222
     for campaign_index in range(3):
@@ -136,7 +143,8 @@ def test_shared_campaign_without_installed_runtime_ends_without_installing(tmp_p
 def test_single_campaign_installs_own_runtime(tmp_path):
     ((printed, code),) = run_campaigns(tmp_path, 1)
     own = tmp_path / "0/b"
-    assert code == 0 and "install fake" in printed
+    assert code == 128 and "install fake" in printed
+    assert read_steps(tmp_path) == [("bootstrap", 0), ("clone", 0), ("merge-base", 128), ("end", 128)]
     assert (own / "venv/bin/activate").is_file() and (own / "clone/.git").is_dir()
     assert not (own / "clone/.git/objects/info/alternates").exists()
     assert own.stat().st_mode & 0o200
@@ -170,7 +178,8 @@ def read_clone_head(tmp_path):
 def test_campaign_starts_from_branch_tip(tmp_path):
     branch_tip_sha, more = make_fork(tmp_path)
     ((printed, code),) = run_campaigns(tmp_path, 1, START_SHA=branch_tip_sha, **more)
-    assert code == 0 and read_clone_head(tmp_path).strip() == branch_tip_sha
+    assert code == 128 and read_clone_head(tmp_path).strip() == branch_tip_sha
+    assert read_steps(tmp_path)[:3] == [("bootstrap", 0), ("clone", 0), ("start-from", 0)]
     assert "cannot start from" not in printed
 
 
@@ -181,14 +190,28 @@ def test_unfetchable_start_stops_after_three_tries(
     gone = "c" * 40
     own = tmp_path / "0"
     ((printed, code),) = run_campaigns(tmp_path, 1, START_SHA=gone, **more)
-    assert code == 0 and f"cannot start from {gone}" in printed
+    assert code != 0 and f"cannot start from {gone}" in printed
     log = (own / "b/run/carry.log").read_text()
     assert log.count("try ") == 3 and len(log) < 2000
-    assert not (own / "b/run/stages.jsonl").exists()
+    steps = [json.loads(line) for line in (own / "b/run/stages.jsonl").read_text().splitlines()]
+    assert [step["stage"] for step in steps] == ["bootstrap", "clone", "start-from", "end"]
+    assert steps[-2]["exit_code"] == steps[-1]["exit_code"] == code
 
 
-RECORDING_FORGE_TASK = """import os, sys
+RECORDING_FORGE_TASK = """import os, pathlib, sys
 open(os.environ["PREPARED"], "w").write("{tree}\\n" + "\\n".join(sys.argv[1:]))
+workspace = pathlib.Path(sys.argv[sys.argv.index("--run-dir") + 1]) / "workspace"
+workspace.mkdir(parents=True)
+kernel = sys.argv[sys.argv.index("--starting-kernel") + 1] if "--starting-kernel" in sys.argv else None
+(workspace / "kernel.py").write_text(open(kernel + "/kernel.py").read() if kernel else "TORCH = True\\n")
+(workspace / "driver.py").write_text(
+    "import os, pathlib, sys\\n"
+    "kernel = (pathlib.Path(__file__).parent / 'kernel.py').read_text().strip()\\n"
+    "open(os.environ['EVENTS'], 'a').write(' '.join(['driver', *sys.argv[1:], kernel]) + chr(10))\\n"
+    "code = int(os.environ.get('STRESS_CODE', '0'))\\n"
+    "print('stress: differs from the call alone: m=528' if code else '', 'stress: FAIL' if code else 'stress: PASS')\\n"
+    "sys.exit(code)\\n"
+)
 """
 
 CLONING_BOOTSTRAP = """
@@ -211,14 +234,23 @@ def commit_files(repository, files, message):
     ).stdout.strip()
 
 
-def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, branch_kernel=False, **more):
+def run_branch_campaign(
+    tmp_path,
+    bootstrap=CLONING_BOOTSTRAP,
+    branch_kernel=False,
+    code=0,
+    inputs=None,
+    main_forge_task=None,
+    **more,
+):
     schema_path = "aklr/ops/toy/impls/toy/toy.json"
     fork = tmp_path / "github/someone/fork.git"
     subprocess.run(["git", "init", "-q", str(fork)], check=True)
     main_sha = commit_files(
         fork,
         {
-            "harness/scripts/forge_task/__main__.py": RECORDING_FORGE_TASK.format(tree="main"),
+            "harness/scripts/forge_task/__main__.py": main_forge_task
+            or RECORDING_FORGE_TASK.format(tree="main"),
             schema_path: json.dumps({"kernel": {"sources": []}, "workloads": []}),
         },
         "main",
@@ -233,7 +265,9 @@ def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, branch_kernel=Fal
     branch_sha = commit_files(fork, branch_files, "the branch's earlier rounds")
     tools = tmp_path / "tools"
     tools.mkdir()
-    (tools / "claude").write_text('#!/bin/sh\necho "$FORGE_TASK $LOOP_MAX_HOURS" > "$AGENT"\n')
+    (tools / "claude").write_text(
+        '#!/bin/sh\necho "$FORGE_TASK $LOOP_MAX_HOURS" > "$AGENT"\necho agent >> "$EVENTS"\n'
+    )
     (tools / "claude").chmod(0o755)
     spec = {"target": {"schema": schema_path}, "mode": "new"}
     if branch_kernel:
@@ -254,20 +288,32 @@ def run_branch_campaign(tmp_path, bootstrap=CLONING_BOOTSTRAP, branch_kernel=Fal
         "MODEL": "m",
         "PREPARED": str(tmp_path / "prepared"),
         "AGENT": str(tmp_path / "agent"),
+        "EVENTS": str(tmp_path / "events"),
         "PATH": os.pathsep.join([str(tools), str(Path(sys.executable).parent), os.environ["PATH"]]),
     }
-    ((printed, code),) = run_campaigns(
+    ((printed, ended),) = run_campaigns(
         tmp_path,
         1,
         bootstrap=bootstrap,
         inputs={
             "campaign_io.py": (RUNNER / "campaign_io.py").read_text(),
             "spec.json": json.dumps(spec),
+            **(inputs or {}),
         },
         **(env | more),
     )
-    assert code == 0, printed
+    assert ended == code, printed
     return (tmp_path / "agent").read_text().split() if (tmp_path / "agent").exists() else None
+
+
+def read_events(tmp_path):
+    events = tmp_path / "events"
+    return events.read_text().splitlines() if events.exists() else []
+
+
+def read_steps(tmp_path, campaign_index=0):
+    lines = (tmp_path / str(campaign_index) / "b/run/stages.jsonl").read_text().splitlines()
+    return [(step["stage"], step.get("exit_code")) for step in map(json.loads, lines)]
 
 
 def test_campaign_from_a_branch_prepares_and_publishes_with_main_tools(tmp_path):
@@ -287,6 +333,60 @@ def test_new_campaign_continuing_a_delivered_kernel_scores_against_it(tmp_path):
     kernel = Path(arguments[arguments.index("--starting-kernel") + 1])
     assert (kernel / "kernel.py").read_text() == "DELIVERED = True\n"
     assert arguments[arguments.index("--anchor") + 1] == "start"
+
+
+def test_starting_kernel_passes_the_tasks_stress_before_the_agent_starts(tmp_path):
+    run_branch_campaign(tmp_path, branch_kernel=True)
+    assert read_events(tmp_path) == ["driver --stress DELIVERED = True", "agent"]
+    assert read_steps(tmp_path) == [
+        ("bootstrap", 0),
+        ("clone", 0),
+        ("start-from", 0),
+        ("merge-base", 0),
+        ("target", 0),
+        ("prepare", 0),
+        ("baseline-stress", 0),
+        ("agent", 0),
+        ("end", 0),
+    ]
+
+
+def test_starting_kernel_failing_stress_ends_the_campaign_before_the_agent(tmp_path):
+    run_branch_campaign(tmp_path, branch_kernel=True, code=1, STRESS_CODE="1")
+    assert read_events(tmp_path) == ["driver --stress DELIVERED = True"]
+    assert read_steps(tmp_path)[-2:] == [("baseline-stress", 1), ("end", 1)]
+    assert "m=528" in (tmp_path / "0/b/run/baseline_stress.log").read_text()
+
+
+def test_campaign_without_starting_kernel_runs_no_baseline_stress(tmp_path):
+    run_branch_campaign(tmp_path)
+    assert read_events(tmp_path) == ["agent"]
+    assert "baseline-stress" not in dict(read_steps(tmp_path))
+
+
+def test_failed_prepare_ends_the_campaign_with_its_code_and_log(tmp_path):
+    failing = 'import sys\nprint("cannot supply 8 resources")\nsys.exit(2)\n'
+    run_branch_campaign(tmp_path, code=2, main_forge_task=failing)
+    assert read_steps(tmp_path)[-2:] == [("prepare", 2), ("end", 2)]
+    assert "cannot supply 8 resources" in (tmp_path / "0/b/run/prepare.log").read_text()
+    assert read_events(tmp_path) == []
+
+
+POINTS_CAMPAIGN_IO = """import json, pathlib, sys
+command, spec, clone, target = sys.argv[1:5]
+schema = json.loads(pathlib.Path(spec).read_text())["target"]["schema"]
+path = pathlib.Path(target) / schema
+path.parent.mkdir(parents=True)
+path.write_text((pathlib.Path(clone) / schema).read_text())
+(pathlib.Path(target) / "points.json").write_text('[{"m": 1}]')
+print(path)
+"""
+
+
+def test_selected_points_reach_prepare(tmp_path):
+    run_branch_campaign(tmp_path, inputs={"campaign_io.py": POINTS_CAMPAIGN_IO})
+    _, _, *arguments = (tmp_path / "prepared").read_text().splitlines()
+    assert arguments[arguments.index("--points") + 1] == str(tmp_path / "0/b/target/points.json")
 
 
 VENV_PYTHON = """
