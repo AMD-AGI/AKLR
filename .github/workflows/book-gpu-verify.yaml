@@ -41,11 +41,14 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
   VERIFY: harness/automations/shepherd/scripts/book_verify.py
   MAX_ROUNDS: '1'
-  # The claims go where people develop, not to the workspace of the CI jobs, and never to a queue there: the job looks
-  # at the nodes first (safe_gpu_job.py), takes the first workspace with a node that has the pair free, and looks again
-  # for SAFE_FREE_WAIT_MINUTES when there is none (no place in any queue held); then every claim is NOT_RUN with the
-  # free GPUs found as the reason. A pod no node takes in SAFE_PENDING_MINUTES is given up too.
+  # The claims go where people develop, not to the workspace of the CI jobs: the job looks at the nodes first
+  # (safe_gpu_job.py) and takes the first workspace with a whole node free. When none has (their nodes are held whole by
+  # pods of eight GPUs, for hours, and a node is free for minutes between two of them: a night of probes found no pair
+  # free), the pod waits in SAFE_QUEUE_IN, in the queue of that workspace, as a pod of anyone there does: at the default
+  # priority, behind the ones that came before, and the first node a pod frees goes to it. It waits for
+  # SAFE_PENDING_MINUTES, then it is given up and every claim is NOT_RUN, with the reason.
   SAFE_WORKSPACES: crusoe-hyperloom-dev,crusoe-primus-turbo-dev
+  SAFE_QUEUE_IN: crusoe-hyperloom-dev
 
 jobs:
   plan:
@@ -155,18 +158,20 @@ jobs:
     needs: plan
     if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
     runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
-    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the minutes it looks for a node.
-    timeout-minutes: 200
+    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for it (SAFE_PENDING_MINUTES).
+    timeout-minutes: 360
     env:
       TIMEOUT_MINUTES: 150
-      # SaFE counts from the dispatch: the job's own limit, under the 3 hours a development workspace lets a pod live
+      # SaFE counts from the start of the pod, the wait in the queue not included: the job's own limit, under the 3
+      # hours a development workspace lets a pod live
       SAFE_TIMEOUT_MINUTES: 180
-      SAFE_FREE_WAIT_MINUTES: 10
-      SAFE_PENDING_MINUTES: 5
-      # The claims run two at a time, each on a pair of GPUs (book_verify.py), one pair after another on two GPUs: the
-      # whole claim list takes about 35 minutes there (12 on eight). Two GPUs and their share of the node's CPUs and
-      # memory is what SaFE is asked for, not the whole node.
-      SAFE_GPUS: 2
+      SAFE_FREE_WAIT_MINUTES: 0
+      SAFE_PENDING_MINUTES: 150
+      # The claims run two at a time, each on a pair of GPUs (book_verify.py), four pairs at once on a whole node: the
+      # claim list takes about 12 minutes there (35 on two GPUs). A whole node of eight GPUs is what Crusoe is asked
+      # for, as always (no pod of one or two GPUs), and its nodes are what the workspaces' pods hold.
+      SAFE_GPUS: 8
+      # the CI workspace's priority; a pod that waits where people develop asks with the default one (safe_gpu_job.py)
       AKLR_GPU_PRIORITY: medium
       IMAGE: ${{ needs.plan.outputs.image }}
       AKLR_BASELINE_AITER: ${{ needs.plan.outputs.aiter }}

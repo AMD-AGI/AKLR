@@ -3715,13 +3715,17 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     )
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS SAFE_GPUS"
-    # SaFE is asked for the pairs the claims run on, not the node: an even number, and the same GPUs the run is told
-    assert gpu["env"]["SAFE_GPUS"] in (2, 4, 6, 8)
-    # the pair goes to a development workspace that has it free now: the job looks, never queues there for long, and
-    # the pod lives under the 3 hours a development workspace allows
+    # Crusoe is asked for a whole node of eight GPUs, as always: the claims take pairs of them, the same GPUs the run
+    # is told
+    assert gpu["env"]["SAFE_GPUS"] == 8
+    # the node goes to a development workspace that has one free now; when none has, the pod waits in the queue of the
+    # one named, for a long while (the pod's own limit does not count the wait: SaFE counts it from the start, under
+    # the 3 hours a development workspace allows), and the job's limit covers the wait and the run
     assert workflow["env"]["SAFE_WORKSPACES"] == "crusoe-hyperloom-dev,crusoe-primus-turbo-dev"
-    assert 0 <= gpu["env"]["SAFE_FREE_WAIT_MINUTES"] <= 15 and 0 < gpu["env"]["SAFE_PENDING_MINUTES"] <= 10
-    assert gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180 and gpu["timeout-minutes"] <= 240
+    assert workflow["env"]["SAFE_QUEUE_IN"] in workflow["env"]["SAFE_WORKSPACES"].split(",")
+    assert gpu["env"]["SAFE_FREE_WAIT_MINUTES"] == 0 and 60 <= gpu["env"]["SAFE_PENDING_MINUTES"] <= 180
+    assert gpu["env"]["SAFE_TIMEOUT_MINUTES"] <= 180
+    assert gpu["timeout-minutes"] >= gpu["env"]["SAFE_PENDING_MINUTES"] + gpu["env"]["TIMEOUT_MINUTES"] + 30
     mark = next(step for step in gpu["steps"] if step.get("name", "").startswith("Mark the results"))
     assert 'head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN"' in mark["run"] and '--arg why "$why"' in mark["run"]
     # the scripts that drive SaFE are the workflow's own commit's: the job checks out no pull request's head, the pod

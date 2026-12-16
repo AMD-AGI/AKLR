@@ -41,6 +41,7 @@ def deployment_for(monkeypatch, nodes=None, **env):
         "SAFE_WORKSPACES",
         "SAFE_FREE_WAIT_MINUTES",
         "SAFE_PENDING_MINUTES",
+        "SAFE_QUEUE_IN",
         "PASS_ENV",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -148,9 +149,11 @@ def test_a_job_that_names_workspaces_goes_to_the_first_with_a_node_that_has_its_
     assert "lowUtilizationExempt" not in body
     # nothing else of the workload changes with the workspace
     own = payload_for(monkeypatch, SAFE_GPUS="2")
-    assert {k: v for k, v in body.items() if k not in {"workspaceId", "lowUtilizationExempt"}} == {
-        k: v for k, v in own.items() if k not in {"workspaceId", "lowUtilizationExempt"}
-    }
+    assert {
+        k: v for k, v in body.items() if k not in {"workspaceId", "lowUtilizationExempt", "priority"}
+    } == {k: v for k, v in own.items() if k not in {"workspaceId", "lowUtilizationExempt", "priority"}}
+    # and where people develop it asks with the default priority of 0, not the CI's
+    assert body["priority"] == 0 and own["priority"] == 1
 
 
 def test_the_first_workspace_with_the_gpus_free_takes_the_job_and_the_others_are_not_asked(monkeypatch):
@@ -202,6 +205,67 @@ def test_a_job_that_may_wait_gives_up_after_its_minutes(monkeypatch):
         deployment.create("true\n")
     # at 0, 2 and 4 minutes it looked and slept; at 6 it looked and gave up
     assert posted == [] and len(looked) == 4
+
+
+def test_a_job_that_names_a_workspace_to_queue_in_asks_for_the_pod_there_when_no_node_has_its_gpus_free(
+    monkeypatch,
+):
+    module, deployment, posted, looked = deployment_for(
+        monkeypatch,
+        {"hl-dev": [0, 0], "turbo-dev": [0]},
+        SAFE_GPUS="8",
+        SAFE_WORKSPACES="hl-dev,turbo-dev",
+        SAFE_QUEUE_IN="hl-dev",
+        SAFE_FREE_WAIT_MINUTES="0",
+        SAFE_PENDING_MINUTES="150",
+    )
+    clock(monkeypatch, module)
+    deployment.create("true\n")
+    (body,) = posted
+    assert body["workspaceId"] == "hl-dev" and looked == ["hl-dev", "turbo-dev"]
+    # the pod asks as anyone there does: the default priority, no exemption from the low-use stop; SaFE too stops
+    # it, five minutes after the job gives up, when nobody deletes it
+    assert body["priority"] == 0 and "lowUtilizationExempt" not in body
+    assert body["pendingTimeout"] == 155 * 60
+    (resources,) = body["resources"]
+    assert resources["gpu"] == "8"
+
+
+def test_a_workspace_with_the_gpus_free_takes_the_job_before_the_one_it_queues_in(monkeypatch):
+    body = payload_for(
+        monkeypatch,
+        {"hl-dev": [0], "turbo-dev": [8]},
+        SAFE_GPUS="8",
+        SAFE_WORKSPACES="hl-dev,turbo-dev",
+        SAFE_QUEUE_IN="hl-dev",
+    )
+    assert body["workspaceId"] == "turbo-dev"
+
+
+def test_a_job_without_a_workspace_to_queue_in_still_gives_up_and_a_pod_asks_for_no_pending_timeout(
+    monkeypatch,
+):
+    module, deployment, posted, _ = deployment_for(
+        monkeypatch, {"hl-dev": [0]}, SAFE_GPUS="8", SAFE_WORKSPACES="hl-dev"
+    )
+    clock(monkeypatch, module)
+    with pytest.raises(module.NoGpu):
+        deployment.create("true\n")
+    assert posted == []
+    assert "pendingTimeout" not in payload_for(monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"SAFE_WORKSPACES": "hl-dev", "SAFE_QUEUE_IN": "turbo-dev"},
+        {"SAFE_WORKSPACES": "hl-dev", "SAFE_QUEUE_IN": "hl-dev,turbo-dev"},
+        {"SAFE_QUEUE_IN": "hl-dev"},
+    ],
+)
+def test_a_workspace_to_queue_in_that_the_job_may_not_use_is_refused(monkeypatch, env):
+    with pytest.raises(ValueError, match="SAFE_QUEUE_IN"):
+        payload_for(monkeypatch, {"hl-dev": [0]}, **env)
 
 
 @pytest.mark.parametrize(

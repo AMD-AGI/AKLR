@@ -179,9 +179,15 @@ class Deployment:
         """The workspace the pod goes to. A job that names SAFE_WORKSPACES, in the order it prefers them, looks at what
         is free first, as the shepherd's campaigns do: the first workspace with a node that has the GPUs free takes
         the pod. None has: SAFE_FREE_WAIT_MINUTES (default 0) of looking again every two minutes, which holds no
-        place in any queue, then NoGpu: the pod is never asked for, so it never waits in a workspace others work in."""
+        place in any queue, then NoGpu: the pod is never asked for, so it never waits in a workspace others work in.
+        A job that also names SAFE_QUEUE_IN, one of those workspaces, asks for the pod there instead of giving up and
+        waits in its queue (SAFE_PENDING_MINUTES): a workspace whose nodes are held whole by long pods has no free
+        GPUs at any one look, and the first node a pod frees goes to the pod that waits."""
         env = os.environ
+        queue = env.get("SAFE_QUEUE_IN", "")
         if "SAFE_WORKSPACES" not in env:
+            if queue:
+                raise ValueError("SAFE_QUEUE_IN must be one of SAFE_WORKSPACES")
             return self.WORKSPACE
         names = [name for name in env["SAFE_WORKSPACES"].split(",") if name]
         wait = env.get("SAFE_FREE_WAIT_MINUTES", "0")
@@ -189,6 +195,8 @@ class Deployment:
             raise ValueError(
                 "SAFE_WORKSPACES must list workspaces, SAFE_FREE_WAIT_MINUTES a number of minutes"
             )
+        if queue and queue not in names:
+            raise ValueError(f"SAFE_QUEUE_IN must be one of SAFE_WORKSPACES, not {queue!r}")
         deadline = time.time() + int(wait) * 60
         while True:
             free = {}
@@ -209,6 +217,11 @@ class Deployment:
                     return name
             if time.time() >= deadline:
                 seen = ", ".join(f"{name} {count}" for name, count in free.items())
+                if queue:
+                    print(
+                        f"⏳ no node of {', '.join(names)} has {gpus} GPUs free ({seen}): the pod waits in {queue}"
+                    )
+                    return queue
                 raise NoGpu(
                     f"no node of {', '.join(names)} has {gpus} GPUs free at {time.strftime('%H:%M', time.gmtime())} UTC"
                     f" (the most free on one node: {seen})"
@@ -329,7 +342,7 @@ class Deployment:
             workspaceStorageReadOnly=storage == "readonly",
             entryPoints=[base64.b64encode(command.encode()).decode()],
             priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]],
-            # SaFE counts from the dispatch, the wait for a node included, and the pod limits the
+            # SaFE counts from the start of the workload, the wait in the queue not included, and the pod limits the
             # tests itself: this only stops a Deployment no job deleted, at the job's own limit.
             timeout=int(limit) * 60,
             env=dict(
@@ -346,6 +359,14 @@ class Deployment:
         # job off. The others' limits stand, as for anyone who works there.
         if workspace == self.WORKSPACE:
             payload["lowUtilizationExempt"] = True
+        else:
+            # Where people develop the job asks as they do, with the default priority of 0: it does not go ahead of
+            # a pod that waits there for a node.
+            payload["priority"] = 0
+        # A job that waits for a node for SAFE_PENDING_MINUTES leaves the wait to SaFE too, five minutes later than the
+        # job's own, so a pod that nobody deletes, a runner lost, is stopped and removed from the queue.
+        if env.get("SAFE_PENDING_MINUTES", "").isdigit():
+            payload["pendingTimeout"] = (int(env["SAFE_PENDING_MINUTES"]) + 5) * 60
         self.api("POST", payload=payload)
         # SaFE answers 404 for the first moments after it accepts a workload.
         for _ in range(30):
