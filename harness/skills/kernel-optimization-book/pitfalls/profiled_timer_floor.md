@@ -25,7 +25,6 @@ sources:
   - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_moe_gluon_dim6144.md
-  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/gated_attention_gluon.md
