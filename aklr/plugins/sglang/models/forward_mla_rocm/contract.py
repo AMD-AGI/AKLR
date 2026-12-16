@@ -15,10 +15,10 @@ from aklr.core.contract.semantics import (
     LecunNormalDistribution,
 )
 from aklr.core.contract.spec import DTypeSpec, LayoutVariant, LayoutVariantsSpec, TensorSpec, axis
-from aklr.plugins.sglang.models.forward_mla_rocm.baseline import MlaVAbsorbBaseline
+from aklr.plugins.sglang.models.forward_mla_rocm.baseline import MlaVAbsorbBaseline, MlaVProjectBaseline
 from aklr.plugins.sglang.models.forward_mla_rocm.reference import MlaVAbsorbReference
 
-__all__ = ["CONTRACTS", "MLA_V_ABSORB"]
+__all__ = ["CONTRACTS", "MLA_V_ABSORB", "MLA_V_PROJECT"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 
@@ -68,4 +68,44 @@ MLA_V_ABSORB = OpContract(
     baseline=MlaVAbsorbBaseline(),
 )
 
-CONTRACTS = (MLA_V_ABSORB,)
+# Not mla_v_absorb@1.0: there sglang multiplies by a view of w_vc's rows, here by a contiguous replica of every
+# head of the DCP group, which torch.bmm takes as it is; the op's operands are the same, its baseline is not.
+MLA_V_PROJECT = OpContract(
+    contract_id="mla_v_project@1.0",
+    description=(
+        "sglang's MLA value projection of the partial attention outputs under DCP, before their LSE merge "
+        "(_dcp_project_partials' torch.bmm on the replicated bf16 weights w_vc_qrep at unit scale): per token "
+        "and head of the DCP group, attn_output . w_vc^T, with sglang's (tokens, heads, ...) layouts in and out. "
+        "w_vc is the replica's rows per head, v_head_dim rows of 512 latent values; sglang holds the replica as "
+        "their (heads, 512, v_head_dim) transpose, contiguous."
+    ),
+    op_type="forward_mla_rocm",
+    axes={
+        "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
+        "n_heads": axis("Query heads of the DCP group.", 1, 512),
+        "v_head_dim": axis("Value head size: w_vc's rows per head.", 32, 512, multiple_of=32),
+    },
+    inputs={
+        "attn_output": MLA_V_ABSORB.inputs["attn_output"],
+        "w_vc": TensorSpec(
+            description="Per head, the replica's value rows: v_head_dim rows of 512 latent values.",
+            shape=("n_heads", "v_head_dim", 512),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in=512),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "output": TensorSpec(
+            description="Per token and head, attn_output . w_vc^T: what the ranks exchange and merge by LSE.",
+            shape=("n_tokens", "n_heads", "v_head_dim"),
+            dtype=_BF16,
+            error_bounds=GEMM_BF16_SNR,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=MlaVAbsorbReference(),
+    baseline=MlaVProjectBaseline(),
+)
+
+CONTRACTS = (MLA_V_ABSORB, MLA_V_PROJECT)

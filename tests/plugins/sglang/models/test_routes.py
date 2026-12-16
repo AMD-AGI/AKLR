@@ -14,6 +14,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
+from aklr.plugins.sglang.models.forward_mla_rocm import api as forward_mla_rocm
 from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
 from aklr.plugins.sglang.models.kimi_k3 import failstop
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
@@ -25,6 +26,10 @@ ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN2_ROUTER_EXPERTS = ROUTES["sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
+DCP_V_PROJECT = ROUTES[
+    "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
+    ".DeepseekMLARocmForwardMixin._dcp_project_partials"
+]
 MLA_OUTPUT_GATE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate"]
 DCP_VERIFY = ROUTES["sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp"]
 GDN = {
@@ -103,6 +108,88 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
     """sglang (since 0.5.23) relabels a decode batch a one-token extend under DP attention."""
     batch = SimpleNamespace(forward_mode="extend", logical_forward_mode="decode")
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_a_dcp_value_projection_takes_the_replicas_rows_v_first(monkeypatch):
+    """sglang holds a DCP replica (heads, 512, v) contiguous; the op takes its rows v first, a copy made once."""
+    asked = []
+
+    class Op:
+        def __call__(self, **operands):
+            asked.append(operands)
+            return "projected"
+
+        def fallback_reason(self, **operands):
+            probed.append(operands["w_vc"])
+            return None
+
+    probed = []
+    monkeypatch.setattr(forward_mla_rocm, "mla_v_project", Op())
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    attn = SimpleNamespace(w_vc_qrep=torch.randn(3, 512, 32, dtype=torch.bfloat16))
+    partials = torch.zeros(4, 3, 512, dtype=torch.bfloat16)
+    assert [DCP_V_PROJECT(attn, partials) for _ in range(3)] == ["projected"] * 3
+    rows = asked[0]["w_vc"]
+    assert all(call["w_vc"] is rows and call["attn_output"] is partials for call in asked)
+    assert rows.is_contiguous() and torch.equal(rows, attn.w_vc_qrep.transpose(1, 2))
+    # the probe before the copy: the replica itself, viewed (heads, v, 512), nothing allocated
+    (probe,) = probed
+    assert probe.shape == (3, 32, 512) and probe.data_ptr() == attn.w_vc_qrep.data_ptr()
+
+
+def test_a_dcp_value_projection_first_seen_in_a_graph_capture_is_not_warmed(monkeypatch):
+    """The replica's rows are not copied inside a CUDA graph capture: a projection first asked there stays on
+    sglang, not warmed."""
+    monkeypatch.setattr(forward_mla_rocm, "mla_v_project", SimpleNamespace(fallback_reason=lambda **_: None))
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    attn = SimpleNamespace(w_vc_qrep=torch.randn(3, 512, 32, dtype=torch.bfloat16))
+    partials = torch.zeros(4, 3, 512, dtype=torch.bfloat16)
+    assert DCP_V_PROJECT(attn, partials) is FallbackReason.NOT_WARMED
+
+
+@pytest.mark.parametrize(
+    "replica",
+    [
+        torch.zeros(3, 512, 32),
+        torch.zeros(3 * 512, 32, dtype=torch.bfloat16),
+        torch.zeros(3, 32, 512, dtype=torch.bfloat16).transpose(1, 2),
+    ],
+    ids=["not_bf16", "two_dimensional", "not_contiguous"],
+)
+def test_a_dcp_value_projection_off_a_replica_sglang_does_not_gather_stays_on_sglang(monkeypatch, replica):
+    """Only the contiguous bf16 (heads, 512, v) replica sglang gathers is the op's: any other is declined before the
+    op is probed or a copy made."""
+    probed = []
+    monkeypatch.setattr(forward_mla_rocm, "mla_v_project", SimpleNamespace(fallback_reason=probed.append))
+    attn = SimpleNamespace(w_vc_qrep=replica)
+    assert DCP_V_PROJECT(attn, torch.zeros(4, 3, 512, dtype=torch.bfloat16)) is FallbackReason.OUT_OF_CONTRACT
+    assert not probed
+
+
+def test_a_dcp_value_projection_the_op_declines_keeps_no_copy(monkeypatch):
+    """A call the op declines returns its reason and keeps nothing, so the next call probes again; once the op
+    accepts, the replica's rows are copied, kept and handed to it."""
+    reasons = [FallbackReason.OUT_OF_CONTRACT, None]
+    asked, probed = [], []
+
+    class Op:
+        def __call__(self, **operands):
+            asked.append(operands)
+            return "projected"
+
+        def fallback_reason(self, **operands):
+            probed.append(operands)
+            return reasons.pop(0)
+
+    monkeypatch.setattr(forward_mla_rocm, "mla_v_project", Op())
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    attn = SimpleNamespace(w_vc_qrep=torch.randn(3, 512, 32, dtype=torch.bfloat16))
+    partials = torch.zeros(4, 3, 512, dtype=torch.bfloat16)
+    assert DCP_V_PROJECT(attn, partials) is FallbackReason.OUT_OF_CONTRACT
+    assert not asked
+    assert [DCP_V_PROJECT(attn, partials) for _ in range(2)] == ["projected"] * 2
+    assert len(probed) == 2 and asked[0]["w_vc"] is asked[1]["w_vc"]
+    assert torch.equal(asked[0]["w_vc"], attn.w_vc_qrep.transpose(1, 2))
 
 
 def plain_linear(kind, **changed):
