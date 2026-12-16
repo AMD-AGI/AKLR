@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -109,6 +110,28 @@ def test_the_start_anchor_writes_no_baseline(aklr_root: Path, tmp_path: Path, ca
     assert "--baseline-json" not in _printed_command(capsys.readouterr().out)
     resume = _script_command(tmp_path / "run" / "forge_loop_resume.sh")
     assert "--baseline-json" not in resume
+
+
+def test_points_narrow_the_score_and_every_workload_is_still_checked(aklr_root: Path, tmp_path: Path):
+    points = tmp_path / "points.json"
+    points.write_text(json.dumps([{"m": 16}]), encoding="utf-8")
+    assert _prepare(aklr_root, tmp_path, "--points", str(points)) == 0
+    run_dir = tmp_path / "run"
+    assert [w["axes"] for w in json.loads((run_dir / "schema.json").read_text())["workloads"]] == [
+        {"m": 8},
+        {"m": 16},
+    ]
+    assert set(json.loads((run_dir / "baseline.json").read_text())["case_times"]) == {"m=8", "m=16"}
+    assert 'json.loads("[\\"m=16\\"]")' in (run_dir / "workspace" / "driver.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("points", [[], [{"m": 3}], [{"m": 8}, {"m": 8}], {"m": 8}])
+def test_points_the_schema_does_not_serve_exit_two(aklr_root: Path, tmp_path: Path, capsys, points):
+    path = tmp_path / "points.json"
+    path.write_text(json.dumps(points), encoding="utf-8")
+    assert _prepare(aklr_root, tmp_path, "--points", str(path)) == 2
+    assert "points" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
 
 
 def _skill_dirs(command: list[str]) -> list[str]:
