@@ -156,8 +156,7 @@ def resolve_ssh_target(workload_details, workload_id, config, gateways):
     phase = workload_details.get("phase")
     if stopped_for_pending_timeout(workload_details):
         raise SafeRequestError(
-            f"{workload_details['displayName']} waited in SaFE's queue longer than its pending timeout of "
-            f"{workload.PENDING_TIMEOUT_SECONDS} seconds: its pod never started"
+            f"{workload_details['displayName']} exceeded its SaFE queue timeout before its pod started"
         )
     if phase in workload.TERMINAL_WORKLOAD_PHASES:
         raise SafeRequestError(f"workload {workload_id} is {phase}: its pod will not run")

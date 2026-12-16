@@ -2,6 +2,7 @@ import argparse
 import functools
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -14,6 +15,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parents[4] / "scripts"))
+from campaign import checkpoint, progress, track
 from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES
 from campaign.runtime.campaign_io import DEADLINE_MARGIN_MINUTES, MIN_LOOP_MINUTES, loop_budget
 from forge_task.schema import SchemaError, Workload, scored_case_ids
@@ -40,6 +42,7 @@ from safe.config import SECTION as RESOURCE_SECTION
 TASK_ID = "optimize-and-deliver-kernels"
 WORKLOAD_RECORD_FILENAME = "workload.json"
 WORKLOAD_RECORD_FIELDS = {"workload_id", "workspace", "run_id", "workload_name", "attempt"}
+RESERVED_RECORD_FIELDS = WORKLOAD_RECORD_FIELDS | {"gpus", "timeout_minutes"}
 WORKLOAD_RECORD_MAX_BYTES = 4 << 10
 WORKLOAD_ARTIFACT_MAX_BYTES = 64 << 10
 WORKLOAD_RECORD_ERRORS = (
@@ -57,18 +60,31 @@ WORKLOAD_RECORD_ERRORS = (
 SAFE_CONFIG_PATH = Path(__file__).resolve().parents[2] / "workflows/shared/safe-mcp.md"
 PLAYBOOK_PATH = Path(__file__).resolve().parents[2] / "playbooks/optimize-and-deliver-kernels.md"
 RUNNING_LABEL = "shepherd:running"
-TARGET_FIELDS = ("schema", "points", "mode", "backend", "loop_hours", "start_from")
+TARGET_FIELDS = ("schema", "points", "mode", "backend", "loop_hours", "start_from", "resume")
+RESUME_FIELDS = {"run_id", "attempt", "index"}
 WORKFLOW_INPUT_FIELDS = ("task", "issue", "workspace", *RESOURCE_FIELDS, "payload")
-PAYLOAD_FIELDS = ("model", "slug", "targets")
-SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+PAYLOAD_FIELDS = (
+    "model",
+    "slug",
+    "targets",
+    "goal",
+    "deadline",
+    "max_rounds",
+    "roofline_target",
+    "gpu_minutes",
+)
 ALLOWED_MODES = {"new", "reoptimize"}
 MODEL_OR_BACKEND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 KERNEL_BACKENDS = ("flydsl", "gluon", "triton")
-CAMPAIGN_MARGIN_MINUTES = 90
+SHARED_INSTALL_MINUTES = 45
+PREPARE_MINUTES = 10
 POD_AFTER_CAMPAIGN_MINUTES = 30
 RAW_ACCEPT = "application/vnd.github.raw+json"
 TASK_CONFIG_SECTION = "Task configuration"
 WAKE_HANDOFF_FILENAME = "shepherd-wake.json"
+STATUS_BOT = "aklr-shepherd[bot]"
+# A pod whose record has no GPU count or lifetime is counted as a full node for SaFE's longest lifetime.
+UNRECORDED_POD_GPUS = 8
 
 
 class CampaignValidationError(Exception):
@@ -109,6 +125,19 @@ def parse_campaign_target(item, model):
     if branch is not None and not isinstance(branch, str):
         reasons.append("start_from is not a string")
         branch = None
+    resume = item.get("resume")
+    if resume is not None and not (
+        isinstance(resume, dict)
+        and set(resume) == RESUME_FIELDS
+        and is_positive_integer(resume["run_id"])
+        and is_positive_integer(resume["attempt"])
+        and is_strict_integer(resume["index"])
+        and resume["index"] >= 0
+    ):
+        reasons.append(f"resume {resume!r} is not {{run_id, attempt, index}} of whole numbers")
+        resume = None
+    if branch and resume is not None:
+        reasons.append("start_from and resume cannot both be given")
     campaign = {
         "target": {"schema": text["schema"], "points": item.get("points")},
         "mode": text["mode"],
@@ -116,8 +145,39 @@ def parse_campaign_target(item, model):
         "loop_hours": hours,
         "model": model,
         "start_from": branch or None,
+        "resume": resume,
     }
     return campaign, reasons
+
+
+def parse_request_budget(payload):
+    budget = {
+        "goal": payload.get("goal"),
+        "deadline": payload.get("deadline"),
+        "max_rounds": payload.get("max_rounds", 0),
+        "roofline_target": payload.get("roofline_target", 0),
+        "gpu_minutes": payload.get("gpu_minutes"),
+    }
+    reasons = []
+    if budget["goal"] is not None and not isinstance(budget["goal"], str):
+        reasons.append("goal is not a string")
+    if budget["deadline"] is not None:
+        try:
+            progress.parse_time(budget["deadline"], "deadline")
+        except ValueError as error:
+            reasons.append(str(error))
+            budget["deadline"] = None
+    if not is_strict_integer(budget["max_rounds"]) or budget["max_rounds"] < 0:
+        reasons.append(f"max_rounds {budget['max_rounds']!r} is not a whole number of at least 0")
+    roofline = budget["roofline_target"]
+    if isinstance(roofline, bool) or not isinstance(roofline, (int, float)) or not 0 <= roofline <= 1:
+        reasons.append(f"roofline_target {roofline!r} is not a number from 0 to 1")
+    else:
+        budget["roofline_target"] = float(roofline)
+    if budget["gpu_minutes"] is not None and not is_positive_integer(budget["gpu_minutes"]):
+        reasons.append(f"gpu_minutes {budget['gpu_minutes']!r} is not a positive whole number")
+        budget["gpu_minutes"] = None
+    return budget, reasons
 
 
 def parse_campaign_inputs(inputs, campaigns_per_gpu_limits):
@@ -149,11 +209,13 @@ def parse_campaign_inputs(inputs, campaigns_per_gpu_limits):
         for name in sorted(set(payload) - set(PAYLOAD_FIELDS))
     ]
     slug, model = payload.get("slug"), payload.get("model")
-    if not isinstance(slug, str) or not SLUG_PATTERN.fullmatch(slug):
+    if not isinstance(slug, str) or not progress.SLUG_PATTERN.fullmatch(slug):
         reasons.append(f"slug {slug!r} is not lowercase words joined by hyphens")
     if not isinstance(model, str) or not MODEL_OR_BACKEND_PATTERN.fullmatch(model):
         reasons.append(f"model {model!r} is not a name")
         model = ""
+    budget, budget_reasons = parse_request_budget(payload)
+    reasons += budget_reasons
     items = payload.get("targets")
     max_campaigns = campaigns_per_gpu_limits["max"]
     if not isinstance(items, list) or not 1 <= len(items) <= max_campaigns:
@@ -163,7 +225,7 @@ def parse_campaign_inputs(inputs, campaigns_per_gpu_limits):
         campaign, target_reasons = parse_campaign_target(item, model)
         reasons += [f"targets[{campaign_index}] {reason}" for reason in target_reasons]
         if campaign:
-            campaigns.append(campaign)
+            campaigns.append(campaign | budget)
     targets = [json.dumps(campaign["target"], sort_keys=True) for campaign in campaigns]
     if len(set(targets)) != len(targets):
         reasons.append("targets names a target twice")
@@ -195,6 +257,26 @@ def campaign_timeout_minutes(config, pod_minutes):
 
 def target_branch_pattern(issue):
     return re.compile(rf"shepherd/{issue}-[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def resume_errors(resume, issue):
+    try:
+        client = GitHubClient()
+        run = run_on_safe.fetch_request_run(client, str(resume["run_id"]), issue)
+        if run.get("status") != "completed" or run.get("head_sha") != os.environ["GITHUB_SHA"]:
+            return ["resume requires a completed experiment at this revision of main"]
+        checkpoint.find_artifact(client, resume["run_id"], resume["attempt"])
+    except ValueError as error:
+        return [f"resume: {error}"]
+    except RunStateError as error:
+        return [f"resume: {error}"]
+    except GitHubApiError as error:
+        if error.code != 404:
+            raise
+        return [f"resume: run {resume['run_id']} does not exist"]
+    if resume["attempt"] != run.get("run_attempt") or resume["index"] >= campaign_count_from_title(run):
+        return [f"resume {resume} names no experiment of run {resume['run_id']}"]
+    return []
 
 
 def fetch_branch_tip_sha(issue, branch):
@@ -313,6 +395,8 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     target_ranks = []
     for campaign_index, (campaign, branch_tip_sha) in enumerate(zip(campaigns, branch_tip_shas)):
         campaign_errors, ranks = campaign_validation_errors(campaign, limits, root, issue, branch_tip_sha)
+        if campaign["resume"] is not None:
+            campaign_errors += resume_errors(campaign["resume"], issue)
         reasons += [f"targets[{campaign_index}] {reason}" for reason in campaign_errors]
         if ranks is not None:
             target_ranks.append(ranks)
@@ -322,29 +406,36 @@ def validate_and_write_specs(config, inputs, root, output_dir):
             " group targets with the same GPU count in one pod"
         )
     pod_gpus = target_ranks[0] if target_ranks else 1
-    timeout = inputs.get("timeout_minutes")
-    minutes = parse_integer(timeout)
     pod_minutes = resolve_pod_minutes(inputs)
+    budget = campaigns[0] if campaigns else {"deadline": None, "gpu_minutes": None}
+    if budget["gpu_minutes"] is not None and os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+        reasons.append("a run given gpu_minutes cannot be re-run: its first attempt reserved them")
+    if pod_minutes is not None and budget["gpu_minutes"] is not None:
+        pod_minutes = min(pod_minutes, budget["gpu_minutes"] // pod_gpus)
+    if pod_minutes is not None and budget["deadline"] is not None:
+        until_deadline = progress.parse_time(budget["deadline"], "deadline") - datetime.now(timezone.utc)
+        pod_minutes = min(pod_minutes, int(until_deadline.total_seconds() // 60))
     hours = [
-        limits["loop_hours"]["default"] if campaign["loop_hours"] is None else campaign["loop_hours"]
+        limits["loop_hours"]["max"] if campaign["loop_hours"] is None else campaign["loop_hours"]
         for campaign in campaigns
     ]
     slot = loops = None
     if several and pod_minutes is not None:
-        slot = campaign_timeout_minutes(config, pod_minutes) // len(campaigns)
-        loops = [loop_budget(slot, 0, hour) for hour in hours]
+        available = campaign_timeout_minutes(config, pod_minutes) - SHARED_INSTALL_MINUTES
+        slot = available // len(campaigns)
+        loops = [loop_budget(slot, PREPARE_MINUTES * 60, hour) for hour in hours]
         shortest, after_loop = min(loops)
         if shortest < MIN_LOOP_MINUTES:
             reasons.append(
-                f"timeout_minutes {pod_minutes if minutes is None else timeout} leaves each of the"
-                f" {len(campaigns)} campaigns run in turn at most {shortest} minutes of loop, under the"
+                f"timeout_minutes {pod_minutes} leaves each of the"
+                f" {len(campaigns)} experiments an estimated {shortest} minutes of loop, under the"
                 f" {MIN_LOOP_MINUTES} a loop needs: a slot of {slot} minutes less"
-                f" {DEADLINE_MARGIN_MINUTES + after_loop} kept for setup and checks"
+                f" {PREPARE_MINUTES + DEADLINE_MARGIN_MINUTES + after_loop} kept for setup and checks"
             )
-    elif minutes is not None and hours and minutes < max(hours) * 60 + CAMPAIGN_MARGIN_MINUTES:
+    elif pod_minutes is not None and pod_minutes < progress.MIN_POD_MINUTES:
         reasons.append(
-            f"timeout_minutes {timeout} is under the longest loop_hours, {max(hours):g},"
-            f" plus {CAMPAIGN_MARGIN_MINUTES} minutes"
+            f"timeout_minutes {pod_minutes}, after the gpu_minutes and deadline caps, is under a"
+            f" pod's {progress.MIN_POD_MINUTES} minutes for a {MIN_LOOP_MINUTES}-minute loop"
         )
     workflow_runs, incomplete_reason = list_campaign_runs({})
     earlier = sum(
@@ -370,10 +461,9 @@ def validate_and_write_specs(config, inputs, root, output_dir):
             "id": f"c{run}-{campaign_index}" if several else f"c{run}",
             "issue": issue,
             **campaign,
-            "loop_hours": limits["loop_hours"]["default"]
+            "loop_hours": limits["loop_hours"]["max"]
             if campaign["loop_hours"] is None
             else campaign["loop_hours"],
-            "plateau_rounds": config["runtime"]["plateau_rounds"],
         }
         if campaign["start_from"] is not None:
             spec["start_from"] = {"branch": campaign["start_from"], "sha": branch_tip_sha}
@@ -397,13 +487,14 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "spec.json").write_text(json.dumps(spec) + "\n")
     (output_dir / "container.env").write_text("".join(f"{name}={value}\n" for name, value in env.items()))
+    pod = {"gpus": pod_gpus, "timeout_minutes": pod_minutes, "gpu_minutes": pod_gpus * pod_minutes}
     if not several:
-        return {"gpus": pod_gpus, "campaign": specs[0]}
+        return pod | {"campaign": specs[0]}
     schedule = [
         {"id": spec["id"], "slot_minutes": slot, "max_loop_minutes": loop}
         for spec, (loop, _) in zip(specs, loops)
     ]
-    return {"gpus": pod_gpus, "campaigns": specs, "schedule": schedule}
+    return pod | {"campaigns": specs, "schedule": schedule}
 
 
 def download_artifact(artifact, max_archive_bytes):
@@ -477,7 +568,7 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         record = json.loads(text) if len(text) <= WORKLOAD_RECORD_MAX_BYTES else None
     except WORKLOAD_RECORD_ERRORS:
         return {}
-    if not isinstance(record, dict) or set(record) != WORKLOAD_RECORD_FIELDS:
+    if not isinstance(record, dict) or set(record) not in (WORKLOAD_RECORD_FIELDS, RESERVED_RECORD_FIELDS):
         return {}
     workload_id, workspace = record["workload_id"], record["workspace"]
     if (
@@ -489,9 +580,44 @@ def read_workload_record(run, attempt, artifacts, workspaces):
         or not WORKLOAD_ID_PATTERN.fullmatch(workload_id)
         or not isinstance(workspace, str)
         or workspace not in workspaces
+        or not all(is_positive_integer(record.get(name, 1)) for name in ("gpus", "timeout_minutes"))
     ):
         return {}
-    return {"workload_id": workload_id, "workspace": workspace}
+    return {
+        name: record[name]
+        for name in record
+        if name in ("workload_id", "workspace", "gpus", "timeout_minutes")
+    }
+
+
+def count_gpu_minutes(run, pods):
+    latest = run.get("run_attempt") or 1
+    longest = read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["limits"]["timeout_minutes"]["max"]
+    used = 0
+    for attempt, pod in pods.items():
+        gpus = pod.get("gpus", UNRECORDED_POD_GPUS)
+        reserved = gpus * pod.get("timeout_minutes", longest)
+        if attempt == latest and run.get("status") != "completed":
+            used += reserved
+            continue
+        jobs = fetch_paginated_items(f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")[0]
+        provision = run_on_safe.find_attempt_job(jobs, run_on_safe.PROVISION_JOB_NAME, attempt)
+        if provision is None or run_on_safe.CREATE_STEP_NAME not in run_on_safe.get_started_step_names(
+            provision
+        ):
+            continue
+        start = run_on_safe.find_steps(provision, run_on_safe.CREATE_STEP_NAME)[0]["started_at"]
+        wait = run_on_safe.find_attempt_job(jobs, run_on_safe.WAIT_JOB_NAME, attempt)
+        if wait is not None and run_on_safe.step_succeeded(wait, run_on_safe.WAIT_STEP_NAME):
+            start = run_on_safe.find_steps(wait, run_on_safe.WAIT_STEP_NAME)[0]["completed_at"]
+        end = max(parse_github_time(job["completed_at"]) for job in jobs if job.get("run_attempt") == attempt)
+        elapsed = end - parse_github_time(start)
+        used += min(reserved, gpus * math.ceil(elapsed.total_seconds() / 60))
+    return used
+
+
+def parse_github_time(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def collect_run_record(
@@ -510,19 +636,27 @@ def collect_run_record(
         "attempt": attempt,
         "returned": [],
         "failed": None,
+        "gpu_minutes": None,
     }
+    artifacts, listing_error = [], None
+    try:
+        artifacts = fetch_paginated_items(f"/actions/runs/{run['id']}/artifacts", "artifacts")[0]
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+        listing_error = error
+    pods = {
+        number: read_workload_record(run, number, artifacts, workspaces) for number in range(1, attempt + 1)
+    }
+    try:
+        if listing_error is None:
+            record["gpu_minutes"] = count_gpu_minutes(run, pods)
+    except (RunStateError, RuntimeError, OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
     if record["status"] in WAITING_JOB_STATUSES:
         record["status"] = "queued"
         return record
     if not harvest:
         return record
-    artifacts, listing_error = [], None
-    if run.get("status") in ("completed", "in_progress"):
-        try:
-            artifacts = fetch_paginated_items(f"/actions/runs/{run['id']}/artifacts", "artifacts")[0]
-        except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
-            listing_error = error
-    record.update(read_workload_record(run, attempt, artifacts, workspaces))
+    record.update(pods[attempt])
     if run.get("status") != "completed":
         try:
             jobs = fetch_paginated_items(f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")[0]
@@ -614,10 +748,9 @@ def parse_open_run_ids(text):
     return [str(run_id) for run_id in run_ids]
 
 
-def list_request_runs(hours, issue, resume, open_run_ids):
-    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def list_request_runs(since, issue, resume, open_run_ids):
     workflow_runs, incomplete_reason = list_campaign_runs({"created": f">={since}"})
-    reasons = [f"{incomplete_reason} runs created in the last {hours} hours"] if incomplete_reason else []
+    reasons = [f"{incomplete_reason} runs created since {since}"] if incomplete_reason else []
     listed = {str(run["id"]) for run in workflow_runs}
     workflow_runs += [
         get_github_json(f"/actions/runs/{run_id}") for run_id in open_run_ids if run_id not in listed
@@ -633,15 +766,29 @@ def list_request_runs(hours, issue, resume, open_run_ids):
     return list(request_runs.values()), reasons, stale
 
 
+def read_request_status(issue, limits, now):
+    comment = track.find_progress_comment(GitHubClient(), issue, STATUS_BOT)
+    try:
+        if comment is None:
+            raise ValueError(f"issue #{issue} has no status comment of {STATUS_BOT}")
+        return progress.read_status(comment["body"], limits, now)
+    except ValueError as error:
+        print(f"manager.py: request #{issue} is unconfigured: {error}", file=sys.stderr)
+        return None
+
+
 def build_campaign_index(config, output_dir, open_run_ids):
     result_policy = config["results"]
     workspaces = read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["allowed_workspaces"]
     resume, running = read_wake_handoff(output_dir.parent / WAKE_HANDOFF_FILENAME)
     scope = resume["issue"] if resume is not None else running
     issue = None if scope is None else str(scope)
-    workflow_runs, incomplete_reasons, stale = list_request_runs(
-        result_policy["created_within_hours"], issue, resume, open_run_ids
-    )
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(hours=result_policy["created_within_hours"])).strftime(progress.TIME_FORMAT)
+    request_status = None if issue is None else read_request_status(issue, config["limits"], now)
+    if request_status is not None:
+        since = request_status["started"]
+    workflow_runs, incomplete_reasons, stale = list_request_runs(since, issue, resume, open_run_ids)
     index = {"campaigns": {}, "complete": not incomplete_reasons}
     output_dir.mkdir(parents=True, exist_ok=True)
     if incomplete_reasons:
@@ -659,6 +806,10 @@ def build_campaign_index(config, output_dir, open_run_ids):
                 harvest=run_id not in stale,
             )
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
+    if issue is not None:
+        limit = config["limits"]["campaigns_per_request"]
+        snapshot = progress.calculate(request_status, index, output_dir, issue, now, limit)
+        (output_dir / "progress.json").write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n")
     return index
 
 
@@ -695,6 +846,14 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError, KeyError, RuntimeError, ImportError, subprocess.CalledProcessError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        ImportError,
+        subprocess.CalledProcessError,
+        track.TrackError,
+    ) as exc:
         print(f"manager.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)

@@ -50,8 +50,8 @@ For a pod that waits or ended badly, read `workload_events`, then `workload_logs
 
 The server is optional: a run whose gateway cannot reach SaFE starts without it. When the `primus-safe`
 tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
-`allowed_workspaces` in their listed order, spreading a pass's pods over them, and keep the `defaults`
-sizes unless the request says otherwise. Write under `## Log` that SaFE could not be read. Matching a run's
+`allowed_workspaces` in their listed order and keep the default sizes unless the request says otherwise.
+Mention the missing SaFE data in the status update. Matching a run's
 pod needs no SaFE: its `workload_id` comes from the campaign index or, for a run the index has no pod
 for, its `Track` link. Nothing else changes: a run's own `Wait for SaFE pod` bounds how long its pod
 waits.
@@ -66,19 +66,12 @@ Only these workspaces are allowed. Each pod gets as many GPUs as its targets' sc
 `limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` are per GPU: for a pod of
 `N` GPUs, their default and `max` scale by `N` while `min` and `timeout_minutes` do not. A size left out
 takes its default; a size given stays within its scaled `limits`. `max_concurrent` counts the shepherd pods
-that have not ended in all these workspaces. A pass may dispatch up to 32 runs: their pods are admitted one
-at a time, and a run that finds
-`max_concurrent` pods not yet ended is refused before it submits one.
-When you plan a pass's dispatches, count with `workload_list` the shepherd pods not yet ended and dispatch
-only as many runs as `max_concurrent` leaves room for; leave the rest for a later pass, which the end of a
-run starts.
+that have not ended in all these workspaces. Each pass may dispatch one pod. Check `workload_list`
+before dispatch. The admission job serializes submissions and checks capacity again.
 
 When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,
-CPUs, memory or workloads), count that user's workloads there that have not ended against it, and size and
-place the pass's pods to fit what is left. Never dispatch a pod a hard quota has no room for, not even
-to have a run that wakes the request: dispatch only the pods that fit, and leave the rest for a later
-pass. When none fits and the request has no run `queued` or `in_progress`, it cannot go on: write under
-`## Log` which quota is full. A quota no tool reports changes nothing.
+CPUs, memory or workloads), count that user's active workloads against it. If no allowed workspace
+can fit the pod, report the full quota and wait for a later pass with `shepherd:running`.
 
 ```json
 {

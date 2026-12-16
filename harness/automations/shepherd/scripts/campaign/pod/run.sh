@@ -29,11 +29,12 @@ cd "$shepherd_dir" || die "cannot enter $shepherd_dir"
 pod_dir=$shepherd_dir/scripts/campaign/pod
 runtime_dir=$shepherd_dir/scripts/campaign/runtime
 staging_dir=$shepherd_dir/campaign
+checkpoint_dir=$staging_dir/checkpoint
 uid_file=$shepherd_dir/uid
 rm -f "$uid_file"
 
 [[ $(id -u) == 0 ]] || die "runs as root"
-rm -rf "$staging_dir/out"
+rm -rf "$staging_dir/out" "$checkpoint_dir"
 
 setpriv_bin=$(command -v setpriv) || die "the image has no setpriv"
 bash_bin=$(command -v bash) || die "the image has no bash"
@@ -125,6 +126,10 @@ for campaign_index in "${!specs[@]}"; do
     cp "${specs[campaign_index]}" "$campaign_dir/campaign/spec.json"; }; then
     die "could not prepare campaign $campaign_index"
   fi
+  restored=$(dirname "${specs[campaign_index]}")/checkpoint.tar.gz
+  if [[ -f $restored ]] && ! cp "$restored" "$campaign_dir/campaign/checkpoint.tar.gz"; then
+    die "could not give campaign $campaign_index its checkpoint"
+  fi
 done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
 
@@ -170,7 +175,8 @@ for campaign_index in "${!specs[@]}"; do
   fi
   if [[ -n $launched ]]; then
     "$python_bin" -I -B "$collector" collect --uid "$CAMPAIGN_UID" \
-      --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
+      --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" \
+      --checkpoint-to "$checkpoint_dir/$campaign_index" ||
       { ((exit_code)) || exit_code=1; }
   else
     "$python_bin" -I -B "$collector" unstarted --spec "${specs[campaign_index]}" --main-sha "$main_sha" \

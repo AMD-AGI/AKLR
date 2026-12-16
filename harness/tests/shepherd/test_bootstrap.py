@@ -100,12 +100,21 @@ def run_campaigns(tmp_path, number, *arguments, bootstrap=FAKE_BOOTSTRAP, inputs
         env = {
             **os.environ,
             "INPUT_DIR": str(own / "campaign"),
+            "OUTPUT_DIR": str(own / "out"),
             "CAMPAIGN_WORK_DIR": str(own / "b"),
+            "TASK_PARENT": str(tmp_path / "tasks"),
+            "ID": f"c{campaign_index}",
+            "GOAL": "",
+            "DEADLINE_UNIX": "0",
+            "MAX_ROUNDS": "0",
+            "ROOFLINE_TARGET": "0",
+            "EFFORT": "high",
             "TIMEOUT_MINUTES": "60",
             "MAIN_SHA": "0" * 40,
             "COUNT": str(tmp_path / "count"),
             **more,
         }
+        (own / "out").mkdir(exist_ok=True)
         command = ["bash", str(own / "campaign/run_campaign.sh"), *arguments]
         process_result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
         ended.append((process_result.stdout, process_result.returncode))
@@ -199,11 +208,13 @@ def test_unfetchable_start_stops_after_three_tries(
 
 
 RECORDING_FORGE_TASK = """import os, pathlib, sys
+import shutil, subprocess
 open(os.environ["PREPARED"], "w").write("{tree}\\n" + "\\n".join(sys.argv[1:]))
 workspace = pathlib.Path(sys.argv[sys.argv.index("--run-dir") + 1]) / "workspace"
 workspace.mkdir(parents=True)
 kernel = sys.argv[sys.argv.index("--starting-kernel") + 1] if "--starting-kernel" in sys.argv else None
 (workspace / "kernel.py").write_text(open(kernel + "/kernel.py").read() if kernel else "TORCH = True\\n")
+(workspace / "program.md").write_text("# brief\\n")
 (workspace / "driver.py").write_text(
     "import os, pathlib, sys\\n"
     "kernel = (pathlib.Path(__file__).parent / 'kernel.py').read_text().strip()\\n"
@@ -212,6 +223,21 @@ kernel = sys.argv[sys.argv.index("--starting-kernel") + 1] if "--starting-kernel
     "print('stress: differs from the call alone: m=528' if code else '', 'stress: FAIL' if code else 'stress: PASS')\\n"
     "sys.exit(code)\\n"
 )
+subprocess.run(["git", "init", "-q", str(workspace)], check=True)
+subprocess.run(["git", "-C", str(workspace), "add", "-A"], check=True)
+subprocess.run(["git", "-C", str(workspace), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "task"])
+for script in ("forge_loop.sh", "forge_loop_resume.sh"):
+    shutil.copy(os.environ["FAKE_LOOP"], workspace.parent / script)
+"""
+
+FAKE_LOOP = """#!/bin/sh
+echo "$0 $*" >> "$LOOP_ARGS"
+echo loop >> "$EVENTS"
+state=$(dirname "$0")/workspace/forge_experiments
+mkdir -p "$state"
+printf '{"session_status": "%s", "termination_reason": "%s", "iteration": 2}' \\
+  "${LOOP_STATUS:-paused}" "${LOOP_REASON:-budget_exhausted}" > "$state/run_state.json"
+exit "${LOOP_CODE:-0}"
 """
 
 CLONING_BOOTSTRAP = """
@@ -265,10 +291,10 @@ def run_branch_campaign(
     branch_sha = commit_files(fork, branch_files, "the branch's earlier rounds")
     tools = tmp_path / "tools"
     tools.mkdir()
-    (tools / "claude").write_text(
-        '#!/bin/sh\necho "$FORGE_TASK $LOOP_MAX_HOURS" > "$AGENT"\necho agent >> "$EVENTS"\n'
-    )
+    (tools / "claude").write_text('#!/bin/sh\necho "$FORGE_TASK $RUN" > "$AGENT"\necho agent >> "$EVENTS"\n')
     (tools / "claude").chmod(0o755)
+    (tmp_path / "fake_loop.sh").write_text(FAKE_LOOP)
+    (tmp_path / "fake_loop.sh").chmod(0o755)
     spec = {"target": {"schema": schema_path}, "mode": "new"}
     if branch_kernel:
         spec["start_from"] = {"branch": "shepherd/5-toy", "sha": branch_sha}
@@ -289,6 +315,8 @@ def run_branch_campaign(
         "PREPARED": str(tmp_path / "prepared"),
         "AGENT": str(tmp_path / "agent"),
         "EVENTS": str(tmp_path / "events"),
+        "FAKE_LOOP": str(tmp_path / "fake_loop.sh"),
+        "LOOP_ARGS": str(tmp_path / "loop_args"),
         "PATH": os.pathsep.join([str(tools), str(Path(sys.executable).parent), os.environ["PATH"]]),
     }
     ((printed, ended),) = run_campaigns(
@@ -316,11 +344,16 @@ def read_steps(tmp_path, campaign_index=0):
     return [(step["stage"], step.get("exit_code")) for step in map(json.loads, lines)]
 
 
+def read_loop_runs(tmp_path):
+    return [line.split() for line in (tmp_path / "loop_args").read_text().splitlines()]
+
+
 def test_campaign_from_a_branch_prepares_and_publishes_with_main_tools(tmp_path):
-    publisher, _ = run_branch_campaign(tmp_path)
+    publisher, run = run_branch_campaign(tmp_path)
     tree, command, *arguments = (tmp_path / "prepared").read_text().splitlines()
     assert (tree, command) == ("main", "prepare")
-    assert arguments[arguments.index("--aklr-root") + 1] == str(tmp_path / "0/b/clone")
+    assert arguments[arguments.index("--aklr-root") + 1] == str(tmp_path / "tasks/c0/clone")
+    assert arguments[arguments.index("--run-dir") + 1] == run == str(tmp_path / "tasks/c0/task")
     assert Path(publisher).is_relative_to(tmp_path / "0/b/aklr")
     assert "branch" not in (Path(publisher) / "__main__.py").read_text()
     assert "--anchor" not in arguments and "--starting-kernel" not in arguments
@@ -337,7 +370,7 @@ def test_new_campaign_continuing_a_delivered_kernel_scores_against_it(tmp_path):
 
 def test_starting_kernel_passes_the_tasks_stress_before_the_agent_starts(tmp_path):
     run_branch_campaign(tmp_path, branch_kernel=True)
-    assert read_events(tmp_path) == ["driver --stress DELIVERED = True", "agent"]
+    assert read_events(tmp_path) == ["driver --stress DELIVERED = True", "loop", "agent"]
     assert read_steps(tmp_path) == [
         ("bootstrap", 0),
         ("clone", 0),
@@ -360,7 +393,7 @@ def test_starting_kernel_failing_stress_ends_the_campaign_before_the_agent(tmp_p
 
 def test_campaign_without_starting_kernel_runs_no_baseline_stress(tmp_path):
     run_branch_campaign(tmp_path)
-    assert read_events(tmp_path) == ["agent"]
+    assert read_events(tmp_path) == ["loop", "agent"]
     assert "baseline-stress" not in dict(read_steps(tmp_path))
 
 
@@ -398,8 +431,68 @@ def test_campaign_runs_the_runtime_venv(tmp_path):
     ids=["shared-slot", "whole-pod", "loop-hours-ceiling"],
 )
 def test_loop_leaves_a_third_of_a_short_slot_after_it(tmp_path, slot_minutes, loop_hours, low, high):
-    _, loop_max_hours = run_branch_campaign(tmp_path, TIMEOUT_MINUTES=slot_minutes, LOOP_HOURS=loop_hours)
-    assert low <= float(loop_max_hours) <= high
+    run_branch_campaign(tmp_path, TIMEOUT_MINUTES=slot_minutes, LOOP_HOURS=loop_hours)
+    ((script, *options),) = read_loop_runs(tmp_path)
+    assert script == str(tmp_path / "tasks/c0/task/forge_loop.sh")
+    assert low <= float(options[options.index("--max-hours") + 1]) <= high
+    deadline = int(options[options.index("--deadline-unix") + 1])
+    assert abs(deadline - time.time() - float(options[options.index("--max-hours") + 1]) * 3600) < 120
+    assert "--max-rounds" not in options and "--roofline-target" not in options
+
+
+def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_path):
+    deadline = int(time.time()) + 180 * 60
+    run_branch_campaign(
+        tmp_path,
+        LOOP_HOURS="4",
+        GOAL="Goal: 1.2x on every Point",
+        MAX_ROUNDS="7",
+        ROOFLINE_TARGET="0.8",
+        DEADLINE_UNIX=str(deadline),
+    )
+    ((_, *options),) = read_loop_runs(tmp_path)
+    assert options[options.index("--max-rounds") + 1] == "7"
+    assert options[options.index("--roofline-target") + 1] == "0.8"
+    assert options[options.index("--roofline-ceiling") + 1] == "on"
+    assert deadline - 72 * 60 <= int(options[options.index("--deadline-unix") + 1]) <= deadline - 71 * 60
+    workspace = tmp_path / "tasks/c0/task/workspace"
+    assert (
+        (workspace / "program.md")
+        .read_text()
+        .endswith("## The request's goal\n\nGoal: 1.2x on every Point\n")
+    )
+    status = subprocess.run(
+        ["git", "-C", str(workspace), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+    )
+    assert status.stdout == ""
+
+
+def test_time_paused_loop_leaves_a_checkpoint_before_the_agent(tmp_path):
+    run_branch_campaign(tmp_path)
+    checkpoint = json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())
+    assert checkpoint["available"] and (tmp_path / "0/out/checkpoint.tar.gz").is_file()
+    assert json.loads((tmp_path / "0/b/run/loop.json").read_text()) == {"exit_code": 0}
+
+
+@pytest.mark.parametrize(
+    ("more", "runs"),
+    [
+        ({"LOOP_REASON": "directions_exhausted"}, 1),
+        ({"LOOP_CODE": "3"}, 1),
+        ({"LOOP_CODE": "3", "LOOP_STATUS": "running"}, 2),
+    ],
+    ids=["no-time-pause", "failed-session-with-a-paused-state", "crash-resumed-once"],
+)
+def test_only_a_time_pause_of_a_clean_session_leaves_a_checkpoint(tmp_path, more, runs):
+    run_branch_campaign(tmp_path, **more)
+    assert not (tmp_path / "0/out/checkpoint.tar.gz").exists()
+    assert not json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())["available"]
+    assert [Path(script).name for script, *_ in read_loop_runs(tmp_path)] == [
+        "forge_loop.sh",
+        "forge_loop_resume.sh",
+    ][:runs]
 
 
 def test_campaign_prompt_publishes_with_the_tool_the_script_prepared_with():

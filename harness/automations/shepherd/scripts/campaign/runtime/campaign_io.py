@@ -1,24 +1,48 @@
+import io
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
+import tarfile
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
-from result import CHECKS, build_base_result, find_failure, find_loop_ending
+from result import CHECKPOINT_MAX_BYTES, CHECKS, build_base_result, find_failure, find_loop_ending
 
 STAGES = ("prepare", "loop", "finalize", "validated")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
 DEADLINE_MARGIN_MINUTES = 5
 AFTER_LOOP_MAX_MINUTES = 75
-MIN_LOOP_MINUTES = 20
+# The pinned KernelForge CLI rejects --max-hours below 1.0.
+MIN_LOOP_MINUTES = 60
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 LOOP_STATE_FILE = "workspace/forge_experiments/run_state.json"
 LOOP_STATE_FIELDS = ("session_status", "termination_reason", "iteration")
 MAX_VALIDATION_FINDINGS = 50
 FINDING_DETAIL_CHARS = 500
+TASK_ROOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")
+CHECKPOINT_MANIFEST = "checkpoint.json"
+CHECKPOINT_FILE_MAX_BYTES = 16 << 20
+CHECKPOINT_TASK_FILES = ("baseline.json", "schema.json")
+# Caches, build output and KernelForge's copied Hyperloom examples are rebuilt or not needed on resume.
+CHECKPOINT_SKIPPED_DIRS = {
+    ".forge_task_reference",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "__pycache__",
+    "aiter_cache",
+    "build",
+    "flydsl_cache",
+    "jit_cache",
+}
+CHECKPOINT_SKIPPED_SUFFIXES = (".pyc", ".pyo")
+MAX_SKIPPED_FILES = 50
 
 
 def read_tail(path, size=LOG_TAIL_CHARS):
@@ -32,12 +56,149 @@ def loop_budget(slot_minutes, elapsed_seconds, loop_hours):
     return min(int(loop_hours * 60), remaining_minutes - after_loop_minutes), after_loop_minutes
 
 
-def format_budget(slot_minutes, elapsed_seconds, loop_hours):
-    loop_minutes, after_loop_minutes = loop_budget(int(slot_minutes), int(elapsed_seconds), float(loop_hours))
+def format_budget(slot_minutes, elapsed_seconds, loop_hours, deadline_unix, now):
+    slot_minutes, elapsed_seconds, now = int(slot_minutes), int(elapsed_seconds), int(now)
+    loop_minutes, after_loop_minutes = loop_budget(slot_minutes, elapsed_seconds, float(loop_hours))
+    if int(deadline_unix):
+        request_minutes = (int(deadline_unix) - now) // 60 - after_loop_minutes - DEADLINE_MARGIN_MINUTES
+        loop_minutes = min(loop_minutes, request_minutes)
     if loop_minutes < MIN_LOOP_MINUTES:
         return "no-time"
-    agent_minutes = loop_minutes + after_loop_minutes - DEADLINE_MARGIN_MINUTES
-    return f"{agent_minutes} {round(loop_minutes / 60, 2)}"
+    slot_end = now - elapsed_seconds + slot_minutes * 60
+    agent_deadline = slot_end - 2 * DEADLINE_MARGIN_MINUTES * 60
+    if int(deadline_unix):
+        agent_deadline = min(agent_deadline, int(deadline_unix) - DEADLINE_MARGIN_MINUTES * 60)
+    return f"{round(loop_minutes / 60, 2)} {now + loop_minutes * 60} {agent_deadline}"
+
+
+def read_deadline(value):
+    if value is None:
+        return 0
+    if not isinstance(value, str):
+        raise ValueError("deadline is not an ISO time")
+    deadline = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if deadline.tzinfo is None:
+        raise ValueError("deadline has no UTC offset")
+    return int(deadline.timestamp())
+
+
+def read_roofline_target(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise ValueError("roofline_target is not a fraction from 0 to 1")
+    return str(float(value)) if value else "0"
+
+
+def checkpoint_paths(task):
+    skipped = []
+    paths = [task / name for name in CHECKPOINT_TASK_FILES if (task / name).is_file()]
+    for directory, subdirs, files in os.walk(task / "workspace"):
+        directory = Path(directory)
+        subdirs[:] = sorted(
+            name for name in subdirs if name not in CHECKPOINT_SKIPPED_DIRS and not name.endswith(".egg-info")
+        )
+        paths.append(directory)
+        links = [name for name in subdirs if (directory / name).is_symlink()]
+        for name in sorted(files + links):
+            path = directory / name
+            if path.suffix in CHECKPOINT_SKIPPED_SUFFIXES:
+                continue
+            if not path.is_symlink() and path.stat().st_size > CHECKPOINT_FILE_MAX_BYTES:
+                skipped.append(path.relative_to(task).as_posix())
+                continue
+            paths.append(path)
+    return paths, skipped
+
+
+def holds_secret(task, paths, secrets):
+    objects = subprocess.run(
+        ["git", "-C", str(task / "workspace"), "cat-file", "--batch-all-objects", "--batch"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    contents = [objects, *(path.read_bytes() for path in paths if path.is_file() and not path.is_symlink())]
+    return any(secret in content for secret in secrets for content in contents)
+
+
+def write_checkpoint(task, start, output, loop_exit_code):
+    task, output = Path(task), Path(output)
+    if int(loop_exit_code):
+        return {"available": False, "reason": f"KernelForge exited {loop_exit_code}", "bytes": None}
+    if task.name != "task" or not TASK_ROOT_NAME.fullmatch(task.parent.name):
+        raise ValueError(f"{task} is not a task under a stable root")
+    state = read_loop_state(task) or {}
+    reason = state.get("termination_reason")
+    if state.get("session_status") != "paused" or reason not in TIME_PAUSES:
+        return {"available": False, "reason": f"the loop did not pause for time: {reason!r}", "bytes": None}
+    paths, skipped = checkpoint_paths(task)
+    secrets = [value.encode() for value in (os.environ.get("ANTHROPIC_API_KEY"),) if value]
+    if holds_secret(task, paths, secrets):
+        return {"available": False, "reason": "the workspace holds the model gateway key", "bytes": None}
+    partial = output.with_name(output.name + ".part")
+    manifest = json.dumps({"root": str(task.parent), "start": start}).encode()
+    try:
+        with tarfile.open(partial, "w:gz", format=tarfile.PAX_FORMAT) as archive:
+            info = tarfile.TarInfo(CHECKPOINT_MANIFEST)
+            info.size = len(manifest)
+            archive.addfile(info, io.BytesIO(manifest))
+            for path in paths:
+                archive.add(path, f"task/{path.relative_to(task).as_posix()}", recursive=False)
+        size = partial.stat().st_size
+        if size > CHECKPOINT_MAX_BYTES:
+            return {
+                "available": False,
+                "reason": f"the checkpoint is over {CHECKPOINT_MAX_BYTES} bytes",
+                "bytes": size,
+            }
+        partial.replace(output)
+    finally:
+        partial.unlink(missing_ok=True)
+    return {"available": True, "reason": None, "bytes": size, "skipped": skipped[:MAX_SKIPPED_FILES]}
+
+
+def write_wrappers(task, aklr_root, backend, forge_task):
+    sys.path.insert(0, str(Path(forge_task).parent))
+    from forge_task import workspace
+
+    run = workspace.Run.at(task)
+    start, resume = workspace.forge_loop_commands(
+        run,
+        aklr_root=Path(aklr_root),
+        language=backend,
+        gpu_target="gfx950",
+        anchored=run.baseline_json.is_file(),
+    )
+    workspace.write_script(run.start_script, start)
+    workspace.write_script(run.resume_script, resume)
+
+
+def restore_checkpoint(archive_path, parent, start, backend, forge_task):
+    if not hasattr(tarfile, "data_filter"):
+        raise ValueError("this Python cannot extract a checkpoint safely")
+    parent = Path(parent)
+    with tarfile.open(archive_path, "r:gz") as archive:
+        members = archive.getmembers()
+        manifest_member = archive.getmember(CHECKPOINT_MANIFEST)
+        if not manifest_member.isfile() or manifest_member.size > 1 << 16:
+            raise ValueError("the checkpoint manifest is not a small file")
+        manifest = json.loads(archive.extractfile(manifest_member).read())
+        root = Path(manifest["root"])
+        if root.parent != parent or not TASK_ROOT_NAME.fullmatch(root.name):
+            raise ValueError(f"the checkpoint's root is not under {parent}")
+        if manifest["start"] != start:
+            raise ValueError(f"the checkpoint starts from {manifest['start']}, not {start}")
+        task_members = [member for member in members if member.name != CHECKPOINT_MANIFEST]
+        for member in task_members:
+            if not member.name.startswith("task/") or not (
+                member.isfile() or member.isdir() or member.issym()
+            ):
+                raise ValueError(f"the checkpoint holds {member.name!r}, which is not a task file")
+            if member.size > CHECKPOINT_FILE_MAX_BYTES:
+                raise ValueError(f"the checkpoint's {member.name} is over {CHECKPOINT_FILE_MAX_BYTES} bytes")
+        parent.mkdir(parents=True, exist_ok=True)
+        root.mkdir(mode=0o700)
+        archive.extractall(root, members=task_members, filter="data")
+    write_wrappers(root / "task", root / "clone", backend, forge_task)
+    return root
 
 
 def write_target_schema(spec, clone, output_dir):
@@ -106,6 +267,14 @@ def axes_key(axes):
     return json.dumps(axes, sort_keys=True)
 
 
+def unique_by_axes(items, read_axes):
+    unique = {}
+    for item in items:
+        key = axes_key(read_axes(item))
+        unique[key] = None if key in unique else item
+    return unique
+
+
 def is_complete_point(record, evaluation):
     accuracy = evaluation.get("accuracy")
     timed = evaluation.get("speedup") is not None and evaluation.get("microseconds") is not None
@@ -121,6 +290,15 @@ def read_git(clone, *args):
     return subprocess.run(
         ["git", "--literal-pathspecs", "-C", str(clone), *args], capture_output=True, text=True, check=True
     ).stdout
+
+
+def is_positive_finite(value):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and 0 < value <= sys.float_info.max
+
+
+def direct_speedup(record):
+    value = (record.get("comparison") or {}).get("speedup")
+    return float(value) if is_positive_finite(value) else None
 
 
 def summarize_validation(spec, report_dir, clone, base):
@@ -180,19 +358,23 @@ def summarize_validation(spec, report_dir, clone, base):
         )
         return summary
     bench = next((validator for validator in validators if validator.get("name") == "bench"), {})
-    records = {
-        axes_key(record["workload"]["axes"]): record
-        for record in bench.get("records") or []
-        if record.get("schema_path") == delivered_schema_path
-    }
-    evaluations = {
-        axes_key(evaluation["axes"]): evaluation
-        for evaluation in ((bench.get("evaluations") or {}).get(delivered_schema_path) or {}).values()
-    }
+    records = unique_by_axes(
+        (
+            record
+            for record in bench.get("records") or []
+            if record.get("schema_path") == delivered_schema_path
+        ),
+        lambda record: record["workload"]["axes"],
+    )
+    evaluations = unique_by_axes(
+        ((bench.get("evaluations") or {}).get(delivered_schema_path) or {}).values(),
+        lambda evaluation: evaluation["axes"],
+    )
     summary["missing_points"] = []
     for workload in workloads:
         axes = workload["axes"]
-        record, evaluation = records.get(axes_key(axes)), evaluations.get(axes_key(axes))
+        key = axes_key(axes)
+        record, evaluation = records.get(key), evaluations.get(key)
         if record is None or evaluation is None or not is_complete_point(record, evaluation):
             summary["missing_points"].append(axes)
             continue
@@ -206,7 +388,9 @@ def summarize_validation(spec, report_dir, clone, base):
                 "versus": " ".join(
                     part for part in (record.get("versus"), record.get("versus_name")) if part
                 ),
+                "opponent": record.get("versus"),
                 "ratio": (record.get("comparison") or {}).get("ratio"),
+                "direct_speedup": direct_speedup(record),
             }
         )
     if summary["missing_points"]:
@@ -232,7 +416,10 @@ def build_campaign_result(spec, run, clone, base):
     checks = {name: stage_exit_codes.get(name) for name in CHECKS}
     stress = read_tail(run / "stress.log", 2000)
     non_book_files = [file for file in files if not file.startswith(BOOK_DIR)]
-    loop_state = read_loop_state(task)
+    loop_exit = read_json_file(run / "loop.json")
+    loop_exit_code = loop_exit.get("exit_code") if isinstance(loop_exit, dict) else None
+    # A state left by an earlier session, or by a session that failed, is not this run's ending.
+    loop_state = read_loop_state(task) if loop_exit_code == 0 else None
     first = subprocess.run(
         ["git", "-C", str(clone), "rev-list", "--reverse", f"{base}..HEAD"], capture_output=True, text=True
     ).stdout.split()[:1]
@@ -258,10 +445,15 @@ def build_campaign_result(spec, run, clone, base):
     baseline = task / "baseline.json"
     head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True)
     ended = find_loop_ending(loop_state)
+    checkpoint = read_json_file(run / "checkpoint.json") or {"available": False, "reason": "not written"}
     return build_base_result(spec, base) | {
         "stage": stage,
         "ended": ended,
         "loop": loop_state,
+        "loop_exit_code": loop_exit_code,
+        "termination_reason": (loop_state or {}).get("termination_reason"),
+        "iteration": (loop_state or {}).get("iteration"),
+        "checkpoint": checkpoint,
         "failure": find_failure(steps, ended),
         "knowledge_commit": first[0]
         if first_commit_files and all(file.startswith(BOOK_DIR) for file in first_commit_files)
@@ -292,10 +484,31 @@ def main(argv):
     if command == "budget":
         print(format_budget(*args))
         return 0
+    if command == "loop-status":
+        print((read_loop_state(args[0]) or {}).get("session_status") or "none")
+        return 0
+    if command == "checkpoint":
+        print(json.dumps(write_checkpoint(*args)))
+        return 0
+    if command == "restore":
+        print(restore_checkpoint(*args))
+        return 0
     spec = json.loads(Path(args[0]).read_text())
     if command == "env":
         target = Path(spec["target"]["schema"])
+        goal, max_rounds = spec.get("goal") or "", spec.get("max_rounds", 0)
+        if not isinstance(goal, str):
+            raise ValueError("goal is not text")
+        if type(max_rounds) is not int or max_rounds < 0:
+            raise ValueError("max_rounds is not a whole number")
+        if not isinstance(spec["id"], str) or not TASK_ROOT_NAME.fullmatch(spec["id"]):
+            raise ValueError("id is not letters, digits and hyphens")
         values = {
+            "ID": spec["id"],
+            "GOAL": goal,
+            "DEADLINE_UNIX": read_deadline(spec.get("deadline")),
+            "MAX_ROUNDS": max_rounds,
+            "ROOFLINE_TARGET": read_roofline_target(spec.get("roofline_target", 0)),
             "BACKEND": spec["backend"],
             "MODE": spec["mode"],
             "LOOP_HOURS": spec["loop_hours"],
@@ -308,6 +521,8 @@ def main(argv):
             if not isinstance(sha, str) or not SHA_PATTERN.fullmatch(sha):
                 raise ValueError("start_from.sha is not a full lowercase commit sha")
             values |= {"START_FROM": spec["start_from"]["branch"], "START_SHA": sha}
+        if spec.get("resume") is not None:
+            values["RESUME"] = 1
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
     elif command == "schema":
         print(write_target_schema(spec, args[1], args[2]))
@@ -333,6 +548,7 @@ if __name__ == "__main__":
         TypeError,
         AttributeError,
         subprocess.CalledProcessError,
+        tarfile.TarError,
     ) as exc:
         print(f"campaign_io.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)

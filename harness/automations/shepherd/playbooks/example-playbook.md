@@ -27,15 +27,15 @@ List each value the playbook sets, and what it is derived from:
 |---|---|
 | `<value>` | what in the request or the target decides it; its range in `limits`; its default, and when to leave it |
 
-What the text states wins over what you derive. Record the values in the request's file, with one line of
+What the text states wins over what you derive. Record the values in the status comment, with one line of
 why. A value outside a limit is checked and refused outside you, by a script: never by this page alone.
 
 ## The pass
 
-The playbook's own steps: do the work, deliver it through the shepherd's safe outputs, write the request's
-file (name the sections this playbook keeps there, beside what every request's file has), and say which status the pass ends with: `shepherd:running` while the work goes on,
-`shepherd:idle` or `shepherd:done` when it does not. A request you cannot go on with gets a dated line
-under `## Log` that says what stopped you, then `shepherd:needs-diagnose`: `diagnose-stops` asks the owner,
+The playbook's own steps: do the work, deliver it through the shepherd's safe outputs, update the issue
+comment and disposable cache notes, and say which status the pass ends with: `shepherd:running` while the work goes on,
+`shepherd:idle` or `shepherd:done` when it does not. A request you cannot go on with gets a reason
+in the status comment, then `shepherd:needs-diagnose`: `diagnose-stops` asks the owner,
 never you.
 
 ## Output format

@@ -13,14 +13,16 @@ from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
-from campaign import manager
+from campaign import checkpoint, manager
 from campaign.pod.result import (
     CAMPAIGN_ARTIFACT_FILES,
+    CHECKPOINT_FILE,
     OUTPUT_MAX_BYTES,
     STEP_NAMES,
     find_failure,
     find_loop_ending,
 )
+from github.api import GitHubApiError
 from safe import client, ssh
 from safe import config as safe_config
 
@@ -95,13 +97,15 @@ def filter_archive_member(info):
     return info
 
 
-def build_upload_archive(campaign, files):
+def build_upload_archive(campaign, files, restored):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
         for name in POD_SCRIPT_PATHS:
             archive.add(SCRIPTS_DIR / name, f"scripts/{name}", filter=filter_archive_member)
         for name in files:
             archive.add(campaign / name, f"campaign/{name}", filter=filter_archive_member)
+        for name, path in restored.items():
+            archive.add(path, f"campaign/{name}", filter=filter_archive_member)
     return buffer.getvalue()
 
 
@@ -148,9 +152,10 @@ def build_status_command():
 def build_output_report_command(candidates):
     return wrap_pod_command(
         'uid=; if [ -f uid ] && [ ! -L uid ]; then uid=$(head -c 20 uid); fi; printf "%s\\n" "$uid"\n'
-        "if cd campaign/out 2> /dev/null; then\n"
+        "if cd campaign 2> /dev/null; then\n"
         f"  for f in {' '.join(candidates)}; do\n"
-        '    if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "${f%/*}" ]; then echo "$f"; fi\n'
+        '    d=$f; while [ "$d" != "${d%/*}" ]; do d=${d%/*}; [ -L "$d" ] && continue 2; done\n'
+        '    if [ -f "$f" ] && [ ! -L "$f" ]; then echo "$f"; fi\n'
         "  done\n"
         "fi\n"
         "echo listed\n"
@@ -222,7 +227,7 @@ def download_campaign_outputs(
         missing, result = [], None
         for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
-            if relative not in available_outputs:
+            if f"out/{relative}" not in available_outputs:
                 missing.append(name)
                 continue
             local_path = staging / relative.replace("/", "-")
@@ -250,8 +255,26 @@ def download_campaign_outputs(
     return problems
 
 
+def download_checkpoints(ssh_client, specs, main_sha, environ, available_outputs, checkpoint_dir, work_dir):
+    if not environ.get(checkpoint.KEY_VARIABLE):
+        log_message(f"{checkpoint.KEY_VARIABLE} is not set: no checkpoint is kept", to_stdout=True)
+        return []
+    problems = []
+    for index, spec in enumerate(specs):
+        relative = f"checkpoint/{index}/{CHECKPOINT_FILE}"
+        if relative not in available_outputs:
+            continue
+        local_path = work_dir / f"checkpoint-{index}.tar.gz"
+        try:
+            ssh_client.download_file(f"{POD_DIR}/campaign/{relative}", local_path)
+            checkpoint.seal(local_path, spec, main_sha, environ, index, checkpoint_dir)
+        except (client.SafeRequestError, ValueError, OSError) as error:
+            problems.append(f"{relative} could not be kept: {error}")
+    return problems
+
+
 def run_remote_campaigns(
-    ssh_client, pod_id, archive, secrets, campaign_subdirs, campaign_ids, output_dir, work_dir
+    ssh_client, pod_id, archive, secrets, campaign_subdirs, specs, main_sha, environ, campaign, work_dir
 ):
     state = ssh_client.run_command("uploading the campaign", build_upload_command(), UPLOAD_REPLY, archive)
     state = state["state"].decode()
@@ -268,10 +291,10 @@ def run_remote_campaigns(
     else:
         log_message(f"the campaign ended, exit {exit_code}", to_stdout=True)
     candidates = [
-        f"{subdir}/{name}" if subdir else name
+        f"out/{subdir}/{name}" if subdir else f"out/{name}"
         for subdir in campaign_subdirs
         for name in CAMPAIGN_ARTIFACT_FILES
-    ]
+    ] + [f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in range(len(specs))]
     report = ssh_client.run_command(
         "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
     )
@@ -284,9 +307,42 @@ def run_remote_campaigns(
             f"{POD_DIR}/uid is not {CAMPAIGN_UID}: the campaigns did not run as uid {CAMPAIGN_UID}"
         )
     problems += download_campaign_outputs(
-        ssh_client, campaign_subdirs, campaign_ids, set(available_outputs), output_dir, work_dir
+        ssh_client,
+        campaign_subdirs,
+        [spec["id"] for spec in specs],
+        set(available_outputs),
+        campaign / "out",
+        work_dir,
+    )
+    problems += download_checkpoints(
+        ssh_client,
+        specs,
+        main_sha,
+        environ,
+        set(available_outputs),
+        campaign.parent / "checkpoint",
+        work_dir,
     )
     return exit_code, problems
+
+
+def read_main_sha(campaign):
+    for line in (campaign / "container.env").read_text().splitlines():
+        if line.startswith("MAIN_SHA="):
+            return line.removeprefix("MAIN_SHA=")
+    raise ValueError(f"{campaign}/container.env has no MAIN_SHA")
+
+
+def restore_checkpoints(campaign_subdirs, specs, main_sha, environ, work_dir):
+    restored = {}
+    max_campaigns = manager.max_campaigns_per_gpu()
+    for subdir, spec in zip(campaign_subdirs, specs):
+        if spec.get("resume") is not None:
+            name = f"{subdir}/{CHECKPOINT_FILE}" if subdir else CHECKPOINT_FILE
+            path = work_dir / f"restored-{subdir or 0}.tar.gz"
+            checkpoint.restore(spec, main_sha, environ, work_dir, max_campaigns, path)
+            restored[name] = path
+    return restored
 
 
 def execute_campaigns(args, environ):
@@ -301,15 +357,15 @@ def execute_campaigns(args, environ):
     client.register_sensitive_values(model_key)
     campaign = Path(runner_temp) / "campaign"
     files, campaign_subdirs = collect_campaign_inputs(campaign)
-    campaign_ids = [
-        json.loads((campaign / subdir / "spec.json").read_text())["id"] for subdir in campaign_subdirs
-    ]
-    archive = build_upload_archive(campaign, files)
-    api_client = client.SafeClient(config, environ)
-    secrets = f"{model_key}\n{model_url}\n".encode()
+    specs = [json.loads((campaign / subdir / "spec.json").read_text()) for subdir in campaign_subdirs]
+    main_sha = read_main_sha(campaign)
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
     exit_code, problems = 1, []
     try:
+        restored = restore_checkpoints(campaign_subdirs, specs, main_sha, environ, work_dir)
+        archive = build_upload_archive(campaign, files, restored)
+        api_client = client.SafeClient(config, environ)
+        secrets = f"{model_key}\n{model_url}\n".encode()
         with ssh.open_pod_session(
             api_client, config, environ, workload_id, workload_name, workspace, work_dir
         ) as (ssh_client, pod_id):
@@ -319,8 +375,10 @@ def execute_campaigns(args, environ):
                 archive,
                 secrets,
                 campaign_subdirs,
-                campaign_ids,
-                campaign / "out",
+                specs,
+                main_sha,
+                environ,
+                campaign,
                 work_dir,
             )
     except client.SafeRequestError as error:
@@ -342,7 +400,7 @@ def main(argv, environ=None):
     args = parser.parse_args(argv)
     try:
         return execute_campaigns(args, environ)
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, GitHubApiError) as error:
         log_message(f"{type(error).__name__}: {error}")
         return 2
 

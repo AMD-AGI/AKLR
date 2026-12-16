@@ -6,6 +6,7 @@ import re
 import sys
 import time
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -46,7 +47,12 @@ def build_provision_plan(given_inputs, config, gpus=1):
         raise SafeRequestError(f"workspace {workspace!r} is not one of allowed_workspaces")
     gpus = safe_config.parse_positive_gpu_count(gpus, "POD_GPUS")
     sizes = safe_config.resolve_resource_sizes(given_inputs, config, gpus=gpus)
-    return {"workspace": workspace, "gpus": gpus, "sizes": sizes}
+    plan = {"workspace": workspace, "gpus": gpus, "sizes": sizes}
+    deadline = json.loads(given_inputs.get("payload") or "{}").get("deadline")
+    if deadline:
+        cutoff = datetime.strptime(deadline, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        plan["deadline"] = int(cutoff.timestamp())
+    return plan
 
 
 def list_shepherd_workloads(api_client, config):
@@ -169,6 +175,19 @@ def adopt_existing_workload(api_client, config, expected_id, workload_name, work
 def submit_workload(api_client, image, plan, run, expected_id, expected_user_id, config):
     workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
     entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
+    pending = PENDING_TIMEOUT_SECONDS
+    if deadline := plan.get("deadline"):
+        # SaFE starts its runtime clock only after queueing. Bound both clocks.
+        pending = min(pending, deadline - int(time.time()))
+        if pending <= 0:
+            raise SafeRequestError("campaign deadline passed before provisioning")
+        seconds = sizes["timeout_minutes"] * 60
+        entry = (
+            f"left=$(({deadline} - $(date +%s)))\n"
+            '[ "$left" -gt 0 ] || exit 0\n'
+            f'[ "$left" -le {seconds} ] || left={seconds}\n'
+            'exec sleep "$left"\n'
+        )
     body = {
         "workloadId": expected_id,
         "displayName": workload_name,
@@ -189,7 +208,7 @@ def submit_workload(api_client, image, plan, run, expected_id, expected_user_id,
             }
         ],
         "timeout": sizes["timeout_minutes"] * 60,
-        "pendingTimeout": PENDING_TIMEOUT_SECONDS,
+        "pendingTimeout": pending,
     }
     owner = (api_client, config, expected_id, workload_name, plan["workspace"], expected_user_id)
     try:
@@ -241,6 +260,8 @@ def provision(args, environ):
     given_inputs = json.loads(environ[inputs_var])
     if not isinstance(given_inputs, dict):
         raise ValueError(f"{inputs_var} is not a JSON object")
+    if "POD_MINUTES" in environ:
+        given_inputs["timeout_minutes"] = int(environ["POD_MINUTES"])
     expected_id = safe_config.workload_id(repo_id, *run)
     workload_name = safe_config.workload_name(*run)
     api_client = client.SafeClient(config, environ)

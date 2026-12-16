@@ -43,9 +43,8 @@ on:
         type: string
       payload:
         description: >-
-          A JSON object: slug, the first target's slug of the plan; model, the campaigns' agents' model;
-          targets, a list of 1 to 4 campaigns that share the pod, each an object with schema, points,
-          mode, backend, loop_hours and start_from.
+          JSON with slug, model, goal, deadline, gpu_minutes, max_rounds, roofline_target and
+          1 to 4 targets with schema, points, mode, backend, loop_hours and optional resume or start_from.
         required: true
         type: string
 
@@ -73,6 +72,7 @@ jobs:
     outputs:
       attempt: ${{ github.run_attempt }}
       gpus: ${{ steps.validate.outputs.gpus }}
+      timeout_minutes: ${{ steps.validate.outputs.timeout_minutes }}
     steps:
       - &empty-workspace
         name: Start from an empty workspace
@@ -114,7 +114,7 @@ jobs:
           python3 -I "$CAMPAIGN_DIR/manager.py" check \
             --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md \
             --out "$RUNNER_TEMP/campaign" | tee "$RUNNER_TEMP/check.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -er '"gpus=\(.gpus)"' "$RUNNER_TEMP/check.json" >> "$GITHUB_OUTPUT"
+          jq -er '"gpus=\(.gpus)","timeout_minutes=\(.timeout_minutes)"' "$RUNNER_TEMP/check.json" >> "$GITHUB_OUTPUT"
           rm -f "$RUNNER_TEMP/check.json"
       - name: Upload checked campaign
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -159,6 +159,7 @@ jobs:
         env:
           SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
           POD_GPUS: ${{ needs.check.outputs.gpus }}
+          POD_MINUTES: ${{ needs.check.outputs.timeout_minutes }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
         run: >-
@@ -168,7 +169,7 @@ jobs:
       - name: Record SaFE workload metadata
         run: |
           record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" \
-            '{workload_id, workspace, $run_id, workload_name, attempt} | select(all(.[]; . != null))' \
+            '{workload_id, workspace, $run_id, workload_name, attempt, gpus, timeout_minutes} | select(all(.[]; . != null))' \
             "$RUNNER_TEMP/launch.json")
           mkdir -p "$RUNNER_TEMP/safe-workload"
           printf '%s\n' "$record" > "$RUNNER_TEMP/safe-workload/workload.json"
@@ -279,6 +280,7 @@ jobs:
     timeout-minutes: 360
     permissions:
       contents: read
+      actions: read
     outputs:
       released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
     steps:
@@ -287,6 +289,8 @@ jobs:
       - *check-attempt-pod
       - *setup-python
       - *install-pyyaml
+      - name: Install checkpoint encryption
+        run: python -m pip install cryptography==45.0.7
       - name: Download checked campaign
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -295,6 +299,8 @@ jobs:
       - name: Run campaigns as UID 65534
         timeout-minutes: 320
         env:
+          GH_TOKEN: ${{ github.token }}
+          SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
           WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
@@ -313,6 +319,15 @@ jobs:
           path: ${{ runner.temp }}/campaign/out/
           if-no-files-found: ignore
           retention-days: 30
+      - name: Upload campaign checkpoints
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: campaign-checkpoint-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/checkpoint/
+          if-no-files-found: ignore
+          retention-days: 30
+          compression-level: 0
       - &delete-workload
         id: delete
         name: Delete SaFE workload

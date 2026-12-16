@@ -1,13 +1,15 @@
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
 OUTPUT_MAX_BYTES = 16 << 20
+CHECKPOINT_FILE = "checkpoint.tar.gz"
+CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
 END_STAGE = "end"
 SUCCESS_PATH = ("prepare", "agent", END_STAGE)
 LOOP_ENDINGS = {
     "gate_met": "gate",
-    "roofline_target_met": "plateau",
-    "directions_exhausted": "plateau",
-    "force_stop": "plateau",
+    "roofline_target_met": "roofline_target_met",
+    "directions_exhausted": "directions_exhausted",
+    "force_stop": "force_stop",
     "budget_exhausted": "hours",
     "round_budget_exhausted": "hours",
     "round_cap_reached": "rounds",

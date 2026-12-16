@@ -1,9 +1,11 @@
 import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -26,12 +28,13 @@ def spec(tmp_path, **more):
     value = {
         "id": "c77",
         "issue": "5",
+        "goal": "Goal: 1.2x on every Point",
+        "deadline": "2027-01-15T00:00:00Z",
         "target": {"schema": SCHEMA, "points": None},
         "mode": "new",
         "backend": "flydsl",
         "loop_hours": 1.5,
         "model": "claude-opus-5-5",
-        "plateau_rounds": 3,
         **more,
     }
     (tmp_path / "spec.json").write_text(json.dumps(value))
@@ -96,20 +99,39 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("slot_minutes", "elapsed_seconds", "loop_hours", "printed"),
+    ("slot_minutes", "elapsed_seconds", "loop_hours", "deadline_minutes", "printed"),
     [
-        (300, 0, 4, "290 3.67"),
-        (300, 0, 2, "190 2.0"),
-        (150, 0, 4, "140 1.58"),
-        (150, 3000, 4, "90 0.75"),
-        (30, 0, 2, "no-time"),
+        (300, 0, 4, 0, (3.67, 220, 290)),
+        (300, 0, 2, 0, (2.0, 120, 290)),
+        (150, 0, 4, 0, (1.58, 95, 140)),
+        (150, 2100, 4, 0, (1.0, 60, 105)),
+        (150, 2160, 4, 0, "no-time"),
+        (30, 0, 2, 0, "no-time"),
+        (300, 0, 4, 200, (2.0, 120, 195)),
+        (300, 0, 4, 139, "no-time"),
     ],
-    ids=["whole-pod", "loop-hours-ceiling", "shared-slot", "after-setup", "no-time"],
+    ids=[
+        "whole-pod",
+        "loop-hours-ceiling",
+        "shared-slot",
+        "one-hour",
+        "below-one-hour",
+        "no-time",
+        "request-deadline",
+        "request-deadline-too-close",
+    ],
 )
-def test_budget_prints_the_agents_minutes_and_the_loops_hours(
-    slot_minutes, elapsed_seconds, loop_hours, printed
+def test_budget_prints_the_loops_hours_and_deadline_and_the_agents_deadline(
+    slot_minutes, elapsed_seconds, loop_hours, deadline_minutes, printed
 ):
-    assert run("budget", slot_minutes, elapsed_seconds, loop_hours).strip() == printed
+    now = 1_000_000
+    deadline = now + deadline_minutes * 60 if deadline_minutes else 0
+    output = run("budget", slot_minutes, elapsed_seconds, loop_hours, deadline, now).strip()
+    if printed == "no-time":
+        assert output == printed
+        return
+    hours, loop_minutes, agent_minutes = printed
+    assert output.split() == [str(hours), str(now + loop_minutes * 60), str(now + agent_minutes * 60)]
 
 
 def test_reoptimization_starts_from_schema_kernel(tmp_path):
@@ -122,6 +144,11 @@ def test_reoptimization_starts_from_schema_kernel(tmp_path):
 
 def test_env_prints_spec_as_shell_assignments(tmp_path):
     assert run("env", spec(tmp_path)).splitlines() == [
+        "ID=c77",
+        "GOAL='Goal: 1.2x on every Point'",
+        "DEADLINE_UNIX=1799971200",
+        "MAX_ROUNDS=0",
+        "ROOFLINE_TARGET=0",
         "BACKEND=flydsl",
         "MODE=new",
         "LOOP_HOURS=1.5",
@@ -134,6 +161,28 @@ def test_env_prints_spec_as_shell_assignments(tmp_path):
         "START_FROM=shepherd/5-abc",
         "START_SHA=" + "c" * 40,
     ]
+    legacy = run("env", spec(tmp_path, goal=None, deadline=None, max_rounds=3, roofline_target=1, resume={}))
+    assert {"GOAL=''", "DEADLINE_UNIX=0", "MAX_ROUNDS=3", "ROOFLINE_TARGET=1.0", "RESUME=1"} <= set(
+        legacy.splitlines()
+    )
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"deadline": "2027-01-15T00:00:00"},
+        {"deadline": 5},
+        {"goal": 5},
+        {"max_rounds": -1},
+        {"max_rounds": True},
+        {"roofline_target": 1.01},
+        {"roofline_target": True},
+        {"id": "../c77"},
+    ],
+    ids=lambda value: repr(value),
+)
+def test_env_refuses_a_malformed_request_budget(tmp_path, more):
+    assert run("env", spec(tmp_path, **more), code=2) == ""
 
 
 def test_result_reports_reached_stage(tmp_path):
@@ -183,6 +232,7 @@ def write_loop_state(run_dir, status, reason=""):
     state = run_dir / "task/workspace/forge_experiments/run_state.json"
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"session_status": status, "termination_reason": reason, "iteration": 4}))
+    (run_dir / "loop.json").write_text('{"exit_code": 0}')
 
 
 def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
@@ -198,14 +248,14 @@ def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
 
     assert read_result()["ended"] is None
     write_loop_state(run_dir, "paused", "directions_exhausted")
-    assert read_result()["ended"] == "plateau"
+    assert read_result()["ended"] == "directions_exhausted"
     assert read_result()["loop"] == {
         "session_status": "paused",
         "termination_reason": "directions_exhausted",
         "iteration": 4,
     }
     (run_dir / "ended").write_text("hours")
-    assert read_result()["ended"] == "plateau"
+    assert read_result()["ended"] == "directions_exhausted"
     page = root / "harness/skills/kernel-optimization-book/flydsl/split_k.md"
     page.parent.mkdir(parents=True)
     page.write_text("split-K pays below m=64\n")
@@ -232,8 +282,9 @@ def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
         (("interrupted", "stale_running_session_reconciled"), "crashed"),
         (("paused", "budget_exhausted"), "hours"),
         (("paused", "round_budget_exhausted"), "hours"),
-        (("paused", "force_stop"), "plateau"),
-        (("paused", "directions_exhausted"), "plateau"),
+        (("paused", "force_stop"), "force_stop"),
+        (("paused", "roofline_target_met"), "roofline_target_met"),
+        (("paused", "directions_exhausted"), "directions_exhausted"),
         (("paused", "round_cap_reached"), "rounds"),
         (("completed", "gate_met"), "gate"),
         (("paused", "device_contended"), "crashed"),
@@ -261,6 +312,7 @@ def test_unreadable_loop_state_is_a_crash(tmp_path):
     run_dir = tmp_path / "run"
     state = run_dir / "task/workspace/forge_experiments/run_state.json"
     state.parent.mkdir(parents=True)
+    (run_dir / "loop.json").write_text('{"exit_code": 0}')
     state.write_text('{"session_status": "pau')
     assert json.loads(run("result", spec(tmp_path), run_dir, root, base))["ended"] == "crashed"
     state.write_text('["paused"]')
@@ -278,14 +330,14 @@ def load_result_module():
     ("stages", "ended", "failure"),
     [
         (["prepare", "agent", "end"], "hours", None),
-        (["clone", "prepare", "baseline-stress", "agent", "end"], "plateau", None),
-        (["end"], "plateau", "prepare"),
-        (["prepare", "end"], "plateau", "agent"),
-        (["agent", "end"], "plateau", "prepare"),
-        (["agent", "prepare", "end"], "plateau", "prepare"),
-        (["prepare", "agent", "agent", "end"], "plateau", "end"),
-        (["prepare", "agent", "end", "end"], "plateau", "end"),
-        (["prepare", "agent", "end", "verify-clone"], "plateau", "end"),
+        (["clone", "prepare", "baseline-stress", "agent", "end"], "directions_exhausted", None),
+        (["end"], "directions_exhausted", "prepare"),
+        (["prepare", "end"], "directions_exhausted", "agent"),
+        (["agent", "end"], "directions_exhausted", "prepare"),
+        (["agent", "prepare", "end"], "directions_exhausted", "prepare"),
+        (["prepare", "agent", "agent", "end"], "directions_exhausted", "end"),
+        (["prepare", "agent", "end", "end"], "directions_exhausted", "end"),
+        (["prepare", "agent", "end", "verify-clone"], "directions_exhausted", "end"),
         (["prepare", "agent", "end"], "bogus", "loop"),
         (["prepare", "agent", "end"], None, "loop"),
         (["prepare", "agent", "end"], "crashed", "loop"),
@@ -346,16 +398,18 @@ def summarize(tmp_path, root, base, head, report, code=0, **more):
     return json.loads(run("validation", spec(tmp_path, **more), report_dir, root, base, code=code))
 
 
-def check_validation(tmp_path, report, code=0, added=(DELIVERED,), removed=()):
+def check_validation(tmp_path, report, code=0, added=(DELIVERED,), removed=(), **more):
     root, git = clone(tmp_path)
     base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     head = commit(root, git, added, removed)
-    return summarize(tmp_path, root, base, head, report, code)
+    return summarize(tmp_path, root, base, head, report, code, **more)
 
 
 def test_validation_summarizes_every_point_of_the_schema(tmp_path):
-    summary = check_validation(tmp_path, validation_report)
+    rows = [{"kind": "performance", "metric": "speedup", "op": "at_least", "value": 1.05}]
+    summary = check_validation(tmp_path, validation_report, rows=rows)
     assert summary["problems"] == [] and summary["missing_points"] == []
+    assert "gate" not in summary
     assert summary["schema_path"] == DELIVERED
     assert summary["validators"] == {"audit": "passed", "bench": "passed"}
     assert [point["axes"] for point in summary["points"]] == [{"m": 1}, {"m": 2}, {"m": 512}]
@@ -366,7 +420,9 @@ def test_validation_summarizes_every_point_of_the_schema(tmp_path):
         "speedup": 1.5,
         "microseconds": 6.0,
         "versus": "baseline aiter",
+        "opponent": "baseline",
         "ratio": 1.4,
+        "direct_speedup": 1.4,
     }
 
 
@@ -532,6 +588,14 @@ def rename_evaluation_keys(bench):
     }
 
 
+def repeat_record(bench):
+    bench["records"].append(bench["records"][2] | {"comparison": {"speedup": 9.0}})
+
+
+def repeat_evaluation(bench):
+    bench["evaluations"][DELIVERED]["again"] = last_evaluation(bench) | {"speedup": 9.0}
+
+
 @pytest.mark.parametrize(
     ("change", "complete"),
     [
@@ -542,6 +606,8 @@ def rename_evaluation_keys(bench):
         (empty_verdict, False),
         (fail_accuracy, True),
         (rename_evaluation_keys, True),
+        (repeat_record, False),
+        (repeat_evaluation, False),
     ],
     ids=lambda value: getattr(value, "__name__", str(value)),
 )
@@ -554,6 +620,42 @@ def test_validation_takes_only_a_complete_measurement_as_a_point(tmp_path, chang
     summary = check_validation(tmp_path, build, code=0 if complete else 1)
     assert (summary["missing_points"] == []) is complete
     assert len(summary["points"]) == (3 if complete else 2)
+
+
+@pytest.mark.parametrize(
+    ("comparison", "direct_speedup"),
+    [
+        ({"speedup": 2}, 2.0),
+        (None, None),
+        ({"speedup": 0}, None),
+        ({"speedup": -1.0}, None),
+        ({"speedup": True}, None),
+        ({"speedup": "8.0"}, None),
+        ({"speedup": float("inf")}, None),
+        ({"speedup": float("nan")}, None),
+        ({"speedup": 10**400}, None),
+    ],
+    ids=[
+        "integer",
+        "no-comparison",
+        "zero",
+        "negative",
+        "bool",
+        "string",
+        "infinity",
+        "nan",
+        "giant-integer",
+    ],
+)
+def test_validation_keeps_only_a_positive_finite_direct_speedup(tmp_path, comparison, direct_speedup):
+    def build(head, base):
+        report = validation_report(head, base)
+        report["validators"][1]["records"][2]["comparison"] = comparison
+        return report
+
+    summary = check_validation(tmp_path, build)
+    assert summary["points"][2]["direct_speedup"] == direct_speedup
+    json.dumps(summary, allow_nan=False)
 
 
 @pytest.mark.parametrize(
@@ -764,3 +866,182 @@ def test_entrypoint_returns_result_patch_and_log_tail(tmp_path):
     assert result["changed_files"] == ["new.txt"] and result["commits"] == 1
     assert "Subject: [PATCH] feat: a kernel" in (tmp_path / "out/changes.patch").read_text()
     assert "worked" in (tmp_path / "out/log_tail.txt").read_text()
+
+
+FORGE_TASK = SCRIPT.parents[5] / "scripts/forge_task"
+START = "a" * 40
+
+
+def make_task(parent, secret=None):
+    task = parent / "c77/task"
+    workspace = task / "workspace"
+    (workspace / "forge_experiments").mkdir(parents=True)
+    (workspace / "kernel.py").write_text("KERNEL = 1\n")
+    (workspace / "driver.py").write_text(f"AKLR_ROOT = {str(parent / 'c77/clone')!r}\n")
+    (workspace / "program.md").write_text("# brief\n")
+    git = ["git", "-C", str(workspace), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(workspace)], check=True)
+    if secret:
+        (workspace / "leak.txt").write_text(secret)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "leak"], check=True)
+        subprocess.run([*git, "rm", "-q", "leak.txt"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "task"], check=True)
+    (workspace / "__pycache__").mkdir()
+    (workspace / "__pycache__/kernel.cpython-310.pyc").write_bytes(b"cache")
+    (workspace / ".forge_task_reference").mkdir()
+    (workspace / ".forge_task_reference/example.py").write_text("HYPERLOOM = 1\n")
+    (workspace / "forge_experiments/huge.trace").write_bytes(b"\0" * ((16 << 20) + 1))
+    state = {"session_status": "paused", "termination_reason": "budget_exhausted", "iteration": 3}
+    (workspace / "forge_experiments/run_state.json").write_text(json.dumps(state))
+    (task / "baseline.json").write_text('{"wall_ms": 1.0, "case_times": {}}')
+    (task / "schema.json").write_text("{}")
+    (task / "forge_loop.log").write_text("not carried\n")
+    return task
+
+
+def checkpoint(task, output, code=0, key=None):
+    env = {name: value for name, value in os.environ.items() if not name.startswith("ANTHROPIC_")}
+    completed = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "checkpoint", str(task), START, str(output), str(code)],
+        capture_output=True,
+        text=True,
+        env=env | ({"ANTHROPIC_API_KEY": key} if key else {}),
+    )
+    assert completed.returncode == 0, completed.stderr
+    return json.loads(completed.stdout)
+
+
+def test_time_paused_loop_checkpoint_restores_at_the_same_path(tmp_path):
+    parent = tmp_path / "tasks"
+    task = make_task(parent)
+    jit = task / "workspace/forge_experiments/aiter_cache/jit"
+    jit.mkdir(parents=True)
+    (jit / "module.so").symlink_to(tmp_path / "previous-pod.so")
+    archive = tmp_path / "out/checkpoint.tar.gz"
+    archive.parent.mkdir()
+    status = checkpoint(task, archive)
+    assert status["available"] and status["skipped"] == ["workspace/forge_experiments/huge.trace"]
+    assert not archive.with_name("checkpoint.tar.gz.part").exists()
+    with tarfile.open(archive) as packed:
+        names = packed.getnames()
+    assert "task/workspace/.git/HEAD" in names and "task/baseline.json" in names
+    assert not [name for name in names if "__pycache__" in name or ".forge_task_reference" in name]
+    assert "task/forge_loop.log" not in names
+    assert not any("aiter_cache" in name for name in names)
+    shutil.move(parent / "c77", tmp_path / "old-pod")
+    root = Path(run("restore", archive, parent, START, "triton", FORGE_TASK).strip())
+    assert root == parent / "c77"
+    workspace = root / "task/workspace"
+    assert (workspace / "driver.py").read_text() == f"AKLR_ROOT = {str(root / 'clone')!r}\n"
+    status_output = subprocess.run(
+        ["git", "-C", str(workspace), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert status_output == ""
+    wrapper = (root / "task/forge_loop_resume.sh").read_text()
+    assert sys.executable in wrapper and "--resume" in wrapper and "--baseline-json" in wrapper
+    assert str(root / "clone/harness/skills/kernel-optimization-book") in wrapper
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "key", "secret"),
+    [
+        (2, "budget_exhausted", None, None),
+        (0, "directions_exhausted", None, None),
+        (0, "budget_exhausted", "model-key-123", "model-key-123"),
+    ],
+    ids=["failed-session", "not-a-time-pause", "gateway-key-in-git-history"],
+)
+def test_checkpoint_is_withheld(tmp_path, code, reason, key, secret):
+    task = make_task(tmp_path / "tasks", secret=secret)
+    state = task / "workspace/forge_experiments/run_state.json"
+    state.write_text(json.dumps({"session_status": "paused", "termination_reason": reason, "iteration": 3}))
+    archive = tmp_path / "checkpoint.tar.gz"
+    status = checkpoint(task, archive, code, key)
+    assert not status["available"] and not archive.exists()
+
+
+def write_archive(path, root, members, start=START):
+    with tarfile.open(path, "w:gz") as packed:
+        manifest = json.dumps({"root": str(root), "start": start}).encode()
+        info = tarfile.TarInfo("checkpoint.json")
+        info.size = len(manifest)
+        packed.addfile(info, io.BytesIO(manifest))
+        for member in members:
+            packed.addfile(member, io.BytesIO(b"x" * member.size) if member.isfile() else None)
+
+
+def symlink(name, target):
+    member = tarfile.TarInfo(name)
+    member.type, member.linkname = tarfile.SYMTYPE, target
+    return member
+
+
+@pytest.mark.parametrize(
+    ("root_name", "start", "members"),
+    [
+        ("c77", "b" * 40, []),
+        ("..", START, []),
+        ("c77", START, [tarfile.TarInfo("outside")]),
+        ("c77", START, [symlink("task/link", "../../sentinel")]),
+        ("c77", START, [symlink("task/link", "../.."), tarfile.TarInfo("task/link/sentinel")]),
+    ],
+    ids=[
+        "another-start",
+        "root-outside-parent",
+        "member-outside-task",
+        "escaping-link",
+        "write-through-link",
+    ],
+)
+def test_restore_refuses_an_unsafe_checkpoint(tmp_path, root_name, start, members):
+    parent = tmp_path / "tasks"
+    sentinel = tmp_path / "sentinel"
+    sentinel.write_text("kept\n")
+    archive = tmp_path / "checkpoint.tar.gz"
+    write_archive(archive, parent / root_name, members, start)
+    run("restore", archive, parent, START, "triton", FORGE_TASK, code=2)
+    assert sentinel.read_text() == "kept\n"
+
+
+def test_restore_never_reuses_an_existing_root(tmp_path):
+    parent = tmp_path / "tasks"
+    task = make_task(parent)
+    archive = tmp_path / "checkpoint.tar.gz"
+    assert checkpoint(task, archive)["available"]
+    run("restore", archive, parent, START, "triton", FORGE_TASK, code=2)
+    assert (task / "forge_loop.log").read_text() == "not carried\n"
+
+
+@pytest.mark.parametrize("loop_exit", [None, 1], ids=["no-loop-record", "failed-session"])
+def test_result_ignores_a_loop_state_this_session_did_not_end_cleanly(tmp_path, loop_exit):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    run_dir = tmp_path / "run"
+    write_loop_state(run_dir, "paused", "budget_exhausted")
+    (run_dir / "loop.json").unlink()
+    if loop_exit is not None:
+        (run_dir / "loop.json").write_text(json.dumps({"exit_code": loop_exit}))
+    result = json.loads(run("result", spec(tmp_path), run_dir, root, base))
+    assert (result["loop"], result["ended"], result["termination_reason"]) == (None, None, None)
+    assert result["loop_exit_code"] == loop_exit
+    assert result["checkpoint"] == {"available": False, "reason": "not written"}
+
+
+def test_result_reports_native_ending_and_checkpoint(tmp_path):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    run_dir = tmp_path / "run"
+    write_loop_state(run_dir, "paused", "round_budget_exhausted")
+    (run_dir / "checkpoint.json").write_text('{"available": true, "reason": null, "bytes": 9}')
+    result = json.loads(run("result", spec(tmp_path), run_dir, root, base))
+    assert (result["termination_reason"], result["iteration"], result["loop_exit_code"]) == (
+        "round_budget_exhausted",
+        4,
+        0,
+    )
+    assert result["checkpoint"]["available"]
