@@ -12,7 +12,7 @@ A plugin has three parts:
 - Ops: each made of a contract, a reference, a baseline and kernels, written as `aklr/plugins/aiter/README.md` says.
 - Routes: code that replaces a framework function and hands the call to an op; when the op does not take the call, it falls back to the framework's original implementation.
 
-The SGLang plugin also has monokernels, which replace a model's whole decode step ([Rules for monokernels](#rules-for-monokernels)).
+The SGLang plugin also has monokernels, which replace a model's whole decode step ([Rules for monokernels](#rules-for-monokernels)). The vLLM plugin carries the kernels of vLLM's own monokernel for one model ([Muse Spark's monokernel on vLLM](#muse-sparks-monokernel-on-vllm-its-kernels-vendored)).
 
 ```
 aklr/plugins/
@@ -36,6 +36,7 @@ aklr/plugins/
 │   ├── layers/               routes from vLLM's layers to aiter's functions, mirrors vLLM's model_executor/layers/
 │   └── models/               routes from the model files vLLM runs uncompiled, mirrors vLLM's models/
 │       └── muse_spark/       Muse Spark on ROCm (vLLM's models/muse_spark/amd)
+│           └── mono/         the kernels of vLLM's --monokernel for Muse Spark, vendored: vLLM's own host side launches them
 └── aiter/                    AKLR on aiter's side (aiter/README.md)
     └── provider/             AKLR as a kernel plugin of aiter: its ops, one package per op family
         └── <op>/             contract.py, api.py, reference.py, baseline.py, impls/, and selector.py, which selects the calls of aiter's routed ops
@@ -354,6 +355,40 @@ not what is computed, so it has no contract and no `aklr validate`.
   route, and against the route with vLLM's own all-reduce inside. On a step's own partials
   the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
   goes through RCCL there.
+
+## Muse Spark's monokernel on vLLM, its kernels vendored
+
+`vllm/models/muse_spark/mono/` (vLLM 0.35.0, MI355X x8, TP8 with expert parallelism). vLLM's `--monokernel` runs
+decoder layers 1 to 60 of a DSpark verify step of 1 to 16 requests as FlyDSL launches (vLLM's
+`models/muse_spark/amd/mono`): a host side, which checks the deployment, picks the steps and owns the buffers,
+and the kernels it launches, which its loader imports. vLLM has no plugin interface for a monokernel, so this is a
+route, on that loader (`maybe_attach_mono -> _load_kernels`): it answers with the same modules from `mono/kernels/`,
+a copy of vLLM 0.35.0's kernel files (`mono/VENDORED.md` names the commit; Apache-2.0, `LICENSE-APACHE`). vLLM's
+host side then launches the copy: the deployments it refuses, the steps it takes and the steps it leaves to its
+stock path are vLLM's own decisions, unchanged.
+
+- On only when all hold:
+  - `--monokernel` is passed: vLLM calls its loader under the flag alone, and AKLR passes the flag for no model
+    (the daily 8K/1K e2e recipe does not);
+  - `AKLR_VLLM_PLUGIN=1` (the routes' switch), and not `AKLR_DISABLE=1`;
+  - vLLM is 0.35.0, and the files of its `mono` package that the copy stands in for are the release's
+    (`api.UPSTREAM`, by sha256): a patched build that still reports 0.35.0 keeps its own kernels, and the log
+    names the files that differ;
+  - `AKLR_DISABLE` does not list `muse_spark_mono_kernels@1.0` (the id names the route for that alone).
+- Every rank decides alike, from the installed files and the server's environment. A copy that does not import
+  answers vLLM's loader as vLLM's own kernels would, with the reason, and vLLM refuses the deployment on every
+  rank: no rank launches vLLM's kernels beside a rank that launches the copy's. Each rank logs once that its
+  launches are the copy's.
+- Not replaced: vLLM's host side, and the DSpark drafter's kernel, which vLLM imports in a statement of its own.
+- A vendored package, as SGLang's ([Rules for monokernels](#rules-for-monokernels)): the kernels are stateful
+  launches on vLLM's weights, KV cache and peer buffers, kept as vLLM writes them, with no contract and no
+  `aklr validate`; they are checked by running the model with `--monokernel`, AKLR off and on. The files are
+  vLLM's byte for byte, so the two servers launch the same kernels; `VENDORED.md` lists AKLR's changes to them
+  (none yet), each marked `aklr:` in the code.
+- A step vLLM's monokernel takes does not run vLLM's layer loop, so AKLR's routes on the decoder layers are not
+  reached in it.
+- Tests: `tests/plugins/vllm/test_muse_spark_mono.py`: the route against a stand-in for vLLM's package, the copy
+  against the release's digests and, where vLLM is installed, the installed package against them.
 
 ## Validation and tests
 
