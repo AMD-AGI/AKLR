@@ -24,9 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from aklr.core.validation._prepare.triton_aot import compile_triton_candidates
-
 if TYPE_CHECKING:
+    from aklr.core.aot import Compiler
     from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import BenchValidator, ValidationScope
     from aklr.core.validation.validators.bench import InputSampler
@@ -36,22 +35,8 @@ CPUS_PER_WORKER = 8
 MEMORY_PER_WORKER = 16 * 2**30
 STATUSES = ("compiled", "partial", "unsupported", "skipped", "failed", "timed_out", "not_started")
 AOT_FAILURES = ("failed", "timed_out", "not_started")
-AOT_CONTRACT_ID = "mega_moe@1.0"
-AOT_RANKS = 8
-AOT_FIXED = ("--mtpr", "8192", "--quant", "a8w4")
 AITER_MODULE_BUILDS = 2
 MEMORY_PER_COMPILE_JOB = 1_500_000_000
-
-
-@dataclass(frozen=True)
-class Gpu:
-    arch: str
-    hardware: str
-    device_name: str
-    cu_num: int
-
-
-GPUS = {("gfx950", "MI355X"): Gpu("gfx950", "MI355X", "AMD Instinct MI355X", 256)}
 
 
 @dataclass(frozen=True)
@@ -94,16 +79,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--replay", nargs=2, type=Path, metavar=("PLAN", "RESULT"), help=argparse.SUPPRESS)
     parser.add_argument("--replay-runner", type=Path, metavar="RESULT", help=argparse.SUPPRESS)
     parser.add_argument("--build-aiter-module", metavar="NAME", help=argparse.SUPPRESS)
-    parser.add_argument("--build-hip", nargs=2, metavar=("SCHEMA", "ARCH"), help=argparse.SUPPRESS)
+    parser.add_argument("--build-hip", type=Path, metavar="SCHEMA", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.replay:
         return replay_schema(*args.replay)
     if args.replay_runner:
         return replay_runner(args.replay_runner)
-    if args.build_aiter_module:
-        return build_aiter_module(args.build_aiter_module)
-    if args.build_hip:
-        return build_hip(Path(args.build_hip[0]), args.build_hip[1])
+    if args.build_aiter_module or args.build_hip:
+        from aklr.core.aot import Compiler
+        from aklr.core.platform.device import DeviceTarget
+
+        try:
+            compiler = Compiler(DeviceTarget.from_names(args.target, args.hardware))
+        except ValueError as error:
+            parser.error(str(error))
+        if args.build_hip:
+            compiler.compile_hip(pickle.loads(args.build_hip.read_bytes()))
+        else:
+            compiler.compile_aiter_module(args.build_aiter_module)
+        return 0
     if args.out is None:
         parser.error("--out is required")
     if args.workers is not None and args.workers < 1:
@@ -135,14 +129,12 @@ def main(argv: list[str] | None = None) -> int:
     calls = stats["calls"]
     modules = stats["aiter_modules"]
     built = sum(module["status"] == "compiled" for module in modules)
-    triton = stats["triton"]
-    compiled = sum(result["status"] == "compiled" for result in triton)
     hip = stats["hip"]
     hip_compiled = sum(result["status"] == "compiled" for result in hip)
     print(
         f"precompile: {stats['schemas']['planned']} schemas ({counts or 'none'}), "
         f"{calls['ok']}/{calls['total']} calls returned, {built}/{len(modules)} AITER modules built, "
-        f"{compiled}/{len(triton)} Triton candidates compiled, {hip_compiled}/{len(hip)} HIP candidates compiled; "
+        f"{hip_compiled}/{len(hip)} HIP candidates compiled; "
         f"wall time {stats['elapsed_secs']} s, {stats['workers']} replay workers"
     )
     for result in stats["results"]:
@@ -151,9 +143,6 @@ def main(argv: list[str] | None = None) -> int:
     for module in modules:
         if module["status"] != "compiled":
             print(f"  {module['status']}: {module['module']}: {module.get('reason', '')[:300]}")
-    for result in triton:
-        if result["status"] != "compiled":
-            print(f"  Triton {result['status']}: {result['schema']}: {result.get('reason', '')[:300]}")
     for result in hip:
         if result["status"] != "compiled":
             print(
@@ -174,40 +163,36 @@ def precompile(
     timeout_secs: float = 1800.0,
     budget_secs: float = 2700.0,
 ) -> dict[str, Any]:
+    from aklr.core.aot import Compiler
+
     started = time.monotonic()
-    gpu = GPUS.get((target.arch, target.hardware))
-    if gpu is None:
-        supported = ", ".join(f"{arch}/{hardware}" for arch, hardware in GPUS)
-        raise ValueError(f"no CPU dry run of {target}: only of {supported}")
-    if os.environ.get("GPU_ARCHS") != gpu.arch:
+    compiler = Compiler(target)
+    if os.environ.get("GPU_ARCHS") != target.arch:
         raise ValueError(
-            f"GPU_ARCHS is {os.environ.get('GPU_ARCHS')}, not {gpu.arch}: the GPU bench's caches are keyed by it"
+            f"GPU_ARCHS is {os.environ.get('GPU_ARCHS')}, not {target.arch}: the GPU bench's caches are keyed by it"
         )
     plans = bench.plan(scope, target) if scope.schema_paths else []
     profile = bench.profile
     cpus, memory = available_resources(Path("/sys/fs/cgroup"), Path("/proc/meminfo"))
     workers = workers or worker_count(cpus, memory)
     threads = max(1, cpus // workers)
-    modules = aiter_modules(plans)
-    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch, ThreadPoolExecutor(3) as background:
+    modules = aiter_modules(compiler, plans)
+    with tempfile.TemporaryDirectory(prefix="precompile-") as scratch, ThreadPoolExecutor(2) as background:
         module_units = aiter_module_units(
-            modules, Path(scratch), *left_for_aiter_modules(cpus, memory, workers)
+            modules, target, Path(scratch), *left_for_aiter_modules(cpus, memory, workers)
         )
         deadline = started + budget_secs
         building = background.submit(
             run_units, module_units, AITER_MODULE_BUILDS, dict(os.environ), timeout_secs, deadline
         )
-        units, results = schema_units(plans, profile, gpu, Path(scratch), threads)
+        units, results = schema_units(compiler, plans, profile, Path(scratch), threads)
         schemas = {plan.path: plan.schema for plan in plans}
         replayed = {unit.name: schemas[unit.name] for unit in units if unit.result is not None}
-        compiling = background.submit(
-            compile_triton_candidates, scope.root, replayed, target, workers=workers, deadline=deadline
-        )
-        hip = hip_units(replayed, gpu, Path(scratch))
+        hip = hip_units(compiler, replayed, Path(scratch))
         hip_building = background.submit(run_units, hip, 1, dict(os.environ), timeout_secs, deadline)
         runner = None
         if units:
-            env, unsupported = replay_environment(threads, gpu)
+            env, unsupported = replay_environment(threads, compiler)
             if unsupported is None:
                 with_runner = [*units, runner_unit(Path(scratch))]
                 done = run_units(with_runner, workers, env, timeout_secs, deadline)
@@ -221,7 +206,6 @@ def precompile(
         built = [
             {"module": r["schema"]} | {k: v for k, v in r.items() if k != "schema"} for r in building.result()
         ]
-        triton = compiling.result()
         hip_built = [
             {"package": r["schema"], "schemas": list(unit.schemas)}
             | {k: v for k, v in r.items() if k != "schema"}
@@ -232,7 +216,7 @@ def precompile(
         "base": scope.base_sha,
         "timed": bench.timed,
         "num_trials": profile.num_trials,
-        "target": {"arch": gpu.arch, "hardware": gpu.hardware, "cu_num": gpu.cu_num},
+        "target": {"arch": target.arch, "hardware": target.hardware, "cu_num": compiler.cu_num},
         "workers": workers,
         "cpus": cpus,
         "memory_gib": round(memory / 2**30, 1),
@@ -241,7 +225,6 @@ def precompile(
         "calls": {k: sum(r.get("calls", {}).get(k, 0) for r in results) for k in ("total", "ok", "failed")},
         "runner": runner,
         "aiter_modules": built,
-        "triton": sorted(triton, key=lambda r: r["schema"]),
         "hip": sorted(hip_built, key=lambda r: r["package"]),
         "results": sorted(results, key=lambda r: r["schema"]),
     }
@@ -253,7 +236,7 @@ def precompile(
 
 
 def schema_units(
-    plans: list[Any], profile: Any, gpu: Gpu, scratch: Path, threads: int
+    compiler: Compiler, plans: list[Any], profile: Any, scratch: Path, threads: int
 ) -> tuple[list[Unit], list[dict[str, Any]]]:
     from aklr.core.validation.validators.bench import OpBench
 
@@ -272,14 +255,14 @@ def schema_units(
         else:
             ranks = OpBench.for_op(plan.schema.op_type).ranks(plan.schema)
             if ranks > 1:
-                commands, reason = baseline_aot(plan, ranks)
+                commands, reason = baseline_aot(compiler, plan, ranks)
                 if reason is not None:
                     results.append({"schema": plan.path, "status": "unsupported", "reason": reason})
                 for command in commands:
                     aot.setdefault(command, []).append(plan.path)
                 continue
             plan_file = scratch / f"{index}.plan"
-            plan_file.write_bytes(pickle.dumps(((gpu.arch, gpu.hardware), pickle.dumps((plan, profile)))))
+            plan_file.write_bytes(pickle.dumps((compiler.target, pickle.dumps((plan, profile)))))
             trials = sum(len(w.trace_calls) or profile.num_trials for w in plan.workloads)
             result = scratch / f"{index}.json"
             argv = [sys.executable, "-m", MODULE, "--replay", str(plan_file), str(result)]
@@ -301,31 +284,32 @@ def schema_units(
     return units, results
 
 
-def aiter_modules(plans: list[Any]) -> list[str]:
+def aiter_modules(compiler: Compiler, plans: list[Any]) -> list[str]:
     from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent
 
-    rank: dict[str, int] = {}
-    for plan in plans:
-        if plan.schema is None or plan.findings or plan.skipped is not None:
-            continue
-        if not any(isinstance(workload.opponent, BaselineOpponent) for workload in plan.workloads):
-            continue
-        for index, module in enumerate(getattr(plan.schema.baseline, "aiter_modules", ())):
-            rank[module] = min(index, rank.get(module, index))
-    return sorted(rank, key=rank.__getitem__)
+    return compiler.aiter_modules(
+        plan.schema
+        for plan in plans
+        if plan.schema is not None
+        and not plan.findings
+        and plan.skipped is None
+        and any(isinstance(workload.opponent, BaselineOpponent) for workload in plan.workloads)
+    )
 
 
 def left_for_aiter_modules(cpus: int, memory: int, workers: int) -> tuple[int, int]:
     return max(1, cpus - workers), max(0, memory - workers * MEMORY_PER_WORKER)
 
 
-def aiter_module_units(modules: list[str], scratch: Path, cpus: int, memory: int) -> list[Unit]:
+def aiter_module_units(
+    modules: list[str], target: DeviceTarget, scratch: Path, cpus: int, memory: int
+) -> list[Unit]:
     builds = max(1, min(len(modules), AITER_MODULE_BUILDS))
     jobs = max(1, min(cpus, memory // MEMORY_PER_COMPILE_JOB) // builds)
     return [
         Unit(
             name,
-            [sys.executable, "-m", MODULE, "--build-aiter-module", name],
+            compile_argv(target, "--build-aiter-module", name),
             None,
             scratch / f"{name}.log",
             cost=len(modules) - index,
@@ -335,77 +319,36 @@ def aiter_module_units(modules: list[str], scratch: Path, cpus: int, memory: int
     ]
 
 
-def build_aiter_module(name: str) -> int:
-    from aiter.jit import core
-
-    if Path(core.get_user_jit_dir(), f"{name}.so").is_file():
-        return 0
-    args = core.get_args_of_build(name)
-    if not args["srcs"]:
-        sys.exit(f"aiter's optCompilerConfig.json has no module {name}")
-    core.build_module(
-        md_name=name,
-        srcs=args["srcs"],
-        flags_extra_cc=args["flags_extra_cc"],
-        flags_extra_hip=args["flags_extra_hip"],
-        flags_extra_hip_per_source=args.get("flags_extra_hip_per_source", {}),
-        blob_gen_cmd=args["blob_gen_cmd"],
-        extra_include=args["extra_include"],
-        extra_ldflags=args["extra_ldflags"],
-        verbose=args["verbose"],
-        is_python_module=args["is_python_module"],
-        is_standalone=args["is_standalone"],
-        torch_exclude=args["torch_exclude"],
-        third_party=args.get("third_party", []),
-        hipify=args.get("hipify", False),
-    )
-    return 0
+def compile_argv(target: DeviceTarget, *flags: str) -> list[str]:
+    bound = ("--target", str(target.arch), "--hardware", str(target.hardware))
+    return [sys.executable, "-m", MODULE, *flags, *bound]
 
 
-def hip_units(schemas: dict[str, Any], gpu: Gpu, scratch: Path) -> list[Unit]:
-    from aklr.core.validation._prepare.hip import CpuHipBuilder
-
-    builder = CpuHipBuilder()
+def hip_units(compiler: Compiler, schemas: dict[str, Any], scratch: Path) -> list[Unit]:
     packages: dict[str, list[str]] = {}
     for path, schema in sorted(schemas.items()):
-        if builder.can_build(schema):
-            packages.setdefault(builder.package(schema), []).append(path)
+        package = compiler.hip_package(schema)
+        if package is not None:
+            packages.setdefault(package, []).append(path)
     units = []
     for package, paths in packages.items():
         schema_file = scratch / f"{package}.schema"
         schema_file.write_bytes(pickle.dumps(schemas[paths[0]]))
-        argv = [sys.executable, "-m", MODULE, "--build-hip", str(schema_file), gpu.arch]
+        argv = compile_argv(compiler.target, "--build-hip", str(schema_file))
         units.append(Unit(package, argv, None, scratch / f"{package}.log", cost=1, schemas=tuple(paths)))
     return units
 
 
-def build_hip(schema_file: Path, arch: str) -> int:
-    from aklr.core.validation._prepare.hip import CpuHipBuilder
-
-    CpuHipBuilder().build_library(pickle.loads(schema_file.read_bytes()), arch)
-    return 0
-
-
-def baseline_aot(plan: Any, ranks: int) -> tuple[list[tuple[str, ...]], str | None]:
+def baseline_aot(compiler: Compiler, plan: Any, ranks: int) -> tuple[list[tuple[str, ...]], str | None]:
     from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent
 
-    schema = plan.schema
-    if schema.contract_id != AOT_CONTRACT_ID or ranks != AOT_RANKS:
-        return [], (
-            f"bench runs it on {ranks} ranks; on a CPU only the Baseline of {AOT_CONTRACT_ID} on "
-            f"{AOT_RANKS} ranks is compiled, by aiter's MegaMoE AOT"
-        )
     commands: dict[tuple[str, ...], None] = {}
     for workload in plan.workloads:
-        if not isinstance(workload.opponent, BaselineOpponent):
-            continue
-        axes = schema.point(workload.key.axes).axes
-        scalars = next(w for w in schema.workloads if w.axes == workload.key.axes).scalars
-        command = (sys.executable, "-m", "aiter.aot.flydsl.mega_moe", "--world-size", str(ranks))
-        command += ("--experts-per-rank", str(axes["n_experts"]), "--topk", str(axes["topk"]))
-        command += ("--model-dim", str(axes["model_dim"]), "--inter-dim", str(axes["inter_dim"]))
-        command += ("--swiglu-limit", str(float(scalars["swiglu_limit"])), *AOT_FIXED)
-        commands[command] = None
+        if isinstance(workload.opponent, BaselineOpponent):
+            try:
+                commands[compiler.mega_moe_command(plan.schema, workload.key.axes)] = None
+            except ValueError as error:
+                return [], f"bench runs it on {ranks} ranks; on a CPU: {error}"
     if not commands:
         return [], (
             f"bench runs it on {ranks} ranks and against no Baseline (untimed, or incumbents only); "
@@ -449,14 +392,12 @@ def runner_unit(scratch: Path) -> Unit:
     return Unit("bench runner", argv, result, scratch / "runner.log", cost=float("inf"))
 
 
-def replay_environment(threads: int, gpu: Gpu) -> tuple[dict[str, str], str | None]:
+def replay_environment(threads: int, compiler: Compiler) -> tuple[dict[str, str], str | None]:
     try:
-        from aiter.aot.flydsl.common import replay_env
-
+        env = compiler.flydsl_replay_env(threads)
         importlib.import_module("aiter.aot.flydsl.dry_run")
     except ImportError as error:
         return {}, f"this image's aiter has no FlyDSL AOT dry run ({error})"
-    env = replay_env(gpu.arch) | {"OMP_NUM_THREADS": str(threads), "CU_NUM": str(gpu.cu_num)}
     return env, None
 
 
@@ -489,11 +430,14 @@ def worker_count(cpus: int, memory: int) -> int:
 def run_units(
     units: list[Unit], workers: int, env: dict[str, str], timeout_secs: float, deadline: float
 ) -> list[dict[str, Any]]:
-    order = sorted(range(len(units)), key=lambda i: units[i].cost, reverse=True)
-    with ThreadPoolExecutor(workers) as pool:
-        done = pool.map(lambda i: run_unit(units[i], env, timeout_secs, deadline), order)
-        by_index = dict(zip(order, done, strict=True))
-    return [by_index[i] for i in range(len(units))]
+    from aklr.core.aot.async_compile import AsyncCompile
+
+    with AsyncCompile(workers) as compiling:
+        futures = {
+            unit.name: compiling.submit(unit.name, run_unit, unit, env, timeout_secs, deadline)
+            for unit in sorted(units, key=lambda unit: unit.cost, reverse=True)
+        }
+    return [futures[unit.name].result() for unit in units]
 
 
 def run_unit(unit: Unit, env: dict[str, str], timeout_secs: float, deadline: float) -> dict[str, Any]:
@@ -594,12 +538,14 @@ class Replay:
 
 def replay_schema(plan_file: Path, result_file: Path) -> int:
     import torch
-    from aiter.aot.flydsl.common import check_replay_process
-    from aiter.aot.flydsl.dry_run import dry_run
 
-    gpu_key, planned = pickle.loads(plan_file.read_bytes())
-    gpu = GPUS[gpu_key]
-    check_replay_process(gpu.arch)
+    from aklr.core.aot import Compiler
+
+    target, planned = pickle.loads(plan_file.read_bytes())
+    on_gpu = Compiler(target).flydsl_replay
+    device = torch.device("cuda", 0)
+    with on_gpu():
+        torch.empty(0, device=device)
     from aklr.core.validation.validators.bench import OpBench
     from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
 
@@ -607,11 +553,8 @@ def replay_schema(plan_file: Path, result_file: Path) -> int:
     schema = plan.schema
     replay = Replay(plan.path, result_file)
     bench_type = OpBench.for_op(schema.op_type)
-    device = torch.device("cuda", 0)
     torch.set_grad_enabled(False)
-    on_gpu = functools.partial(dry_run, gpu.arch, gpu.cu_num, gpu.device_name, python_ops=True)
     with on_gpu():
-        torch.empty(0, device=device)
         replay.step("setup", lambda: bench_type.setup(schema))
         candidate = replay.step("build", lambda: BuiltKernel.build(schema, device))
     if isinstance(candidate, Exception):

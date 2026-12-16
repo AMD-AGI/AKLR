@@ -1,4 +1,5 @@
 import base64
+import fnmatch
 import importlib.util
 import json
 import os
@@ -3782,7 +3783,7 @@ def test_validation_jobs_run_in_their_stack_image_on_scale_set_runners_without_c
             assert (jobs[name]["env"]["STACK"], jobs[name]["container"]["image"]) == (stack, image)
 
 
-def test_each_gpu_job_needs_only_code_lint_and_its_own_prepare_job_and_benches_only_its_planned_stack():
+def test_each_gpu_job_needs_code_lint_its_own_prepare_job_and_every_static_shard_and_benches_its_planned_stack():
     jobs = ci_jobs()
     assert [jobs[name]["env"]["TESTS"] for name in PREPARE_JOBS] == [
         "tests/core tests/plugins/aiter tests/benchmarks",
@@ -3798,7 +3799,8 @@ def test_each_gpu_job_needs_only_code_lint_and_its_own_prepare_job_and_benches_o
             jobs["aiter-prepare"]["outputs"],
         )
         assert prepare["env"]["VALIDATE"] == "${{ needs.code-lint.outputs." + stack + "_bench }}"
-        assert test["needs"] == ["code-lint", f"{stack}-prepare"]
+        # A GPU job starts only once every static shard succeeded: each shard's Triton cache is final then.
+        assert test["needs"] == ["code-lint", f"{stack}-prepare", "static-validation"]
         assert test["if"] == (
             f"needs.code-lint.outputs.gpu_enabled == 'true' && needs.code-lint.outputs.{stack}_bench == 'true'"
         )
@@ -4107,7 +4109,7 @@ def test_a_pull_request_runs_only_digest_pinned_images_of_repositories_its_base_
 
 STAGING_STEPS = (
     ("aiter-prepare", "Stage the reports and the bench cache for upload"),
-    ("static-validation", "Stage the reports for upload"),
+    ("static-validation", "Stage the reports and the static Triton cache for upload"),
     ("aiter-test", "Stage the reports for upload"),
 )
 
@@ -4128,17 +4130,93 @@ def test_staging_refuses_a_path_the_checkout_already_holds(tmp_path, job, name, 
 
 
 @pytest.mark.parametrize(("job", "name"), STAGING_STEPS, ids=["prepare", "static", "gpu"])
-def test_staging_moves_the_reports_and_only_a_prepare_jobs_bench_cache(tmp_path, job, name):
+def test_staging_moves_the_reports_a_prepare_jobs_bench_cache_and_a_static_shards_triton_cache(
+    tmp_path, job, name
+):
     checkout, temp = tmp_path / "checkout", tmp_path / "temp"
     checkout.mkdir()
     (temp / "gpu-reports").mkdir(parents=True)
     (temp / "gpu-reports/summary.md").write_text("summary\n")
-    (temp / "precompile").mkdir()
-    (temp / "precompile/manifest.json").write_text("{}")
-    done = run_step(ci_step(job, name), checkout, RUNNER_TEMP=str(temp))
+    for cache in ("precompile", "static-triton"):
+        (temp / cache).mkdir()
+        (temp / cache / "manifest.json").write_text("{}")
+    done = run_step(ci_step(job, name), checkout, RUNNER_TEMP=str(temp), VALIDATION="success")
     assert done.returncode == 0, done.stdout + done.stderr
     assert (checkout / STAGING / "reports/summary.md").read_text() == "summary\n"
     assert (checkout / STAGING / "precompile/manifest.json").exists() is (job == "aiter-prepare")
+    assert (checkout / STAGING / "static-triton/manifest.json").exists() is (job == "static-validation")
+
+
+@pytest.mark.parametrize("outcome", ["failure", "cancelled", ""])
+def test_a_static_shard_stages_its_reports_but_not_its_triton_cache_unless_validation_succeeded(
+    tmp_path, outcome
+):
+    checkout, temp = tmp_path / "checkout", tmp_path / "temp"
+    checkout.mkdir()
+    (temp / "gpu-reports/report").mkdir(parents=True)
+    (temp / "static-triton").mkdir()
+    (temp / "static-triton/manifest.json").write_text("{}")
+    step = ci_step("static-validation", "Stage the reports and the static Triton cache for upload")
+    assert step["env"] == {"VALIDATION": "${{ steps.validate.outcome }}"}
+    done = run_step(step, checkout, RUNNER_TEMP=str(temp), VALIDATION=outcome)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (checkout / STAGING / "reports/report").is_dir()
+    assert not (checkout / STAGING / "static-triton").exists()
+
+
+def test_a_static_shard_hands_validation_its_triton_cache_directory_outside_the_checkout(tmp_path):
+    checkout, temp = tmp_path / "checkout", tmp_path / "temp"
+    (checkout / ".github/scripts").mkdir(parents=True)
+    temp.mkdir()
+    (checkout / ".github/scripts/validation_job.sh").write_text(
+        'echo "$STATIC_TRITON_DIR" > "$RUNNER_TEMP/seen"\n'
+    )
+    step = ci_step("static-validation", "Sanitize and verify the shard")
+    assert step["id"] == "validate"
+    done = run_step(step, checkout, RUNNER_TEMP=str(temp))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (temp / "seen").read_text() == f"{temp}/static-triton\n"
+
+
+def test_a_static_shard_uploads_its_triton_cache_under_its_stack_attempt_and_shard_only_after_validation():
+    step = ci_step("static-validation", "Upload the static Triton cache (${{ env.STATIC_TRITON_ARTIFACT }})")
+    assert step["if"] == (
+        "${{ !cancelled() && steps.stage.outcome == 'success' && steps.validate.outcome == 'success' }}"
+    )
+    assert step["with"] == {
+        "name": "${{ env.STATIC_TRITON_ARTIFACT }}",
+        "path": f"{STAGING}/static-triton/",
+        "retention-days": 7,
+        "if-no-files-found": "error",
+    }
+    assert ci_jobs()["static-validation"]["env"]["STATIC_TRITON_ARTIFACT"] == (
+        "static-triton-${{ matrix.stack }}-${{ github.run_attempt }}-${{ matrix.index }}of${{ matrix.count }}"
+    )
+
+
+def test_a_gpu_job_downloads_every_static_triton_cache_of_its_stack_and_attempt_each_to_its_own_directory():
+    steps = ci_jobs()["vllm-test"]["steps"]
+    names = [step["name"] for step in steps]
+    download = ci_step("vllm-test", "Download the static Triton caches")
+    assert names.index("Require the prepare job's bench cache") < names.index(download["name"])
+    assert names.index(download["name"]) < names.index("Bench (gpu)")
+    # A pattern, with merge-multiple left false, extracts each artifact into path/<name>, and matching
+    # none (a shard of an earlier attempt, kept by a partial rerun) downloads nothing and succeeds.
+    assert download["with"] == {
+        "pattern": "static-triton-${{ env.STACK }}-${{ github.run_attempt }}-*",
+        "path": f"{STAGING}/static-triton",
+    }
+    pattern = download["with"]["pattern"].replace("${{ env.STACK }}", "vllm")
+    pattern = pattern.replace("${{ github.run_attempt }}", "2")
+    run_artifacts = {
+        "static-triton-vllm-2-0of3": True,
+        "static-triton-vllm-2-2of3": True,
+        "static-triton-vllm-1-1of3": False,
+        "static-triton-vllm-12-0of3": False,
+        "static-triton-sglang-2-0of3": False,
+        "bench-cache-vllm-2": False,
+    }
+    assert {name: fnmatch.fnmatchcase(name, pattern) for name in run_artifacts} == run_artifacts
 
 
 @pytest.mark.parametrize(
@@ -4170,21 +4248,46 @@ def test_a_gpu_job_requires_its_prepare_jobs_cache_before_any_download(tmp_path,
     }
 
 
-def test_a_gpu_job_hands_validation_its_cache_from_outside_the_checkout(tmp_path):
+@pytest.mark.parametrize("shards", [("static-triton-vllm-1-0of2", "static-triton-vllm-1-1of2"), ()])
+def test_a_gpu_job_hands_validation_its_caches_from_outside_the_checkout(tmp_path, shards):
     checkout, temp = tmp_path / "checkout", tmp_path / "temp"
     (checkout / ".github/scripts").mkdir(parents=True)
     temp.mkdir()
-    # validation_job.sh sees no staging directory in the checkout and the cache in PRECOMPILE_DIR.
+    # validation_job.sh sees no staging directory in the checkout, the cache in PRECOMPILE_DIR and each
+    # static shard's Triton cache in its own directory of STATIC_TRITON_DIR, absent when none was downloaded.
     (checkout / ".github/scripts/validation_job.sh").write_text(
-        f'[[ ! -e {STAGING} ]]\nls "$PRECOMPILE_DIR" > "$RUNNER_TEMP/seen"\n'
+        f'set -e\n[[ ! -e {STAGING} ]]\nls "$PRECOMPILE_DIR" > "$RUNNER_TEMP/seen"\n'
+        '[[ $STATIC_TRITON_DIR == "$RUNNER_TEMP/static-triton" ]]\n'
+        '[[ ! -e $STATIC_TRITON_DIR ]] || find "$STATIC_TRITON_DIR" -type f | sort > "$RUNNER_TEMP/static"\n'
+        'touch "$RUNNER_TEMP/static"\n'
     )
     (checkout / STAGING / "precompile").mkdir(parents=True)
     for name in ("manifest.json", "bench-cache.tar"):
         (checkout / STAGING / "precompile" / name).write_text(name)
+        for shard in shards:
+            (checkout / STAGING / "static-triton" / shard).mkdir(parents=True, exist_ok=True)
+            (checkout / STAGING / "static-triton" / shard / name).write_text(name)
     done = run_step(ci_step("vllm-test", "Bench (gpu)"), checkout, RUNNER_TEMP=str(temp))
     assert done.returncode == 0, done.stdout + done.stderr
     assert (temp / "seen").read_text() == "bench-cache.tar\nmanifest.json\n"
+    assert (temp / "static").read_text().splitlines() == [
+        f"{temp}/static-triton/{shard}/{name}"
+        for shard in shards
+        for name in ("bench-cache.tar", "manifest.json")
+    ]
     assert not (checkout / STAGING).exists()
+
+
+def test_a_gpu_job_refuses_a_static_triton_directory_that_already_exists(tmp_path):
+    checkout, temp = tmp_path / "checkout", tmp_path / "temp"
+    (checkout / ".github/scripts").mkdir(parents=True)
+    (checkout / ".github/scripts/validation_job.sh").write_text('touch "$RUNNER_TEMP/ran"\n')
+    (checkout / STAGING / "precompile").mkdir(parents=True)
+    (checkout / STAGING / "static-triton/static-triton-vllm-1-0of1").mkdir(parents=True)
+    (temp / "static-triton").mkdir(parents=True)
+    done = run_step(ci_step("vllm-test", "Bench (gpu)"), checkout, RUNNER_TEMP=str(temp))
+    assert done.returncode != 0 and f"::error::{temp}/static-triton already exists" in done.stdout
+    assert not (temp / "ran").exists()
 
 
 @pytest.mark.parametrize(
@@ -4199,6 +4302,9 @@ def test_only_planned_stacks_bench_and_main_publishes_what_they_measured(benched
         | {f"{stack}_bench": str(stack in benched).lower() for stack in STACKS}
     }
     results = {"code-lint": "success"} | dict.fromkeys(PREPARE_JOBS, "success")
+    results["static-validation"] = "failure"
+    assert not any(job_runs(jobs[name], results, outputs) for name in GPU_VALIDATION_JOBS)
+    results["static-validation"] = "success" if benched else "skipped"
     for name in GPU_VALIDATION_JOBS:
         results[name] = "success" if job_runs(jobs[name], results, outputs) else "skipped"
     assert [name for name in GPU_VALIDATION_JOBS if results[name] == "success"] == [

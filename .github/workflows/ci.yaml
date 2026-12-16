@@ -334,7 +334,8 @@ jobs:
 
   # sanitize and verify without a GPU, one job per shard of code-lint's plan. A sglang or vllm shard validates
   # its stack's plugins (report) and aklr/plugins/aiter in that image (check); an aiter shard aklr/plugins/aiter.
-  # Every shard uploads its reports, an empty shard too.
+  # Every shard uploads its reports, an empty shard too, and once validation succeeded the native Triton cache
+  # it compiled (static-triton-<stack>-<attempt>-<index>of<count>), which its stack's GPU job restores.
   static-validation:
     name: ${{ matrix.stack }}-static-${{ matrix.index }}
     needs: code-lint
@@ -361,24 +362,31 @@ jobs:
       CHECK_ARTIFACT: >-
         ${{ matrix.stack != 'aiter' &&
             format('validation-check-cpu-aiter-{0}-{1}of{2}-{3}', matrix.stack, matrix.index, matrix.count, github.run_attempt) || '' }}
+      STATIC_TRITON_ARTIFACT: static-triton-${{ matrix.stack }}-${{ github.run_attempt }}-${{ matrix.index }}of${{ matrix.count }}
     steps:
       - *checkout_source
       - name: Sanitize and verify the shard
+        id: validate
         env:
           JOB_DEVICE: cpu
           # python -m aklr validate --shard INDEX/COUNT, INDEX from 0.
           SHARD: ${{ matrix.index }}/${{ matrix.count }}
           VALIDATE: 'true'
           BASE: ${{ needs.code-lint.outputs.validation_base }}
-        run: bash .github/scripts/validation_job.sh
-      - &stage_reports
-        name: Stage the reports for upload
+        run: |
+          export STATIC_TRITON_DIR=$RUNNER_TEMP/static-triton
+          bash .github/scripts/validation_job.sh
+      # The Triton cache only of a shard that passed: a failed shard's reports still upload.
+      - name: Stage the reports and the static Triton cache for upload
         id: stage
         if: ${{ !cancelled() }}
+        env:
+          VALIDATION: ${{ steps.validate.outcome }}
         run: |
           [[ ! -e aklr-ci-staging && ! -L aklr-ci-staging ]] || { echo '::error::The checkout already holds aklr-ci-staging'; exit 1; }
           mkdir aklr-ci-staging
           [[ ! -d $RUNNER_TEMP/gpu-reports ]] || mv "$RUNNER_TEMP/gpu-reports" aklr-ci-staging/reports
+          [[ $VALIDATION != success || ! -d $RUNNER_TEMP/static-triton ]] || mv "$RUNNER_TEMP/static-triton" aklr-ci-staging/static-triton
       # A step's summary holds at most 1 MiB, less than a full report: the summary gives each report's
       # conclusion, validators and artifact, the artifact the report.
       - &summarize
@@ -415,12 +423,22 @@ jobs:
           path: aklr-ci-staging/reports/check/
           retention-days: 90
           if-no-files-found: error
+      - name: Upload the static Triton cache (${{ env.STATIC_TRITON_ARTIFACT }})
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' && steps.validate.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.STATIC_TRITON_ARTIFACT }}
+          path: aklr-ci-staging/static-triton/
+          retention-days: 7
+          if-no-files-found: error
 
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. Bench is the only validator that needs a GPU. Each job runs only when code-lint's plan benches
-  # its stack, after its own prepare job alone, and restores that job's CPU precompile.
+  # its stack, after its own prepare job and every static shard succeeded. It restores that job's CPU precompile
+  # and the Triton caches its stack's shards uploaded in this attempt. A partial rerun that did not rerun a
+  # shard finds none of that shard's: bench compiles its kernels.
   aiter-test:
-    needs: [code-lint, aiter-prepare]
+    needs: [code-lint, aiter-prepare, static-validation]
     if: needs.code-lint.outputs.gpu_enabled == 'true' && needs.code-lint.outputs.aiter_bench == 'true'
     runs-on: aklr-validation-gpu${{ needs.code-lint.outputs.runner_suffix }}
     # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
@@ -451,6 +469,12 @@ jobs:
           artifact-ids: ${{ env.CACHE_ARTIFACT_ID }}
           merge-multiple: true
           path: aklr-ci-staging/precompile
+      # Each matched artifact in its own directory, named after it; no match downloads nothing and succeeds.
+      - name: Download the static Triton caches
+        uses: actions/download-artifact@v4
+        with:
+          pattern: static-triton-${{ env.STACK }}-${{ github.run_attempt }}-*
+          path: aklr-ci-staging/static-triton
       - name: Bench (gpu)
         env:
           JOB_DEVICE: gpu
@@ -458,11 +482,20 @@ jobs:
           BASE: ${{ needs.code-lint.outputs.validation_base }}
         run: |
           export PRECOMPILE_DIR=$RUNNER_TEMP/precompile
+          export STATIC_TRITON_DIR=$RUNNER_TEMP/static-triton
           [[ ! -e $PRECOMPILE_DIR ]] || { echo "::error::$PRECOMPILE_DIR already exists"; exit 1; }
+          [[ ! -e $STATIC_TRITON_DIR ]] || { echo "::error::$STATIC_TRITON_DIR already exists"; exit 1; }
           mv aklr-ci-staging/precompile "$PRECOMPILE_DIR"
+          [[ ! -d aklr-ci-staging/static-triton ]] || mv aklr-ci-staging/static-triton "$STATIC_TRITON_DIR"
           rmdir aklr-ci-staging
           bash .github/scripts/validation_job.sh
-      - *stage_reports
+      - name: Stage the reports for upload
+        id: stage
+        if: ${{ !cancelled() }}
+        run: |
+          [[ ! -e aklr-ci-staging && ! -L aklr-ci-staging ]] || { echo '::error::The checkout already holds aklr-ci-staging'; exit 1; }
+          mkdir aklr-ci-staging
+          [[ ! -d $RUNNER_TEMP/gpu-reports ]] || mv "$RUNNER_TEMP/gpu-reports" aklr-ci-staging/reports
       - *summarize
       - *upload_report
       - *upload_check
@@ -471,7 +504,7 @@ jobs:
   # sglang's own code; aklr/plugins/aiter is built and checked only, its timing being aiter-test's.
   # aklr/plugins/vllm is vllm-test's.
   sglang-test:
-    needs: [code-lint, sglang-prepare]
+    needs: [code-lint, sglang-prepare, static-validation]
     if: needs.code-lint.outputs.gpu_enabled == 'true' && needs.code-lint.outputs.sglang_bench == 'true'
     runs-on: aklr-validation-gpu${{ needs.code-lint.outputs.runner_suffix }}
     timeout-minutes: 240
@@ -490,7 +523,7 @@ jobs:
   # vllm-test: the vllm image as it ships, AKLR alone installed. aklr/plugins/vllm is timed in it;
   # aklr/plugins/aiter is built and checked only, as in sglang-test.
   vllm-test:
-    needs: [code-lint, vllm-prepare]
+    needs: [code-lint, vllm-prepare, static-validation]
     if: needs.code-lint.outputs.gpu_enabled == 'true' && needs.code-lint.outputs.vllm_bench == 'true'
     runs-on: aklr-validation-gpu${{ needs.code-lint.outputs.runner_suffix }}
     timeout-minutes: 240

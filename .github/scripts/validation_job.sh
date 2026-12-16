@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # validation_job.sh: one AKLR-CI validation job in its stack's image (STACK=aiter|sglang|vllm), run from the checkout.
 #   <stack>-prepare (JOB_DEVICE=cpu, no SHARD): when VALIDATE=true, compiles what the stack's GPU job benches into
-#     PRECOMPILE_DIR (python -m aklr.core.validation._artifacts prepare); then the unit tests (TESTS) with coverage.
+#     PRECOMPILE_DIR (.github/scripts/bench_cache.py prepare); then the unit tests (TESTS) with coverage.
 #   static-validation (JOB_DEVICE=cpu, SHARD=INDEX/COUNT, INDEX from 0): python -m aklr validate --validators
-#     sanitize,verify --shard SHARD on VALIDATION_WORKERS workers.
-#   <stack>-test (JOB_DEVICE=gpu): restores PRECOMPILE_DIR (python -m aklr.core.validation._artifacts restore),
-#     then bench. The artifact module reads STACK, IMAGE, BASE and GPU_ARCHS as its defaults.
+#     sanitize,verify --shard SHARD on VALIDATION_WORKERS workers; when every validation passed and STATIC_TRITON_DIR
+#     is set, packs the Triton groups it compiled there (.github/scripts/bench_cache.py static).
+#   <stack>-test (JOB_DEVICE=gpu): restores PRECOMPILE_DIR with the shards' artifacts under STATIC_TRITON_DIR, when
+#     set (.github/scripts/bench_cache.py restore), then bench. bench_cache.py reads STACK, IMAGE, BASE and
+#     GPU_ARCHS as its defaults, and in static SHARD, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT.
 # Each validation writes its report to $REPORTS/report (the stack's plugins, or aklr/plugins/aiter in the
 # aiter image) or $REPORTS/check (aklr/plugins/aiter in the sglang and vllm images), and a few lines to
 # $REPORTS/summary.md for the job summary. REPORTS defaults to $RUNNER_TEMP/gpu-reports, read here: in a
@@ -32,8 +34,9 @@ git config --global --add safe.directory '*'
 checkout=$(git rev-parse --show-toplevel)
 reports=$(realpath -m "${REPORTS:-${RUNNER_TEMP:?}/gpu-reports}")
 precompile=${PRECOMPILE_DIR:+$(realpath -m "$PRECOMPILE_DIR")}
+static_triton=${STATIC_TRITON_DIR:+$(realpath -m "$STATIC_TRITON_DIR")}
 # Validation counts an untracked file as a change: reports and artifacts stay out of the checkout.
-for directory in "$reports" ${precompile:+"$precompile"}; do
+for directory in "$reports" ${precompile:+"$precompile"} ${static_triton:+"$static_triton"}; do
   [[ $directory/ != "$checkout"/* ]] || { echo "::error::$directory is inside the checkout $checkout"; exit 1; }
 done
 
@@ -47,7 +50,7 @@ if [[ -e $cache && -n $(ls -A "$cache") ]]; then
 fi
 mkdir -p "$reports/test-reports" "$cache"
 
-# The artifact module packs and restores these same directories of $cache (its cache_environment).
+# bench_cache.py packs and restores these same directories of $cache (its CACHES).
 export FLYDSL_RUNTIME_CACHE_DIR=$cache/flydsl-runtime FLYDSL_AUTOTUNE_CACHE_DIR=$cache/flydsl-autotune \
   TRITON_CACHE_DIR=$cache/triton XDG_CACHE_HOME=$cache/xdg AKLR_KERNEL_CACHE_DIR=$cache/aklr-kernels \
   TILELANG_CACHE_DIR=$cache/tilelang TVM_FFI_CACHE_DIR=$cache/tvm-ffi AITER_ROOT_DIR=$cache/aiter-root
@@ -89,10 +92,10 @@ echo '::endgroup::'
 # FlyDSL records up to FLYDSL_DEBUG_MAX_LOC_DEPTH (default 5) Python frames as the location of each op it traces,
 # on a cache hit too; 1 keeps the op's own line and the kernel's, and takes about a tenth off the trace time. Its
 # cache keys and compiled kernels carry no locations. The artifact binding hashes every FLYDSL_* variable, so the
-# precompile, the restore and the bench get the same value; any FLYDSL_DEBUG_*, FLYDSL_DUMP_* or FLYDSL_KTRACE_*
-# variable set (an empty one too) leaves FlyDSL's settings as given.
+# precompile, a static shard's validation and pack, the restore and the bench get the same value; any
+# FLYDSL_DEBUG_*, FLYDSL_DUMP_* or FLYDSL_KTRACE_* variable set (an empty one too) leaves FlyDSL's settings as given.
 flydsl_env=()
-if [[ -z $shard && ${VALIDATE:-} == true && -z ${!FLYDSL_DEBUG_*}${!FLYDSL_DUMP_*}${!FLYDSL_KTRACE_*} ]]; then
+if [[ ${VALIDATE:-} == true && -z ${!FLYDSL_DEBUG_*}${!FLYDSL_DUMP_*}${!FLYDSL_KTRACE_*} ]]; then
   flydsl_env=(FLYDSL_DEBUG_MAX_LOC_DEPTH=1)
 fi
 
@@ -101,8 +104,9 @@ fi
 if [[ $JOB_DEVICE == gpu && ${VALIDATE:-} == true ]]; then
   echo '::group::Restore the CPU precompile'
   restored=0
-  env "${flydsl_env[@]}" python3 -m aklr.core.validation._artifacts restore --cache-dir "$cache" \
-    --artifact-dir "$precompile" --summary "$reports/summary.md" || restored=$?
+  env "${flydsl_env[@]}" python3 .github/scripts/bench_cache.py restore --cache-dir "$cache" \
+    --artifact-dir "$precompile" ${static_triton:+--static-triton-dir "$static_triton"} \
+    --summary "$reports/summary.md" || restored=$?
   echo '::endgroup::'
   if [[ $restored != 0 ]]; then
     echo "::error::The CPU precompile was not restored (exit $restored); nothing was benched"
@@ -134,7 +138,7 @@ if [[ $JOB_DEVICE == cpu && -z $shard ]]; then
   precompiled=0
   if [[ ${VALIDATE:-} == true ]]; then
     echo '::group::Compile the GPU job'"'"'s bench on CPU'
-    env "${flydsl_env[@]}" python3 -m aklr.core.validation._artifacts prepare --cache-dir "$cache" \
+    env "${flydsl_env[@]}" python3 .github/scripts/bench_cache.py prepare --cache-dir "$cache" \
       --artifact-dir "$precompile" --summary "$reports/summary.md" || precompiled=$?
     echo '::endgroup::'
     [[ $precompiled == 0 ]] || echo "::error::The CPU precompile failed (exit $precompiled); the GPU job cannot start"
@@ -174,7 +178,7 @@ if [[ -n $shard ]]; then
   export PATH=$state/validation-deps/bin:$PATH
   echo '::endgroup::'
   # sanitize and verify of this shard's share; an empty share still writes its report.
-  validate=(python3 -m aklr validate --validators 'sanitize,verify'
+  validate=(env "${flydsl_env[@]}" python3 -m aklr validate --validators 'sanitize,verify'
     --workers "$VALIDATION_WORKERS" --shard "$shard" "${flags[@]}")
 else
   validate=(env "${flydsl_env[@]}" python3 -m aklr validate "${flags[@]}" --validators bench)
@@ -216,12 +220,25 @@ if busy:
 PY
 }
 
+# pack_static: once every validation of a shard passed, the Triton groups it compiled, for the GPU jobs.
+pack_static() {
+  [[ -n $shard && -n $static_triton ]] || return 0
+  echo '::group::Pack the Triton groups the shard compiled'
+  local packed=0
+  env "${flydsl_env[@]}" python3 .github/scripts/bench_cache.py static --cache-dir "$cache" \
+    --artifact-dir "$static_triton" --summary "$reports/summary.md" || packed=$?
+  echo '::endgroup::'
+  [[ $packed == 0 ]] || echo "::error::The shard's Triton groups were not packed (exit $packed)"
+  return "$packed"
+}
+
 if [[ $STACK == aiter ]]; then
   echo '::group::Validate aklr/plugins/aiter'
   code=0
   "${validate[@]}" --under aklr/plugins/aiter --out "$reports/report" || code=$?
   echo '::endgroup::'
   summarize "$reports/report" "${REPORT_ARTIFACT:-}" || code=$((code ? code : 1))
+  [[ $code != 0 ]] || pack_static || code=$?
   exit "$code"
 fi
 : "${PLUGINS:?}"
@@ -243,4 +260,6 @@ failures() { # <exit code> <what was validated> <its log>
 }
 failures "$plugins" "plugins ($PLUGINS)" "$state/report.log"
 failures "$ops" "aklr/plugins/aiter (${check_flags[*]:-sanitize, verify})" "$state/check.log"
-exit $((plugins ? plugins : ops))
+code=$((plugins ? plugins : ops))
+[[ $code != 0 ]] || pack_static || code=$?
+exit "$code"

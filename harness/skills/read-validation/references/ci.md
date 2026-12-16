@@ -22,8 +22,10 @@ Sources: `.github/workflows/ci.yaml` (`aiter-prepare`, `sglang-prepare`, `vllm-p
   `bench-cache-<stack>-<attempt>`, then runs unit tests with coverage. `static-validation` shards
   `sanitize` and `verify` on CPU (`<stack>-static-<index>`), planned from the audit report and weighed
   by `schema_weight`, the same weight `--shard` splits a scope by.
-  `<stack>-test` runs only `bench` on a GPU after `code-lint` and its own prepare job. A missing cache fails
-  it, and a partial cache makes bench compile the misses.
+  `<stack>-test` runs only `bench` on a GPU after `code-lint`, its own prepare job and every static shard
+  succeeded. A missing prepare cache fails it, and a partial cache makes bench compile the misses. It also
+  restores the native Triton cache each of its stack's shards uploaded in the same attempt; a shard a partial
+  rerun did not run again supplies none, and bench compiles its kernels.
 - A stack gets shards and a GPU job only when it validates a bench path: its own plugins', or, for `sglang`
   and `vllm`, `aklr/plugins/aiter`'s, checked in their images. A change to `aklr/plugins/sglang` schemas
   alone runs `sglang-test` and skips `aiter-test` and `vllm-test`. `coverage-report` fails the run unless
@@ -55,6 +57,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-prepare`, `sglang-prepare`, `vllm-p
   `verify` for its share of the stack's plugins (`index` from 0), even when its share is empty. `sglang` and
   `vllm` shards also upload `validation-check-cpu-aiter-<stack>-<index>of<count>-<attempt>` for
   `aklr/plugins/aiter` in their images. Read every shard of a stack: one shard's report covers only its share.
+  A shard that passed also uploads its Triton cache, `static-triton-<stack>-<attempt>-<index>of<count>`.
 - The prepare jobs upload `unittest-<stack>-cpu-<attempt>-logs` and `coverage-<stack>-cpu-<attempt>`.
 - A rerun uploads new names under its own attempt, and the run keeps the earlier attempts' artifacts. A job
   the rerun did not run again keeps its artifact from the attempt that ran it: for each name without its
