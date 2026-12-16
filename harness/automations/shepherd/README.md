@@ -296,25 +296,27 @@ times out on `main` starts `diagnose-stops`.
 
 ## Weekly book change
 
-`weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
-`book-weekly` is open. Otherwise a script reads the pull requests merged into `main` in whole UTC days up to the day
-before the run, from the day after the newest merged book pull request's window, or where the earliest unmerged one
-started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`): what their
-descriptions gave up or did not run, their review threads, their fix and revert commits, and `main`'s later fixes of
-their files. Its agent changes the book by those alone and leaves it smaller than it found it, by no set amount
-(`maintenance/book_budget.py --check --weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
-book's pages, the case pages' mappings to kernels and the measured points under `harness/scripts/kernel_book/`
-(`maintenance/`, `CONTRIBUTING.md` and the scripts included) is refused.
-A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
-`book-gpu-verify` runs them on a CI GPU node (`aklr-safe`, `gpu_job.sh`, at most 150 minutes, medium priority),
-each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-book-update` then starts on the pull
-request: it keeps what both GPUs confirmed, with their values, takes back or rewrites the rest, and makes the pull
-request ready for review; a script refuses a pull request that still holds a claim that did not pass. One GPU check
-a pull request: GitHub starts no workflow when that update ends, so it writes no new claim. A person reviews and
-merges it; a window whose pull request is closed unmerged is read again,
-whole, and a window is at most 21 days: a longer one is read three weeks at a time.
+`weekly-book-update` has a daily timer (21:13 Beijing time). It does nothing while a pull request labeled
+`book-weekly` is open, or until a whole week has passed after the newest finished window; a backlog is read a week a
+day until it is caught up (`scripts/book_week.py` decides the phase and the window, `book-weekly/<since>_<until>` in
+the branch name). A script reads the week's pull requests that changed `aklr/plugins/` (their descriptions' tradeoffs
+and limits, the review threads their authors answered, their fix and revert commits, `main`'s later fixes of their
+files) and the case pages whose numbers `main` no longer stores (`book_case_kernels.py`'s DRIFT). Its agent decides
+every candidate, refreshes drifted pages until five are refreshed, each with a claim, and keeps the book from growing;
+a post-step refuses a run whose decisions `book_weekly.py decisions` fails, or that changed the book with no pull
+request. It opens one draft pull request that changes the book's pages, their kernel mappings and the measured points
+alone. A change only a GPU can confirm goes with a claim and a throwaway test; `book-gpu-verify` runs them on a whole
+GPU node of a development workspace (`crusoe-hyperloom-dev`, waiting in its queue at most 150 minutes, at SaFE's
+default priority), each on two GPUs, and `weekly-book-update` then keeps what both GPUs confirmed, takes back or
+rewrites the rest and makes the pull request ready for review. A person reviews and merges it. A window is finished by
+its merged pull request, or by an opening run on `main` that decided every candidate and changed nothing (the
+`book-weekly-window` artifact); a window whose pull request is closed unmerged is read again.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
+- **Hand a run on by hand**: `workflow_run` runs `main`'s files and follows runs on `main` alone, so a run on another
+  ref (or one GitHub's chain of three did not reach) goes on with `gh workflow run book-gpu-verify.yaml --ref <ref> -f
+  claims_run=<the opening run>`, then `gh workflow run weekly-book-update.lock.yml --ref <ref> -f verify_run=<that
+  GPU check>`.
 - **Stop**: disable `weekly-book-update` (and `book-gpu-verify`) on GitHub.
 - **Failure**: a run of `weekly-book-update` that fails or times out on `main` (an agent cut off, a refused
   change, a push that did not land) starts `diagnose-stops`; no job of the run starts it.
@@ -336,7 +338,7 @@ whole, and a window is at most 21 days: a longer one is read three weeks at a ti
 | [`scripts/pr_maintenance.py`](scripts/pr_maintenance.py) | Checks the requester and the pull request for `shepherd` and `maintain-pull-requests`. Maintenance and stack upgrades share the checks in `workflows/shared/code-lint.md`. |
 | [`scripts/release.py`](scripts/release.py) | What the two fortnightly workflows run without a model: which phase a run is in, the build, the draft, the report, the publishing. |
 | [`scripts/book_week.py`](scripts/book_week.py), [`scripts/book_verify.py`](scripts/book_verify.py) | What the weekly book change runs without a model: `book_week.py` decides a run's phase and window; `book_verify.py` checks the claims, runs them on a GPU in `book-gpu-verify` and refuses a pull request that changes more than the book or keeps a claim that did not pass. |
-| [`.github/workflows/book-gpu-verify.yaml`](../../../.github/workflows/book-gpu-verify.yaml) | The book's GPU check, written by hand there: when a `weekly-book-update` run ends, it runs that run's claims on a CI GPU node and hands only results back. |
+| [`.github/workflows/book-gpu-verify.yaml`](../../../.github/workflows/book-gpu-verify.yaml) | The book's GPU check, written by hand there: when a `weekly-book-update` run ends, it runs that run's claims on a GPU node of a development workspace and hands only results back. |
 
 ## Enable it
 

@@ -148,6 +148,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "base_e": True},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's DSA top-k merge shrunk, a one-rank group (the generic tests draw one rank's inputs): 4 rows of
+    # 8 columns, vLLM's logits the strided rows of the indexer's buffer
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_merge@1.0",
+        axes={"n_rows": 4, "width": 8, "topk": 2048},
+        dtypes={
+            "logits": "float32",
+            "topk_indices": "int32",
+            "row_starts": "int32",
+            "ids": "int32",
+            "counts": "int32",
+        },
+        attrs={"dcp_size": 1, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
     # a layer reading one bank row
     PointSpec(
@@ -684,6 +699,33 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         axes={"n_tokens": 3, "n_heads": 12, "head_dim": 32},
         dtypes={"q": "float8_e4m3fn", "out": "float8_e4m3fn"},
         attrs={"out_heads": 16},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
+    # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_sparse_mla@1.0",
+        axes={"n_tokens": 40, "n_heads": 32, "topk": 256, "n_reqs": 3, "table_width": 4, "n_rows": 17408},
+        dtypes={
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "topk_indices": "int32",
+            "req_id": "int32",
+            "block_table": "int32",
+            "out": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={"dcp_size": 8, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's DSA top-k merge under DCP8: four rows of 8 * 2048 gathered keys
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_select@1.0",
+        axes={"n_rows": 4},
+        dtypes={"gathered": "int64", "ids": "int32"},
+        attrs={"dcp_size": 8, "topk": 2048},
         layout_variant_name="row_major",
     ),
 )

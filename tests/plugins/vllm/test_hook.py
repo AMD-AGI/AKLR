@@ -2538,7 +2538,8 @@ def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_o
 
 
 @pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
-def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(rows, taken):
+def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(monkeypatch, rows, taken):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
 
 
