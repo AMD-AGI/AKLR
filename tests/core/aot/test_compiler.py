@@ -44,7 +44,8 @@ def test_a_compiler_is_only_for_a_target_it_supports(target):
 def test_a_hip_kernel_compiled_ahead_is_the_library_its_first_call_on_the_gpu_loads(
     monkeypatch, hip_compiler
 ):
-    schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
+    source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_reuse")
+    schema = OpCase.of("gemm@1.0").schema(source, language="hip")
     compiler = Compiler(MI355X)
     library = compiler.compile_hip(schema)
 
@@ -64,7 +65,8 @@ def test_a_kernel_in_another_language_has_no_hip_package_to_compile(hip_compiler
 
 
 def test_a_hip_kernel_compiles_ahead_only_if_its_targets_match_the_compilers(hip_compiler):
-    schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
+    source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_target")
+    schema = OpCase.of("gemm@1.0").schema(source, language="hip")
     other = DeviceTarget.from_names("gfx942", "MI300X")
     schema = schema.model_copy(update={"kernel": schema.kernel.model_copy(update={"targets": (other,)})})
     with pytest.raises(ValueError, match=r"gfx942/MI300X.*not gfx950/MI355X"):
