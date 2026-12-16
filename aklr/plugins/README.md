@@ -381,6 +381,23 @@ into slots through vLLM's block table itself.
 - With `--monokernel` off vLLM's standard forward runs, and the route is never reached.
 - `AKLR_DISABLE=deepseek_v41_mono_layer@1.0` turns it off.
 
+## DeepSeek-V4.1-Flash's DSpark draft prep on vLLM, routes with no op behind them
+
+`vllm/models/deepseek_v41/draft_prep/` (vLLM 0.35.0): what runs between the target's sampling and the draft's first
+layer, in fewer launches, every byte written vLLM's. They change which of vLLM's kernels run and how often, not what
+is written, so they have no contract and no `aklr validate`; they are checked against vLLM's calls in their tests
+(`tests/plugins/vllm/test_deepseek_v41_draft_prep.py`) and by running the model.
+
+- `context_kv` (inside the draft's graph): the three draft layers take one MXFP8 quantization of the projected
+  target rows; each layer's context K/V goes in through vLLM's insert with the discarded query left unfilled; the
+  projection's norm writes the speculator's hidden-state rows itself.
+- `inputs`, `swa_meta` (eager): the three KV cache groups' `prepare_dflash_inputs`, and the token-to-request map with
+  the groups' sliding-window metadata, each one launch of vLLM's own Triton kernel with a dimension of groups
+  (`kernels.py`). Each is compared with vLLM's launches byte by byte at its first call of a shape; vLLM's run where
+  a byte differs.
+- No choice reaches a collective. `AKLR_DISABLE=<module's ROUTE_ID>` (`deepseek_v41_draft_context_kv@1.0`,
+  `deepseek_v41_draft_inputs@1.0`, `deepseek_v41_draft_swa_meta@1.0`) turns a module off.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:
