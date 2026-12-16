@@ -60,6 +60,24 @@ class TestPoolDistributions:
         pages[7, -1] = 0xFF
         assert not distribution.contains(pool, "uint8")
 
+    def test_ring_slots_run_through_one_block(self) -> None:
+        """A step's ring slots: one block past the null block, consecutive rows mod the ring from any row, so no
+        slot is another's or the first's predecessor's; a slot of another block, or out of turn, is out."""
+        distribution = semantics.RingSlotsDistribution(blocks=5, ring=8)
+        starts = set()
+        for seed in range(32):
+            slots = distribution.sample((6,), "int64", torch.Generator().manual_seed(seed))
+            assert slots.dtype == torch.int64 and distribution.contains(slots, "int64")
+            block = int(slots[0]) // 8
+            assert 1 <= block < 5 and torch.equal(slots, block * 8 + (slots[0] % 8 + torch.arange(6)) % 8)
+            starts.add(int(slots[0]) % 8)
+        assert len(starts) > 4
+        assert not distribution.contains(torch.tensor([9, 10, 19]), "int64")
+        assert not distribution.contains(torch.tensor([9, 11, 12]), "int64")
+        assert not distribution.contains(torch.tensor([1, 2, 3]), "int64")
+        with pytest.raises(ValueError):
+            distribution.sample((8,), "int64", torch.Generator())
+
     def test_byte_pool_covers_its_range(self) -> None:
         """A uint8 int_range 0..63 pool takes every value in range and none outside."""
         distribution = semantics.IntRangeDistribution(lo=0, hi=63)

@@ -73,16 +73,7 @@ def _shared(description, shape, dtype, distribution, *, weight=False):
 _LAYER_INPUTS = {
     name: spec
     for name, spec in _MONO.inputs.items()
-    if name
-    not in (
-        "topk_indices",
-        "comp_cache",
-        "comp_block_table",
-        "x_partial",
-        "out_partial",
-        "shard_in",
-        "shard_out",
-    )
+    if name not in ("topk_indices", "comp_cache", "comp_block_table")
 }
 _INDEX_INPUTS = {
     # vLLM's: the index keys' pages are blocks of the same buffer as both pools'
@@ -171,7 +162,9 @@ DEEPSEEK_V41_MONO_INDEX_LAYER = OpContract(
         "position p sees keys 0 .. p (p + 1 of them; with more than "
         f"{DENSE_KEYS}, only its candidate blocks' keys), each scored sum over heads of relu(q_h . k) w_h on the "
         f"decoded MXFP4 values; its top-{TOPK} keys by score (every key, in order, where it sees {TOPK} or fewer) go "
-        "into topk_indices, -1 past them, and its attention reads them as deepseek_v41_mono_layer reads a row's top-k."
+        "into topk_indices, -1 past them, and its attention reads them as deepseek_v41_mono_layer reads a row's top-k. "
+        "The hand-offs to and from the layers around it (x_partial, out_partial, shard_in, shard_out) are "
+        "deepseek_v41_mono_layer's."
     ),
     op_type="index_layer",
     axes={

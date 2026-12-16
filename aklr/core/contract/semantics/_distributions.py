@@ -677,6 +677,44 @@ class PackedRequestRowsDistribution(Distribution):
         return bool(((tensor >= 0) & (tensor <= self._hi())).all())
 
 
+class RingSlotsDistribution(Distribution):
+    """A step's rows' slots in one request's ring of ``ring`` rows, as vLLM's compressor state keeps a request's
+    consecutive positions: one ring block b in [1, blocks) (block 0 is vLLM's null block), row t at b * ring +
+    (k + t) % ring from a row k. Fewer rows than the ring: no row's slot is another's or the first row's
+    predecessor's, b * ring + (k - 1) % ring."""
+
+    kind: Literal["ring_slots"] = "ring_slots"
+    blocks: str | int
+    ring: int = 8
+    expr_fields = ("blocks",)
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        (rows,) = shape
+        if rows >= self.ring or self.blocks < 2:
+            raise ValueError(f"{rows} rows in a ring of {self.ring} of {self.blocks} blocks")
+        block = int(torch.randint(1, self.blocks, (1,), generator=generator))
+        first = int(torch.randint(0, self.ring, (1,), generator=generator))
+        slots = block * self.ring + (first + torch.arange(rows)) % self.ring
+        return slots.to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        import torch
+
+        slots = tensor.long().flatten()
+        if not len(slots):
+            return True
+        if len(slots) >= self.ring:
+            return False
+        block, first = slots[0] // self.ring, slots[0] % self.ring
+        turns = block * self.ring + (first + torch.arange(len(slots), device=slots.device)) % self.ring
+        return bool(0 < block < self.blocks) and bool(torch.equal(slots, turns))
+
+
 _PAGE = 64  # KV slots a page (SGLang's --page-size)
 
 
@@ -1030,6 +1068,7 @@ DistributionUnion = Annotated[
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
+    | RingSlotsDistribution
     | VerifyBatchDistribution,
     Field(discriminator="kind"),
 ]

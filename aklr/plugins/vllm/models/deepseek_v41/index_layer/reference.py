@@ -63,23 +63,39 @@ def _mxfp4(x):
     return (grid * _pow2(code)).flatten(-2)
 
 
-def _keys(call, n):
-    """[n, 128] float32: the request's first n index keys decoded from aiter's MXFP4 pages."""
-    cache = call["index_k"]
+def _key_bytes(cache, slots):
+    """(value bytes, E8M0 code bytes) offsets [len(slots), 64] / [len(slots), 4] of aiter's MXFP4 keys at slots
+    (each >= 0) within their pages, and the pages [len(slots), 1]."""
     page = cache.shape[1]
-    flat = cache.reshape(cache.shape[0], -1)
-    i = torch.arange(n, device=flat.device)
-    at = call["index_block_table"][0].long()[i // page][:, None]
-    e = (i % page)[:, None]
+    slots = slots.long()
+    at, e = (slots // page)[:, None], (slots % page)[:, None]
     run, lane = e // 32, e % 32
-    b = torch.arange(INDEX_DIM // 2, device=flat.device)
-    values = flat[at, run * 2048 + (b // 16) * 512 + lane * 16 + b % 16]
-    s = torch.arange(INDEX_DIM // 32, device=flat.device)
-    codes = flat[at, page * 64 + run * 128 + (s % 2) * 64 + lane * 2 + s // 2]
+    b = torch.arange(INDEX_DIM // 2, device=slots.device)
+    s = torch.arange(INDEX_DIM // 32, device=slots.device)
+    values = run * 2048 + (b // 16) * 512 + lane * 16 + b % 16
+    codes = page * 64 + run * 128 + (s % 2) * 64 + lane * 2 + s // 2
+    return values, codes, at
+
+
+def _key_values(cache, slots):
+    """[len(slots), 128] float32: aiter's MXFP4 keys at slots (each >= 0) decoded, and their 32-groups' scales."""
+    flat = cache.reshape(cache.shape[0], -1)
+    values, codes, at = _key_bytes(cache, slots.to(flat.device))
     table = torch.tensor(_E2M1, device=flat.device)
-    v = values.long()
+    v = flat[at, values].long()
     decoded = torch.stack((table[v & 15], table[v >> 4]), dim=-1).flatten(-2)
-    return decoded * _pow2(codes).repeat_interleave(32, -1)
+    scales = _pow2(flat[at, codes]).repeat_interleave(32, -1)
+    return decoded * scales, scales
+
+
+def _keys(call, n, cache=None):
+    """[n, 128] float32: the request's first n index keys decoded from aiter's MXFP4 pages (``cache``, else the
+    call's)."""
+    cache = call["index_k"] if cache is None else cache
+    i = torch.arange(n, device=cache.device)
+    page = cache.shape[1]
+    slots = call["index_block_table"][0].long().to(cache.device)[i // page] * page + i % page
+    return _key_values(cache, slots)[0]
 
 
 def _visible(call, t, n):
@@ -96,9 +112,11 @@ def _visible(call, t, n):
     return seen
 
 
-def _selection(calls, rank):
+def _selection(calls, rank, ratio=1, cache=None):
     """(topk_indices, scores) of rank's call: each row's top-TOPK keys by index score (every key, in
-    order, for a row seeing TOPK or fewer), -1 past them; its scores, -inf at the keys it does not see."""
+    order, for a row seeing TOPK or fewer), -1 past them; its scores, -inf at the keys it does not see. A row at
+    position p sees (p + 1) // ratio keys of the index cache (``cache``, else the call's); with candidates (ratio 1)
+    past DENSE_KEYS, its candidate blocks' alone."""
     call = calls[rank]
     seam, _, _, qr = _front(calls, rank)
     q = _bf(_mxfp8(qr) @ _mx_weight(call["index_wqb"], call["index_wqb_scale"]).T).unflatten(
@@ -108,14 +126,16 @@ def _selection(calls, rank):
     turned = _bf(_rope(q[..., _ROPE_DIM:], cos[:, None], sin[:, None]))
     q = _mxfp4(torch.cat((q[..., :_ROPE_DIM], turned), dim=-1))
     weights = _bf(seam[4] @ call["index_weights_proj"].float().T) * _WEIGHT_SCALE
-    lens = (call["positions"].long() + 1).tolist()
-    keys = _keys(call, max(lens))
+    lens = ((call["positions"].long() + 1) // ratio).tolist()
+    keys = _keys(call, max(lens), cache).to(q.device)
     rows = len(lens)
     topk = torch.full((rows, TOPK), -1, dtype=torch.int32, device=q.device)
     scores = torch.full((rows, keys.shape[0]), float("-inf"), device=q.device)
     for t, n in enumerate(lens):
         row = (torch.relu(q[t] @ keys[:n].T) * weights[t, :, None]).sum(0)
-        scores[t, :n] = torch.where(_visible(call, t, n), row, float("-inf"))
+        if "candidates" in call:
+            row = torch.where(_visible(call, t, n), row, float("-inf"))
+        scores[t, :n] = row
         if n <= TOPK:
             topk[t, :n] = torch.arange(n, device=q.device)
             continue

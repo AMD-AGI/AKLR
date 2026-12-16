@@ -165,10 +165,13 @@ def _defers(self, layer, runner, rows):
     nxt, leaves = self.next_layer, False
     if nxt is not None and not runner.merges(rows) and not _hooked(layer, nxt):
         mono = nxt.mono
-        if mono is not None and not mono.ffn_only and nxt.attn.indexer is None:
+        if mono is not None and not mono.ffn_only:
             capturing = torch.cuda.is_current_stream_capturing()
             ratio = nxt.attn.compress_ratio
             key = (runner.device, rows, ratio, True, runner.experts, runner.topk, runner.swa_width, capturing)
+            if nxt.attn.indexer is not None:  # an index layer's call: its op's key (index_layer.api)
+                op = "index" if nxt.attn.compressor is None else ("candidate", "compress_index")[ratio - 1]
+                key = (op, runner.device, rows, True, capturing)
             leaves = _verdict(key) is None and mono._whole_step(nxt, rows)[0] is None
     _DEFERS[id(runner)] = leaves
     return FallbackReason.OUT_OF_CONTRACT
@@ -242,12 +245,15 @@ def _forward(
             "aklr DeepSeek-V4.1 mono layer: a layer left its MoE output as partials for a call that does not take "
             "them (AKLR_DISABLE=deepseek_v41_mono_layer@1.0 runs vLLM's runner)"
         )
-    if select is not None and left is None and outs is None and not defer:
+    if select is not None and outs is None and not defer:
         from aklr.plugins.vllm.models.deepseek_v41.index_layer.api import serve
 
         reason = serve(self, w, select, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
-                       swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, _agreed)  # fmt: skip
+                       swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, _agreed,
+                       left if takes else None, leaves)  # fmt: skip
         if not isinstance(reason, FallbackReason):
+            if leaves:
+                _LEFT[x.device] = (reason[0].data_ptr(), rows, rows <= SHARD_ROWS)
             return reason
     reason = _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
                     swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer,
