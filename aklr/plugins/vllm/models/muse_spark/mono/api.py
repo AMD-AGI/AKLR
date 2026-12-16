@@ -8,7 +8,7 @@ their buffers and peers) and FlyDSL kernels (``kernels/``), which its loader imp
 its checks. The route answers that loader with the same modules of ``kernels/`` here, a copy of vLLM 0.35.0's
 (``VENDORED.md``): vLLM's host side, checks and choice of steps run as they are, and what they launch is the copy.
 vLLM calls its loader under ``--monokernel`` alone, so a server without the flag never reaches the route, and AKLR
-passes the flag for no model.
+adds the flag to no command.
 
 The DSpark drafter's kernel is not replaced: vLLM imports it in a statement of its own (``maybe_attach_drafter``),
 and its launch stays vLLM's."""
@@ -32,8 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 ROUTE_ID = "muse_spark_mono_kernels@1.0"
 # the modules vLLM's loader hands its host side
 KERNELS = ("k3", "k5", "k5m", "attn_frag")
-# The files of vLLM 0.35.0's ``vllm/models/muse_spark/amd/mono/`` (tag v0.35.0, 4cc0dd4cb95e) the copy stands in
-# for, by sha256: the host side that calls the kernels, and the kernel files ``kernels/`` here was copied from.
+# The files of vLLM 0.35.0's ``vllm/models/muse_spark/amd/mono/`` (tag v0.35.0, 4cc0dd4cb95e) by sha256: the host
+# side, which calls the kernels, and the kernel files, which ``kernels/`` here is a copy of.
 UPSTREAM = {
     "__init__.py": "545c5ece5ec3ad8144efa1ce072de83e2bd989d31c7aaab199bb74faa9ad596f",
     "decoder.py": "e717db4a15e370821a94a4510d7f5649d67bc57a375a4c174b62ee50a4476c57",

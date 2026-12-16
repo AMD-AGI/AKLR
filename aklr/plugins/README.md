@@ -368,12 +368,14 @@ host side then launches the copy: the deployments it refuses, the steps it takes
 stock path are vLLM's own decisions, unchanged.
 
 - On only when all hold:
-  - `--monokernel` is passed: vLLM calls its loader under the flag alone, and AKLR passes the flag for no model
-    (the daily 8K/1K e2e recipe does not);
+  - `--monokernel` is passed: vLLM calls its loader under the flag alone, and AKLR adds the flag to no command.
+    Of the recipes here, AgentX's for the model passes it at its TP8 points with `--max-num-seqs` 1 and 2, in
+    both modes, so its AKLR-on server launches the copy there; the mono CI's passes it on the baseline side
+    alone; the daily 8K/1K e2e recipe does not;
   - `AKLR_VLLM_PLUGIN=1` (the routes' switch), and not `AKLR_DISABLE=1`;
-  - vLLM is 0.35.0, and the files of its `mono` package that the copy stands in for are the release's
-    (`api.UPSTREAM`, by sha256): a patched build that still reports 0.35.0 keeps its own kernels, and the log
-    names the files that differ;
+  - vLLM is 0.35.0, and its `mono` package holds the release's files (`api.UPSTREAM`, by sha256: the host side
+    that calls the kernels, and the kernel files the copy was taken from): a patched build that still reports
+    0.35.0 keeps its own kernels, and the log names the files that differ;
   - `AKLR_DISABLE` does not list `muse_spark_mono_kernels@1.0` (the id names the route for that alone).
 - Every rank decides alike, from the installed files and the server's environment. A copy that does not import
   answers vLLM's loader as vLLM's own kernels would, with the reason, and vLLM refuses the deployment on every
@@ -385,8 +387,10 @@ stock path are vLLM's own decisions, unchanged.
   `aklr validate`; they are checked by running the model with `--monokernel`, AKLR off and on. The files are
   vLLM's byte for byte, so the two servers launch the same kernels; `VENDORED.md` lists AKLR's changes to them
   (none yet), each marked `aklr:` in the code.
-- A step vLLM's monokernel takes does not run vLLM's layer loop, so AKLR's routes on the decoder layers are not
-  reached in it.
+- A step vLLM's monokernel takes runs layers 1 to 60 as its launches, not through vLLM's layer loop, so AKLR's
+  routes on what those layers call are not reached in it. What its host side still calls of vLLM keeps its
+  routes: layer 0, layer 1 through its attention, and layer 61 from its attention on. So does every step the
+  monokernel leaves to vLLM's stock path.
 - Tests: `tests/plugins/vllm/test_muse_spark_mono.py`: the route against a stand-in for vLLM's package, the copy
   against the release's digests and, where vLLM is installed, the installed package against them.
 
