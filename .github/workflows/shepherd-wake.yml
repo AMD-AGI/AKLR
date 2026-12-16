@@ -1,0 +1,70 @@
+name: shepherd-wake
+
+run-name: >-
+  shepherd-wake ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }} completed
+
+on:
+  workflow_run:
+    workflows: [run-on-safe]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: >-
+    shepherd-wake ${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }} completed
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
+    runs-on: aklr-shepherd
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      resume: ${{ steps.preflight.outputs.resume }}
+      issue: ${{ steps.preflight.outputs.issue }}
+      run_id: ${{ steps.preflight.outputs.run_id }}
+      attempt: ${{ steps.preflight.outputs.attempt }}
+    steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            harness/automations/shepherd/scripts
+      - id: preflight
+        name: Check the wake
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -I harness/automations/shepherd/scripts/wake_preflight.py preflight
+          --allowed-bot 'aklr-shepherd[bot]'
+  resume:
+    name: resume
+    needs: [preflight]
+    if: >-
+      !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.resume == 'true'
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/shepherd.lock.yml
+    with:
+      resume_issue: ${{ needs.preflight.outputs.issue }}
+      resume_run_id: ${{ needs.preflight.outputs.run_id }}
+      resume_attempt: ${{ needs.preflight.outputs.attempt }}
+    secrets:
+      SHEPHERD_APP_PRIVATE_KEY: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+      SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+      SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+      SHEPHERD_LLM_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
