@@ -289,7 +289,7 @@ def test_a_schema_on_several_ranks_compiles_its_baseline_by_one_aot_command_and_
     }
     assert all(task.cost == float("inf") for task in commands)
     assert [(task.key, task.covers) for task in tasks if task.backend == "flydsl" and not task.heavy] == [
-        (one_rank, (one_rank,))
+        (f"{one_rank} [baseline]", (one_rank,))
     ]
     by_schema = {outcome.key: outcome for outcome in outcomes if outcome.role == "candidate"}
     assert {key: outcome.status for key, outcome in by_schema.items()} == {
@@ -687,3 +687,29 @@ def test_replay_plan_skips_building_candidate_when_only_replaying_baseline(
     assert built_calls == []
     assert baseline_calls == [schema.name]
     assert len(results) == 1 and results[0].role == "baseline" and results[0].status == "compiled"
+
+
+def test_bench_tasks_isolates_candidate_and_baseline_replays_into_separate_tasks(tmp_path, any_toolchain):
+    from dataclasses import replace
+
+    from aklr.core.validation.validators.bench._aot import bench_tasks
+    from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
+    from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent
+    from aklr.core.validation.validators.bench._plan._plan import SchemaPlan
+    from aklr.core.validation.validators.bench.validator import BenchValidator
+
+    path = toy_gemm(tmp_path, "toy", "def run(**_):\n    pass\n", "flydsl")
+    plan = BenchValidator((), timed=False).plan(scope_of(tmp_path, [path]), MI355X)[0]
+    workload = replace(plan.workloads[0], opponent=BaselineOpponent(baseline="toy"))
+    plan = SchemaPlan(path="toy.json", schema=plan.schema, workloads=(workload,))
+    tasks, _ = bench_tasks(Compiler(MI355X), [plan], MeasurementProfile())
+    flydsl_tasks = [(task.key, task.role) for task in tasks if task.backend == "flydsl"]
+    assert ("toy.json", "candidate") in flydsl_tasks
+    assert ("toy.json [baseline]", "baseline") in flydsl_tasks
+
+
+def test_mla_decode_baselines_declare_module_mla_metadata():
+    from aklr.plugins.aiter.provider.mla.baseline import MlaDecodeFwdBaseline, MlaDecodeFwdCprrBaseline
+
+    assert "module_mla_metadata" in MlaDecodeFwdBaseline.aiter_modules
+    assert "module_mla_metadata" in MlaDecodeFwdCprrBaseline.aiter_modules

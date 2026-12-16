@@ -22,6 +22,7 @@ import importlib.util
 import json
 import os
 import pickle
+import signal
 import subprocess
 import sys
 import tempfile
@@ -470,7 +471,7 @@ class Compiler:
         unique: dict[str, CompileTask] = {}
         for task in tasks:
             unique.setdefault(task.key, task)
-        ordered = sorted(unique.values(), key=lambda task: task.cost, reverse=True)
+        ordered = sorted(unique.values(), key=lambda task: (task.heavy, task.cost), reverse=True)
         results: list[CompileResult] = []
         with ExitStack() as stack:
             if scratch is None:
@@ -568,6 +569,8 @@ def _results_of(task: CompileTask, process: ProcessResult, record: Mapping[str, 
     if process.error is not None:
         return [CompileResult(status="failed", reason=f"the worker did not start: {process.error}", **base)]
     if process.returncode != 0 or "results" not in record:
+        if process.returncode == -signal.SIGABRT and "no ROCm-capable device is detected" in tail:
+            return [CompileResult(status="fallback", reason=f"native ROCm call on CPU: {tail}", **base)]
         return [
             CompileResult(
                 status="failed", reason=f"the worker ended with exit {process.returncode}: {tail}", **base

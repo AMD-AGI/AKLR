@@ -22,6 +22,41 @@ def test_submit_returns_a_future_holding_the_result_after_wait():
     assert results == [1024]
 
 
+def test_light_tasks_do_not_starve_a_waiting_heavy_task():
+    started = []
+    started_lock = Lock()
+    release_first = Event()
+    first_entered = Event()
+    second_entered = Event()
+
+    def first_heavy():
+        first_entered.set()
+        release_first.wait(timeout=10)
+        return "h1"
+
+    def second_heavy():
+        second_entered.set()
+        time.sleep(0.15)
+        return "h2"
+
+    def record(name):
+        with started_lock:
+            started.append(name)
+        return name
+
+    with AsyncCompile(4) as compile:
+        compile.submit("h1", first_heavy, slots=2)
+        compile.submit("h2", second_heavy, slots=2)
+        assert first_entered.wait(timeout=5) and second_entered.wait(timeout=5)
+        compile.submit("h3", record, "h3", slots=2)
+        time.sleep(0.05)
+        for i in range(4):
+            compile.submit(f"l{i}", record, f"l{i}", slots=1)
+        release_first.set()
+        compile.wait()
+    assert started[0] == "h3", started
+
+
 def test_a_repeated_key_returns_the_first_future_without_running_again():
     calls = []
     with AsyncCompile(2) as compile:

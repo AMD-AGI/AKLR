@@ -15,6 +15,7 @@ import signal
 import subprocess
 import tempfile
 import time
+from collections import deque
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -86,6 +87,7 @@ class AsyncCompile:
         self._lock = Lock()
         self._slots_freed = Condition(self._lock)
         self._used_slots = 0
+        self._waiters: deque[object] = deque()
         self._closed = False
 
     def __enter__(self) -> Self:
@@ -107,17 +109,23 @@ class AsyncCompile:
             if self._closed:
                 raise RuntimeError("AsyncCompile is closed")
             if key not in self._futures:
-                self._futures[key] = self._pool.submit(self._run_holding, need, fn, args, kwargs)
+                ticket = object()
+                self._waiters.append(ticket)
+                self._futures[key] = self._pool.submit(self._run_holding, ticket, need, fn, args, kwargs)
             return self._futures[key]
 
     def _run_holding(
-        self, need: int, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
+        self, ticket: object, need: int, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> Any:
         """``fn(*args, **kwargs)`` while holding ``need`` slots, given back however it ends."""
         with self._slots_freed:
-            while self._used_slots + need > self.workers:
-                self._slots_freed.wait()
-            self._used_slots += need
+            try:
+                while self._waiters[0] is not ticket or self._used_slots + need > self.workers:
+                    self._slots_freed.wait()
+                self._used_slots += need
+            finally:
+                self._waiters.remove(ticket)
+                self._slots_freed.notify_all()
         try:
             return fn(*args, **kwargs)
         finally:
