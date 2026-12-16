@@ -7,6 +7,8 @@ __all__ = ["FusedMoeBaseline"]
 
 
 class FusedMoeBaseline(OpBaseline):
+    aiter_modules = ("module_moe_asm", "module_quant", "module_moe_opus", "module_moe_fmoe_asm")
+
     def baseline(
         self,
         *,

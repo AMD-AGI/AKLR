@@ -438,19 +438,26 @@ def prepare(
     partial_manifest.write_text(json.dumps(manifest, indent=1, sort_keys=True))
     partial_manifest.rename(artifact_dir / MANIFEST)
 
-    schemas, ok, total = {}, 0, 0
+    schemas, ok, total, modules, triton = {}, 0, 0, [], []
     for entry in stats:
         for status, count in (entry["stats"].get("schemas") or {}).items():
             schemas[status] = schemas.get(status, 0) + count
         calls = entry["stats"].get("calls") or {}
         ok, total = ok + calls.get("ok", 0), total + calls.get("total", 0)
+        modules += entry["stats"].get("aiter_modules") or []
+        triton += entry["stats"].get("triton") or []
+    unbuilt = [module["module"] for module in modules if module["status"] != "compiled"]
+    unbuilt_text = f" (not built: {', '.join(unbuilt)})" if unbuilt else ""
     statuses = ", ".join(
         f"{status} {count}" for status, count in sorted(schemas.items()) if count and status != "planned"
     )
     packed_mib = sum(entry["bytes"] for entry in manifest_files.values()) / 2**20
     return (
         f"CPU precompile{f' ({label})' if label else ''}: {schemas.get('planned', 0)} schemas planned "
-        f"({statuses or 'none'}), {ok}/{total} calls returned in {compile_secs:.0f} s; "
+        f"({statuses or 'none'}), {ok}/{total} calls returned, "
+        f"{len(modules) - len(unbuilt)}/{len(modules)} AITER modules built"
+        f"{unbuilt_text}, {sum(result['status'] == 'compiled' for result in triton)}/{len(triton)} Triton candidates "
+        f"compiled; precompile wall time {compile_secs:.0f} s; "
         f"{len(chosen)} files, {packed_mib:.1f} MiB packed"
         f"{f', {left_out} incomplete Triton entries left out' if left_out else ''}"
     )

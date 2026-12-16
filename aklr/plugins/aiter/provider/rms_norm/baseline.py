@@ -9,6 +9,8 @@ __all__ = ["RmsnormBaseline", "RmsnormWithAddBaseline"]
 
 
 class RmsnormWithAddBaseline(OpBaseline):
+    aiter_modules = ("module_rmsnorm_quant",)
+
     def baseline(
         self,
         *,
@@ -33,6 +35,8 @@ class RmsnormWithAddBaseline(OpBaseline):
 
 
 class RmsnormBaseline(OpBaseline):
+    aiter_modules = ("module_rmsnorm_quant",)
+
     def baseline(self, *, input, weight, epsilon=1e-6, use_model_sensitive_rmsnorm=0, normalized=None):
         """aiter's RMSNorm."""
         from aiter.ops.rmsnorm import rmsnorm2d_fwd

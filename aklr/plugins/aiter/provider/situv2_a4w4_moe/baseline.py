@@ -15,6 +15,8 @@ _ENV = {"AITER_SITUV2_A4W4": "1", "AITER_SITUV2_A8W4": "0", "AITER_FLYDSL_STAGE2
 
 
 class Situv2A4w4MoeBaseline(OpBaseline):
+    aiter_modules = ("module_moe_asm", "module_quant", "module_moe_opus", "module_moe_fmoe_asm")
+
     def baseline(
         self,
         *,
