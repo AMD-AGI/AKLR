@@ -77,10 +77,25 @@ class Op:
         )
 
 
+class Runtime(types.ModuleType):
+    """The serving kernel's runtime: ``setup`` makes the group over the TP group's CPU group (``group``: what it
+    returns, None where the ranks agreed it cannot), recording each call."""
+
+    def __init__(self):
+        super().__init__("kernels.greedy_verify.runtime")
+        self.group, self.setups = object(), []
+
+    def setup(self, cpu_group, rank, world, device):
+        self.setups.append((cpu_group, rank, world, device))
+        return self.group
+
+
 @pytest.fixture
 def op(monkeypatch):
     fake = Op()
+    fake.runtime = Runtime()
     monkeypatch.setattr(api, "deepseek_v41_greedy_verify", fake)
+    monkeypatch.setitem(sys.modules, fake.runtime.__name__, fake.runtime)
     return fake
 
 
@@ -205,6 +220,7 @@ def batch(**changed):
         num_draft_tokens=REQS * STEPS,
         num_draft_tokens_per_req=np.full(REQS, STEPS),
         has_prefill=False,
+        num_tokens=ROWS,
         idx_mapping=torch.tensor([5, 2]),
         idx_mapping_np=np.array([5, 2]),
         cu_num_logits=torch.from_numpy(cu),
@@ -296,12 +312,40 @@ def test_a_multimodal_models_head_is_its_language_models(op, tp):
     assert len(op.calls) == 1 and len(language_model.heads) == 1
 
 
+def test_the_first_served_step_sets_the_kernels_group_up_over_the_tp_group(op, tp, peers):
+    """The kernel's ranks exchange their rows' bests through peer memory its runtime maps over vLLM's TP group: set
+    up once, at the first step every rank serves, before the op runs; later steps ask neither again."""
+    tp.rank_in_group = 2
+    spec, x = runner(tp), hidden()
+    # the runner's agreement, then the verdict's
+    peers.extend([True, None])
+    SAMPLE(spec, x, batch(), None)
+    assert op.runtime.setups == [(tp.cpu_group, 2, TP, x.device)] and len(op.calls) == 1
+    SAMPLE(spec, x, batch(), None)
+    assert len(op.runtime.setups) == 1 and len(op.asked) == 1 and len(op.calls) == 2 and peers == []
+
+
+def test_where_the_group_cannot_be_set_up_every_step_is_vllms(op, tp):
+    """The runtime's setup agrees over the TP group: None on every rank where any rank cannot take part."""
+    spec = runner(tp)
+    op.runtime.group = None
+    assert SAMPLE(spec, hidden(), batch(), None) is FallbackReason.OUT_OF_CONTRACT
+    assert SAMPLE(spec, hidden(), batch(), None) is FallbackReason.OUT_OF_CONTRACT
+    assert len(op.runtime.setups) == 1 and op.calls == [] and spec.model.heads == []
+    assert COUNTS(spec, batch()) is FallbackReason.OUT_OF_CONTRACT
+
+
 def test_rows_that_are_not_every_token_of_the_step_are_the_logits_indices(op, tp):
     spec, x = runner(tp), hidden()
     # a request of 4 drafts of which the last 3 are verified, then one of 3 drafts
     query = np.array([0, 5, 9], dtype=np.int32)
     indices = torch.tensor([1, 2, 3, 4, 5, 6, 7, 8])
-    step = batch(query_start_loc=torch.from_numpy(query), query_start_loc_np=query, logits_indices=indices)
+    step = batch(
+        query_start_loc=torch.from_numpy(query),
+        query_start_loc_np=query,
+        logits_indices=indices,
+        num_tokens=9,
+    )
     SAMPLE(spec, x, step, None)
     assert torch.equal(spec.model.heads[0], x[indices])
 

@@ -11,14 +11,20 @@ op takes this rank's columns and does all of it, the ranks exchanging only their
 ``_get_num_drafted_and_verified`` returns the op's counts, ``_postprocess_sampled`` skips the post_update the op ran
 (nothing between reads the request state on such a step: no prefill rows, so no prompt logprobs).
 
-The op's ranks meet in an all-gather, so a rank that serves a step another does not would wait there. Every decision
-reads only what is the same on every rank: the runner's configuration and its LM head's split, agreed by the ranks
-at the first step that gets to them, the step's batch (every rank schedules the same), and the dispatcher's verdict,
-agreed at a key's first call. The op's all-gather is over torch.distributed's default group, which the runner's TP
-group must be. ``AKLR_DISABLE=deepseek_v41_greedy_verify@1.0`` hands every step to vLLM."""
+The op's ranks exchange their rows' bests inside its kernel, through peer memory the kernel's runtime maps over
+vLLM's TP group (``runtime.setup``, at the first step every rank serves), so a rank that serves a step another does
+not would wait there until its wait gives up, which faults the launch. Every decision reads only what is the same on
+every rank: the runner's configuration and its LM head's split, agreed by the ranks at the first step that gets to
+them, the step's batch (every rank schedules the same), and the dispatcher's verdict with the group's setup, agreed
+at a key's first call. The TP group must be torch.distributed's default group, which the op's contract states.
+``AKLR_DISABLE=deepseek_v41_greedy_verify@1.0`` hands every step to vLLM.
+
+A served step's host work is the op's dispatch and launch and a few lookups: the verdicts stay with the runner, so a
+later step of a key asks nothing again."""
 
 from __future__ import annotations
 
+import importlib
 import logging
 import weakref
 from types import SimpleNamespace
@@ -40,11 +46,13 @@ _CALLER = f"{_RUNNER}.sample_tokens"
 # the three routes stand or fall together: the op runs post_update in place of postprocess_sampled's
 _GROUP = "deepseek_v41_greedy_verify"
 _WHAT = "DeepSeek-V4.1 greedy verify"
-# a runner -> what the op reads of its LM head and rejection sampler, and the dispatcher's agreed verdicts by
-# (device, requests, logits rows, synthetic); else why its steps stay vLLM's
+# a runner -> what the op reads of its LM head and rejection sampler, and the agreed verdicts by (device, requests,
+# logits rows, synthetic): None where the op serves (the dispatcher's, with the kernel's group set up); else why its
+# steps stay vLLM's
 _RUNNERS: weakref.WeakKeyDictionary[object, SimpleNamespace | str] = weakref.WeakKeyDictionary()
 # a runner -> its step the op served: (input batch, sampled, num_drafted, num_verified)
 _SERVED: weakref.WeakKeyDictionary[object, SimpleNamespace] = weakref.WeakKeyDictionary()
+_ASK = object()  # a key without a verdict yet
 
 
 @api(DEEPSEEK_V41_GREEDY_VERIFY)
@@ -152,6 +160,8 @@ def _runner(runner) -> SimpleNamespace | str:
     known = _RUNNERS.get(runner)
     if known is None:
         from vllm.distributed import get_tp_group
+        from vllm.v1.worker.gpu.sample.output import SamplerOutput
+        from vllm.v1.worker.gpu.spec_decode.rejection_sampler import get_max_chunk_logits
 
         tp = get_tp_group()
         why = _runner_out_of_contract(runner, tp)
@@ -161,17 +171,21 @@ def _runner(runner) -> SimpleNamespace | str:
         known = _RUNNERS[runner] = why or SimpleNamespace(
             cpu_group=tp.cpu_group,
             n_cols=head.num_embeddings_per_partition,
-            vocab=processor.org_vocab_size,
+            # the rows of one verify chunk of vLLM's rejection sampler
+            max_rows=get_max_chunk_logits(processor.org_vocab_size),
             scalars={"tp_size": tp.world_size, "rates": runner.rejection_sampler.synthetic_conditional_rates},
+            # the dispatcher's agreed verdicts with their kernels' packages, the verdicts that stand, and the kernels'
+            # groups by (device, package), None where the ranks agreed one cannot be set up
+            agreed={},
             verdicts={},
+            groups={},
+            output=SamplerOutput,
         )
     return known
 
 
-def _step_out_of_contract(runner, input_batch, grammar_output, vocab) -> str | None:
+def _step_out_of_contract(runner, input_batch, grammar_output, max_rows: int) -> str | None:
     """What of the step no contract states, or None: every rank's scheduler state, alike."""
-    from vllm.v1.worker.gpu.spec_decode.rejection_sampler import get_max_chunk_logits
-
     if (
         input_batch.num_reqs == 0
         or input_batch.num_draft_tokens == 0
@@ -188,9 +202,45 @@ def _step_out_of_contract(runner, input_batch, grammar_output, vocab) -> str | N
         return "a step with requests sampled at a temperature"
     if np.any(sampler.needs_logits_processing[idx]) or sampler.get_logprobs_dims(idx) is not None:
         return "a step with processed logits or logprobs"
-    if input_batch.logits_indices.shape[0] > get_max_chunk_logits(vocab):
+    if input_batch.logits_indices.shape[0] > max_rows:
         return "a step of more rows than one verify chunk"
     return None
+
+
+def _verdict(runner: SimpleNamespace, key: tuple, logits, step: tuple, state: tuple) -> FallbackReason | None:
+    """The verdict on a key's steps, the same on every rank: the dispatcher's, asked before the head runs of
+    ``logits``, a stand-in of the logits' shape and dtype, then where it serves the kernel's group, set up over
+    vLLM's TP group by the first key served. Kept but for NOT_WARMED (a Point warms at its first eager call)."""
+    verdict, package = ranks.agreed(
+        deepseek_v41_greedy_verify,
+        (logits, *step, *state),
+        runner.scalars,
+        key,
+        runner.cpu_group,
+        runner.agreed,
+    )
+    if verdict is None and not _group(runner.groups, key[0], package):
+        verdict = FallbackReason.OUT_OF_CONTRACT
+    if verdict is not FallbackReason.NOT_WARMED:
+        runner.verdicts[key] = verdict
+    return verdict
+
+
+def _group(groups: dict, device, package: str) -> bool:
+    """Whether the group of the kernel in ``package`` is set up on ``device``: by its runtime over vLLM's TP group, at
+    the first call that gets here, every rank's (the runtime keeps a device's group for a later runner). No step
+    watches it: a rank whose wait in the kernel gives up faults its launch, which ends its worker, and the other
+    ranks' waits on it give up as well."""
+    key = (device, package)
+    if key not in groups:
+        from vllm.distributed import get_tp_group
+
+        runtime = importlib.import_module(f"{package}.runtime")
+        tp = get_tp_group()
+        groups[key] = runtime.setup(tp.cpu_group, tp.rank_in_group, tp.world_size, device)
+        if groups[key] is None:
+            _once("falls back: the kernel's peer memory could not be set up", logging.WARNING)
+    return groups[key] is not None
 
 
 @vllm_route(_CALLER, f"{_RUNNER}.sample", versions=("0.35.0",), group=_GROUP)
@@ -202,7 +252,7 @@ def _sample(self, hidden_states, input_batch, grammar_output):
         return FallbackReason.OUT_OF_CONTRACT
     runner = _runner(self)
     why = runner if isinstance(runner, str) else None
-    why = why or _step_out_of_contract(self, input_batch, grammar_output, runner.vocab)
+    why = why or _step_out_of_contract(self, input_batch, grammar_output, runner.max_rows)
     if why is not None:
         _once(f"falls back: {why}")
         return FallbackReason.OUT_OF_CONTRACT
@@ -226,24 +276,16 @@ def _sample(self, hidden_states, input_batch, grammar_output):
         req_states.all_token_ids.gpu,
         req_states.total_len.gpu,
     )
-    # asked before the head runs, of the logits' shape and dtype
-    logits = hidden_states.new_empty((rows, runner.n_cols))
     key = (hidden_states.device, input_batch.num_reqs, rows, runner.scalars["rates"] is not None)
-    verdict, _ = ranks.agreed(
-        deepseek_v41_greedy_verify,
-        (logits, *step, *state),
-        runner.scalars,
-        key,
-        runner.cpu_group,
-        runner.verdicts,
-    )
+    verdict = runner.verdicts.get(key, _ASK)
+    if verdict is _ASK:
+        verdict = _verdict(runner, key, hidden_states.new_empty((rows, runner.n_cols)), step, state)
     if verdict is not None:
         _once(f"falls back at {input_batch.num_reqs} requests, {rows} rows: {verdict.value}")
         return verdict
-    if np.array_equal(
-        input_batch.cu_num_logits_np, input_batch.query_start_loc_np[: input_batch.num_reqs + 1]
-    ):
-        hidden = hidden_states[:rows]  # every token of the step a logits row
+    if rows == input_batch.num_tokens:
+        # every token of the step a logits row: the logits indices are the tokens in order
+        hidden = hidden_states[:rows]
     else:
         hidden = hidden_states[input_batch.logits_indices]
     logits = self.model.compute_logits_local(hidden)
@@ -259,9 +301,7 @@ def _sample(self, hidden_states, input_batch, grammar_output):
     )
     # a warning, so that the line shows at any vLLM log level: once, at the first step served
     _once("serves greedy DSpark steps", logging.WARNING)
-    from vllm.v1.worker.gpu.sample.output import SamplerOutput
-
-    out = SamplerOutput(
+    out = runner.output(
         sampled_token_ids=sampled,
         logprobs_tensors=None,
         num_nans=None,

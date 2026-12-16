@@ -1,0 +1,454 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_greedy_verify_no_synthetic_n_cols32320_vocab129280_n_steps5",
+  "contract_id": "deepseek_v41_greedy_verify@1.0",
+  "description": "A DSpark verify step of greedy requests on the vocabulary split over the TP group, every request's rows cu_num_logits[r] .. cu_num_logits[r + 1] - 1 of logits, its last one the bonus row. A row's token is the lowest column of its largest value among the ranks' columns side by side, cut to vocab, compared in float32, NaN as -inf. Request r of slot s = idx_mapping[r], its row t = cu_num_logits[r] + i verifying draft i: the draft is input_ids[logits_indices[t + 1]], none (-1) where positions[logits_indices[t + 1]] - (i + 1) < prefill_len[s]; with rates (synthetic acceptance) it is accepted where it is one and u < rates[i], u = max(tl.rand(seeds[s], positions[logits_indices[t]]), 4.6566127342e-10) (Triton's Philox 4x32-10, as vLLM's tl_rand32), else where it is the row's token. Verification stops at the first draft not accepted, whose row's token is sampled in its place; with every draft accepted the bonus row's token follows. num_sampled is the accepted drafts plus one, num_rejected the request's rows less that, both 0 where seq_lens[r] < prefill_len[s] (a chunk of a prefill); sampled holds the sampled tokens, then -1. num_drafted counts the slot's draft_tokens other than -1, num_verified is the smaller of that and the request's rows less one. Then vLLM's post_update on the slot: with L = total_len[s], the sampled tokens go to all_token_ids[s, L ..] and are counted one by one in output_bin_counts[s], the last one to last_sampled_tokens[s], total_len[s] grows by num_sampled, num_computed_tokens[s] by the request's query length (query_start_loc) less num_rejected.",
+  "op_type": "greedy_verify",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests verified."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets of the requests' rows: requests + 1."
+    },
+    "n_logits": {
+      "type": "var",
+      "description": "Logit rows: every request's drafts' rows and its bonus row."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step's input ids and positions (padded)."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots of the request state."
+    },
+    "max_len": {
+      "type": "var",
+      "description": "Tokens a slot's history holds."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32320,
+      "description": "Columns of a rank's shard of the vocabulary."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 129280,
+      "description": "The columns verified, of every rank's side by side."
+    },
+    "n_steps": {
+      "type": "const",
+      "value": 5,
+      "description": "Draft tokens a request at most."
+    },
+    "n_sampled_cols": {
+      "type": "const",
+      "value": 6,
+      "description": "Tokens a request samples at most."
+    }
+  },
+  "attrs": {
+    "synthetic": false,
+    "tp_size": 4
+  },
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_logits",
+        "n_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's columns of the target's logits of every verified row."
+    },
+    "idx_mapping": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's slot."
+    },
+    "cu_num_logits": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "n_logits",
+        "max_seqlen": 6
+      },
+      "description": "Where each request's rows start, then where the last ends."
+    },
+    "logits_indices": {
+      "shape": [
+        "n_logits"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_tokens - 1",
+        "distinct": false
+      },
+      "description": "Each row's token in input_ids and positions."
+    },
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "The step's input tokens: a request's drafts at its rows' tokens after the first."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each input token's position."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each request's sequence length after the step."
+    },
+    "query_start_loc": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each request's input tokens start, then where the last ends."
+    },
+    "prefill_len": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "draw_lo": 0,
+        "draw_hi": 67108864
+      },
+      "description": "Each slot's prefill length."
+    },
+    "seeds": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -4611686018427387904,
+        "hi": 4611686018427387904,
+        "distinct": false
+      },
+      "description": "Each slot's sampling seed."
+    },
+    "draft_tokens": {
+      "shape": [
+        "n_slots",
+        "n_steps"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's draft tokens of the step before (-1: none), which num_drafted counts."
+    },
+    "num_computed_tokens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1073741824,
+        "distinct": false
+      },
+      "description": "Each slot's computed tokens."
+    },
+    "last_sampled_tokens": {
+      "shape": [
+        "n_slots",
+        1
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's last sampled token."
+    },
+    "output_bin_counts": {
+      "shape": [
+        "n_slots",
+        "vocab"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1024,
+        "distinct": false
+      },
+      "description": "Each slot's count of every token it sampled."
+    },
+    "all_token_ids": {
+      "shape": [
+        "n_slots",
+        "max_len"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 129279,
+        "distinct": false
+      },
+      "description": "Each slot's tokens."
+    },
+    "total_len": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_len - n_sampled_cols",
+        "draw_lo": 0,
+        "draw_hi": "max_len // 16"
+      },
+      "description": "Each slot's tokens so far."
+    }
+  },
+  "outputs": {
+    "sampled": {
+      "shape": [
+        "n_reqs",
+        "n_sampled_cols"
+      ],
+      "dtype": "int64",
+      "description": "Each request's sampled tokens, then -1."
+    },
+    "num_sampled": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each request's sampled tokens."
+    },
+    "num_rejected": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each request's rows not sampled from."
+    },
+    "num_drafted": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's drafted tokens."
+    },
+    "num_verified": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's verified drafts."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_offsets": 2,
+        "n_logits": 6,
+        "n_tokens": 6,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_offsets": 3,
+        "n_logits": 12,
+        "n_tokens": 12,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_offsets": 4,
+        "n_logits": 18,
+        "n_tokens": 18,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_offsets": 5,
+        "n_logits": 24,
+        "n_tokens": 24,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_offsets": 6,
+        "n_logits": 30,
+        "n_tokens": 30,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_offsets": 7,
+        "n_logits": 36,
+        "n_tokens": 36,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_offsets": 8,
+        "n_logits": 42,
+        "n_tokens": 42,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_offsets": 9,
+        "n_logits": 48,
+        "n_tokens": 48,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_offsets": 17,
+        "n_logits": 96,
+        "n_tokens": 96,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_offsets": 33,
+        "n_logits": 192,
+        "n_tokens": 192,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_offsets": 65,
+        "n_logits": 384,
+        "n_tokens": 384,
+        "n_slots": 64,
+        "max_len": 1048576
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/common/sync.py (the tagged mailbox: its pair format and\n# timed spin; itself adapted from ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/muse_spark/attn_tail: rewritten on FlyDSL's MLIR dialects (no aiter)\n# Modified for aklr/plugins/vllm/models/deepseek_v41/greedy_verify: the IR helpers alone, around vLLM 0.35.0's\n# greedy verify tail (rejection_sampler.py, model_runner.py and states.py's post_update, Apache-2.0)\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"The verify tail of a DSpark step of greedy requests on a vocabulary split over the TP ranks, in one FlyDSL launch\na rank for gfx950: each row's best of this rank's columns, the ranks' bests exchanged through every rank's peer\nbuffer (``runtime``), and every request's verification, counts and request-state update.\n\nA grid of min(rows, GRID_MAX) workgroups of 256 threads, every one resident:\n\n    bests   (row t on workgroup t % grid)  the row's columns of this rank as float32, NaN and the columns past the\n                                           vocabulary as -inf; its largest value and the lowest column holding it,\n                                           as (value, tag, token, tag), to slot [this rank, t] of every rank's peer\n                                           buffer, in the half of the launch's parity\n    verify  (request r on wave 0 of r % grid)  lane j polls its own buffer's slots of the request's row j of every\n                                           rank until each tag is the launch's: the row's token is the first\n                                           largest of them in rank order, the lowest token among the vocabulary's\n                                           equal largest values (vLLM's argmax on rows without NaN). The wave then\n                                           verifies the request's drafts as vLLM 0.35.0 does for greedy requests\n                                           (``_gather_draft_sampled_kernel``'s placeholder rule, then\n                                           ``_rejection_kernel``'s greedy branch, its synthetic draw vLLM's\n                                           ``tl_rand32``: Triton's Philox 4x32-10 ``tl.rand`` floored at its least\n                                           positive value), samples the bonus row's token where every draft is\n                                           accepted, counts the sampled and rejected rows, the drafted and verified\n                                           drafts (``_get_num_drafted_and_verified``) and runs ``_post_update_kernel``\n\nThe tag is the rank's launch epoch plus one (``runtime``); the last workgroup to end moves the epoch on. A wait gives\nup after the group's timeout: it records itself in the state words and faults, which stops the launch.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\nimport hashlib\nfrom pathlib import Path\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith, llvm, memref, rocdl, scf, vector\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr.gpu import lds_space\nfrom flydsl.utils.smem_allocator import SmemAllocator\n\nfrom . import runtime\n\nTHREADS = 256\nWAVES = THREADS // 64\nCHUNK = 8  # bf16 a 16-byte load\nGRID_MAX = 256  # workgroups at most, every one resident: a request's wait spins on the rows' workgroups\nLDS_WORDS = 2 * WAVES  # each wave's best and its column\n# the launch's operand addresses, in order between its three counts and grid and the group's two addresses\n_OPERANDS = (\n    \"logits\", \"idx_mapping\", \"cu_num_logits\", \"logits_indices\", \"input_ids\", \"positions\", \"seq_lens\",\n    \"query_start_loc\", \"prefill_len\", \"seeds\", \"rates\", \"draft_tokens\", \"num_computed_tokens\", \"last_sampled_tokens\",\n    \"output_bin_counts\", \"all_token_ids\", \"total_len\", \"sampled\", \"num_sampled\", \"num_rejected\", \"num_drafted\",\n    \"num_verified\",\n)  # fmt: skip\n# gfx950 cache policy bits: SC1 device scope, SC0 | SC1 system scope (the peers), NT streaming\nCM_DEV, CM_SYS, CM_NT = 16, 17, 2\nTICKS_PER_S = 100_000_000  # s_memrealtime runs at 100 MHz\nRAND_SCALE = 4.6566127342e-10  # tl.rand's scale of a 31-bit draw, and vLLM's floor of a synthetic draw\nPHILOX_KEY = (0x9E3779B9, 0xBB67AE85)\nPHILOX_ROUND = (0xD2511F53, 0xCD9E8D57)\n_RSRC_FLAGS = (7 << 12) | (4 << 15)  # a raw 32-bit-word buffer, as FlyDSL's make_buffer_ptr on CDNA\n# the kernel's sources, in every build's key: FlyDSL keys the scalars its launcher's closure holds, and the source of\n# only the helpers its walk reaches\n_SOURCES = hashlib.sha256(\n    b\"\".join(Path(__file__).with_name(name).read_bytes() for name in (\"kernel.py\", \"runtime.py\"))\n).hexdigest()[:16]\n\n\n# ---------------------------------------------------------------- IR pieces\n\n\ndef _i32():\n    return ir.IntegerType.get_signless(32)\n\n\ndef _i64():\n    return ir.IntegerType.get_signless(64)\n\n\ndef _f32():\n    return ir.F32Type.get()\n\n\ndef _vec(n, elem):\n    return ir.VectorType.get([n], elem)\n\n\ndef _v(x):\n    \"\"\"The MLIR value of an fx value (or of an MLIR value).\"\"\"\n    return x if isinstance(x, ir.Value) else fx.as_ir_value(x)\n\n\ndef _const(value, ty):\n    return arith.ConstantOp(ty, value).result\n\n\ndef _aux(bits):\n    return ir.IntegerAttr.get(_i32(), bits)\n\n\ndef _rsrc(base, nbytes=0xFFFFFFFF):\n    \"\"\"A buffer resource of ``nbytes`` at the 64-bit address ``base`` (wave-uniform): a load past them reads 0.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), _v(base)).result\n    stride = _const(0, ir.IntegerType.get_signless(16))\n    return rocdl.make_buffer_rsrc(\n        ir.Type.parse(\"!llvm.ptr<8>\"), ptr, stride, _const(nbytes, _i64()), _const(_RSRC_FLAGS, _i32())\n    )\n\n\ndef _load(rsrc, offset, words=1, aux=0):\n    \"\"\"``words`` 32-bit words (1, 2 or 4) at byte ``offset``: an i32, else a vector of them.\"\"\"\n    ty = _i32() if words == 1 else _vec(words, _i32())\n    return rocdl.raw_ptr_buffer_load(ty, rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux(aux))\n\n\ndef _store(rsrc, offset, value, aux=0):\n    rocdl.raw_ptr_buffer_store(_v(value), rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux(aux))\n\n\ndef _words(values):\n    \"\"\"A vector of i32 words.\"\"\"\n    return vector.from_elements(_vec(len(values), _i32()), [_v(fx.Int32(w)) for w in values])\n\n\ndef _word(vec, i):\n    return fx.Int32(vector.extract(vec, [], [i]))\n\n\ndef _f32_of(word):\n    return fx.Float32(arith.BitcastOp(_f32(), _v(word)).result)\n\n\ndef _bits(x):\n    return fx.Int32(arith.BitcastOp(_i32(), _v(fx.Float32(x))).result)\n\n\ndef _uniform(x):\n    \"\"\"A wave-uniform i32 in a scalar register.\"\"\"\n    return fx.Int32(rocdl.readfirstlane(_i32(), _v(fx.Int32(x))))\n\n\ndef _memrealtime():\n    return llvm.call_intrinsic(_i64(), \"llvm.amdgcn.s.memrealtime\", [], [], [])\n\n\ndef _if(cond, then):\n    \"\"\"scf.if without results: ``then()`` emits the guarded ops.\"\"\"\n    op = scf.IfOp(_v(cond), [], has_else=False)\n    with ir.InsertionPoint(op.regions[0].blocks[0]):\n        then()\n        scf.YieldOp([])\n\n\ndef _for(count, body):\n    \"\"\"``body(i)`` for i in 0 .. count - 1 (a runtime count): scf.for without carried values.\"\"\"\n    idx = ir.IndexType.get()\n    loop = scf.ForOp(_const(0, idx), arith.IndexCastOp(idx, _v(fx.Int32(count))).result, _const(1, idx))\n    with ir.InsertionPoint(loop.body):\n        body(fx.Int32(arith.IndexCastOp(_i32(), loop.induction_variable).result))\n        scf.YieldOp([])\n\n\ndef _select(cond, a, b):\n    return fx.Boolean(cond).select(a, b)\n\n\ndef _fselect(cond, a, b):\n    return fx.Float32(arith.SelectOp(_v(cond), _v(fx.Float32(a)), _v(fx.Float32(b))).result)\n\n\ndef _fcmp(pred, a, b):\n    return fx.Boolean(arith.CmpFOp(pred, _v(fx.Float32(a)), _v(fx.Float32(b))).result)\n\n\ndef _gt(a, b):\n    return _fcmp(arith.CmpFPredicate.OGT, a, b)\n\n\ndef _feq(a, b):\n    return _fcmp(arith.CmpFPredicate.OEQ, a, b)\n\n\ndef _lt(a, b):\n    return _fcmp(arith.CmpFPredicate.OLT, a, b)\n\n\ndef _is_nan(a):\n    return _fcmp(arith.CmpFPredicate.UNO, a, a)\n\n\ndef _min(a, b):\n    a, b = fx.Int32(a), fx.Int32(b)\n    return _select(a < b, a, b)\n\n\ndef _shuffle(x, lane):\n    \"\"\"Lane ``lane``'s i32 ``x`` (any lane of the wave).\"\"\"\n    return fx.Int32(rocdl.ds_bpermute(_i32(), _v(fx.Int32(lane) * 4), _v(fx.Int32(x))))\n\n\ndef _addr(base, index, scale):\n    \"\"\"The 64-bit address ``base`` + ``index`` * ``scale``: an i32 index, a constant or i32 scale, in 64 bits.\"\"\"\n    wide = arith.ExtSIOp(_i64(), _v(fx.Int32(index))).result\n    if isinstance(scale, int):\n        scale = _const(scale, _i64())\n    else:\n        scale = arith.ExtSIOp(_i64(), _v(fx.Int32(scale))).result\n    return arith.AddIOp(_v(base), arith.MulIOp(wide, scale).result).result\n\n\ndef _i64_words(lo):\n    \"\"\"An int64's two words of a sign-extended i32.\"\"\"\n    lo = fx.Int32(lo)\n    return _words([lo, fx.Int32(arith.ShRSIOp(_v(lo), _const(31, _i32())).result)])\n\n\ndef _atomic_inc(address):\n    \"\"\"*address += 1 (an i32 in global memory), relaxed, device scope.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), address).result\n    llvm.atomicrmw(\n        llvm.AtomicBinOp.add, ptr, _const(1, _i32()), llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n    )\n\n\ndef _atomic_add_old(address, value):\n    \"\"\"The i32 at ``address`` before adding ``value`` to it, relaxed, device scope.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), address).result\n    old = llvm.atomicrmw(\n        llvm.AtomicBinOp.add, ptr, _v(fx.Int32(value)), llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n    )\n    return fx.Int32(old)\n\n\ndef _mul_wide(a, k):\n    \"\"\"(high, low) words of the 64-bit product of the u32 ``a`` and the constant ``k``.\"\"\"\n    wide = arith.ExtUIOp(_i64(), _v(fx.Int32(a))).result\n    p = arith.MulIOp(wide, _const(k, _i64())).result\n    hi = fx.Int32(arith.TruncIOp(_i32(), arith.ShRUIOp(p, _const(32, _i64())).result).result)\n    return hi, fx.Int32(arith.TruncIOp(_i32(), p).result)\n\n\ndef _philox(k0, k1, c0, c1):\n    \"\"\"The first word of Triton's Philox 4x32-10 at key (k0, k1) and counter (c0, c1, 0, 0).\"\"\"\n    c2 = c3 = fx.Int32(0)\n    for _ in range(10):\n        hi0, lo0 = _mul_wide(c2, PHILOX_ROUND[1])\n        hi2, lo2 = _mul_wide(c0, PHILOX_ROUND[0])\n        c0, c2 = hi0 ^ c1 ^ k0, hi2 ^ c3 ^ k1\n        c1, c3 = lo0, lo2\n        k0, k1 = k0 + fx.Int32(PHILOX_KEY[0] - (1 << 32)), k1 + fx.Int32(PHILOX_KEY[1] - (1 << 32))\n    return c0\n\n\ndef _uniform_draw(seed_lo, seed_hi, off_lo, off_hi):\n    \"\"\"vLLM's tl_rand32(seed, offset) without zero: tl.rand floored at its least positive draw, float32.\"\"\"\n    x = _philox(seed_lo, seed_hi, off_lo, off_hi)\n    x = _select(x < 0, x ^ fx.Int32(-1), x)\n    u = fx.Float32(arith.SIToFPOp(_f32(), _v(x)).result) * fx.Float32(RAND_SCALE)\n    floor = fx.Float32(RAND_SCALE)\n    return _fselect(_lt(u, floor), floor, u)\n\n\n# ---------------------------------------------------------------- the launch\n\n\nclass _Launch:\n    \"\"\"One workgroup's view of the launch: its ids, the step's buffers and the peers' slots.\"\"\"\n\n    def __init__(self, b, args, lds):\n        self.b, self.lds = b, lds\n        (self.n_rows, self.n_reqs, self.max_len, logits, idx_mapping, cu, logits_indices, input_ids, positions,\n         seq_lens, qsl, prefill_len, seeds, rates, draft_tokens, num_computed, last_sampled, bin_counts,\n         all_token_ids, total_len, sampled, num_sampled, num_rejected, num_drafted, num_verified, peers,\n         state) = args  # fmt: skip\n        self.logits, self.bin_counts, self.all_token_ids = _v(logits), _v(bin_counts), _v(all_token_ids)\n        (self.idx_mapping, self.cu, self.logits_indices, self.input_ids, self.positions, self.seq_lens, self.qsl,\n         self.prefill_len, self.seeds, self.rates, self.draft_tokens, self.num_computed, self.last_sampled,\n         self.total_len, self.sampled, self.num_sampled, self.num_rejected, self.num_drafted,\n         self.num_verified) = (_rsrc(x) for x in (\n            idx_mapping, cu, logits_indices, input_ids, positions, seq_lens, qsl, prefill_len, seeds, rates,\n            draft_tokens, num_computed, last_sampled, total_len, sampled, num_sampled, num_rejected, num_drafted,\n            num_verified))  # fmt: skip\n        self.tid = fx.Int32(fx.thread_idx.x)\n        self.bid = _uniform(fx.block_idx.x)\n        self.grid = _uniform(fx.grid_dim.x)\n        self.lane = self.tid % 64\n        self.wave = _uniform(self.tid // 64)\n        self.state_addr = _v(state)\n        self.state = _rsrc(state)\n        self.epoch = _uniform(_load(self.state, runtime.EPOCH * 4, 1, CM_DEV))\n        self.tag = self.epoch + 1\n        half = b.world * runtime.MAX_ROWS * runtime.SLOT_BYTES\n        self.half = (self.tag & 1) * half\n        table = _rsrc(peers)\n        self.peers = [_rsrc(self._base(table, p)) for p in range(b.world)]\n        self.own = self.peers[b.rank]\n\n    @staticmethod\n    def _base(table, p):\n        pair = _load(table, p * 8, 2)\n        lo = arith.ExtUIOp(_i64(), _v(_uniform(_word(pair, 0)))).result\n        hi = arith.ExtUIOp(_i64(), _v(_uniform(_word(pair, 1)))).result\n        return arith.OrIOp(arith.ShLIOp(hi, _const(32, _i64())).result, lo).result\n\n    def slot(self, src, row):\n        \"\"\"The byte offset of slot [src, row] in the launch's half of a peer buffer.\"\"\"\n        return self.half + (fx.Int32(src) * runtime.MAX_ROWS + row) * runtime.SLOT_BYTES\n\n    def word(self, rsrc, index, aux=0):\n        return fx.Int32(_load(rsrc, fx.Int32(index) * 4, 1, aux))\n\n    def low(self, rsrc, index):\n        \"\"\"The low word of int64 element ``index``.\"\"\"\n        return fx.Int32(_load(rsrc, fx.Int32(index) * 8, 1))\n\n\ndef _bests(c, t):\n    \"\"\"Row t: this rank's best (value, lowest column) over its columns, to slot [rank, t] of every rank.\"\"\"\n    b = c.b\n    r = _rsrc(_addr(c.logits, t, b.n_cols * 2), b.n_cols * 2)\n    loads = -(-b.n_cols // CHUNK // THREADS)\n    vals = [_load(r, (c.tid + k * THREADS) * (CHUNK * 2), 4, CM_NT) for k in range(loads)]\n    neg_inf = fx.Float32(float(\"-inf\"))\n    best, col = neg_inf, c.tid * CHUNK\n    for k in range(loads):\n        # the static bounds of this load's columns: only a load that reaches past the vocabulary is masked\n        masked = (k * THREADS + THREADS) * CHUNK > b.n_valid\n        for e in range(CHUNK):\n            w = _word(vals[k], e // 2)\n            v = _f32_of(w << 16) if e % 2 == 0 else _f32_of(w & fx.Int32(-65536))\n            column = (c.tid + k * THREADS) * CHUNK + e\n            bad = _is_nan(v)\n            if masked:\n                bad = bad | (column >= b.n_valid)\n            v = _fselect(bad, neg_inf, v)\n            take = _gt(v, best)\n            best, col = _fselect(take, v, best), _select(take, column, col)\n    # the wave's best: an xor butterfly, ties to the lower column\n    for off in (32, 16, 8, 4, 2, 1):\n        ov = _f32_of(_shuffle(_bits(best), c.lane ^ off))\n        oc = _shuffle(col, c.lane ^ off)\n        take = _gt(ov, best) | (_feq(ov, best) & (oc < col))\n        best, col = _fselect(take, ov, best), _select(take, oc, col)\n    lds_i = ir.IndexType.get()\n\n    def keep():\n        at = arith.IndexCastOp(lds_i, _v(c.wave * 2)).result\n        memref.store(_v(_bits(best)), c.lds, [at])\n        at1 = arith.IndexCastOp(lds_i, _v(c.wave * 2 + 1)).result\n        memref.store(_v(col), c.lds, [at1])\n\n    _if(c.lane == 0, keep)\n    fx.gpu.barrier()\n\n    def put():\n        wb, wc = None, None\n        for w in range(WAVES):\n            v = _f32_of(fx.Int32(memref.load(c.lds, [_const(2 * w, lds_i)])))\n            k = fx.Int32(memref.load(c.lds, [_const(2 * w + 1, lds_i)]))\n            if wb is None:\n                wb, wc = v, k\n            else:\n                take = _gt(v, wb) | (_feq(v, wb) & (k < wc))\n                wb, wc = _fselect(take, v, wb), _select(take, k, wc)\n        token = wc + b.rank * b.n_cols\n        words = _words([_bits(wb), c.tag, token, c.tag])\n        for p in range(b.world):\n            _store(c.peers[p], c.slot(b.rank, t), words, CM_SYS)\n\n    _if(c.tid == 0, put)\n    # the next row's keep after every wave's read of this one's\n    fx.gpu.barrier()\n\n\ndef _poll(c, row):\n    \"\"\"Row ``row``'s slots of every rank in this rank's buffer once each tag is the launch's: [(value, token)].\"\"\"\n    b = c.b\n    specs = [c.slot(src, row) for src in range(b.world)]\n\n    def load_all():\n        return [_load(c.own, at, 4, CM_SYS) for at in specs]\n\n    def pending(vals):\n        bad = None\n        for val in vals:\n            stale = (_word(val, 1) != c.tag) | (_word(val, 3) != c.tag)\n            bad = stale if bad is None else bad | stale\n        return bad\n\n    t0 = _memrealtime()\n    init = [*load_all(), _const(0, _i32())]\n    types = [x.type for x in init]\n    loop = scf.WhileOp(types, init)\n    before = loop.before.blocks.append(*types)\n    with ir.InsertionPoint(before):\n        args = list(before.arguments)\n        scf.ConditionOp(_v(pending(args[:-1]) & (fx.Int32(args[-1]) == 0)), args)\n    after = loop.after.blocks.append(*types)\n    with ir.InsertionPoint(after):\n        rocdl.s_sleep(1)\n        vals = load_all()\n        waited = arith.SubIOp(_memrealtime(), t0).result\n        late = arith.CmpIOp(arith.CmpIPredicate.sgt, waited, _const(b.wait_ticks, _i64())).result\n        scf.YieldOp([*vals, _v(_select(fx.Boolean(late), fx.Int32(1), fx.Int32(0)))])\n    results = list(loop.results)\n\n    def give_up():\n        # the record of the wait, drained, then a store to the null page: the launch faults\n        _store(c.state, runtime.GAVE_UP * 4, _words([1, row, _word(results[0], 1), c.bid]), CM_SYS)\n        fx.rocdl.s_waitcnt(vmcnt=0)\n        _store(_rsrc(_const(0, _i64())), 0, _v(fx.Int32(1)), CM_SYS)\n\n    _if(fx.Int32(results[-1]) != 0, give_up)\n    return [(_f32_of(_word(v, 0)), _word(v, 2)) for v in results[:-1]]\n\n\ndef _verify(c, r):\n    \"\"\"Request r on wave 0: its rows' tokens, its drafts verified, its counts and its slot's state.\"\"\"\n    b, lane = c.b, c.lane\n    start = _uniform(c.word(c.cu, r))\n    end = _uniform(c.word(c.cu, r + 1))\n    n_drafts = end - start - 1\n    # lane j: row j of the request (the last row past them), its token the first largest in rank order\n    pairs = _poll(c, start + _min(lane, n_drafts))\n    best, token = pairs[0]\n    for v, k in pairs[1:]:\n        take = _gt(v, best)\n        best, token = _fselect(take, v, best), _select(take, k, token)\n    tokens = [_uniform(_shuffle(token, _min(fx.Int32(i), n_drafts))) for i in range(b.steps + 1)]\n\n    slot = _uniform(c.low(c.idx_mapping, r))\n    prefill = _uniform(c.word(c.prefill_len, slot))\n    if b.synthetic:\n        seed = _load(c.seeds, slot * 8, 2)\n        seed_lo, seed_hi = _uniform(_word(seed, 0)), _uniform(_word(seed, 1))\n    out = []\n    accepted, verifying = fx.Int32(0), fx.Boolean(True)\n    for i in range(b.steps):\n        row = start + _min(fx.Int32(i), n_drafts)\n        next_token = _uniform(c.low(c.logits_indices, start + _min(fx.Int32(i + 1), n_drafts)))\n        draft = _uniform(c.word(c.input_ids, next_token))\n        # a draft slot of a step that starts within the prefill is a placeholder\n        valid = (draft >= 0) & (_uniform(c.low(c.positions, next_token)) - (i + 1) >= prefill)\n        if b.synthetic:\n            pos = _load(c.positions, _uniform(c.low(c.logits_indices, row)) * 8, 2)\n            u = _uniform_draw(seed_lo, seed_hi, _uniform(_word(pos, 0)), _uniform(_word(pos, 1)))\n            accept = _lt(u, _f32_of(c.word(c.rates, i)))\n        else:\n            accept = tokens[i] == draft\n        live = verifying & (fx.Int32(i) < n_drafts)\n        accept = live & accept & valid\n        out.append(_select(live, _select(accept, draft, tokens[i]), fx.Int32(-1)))\n        accepted = accepted + _select(accept, fx.Int32(1), fx.Int32(0))\n        verifying = accept\n    out.append(fx.Int32(-1))\n    # every draft accepted: the bonus row's token follows\n    bonus = accepted == n_drafts\n    out = [_select(bonus & (n_drafts == i), tokens[i], out[i]) for i in range(b.steps + 1)]\n    # a chunk of a prefill samples nothing\n    chunk = _uniform(c.word(c.seq_lens, r)) < prefill\n    n_sampled = _select(chunk, fx.Int32(0), accepted + 1)\n    n_rejected = _select(chunk, fx.Int32(0), n_drafts - accepted)\n    out = [_select(fx.Int32(i) < n_sampled, out[i], fx.Int32(-1)) for i in range(b.steps + 1)]\n    mine = out[0]\n    for i in range(1, b.steps + 1):\n        mine = _select(lane == i, out[i], mine)\n    last = out[0]\n    for i in range(1, b.steps + 1):\n        last = _select(n_sampled == i + 1, out[i], last)\n    n_drafted = fx.Int32(0)\n    for i in range(b.steps):\n        drafted = c.low(c.draft_tokens, slot * b.steps + i) != -1\n        n_drafted = n_drafted + _select(drafted, fx.Int32(1), fx.Int32(0))\n    length = _uniform(c.word(c.total_len, slot))\n    query = _uniform(c.word(c.qsl, r + 1)) - _uniform(c.word(c.qsl, r))\n    computed = _uniform(c.word(c.num_computed, slot))\n\n    _if(lane <= b.steps, lambda: _store(c.sampled, (r * (b.steps + 1) + lane) * 8, _i64_words(mine)))\n\n    def scalars():\n        _store(c.num_sampled, r * 4, _v(n_sampled))\n        _store(c.num_rejected, r * 4, _v(n_rejected))\n        _store(c.num_drafted, r * 8, _i64_words(n_drafted))\n        _store(c.num_verified, r * 8, _i64_words(_min(n_drafts, n_drafted)))\n        _store(c.num_computed, slot * 4, _v(computed + query - n_rejected))\n\n        def sampled_some():\n            _store(c.last_sampled, slot * 8, _i64_words(last))\n            _store(c.total_len, slot * 4, _v(length + n_sampled))\n\n        _if(n_sampled > 0, sampled_some)\n\n    _if(lane == 0, scalars)\n\n    def history():\n        _store(_rsrc(_addr(c.all_token_ids, slot, c.max_len * 4)), (length + lane) * 4, _v(mine))\n        # a token sampled twice counts twice\n        _atomic_inc(_addr(_addr(c.bin_counts, slot, b.vocab * 4), mine, 4))\n\n    _if(lane < n_sampled, history)\n\n\ndef _arrive(c):\n    \"\"\"The last workgroup to end moves the epoch on, for the next launch.\"\"\"\n    old = _atomic_add_old(arith.AddIOp(c.state_addr, _const(runtime.ARRIVED * 4, _i64())).result, 1)\n\n    def last():\n        _store(c.state, runtime.ARRIVED * 4, _v(fx.Int32(0)), CM_DEV)\n        _store(c.state, runtime.EPOCH * 4, _v(c.tag), CM_DEV)\n\n    _if(old == c.grid - 1, last)\n\n\nclass _Build:\n    \"\"\"What a build holds: the group's ranks and this one, the columns, the vocabulary, the draft steps, the\n    acceptance mode and the wait timeout.\"\"\"\n\n    def __init__(self, world, rank, n_cols, vocab, steps, synthetic, wait_seconds):\n        self.world, self.rank, self.n_cols, self.vocab = world, rank, n_cols, vocab\n        self.steps, self.synthetic = steps, synthetic\n        self.n_valid = min(n_cols, vocab - rank * n_cols)\n        self.wait_ticks = int(wait_seconds * TICKS_PER_S)\n\n\ndef _make(build: _Build):\n    \"\"\"The launch of one build.\"\"\"\n    b = build\n    keyed = (b.world, b.rank, b.n_cols, b.vocab, b.steps, b.synthetic, b.wait_ticks, _SOURCES)\n    alloc = SmemAllocator(None, arch=\"gfx950\", global_sym_name=f\"dsv41_greedy_verify_r{b.rank}_lds\")\n    alloc.ptr = LDS_WORDS * 4\n\n    @flyc.kernel\n    def k_deepseek_v41_greedy_verify(\n        n_rows: fx.Int32,\n        n_reqs: fx.Int32,\n        max_len: fx.Int32,\n        logits: fx.Int64,\n        idx_mapping: fx.Int64,\n        cu_num_logits: fx.Int64,\n        logits_indices: fx.Int64,\n        input_ids: fx.Int64,\n        positions: fx.Int64,\n        seq_lens: fx.Int64,\n        query_start_loc: fx.Int64,\n        prefill_len: fx.Int64,\n        seeds: fx.Int64,\n        rates: fx.Int64,\n        draft_tokens: fx.Int64,\n        num_computed_tokens: fx.Int64,\n        last_sampled_tokens: fx.Int64,\n        output_bin_counts: fx.Int64,\n        all_token_ids: fx.Int64,\n        total_len: fx.Int64,\n        sampled: fx.Int64,\n        num_sampled: fx.Int64,\n        num_rejected: fx.Int64,\n        num_drafted: fx.Int64,\n        num_verified: fx.Int64,\n        peers: fx.Int64,\n        state: fx.Int64,\n    ):\n        lds_ty = ir.MemRefType.get([LDS_WORDS], _i32(), memory_space=lds_space())\n        lds = memref.view(lds_ty, alloc.get_base(), _const(0, ir.IndexType.get()), sizes=[])\n        args = (fx.Int32(n_rows), fx.Int32(n_reqs), fx.Int32(max_len), logits, idx_mapping, cu_num_logits,\n                logits_indices, input_ids, positions, seq_lens, query_start_loc, prefill_len, seeds, rates,\n                draft_tokens, num_computed_tokens, last_sampled_tokens, output_bin_counts, all_token_ids, total_len,\n                sampled, num_sampled, num_rejected, num_drafted, num_verified, peers, state)  # fmt: skip\n        c = _Launch(b, args, lds)\n        # workgroup w takes rows w, w + grid, ..., then requests w, w + grid, ...: every put of this workgroup is\n        # issued before any of its waits\n        rows = _select(c.n_rows > c.bid, (c.n_rows - c.bid + c.grid - 1) // c.grid, fx.Int32(0))\n        _for(rows, lambda i: _bests(c, c.bid + i * c.grid))\n        reqs = _select(c.n_reqs > c.bid, (c.n_reqs - c.bid + c.grid - 1) // c.grid, fx.Int32(0))\n        _if(c.wave == 0, lambda: _for(reqs, lambda i: _verify(c, c.bid + i * c.grid)))\n        fx.gpu.barrier()\n        _if(c.tid == 0, lambda: _arrive(c))\n\n    @flyc.jit\n    def launch(\n        n_rows: fx.Int32,\n        n_reqs: fx.Int32,\n        max_len: fx.Int32,\n        grid: fx.Int32,\n        logits: fx.Int64,\n        idx_mapping: fx.Int64,\n        cu_num_logits: fx.Int64,\n        logits_indices: fx.Int64,\n        input_ids: fx.Int64,\n        positions: fx.Int64,\n        seq_lens: fx.Int64,\n        query_start_loc: fx.Int64,\n        prefill_len: fx.Int64,\n        seeds: fx.Int64,\n        rates: fx.Int64,\n        draft_tokens: fx.Int64,\n        num_computed_tokens: fx.Int64,\n        last_sampled_tokens: fx.Int64,\n        output_bin_counts: fx.Int64,\n        all_token_ids: fx.Int64,\n        total_len: fx.Int64,\n        sampled: fx.Int64,\n        num_sampled: fx.Int64,\n        num_rejected: fx.Int64,\n        num_drafted: fx.Int64,\n        num_verified: fx.Int64,\n        peers: fx.Int64,\n        state: fx.Int64,\n        stream: fx.Stream,\n    ):\n        _ = keyed\n        alloc.finalized = False\n        ctx = CompilationContext.get_current()\n        with ir.InsertionPoint(ctx.gpu_module_body):\n            alloc.finalize()\n        k_deepseek_v41_greedy_verify(\n            n_rows, n_reqs, max_len, logits, idx_mapping, cu_num_logits, logits_indices, input_ids, positions,\n            seq_lens, query_start_loc, prefill_len, seeds, rates, draft_tokens, num_computed_tokens,\n            last_sampled_tokens, output_bin_counts, all_token_ids, total_len, sampled, num_sampled, num_rejected,\n            num_drafted, num_verified, peers, state,\n        ).launch(grid=(grid, 1, 1), block=(THREADS, 1, 1), stream=stream)  # fmt: skip\n\n    return launch\n\n\n@functools.cache\ndef _bound(group, n_cols, vocab, steps, synthetic):\n    \"\"\"The compiled launch of a build on ``group``, bound once: compiled by its first launch, an empty one (no row, no\n    request: it reads no operand and waits on nothing, it only moves the epoch on) on every rank, then every rank\n    past it, so that no rank's first real launch waits on another's compile.\"\"\"\n    launch = _make(_Build(group.world, group.rank, n_cols, vocab, steps, synthetic, group.wait_seconds))\n    stream = torch._C._cuda_getCurrentRawStream(group.peer_table.device.index)\n    compiled = flyc.compile(launch, 0, 0, 0, 1, *[0] * len(_OPERANDS), group.peers, group.words, stream)\n    runtime.every_rank_compiled(group)\n    return compiled\n\n\ndef run(*, logits, idx_mapping, cu_num_logits, logits_indices, input_ids, positions, seq_lens, query_start_loc,\n        prefill_len, seeds, draft_tokens, num_computed_tokens, last_sampled_tokens, output_bin_counts, all_token_ids,\n        total_len, tp_size, rates, sampled, num_sampled, num_rejected, num_drafted, num_verified):  # fmt: skip\n    \"\"\"The outputs and the request state, the same on every rank of the group; every rank calls it with the same\n    step.\"\"\"\n    device = logits.device\n    # the group the caller set up (vLLM's route), else one over torch.distributed's default group\n    group = runtime.GROUPS.get(device) or runtime.default_group(device.index)\n    n_rows, n_cols = logits.shape\n    args = (\n        n_rows,\n        idx_mapping.shape[0],\n        all_token_ids.shape[1],\n        n_rows if n_rows < GRID_MAX else GRID_MAX,\n        logits.data_ptr(),\n        idx_mapping.data_ptr(),\n        cu_num_logits.data_ptr(),\n        logits_indices.data_ptr(),\n        input_ids.data_ptr(),\n        positions.data_ptr(),\n        seq_lens.data_ptr(),\n        query_start_loc.data_ptr(),\n        prefill_len.data_ptr(),\n        seeds.data_ptr(),\n        0 if rates is None else rates.data_ptr(),\n        draft_tokens.data_ptr(),\n        num_computed_tokens.data_ptr(),\n        last_sampled_tokens.data_ptr(),\n        output_bin_counts.data_ptr(),\n        all_token_ids.data_ptr(),\n        total_len.data_ptr(),\n        sampled.data_ptr(),\n        num_sampled.data_ptr(),\n        num_rejected.data_ptr(),\n        num_drafted.data_ptr(),\n        num_verified.data_ptr(),\n        group.peers,\n        group.words,\n        torch._C._cuda_getCurrentRawStream(device.index),\n    )\n    compiled = _bound(group, n_cols, output_bin_counts.shape[1], draft_tokens.shape[1], rates is not None)\n    compiled(*args)\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/peer.py (PeerBuffer, tp_agree; itself adapted from\n# ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/muse_spark: HIP's IPC calls made here, the group class RankGroup\n# Modified for aklr/plugins/vllm/models/deepseek_v41/greedy_verify: the launch epoch and its arrival count in place\n# of per-workgroup counters (the grid follows the rows), a launch's fail-stop a fault instead of a FAILED word\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"What the greedy verify kernel keeps per rank between calls: an uncached buffer every rank of the group has mapped\n(``peer_table``, the ranks' base addresses), where each launch's workgroups put their rows' bests, and the launch\nstate words on the device (``STATE_WORDS``).\n\nEvery launch reads the epoch word as it starts and tags its puts with the epoch plus one; the last of its workgroups\nto end moves the epoch on (the arrival word counts them), so every rank's epoch advances with its launches, alike as\nlong as every rank launches the kernel the same number of times: the caller declines alike on every rank, and nothing\nis ever zeroed between calls. A launch writes the half of the peer buffer of its epoch's parity: a rank can be one\nlaunch ahead of another at most (a launch ends only once every rank's puts of that launch landed), so a put never\noverwrites words a peer has yet to read.\n\nA wait gives up after ``WAIT_SECONDS``: it records itself in the state words and stops the launch with a fault (its\nstores to the null page), which ends the process; the peers' waits on it then give up as well.\n\nThe group is set up collectively, once a device: by the caller over its group (vLLM's route, over vLLM's TP group,\nthrough ``setup`` before its first call), else by the kernel's first call over torch.distributed's default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"GROUPS\",\n    \"MAX_ROWS\",\n    \"MAX_WORLD\",\n    \"NAME\",\n    \"PEER_BYTES\",\n    \"SLOT_BYTES\",\n    \"STATE_WORDS\",\n    \"WAIT_SECONDS\",\n    \"Hip\",\n    \"RankGroup\",\n    \"default_group\",\n    \"every_rank_compiled\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\n\nNAME = \"deepseek_v41_greedy_verify\"\nMAX_ROWS = 16384  # logits rows a launch at most (the contract's n_logits)\nMAX_WORLD = 8\nSLOT_BYTES = 16  # a row's best from one rank: (value, tag, token, tag)\n# two parity halves of [source rank, row] slots\nPEER_BYTES = 2 * MAX_WORLD * MAX_ROWS * SLOT_BYTES\n# the epoch, the arrival count, then the record of a wait that gave up: (1, row, seen tag, workgroup)\nSTATE_WORDS = 8\nEPOCH, ARRIVED, GAVE_UP = 0, 1, 2\nWAIT_SECONDS = 120  # an in-kernel wait gives up after this long\n\n# each device's group state, the one ``setup`` made\nGROUPS: dict[torch.device, RankGroup] = {}\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group, or None for one rank) passed ``ok``; every rank must\n    call it at the same point.\"\"\"\n    if group is None:\n        return ok\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The HIP runtime calls of uncached IPC memory, through the runtime torch has loaded.\"\"\"\n\n    HANDLE_BYTES = 64\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n                (\"hipIpcCloseMemHandle\", [void_p]),\n                (\"hipFree\", [void_p]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @classmethod\n    def alloc_uncached(cls, nbytes: int) -> int:\n        \"\"\"Zeroed uncached device memory on the current device, whole pages (IPC handles of uncached memory need\n        them); the zeros land before a peer can map it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        nbytes = -(-nbytes // 4096) * 4096\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), nbytes, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, nbytes), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, cls.HANDLE_BYTES)\n        cls.check(\n            cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\"\n        )\n        return int(ptr.value)\n\n    @classmethod\n    def close(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipIpcCloseMemHandle(ctypes.c_void_p(ptr)), \"hipIpcCloseMemHandle\")\n\n    @classmethod\n    def free(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipFree(ctypes.c_void_p(ptr)), \"hipFree\")\n\n\ndef _all_gather_objects(obj: Any, group: Any) -> list[Any]:\n    \"\"\"``obj`` of every rank of ``group``, in group-rank order (CPU broadcasts).\"\"\"\n    ranks = dist.get_process_group_ranks(group)\n    objs = [[None] for _ in ranks]\n    objs[dist.get_rank(group)][0] = obj\n    for i, global_rank in enumerate(ranks):\n        dist.broadcast_object_list(objs[i], src=global_rank, group=group, device=\"cpu\")\n    return [o[0] for o in objs]\n\n\nclass RankGroup:\n    \"\"\"One rank's state of the kernel's group, made by ``setup``: what its launches read and write.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, peer_table: torch.Tensor) -> None:\n        self.cpu_group, self.rank, self.world = cpu_group, rank, world\n        self.peer_table = peer_table\n        self.state = torch.zeros(STATE_WORDS, dtype=torch.int32, device=peer_table.device)\n        # the addresses every launch takes, and the kernel's wait timeout (tests shorten it)\n        self.peers, self.words = peer_table.data_ptr(), self.state.data_ptr()\n        self.wait_seconds = WAIT_SECONDS\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device, hip: Any = Hip) -> RankGroup | None:\n    \"\"\"This rank's group state, made collectively: every rank of ``cpu_group`` (a CPU process group of the ``world``\n    ranks, ``rank`` this one's) must call it at the same point. None on every rank when any rank cannot take part\n    (more ranks than the kernel lays out, a failed allocation, export or mapping); an earlier group of the device is\n    kept. ``hip`` makes the HIP calls (``Hip``'s).\n\n    The ranks agree after each step that can fail on one rank alone, before any of them goes on to the next\n    collective: a rank that skipped one the others entered would leave them waiting in it for ever.\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    failure = None if 1 < world <= MAX_WORLD else RuntimeError(f\"a group of {world} ranks\")\n    if not _agreed(failure, cpu_group, \"the group check\"):\n        return None\n    local = handle = None\n    try:\n        with torch.cuda.device(device):\n            local = hip.alloc_uncached(PEER_BYTES)\n        handle = hip.handle(local)\n    except Exception as e:  # every rank must still reach the agreement\n        failure = e\n    if not _agreed(failure, cpu_group, \"allocating or exporting the peer buffer\"):\n        _release(hip, [], local)\n        return None\n    handles = _all_gather_objects(handle, cpu_group)\n    opened, group = [], None\n    try:\n        addresses = []\n        for peer, peer_handle in enumerate(handles):\n            if peer == rank:\n                addresses.append(local)\n            else:\n                with torch.cuda.device(device):\n                    opened.append(hip.open(peer_handle))\n                addresses.append(opened[-1])\n        table = torch.tensor(addresses, dtype=torch.int64, device=device)\n        group = RankGroup(cpu_group, rank, world, table)\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"mapping the peers' buffers\"):\n        _release(hip, opened, local)\n        return None\n    GROUPS[device] = group\n    return group\n\n\ndef _release(hip: Any, opened: list[int], local: int | None) -> None:\n    \"\"\"Unmap ``opened`` and free ``local`` after the ranks agreed to give up: a failure here is only logged, as no\n    rank waits on this one any more.\"\"\"\n    try:\n        for base in opened:\n            hip.close(base)\n        if local:\n            hip.free(local)\n    except Exception as e:\n        _LOGGER.warning(\"%s: releasing the peer memory failed (%r)\", NAME, e)\n\n\ndef _agreed(failure: BaseException | None, cpu_group: Any, what: str) -> bool:\n    \"\"\"Whether no rank's ``failure`` is set (every rank calls it at the same point); the warning where one is.\"\"\"\n    if tp_agree(failure is None, cpu_group):\n        return True\n    _LOGGER.warning(\"%s: %s failed on %s rank (%r); the kernel is off\",\n                    NAME, what, \"this\" if failure else \"another\", failure)  # fmt: skip\n    return False\n\n\n@functools.cache\ndef default_group(device_index: int) -> RankGroup:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call that no\n    caller set a group up for (validation's ranks, a process each in the default group, which calls the kernel's\n    Points in the same order on every rank): set up collectively, as ``setup``.\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    group = setup(dist.group.WORLD, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(f\"{NAME}: the group's peer memory could not be set up\")\n    return group\n\n\ndef every_rank_compiled(group: RankGroup) -> None:\n    \"\"\"Every rank of ``group`` past its first launch of a build, the empty one that compiled it: no rank's first real\n    launch then waits on another rank's compile (a barrier on the group's CPU group, once a build).\"\"\"\n    tp_agree(True, group.cpu_group)\n"
+      }
+    ]
+  }
+}
