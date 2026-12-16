@@ -14,14 +14,44 @@ def book_week(monkeypatch):
     spec = importlib.util.spec_from_file_location("book_week", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    pulls = []
+    pulls, finished = [], []
 
     def gh(*command):
-        assert command[:4] == ("pr", "list", "--label", "book-weekly") and "--state" in command
-        return json.dumps(pulls)
+        if command[:2] == ("pr", "list"):
+            assert command[2:4] == ("--label", "book-weekly") and "--state" in command
+            return json.dumps(pulls)
+        if command[:2] == ("api", "--paginate"):
+            assert (
+                command[2]
+                == f"repos/{{owner}}/{{repo}}/actions/artifacts?name={module.FINISHED}&per_page=100"
+            )
+            assert command[3:] == ("--jq", ".artifacts[]")
+            return "".join(
+                json.dumps(
+                    {
+                        "name": module.FINISHED,
+                        "expired": run.get("expired", False),
+                        "workflow_run": {"id": run["run"], "head_branch": run.get("branch", "main")},
+                    }
+                )
+                + "\n"
+                for run in finished
+            )
+        if command[:2] == ("run", "view"):
+            (run,) = [run for run in finished if str(run["run"]) == command[2]]
+            assert command[3:] == ("--json", "conclusion", "--jq", ".conclusion")
+            return run.get("conclusion", "success") + "\n"
+        if command[:2] == ("run", "download"):
+            (run,) = [run for run in finished if str(run["run"]) == command[2]]
+            assert command[3:5] == ("-n", module.FINISHED)
+            folder = Path(command[command.index("-D") + 1])
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "window.json").write_text(json.dumps({"since": run["since"], "until": run["until"]}))
+            return ""
+        raise AssertionError(command)
 
     monkeypatch.setattr(module, "run_gh", gh)
-    module.pulls = pulls
+    module.pulls, module.finished = pulls, finished
     return module
 
 
@@ -51,6 +81,9 @@ def test_a_window_ends_on_the_last_day_that_is_over_so_the_run_day_is_read_next_
     book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-18T02:00:00Z"))
     decided = book_week.phase(date(2027, 1, 24))
     assert (decided["since"], decided["until"]) == ("2027-01-17", "2027-01-23")
+    # a day earlier the week is not over: the daily timer waits for it
+    decided = book_week.phase(date(2027, 1, 23))
+    assert decided["phase"] == "off" and decided["reason"].startswith("the week is not over")
 
 
 def test_a_window_starts_the_day_after_the_newest_merged_window_ends(book_week):
@@ -73,19 +106,20 @@ def test_a_window_whose_pull_request_was_closed_unmerged_is_read_again(book_week
 def test_a_rejected_first_window_is_read_again_whole_before_any_is_merged(book_week):
     book_week.pulls.append(pull(5, "CLOSED", "2027-01-03", "2027-01-09"))
     decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2027-01-03", "2027-01-16")
+    # read again from its start, a week at a time
+    assert (decided["since"], decided["until"]) == ("2027-01-03", "2027-01-09")
     assert "where the earliest unmerged window started" in decided["reason"]
 
 
-def test_a_window_after_weeks_of_closed_pull_requests_is_read_three_weeks_at_a_time(book_week):
+def test_a_window_after_weeks_of_closed_pull_requests_is_read_a_week_at_a_time(book_week):
     book_week.pulls += [
         pull(3, "MERGED", "2026-11-24", "2026-11-30", "2026-12-02T02:00:00Z"),
         pull(5, "CLOSED", "2026-12-01", "2026-12-21"),
     ]
     decided = book_week.phase(SUNDAY)
-    assert (decided["since"], decided["until"]) == ("2026-12-01", "2026-12-21")
-    assert decided["branch"] == "book-weekly/2026-12-01_2026-12-21"
-    assert "ends 21 days on" in decided["reason"]
+    assert (decided["since"], decided["until"]) == ("2026-12-01", "2026-12-07")
+    assert decided["branch"] == "book-weekly/2026-12-01_2026-12-07"
+    assert "ends 7 days on" in decided["reason"]
 
 
 def test_a_rejected_window_given_by_hand_keeps_its_start(book_week):
@@ -106,7 +140,10 @@ def test_nothing_is_done_while_a_book_pull_request_is_open(book_week):
 def test_a_window_given_by_hand_is_taken_as_it_is(book_week):
     book_week.pulls.append(pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"))
     decided = book_week.phase(SUNDAY, since=date(2027, 1, 1))
-    assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-16")
+    assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-07")
+    # however short
+    decided = book_week.phase(SUNDAY, since=date(2027, 1, 14))
+    assert (decided["phase"], decided["until"]) == ("open", "2027-01-16")
 
 
 def test_a_window_that_would_start_after_its_end_does_nothing(book_week):

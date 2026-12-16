@@ -11,6 +11,7 @@ on two GPUs, and decides by the claim's own conditions.
     book_verify.py forbidden --base REF                                    no line the change adds names a test or a run
     book_verify.py outside --base REF                                      no file the change touches is outside ALLOWED
     book_verify.py uncovered --base REF                 no delivered kernel the case pages covered is left without one
+    book_verify.py unclaimed --manifest M --base REF    no measured number the change adds is left out of every claim
 
 A claim:
 
@@ -35,9 +36,10 @@ with, whose values are lists over the matching workloads (`speedup`, `candidate_
 holds for a list when it holds for every element; `op` is one of >=, <=, >, <, ==, within (`bound` [low, high]).
 
 A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
-completed and missed one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or disagreed with
-the other, or a claim the time limit left unstarted. `results.json` also holds, for the evidence lines, the date, the
-platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and how a validate claim was timed (`ruler`).
+completed and missed the same one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or gave no
+finite value, an `expect` one met and the other missed, or a claim the time limit left unstarted. `results.json`
+also holds, for the evidence lines, the date, the platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and
+how a validate claim was timed (`ruler`).
 """
 
 import argparse
@@ -284,11 +286,17 @@ def check_expect(expect):
     return problems
 
 
-def holds(value, op, bound, tolerance=TOLERANCE):
-    if value is None:
-        return False
+def finite(value):
+    """A value as a list of numbers, or None when it is none or holds one that is not a finite number."""
     values = value if isinstance(value, list) else [value]
-    if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+    if values and all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+        return values
+    return None
+
+
+def holds(value, op, bound, tolerance=TOLERANCE):
+    values = finite(value)
+    if values is None:
         return False
     if op == "range":
         low, high = bound
@@ -327,8 +335,21 @@ def meets(values, expect, tolerance=TOLERANCE):
     return all(holds(selected(values, entry), entry["op"], entry["bound"], tolerance) for entry in expect)
 
 
+def described(entry, runs=()):
+    """An expect as a reason names it, and what each run gave for it: a value, or the smallest and the largest."""
+    text = f"{entry['value']} {entry['op']} {json.dumps(entry['bound'])}"
+    text += f" at {json.dumps(entry['at'])}" if "at" in entry else ""
+    gave = []
+    for run in runs:
+        values = finite(selected(run["values"], entry))
+        low, high = min(values), max(values)
+        gave.append(f"GPU {run['gpu']} {low:g}" + (f" to {high:g}" if high != low else ""))
+    return text + (": " + ", ".join(gave) if gave else "")
+
+
 def judge(claim, runs):
-    """PASS, FAIL or NOT_RUN for a claim's two runs, and why."""
+    """PASS, FAIL or NOT_RUN for a claim's two runs, and why, by each expect: FAIL when both GPUs miss one, NOT_RUN
+    when one meets it and the other does not."""
     if len(runs) < 2:
         return "NOT_RUN", "left unstarted by the time limit" if not runs else "one run only"
     failed = [run for run in runs if run.get("error")]
@@ -336,23 +357,24 @@ def judge(claim, runs):
         return "NOT_RUN", f"GPU {failed[0]['gpu']}: {failed[0]['error']}"
     for run in runs:
         for entry in [*claim["expect"], *(claim.get("old_expect") or [])]:
-            if selected(run["values"], entry) in (None, []):
-                at = f" at {json.dumps(entry['at'])}" if "at" in entry else ""
-                return "NOT_RUN", f"GPU {run['gpu']} gave no {entry['value']}{at}"
+            if finite(selected(run["values"], entry)) is None:
+                return "NOT_RUN", f"GPU {run['gpu']} gave no finite value for {described(entry)}"
     tolerance = claim.get("tolerance", TOLERANCE)
-    verdicts = [meets(run["values"], claim["expect"], tolerance) for run in runs]
-    if all(verdicts):
-        if claim.get("old_expect") and all(
-            meets(run["values"], claim["old_expect"], tolerance) for run in runs
-        ):
-            return (
-                "NOT_RUN",
-                "both GPUs meet the old text's expect too: the check cannot tell the old from the new",
-            )
-        return "PASS", "both GPUs meet every expect"
-    if not any(verdicts):
-        return "FAIL", "both GPUs miss an expect"
-    return "NOT_RUN", "the two GPUs disagree"
+    met = [
+        (entry, sum(meets(run["values"], [entry], tolerance) for run in runs)) for entry in claim["expect"]
+    ]
+    missed = [entry for entry, count in met if count == 0]
+    if missed:
+        return "FAIL", f"both GPUs miss {described(missed[0], runs)}"
+    split = [entry for entry, count in met if count < len(runs)]
+    if split:
+        return "NOT_RUN", f"the two GPUs disagree on {described(split[0], runs)}"
+    if claim.get("old_expect") and all(meets(run["values"], claim["old_expect"], tolerance) for run in runs):
+        return (
+            "NOT_RUN",
+            "both GPUs meet the old text's expect too: the check cannot tell the old from the new",
+        )
+    return "PASS", "both GPUs meet every expect"
 
 
 def validate_values(report, under, where):
@@ -701,21 +723,23 @@ def uncovered(base):
     return [f"{name}: a delivered kernel no case page covers any more" for name in sorted(lost)]
 
 
+def diff_lines(base, paths):
+    """The lines the working tree adds and removes under `paths` against `base`, `+` or `-` first, each with its
+    file (empty for a file the change deletes)."""
+    path = ""
+    for line in _git("diff", "-U0", "--no-color", base, "--", *paths).splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else ""
+        elif line.startswith(("+", "-")) and not line.startswith("--- "):
+            yield path, line
+
+
 def forbidden(base, book=BOOK):
     """The lines the working tree adds to the book, its case mappings and its measured points against `base` that name
     a test, a run, a scratch file or a kernel definition file."""
     paths = [book.as_posix(), f"{KERNEL_BOOK}/cases", f"{KERNEL_BOOK}/points.jsonl"]
-    diff = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "diff", "-U0", "--no-color", base, "--", *paths],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    found, path = [], ""
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else ""
-            continue
+    found = []
+    for path, line in diff_lines(base, paths):
         if not line.startswith("+") or not path:
             continue
         for what, pattern in FORBIDDEN:
@@ -724,15 +748,79 @@ def forbidden(base, book=BOOK):
     return found
 
 
+# A measured number as a page states it: a speedup with its kernel time ("1.07 (48.0)", "1.07 (48.0 µs)"), a time, a
+# ratio, a share, a bandwidth or a rate, or a range of one ("1.07–1.35×", "10 to 20%"), and a decimal right after
+# "speedup" or "ratio". A size, a shape, a version or a count is none.
+TIME = r"(?:µs|us|ms|ns)"
+MEASURED = re.compile(
+    rf"{NUMBER.pattern}(?:(?:\s*[–-]\s*|\s+to\s+){NUMBER.pattern})?"
+    rf"(?:\s*\({NUMBER.pattern}(?:\s*{TIME})?\)|\s*{TIME}\b|\s*×|x(?!\w)|\s*%|\s*(?:[GT]B/s|[GT]FLOPS?|TOPS)\b)"
+    r"|(?:(?<=speedup )|(?<=ratio ))\d+\.\d+",
+    re.IGNORECASE,
+)
+# A threshold a rule sets is no measurement: "moved 8% or more", "at least 1.05x".
+THRESHOLD_BEFORE = re.compile(r"\b(?:at least|at most|or more than|or less than)\s*$", re.IGNORECASE)
+THRESHOLD_AFTER = re.compile(r"^\s*(?:or|and) (?:more|less|above|below|over|under)\b", re.IGNORECASE)
+
+
+def measured(text):
+    """The measured numbers a text states, white space taken out ("1.07 (48.0)" -> "1.07(48.0)"), a threshold aside."""
+    return {
+        re.sub(r"\s+", "", match.group())
+        for match in MEASURED.finditer(text)
+        if not THRESHOLD_BEFORE.search(text[: match.start()])
+        and not THRESHOLD_AFTER.match(text[match.end() :])
+    }
+
+
+def unclaimed(manifest_path, base):
+    """The lines the working tree adds to the book's pages against `base` that state a measured number no claim's or
+    copy's `new` text on that page states (on any page, for an index or SKILL.md, whose rows repeat the pages'): one
+    line each. A number the page held at `base` is none, and so is a line the change removes from any page and adds
+    as it was (a move). A missing manifest is one with no claim, and one that cannot be read is one line."""
+    try:
+        claims = load_manifest(manifest_path) if Path(manifest_path).is_file() else []
+    except ManifestError as error:
+        return [str(error)]
+    claimed, everywhere = {}, set()
+    for claim in claims:
+        if not isinstance(claim, dict):
+            continue
+        for page, _, new in pieces(claim):
+            if isinstance(page, str) and isinstance(new, str):
+                numbers = measured(new)
+                claimed.setdefault(page, set()).update(numbers)
+                everywhere |= numbers
+    lines = list(diff_lines(base, [BOOK.as_posix()]))
+    moved = {line[1:].strip() for _, line in lines if line.startswith("-")}
+    found, before = [], {}
+    for path, line in lines:
+        text = line[1:]
+        if not line.startswith("+") or not path.endswith(".md") or text.strip() in moved:
+            continue
+        page = Path(path).relative_to(BOOK).as_posix()
+        if path not in before:
+            before[path] = measured(git_show(base, path) or "")
+        new = measured(text) - before[path]
+        index = Path(page).name in ("INDEX.md", "SKILL.md")
+        left = new - (everywhere if index else claimed.get(page, set()))
+        if left:
+            found.append(
+                f"{page}: {', '.join(sorted(left))} in no claim's new text there: {text.strip()[:120]}"
+            )
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("check", "run", "residue"):
+    for name in ("check", "run", "residue", "unclaimed"):
         command = sub.add_parser(name)
         command.add_argument("--manifest", required=True, type=Path)
         if name in ("check", "residue"):
             command.add_argument("--book", type=Path)
-            command.add_argument("--base")
+        if name != "run":
+            command.add_argument("--base", required=name == "unclaimed")
     sub.add_parser("forbidden").add_argument("--base", required=True)
     sub.add_parser("outside").add_argument("--base", required=True)
     sub.add_parser("uncovered").add_argument("--base", required=True)
@@ -750,6 +838,8 @@ def main(argv=None):
         problems = outside(args.base)
     elif args.command == "uncovered":
         problems = uncovered(args.base)
+    elif args.command == "unclaimed":
+        problems = unclaimed(args.manifest, args.base)
     elif args.command == "residue":
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:
