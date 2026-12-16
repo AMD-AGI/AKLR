@@ -1,6 +1,5 @@
 """validation_job.sh: the commands of each AKLR-CI validation job (a prepare job, a static-validation shard, a GPU
-job), in order, with the stand-ins for python3, the CI scripts and AKLR's artifact module recording what ran and
-the caches it saw."""
+job), in order, with the stand-ins for python3 and the CI scripts recording what ran and the caches it saw."""
 
 import json
 import os
@@ -20,7 +19,7 @@ TESTS = {
 }
 
 # python3 on PATH: records each call, answers the probes and stands in for pip, coverage, aklr validate and
-# python -m aklr.core.validation._artifacts.
+# .github/scripts/bench_cache.py.
 FAKE_PYTHON = """#!{python}
 import json, os, sys
 from pathlib import Path
@@ -50,8 +49,8 @@ if args[0] == "-m" and args[1] == "coverage" and args[2] == "combine":
     sys.exit()
 if args[0] == "-m" and args[1] == "aklr":
     report(option("--out"), int(os.environ.get("FAKE_VALIDATE_EXIT", "0")))
-if args[:2] == ["-m", "aklr.core.validation._artifacts"]:
-    sys.exit(int(os.environ.get("FAKE_" + args[2].upper() + "_EXIT", "0")))
+if args[0] == ".github/scripts/bench_cache.py":
+    sys.exit(int(os.environ.get("FAKE_" + args[1].upper() + "_EXIT", "0")))
 if args[0] == "-m":
     sys.exit()
 if args[0] == "-c":
@@ -67,7 +66,7 @@ if args == ["-"]:
     sys.exit()
 os.execv({python!r}, [{python!r}, *args])
 """
-ARTIFACTS = ("-m", "aklr.core.validation._artifacts")
+ARTIFACTS = (".github/scripts/bench_cache.py",)
 RECORDED = [
     "TRITON_CACHE_DIR",
     "TILELANG_CACHE_DIR",
@@ -77,6 +76,7 @@ RECORDED = [
     "AITER_JIT_DIR",
     "GPU_ARCHS",
     "TMPDIR",
+    "FLYDSL_DEBUG_MAX_LOC_DEPTH",
 ]
 
 
@@ -179,7 +179,7 @@ def test_prepare_compiles_for_the_gpu_job_then_runs_the_unit_tests(tmp_path, job
     assert done.returncode == 0, done.stdout + done.stderr
     cache = tmp_path / "cache"
     (precompile,) = matching(calls, *ARTIFACTS, "prepare")
-    assert precompile["argv"][3:7] == [
+    assert precompile["argv"][2:6] == [
         "--cache-dir",
         str(cache),
         "--artifact-dir",
@@ -256,17 +256,75 @@ def test_a_static_shard_validates_its_share_of_the_plugins_and_the_aiter_check(t
 
 
 @pytest.mark.parametrize("stack", ["aiter", "sglang"])
+def test_a_static_shard_that_passed_packs_its_triton_groups_once_under_the_benchs_compiler_env(
+    tmp_path, job, stack
+):
+    checkout, env = job
+    static_triton = tmp_path / "runner/static-triton"
+    done, calls = run(checkout, shard_env(env, stack) | {"STATIC_TRITON_DIR": str(static_triton)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    (static,) = matching(calls, *ARTIFACTS, "static")
+    cache = str(tmp_path / "cache")
+    assert static["argv"][2:6] == ["--cache-dir", cache, "--artifact-dir", str(static_triton)]
+    assert static["env"]["TRITON_CACHE_DIR"] == str(tmp_path / "cache/triton")
+    validations = matching(calls, "-m", "aklr", "validate")
+    assert len(validations) == (1 if stack == "aiter" else 2)
+    assert calls.index(validations[-1]) < calls.index(static)
+    # The same FlyDSL settings as the prepare, the restore and the bench: the binding digests them.
+    assert {call["env"]["FLYDSL_DEBUG_MAX_LOC_DEPTH"] for call in [*validations, static]} == {"1"}
+
+
+def test_a_static_shard_keeps_flydsl_settings_it_is_given(tmp_path, job):
+    checkout, env = job
+    env = shard_env(env, "aiter") | {"STATIC_TRITON_DIR": str(tmp_path / "runner/static-triton")}
+    done, calls = run(checkout, env | {"FLYDSL_DEBUG_DUMP_ASM": ""})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert {call["env"]["FLYDSL_DEBUG_MAX_LOC_DEPTH"] for call in calls} == {None}
+    assert matching(calls, *ARTIFACTS, "static")
+
+
+@pytest.mark.parametrize(
+    ("validate", "pack", "exit_code"),
+    [(1, 0, 1), (0, 4, 4)],
+    ids=["a validation failed", "the pack failed"],
+)
+def test_a_static_shard_packs_only_after_every_validation_passed(tmp_path, job, validate, pack, exit_code):
+    checkout, env = job
+    env = shard_env(env, "sglang") | {
+        "STATIC_TRITON_DIR": str(tmp_path / "runner/static-triton"),
+        "FAKE_VALIDATE_EXIT": str(validate),
+        "FAKE_STATIC_EXIT": str(pack),
+    }
+    done, calls = run(checkout, env)
+    assert done.returncode == exit_code
+    assert len(matching(calls, *ARTIFACTS, "static")) == (0 if validate else 1)
+    assert "::error::" in done.stdout
+
+
+def test_a_bench_restores_the_static_shards_triton_groups_with_the_precompile(tmp_path, job):
+    checkout, env = job
+    static_triton = tmp_path / "runner/static-triton"
+    done, calls = run(checkout, gpu_env(env, "sglang", tmp_path) | {"STATIC_TRITON_DIR": str(static_triton)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    (restore,) = matching(calls, *ARTIFACTS, "restore")
+    argv = restore["argv"]
+    assert argv[argv.index("--static-triton-dir") + 1] == str(static_triton)
+    assert calls.index(restore) < index(calls, "-m", "aklr", "validate")
+
+
+@pytest.mark.parametrize("stack", ["aiter", "sglang"])
 def test_a_bench_restores_the_cpu_precompile_before_it_benches(tmp_path, job, stack):
     checkout, env = job
     done, calls = run(checkout, gpu_env(env, stack, tmp_path) | {"MEASURED_BY_BOT": "true"})
     assert done.returncode == 0, done.stdout + done.stderr
     (restore,) = matching(calls, *ARTIFACTS, "restore")
-    assert restore["argv"][3:7] == [
+    assert restore["argv"][2:6] == [
         "--cache-dir",
         str(tmp_path / "cache"),
         "--artifact-dir",
         str(tmp_path / "runner/precompile"),
     ]
+    assert "--static-triton-dir" not in restore["argv"]
     assert restore["env"]["GPU_ARCHS"] == "gfx950"
     assert restore["env"]["TVM_FFI_CACHE_DIR"] == str(tmp_path / "cache/tvm-ffi")
     assert restore["env"]["AITER_ROOT_DIR"] == str(tmp_path / "cache/aiter-root")
@@ -300,6 +358,7 @@ def test_a_bench_whose_precompile_does_not_restore_fails_before_it_benches(tmp_p
         "a cpu job with neither its tests nor a shard",
         "a shard without its workers",
         "precompile inside the checkout",
+        "static triton inside the checkout",
         "used cache",
         "a gpu in a cpu job",
         "aiter without its baseline",
@@ -321,6 +380,8 @@ def test_a_job_that_cannot_run_as_planned_fails_before_installing(tmp_path, job,
         del env["VALIDATION_WORKERS"]
     elif case == "precompile inside the checkout":
         env["PRECOMPILE_DIR"] = str(checkout / ".aklr-ci/precompile")
+    elif case == "static triton inside the checkout":
+        env = shard_env(env, stack) | {"STATIC_TRITON_DIR": str(checkout / ".aklr-ci/static-triton")}
     elif case == "used cache":
         (tmp_path / "cache/triton").mkdir(parents=True)
     elif case == "a gpu in a cpu job":

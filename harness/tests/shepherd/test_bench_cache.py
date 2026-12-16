@@ -1,5 +1,5 @@
-"""python -m aklr.core.validation._artifacts: the kernels a CPU job compiled, packed for the bench of the same
-stack and restored there. Runs a copy of aklr/core with a stand-in precompile module."""
+""".github/scripts/bench_cache.py: the kernels a CPU job compiled, packed for the bench of the same stack and
+restored there. Runs a copy of aklr/core with a stand-in precompile module."""
 
 import hashlib
 import io
@@ -18,7 +18,7 @@ import pytest
 REPOSITORY = Path(__file__).resolve().parents[3]
 BASE = "b" * 40
 IMAGE = "example/sglang:v1@sha256:" + "1" * 64
-MODULE = "aklr.core.validation._artifacts"
+SCRIPT = REPOSITORY / ".github/scripts/bench_cache.py"
 
 # A stand-in for aklr.core.validation._prepare.precompile: writes the files PRECOMPILE_PLAN names for its
 # --under into the caches the environment names, records its arguments and writes its stats.
@@ -56,10 +56,9 @@ for entry in json.loads(os.environ["PRECOMPILE_PLAN"]).get(args.under, []):
     else:
         path.write_text(entry.get("text", entry["path"]))
 modules = [{"module": "module_gemm", "status": "compiled"}, {"module": "module_moe", "status": "failed"}]
-triton = [{"schema": "a.json", "status": "compiled"}, {"schema": "b.json", "status": "partial"}]
 hip = [{"package": "aklr_hip_a", "schemas": ["c.json", "d.json"], "status": "compiled"}]
 stats = {"under": args.under, "elapsed_secs": 12.5, "calls": {"total": 3, "ok": 2, "failed": 1}}
-stats |= {"aiter_modules": modules, "triton": triton, "hip": hip}
+stats |= {"aiter_modules": modules, "hip": hip}
 Path(args.out).write_text(json.dumps(stats))
 sys.exit(int(os.environ.get("PRECOMPILE_EXIT", "0")))
 """
@@ -210,8 +209,7 @@ def artifacts(checkout, command, cache, artifact, env, *options, python=(sys.exe
     return subprocess.run(
         [
             *python,
-            "-m",
-            MODULE,
+            str(SCRIPT),
             command,
             "--cache-dir",
             str(cache),
@@ -233,7 +231,7 @@ def files_under(root):
 def refused(done, command, *words):
     """A refusal: exit 1, the reason on stderr in the package's own words, no CI annotation."""
     assert done.returncode == 1, done.stdout + done.stderr
-    assert f"aklr artifacts {command}: " in done.stderr
+    assert f"bench_cache {command}: " in done.stderr
     assert "::error::" not in done.stdout + done.stderr
     for word in words:
         assert word in done.stderr
@@ -288,14 +286,12 @@ def test_a_prepared_cache_restores_its_reusable_files_under_another_root(tmp_pat
     assert str(cpu_cache) not in json.dumps(group)
 
 
-def test_prepare_says_how_many_aiter_modules_and_triton_and_hip_candidates_were_compiled(
-    tmp_path, checkout, package
-):
+def test_prepare_says_how_many_aiter_modules_and_hip_candidates_were_compiled(tmp_path, checkout, package):
     cache, artifact = tmp_path / "cpu-cache", tmp_path / "artifact"
     done = artifacts(checkout, "prepare", cache, artifact, job_env(tmp_path, package, cache))
     assert done.returncode == 0, done.stdout + done.stderr
     assert "1/2 AITER modules built (not built: module_moe)" in done.stdout
-    assert "1/2 Triton candidates compiled" in done.stdout
+    assert "Triton candidates" not in done.stdout
     assert "1/1 HIP candidates compiled" in done.stdout
 
 
@@ -442,6 +438,7 @@ def test_prepare_fails_when_the_precompile_fails(tmp_path, checkout, package):
         "archive digest",
         "image",
         "arch",
+        "two archs",
         "commit",
         "base",
         "package",
@@ -466,6 +463,8 @@ def test_a_restore_refuses_an_artifact_that_does_not_match_its_job(tmp_path, che
         env["IMAGE"] = "example/sglang:v2@sha256:" + "2" * 64
     elif change == "arch":
         env["GPU_ARCHS"] = "gfx942"
+    elif change == "two archs":
+        env["GPU_ARCHS"] = "gfx942;gfx950"
     elif change == "commit":
         git(checkout, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "next", "--allow-empty")
     elif change == "base":
@@ -765,3 +764,193 @@ def test_an_engine_image_restore_refuses_a_symlink_in_its_aiter_jit_directory(tm
     done = artifacts(checkout, "restore", gpu_cache, artifact, env)
     refused(done, "restore", "symlink")
     assert not (gpu_jit / "module_new.so").exists()
+
+
+RUN = {"GITHUB_RUN_ID": "4242", "GITHUB_RUN_ATTEMPT": "1"}
+
+
+def triton_group(triton, key, children):
+    """A Triton cache entry as Triton writes it: its files, and a group file naming them by absolute path."""
+    entry = triton / key
+    entry.mkdir(parents=True, exist_ok=True)
+    for name in children:
+        (entry / name).write_text(f"{key}/{name}")
+    child_paths = {name: str(entry / name) for name in children}
+    (entry / f"__grp__{key}.json").write_text(json.dumps({"child_paths": child_paths}))
+
+
+def static_shard(tmp_path, checkout, package, shard, groups, downloads=None, env=None):
+    """A static-validation shard: what its validation left in the triton cache, packed where the GPU job
+    downloads it, one directory per artifact."""
+    index, count = shard.split("/")
+    cache = tmp_path / f"static-cache-{index}of{count}"
+    for key, children in groups.items():
+        triton_group(cache / "triton", key, children)
+    artifact = (downloads or tmp_path / "downloads") / f"static-triton-aiter-1-{index}of{count}"
+    env = (env or job_env(tmp_path, package, cache)) | RUN | {"SHARD": shard}
+    done = artifacts(checkout, "static", cache, artifact, env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return artifact
+
+
+def restore_with_shards(tmp_path, checkout, package, artifact, gpu_cache, downloads, env=None):
+    env = (env or job_env(tmp_path, package, gpu_cache)) | RUN
+    options = ("--static-triton-dir", str(downloads), "--summary", str(tmp_path / "summary.md"))
+    return artifacts(checkout, "restore", gpu_cache, artifact, env, *options)
+
+
+def test_a_bench_restores_the_triton_groups_static_shards_packed_with_the_precompile(
+    tmp_path, checkout, package
+):
+    _, artifact = prepared(tmp_path, checkout, package)
+    # Beside a complete group: one that names a file it lacks, a file no group names, a stray file.
+    cache = tmp_path / "static-cache-0of2/triton"
+    (cache / "HALFKEY").mkdir(parents=True)
+    (cache / "HALFKEY/__grp__HALFKEY.json").write_text(json.dumps({"child_paths": {"h.hsaco": "/gone"}}))
+    (cache / "ORPHAN").mkdir()
+    (cache / "ORPHAN/o.hsaco").write_text("orphan")
+    (cache / "stray.txt").write_text("stray")
+    first = static_shard(tmp_path, checkout, package, "0/2", {"SHAREDKEY": ["s.hsaco", "s.json"]})
+    second = {"SHAREDKEY": ["s.hsaco", "s.json"], "ONLYB": ["b.hsaco"]}
+    static_shard(tmp_path, checkout, package, "1/2", second)
+    manifest = json.loads((first / "manifest.json").read_text())
+    assert sorted(manifest["files"]) == [
+        "triton/SHAREDKEY/__grp__SHAREDKEY.json",
+        "triton/SHAREDKEY/s.hsaco",
+        "triton/SHAREDKEY/s.json",
+    ]
+    assert {key: manifest["binding"][key] for key in ("run_id", "run_attempt", "shard", "label")} == {
+        "run_id": "4242",
+        "run_attempt": "1",
+        "shard": "0/2",
+        "label": "aiter",
+    }
+    assert len((tmp_path / "calls.jsonl").read_text().splitlines()) == 1, "a shard runs no precompile"
+
+    gpu_cache = tmp_path / "gpu-cache"
+    done = restore_with_shards(tmp_path, checkout, package, artifact, gpu_cache, tmp_path / "downloads")
+    assert done.returncode == 0, done.stdout + done.stderr
+    shards = {
+        "triton/SHAREDKEY/__grp__SHAREDKEY.json",
+        "triton/SHAREDKEY/s.hsaco",
+        "triton/SHAREDKEY/s.json",
+        "triton/ONLYB/__grp__ONLYB.json",
+        "triton/ONLYB/b.hsaco",
+    }
+    assert files_under(gpu_cache) == AITER_RESTORED | shards
+    group = json.loads((gpu_cache / "triton/ONLYB/__grp__ONLYB.json").read_text())
+    assert group["child_paths"] == {"b.hsaco": str(gpu_cache / "triton/ONLYB/b.hsaco")}
+    assert "3 Triton groups relocated" in done.stdout and "2 static shards" in done.stdout
+    assert "2 static shards" in (tmp_path / "summary.md").read_text()
+
+
+@pytest.mark.parametrize("root", ["missing", "empty", "a shard that compiled no group"])
+def test_a_bench_without_static_shards_restores_the_precompile_alone(tmp_path, checkout, package, root):
+    """A partial rerun downloads no shard that did not rerun: bench compiles those kernels itself. An empty
+    shard's artifact holds no group."""
+    _, artifact = prepared(tmp_path, checkout, package)
+    downloads = tmp_path / "downloads"
+    if root == "empty":
+        downloads.mkdir()
+    elif root != "missing":
+        static_shard(tmp_path, checkout, package, "0/1", {})
+    gpu_cache = tmp_path / "gpu-cache"
+    done = restore_with_shards(tmp_path, checkout, package, artifact, gpu_cache, downloads)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert files_under(gpu_cache) == AITER_RESTORED
+    assert f"{int(root not in ('missing', 'empty'))} static shards" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("SHARD", None),
+        ("GITHUB_RUN_ID", None),
+        ("GITHUB_RUN_ATTEMPT", None),
+        ("GITHUB_RUN_ATTEMPT", "01"),
+        ("SHARD", "01/3"),
+        ("SHARD", "3/3"),
+        ("SHARD", "1"),
+        ("SHARD", "a/b"),
+    ],
+)
+def test_a_shard_without_its_run_and_canonical_shard_packs_nothing(
+    tmp_path, checkout, package, variable, value
+):
+    cache = tmp_path / "static-cache"
+    triton_group(cache / "triton", "KEY", ["k.hsaco"])
+    env = job_env(tmp_path, package, cache) | RUN | {"SHARD": "1/3"}
+    if value is None:
+        del env[variable]
+    else:
+        env[variable] = value
+    artifact = tmp_path / "static-triton"
+    done = artifacts(checkout, "static", cache, artifact, env)
+    refused(done, "static", f"{variable} is {value or ''!r}")
+    assert not artifact.exists()
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("an unexpected name", "static-triton-aiter-1-0of2-copy"),
+        ("another stack", "static-triton-sglang-1-0of2"),
+        ("another attempt", "static-triton-aiter-2-0of2"),
+        ("a leading zero", "'00/2'"),
+        ("index past the count", "'2/2'"),
+        ("counts that differ", "count [2, 3] shards"),
+        ("a file", "static-triton-aiter-1-1of2 is not a directory"),
+        ("no run id", "GITHUB_RUN_ID"),
+        ("another run", "run_id: artifact '4242', this load '4243'"),
+        ("another commit", "commit: artifact"),
+        ("another image", "image: artifact"),
+        ("another compiler config", "FLYDSL_DEBUG_MAX_LOC_DEPTH"),
+        ("a corrupt archive", "sha256"),
+        ("a static root that is a file", "not a directory of static shards"),
+    ],
+)
+def test_a_bench_refuses_static_shards_that_are_not_this_runs_and_writes_nothing(
+    tmp_path, checkout, package, change, reason
+):
+    _, artifact = prepared(tmp_path, checkout, package)
+    downloads = tmp_path / "downloads"
+    shard_env = job_env(tmp_path, package, tmp_path / "static-cache-0of2")
+    if change == "another image":
+        shard_env["IMAGE"] = IMAGE + "x"
+    elif change == "another compiler config":
+        shard_env["FLYDSL_DEBUG_MAX_LOC_DEPTH"] = "1"
+    shard = static_shard(tmp_path, checkout, package, "0/2", {"KEY": ["k.hsaco"]}, env=shard_env)
+    gpu_cache = tmp_path / "gpu-cache"
+    env = job_env(tmp_path, package, gpu_cache)
+    renamed = {
+        "an unexpected name": "static-triton-aiter-1-0of2-copy",
+        "another stack": "static-triton-sglang-1-0of2",
+        "another attempt": "static-triton-aiter-2-0of2",
+        "a leading zero": "static-triton-aiter-1-00of2",
+        "index past the count": "static-triton-aiter-1-2of2",
+    }
+    if change in renamed:
+        shard.rename(downloads / renamed[change])
+    elif change == "counts that differ":
+        static_shard(tmp_path, checkout, package, "1/3", {"OTHER": ["o.hsaco"]})
+    elif change == "a file":
+        (downloads / "static-triton-aiter-1-1of2").write_text("")
+    elif change == "another run":
+        env |= RUN | {"GITHUB_RUN_ID": "4243"}
+    elif change == "another commit":
+        manifest = json.loads((shard / "manifest.json").read_text())
+        manifest["binding"]["commit"] = "c" * 40
+        (shard / "manifest.json").write_text(json.dumps(manifest))
+    elif change == "a corrupt archive":
+        with (shard / "bench-cache.tar").open("ab") as archive:
+            archive.write(b"\0")
+    elif change == "a static root that is a file":
+        shutil.rmtree(downloads)
+        downloads.write_text("")
+    env = RUN | env
+    if change == "no run id":
+        del env["GITHUB_RUN_ID"]
+    options = ("--static-triton-dir", str(downloads))
+    done = artifacts(checkout, "restore", gpu_cache, artifact, env, *options)
+    refused(done, "restore", reason)
+    assert not files_under(gpu_cache)

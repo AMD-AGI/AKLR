@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from aklr.core.aot import Compiler
+from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation._prepare import precompile
 
 REPOSITORY = Path(__file__).resolve().parents[3]
@@ -41,8 +43,12 @@ def test_a_scope_without_schemas_writes_stats_of_nothing_compiled(tmp_path):
     ("args", "arch", "message"),
     [
         ((), "gfx942", "GPU_ARCHS is gfx942, not gfx950"),
-        (("--hardware", "MI300X"), "gfx950", "no CPU dry run of gfx950/MI300X"),
-        (("--target", "gfx942", "--hardware", "MI300X"), "gfx942", "no CPU dry run of gfx942/MI300X"),
+        (("--hardware", "MI300X"), "gfx950", "no ahead-of-time compile for gfx950/MI300X"),
+        (
+            ("--target", "gfx942", "--hardware", "MI300X"),
+            "gfx942",
+            "no ahead-of-time compile for gfx942/MI300X",
+        ),
     ],
     ids=["GPU_ARCHS of another arch", "another hardware", "another target"],
 )
@@ -163,6 +169,24 @@ def test_a_worker_past_the_deadline_is_not_started(tmp_path):
     )
     assert [(r["schema"], r["status"]) for r in results] == [("late", "not_started")]
     assert not (tmp_path / "late.json").exists()
+
+
+def test_units_of_one_compile_run_it_once_and_share_its_result_in_their_order(tmp_path):
+    ran = tmp_path / "ran"
+    code = f"open({str(ran)!r}, 'a').write('ran\\n')"
+    units = [
+        precompile.Unit(name, [sys.executable, "-c", code], None, tmp_path / f"{index}.log", cost=1)
+        for index, name in enumerate(("module_a", "module_b", "module_a"))
+    ]
+    results = precompile.run_units(
+        units, workers=2, env=dict(os.environ), timeout_secs=30, deadline=time.monotonic() + 30
+    )
+    assert [(r["schema"], r["status"]) for r in results] == [
+        ("module_a", "compiled"),
+        ("module_b", "compiled"),
+        ("module_a", "compiled"),
+    ]
+    assert ran.read_text() == "ran\nran\n"
 
 
 # Exits 0 only when its own AITER_MAX_JOBS was added to the pool's environment.
@@ -333,7 +357,12 @@ def test_meta_inputs_get_the_strides_to_gives_the_same_tensors_on_a_device():
     }
 
 
-MI355X = precompile.GPUS[("gfx950", "MI355X")]
+MI355X = DeviceTarget.from_names("gfx950", "MI355X")
+
+
+@pytest.fixture
+def compiler():
+    return Compiler(MI355X)
 
 
 def toy_gemm(tmp_path, name, source, language="triton"):
@@ -360,8 +389,7 @@ def toy_gemm(tmp_path, name, source, language="triton"):
 
 def replayed(tmp_path, schema_plan, profile, name, environment):
     plan_file = tmp_path / f"{name}.plan"
-    gpu_key = (MI355X.arch, MI355X.hardware)
-    plan_file.write_bytes(pickle.dumps((gpu_key, pickle.dumps((schema_plan, profile)))))
+    plan_file.write_bytes(pickle.dumps((MI355X, pickle.dumps((schema_plan, profile)))))
     argv = [
         sys.executable,
         "-m",
@@ -377,7 +405,6 @@ def replayed(tmp_path, schema_plan, profile, name, environment):
 def test_an_opponent_that_kills_the_worker_leaves_every_candidate_call_done_and_counted(tmp_path):
     if importlib.util.find_spec("aiter") is None or importlib.util.find_spec("triton") is None:
         pytest.skip("the replay needs aiter's FlyDSL dry run and triton")
-    from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import ValidationScope
     from aklr.core.validation.validators.bench import BenchValidator
     from aklr.core.validation.validators.bench._plan._opponent import IncumbentOpponent
@@ -399,7 +426,7 @@ def test_an_opponent_that_kills_the_worker_leaves_every_candidate_call_done_and_
     validator = BenchValidator(["cuda:0"])
     scope = ValidationScope(tmp_path, head, None, (path,), (path,))
     (schema_plan,) = validator.plan(scope, DeviceTarget.from_names("gfx950", "MI355X"))
-    environment, unsupported = precompile.replay_environment(1, MI355X)
+    environment, unsupported = precompile.replay_environment(1, Compiler(MI355X))
     if unsupported is not None:
         pytest.skip(unsupported)
     environment = (
@@ -437,7 +464,6 @@ def test_an_opponent_that_kills_the_worker_leaves_every_candidate_call_done_and_
 
 def replayed_alone(tmp_path, source, language):
     """The untimed replay of one toy gemm whose kernel is ``source``, with caches of its own under tmp_path."""
-    from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import ValidationScope
     from aklr.core.validation.validators.bench import BenchValidator
 
@@ -451,7 +477,7 @@ def replayed_alone(tmp_path, source, language):
     validator = BenchValidator(["cuda:0"], timed=False)
     scope = ValidationScope(tmp_path, head, None, (path,), (path,))
     (schema_plan,) = validator.plan(scope, DeviceTarget.from_names("gfx950", "MI355X"))
-    environment, unsupported = precompile.replay_environment(1, MI355X)
+    environment, unsupported = precompile.replay_environment(1, Compiler(MI355X))
     if unsupported is not None:
         pytest.skip(unsupported)
     environment |= {
@@ -530,13 +556,11 @@ def test_a_flydsl_launch_compiles_into_flydsls_cache_and_a_compiled_function_it_
 
 AOT_FINGERPRINT = """
 import sys
-from aklr.core.validation._prepare import precompile
+from aklr.core.aot import Compiler
+from aklr.core.platform.device import DeviceTarget
 
-gpu = precompile.GPUS[("gfx950", "MI355X")]
 if sys.argv[1] == "replay":
-    from aiter.aot.flydsl.dry_run import dry_run
-
-    with dry_run(gpu.arch, gpu.cu_num, gpu.device_name, python_ops=True):
+    with Compiler(DeviceTarget.from_names("gfx950", "MI355X")).flydsl_replay():
         from aiter.ops.flydsl import aot_cache
 
         print(aot_cache.fingerprint())
@@ -547,7 +571,9 @@ else:
 """
 
 
-def test_the_replay_files_aiters_flydsl_kernels_where_the_gpu_bench_looks_them_up(tmp_path, monkeypatch):
+def test_the_replay_files_aiters_flydsl_kernels_where_the_gpu_bench_looks_them_up(
+    tmp_path, monkeypatch, compiler
+):
     aiter = importlib.util.find_spec("aiter")
     if aiter is None or importlib.util.find_spec("flydsl") is None:
         pytest.skip("needs aiter and flydsl")
@@ -557,22 +583,24 @@ def test_the_replay_files_aiters_flydsl_kernels_where_the_gpu_bench_looks_them_u
         pytest.skip("this aiter files no FlyDSL kernels ahead of time")
     monkeypatch.setenv("PYTHONPATH", str(REPOSITORY))
     monkeypatch.setenv("FLYDSL_AUTOTUNE_CACHE_DIR", str(tmp_path / "cache" / "flydsl-autotune"))
-    environment, unsupported = precompile.replay_environment(1, MI355X)
+    environment, unsupported = precompile.replay_environment(1, compiler)
     if unsupported is not None:
         pytest.skip(unsupported)
-    bench = {"FLYDSL_GPU_ARCH": MI355X.arch, "CU_NUM": str(MI355X.cu_num)}
+    bench = {"FLYDSL_GPU_ARCH": "gfx950", "CU_NUM": "256"}
 
     def fingerprint(side, env):
         run = subprocess.run(
             [sys.executable, "-c", AOT_FINGERPRINT, side],
             env=env, cwd=REPOSITORY, capture_output=True, text=True, check=False,
         )  # fmt: skip
-        assert run.returncode == 0, run.stdout[-1500:] + run.stderr[-1500:]
-        return run.stdout.splitlines()[-1]
+        return run.returncode, run.stdout.splitlines()[-1:], run.stderr
 
     replayed = fingerprint("replay", environment)
     measured = fingerprint("bench", os.environ | bench)
-    assert replayed == measured
+    assert replayed[0] == measured[0] == 0, replayed[2][-1500:] + measured[2][-1500:]
+    assert replayed[1] == measured[1]
+    refused = fingerprint("replay", os.environ | bench)
+    assert refused[0] != 0 and "AITER_AOT_REPLAY=1 and GPU_ARCHS=gfx950" in refused[2]
 
 
 EMPTY_SCOPE = """
@@ -610,10 +638,9 @@ def aot_argv(experts_per_rank):
 
 
 def test_a_schema_on_several_ranks_is_compiled_by_one_aiter_aot_of_its_baselines_profile_or_is_unsupported(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, compiler
 ):
     from aklr.core.platform import toolchain
-    from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import ValidationScope
     from aklr.core.validation.validators.bench import BenchValidator
     from tests.op_case import KERNEL_TARGET, OpCase
@@ -661,7 +688,7 @@ def test_a_schema_on_several_ranks_is_compiled_by_one_aiter_aot_of_its_baselines
     scratch.mkdir()
     validator = BenchValidator(["cuda:0"])
     plans = validator.plan(ValidationScope(tmp_path, head, None, tuple(paths), tuple(paths)), target)
-    units, results = precompile.schema_units(plans, validator.profile, MI355X, scratch, threads=4)
+    units, results = precompile.schema_units(compiler, plans, validator.profile, scratch, threads=4)
     aot = {tuple(u.argv): (u.schemas, u.env) for u in units if u.result is None}
     jobs = {"AITER_MAX_JOBS": "4"}
     assert aot == {tuple(aot_argv(8)): ((ep8, ep8_again), jobs), tuple(aot_argv(16)): ((ep8_16,), jobs)}
@@ -672,14 +699,13 @@ def test_a_schema_on_several_ranks_is_compiled_by_one_aiter_aot_of_its_baselines
 
     untimed = BenchValidator(["cuda:0"], timed=False)
     plans = untimed.plan(ValidationScope(tmp_path, head, None, (paths[0],), (paths[0],)), target)
-    units, results = precompile.schema_units(plans, untimed.profile, MI355X, scratch, threads=4)
+    units, results = precompile.schema_units(compiler, plans, untimed.profile, scratch, threads=4)
     assert units == []
     assert [(r["schema"], r["status"]) for r in results] == [(ep8, "unsupported")]
     assert "Baseline" in results[0]["reason"]
 
 
 def planned_toy_gemm(tmp_path, timed):
-    from aklr.core.platform.device import DeviceTarget
     from aklr.core.validation import ValidationScope
     from aklr.core.validation.validators.bench import BenchValidator
 
@@ -695,15 +721,15 @@ def planned_toy_gemm(tmp_path, timed):
     return validator.plan(scope, DeviceTarget.from_names("gfx950", "MI355X"))
 
 
-def test_only_the_aiter_modules_of_the_baselines_a_bench_times_against_are_built(tmp_path):
+def test_only_the_aiter_modules_of_the_baselines_a_bench_times_against_are_built(tmp_path, compiler):
     # In aiter's dry run a C++ op answers with its fake and builds nothing: the modules a Baseline reaches on the
     # GPU are the ones it declares. A bf16 gemm's Baseline needs none of the 8-bit gemms' modules; untimed, none.
     from aklr.plugins.aiter.provider.gemm.baseline import GemmBaseline
 
     timed = planned_toy_gemm(tmp_path / "timed", timed=True)
-    assert precompile.aiter_modules(timed) == list(GemmBaseline.aiter_modules)
+    assert precompile.aiter_modules(compiler, timed) == list(GemmBaseline.aiter_modules)
     assert "module_gemm_a8w8" not in GemmBaseline.aiter_modules
-    assert precompile.aiter_modules(planned_toy_gemm(tmp_path / "untimed", timed=False)) == []
+    assert precompile.aiter_modules(compiler, planned_toy_gemm(tmp_path / "untimed", timed=False)) == []
 
 
 class TwoModules:
@@ -731,13 +757,13 @@ def stand_in_plan(baseline, opponent):
     )
 
 
-def test_the_modules_of_several_baselines_build_each_once_each_baselines_heaviest_first():
+def test_the_modules_of_several_baselines_build_each_once_each_baselines_heaviest_first(compiler):
     plans = [
         stand_in_plan(TwoModules(), "baseline"),
         stand_in_plan(ThreeModules(), "baseline"),
         stand_in_plan(Unbuilt(), "incumbent"),
     ]
-    assert precompile.aiter_modules(plans) == ["module_a", "module_b", "module_shared", "module_c"]
+    assert precompile.aiter_modules(compiler, plans) == ["module_a", "module_b", "module_shared", "module_c"]
 
 
 def test_every_aiter_module_a_baseline_declares_is_in_the_installed_aiters_build_config():
@@ -764,10 +790,10 @@ def test_every_aiter_module_a_baseline_declares_is_in_the_installed_aiters_build
     ids=["cpus", "memory", "one cpu"],
 )
 def test_aiter_modules_build_in_their_order_two_at_a_time_sharing_the_cpus_and_memory_given(
-    tmp_path, cpus, memory, jobs
+    tmp_path, compiler, cpus, memory, jobs
 ):
     units = precompile.aiter_module_units(
-        ["module_big", "module_mid", "module_small"], tmp_path, cpus, memory
+        ["module_big", "module_mid", "module_small"], compiler.target, tmp_path, cpus, memory
     )
     assert [u.name for u in sorted(units, key=lambda u: u.cost, reverse=True)] == [
         "module_big",
@@ -782,11 +808,11 @@ def test_aiter_modules_get_the_cpus_and_memory_the_replays_leave():
     assert precompile.left_for_aiter_modules(cpus=8, memory=16 * GIB, workers=1) == (7, 0)
 
 
-def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_and_the_stats_written(
+def test_a_budget_spent_before_any_start_leaves_modules_and_hip_not_started_and_the_stats_written(
     tmp_path,
 ):
-    # The aiter modules, the Triton and the HIP candidates start against the same budget as the schemas: none starts
-    # once it is spent.
+    # The aiter modules and the HIP candidates start against the same budget as the schemas: none starts once it is
+    # spent.
     _, path = toy_gemm(tmp_path, "toy", TRITON_LAUNCH)
     hip = hip_gemm(tmp_path, "hip")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(tmp_path)]
@@ -814,9 +840,7 @@ def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_a
     done = subprocess.run(argv, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
     stats = json.loads(out.read_text())
-    assert [(r["schema"], r["status"]) for r in stats["triton"]] == [
-        (str(path.relative_to(tmp_path)), "not_started")
-    ]
+    assert "triton" not in stats
     assert not triton.exists() or not any(triton.iterdir())
     assert [(r["schemas"], r["status"]) for r in stats["hip"]] == [
         ([str(hip.relative_to(tmp_path))], "not_started")
@@ -832,7 +856,9 @@ def test_a_budget_spent_before_any_start_leaves_modules_and_triton_not_started_a
     assert "0/1 HIP candidates compiled" in done.stdout
 
 
-def test_an_aiter_module_is_built_by_aiters_prebuild_into_its_jit_directory_or_fails_by_name(tmp_path):
+def test_an_aiter_module_is_built_by_aiters_prebuild_into_its_jit_directory_or_fails_by_name(
+    tmp_path, compiler
+):
     if importlib.util.find_spec("aiter") is None:
         pytest.skip("the build needs aiter")
     jit = tmp_path / "aiter-jit"
@@ -842,7 +868,7 @@ def test_an_aiter_module_is_built_by_aiters_prebuild_into_its_jit_directory_or_f
         "AITER_JIT_DIR": str(jit),
     }
     modules = ["module_gemm_a16w16_asm", "module_no_such_thing"]
-    units = precompile.aiter_module_units(modules, tmp_path, cpus=8, memory=16 * GIB)
+    units = precompile.aiter_module_units(modules, compiler.target, tmp_path, cpus=8, memory=16 * GIB)
     built, missing = precompile.run_units(units, 2, environment, 900, time.monotonic() + 900)
     assert (built["schema"], built["status"]) == ("module_gemm_a16w16_asm", "compiled"), built
     assert (jit / "module_gemm_a16w16_asm.so").is_file()
@@ -850,9 +876,8 @@ def test_an_aiter_module_is_built_by_aiters_prebuild_into_its_jit_directory_or_f
     assert "module_no_such_thing" in missing["reason"]
 
 
-def test_a_triton_candidate_is_compiled_into_tritons_cache_beside_the_replays(tmp_path):
-    # The replay leaves a Triton launch to the GPU; the candidate's kernels are compiled as extraction compiles them,
-    # for the target, into the cache the GPU bench reads.
+def test_a_triton_candidate_is_left_to_the_gpu_and_only_its_dry_run_is_recorded(tmp_path):
+    # The replay leaves a Triton launch to the GPU; verify's native Triton groups compile it there, not precompile.
     if importlib.util.find_spec("aiter") is None or importlib.util.find_spec("triton") is None:
         pytest.skip("the precompile needs aiter's FlyDSL dry run and triton")
     _, path = toy_gemm(tmp_path, "toy", TRITON_LAUNCH)
@@ -870,10 +895,13 @@ def test_a_triton_candidate_is_compiled_into_tritons_cache_beside_the_replays(tm
     argv = [sys.executable, "-m", precompile.MODULE, str(path), "--no-timing", "--out", str(out)]
     done = subprocess.run(argv, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout[-1500:] + done.stderr[-1500:]
-    (result,) = json.loads(out.read_text())["triton"]
-    assert (result["schema"], result["status"]) == (str(path.relative_to(tmp_path)), "compiled"), result
-    assert list(triton.rglob("zero.hsaco"))
-    assert "1/1 Triton candidates compiled" in done.stdout
+    stats = json.loads(out.read_text())
+    (result,) = stats["results"]
+    assert (result["schema"], result["status"]) == (str(path.relative_to(tmp_path)), "partial"), result
+    assert result["calls"]["ok"] == 0 and result["calls"]["failed"] == result["calls"]["total"] > 0
+    assert "triton" not in stats
+    assert not list(triton.rglob("*.hsaco"))
+    assert "Triton" not in done.stdout
 
 
 def hip_gemm(tmp_path, name):
@@ -918,3 +946,22 @@ def test_hip_candidates_of_one_package_are_compiled_once_on_the_cpu_for_the_plan
     assert "--offload-arch=gfx950" in (library.parent / "build.ninja").read_text()
     assert stats["schemas"]["planned"] == 2
     assert "1/1 HIP candidates compiled" in done.stdout
+
+
+def test_a_hip_build_for_a_target_the_cpu_cannot_compile_for_is_refused_before_building(tmp_path):
+    from tests.op_case import HIP_GEMM_KERNEL_SOURCE, OpCase
+
+    schema = tmp_path / "hip.schema"
+    schema.write_bytes(pickle.dumps(OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")))
+    kernels = tmp_path / "aklr-kernels"
+    environment = os.environ | {
+        "PYTHONPATH": str(REPOSITORY),
+        "GPU_ARCHS": "gfx942",
+        "AKLR_KERNEL_CACHE_DIR": str(kernels),
+    }
+    argv = [sys.executable, "-m", precompile.MODULE, "--build-hip", str(schema)]
+    argv += ["--target", "gfx942", "--hardware", "MI300X"]
+    done = subprocess.run(argv, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False)
+    assert done.returncode == 2, done.stdout[-1500:] + done.stderr[-1500:]
+    assert "gfx942/MI300X" in done.stderr
+    assert not kernels.exists()

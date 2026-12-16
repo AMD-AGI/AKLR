@@ -11,15 +11,19 @@ from aklr.plugins.aiter.provider.fused_moe.baseline import FusedMoeBaseline
 
 __all__ = ["MegaMoeBaseline"]
 
-# sglang's DeepSeek-V4 MegaMoE capacity (SGLANG_AMD_FLYDSL_MEGA_MOE_MTPR)
-_MAX_TOKENS_PER_RANK = 8192
-
 
 # one aiter MegaMoEV2 per device and shape, built at its first call, as sglang keeps one for every layer
 _INSTANCES = {}
 
 
 class MegaMoeBaseline(DistOpBaseline):
+    # the MegaMoEV2 it builds, and aiter's MegaMoE AOT compiles for: sglang's DeepSeek-V4 MegaMoE
+    # capacity (SGLANG_AMD_FLYDSL_MEGA_MOE_MTPR) and the contract's MXFP8 activations on MXFP4 weights
+    max_tokens_per_rank = 8192
+    quant = "a8w4"
+    # what it calls with one rank: FusedMoeBaseline's modules
+    single_rank_aiter_modules = FusedMoeBaseline.aiter_modules
+
     def setup(self):
         """mori's symmetric heap over the group, as aiter's MoriAll2AllManager sets it up: the
         kernels and MegaMoEV2 allocate their buffers there."""
@@ -101,12 +105,12 @@ class MegaMoeBaseline(DistOpBaseline):
                 inter_dim=inter_dim,
                 experts=n_experts * ep_size,
                 topk=topk,
-                quant="a8w4",
+                quant=self.quant,
                 w1=weights[0],
                 w1_scale=weights[1],
                 w2=weights[2],
                 w2_scale=weights[3],
-                max_tok_per_rank=_MAX_TOKENS_PER_RANK,
+                max_tok_per_rank=self.max_tokens_per_rank,
                 swiglu_limit=float(swiglu_limit),
             )
         mega = _INSTANCES[key]
