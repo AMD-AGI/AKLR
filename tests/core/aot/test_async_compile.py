@@ -3,6 +3,7 @@
 import os
 import sys
 import time
+from pathlib import Path
 from threading import Event, Lock, Thread
 
 import pytest
@@ -15,9 +16,10 @@ GIB = 2**30
 def test_submit_returns_a_future_holding_the_result_after_wait():
     with AsyncCompile(2) as compile:
         future = compile.submit("unit", pow, 2, exp=10)
-        compile.wait()
+        results = compile.wait()
         assert future.done()
     assert future.result() == 1024
+    assert results == [1024]
 
 
 def test_a_repeated_key_returns_the_first_future_without_running_again():
@@ -25,9 +27,10 @@ def test_a_repeated_key_returns_the_first_future_without_running_again():
     with AsyncCompile(2) as compile:
         first = compile.submit("unit", calls.append, "first")
         again = compile.submit("unit", calls.append, "again")
-        compile.wait()
+        results = compile.wait()
     assert again is first
     assert calls == ["first"]
+    assert len(results) == 1
 
 
 def test_submit_at_capacity_returns_at_once_and_a_repeated_key_finds_the_first_future():
@@ -67,9 +70,10 @@ def test_one_worker_runs_the_units_in_the_order_they_were_submitted():
     order = []
     with AsyncCompile(1) as compile:
         for key in ("heaviest", "middle", "lightest"):
-            compile.submit(key, order.append, key)
-        compile.wait()
+            compile.submit(key, lambda k=key: (order.append(k), k)[1])
+        results = compile.wait()
     assert order == ["heaviest", "middle", "lightest"]
+    assert results == ["heaviest", "middle", "lightest"]
 
 
 def test_wait_raises_the_first_failure_after_every_unit_finished():
@@ -115,8 +119,8 @@ def test_units_of_several_slots_run_only_as_many_at_once_as_the_workers_hold():
     meter = SlotMeter()
     with AsyncCompile(4) as compile:
         futures = [compile.submit(index, meter.unit, 2, slots=2) for index in range(6)]
-        compile.wait()
-    assert [future.result() for future in futures] == [2] * 6
+        results = compile.wait()
+    assert results == [future.result() for future in futures] == [2] * 6
     assert meter.most == 4
 
 
@@ -156,17 +160,27 @@ def python(code, *args):
     return [sys.executable, "-c", code, *map(str, args)]
 
 
+def test_async_compile_has_no_redundant_submit_subprocess_wrapper():
+    assert not hasattr(AsyncCompile, "submit_subprocess")
+
+
 def test_a_subprocess_ends_in_its_exit_status_and_its_log(tmp_path):
     log = tmp_path / "unit.log"
     with AsyncCompile(2) as compile:
-        done = compile.submit_subprocess("done", python("print('compiled')"), log_path=log)
-        crashed = compile.submit_subprocess(
-            "crashed", python("import sys; print('the compiler crashed'); sys.exit(3)")
+        done = compile.submit(
+            "done", compile.run_subprocess, "done", python("print('compiled')"), log_path=log
         )
-        again = compile.submit_subprocess("done", python("import sys; sys.exit(9)"))
-        compile.wait()
+        crashed = compile.submit(
+            "crashed",
+            compile.run_subprocess,
+            "crashed",
+            python("import sys; print('the compiler crashed'); sys.exit(3)"),
+        )
+        again = compile.submit("done", compile.run_subprocess, "done", python("import sys; sys.exit(9)"))
+        results = compile.wait()
     assert again is done
     assert isinstance(done.result(), ProcessResult)
+    assert results == [done.result(), crashed.result()]
     assert (done.result().key, done.result().returncode, done.result().timed_out) == ("done", 0, False)
     assert "compiled" in log.read_text() and "compiled" in done.result().log_tail
     assert crashed.result().returncode == 3 and "the compiler crashed" in crashed.result().log_tail
@@ -178,7 +192,9 @@ def test_a_subprocess_gets_its_own_environment_and_session():
         "import os, sys; sys.exit(0 if os.environ.get('UNIT') == '1' and os.getsid(0) == os.getpid() else 4)"
     )
     with AsyncCompile(1) as compile:
-        future = compile.submit_subprocess("env", python(code), env=os.environ | {"UNIT": "1"})
+        future = compile.submit(
+            "env", compile.run_subprocess, "env", python(code), env=os.environ | {"UNIT": "1"}
+        )
     assert future.result().returncode == 0
 
 
@@ -192,12 +208,19 @@ def test_a_subprocess_past_its_timeout_is_killed_with_its_whole_process_group(tm
     )
     started = time.monotonic()
     with AsyncCompile(1) as compile:
-        future = compile.submit_subprocess("hung", python(code, child), timeout_secs=2)
+        future = compile.submit("hung", compile.run_subprocess, "hung", python(code, child), timeout_secs=2)
     result = future.result()
     assert result.timed_out and result.returncode is None
     assert time.monotonic() - started < 30
     pid = int(child.read_text())
     for _ in range(50):
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+        except FileNotFoundError:
+            break
+        state = stat.rsplit(")", 1)[-1].split()[0]
+        if state == "Z":
+            break
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -209,7 +232,9 @@ def test_a_subprocess_past_its_timeout_is_killed_with_its_whole_process_group(tm
 
 def test_a_subprocess_that_cannot_start_ends_in_its_error(tmp_path):
     with AsyncCompile(1) as compile:
-        future = compile.submit_subprocess("missing", [str(tmp_path / "no-such-program")])
+        future = compile.submit(
+            "missing", compile.run_subprocess, "missing", [str(tmp_path / "no-such-program")]
+        )
     result = future.result()
     assert result.returncode is None and "FileNotFoundError" in result.error
 
@@ -217,7 +242,12 @@ def test_a_subprocess_that_cannot_start_ends_in_its_error(tmp_path):
 def test_no_subprocess_starts_once_the_budget_is_spent(tmp_path):
     marker = tmp_path / "ran"
     with AsyncCompile(1, budget_secs=0) as compile:
-        future = compile.submit_subprocess("late", python("open(__import__('sys').argv[1], 'w')", marker))
+        future = compile.submit(
+            "late",
+            compile.run_subprocess,
+            "late",
+            python("open(__import__('sys').argv[1], 'w')", marker),
+        )
     result = future.result()
     assert result.not_started and result.returncode is None
     assert not marker.exists()
@@ -226,7 +256,13 @@ def test_no_subprocess_starts_once_the_budget_is_spent(tmp_path):
 def test_a_subprocess_timeout_is_cut_to_what_the_budget_leaves():
     started = time.monotonic()
     with AsyncCompile(1, budget_secs=1) as compile:
-        future = compile.submit_subprocess("slow", python("import time; time.sleep(30)"), timeout_secs=600)
+        future = compile.submit(
+            "slow",
+            compile.run_subprocess,
+            "slow",
+            python("import time; time.sleep(30)"),
+            timeout_secs=600,
+        )
     assert future.result().timed_out
     assert time.monotonic() - started < 20
 

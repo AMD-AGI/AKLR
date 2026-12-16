@@ -125,20 +125,6 @@ class AsyncCompile:
                 self._used_slots -= need
                 self._slots_freed.notify_all()
 
-    def submit_subprocess(
-        self,
-        key: Hashable,
-        argv: Sequence[str],
-        *,
-        env: Mapping[str, str] | None = None,
-        log_path: Path | None = None,
-        timeout_secs: float | None = None,
-    ) -> Future[ProcessResult]:
-        """``argv`` run in the pool by :meth:`run_subprocess`, once for ``key``."""
-        return self.submit(
-            key, self.run_subprocess, key, argv, env=env, log_path=log_path, timeout_secs=timeout_secs
-        )
-
     def run_subprocess(
         self,
         key: Hashable,
@@ -183,13 +169,13 @@ class AsyncCompile:
         elapsed = round(time.monotonic() - started, 1)
         return ProcessResult(key, returncode, elapsed, timed_out=timed_out, log_tail=tail)
 
-    def wait(self) -> None:
-        """Waits for every unit submitted so far, then raises the first one's failure, if any."""
+    def wait(self) -> list[Any]:
+        """Waits for every unit submitted so far, returning their results in submission order and raising
+        the first failure, if any."""
         with self._lock:
             futures = list(self._futures.values())
         wait(futures)
-        for future in futures:
-            future.result()
+        return [future.result() for future in futures]
 
 
 @contextlib.contextmanager

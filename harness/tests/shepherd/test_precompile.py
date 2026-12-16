@@ -56,7 +56,7 @@ def caches(monkeypatch, tmp_path):
 def precompiled(scope, caches, *, timed=True, **options):
     from aklr.core.validation import BenchValidator
 
-    stats = BenchValidator((), timed=timed).precompile(scope, MI355X, cache_dirs=caches, **options)
+    stats = BenchValidator((), timed=timed).precompile(scope, MI355X, **options)
     return stats, {outcome["key"]: outcome for outcome in stats["outcomes"]}
 
 
@@ -80,7 +80,7 @@ def test_a_draw_is_described_by_meta_tensors_of_what_bench_draws_for_every_contr
     for case in OpCase.all():
         schema = case.schema()
         sampler = InputSampler(schema, schema.workloads[0].axes)
-        described = _aot.metadata_draw(sampler, 0)
+        described = sampler.draw_meta(0)
         assert all(v.device.type == "meta" for v in described.values() if torch.is_tensor(v)), (
             case.contract_id
         )
@@ -105,7 +105,7 @@ def test_a_trace_calls_tensors_are_described_as_bench_draws_them():
     torch = pytest.importorskip("torch")
     sampler = dsa_topk_sampler()
     drawn = sampler.draw_group(0, 1, "cpu")[0]
-    assert as_called(torch, _aot.metadata_draw(sampler, 0)) == as_called(torch, drawn)
+    assert as_called(torch, sampler.draw_meta(0)) == as_called(torch, drawn)
 
 
 class TransposedPageTable:
@@ -134,7 +134,7 @@ def test_a_trace_adapters_own_layout_and_dtype_replace_the_contracts(monkeypatch
 
     sampler = dsa_topk_sampler()
     monkeypatch.setattr(traces, "adapter", lambda schema, contract: TransposedPageTable())
-    described = _aot.metadata_draw(sampler, 0)
+    described = sampler.draw_meta(0)
     drawn = sampler.draw_group(0, 1, "cpu")[0]
     assert drawn["page_table_size_1"].dtype == torch.int64 and drawn["page_table_size_1"].stride() == (1, 2)
     assert as_called(torch, described) == as_called(torch, drawn)
@@ -146,7 +146,35 @@ def test_a_trace_adapter_that_reads_a_value_it_drew_fails_the_draw_and_draws_not
 
     monkeypatch.setattr(traces, "adapter", lambda schema, contract: ReadsLengths())
     with pytest.raises(RuntimeError, match="data-dependent|_local_scalar_dense"):
-        _aot.metadata_draw(dsa_topk_sampler(), 0)
+        dsa_topk_sampler().draw_meta(0)
+
+
+def test_same_shape_trace_calls_with_different_strides_or_dtypes_are_all_replayed(monkeypatch):
+    torch = pytest.importorskip("torch")
+    from aklr.core.validation import traces
+    from aklr.core.validation.validators.bench import InputSampler
+    from tests.op_case import OpCase
+
+    class VaryingLayout:
+        def tensors(self, call, generator):
+            seqs, slots = call["axes"]["n_seqs"], call["axes"]["n_slots"]
+            if call["variant"] == "transposed":
+                return {"page_table_size_1": torch.arange(seqs * slots).reshape(slots, seqs).t()}
+            return {"page_table_size_1": torch.arange(seqs * slots, dtype=torch.int32).reshape(seqs, slots)}
+
+    schema = OpCase.of("dsa_topk_transform@1.0").schema()
+    axes = schema.workloads[0].axes
+    calls = (
+        {"axes": dict(axes), "variant": "row_major", "trace": "t"},
+        {"axes": dict(axes), "variant": "transposed", "trace": "t"},
+    )
+    sampler = InputSampler(schema, axes, calls)
+    monkeypatch.setattr(traces, "adapter", lambda s, c: VaryingLayout())
+    seen = [sampler.draw_meta(trial)["page_table_size_1"] for trial in _aot.replay_trials(sampler)]
+    assert [(t.shape, t.dtype, t.stride()) for t in seen] == [
+        (torch.Size([axes["n_seqs"], axes["n_slots"]]), torch.int32, (axes["n_slots"], 1)),
+        (torch.Size([axes["n_seqs"], axes["n_slots"]]), torch.int64, (1, axes["n_seqs"])),
+    ]
 
 
 def test_meta_inputs_get_the_strides_to_gives_the_same_tensors_on_a_device():
@@ -254,20 +282,23 @@ def test_a_schema_on_several_ranks_compiles_its_baseline_by_one_aot_command_and_
     plans, profile = planned(tmp_path, paths)
     tasks, outcomes = _aot.bench_tasks(Compiler(MI355X), plans, profile)
 
-    commands = [task for task in tasks if task.action == "command"]
-    assert {task.payload: task.covers for task in commands} == {
+    commands = [task for task in tasks if task.backend == "flydsl" and task.heavy]
+    assert {task.run.keywords["argv"]: task.covers for task in commands} == {
         tuple(aot_argv(8)): (ep8, ep8_again),
         tuple(aot_argv(16)): (ep8_16,),
     }
     assert all(task.cost == float("inf") for task in commands)
-    assert [(task.key, task.covers) for task in tasks if task.action == "replay"] == [(one_rank, (one_rank,))]
-    by_schema = {outcome.key: outcome for outcome in outcomes}
+    assert [(task.key, task.covers) for task in tasks if task.backend == "flydsl" and not task.heavy] == [
+        (one_rank, (one_rank,))
+    ]
+    by_schema = {outcome.key: outcome for outcome in outcomes if outcome.role == "candidate"}
     assert {key: outcome.status for key, outcome in by_schema.items()} == {
         ep8: "fallback",
         ep8_again: "fallback",
         ep8_16: "fallback",
         ep2: "fallback",
         kimi: "fallback",
+        one_rank: "fallback",
     }
     assert "Candidate compiles at its first call on the GPU" in by_schema[ep8].reason
     assert "aiter.aot.flydsl.mega_moe" in by_schema[ep8].reason
@@ -297,21 +328,22 @@ def test_only_the_aiter_modules_of_the_baselines_a_bench_times_against_are_built
     path = toy_gemm(tmp_path / "timed", "toy", "def run(**_):\n    pass\n")
     plans, profile = planned(tmp_path / "timed", [path])
     tasks, _ = _aot.bench_tasks(Compiler(MI355X), plans, profile)
-    modules = [task.key for task in tasks if task.action == "aiter_module"]
+    modules = [task.key for task in tasks if task.backend == "aiter"]
     assert modules == list(GemmBaseline.aiter_modules)
     assert "module_gemm_a8w8" not in modules
-    assert [task.action for task in sorted(tasks, key=lambda t: t.cost, reverse=True)][: len(modules)] == [
-        "aiter_module"
+    assert [task.backend for task in sorted(tasks, key=lambda t: t.cost, reverse=True)][: len(modules)] == [
+        "aiter"
     ] * len(modules)
-    assert [task.action for task in tasks if task.action in ("replay", "runtime_helpers")] == [
-        "runtime_helpers",
-        "replay",
+    assert [task.backend for task in tasks if task.backend in ("runtime", "flydsl")] == [
+        "runtime",
+        "flydsl",
     ]
 
     path = toy_gemm(tmp_path / "untimed", "toy", "def run(**_):\n    pass\n")
     plans, profile = planned(tmp_path / "untimed", [path], timed=False)
-    tasks, _ = _aot.bench_tasks(Compiler(MI355X), plans, profile)
-    assert [task.action for task in tasks] == ["runtime_helpers", "replay"]
+    tasks, outcomes = _aot.bench_tasks(Compiler(MI355X), plans, profile)
+    assert [task.backend for task in tasks] == ["runtime"]
+    assert [(o.backend, o.role, o.status) for o in outcomes] == [("triton", "candidate", "fallback")]
 
 
 def test_every_aiter_module_a_baseline_declares_is_in_the_installed_aiters_build_config():
@@ -397,17 +429,19 @@ def run(*, a, b, out, **_):
 
 
 @needs_the_dry_run
-def test_a_triton_candidate_compiles_into_tritons_cache_as_its_gpu_launch_would(tmp_path, caches):
+def test_a_triton_candidate_falls_back_to_static_triton_while_runtime_helpers_compile_triton(
+    tmp_path, caches
+):
     path = toy_gemm(tmp_path, "toy", TRITON_LAUNCH)
     stats, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=2)
     replay = outcomes[str(path.relative_to(tmp_path))]
-    assert (replay["status"], replay["fallbacks"]) == ("compiled", ()), replay
-    assert replay["calls"] >= 3 and replay["written"] >= 2
-    hsaco = list(caches["triton"].rglob("zero.hsaco"))
-    assert hsaco and all(file.read_bytes().startswith(b"\x7fELF") for file in hsaco)
-    assert list(caches["triton"].rglob("__grp__zero.json"))
+    assert (replay["backend"], replay["role"], replay["status"]) == ("triton", "candidate", "fallback"), (
+        replay
+    )
     assert outcomes["runtime helpers"]["status"] == "compiled", outcomes["runtime helpers"]
+    assert list(caches["triton"].rglob("_flush_l2_cache_kernel.hsaco"))
     assert stats["statuses"]["failed"] == 0, [o for o in stats["outcomes"] if o["status"] == "failed"]
+    assert stats["by_role"]["candidate"]["fallback"] == 1
 
 
 FLYDSL_STAGES = """
@@ -428,18 +462,24 @@ def launch(n: fx.Int32, stream: fx.Stream = STREAM):
 
 
 def run(*, a, b, out, **_):
-    flyc.compile(launch, out.shape[0])(out.shape[0])
     launch(out.shape[0] + 1)
 """
 
 
 @needs_the_dry_run
-def test_a_flydsl_candidate_of_stages_compiles_each_into_flydsls_cache(tmp_path, caches):
+def test_a_flydsl_candidate_compiles_into_flydsls_cache_and_distinguishes_candidate_role(tmp_path, caches):
     path = toy_gemm(tmp_path, "toy", FLYDSL_STAGES, "flydsl")
-    _, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=1)
+    stats, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=1)
     replay = outcomes[str(path.relative_to(tmp_path))]
-    assert (replay["status"], replay["fallbacks"]) == ("compiled", ()), replay
+    assert (replay["backend"], replay["role"], replay["status"], replay["fallbacks"]) == (
+        "flydsl",
+        "candidate",
+        "compiled",
+        (),
+    ), replay
     assert len(list(caches["flydsl-runtime"].rglob("*.pkl"))) == 1
+    assert stats["by_backend"]["flydsl"]["compiled"] == 1
+    assert stats["by_role"]["candidate"]["compiled"] == 1
 
     _, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=1)
     again = outcomes[str(path.relative_to(tmp_path))]
@@ -450,10 +490,10 @@ def test_a_flydsl_candidate_of_stages_compiles_each_into_flydsls_cache(tmp_path,
 def test_an_opponent_that_kills_the_worker_fails_its_schema_alone(tmp_path, caches):
     from aklr.core.validation.validators.bench._plan._opponent import IncumbentOpponent
 
-    path = toy_gemm(tmp_path, "counting", TRITON_LAUNCH)
-    other = toy_gemm(tmp_path, "other", TRITON_LAUNCH)
-    toy_gemm(tmp_path, "aborting", "import os\n\n\ndef run(**_):\n    os.abort()\n")
-    incumbent_path = tmp_path / "aklr/plugins/aiter/provider/gemm/impls/triton/aborting/0000000000000000.json"
+    path = toy_gemm(tmp_path, "counting", FLYDSL_STAGES, "flydsl")
+    other = toy_gemm(tmp_path, "other", FLYDSL_STAGES, "flydsl")
+    toy_gemm(tmp_path, "aborting", "import os\n\n\ndef run(**_):\n    os.abort()\n", "flydsl")
+    incumbent_path = tmp_path / "aklr/plugins/aiter/provider/gemm/impls/flydsl/aborting/0000000000000000.json"
     plans, profile = planned(tmp_path, [path, other, incumbent_path])
     plan, other_plan, incumbent_plan = plans
     opponent = IncumbentOpponent("toy", "aborting", incumbent_plan.schema, None)
@@ -461,9 +501,9 @@ def test_an_opponent_that_kills_the_worker_fails_its_schema_alone(tmp_path, cach
         plan, workloads=tuple(dataclasses.replace(w, opponent=opponent) for w in plan.workloads)
     )
     tasks, _ = _aot.bench_tasks(Compiler(MI355X), [aborting, other_plan], profile)
-    tasks = [task for task in tasks if task.action == "replay"]
-    report = Compiler(MI355X).compile_batch(tasks, cache_dirs=caches, workers=2)
-    outcomes = {outcome.key: outcome for outcome in report.outcomes}
+    tasks = [task for task in tasks if task.backend == "flydsl"]
+    results = Compiler(MI355X).compile_batch(tasks, workers=2)
+    outcomes = {outcome.key: outcome for outcome in results}
     killed = outcomes[str(path.relative_to(tmp_path))]
     assert killed.status == "failed" and "exit -6" in killed.reason, killed
     assert outcomes[str(other.relative_to(tmp_path))].status in ("compiled", "cached")
@@ -471,12 +511,12 @@ def test_an_opponent_that_kills_the_worker_fails_its_schema_alone(tmp_path, cach
 
 @needs_the_dry_run
 def test_a_budget_spent_before_any_start_leaves_every_task_not_started(tmp_path, caches):
-    path = toy_gemm(tmp_path, "toy", TRITON_LAUNCH)
+    path = toy_gemm(tmp_path, "toy", FLYDSL_STAGES, "flydsl")
     hip = hip_gemm(tmp_path, "hip")
     stats, outcomes = precompiled(scope_of(tmp_path, [path, hip]), caches, budget_secs=0)
     started = {key: o["status"] for key, o in outcomes.items() if o["status"] != "not_started"}
     assert started == {}
-    assert {o["action"] for o in outcomes.values()} >= {"replay", "aiter_module", "hip", "runtime_helpers"}
+    assert {o["backend"] for o in outcomes.values()} >= {"flydsl", "aiter", "hip", "runtime"}
     assert not list(caches["triton"].rglob("*.hsaco"))
     assert stats["statuses"]["not_started"] == len(outcomes)
 
@@ -491,16 +531,16 @@ def test_hip_candidates_of_one_package_are_compiled_once_on_the_cpu_for_the_plan
     paths = [hip_gemm(tmp_path, "one"), hip_gemm(tmp_path, "two")]
     plans, profile = planned(tmp_path, paths, timed=False)
     tasks, _ = _aot.bench_tasks(Compiler(MI355X), plans, profile)
-    hip = [task for task in tasks if task.action == "hip"]
+    hip = [task for task in tasks if task.backend == "hip"]
     assert [task.covers for task in hip] == [tuple(sorted(str(path.relative_to(tmp_path)) for path in paths))]
-    report = Compiler(MI355X).compile_batch(hip, cache_dirs=caches, workers=1)
-    (outcome,) = [outcome for outcome in report.outcomes if outcome.action == "hip"]
+    results = Compiler(MI355X).compile_batch(hip, workers=1)
+    (outcome,) = [outcome for outcome in results if outcome.backend == "hip"]
     assert outcome.status == "compiled" and outcome.written >= 1, outcome
     package = outcome.key
     (library,) = (caches["aklr-kernels"] / "hip" / package).glob(f"*/{package}.so")
     assert "--offload-arch=gfx950" in (library.parent / "build.ninja").read_text()
-    report = Compiler(MI355X).compile_batch(hip, cache_dirs=caches, workers=1)
-    (again,) = [outcome for outcome in report.outcomes if outcome.action == "hip"]
+    results = Compiler(MI355X).compile_batch(hip, workers=1)
+    (again,) = [outcome for outcome in results if outcome.backend == "hip"]
     assert (again.status, again.reused) == ("cached", 1), again
 
 
@@ -557,21 +597,93 @@ def test_the_precompile_stats_say_what_each_task_did(tmp_path, caches, monkeypat
     calls = []
 
     def compile_batch(self, tasks, **options):
-        from aklr.core.aot import CompileOutcome, CompileReport
+        from aklr.core.aot import CompileResult
 
         calls.append(([task.key for task in tasks], options))
-        outcomes = tuple(
-            CompileOutcome(task.key, task.action, "compiled", covers=task.covers) for task in tasks
+        return tuple(
+            CompileResult(task.key, task.backend, "compiled", role=task.role, covers=task.covers)
+            for task in tasks
         )
-        return CompileReport(outcomes, 3, 24, 48 * 2**30, 1.5)
 
     monkeypatch.setattr(Compiler, "compile_batch", compile_batch)
-    path = toy_gemm(tmp_path, "toy", "def run(**_):\n    pass\n")
+    path = toy_gemm(tmp_path, "toy", "def run(**_):\n    pass\n", "flydsl")
     stats, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=3, budget_secs=60)
     ((keys, options),) = calls
-    assert options == {"cache_dirs": caches, "workers": 3, "timeout_secs": 1800.0, "budget_secs": 60}
+    assert options == {"workers": 3, "timeout_secs": 1800.0, "budget_secs": 60}
     assert keys == ["runtime helpers", str(path.relative_to(tmp_path))]
     assert stats["schema_paths"] == [str(path.relative_to(tmp_path))]
-    assert (stats["timed"], stats["num_trials"], stats["workers"], stats["cpus"]) == (False, 3, 3, 24)
+    assert (stats["timed"], stats["num_trials"], stats["workers"]) == (False, 3, 3)
     assert stats["target"] == {"arch": "gfx950", "hardware": "MI355X", "cu_num": 256}
     assert stats["statuses"]["compiled"] == 2 and set(outcomes) == set(keys)
+    assert stats["by_backend"]["flydsl"]["compiled"] == 1
+    assert stats["by_role"]["runtime"]["compiled"] == 1
+
+
+def test_replay_plan_skips_building_candidate_when_only_replaying_baseline(
+    tmp_path, monkeypatch, any_toolchain
+):
+    from contextlib import contextmanager
+    from dataclasses import replace
+    from unittest.mock import MagicMock
+
+    import torch
+
+    from aklr.core.validation.validators.bench._aot import replay_plan
+    from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
+    from aklr.core.validation.validators.bench._measure._op_bench import OpBench
+    from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
+    from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent
+    from aklr.core.validation.validators.bench._plan._plan import SchemaPlan
+    from aklr.core.validation.validators.bench.validator import BenchValidator
+
+    path = toy_gemm(tmp_path, "toy", "def run(**_):\n    pass\n", "triton")
+    plan = BenchValidator((), timed=False).plan(scope_of(tmp_path, [path]), MI355X)[0]
+    schema = plan.schema
+    workload = replace(plan.workloads[0], opponent=BaselineOpponent(baseline="toy"))
+    plan = SchemaPlan(path="toy.json", schema=schema, workloads=(workload,))
+    built_calls = []
+    baseline_calls = []
+
+    def fail_build(*args, **kwargs):
+        built_calls.append(args)
+        raise RuntimeError("HSACO/HIP candidate cannot load on CPU")
+
+    @contextmanager
+    def fake_context(self):
+        yield {("mgr", "k1")}
+
+    class FakeBench(OpBench):
+        @classmethod
+        def setup(cls, _schema):
+            pass
+
+        def sampler(self, _workload):
+            s = MagicMock()
+            s.calls = []
+            s.sizes_of.return_value = schema.workloads[0].axes
+            s.draw_meta.return_value = {"x": 1}
+            return s
+
+    monkeypatch.setattr(BuiltKernel, "build", classmethod(fail_build))
+    monkeypatch.setattr(OpBench, "for_op", staticmethod(lambda _op: FakeBench))
+    monkeypatch.setattr(Compiler, "compile_context", fake_context)
+    monkeypatch.setattr(Compiler, "verify_flydsl_artifacts", lambda self, kernels, started_ns: (1, 0))
+    monkeypatch.setattr(torch, "empty", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        BaselineOpponent,
+        "bind",
+        lambda self, bench, inputs, key, sizes=None: (
+            lambda: baseline_calls.append(bench.candidate.schema.name)
+        ),
+    )
+    results = replay_plan(
+        plan,
+        MeasurementProfile(),
+        Compiler(MI355X),
+        replay_candidate=False,
+        replay_baseline=True,
+        replay_incumbent=False,
+    )
+    assert built_calls == []
+    assert baseline_calls == [schema.name]
+    assert len(results) == 1 and results[0].role == "baseline" and results[0].status == "compiled"
