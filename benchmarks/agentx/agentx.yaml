@@ -60,6 +60,40 @@ models:
                 model-prefix: glm5.2
                 framework: sglang
                 runner_pattern: mi355x
+  glm53-fp8:
+    enabled: true
+    display_name: GLM-5.3 FP8
+    family: GLM
+    precision: fp8
+    weights:
+      repo: zai-org/GLM-5.3
+      revision: ba32f8c19c8738e2c57c71798c601d477a7bf844
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks:
+          sglang:
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              # The recipe is daily-recipe's at this commit, merged by hand from two runs: the lane's c1, c2 and c4
+              # serve from agentic.yaml and its c8, c10 (HiCache) and c16, c24 (DCP4) from agentic-throughput.yaml,
+              # and the tool writes one srt file's points per recipe. The lane gives c8 and c10 no DRAM share
+              # (HiCache is sized by hicache-ratio 1.0), so their client_env.TOTAL_CPU_DRAM_GB is 0, not a share.
+              # The lane serves on SGLang 0.5.23; AgentX on stack.json's SGLang 1.0.0.
+              ref: a74e086d10188b5b3494d4ba950e9692ba9b84d3
+              config_key: glm5.3-fp8-mi355x-sglang-agentic-mtp
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.3/sglang/mi355x-fp8-mtp/agentic-throughput.yaml
+                model: zai-org/GLM-5.3
+                model-prefix: glm5.3
+                framework: sglang
+                runner_pattern: mi355x
   dsv41flash-fp4:
     enabled: true
     display_name: DeepSeek-V4.1-Flash MXFP4
