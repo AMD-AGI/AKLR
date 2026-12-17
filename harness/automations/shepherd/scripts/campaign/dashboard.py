@@ -1,7 +1,6 @@
 """Rebuild one issue's dashboard from accepted requests, Actions and validated artifacts."""
 
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -13,10 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from campaign import manager
 from campaign.pod.result import OUTPUT_MAX_BYTES
 from campaign.runtime.campaign_io import is_positive_finite
-from github.api import GitHubClient, fetch_paginated_items
+from github.api import fetch_paginated_items
 from safe.config import build_pod_url, read_json_block, read_safe_origin
 
-MARKER = "<!-- shepherd-kernel-dashboard -->\n"
 PHASES = ("created", "ready", "running", "validating", "finished")
 STATES = ("Pending", "Assigned", "Goal met", "Stopped", "Blocked")
 
@@ -79,7 +77,7 @@ def render(request, report, runs, signals, repository):
 
     total = " · ".join(f"{counts[s]} {s}" for s in STATES)
     body = [
-        MARKER + "### Kernel optimization",
+        "### Kernel optimization",
         plain(request["goal"]),
         f"**Total {len(rows)}** · {total}",
         "### Campaigns\n\n| Kernel | Status | Speedup | PR |\n|---|---|---:|---|\n" + "\n".join(rows),
@@ -156,21 +154,6 @@ def measurement(request, target, item, runs, bench):
     return f"{score:.3f}×" if is_positive_finite(score) else "—"
 
 
-def publish(client, issue, body):
-    page = 1
-    while True:
-        comments = client.request("GET", f"/issues/{issue}/comments?per_page=100&page={page}")
-        for comment in comments:
-            if comment["user"]["login"] == "github-actions[bot]" and comment["body"].startswith(MARKER):
-                if comment["body"] != body:
-                    client.request("PATCH", f"/issues/comments/{comment['id']}", {"body": body})
-                return
-        if len(comments) < 100:
-            break
-        page += 1
-    client.request("POST", f"/issues/{issue}/comments", {"body": body})
-
-
 @lru_cache(maxsize=None)
 def artifacts(run_id):
     return fetch_paginated_items(f"/actions/runs/{run_id}/artifacts", "artifacts")[0]
@@ -211,25 +194,15 @@ def dispatches(source, queued, targets):
                 yield run_id, slugs
 
 
-def refresh(client, issue):
+def snapshot(client, issue, events):
     records = fetch_paginated_items("/actions/artifacts", "artifacts", {"name": f"shepherd-request-{issue}"})[
         0
     ]
     if not records:
         return
     records = sorted(records, key=lambda record: record["created_at"], reverse=True)
-    history = fetch_paginated_items(
-        "/actions/workflows/shepherd-dashboard.yml/runs",
-        "workflow_runs",
-        {"branch": "main", "event": "workflow_dispatch", "created": ">=" + records[-1]["created_at"]},
-    )[0]
     plans, signals = set(), []
-    for event in history:
-        match = re.fullmatch(rf"dashboard #{issue} (\d+)-(\d+) (\d+) (\w+)", event["display_title"])
-        if not match or event["actor"]["login"] != "github-actions[bot]":
-            continue
-        source, attempt, index = map(int, match.groups()[:3])
-        phase = match[4]
+    for source, attempt, index, phase in events(records[-1]["created_at"]):
         if phase == "plan":
             plans.add(source)
         elif phase in PHASES:
@@ -281,8 +254,4 @@ def refresh(client, issue):
         for run_id, slugs in dispatches(plan_id, queued, request["targets"]):
             runs[run_id]["slugs"] = slugs
             del queued[run_id]
-    publish(client, issue, render(request, report, runs, signals, client.repository))
-
-
-if __name__ == "__main__":
-    refresh(GitHubClient(), int(os.environ["ISSUE"]))
+    return render(request, report, runs, signals, client.repository)

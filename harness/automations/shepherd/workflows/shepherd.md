@@ -392,7 +392,7 @@ jobs:
           count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=shepherd-request-$ISSUE" --jq .total_count)
           if [[ $count == 1 ]]; then
             gh workflow run shepherd-dashboard.yml -R "$GITHUB_REPOSITORY" --ref main \
-              -f issue="$ISSUE" -f source="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT" -f phase=plan
+              -f issue="$ISSUE" -f source="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT" -f phase=plan -f task=optimize-and-deliver-kernels
           fi
   check_request:
     needs: [pre_activation]

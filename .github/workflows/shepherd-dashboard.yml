@@ -1,6 +1,6 @@
 name: shepherd-dashboard
 run-name: >-
-  dashboard #${{ inputs.issue }} ${{ inputs.source }}-${{ inputs.attempt }} ${{ inputs.index }} ${{ inputs.phase }}
+  dashboard #${{ inputs.issue }} ${{ inputs.source }}-${{ inputs.attempt }} ${{ inputs.index }} ${{ inputs.phase }}${{ inputs.task && format(' {0}', inputs.task) || '' }}
 
 on:
   workflow_dispatch:
@@ -9,10 +9,8 @@ on:
       source: {type: string, required: true}
       attempt: {type: string, required: true}
       index: {type: string, default: "0"}
-      phase:
-        type: choice
-        required: true
-        options: [plan, created, ready, running, validating, finished]
+      task: {type: string}
+      phase: {type: string, required: true}
 
 # Pending refreshes can coalesce. Each writer folds all recorded transitions for the issue.
 concurrency:
@@ -37,8 +35,9 @@ jobs:
             harness/automations/shepherd
             harness/scripts/forge_task
       - run: python3 -m pip install pyyaml==6.0.3
-      - name: Update the campaign dashboard
+      - name: Update the issue dashboard
         env:
           GH_TOKEN: ${{ github.token }}
+          TASK: ${{ inputs.task }}
           ISSUE: ${{ inputs.issue }}
-        run: python3 -I harness/automations/shepherd/scripts/campaign/dashboard.py
+        run: python3 -I harness/automations/shepherd/scripts/publish_dashboard.py

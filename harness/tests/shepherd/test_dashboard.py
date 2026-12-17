@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd/scripts"))
+import publish_dashboard as publisher
 from campaign import dashboard
 
 REQUEST = {
@@ -47,15 +48,15 @@ def test_publication_skips_identical_snapshot_and_ignores_other_authors():
         def request(self, method, path, data=None):
             if method == "GET":
                 return [
-                    {"id": 1, "user": {"login": "owner"}, "body": dashboard.MARKER},
-                    {"id": 2, "user": {"login": "github-actions[bot]"}, "body": dashboard.MARKER + "old"},
+                    {"id": 1, "user": {"login": "owner"}, "body": publisher.MARKER},
+                    {"id": 2, "user": {"login": "github-actions[bot]"}, "body": publisher.MARKER + "old"},
                 ]
             writes.append((method, path, data))
 
-    dashboard.publish(Client(), 6, dashboard.MARKER + "old")
+    publisher.publish(Client(), 6, publisher.MARKER + "old")
     assert writes == []
-    dashboard.publish(Client(), 6, dashboard.MARKER + "new")
-    assert writes == [("PATCH", "/issues/comments/2", {"body": dashboard.MARKER + "new"})]
+    publisher.publish(Client(), 6, publisher.MARKER + "new")
+    assert writes == [("PATCH", "/issues/comments/2", {"body": publisher.MARKER + "new"})]
 
 
 def test_measurements_require_the_same_baseline_and_target(monkeypatch):
@@ -108,6 +109,20 @@ def test_refresh_keeps_the_first_plan_visible_during_a_later_dispatch(monkeypatc
         return ([],)
 
     monkeypatch.setattr(dashboard, "fetch_paginated_items", fetch)
-    dashboard.refresh(None, 6)
+    monkeypatch.setattr(publisher, "fetch_paginated_items", fetch)
+    dashboard.snapshot(None, 6, lambda since: publisher.events(6, publisher.KERNEL, since))
     records.reverse()
-    dashboard.refresh(None, 6)
+    dashboard.snapshot(None, 6, lambda since: publisher.events(6, publisher.KERNEL, since))
+
+
+def test_playbooks_receive_only_their_events_including_legacy_kernel_runs(monkeypatch):
+    history = [
+        {"display_title": f"dashboard #6 42-1 0 {phase}", "actor": {"login": "github-actions[bot]"}}
+        for phase in ("ready", "running optimize-and-deliver-kernels", "review book-verify")
+    ]
+    monkeypatch.setattr(publisher, "fetch_paginated_items", lambda *_: (history,))
+    assert list(publisher.events(6, "book-verify", "start")) == [(42, 1, 0, "review")]
+    assert list(publisher.events(6, publisher.KERNEL, "start")) == [
+        (42, 1, 0, "ready"),
+        (42, 1, 0, "running"),
+    ]

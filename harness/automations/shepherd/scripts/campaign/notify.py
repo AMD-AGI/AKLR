@@ -12,6 +12,7 @@ def notify(phase, index=0):
     if not os.environ.get("ISSUE") or not os.environ.get("GH_TOKEN"):
         return
     inputs = {
+        "task": "optimize-and-deliver-kernels",
         "issue": os.environ["ISSUE"],
         "source": os.environ["GITHUB_RUN_ID"],
         "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
