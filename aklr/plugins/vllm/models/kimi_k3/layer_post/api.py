@@ -1449,12 +1449,13 @@ def _attention(
     reduced output: (o_proj's input on this rank, the stream kimi_k3_layer_post writes: a new tensor where the
     layer restarts it). A KDA layer's is kimi_k3_kda_pre's launch with ``kda_pre`` where the plan has the layer
     on it (``Plan.kda``); an MLA layer's front is kimi_k3_mla_front's launch where that op takes the layer
-    (``mla_front.api.front``: in a graph capture, its rows checked), with vLLM's attention after it; else vLLM's
-    own ops, as a DSA layer's always: vLLM's attention-residual op (which banks the stream where the layer starts a
-    block), then its attention up to o_proj's input (``_to_o_proj``). Either reads and writes a KDA layer's states
-    in vLLM's pool."""
+    (``mla_front.api.front``: in a graph capture, its rows checked), a DSA layer's kimi_k3_dsa_front's
+    (``dsa_front.api.front``, the same way), with vLLM's attention after it; else vLLM's own ops: vLLM's
+    attention-residual op (which banks the stream where the layer starts a block), then its attention up to o_proj's
+    input (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
+    from aklr.plugins.vllm.models.kimi_k3.dsa_front.api import front as dsa_front
     from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
 
     layer = model.layers[i]
@@ -1465,7 +1466,7 @@ def _attention(
         call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
         _served(*_kda_op(call), i, call)
     elif i not in plan.kda:
-        core = front(model, i, positions, prefix, bank, delta)
+        core = (dsa_front if plan.other == "DSA" else front)(model, i, positions, prefix, bank, delta)
     if core is None:
         # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
         mixed = _apply_attn_res(
