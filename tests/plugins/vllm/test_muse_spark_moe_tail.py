@@ -438,19 +438,6 @@ def test_a_token_sharded_step_goes_back_to_vllm_before_anything_runs(op):
     assert layer.ran == [] and op.asked == []
 
 
-def test_a_step_vllms_decode_moe_takes_goes_back_to_vllm_before_anything_runs(op, monkeypatch):
-    """vLLM 0.35.0 runs a step's whole MoE on its decode MoE where that has kernels for the step's rows: neither
-    the block op nor the tail is asked. Where it has none, the step is served as before."""
-    blocks = []
-    monkeypatch.setattr(api.moe_block, "block", lambda moe, x: blocks.append(x) or FallbackReason.NO_WORKLOAD)
-    layer = moe()
-    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: "stages" if num_tokens == 8 else None)
-    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
-    assert layer.ran == [] and op.asked == [] and blocks == []
-    out = FORWARD(layer, torch.zeros(16, HIDDEN, dtype=BF16))
-    assert out.shape == (16, HIDDEN) and len(op.calls) == 1 and len(blocks) == 1
-
-
 def layer_reduced(monkeypatch):
     """A MoE whose runner leaves the experts' output unreduced and whose layer all-reduces it (vLLM 0.35.0's
     ``defer_reduce``, under expert parallelism with the stream kept by token at prefill), and the layer's
@@ -500,6 +487,103 @@ def test_where_the_op_declines_a_moe_whose_layer_reduces_runs_that_reduce_before
     layer, reduced = layer_reduced(monkeypatch)
     FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm unpooler"] and len(reduced) == 1
+
+
+def decode_layer(experts_route=True):
+    """A layer's MoE whose steps vLLM 0.35.0 would run on its decode MoE kernels; ``experts_route``: an experts'
+    route (muse_spark_moe's) parks its output for the finalize at every step, as it does where it serves."""
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: object())
+    if experts_route:
+        experts, forward = SimpleNamespace(), layer.experts_forward
+
+        def take():
+            return vars(experts).pop("_route_output", None)
+
+        def experts_forward(hidden_states, router_logits):
+            vars(experts)["_route_output"] = torch.randn(hidden_states.shape[0], TOPK, POOLED).to(BF16)
+            return forward(hidden_states, router_logits)
+
+        take.__self__ = experts
+        layer.reducer.take_route_output, layer.experts_forward = take, experts_forward
+    return layer
+
+
+def test_a_step_vllms_decode_kernels_would_take_is_the_scopes_once_the_op_served_it_eagerly(op, monkeypatch):
+    """vLLM 0.35.0 runs a decode-size step on kernels of its own in place of the experts a route a row, which the
+    scope's path calls. The scope takes the layer's step from its first eager call, which the op serves, and in a
+    graph capture after it."""
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN)
+    layer.ran.clear()
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert FORWARD(layer, x).shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 2
+
+
+def test_a_step_vllms_decode_kernels_take_first_reached_in_a_capture_is_vllms(op, monkeypatch):
+    """No eager step has tried the op on the layer's rows: the graph keeps vLLM's forward, its decode kernels
+    included."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer = decode_layer()
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_the_op_declined_it(vllm_tp, monkeypatch):
+    """The first eager step tries the op, on vLLM's experts a route a row and its own tail; the layer's later
+    steps of the row count are vLLM's forward, eagerly and in a capture, while another layer's are tried anew."""
+    declining = Op(FallbackReason.NOT_QUALIFIED)
+    monkeypatch.setattr(api, "muse_spark_moe_tail", declining)
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN)
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    other = decode_layer()
+    assert FORWARD(other, x).shape == (8, HIDDEN) and other.ran[:3] == ["router", "pool", "experts"]
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_vllms_experts_ran_it(op):
+    """vLLM's experts a route a row under the tail op are no trade for vLLM's decode kernels: where no experts'
+    route parked its output at the first eager step, which the tail op serves all the same, the layer's later steps
+    of the row count are vLLM's forward."""
+    layer, x = decode_layer(experts_route=False), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 1
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    assert len(op.calls) == 1
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_its_check_failed(op, monkeypatch):
+    """Where the op's out of the first eager call differs from vLLM's tail on some rank, the layer's later steps
+    of the row count are vLLM's forward."""
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    out = FORWARD(layer, x)
+    assert torch.equal(out, F.linear(torch.ones(8, POOLED, dtype=BF16), layer.unpooler.weight))
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    assert len(op.calls) == 1
+
+
+def test_a_row_count_only_the_front_op_has_is_vllms_where_its_decode_kernels_take_it(op, monkeypatch):
+    """The scope's path without the tail op would trade vLLM's decode kernels for the experts a route a row."""
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({8, 24}))
+    layer = decode_layer()
+    assert FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_moe_kernels_do_not_take_is_the_routes(op):
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: None)
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[:3] == ["router", "pool", "experts"]
 
 
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):

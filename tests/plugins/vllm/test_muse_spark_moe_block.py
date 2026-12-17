@@ -17,6 +17,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark.moe_block import api
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
+from aklr.plugins.vllm.models.muse_spark.moe_tail import api as tail_api
 from tests.op_case import OpCase
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
@@ -556,10 +557,18 @@ def test_vllms_all_reduce_reduces_for_the_check(op, monkeypatch):
 
 
 def test_the_scope_asks_the_block_first(op, monkeypatch):
-    """A step the block serves never reaches the scope's own path; a step it declines reaches it untouched."""
+    """A step the block serves never reaches the scope's own path; a step it declines reaches it untouched. The
+    first call of a row count is checked against vLLM's own forward of the layer, the one the scope's route saved."""
+    forwards = []
+
+    def vllms_forward(self, hidden_states):
+        forwards.append(hidden_states.shape[0])
+        return torch.ones(hidden_states.shape[0], HIDDEN, dtype=BF16)
+
+    monkeypatch.setattr(tail_api, "original", lambda route: vllms_forward)
     layer, x = moe(), rows()
     out = SCOPE(layer, x)
-    assert out.shape == (8, HIDDEN) and len(op.calls) == 1
+    assert out.shape == (8, HIDDEN) and len(op.calls) == 1 and forwards == [8]
     # the first call ran vLLM's path for its check; the second runs the op alone
     layer.ran.clear()
     assert SCOPE(layer, x).shape == (8, HIDDEN) and layer.ran == []
