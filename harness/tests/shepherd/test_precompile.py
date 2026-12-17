@@ -196,7 +196,11 @@ def test_meta_inputs_get_the_strides_to_gives_the_same_tensors_on_a_device():
 
     real = views(torch.zeros(6, 8))
     meta = views(torch.zeros(6, 8, device="meta")) | {"scale": 0.5}
-    assert _aot.device_strides(meta) == {name: tensor.to("meta").stride() for name, tensor in real.items()}
+    layouts = _aot.replay_inputs(meta, torch.device("cpu"))
+    assert layouts.pop("scale") == 0.5
+    for name, tensor in real.items():
+        assert layouts[name].stride() == tensor.to("meta").stride()
+        assert layouts[name].shape == tensor.shape and layouts[name].dtype == tensor.dtype
 
 
 def toy_gemm(checkout, name, source, language="triton"):

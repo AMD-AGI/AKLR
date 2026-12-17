@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from aklr.core.validation.validators.bench.validator import BenchValidator
     from aklr.core.validation.validators.validation_scope import ValidationScope
 
-__all__ = ["bench_tasks", "device_strides", "precompile_bench", "replay_plan", "replay_trials"]
+__all__ = ["bench_tasks", "replay_inputs", "precompile_bench", "replay_plan", "replay_trials"]
 
 HEAVY = float("inf")
 RUNTIME_HELPERS = "runtime helpers"
@@ -265,16 +265,8 @@ def replay_plan(
                 try:
                     sizes = sampler.sizes_of(trial)
                     drawn = sampler.draw_meta(trial)
-                    strides = device_strides(drawn)
                     with compiler.compile_context() as kernels:
-                        inputs = {
-                            name: torch.empty_strided(
-                                value.shape, strides[name], dtype=value.dtype, device=device
-                            )
-                            if name in strides
-                            else value
-                            for name, value in drawn.items()
-                        }
+                        inputs = replay_inputs(drawn, device)
                         if role == "candidate":
                             bound = candidate.bind(inputs, workload.key.axes, sizes)
                         else:
@@ -301,7 +293,15 @@ def message(error: BaseException) -> str:
     return (getattr(error, "detail", None) or f"{type(error).__name__}: {' '.join(str(error).split())}")[:300]
 
 
-def device_strides(drawn: dict[str, Any]) -> dict[str, tuple[int, ...]]:
+def replay_inputs(drawn: dict[str, Any], device: Any) -> dict[str, Any]:
     import torch
 
-    return {name: torch.empty_like(v).stride() for name, v in drawn.items() if torch.is_tensor(v)}
+    inputs = {}
+    for name, value in drawn.items():
+        if not torch.is_tensor(value):
+            inputs[name] = value
+        elif value.is_contiguous():
+            inputs[name] = torch.empty(value.shape, dtype=value.dtype, device=device)
+        else:
+            inputs[name] = torch.empty_like(value, device=device)
+    return inputs
