@@ -737,4 +737,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Ergo's attention boundary and MoE router shrunk: five rows of a 256-wide hidden, 32 experts, top-8
+    PointSpec(
+        contract_id="ergo_boundary_router@1.0",
+        axes={"n_rows": 5, "hidden": 256, "n_experts": 32, "n_scales": 8, "topk": 8},
+        dtypes={
+            "branch": "bfloat16",
+            "residual": "float32",
+            "post_weight": "float32",
+            "branch_coef": "float32",
+            "residual_coef": "float32",
+            "next_weight": "float32",
+            "gate_weight": "bfloat16",
+            "router_bias": "float32",
+            "is_padding": "bool",
+            "residual_out": "float32",
+            "ffn_input": "bfloat16",
+            "codes": "uint8",
+            "scales": "uint8",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
