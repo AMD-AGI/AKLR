@@ -235,7 +235,8 @@ def test_poll_stops_immediately_for_a_terminal_workload_or_pod(session, monkeypa
     if phase == "Evicted":
         details["pods"][0].update(phase=phase, reason="node reclaimed")
     else:
-        details.update(phase=phase, conditions=[{"status": "True", "message": "node reclaimed"}])
+        message = "PyTorchJob failed, details: " + "x" * 400 + " node reclaimed"
+        details.update(phase=phase, conditions=[{"status": "True", "message": message}])
     gateway(monkeypatch, (1, b"", b"exec refused"))
     with pytest.raises(ssh.client.SafeRequestError, match=f"exec refused.*{phase}.*node reclaimed"):
         execute.wait_for_campaign(remote, None)

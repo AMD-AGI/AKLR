@@ -185,7 +185,9 @@ def resolve_ssh_target(workload_details, workload_id, config, gateways):
             state += f", pod {pod.get('podId')} is {pod_phase}"
         reason = phase_reason(pod) if pod_ended else None
         reason = reason or phase_reason(workload_details) or "no reason reported"
-        raise SafeRequestError(error_summary(f"{state}: {reason}"))
+        # SaFE appends the replica failure after the job and node identifiers.
+        detail = " ".join(client.redact(str(reason)).split())
+        raise SafeRequestError(f"{state}: {detail[-ERROR_PREVIEW_CHARS:]}")
     if phase != "Running" or pod_phase != "Running" or not pod.get("sshCommand"):
         return None
     safe_host = urllib.parse.urlsplit(config["url"]).hostname
