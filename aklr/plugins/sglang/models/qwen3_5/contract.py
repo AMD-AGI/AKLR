@@ -33,6 +33,7 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GatedAttentionPrefillGroupFp8QuantBaseline,
     GdnDecodeBaseline,
     GdnDecodeGroupFp8QuantBaseline,
+    GdnDecodeSlicedBaseline,
     GdnPrefillBaseline,
     GdnPrefillCoreBaseline,
     GdnPrefillGroupFp8QuantBaseline,
@@ -416,6 +417,46 @@ GDN_DECODE = OpContract(
     baseline=GdnDecodeBaseline(),
 )
 
+# How a call hands its input projections: row-major, or as sglang's BF16 input projection hands them
+# up to 64 rows, column slices of one packed GEMM's output, whose rows lie a packed row apart.
+_PROJECTION_LAYOUTS = LayoutVariantsSpec(
+    by_name={
+        "row_major": LayoutVariant(
+            detect_facts=(LayoutFact(location="arg", name="projection_storage", expected_value="row_major"),)
+        ),
+        "strided_rows": LayoutVariant(
+            layouts={"projected_qkvz": StridedRows(), "projected_ba": StridedRows()},
+            detect_facts=(
+                LayoutFact(location="arg", name="projection_storage", expected_value="strided_rows"),
+            ),
+        ),
+    }
+)
+
+# The same decode on the projections as sglang hands them, the packed GEMM's column slices too: the op
+# above takes contiguous copies of those, two launches a layer. Its heads go up to an unsharded
+# Qwen3.5-35B-A3B's (an RL rollout engine at TP1): 16 key heads, 32 value heads.
+GDN_DECODE_SLICED = OpContract(
+    contract_id="gdn_decode_sliced@1.0",
+    op_type="qwen3_5",
+    description=(
+        f"{_DECODE_TEXT}. The rows of projected_qkvz and of projected_ba may lie apart. Unindexed "
+        "state slots and all other inputs are preserved."
+    ),
+    axes={
+        **_DECODE_AXES,
+        "n_v_heads": axis("Value heads on this rank.", 1, 32),
+        "conv_dim": axis("Convolution channels.", 160, 8192),
+    },
+    constraints=tuple("n_k_heads <= 16" if c == "n_k_heads <= 4" else c for c in _DECODE_CONSTRAINTS),
+    inputs=_DECODE_INPUTS,
+    outputs={"normalized": _PREFILL.outputs["normalized"]},
+    layout_variants=_PROJECTION_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnDecodeReference(),
+    baseline=GdnDecodeSlicedBaseline(),
+)
+
 # Speculative verify of a draft chain: draft_tokens rows per request, the recurrence's state after
 # each draft token kept for sglang's commit, which scatters the accepted step's back after the call.
 _VERIFY_AXES = {
@@ -502,20 +543,6 @@ _VERIFY_TEXT = (
     "is rounded to BF16. Other inter_ssm steps and rows are left alone. The core is gated "
     "RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16"
 )
-_VERIFY_LAYOUTS = LayoutVariantsSpec(
-    by_name={
-        "row_major": LayoutVariant(
-            detect_facts=(LayoutFact(location="arg", name="projection_storage", expected_value="row_major"),)
-        ),
-        # up to 64 rows, sglang hands column slices of one packed projection's output
-        "strided_rows": LayoutVariant(
-            layouts={"projected_qkvz": StridedRows(), "projected_ba": StridedRows()},
-            detect_facts=(
-                LayoutFact(location="arg", name="projection_storage", expected_value="strided_rows"),
-            ),
-        ),
-    }
-)
 
 GDN_VERIFY_GROUP_FP8_QUANT = OpContract(
     contract_id="gdn_verify_group_fp8_quant@1.0",
@@ -529,7 +556,7 @@ GDN_VERIFY_GROUP_FP8_QUANT = OpContract(
     constraints=_VERIFY_CONSTRAINTS,
     inputs=_VERIFY_INPUTS,
     outputs={n: _PREFILL.outputs[n] for n in ("values", "scales")},
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyGroupFp8QuantReference(),
     baseline=GdnVerifyGroupFp8QuantBaseline(),
@@ -561,7 +588,7 @@ GDN_VERIFY_TOKEN_FP8_QUANT = OpContract(
             error_bounds=_PREFILL.outputs["scales"].error_bounds,
         ),
     },
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyTokenFp8QuantReference(),
     baseline=GdnVerifyTokenFp8QuantBaseline(),
@@ -576,7 +603,7 @@ GDN_VERIFY = OpContract(
     constraints=_VERIFY_CONSTRAINTS,
     inputs=_VERIFY_INPUTS,
     outputs={"normalized": _PREFILL.outputs["normalized"]},
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyReference(),
     baseline=GdnVerifyBaseline(),
@@ -744,7 +771,7 @@ GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT = OpContract(
     constraints=_REPLAY_CONSTRAINTS,
     inputs=_REPLAY_INPUTS,
     outputs=GDN_VERIFY_TOKEN_FP8_QUANT.outputs,
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnReplayVerifyTokenFp8QuantReference(),
     baseline=GdnReplayVerifyTokenFp8QuantBaseline(),
@@ -1375,6 +1402,7 @@ CONTRACTS = (
     GDN_PREFILL_SIGMOID_GATE,
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_DECODE,
+    GDN_DECODE_SLICED,
     GDN_VERIFY_GROUP_FP8_QUANT,
     GDN_VERIFY_TOKEN_FP8_QUANT,
     GDN_VERIFY,

@@ -22,3 +22,26 @@ def test_positions_stay_two_rows_inside_the_cos_sin_table(contract_id: str) -> N
     for seed in range(8):
         args = case.inputs(f"numeric/{seed}")
         assert int(args["positions"].max()) <= args["cos_sin_cache"].shape[0] - 3
+
+
+def test_gdn_decode_sliced_takes_qwen3_5_35b_on_one_rank() -> None:
+    """Qwen3.5-35B-A3B unsharded (an RL rollout engine at TP1): 16 key heads and 32 value heads of
+    128, so conv_dim = 2 * 16 * 128 + 32 * 128, on the 1120 state slots of 128 running requests."""
+    case = OpCase.of("gdn_decode_sliced@1.0")
+    axes = {
+        "n_tokens": 32,
+        "n_slots": 1120,
+        "n_v_heads": 32,
+        "key_dim": 128,
+        "value_dim": 128,
+        "conv_dim": 8192,
+    }
+    assert case.contract.domain.contains(case.point.model_copy(update={"axes": axes}))
+
+
+def test_gdn_decode_sliced_draws_projections_whose_rows_lie_apart() -> None:
+    """Its strided layout: rows of a wider buffer, as the column slices of a packed projection."""
+    case = OpCase.of("gdn_decode_sliced@1.0")
+    call = case.call(case.inputs())
+    for name in ("projected_qkvz", "projected_ba"):
+        assert call[name].stride(0) > call[name].shape[1] and not call[name].is_contiguous()

@@ -584,6 +584,43 @@ class GdnDecodeBaseline(OpBaseline):
         }
 
 
+class GdnDecodeSlicedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        projection_storage="row_major",
+        normalized=None,
+    ):
+        """SGLang 1.0.0's ROCm decode up to the BF16 input of its output projection, on the
+        projections as they are handed: its unpack reads rows that lie apart."""
+        return {
+            "normalized": _decode_normalized(
+                projected_qkvz,
+                projected_ba,
+                conv_state,
+                delta_state,
+                cache_indices,
+                conv_weight,
+                a_log,
+                dt_bias,
+                norm_weight,
+                scale,
+                eps,
+            )
+        }
+
+
 def _verify_core(
     projected_qkvz,
     projected_ba,
