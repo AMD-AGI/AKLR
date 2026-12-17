@@ -57,7 +57,7 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        frameworks: [vllm]
+        frameworks: [vllm, sglang]
   dsv41flash-fp4-tp4:
     display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
@@ -65,20 +65,6 @@ models:
       repo: deepseek-ai/DeepSeek-V4.1-Flash
       revision: dba1be0a40aa45a94ad051997016db3960a90277
     concurrency: [1, 2, 8, 16, 48]
-    targets:
-      mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        frameworks: [sglang]
-  dsv4pro-fp4:
-    display_name: DeepSeek-V4-Pro
-    family: DeepSeek
-    weights:
-      repo: deepseek-ai/DeepSeek-V4-Pro-0813
-      revision: 72e1d3230f6c080a530b0a1d46f8eb4602340597
-    concurrency: [1, 2, 4, 8, 16]
     targets:
       mi355x:
         hardware:

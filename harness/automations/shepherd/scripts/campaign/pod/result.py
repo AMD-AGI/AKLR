@@ -1,30 +1,27 @@
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
 OUTPUT_MAX_BYTES = 16 << 20
+CHECKPOINT_FILE = "checkpoint.tar.gz"
+CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
+LIVE_PHASES = ("preparing", "running", "finalizing", "validating")
 END_STAGE = "end"
 SUCCESS_PATH = ("prepare", "agent", END_STAGE)
-LOOP_ENDINGS = {
-    "gate_met": "gate",
-    "roofline_target_met": "plateau",
-    "directions_exhausted": "plateau",
-    "force_stop": "plateau",
-    "budget_exhausted": "hours",
-    "round_budget_exhausted": "hours",
-    "round_cap_reached": "rounds",
-}
-COMPLETED_ENDINGS = set(LOOP_ENDINGS.values())
+TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")
+HARD_STOPS = ("directions_exhausted", "round_cap_reached", "force_stop")
+COMPLETED_ENDINGS = {"gate_met", "roofline_target_met", *TIME_PAUSES, *HARD_STOPS}
 TERMINAL_LOOP_STATUSES = ("paused", "completed")
+LOOP_FAILURES = ("device_contended", "orchestration_failed")
 STEP_NAMES = (
     "bootstrap",
     "runtime",
     "clone",
-    "start-from",
-    "merge-base",
+    "baseline",
     "target",
     "prepare",
     "baseline-stress",
     "no-time",
     "agent",
+    "unchanged",
     "verify-clone",
     *CHECKS,
     END_STAGE,
@@ -36,7 +33,8 @@ def find_loop_ending(loop_state):
         return None
     if not isinstance(loop_state, dict) or loop_state.get("session_status") not in TERMINAL_LOOP_STATUSES:
         return "crashed"
-    return LOOP_ENDINGS.get(str(loop_state.get("termination_reason")), "crashed")
+    reason = loop_state.get("termination_reason")
+    return reason if isinstance(reason, str) and reason in COMPLETED_ENDINGS else "crashed"
 
 
 def find_failure(steps, ended):
@@ -46,7 +44,11 @@ def find_failure(steps, ended):
     stages = [step["stage"] for step in steps]
     if stages[-1:] != [END_STAGE]:
         return {"stage": END_STAGE, "code": None}
-    path = [stage for stage in stages if stage in SUCCESS_PATH]
+    path = [
+        "agent" if stage == "unchanged" else stage
+        for stage in stages
+        if stage in SUCCESS_PATH or stage == "unchanged"
+    ]
     for expected, seen in zip(SUCCESS_PATH, path):
         if expected != seen:
             return {"stage": expected, "code": None}
@@ -63,21 +65,7 @@ def build_base_result(spec, start):
         "issue": spec.get("issue"),
         "target": spec["target"],
         "start": start,
-        "start_from": spec.get("start_from"),
-        "stage": "started",
-        "ended": None,
-        "loop": None,
-        "failure": find_failure([], None),
-        "knowledge_commit": None,
+        "stage": "unstarted",
+        "loop_started": False,
         "steps": [],
-        "head": None,
-        "commits": 0,
-        "changed_files": [],
-        "checks": dict.fromkeys(CHECKS),
-        "validation": None,
-        "validate_tail": None,
-        "stress_tail": None,
-        "prepare_tail": None,
-        "baseline_stress_tail": None,
-        "report": None,
     }

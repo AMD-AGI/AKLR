@@ -7,6 +7,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_indexer.contract import (
     DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_NOPE_TAIL,
     DSA_INDEXER_PREPARE,
     DSA_INDEXER_PREPARE_FP8,
     DSA_KPOOL_INDEXER_PREPARE,
@@ -15,6 +16,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE
 
 __all__ = [
     "dsa_indexer_key_prepare",
+    "dsa_indexer_nope_tail",
     "dsa_indexer_prepare",
     "dsa_indexer_prepare_fp8",
     "dsa_kpool_indexer_prepare",
@@ -81,6 +83,22 @@ def dsa_indexer_key_prepare(
     index_k_cache,
     k_norm_eps=1e-6,
     no_values=None,
+): ...
+
+
+@api(DSA_INDEXER_NOPE_TAIL)
+def dsa_indexer_nope_tail(
+    key_gate,
+    query,
+    k_norm_weight,
+    k_norm_bias,
+    out_cache_loc,
+    index_k_cache,
+    rank=0,
+    cp_world_size=8,
+    k_norm_eps=1e-6,
+    q_fp8=None,
+    head_weights=None,
 ): ...
 
 
@@ -401,6 +419,74 @@ def _key_arguments(module, hidden, positions, forward_batch, index_k_cache):
         "index_k_cache": index_k_cache,
         "k_norm_eps": module.k_norm.variance_epsilon,
     }
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.indexer_prologue_hip.RocmNoPEPrologue.forward", versions=("1.0.0",)
+)
+def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, act_quant):
+    """RocmNoPEPrologue.forward (Kimi-K3.1's NoPE indexer in decode and target verify) with what follows its
+    GEMMs as the op: sglang's merged [wk | weights_proj] GEMM and wq_b, then k_norm, the index-K store at this
+    rank's slots and the query heads' quantization and head gate in one call. sglang keeps the monokernel's
+    hand-over, an unmerged wk, the store that applies k_norm itself (the monokernel's, fuse_index_k_norm), the FP4
+    index-K format and any other store."""
+    import torch
+    from sglang.srt.layers.attention.dsa import dsa_indexer as indexer_module
+    from sglang.srt.layers.attention.dsa import dsa_indexer_hip
+    from sglang.srt.layers.layernorm import LayerNorm
+
+    hidden = _hidden_bf16(x)
+    k_norm = indexer.k_norm
+    if (
+        hidden is None
+        or not isinstance(q_lora, torch.Tensor)
+        or (self.mono_k_norm and dsa_indexer_hip.fuse_index_k_norm(indexer, forward_batch))
+        or indexer.__dict__.get("_mono_pre") is not None
+        or self.k_gate_weight is None
+        or indexer.fp4_index_k
+        or not isinstance(k_norm, LayerNorm)
+        or not (k_norm.elementwise_affine and k_norm.use_bias)
+        or indexer.head_dim != HEAD_DIM
+        or (indexer.block_size, indexer.scale_fmt) != (_QUANT_BLOCK, _SCALE_FMT)
+        or indexer.softmax_scale != HEAD_DIM**-0.5
+        or _batch_falls_back(indexer_module, forward_batch)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    pool, index_k_cache = _index_k_cache(layer_id)
+    if index_k_cache is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    n_tokens, n_heads = hidden.shape[0], indexer.n_heads
+    cp_world_size, rank = indexer_module._index_k_dcp()
+    out_cache_loc = forward_batch.out_cache_loc[:n_tokens]
+    arguments = {
+        "k_norm_weight": k_norm.weight,
+        "k_norm_bias": k_norm.bias,
+        "out_cache_loc": out_cache_loc,
+        "index_k_cache": index_k_cache,
+        "rank": rank,
+        "cp_world_size": cp_world_size,
+        "k_norm_eps": k_norm.variance_epsilon,
+    }
+    # asked before the GEMMs, so that a call AKLR does not serve runs them only once, on sglang
+    reason = dsa_indexer_nope_tail.fallback_reason(
+        key_gate=hidden.new_empty((n_tokens, HEAD_DIM + n_heads)),
+        query=hidden.new_empty((n_tokens, n_heads, HEAD_DIM)),
+        **arguments,
+    )
+    if reason is not None:
+        return reason
+    from types import SimpleNamespace
+
+    # sglang's merged GEMM: wk's unquantized route on the [wk | weights_proj] weight
+    key_gate = indexer.wk.quant_method.apply(SimpleNamespace(weight=self.k_gate_weight), hidden)
+    query = indexer.wq_b(q_lora)[0].view(-1, n_heads, HEAD_DIM)
+    _invalidate(pool, layer_id)
+    result = dsa_indexer_nope_tail(key_gate=key_gate, query=query, **arguments)
+    if isinstance(result, FallbackReason):
+        return result
+    q_fp8, head_weights = result
+    # [tokens, heads, 1], as indexer_q_quant_head_gate returns them
+    return q_fp8, head_weights.unsqueeze(-1)
 
 
 @sglang_route(

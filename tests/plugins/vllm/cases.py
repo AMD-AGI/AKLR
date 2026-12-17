@@ -728,4 +728,48 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"dcp_size": 8, "topk": 2048},
         layout_variant_name="row_major",
     ),
+    # vLLM's TRITON_ATTN over an FP8 cache, a draft block's queries (not causal) shrunk: 2 requests of up to 3
+    PointSpec(
+        contract_id="triton_unified_attention@1.0",
+        axes={
+            "total_q": 5,
+            "batch": 2,
+            "n_offsets": 3,
+            "n_heads": 4,
+            "n_kv_heads": 1,
+            "head_dim": 64,
+            "n_blocks": 16,
+            "block_size": 16,
+            "max_blocks": 6,
+        },
+        dtypes={
+            "q": "float8_e4m3fn",
+            "k": "float8_e4m3fn",
+            "v": "float8_e4m3fn",
+            "cu_seqlens_q": "int32",
+            "seqused_k": "int32",
+            "block_table": "int32",
+            "q_descale": "float32",
+            "k_descale": "float32",
+            "v_descale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={
+            "max_seqlen_q": 3,
+            "window_size": (-1, -1),
+            "causal": False,
+            "has_q_descale": True,
+            "has_k_descale": True,
+            "has_v_descale": True,
+        },
+        layout_variant_name="kv_split_pages",
+    ),
+    # MiniMax-M3's DSpark draft MLP activation and MXFP8 quant shrunk: two requests' block of 7 rows, 64 columns
+    PointSpec(
+        contract_id="m3_dspark_swiglu_mxfp8@1.0",
+        axes={"n_tokens": 14, "inter_size": 64},
+        dtypes={"gate_up": "bfloat16", "x_q": "float8_e4m3fn", "x_scale": "uint8"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
