@@ -147,13 +147,14 @@ def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
 
 
 @pytest.mark.parametrize(
-    ("gpu", "code", "seen"),
+    ("gpus", "code", "seen"),
     [
-        (True, 17, rb"writable /\S+/tmp\.\w+/home /\S+/tmp\.\w+/aiter-root\n.*clone-failed"),
-        (False, 1, rb"no ROCm GPU"),
+        (8, 17, rb"writable /\S+/tmp\.\w+/home /\S+/tmp\.\w+/aiter-root\n.*clone-failed"),
+        (7, 1, rb"7 GPUs visible, the claims run on GPUs 0-7"),
+        (0, 1, rb"no ROCm GPU"),
     ],
 )
-def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, gpu, code, seen):
+def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, gpus, code, seen):
     image = tmp_path / "image"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(image)], check=True)
     site = Path(
@@ -166,8 +167,8 @@ def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, g
     )
     (site / "torch").mkdir()
     (site / "torch/__init__.py").write_text(
-        f"class version:\n    hip = '7.0'\nclass cuda:\n    is_available = staticmethod(lambda: {gpu})\n"
-        "    device_count = staticmethod(lambda: 8)\n"
+        f"class version:\n    hip = '7.0'\nclass cuda:\n    is_available = staticmethod(lambda: {gpus} > 0)\n"
+        f"    device_count = staticmethod(lambda: {gpus})\n"
     )
     (site / "triton.py").write_text("__version__ = '3.8.0'\n")
     fake = tmp_path / "fakes/git"
@@ -189,6 +190,56 @@ def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, g
     )
     assert result.returncode == code and re.search(seen, result.stderr, re.S)
     assert len(result.stderr) <= 2000
+
+
+def test_book_worker_keeps_only_the_named_image_switches(tmp_path, monkeypatch):
+    image_environ = tmp_path / "environ"
+    image_environ.write_bytes(
+        b"ROCM_HOME=/opt/rocm sdk\0ROCM_PATH=/opt/rocm sdk\0SGLANG_USE_AITER=1\0SGLANG_MOE_PADDING=1\0"
+        b"HIP_FORCE_DEV_KERNARG=1\0HSA_NO_SCRATCH_RECLAIM=1\0TORCHINDUCTOR_MAX_AUTOTUNE=1\0"
+        b"SGLANG_SET_CPU_AFFINITY=1\0NCCL_MIN_NCHANNELS=112\0SGLANG_USE_AITER_X=1\0SAFE_API_KEY=secret\0"
+    )
+    fakes = tmp_path / "fakes"
+    fakes.mkdir()
+    (fakes / "setpriv").write_text('#!/bin/sh\nwhile [ "$1" != env ]; do shift; done\nexec "$@"\n')
+    (fakes / "timeout").write_text(f"#!/bin/sh\ncat /proc/$$/environ > {tmp_path}/kept\n")
+    for fake in fakes.iterdir():
+        fake.chmod(0o755)
+    (tmp_path / "stack.json").write_text(json.dumps({"aiter": "a" * 40}))
+    (tmp_path / "claims").mkdir()
+    (tmp_path / "claims.tgz").write_bytes(b"")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(book, "IMAGE_ENVIRON", str(image_environ))
+    started = []
+
+    def start_worker(command, prepare):
+        started.append(command)
+        raise RuntimeError("started")
+
+    monkeypatch.setattr(book.ssh, "start_worker", start_worker)
+    with pytest.raises(RuntimeError, match="started"):
+        book.run_book(
+            None, tmp_path / "claims", tmp_path, {"BOOK_HEAD": "b" * 40, "GITHUB_REPOSITORY": "o/r"}
+        )
+    subprocess.run(
+        ["bash", "-c", started[0]],
+        cwd=tmp_path,
+        env={"PATH": f"{fakes}:/usr/bin:/bin", "LD_LIBRARY_PATH": "/rocm/lib"},
+        check=True,
+    )
+
+    kept = dict(entry.split("=", 1) for entry in (tmp_path / "kept").read_text().split("\0") if entry)
+    assert kept == {
+        "PATH": f"{fakes}:/usr/bin:/bin",
+        "LD_LIBRARY_PATH": "/rocm/lib",
+        "ROCM_HOME": "/opt/rocm sdk",
+        "ROCM_PATH": "/opt/rocm sdk",
+        "SGLANG_USE_AITER": "1",
+        "SGLANG_MOE_PADDING": "1",
+        "HIP_FORCE_DEV_KERNARG": "1",
+        "HSA_NO_SCRATCH_RECLAIM": "1",
+        "TORCHINDUCTOR_MAX_AUTOTUNE": "1",
+    }
 
 
 @pytest.mark.parametrize(

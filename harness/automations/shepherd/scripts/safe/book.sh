@@ -26,7 +26,9 @@ trap finish EXIT
   python - <<'PY'
 import torch
 assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
-print("cards", torch.cuda.device_count())
+cards = torch.cuda.device_count()
+assert cards >= 8, f"{cards} GPUs visible, the claims run on GPUs 0-7"
+print("cards", cards)
 PY
   git init -q repo
   cd repo
