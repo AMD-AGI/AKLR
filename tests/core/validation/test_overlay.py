@@ -376,6 +376,20 @@ def test_a_report_of_other_scalars_than_the_checkouts_is_refused(repo: _Repo, ca
     assert "at other scalars than the checkout holds" in _refused(repo, capsys)
 
 
+@pytest.mark.parametrize(
+    ("any_size_axes", "refused"),
+    [(None, "carry no any_size_axes: validate again"), (["m", "n", "k"], "are not the contract's")],
+)
+def test_a_report_whose_any_size_axes_are_not_the_contracts_is_refused(
+    repo: _Repo, capsys, any_size_axes, refused: str
+) -> None:
+    """The manifest hands on the axes a trace may carry at any size: taken from the record of the run, and checked
+    against the contract, so that no other axis is let free."""
+    repo.validate({1: 1.6}, None, repo.write(_gemm(speedup=1.5), "1"))
+    _edit_report(repo, lambda bench: bench["records"][0].update(any_size_axes=any_size_axes))
+    assert refused in _refused(repo, capsys)
+
+
 def test_a_report_without_its_plan_is_refused(repo: _Repo, capsys) -> None:
     """A report an earlier AKLR wrote: its records do not say what decided their thresholds."""
     repo.validate({1: 1.6}, None, repo.write(_gemm(speedup=1.5), "1"))

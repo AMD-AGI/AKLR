@@ -751,6 +751,14 @@ class TestVerdict:
         assert plan == ("retain", "hard_entry", True, True, False)
         assert report.min_speedup == 1.05
 
+    def test_a_record_names_the_axes_its_contract_leaves_any_size(self, repo: _Repo) -> None:
+        """Dispatch serves such an axis at any size, and a trace of a served call carries the call's own size there:
+        a reader matching the trace to the record compares every other axis, and needs to be told which."""
+        report = repo.run(_Tasks({1: _timed(1.5)}), None, repo.write(_schema(), "2"))
+        (record,) = report.records
+        contract = OpCase.of("gemm@1.0").contract
+        assert record.any_size_axes == tuple(name for name, axis in contract.axes.items() if axis.any_size)
+
     def test_an_untimed_record_carries_no_plan(self, repo: _Repo) -> None:
         validator = BenchValidator(["cuda:0"], timed=False)
         report = repo.run(_Tasks({}), None, repo.write(_schema(), "2"), validator=validator)

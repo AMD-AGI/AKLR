@@ -113,6 +113,17 @@ def _points(path: str, schema: OpContract, bench: BenchReport) -> list[dict[str,
             )
         if record is not None and record.threshold is not None and record.admission is None:
             raise ValueError(f"{path}: the report's records carry no plan: validate again with this AKLR")
+        any_size_axes = [name for name, axis in contract.axes.items() if axis.any_size]
+        if record is not None and record.threshold is not None:
+            if record.any_size_axes is None:
+                raise ValueError(
+                    f"{path}: the report's records carry no any_size_axes: validate again with this AKLR"
+                )
+            if list(record.any_size_axes) != any_size_axes:
+                raise ValueError(
+                    f"{path}: the report's any_size_axes {list(record.any_size_axes)} are not the contract's"
+                    f" {any_size_axes}"
+                )
         traced = codec.to_point(codec.to_fast_key(schema.point(workload.axes)))
         planned = (
             dict.fromkeys(_PLAN_FIELDS) if record is None else {f: getattr(record, f) for f in _PLAN_FIELDS}
@@ -127,7 +138,7 @@ def _points(path: str, schema: OpContract, bench: BenchReport) -> list[dict[str,
                 "workload_key": key,
                 "scenario": contract.name_at(traced),
                 "point": axes_text(traced.axes),
-                "any_size_axes": [name for name, axis in contract.axes.items() if axis.any_size],
+                "any_size_axes": any_size_axes,
                 "scalars": dict(workload.scalars),
                 **planned,
             }
