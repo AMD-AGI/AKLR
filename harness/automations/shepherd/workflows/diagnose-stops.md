@@ -342,6 +342,9 @@ permissions:
   pull-requests: read
   actions: read
 
+checkout:
+  pull-request: false
+
 network:
   allowed: [python]
   blocked: [global.primus-safe.amd.com]
