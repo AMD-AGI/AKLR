@@ -98,6 +98,11 @@ for closure or limits cutting search short. Explain the stop or Reach gap.
 
 On first publication or material change, use `add_comment` with the issue's `item_number` and
 English `body`. Omit `comment_id`: gh-aw replaces the existing `aklr-shepherd[bot]` dashboard.
+Before deciding, read the last published dashboard on the issue and compare the facts it reports
+with those you would post now. Ignore the whole **Snapshot** line and differences of wording or
+format. Any changed fact is material, including one target's phase (Preparing → Running) with
+unchanged counts, a pod's GPU status, a new link, a speedup, a PR or a blocker. With no changed
+fact, skip `add_comment` and still emit this pass's other outputs. Use `noop` only when none remain.
 Never make `add_comment` depend on `run_on_safe` or `dispatch_workflow`. Confirm dispatch from Actions
 on the next wake and refresh links and pod transitions. Lead with **Kernel Optimization**,
 status, workload, platform, **Goal** against the pinned baseline and any explicit limits remaining.
