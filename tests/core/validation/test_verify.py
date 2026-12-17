@@ -1265,6 +1265,16 @@ def test_a_raw_pointer_is_resolved_to_the_tensor_it_points_at_when_launched(tmp_
     assert extraction.failure == ""
     (scratch,) = (array for array in extraction.launch["arrays"] if array["name"] != "out")
     assert (scratch["dtype"], scratch["shape"]) == ("bf16", [4096])
+    capsule = json.loads(Path(extraction.capsule_path).read_text())
+    assert all(array["blob_path"] is None for array in capsule["arrays"])
+
+    written = _FREED_SCRATCH_FLYDSL.replace(
+        "    launch(_pointer", "    scratch.view(-1).fill_(1)\n    launch(_pointer"
+    )
+    (initialized,) = _extracted(tmp_path / "written", written)
+    capsule = json.loads(Path(initialized.capsule_path).read_text())
+    (blob,) = [array["blob_path"] for array in capsule["arrays"] if array["blob_path"]]
+    assert Path(blob).read_bytes() == b"\x80\x3f" * 4096
 
 
 # Compiled on null pointers alone, which FlyDSL treats as placeholders, and never called.
@@ -1350,9 +1360,16 @@ torch.randn = draw
     assert not record.failure
     assert record.launch["params"][1] == {"ptr": "b"}
     assert not log.exists()
+    viewed = source.replace(
+        "_pointer(b), fx.Stream", "_pointer(b.view(torch.uint8).contiguous().view(-1)), fx.Stream"
+    )
+    (record,) = _extracted(tmp_path / "view", viewed)
+    assert not record.failure
+    assert record.launch["params"][1] == {"ptr": "b"}
+    assert not log.exists()
     expected = tmp_path / "weight.pt"
     torch.save(weight, expected)
-    read = f"    assert torch.equal(b.cpu(), torch.load({str(expected)!r}, weights_only=True))\n"
+    read = f"    assert torch.equal(b.view(-1).cpu(), torch.load({str(expected)!r}, weights_only=True).view(-1))\n"
     (record,) = _extracted(
         tmp_path / "read", source.replace("    launch(_pointer", read + "    launch(_pointer")
     )
