@@ -317,13 +317,11 @@ def cleanup(args, environ):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
     expected_id = safe_config.workload_id(repo_id, run_id, attempt)
     workload_name = safe_config.workload_name(run_id, attempt)
-    workspace, given_id = environ["WORKSPACE"], environ.get("WORKLOAD_ID", "")
+    workspace = environ["WORKSPACE"]
     api_client = client.SafeClient(config, environ)
     try:
         if workspace not in config["allowed_workspaces"]:
             raise SafeRequestError(f"WORKSPACE {workspace!r} is not one of allowed_workspaces")
-        if given_id and given_id != expected_id:
-            raise SafeRequestError(f"WORKLOAD_ID {given_id!r} is not this attempt's workload {expected_id}")
         user_id = fetch_current_user_id(api_client)
         removed = delete_verified_workload(api_client, config, expected_id, workload_name, workspace, user_id)
     except SafeRequestError as error:

@@ -109,8 +109,11 @@ def test_a_pod_that_cannot_run_is_not_created(monkeypatch, tmp_path, deadline, m
     assert (code, fake.created) == (1, [])
 
 
-def test_cleanup_finds_the_attempts_workload_without_its_id(monkeypatch, tmp_path):
-    code, fake = run(monkeypatch, tmp_path, ["cleanup"], PROVISION_ATTEMPT="2", WORKSPACE=WORKSPACE)
+@pytest.mark.parametrize("runner_id", ["", "aklr-shepherd-safe-fork-fjfgp"])
+def test_cleanup_uses_only_the_attempts_workload(monkeypatch, tmp_path, runner_id):
+    code, fake = run(
+        monkeypatch, tmp_path, ["cleanup"], PROVISION_ATTEMPT="2", WORKSPACE=WORKSPACE, WORKLOAD_ID=runner_id
+    )
 
     assert (code, fake.deleted) == (0, ["/workloads/shepherd-1-77-2"])
 
