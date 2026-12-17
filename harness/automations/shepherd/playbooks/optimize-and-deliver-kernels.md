@@ -21,10 +21,12 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 ```
 
 When this pass writes a new request (no accepted request run, or changed text the owner relabeled),
-run the gate's new-request check from the checkout root before any safe output.
+run the gate's new-request check from the checkout root before any safe output. Replace 123
+with the issue number from the workflow input.
 
 ```bash
-python3 -I harness/automations/shepherd/scripts/campaign/manager.py check-request /tmp/gh-aw/cache-memory/request.json --issue <issue>
+python3 -I harness/automations/shepherd/scripts/campaign/manager.py check-request \
+  /tmp/gh-aw/cache-memory/request.json --issue 123
 ```
 
 If it fails, correct the fields its error names and rerun it until it passes. State the comparator
