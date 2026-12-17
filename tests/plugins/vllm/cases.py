@@ -761,4 +761,31 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Ergo's global verify attention on a rank: two requests of six draft rows and a bonus row, 8 query heads
+    # over one fp8 KV head, tables of 288 pages of 32 tokens (9216 keys) into a pool of as many
+    PointSpec(
+        contract_id="ergo_verify_fp8kv@1.0",
+        axes={
+            "n_reqs": 2,
+            "n_rows": 14,
+            "n_heads": 8,
+            "n_kv_heads": 1,
+            "head_dim": 128,
+            "page_size": 32,
+            "n_pages": 288,
+            "max_blocks": 288,
+            "one": 1,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "float8_e4m3fn",
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
