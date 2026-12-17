@@ -230,8 +230,11 @@ class KernelDispatcher:
                 )
                 raise
             table.warmed_keys.add(match)
-        if (tracer := trace()) is not None and tracer.is_op:
-            tracer.op(self.contract, key, runnable)
+        if (tracer := trace()) is not None:
+            if tracer.is_op:
+                tracer.op(self.contract, key, runnable)
+            if key is None and tracer.is_unkeyed:
+                tracer.unkeyed(self.contract, call)
         if self.recorder is not None:
             self.recorder.count(
                 self.contract,
@@ -258,8 +261,11 @@ class KernelDispatcher:
         key, _, runnable = table.lookup(call)
         if not isinstance(runnable, FallbackReason):
             return runnable.metadata
-        if (tracer := trace()) is not None and tracer.is_op:
-            tracer.op(self.contract, key, runnable)
+        if (tracer := trace()) is not None:
+            if tracer.is_op:
+                tracer.op(self.contract, key, runnable)
+            if key is None and tracer.is_unkeyed:
+                tracer.unkeyed(self.contract, call)
         if self.recorder is not None:
             self.recorder.count(self.contract, key, call, runnable)
         return runnable
