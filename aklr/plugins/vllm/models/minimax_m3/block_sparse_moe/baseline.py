@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs on gfx950 for ``MiniMaxM3MoE.forward`` with the shared expert fused in, before the runner's
+"""What vLLM 0.35.0 runs on gfx950 for ``MiniMaxM3MoE.forward`` with the shared expert fused in, before the runner's
 all-reduce, each launch as vLLM makes it:
 
 - the gate as ``GateLinear.forward`` runs it for a float32 weight and float32 logits on gfx950 (its ROCm bf16x3
-  tier, ``rocm_bf16x3_router_gemm_dispatch``): the bf16x3 router GEMM on the weight's bf16 split from 2048 rows,
-  vLLM's fp32 router kernel up to 32 rows, ``F.linear`` in float32 between them;
+  tier, ``rocm_bf16x3_router_gemm_dispatch``): the bf16x3 router GEMM on the weight's bf16 split from 2048 rows;
+  below that aiter's ``gemm_a16w32`` where aiter is enabled and has it, else vLLM's fp32 router kernel up to 32 rows
+  and ``F.linear`` in float32 between them;
 - aiter's biased grouped top-k of one group, renormalized and scaled by routed_scaling_factor, into the first
   topk columns of vLLM's routing buffers, whose last column holds the shared expert at weight 1
   (``rocm_aiter_grouped_topk``, ``init_aiter_topK_meta_data``);

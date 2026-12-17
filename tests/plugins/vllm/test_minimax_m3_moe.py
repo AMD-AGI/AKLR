@@ -166,9 +166,9 @@ def vllm(monkeypatch):
     return SimpleNamespace(op=op, reduced=reduced, envs=package.envs, workspace=manager, ready=ready)
 
 
-def test_the_route_is_hooked_where_the_decoder_layer_calls_its_moe_on_vllm_0_34_0():
+def test_the_route_is_hooked_where_the_decoder_layer_calls_its_moe_on_vllm_0_35_0():
     assert DECLARED.caller == f"{MODEL}.MiniMaxM3DecoderLayer.forward"
-    assert DECLARED.versions == ("0.34.0",)
+    assert DECLARED.versions == ("0.35.0",)
 
 
 def test_the_route_takes_vllms_parameters():

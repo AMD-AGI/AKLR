@@ -6,12 +6,14 @@
 
 """MiniMax-M3's MoE block's api and its vLLM route.
 
-vLLM 0.34.0 runs each of MiniMax-M3's MoE layers (``MiniMaxM3MoE.forward``, ``models/minimax_m3/amd/model.py``),
+vLLM 0.35.0 runs each of MiniMax-M3's MoE layers (``MiniMaxM3MoE.forward``, ``models/minimax_m3/amd/model.py``),
 with the shared expert fused into the experts on gfx950 (``VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=1``), as the
 gate's GEMM, aiter's biased grouped top-k, which appends the shared expert, aiter's fused MoE and the runner's
 all-reduce over the TP group. The route hands the first three to ``minimax_m3_mxfp4_moe``, which returns this rank's
 share, and all-reduces it as vLLM's runner does; where vLLM's layer computes anything else, or the op declines, the
-route returns a ``FallbackReason`` and vLLM's forward runs.
+route returns a ``FallbackReason`` and vLLM's forward runs. vLLM 0.35.0's MiniMax-M3 TP4 glue paths
+(``models/minimax_m3/amd/glue``), which take a decoder layer's MoE half before it calls this forward, refuse a model
+whose shared expert is fused, so with it fused every MoE layer comes here.
 
 vLLM sizes its MoE workspace by what its experts ask for before it captures the decode graphs, and locks it then: a
 call the op serves asks for nothing, so until the lock each call first asks vLLM's workspace for what vLLM's own
@@ -36,7 +38,7 @@ from aklr.plugins.vllm.models.minimax_m3.block_sparse_moe.contract import MINIMA
 __all__ = ["minimax_m3_mxfp4_moe"]
 
 _LOGGER = logging.getLogger(__name__)
-_M3 = "0.34.0"
+_M3 = "0.35.0"
 _MODEL = "vllm.models.minimax_m3.amd.model"
 # the activation, the backend and the SwiGLU the op computes, as vLLM names them
 _ACTIVATION = "swigluoai_uninterleave"

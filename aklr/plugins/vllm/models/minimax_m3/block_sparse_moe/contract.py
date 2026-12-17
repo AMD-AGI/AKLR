@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""MiniMax-M3's MoE block as vLLM 0.34.0 runs it on ROCm with the shared expert fused into the experts
+"""MiniMax-M3's MoE block as vLLM 0.35.0 runs it on ROCm with the shared expert fused into the experts
 (``MiniMaxM3MoE.forward``, ``models/minimax_m3/amd/model.py``), on one rank, before the all-reduce.
 
 vLLM runs it as the gate's GEMM (``GateLinear``: float32 logits of the bf16 rows), aiter's biased grouped top-k of one
