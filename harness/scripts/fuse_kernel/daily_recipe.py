@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
 """A model's daily e2e recipe from an InferenceX lane: ``fuse_kernel daily-recipe``.
 
 The daily e2e (``benchmarks/e2e_perf``) serves each model by one recipe, ``recipes/<family>/<target>/<framework>/

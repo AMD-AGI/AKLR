@@ -1,6 +1,10 @@
-"""python3 -m fuse_kernel daily-recipe --inferencex DIR --lane ID --family F --out FILE [--agentx-points LIST
---agentx-out FILE]: a model's daily e2e recipe, and its AgentX points' recipe, from the InferenceX lane its owners run,
-every source and deviation named (CPU)."""
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""A model's daily e2e recipe and its AgentX points' recipe from the InferenceX lane its owners run (CPU).
+
+python3 -m fuse_kernel daily-recipe --inferencex DIR --lane ID --family F --out FILE [--agentx-points LIST
+--agentx-out FILE]: every source and deviation named in the recipes' notes."""
 
 from __future__ import annotations
 

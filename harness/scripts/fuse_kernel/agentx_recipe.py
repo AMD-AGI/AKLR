@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
 """AgentX points of an InferenceX lane as a recipe and a registry block: ``fuse_kernel daily-recipe --agentx-points``.
 
 AgentX (``benchmarks/agentx``) measures a model at the points its InferenceX lane publishes, each at its own
