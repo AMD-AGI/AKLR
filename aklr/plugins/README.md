@@ -165,7 +165,8 @@ it changes when the host waits, not what is computed, so it has no contract and 
 
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
-`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0 only: on 0.35.0 a token-sharded step hands the pooler each rank's own rows). Under TP8
+`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
+linear method (`_torch_linear`), on 0.35.0 the one on the MoE's pooling (`MuseSparkMoE._pool`; below). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
 projection. From 72 to 512 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view)
 with vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
@@ -214,8 +215,18 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   parallelism), each rank's pooler and unpooler get that rank's own rows, and the route leaves them whole without
   a check: it takes the MoE's projections only in a forward that carries no `dp_metadata`, which also leaves data
   parallelism alone (not run). The draft's fc reads the target's hidden states, the same on every rank.
-- Run on vLLM 0.34.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank multiplies the
-  whole weight.
+- Run on vLLM 0.34.0 and 0.35.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank
+  multiplies the whole weight.
+- On vLLM 0.35.0 the pooler on MI355X goes through vLLM's default GEMM, which `_torch_linear` does not see, so the
+  route is on `MuseSparkMoE._pool`: 72 to 512 rows, the shard through torch's `F.linear`. vLLM tells that call
+  whether the step's residual stream is cut by token over the ranks (an eager step of
+  `VLLM_ROCM_MUSE_SP_MIN_TOKENS` tokens or more, whose pooler gets each rank's own rows): such a step stays
+  vLLM's. vLLM's decode MoE (steps of up to 2048 rows on the layers with MXFP4 experts) calls the pooler itself,
+  not `_pool`, so the pooler's shard takes the layers and steps the decode MoE leaves; a step AKLR's fused MoE
+  ops run pools through `_pool` and is sharded too. The skinny shard at 16 to 32 rows and the unpooler's shard are
+  0.34.0's alone: `_pool` asks for no skinny shard, and the unpooler goes through vLLM's default GEMM too. The
+  row counts and the times above were measured on 0.34.0, where the whole pooler was AKLR's kernel, and not again
+  on 0.35.0.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
 - `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
