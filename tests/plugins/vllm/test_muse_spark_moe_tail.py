@@ -38,9 +38,12 @@ ALL_REDUCE = DECLARED[
 TP, HIDDEN, POOLED, TOPK = 8, 8192, 4096, 8
 BF16 = torch.bfloat16
 SERIAL = itertools.count(1)
-# the op's committed kernels: the first, of 8 and 16 rows, and the row-tile kernel, of 24 to 128 and 384 rows
+# the op's committed kernels: the first, of 8 and 16 rows, and the row-tile kernel, of the row counts vLLM captures
+# a decode step at from 24 to 384 rows (every 8 rows up to 256, every 16 from there). The row-tile kernel has two
+# schema files: its first row counts (24 to 128 and 384), and the others
 FIRST_ROWS = {8, 16}
-TILE_ROWS = set(range(24, 129, 8)) | {384}
+TILE_FIRST_ROWS = set(range(24, 129, 8)) | {384}
+TILE_ROWS = set(range(24, 257, 8)) | set(range(272, 385, 16))
 # the row counts the committed schemas serve, as the routes read them where no fixture stands in for them
 COMMITTED_ROWS = api.committed_rows
 
@@ -367,11 +370,11 @@ def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     assert layer.ran == [] and op.asked == []
 
 
-def test_the_committed_schemas_serve_8_16_24_to_128_and_384_rows():
+def test_the_committed_schemas_serve_8_16_and_vllms_capture_sizes_from_24_to_384_rows():
     assert COMMITTED_ROWS() >= FIRST_ROWS | TILE_ROWS
 
 
-@pytest.mark.parametrize("n", [8, 16, 24, 128, 384])
+@pytest.mark.parametrize("n", [8, 16, 24, 128, 136, 256, 272, 368, 384])
 def test_a_step_of_a_committed_row_count_is_served(op, vllm_tp, committed, n):
     """At the row counts of both committed kernels: the first call is checked against vLLM's tail, the next is one
     op call on the step's rows and nothing of vLLM's tail."""
@@ -386,10 +389,10 @@ def test_a_step_of_a_committed_row_count_is_served(op, vllm_tp, committed, n):
     assert op.calls[-1][0][0].shape == (n, TOPK, POOLED) and len(op.setups) == 1
 
 
-@pytest.mark.parametrize("n", [1, 7, 9, 15, 17, 23, 25, 129, 136, 376, 383, 385, 392])
+@pytest.mark.parametrize("n", [1, 7, 9, 15, 17, 23, 25, 129, 257, 264, 280, 376, 383, 385, 392, 400])
 def test_a_row_count_beside_the_committed_ones_goes_back_to_vllm_before_anything_runs(op, committed, n):
-    """One row either side of each committed range, and the multiples of 8 next to them (136 to 376 and 392 on are
-    not declared)."""
+    """One row either side of the committed ones, and the multiples of 8 vLLM captures no decode step at (264 to
+    376, every other one) or the schemas do not declare (392 on)."""
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
     assert layer.ran == [] and op.asked == []
@@ -772,22 +775,27 @@ def test_the_handed_over_operands_are_a_point_of_the_contract(op):
     assert FastKeyFnGenerator(codec, None).generate()(call) is not None
 
 
+def committed_schema(rows):
+    """The op's committed schema file that declares ``rows`` rows, as json."""
+    for path in committed_schema_paths(op_dir(MUSE_SPARK_MOE_TAIL.op_package)):
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        if any(w["axes"]["n_tokens"] == rows for w in schema["workloads"]):
+            return schema
+    raise AssertionError(f"no committed schema of the op declares {rows} rows")
+
+
 def committed_kernel(rows, name):
     """The sources of the committed kernel whose schema declares ``rows`` rows, as modules (``name``'s) of a package
     of their own: ``layout`` (integer arithmetic only) and ``runtime`` (the group's state; no GPU until ``setup``)
     run on the CPU. Returns (the row counts the schema declares, the package's name)."""
-    for path in committed_schema_paths(op_dir(MUSE_SPARK_MOE_TAIL.op_package)):
-        schema = json.loads(path.read_text(encoding="utf-8"))
-        declared = sorted(w["axes"]["n_tokens"] for w in schema["workloads"])
-        if rows in declared:
-            sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
-            package = f"tests_muse_spark_moe_tail_committed_{rows}"
-            for part in name:
-                module = types.ModuleType(f"{package}.{part}")
-                exec(sources[f"{part}.py"], module.__dict__)  # noqa: S102
-                sys.modules[module.__name__] = module
-            return declared, package
-    raise AssertionError(f"no committed schema of the op declares {rows} rows")
+    schema = committed_schema(rows)
+    sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
+    package = f"tests_muse_spark_moe_tail_committed_{rows}"
+    for part in name:
+        module = types.ModuleType(f"{package}.{part}")
+        exec(sources[f"{part}.py"], module.__dict__)  # noqa: S102
+        sys.modules[module.__name__] = module
+    return sorted(w["axes"]["n_tokens"] for w in schema["workloads"]), package
 
 
 @pytest.fixture
@@ -803,8 +811,13 @@ def test_the_row_tile_kernel_takes_every_element_of_its_rows_once(committed_modu
     the rank's columns once; its copy every output octet once."""
     rows, package = committed_modules(384, ["layout"])
     layout = sys.modules[f"{package}.layout"]
-    assert set(rows) == TILE_ROWS
-    for n in rows:
+    others = committed_schema(136)
+    more = {w["axes"]["n_tokens"] for w in others["workloads"]}
+    assert set(rows) == TILE_FIRST_ROWS and set(rows) | more == TILE_ROWS
+    # one kernel in both files
+    assert others["kernel"] == committed_schema(384)["kernel"]
+    # every row count of the first file; of the second its ends and either side of the step from 8 rows to 16
+    for n in [*rows, 136, 256, 272, 368]:
         finalized = [b + layout.GRID * i for b in range(layout.GRID) for i in range(layout.row_turns(b, n))]
         assert sorted(finalized) == list(range(n))
         assert max(layout.row_turns(b, n) for b in range(layout.GRID)) <= 2
