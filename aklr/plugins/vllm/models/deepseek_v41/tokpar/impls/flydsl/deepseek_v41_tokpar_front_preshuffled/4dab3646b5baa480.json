@@ -272,10 +272,7 @@
         "n_swa_pages": 64,
         "swa_page": 64,
         "n_tokens": 24
-      },
-      "accuracy": "passed",
-      "speedup": 1.101,
-      "microseconds": 15.7
+      }
     },
     {
       "axes": {
@@ -283,10 +280,7 @@
         "n_swa_pages": 64,
         "swa_page": 64,
         "n_tokens": 48
-      },
-      "accuracy": "passed",
-      "speedup": 1.51,
-      "microseconds": 17.5
+      }
     }
   ],
   "layout_variants": {

@@ -707,10 +707,7 @@
         "comp_page": 64,
         "n_requests": 1,
         "n_table_blocks": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.217,
-      "microseconds": 105.0
+      }
     },
     {
       "axes": {
@@ -722,10 +719,7 @@
         "comp_page": 64,
         "n_requests": 1,
         "n_table_blocks": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.328,
-      "microseconds": 128.0
+      }
     }
   ],
   "layout_variants": {

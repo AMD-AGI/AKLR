@@ -710,10 +710,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.197,
-      "microseconds": 55.0
+      }
     },
     {
       "axes": {
@@ -729,10 +726,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.431,
-      "microseconds": 45.9
+      }
     },
     {
       "axes": {
@@ -748,10 +742,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.155,
-      "microseconds": 58.0
+      }
     },
     {
       "axes": {
@@ -767,10 +758,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.36,
-      "microseconds": 49.4
+      }
     },
     {
       "axes": {
@@ -786,10 +774,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.166,
-      "microseconds": 59.3
+      }
     },
     {
       "axes": {
@@ -805,10 +790,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.368,
-      "microseconds": 50.4
+      }
     },
     {
       "axes": {
@@ -824,10 +806,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.167,
-      "microseconds": 60.7
+      }
     },
     {
       "axes": {
@@ -843,10 +822,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.363,
-      "microseconds": 52.3
+      }
     },
     {
       "axes": {
@@ -862,10 +838,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.158,
-      "microseconds": 61.0
+      }
     },
     {
       "axes": {
@@ -881,10 +854,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.297,
-      "microseconds": 55.3
+      }
     },
     {
       "axes": {
@@ -900,10 +870,7 @@
         "out_partial": true,
         "shard_in": true,
         "shard_out": true
-      },
-      "accuracy": "passed",
-      "speedup": 1.142,
-      "microseconds": 63.1
+      }
     },
     {
       "axes": {
@@ -919,10 +886,7 @@
         "out_partial": false,
         "shard_in": false,
         "shard_out": false
-      },
-      "accuracy": "passed",
-      "speedup": 1.283,
-      "microseconds": 56.4
+      }
     }
   ],
   "layout_variants": {

@@ -684,10 +684,7 @@
         "swa_page": 64,
         "n_requests": 1,
         "n_table_blocks": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.096,
-      "microseconds": 106.0
+      }
     },
     {
       "axes": {
@@ -697,10 +694,7 @@
         "swa_page": 64,
         "n_requests": 1,
         "n_table_blocks": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.233,
-      "microseconds": 127.0
+      }
     }
   ],
   "layout_variants": {
