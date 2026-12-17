@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.sglang.hook import SGLANG_MILES, sglang_route
+from aklr.plugins.sglang.hook import MILES_BY_RELEASE, sglang_route
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.qwen2_moe.contract import (
     QWEN2_MOE_FP8_EXPERTS,
@@ -100,7 +100,7 @@ def qwen2_moe_mxfp4_router_experts_prefill(
 
 @sglang_route(
     "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock.forward",
-    versions=("0.5.22", "0.5.23", "1.0.0", SGLANG_MILES),
+    versions=("0.5.22", "0.5.23", "1.0.0", MILES_BY_RELEASE["1.0.0"]),
 )
 def _forward(self, hidden_states, forward_batch=None, defer_finalize=False):
     """The whole block, its BF16 shared expert apart from the MXFP4 experts (sglang's path for
@@ -139,7 +139,7 @@ def _forward(self, hidden_states, forward_batch=None, defer_finalize=False):
 
 @sglang_route(
     "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts",
-    versions=("0.5.22", "0.5.23", "1.0.0", SGLANG_MILES),
+    versions=("0.5.22", "0.5.23", "1.0.0", MILES_BY_RELEASE["1.0.0"]),
 )
 def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
     """The router and experts, the shared expert last, as one op; where it does not serve, for
