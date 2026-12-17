@@ -10,6 +10,7 @@ from aklr.plugins.vllm.models.ergo import (
     draft_layers,
     draft_mlp,
     qkv_insert,
+    routed_experts,
     verify_fp8kv,
     verify_greedy,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "draft_layers",
     "draft_mlp",
     "qkv_insert",
+    "routed_experts",
     "verify_fp8kv",
     "verify_greedy",
 ]

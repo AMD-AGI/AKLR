@@ -7,6 +7,25 @@ from aklr.core.contract.spec import PointSpec
 
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
+    # Ergo's routed experts shrunk: one rank of two experts, two routes a row, in vLLM's AITER-shuffled layout
+    PointSpec(
+        contract_id="ergo_routed_experts@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 256, "inter_dim": 256, "n_experts": 2},
+        dtypes={
+            "x_codes": "float8_e4m3fn",
+            "x_scales": "float8_e8m0",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "norm_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="a16w4_shuffled",
+    ),
     # Kimi-K3's attention residual shrunk: a layer folding the pending output into the prefix,
     # then the first layer of a block, which stores its prefix as the next bank row
     PointSpec(
