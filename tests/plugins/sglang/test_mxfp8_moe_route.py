@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""SGLang's native MXFP8 MoE (fused_moe_mxfp8_native, sglang 0.5.23, gfx950) to AKLR's mxfp8_moe_swiglu_oai:
+"""SGLang's native MXFP8 MoE (fused_moe_mxfp8_native, sglang 1.0.0, gfx950) to AKLR's mxfp8_moe_swiglu_oai:
 where the route is hooked, what it hands the op, and which calls stay with SGLang. The tensors are small: the
 route leaves shapes, dtypes and the SwiGLU's constants to the op's dispatcher, here a stand-in op."""
 
@@ -69,12 +69,12 @@ def sglang(monkeypatch):
     return SimpleNamespace(op=op, fused=fused)
 
 
-def test_the_route_is_hooked_on_sglang_0_5_23s_native_mxfp8_moe():
-    assert DECLARED.versions == ("0.5.23",) and not DECLARED.around
+def test_the_route_is_hooked_on_sglang_1_0_0s_native_mxfp8_moe():
+    assert DECLARED.versions == ("1.0.0",) and not DECLARED.around
 
 
 def test_the_route_takes_sglangs_parameters():
-    """fused_moe_mxfp8_native's signature on sglang 0.5.23; test_hook.py checks it on an installed SGLang."""
+    """fused_moe_mxfp8_native's signature on sglang 1.0.0; test_hook.py checks it on an installed SGLang."""
     positional, keyword = inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY
     empty = inspect.Parameter.empty
     tensor_names = ("hidden_states", "w13", "w13_scale", "w2", "w2_scale", "topk_weights", "topk_ids")

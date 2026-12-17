@@ -27,7 +27,7 @@ def mxfp8_moe_swiglu_oai(
 ): ...
 
 
-@sglang_route("sglang.kernels.ops.moe.mxfp8_moe_amd_gfx95.fused_moe_mxfp8_native", versions=("0.5.23",))
+@sglang_route("sglang.kernels.ops.moe.mxfp8_moe_amd_gfx95.fused_moe_mxfp8_native", versions=("1.0.0",))
 def _fused_moe_mxfp8_native(
     hidden_states,
     w13,

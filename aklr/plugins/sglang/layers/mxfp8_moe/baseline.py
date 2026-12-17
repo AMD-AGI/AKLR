@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What SGLang 0.5.23 runs on gfx950 for an MXFP8 MoE on its Triton runner: ``fused_moe_mxfp8_native``."""
+"""What SGLang 1.0.0 runs on gfx950 for an MXFP8 MoE on its Triton runner: ``fused_moe_mxfp8_native``."""
 
 import torch
 
