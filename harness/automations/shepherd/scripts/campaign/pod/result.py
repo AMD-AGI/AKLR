@@ -5,16 +5,15 @@ CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
 END_STAGE = "end"
 SUCCESS_PATH = ("prepare", "agent", END_STAGE)
-LOOP_ENDINGS = {
-    "gate_met": "gate",
-    "roofline_target_met": "roofline_target_met",
-    "directions_exhausted": "directions_exhausted",
-    "force_stop": "force_stop",
-    "budget_exhausted": "hours",
-    "round_budget_exhausted": "hours",
-    "round_cap_reached": "rounds",
+COMPLETED_ENDINGS = {
+    "gate_met",
+    "roofline_target_met",
+    "directions_exhausted",
+    "force_stop",
+    "budget_exhausted",
+    "round_budget_exhausted",
+    "round_cap_reached",
 }
-COMPLETED_ENDINGS = set(LOOP_ENDINGS.values())
 TERMINAL_LOOP_STATUSES = ("paused", "completed")
 STEP_NAMES = (
     "bootstrap",
@@ -38,7 +37,8 @@ def find_loop_ending(loop_state):
         return None
     if not isinstance(loop_state, dict) or loop_state.get("session_status") not in TERMINAL_LOOP_STATUSES:
         return "crashed"
-    return LOOP_ENDINGS.get(str(loop_state.get("termination_reason")), "crashed")
+    reason = loop_state.get("termination_reason")
+    return reason if isinstance(reason, str) and reason in COMPLETED_ENDINGS else "crashed"
 
 
 def find_failure(steps, ended):

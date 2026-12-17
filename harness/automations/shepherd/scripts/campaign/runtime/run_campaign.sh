@@ -186,7 +186,17 @@ run_stage export-check python -m aklr export check > "$RUN_DIR/export_check.log"
 validate_started_at_s=$(date +%s) validate_exit_code=0 summary_exit_code=0
 timeout 60m python -m aklr validate --base "$MERGE_BASE_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
   > "$RUN_DIR/validate.log" 2>&1 || validate_exit_code=$?
-python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MERGE_BASE_SHA" "$FORGE_TASK" \
+validation_args=("$RUN_DIR/validation" "$VERIFY_DIR" "$MERGE_BASE_SHA" "$FORGE_TASK")
+if [[ -n ${REACH:-} && $validate_exit_code == 0 ]]; then
+  log "a Reach goal: AKLR validates the result a second time"
+  if timeout -k 15s 3m python -m aklr validate --base "$MERGE_BASE_SHA" --out "$RUN_DIR/validation-repeat" "${changed[@]}" \
+    > "$RUN_DIR/validate_repeat.log" 2>&1; then
+    validation_args+=("$RUN_DIR/validation-repeat")
+  else
+    log "the repeat did not complete; the provider comparison is unconfirmed"
+  fi
+fi
+python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "${validation_args[@]}" \
   > "$RUN_DIR/validation.json" || summary_exit_code=$?
 ((validate_exit_code)) || validate_exit_code=$summary_exit_code
 record_stage validate "$validate_exit_code" "$validate_started_at_s"

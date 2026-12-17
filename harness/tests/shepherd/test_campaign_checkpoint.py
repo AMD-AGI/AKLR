@@ -2,7 +2,6 @@ import importlib.util
 import io
 import subprocess
 import tarfile
-import zipfile
 from pathlib import Path
 
 import pytest
@@ -14,17 +13,36 @@ spec.loader.exec_module(execute)
 checkpoint = execute.checkpoint
 
 
-@pytest.mark.parametrize("code,retry", [(1, True), (94, False)])
-def test_status_read_retries_an_interrupted_poll_only(monkeypatch, code, retry):
+@pytest.mark.parametrize("code,stdout,retry", [(1, b"", True), (1, b"garbage\n", True), (94, b"", False)])
+def test_status_read_retries_an_interrupted_poll_only(monkeypatch, code, stdout, retry):
     client = object.__new__(execute.ssh.PodSshClient)
-    replies = iter([(code, b""), (0, b"ended 1\n")])
+    replies = iter([(code, stdout), (0, b"ended 1\n")])
     monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
     monkeypatch.setattr(execute.ssh.time, "sleep", lambda _: None)
     if retry:
-        assert execute.wait_for_campaign(client) == 1
+        assert execute.wait_for_campaign(client, None) == 1
     else:
         with pytest.raises(execute.client.SafeRequestError, match="exited 94"):
-            execute.wait_for_campaign(client)
+            execute.wait_for_campaign(client, None)
+
+
+def test_a_command_with_side_effects_is_not_retried_on_exit_1(monkeypatch):
+    client = object.__new__(execute.ssh.PodSshClient)
+    calls = []
+    monkeypatch.setattr(client, "run_ssh_command", lambda *args: calls.append(args) or (1, b"garbage\n"))
+    with pytest.raises(execute.client.SafeRequestError, match="exited 1"):
+        client.run_command("starting the campaign", "start", execute.START_REPLY, b"secrets\n")
+    assert len(calls) == 1
+
+
+def test_a_running_poll_hands_over_each_snapshot_it_lists(monkeypatch):
+    client = object.__new__(execute.ssh.PodSshClient)
+    replies = iter([(0, b"running\n"), (0, b"running\n0\n2\n"), (0, b"ended 0\n")])
+    monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
+    monkeypatch.setattr(execute.time, "sleep", lambda _: None)
+    kept = []
+    assert execute.wait_for_campaign(client, kept.append) == 0
+    assert kept == [set(), {0, 2}]
 
 
 MAIN_SHA = "a" * 40
@@ -48,45 +66,24 @@ CAMPAIGN = {
 }
 
 
-def seal_and_pack(tmp_path, content):
+def seal_into_prior(tmp_path, content):
     produced = tmp_path / "produced.tar.gz"
     produced.write_bytes(content)
-    checkpoint.seal(produced, CAMPAIGN, MAIN_SHA, ENVIRON, 1, tmp_path / "checkpoint")
-    packed = tmp_path / "artifact.zip"
-    with zipfile.ZipFile(packed, "w") as archive:
-        for path in (tmp_path / "checkpoint").rglob("*"):
-            archive.write(path, path.relative_to(tmp_path / "checkpoint").as_posix())
-    return packed
+    checkpoint.seal(produced, CAMPAIGN, MAIN_SHA, ENVIRON, 1, tmp_path / "prior")
+    return tmp_path / "prior"
 
 
-@pytest.fixture
-def fake_artifact(monkeypatch):
-    def use(packed):
-        monkeypatch.setattr(
-            checkpoint, "find_artifact", lambda client, run_id, attempt: {"run": (run_id, attempt)}
-        )
-        monkeypatch.setattr(
-            checkpoint,
-            "download_artifact",
-            lambda client, artifact, max_bytes, path: path.write_bytes(packed.read_bytes()),
-        )
-
-    return use
+RESUMED = {**CAMPAIGN, "id": "c88", "resume": {"run_id": 77, "attempt": 2, "index": 1}}
 
 
-def test_a_sealed_checkpoint_restores_only_into_its_own_campaign(tmp_path, fake_artifact):
+def test_a_sealed_checkpoint_restores_only_into_its_own_campaign(tmp_path):
     content = b"opaque checkpoint" * 100
-    fake_artifact(seal_and_pack(tmp_path, content))
-    sealed = (tmp_path / "checkpoint/1/checkpoint.bin").read_bytes()
+    prior = seal_into_prior(tmp_path, content)
+    sealed = (prior / "1/checkpoint.bin").read_bytes()
     assert content not in sealed and not (tmp_path / "produced.tar.gz").exists()
-    assert [path.name for path in (tmp_path / "checkpoint").rglob("*") if path.is_file()] == [
-        "checkpoint.bin"
-    ]
-    resumed = {**CAMPAIGN, "id": "c88", "resume": {"run_id": 77, "attempt": 2, "index": 1}}
-    work = tmp_path / "work"
-    work.mkdir()
-    checkpoint.restore(resumed, MAIN_SHA, ENVIRON, work, 1, work / "restored.tar.gz")
-    assert (work / "restored.tar.gz").read_bytes() == content
+    assert [path.name for path in prior.rglob("*") if path.is_file()] == ["checkpoint.bin"]
+    checkpoint.restore(RESUMED, MAIN_SHA, ENVIRON, prior, tmp_path / "restored.tar.gz")
+    assert (tmp_path / "restored.tar.gz").read_bytes() == content
     for changed, main_sha in [
         ({"goal": "smaller"}, MAIN_SHA),
         ({"target": {"schema": "aklr/a/schema.json", "points": ["p2"]}}, MAIN_SHA),
@@ -96,11 +93,43 @@ def test_a_sealed_checkpoint_restores_only_into_its_own_campaign(tmp_path, fake_
         ({"resume": {"run_id": 77, "attempt": 1, "index": 1}}, MAIN_SHA),
         ({}, "b" * 40),
     ]:
-        work = tmp_path / f"work-{len(list(tmp_path.glob('work-*')))}"
-        work.mkdir()
+        destination = tmp_path / "rejected.tar.gz"
         with pytest.raises(ValueError, match="not this campaign's"):
-            checkpoint.restore({**resumed, **changed}, main_sha, ENVIRON, work, 1, work / "restored.tar.gz")
-        assert not (work / "restored.tar.gz").exists()
+            checkpoint.restore({**RESUMED, **changed}, main_sha, ENVIRON, prior, destination)
+        assert not destination.exists()
+
+
+@pytest.mark.parametrize("linked", ["prior", "prior/1", "prior/1/checkpoint.bin"])
+def test_a_restore_refuses_a_link_anywhere_under_the_prior_directory(tmp_path, linked):
+    (tmp_path / "real").mkdir()
+    real = seal_into_prior(tmp_path / "real", b"opaque checkpoint")
+    prior = tmp_path / "prior"
+    if linked == "prior":
+        prior.symlink_to(real)
+    elif linked == "prior/1":
+        prior.mkdir()
+        (prior / "1").symlink_to(real / "1")
+    else:
+        (prior / "1").mkdir(parents=True)
+        (prior / "1/checkpoint.bin").symlink_to(real / "1/checkpoint.bin")
+    with pytest.raises(ValueError, match="reached through a link"):
+        checkpoint.restore(RESUMED, MAIN_SHA, ENVIRON, prior, tmp_path / "restored.tar.gz")
+    assert not (tmp_path / "restored.tar.gz").exists()
+    checkpoint.restore(RESUMED, MAIN_SHA, ENVIRON, real, tmp_path / "restored.tar.gz")
+    assert (tmp_path / "restored.tar.gz").read_bytes() == b"opaque checkpoint"
+
+
+def test_a_checkpoint_sealed_while_running_is_not_fetched_again(tmp_path):
+    (tmp_path / "out/0").mkdir(parents=True)
+    (tmp_path / "out/0/checkpoint.bin").write_bytes(b"sealed earlier")
+    available = {"checkpoint/0/checkpoint.tar.gz"}
+    assert (
+        execute.download_checkpoints(
+            None, [CAMPAIGN], MAIN_SHA, ENVIRON, available, tmp_path / "out", tmp_path
+        )
+        == []
+    )
+    assert (tmp_path / "out/0/checkpoint.bin").read_bytes() == b"sealed earlier"
 
 
 def test_no_checkpoint_is_kept_without_the_key(tmp_path):
@@ -142,9 +171,9 @@ def test_a_single_campaign_may_resume_from_a_shared_pod(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(checkpoint, "restore", lambda *args: calls.append(args))
     resumed = {**CAMPAIGN, "resume": {"run_id": 77, "attempt": 2, "index": 3}}
-    restored = execute.restore_checkpoints([""], [resumed], MAIN_SHA, ENVIRON, tmp_path)
+    restored = execute.restore_checkpoints([""], [resumed], MAIN_SHA, ENVIRON, tmp_path / "prior", tmp_path)
     assert restored == {"checkpoint.tar.gz": tmp_path / "restored-0.tar.gz"}
-    assert calls[0][4] == execute.manager.max_campaigns_per_gpu()
+    assert calls[0][3] == tmp_path / "prior"
 
 
 def test_the_pod_lists_only_outputs_reached_without_links(tmp_path, monkeypatch):

@@ -427,10 +427,10 @@ def test_campaign_runs_the_runtime_venv(tmp_path):
 
 @pytest.mark.parametrize(
     ("slot_minutes", "loop_hours", "low", "high"),
-    [("150", "4", 1.5, 1.6), ("300", "4", 3.6, 3.7), ("300", "2", 2.0, 2.0)],
+    [("150", "4", 1.7, 1.75), ("300", "4", 4.0, 4.0), ("300", "2", 2.0, 2.0)],
     ids=["shared-slot", "whole-pod", "loop-hours-ceiling"],
 )
-def test_loop_leaves_a_third_of_a_short_slot_after_it(tmp_path, slot_minutes, loop_hours, low, high):
+def test_loop_leaves_forty_minutes_of_the_slot_after_it(tmp_path, slot_minutes, loop_hours, low, high):
     run_branch_campaign(tmp_path, TIMEOUT_MINUTES=slot_minutes, LOOP_HOURS=loop_hours)
     ((script, *options),) = read_loop_runs(tmp_path)
     assert script == str(tmp_path / "tasks/c0/task/forge_loop.sh")
@@ -454,7 +454,7 @@ def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_pa
     assert options[options.index("--max-rounds") + 1] == "7"
     assert options[options.index("--roofline-target") + 1] == "0.8"
     assert options[options.index("--roofline-ceiling") + 1] == "on"
-    assert deadline - 72 * 60 <= int(options[options.index("--deadline-unix") + 1]) <= deadline - 71 * 60
+    assert deadline - 46 * 60 <= int(options[options.index("--deadline-unix") + 1]) <= deadline - 45 * 60
     workspace = tmp_path / "tasks/c0/task/workspace"
     assert (
         (workspace / "program.md")

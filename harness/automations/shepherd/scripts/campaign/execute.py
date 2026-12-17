@@ -32,7 +32,9 @@ CAMPAIGN_UID = "65534"
 STATUS_WAIT_SECONDS = 60
 UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
 START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
-STATUS_REPLY = re.compile(rb"(?P<state>running|lost|unlaunched)\n|ended (?P<exit_code>[0-9]{1,3})\n")
+STATUS_REPLY = re.compile(
+    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)|ended (?P<exit_code>[0-9]{1,3})\n"
+)
 REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
 FAILURE_EVIDENCE = {
     "prepare": "prepare_tail",
@@ -140,7 +142,13 @@ def build_status_command():
         "[ -e started ] || { echo unlaunched; exit 0; }\n"
         "exec 9>> lock || exit 92\n"
         "flock -n -E 75 9; held=$?\n"
-        "if [ $held = 75 ]; then echo running; exit 0; fi\n"
+        "if [ $held = 75 ]; then\n"
+        "  echo running\n"
+        "  [ -f campaign_dirs ] || exit 0\n"
+        f"  python3 -I -B scripts/campaign/pod/collect_outputs.py snapshot --uid {CAMPAIGN_UID}"
+        " --dirs campaign_dirs --to campaign/checkpoint 2> /dev/null\n"
+        "  exit 0\n"
+        "fi\n"
         "[ $held = 0 ] || exit 94\n"
         "[ -e exit_code ] || { echo lost; exit 0; }\n"
         "code=$(cat exit_code) || exit 95\n"
@@ -162,10 +170,13 @@ def build_output_report_command(candidates):
     )
 
 
-def wait_for_campaign(ssh_client):
+def wait_for_campaign(ssh_client, keep_snapshots):
     while True:
-        status = ssh_client.run_command("reading the campaign", build_status_command(), STATUS_REPLY)
+        status = ssh_client.run_command(
+            "reading the campaign", build_status_command(), STATUS_REPLY, read_only=True
+        )
         if status["state"] == b"running":
+            keep_snapshots({int(index) for index in status["snapshots"].split()})
             time.sleep(STATUS_WAIT_SECONDS)
             continue
         if status["state"] == b"lost":
@@ -262,7 +273,10 @@ def download_checkpoints(ssh_client, specs, main_sha, environ, available_outputs
     problems = []
     for index, spec in enumerate(specs):
         relative = f"checkpoint/{index}/{CHECKPOINT_FILE}"
-        if relative not in available_outputs:
+        if (
+            relative not in available_outputs
+            or (checkpoint_dir / str(index) / checkpoint.SEALED_FILE).exists()
+        ):
             continue
         local_path = work_dir / f"checkpoint-{index}.tar.gz"
         try:
@@ -282,7 +296,17 @@ def run_remote_campaigns(
         state = ssh_client.run_command("starting the campaign", build_start_command(), START_REPLY, secrets)
         state = state["state"].decode()
     log_message(f"campaign in {POD_DIR} of pod {pod_id}: {state}", to_stdout=True)
-    exit_code, problems = wait_for_campaign(ssh_client), []
+    checkpoint_dir, snapshots_tried = campaign.parent / "checkpoint", set()
+
+    def keep_snapshots(indices):
+        fresh = {f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in indices - snapshots_tried}
+        snapshots_tried.update(indices)
+        for problem in download_checkpoints(
+            ssh_client, specs, main_sha, environ, fresh, checkpoint_dir, work_dir
+        ):
+            log_message(f"{problem}; it is tried again when the campaigns end")
+
+    exit_code, problems = wait_for_campaign(ssh_client, keep_snapshots), []
     if exit_code is None:
         exit_code = 1
         problems.append(
@@ -296,7 +320,7 @@ def run_remote_campaigns(
         for name in CAMPAIGN_ARTIFACT_FILES
     ] + [f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in range(len(specs))]
     report = ssh_client.run_command(
-        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
+        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY, read_only=True
     )
     uid = report["uid"].decode(errors="replace")
     available_outputs = report["outputs"].decode(errors="replace").splitlines()
@@ -320,7 +344,7 @@ def run_remote_campaigns(
         main_sha,
         environ,
         set(available_outputs),
-        campaign.parent / "checkpoint",
+        checkpoint_dir,
         work_dir,
     )
     return exit_code, problems
@@ -333,14 +357,13 @@ def read_main_sha(campaign):
     raise ValueError(f"{campaign}/container.env has no MAIN_SHA")
 
 
-def restore_checkpoints(campaign_subdirs, specs, main_sha, environ, work_dir):
+def restore_checkpoints(campaign_subdirs, specs, main_sha, environ, prior_dir, work_dir):
     restored = {}
-    max_campaigns = manager.max_campaigns_per_gpu()
     for subdir, spec in zip(campaign_subdirs, specs):
         if spec.get("resume") is not None:
             name = f"{subdir}/{CHECKPOINT_FILE}" if subdir else CHECKPOINT_FILE
             path = work_dir / f"restored-{subdir or 0}.tar.gz"
-            checkpoint.restore(spec, main_sha, environ, work_dir, max_campaigns, path)
+            checkpoint.restore(spec, main_sha, environ, prior_dir, path)
             restored[name] = path
     return restored
 
@@ -362,7 +385,9 @@ def execute_campaigns(args, environ):
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
     exit_code, problems = 1, []
     try:
-        restored = restore_checkpoints(campaign_subdirs, specs, main_sha, environ, work_dir)
+        restored = restore_checkpoints(
+            campaign_subdirs, specs, main_sha, environ, Path(runner_temp) / "prior", work_dir
+        )
         archive = build_upload_archive(campaign, files, restored)
         api_client = client.SafeClient(config, environ)
         secrets = f"{model_key}\n{model_url}\n".encode()

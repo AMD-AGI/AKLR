@@ -1,11 +1,8 @@
 # Optimize and deliver kernels
 
-The labeled request is the campaign. Each target has one branch, `shepherd/<issue>-<slug>`, and at most
-one draft PR, opened when the campaign ends. An experiment runs KernelForge on one target for a bounded
-time, and one `run_on_safe` packs one into a pod (its wire format, titles and artifacts call an experiment
-a `campaign`).
-KernelForge alone chooses optimization directions and ends its loop. You judge each validated result
-against the request's goal.
+Each target has one KernelForge campaign and at most one draft PR. A pod runs one segment of the
+search. KernelForge chooses directions and judges diminishing returns. Shepherd checks the user's
+goal against verified results and delivers the best eligible result when the search ends.
 
 ## Request state
 
@@ -61,32 +58,29 @@ give different targets different goals, such as
 `Goal: target:gemm Reach at least 1.2x over aiter on every requested Point, target:moe Maximize direct speedup over its original incumbent`.
 
 - **Reach** stops a target when one verified result meets its goal. "Make it 20% faster" means
-  `Goal: Reach at least 1.2x over aiter on every requested Point`. "20% faster on average" means their
+  at least 1.2x over the pinned comparator on every requested Point. "20% faster on average" means their
   geometric mean. "Reach 85% of roofline" sets `roofline_target` to `0.85`.
 - **Maximize** keeps improving until KernelForge exhausts its directions, the budget ends or the deadline
   passes. "As fast as possible", "as close to roofline as it gets" and "keep going" mean
-  `Goal: Maximize direct speedup over aiter on every requested Point`.
+  maximize direct speedup over the pinned comparator on every requested Point.
 - Without a goal, use Maximize. A fresh `reoptimize` target compares with its original incumbent. A
   `new` target compares with aiter. AKLR admission stays a separate check.
 - "At most 10 rounds" sets `max_rounds` to `10`. A model throughput or latency goal stays a separate,
   unverified objective until a matched end-to-end benchmark measures it.
 
-Write the budget as this one visible line, with UTC times in whole seconds:
+For a simple request to optimize a named kernel, resolve the schema and maximize its
+speedup. Start immediately with the repository defaults. Write one visible budget line in UTC:
 
 ```text
-Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 512 experiments, 1 per pod, 4 h each, 12 GPU-hours
+Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours
 ```
 
-The start is the routing time. Unless the request says otherwise, the cutoff is 30 days after the
-original start and GPU-hours are 12. GPU-hours may be decimal, such as `7.5 GPU-hours`. Experiments stay a
-safety cap of at most 512. "At most N experiments" sets that cap, "N rounds" limits KernelForge
-across resumes. Default to one target per pod and 4 h each. Keep explicit pod lifetimes, round caps,
-roofline fractions and target-specific conditions on the Goal line. A monetary limit requires a
-known billing rate. If it cannot be enforced, route it for clarification before dispatch.
-Copy the `Goal:` line and `budget_line` exactly
-into every rewrite.
-Only an edited request relabeled `shepherd` starts a new campaign. Never reset the start on recovery or
-retry.
+Use the routing time and a 30-day cutoff unless specified. GPU-hours are cumulative across all
+targets, default 12. "Within 8 hours" is a deadline including queue time. "8 GPU-hours" is a
+resource cap. Only an explicit experiment limit adds `, N experiments` to the line. A round is a
+judged candidate across all resumes. Preserve explicit limits, Points and comparison conditions in
+the goal. A monetary limit needs a known billing rate. Seek clarification through diagnosis if needed.
+Copy both lines exactly on every pass. Only an edited request relabeled `shepherd` starts a new budget.
 
 **Legacy status.** When the status lacks the line, migrate once. Take the original start, goal and
 limits from the bot's comments, logged dispatches and, for old requests, the existing issue file
@@ -142,11 +136,10 @@ The experiment's check reads this block.
 ```json
 {
   "limits": {
-    "campaigns_per_request": 512,
     "campaigns_per_gpu": {"default": 1, "max": 4},
-    "loop_hours": {"min": 1.5, "max": 4, "default": 4}
+    "loop_hours": {"min": 1, "max": 6}
   },
-  "campaign": {"timeout_minutes": 300},
+  "campaign": {"timeout_minutes": 330},
   "runtime": {
     "hyperloom_sha": "7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd",
     "claude_version": "2.1.317",
@@ -156,43 +149,32 @@ The experiment's check reads this block.
 }
 ```
 
-Derive per-target values and record them in `## Plan`. Text wins, and a rework says why it runs.
-
-| Value | Derive it from |
-|---|---|
-| `loop_hours` | Use the largest allowed by the recorded per-loop limit. The pod clips it to the remaining window. |
-| `backend`, `model` | The schema's language and `claude-opus-5-5`, unless the text names others. |
-| `workspace` | `primus-safe`: an allowed workspace with free MI355X GPUs and the shortest `Pending` queue. Relaunch a never-started pod elsewhere. |
-| pod sizes | Whole-number strings within "Resource configuration", omitted for defaults. The check caps pod minutes by `remaining_gpu_minutes` divided by the pod's GPUs and by the deadline, then refuses fewer than 150 minutes. |
-
-At 300 minutes, one experiment per pod loops about 200 minutes.
-
 ## Launch
 
-Harvest first. Dispatch only when the request has no open run, before `deadline`, within `remaining`, and
-with positive `remaining_gpu_minutes`. When the open PR backlog blocks new work, log it and keep
-`shepherd:running`.
-
-1. Take one eligible target in Plan order, untried before least recently tried. Each experiment counts
-   against the budget, even if refused.
-2. Call `add_comment` with the status, then `run_on_safe` once depending on its `output_id`:
+1. Harvest all results, then select one unfinished target. Try untried targets first, then the least
+   recently tried. Wait for open runs to drain and a PR slot to be free. Use only an active snapshot.
+   `remaining` is null unless the request limits experiments.
+2. Use the schema's backend, `claude-opus-5-5` and an allowed workspace with the shortest MI355X
+   queue unless specified. Omit `timeout_minutes` and `loop_hours` by default. The platform allows
+   360 minutes. Scripts cap that by the available GPU time and deadline and give KernelForge the
+   remaining window after setup and checks. Honor explicit shorter limits, including legacy ones.
+3. Call `add_comment` with the status, then `run_on_safe` depending on its `output_id`. Send the exact
+   `goal_line`, `deadline`, `remaining_gpu_minutes` and one target. For example:
 
    ```json
-   {"task": "optimize-and-deliver-kernels", "issue": "<issue>", "workspace": "crusoe-hyperloom-dev", "cpu": "16",
-    "payload": "{\"slug\": \"<target slug>\", \"model\": \"claude-opus-5-5\", \"goal\": \"Goal: Maximize direct speedup over aiter on every requested Point\", \"deadline\": \"2027-01-15T00:00:00Z\", \"max_rounds\": 0, \"roofline_target\": 0.0, \"gpu_minutes\": 720, \"targets\": [{\"schema\": \"<path>\", \"points\": null, \"mode\": \"new\", \"backend\": \"flydsl\", \"loop_hours\": 4, \"start_from\": null}]}"}
+   {"task":"optimize-and-deliver-kernels","issue":"<issue>","workspace":"crusoe-hyperloom-dev",
+    "payload":"{\"slug\":\"<slug>\",\"model\":\"claude-opus-5-5\",\"goal\":\"Goal: Maximize speedup over the original kernel\",\"deadline\":\"2027-01-15T00:00:00Z\",\"gpu_minutes\":720,\"targets\":[{\"schema\":\"<path>\",\"points\":null,\"mode\":\"reoptimize\",\"backend\":\"flydsl\"}]}"}
    ```
 
-   Copy the exact `Goal:` line, `deadline`, request's round and roofline limits, target's `mode` and
-   ordered Points. Top-level values apply to every target in the run. `max_rounds` and
-   `roofline_target` default to `0`, which means no limit. `gpu_minutes`
-   is `remaining_gpu_minutes`. A first experiment uses null `start_from`. A later one omits `start_from`
-   and continues the same KernelForge campaign with
-   `"resume": {"run_id": <run id>, "attempt": <attempt>, "index": <experiment index>}` from its latest
-   checkpoint. Require `result.checkpoint.available` and the same revision of main. Missing or
-   incompatible checkpoints go to `diagnose-stops` with the saved best result. The index is `0`
-   for a single-target run. New campaigns use checkpoints only, and
-   `start_from` never appears with `resume`.
-3. Log each dispatch under `## Experiments`.
+   Set top-level `max_rounds` or `roofline_target` only when requested. Keep them and the ordered
+   Points fixed. On a time pause add `"resume":{"run_id":<id>,"attempt":<attempt>,"index":0}` **inside
+   the target**. Use the latest run with `checkpoint: true` in the index and a matching target
+   (zero-based index in shared pods). A single-target run may return its checkpoint even if
+   finalization or result upload failed. Recover it with the same slug, goal, mode and Points.
+   Checkpoint availability alone proves no gain.
+   Resume uses the original code revision even when main advances. Reserve `start_from` for legacy
+   PR-based requests. A failed restore goes to diagnosis with the previous best and checkpoint IDs.
+4. Record the dispatch under `## Experiments`. Recovery always uses the original goal and budget.
 
 ## Harvest
 
@@ -204,6 +186,10 @@ original and published sources on the same driver (`original_ms / delivered_ms` 
 `all_points_min` includes regression-only Points. AKLR admission can independently compare against
 aiter. If the requested comparison is missing, report the gap in evidence. Keep loop estimates
 separate from the verified result.
+
+For Reach, inspect `validation.repeat` when judging a provider comparison. Require both runs to
+meet the goal on the same Points. For the original kernel, use the paired driver measurements
+in `incumbent`. If `original_comparison.available` is false, report its reason.
 
 - **Verified result**: `stage: validated`, the pinned comparator, changes only under `aklr/**`,
   `tests/**` or `harness/skills/kernel-optimization-book/**` (never `aklr/core/runtime/**`), and no
@@ -233,13 +219,15 @@ A Reach target whose verified result meets the goal is `passed`. Otherwise
 | Loop reason or failure | Action |
 |---|---|
 | `directions_exhausted` | Stop the target with its best verified result and gap. |
-| `roofline_target_met` | Reach is met only if the `Goal:` line names that roofline target. Otherwise resume. |
+| `roofline_target_met` | Check the requested roofline against verified evidence. Diagnose a missing or mismatched measurement. |
+| `gate_met` | Check the verified result against the user's goal. Diagnose a mismatch. |
 | `round_cap_reached` | Stop the target at `max_rounds` with its best verified result and gap. |
-| `budget_exhausted`, `round_budget_exhausted` or a loop that kept nothing | Resume the same checkpoint while the goal is unmet and budget remains. |
+| `budget_exhausted`, `round_budget_exhausted` | The pod window ended. Resume while active, even with zero KEEP. Retain the previous verified best. |
 | `force_stop` | Go to `diagnose-stops`. |
 | Input or resource refusal | Fix the input or resource, never the direction, before retrying. Skip siblings with the same cause. |
-| Pod lost or never started | Budget is spent. Retry once elsewhere if `remaining` allows. |
-| Repeated failure, unexplained crash, missing evidence after execution | Go to `diagnose-stops`. |
+| Pod lost or never started | If active, retry once using the last checkpoint or the original task when none exists. Report missing evidence and charge actual usage. |
+| Execution interrupted | Recover once from the latest checkpoint. If none exists, retry once from the original task within the remaining budget. |
+| Repeated failure or incompatible checkpoint | Go to `diagnose-stops` with the run link and last verified result. |
 
 A merged PR finishes its target, and an owner's closure stands. Leave CI failures to PR maintenance.
 **Close** when no run is open and no target is eligible: deliver each target's best verified result, write
@@ -257,7 +245,7 @@ two sentences after.
 **Status** is `planned`, `queued`, `running`, `reworking`, `passed`, `stopped` or `skipped`. **Track** is
 `[<run id>](<url>)`, plus ` · [pod](https://global.primus-safe.amd.com/training/detail?id=<workload id>)`
 once matched, or `—`. On dispatch set Track to `—` for the selected row, including a resumed target.
-The workflow fills it with the current run and pod. Put earlier evidence below the table. The first cell
+On the next pass, add the confirmed links from the index. Put earlier evidence below the table. The first cell
 holds the full `schema` path in backticks, then `` `target:<slug>` ``, and `` `run:<slug>` `` with the
 run's payload slug when a path starts several rows. Give the pinned comparator and scored Points
 in that cell. Describe other correctness or regression checks separately.

@@ -260,12 +260,12 @@ class PodSshClient:
             self.raise_transfer_error("ssh", exit_code, stderr)
         return exit_code, stdout
 
-    def read_reply(self, command, data, reply):
+    def read_reply(self, command, data, reply, read_only):
         exit_code, stdout = self.run_ssh_command(command, data)
-        # Status and output listing have no input. Their scripts reserve 90–96
-        # for errors and report the campaign's own exit code in stdout.
-        if exit_code == 1 and not data and not stdout:
-            raise SshConnectionError("read-only pod command returned 1 without a reply")
+        # Read-only scripts reserve 90–96 for errors and report the campaign's own exit code in stdout,
+        # so their exit 1 is the connection's, whatever it printed.
+        if exit_code == 1 and read_only:
+            raise SshConnectionError(f"read-only pod command returned 1 ({len(stdout)} bytes of stdout)")
         if exit_code != 0:
             return exit_code, None
         match = reply.fullmatch(stdout)
@@ -273,8 +273,10 @@ class PodSshClient:
             raise SshConnectionError(f"the pod's reply is incomplete or malformed ({len(stdout)} bytes)")
         return exit_code, match
 
-    def run_command(self, operation, command, reply, data=b""):
-        exit_code, match = retry_transient_errors(operation, lambda: self.read_reply(command, data, reply))
+    def run_command(self, operation, command, reply, data=b"", read_only=False):
+        exit_code, match = retry_transient_errors(
+            operation, lambda: self.read_reply(command, data, reply, read_only)
+        )
         if exit_code != 0:
             raise SafeRequestError(f"{operation}: the pod's command exited {exit_code}")
         return match

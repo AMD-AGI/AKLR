@@ -1,4 +1,5 @@
 import argparse
+import fcntl
 import json
 import os
 import subprocess
@@ -42,6 +43,16 @@ def copy_as_user(uid, source, target, max_bytes):
     return True
 
 
+def snapshot_checkpoint(uid, source, checkpoint_dir):
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    target = checkpoint_dir / CHECKPOINT_FILE
+    with (checkpoint_dir / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return target.is_file() or copy_as_user(
+            uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES
+        )
+
+
 def collect_campaign_outputs(uid, source, artifact_dir, checkpoint_dir):
     artifact_dir.mkdir(parents=True, exist_ok=True)
     returned = [
@@ -49,9 +60,7 @@ def collect_campaign_outputs(uid, source, artifact_dir, checkpoint_dir):
         for name in CAMPAIGN_ARTIFACT_FILES
         if copy_as_user(uid, f"{source}/{name}", artifact_dir / name, OUTPUT_MAX_BYTES)
     ]
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    target = checkpoint_dir / CHECKPOINT_FILE
-    if copy_as_user(uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES):
+    if snapshot_checkpoint(uid, source, checkpoint_dir):
         returned.append(CHECKPOINT_FILE)
     return returned
 
@@ -77,6 +86,10 @@ def main(argv):
     collect.add_argument("--from", dest="source", required=True)
     collect.add_argument("--to", required=True)
     collect.add_argument("--checkpoint-to", required=True)
+    snapshot = commands.add_parser("snapshot", help="keep each running campaign's first paused checkpoint")
+    snapshot.add_argument("--uid", type=int, required=True)
+    snapshot.add_argument("--dirs", required=True, help="a file naming each campaign's directory, in order")
+    snapshot.add_argument("--to", required=True)
     unstarted = commands.add_parser("unstarted", help="write the outputs of a campaign that did not start")
     unstarted.add_argument("--spec", required=True)
     unstarted.add_argument("--main-sha", required=True)
@@ -84,9 +97,15 @@ def main(argv):
     unstarted.add_argument("--log", default="")
     unstarted.add_argument("--to", required=True)
     args = parser.parse_args(argv)
+    if args.command != "unstarted" and args.uid <= 0:
+        parser.error(f"{args.command} reads as the campaign's user, not root")
+    if args.command == "snapshot":
+        campaign_dirs = Path(args.dirs).read_text().splitlines()
+        for index, campaign_dir in enumerate(campaign_dirs):
+            if snapshot_checkpoint(args.uid, f"{campaign_dir}/out", Path(args.to) / str(index)):
+                print(index)
+        return 0
     if args.command == "collect":
-        if args.uid <= 0:
-            parser.error("collect reads as the campaign's user, not root")
         returned = collect_campaign_outputs(args.uid, args.source, Path(args.to), Path(args.checkpoint_to))
         print(json.dumps({"returned": returned}))
         return 0

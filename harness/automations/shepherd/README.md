@@ -83,7 +83,7 @@ workflow.
 
 One kernel request is one campaign. The issue supplies the goal. The [kernel playbook](playbooks/optimize-and-deliver-kernels.md)
 tells Shepherd how to record it in plain language in the bot's status comment, alongside the original
-start, deadline, experiment limits, targets and links. The default deadline is 30 days from the start.
+start, deadline, GPU-hours, targets and links. The default deadline is 30 days from the start.
 One experiment runs KernelForge on one target. The GPU workflow calls an experiment a `campaign`.
 
 [Shepherd](workflows/shepherd.md) uses gh-aw `cache-memory` keyed by issue number for disposable notes
@@ -96,7 +96,7 @@ work from branches and PRs. A missing cache never resets the budget. Diagnosis r
 | Event | Shepherd action |
 |---|---|
 | `shepherd` label or manual `item_number` | Dispatch a routing pass on main. Record the goal and limits. Set `shepherd:running` for kernel work, or post a plan and set `shepherd:idle` for a plan-only request. |
-| The App adds `shepherd:running` | Dispatch the first measured pass. The shared `shepherd-issue-<issue>` queue serializes it with memory writes, Track updates and diagnosis. |
+| The App adds `shepherd:running` | Dispatch the first measured pass. The shared `shepherd-issue-<issue>` queue serializes it with other status writes and diagnosis. |
 | `run-on-safe` completes on main | [shepherd-wake](../../../.github/workflows/shepherd-wake.yml) checks the actor, source, issue and attempt, drops stale or already handled wakes and dispatches a measured pass named `shepherd <issue> wake <run>-<attempt>`. |
 | Daily schedule | Visit running issues. Skip the agent for requests with open GPU work. |
 | Manual `running_issue` or empty manual run | Reconcile one running request or all of them. |
@@ -234,7 +234,7 @@ its merged pull request, or by an opening run on `main` that decided every candi
 | [`scripts/campaign/`](scripts/campaign) | Experiment admission, execution, progress and delivery evidence. See [Kernel campaigns](#kernel-campaigns). |
 | [`scripts/github/`](scripts/github), [`scripts/http_transport.py`](scripts/http_transport.py) | What the scripts share, standard library alone: `http_transport.py` is the HTTPS transport of `github/api.py` and `safe/client.py`; `api.py` reads GitHub's REST API (pages, errors), and `run_on_safe.py` is what they agree on about a `run-on-safe` run (its published path, its title, its jobs `provision`, `wait` and `execute` and an attempt's state from them). |
 | [`playbooks/`](playbooks) | Each agent reads its task instructions from `main`. The kernel playbook also defines campaign limits under `## Task configuration`. [`example-playbook.md`](playbooks/example-playbook.md) is a template for issue playbooks. |
-| [`run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | GPU jobs, [Track](#the-track) updates and cleanup. |
+| [`run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | GPU jobs, checkpoint transfer and cleanup. |
 | [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Grants one `run_on_safe` call per pass using gh-aw's default dispatch limit. |
 | [`scripts/pr_maintenance.py`](scripts/pr_maintenance.py) | Checks the requester and the pull request for `shepherd` and `maintain-pull-requests`. Maintenance and stack upgrades share the checks in `workflows/shared/code-lint.md`. |
 | [`scripts/release.py`](scripts/release.py) | What the two fortnightly workflows run without a model: which phase a run is in, the build, the draft, the report, the publishing. |
@@ -278,10 +278,8 @@ Then:
     `ssh-keyscan` returns unchecked. `check`'s step `Check the task` fails the run before a pod starts
     when it is empty; besides that check, only `wait`'s step `Wait for SaFE pod` and `execute`'s step
     `Run campaigns as UID 65534` read it.
-- **The App's tokens.** Of `run-on-safe`'s jobs, only `publish-track` and `publish-running` mint one, with `Issues`
-  write and `Actions` read, to read the run's attempt and its `execute`, while label routing, fan-out and GPU wakes use
-  `Actions` write to dispatch a pass per request. Install these permissions on the App; it needs no
-  `Administration`. See [The GPU pods](#the-gpu-pods).
+- **The App's tokens.** Label routing, fan-out and GPU wakes use `Actions` write to dispatch a pass per request.
+  Only Shepherd writes the status comment. GPU jobs publish their run and pod links in the Actions summary.
 - **Primus-SaFE.** A pod must reach GitHub and the model gateway, and the SaFE runner must reach the pod
   over SaFE's SSH.
 - **The image** (`stack.json`'s `aiter_image`) has `bash`, `git`, `curl`, `tar`, `setpriv`, `flock` and
@@ -318,9 +316,8 @@ Print and keep no secret value while checking.
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
 shepherd's or calls a model runs on it, threat detection included; gh-aw's other housekeeping jobs run on
-GitHub's runners, and `run-on-safe`'s jobs `publish-track` and `publish-running` run on it too. It must reach GitHub and the
-model gateway. `run-on-safe`'s other jobs run elsewhere: on [the SaFE runner](#the-safe-runner), and the campaigns in a pod of their
-own on Primus-SaFE.
+GitHub's runners. The agent runner needs access to GitHub and the model gateway.
+`run-on-safe` runs on [the SaFE runner](#the-safe-runner), and the GPU search runs in a Primus-SaFE pod.
 
 The runner is a container with its own `/tmp` and Docker, because gh-aw writes under `/tmp/gh-aw` and starts its
 sandbox and MCP gateway with Docker. Its image is not in this repository; whoever runs the runner keeps it. It is
@@ -380,7 +377,7 @@ avoids.
 Shepherd reads capacity through the optional Primus-SaFE MCP server. Its
 [resource configuration](workflows/shared/safe-mcp.md) defines allowed workspaces, quotas,
 fallbacks and per-GPU sizes. The controller uses the [playbook](playbooks/optimize-and-deliver-kernels.md)
-for experiment limits. A run uses its own revision of main, including `stack.json`'s AITER image.
+for resource limits. A resume uses the original revision of main and its `stack.json` AITER image.
 
 ### The job of a run
 
@@ -389,7 +386,7 @@ for experiment limits. A run uses its own revision of main, including `stack.jso
 
 | Job | What to check |
 |---|---|
-| `check` | [manager.py](scripts/campaign/manager.py) checks the open issue, running label, run count, target schema and branch, matching GPU counts and available loop time. See `campaign-input-<attempt>`. |
+| `check` | [manager.py](scripts/campaign/manager.py) checks the open issue, running label, target schema and branch, matching GPU counts and available loop time. See `campaign-input-<attempt>`. |
 | `provision` | The shared `shepherd-safe-provision` queue serializes admission. [workload.py](scripts/safe/workload.py) counts live pods including orphans and creates `shepherd-<run id>-<attempt>`. See `safe-workload-<attempt>` for the workload ID and workspace. |
 | `wait` | [ssh.py](scripts/safe/ssh.py) checks readiness. SaFE's 21,600-second pending timeout is separate from the running timeout. A failed wait still leads to cleanup. |
 | `execute` | [execute.py](scripts/campaign/execute.py) copies checked specs and scripts over SSH, runs experiments and retrieves results. Look for `Run campaigns as UID 65534`. The step has 20 minutes beyond the experiment budget for transfer. |
@@ -400,23 +397,17 @@ UID 65534 with no capabilities. Only the experiment gets the model gateway key.
 [read_output.py](scripts/campaign/pod/read_output.py) reads bounded regular files after dropping
 privileges and rejects symlinks in every path component. Treat all returned files as untrusted data.
 
-### The Track
-
-`publish-track` adds the run and pod links after provisioning. `publish-running` advances the status
-when the pod is ready. [track.py](scripts/campaign/track.py) edits the matching rows of the existing
-Shepherd comment under the issue's concurrency group. Both jobs recheck the current attempt and
-execution state. If either update fails, use the workload artifact during reconciliation.
-
 ## Kernel campaigns
 
-### The campaign
+Shepherd updates the issue once per pass. Check the Actions run for current execution state.
+The status table records confirmed run and pod links when Shepherd collects results.
 
-The agent rotates through unresolved targets, one experiment per pod. Each payload carries the exact
-`Goal:` line, UTC deadline, `max_rounds`, `roofline_target` and remaining `gpu_minutes`. By default a loop
-requests 4 hours. [manager.py](scripts/campaign/manager.py) caps pod minutes by remaining GPU minutes
-divided by the pod's GPUs and by the deadline, then refuses fewer than 150 minutes. It reserves 45 minutes for a
-shared installation and 10 minutes per target for preparation. With the default 300-minute budget,
-one target has an estimated 200 minutes. The pod recalculates the budget from actual elapsed time.
+The agent rotates through unresolved targets, one per pod. Each payload carries the accepted
+`Goal:` line, deadline, remaining GPU minutes and any explicit round or roofline target.
+[manager.py](scripts/campaign/manager.py) caps the default 360 minutes by the remaining
+GPU minutes divided by the number of GPUs and by the deadline. The pod gets up to 330 minutes
+of work and reserves time for transfer and cleanup. The worker subtracts actual setup time,
+a five-minute margin and up to 40 minutes for finalization and validation before starting the loop.
 
 The [worker script](scripts/campaign/runtime/run_campaign.sh) uses KernelForge's native early stop, time
 budget, round limit and roofline target. KernelForge chooses techniques, plans rounds and audits exhausted
@@ -434,7 +425,9 @@ A target payload's `resume` is `{"run_id": <int>, "attempt": <int>, "index": <in
 
 Each attempt returns `campaign-<attempt>` containing `result.json`, `changes.patch` and `log_tail.txt`.
 The runner uploads encrypted checkpoints separately as `campaign-checkpoint-<attempt>`.
-Resuming requires the same main revision, request, target, backend, mode, round cap and roofline target.
+A resume recovers the original revision from the source run's workload metadata. The authenticated
+checkpoint binds that revision to the repository, issue, goal, target, backend, mode, round cap,
+roofline target and exact source run, attempt and index.
 On a continuation
 `manager.py collect-results` reads the bot's status via [track.py](scripts/campaign/track.py) and collects the
 current attempts since the recorded start. It writes the index and measurements under
@@ -451,8 +444,8 @@ Shepherd judges the goal against one verified experiment and compares only
 results from that comparator. It opens one PR per target with the best verified result when the target is
 retired or the campaign closes.
 
-Safe outputs check the snapshot's deadline, GPU minutes, experiment safety cap of 512, per-loop hours,
-group size, target status and PR capacity. Each dispatched target consumes budget, including refused runs.
+Safe outputs enforce the deadline, GPU minutes, target status and PR capacity. Experiment counts
+limit dispatch only when requested or recorded by a legacy campaign.
 Eight open bot PRs labeled `shepherd-pr` pause new targets.
 Concurrent issues can see the same free slots. If the budget, run history or evidence of a
 successful run is unavailable, reconcile it before dispatching again.

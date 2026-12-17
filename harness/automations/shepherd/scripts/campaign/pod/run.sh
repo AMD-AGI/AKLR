@@ -31,7 +31,8 @@ runtime_dir=$shepherd_dir/scripts/campaign/runtime
 staging_dir=$shepherd_dir/campaign
 checkpoint_dir=$staging_dir/checkpoint
 uid_file=$shepherd_dir/uid
-rm -f "$uid_file"
+campaign_dirs_file=$shepherd_dir/campaign_dirs
+rm -f "$uid_file" "$campaign_dirs_file"
 
 [[ $(id -u) == 0 ]] || die "runs as root"
 rm -rf "$staging_dir/out" "$checkpoint_dir"
@@ -132,6 +133,7 @@ for campaign_index in "${!specs[@]}"; do
   fi
 done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
+printf '%s\n' "${campaign_dirs[@]}" > "$campaign_dirs_file" || die "could not list the campaigns' directories"
 
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
 slot_minutes() {

@@ -10,7 +10,7 @@ SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/a/a.json"
 OTHER = "aklr/plugins/aiter/provider/gemm/impls/flydsl/b/b.json"
 BUDGET = "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 3 experiments, 1 per pod, 2 h each"
 GOAL = "Goal: make `target:a` 20% faster than aiter on every Point | keep b as is"
-LIMITS = {"campaigns_per_request": 512, "campaigns_per_gpu": {"max": 4}, "loop_hours": {"min": 1.5, "max": 4}}
+LIMITS = {"campaigns_per_gpu": {"max": 4}, "loop_hours": {"min": 1, "max": 6}}
 NOW = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
 HEAD, BASE, TIP = "1" * 40, "2" * 40, "3" * 40
 
@@ -32,18 +32,6 @@ def status_body(budget=BUDGET, rows=None, goal=GOAL):
 
 def read_status(body=None):
     return progress.read_status(status_body() if body is None else body, LIMITS, NOW)
-
-
-def test_queued_retry_replaces_only_a_finished_campaign_link():
-    url = "https://github.com/org/repo/actions/runs"
-    previous = f"run 1: [70]({url}/70) (failed, no checkpoint); run 2 pending"
-    body = status_body(rows=[f"| `{SCHEMA}` `target:a` | — | queued | {previous} |"])
-    links = f"[80]({url}/80)"
-    args = body, "a", [SCHEMA], links, f"{url}/80", "", "running"
-    updated = progress.track.insert_track_links(*args, finished=lambda run: run == "70")
-    assert f"| running | {links} |" in updated
-    with pytest.raises(progress.track.TrackError, match="another run"):
-        progress.track.insert_track_links(*args, finished=lambda run: False)
 
 
 def run_record(title="campaign #5 a", status="completed", attempt=1, returned=("result.json",), **fields):
@@ -74,10 +62,10 @@ def write(output_dir, name, value):
     path.write_text(value if isinstance(value, str) else json.dumps(value))
 
 
-def calculate(output_dir, campaigns, status=None, complete=True, limit=512):
+def calculate(output_dir, campaigns, status=None, complete=True):
     index = {"campaigns": campaigns, "complete": complete}
     request_status = read_status() if status is None else status
-    return progress.calculate(request_status, index, output_dir, "5", NOW, limit)
+    return progress.calculate(request_status, index, output_dir, "5", NOW)
 
 
 def test_reoptimization_measures_the_original_kernel_separately(tmp_path):
@@ -195,7 +183,7 @@ def test_each_verified_experiment_is_measured(tmp_path):
         "104": run_record(returned=(), conclusion="failure", failed="the run has no artifact"),
     }
 
-    snapshot = calculate(tmp_path, campaigns, limit=8)
+    snapshot = calculate(tmp_path, campaigns)
 
     def measured(experiment_id, run_id, attempt, schema, points, opponent, low, mean, count, start_from=None):
         return {
@@ -239,7 +227,7 @@ def test_an_unconfigured_request_launches_nothing(tmp_path):
     write(tmp_path, "100/result.json", result("c100", {1: 1.3}))
     index = {"campaigns": {"100": run_record()}, "complete": True}
 
-    snapshot = progress.calculate(None, index, tmp_path, "5", NOW, 512)
+    snapshot = progress.calculate(None, index, tmp_path, "5", NOW)
 
     assert snapshot == {
         "status": "unconfigured",
@@ -314,7 +302,12 @@ def test_an_unverified_result_has_no_measurement(tmp_path, change):
 @pytest.mark.parametrize(
     ("budget", "campaigns", "options", "expected"),
     [
-        (BUDGET, {"100": {}, "101": {"status": "queued"}}, {"limit": 2}, ("budget", 1, 1, 0)),
+        (
+            BUDGET.replace("3 experiments", "2 experiments"),
+            {"100": {}, "101": {"status": "queued"}},
+            {},
+            ("budget", 1, 1, 0),
+        ),
         (BUDGET, {"100": {}, "101": {"status": "queued"}, "102": {}}, {}, ("budget", 1, 2, 0)),
         (BUDGET, {"100": {}}, {"complete": False}, ("incomplete", 0, 1, 0)),
         (BUDGET.replace("2027-01-15T00:00:00", "2026-12-16T14:29:59"), {}, {}, ("deadline", 0, 0, 0)),
@@ -373,3 +366,27 @@ def test_legacy_budget_lines_ignore_gpu_minutes(tmp_path):
 def test_malformed_gpu_hours_are_refused(suffix):
     with pytest.raises(ValueError):
         read_status(status_body(budget=BUDGET + suffix))
+
+
+@pytest.mark.parametrize(
+    ("suffix", "experiments", "remaining"),
+    [("", None, None), (", 2 experiments", 2, 1)],
+)
+def test_gpu_hour_budget_lines_have_no_default_experiment_cap(tmp_path, suffix, experiments, remaining):
+    budget = f"Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours{suffix}"
+    status = read_status(status_body(budget=budget))
+    assert (
+        status["experiments"],
+        status["campaigns_per_gpu"],
+        status["loop_hours"],
+        status["gpu_minutes"],
+    ) == (
+        experiments,
+        1,
+        None,
+        720,
+    )
+
+    snapshot = calculate(tmp_path, {"100": run_record(returned=(), gpu_minutes=60)}, status)
+
+    assert (snapshot["status"], snapshot["remaining"], snapshot["loop_hours"]) == ("active", remaining, None)

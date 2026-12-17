@@ -21,12 +21,12 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # The shortest pod a check accepts: a loop plus setup, checks and cleanup. A smaller residual of time or
 # GPU-minutes ends the request instead of dispatching runs the check refuses.
 MIN_POD_MINUTES = MIN_LOOP_MINUTES + 90
-BUDGET_EXAMPLE = (
-    "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 3 experiments, 1 per pod, 2 h each[, 12 GPU-hours]"
-)
-BUDGET_PATTERN = re.compile(
-    r"Budget: (\S+) to (\S+), ([1-9][0-9]*) experiments?, ([1-9][0-9]*) per pod,"
-    r" ((?:0|[1-9][0-9]*)(?:\.[0-9]+)?) h each(?:, ((?:0|[1-9][0-9]*)(?:\.[0-9]+)?) GPU-hours)?"
+BUDGET_EXAMPLE = "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours[, 3 experiments]"
+HOURS = r"((?:0|[1-9][0-9]*)(?:\.[0-9]+)?)"
+BUDGET_PATTERN = re.compile(rf"Budget: (\S+) to (\S+), {HOURS} GPU-hours(?:, ([1-9][0-9]*) experiments?)?")
+LEGACY_BUDGET_PATTERN = re.compile(
+    rf"Budget: (\S+) to (\S+), ([1-9][0-9]*) experiments?, ([1-9][0-9]*) per pod,"
+    rf" {HOURS} h each(?:, {HOURS} GPU-hours)?"
 )
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -81,16 +81,22 @@ def read_status(body, limits, now):
         raise ValueError("the Goal line is empty")
     budget_line = find_line(body, "Budget:")
     match = BUDGET_PATTERN.fullmatch(budget_line)
-    if match is None:
+    legacy = LEGACY_BUDGET_PATTERN.fullmatch(budget_line)
+    if match is not None:
+        start, cutoff, gpu_hours, experiments = match.groups()
+        per_pod, hours = 1, None
+    elif legacy is not None:
+        start, cutoff, experiments, per_pod, hours, gpu_hours = legacy.groups()
+        per_pod, hours = int(per_pod), json.loads(hours)
+        if per_pod > limits["campaigns_per_gpu"]["max"]:
+            raise ValueError(f"{per_pod} per pod is over limits.campaigns_per_gpu.max")
+        if not limits["loop_hours"]["min"] <= hours <= limits["loop_hours"]["max"]:
+            raise ValueError(f"{hours} h is outside limits.loop_hours")
+    else:
         raise ValueError(f"{budget_line!r} is not a line like {BUDGET_EXAMPLE!r}")
-    started, deadline = parse_time(match[1], "the start"), parse_time(match[2], "the cutoff")
-    per_pod, hours = int(match[4]), json.loads(match[5])
+    started, deadline = parse_time(start, "the start"), parse_time(cutoff, "the cutoff")
     if started > now or started >= deadline:
         raise ValueError(f"{budget_line!r} starts in the future or ends before it starts")
-    if per_pod > limits["campaigns_per_gpu"]["max"]:
-        raise ValueError(f"{per_pod} per pod is over limits.campaigns_per_gpu.max")
-    if not limits["loop_hours"]["min"] <= hours <= limits["loop_hours"]["max"]:
-        raise ValueError(f"{hours} h is outside limits.loop_hours")
     # A broken Track table can be repaired without granting a new time or experiment budget.
     try:
         targets = read_targets(body)
@@ -100,12 +106,12 @@ def read_status(body, limits, now):
     return {
         "goal_line": goal_line,
         "budget_line": budget_line,
-        "started": match[1],
-        "deadline": match[2],
-        "experiments": int(match[3]),
+        "started": start,
+        "deadline": cutoff,
+        "experiments": None if experiments is None else int(experiments),
         "campaigns_per_gpu": per_pod,
         "loop_hours": hours,
-        "gpu_minutes": None if match[6] is None else int(Decimal(match[6]) * 60),
+        "gpu_minutes": None if gpu_hours is None else int(Decimal(gpu_hours) * 60),
         "targets": targets,
     }
 
@@ -194,7 +200,7 @@ def measure(result, targets, experiment_id, issue):
     return measurement if "opponent" in measurement or "incumbent" in measurement else None
 
 
-def calculate(status, index, output_dir, issue, now, limit):
+def calculate(status, index, output_dir, issue, now):
     if status is None:
         return {
             "status": "unconfigured",
@@ -243,7 +249,7 @@ def calculate(status, index, output_dir, issue, now, limit):
             )
             if measurement is not None:
                 measurements.append({"run_id": run_id, "attempt": record["attempt"], **measurement})
-    allowed = min(limit, status["experiments"])
+    allowed = status["experiments"]
     remaining_gpu_minutes = (
         None if status["gpu_minutes"] is None else status["gpu_minutes"] - gpu_minutes_used
     )
@@ -254,19 +260,23 @@ def calculate(status, index, output_dir, issue, now, limit):
     elif now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(status["deadline"], "the cutoff"):
         state = "deadline"
     elif (
-        running + completed >= allowed
+        allowed is not None
+        and running + completed >= allowed
         or remaining_gpu_minutes is not None
         and remaining_gpu_minutes < MIN_POD_MINUTES
     ):
         state = "budget"
     else:
         state = "active"
+    remaining = 0
+    if state == "active":
+        remaining = None if allowed is None else allowed - running - completed
     return {
         "status": state,
         "goal_line": status["goal_line"],
         "budget_line": status["budget_line"],
         "deadline": status["deadline"],
-        "remaining": allowed - running - completed if state == "active" else 0,
+        "remaining": remaining,
         "campaigns_per_gpu": status["campaigns_per_gpu"],
         "loop_hours": status["loop_hours"],
         "gpu_minutes": status["gpu_minutes"],

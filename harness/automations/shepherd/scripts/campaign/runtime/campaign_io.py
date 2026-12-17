@@ -17,9 +17,13 @@ STAGES = ("prepare", "loop", "finalize", "validated")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
 LOG_TAIL_CHARS = 6000
 DEADLINE_MARGIN_MINUTES = 5
-AFTER_LOOP_MAX_MINUTES = 75
+AFTER_LOOP_MINUTES = 40
+FINAL_CHECK_MINUTES = 15
 # The pinned KernelForge CLI rejects --max-hours below 1.0.
 MIN_LOOP_MINUTES = 60
+DRIVER_TIMEOUT_SECONDS = 600
+# A ratio this close to 1.0 is measured once more before it counts as faster or slower.
+REPEAT_BAND = 0.03
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 LOOP_STATE_FILE = "workspace/forge_experiments/run_state.json"
 LOOP_STATE_FIELDS = ("session_status", "termination_reason", "iteration")
@@ -52,23 +56,23 @@ def read_tail(path, size=LOG_TAIL_CHARS):
 
 
 def loop_budget(slot_minutes, elapsed_seconds, loop_hours):
-    after_loop_minutes = min(slot_minutes // 3, AFTER_LOOP_MAX_MINUTES)
     remaining_minutes = (slot_minutes * 60 - DEADLINE_MARGIN_MINUTES * 60 - elapsed_seconds) // 60
-    return min(int(loop_hours * 60), remaining_minutes - after_loop_minutes), after_loop_minutes
+    return min(int(loop_hours * 60), remaining_minutes - AFTER_LOOP_MINUTES), AFTER_LOOP_MINUTES
 
 
 def format_budget(slot_minutes, elapsed_seconds, loop_hours, deadline_unix, now):
-    slot_minutes, elapsed_seconds, now = int(slot_minutes), int(elapsed_seconds), int(now)
+    slot_minutes, elapsed_seconds, deadline_unix, now = map(
+        int, (slot_minutes, elapsed_seconds, deadline_unix, now)
+    )
     loop_minutes, after_loop_minutes = loop_budget(slot_minutes, elapsed_seconds, float(loop_hours))
-    if int(deadline_unix):
-        request_minutes = (int(deadline_unix) - now) // 60 - after_loop_minutes - DEADLINE_MARGIN_MINUTES
+    end = now - elapsed_seconds + slot_minutes * 60
+    if deadline_unix:
+        request_minutes = (deadline_unix - now) // 60 - after_loop_minutes - DEADLINE_MARGIN_MINUTES
         loop_minutes = min(loop_minutes, request_minutes)
+        end = min(end, deadline_unix)
     if loop_minutes < MIN_LOOP_MINUTES:
         return "no-time"
-    slot_end = now - elapsed_seconds + slot_minutes * 60
-    agent_deadline = slot_end - 2 * DEADLINE_MARGIN_MINUTES * 60
-    if int(deadline_unix):
-        agent_deadline = min(agent_deadline, int(deadline_unix) - DEADLINE_MARGIN_MINUTES * 60)
+    agent_deadline = end - (DEADLINE_MARGIN_MINUTES + FINAL_CHECK_MINUTES) * 60
     return f"{round(loop_minutes / 60, 2)} {now + loop_minutes * 60} {agent_deadline}"
 
 
@@ -81,6 +85,10 @@ def read_deadline(value):
     if deadline.tzinfo is None:
         raise ValueError("deadline has no UTC offset")
     return int(deadline.timestamp())
+
+
+def is_reach(goal):
+    return re.search(r"\bReach\b", goal or "") is not None
 
 
 def read_roofline_target(value):
@@ -302,18 +310,40 @@ def direct_speedup(record):
     return float(value) if is_positive_finite(value) else None
 
 
+def bench_times(run, workloads):
+    bench = subprocess.run(
+        [sys.executable, str(run.driver), "--bench-mode"],
+        cwd=run.workspace,
+        capture_output=True,
+        text=True,
+        timeout=DRIVER_TIMEOUT_SECONDS,
+        check=True,
+    )
+    times = {
+        case: float(ms) for case, ms in re.findall(r"^case_ms: (\S+) ([0-9.]+)$", bench.stdout, re.MULTILINE)
+    }
+    if not all(is_positive_finite(times.get(workload.case_id)) for workload in workloads):
+        raise ValueError("the driver did not time every Point")
+    return {workload.case_id: times[workload.case_id] for workload in workloads}
+
+
 def compare_original(spec, summary, clone, start, forge_task):
-    """AKLR may time a replacement against the provider baseline even on reoptimization."""
+    """AKLR may time a replacement against the provider baseline even on reoptimization: time both sources on the
+    task's driver, and once more in reverse order for a Reach goal or when a Point is within REPEAT_BAND of a tie."""
     sys.path.insert(0, str(Path(forge_task).parent))
     from forge_task import schema, workspace
 
     original = json.loads(read_git(clone, "show", f"{start}:{spec['target']['schema']}"))
     delivered = schema.load(Path(clone) / summary["schema_path"])
     points = {axes_key(point["axes"]): point for point in summary["points"]}
+    measured = {axes_key(workload.axes): workload.case_id for workload in delivered.workloads}
+    if measured.keys() != points.keys():
+        raise ValueError("the delivered schema's Points are not the validated Points")
+    runs = {}
     with tempfile.TemporaryDirectory() as folder:
         for field, data in (("original_ms", original), ("delivered_ms", read_json_file(delivered.path))):
             sources = {Path(f["path"]).name: f["content"] for f in data["kernel"]["sources"]}
-            run = workspace.materialize(
+            runs[field] = workspace.materialize(
                 delivered,
                 Path(folder) / field,
                 aklr_root=Path(clone),
@@ -321,14 +351,19 @@ def compare_original(spec, summary, clone, start, forge_task):
                 starting_kernel=sources,
                 anchor="start",
             )
-            bench = workspace.run_driver(run, "--bench-mode")
-            bench.check_returncode()
-            times = dict(re.findall(r"^case_ms: (\S+) ([0-9.]+)$", bench.stdout, re.MULTILINE))
-            for workload in delivered.workloads:
-                ms = float(times[workload.case_id])
-                if not is_positive_finite(ms):
-                    raise ValueError(f"no usable {field} for {workload.case_id}")
-                points[axes_key(workload.axes)][field] = ms
+        times = {field: bench_times(run, delivered.workloads) for field, run in runs.items()}
+        repeated = is_reach(spec.get("goal")) or any(
+            abs(times["original_ms"][workload.case_id] / times["delivered_ms"][workload.case_id] - 1)
+            <= REPEAT_BAND
+            for workload in delivered.workloads
+        )
+        if repeated:
+            for field in reversed(runs):
+                again = bench_times(runs[field], delivered.workloads)
+                times[field] = {case: min(ms, again[case]) for case, ms in times[field].items()}
+    for key, case in measured.items():
+        points[key] |= {field: field_times[case] for field, field_times in times.items()}
+    return {"available": True, "repeated": repeated, "reason": None}
 
 
 def summarize_validation(spec, report_dir, clone, base, forge_task=None):
@@ -429,7 +464,14 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
             f" of {delivered_schema_path} in the report"
         )
     if forge_task and spec["mode"] == "reoptimize" and not summary["problems"]:
-        compare_original(spec, summary, clone, start_rev, forge_task)
+        try:
+            summary["original_comparison"] = compare_original(spec, summary, clone, start_rev, forge_task)
+        except (ImportError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            summary["original_comparison"] = {
+                "available": False,
+                "repeated": False,
+                "reason": f"{type(error).__name__}: {error}"[:FINDING_DETAIL_CHARS],
+            }
     return summary
 
 
@@ -555,13 +597,19 @@ def main(argv):
             values |= {"START_FROM": spec["start_from"]["branch"], "START_SHA": sha}
         if spec.get("resume") is not None:
             values["RESUME"] = 1
+        if is_reach(goal):
+            values["REACH"] = 1
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
     elif command == "schema":
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
     elif command == "validation":
-        summary = summarize_validation(spec, *args[1:])
+        report_dir, clone, base, *forge_task_and_repeat = args[1:]
+        summary = summarize_validation(spec, report_dir, clone, base, *forge_task_and_repeat[:1])
+        if forge_task_and_repeat[1:]:
+            repeat = summarize_validation(spec, forge_task_and_repeat[1], clone, base)
+            summary["repeat"] = {key: repeat[key] for key in ("points", "missing_points", "problems")}
         print(json.dumps(summary))
         return 1 if summary["problems"] else 0
     else:

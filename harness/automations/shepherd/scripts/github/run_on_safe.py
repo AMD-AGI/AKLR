@@ -15,7 +15,6 @@ STEP_STATUSES = (*WAITING_JOB_STATUSES, *STARTED_STEP_STATUSES)
 CAMPAIGN_TITLE_PATTERN = re.compile(r"campaign #([1-9][0-9]{0,9}) (\S+)(?: x([1-9]))?")
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
-JOBS_PER_PAGE = 100
 
 
 class RunStateError(Exception):
@@ -141,43 +140,3 @@ def fetch_request_run(client, run_id, issue):
     if issue_number_from_title(run) != issue:
         raise RunStateError(f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}")
     return run
-
-
-def fetch_attempt_jobs(client, run_id, attempt):
-    job_list = client.request(
-        "GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}"
-    )
-    job_list = job_list if isinstance(job_list, dict) else {}
-    jobs, total = job_list.get("jobs"), job_list.get("total_count")
-    if not isinstance(jobs, list) or not is_strict_integer(total) or len(jobs) != total:
-        raise RunStateError(f"run {run_id} attempt {attempt}: not a whole list of jobs")
-    return jobs
-
-
-def resolve_campaign_state(client, run_id, attempt, issue, bot):
-    run = fetch_request_run(client, run_id, issue)
-    actor = (run.get("actor") or {}).get("login")
-    if actor != bot:
-        raise RunStateError(f"run {run_id} was not started by {bot}: {actor!r}")
-    latest = run.get("run_attempt")
-    if latest != int(attempt) or not is_strict_integer(latest):
-        return None, f"run {run_id} is at attempt {latest}, not {attempt}", run
-    status = run.get("status")
-    if status == "completed":
-        return None, f"run {run_id} has completed", run
-    if status not in (*WAITING_JOB_STATUSES, "in_progress"):
-        raise RunStateError(f"run {run_id} is {status!r}, a status GitHub does not list")
-    try:
-        state = resolve_attempt_state(fetch_attempt_jobs(client, run_id, attempt), attempt)
-    except RunStateError as error:
-        raise RunStateError(f"run {run_id} attempt {attempt}: {error}") from None
-    skipped = {
-        "unrecorded": f"run {run_id} attempt {attempt} has not recorded its pod",
-        "provision-ended": f"{PROVISION_JOB_NAME} has ended without {WAIT_JOB_NAME}",
-        "wait-ended": f"{WAIT_JOB_NAME} has ended without {EXECUTE_JOB_NAME}",
-        "ended": f"{EXECUTE_JOB_NAME} has ended",
-        "skipped": f"{EXECUTE_JOB_NAME} has ended",
-    }
-    if state in skipped:
-        return None, skipped[state], run
-    return ("running" if state == "started" else "queued"), None, run

@@ -268,9 +268,10 @@ safe-outputs:
             core.setFailed("Use the recorded Goal line, UTC deadline and remaining GPU minutes for this request.");
             return;
           }
-          if (progress.status !== "active" || !(batch.length <= progress.remaining) ||
+          if (progress.status !== "active" || (progress.remaining != null && batch.length > progress.remaining) ||
               !(newTargets <= Number(process.env.NEW_SLOTS)) || !(Date.now() < Date.parse(progress.deadline)) ||
-              batch.some(target => !(target.loop_hours > 0 && target.loop_hours <= progress.loop_hours))) {
+              (progress.loop_hours != null && batch.some(target =>
+                !(target.loop_hours > 0 && target.loop_hours <= progress.loop_hours)))) {
             core.setFailed("Experiment batch exceeds the budget, deadline or available PR slots.");
             return;
           }

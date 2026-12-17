@@ -1,18 +1,14 @@
 import json
 import os
-import subprocess
-import zipfile
+import stat
 
 from campaign.pod.result import CHECKPOINT_MAX_BYTES
-from github.api import GitHubClient
-from github.run_on_safe import is_strict_integer
 
 KEY_VARIABLE = "SHEPHERD_CHECKPOINT_KEY"
 SEALED_FILE = "checkpoint.bin"
 NONCE_BYTES = 12
 SEALED_MAX_BYTES = CHECKPOINT_MAX_BYTES + NONCE_BYTES + 16
-ARTIFACT_OVERHEAD_BYTES = 64 << 10
-DOWNLOAD_SECONDS = 1800
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def artifact_name(attempt):
@@ -81,52 +77,35 @@ def find_artifact(client, run_id, attempt):
     return artifacts[0]
 
 
-def download_artifact(client, artifact, max_bytes, archive_path):
-    size = artifact.get("size_in_bytes")
-    if not is_strict_integer(artifact.get("id")) or not is_strict_integer(size) or not 0 < size <= max_bytes:
-        raise ValueError(f"artifact {artifact.get('name')} is not 1 to {max_bytes} bytes")
-    path = f"repos/{client.repository}/actions/artifacts/{artifact['id']}/zip"
-    gh_environ = {
-        "PATH": os.environ.get("PATH", os.defpath),
-        "HOME": os.environ.get("HOME", "/"),
-        "GH_TOKEN": client.token,
-    }
-    with open(archive_path, "wb") as archive:
-        fetched = subprocess.run(
-            ["timeout", "--kill-after=10", str(DOWNLOAD_SECONDS), "gh", "api", path],
-            stdin=subprocess.DEVNULL,
-            stdout=archive,
-            stderr=subprocess.DEVNULL,
-            env=gh_environ,
-        )
-    if fetched.returncode:
-        raise ValueError(f"gh api {path}: exit {fetched.returncode}")
-    if archive_path.stat().st_size > max_bytes:
-        raise ValueError(f"artifact {artifact['name']} is larger than {max_bytes} bytes")
+def read_sealed(prior_dir, index):
+    path = prior_dir / str(index) / SEALED_FILE
+    try:
+        descriptor = os.open(prior_dir, DIRECTORY_FLAGS)
+        for name, flags in (
+            (str(index), DIRECTORY_FLAGS),
+            (SEALED_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),
+        ):
+            parent = descriptor
+            try:
+                descriptor = os.open(name, flags, dir_fd=parent)
+            finally:
+                os.close(parent)
+        with os.fdopen(descriptor, "rb") as sealed_file:
+            status = os.fstat(sealed_file.fileno())
+            if stat.S_ISREG(status.st_mode) and status.st_size <= SEALED_MAX_BYTES:
+                return sealed_file.read(SEALED_MAX_BYTES + 1)
+    except OSError as error:
+        raise ValueError(f"{path} is missing or reached through a link: {error.strerror}") from None
+    raise ValueError(f"{path} is not a file of at most {SEALED_MAX_BYTES} bytes")
 
 
-def restore(spec, main_sha, environ, work_dir, max_campaigns, destination):
+def restore(spec, main_sha, environ, prior_dir, destination):
     from cryptography.exceptions import InvalidTag
 
     cipher = read_cipher(environ)
     resume = spec["resume"]
-    client = GitHubClient(environ)
-    archive_path = work_dir / f"checkpoint-{resume['run_id']}-{resume['attempt']}.zip"
-    if not archive_path.exists():
-        artifact = find_artifact(client, resume["run_id"], resume["attempt"])
-        max_bytes = max_campaigns * (SEALED_MAX_BYTES + ARTIFACT_OVERHEAD_BYTES)
-        download_artifact(client, artifact, max_bytes, archive_path)
-    name = f"{resume['index']}/{SEALED_FILE}"
-    try:
-        with zipfile.ZipFile(archive_path) as packed:
-            member = packed.getinfo(name)
-            if member.is_dir() or member.file_size > SEALED_MAX_BYTES:
-                raise ValueError(f"{name} is not a file of at most {SEALED_MAX_BYTES} bytes")
-            with packed.open(member) as source:
-                sealed = source.read(SEALED_MAX_BYTES + 1)
-    except (zipfile.BadZipFile, KeyError) as error:
-        raise ValueError(f"the checkpoint artifact has no readable {name}: {error}") from None
-    expected = binding(spec, main_sha, client.repository, **resume)
+    sealed = read_sealed(prior_dir, resume["index"])
+    expected = binding(spec, main_sha, environ["GITHUB_REPOSITORY"], **resume)
     try:
         plain = cipher.decrypt(sealed[:NONCE_BYTES], sealed[NONCE_BYTES:], associated_data(expected))
     except InvalidTag:

@@ -43,8 +43,8 @@ on:
         type: string
       payload:
         description: >-
-          JSON with slug, model, goal, deadline, gpu_minutes, max_rounds, roofline_target and
-          1 to 4 targets with schema, points, mode, backend, loop_hours and optional resume or start_from.
+          JSON with slug, model, goal, deadline, gpu_minutes, optional max_rounds and roofline_target,
+          and 1 to 4 targets with schema, points, mode, backend and optional loop_hours, resume or start_from.
         required: true
         type: string
 
@@ -71,6 +71,7 @@ jobs:
       actions: read
     outputs:
       attempt: ${{ github.run_attempt }}
+      main_sha: ${{ steps.validate.outputs.main_sha }}
       gpus: ${{ steps.validate.outputs.gpus }}
       timeout_minutes: ${{ steps.validate.outputs.timeout_minutes }}
     steps:
@@ -104,6 +105,14 @@ jobs:
             echo "::error::SHEPHERD_SAFE_KNOWN_HOSTS is not set: no SSH host key to trust for SaFE"
             exit 1
           fi
+      - name: Recover the source revision for a resume
+        if: fromJSON(inputs.payload).targets[0].resume.run_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
+          name: safe-workload-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
+          path: ${{ runner.temp }}/previous-pod
       - id: validate
         name: Validate campaign inputs
         env:
@@ -114,7 +123,7 @@ jobs:
           python3 -I "$CAMPAIGN_DIR/manager.py" check \
             --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md \
             --out "$RUNNER_TEMP/campaign" | tee "$RUNNER_TEMP/check.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -er '"gpus=\(.gpus)","timeout_minutes=\(.timeout_minutes)"' "$RUNNER_TEMP/check.json" >> "$GITHUB_OUTPUT"
+          jq -er '"main_sha=\(.main_sha)","gpus=\(.gpus)","timeout_minutes=\(.timeout_minutes)"' "$RUNNER_TEMP/check.json" >> "$GITHUB_OUTPUT"
           rm -f "$RUNNER_TEMP/check.json"
       - name: Upload checked campaign
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -154,6 +163,15 @@ jobs:
       - &install-pyyaml
         name: Install Python packages
         run: python -m pip install pyyaml==6.0.3
+      - name: Read the stack pinned by the first experiment
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.check.outputs.main_sha != github.sha
+        with:
+          ref: ${{ needs.check.outputs.main_sha }}
+          persist-credentials: false
+          path: campaign-base
+          sparse-checkout: stack.json
+          sparse-checkout-cone-mode: false
       - id: launch
         name: Create SaFE workload
         env:
@@ -164,12 +182,14 @@ jobs:
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py provision
-          --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack stack.json
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack "${{ needs.check.outputs.main_sha != github.sha && 'campaign-base/stack.json' || 'stack.json' }}"
           | tee "$RUNNER_TEMP/launch.json"
       - name: Record SaFE workload metadata
+        env:
+          MAIN_SHA: ${{ needs.check.outputs.main_sha }}
         run: |
-          record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" \
-            '{workload_id, workspace, $run_id, workload_name, attempt, gpus, timeout_minutes} | select(all(.[]; . != null))' \
+          record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" --arg main_sha "$MAIN_SHA" \
+            '{workload_id, workspace, $run_id, $main_sha, workload_name, attempt, gpus, timeout_minutes} | select(all(.[]; . != null))' \
             "$RUNNER_TEMP/launch.json")
           mkdir -p "$RUNNER_TEMP/safe-workload"
           printf '%s\n' "$record" > "$RUNNER_TEMP/safe-workload/workload.json"
@@ -213,64 +233,6 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  publish-track:
-    needs: [provision]
-    if: needs.provision.result == 'success'
-    runs-on: aklr-shepherd
-    environment:
-      name: shepherd
-      deployment: false
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    concurrency:
-      group: shepherd-issue-${{ inputs.issue }}
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - *empty-workspace
-      - *checkout
-      - &track-app-token
-        id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-issues: write
-          permission-actions: read
-      - &publish-track-links
-        name: Publish campaign tracking links
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          ISSUE: ${{ inputs.issue }}
-          CAMPAIGN_PAYLOAD: ${{ inputs.payload }}
-          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
-          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
-        run: >-
-          python3 -I harness/automations/shepherd/scripts/campaign/track.py
-          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  publish-running:
-    needs: [provision, wait]
-    if: needs.provision.result == 'success' && needs.wait.result == 'success'
-    runs-on: aklr-shepherd
-    environment:
-      name: shepherd
-      deployment: false
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    concurrency:
-      group: shepherd-issue-${{ inputs.issue }}
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - *empty-workspace
-      - *checkout
-      - *track-app-token
-      - *publish-track-links
   execute:
     needs: [provision, wait]
     runs-on: aklr-shepherd-safe
@@ -296,10 +258,17 @@ jobs:
         with:
           name: campaign-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/campaign
+      - name: Download the encrypted KernelForge checkpoint
+        if: fromJSON(inputs.payload).targets[0].resume.run_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
+          name: campaign-checkpoint-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
+          path: ${{ runner.temp }}/prior
       - name: Run campaigns as UID 65534
-        timeout-minutes: 320
+        timeout-minutes: 350
         env:
-          GH_TOKEN: ${{ github.token }}
           SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}

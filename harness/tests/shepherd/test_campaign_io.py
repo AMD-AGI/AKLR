@@ -44,7 +44,7 @@ def spec(tmp_path, **more):
 def schema_json(sources=()):
     workloads = [{"axes": {"m": m}, "speedup": 2.0, "microseconds": 9.0} for m in (1, 2, 512)]
     inline = [{"path": name, "content": "# kernel\n"} for name in sources]
-    return json.dumps({"kernel": {"sources": inline}, "workloads": workloads})
+    return json.dumps({"kernel": {"language": "flydsl", "sources": inline}, "workloads": workloads})
 
 
 def clone(tmp_path, sources=(), schema=SCHEMA):
@@ -101,17 +101,19 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
 @pytest.mark.parametrize(
     ("slot_minutes", "elapsed_seconds", "loop_hours", "deadline_minutes", "printed"),
     [
-        (300, 0, 4, 0, (3.67, 220, 290)),
-        (300, 0, 2, 0, (2.0, 120, 290)),
-        (150, 0, 4, 0, (1.58, 95, 140)),
-        (150, 2100, 4, 0, (1.0, 60, 105)),
-        (150, 2160, 4, 0, "no-time"),
+        (300, 0, 4, 0, (4.0, 240, 280)),
+        (330, 0, 5.5, 0, (4.75, 285, 310)),
+        (300, 0, 2, 0, (2.0, 120, 280)),
+        (150, 0, 4, 0, (1.75, 105, 130)),
+        (150, 2700, 4, 0, (1.0, 60, 85)),
+        (150, 2760, 4, 0, "no-time"),
         (30, 0, 2, 0, "no-time"),
-        (300, 0, 4, 200, (2.0, 120, 195)),
-        (300, 0, 4, 139, "no-time"),
+        (300, 0, 4, 200, (2.58, 155, 180)),
+        (300, 0, 4, 104, "no-time"),
     ],
     ids=[
         "whole-pod",
+        "pod-minutes-as-loop-hours",
         "loop-hours-ceiling",
         "shared-slot",
         "one-hour",
@@ -164,6 +166,10 @@ def test_env_prints_spec_as_shell_assignments(tmp_path):
     legacy = run("env", spec(tmp_path, goal=None, deadline=None, max_rounds=3, roofline_target=1, resume={}))
     assert {"GOAL=''", "DEADLINE_UNIX=0", "MAX_ROUNDS=3", "ROOFLINE_TARGET=1.0", "RESUME=1"} <= set(
         legacy.splitlines()
+    )
+    assert "REACH=1" in run("env", spec(tmp_path, goal="Goal: Reach at least 1.2x over aiter")).splitlines()
+    assert not any(
+        line.startswith("REACH=") for line in run("env", spec(tmp_path, goal="Reaching 1.2x")).splitlines()
     )
 
 
@@ -280,13 +286,13 @@ def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
         (None, None),
         (("running", ""), "crashed"),
         (("interrupted", "stale_running_session_reconciled"), "crashed"),
-        (("paused", "budget_exhausted"), "hours"),
-        (("paused", "round_budget_exhausted"), "hours"),
+        (("paused", "budget_exhausted"), "budget_exhausted"),
+        (("paused", "round_budget_exhausted"), "round_budget_exhausted"),
         (("paused", "force_stop"), "force_stop"),
         (("paused", "roofline_target_met"), "roofline_target_met"),
         (("paused", "directions_exhausted"), "directions_exhausted"),
-        (("paused", "round_cap_reached"), "rounds"),
-        (("completed", "gate_met"), "gate"),
+        (("paused", "round_cap_reached"), "round_cap_reached"),
+        (("completed", "gate_met"), "gate_met"),
         (("paused", "device_contended"), "crashed"),
         (("paused", "orchestration_failed"), "crashed"),
         (("paused", "a reason of a later KernelForge"), "crashed"),
@@ -329,7 +335,7 @@ def load_result_module():
 @pytest.mark.parametrize(
     ("stages", "ended", "failure"),
     [
-        (["prepare", "agent", "end"], "hours", None),
+        (["prepare", "agent", "end"], "budget_exhausted", None),
         (["clone", "prepare", "baseline-stress", "agent", "end"], "directions_exhausted", None),
         (["end"], "directions_exhausted", "prepare"),
         (["prepare", "end"], "directions_exhausted", "agent"),
@@ -656,6 +662,138 @@ def test_validation_keeps_only_a_positive_finite_direct_speedup(tmp_path, compar
     summary = check_validation(tmp_path, build)
     assert summary["points"][2]["direct_speedup"] == direct_speedup
     json.dumps(summary, allow_nan=False)
+
+
+FAKE_SCHEMA = """
+import json
+from types import SimpleNamespace
+
+def load(path):
+    workloads = json.loads(path.read_text())["workloads"]
+    return SimpleNamespace(
+        path=path,
+        workloads=[SimpleNamespace(case_id=f"m{w['axes']['m']}", axes=w["axes"]) for w in workloads],
+    )
+"""
+FAKE_WORKSPACE = """
+from pathlib import Path
+from types import SimpleNamespace
+
+DRIVER = '''import json, pathlib
+log = pathlib.Path(LOG)
+with log.open("a") as file:
+    file.write(NAME + "\\\\n")
+run = log.read_text().split().count(NAME) - 1
+for case, ms in json.loads(pathlib.Path(TIMES).read_text())[NAME][run].items():
+    print(f"case_ms: {case} {ms}")
+'''
+
+def materialize(schema, root, **_):
+    root.mkdir(parents=True)
+    fake = Path(__file__).parents[1]
+    values = {"LOG": repr(str(fake / "runs.log")), "TIMES": repr(str(fake / "times.json")), "NAME": repr(root.name)}
+    text = DRIVER
+    for name, value in values.items():
+        text = text.replace(name, value)
+    (root / "driver.py").write_text(text)
+    return SimpleNamespace(driver=root / "driver.py", workspace=root)
+"""
+
+
+@pytest.mark.parametrize(
+    ("goal", "original", "delivered", "runs", "comparison", "times"),
+    [
+        (
+            None,
+            [2.0],
+            [1.0],
+            ["original_ms", "delivered_ms"],
+            {"available": True, "repeated": False},
+            (2.0, 1.0),
+        ),
+        (
+            None,
+            [1.0, 0.9],
+            [1.01, 0.95],
+            ["original_ms", "delivered_ms", "delivered_ms", "original_ms"],
+            {"available": True, "repeated": True},
+            (0.9, 0.95),
+        ),
+        (
+            "Goal: Reach at least 1.2x over its original incumbent",
+            [1.2, 1.19],
+            [1.0, 1.0],
+            ["original_ms", "delivered_ms", "delivered_ms", "original_ms"],
+            {"available": True, "repeated": True},
+            (1.19, 1.0),
+        ),
+        (None, [2.0], [None], ["original_ms", "delivered_ms"], {"available": False, "repeated": False}, None),
+    ],
+    ids=["clear", "near-tie-repeated", "reach-repeated", "driver-misses-a-point"],
+)
+def test_validation_times_the_original_kernel_on_the_same_driver(
+    tmp_path, goal, original, delivered, runs, comparison, times
+):
+    fake = tmp_path / "fake"
+    (fake / "forge_task").mkdir(parents=True)
+    (fake / "forge_task/__init__.py").write_text("")
+    (fake / "forge_task/schema.py").write_text(FAKE_SCHEMA)
+    (fake / "forge_task/workspace.py").write_text(FAKE_WORKSPACE)
+
+    def readings(values):
+        return [{f"m{m}": value for m in (1, 2, 512) if value is not None or m != 512} for value in values]
+
+    (fake / "times.json").write_text(
+        json.dumps({"original_ms": readings(original), "delivered_ms": readings(delivered)})
+    )
+    root, git = clone(tmp_path, sources=["kernel.py"])
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = commit(root, git, (DELIVERED,))
+    report_dir = tmp_path / "validation"
+    report_dir.mkdir()
+    (report_dir / "report.json").write_text(json.dumps(validation_report(head, base)))
+    summary = json.loads(
+        run(
+            "validation",
+            spec(tmp_path, mode="reoptimize", goal=goal),
+            report_dir,
+            root,
+            base,
+            fake / "forge_task",
+        )
+    )
+    assert summary["problems"] == []
+    assert (fake / "runs.log").read_text().split() == runs
+    assert summary["original_comparison"].items() >= comparison.items()
+    for point in summary["points"]:
+        if times is None:
+            assert "original_ms" not in point and "delivered_ms" not in point
+        else:
+            assert (point["original_ms"], point["delivered_ms"]) == times
+
+
+def test_validation_keeps_a_second_aklr_report_apart(tmp_path):
+    root, git = clone(tmp_path)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = commit(root, git, (DELIVERED,))
+    for name, measured in (("validation", (1, 2, 512)), ("validation-repeat", (1, 2))):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "report.json").write_text(json.dumps(validation_report(head, base, measured)))
+    summary = json.loads(
+        run(
+            "validation",
+            spec(tmp_path),
+            tmp_path / "validation",
+            root,
+            base,
+            "",
+            tmp_path / "validation-repeat",
+        )
+    )
+    assert summary["problems"] == [] and len(summary["points"]) == 3
+    assert [point["axes"] for point in summary["repeat"]["points"]] == [{"m": 1}, {"m": 2}]
+    assert summary["repeat"]["missing_points"] == [{"m": 512}]
+    assert "1 of the schema's 3 Points" in summary["repeat"]["problems"][0]
 
 
 @pytest.mark.parametrize(

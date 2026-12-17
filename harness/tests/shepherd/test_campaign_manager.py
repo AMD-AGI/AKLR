@@ -26,6 +26,12 @@ class FrozenTime(datetime):
         return datetime(2026, 12, 16, tzinfo=tz)
 
 
+class LaterTime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 16, 2, tzinfo=tz)
+
+
 @pytest.mark.parametrize(
     ("body", "since", "status", "remaining"),
     [
@@ -90,36 +96,52 @@ def test_shared_pod_must_fit_setup_and_a_full_loop_per_target(tmp_path, monkeypa
     ]
     payload = {"model": "claude-opus-5-5", "slug": "gemm", "targets": targets}
     inputs["payload"] = json.dumps(payload)
-    with pytest.raises(manager.CampaignValidationError, match="42 minutes"):
+    with pytest.raises(manager.CampaignValidationError, match="40 minutes"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert not (tmp_path / "0/spec.json").exists()
     inputs["payload"] = json.dumps(payload | {"targets": targets[:2]})
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
-    assert [s["max_loop_minutes"] for s in summary["schedule"]] == [70, 70]
+    assert [s["max_loop_minutes"] for s in summary["schedule"]] == [87, 87]
 
 
-def check_inputs(monkeypatch, targets, attempt="1", ranks=2, **budget):
-    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+class FakeClient:
+    def __init__(self, compare_status="ahead", playbook=None):
+        self.compare_status, self.playbook, self.paths = compare_status, playbook, []
+
+    def request(self, method, path, accept=None, decode=True):
+        self.paths.append(path)
+        if path.startswith("/compare/"):
+            return {"status": self.compare_status}
+        return self.playbook
+
+
+def check_inputs(monkeypatch, tmp_path, targets, attempt="1", ranks=2, record=None, client=None, **budget):
     monkeypatch.setenv("GITHUB_RUN_ID", "77")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", attempt)
     monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner"))
     issue = {"state": "open", "labels": [{"name": "shepherd:running"}]}
     monkeypatch.setattr(manager, "datetime", FrozenTime)
     monkeypatch.setattr(manager, "get_github_json", lambda path: issue)
-    monkeypatch.setattr(manager, "list_campaign_runs", lambda query: ([], None))
+    monkeypatch.setattr(manager, "run_git", lambda root, *args: "a" * 40)
     monkeypatch.setattr(manager, "campaign_validation_errors", lambda *args: ([], ranks))
-    monkeypatch.setattr(manager, "GitHubClient", lambda: None)
-    monkeypatch.setattr(
-        manager.run_on_safe,
-        "fetch_request_run",
-        lambda client, run_id, issue: {
-            "run_attempt": 2,
-            "display_title": "campaign #5 a x2",
-            "status": "completed",
-            "head_sha": "a" * 40,
-        },
-    )
+    monkeypatch.setattr(manager, "GitHubClient", lambda: client or FakeClient())
+    monkeypatch.setattr(manager, "read_request_status", lambda *args: {"started": STARTED})
+    run = {
+        "id": 70,
+        "run_attempt": 2,
+        "display_title": "campaign #5 a x2",
+        "status": "completed",
+        "head_sha": "a" * 40,
+        "created_at": "2026-12-15T00:00:00Z",
+    }
+    monkeypatch.setattr(manager.run_on_safe, "fetch_request_run", lambda client, run_id, issue: run)
     monkeypatch.setattr(manager.checkpoint, "find_artifact", lambda *args: {"id": 123})
+    pod = {"workload_id": "w-1", "workspace": "test", "run_id": "70", "attempt": 2}
+    pod |= {"workload_name": manager.workload_name(70, 2)} | (record or {})
+    (tmp_path / "runner/previous-pod").mkdir(parents=True)
+    (tmp_path / "runner/previous-pod/workload.json").write_text(json.dumps(pod))
+    monkeypatch.setattr(manager, "read_json_block", lambda path, section=None: workspaces(path, section))
     payload = {"model": "claude-opus-5-5", "slug": "a", "targets": targets, **budget}
     return {
         "issue": "5",
@@ -129,6 +151,16 @@ def check_inputs(monkeypatch, targets, attempt="1", ranks=2, **budget):
     }
 
 
+READ_JSON_BLOCK = manager.read_json_block
+
+
+def workspaces(path, section):
+    block = READ_JSON_BLOCK(path, section)
+    if path == manager.SAFE_CONFIG_PATH:
+        block["allowed_workspaces"] = ["test"]
+    return block
+
+
 TARGET = {"schema": "aklr/a/impls/flydsl/a/a.json", "mode": "new", "backend": "flydsl"}
 
 
@@ -136,14 +168,15 @@ def test_budget_fields_reach_each_spec_and_cap_the_pod(tmp_path, monkeypatch):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 1}
     budget = {"goal": "1.2x", "deadline": "2026-12-16T04:00:00Z", "max_rounds": 6, "roofline_target": 1}
-    inputs = check_inputs(monkeypatch, [TARGET | {"resume": resume}], gpu_minutes=401, **budget)
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET | {"resume": resume}], gpu_minutes=401, **budget)
 
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
 
     assert (summary["gpus"], summary["timeout_minutes"], summary["gpu_minutes"]) == (2, 200, 400)
     spec = json.loads((tmp_path / "spec.json").read_text())
     assert spec == summary["campaign"]
-    assert spec["issue"] == "5" and spec["resume"] == resume and spec["loop_hours"] == 4
+    assert spec["issue"] == "5" and spec["resume"] == resume and spec["loop_hours"] == 200 / 60
+    assert summary["main_sha"] == "a" * 40
     assert {name: spec[name] for name in budget} == budget | {"roofline_target": 1.0}
     assert spec["gpu_minutes"] == 401
     assert "TIMEOUT_MINUTES=170\n" in (tmp_path / "container.env").read_text()
@@ -151,7 +184,7 @@ def test_budget_fields_reach_each_spec_and_cap_the_pod(tmp_path, monkeypatch):
 
 def test_the_deadline_caps_the_pod_and_defaults_apply(tmp_path, monkeypatch):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
-    inputs = check_inputs(monkeypatch, [TARGET], ranks=1, deadline="2026-12-16T03:00:00Z")
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET], ranks=1, deadline="2026-12-16T03:00:00Z")
 
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
 
@@ -173,7 +206,7 @@ def test_the_deadline_caps_the_pod_and_defaults_apply(tmp_path, monkeypatch):
 )
 def test_a_budget_too_small_for_a_pod_is_refused(tmp_path, monkeypatch, budget, attempt, match):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
-    inputs = check_inputs(monkeypatch, [TARGET], attempt=attempt, **budget)
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET], attempt=attempt, **budget)
     with pytest.raises(manager.CampaignValidationError, match=match):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert not (tmp_path / "spec.json").exists()
@@ -255,9 +288,13 @@ def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
     run = {"id": 9, "run_attempt": 3, "status": "completed"}
     pods = {1: {}, 2: {"workload_id": "w", "workspace": "s", "gpus": 2, "timeout_minutes": 300}, 3: {}}
 
+    monkeypatch.setattr(manager, "datetime", LaterTime)
+
     assert manager.count_gpu_minutes(run, pods) == 8 * 10 + 2 * 70
-    assert manager.count_gpu_minutes(run | {"run_attempt": 2, "status": "in_progress"}, {2: pods[2]}) == 600
-    assert manager.count_gpu_minutes(run | {"status": "queued"}, {3: {}}) == 8 * 360
+    assert (
+        manager.count_gpu_minutes(run | {"run_attempt": 2, "status": "in_progress"}, {2: pods[2]}) == 2 * 30
+    )
+    assert manager.count_gpu_minutes(run | {"status": "queued"}, {3: {}}) == 0
 
 
 def zipped(record):
@@ -277,6 +314,17 @@ def zipped(record):
         ),
         ({"gpus": 0, "timeout_minutes": 200}, {}),
         ({"gpus": 2}, {}),
+        (
+            {"gpus": 2, "timeout_minutes": 200, "main_sha": "b" * 40},
+            {
+                "workload_id": "w-1",
+                "workspace": "test",
+                "gpus": 2,
+                "timeout_minutes": 200,
+                "main_sha": "b" * 40,
+            },
+        ),
+        ({"gpus": 2, "timeout_minutes": 200, "main_sha": "main"}, {}),
     ],
 )
 def test_workload_records_old_and_new_are_read(monkeypatch, extra, expected):
@@ -286,3 +334,65 @@ def test_workload_records_old_and_new_are_read(monkeypatch, extra, expected):
     artifacts = [{"id": 1, "name": "safe-workload-1", "size_in_bytes": 100}]
 
     assert manager.read_workload_record({"id": 9}, 1, artifacts, ["test"]) == expected
+
+
+def test_resume_pins_the_original_main_and_hyperloom(tmp_path, monkeypatch):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    resume = {"run_id": 70, "attempt": 2, "index": 1}
+    original = PLAYBOOK.read_text().replace(config["runtime"]["hyperloom_sha"], "c" * 40).encode()
+    client = FakeClient(playbook=original)
+    inputs = check_inputs(
+        monkeypatch, tmp_path, [TARGET | {"resume": resume}], record={"main_sha": "b" * 40}, client=client
+    )
+    checked = []
+    monkeypatch.setattr(
+        manager, "campaign_validation_errors", lambda *args: checked.append(args[-1]) or ([], 1)
+    )
+
+    summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+    assert summary["main_sha"] == "b" * 40 and checked == ["b" * 40]
+    assert client.paths[0] == f"/compare/{'b' * 40}...{'a' * 40}"
+    env = (tmp_path / "container.env").read_text()
+    assert f"MAIN_SHA={'b' * 40}\n" in env and f"HYPERLOOM_SHA={'c' * 40}\n" in env
+
+
+@pytest.mark.parametrize(
+    ("targets", "record", "client", "match"),
+    [
+        (2, {}, FakeClient(), "only target"),
+        (1, {"main_sha": "b" * 40}, FakeClient("diverged"), "not in the history of main"),
+        (1, {"main_sha": "b" * 40}, FakeClient(playbook=b"# no config"), "names no Hyperloom commit"),
+        (1, {"run_id": "71"}, FakeClient(), "is not the pod record"),
+    ],
+)
+def test_unsafe_resumes_are_refused(tmp_path, monkeypatch, targets, record, client, match):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    resume = {"run_id": 70, "attempt": 2, "index": 0}
+    items = [TARGET | {"resume": resume}, TARGET | {"schema": "aklr/b/impls/b.json"}][:targets]
+    inputs = check_inputs(monkeypatch, tmp_path, items, record=record, client=client)
+    with pytest.raises(manager.CampaignValidationError, match=match):
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+def test_resume_must_be_of_the_current_budget(tmp_path, monkeypatch):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = check_inputs(
+        monkeypatch, tmp_path, [TARGET | {"resume": {"run_id": 70, "attempt": 2, "index": 0}}]
+    )
+    monkeypatch.setattr(manager, "read_request_status", lambda *args: {"started": "2026-12-15T00:00:01Z"})
+    with pytest.raises(manager.CampaignValidationError, match="current budget"):
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_run_records_report_checkpoint_and_main(tmp_path, monkeypatch, expired):
+    artifacts = [{"id": 1, "name": "campaign-checkpoint-1", "expired": expired}]
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (artifacts, 1, True))
+    monkeypatch.setattr(manager, "read_workload_record", lambda *args: {"main_sha": "b" * 40})
+    monkeypatch.setattr(manager, "count_gpu_minutes", lambda run, pods: 0)
+    run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": "campaign #5 a"}
+
+    record = manager.collect_run_record(run, tmp_path, 1, 1, ["test"], harvest=False)
+
+    assert (record["checkpoint"], record["main_sha"]) == (not expired, "b" * 40)
