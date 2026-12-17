@@ -80,7 +80,7 @@ STAGING_PREFIX = ".aklr-restore-"
 CHUNK = 1 << 20
 RESERVED = frozenset({"format", "binding", "archive", "files", "triton_entries_left_out"})
 
-Snapshot = Mapping[tuple[str, ...], tuple[int, int]]
+Snapshot = Mapping[tuple[str, ...], str]
 
 
 class ArtifactError(Exception):
@@ -103,9 +103,18 @@ class Loaded:
     manifest: dict
 
 
+def checked_path(path: Path) -> Path:
+    path = path.absolute()
+    for component in (*reversed(path.parents), path):
+        if component.is_symlink():
+            raise ArtifactError(f"{component} is a symlink")
+    return path
+
+
 def snapshot(directory: Path) -> Snapshot:
-    """The files under ``directory`` by size and mtime: save's ``since`` leaves them out unless changed."""
-    return {parts: (status.st_size, status.st_mtime_ns) for parts, status in regular_files(directory).items()}
+    """The files under ``directory`` by content digest: save's ``since`` leaves them out unless changed."""
+    directory = checked_path(directory)
+    return {parts: sha256(directory.joinpath(*parts)) for parts in regular_files(directory)}
 
 
 def save(
@@ -124,7 +133,7 @@ def save(
     are unchanged; ``extra`` adds entries to the manifest. ``triton_groups_only`` saves only the triton
     cache's complete groups and the files they name, which ``load`` takes as ``triton_groups``."""
     with refusing():
-        artifact_dir = artifact_dir.absolute()
+        artifact_dir = checked_path(artifact_dir)
         roots = cache_roots(caches)
         if triton_groups_only and set(roots) != {"triton"}:
             raise ArtifactError("triton_groups_only saves only the triton cache")
@@ -158,7 +167,7 @@ def save(
                 path = root.joinpath(*parts)
                 if category in SHARED_OBJECTS and not is_shared_object_for_this_machine(path):
                     continue
-                if before.get(parts) == (status.st_size, status.st_mtime_ns):
+                if parts in before and before[parts] == sha256(path):
                     continue
                 chosen.append((PurePosixPath(category, *parts).as_posix(), path, status))
 
@@ -212,7 +221,7 @@ def load(
         current = environment(target, packages)
         supplements = ((path, bound, True) for path, bound in (triton_groups or {}).items())
         given = [(artifact_dir, binding, False), *supplements]
-        if len({Path(path).resolve() for path, _, _ in given}) != len(given):
+        if len({checked_path(Path(path)).resolve() for path, _, _ in given}) != len(given):
             raise ArtifactError("an artifact directory is given twice")
         artifacts = [
             (*checked_archive(Path(path), dict(bound or {}) | current), only) for path, bound, only in given
@@ -224,7 +233,7 @@ def load(
 
 def checked_archive(artifact_dir: Path, binding: dict) -> tuple[Path, dict]:
     """The archive of ``artifact_dir`` and its manifest, saved for ``binding`` and whole."""
-    artifact_dir = artifact_dir.absolute()
+    artifact_dir = checked_path(artifact_dir)
     if any((artifact_dir / name).is_symlink() for name in (MANIFEST, ARCHIVE)):
         raise ArtifactError(f"{artifact_dir} holds its manifest or archive as a symlink")
     manifest = read_manifest(artifact_dir)
@@ -242,7 +251,7 @@ def checked_archive(artifact_dir: Path, binding: dict) -> tuple[Path, dict]:
 def read_manifest(artifact_dir: Path) -> dict:
     """The manifest of ``artifact_dir``, checked for its shape and format."""
     try:
-        manifest = json.loads((artifact_dir / MANIFEST).read_text())
+        manifest = json.loads(checked_path(artifact_dir / MANIFEST).read_text())
     except (OSError, ValueError) as error:
         raise ArtifactError(f"no readable {MANIFEST} in {artifact_dir}: {error}") from error
     if not isinstance(manifest, dict):
@@ -277,7 +286,7 @@ def cache_roots(caches: Mapping[str, Path]) -> dict[str, Path]:
     unknown = sorted(set(caches) - set(CACHES))
     if unknown:
         raise ArtifactError(f"no cache {', '.join(unknown)}: the caches are {', '.join(CACHES)}")
-    return {category: Path(caches[category]).absolute() for category in CACHES if category in caches}
+    return {category: checked_path(Path(caches[category])) for category in CACHES if category in caches}
 
 
 def environment(target: DeviceTarget, packages: Sequence[str]) -> dict:

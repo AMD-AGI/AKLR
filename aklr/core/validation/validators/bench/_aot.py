@@ -7,7 +7,9 @@ import functools
 import os
 import shlex
 import time
+from collections import Counter, defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from aklr.core.aot import Compiler, CompileResult, CompileTask
@@ -74,22 +76,15 @@ def precompile_bench(
 
 
 def _count_statuses(results: Iterable[CompileResult]) -> dict[str, int]:
-    items = tuple(results)
-    return {status: sum(item.status == status for item in items) for status in STATUSES}
+    counts = Counter(item.status for item in results)
+    return {status: counts[status] for status in STATUSES}
 
 
 def _group_counts(results: Iterable[CompileResult], key_fn: Any) -> dict[str, dict[str, int]]:
-    groups: dict[str, list[CompileResult]] = {}
+    groups: dict[str, Counter[str]] = defaultdict(Counter)
     for result in results:
-        groups.setdefault(key_fn(result), []).append(result)
-    return {
-        name: {
-            status: sum(item.status == status for item in items)
-            for status in STATUSES
-            if any(i.status == status for i in items)
-        }
-        for name, items in sorted(groups.items())
-    }
+        groups[key_fn(result)][result.status] += 1
+    return {name: dict(counts) for name, counts in sorted(groups.items())}
 
 
 def bench_ranks(schema: OpContract) -> int:
@@ -144,111 +139,37 @@ def bench_tasks(
             )
             continue
         has_single_rank = True
-        replay_candidate = False
-        if lang == "hip":
-            package = compiler.hip_package(plan.schema)
-            if package is not None:
-                hip_packages.setdefault(package, (plan.schema, "candidate", []))[2].append(plan.path)
-        elif lang == "triton":
-            outcomes.append(
-                CompileResult(
-                    plan.path,
-                    "triton",
-                    "fallback",
-                    role="candidate",
-                    reason=TRITON_STATIC_NOTE,
-                    covers=(plan.path,),
-                )
-            )
-        elif lang == "hsaco":
-            outcomes.append(
-                CompileResult(
-                    plan.path,
-                    "hsaco",
-                    "cached",
-                    role="candidate",
-                    reason=HSACO_PRECOMPILED_NOTE,
-                    covers=(plan.path,),
-                )
-            )
-        else:
-            replay_candidate = True
-        replay_incumbent = False
-        triton_incumbent = False
+        calls = [("candidate", plan.path, plan.schema, plan.workloads)]
+        if baseline_workloads:
+            calls.append(("baseline", f"{plan.path} [baseline]", plan.schema, baseline_workloads))
+        incumbents = defaultdict(list)
         for workload in incumbent_workloads:
-            inc_schema = workload.opponent.schema
-            inc_lang = inc_schema.kernel.language if inc_schema.kernel is not None else ""
-            if inc_lang == "hip":
-                package = compiler.hip_package(inc_schema)
+            incumbents[workload.opponent.path].append(workload)
+        for path, group in incumbents.items():
+            calls.append(("incumbent", f"{plan.path} [incumbent {path}]", group[0].opponent.schema, group))
+        for role, key, schema, workloads in calls:
+            backend = schema.kernel.language
+            if role == "baseline":
+                reason = schema.baseline.aot_replay_unavailable
+                if reason:
+                    outcomes.append(CompileResult(key, "runtime", "fallback", role, reason, (plan.path,)))
+                    continue
+            elif backend == "hip":
+                package = compiler.hip_package(schema)
                 if package is not None:
-                    hip_packages.setdefault(package, (inc_schema, "incumbent", []))[2].append(plan.path)
-            elif inc_lang == "triton":
-                triton_incumbent = True
-            elif inc_lang != "hsaco":
-                replay_incumbent = True
-        if triton_incumbent:
-            outcomes.append(
-                CompileResult(
-                    f"{plan.path} [incumbent]",
-                    "triton",
-                    "fallback",
-                    role="incumbent",
-                    reason=TRITON_STATIC_NOTE,
-                    covers=(plan.path,),
+                    hip_packages.setdefault(package, (schema, role, []))[2].append(plan.path)
+                continue
+            elif backend in ("triton", "hsaco"):
+                status, note = (
+                    ("fallback", TRITON_STATIC_NOTE)
+                    if backend == "triton"
+                    else ("cached", HSACO_PRECOMPILED_NOTE)
                 )
-            )
-        replay_baseline = bool(baseline_workloads)
-        trials = sum(len(w.trace_calls) or 1 for w in plan.workloads)
-        if replay_candidate:
-            call = functools.partial(
-                replay_plan,
-                plan,
-                profile,
-                replay_candidate=True,
-                replay_baseline=False,
-                replay_incumbent=False,
-            )
-            replays.append(
-                CompileTask(plan.path, "flydsl", call, role="candidate", cost=trials, covers=(plan.path,))
-            )
-        if replay_baseline:
-            call = functools.partial(
-                replay_plan,
-                plan,
-                profile,
-                replay_candidate=False,
-                replay_baseline=True,
-                replay_incumbent=False,
-            )
-            replays.append(
-                CompileTask(
-                    f"{plan.path} [baseline]",
-                    "flydsl",
-                    call,
-                    role="baseline",
-                    cost=trials,
-                    covers=(plan.path,),
-                )
-            )
-        if replay_incumbent:
-            call = functools.partial(
-                replay_plan,
-                plan,
-                profile,
-                replay_candidate=False,
-                replay_baseline=False,
-                replay_incumbent=True,
-            )
-            replays.append(
-                CompileTask(
-                    f"{plan.path} [incumbent]",
-                    "flydsl",
-                    call,
-                    role="incumbent",
-                    cost=trials,
-                    covers=(plan.path,),
-                )
-            )
+                outcomes.append(CompileResult(key, backend, status, role, note, (plan.path,)))
+                continue
+            trials = sum(len(w.trace_calls) or 1 for w in workloads)
+            call = functools.partial(replay_plan, replace(plan, workloads=tuple(workloads)), profile, role)
+            replays.append(CompileTask(key, "flydsl", call, role=role, cost=trials, covers=(plan.path,)))
     tasks = [
         CompileTask(
             module,
@@ -313,179 +234,67 @@ def several_ranks_reason(ranks: int, commands: list[tuple[str, ...]]) -> str:
 
 
 def replay_plan(
-    plan: SchemaPlan,
-    profile: MeasurementProfile,
-    compiler: Compiler,
-    *,
-    replay_candidate: bool = True,
-    replay_baseline: bool = True,
-    replay_incumbent: bool = True,
-) -> list[CompileResult]:
-    import torch
-
-    from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
-
-    device = torch.device("cuda", 0)
-    with compiler.compile_context():
-        torch.empty(0, device=device)
-    schema = plan.schema
-    bench_type = OpBench.for_op(schema.op_type)
-    torch.set_grad_enabled(False)
-    setup_fallbacks: list[str] = []
-    try:
-        with compiler.compile_context():
-            bench_type.setup(schema)
-    except Exception as error:
-        setup_fallbacks.append(f"setup: {message(error)}")
-    results: list[CompileResult] = []
-    candidate = BuiltKernel(schema, None, device)
-    if replay_candidate:
-        try:
-            with compiler.compile_context():
-                candidate = BuiltKernel.build(schema, device)
-        except Exception as error:
-            why = f"the Candidate did not build on the CPU: {message(error)}"
-            results.append(
-                CompileResult(
-                    plan.path,
-                    "flydsl",
-                    "fallback",
-                    role="candidate",
-                    reason=why,
-                    covers=(plan.path,),
-                    fallbacks=tuple([*setup_fallbacks, why]),
-                )
-            )
-            replay_candidate = False
-    bench = bench_type(plan.path, candidate, profile, device)
-    if replay_candidate:
-        results.append(
-            _replay_role(
-                compiler,
-                plan.path,
-                plan.path,
-                "candidate",
-                bench,
-                plan.workloads,
-                lambda workload, inputs, sizes: candidate.bind(inputs, workload.key.axes, sizes)(),
-                device,
-                setup_fallbacks,
-            )
-        )
-    if replay_baseline:
-        baseline_workloads = [w for w in plan.workloads if isinstance(w.opponent, BaselineOpponent)]
-        if baseline_workloads:
-            results.append(
-                _replay_role(
-                    compiler,
-                    f"{plan.path} [baseline]",
-                    plan.path,
-                    "baseline",
-                    bench,
-                    baseline_workloads,
-                    lambda workload, inputs, sizes: _run_opponent(bench, workload, inputs, sizes),
-                    device,
-                    setup_fallbacks,
-                )
-            )
-    if replay_incumbent:
-        incumbent_workloads = [
-            w
-            for w in plan.workloads
-            if isinstance(w.opponent, IncumbentOpponent)
-            and (
-                w.opponent.schema.kernel is None
-                or w.opponent.schema.kernel.language not in ("hip", "triton", "hsaco")
-            )
-        ]
-        if incumbent_workloads:
-            results.append(
-                _replay_role(
-                    compiler,
-                    f"{plan.path} [incumbent]",
-                    plan.path,
-                    "incumbent",
-                    bench,
-                    incumbent_workloads,
-                    lambda workload, inputs, sizes: _run_opponent(bench, workload, inputs, sizes),
-                    device,
-                    setup_fallbacks,
-                )
-            )
-    return results
-
-
-def _replay_role(
-    compiler: Compiler,
-    key: str,
-    schema_path: str,
-    role: str,
-    bench: Any,
-    workloads: Iterable[Any],
-    invoke: Any,
-    device: Any,
-    initial_fallbacks: list[str],
+    plan: SchemaPlan, profile: MeasurementProfile, role: str, compiler: Compiler
 ) -> CompileResult:
     import torch
 
-    started_ns = time.time_ns()
-    started_mono = time.monotonic()
-    fallbacks = list(initial_fallbacks)
-    requested: set[Any] = set()
-    calls = 0
-    for workload in workloads:
-        sampler = bench.sampler(workload)
-        for trial in replay_trials(sampler):
-            sizes = sampler.sizes_of(trial)
-            kernels: set[Any] = set()
-            try:
-                drawn = sampler.draw_meta(trial)
-                strides = device_strides(drawn)
-                with compiler.compile_context() as kernels:
-                    inputs = {
-                        name: torch.empty_strided(
-                            value.shape, strides[name], dtype=value.dtype, device=device
-                        )
-                        if name in strides
-                        else value
-                        for name, value in drawn.items()
-                    }
-                    invoke(workload, inputs, sizes)
-            except Exception as error:
-                fallbacks.append(f"the {role} at {workload.key}: {message(error)}")
-                requested |= kernels
-            else:
-                requested |= kernels
-                calls += 1
-    written, reused = compiler.verify_flydsl_artifacts(requested, started_ns)
-    unique_fallbacks = tuple(dict.fromkeys(fallbacks))
-    joined = "; ".join(unique_fallbacks)
-    if written:
-        status, reason = "compiled", (f"left to the GPU: {joined}" if joined else "")
-    elif reused:
-        status, reason = "cached", (f"left to the GPU: {joined}" if joined else "")
-    else:
-        status = "fallback"
-        reason = joined or "no compiled FlyDSL artifact on disk: the GPU compiles at its first call"
+    from aklr.core.runtime.dispatch import KernelDispatcher
+    from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
+
+    device = torch.device("cuda", 0)
+    schema = plan.schema
+    bench_type = OpBench.for_op(schema.op_type)
+    fallbacks = []
+    requested = set()
+    with torch.no_grad():
+        try:
+            with compiler.compile_context():
+                if role == "baseline":
+                    bench_type.setup(schema)
+                candidate = (
+                    BuiltKernel.build(schema, device)
+                    if role == "candidate"
+                    else BuiltKernel(schema, KernelDispatcher(schema), device)
+                )
+        except Exception as error:
+            return CompileResult(plan.path, "flydsl", "fallback", role, message(error))
+        bench = bench_type(plan.path, candidate, profile, device)
+        for workload in plan.workloads:
+            sampler = bench.sampler(workload)
+            for trial in replay_trials(sampler):
+                try:
+                    sizes = sampler.sizes_of(trial)
+                    drawn = sampler.draw_meta(trial)
+                    strides = device_strides(drawn)
+                    with compiler.compile_context() as kernels:
+                        inputs = {
+                            name: torch.empty_strided(
+                                value.shape, strides[name], dtype=value.dtype, device=device
+                            )
+                            if name in strides
+                            else value
+                            for name, value in drawn.items()
+                        }
+                        if role == "candidate":
+                            bound = candidate.bind(inputs, workload.key.axes, sizes)
+                        else:
+                            bound = workload.opponent.bind(bench, inputs, workload.key, sizes)
+                        if bound is not None:
+                            bound()
+                    requested.update(kernels)
+                except Exception as error:
+                    fallbacks.append(f"the {role} at {workload.key}: {message(error)}")
+    if not requested and not fallbacks:
+        fallbacks.append("no FlyDSL specialization requested")
     return CompileResult(
-        key,
+        plan.path,
         "flydsl",
-        status,
-        role=role,
-        reason=reason,
-        covers=(schema_path,),
-        written=written,
-        reused=reused,
-        calls=calls,
-        fallbacks=unique_fallbacks,
-        elapsed_secs=round(time.monotonic() - started_mono, 1),
+        "requested" if requested else "fallback",
+        role,
+        reason="; ".join(fallbacks[:3]),
+        calls=len(requested),
+        fallbacks=tuple(fallbacks),
     )
-
-
-def _run_opponent(bench: Any, workload: Any, inputs: dict[str, Any], sizes: dict[str, int]) -> None:
-    bound = workload.opponent.bind(bench, inputs, workload.key, sizes)
-    if bound is not None:
-        bound()
 
 
 def message(error: BaseException) -> str:

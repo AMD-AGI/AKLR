@@ -4,8 +4,6 @@
 """Calls a CPU worker runs under ``Compiler.compile_context`` to test official FlyDSL dry-run behavior
 without monkey-patching FlyDSL or Triton drivers."""
 
-import time
-
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 import torch
@@ -45,19 +43,15 @@ def second(n: fx.Int32, stream: fx.Stream = DEFAULT_STREAM):
 
 def flydsl_direct_launch(compiler):
     """Direct @flyc.jit launch under unmodified official aiter dry_run: compiles to disk."""
-    started_ns = time.time_ns()
     with compiler.compile_context() as kernels:
         first(8)
         second(8)
-    written, reused = compiler.verify_flydsl_artifacts(kernels, started_ns)
-    status = "compiled" if written else ("cached" if reused else "fallback")
-    return CompileResult("direct", "flydsl", status, written=written, reused=reused, calls=2)
+    return CompileResult("direct", "flydsl", "requested", calls=len(kernels))
 
 
 def flydsl_compile_then_call_fallback(compiler):
     """flyc.compile(...) returns None under official COMPILE_ONLY=1: stage 1 compiles to disk, calling None
     explicitly falls back without monkey-patching FlyDSL."""
-    started_ns = time.time_ns()
     fallbacks = []
     with compiler.compile_context() as kernels:
         try:
@@ -65,16 +59,12 @@ def flydsl_compile_then_call_fallback(compiler):
             flyc.compile(second, 8)(8)
         except TypeError as error:
             fallbacks.append(f"TypeError: {error}")
-    written, reused = compiler.verify_flydsl_artifacts(kernels, started_ns)
-    status = "compiled" if written else ("cached" if reused else "fallback")
     return CompileResult(
         "staged",
         "flydsl",
-        status,
+        "fallback",
         reason="; ".join(fallbacks),
-        written=written,
-        reused=reused,
-        calls=1,
+        calls=len(kernels),
         fallbacks=tuple(fallbacks),
     )
 

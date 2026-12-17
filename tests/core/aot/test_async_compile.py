@@ -354,3 +354,14 @@ def test_the_cpus_and_memory_are_the_tightest_known_limits(tmp_path, files, budg
 )
 def test_the_default_workers_fit_the_cpus_and_memory(cpus, memory, workers):
     assert default_workers(cpus, memory) == workers
+
+
+def test_cancelled_queued_work_does_not_block_the_next_submission():
+    release = Event()
+    with AsyncCompile(1) as pool:
+        first = pool.submit("first", release.wait, 10)
+        assert pool.submit("cancelled", int, 1).cancel()
+        last = pool.submit("last", int, 2)
+        release.set()
+        assert first.result(timeout=2)
+        assert last.result(timeout=2) == 2

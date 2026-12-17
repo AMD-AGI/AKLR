@@ -445,3 +445,29 @@ def test_a_load_refuses_any_bad_triton_group_shard_and_writes_nothing(tmp_path, 
         load(artifact, caches(target), MI355X, binding=BINDING, triton_groups=shards)
     assert not target.exists() or not files_under(target)
     assert not list(target.rglob(".aklr-restore-*"))
+
+
+def test_snapshot_detects_replaced_library_with_identical_metadata(built):
+    source, artifact = built
+    module = source / "aiter-jit/module_gemm.so"
+    before = snapshot(module.parent)
+    stat = module.stat()
+    module.write_bytes(b"change")
+    os.utime(module, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    save(artifact, caches(source), MI355X, since={"aiter-jit": before})
+    with tarfile.open(artifact / ARCHIVE) as archive:
+        assert archive.extractfile("aiter-jit/module_gemm.so").read() == b"change"
+
+
+@pytest.mark.parametrize("suffix", ["cache", "../cache"])
+def test_load_checks_each_directory_before_following_parent_components(tmp_path, built, suffix):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    outside = tmp_path / "outside"
+    write(outside, {"dir/sentinel": "original"})
+    link = tmp_path / "link"
+    link.symlink_to(outside / "dir")
+    with pytest.raises(ArtifactError, match="symlink"):
+        load(artifact, caches(link / suffix), MI355X)
+    assert files_under(outside) == {"dir/sentinel"}
+    assert (outside / "dir/sentinel").read_text() == "original"
