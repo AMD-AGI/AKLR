@@ -14,7 +14,6 @@ from pydantic import Field
 
 from aklr.core.common.frozen_model import frozen_dataclass
 from aklr.core.contract.spec import WorkloadSpec
-from aklr.core.validation.validators.bench._gpu_activity import GpuUtilization
 from aklr.core.validation.validators.bench._judge._verdict import SchemaVerdict, WorkloadRecord
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._plan._threshold import Threshold
@@ -43,7 +42,6 @@ class BenchReport(ValidatorReport, name="bench"):
     evaluations: dict[str, dict[str, WorkloadSpec]] = Field(default_factory=dict)
     skipped_schemas: dict[str, str] = Field(default_factory=dict)
     soft_admissions: tuple[str, ...] = ()
-    gpu_utilization: GpuUtilization | None = None
 
     @classmethod
     def from_verdicts(cls, verdicts: Sequence[SchemaVerdict], profile: MeasurementProfile) -> BenchReport:
@@ -69,8 +67,6 @@ class BenchReport(ValidatorReport, name="bench"):
                 f"{len(self.soft_admissions)} schemas admitted at Soft Entry only:"
                 f" no workload reached Hard Entry ({self.bars[Threshold.HARD_ENTRY]})"
             )
-        if self.gpu_utilization is not None:
-            lines.append(self.gpu_utilization.summary())
         return lines
 
     def record_blocks(self) -> list[Block]:
@@ -98,11 +94,8 @@ class BenchReport(ValidatorReport, name="bench"):
             f" Hard Entry {self.bars[Threshold.HARD_ENTRY]}, Soft Entry {self.bars[Threshold.SOFT_ENTRY]},"
             f" Retain {self.bars[Threshold.RETAIN]}"
         )
-        blocks: list[Block] = [Paragraph(escape(profile))]
-        if self.gpu_utilization is not None:
-            utilization = self.gpu_utilization
-            blocks.append(Paragraph(escape(f"{utilization.summary()}: {utilization.per_device()}")))
-        blocks.append(
+        blocks: list[Block] = [
+            Paragraph(escape(profile)),
             Table(
                 (
                     "schema",
@@ -116,8 +109,8 @@ class BenchReport(ValidatorReport, name="bench"):
                     "inputs",
                 ),
                 tuple(rows),
-            )
-        )
+            ),
+        ]
         if self.demotions:
             blocks += [Heading(4, "Demotions"), BulletList(tuple(f.markdown_item() for f in self.demotions))]
         if self.skipped_schemas:

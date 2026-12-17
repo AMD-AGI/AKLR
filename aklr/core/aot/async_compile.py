@@ -1,40 +1,39 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""One bounded pool of compile work, as PyTorch Inductor's ``AsyncCompile`` keeps one: work submitted by key
-runs once, its Future shared by every submission of the key, holding as many of the pool's slots as it asks; a
-compile in a process of its own runs in a session of its own, is killed with its whole process group past its
-timeout, and starts only while the pool's time budget lasts; ``wait`` waits for all of it and raises the first
-failure."""
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import os
+import pickle
 import signal
 import subprocess
+import sys
 import tempfile
 import time
+import traceback
 from collections import deque
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from contextlib import ExitStack
+from dataclasses import asdict, dataclass, replace
+from functools import partial
 from pathlib import Path
 from threading import Condition, Lock
 from typing import IO, Any, Self
 
-__all__ = ["AsyncCompile", "ProcessResult", "available_resources", "default_workers"]
+from aklr.core.aot._backends import AiterBackend, FlyDSLBackend, HipBackend
+from aklr.core.aot.compilation import AOTBackend, CompileOutcome, CompileRequest, CompileTask
+from aklr.core.platform.device import DeviceTarget
 
-CPUS_PER_WORKER = 8
-MEMORY_PER_WORKER = 16 * 2**30
-LOG_TAIL = 2000
+__all__ = ["compile", "AsyncCompile", "ProcessResult"]
 
 
 @dataclass(frozen=True)
 class ProcessResult:
-    """How a compile in a process of its own ended: its exit status (None if it never started or was killed),
-    whether its timeout or the budget stopped it, the end of its output, and why it did not start."""
-
     key: Hashable
     returncode: int | None
     elapsed_secs: float
@@ -44,43 +43,9 @@ class ProcessResult:
     error: str | None = None
 
 
-def available_resources(
-    cgroup: Path = Path("/sys/fs/cgroup"), meminfo: Path = Path("/proc/meminfo")
-) -> tuple[int, int]:
-    """The CPUs and bytes of memory this process may use: the tightest of its CPU affinity, the cgroup's (v2
-    or v1) CPU quota and memory limit, and the memory available."""
-    cpus = len(os.sched_getaffinity(0))
-    quota = read_numbers(cgroup / "cpu.max") or read_numbers(
-        cgroup / "cpu/cpu.cfs_quota_us", cgroup / "cpu/cpu.cfs_period_us"
-    )
-    if len(quota) == 2 and quota[0] > 0 and quota[1] > 0:
-        cpus = min(cpus, max(1, quota[0] // quota[1]))
-    fields = dict(line.split(":", 1) for line in meminfo.read_text().splitlines() if ":" in line)
-    memory = int(fields["MemAvailable"].split()[0]) * 1024
-    limit = read_numbers(cgroup / "memory.max") or read_numbers(cgroup / "memory/memory.limit_in_bytes")
-    if len(limit) == 1 and limit[0] > 0:
-        memory = min(memory, limit[0])
-    return cpus, memory
-
-
-def read_numbers(*files: Path) -> list[int]:
-    try:
-        return [int(word) for file in files for word in file.read_text().split()]
-    except (OSError, ValueError):
-        return []
-
-
-def default_workers(cpus: int, memory: int) -> int:
-    """Compiles at once: one for each 8 CPUs and 16 GiB, at least one."""
-    return max(1, min(cpus // CPUS_PER_WORKER, memory // MEMORY_PER_WORKER))
-
-
 class AsyncCompile:
-    """``workers`` compiles at once (by default :func:`default_workers` of :func:`available_resources`); no
-    process starts once ``budget_secs`` from now have passed."""
-
     def __init__(self, workers: int | None = None, *, budget_secs: float | None = None) -> None:
-        self.workers = workers or default_workers(*available_resources())
+        self.workers = 1 if workers is None else workers
         self.deadline = None if budget_secs is None else time.monotonic() + budget_secs
         self._pool = ThreadPoolExecutor(max_workers=self.workers)
         self._futures: dict[Hashable, Future[Any]] = {}
@@ -101,9 +66,6 @@ class AsyncCompile:
     def submit(
         self, key: Hashable, fn: Callable[..., Any], /, *args: Any, slots: int = 1, **kwargs: Any
     ) -> Future[Any]:
-        """``fn(*args, **kwargs)`` in the pool, in the order submitted, once it holds ``slots`` of the
-        ``workers`` slots (1 to ``workers``), so a unit that runs several jobs counts for them; the Future of
-        the first submission of ``key``, which runs once."""
         need = min(max(1, slots), self.workers)
         with self._lock:
             if self._closed:
@@ -125,7 +87,6 @@ class AsyncCompile:
     def _run_holding(
         self, ticket: object, need: int, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> Any:
-        """``fn(*args, **kwargs)`` while holding ``need`` slots, given back however it ends."""
         with self._slots_freed:
             try:
                 while self._waiters[0] is not ticket or self._used_slots + need > self.workers:
@@ -150,9 +111,6 @@ class AsyncCompile:
         log_path: Path | None = None,
         timeout_secs: float | None = None,
     ) -> ProcessResult:
-        """Runs ``argv`` in a session of its own with ``env`` (this process's by default), its output to
-        ``log_path``, until it exits or ``timeout_secs`` (cut to what the budget leaves) pass; then kills its
-        process group, whatever it left running."""
         started = time.monotonic()
         remaining = timeout_secs
         if self.deadline is not None:
@@ -180,14 +138,13 @@ class AsyncCompile:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait()
-            log.seek(0)
-            tail = log.read()[-LOG_TAIL:].decode(errors="replace")
+            size = log.seek(0, os.SEEK_END)
+            log.seek(max(0, size - 2000))
+            tail = log.read().decode(errors="replace")
         elapsed = round(time.monotonic() - started, 1)
         return ProcessResult(key, returncode, elapsed, timed_out=timed_out, log_tail=tail)
 
     def wait(self) -> list[Any]:
-        """Waits for every unit submitted so far, returning their results in submission order and raising
-        the first failure, if any."""
         with self._lock:
             futures = list(self._futures.values())
         wait(futures)
@@ -196,7 +153,6 @@ class AsyncCompile:
 
 @contextlib.contextmanager
 def log_file(path: Path | None) -> Iterator[IO[bytes]]:
-    """``path`` opened to write and read back, else a temporary file."""
     stream: IO[bytes]
     if path is None:
         stream = tempfile.TemporaryFile()
@@ -205,3 +161,187 @@ def log_file(path: Path | None) -> Iterator[IO[bytes]]:
         stream = path.open("w+b")
     with stream:
         yield stream
+
+
+def compile(
+    tasks: Iterable[CompileTask | CompileRequest],
+    *,
+    target: DeviceTarget,
+    workers: int | None = None,
+    timeout_secs: float = 1800.0,
+    budget_secs: float | None = None,
+    scratch: Path | None = None,
+    jobs_per_worker: int | None = None,
+) -> tuple[CompileOutcome, ...]:
+    AOTBackend.check_target(target)
+    results: list[CompileOutcome] = []
+    first: dict[tuple[str, str], CompileTask] = {}
+    for item in tasks:
+        task = _task_of(item) if isinstance(item, CompileRequest) else item
+        if isinstance(task, CompileOutcome):
+            results.append(task)
+            continue
+        owner = first.setdefault((task.backend, task.key), task)
+        first[task.backend, task.key] = replace(
+            owner, covers=tuple(dict.fromkeys(owner.covers + task.covers))
+        )
+    ordered = sorted(first.values(), key=lambda task: (task.heavy, task.cost), reverse=True)
+    with ExitStack() as stack:
+        if scratch is not None:
+            scratch.mkdir(parents=True, exist_ok=True)
+        scratch = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="aot-", dir=scratch)))
+        compiling = stack.enter_context(AsyncCompile(workers, budget_secs=budget_secs))
+        heavy_slots = max(1, compiling.workers // 2)
+        replay_env = None
+        if core_task := AiterBackend.preparation(ordered):
+            core_results, extra = _run(target, compiling, core_task, scratch, dict(os.environ), timeout_secs)
+            results.append(core_results)
+            replay_env = extra.get("replay_env")
+        for task in ordered:
+            task_slots = heavy_slots if task.heavy else 1
+            env = _environment(task, replay_env, jobs_per_worker, task_slots)
+            compiling.submit(
+                (task.backend, task.key),
+                _run,
+                target,
+                compiling,
+                task,
+                scratch,
+                env,
+                timeout_secs,
+                slots=task_slots,
+            )
+        for task_results, _ in compiling.wait():
+            results.append(task_results)
+    return tuple(results)
+
+
+def _task_of(request: CompileRequest) -> CompileTask | CompileOutcome:
+    covers = request.covers or (request.key,)
+    kernel = None if request.schema is None else request.schema.kernel
+    language = "unknown" if kernel is None else kernel.language
+    if request.ranks > 1:
+        reason = (
+            f"{request.ranks} ranks: the dry run replays one process, so these calls compile at their first call"
+            " on the GPU"
+        )
+        return CompileOutcome(request.key, language, "fallback", request.role, reason, covers)
+    if request.schema is None or language == "flydsl":
+        run = partial(FlyDSLBackend.replay, calls=request.calls, key=request.key, role=request.role)
+        return CompileTask(request.key, "flydsl", run, request.role, request.cost, covers=covers)
+    if kernel is None:
+        return CompileOutcome(
+            request.key, language, "skipped", request.role, "the schema has no kernel", covers
+        )
+    if language == "hsaco":
+        return CompileOutcome(request.key, language, "cached", request.role, "embedded HSACO", covers)
+    if language == "hip" and (package := HipBackend.package(request.schema)):
+        run = partial(HipBackend.compile, schema=request.schema, role=request.role)
+        return CompileTask(package, "hip", run, request.role, request.cost, covers=covers)
+    reason = f"{language} compiles at its first call on the GPU, unless static extraction compiled it already"
+    return CompileOutcome(request.key, language, "fallback", request.role, reason, covers)
+
+
+def _environment(
+    task: CompileTask, replay_env: Mapping[str, Any] | None, jobs_per_worker: int | None, slots: int
+) -> dict[str, str]:
+    env = dict(os.environ)
+    if task.backend == "flydsl" and replay_env is not None:
+        env = {name: value for name, value in env.items() if name not in replay_env["unset"]}
+        env |= replay_env["set"]
+    if jobs_per_worker is not None:
+        env.setdefault("OMP_NUM_THREADS", str(jobs_per_worker))
+        env.setdefault("MAX_JOBS", str(jobs_per_worker * slots))
+        env.setdefault("AITER_MAX_JOBS", env["MAX_JOBS"])
+    return env
+
+
+def _run(
+    target: DeviceTarget,
+    compiling: AsyncCompile,
+    task: CompileTask,
+    scratch: Path,
+    env: Mapping[str, str],
+    timeout_secs: float,
+) -> tuple[CompileOutcome, dict[str, Any]]:
+    name = hashlib.sha256(f"{task.backend}:{task.key}".encode()).hexdigest()
+    request, result_file = scratch / f"{name}.request", scratch / f"{name}.json"
+    try:
+        request.write_bytes(pickle.dumps((target, AOTBackend.resolve(task.backend), task.run)))
+    except Exception as error:
+        reason = f"the task could not be handed to a worker: {error}"
+        return CompileOutcome(
+            task.key, task.backend, "failed", role=task.role, reason=reason, covers=task.covers
+        ), {}
+    argv = [
+        sys.executable,
+        "-c",
+        "from aklr.core.aot.async_compile import _worker_main; _worker_main()",
+        str(request),
+        str(result_file),
+    ]
+
+    def execute(environment: Mapping[str, str], limit: float) -> tuple[CompileOutcome, dict[str, Any]]:
+        result_file.unlink(missing_ok=True)
+        process = compiling.run_subprocess(
+            task.key, argv, env=environment, log_path=scratch / f"{name}.log", timeout_secs=limit
+        )
+        try:
+            record = json.loads(result_file.read_text())
+        except (OSError, ValueError):
+            record = {}
+        return _results_of(task, process, record), record.get("extra", {})
+
+    started = time.monotonic()
+    result, extra = execute(env, timeout_secs)
+    if result.status != "requested":
+        return result, extra
+
+    def replay(**settings: str) -> tuple[CompileOutcome, dict[str, Any]]:
+        remaining = max(0.0, timeout_secs - (time.monotonic() - started))
+        return execute({**env, **settings}, remaining)
+
+    checked = AOTBackend.resolve(task.backend).verify(result, extra, replay)
+    return replace(checked, elapsed_secs=round(time.monotonic() - started, 1)), {}
+
+
+def _results_of(task: CompileTask, process: ProcessResult, record: Mapping[str, Any]) -> CompileOutcome:
+    tail = " ".join(process.log_tail.split())[-1500:]
+    result = CompileOutcome(
+        task.key, task.backend, "failed", task.role, covers=task.covers, elapsed_secs=process.elapsed_secs
+    )
+    if process.not_started:
+        return replace(result, status="not_started", reason=process.error or "")
+    if process.timed_out:
+        return replace(result, status="timed_out", reason=f"stopped after {process.elapsed_secs} s: {tail}")
+    if process.error is not None:
+        return replace(result, reason=f"the worker did not start: {process.error}")
+    if record.get("error"):
+        return replace(result, reason=record["error"])
+    if process.returncode != 0 or "result" not in record:
+        return replace(result, reason=f"the worker ended with exit {process.returncode}: {tail}")
+    item = CompileOutcome(**record["result"])
+    return replace(
+        item,
+        key=task.key,
+        role=item.role or task.role,
+        covers=tuple(item.covers or task.covers),
+        fallbacks=tuple(item.fallbacks[:20]),
+        elapsed_secs=process.elapsed_secs,
+    )
+
+
+def _worker_main() -> None:
+    request, result_file = map(Path, sys.argv[1:3])
+    target, backend_type, run = pickle.loads(request.read_bytes())
+    backend = backend_type(target)
+    record: dict[str, Any] = {}
+    try:
+        result = run(backend)
+        record["extra"] = backend.extra
+        record["result"] = asdict(result)
+    except Exception:
+        record["error"] = traceback.format_exc()[-1500:]
+    partial = result_file.with_name(f".{result_file.name}.partial")
+    partial.write_text(json.dumps(record))
+    partial.replace(result_file)

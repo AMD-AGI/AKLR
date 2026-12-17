@@ -10,17 +10,42 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
+from functools import wraps
 from http.client import HTTPException
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPSHandler, Request, build_opener
 
 # /dev/shm is the pod's, not the container's: what the tests leave here outlives a restarted container.
 DIAGNOSTICS = Path("/dev/shm/aklr-diagnostics")
+# A validation pod's checkout, reports archive and precompile: the same paths in the CPU and the GPU job, which
+# compiled entries record.
+VALIDATION_WORK = Path("/tmp/aklr-validation")
+# What validation_job.py reads.
+VALIDATION_VARIABLES = (
+    "JOB_DEVICE",
+    "STACK",
+    "IMAGE",
+    "BASE",
+    "TESTS",
+    "VALIDATE",
+    "VALIDATION_WORKERS",
+    "AKLR_BASELINE_AITER",
+    "REPORT_ARTIFACT",
+    "CHECK_ARTIFACT",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_ATTEMPT",
+    "PYTHONDONTWRITEBYTECODE",
+)
+CACHE_FILES = ("manifest.json", "aot-cache.tar")
+GATEWAY = "global.primus-safe.amd.com"
+GATEWAY_PORT = "2222"
 
 
 def gib(value):
@@ -122,18 +147,145 @@ def report_no_gpu(error, reports):
     return 1
 
 
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_cache(directory):
+    """The sha256sum lines of the precompile in directory, once it is this job's: regular files bound to its
+    commit, image, stack and base, the archive as manifest.json lists it."""
+    manifest, archive = (directory / name for name in CACHE_FILES)
+    for path in (manifest, archive):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"{path} is not a regular file")
+    content = json.loads(manifest.read_bytes())
+    for key, variable in (("commit", "GITHUB_SHA"), ("image", "IMAGE"), ("label", "STACK"), ("base", "BASE")):
+        if content["binding"].get(key) != os.environ.get(variable, ""):
+            raise ValueError(f"the precompile's {key} is not this job's {variable}")
+    listed, digest = content["archive"], sha256(archive)
+    if (listed["name"], listed["bytes"], listed["sha256"]) != (archive.name, archive.stat().st_size, digest):
+        raise ValueError(f"{archive} does not have the name, size and sha256 that {manifest.name} lists")
+    return f"{sha256(manifest)}  {manifest.name}\n{digest}  {archive.name}\n".encode()
+
+
+def report_member(member, destination):
+    """tarfile's data filter, for plain files and directories inside the reports only."""
+    name = PurePosixPath(member.name)
+    if not (member.isreg() or member.isdir()) or name.is_absolute() or ".." in name.parts:
+        raise ValueError(f"the reports hold {member.name!r}, not a file or directory inside them")
+    return tarfile.data_filter(member, destination)
+
+
+def retry_connection(operation):
+    @wraps(operation)
+    def run(*args, **kwargs):
+        for attempt in range(20):
+            try:
+                return operation(*args, **kwargs)
+            except (ConnectionError, subprocess.TimeoutExpired):
+                if attempt == 19:
+                    raise
+                time.sleep(30)
+
+    return run
+
+
+class Pod:
+    """OpenSSH commands for a single SaFE pod. Only the gateway and the job's key are trusted."""
+
+    def __init__(self, user, directory):
+        self.directory = directory
+        self.argv = [
+            "ssh",
+            "-T",
+            "-F",
+            "/dev/null",
+            "-i",
+            "id_ed25519",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "IdentityAgent=none",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "UserKnownHostsFile=known_hosts",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "ConnectTimeout=30",
+            "-o",
+            "ServerAliveInterval=60",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-p",
+            GATEWAY_PORT,
+            f"{user}@{GATEWAY}",
+        ]
+
+    def run(self, command, **streams):
+        result = subprocess.run(
+            [*self.argv, command],
+            cwd=self.directory,
+            env={"PATH": os.environ["PATH"], "LC_ALL": "C"},
+            stdout=streams.pop("stdout", subprocess.PIPE),
+            stderr=subprocess.PIPE,
+            timeout=600,
+            **streams,
+        )
+        if result.returncode:
+            reason = result.stderr.decode(errors="replace").strip()[-300:]
+            if result.returncode == 255 and not any(
+                message in reason
+                for message in (
+                    "Host key verification failed",
+                    "Permission denied",
+                    "HOST IDENTIFICATION HAS CHANGED",
+                )
+            ):
+                raise ConnectionError(reason)
+            raise RuntimeError(f"pod command {command!r} exited {result.returncode}: {reason}")
+        return result.stdout
+
+    @retry_connection
+    def command(self, command, data=b""):
+        self.run(command, input=data)
+
+    @retry_connection
+    def copy(self, local, remote, *, upload):
+        """On a disconnect, resume at the destination's byte count. The caller checks the digest."""
+        if upload:
+            offset = int(self.run(f"touch {remote} && stat -c %s {remote}", input=b""))
+            with local.open("rb") as stream:
+                stream.seek(offset)
+                self.run(f"cat >> {remote}", stdin=stream, stdout=subprocess.DEVNULL)
+        else:
+            with local.open("ab") as stream:
+                self.run(f"tail -c +{stream.tell() + 1} {remote}", stdin=subprocess.DEVNULL, stdout=stream)
+
+
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
-    URL = "https://global.primus-safe.amd.com/api/v1/workloads"
+    URL = f"https://{GATEWAY}/api/v1"
     # SaFE's certificate is signed by AMD's own CA.
     CA_URLS = (
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
     WORKSPACE = "crusoe-hyperloom-cicd"
+    CPU_WORKSPACE = "global-cpu"
     pending = None  # the minutes a job in SAFE_WORKSPACE waits for a node there
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
+    )
+    CPU_RESOURCES = dict(
+        replica=1, gpu="0", cpu="48", memory="256Gi", sharedMemory="64Gi", ephemeralStorage="240Gi"
     )
 
     def __init__(self):
@@ -141,11 +293,17 @@ class Deployment:
         # SAFE_JOB_NAME tells a matrix job's legs apart: they share GITHUB_JOB.
         job = env.get("SAFE_JOB_NAME") or env["GITHUB_JOB"]
         self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{job}"
+        # cpu or gpu in a validation job (validate()); unset in a test script's job, which takes GPUs.
+        self.device = env.get("JOB_DEVICE")
+        self.workload = "/workloads/" + quote(self.name, safe="")
+        self.marker = f"aklr-ci:{self.name}"
+        self.root = None
+        self.unsent = None
         fetch = ["curl", "-fsSL", "--retry", "3", "--proto", "=https", "--proto-redir", "=https"]
         certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
 
-    def api(self, method, suffix="", payload=None, allow=()):
+    def api(self, method, suffix, payload=None, allow=()):
         request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
         request.add_header("Content-Type", "application/json")
         # Unredirected: a redirect never receives the key.
@@ -171,10 +329,15 @@ class Deployment:
             time.sleep(2**retry)
 
     def create(self, script):
+        """Start the workload's pod on script. A validation job's pod gets VALIDATION_VARIABLES, in place of
+        PASS_ENV's, and leaves its reports for SSH."""
         env = os.environ
         source = base64.b64encode(Path(__file__).read_bytes()).decode()
-        command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" pod'
-        passed = {name: env[name] for name in env.get("PASS_ENV", "").split() if name in env}
+        names, mode = env.get("PASS_ENV", "").split(), "pod"
+        if self.root:
+            names, mode = VALIDATION_VARIABLES, "pod validation"
+        command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" {mode}'
+        passed = {name: env[name] for name in names if name in env}
         # off: no workspace volume (ci.yaml); readonly: /shared_nfs read-only, e.g. the e2e weights.
         storage = env.get("SAFE_WORKSPACE_STORAGE", "off")
         if storage not in {"off", "readonly"}:
@@ -183,7 +346,8 @@ class Deployment:
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
         # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
-        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
+        resources = self.CPU_RESOURCES if self.root and self.device == "cpu" else self.RESOURCES
+        memory = env.get("SAFE_MEMORY", resources["memory"])
         if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
             raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
         # SAFE_WORKSPACE, a workspace people develop in: the job asks as they do, at the default priority and with no
@@ -201,7 +365,7 @@ class Deployment:
             displayName=self.name,
             workspaceId=workspace,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[dict(self.RESOURCES, memory=memory)],
+            resources=[dict(resources, memory=memory)],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
@@ -217,20 +381,21 @@ class Deployment:
                 AKLR_REPO=f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}",
                 AKLR_COMMIT=env["GITHUB_SHA"],
                 AKLR_SCRIPT=base64.b64encode(script.encode()).decode(),
-                # The pod has RESOURCES' 96 CPUs, SGLang binds each GPU to its share of the node's.
-                SGLANG_SET_CPU_AFFINITY="0",
             ),
         )
+        if resources["gpu"] != "0":
+            # The pod has RESOURCES' 96 CPUs, SGLang binds each GPU to its share of the node's.
+            payload["env"]["SGLANG_SET_CPU_AFFINITY"] = "0"
         if own:
             # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
             payload["lowUtilizationExempt"] = True
         else:
             # SaFE removes it from the queue five minutes after the job gives up, should no job delete it.
             payload["pendingTimeout"] = (self.pending + 5) * 60
-        self.api("POST", payload=payload)
+        self.api("POST", "/workloads", payload=payload)
         # SaFE answers 404 for the first moments after it accepts a workload.
         for _ in range(30):
-            if self.api("GET", "/" + self.name, allow=(404,)):
+            if self.api("GET", self.workload, allow=(404,)):
                 break
             time.sleep(2)
         priority = env["AKLR_GPU_PRIORITY"] if own else "default"
@@ -240,34 +405,190 @@ class Deployment:
         # Twice: SaFE does not see a workload for the first moments after it accepts one, and
         # answers a DELETE the same with or without it.
         for wait in (5, 0):
-            self.api("DELETE", "/" + self.name)
+            self.api("DELETE", self.workload)
             time.sleep(wait)
         print(f"🧹 Deleted the workload {self.name}")
 
+    def validate(self):
+        """Run the validation job of JOB_DEVICE in the workload: its files in RUNNER_TEMP/<workload>, reports/
+        and precompile/ (manifest.json and aot-cache.tar). A GPU job's precompile is checked before its workload
+        is asked for; return the job's exit code."""
+        env = os.environ
+        workspace = {"cpu": self.CPU_WORKSPACE, "gpu": self.WORKSPACE}.get(self.device)
+        if not workspace or env.get("SAFE_WORKSPACE", self.WORKSPACE) != workspace:
+            raise ValueError(
+                f"JOB_DEVICE={self.device} in SAFE_WORKSPACE={env.get('SAFE_WORKSPACE')}: a validation job runs"
+                f" on cpu in {self.CPU_WORKSPACE} or on gpu in {self.WORKSPACE}"
+            )
+        self.known_hosts = env.get("SAFE_KNOWN_HOSTS", "")
+        gateway = f"[{GATEWAY}]:{GATEWAY_PORT}"
+        if not any(
+            len(fields) >= 3 and gateway in fields[0].split(",")
+            for fields in map(str.split, self.known_hosts.splitlines())
+        ):
+            raise ValueError(f"SAFE_KNOWN_HOSTS must pin {gateway} on this runner")
+        root = Path(env["RUNNER_TEMP"], self.name).absolute()
+        # Nothing is read or written through a link: every component as given, the one before a .. too.
+        for path in (*reversed(root.parents), root, root / "precompile", root / "reports"):
+            if path.is_symlink():
+                raise ValueError(f"{path} is a symbolic link")
+        if (root / "reports").exists() or self.device == "cpu" and (root / "precompile").exists():
+            raise ValueError(f"{root} holds the files of an earlier run")
+        root.mkdir(mode=0o700, exist_ok=True)
+        script = f"export PRECOMPILE_DIR={VALIDATION_WORK}/precompile\n"
+        if self.device == "gpu":  # until send() publishes the precompile
+            self.unsent = check_cache(root / "precompile")
+            script += 'until test -d "$PRECOMPILE_DIR"; do sleep 5; done\n'
+        self.root = root
+        self.create(script + "exec python3 .github/scripts/validation_job.py\n")
+        return self.collect(root / "reports")
+
+    def revoke(self):
+        """Remove this attempt's temporary keys, including any left by cancellation."""
+        offset = 0
+        owned = []
+        while True:
+            page = self.api("GET", f"/publickeys?limit=100&offset={offset}")
+            keys = page["items"]
+            for key in keys:
+                fields = (key.get("publicKey") or "").split()
+                if (
+                    key.get("description") == self.marker
+                    and len(fields) == 3
+                    and fields[0] == "ssh-ed25519"
+                    and fields[2] == self.marker
+                ):
+                    owned.append(int(key["id"]))
+            offset += len(keys)
+            if offset >= page["totalCount"]:
+                break
+            if not keys:
+                raise RuntimeError("SaFE returned an incomplete list of public keys")
+        for key_id in owned:
+            self.api("DELETE", f"/publickeys/{key_id}", allow=(404,))
+
+    def ssh_user(self, pod):
+        workspace = os.environ.get("SAFE_WORKSPACE", self.WORKSPACE)
+        owner = self.api("GET", "/users/self")["id"]
+        state = self.api("GET", self.workload)
+        expected = {
+            "workloadId": self.name,
+            "displayName": self.name,
+            "userId": owner,
+            "workspaceId": workspace,
+            "phase": "Running",
+        }
+        if (
+            not owner
+            or any(state.get(k) != v for k, v in expected.items())
+            or state["groupVersionKind"]["kind"] != "Deployment"
+        ):
+            raise ValueError(f"unexpected deployment for {self.name}")
+        (current,) = state["pods"]
+        if current["phase"] != "Running" or current["podId"] != pod:
+            raise ValueError(f"pod {pod} is no longer running")
+        match = re.fullmatch(
+            r"ssh -o ServerAliveInterval=[0-9]+ "
+            r"([A-Za-z0-9][A-Za-z0-9_-]*\.(?P<pod>[A-Za-z0-9_-]+)\.[A-Za-z0-9_.-]+\.bash\.(?P<workspace>[A-Za-z0-9_-]+))"
+            + re.escape(f"@{GATEWAY} -p {GATEWAY_PORT}"),
+            current["sshCommand"],
+        )
+        if not match or match["pod"] != pod or match["workspace"] != workspace:
+            raise ValueError(f"unexpected SSH destination for {pod} in {workspace}")
+        return match[1]
+
+    @contextmanager
+    def session(self, pod):
+        user = self.ssh_user(pod)
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            Path(directory, "known_hosts").write_text(self.known_hosts)
+            subprocess.run(
+                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", self.marker, "-f", "id_ed25519"],
+                cwd=directory,
+                check=True,
+                timeout=60,
+            )
+            public = Path(directory, "id_ed25519.pub").read_text().strip()
+            try:
+                self.api(
+                    "POST", "/publickeys", dict(name=self.marker, description=self.marker, publicKey=public)
+                )
+                yield Pod(user, directory)
+            finally:
+                self.revoke()
+
+    def send(self, pod):
+        """Publish the precompile at the pod's PRECOMPILE_DIR, whole and checked, once."""
+        published = VALIDATION_WORK / "precompile"
+        incoming = f"{published}.incoming"
+        with self.session(pod) as session:
+            session.command(f"mkdir -p {incoming}")
+            for name in CACHE_FILES:
+                session.copy(self.root / "precompile" / name, f"{incoming}/{name}", upload=True)
+            session.command(
+                f"if test -d {published}; then cd {published} && sha256sum --check --status; "
+                f"else cd {incoming} && sha256sum --check --status && mv -T {incoming} {published}; fi",
+                self.unsent,
+            )
+        self.unsent = None
+
+    def receive(self, pod, reports, checksum, code):
+        """Publish the pod's reports at reports and, after a passed CPU validation, its precompile."""
+        with self.session(pod) as session, tempfile.TemporaryDirectory(dir=self.root) as staging:
+            archive, unpacked = Path(staging, "reports.tar.gz"), Path(staging, "reports")
+            session.copy(archive, f"{VALIDATION_WORK}/reports.tar.gz", upload=False)
+            if sha256(archive) != checksum:
+                raise ValueError("The reports archive is not the one the pod logged")
+            unpacked.mkdir()
+            with tarfile.open(archive) as tar:
+                tar.extractall(unpacked, filter=report_member)
+            unpacked.rename(reports)
+            if self.device == "cpu" and os.environ.get("VALIDATE") == "true" and code == 0:
+                cache = Path(staging, "precompile")
+                cache.mkdir()
+                for name in CACHE_FILES:
+                    session.copy(cache / name, f"{VALIDATION_WORK}/precompile/{name}", upload=False)
+                check_cache(cache)
+                cache.rename(self.root / "precompile")
+
     def collect(self, reports):
-        """Print the workload's progress and test output, unpack the reports, return the exit code."""
-        reports.mkdir(parents=True, exist_ok=True)
+        """Print the workload's progress and test output, unpack the reports, return the exit code.
+
+        A validation job works over the pod's SSH: send() runs while the pod takes SSH, and receive() brings
+        the reports to reports."""
+        if not self.root:
+            reports.mkdir(parents=True, exist_ok=True)
         shown = pod = boot = ""
         printed = deadline = 0
         placed = time.time() + 60 * (self.pending or 0)
         while True:
-            state = self.api("GET", "/" + self.name, allow=(404,))
+            state = self.api("GET", self.workload, allow=(404,))
             if not state or state["phase"] in {"Stopped", "Failed", "Succeeded"}:
                 raise RuntimeError(f"Workload {self.name} ended before the tests: {state and state['phase']}")
             status = f"{state['phase']} {state.get('message') or ''}".strip()
             pods = state.get("pods") or []
             lines = []
-            if pods and "Running" in (state["phase"], pods[0].get("phase")):
+            running = pods and "Running" in (state["phase"], pods[0].get("phase"))
+            if (
+                running
+                and self.root
+                and not (state["phase"] == pods[0].get("phase") == "Running" and pods[0].get("sshCommand"))
+            ):
+                deadline = deadline or time.time() + 15 * 60
+                status += " (waiting for SSH)"
+            elif running:
                 if pod and pods[0]["podId"] != pod:
-                    raise RuntimeError(f"The GPU pod {pod} was replaced during the tests")
+                    raise RuntimeError(f"The pod {pod} was replaced during the tests")
                 if not pod:  # The pod limits the tests; this limits a pod that never reports their end.
                     deadline = time.time() + (int(os.environ["TIMEOUT_MINUTES"]) + 15) * 60
+                    if self.unsent:
+                        self.send(pods[0]["podId"])
                 pod = pods[0]["podId"]
-                logs = f"/{self.name}/pods/{quote(pod, safe='')}/logs?tailLines="
+                logs = f"{self.workload}/pods/{quote(pod, safe='')}/logs?tailLines="
                 try:
                     lines = self.api("GET", logs + "4000").get("logs") or []
                     done = [line for line in lines if line.startswith("AKLR_DONE ")]
-                    if done:  # the pod's last line: read again, far enough back for every chunk
+                    if done and not self.root:  # Read back far enough for every inline chunk.
                         lines = self.api("GET", logs + str(int(done[0].split()[2]) + 4000))["logs"]
                 except OSError as error:  # HTTP 500 until the container has started
                     if getattr(error, "code", 0) in {401, 403}:
@@ -300,6 +621,9 @@ class Deployment:
                     diagnostics.append(line[10:])
                 elif line.startswith("AKLR_DONE "):
                     _, code, _, checksum = line.split()
+                    if self.root:
+                        self.receive(pod, reports, checksum, int(code))
+                        return int(code)
                     archive = b"".join(chunks)
                     if hashlib.sha256(archive).hexdigest() != checksum:
                         raise ValueError("The pod's log did not return the reports whole")
@@ -321,7 +645,7 @@ class Deployment:
             time.sleep(8)
 
     @staticmethod
-    def run_in_pod():
+    def run_in_pod(validation=False):
         """Run the test script on the tested commit and write the pod's side of the log."""
         try:
             started = DIAGNOSTICS / "started"
@@ -331,8 +655,8 @@ class Deployment:
             (DIAGNOSTICS / "reports").mkdir(parents=True, exist_ok=True)
             started.touch()
             threading.Thread(target=record_memory, args=(DIAGNOSTICS / "memory.log",), daemon=True).start()
-            work = Path(tempfile.mkdtemp())
-            (work / "src").mkdir()
+            work = VALIDATION_WORK if validation else Path(tempfile.mkdtemp())
+            (work / "src").mkdir(parents=True)
             (work / "test.sh").write_bytes(base64.b64decode(os.environ["AKLR_SCRIPT"]))
             reports = DIAGNOSTICS / "reports"
             tests = subprocess.Popen(
@@ -359,14 +683,19 @@ class Deployment:
                     copy.write(line)
                     copy.flush()
             code = tests.wait() & 255
-            archive = Path(shutil.make_archive(str(work / "reports"), "gztar", reports)).read_bytes()
-            # shortcut: the reports ride the pod's log after the test output, and the node rotates that
-            # log (10 MiB by default): fine while the output plus 1.35 times the reports stay below
-            # that, use object storage beyond.
-            chunks = [archive[start : start + 3072] for start in range(0, len(archive), 3072)]
-            for chunk in chunks:
-                print("AKLR_DATA", base64.b64encode(chunk).decode())
-            print("AKLR_DONE", code, len(chunks), hashlib.sha256(archive).hexdigest())
+            archive = Path(shutil.make_archive(str(work / "reports"), "gztar", reports))
+            if validation:  # receive() fetches the archive over SSH: the log carries its sha256
+                with archive.open("rb") as stream:
+                    print("AKLR_DONE", code, 0, hashlib.file_digest(stream, "sha256").hexdigest())
+            else:
+                archive = archive.read_bytes()
+                # shortcut: the reports ride the pod's log after the test output, and the node rotates that
+                # log (10 MiB by default): fine while the output plus 1.35 times the reports stay below
+                # that, use object storage beyond.
+                chunks = [archive[start : start + 3072] for start in range(0, len(archive), 3072)]
+                for chunk in chunks:
+                    print("AKLR_DATA", base64.b64encode(chunk).decode())
+                print("AKLR_DONE", code, len(chunks), hashlib.sha256(archive).hexdigest())
         except Exception as error:
             print(f"AKLR_ERROR {error!r}")
         # A Deployment restarts a command that exits, which would run the tests again.
@@ -377,9 +706,16 @@ class Deployment:
 if __name__ == "__main__":
     sys.stdout.reconfigure(line_buffering=True)  # both logs are followed live
     if sys.argv[1] == "pod":
-        Deployment.run_in_pod()
+        Deployment.run_in_pod(sys.argv[2:] == ["validation"])
     elif sys.argv[1] == "delete":
-        Deployment().delete()
+        deployment = Deployment()
+        try:
+            deployment.delete()
+        finally:
+            if deployment.device in {"cpu", "gpu"}:  # a validation job: the SSH keys a cancelled one left
+                deployment.revoke()
+    elif sys.argv[1] == "validation":
+        sys.exit(Deployment().validate())
     else:
         deployment = Deployment()
         reports = Path(os.environ["RUNNER_TEMP"], "gpu-reports")

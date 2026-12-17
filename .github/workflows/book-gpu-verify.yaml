@@ -122,7 +122,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
     runs-on: ${{ vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
-    # The wait for a node, then the image and the run on it: 150 + 60 + 165 minutes at most (safe_gpu_job.py).
+    # The wait for a node, then the image and the run on it: 150 + 60 + 165 minutes at most (safe_job.py).
     timeout-minutes: 390
     env:
       TIMEOUT_MINUTES: 150
@@ -198,7 +198,7 @@ jobs:
           [[ -f $results/manifest.json ]] || cp .book-verify/manifest.json "$results/"
           [[ ! -f .book-verify/corrections.tsv ]] || cp .book-verify/corrections.tsv "$results/"
           # A run that ended before the claims ran (no node in time, a timeout) leaves every claim NOT_RUN, for the
-          # reason safe_gpu_job.py left when no node took the pod.
+          # reason safe_job.py left when no node took the pod.
           why=$(head -n 1 "$RUNNER_TEMP/gpu-reports/NOT_RUN" 2> /dev/null || echo "the GPU job did not finish")
           [[ -f $results/results.json ]] || jq --arg why "$why" '{claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: $why, runs: []}}) | from_entries)}' \
             .book-verify/manifest.json > "$results/results.json"

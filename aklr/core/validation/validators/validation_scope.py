@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import functools
-import json
 import os
 import re
 import subprocess
@@ -17,7 +16,7 @@ from aklr.core.contract import locate, spec
 from aklr.core.contract.locate import committed_schema_paths, schema_op_dir
 from aklr.core.validation import traces
 
-__all__ = ["SCHEMA_PATH_PATTERN", "PathKind", "ValidationScope", "schema_weight"]
+__all__ = ["SCHEMA_PATH_PATTERN", "PathKind", "ValidationScope"]
 
 PathKind = Literal["schema_data", "core", "trace", "other"]
 
@@ -71,24 +70,6 @@ class ValidationScope:
                 p for p in paths if p in redeclared or p in traced or scope.relative_path(p) not in at_base
             )
         return replace(scope, schema_paths=paths, bench_paths=bench_paths)
-
-    def shard(self, index: int, count: int) -> ValidationScope:
-        if not 0 <= index < count:
-            raise ValueError(f"shard {index} is not one of {count} shards")
-        bench_paths = set(self.bench_paths)
-        weights = {path: schema_weight(path) if path in bench_paths else 0 for path in self.schema_paths}
-        loads = [0] * count
-        shards: list[set[Path]] = [set() for _ in range(count)]
-        for path in sorted(weights, key=lambda path: (-weights[path], path)):
-            lightest = min(range(count), key=lambda shard: (loads[shard], shard))
-            loads[lightest] += weights[path]
-            shards[lightest].add(path)
-        chosen = shards[index]
-        return replace(
-            self,
-            schema_paths=tuple(path for path in self.schema_paths if path in chosen),
-            bench_paths=tuple(path for path in self.bench_paths if path in chosen),
-        )
 
     def _redeclared_schema_paths(self, changed: set[str]) -> set[Path]:
         if not changed:
@@ -181,36 +162,11 @@ class ValidationScope:
         blob = self._git("cat-file", "blob", f"{self.base_sha}:{path}")
         return blob.decode("utf-8", errors="replace")
 
-    def texts_at_base(self, paths: Sequence[str]) -> dict[str, str]:
-        texts = {}
-        batched = [p for p in paths if "\n" not in p]
-        if self.base_sha is not None and len(batched) > 1:
-            try:
-                stdout = self._git(
-                    "cat-file",
-                    "--batch",
-                    input=os.fsencode("".join(f"{self.base_sha}:{p}\n" for p in batched)),
-                )
-            except ValueError:
-                stdout = b""
-            at = 0
-            for path in batched:
-                header_end = stdout.find(b"\n", at)
-                header = stdout[at:header_end].split(b" ")
-                if header_end < 0 or len(header) != 3 or header[1] != b"blob" or not header[2].isdigit():
-                    break
-                end = header_end + 1 + int(header[2])
-                if stdout[end : end + 1] != b"\n":
-                    break
-                texts[path] = stdout[header_end + 1 : end].decode("utf-8", errors="replace")
-                at = end + 1
-        return {p: texts[p] if p in texts else self.text_at_base(p) for p in paths}
-
-    def _git(self, *args: str, input: bytes | None = None) -> bytes:
+    def _git(self, *args: str) -> bytes:
         directory = self.root.resolve()
         argv = ["git", "-c", f"safe.directory={directory}", "-C", str(directory), *args]
         try:
-            done = subprocess.run(argv, input=input, capture_output=True, check=False)
+            done = subprocess.run(argv, capture_output=True, check=False)
         except OSError as e:
             raise ValueError(f"git {' '.join(args)} in {directory} failed: {e}") from e
         if done.returncode:
@@ -234,9 +190,3 @@ class ValidationScope:
 def _all_schema_paths(root: Path) -> tuple[Path, ...]:
     op_dirs = [p.parent for p in (root / "aklr/plugins").rglob("contract.py")]
     return tuple(p for op_dir in sorted(op_dirs) for p in committed_schema_paths(op_dir))
-
-
-def schema_weight(path: Path) -> int:
-    schema = json.loads(path.read_text(encoding="utf-8"))
-    kernel = schema.get("kernel") or {}
-    return len(schema["workloads"]) if kernel.get("sources") else 0

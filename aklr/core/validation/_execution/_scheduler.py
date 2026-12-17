@@ -66,20 +66,6 @@ class RoundRobinStrategy(SchedulingStrategy, name="round_robin"):
             return choice
 
 
-class DeviceAffinityStrategy(RoundRobinStrategy, name="device_affinity"):
-    def choose(
-        self,
-        task: ExecutionTask,
-        candidates: Sequence[ResourceSnapshot],
-    ) -> tuple[ResourceSnapshot, ...] | None:
-        preferred = task.metadata.get("device")
-        if task.resource_request.count == 1:
-            for candidate in candidates:
-                if candidate.device == preferred:
-                    return (candidate,)
-        return super().choose(task, candidates)
-
-
 class ExecutionScheduler:
     def __init__(
         self,

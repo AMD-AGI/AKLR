@@ -22,8 +22,6 @@ _NUM_KV_SPLITS = 64  # sglang's decode without speculation
 
 
 class FlashMlaWithKvcacheBaseline(OpBaseline):
-    aot_replay_unavailable = "TileLang and Gluon launches require their own runtime"
-
     def baseline(
         self,
         *,
@@ -155,9 +153,6 @@ class Fp8PagedMqaLogitsVerifyBaseline(OpBaseline):
 
 
 class MlaDecodeFwdBaseline(OpBaseline):
-    aot_replay_unavailable = "AITER MLA metadata queries the live HIP device count"
-    aiter_modules = ("module_mla_metadata", "module_mla_reduce", "module_mla_asm")
-
     def baseline(
         self, *, q, kv_buffer, kv_indptr, kv_indices, q_scale, kv_scale, sm_scale=None, o=None, lse=None
     ):
@@ -248,9 +243,6 @@ class MlaDecodeFwdBaseline(OpBaseline):
 
 
 class MlaDecodeFwdCprrBaseline(OpBaseline):
-    aot_replay_unavailable = "AITER MLA metadata queries the live HIP device count"
-    aiter_modules = ("module_mla_metadata", "module_mla_reduce", "module_mla_asm")
-
     def baseline(
         self,
         *,
