@@ -515,6 +515,34 @@ def test_only_1_turns_the_routes_on(monkeypatch, worker, fake, env, hooked):
     assert calls[-1] == "step"
 
 
+def test_an_async_output_leaves_through_the_steps_checks_after_vllms_own_read(monkeypatch, worker):
+    """A step's checks (``AFTER_STEP``) run as its async output is read, once vLLM's own read has waited for the
+    step: the output thread waits on vLLM's copy alone, and the output still leaves the worker only if they pass."""
+    Worker, calls = worker
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
+    gave_up = []
+
+    def check():
+        calls.append("check")
+        if gave_up:
+            raise RuntimeError("a rank gave up")
+
+    class Output:
+        def get_output(self):
+            calls.append("read")
+            return "tokens"
+
+    monkeypatch.setattr(plugin, "AFTER_STEP", [lambda: check])
+    plugin.register()
+    Worker().init_device()
+    output = Worker().execute_model(step=Output())
+    assert "check" not in calls
+    assert output.get_output() == "tokens" and calls[-2:] == ["read", "check"]
+    gave_up.append(True)
+    with pytest.raises(RuntimeError, match="gave up"):
+        Worker().execute_model(step=Output()).get_output()
+
+
 @pytest.mark.parametrize(
     ("model", "graphs", "sequence_parallel", "left"),
     [

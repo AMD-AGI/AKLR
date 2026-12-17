@@ -162,7 +162,9 @@ def _sample(next_fn, *args, **kwargs):
 
 def _checked(output: Any, checks: list[Callable[[], None]]) -> Any:
     """``output`` (vLLM's model runner output, None, or an async one to read later) leaving the worker only through
-    ``checks``: an async one runs them as it is read, before its own read; any other runs them now."""
+    ``checks``: an async one runs them as it is read, after its own read (vLLM's wait for the step, by when the
+    checks' copies have landed: the output thread sleeps on vLLM's event alone) and before handing it on; any other
+    runs them now."""
     if output is None or not checks:
         return output
     read = getattr(output, "get_output", None)
@@ -172,9 +174,10 @@ def _checked(output: Any, checks: list[Callable[[], None]]) -> Any:
         return output
 
     def get_output():
+        result = read()
         for check in checks:
             check()
-        return read()
+        return result
 
     output.get_output = get_output
     return output
