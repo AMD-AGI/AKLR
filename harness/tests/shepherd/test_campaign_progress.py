@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,33 +8,28 @@ import pytest
 PROGRESS = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/campaign/progress.py"
 SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/a/a.json"
 OTHER = "aklr/plugins/aiter/provider/gemm/impls/flydsl/b/b.json"
-BUDGET = "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 3 experiments, 1 per pod, 2 h each"
-GOAL = "Goal: make `target:a` 20% faster than aiter on every Point | keep b as is"
-LIMITS = {"campaigns_per_gpu": {"max": 4}, "loop_hours": {"min": 1, "max": 6}}
+LIMITS = {"campaigns_per_gpu": {"default": 1, "max": 4}, "loop_hours": {"min": 1, "max": 6}}
 NOW = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
-TARGETS = [
-    {"slug": "a", "schema": SCHEMA, "status": "planned"},
-    {"slug": "b", "schema": OTHER, "status": "passed"},
-]
+REQUEST = {
+    "issue": 5,
+    "started": "2026-12-16T00:00:00Z",
+    "goal": "Make a 20% faster than aiter on every Point; keep b as is.",
+    "targets": [
+        {"slug": "a", "schema": SCHEMA, "points": [{"m": 8}], "mode": "optimize", "backend": "flydsl"},
+        {"slug": "b", "schema": OTHER, "points": None, "mode": "reoptimize", "backend": "triton"},
+    ],
+    "retired": ["b"],
+    "deadline": "2027-01-15T00:00:00Z",
+    "experiments": 3,
+}
 
 module_spec = importlib.util.spec_from_file_location("campaign_progress", PROGRESS)
 progress = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(progress)
 
 
-def status_body(budget=BUDGET, rows=None, goal=GOAL):
-    rows = rows or [
-        f"| `{SCHEMA}` `target:a` | 1.2x | planned | — |",
-        f"| `{OTHER}` `target:b` | 1.1x | passed | — |",
-    ]
-    table = "\n".join(["| Target | Gate | Status | Track |", "|---|---|---|---|", *rows])
-    return (
-        f"<!-- gh-aw-workflow-call-id: org/repo/shepherd -->\nTwo kernels.\n\n{table}\n\n{goal}\n{budget}\n"
-    )
-
-
-def read_status(body=None):
-    return progress.read_status(status_body() if body is None else body, LIMITS, NOW)
+def request(**changes):
+    return {name: value for name, value in (copy.deepcopy(REQUEST) | changes).items() if value is not None}
 
 
 def run_record(title="campaign #5 a", status="completed", **fields):
@@ -41,91 +37,64 @@ def run_record(title="campaign #5 a", status="completed", **fields):
     return record | {"failed": None} | fields
 
 
-def calculate(campaigns, status=None, complete=True):
+def calculate(campaigns, request_fields=None, complete=True):
+    status = progress.read_status(request(**(request_fields or {})), LIMITS, NOW)
     index = {"campaigns": campaigns, "complete": complete}
-    return progress.calculate(read_status() if status is None else status, index, "5", NOW)
+    return progress.calculate(status, index, "5", NOW)
 
 
-def test_read_status_takes_the_budget_line_and_target_rows():
-    assert read_status() == {
-        "goal_line": GOAL,
-        "budget_line": BUDGET,
-        "started": "2026-12-16T00:00:00Z",
-        "deadline": "2027-01-15T00:00:00Z",
-        "experiments": 3,
-        "campaigns_per_gpu": 1,
-        "loop_hours": 2,
-        "gpu_minutes": None,
-        "targets": TARGETS,
-    }
+def test_read_status_returns_the_trusted_request_unchanged():
+    trusted = request(
+        gpu_minutes=720,
+        campaigns_per_gpu=4,
+        loop_hours=2.5,
+        max_rounds=0,
+        roofline_target=0.85,
+    )
+
+    assert progress.read_status(trusted, LIMITS, NOW) == trusted
 
 
-def test_shared_schemas_keep_their_run_tags():
-    rows = [
-        f"| `{SCHEMA}` `run:gemm` `target:small-m` | 1.2x | running | [7](u) |",
-        f"| `{SCHEMA}` `target:large-m` `run:gemm` | 1.2x | reworking | — |",
-    ]
-    targets = read_status(status_body(rows=rows))["targets"]
-    assert [(target["slug"], target["schema"]) for target in targets] == [
-        ("small-m", SCHEMA),
-        ("large-m", SCHEMA),
-    ]
+def change_target(**fields):
+    return [REQUEST["targets"][0] | fields]
 
 
 @pytest.mark.parametrize(
-    "body",
+    "changes",
     [
-        status_body(goal=""),
-        status_body(goal="Goal: "),
-        status_body(goal=f"{GOAL}\nGoal: another"),
-        status_body(budget=""),
-        status_body(budget=f"{BUDGET}\n{BUDGET}"),
-        status_body(budget=BUDGET.replace("2 h", "2 hours")),
-        status_body(budget=BUDGET.replace("2026-12-16T00:00:00Z", "2026-12-16 00:00:00")),
-        status_body(budget=BUDGET.replace("2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z")),
-        status_body(budget=BUDGET.replace("2027-01-15", "2026-12-15")),
-        status_body(budget=BUDGET.replace("1 per pod", "5 per pod")),
-        status_body(budget=BUDGET.replace("2 h", "9 h")),
-        status_body(budget=BUDGET.replace("3 experiments", "0 experiments")),
-        status_body(budget=BUDGET + ", 12 GPU-hour"),
-        status_body(budget=BUDGET + ", 1.2.3 GPU-hours"),
-        status_body(budget=BUDGET + ", -1 GPU-hours"),
-        status_body(budget=BUDGET + " 12 GPU-hours"),
-        status_body(budget="Budget: 2026-12-16T00:00:00Z, 5 per pod"),
-        status_body(budget="Budget: 2026-12-16T00:00:00Z, 0 per pod"),
-        status_body(budget="Budget: 2026-12-16T00:00:00Z, 2 experiments, 12 GPU-hours"),
-        status_body(budget="Budget: 2026-12-16T00:00:00Z, 1 per pod, 2 experiments"),
+        {"issue": "5"},
+        {"issue": True},
+        {"started": "2026-12-16 00:00:00"},
+        {"started": "2026-12-17T00:00:00Z"},
+        {"goal": " "},
+        {"targets": []},
+        {"targets": [REQUEST["targets"][0], REQUEST["targets"][0]]},
+        {"targets": change_target(slug="A")},
+        {"targets": change_target(schema="a.json")},
+        {"targets": change_target(points={})},
+        {"targets": change_target(points=[{"m": float("nan")}])},
+        {"targets": change_target(mode="")},
+        {"targets": [{"slug": "a", "schema": SCHEMA}]},
+        {"retired": ["c"]},
+        {"retired": ["b", "b"]},
+        {"deadline": "2026-12-15T00:00:00Z"},
+        {"gpu_minutes": 0},
+        {"experiments": 1.0},
+        {"campaigns_per_gpu": 5},
+        {"loop_hours": float("nan")},
+        {"loop_hours": 7},
+        {"max_rounds": -1},
+        {"roofline_target": float("inf")},
+        {"roofline_target": 1.1},
+        {"unknown": 1},
     ],
 )
-def test_read_status_refuses_an_unconfigured_comment(body):
+def test_read_status_refuses_a_malformed_request(changes):
     with pytest.raises(ValueError):
-        read_status(body)
+        progress.read_status(request(**changes), LIMITS, NOW)
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        status_body(rows=["| `a.json` `target:a` | 1.2x | planned | — |"]),
-        status_body(rows=[f"| `{SCHEMA}` | 1.2x | planned | — |"]),
-        status_body(rows=[f"| `{SCHEMA}` `target:A` | 1.2x | planned | — |"]),
-        status_body(rows=[f"| `{SCHEMA}` `target:a` `target:b` | 1.2x | planned | — |"]),
-        status_body(rows=[f"| `{SCHEMA}` `target:a` | 1.2x | below gate | — |"]),
-        status_body(
-            rows=[
-                f"| `{SCHEMA}` `target:a` | 1.2x | planned | — |",
-                f"| `{OTHER}` `target:a` | 1.2x | planned | — |",
-            ]
-        ),
-        f"No table.\n\n{GOAL}\n{BUDGET}\n",
-        f"| Target | Track |\n|---|---|\n| `{SCHEMA}` `target:a` | — |\n\n{GOAL}\n{BUDGET}\n",
-    ],
-)
-def test_damaged_table_keeps_the_original_goal_and_limits(body):
-    status = read_status(body)
-    assert (status["targets"], status["goal_line"], status["budget_line"]) == ([], GOAL, BUDGET)
-
-
-def test_progress_counts_the_experiments_of_this_budget():
+def test_progress_keeps_the_raw_request_and_counts_its_experiments():
     campaigns = {
         "100": run_record(),
         "101": run_record("campaign #5 a x3", attempt=2),
@@ -135,20 +104,14 @@ def test_progress_counts_the_experiments_of_this_budget():
     }
 
     assert calculate(campaigns) == {
+        "request": request(),
         "status": "budget",
-        "goal_line": GOAL,
-        "budget_line": BUDGET,
-        "deadline": "2027-01-15T00:00:00Z",
         "remaining": 0,
-        "campaigns_per_gpu": 1,
-        "loop_hours": 2,
-        "gpu_minutes": None,
         "gpu_minutes_used": 0,
         "remaining_gpu_minutes": None,
         "experiments_running": 1,
         "experiments_completed": 6,
         "active_slugs": ["b"],
-        "targets": TARGETS,
     }
 
 
@@ -156,20 +119,14 @@ def test_an_unconfigured_request_launches_nothing():
     index = {"campaigns": {"100": run_record()}, "complete": True}
 
     assert progress.calculate(None, index, "5", NOW) == {
+        "request": None,
         "status": "unconfigured",
-        "goal_line": None,
-        "budget_line": None,
-        "deadline": None,
         "remaining": 0,
-        "campaigns_per_gpu": None,
-        "loop_hours": None,
-        "gpu_minutes": None,
         "gpu_minutes_used": 0,
         "remaining_gpu_minutes": None,
         "experiments_running": 0,
         "experiments_completed": 0,
         "active_slugs": [],
-        "targets": [],
     }
 
 
@@ -183,96 +140,53 @@ def test_a_successful_run_with_lost_evidence_makes_the_request_incomplete(conclu
 
 
 @pytest.mark.parametrize(
-    ("budget", "campaigns", "options", "expected"),
+    ("request_fields", "campaigns", "options", "expected"),
     [
-        (
-            BUDGET.replace("3 experiments", "2 experiments"),
-            {"100": {}, "101": {"status": "queued"}},
-            {},
-            ("budget", 1, 1, 0),
-        ),
-        (BUDGET, {"100": {}, "101": {"status": "queued"}, "102": {}}, {}, ("budget", 1, 2, 0)),
-        (BUDGET, {"100": {}}, {"complete": False}, ("incomplete", 0, 1, 0)),
-        (BUDGET.replace("2027-01-15T00:00:00", "2026-12-16T14:29:59"), {}, {}, ("deadline", 0, 0, 0)),
-        (BUDGET.replace("2027-01-15T00:00:00", "2026-12-16T14:30:00"), {}, {}, ("active", 0, 0, 3)),
-        (BUDGET, {"100": {"status": "in_progress", "attempt": 2}}, {}, ("active", 1, 0, 2)),
-        (BUDGET, {"100": {"created": "2026-12-15T23:59:59Z"}}, {}, ("active", 0, 0, 3)),
-        (BUDGET, {"100": {"issue": "6"}}, {}, ("active", 0, 0, 3)),
-        (BUDGET, {"100": {"title": "campaign #5 a x2", "status": "queued"}}, {}, ("active", 2, 0, 1)),
+        ({"experiments": 2}, {"100": {}, "101": {"status": "queued"}}, {}, ("budget", 1, 1, 0)),
+        ({}, {"100": {}, "101": {"status": "queued"}, "102": {}}, {}, ("budget", 1, 2, 0)),
+        ({}, {"100": {}}, {"complete": False}, ("incomplete", 0, 1, 0)),
+        ({"deadline": "2026-12-16T14:29:59Z"}, {}, {}, ("deadline", 0, 0, 0)),
+        ({"deadline": "2026-12-16T14:30:00Z"}, {}, {}, ("active", 0, 0, 3)),
+        ({}, {"100": {"status": "in_progress", "attempt": 2}}, {}, ("active", 1, 0, 2)),
+        ({}, {"100": {"created": "2026-12-15T23:59:59Z"}}, {}, ("active", 0, 0, 3)),
+        ({}, {"100": {"issue": "6"}}, {}, ("active", 0, 0, 3)),
+        ({}, {"100": {"title": "campaign #5 a x2", "status": "queued"}}, {}, ("active", 2, 0, 1)),
+        ({"deadline": None, "experiments": None}, {"100": {}}, {}, ("active", 0, 1, None)),
     ],
 )
-def test_time_and_budget_limits_apply(budget, campaigns, options, expected):
+def test_time_and_experiment_limits_apply(request_fields, campaigns, options, expected):
     records = {run_id: run_record(**fields) for run_id, fields in campaigns.items()}
 
-    snapshot = calculate(records, read_status(status_body(budget=budget)), **options)
+    snapshot = calculate(records, request_fields, **options)
 
     fields = ("status", "experiments_running", "experiments_completed", "remaining")
     assert tuple(snapshot[name] for name in fields) == expected
 
 
 @pytest.mark.parametrize(
-    ("hours", "used", "expected"),
+    ("gpu_minutes", "used", "expected"),
     [
-        ("12", [100, 200], ("active", 720, 300, 420)),
-        ("12.5", [450], ("active", 750, 450, 300)),
-        ("4.15", [99], ("active", 249, 99, 150)),
-        ("4.1666", [100], ("budget", 249, 100, 149)),
-        ("5", [151], ("budget", 300, 151, 149)),
-        ("5", [400], ("budget", 300, 400, 0)),
-        ("5", [None], ("incomplete", 300, 0, 300)),
+        (720, [100, 200], ("active", 300, 420)),
+        (249, [99], ("active", 99, 150)),
+        (249, [100], ("budget", 100, 149)),
+        (300, [400], ("budget", 400, 0)),
+        (300, [None], ("incomplete", 0, 300)),
     ],
 )
-def test_gpu_hours_cap_the_request(hours, used, expected):
-    status = read_status(status_body(budget=f"{BUDGET}, {hours} GPU-hours"))
+def test_gpu_minutes_cap_the_request(gpu_minutes, used, expected):
     records = {
         str(100 + number): run_record(status="queued", gpu_minutes=minutes)
         for number, minutes in enumerate(used)
     }
     records["900"] = run_record(issue="6", status="queued", gpu_minutes=10_000)
 
-    snapshot = calculate(records, status)
+    snapshot = calculate(records, {"gpu_minutes": gpu_minutes, "experiments": None})
 
-    fields = ("status", "gpu_minutes", "gpu_minutes_used", "remaining_gpu_minutes")
+    fields = ("status", "gpu_minutes_used", "remaining_gpu_minutes")
     assert tuple(snapshot[name] for name in fields) == expected
 
 
-@pytest.mark.parametrize(
-    ("budget", "limits", "used", "expected"),
-    [
-        (BUDGET, ("2027-01-15T00:00:00Z", 3, 1, 2, None), None, ("active", 2, 0, None)),
-        (
-            "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours",
-            ("2027-01-15T00:00:00Z", None, 1, None, 720),
-            60,
-            ("active", None, 60, 660),
-        ),
-        (
-            "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours, 2 experiments",
-            ("2027-01-15T00:00:00Z", 2, 1, None, 720),
-            60,
-            ("active", 1, 60, 660),
-        ),
-        ("Budget: 2026-12-16T00:00:00Z", (None, None, 1, None, None), 10_000, ("active", None, 10_000, None)),
-        (
-            "Budget: 2026-12-16T00:00:00Z to 2026-12-16T14:30:00Z, 12 GPU-hours, 2 experiments, 4 per pod",
-            ("2026-12-16T14:30:00Z", 2, 4, None, 720),
-            60,
-            ("active", 1, 60, 660),
-        ),
-    ],
-)
-def test_budget_lines_set_only_the_limits_they_name(budget, limits, used, expected):
-    status = read_status(status_body(budget=budget))
-    names = ("deadline", "experiments", "campaigns_per_gpu", "loop_hours", "gpu_minutes")
-    assert tuple(status[name] for name in names) == limits
-
-    snapshot = calculate({"100": run_record(status="queued", gpu_minutes=used)}, status)
-
-    fields = ("status", "remaining", "gpu_minutes_used", "remaining_gpu_minutes")
-    assert tuple(snapshot[name] for name in fields) == expected
-
-
-def test_active_slugs_list_open_single_target_runs_of_this_budget():
+def test_active_slugs_list_open_single_target_runs_of_this_request():
     campaigns = {
         "100": run_record("campaign #5 a", status="queued"),
         "101": run_record("campaign #5 b x1", status="in_progress"),

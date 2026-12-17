@@ -17,6 +17,10 @@ on:
         description: The request's issue number.
         required: true
         type: string
+      request_run_id:
+        description: The Shepherd run that recorded this request.
+        type: string
+        required: true
       workspace:
         description: The Primus-SaFE workspace the pod runs in, one of the allowed workspaces.
         required: true
@@ -105,6 +109,13 @@ jobs:
             echo "::error::SHEPHERD_SAFE_KNOWN_HOSTS is not set: no SSH host key to trust for SaFE"
             exit 1
           fi
+      - name: Recover the accepted request
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.request_run_id }}
+          name: shepherd-request-${{ inputs.issue }}
+          path: ${{ runner.temp }}/request
       - name: Recover the source revision for a resume
         if: fromJSON(inputs.payload).targets[0].resume.run_id
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -233,37 +244,6 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  refresh:
-    needs: [wait]
-    runs-on: aklr-shepherd
-    continue-on-error: true
-    timeout-minutes: 5
-    concurrency:
-      group: shepherd-refresh-${{ inputs.issue }}
-      queue: max
-    environment:
-      name: shepherd
-      deployment: false
-    steps:
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-actions: write
-      - name: Refresh the issue when the pod is ready
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          ISSUE: ${{ inputs.issue }}
-        run: |
-          [[ $ISSUE =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
-          pending=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow shepherd.lock.yml \
-            --status pending --limit 100 --json displayTitle --jq '.[].displayTitle')
-          if ! grep -Fxq "shepherd $ISSUE" <<< "$pending"; then
-            gh workflow run shepherd.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f running_issue="$ISSUE"
-          fi
   execute:
     needs: [provision, wait]
     runs-on: aklr-shepherd-safe

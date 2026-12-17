@@ -62,10 +62,11 @@ SAFE_CONFIG_PATH = Path(__file__).resolve().parents[2] / "workflows/shared/safe-
 PLAYBOOK_PATH = Path(__file__).resolve().parents[2] / "playbooks/optimize-and-deliver-kernels.md"
 PLAYBOOK_REPOSITORY_PATH = PLAYBOOK_PATH.relative_to(Path(__file__).resolve().parents[5]).as_posix()
 PREVIOUS_POD_FOLDER = "previous-pod"
+REQUEST_FILE = "request/request.json"
 RUNNING_LABEL = "shepherd:running"
 TARGET_FIELDS = ("schema", "points", "mode", "backend", "loop_hours", "start_from", "resume")
 RESUME_FIELDS = {"run_id", "attempt", "index"}
-WORKFLOW_INPUT_FIELDS = ("task", "issue", "workspace", *RESOURCE_FIELDS, "payload")
+WORKFLOW_INPUT_FIELDS = ("task", "issue", "workspace", *RESOURCE_FIELDS, "payload", "request_run_id")
 PAYLOAD_FIELDS = (
     "model",
     "slug",
@@ -85,7 +86,6 @@ POD_AFTER_CAMPAIGN_MINUTES = 30
 RAW_ACCEPT = "application/vnd.github.raw+json"
 TASK_CONFIG_SECTION = "Task configuration"
 WAKE_HANDOFF_FILENAME = "shepherd-wake.json"
-STATUS_BOT = "aklr-shepherd[bot]"
 # A pod whose record has no GPU count or lifetime is counted as a full node for SaFE's longest lifetime.
 UNRECORDED_POD_GPUS = 8
 
@@ -197,6 +197,9 @@ def parse_campaign_inputs(inputs, campaigns_per_gpu_limits):
                 reasons.append(f"input {name!r} {value!r} is not a whole number")
             elif name == "cpu" and value not in (None, "") and parse_cpu_count(value) is None:
                 reasons.append(f"input {name!r} {value!r} is not a positive whole number")
+        elif name == "request_run_id":
+            if value not in (None, "") and not (isinstance(value, str) and RUN_ID_PATTERN.fullmatch(value)):
+                reasons.append(f"input {name!r} {value!r} is not a run id")
         elif not isinstance(value, str):
             reasons.append(f"input {name!r} is not a string")
     if inputs.get("task") != TASK_ID and isinstance(inputs.get("task"), str):
@@ -228,7 +231,7 @@ def parse_campaign_inputs(inputs, campaigns_per_gpu_limits):
         campaign, target_reasons = parse_campaign_target(item, model)
         reasons += [f"targets[{campaign_index}] {reason}" for reason in target_reasons]
         if campaign:
-            campaigns.append(campaign | budget)
+            campaigns.append(campaign | budget | {"slug": slug})
     targets = [json.dumps(campaign["target"], sort_keys=True) for campaign in campaigns]
     if len(set(targets)) != len(targets):
         reasons.append("targets names a target twice")
@@ -282,16 +285,15 @@ def read_original_hyperloom_sha(main_sha):
     return hyperloom_sha
 
 
-def resume_errors(resume, issue, current_sha, limits):
+def resume_errors(resume, issue, current_sha, request_status):
     """Return the refusals of a resume and the revision of main its campaign started from."""
     try:
         client = GitHubClient()
         run = run_on_safe.fetch_request_run(client, str(resume["run_id"]), issue)
         if run.get("status") != "completed":
             return ["resume requires a completed experiment"], None
-        status = read_request_status(issue, limits, datetime.now(timezone.utc))
-        if status is None or progress.parse_time(run.get("created_at"), "created") < progress.parse_time(
-            status["started"], "the start"
+        if progress.parse_time(run.get("created_at"), "created") < progress.parse_time(
+            request_status["started"], "the start"
         ):
             return [f"resume: run {resume['run_id']} is not of issue #{issue}'s current budget"], None
         if resume["attempt"] != run.get("run_attempt") or resume["index"] >= campaign_count_from_title(run):
@@ -435,14 +437,19 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         reasons.append(f"issue #{issue} is {request.get('state')}, not open")
     if RUNNING_LABEL not in [label["name"] for label in request.get("labels", [])]:
         reasons.append(f"issue #{issue} does not have the label {RUNNING_LABEL}")
+    request_status = read_request_status(issue, limits, datetime.now(timezone.utc))
+    if request_status is None:
+        reasons.append(
+            f"issue #{issue} has no request: {REQUEST_FILE} is missing, invalid or another issue's"
+        )
     branch_tip_shas = [fetch_branch_tip_sha(issue, campaign["start_from"]) for campaign in campaigns]
     current_sha = run_git(root, "rev-parse", "HEAD")
     main_sha, hyperloom_sha = current_sha, config["runtime"]["hyperloom_sha"]
     resumes = [campaign["resume"] for campaign in campaigns if campaign["resume"] is not None]
     if resumes and several:
         reasons.append("a resume must be the only target of its run")
-    elif resumes:
-        resume_reasons, main_sha = resume_errors(resumes[0], issue, current_sha, limits)
+    elif resumes and request_status is not None:
+        resume_reasons, main_sha = resume_errors(resumes[0], issue, current_sha, request_status)
         reasons += [f"targets[0] {reason}" for reason in resume_reasons]
     if main_sha is not None and main_sha != current_sha:
         try:
@@ -829,25 +836,18 @@ def list_request_runs(since, issue, resume, open_run_ids):
 
 
 def read_request_status(issue, limits, now):
-    comments, _, complete = fetch_paginated_items(f"/issues/{issue}/comments", None)
-    if not complete:
-        raise RuntimeError(f"incomplete comments for issue #{issue}")
-    marker = f"<!-- gh-aw-workflow-call-id: {os.environ['GITHUB_REPOSITORY']}/shepherd -->"
-    for comment in reversed(comments):
-        user, body = comment.get("user") or {}, comment.get("body") or ""
+    try:
+        request = json.loads((Path(os.environ["RUNNER_TEMP"]) / REQUEST_FILE).read_text())
         if (
-            user.get("login") != STATUS_BOT
-            or user.get("type") != "Bot"
-            or not is_strict_integer(comment["id"])
+            not isinstance(request, dict)
+            or type(request.get("issue")) is not int
+            or request["issue"] != int(issue)
         ):
-            continue
-        if marker in body and "<!-- gh-aw-comment-type: reaction -->" not in body:
-            try:
-                return progress.read_status(body, limits, now)
-            except ValueError as error:
-                print(f"manager.py: request #{issue} is unconfigured: {error}", file=sys.stderr)
-                return None
-    return None
+            raise ValueError(f"{REQUEST_FILE} is not issue #{issue}'s request")
+        return progress.read_status(request, limits, now)
+    except (OSError, ValueError) as error:
+        print(f"manager.py: request #{issue} is unconfigured: {error}", file=sys.stderr)
+        return None
 
 
 def build_campaign_index(config, output_dir, open_run_ids):

@@ -80,15 +80,16 @@ workflow.
 
 ## What happens to an issue request
 
-One issue can request many kernels, each with its own campaign. The issue supplies the goal. The [kernel playbook](playbooks/optimize-and-deliver-kernels.md)
-tells Shepherd how to record it in plain language in the bot's status comment, alongside the original
-start, optional deadline and GPU budget, targets and links.
-One experiment runs KernelForge on one target. The GPU workflow calls an experiment a `campaign`.
+One issue can request many kernels. Each target has a KernelForge campaign that can span pods.
+The [kernel playbook](playbooks/optimize-and-deliver-kernels.md) defines goals, comparison,
+dispatch and delivery. The dashboard shows the latest confirmed snapshot with Actions links
+for live status. It changes only when the request advances.
 
-[Shepherd](workflows/shepherd.md) uses gh-aw `cache-memory` keyed by issue number for disposable notes
-in `/tmp/gh-aw/cache-memory/<issue>.md`. A missing or stale file is normal. Recover the accepted goal
-and budget from the status comment, attempts from Actions, measurements from artifacts and delivered
-work from branches and PRs. A missing cache never resets the budget. Diagnosis reads GitHub directly.
+Shepherd keeps the goal, plan and decisions in issue-scoped gh-aw `cache-memory`.
+Safe outputs persist accepted parameters and retired targets in `shepherd-request-<issue>`.
+A continuation restores `request.json` from the latest successful Shepherd record. It can
+rebuild notes from the issue, Actions runs, checked inputs, results and draft PRs. Missing
+evidence blocks dispatch. Dashboard edits have no effect on scheduling.
 
 ## On events
 
@@ -388,7 +389,6 @@ for resource limits. A resume uses the original revision of main and its `stack.
 | `check` | [manager.py](scripts/campaign/manager.py) checks the open issue, running label, target schema and branch, matching GPU counts and available loop time. See `campaign-input-<attempt>`. |
 | `provision` | The shared `shepherd-safe-provision` queue serializes admission. [workload.py](scripts/safe/workload.py) counts live pods including orphans and creates `shepherd-<run id>-<attempt>`. See `safe-workload-<attempt>` for the workload ID and workspace. |
 | `wait` | [ssh.py](scripts/safe/ssh.py) checks readiness. SaFE's 21,600-second pending timeout is separate from the running timeout. A failed wait still leads to cleanup. |
-| `refresh` | When the pod is ready, request a Shepherd pass to update the issue and Track links. It runs alongside `execute` and reuses a pending pass for the same issue. |
 | `execute` | [execute.py](scripts/campaign/execute.py) copies checked specs and scripts over SSH, runs experiments and retrieves results. Look for `Run campaigns as UID 65534`. The step has 20 minutes beyond the experiment budget for transfer. |
 | `cleanup` | If execution did not confirm release, derive the workload ID from repository, run and attempt, check ownership, delete the pod and revoke the temporary SSH key. |
 
@@ -399,12 +399,11 @@ privileges and rejects symlinks in every path component. Treat all returned file
 
 ## Kernel campaigns
 
-Shepherd updates the issue once per pass. Check the Actions run for current execution state.
-The status table records confirmed run and pod links when Shepherd collects results.
+Use the dashboard’s Actions links for live pod progress between material updates.
 
 The agent can dispatch up to eight pods per pass for distinct targets within free PR slots and
 SaFE capacity. A pod runs one target by default or compatible targets sequentially on request.
-Each payload carries the accepted `Goal:` line and any explicit deadline, GPU-minute allocation,
+Each payload carries the accepted goal and any explicit deadline, GPU-minute allocation,
 round limit or roofline target. A shared GPU budget is split across pods before dispatch.
 [manager.py](scripts/campaign/manager.py) caps the default 360 minutes by the remaining
 GPU minutes divided by the number of GPUs and by the deadline. The pod gets up to 330 minutes
@@ -432,7 +431,7 @@ checkpoint binds that revision to the repository, issue, goal, target, backend, 
 roofline target and exact source run, attempt and index.
 On continuation, `manager.py collect-results` collects attempts since the recorded start under
 `/tmp/gh-aw/agent/shepherd-campaigns/`. The run index links each attempt to its results.
-[progress.py](scripts/campaign/progress.py) computes dispatch eligibility from the issue status
+[progress.py](scripts/campaign/progress.py) computes dispatch eligibility from the accepted request
 and run metadata. GPU usage runs from pod readiness (provisioning if unknown) to completion,
 rounded up to minutes and capped by the allocation.
 

@@ -51,10 +51,8 @@ For a pod that waits or ended badly, read `workload_events`, then `workload_logs
 The server is optional: a run whose gateway cannot reach SaFE starts without it. When the `primus-safe`
 tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
 `allowed_workspaces` in their listed order and keep the default sizes unless the request says otherwise.
-Mention the missing SaFE data in the status update. Matching a run's
-pod needs no SaFE: its `workload_id` comes from the campaign index or, for a run the index has no pod
-for, its `Track` link. Nothing else changes: a run's own `Wait for SaFE pod` bounds how long its pod
-waits.
+Use the workload ID in the campaign index or the run's provisioning summary.
+`Wait for SaFE pod` bounds the queue time.
 
 A run's step `Delete SaFE workload` deletes its pod once its campaigns end, so SaFE may no longer list the pod of a run that
 ended. That is expected: never wait for it to appear.

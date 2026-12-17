@@ -11,8 +11,13 @@ ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 MANAGER = ROOT / "scripts/campaign/manager.py"
 PLAYBOOK = ROOT / "playbooks/optimize-and-deliver-kernels.md"
 STARTED = "2026-12-14T00:00:00Z"
-BUDGET = f"Budget: {STARTED} to 2027-01-09T00:00:00Z, 3 experiments, 1 per pod, 2 h each"
-TABLE = "| Target | Status | Track |\n|---|---|---|\n| `aklr/a/impls/a.json` `target:a` | planned | — |"
+TARGET = {"schema": "aklr/a/impls/flydsl/a/a.json", "mode": "new", "backend": "flydsl"}
+REQUEST = {
+    "issue": 5,
+    "started": STARTED,
+    "goal": "faster",
+    "targets": [TARGET | {"slug": "a", "points": None}],
+}
 
 
 spec = importlib.util.spec_from_file_location("campaign_manager", MANAGER)
@@ -32,49 +37,42 @@ class LaterTime(datetime):
         return datetime(2026, 12, 16, 2, tzinfo=tz)
 
 
+def write_request(runner, request):
+    (runner / "request").mkdir(parents=True, exist_ok=True)
+    (runner / "request/request.json").write_text(json.dumps(request))
+
+
 @pytest.mark.parametrize(
-    ("body", "since", "status", "remaining"),
+    ("request_file", "since"),
     [
-        (f"{TABLE}\n\nGoal: faster\n{BUDGET}", STARTED, "active", 3),
-        (f"Goal: faster\n{BUDGET}", STARTED, "unconfigured", 0),
-        (f"{TABLE}\n{TABLE}\nGoal: faster\n{BUDGET}", STARTED, "unconfigured", 0),
-        (f"{TABLE}\n\n{BUDGET}", "2026-12-13T00:00:00Z", "unconfigured", 0),
-        (
-            f"{TABLE}\n\nGoal: faster\n{BUDGET.replace('12-14', '12-17')}",
-            "2026-12-13T00:00:00Z",
-            "unconfigured",
-            0,
-        ),
-        (None, "2026-12-13T00:00:00Z", "unconfigured", 0),
+        (REQUEST, STARTED),
+        (REQUEST | {"issue": 6}, "2026-12-13T00:00:00Z"),
+        (REQUEST | {"issue": "5"}, "2026-12-13T00:00:00Z"),
+        ("not json", "2026-12-13T00:00:00Z"),
+        (None, "2026-12-13T00:00:00Z"),
     ],
 )
-def test_collect_reads_the_request_status_comment(tmp_path, monkeypatch, body, since, status, remaining):
+def test_collect_reads_only_the_request_artifact(tmp_path, monkeypatch, request_file, since):
     (tmp_path / "shepherd-wake.json").write_text('{"running":5,"resume":null}')
     out = tmp_path / "results"
     queries = []
-    marker = "<!-- gh-aw-workflow-call-id: org/repo/shepherd -->"
-
-    def comments(path, key):
-        assert path == "/issues/5/comments" and key is None
-        bot = {"type": "Bot", "login": "aklr-shepherd[bot]"}
-        own = {"id": 1, "body": f"{body}\n{marker}", "user": bot}
-        other = dict(own, id=2, user={"type": "User", "login": "owner"}, body=marker)
-        return ([own, other] if body else [other]), None, True
+    if isinstance(request_file, dict):
+        write_request(tmp_path, request_file)
+    elif request_file is not None:
+        (tmp_path / "request").mkdir()
+        (tmp_path / "request/request.json").write_text(request_file)
 
     def list_campaign_runs(query):
         queries.append(query)
         return [], None
 
     monkeypatch.setattr(manager, "datetime", FrozenTime)
-    monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
-    monkeypatch.setattr(manager, "fetch_paginated_items", comments)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda *args: pytest.fail("read GitHub"))
     monkeypatch.setattr(manager, "list_campaign_runs", list_campaign_runs)
     assert manager.main(["collect-results", "--playbook", str(PLAYBOOK), "--out", str(out)]) == 0
-    result = json.loads((out / "progress.json").read_text())
-    assert (result["status"], result["remaining"]) == (status, remaining)
-    if since == STARTED:
-        assert result["budget_line"] == BUDGET
-        assert result["goal_line"] == "Goal: faster"
+    snapshot = json.loads((out / "progress.json").read_text())
+    assert snapshot["request"] == (REQUEST if since == STARTED else None)
     assert queries == [{"created": f">={since}"}]
 
 
@@ -120,7 +118,7 @@ def check_inputs(monkeypatch, tmp_path, targets, attempt="1", ranks=2, record=No
     monkeypatch.setattr(manager, "run_git", lambda root, *args: "a" * 40)
     monkeypatch.setattr(manager, "campaign_validation_errors", lambda *args: ([], ranks))
     monkeypatch.setattr(manager, "GitHubClient", lambda: client or FakeClient())
-    monkeypatch.setattr(manager, "read_request_status", lambda *args: {"started": STARTED})
+    write_request(tmp_path / "runner", REQUEST)
     run = {
         "id": 70,
         "run_attempt": 2,
@@ -155,9 +153,6 @@ def workspaces(path, section):
     return block
 
 
-TARGET = {"schema": "aklr/a/impls/flydsl/a/a.json", "mode": "new", "backend": "flydsl"}
-
-
 def test_budget_fields_reach_each_spec_and_cap_the_pod(tmp_path, monkeypatch):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 1}
@@ -170,6 +165,7 @@ def test_budget_fields_reach_each_spec_and_cap_the_pod(tmp_path, monkeypatch):
     spec = json.loads((tmp_path / "spec.json").read_text())
     assert spec == summary["campaign"]
     assert spec["issue"] == "5" and spec["resume"] == resume and spec["loop_hours"] == 200 / 60
+    assert spec["slug"] == "a"
     assert summary["main_sha"] == "a" * 40
     assert {name: spec[name] for name in budget} == budget | {"roofline_target": 1.0}
     assert spec["gpu_minutes"] == 401
@@ -386,9 +382,40 @@ def test_resume_must_be_of_the_current_budget(tmp_path, monkeypatch):
     inputs = check_inputs(
         monkeypatch, tmp_path, [TARGET | {"resume": {"run_id": 70, "attempt": 2, "index": 0}}]
     )
-    monkeypatch.setattr(manager, "read_request_status", lambda *args: {"started": "2026-12-15T00:00:01Z"})
+    write_request(tmp_path / "runner", REQUEST | {"started": "2026-12-15T00:00:01Z"})
     with pytest.raises(manager.CampaignValidationError, match="current budget"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+@pytest.mark.parametrize("request_file", [None, REQUEST | {"issue": 6}])
+def test_a_dispatch_needs_its_issues_request(tmp_path, monkeypatch, request_file):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET], ranks=1)
+    (tmp_path / "runner/request/request.json").unlink()
+    if request_file is not None:
+        write_request(tmp_path / "runner", request_file)
+    with pytest.raises(manager.CampaignValidationError, match="no request"):
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+    assert not (tmp_path / "spec.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("run_id", "refused"), [(None, False), ("", False), ("123", False), ("x1", True), (1, True)]
+)
+def test_request_run_id_is_an_optional_run_id(run_id, refused):
+    payload = {"model": "m", "slug": "a", "targets": [TARGET]}
+    inputs = {
+        "issue": "5",
+        "workspace": "w",
+        "task": "optimize-and-deliver-kernels",
+        "payload": json.dumps(payload),
+    }
+    if run_id is not None:
+        inputs["request_run_id"] = run_id
+
+    _, reasons = manager.parse_campaign_inputs(inputs, {"max": 4})
+
+    assert bool(reasons) == refused
 
 
 @pytest.mark.parametrize("expired", [False, True])

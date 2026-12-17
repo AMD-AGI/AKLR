@@ -660,6 +660,44 @@ def test_validation_keeps_only_a_positive_finite_direct_speedup(tmp_path, compar
     json.dumps(summary, allow_nan=False)
 
 
+def set_opponent(record):
+    record["versus"] = "incumbent"
+
+
+def drop_direct_speedup(record):
+    record["comparison"] = None
+
+
+def fail_scored_accuracy(record):
+    record["accuracy"] = "failed"
+
+
+@pytest.mark.parametrize(
+    ("change", "provider"),
+    [
+        (None, {"versus": "baseline aiter", "geomean": 4.0, "min": 2.0}),
+        (set_opponent, None),
+        (drop_direct_speedup, None),
+        (fail_scored_accuracy, None),
+    ],
+    ids=["one-opponent", "mixed-opponents", "missing-direct-speedup", "scored-accuracy-failed"],
+)
+def test_validation_scores_the_requested_points_against_one_opponent(tmp_path, change, provider):
+    def build(head, base):
+        report = validation_report(head, base)
+        bench = report["validators"][1]
+        for record, speedup in zip(bench["records"], (2.0, 8.0, 0.5)):
+            record["comparison"]["speedup"] = speedup
+        if change is fail_scored_accuracy:
+            change(bench["evaluations"][DELIVERED]["m=2"])
+        elif change:
+            change(bench["records"][1])
+        return report
+
+    summary = check_validation(tmp_path, build, target={"schema": SCHEMA, "points": [{"m": 1}, {"m": 2}]})
+    assert summary["scored"] == {"original": None, "provider": provider}
+
+
 FAKE_SCHEMA = """
 import json
 from types import SimpleNamespace
@@ -762,9 +800,13 @@ def test_validation_times_the_original_kernel_on_the_same_driver(
     assert summary["original_comparison"].items() >= comparison.items()
     for point in summary["points"]:
         if times is None:
-            assert "original_ms" not in point and "delivered_ms" not in point
+            assert "original_ms" not in point and "original_speedup" not in point
         else:
             assert (point["original_ms"], point["delivered_ms"]) == times
+            assert point["original_speedup"] == pytest.approx(times[0] / times[1])
+    original = None if times is None else {"geomean": times[0] / times[1], "min": times[0] / times[1]}
+    assert summary["scored"]["original"] == (original and pytest.approx(original))
+    assert summary["scored"]["provider"] == {"versus": "baseline aiter", "geomean": 1.4, "min": 1.4}
 
 
 @pytest.mark.parametrize(

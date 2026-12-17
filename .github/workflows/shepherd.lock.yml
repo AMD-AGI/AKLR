@@ -1,4 +1,4 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"618a67877a74f7e4fae4dfc28126102c485b543781b2462ed4abfbc55c0ad997","body_hash":"adbb8911b3f0c0e7125604a74f7eada5e3b65c8e44b2c758e27ed5b634c7afa5","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"bd9980c28f714a273ecf94747b94b6bb6bb42cb84aa4d88cfa6f8b6107418763","body_hash":"2c475d845f600f53550fe06930e97ddb7853182e0a12271d1b973176a43fd77b","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
 # gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY","SHEPHERD_SAFE_API_KEY","SHEPHERD_SAFE_CA"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"},{"repo":"github/gh-aw-actions/setup-cli","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"alpine:latest"},{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"agenticworkflows","tools":["*"]},{"name":"github","tools":["actions_get","actions_list","get_commit","get_file_contents","get_job_logs","get_latest_release","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"primus-safe","tools":["flavor_avail","flavor_list","node_list","node_status","workload_events","workload_list","workload_logs","workload_pod_containers","workload_pod_logs","workspace_get","workspace_list"]},{"name":"safeoutputs","tools":["add_comment","add_labels","create_pull_request","dispatch_workflow","noop","push_to_pull_request_branch","replace_label","report_incomplete","report_missing_data","report_missing_tool","run_on_safe"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
@@ -348,7 +348,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_PROMPT_CONTENT_0007","GH_AW_PROMPT_CONTENT_0008","GH_AW_PROMPT_CONTENT_0009","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_PROMPT_CONTENT_0007","GH_AW_PROMPT_CONTENT_0008","GH_AW_PROMPT_CONTENT_0009","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -373,6 +373,7 @@ jobs:
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_OTLP_ENDPOINTS: ""
           GH_AW_OTLP_IF_MISSING: ""
           GH_AW_OTLP_LOGS_ENABLED: ""
@@ -472,10 +473,8 @@ jobs:
             The server is optional: a run whose gateway cannot reach SaFE starts without it. When the `primus-safe`
             tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
             `allowed_workspaces` in their listed order and keep the default sizes unless the request says otherwise.
-            Mention the missing SaFE data in the status update. Matching a run's
-            pod needs no SaFE: its `workload_id` comes from the campaign index or, for a run the index has no pod
-            for, its `Track` link. Nothing else changes: a run's own `Wait for SaFE pod` bounds how long its pod
-            waits.
+            Use the workload ID in the campaign index or the run's provisioning summary.
+            `Wait for SaFE pod` bounds the queue time.
 
             A run's step `Delete SaFE workload` deletes its pod once its campaigns end, so SaFE may no longer list the pod of a run that
             ended. That is expected: never wait for it to appear.
@@ -532,17 +531,14 @@ jobs:
             ## Route a request
 
             Campaign issue: `__GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN__` (empty on a routing pass).
-            For a campaign, use the goal and limits recorded in the Shepherd status even if the live issue
-            changed. Read `/tmp/gh-aw/agent/shepherd-wake.json` and follow the kernel playbook. KernelForge
-            owns all technical direction. Pass the recorded objective and resource limits to the worker.
-            Use its checkpoint to continue a time-limited search. Never suggest tuning strategies.
+            Accepted request run: `__GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN__`. Use that exact string
+            as `request_run_id` on each run_on_safe call. On continuation read
+            `/tmp/gh-aw/agent/shepherd-wake.json` and the kernel playbook. The accepted request overrides
+            stale notes and later edits. KernelForge owns technical direction.
 
-            On a routing pass, select the first match below from the member-labeled request. Reuse the
-            recorded targets, original start and explicit limits for unchanged text. On a manual routing
-            pass, correct a previous default of 12 GPU-hours and 30 days when the original request
-            specified neither. Preserve the start, existing runs, all user limits and per-GPU grouping.
-            Only a changed request routed
-            again starts a new budget. Keep the request and playbook name in the issue notes.
+            On routing select the first match below. Reuse the original start and limits for unchanged text.
+            Only a changed request relabeled by the owner starts a new budget. Keep the request and playbook
+            name in this issue's working notes.
 
             | Playbook | The request asks | Not this | Page |
             |---|---|---|---|
@@ -567,9 +563,8 @@ jobs:
 
             ## Output format
 
-            Keep a single issue comment with the page's Output format. Each `add_comment` replaces the
-            previous one. For kernel work, keep the goal, budget, target status, evidence links and any
-            blocking reason in that comment so the next pass and diagnosis can recover without cache.
+            Use one replaceable dashboard comment for kernel work. Update it only for material changes.
+            With nothing new to report or do, use `noop`. Comments never control scheduling.
 
             ## Never
 
@@ -581,7 +576,7 @@ jobs:
             - Edit, rebase, approve, ready or merge a pull request; push other than through
               `push_to_pull_request_branch`; change a workflow, its source under
               `harness/automations/shepherd/workflows/`, `compile_workflows.sh` or a file under `.github/`.
-            - Write outside your checkout, `/tmp/gh-aw/agent` and the file of this run's request.
+            - Write outside your checkout, `/tmp/gh-aw/agent` and this issue’s files in `/tmp/gh-aw/cache-memory/`.
 
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
@@ -594,19 +589,19 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
             global.core = core;
             global.context = context;
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","inputs.item_number":"GH_AW_INPUTS_ITEM_NUMBER","inputs.item_number || inputs.running_issue":"GH_AW_EXPR_F39395EA","inputs.running_issue":"GH_AW_INPUTS_RUNNING_ISSUE","needs.check_request.outputs.campaign":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","needs.check_request.outputs.new_slots":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","needs.check_request.outputs.open_runs":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","needs.check_request.outputs.stale":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.route_request.outputs.pr":"GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR"} });
+            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","inputs.item_number":"GH_AW_INPUTS_ITEM_NUMBER","inputs.item_number || inputs.running_issue":"GH_AW_EXPR_F39395EA","inputs.running_issue":"GH_AW_INPUTS_RUNNING_ISSUE","needs.check_request.outputs.campaign":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","needs.check_request.outputs.new_slots":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","needs.check_request.outputs.open_runs":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","needs.check_request.outputs.request_run":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","needs.check_request.outputs.stale":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.route_request.outputs.pr":"GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR"} });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_EXTENSIONS: |-
 
-            Allowed file extensions: .md.
+            Allowed file extensions: .md, .json.
           GH_AW_CACHE_DESCRIPTION: Disposable working notes for one request. Recover from GitHub on every cache miss.
           GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory/
           GH_AW_ENGINE_ID: claude
@@ -626,6 +621,7 @@ jobs:
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: ${{ needs.check_request.outputs.stale }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR: ${{ needs.route_request.outputs.pr }}
@@ -648,7 +644,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -680,6 +676,7 @@ jobs:
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS,
+                GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE,
                 GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED,
                 GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR: process.env.GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR
@@ -689,7 +686,7 @@ jobs:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_EXTENSIONS: |-
 
-            Allowed file extensions: .md.
+            Allowed file extensions: .md, .json.
           GH_AW_CACHE_DESCRIPTION: Disposable working notes for one request. Recover from GitHub on every cache miss.
           GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory/
           GH_AW_EXPR_76DF9333: ${{ github.event.pull_request.number || (fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type == 'pull_request' && fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number) }}
@@ -708,6 +705,7 @@ jobs:
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: ${{ needs.check_request.outputs.stale }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
           GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR: ${{ needs.route_request.outputs.pr }}
@@ -982,7 +980,7 @@ jobs:
         env:
           GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory
           GH_AW_MIN_INTEGRITY: approved
-          GH_AW_ALLOWED_EXTENSIONS: '.md'
+          GH_AW_ALLOWED_EXTENSIONS: '.md:.json'
         run: bash "${RUNNER_TEMP}/gh-aw/actions/setup_cache_memory_git.sh"
       - name: Write the CA the MCP gateway trusts SaFE with
         run: |
@@ -1003,7 +1001,30 @@ jobs:
           GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
           NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-      - name: Measure the running campaign
+      - name: Restore the accepted campaign request
+        if: needs.check_request.outputs.request_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        env:
+          GH_HOST: ${{ env.GH_HOST || 'github.com' }}
+          GH_REPO: ${{ github.repository }}
+          GITHUB_API_URL: https://localhost:18443/api/v3
+          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
+          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
+        with:
+          github-token: ${{ github.token }}
+          name: shepherd-request-${{ inputs.running_issue || inputs.item_number }}
+          path: ${{ runner.temp }}/request
+          run-id: ${{ needs.check_request.outputs.request_run }}
+      - name: Rebuild working parameters from the accepted record
+        if: needs.check_request.outputs.request_run != ''
+        run: cp "$RUNNER_TEMP/request/request.json" /tmp/gh-aw/cache-memory/request.json
+        env:
+          GH_HOST: ${{ env.GH_HOST || 'github.com' }}
+          GH_REPO: ${{ github.repository }}
+          GITHUB_API_URL: https://localhost:18443/api/v3
+          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
+          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
+      - name: Collect campaign runs and remaining limits
         if: needs.check_request.outputs.campaign != ''
         run: |
           out=/tmp/gh-aw/agent
@@ -1166,6 +1187,10 @@ jobs:
                         "description": "The git ref (branch, tag, or SHA) to dispatch the workflow on. Must match one of the configured allowed ref patterns: refs/heads/${GH_AW_GITHUB_EVENT_REPOSITORY_DEFAULT_BRANCH}. If omitted, the ref is resolved from the triggering context, including the pull request head for pull request comments.",
                         "type": "string"
                       },
+                      "request_run_id": {
+                        "description": "The Shepherd run that recorded this request.",
+                        "type": "string"
+                      },
                       "shared_memory_gi": {
                         "description": "The pod's shared memory in GiB, a whole number within the limits; empty for the default.",
                         "type": "string"
@@ -1189,6 +1214,7 @@ jobs:
                     "required": [
                       "issue",
                       "payload",
+                      "request_run_id",
                       "task",
                       "workspace"
                     ],
@@ -2063,7 +2089,7 @@ jobs:
         env:
           MEMORY_DIR: /tmp/gh-aw/cache-memory
           MEMORY_ID: default
-          ALLOWED_EXTENSIONS: '[".md"]'
+          ALLOWED_EXTENSIONS: '[".md",".json"]'
         with:
           script: |
             const path = require('path');
@@ -2200,6 +2226,7 @@ jobs:
       campaign: "${{ steps.request.outputs.campaign }}"
       new_slots: "${{ steps.request.outputs.new_slots }}"
       open_runs: "${{ steps.request.outputs.open_runs }}"
+      request_run: "${{ steps.request.outputs.request_run }}"
       stale: "${{ steps.request.outputs.stale }}"
     steps:
       - name: Configure GH_HOST for enterprise compatibility
@@ -2239,6 +2266,21 @@ jobs:
               if (issue.pull_request || !issue.labels.some(label => label.name === 'shepherd:running')) {
                 core.setOutput('stale', 'true');
                 return;
+              }
+            }
+            const { data: records } = await github.rest.actions.listArtifactsForRepo({
+              ...context.repo, name: `shepherd-request-${number}`, per_page: 100,
+            });
+            for (const artifact of records.artifacts) {
+              if (artifact.expired || artifact.workflow_run?.head_branch !== "main") continue;
+              const { data: run } = await github.rest.actions.getWorkflowRun({
+                ...context.repo, run_id: artifact.workflow_run.id,
+              });
+              if (run.path === ".github/workflows/shepherd.lock.yml" && run.event === "workflow_dispatch" &&
+                  run.head_repository?.id === run.repository.id && run.conclusion === "success" &&
+                  (run.display_title === `shepherd ${number}` || run.display_title.startsWith(`shepherd ${number} wake `))) {
+                core.setOutput("request_run", String(run.id));
+                break;
               }
             }
             const open = new Set();
@@ -3323,7 +3365,13 @@ jobs:
         with:
           name: campaign-progress
           path: ${{ runner.temp }}/campaign-progress
+      - name: Read the agent's proposed request
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cache-memory
+          path: ${{ runner.temp }}/proposed
       - name: Write for this run's request alone
+        id: validate_request
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
@@ -3331,6 +3379,7 @@ jobs:
           ISSUE: ${{ inputs.item_number || inputs.running_issue }}
           NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
           OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
+          REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
         with:
           script: |
             const fs = require("fs");
@@ -3362,9 +3411,9 @@ jobs:
               dispatch_workflow: ["workflow_name", "ref", "inputs"],
               replace_label: ["item_number", "label_to_add", "label_to_remove"],
             };
-            const targets = { add_comment: "item_number", push_to_pull_request_branch: "pull_request_number", add_labels: "item_number" };
+            const itemTargets = { add_comment: "item_number", push_to_pull_request_branch: "pull_request_number", add_labels: "item_number" };
             const dispatched = [
-              "task", "issue", "workspace", "cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi",
+              "task", "issue", "request_run_id", "workspace", "cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi",
               "timeout_minutes", "payload",
             ];
             const number = (value, form) =>
@@ -3395,8 +3444,8 @@ jobs:
               if (item.type === "create_pull_request") {
                 return typeof item.branch === "string" && new RegExp(`^shepherd/${issue}-[a-z0-9][a-z0-9-]*$`).test(item.branch);
               }
-              if (!Object.hasOwn(targets, item.type)) return true;
-              const found = number(item[targets[item.type]], /^#?[1-9][0-9]{0,9}$/);
+              if (!Object.hasOwn(itemTargets, item.type)) return true;
+              const found = number(item[itemTargets[item.type]], /^#?[1-9][0-9]{0,9}$/);
               return found !== null && ((item.type === "add_comment" && found === issue) || (await shepherdsPull(found)));
             }
             let refused = 0;
@@ -3410,37 +3459,57 @@ jobs:
               return;
             }
             const dispatches = items.filter(item => item?.type === "dispatch_workflow");
-            if (process.env.CAMPAIGN !== String(issue)) {
-              if (dispatches.length) core.setFailed("Only a measured campaign can launch experiments.");
+            const routing = process.env.CAMPAIGN !== String(issue);
+            const accepts = items.some(item => item.type === "replace_label" && item.label_to_add === "shepherd:running");
+            if (routing && dispatches.length) return core.setFailed("Only a continuation may dispatch.");
+            if (routing && !accepts) return;
+            if (routing && process.env.OPEN_RUNS !== "[]" && accepts) {
+              return core.setFailed("A running campaign cannot be replaced while its pods are open.");
+            }
+            const read = file => JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/" + file, "utf8"));
+            const progress = routing ? null : read("campaign-progress/progress.json");
+            const previous = progress?.request;
+            if (!routing && !previous) {
+              if (dispatches.length) core.setFailed("No accepted request to dispatch.");
               return;
             }
-            const progress = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/campaign-progress/progress.json", "utf8"));
-            const updates = items.filter(item => item?.type === "add_comment" &&
-              number(item.item_number, /^#?[1-9][0-9]{0,9}$/) === issue);
-            for (const update of updates) {
-              const lines = update.body.split("\n").map(line => line.trim()).filter(line => /^(Goal|Budget):/.test(line));
-              if (progress.budget_line && (lines.length !== 2 || !lines.includes(progress.budget_line) ||
-                  !lines.includes(progress.goal_line))) {
-                core.setFailed("Preserve the recorded goal and budget in the status comment.");
-                return;
+            const request = read("proposed/request.json");
+            const { retired = [], targets, goal, ...limits } = request;
+            if (request.issue !== issue || !goal?.trim() || !Array.isArray(targets) || !targets.length ||
+                !Array.isArray(retired) || retired.some(slug => !targets.some(t => t.slug === slug))) {
+              return core.setFailed("Invalid campaign request or retired targets.");
+            }
+            if (previous) {
+              const { retired: prior = [], ...fixed } = previous;
+              if (!require("util").isDeepStrictEqual(fixed, { targets, goal, ...limits }) ||
+                  prior.some(slug => !retired.includes(slug))) {
+                return core.setFailed("The accepted campaign parameters and retired targets are immutable.");
               }
             }
+            if (routing || retired.length !== (previous.retired || []).length) {
+              core.setOutput("record", "true");
+            }
             if (!dispatches.length) return;
+            if (dispatches.some(item => String(item.inputs.request_run_id) !== process.env.REQUEST_RUN)) {
+              return core.setFailed("Use this issue's accepted request run.");
+            }
             const pods = dispatches.map(item => JSON.parse(item.inputs.payload));
             const open = JSON.parse(process.env.OPEN_RUNS);
             const active = progress.active_slugs;
-            if (updates.length !== 1 || progress.status !== "active" || !Array.isArray(active) ||
+            if (progress.status !== "active" || !Array.isArray(active) ||
                 active.length !== progress.experiments_running || open.length > active.length ||
-                (progress.deadline != null && !(Date.now() < Date.parse(progress.deadline)))) {
+                (request.deadline != null && !(Date.now() < Date.parse(request.deadline)))) {
               core.setFailed("Update the status and launch only with known active targets before the deadline.");
               return;
             }
             const selected = new Set(active);
             let newTargets = 0;
             let allocated = 0;
-            for (const { slug, targets, goal, deadline, gpu_minutes } of pods) {
-              if (!Array.isArray(targets) || !targets.length || !(targets.length <= progress.campaigns_per_gpu) ||
-                  goal !== progress.goal_line || (deadline ?? null) !== progress.deadline) {
+            for (const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } of pods) {
+              if (!Array.isArray(targets) || !targets.length || !(targets.length <= (request.campaigns_per_gpu ?? 1)) ||
+                  (max_rounds ?? 0) !== (request.max_rounds ?? 0) ||
+                  (roofline_target ?? 0) !== (request.roofline_target ?? 0) ||
+                  goal !== request.goal || (deadline ?? null) !== (request.deadline ?? null)) {
                 core.setFailed("Use the recorded Goal, deadline and group size for each pod.");
                 return;
               }
@@ -3455,11 +3524,13 @@ jobs:
                 return;
               }
               for (const [index, target] of targets.entries()) {
-                const matches = progress.targets.filter(row =>
-                  (index !== 0 || row.slug === slug) && !selected.has(row.slug) &&
-                  (target.start_from ? target.start_from === `shepherd/${issue}-${row.slug}` : row.schema === target.schema));
-                if (matches.length !== 1 || !["planned", "queued", "running", "reworking"].includes(matches[0].status) ||
-                    (progress.loop_hours != null && !(target.loop_hours > 0 && target.loop_hours <= progress.loop_hours))) {
+                const matches = request.targets.filter(row =>
+                  (index !== 0 || row.slug === slug) && !selected.has(row.slug) && !retired.includes(row.slug) &&
+                  row.schema === target.schema && row.backend === target.backend && row.mode === target.mode &&
+                  require("util").isDeepStrictEqual(row.points ?? null, target.points ?? null) &&
+                  (!target.start_from || target.start_from === `shepherd/${issue}-${row.slug}`));
+                if (matches.length !== 1 ||
+                    (request.loop_hours != null && !(target.loop_hours > 0 && target.loop_hours <= request.loop_hours))) {
                   core.setFailed("Select distinct unfinished targets within their loop limits.");
                   return;
                 }
@@ -3477,6 +3548,15 @@ jobs:
             if (settles) {
               core.setFailed(`Request #${issue} stays shepherd:running: this pass also dispatches a run. The handler writes none of its safe outputs.`);
             }
+      - name: Persist accepted request and retired targets
+        if: steps.validate_request.outputs.record == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: error
+          name: shepherd-request-${{ inputs.item_number || inputs.running_issue }}
+          overwrite: true
+          path: ${{ runner.temp }}/proposed/request.json
+          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
       - name: Process Safe Outputs
         id: process_safe_outputs
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -3572,7 +3652,7 @@ jobs:
         env:
           MEMORY_DIR: /tmp/gh-aw/cache-memory
           MEMORY_ID: default
-          ALLOWED_EXTENSIONS: '[".md"]'
+          ALLOWED_EXTENSIONS: '[".md",".json"]'
         with:
           script: |
             const path = require('path');

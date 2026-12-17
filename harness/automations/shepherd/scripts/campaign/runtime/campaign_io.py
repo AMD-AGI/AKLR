@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shlex
+import statistics
 import subprocess
 import sys
 import tarfile
@@ -310,6 +311,32 @@ def direct_speedup(record):
     return float(value) if is_positive_finite(value) else None
 
 
+def speedup_summary(values):
+    if not all(is_positive_finite(value) for value in values):
+        return None
+    return {"geomean": statistics.geometric_mean(values), "min": min(values)}
+
+
+def score_points(spec, summary):
+    requested = spec["target"].get("points")
+    wanted = {axes_key(axes) for axes in requested} if requested else None
+    points = [point for point in summary["points"] if wanted is None or axes_key(point["axes"]) in wanted]
+    validated = (
+        points
+        and not summary["problems"]
+        and len(points) == len(wanted or summary["points"])
+        and all(point["accuracy"] == "passed" for point in points)
+    )
+    if not validated:
+        return {"original": None, "provider": None}
+    opponents = {point["versus"] for point in points}
+    provider = speedup_summary([point["direct_speedup"] for point in points])
+    return {
+        "original": speedup_summary([point.get("original_speedup") for point in points]),
+        "provider": provider | {"versus": points[0]["versus"]} if provider and len(opponents) == 1 else None,
+    }
+
+
 def bench_times(run, workloads):
     bench = subprocess.run(
         [sys.executable, str(run.driver), "--bench-mode"],
@@ -363,6 +390,7 @@ def compare_original(spec, summary, clone, start, forge_task):
                 times[field] = {case: min(ms, again[case]) for case, ms in times[field].items()}
     for key, case in measured.items():
         points[key] |= {field: field_times[case] for field, field_times in times.items()}
+        points[key]["original_speedup"] = points[key]["original_ms"] / points[key]["delivered_ms"]
     return {"available": True, "repeated": repeated, "reason": None}
 
 
@@ -395,6 +423,7 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
         "points": [],
         "missing_points": [workload["axes"] for workload in workloads],
         "problems": [],
+        "scored": {"original": None, "provider": None},
     }
     report = read_json_file(Path(report_dir) / "report.json")
     if not isinstance(report, dict):
@@ -472,6 +501,7 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
                 "repeated": False,
                 "reason": f"{type(error).__name__}: {error}"[:FINDING_DETAIL_CHARS],
             }
+    summary["scored"] = score_points(spec, summary)
     return summary
 
 
