@@ -27,8 +27,8 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.deepseek_v41.draft_prep.checks import same_writes, verdict
-from aklr.plugins.vllm.models.deepseek_v41.draft_prep.speculators import speculator
+from aklr.plugins.vllm.models.deepseek_v41.step_prep.checks import same_writes, verdict
+from aklr.plugins.vllm.models.deepseek_v41.step_prep.speculators import speculator
 
 __all__ = ["ROUTE_ID"]
 
@@ -92,7 +92,7 @@ def _one_loop(calls: list[tuple]) -> bool:
 def _launch(calls: list[tuple]) -> None:
     """vLLM's writes of ``calls``, in one launch where every byte of the shape's first was vLLM's, else as vLLM
     does."""
-    from aklr.plugins.vllm.models.deepseek_v41.draft_prep import kernels
+    from aklr.plugins.vllm.models.deepseek_v41.step_prep import kernels
 
     first = calls[0]
     input_batch, num_query_per_req, num_reqs_override = first[9], first[23], first[29]

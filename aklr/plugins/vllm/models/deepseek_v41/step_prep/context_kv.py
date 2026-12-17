@@ -42,8 +42,8 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
-from aklr.plugins.vllm.models.deepseek_v41.draft_prep.checks import verdict
-from aklr.plugins.vllm.models.deepseek_v41.draft_prep.speculators import speculator
+from aklr.plugins.vllm.models.deepseek_v41.step_prep.checks import verdict
+from aklr.plugins.vllm.models.deepseek_v41.step_prep.speculators import speculator
 
 __all__ = ["ROUTE_ID"]
 

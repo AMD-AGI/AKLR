@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The DeepSeek-V4.1 DSpark speculators of this process, for the draft-prep routes whose callee does not get the
+"""The DeepSeek-V4.1 DSpark speculators of this process, for the step-prep routes whose callee does not get the
 speculator: the model's ``combine_hidden_states`` writes into the speculator's hidden-state rows,
-``prepare_dflash_inputs`` learns which of the speculator's KV cache groups a call is for, and a metadata builder
-which draft group it builds. vLLM sets each speculator's attention up once (``set_attn``, after loading its model and
-before any capture or step), which records it here; a speculator of another draft model is never returned."""
+``prepare_dflash_inputs`` learns which of the speculator's KV cache groups a call is for, a metadata builder which
+draft or target group it builds, and the target's routes that the process drafts with DSpark. vLLM sets each
+speculator's attention up once (``set_attn``, after loading its model and before any capture or step), which records
+it here; a speculator of another draft model is never returned."""
 
 from __future__ import annotations
 

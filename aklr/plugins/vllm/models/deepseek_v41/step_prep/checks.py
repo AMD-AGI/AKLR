@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The draft-prep routes' one-time checks against vLLM's own code, by key, on this rank.
+"""The step-prep routes' one-time checks against vLLM's own code, by key, on this rank.
 
-No decision here waits on another rank: what the routes change is which of vLLM's kernels write a rank's own
-buffers, never a collective, so a rank that kept vLLM's code would still meet the others at every collective."""
+No decision here waits on another rank: what the routes that take them change is which of vLLM's kernels write a
+rank's own buffers, never a collective, so a rank that kept vLLM's code would still meet the others at every
+collective. (The embedding's route takes a collective away; its ranks decide together, in ``embedding``.)"""
 
 from __future__ import annotations
 
@@ -37,9 +38,15 @@ def verdict(key: tuple, check: Callable[[], bool], what: str) -> bool | None:
     return same
 
 
-def same_writes(outputs: Sequence[torch.Tensor], vllms: Callable[[], None], ours: Callable[[], None]) -> bool:
+def same_writes(
+    outputs: Sequence[torch.Tensor],
+    vllms: Callable[[], None],
+    ours: Callable[[], None],
+    compared: Callable[[list[torch.Tensor]], list[torch.Tensor]] | None = None,
+) -> bool:
     """Whether ``ours`` leaves every byte of ``outputs`` as ``vllms`` does, from each of two fills of them (a byte one
-    writes and the other does not differs under one fill at least); ``outputs`` hold what they held before."""
+    writes and the other does not differs under one fill at least); ``outputs`` hold what they held before.
+    ``compared`` takes a run's outputs (their bytes, in order) to what of them is compared, all by default."""
     saved = [out.clone() for out in outputs]
     raw = [out.view(torch.uint8) for out in outputs]
     try:
@@ -49,8 +56,9 @@ def same_writes(outputs: Sequence[torch.Tensor], vllms: Callable[[], None], ours
                 for out in raw:
                     out.fill_(fill)
                 run()
-                results.append([out.clone() for out in raw])
-            if not all(torch.equal(a, b) for a, b in zip(*results, strict=True)):
+                written = [out.clone() for out in raw]
+                results.append(written if compared is None else compared(written))
+            if not all(a.shape == b.shape and torch.equal(a, b) for a, b in zip(*results, strict=True)):
                 return False
         return True
     finally:

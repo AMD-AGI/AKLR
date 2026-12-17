@@ -381,22 +381,45 @@ into slots through vLLM's block table itself.
 - With `--monokernel` off vLLM's standard forward runs, and the route is never reached.
 - `AKLR_DISABLE=deepseek_v41_mono_layer@1.0` turns it off.
 
-## DeepSeek-V4.1-Flash's DSpark draft prep on vLLM, routes with no op behind them
+## DeepSeek-V4.1-Flash's step prep on vLLM (the target's and the DSpark draft's), routes with no op behind them
 
-`vllm/models/deepseek_v41/draft_prep/` (vLLM 0.35.0): what runs between the target's sampling and the draft's first
-layer, in fewer launches, every byte written vLLM's. They change which of vLLM's kernels run and how often, not what
-is written, so they have no contract and no `aklr validate`; they are checked against vLLM's calls in their tests
-(`tests/plugins/vllm/test_deepseek_v41_draft_prep.py`) and by running the model.
+`vllm/models/deepseek_v41/step_prep/` (vLLM 0.35.0): what runs before the target's first layer and between the
+target's sampling and the draft's first layer, in fewer launches, every byte written vLLM's. They change which of
+vLLM's kernels run and how often, not what is written, so they have no contract and no `aklr validate`; they are
+checked against vLLM's calls in their tests (`tests/plugins/vllm/test_deepseek_v41_step_prep.py`) and by running the
+model.
 
+- `uploads` (the target, eager): `prepare_inputs`' three `async_tensor_h2d` copies of the batch's arrays (request
+  rows, logits' offsets, query offsets) are staged in vLLM's host buffers the GPU reads in place (`UvaBufferPool`)
+  and written by one launch. A copy from pinned memory holds the stream for about 11 us on MI355X, the launch 4 us.
+- `target_inputs` (the target, eager): `expand_idx_mapping`, `prepare_pos_seq_lens` and
+  `combine_sampled_and_draft_tokens` as one kernel of a program a request (vLLM's three kernels as its parts).
+- `swa_meta` (the target's four SWA groups and the draft's three, eager): the token-to-request map with the groups'
+  sliding-window metadata, one launch of vLLM's `_decode_swa_meta_kernel` with a dimension of groups. A decode batch
+  over vLLM's 32 rows (from c8 at k=5), which takes the rest of vLLM's build at eight launches a group, takes it
+  too (up to 512 rows), compared with what that build writes but for the ragged entries past the rows' ends, which it
+  copies from a tensor it never fills and which no kernel reads (as at up to 32 rows).
+- `compressed_slots` (the target, eager): each `get_compressed_slot_mapping` (the compressed MLA groups' and the
+  indexer's) as one launch, vLLM's kernel and the -1 fill of the rest of its buffer.
+- `embedding` (inside the target's and the draft's graphs): the token embeddings in one launch from the whole table,
+  which every rank keeps (1.3 GB for DeepSeek-V4.1-Flash, gathered from the ranks' shards once), where vLLM masks the
+  ids to the rank's shard, gathers, zeroes the other ranks' rows and all-reduces: four launches, one a collective,
+  which only adds zeros (a -0.0 comes out 0.0, as the launch writes it).
 - `context_kv` (inside the draft's graph): the three draft layers take one MXFP8 quantization of the projected
   target rows; each layer's context K/V goes in through vLLM's insert with the discarded query left unfilled; the
   projection's norm writes the speculator's hidden-state rows itself.
-- `inputs`, `swa_meta` (eager): the three KV cache groups' `prepare_dflash_inputs`, and the token-to-request map with
-  the groups' sliding-window metadata, each one launch of vLLM's own Triton kernel with a dimension of groups
-  (`kernels.py`). Each is compared with vLLM's launches byte by byte at its first call of a shape; vLLM's run where
-  a byte differs.
-- No choice reaches a collective. `AKLR_DISABLE=<module's ROUTE_ID>` (`deepseek_v41_draft_context_kv@1.0`,
-  `deepseek_v41_draft_inputs@1.0`, `deepseek_v41_draft_swa_meta@1.0`) turns a module off.
+- `inputs` (the draft, eager): the three KV cache groups' `prepare_dflash_inputs`, one launch of vLLM's own Triton
+  kernel with a dimension of groups (`kernels.py`).
+- Each eager launch is compared with vLLM's calls byte by byte at its first call of a shape; vLLM's run where a byte
+  differs. What a route holds back runs as vLLM runs it, in vLLM's order, as soon as anything else comes between.
+- No choice reaches a collective but the embedding's, which takes the all-reduce away: the ranks decide it together,
+  once, at its first call outside a CUDA graph capture (vLLM's profile run, before the KV cache is sized), each step
+  agreed over the TP group: that every rank allocated the table, then that every rank's launch leaves vLLM's bytes,
+  all-reduce included, for every id of the vocabulary and ids outside it.
+- `AKLR_DISABLE=<ROUTE_ID>` turns a module off: `deepseek_v41_target_uploads@1.0`, `deepseek_v41_target_inputs@1.0`,
+  `deepseek_v41_target_swa_meta@1.0` (the target's groups), `deepseek_v41_swa_meta_rows@1.0` (batches over 32 rows),
+  `deepseek_v41_compressed_slots@1.0`, `deepseek_v41_embedding@1.0`, `deepseek_v41_draft_context_kv@1.0`,
+  `deepseek_v41_draft_inputs@1.0`, `deepseek_v41_draft_swa_meta@1.0` (the draft's groups).
 
 ## Validation and tests
 
