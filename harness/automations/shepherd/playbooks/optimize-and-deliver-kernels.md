@@ -131,9 +131,10 @@ closure or limits stopping exploration short. Report why Maximize ended or the R
 
 ## Dashboard
 
-Keep one replaceable add_comment in the owner's language. Update on acceptance, dispatch, resume,
-new verified results, blockers or completion. Otherwise noop when there is no action. Lead with
-workload, platform and goal. Show remaining limits only if requested.
+Use add_comment in the owner's language. If `aklr-shepherd[bot]` has no dashboard on the issue,
+publish the current snapshot even if another bot has posted one. Replace it on dispatch, resume,
+verified results, blockers or completion. Otherwise noop when idle. Lead with workload, platform
+and goal. Show remaining limits only if requested.
 
 For multiple targets keep **Campaigns** expanded with exactly `Kernel | Status | Speedup | PR`.
 From the first plan keep every target in stable order, including Pending. Link each short unique
