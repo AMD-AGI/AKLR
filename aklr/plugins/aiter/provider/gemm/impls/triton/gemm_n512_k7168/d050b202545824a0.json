@@ -1,0 +1,120 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n512_k7168",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 512,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 7168,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 4
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 out = a @ b.T for N=512, K=7168: Gluon kernels on the current stream, one schedule per band of\nrows. Products accumulate in FP32 and the result is rounded to BF16 once.\n\n* 1 and 2 rows: one kernel, no workspace. A program owns 1 (or 2) rows by 2 columns and reduces all\n  of K in groups of 8 elements spread over its warps (2 at 1 row, 4 at 2 rows), with FMA dot products\n  summed in registers and across the warps at the end. At 1 row the operands come by buffer loads,\n  one step prefetched, the K loop unrolled 6 times, and column blocks are visited first.\n* 4 rows: one kernel, no workspace. A program owns 4 rows by 2 columns; its four warps (2 over K,\n  2 over rows) take 128 groups of 8 K elements per step with FMA dot products, and the warps'\n  partial sums are reduced pairwise.\n* 256 rows: two kernels. A split GEMM: 64-row by 64-column tiles, K cut into 8 slices of 896, one\n  program per tile and slice (four warps, MFMA), FP32 partial planes into a workspace allocated per\n  call; a second kernel adds the 8 planes in a fixed order and stores BF16.\n\"\"\"\n\n# decode m1 m2\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _decode_m1_m2_load_tiles(\n    X,\n    W,\n    m_start,\n    n_start,\n    start,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    GROUPS: gl.constexpr,\n    DOT: gl.constexpr,\n    BUFFER: gl.constexpr,\n):\n    m = m_start + gl.arange(0, BM, layout=gl.AutoLayout())\n    n = n_start + gl.arange(0, BN, layout=gl.AutoLayout())\n    ak = (\n        start\n        + gl.arange(0, GROUPS, layout=gl.AutoLayout())[:, None, None] * 8\n        + gl.arange(0, 8, layout=gl.AutoLayout())[None, None, :]\n    )\n    bk = (\n        start\n        + gl.arange(0, GROUPS, layout=gl.AutoLayout())[:, None, None] * 8\n        + gl.arange(0, 8, layout=gl.AutoLayout())[None, :, None]\n    )\n    if M % BM == 0:\n        amask = ak < K\n    else:\n        amask = (m[None, :, None] < M) & (ak < K)\n    if N % BN == 0:\n        bmask = bk < K\n    else:\n        bmask = (n[None, None, :] < N) & (bk < K)\n    if BUFFER:\n        a = gl.amd.cdna4.buffer_load(X, m[None, :, None] * XM + ak * XK, amask, other=0)\n        b = gl.amd.cdna4.buffer_load(W, n[None, None, :] * WN + bk * WK, bmask, other=0)\n    else:\n        a = gl.load(X + m[None, :, None] * XM + ak * XK, amask, other=0)\n        b = gl.load(W + n[None, None, :] * WN + bk * WK, bmask, other=0)\n    return (\n        gl.set_auto_layout(a, gl.DotOperandLayout(0, DOT, 0)),\n        gl.set_auto_layout(b, gl.DotOperandLayout(1, DOT, 0)),\n    )\n\n\n@gluon.jit\ndef _decode_m1_m2_projection(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    ROUND_BF16: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    GROUPS: gl.constexpr,\n    K_WAVES: gl.constexpr,\n    ROW_WAVES: gl.constexpr,\n    PREFETCH: gl.constexpr,\n    UNROLL: gl.constexpr,\n    REDUCE_LANES: gl.constexpr,\n    COL_FIRST: gl.constexpr,\n    BUFFER: gl.constexpr,\n    REDUCE_ROW_WAVES: gl.constexpr,\n    PAIR_REDUCE: gl.constexpr,\n):\n    dot: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [K_WAVES, ROW_WAVES, 1], [0, 2, 1]\n    )\n    if COL_FIRST:\n        m_start = gl.program_id(0) // gl.cdiv(N, BN) * BM\n        n_start = gl.program_id(0) % gl.cdiv(N, BN) * BN\n    else:\n        m_start = gl.program_id(0) * BM\n        n_start = gl.program_id(1) * BN\n    acc = gl.zeros((GROUPS, BM, BN), gl.float32, dot)\n    if PREFETCH:\n        a, b = _decode_m1_m2_load_tiles(\n            X,\n            W,\n            m_start,\n            n_start,\n            0,\n            M,\n            N,\n            K,\n            XM,\n            XK,\n            WN,\n            WK,\n            BM,\n            BN,\n            GROUPS,\n            dot,\n            BUFFER,\n        )\n        for block in range(gl.cdiv(gl.cdiv(K, GROUPS * 8) - 1, UNROLL)):\n            for u in gl.static_range(UNROLL):\n                start = (block * UNROLL + u + 1) * GROUPS * 8\n                an, bn = _decode_m1_m2_load_tiles(\n                    X,\n                    W,\n                    m_start,\n                    n_start,\n                    start,\n                    M,\n                    N,\n                    K,\n                    XM,\n                    XK,\n                    WN,\n                    WK,\n                    BM,\n                    BN,\n                    GROUPS,\n                    dot,\n                    BUFFER,\n                )\n                acc = gl.dot_fma(a, b, acc)\n                a, b = (an, bn)\n        acc = gl.dot_fma(a, b, acc)\n    else:\n        for start in range(0, K, GROUPS * 8):\n            a, b = _decode_m1_m2_load_tiles(\n                X,\n                W,\n                m_start,\n                n_start,\n                start,\n                M,\n                N,\n                K,\n                XM,\n                XK,\n                WN,\n                WK,\n                BM,\n                BN,\n                GROUPS,\n                dot,\n                BUFFER,\n            )\n            acc = gl.dot_fma(a, b, acc)\n    if PAIR_REDUCE:\n        acc = gl.sum(gl.reshape(acc, (GROUPS // 2, 2, BM, BN)), 1)\n    if REDUCE_LANES:\n        compact: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 1],\n            [REDUCE_LANES, 4, 16 // REDUCE_LANES],\n            [1, REDUCE_ROW_WAVES, K_WAVES * ROW_WAVES // REDUCE_ROW_WAVES],\n            [0, 2, 1],\n        )\n        acc = gl.convert_layout(acc, compact)\n    value = gl.sum(acc, 0)\n    if ROUND_BF16:\n        value = value.to(gl.bfloat16, fp_downcast_rounding=\"rtne\")\n    m = m_start + gl.arange(0, BM, layout=gl.AutoLayout())\n    n = n_start + gl.arange(0, BN, layout=gl.AutoLayout())\n    ptrs = gl.set_auto_layout(Y + m[:, None] * N + n[None, :], value.type.layout)\n    gl.store(ptrs, value, (m[:, None] < M) & (n[None, :] < N))\n\n\ndef bf16_gemm_decode_m1_m2(x, weight, out):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert (n, k) == (512, 7168) and m in (1, 2)\n    if m == 1:\n        # 1 x 2 blocks, two warps over K, buffer loads, column blocks first\n        bm, bn, k_waves, row_waves, groups = (1, 2, 2, 1, 128)\n        prefetch, unroll, col_first, buffer, waves_per_eu = (True, 6, True, True, 2)\n    else:\n        bm, bn, k_waves, row_waves, groups = (2, 2, 4, 1, 256)\n        prefetch, unroll, col_first, buffer, waves_per_eu = (False, 1, False, False, 0)\n    grid = (\n        (triton.cdiv(m, bm) * triton.cdiv(n, bn),)\n        if col_first\n        else (triton.cdiv(m, bm), triton.cdiv(n, bn))\n    )\n    _decode_m1_m2_projection[grid](\n        x,\n        weight,\n        out,\n        m,\n        n,\n        k,\n        *x.stride(),\n        *weight.stride(),\n        False,\n        bm,\n        bn,\n        groups,\n        k_waves,\n        row_waves,\n        prefetch,\n        unroll,\n        0,\n        col_first,\n        buffer,\n        4,\n        False,\n        num_warps=k_waves * row_waves,\n        waves_per_eu=waves_per_eu,\n    )\n\n\n# decode m4 m32\n\n\n_DECODE_M4_M32_DENSE_PACKED = {\n    4: dict(\n        BM=4,\n        BN=2,\n        GROUPS=128,\n        WAVES=(2, 2),\n        REDUCTION=(16, 2, 4),\n        PAIR_REDUCE=True,\n        waves_per_eu=4,\n    ),\n}\n\n\n@gluon.jit\ndef _decode_m4_m32_load_packed(\n    X,\n    W,\n    m0,\n    n0,\n    start,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    GROUPS: gl.constexpr,\n    DOT: gl.constexpr,\n    DENSE_SMALL: gl.constexpr,\n):\n    m = m0 + gl.arange(0, BM, layout=gl.AutoLayout())\n    n = n0 + gl.arange(0, BN, layout=gl.AutoLayout())\n    ak = (\n        start\n        + gl.arange(0, GROUPS, layout=gl.AutoLayout())[:, None, None] * 8\n        + gl.arange(0, 8, layout=gl.AutoLayout())[None, None, :]\n    )\n    bk = (\n        start\n        + gl.arange(0, GROUPS, layout=gl.AutoLayout())[:, None, None] * 8\n        + gl.arange(0, 8, layout=gl.AutoLayout())[None, :, None]\n    )\n    amask = (m[None, :, None] < M) & (ak < K)\n    bmask = (n[None, None, :] < N) & (bk < K)\n    if DENSE_SMALL:\n        amask = gl.full((), True, gl.int1, gl.AutoLayout())\n        bmask = amask\n    if not (\n        N == 512 and K == 7168 and (XM == K) and (XK == 1) and (WN == K) and (WK == 1)\n    ):\n        m, n, ak, bk = (\n            m.to(gl.int64),\n            n.to(gl.int64),\n            ak.to(gl.int64),\n            bk.to(gl.int64),\n        )\n    a = gl.load(X + m[None, :, None] * XM + ak * XK, amask, other=0)\n    b = gl.load(W + n[None, None, :] * WN + bk * WK, bmask, other=0)\n    return (\n        gl.set_auto_layout(a, gl.DotOperandLayout(0, DOT, 0)),\n        gl.set_auto_layout(b, gl.DotOperandLayout(1, DOT, 0)),\n    )\n\n\n@gluon.jit\ndef _decode_m4_m32_packed_projection(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    ROUND_BF16: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    GROUPS: gl.constexpr,\n    WAVES: gl.constexpr,\n    DENSE_SMALL: gl.constexpr,\n    REDUCTION: gl.constexpr = None,\n    PAIR_REDUCE: gl.constexpr = False,\n):\n    dot: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [WAVES[0], WAVES[1], 1], [0, 2, 1]\n    )\n    pid = gl.program_id(0).to(gl.uint32)\n    m0 = 0 if M <= BM else pid // gl.cdiv(N, BN) * BM\n    n0 = pid % gl.cdiv(N, BN) * BN\n    if DENSE_SMALL:\n        SWIZZLE: gl.constexpr = 8\n        gl.static_assert(M % BM == 0 and N % (BN * SWIZZLE) == 0)\n        gl.static_assert(K % (GROUPS * 8) == 0)\n        tile = n0 // BN\n        n0 = (tile % SWIZZLE * (N // BN // SWIZZLE) + tile // SWIZZLE) * BN\n    acc = gl.zeros((GROUPS, BM, BN), gl.float32, dot)\n    if DENSE_SMALL:\n        a, b = _decode_m4_m32_load_packed(\n            X, W, m0, n0, 0, M, N, K, XM, XK, WN, WK, BM, BN, GROUPS, dot, True\n        )\n        for tile in gl.static_range(1, K // (GROUPS * 8)):\n            an, bn = _decode_m4_m32_load_packed(\n                X,\n                W,\n                m0,\n                n0,\n                tile * GROUPS * 8,\n                M,\n                N,\n                K,\n                XM,\n                XK,\n                WN,\n                WK,\n                BM,\n                BN,\n                GROUPS,\n                dot,\n                True,\n            )\n            acc = gl.dot_fma(a, b, acc)\n            a, b = (an, bn)\n        acc = gl.dot_fma(a, b, acc)\n    else:\n        for start in range(0, K, GROUPS * 8):\n            a, b = _decode_m4_m32_load_packed(\n                X, W, m0, n0, start, M, N, K, XM, XK, WN, WK, BM, BN, GROUPS, dot, False\n            )\n            acc = gl.dot_fma(a, b, acc)\n    if PAIR_REDUCE:\n        acc = gl.sum(acc.reshape((GROUPS // 2, 2, BM, BN)), 1)\n    if REDUCTION is not None:\n        compact: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 1],\n            [REDUCTION[0], REDUCTION[1], 64 // REDUCTION[0] // REDUCTION[1]],\n            [1, REDUCTION[2], WAVES[0] * WAVES[1] // REDUCTION[2]],\n            [0, 2, 1],\n        )\n        acc = gl.convert_layout(acc, compact)\n    value = gl.sum(acc, 0)\n    if ROUND_BF16:\n        value = value.to(gl.bfloat16, fp_downcast_rounding=\"rtne\")\n    m = m0 + gl.arange(0, BM, layout=gl.AutoLayout())\n    n = n0 + gl.arange(0, BN, layout=gl.AutoLayout())\n    ptrs = gl.set_auto_layout(Y + m[:, None] * N + n[None, :], value.type.layout)\n    gl.store(ptrs, value, (m[:, None] < M) & (n[None, :] < N))\n\n\ndef bf16_gemm_decode_m4_m32(x, weight, out):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert (n, k) == (512, 7168) and m == 4\n    config = _DECODE_M4_M32_DENSE_PACKED[m]\n    grid = (triton.cdiv(m, config[\"BM\"]) * triton.cdiv(n, config[\"BN\"]),)\n    _decode_m4_m32_packed_projection[grid](\n        x,\n        weight,\n        out,\n        m,\n        n,\n        k,\n        *x.stride(),\n        *weight.stride(),\n        False,\n        DENSE_SMALL=True,\n        **config,\n        num_warps=config[\"WAVES\"][0] * config[\"WAVES\"][1],\n    )\n\n\n# prefill m33 m64\n\n\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy as cp\n\n\n@gluon.constexpr_function\ndef _prefill_m33_m64_physical_copy(shared, warps, transpose=False):\n    \"\"\"Map vector, lane, then wave bits onto the padded physical LDS layout.\"\"\"\n    bases = [b[::-1] for b in shared.offset_bases] if transpose else shared.offset_bases\n    shape = shared.shape[::-1] if transpose else shared.shape\n    wave_bits = warps.bit_length() - 1\n    return gl.DistributedLinearLayout(\n        bases[:3] + bases[9 + wave_bits :],\n        bases[3:9],\n        bases[9 : 9 + wave_bits],\n        [],\n        shape,\n    )\n\n\n@gluon.jit\ndef _prefill_m33_m64_prefetch(\n    A, B, A_PTR, B_PTR, ao, bo, amask, start, B_ORDER: gl.constexpr\n):\n    if amask is None:\n        cp.buffer_load_to_shared(A, A_PTR, ao + start)\n    else:\n        cp.buffer_load_to_shared(A, A_PTR, ao + start, amask, other=0)\n    cp.buffer_load_to_shared(B.permute(B_ORDER), B_PTR, bo + start)\n    cp.commit_group()\n\n\n@gluon.jit\ndef _prefill_m33_m64_pipeline(\n    A_PTR,\n    B_PTR,\n    ao,\n    bo,\n    amask,\n    ash,\n    bsh,\n    acc,\n    LHS: gl.constexpr,\n    RHS: gl.constexpr,\n    BK: gl.constexpr,\n    STAGES: gl.constexpr,\n    TILES: gl.constexpr,\n    B_ORDER: gl.constexpr,\n):\n    \"\"\"Prefill, consume/refill, then drain a shared-memory ring.\n\n    wait_group makes the current copies visible; the reader barrier prevents\n    a faster wave from overwriting a slot another wave is still reading.\n    \"\"\"\n    gl.static_assert(TILES >= STAGES and STAGES > 0)\n    for slot in gl.static_range(STAGES):\n        _prefill_m33_m64_prefetch(\n            ash.index(slot),\n            bsh.index(slot),\n            A_PTR,\n            B_PTR,\n            ao,\n            bo,\n            amask,\n            slot * BK,\n            B_ORDER,\n        )\n    for tile in gl.static_range(TILES):\n        cp.wait_group(min(STAGES - 1, TILES - 1 - tile))\n        a = cp.load_shared_relaxed(ash.index(tile % STAGES), LHS)\n        b = cp.load_shared_relaxed(bsh.index(tile % STAGES), RHS)\n        if tile + STAGES < TILES:\n            gl.barrier()\n            _prefill_m33_m64_prefetch(\n                ash.index(tile % STAGES),\n                bsh.index(tile % STAGES),\n                A_PTR,\n                B_PTR,\n                ao,\n                bo,\n                amask,\n                (tile + STAGES) * BK,\n                B_ORDER,\n            )\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    return acc\n\n\n@gluon.jit\ndef _prefill_m33_m64_split_gemm(\n    X, W, P, M: gl.constexpr, BM: gl.constexpr, BK: gl.constexpr, STAGES: gl.constexpr\n):\n    \"\"\"Eight exact K partitions; stream native MFMA registers into scratch.\"\"\"\n    gl.static_assert(gl.num_warps() == 4 and 896 % BK == 0)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[2, 2]\n    )\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    rhs: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    sa: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        lhs, [BM, BK], gl.bfloat16\n    )\n    sb: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        rhs, [BK, 64], gl.bfloat16\n    )\n    la: gl.constexpr = _prefill_m33_m64_physical_copy(sa, gl.num_warps())\n    lb: gl.constexpr = _prefill_m33_m64_physical_copy(sb, gl.num_warps(), True)\n    part, tile = (gl.program_id(0) % 8, gl.program_id(0) // 8)\n    pm, pn = (tile // 8, tile % 8)\n    am = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, la))\n    ak = gl.arange(0, BK, gl.SliceLayout(0, la))\n    bn = pn * 64 + gl.arange(0, 64, gl.SliceLayout(1, lb))\n    bk = gl.arange(0, BK, gl.SliceLayout(0, lb))\n    ao = am[:, None] * 7168 + ak[None, :] + part * 896\n    bo = bn[:, None] * 7168 + bk[None, :] + part * 896\n    ash = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BM, BK], sa)\n    bsh = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BK, 64], sb)\n    acc = _prefill_m33_m64_pipeline(\n        X,\n        W,\n        ao,\n        bo,\n        (am[:, None] < M) | (M % BM == 0),\n        ash,\n        bsh,\n        gl.zeros((BM, 64), gl.float32, mma),\n        lhs,\n        rhs,\n        BK,\n        STAGES,\n        896 // BK,\n        (1, 0),\n    )\n    rm = gl.arange(0, BM, gl.SliceLayout(1, mma))[:, None]\n    rn = gl.arange(0, 64, gl.SliceLayout(0, mma))[None, :]\n    elem = (rm // 4 * 64 + rn) * 4 + rm % 4\n    ptr = (tile * 8 + part) * (BM * 64) + elem\n    gl.store(P + ptr, acc, pm * BM + rm < M, cache_modifier=\".cs\")\n\n\n@gluon.jit\ndef _prefill_m33_m64_reduce_partials(\n    P, Y, M: gl.constexpr, BM: gl.constexpr, BLOCK: gl.constexpr\n):\n    \"\"\"Unpack row quads, merge FP32 partials, and round to BF16 exactly once.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1], [1, 64], [1, gl.num_warps()], [1, 0]\n    )\n    s = gl.arange(0, 8, gl.SliceLayout(1, layout))\n    r = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, gl.SliceLayout(0, layout))\n    tile, elem = (r // (BM * 64), r % (BM * 64))\n    offsets = (tile[None, :] * 8 + s[:, None]) * (BM * 64) + elem[None, :]\n    rm, rn = (elem // 256 * 4 + elem % 4, elem // 4 % 64)\n    out = (tile // 8 * BM + rm) * 512 + tile % 8 * 64 + rn\n    valid = (tile < gl.cdiv(M, BM) * 8) & (out < M * 512)\n    values = gl.load(P + offsets, valid[None, :], other=0, cache_modifier=\".cs\")\n    value = gl.sum(values, 0).to(gl.bfloat16, fp_downcast_rounding=\"rtne\")\n    gl.store(Y + out, value, valid)\n\n\ndef bf16_gemm_prefill_m33_m64(x, weight, out):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert (n, k) == (512, 7168) and 192 < m <= 256\n    bm = 64\n    tiles = triton.cdiv(m, bm) * 8\n    partials = torch.empty((8 * tiles * bm * 64,), device=x.device, dtype=torch.float32)\n    _prefill_m33_m64_split_gemm[tiles * 8,](\n        x, weight, partials, m, bm, 64, 4, num_warps=4\n    )\n    _prefill_m33_m64_reduce_partials[triton.cdiv(tiles * bm * 64, 128),](\n        partials, out, m, bm, 128, num_warps=2\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m = a.shape[0]\n    # the kernels index rows by K: a single row may carry any first stride\n    a = a.contiguous()\n    a = a.as_strided(a.shape, (a.shape[1], 1))\n    if m in (1, 2):\n        bf16_gemm_decode_m1_m2(a, b, out)\n    elif m == 4:\n        bf16_gemm_decode_m4_m32(a, b, out)\n    elif m == 256:\n        bf16_gemm_prefill_m33_m64(a, b, out)\n    else:\n        raise ValueError(f\"no kernel for {m} rows\")\n"
+      }
+    ]
+  }
+}
