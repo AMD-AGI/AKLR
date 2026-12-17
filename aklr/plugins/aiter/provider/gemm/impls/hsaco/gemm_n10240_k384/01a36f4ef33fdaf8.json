@@ -1,0 +1,139 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n10240_k384",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 10240,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 384,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 16
+      }
+    },
+    {
+      "axes": {
+        "m": 24
+      }
+    },
+    {
+      "axes": {
+        "m": 32
+      }
+    },
+    {
+      "axes": {
+        "m": 40
+      }
+    },
+    {
+      "axes": {
+        "m": 47
+      }
+    },
+    {
+      "axes": {
+        "m": 48
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hsaco",
+    "targets": [
+      {
+        "arch": "gfx942",
+        "hardware": "MI300X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "AITER / GEAK",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "codeobject.py",
+        "content": "# gfx942 AITER 1bba3f6fa, bf16gemm_fp32bf16_tn_48x64_pf3_splitk.co\n# Original SHA256: 9a967f79d74d681c194a96efa3d993af5f956b43f1bc3402a3cac659cc4ca4dc\n# Seed SHA256: 1aba176058178787d714a1c8e14e99d08f5b93fb2bfe41572eca1824bed42c5f\n# AsmEvo rebuild SHA256: 09277cad7d8e4dc6bc34e08ea0407615813d2e02a9107d929679aeea3edb84fa\n# Front-load memory operations and peel the first stage with split VMEM waits.\n# Same 336-byte launch parameters and output layout; rebuilt kernel descriptor.\n# Added amdhsa.target=gfx942 and omitted four optional padding names in the ELF note.\n# Removed local labels with llvm-objcopy --discard-all for AKLR branch decoding.\n# Copyright © Advanced Micro Devices, Inc. All rights reserved.\n\n# MIT License\n\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n\n# The above copyright notice and this permission notice shall be included in all\n# copies or substantial portions of the Software.\n\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\n# AsmEvo V2: four-stage prefetch, peeled tail and B-stream NT loads.\n# Embedded SHA256: ed3f6ee00862d1bc54e9f3280252887b271d1d10495321815995c2a8485d55e1\nCODE = (\n    \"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\"\n    \"Q33Epnt3q2xaY1+M+kgO8BPkseyjw2C7nuU2HfmcUq6yKRpQcgVBK57rocC8g91P4/K9jyvlKpui3UpuIbgJ13v0kIZNxaU2\"\n    \"HTkC9cTqNpUukRxXJOjDthg6ft3B7s9x+d5nlXLGpo/+nlLO2HTk95XyVezbV2LTPzdWbPo+N1M7Tmvs/dFNEqf+m0ycujXi\"\n    \"lLk2QLdInPpvMXHq1ohT5toB3SZx6r+9gjj1VIlTj4ZNf0TitPgjJk49GnHq0YhTj0acrvLaZCU2dals+g5XO04fdH1D92t0\"\n    \"n1aOVea6pxyrzPUPu68rxypzXVSOVeb6iN0H1opV9vqpHK/MdVTZtsqelO5Fy/HKXGeV45W53irHK3PdVY7XVV5/rcS2t7iK\"\n    \"be8ZZgpd91eeW9lcutK9FJtDtXKtVm6tlkOr5dqV5latHKqZcx+C3LpHZde/M6w8t7K5lM21WrmVzaFauVYrt1bLodVy7Upz\"\n    \"q1YO1cy5D0Fu/RtDxaa/RCvPrWwuZXOtVm5lc6hWrtXKrdVyaLVcu9LcqpVDNXPuQ5Bbj6hs+nO0utzK5lI212rlVjaHauVa\"\n    \"rdxaLYdWy7Wrya1aOVQz5z4EufWfUMW2BlTJrfhZ2lNA4/uQh9Dsshim8UjjjcYXjZ96JBXk52OodFdoruNMgG2AbvTLu6aG\"\n    \"ryFc3q6U7wDsVcqRLbtodfPleKNxQ+OExoVav0vRsxNQVOnvUMp3AXpU+teLvMTeD8D6jIq+TkWuC9Cr0tetlPcA9qn0NXp5\"\n    \"KWzMr3qOHjRGrT7GkLaN1DFJY4vGDo0VGgufho1w7FD/p/5O/fvTsBGOB+r/em30ay6/6jl60Bi1+ojARtg+N7nZwh10bWHA\"\n    \"aSk0GGYLEmfJ0Wff2G4xsB++z14yu22jELr4eQF+Bj2Dn0X3uqP42QB+du90u6N5t9uVl+uOyHXxswR+30jUju/7j4xE8yMj\"\n    \"LoTIOozQwidb8D8FNAG68Mt2gJ0IYb8h/Pg9J86bBNskgu1FgjtQk4wuP8GdEsGOIsFdqF3GTj/BLolgd5FgD26nFfr1iNGc\"\n    \"Q5LvZ7xgA/v47vL78D8yAN3G0O0MvYOhXQy9k6E7GHoXQ3cydBdDdzN0T4WeAr/BNroONqL2yavscxFV7IOfC0+bLcJ1y4gN\"\n    \"sMME9pklz1Fssq3yy201hA5+JAQ4ZFbiENL6XfPmf0a4vO0xUt4m+zUpp/GJ+e2PE347I7fjACnfoZLrVcm5DhG+i5Hb+RQp\"\n    \"36mSE1VyHUcIv4OR2/U0Kd+lkvOo5DqPE34nI9f1eVLepZLzquS6nyX8bkau53dJeY9Krhzv6C/ubXGDGc2A+P+gmgC9y3zf\"\n    \"rfh+r2SWUSwS9Ci+71V8v0/25YvUlw/+jHerfQXoXoYWGdrD0F6G7qvQHxvyy9aIlz/lNWIg77wy8JIwZxcshWlJmHUKAxJ+\"\n    \"fvXbuHa0DfCFP4L9J7uGGPD+BXhzlNe2nHeB8tqX885S3o7lvOcpz7Wcd5Lydi7njVNex3Lec5S3aznvWcrrXM47Snldy3kH\"\n    \"KK97Oc9PeT1LeXsN/ztr2YN86rM17uFZ47D/3IE15z30/QUJ/WBh0HB/ga571L9uAF8C/ntV+O+pyqnvYZm/rKazt6Lz5Wo6\"\n    \"e2vrnKumU6zozFXTKdbW+Xw1nZ6Kzlg1nZ7aOp+rptNb0Xmimk5vbZ0Hqunsq+jcV01nn7bOAdiz4nxTD3LIdn7RKvASxvUu\"\n    \"go2dvNQNddZ6vbDW64C17vfJ2jNdQPJ+/LPjs+P/60G+JSN/h6WZ4DqFpp+5MSn4vsK3KHRUwf+4X0rK38VpXvodl9eaq/9/\"\n    \"++FY4lQkvVcIHBkVDh8eFfr7Ra/oFTo98WRiMpIOpkLZKH6/I5hJBrPRUDaYTk1lguOhRDBzOpVKprNQY/xUaDKWmAR+JBiO\"\n    \"jJ2eDMYSE8ngRDIdDMXjwWQmmEonJ2LxSMaTSY974vEzU71QcjIynpUJYc/YkNcb6hv2DQ729w+PDfn2DIf2DIUjfcN9voHw\"\n    \"+MDA+EBobHhsd5f2/+kParxXYdB4rwKJ2cjZLBLHk1P41RMkhs8lMtk0wXNTSJxMnBajoUwUielIPJ2EYYbDMEgkJpLZiFwt\"\n    \"NBUbR2ImCmLZ0BicUTw3JWM6GQ5lQ2ht71Ks/pWNT+c3rHzzp/wOicZ3gtTfFVL/7IrPcowfUzyo8mOD6ntI1L/x5cx/lkpJ\"\n    \"Kk/9mKKL6Rb7nohL0c0xfk9RYOR5Bm3KuzQcE2cUozXfbkFojHkHp+x3rP+h6rRB9S2qJd+vamG+W6XRgX2KLH0fqPw9qQNL\"\n    \"vytlYuaPvpbTrZRR+UVFflGRF8y1x1+vlHmZcip/W6P7FL9U7f0l/B2sg0v9Z72G/xxU9V39u6cInnyA/Z7RkN9/aGX2/x+N\"\n    \"rSXn\"\n)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MI300X BF16 TN GEMM, one 48x64 tile per 256-thread workgroup.\n\nRow-major [M,384] and [10240,384] inputs. FP32 accumulation, BF16 output,\nno bias, no preprocessing, and no inter-workgroup split-K reduction.\n\"\"\"\nimport base64\nimport struct\nimport zlib\n\nimport torch\n\nfrom aklr.core.jit import hsaco\n\nfrom .codeobject import CODE\n\n_GEMM = hsaco.Kernel(\n    zlib.decompress(base64.b64decode(CODE)), \"_ZN5aiter37bf16gemm_fp32bf16_tn_48x64_pf3_splitkE\"\n)\n# The CO declares 21 slots, 16 bytes each. The C++ wrapper's trailing\n# semaphore is outside the 336-byte kernarg segment and unused at split=1.\n_ARGS = struct.Struct(\"<\" + \"Q8x\" * 4 + \"f12x\" * 2 + \"I12x\" * 13 + \"Q8xI12x\")\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    if not trans_b or bias is not None or b.shape != (10240, 384) or k != 384:\n        raise NotImplementedError(\"Expected TN, N=10240, K=384, no bias\")\n    if a.dtype != torch.bfloat16 or b.dtype != a.dtype or out_dtype != a.dtype:\n        raise NotImplementedError(\"BF16 only\")\n    if out is None:\n        out = torch.empty((m, n), dtype=a.dtype, device=a.device)\n    if out.shape != (m, n) or out.dtype != a.dtype or m > 48 or m < 1:\n        raise NotImplementedError(\"Expected BF16 output [M,10240], 1 <= M <= 48\")\n    if not all(t.device == a.device and t.is_contiguous() for t in (a, b, out)):\n        raise NotImplementedError(\"Expected contiguous tensors on the same device\")\n    args = _ARGS.pack(\n        out.data_ptr(), 0, a.data_ptr(), b.data_ptr(), 1.0, 0.0,\n        n * 2, 0, n * 2, 0, k * 2, 0, k * 2, 0,\n        m, n, k, 1, 1, 0, 0,\n    )\n    _GEMM.launch((n // 64, 1, 1), (256, 1, 1), args, device=a.device)\n    return out\n"
+      }
+    ]
+  }
+}

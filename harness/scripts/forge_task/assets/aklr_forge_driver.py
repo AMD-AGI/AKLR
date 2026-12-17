@@ -369,7 +369,9 @@ def _run_bench(warmup: int, iterations: int) -> int:
             return 1
         times = {case_id: outcome["candidate_ms"] for case_id, outcome in outcomes.items()}
     else:
-        times = _measure_candidate(warmup, max(1, iterations))
+        # Each reading of AKLR's graph timer already replays the workload many times. KernelForge's default
+        # --iters 30 would repeat that 30 times per workload and outrun its benchmark timeout on large schemas.
+        times = _measure_candidate(warmup, min(max(1, iterations), 3))
     for case_id, milliseconds in times.items():
         tag = " unscored" if SCORED_CASES and case_id not in SCORED_CASES else ""
         print(f"case_ms: {case_id} {milliseconds:.6f}{tag}")
@@ -671,7 +673,7 @@ def main() -> int:
         "--iters",
         type=int,
         default=30,
-        help="readings of AKLR's graph timer per workload",
+        help="upper bound on readings of AKLR's graph timer per workload; at most 3 are taken",
     )
     args, _unknown = parser.parse_known_args()
     if args.publish:

@@ -209,6 +209,24 @@ def test_bench_times_the_candidate_without_validating_it(run, aklr_root: Path, m
     assert _validate_calls(aklr_root) == 0
 
 
+@pytest.mark.parametrize(("iterations", "readings"), [(0, 1), (2, 2), (3, 3), (30, 3)])
+def test_bench_mode_takes_at_most_three_timer_readings(run, monkeypatch, capfd, iterations, readings):
+    """Each AKLR graph-timer reading replays the workload many times; KernelForge's default 30 readings outrun its
+    benchmark timeout on large schemas, so --iters is an upper bound."""
+    driver = _import_driver(run)
+    requested = []
+
+    def measure(warmup, rounds):
+        requested.append(rounds)
+        return {"m=8": 0.01, "m=16": 0.02}
+
+    monkeypatch.setattr(driver, "_measure_candidate", measure)
+    monkeypatch.setattr(sys, "argv", ["driver.py", "--bench-mode", "--iters", str(iterations)])
+    assert driver.main() == 0
+    assert requested == [readings]
+    assert "median_ms: 0.030000" in capfd.readouterr().out
+
+
 def test_correctness_is_reported_as_allclose(run):
     """AKLR passes or fails each output and reports no SNR; KernelForge reads allclose instead."""
     stdout = _run_driver(run)
