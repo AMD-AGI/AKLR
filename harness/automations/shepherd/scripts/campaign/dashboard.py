@@ -217,6 +217,7 @@ def refresh(client, issue):
     ]
     if not records:
         return
+    records = sorted(records, key=lambda record: record["created_at"], reverse=True)
     history = fetch_paginated_items(
         "/actions/workflows/shepherd-dashboard.yml/runs",
         "workflow_runs",

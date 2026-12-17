@@ -93,3 +93,21 @@ def test_measurements_require_the_same_baseline_and_target(monkeypatch):
     validation["base"] = "c" * 40
     body = dashboard.render(REQUEST, report, runs, [], "org/project")
     assert "| Goal met |" not in body and "1.100×" not in body
+
+
+def test_refresh_keeps_the_first_plan_visible_during_a_later_dispatch(monkeypatch):
+    records = [
+        {"created_at": time, "workflow_run": {"id": run}, "expired": False}
+        for time, run in [("2026-12-17T06:21:33Z", 1), ("2026-12-17T06:30:50Z", 2)]
+    ]
+
+    def fetch(path, field, query):
+        if field == "artifacts":
+            return (records,)
+        assert query["created"] == ">=2026-12-17T06:21:33Z"
+        return ([],)
+
+    monkeypatch.setattr(dashboard, "fetch_paginated_items", fetch)
+    dashboard.refresh(None, 6)
+    records.reverse()
+    dashboard.refresh(None, 6)

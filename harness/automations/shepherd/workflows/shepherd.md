@@ -442,10 +442,10 @@ jobs:
                 return;
               }
             }
-            const { data: records } = await github.rest.actions.listArtifactsForRepo({
+            const records = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, name: `shepherd-request-${number}`, per_page: 100,
             });
-            for (const artifact of records.artifacts) {
+            for (const artifact of records.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
               if (artifact.expired || artifact.workflow_run?.head_branch !== "main") continue;
               const { data: run } = await github.rest.actions.getWorkflowRun({
                 ...context.repo, run_id: artifact.workflow_run.id,
