@@ -253,6 +253,8 @@ jobs:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: sweep-${{ matrix.job_index }}
           SAFE_WORKSPACE_STORAGE: readonly
+          # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
           TIMEOUT_MINUTES: 960
           SAFE_TIMEOUT_MINUTES: 1080
