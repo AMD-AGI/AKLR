@@ -53,6 +53,7 @@ class FindingCode(StrEnum):
     CANDIDATE_RAISED = "candidate_raised", Fault.CANDIDATE, Outcome.ACCURACY_FAILED
     WRONG_OUTPUTS = "wrong_outputs", Fault.CANDIDATE, Outcome.ACCURACY_FAILED
     NUMERIC_MISMATCH = "numeric_mismatch", Fault.CANDIDATE, Outcome.ACCURACY_FAILED
+    NOT_REPEATABLE = "not_repeatable", Fault.CANDIDATE, Outcome.ACCURACY_FAILED
     REGRESSED = "regressed", Fault.CANDIDATE, Outcome.PERFORMANCE_FAILED
     NOT_FASTER = "not_faster", Fault.CANDIDATE, Outcome.PERFORMANCE_FAILED
     NO_QUALIFYING_WORKLOAD = "no_qualifying_workload", Fault.CANDIDATE, Outcome.NOT_MEASURED

@@ -41,11 +41,12 @@ class BenchValidator(Validator, name="bench"):
         isolate: Iterable[str] = (),
         num_trials: int = 3,
         timed: bool = True,
+        check_repeat: bool = False,
     ) -> None:
         self.devices = tuple(devices)
         self.timed = timed
         self.schedule = TaskSchedule(isolate=isolate)
-        self.profile = MeasurementProfile(num_trials=num_trials)
+        self.profile = MeasurementProfile(num_trials=num_trials, is_repeat_checked=check_repeat)
 
     def plan(self, scope: ValidationScope, target: DeviceTarget) -> list[SchemaPlan]:
         return SchemaPlan.for_scope(scope, target, env.AKLR_MIN_SPEEDUP, self.timed, self.profile.num_trials)

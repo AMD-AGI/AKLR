@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import importlib
+import logging
+import os
 
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
@@ -14,6 +16,8 @@ from aklr.plugins import compat
 from aklr.plugins.sglang import hook, monokernels
 
 __all__ = ["register"]
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def register() -> None:
@@ -40,6 +44,8 @@ def _register() -> None:
         from aklr.plugins.aiter.provider import enable
 
         enable("AKLR sglang plugin, AKLR_AITER_PLUGIN=1")
+    if aiter_plugin != "0" and not all_disabled:
+        _log_aiter_provider()
     layer_routes = env.AKLR_SGLANG_PLUGIN and not all_disabled
     if layer_routes:
         # inert unless a server runs with --enable-amd-monokernel
@@ -60,3 +66,38 @@ def _register() -> None:
         )
     if layer_routes or capture_only:
         hook.install()
+
+
+def _log_aiter_provider() -> None:
+    """One line of what aiter says of its providers once this process configured them, with the start
+    (``AKLR_BOOT_ID``) and the process it is of. ``asks_aklr`` is whether aiter will ask AKLR for the ops it routes:
+    AKLR among its enabled providers and its kill switch off. A launcher that needs AKLR behind aiter reads the
+    line of each server's scheduler, the process that runs the model: one that never got ``AKLR_AITER_PLUGIN``
+    logs none, and aiter's kill switch is its operator's to turn, so the process starts either way."""
+    from aklr.plugins.aiter import provider
+
+    status = provider.status()
+    if status is None:
+        enabled, kill_switch, source, eligible = (), "-", "absent", []
+    else:
+        enabled = tuple(status["enabled"])
+        kill_switch = str(bool(status["kill_switch"])).lower()
+        source = "_".join(str(status["config_source"]).split())
+        eligible = sorted(
+            f"{op}:{routed['version']}"
+            for op, routed in status["routed_ops"].items()
+            if provider.NAME in routed["eligible"]
+        )
+    # a warning, so that the line shows at any sglang log level
+    _LOGGER.warning(
+        "aklr aiter_provider status; boot_id=%s role=%s pid=%d enabled=%s asks_aklr=%s kill_switch=%s "
+        "config_source=%s eligible_ops=%s",
+        env.AKLR_BOOT_ID,
+        hook.process_role(),
+        os.getpid(),
+        ",".join(enabled) or "none",
+        str(provider.NAME in enabled and kill_switch == "false").lower(),
+        kill_switch,
+        source,
+        ",".join(eligible),
+    )

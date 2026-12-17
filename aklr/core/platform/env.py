@@ -56,6 +56,8 @@ if TYPE_CHECKING:
     AKLR_COMPAT_PATCHES: str = "all"
     AKLR_COMPAT_PATCHES_STRICT: bool = False
     AKLR_TRACE: str = ""
+    AKLR_TRACE_UNKEYED: bool = False
+    AKLR_BOOT_ID: str = "-"
 
 
 def _quoted(choices: tuple[str, ...]) -> str:
@@ -108,6 +110,19 @@ def env_path(name: str, default: str | None = None) -> Callable[[], Path | None]
     def _get() -> Path | None:
         directory = os.environ.get(name) or default
         return Path(directory).absolute() if directory else None
+
+    return _get
+
+
+def env_word(name: str, default: str) -> Callable[[], str]:
+    """A getter for a word, as written; unset or empty reads as ``default``, one with whitespace raises:
+    a log line that carries it is read back field by field."""
+
+    def _get() -> str:
+        value = os.environ.get(name) or default
+        if len(value.split()) != 1:
+            raise ValueError(f"{name}={value!r}: expected one word, without whitespace")
+        return value
 
     return _get
 
@@ -181,6 +196,17 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # the kernel serving it or the fallback reason), "all" both, unset, empty or "0" none. CUDA graph
     # replays run no Python and log nothing.
     "AKLR_TRACE": env_choice("AKLR_TRACE", "", ("plugin", "op", "all", "0", "")),
+    # "1": log, as a warning, the arguments of each sglang route call that fell back out of contract, the call
+    # ``[aklr op]`` names without a Point (``scenario=- point=-``): each tensor's dtype and shape, each scalar, and
+    # those an object holds (``[aklr unkeyed]`` lines, logger ``aklr.trace.unkeyed``), once per distinct text and at
+    # most 16 per target and process. For finding which shape a route does not take; it describes the arguments at
+    # each such call, so leave it off when serving.
+    "AKLR_TRACE_UNKEYED": env_flag("AKLR_TRACE_UNKEYED"),
+    # ================== Start-up ==================
+    # The launcher's name for this start of its servers, one word. The sglang plugin writes it into the lines
+    # that confirm a process's start (``aklr applied``, ``aklr aiter_provider status``), so that a log holding
+    # several starts tells this one's processes from an earlier one's. Unset reads as "-".
+    "AKLR_BOOT_ID": env_word("AKLR_BOOT_ID", "-"),
 }
 
 

@@ -23,7 +23,7 @@ from typing import Any
 
 from aklr.plugins.aiter.provider._base import NAME, SELECTORS, declining, is_declining, ready
 
-__all__ = ["NAME", "Provider", "declining", "disable", "enable", "provider"]
+__all__ = ["NAME", "Provider", "declining", "disable", "enable", "provider", "status"]
 
 _LOGGER = logging.getLogger("aklr.plugins.aiter")
 
@@ -74,3 +74,15 @@ def disable(source: str = "AKLR") -> bool:
     enabled = [name for name in plugin.status()["enabled"] if name != NAME]
     plugin.configure(source=source, enable=enabled)
     return True
+
+
+def status() -> Mapping[str, Any] | None:
+    """aiter's own account of its plugin interface (``aiter.plugin.status()``): the providers it asks, in order
+    (``enabled``), its ``kill_switch``, where its configuration came from (``config_source``, ``default-deny``
+    until something configures it) and, per op it routes, the providers eligible for it (``routed_ops``);
+    ``None`` when this aiter has no plugin interface."""
+    try:
+        from aiter import plugin
+    except ImportError:
+        return None
+    return plugin.status()

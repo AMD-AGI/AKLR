@@ -22,6 +22,8 @@ class TestValues:
             ("AKLR_SGLANG_PLUGIN", "true"),
             ("AKLR_AITER_PLUGIN", "yes"),
             ("AKLR_TRACE", "1"),
+            ("AKLR_TRACE_UNKEYED", "on"),
+            ("AKLR_BOOT_ID", "two words"),
         ],
     )
     def test_bad_value_raises(self, monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
@@ -45,6 +47,10 @@ class TestValues:
             ("AKLR_TRACE", "", ""),
             ("AKLR_TRACE", "op", "op"),
             ("AKLR_MEASURED_DIR", "", None),
+            ("AKLR_TRACE_UNKEYED", "1", True),
+            ("AKLR_TRACE_UNKEYED", "", False),
+            ("AKLR_BOOT_ID", "", "-"),
+            ("AKLR_BOOT_ID", "g3-20261217-on", "g3-20261217-on"),
         ],
     )
     def test_parses_the_value(self, monkeypatch: pytest.MonkeyPatch, name: str, value: str, expected) -> None:

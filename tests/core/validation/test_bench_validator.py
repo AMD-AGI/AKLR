@@ -6,8 +6,10 @@ import json
 import subprocess
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import torch
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract
@@ -720,6 +722,30 @@ class TestVerdict:
             != three
         )
 
+    def test_a_workload_whose_runs_on_the_same_inputs_differ_is_demoted_as_inaccurate(
+        self, repo: _Repo
+    ) -> None:
+        path = repo.write(_schema(n=2), "2")
+        report = repo.run(
+            _Tasks({1: "not_repeatable", 2: _timed(1.5)}),
+            None,
+            path,
+            validator=BenchValidator(["cuda:0"], check_repeat=True),
+        )
+        assert report.status == "passed"
+        assert _codes(report.demotions) == ["not_repeatable"]
+        assert (report.records[0].verdict, report.records[0].is_demoted) == ("not_repeatable", True)
+        assert _written(report)["m=1"].accuracy == "failed"
+
+    def test_the_repeat_check_is_off_unless_asked_and_named_by_the_protocol(self, repo: _Repo) -> None:
+        path = repo.write(_schema(), "2")
+        plain = repo.run(_Tasks({1: _timed(1.5)}), None, path)
+        checked = repo.run(
+            _Tasks({1: _timed(1.5)}), None, path, validator=BenchValidator(["cuda:0"], check_repeat=True)
+        )
+        assert (plain.profile.is_repeat_checked, checked.profile.is_repeat_checked) == (False, True)
+        assert plain.protocol != checked.protocol
+
     @pytest.mark.parametrize("num_trials", [0, -1])
     def test_a_bench_of_no_trials_is_refused(self, num_trials: int) -> None:
         with pytest.raises(ValueError, match="num_trials"):
@@ -764,3 +790,64 @@ def test_a_trial_draws_its_workloads_own_scalars() -> None:
     schema = case.contract.narrow(case.point, workloads=[workload], kernel=_kernel())
     inputs = InputSampler(schema, workload.axes).draw(0, 0, "cpu")
     assert inputs["epsilon"] == workload.scalars["epsilon"] != 1e-6
+
+
+_NAN = float("nan")
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "differing"),
+    [
+        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0, 2.0]}, [], id="the_same_values"),
+        pytest.param({"y": [1.0, _NAN]}, {"y": [1.0, _NAN]}, [], id="the_same_nan"),
+        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0, 2.0000002]}, ["y"], id="one_ulp"),
+        pytest.param({"y": [0.0]}, {"y": [-0.0]}, ["y"], id="the_sign_of_zero"),
+        pytest.param({"y": [1.0], "state": [3.0]}, {"y": [1.0], "state": [4.0]}, ["state"], id="one_of_two"),
+        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0]}, ["y"], id="another_shape"),
+        pytest.param({"y": 1.0}, {"y": 1.0}, [], id="a_scalar"),
+    ],
+)
+def test_two_runs_repeat_only_bit_for_bit(first: dict, second: dict, differing: list[str]) -> None:
+    tensors = [
+        {o: torch.tensor(v, dtype=torch.float32) for o, v in outputs.items()} for outputs in (first, second)
+    ]
+    assert OpBench.unrepeated(*tensors) == differing
+
+
+def test_two_runs_of_another_dtype_do_not_repeat() -> None:
+    first, second = {"y": torch.zeros(2, dtype=torch.float32)}, {"y": torch.zeros(4, dtype=torch.bfloat16)}
+    assert OpBench.unrepeated(first, second) == ["y"]
+
+
+class _Candidate:
+    """A built kernel as the bench binds it: each call adds the calls so far times drift to its input, in place."""
+
+    def __init__(self, drift: float) -> None:
+        self.drift = drift
+        self.calls = 0
+
+    def bind(self, inputs: dict, axes: dict, sizes: dict | None = None):
+        def run() -> dict:
+            self.calls += 1
+            return {"y": inputs["x"].add_(self.calls * self.drift)}
+
+        return run
+
+
+@pytest.mark.parametrize(("drift", "repeats"), [(0.0, True), (1e-3, False)])
+def test_the_repeat_check_runs_the_candidate_twice_on_copies_of_a_trials_inputs(
+    drift: float, repeats: bool
+) -> None:
+    candidate = _Candidate(drift)
+    bench = OpBench("gemm.json", candidate, None, "cpu")
+    plan = SimpleNamespace(key=SimpleNamespace(axes={"m": 1}))
+    inputs = {"x": torch.ones(4), "epsilon": 1e-6}
+    if repeats:
+        bench.check_repeat(plan, inputs, None, trial=0)
+    else:
+        with pytest.raises(
+            Exception, match="not_repeatable: trial 0: two runs on the same inputs differ in y"
+        ):
+            bench.check_repeat(plan, inputs, None, trial=0)
+    assert candidate.calls == 2
+    assert torch.equal(inputs["x"], torch.ones(4))  # the trial's inputs are left for its timing

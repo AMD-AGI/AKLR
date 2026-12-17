@@ -393,6 +393,21 @@ A vLLM route declared for several names of one function (aiter's compatibility m
 
 A CUDA graph replay runs no Python and logs nothing: the graph replays the kernels its capture logged.
 
+A call no Point describes falls back unkeyed (`[aklr op] ... scenario=- point=- ... reason=out_of_contract`, or a route's own `out_of_contract` before any dispatch), so the line does not say which shape came in. `AKLR_TRACE_UNKEYED=1` has each sglang route log the arguments of such a call, once per distinct text and at most 16 per target and process: each tensor's dtype and shape, each scalar, and those an object holds under public names. It describes the arguments at every such call, so it is for finding the shape, not for serving:
+
+```
+[aklr unkeyed] pid=<pid> framework=sglang target=<hooked function> route=<route function> reason=out_of_contract args=<name>=<dtype[shape]|scalar|Type(name=...,...)>;...
+```
+
+A sglang server is several processes, each loading the plugin: the one that starts the others (the engine), the scheduler, which runs the model, and the detokenizer. Once sglang applied its hooks, each logs which of AKLR's it now serves through, with the launcher's name for this start (`AKLR_BOOT_ID`, `-` when unset) and its role, read from the sglang function its plugins load in (`run_scheduler_process` is `scheduler`); under `AKLR_AITER_PLUGIN=1` or `capture` it also logs aiter's own account of its providers (`aiter.plugin.status()`), `asks_aklr` being whether aiter will ask AKLR: AKLR among its enabled providers and its kill switch off. A launcher that needs AKLR in the model's process reads the scheduler's lines of its own start, not the detokenizer's, and not an earlier start's left in the same log:
+
+```
+aklr applied <M>/<N> sglang hooks on sglang <version>; boot_id=<AKLR_BOOT_ID|-> role=<engine|scheduler|detokenizer|...> pid=<pid> targets=<hooked function>,...
+aklr aiter_provider status; boot_id=<AKLR_BOOT_ID|-> role=<role> pid=<pid> enabled=<provider,...|none> asks_aklr=<true|false> kill_switch=<true|false|-> config_source=<aiter's, whitespace as _|absent> eligible_ops=<op:version>,...
+```
+
+sglang only logs a hook it cannot apply; AKLR ends the process when one of its own was not applied, since that target would serve sglang's code unnoticed. aiter's kill switch is its operator's to turn, so the process starts with it on and the line says `asks_aklr=false`; an aiter without a plugin interface logs `config_source=absent`, and a process that never got `AKLR_AITER_PLUGIN` logs no such line.
+
 Only official SGLang releases are supported, and the development build a model's image ships (Kimi-K3.1-Pro's `0.5.24.dev809`; sglang-miles's development builds, `hook.MILES_BY_RELEASE`, below): a route declared only for such builds is tested on that image, not on CI's release. A range in `versions` ends at a release that was tested (`test_hook.py` checks it), so a new release or a new Miles image is never hooked untested. To upgrade:
 
 1. Install the new release and run `test_hook.py` and `test_monokernels.py`: they list the routes and specs to adapt.
@@ -407,3 +422,4 @@ Miles serves RL rollouts on sglang's 1.0.1 development builds (`rocm/sgl-dev:mil
 - A callback leaves the requests' state (the KV cache, the GDN and KDA conv and SSM pools) and the parameters as they are: after it, every parameter must be the tensor it was, in the memory it had, with its `weight_loader`, or the update ends with an error. sglang loads the next update through `weight_loader`, into the memory its captured graphs and its peers hold.
 - The rollout routing replay (`--enable-return-routed-experts`, Miles's `--use-rollout-routing-replay`): sglang records each layer's routed experts inside `select_experts`. The MoE block routes fall back whenever it is on (`moe_blocks.runtime_falls_back`), so sglang's own router runs and records; the `select_experts` route is not listed for sglang-miles, whose `select_experts` also forces the routed experts (`--enable-routed-experts-forcing`) before it records them. aiter's `fused_moe`, which AKLR's provider serves, takes the routed experts as an argument.
 - The image's AITER has no `aiter.plugin` (as the release image's has none): AKLR's provider serves aiter's routed ops (`fused_moe`, the GEMMs) only on `stack.json`'s AITER (`scripts/install_aklr.sh <cache> sglang stack`).
+- `tests/plugins/sglang/test_miles_compat.py` is the check to run in a new Miles image before any GPU is allocated for it, on a CPU: the audited routes are hooked on its sglang and take their targets' parameters, `WeightUpdater.get_model` and `ForwardMetadata.mamba_cache_indices` are still dataclass fields, `GDNAttnBackend.state_layer_cache` is still there, `select_experts` is not hooked, and sglang's own registry applies exactly the audited hooks. On any other sglang its tests are skipped, so a run that skips them did not run in a Miles image.

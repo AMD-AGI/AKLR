@@ -24,7 +24,8 @@ def sglang_hooks(monkeypatch):
     registry = ModuleType("sglang.srt.plugins.hook_registry")
     registry.HookType = SimpleNamespace(AROUND="around", AFTER="after")
     registry.HookRegistry = SimpleNamespace(
-        register=lambda target, fn, kind: registered.setdefault(target, []).append((fn, kind))
+        register=lambda target, fn, kind: registered.setdefault(target, []).append((fn, kind)),
+        apply_hooks=lambda: None,
     )
     monkeypatch.setitem(sys.modules, registry.__name__, registry)
     # external distribution metadata and Python resolution, then AKLR's start and its compatibility patches, not the
