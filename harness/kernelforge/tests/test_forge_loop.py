@@ -286,3 +286,51 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     ran = _start(workspace, "--gpu", "0", "--gpu-pool", "0,3")
     assert ran.exit_code == 0, ran.output
     assert seen == ["3"]
+
+
+FAKE_TRITON = {
+    "triton/__init__.py": "def jit(fn=None, **_):\n    return fn if fn is not None else (lambda f: f)\n",
+    "triton/language/__init__.py": "",
+    "triton/language/extra/__init__.py": "",
+    "triton/language/extra/tlx.py": "def local_alloc(*_):\n    return None\n",
+}
+TLX_FASTER = (
+    '"""TLX."""\nimport triton\nimport triton.language.extra.tlx as tlx\n\n\n@triton.jit\ndef _k(x):\n'
+    "    return tlx.local_alloc(x)\n\n\ndef run(*, a, out):\n    _k(a)\n\n\n" + FASTER
+)
+TRITON_FASTER = '"""Triton."""\nimport triton\n\n\n@triton.jit\ndef _k(x):\n    return x\n\n\ndef run(*, a, out):\n    _k(a)\n\n\n' + FASTER
+
+
+@pytest.fixture
+def tlx_task(workspace: Path, monkeypatch):
+    """The task's AKLR schema beside the workspace, and a stand-in triton package the stand-in driver imports."""
+    (workspace.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::run"}}))
+    fake = workspace.parent / "fake_triton"
+    for name, text in FAKE_TRITON.items():
+        (fake / name).parent.mkdir(parents=True, exist_ok=True)
+        (fake / name).write_text(text)
+    monkeypatch.setenv("PYTHONPATH", str(fake))
+    return workspace
+
+
+def test_a_tlx_campaign_keeps_only_a_kernel_whose_entry_reaches_tlx(tlx_task: Path, scripted):
+    edits, seen = scripted
+    edits += [TRITON_FASTER, TLX_FASTER]
+    ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    assert "[tlx-rule] active" in ran.output
+    rounds = [json.loads(line) for line in (tlx_task / "forge_experiments/kernelforge/rounds.jsonl").read_text().split("\n") if line]
+    assert [entry["kept"] for entry in rounds] == [False, True]
+    assert "TLX rule: kernel.py::run reaches no TLX kernel (its @triton.jit kernels: _k)" in rounds[0]["revert_reason"]
+    assert "[GATE] TLX rule: kernel.py::run reaches no TLX kernel" in seen[-1]
+    assert "a round is kept only when" in seen[0]
+
+
+@pytest.mark.parametrize("backend", ["triton", "gluon", "flydsl"])
+def test_other_campaigns_keep_a_kernel_without_tlx(tlx_task: Path, scripted, backend: str):
+    edits, _ = scripted
+    edits += [TRITON_FASTER]
+    ran = _start(tlx_task, "--kernel-backend", backend, "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    assert "[tlx-rule]" not in ran.output
+    assert _result(ran.output)["kept"] == 1

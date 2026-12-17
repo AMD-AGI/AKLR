@@ -91,7 +91,9 @@ def program_addendum(record: dict, *, paired: bool) -> str:
         "gluon": "\n- The kernel is written in Gluon, Triton's lower-level dialect: the Triton pages apply, and Gluon's "
         "own layout and memory APIs are in the installed triton package (triton/experimental/gluon).",
         "tlx": "\n- The kernel is written in TLX: Triton plus its low-level extension, triton.language.extra.tlx. The "
-        "Triton pages apply, and the TLX skill covers what the extension adds.",
+        "Triton pages apply, and the TLX skill covers what the extension adds. The TLX rule: a round is kept only when "
+        "the entry reaches a @triton.jit kernel that uses tlx ops, and calls no library compute (a torch GEMM, "
+        "convolution or attention, or an aiter op).",
     }.get(record.get("kernel_backend"), "")
     knowledge = (
         f"""

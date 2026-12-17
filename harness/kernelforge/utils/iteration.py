@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 
-from kernel_agents.loop.runner import IterationLoop
+from kernel_agents.loop.runner import IterationLoop, IterationResult
 
 from kernelforge.utils.campaign import Campaign
 from kernelforge.utils.gpu import STOPPED_WAITING
+from kernelforge.utils.tlx_rule import tlx_rule_violation
 
 # --early-stop: the campaign ends after this many rounds in a row kept nothing.
 EARLY_STOP_ROUNDS = 8
@@ -33,6 +35,11 @@ class AklrIterationLoop(IterationLoop):
         self.agent = agent
         self.deadline = time.time() + settings.max_hours * 3600
         self.stop_reason = ""
+        self.tlx_rule = self.ic.backend == "tlx"
+        if self.tlx_rule:
+            print(
+                "[tlx-rule] active: a round is kept only when the entry reaches a TLX kernel and no library compute"
+            )
 
     def round_number(self, local: int) -> int:
         return self.offset + local
@@ -59,6 +66,19 @@ class AklrIterationLoop(IterationLoop):
     async def run_one_iteration(self, iteration: int):
         os.environ["AKLR_FORGE_INCUMBENT"] = self._last_kept_commit or ""
         os.environ["AKLR_FORGE_INCUMBENT_MS"] = repr(self.best_wall_ms) if self.best_wall_ms else ""
+        if self.tlx_rule:
+            # A static check: a candidate that breaks the rule is never validated or timed, so it cannot be kept.
+            kernel = Path(self.ic.kernel_file)
+            violation = tlx_rule_violation(kernel.parent, kernel.name)
+            print(f"  [tlx-rule] {'REJECT: ' + violation if violation else 'PASS'}")
+            if violation:
+                self._gate_feedback = violation
+                return IterationResult(
+                    iteration=iteration,
+                    duration_sec=0.0,
+                    validation_passed=False,
+                    validation_summary=violation,
+                )
         return await super().run_one_iteration(iteration)
 
     def _append_result(self, result) -> None:
