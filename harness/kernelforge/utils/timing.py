@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Score and time kernels with the task's driver.
+
+Scoring: per workload the anchor's time over the kernel's, averaged over the workloads. Timing: run the driver on the
+workspace's kernel or a commit's, alone or in pairs, and read its ``case_ms:`` lines. Also the one place the campaign
+runs ``git``.
+
+Standard library only: ``driver_adapter.py`` imports it from a bare ``python``.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+_CASE_MS_RE = re.compile(r"case_ms:\s*(\S+)\s+([\d.eE+-]+)[ \t]*(\S*)")
+
+
+def parse_case_timings(text: str) -> tuple[dict[str, float], list[str], set[str]]:
+    """A driver's ``case_ms: <case> <ms> [unscored]`` lines as ``(case_times, unscored_case_ids,
+    duplicate_case_ids)``; a later line of a case replaces an earlier one and marks it duplicated."""
+    case_times: dict[str, float] = {}
+    unscored: list[str] = []
+    duplicates: set[str] = set()
+    for case_id, case_ms, tag in _CASE_MS_RE.findall(text):
+        try:
+            value = float(case_ms)
+        except ValueError:
+            continue
+        if case_id in case_times:
+            duplicates.add(case_id)
+        case_times[case_id] = value
+        if tag == "unscored":
+            unscored.append(case_id)
+    return case_times, unscored, duplicates
+
+
+class AnchorError(ValueError):
+    """A ``--baseline-json`` file that cannot anchor a speedup."""
+
+
+def load_anchor(path: str | Path) -> tuple[float, dict[str, float]]:
+    """``wall_ms`` and the per-workload ``case_times`` of a ``--baseline-json`` file, every time finite and
+    positive. The workloads its ``unscored`` list names are left out, and ``wall_ms`` is then their sum: what is
+    scored is the anchor's workloads."""
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise AnchorError(f"--baseline-json could not be read as JSON: {error}") from error
+    if not isinstance(payload, dict):
+        raise AnchorError("--baseline-json must hold a JSON object")
+    try:
+        wall_ms = float(payload.get("wall_ms"))
+    except (TypeError, ValueError) as error:
+        raise AnchorError("--baseline-json needs a numeric 'wall_ms'") from error
+    if not math.isfinite(wall_ms) or wall_ms <= 0.0:
+        raise AnchorError("--baseline-json 'wall_ms' must be finite and positive")
+    raw_cases = payload.get("case_times")
+    if not isinstance(raw_cases, dict) or not raw_cases:
+        raise AnchorError("--baseline-json needs a non-empty 'case_times' object")
+    case_times: dict[str, float] = {}
+    for case_id, value in raw_cases.items():
+        try:
+            ms = float(value)
+        except (TypeError, ValueError) as error:
+            raise AnchorError(f"--baseline-json case {case_id!r} has a non-numeric time") from error
+        if not math.isfinite(ms) or ms <= 0.0:
+            raise AnchorError(f"--baseline-json case {case_id!r} must be finite and positive")
+        case_times[str(case_id)] = ms
+    unscored = payload.get("unscored") or []
+    if not isinstance(unscored, list):
+        raise AnchorError("--baseline-json 'unscored' must be a list of case ids")
+    if unscored:
+        case_times = {case: ms for case, ms in case_times.items() if case not in set(map(str, unscored))}
+        if not case_times:
+            raise AnchorError("--baseline-json leaves no workload scored")
+        wall_ms = sum(case_times.values())
+    return wall_ms, case_times
+
+
+def load_presentation(path: str | Path) -> tuple[str, float | None]:
+    """The ``label`` and ``serving_speedup`` a ``--baseline-json`` file gives its anchor."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    label = str(payload.get("label") or "the --baseline-json anchor")
+    serving = payload.get("serving_speedup")
+    if serving is None:
+        return label, None
+    try:
+        serving = float(serving)
+    except (TypeError, ValueError) as error:
+        raise AnchorError("--baseline-json 'serving_speedup' must be a number") from error
+    if not math.isfinite(serving) or serving <= 0.0:
+        raise AnchorError("--baseline-json 'serving_speedup' must be finite and positive")
+    return label, serving
+
+
+def mean_case_speedup(anchor: dict[str, float], case_times: dict[str, float]) -> float:
+    """The anchor's time over ``case_times`` per workload, averaged over the anchor's workloads."""
+    missing = sorted(set(anchor) - set(case_times))
+    if missing:
+        raise ValueError(f"no time for {', '.join(missing)}")
+    bad = sorted(case for case in anchor if not (math.isfinite(case_times[case]) and case_times[case] > 0))
+    if bad:
+        raise ValueError(f"no positive time for {', '.join(bad)}")
+    return sum(anchor[case] / case_times[case] for case in anchor) / len(anchor)
+
+
+_PR_SET_PDEATHSIG = 1
+# How long a driver that outran its time has to write its stacks after SIGUSR1, before it is killed.
+_STACK_GRACE_SEC = 10.0
+# How long it then has after SIGTERM to stop what it started and clean up, before its process group is killed.
+_TERM_GRACE_SEC = 15.0
+
+
+class TimingError(RuntimeError):
+    """A driver run that gave no time for every workload."""
+
+
+@dataclass(frozen=True)
+class Completed:
+    returncode: int
+    stdout: str
+    stderr: str
+    timed_out: bool = False
+
+
+def _die_with_parent() -> None:
+    """A driver this process started dies with it: a killed adapter leaves no driver holding the GPU."""
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
+    except (OSError, AttributeError):
+        pass
+
+
+def run_driver(driver: Path, args: list[str], *, timeout: float | None, cwd: Path | None = None) -> Completed:
+    """``python <driver> <args>``; past ``timeout`` seconds the driver gets SIGUSR1, which makes the AKLR driver
+    print every thread's stack, then its process group SIGTERM and SIGKILL: nothing it started, such as AKLR's
+    validate, keeps the GPU once it is given up on."""
+    process = subprocess.Popen(
+        [sys.executable, str(driver), *args],
+        cwd=str(cwd or driver.parent),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        preexec_fn=_die_with_parent,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+        return Completed(process.returncode, stdout, stderr)
+    except subprocess.TimeoutExpired:
+        process.send_signal(signal.SIGUSR1)
+    try:
+        stdout, stderr = process.communicate(timeout=_STACK_GRACE_SEC)
+    except subprocess.TimeoutExpired:
+        _signal_group(process.pid, signal.SIGTERM)
+        try:
+            stdout, stderr = process.communicate(timeout=_TERM_GRACE_SEC)
+        except subprocess.TimeoutExpired:
+            _signal_group(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate()
+    _signal_group(process.pid, signal.SIGKILL)
+    return Completed(process.returncode if process.returncode is not None else -9, stdout, stderr, True)
+
+
+def _signal_group(pgid: int, signum: int) -> None:
+    try:
+        os.killpg(pgid, signum)
+    except ProcessLookupError:
+        pass
+
+
+def run_git(
+    workspace: Path, *args: str, stdin: str | None = None, check: bool = False
+) -> subprocess.CompletedProcess:
+    """``git -C <workspace> <args>``; with ``check`` a failure raises, otherwise the caller reads ``returncode``."""
+    return subprocess.run(
+        ["git", "-C", str(workspace), *args], input=stdin, capture_output=True, text=True, check=check
+    )
+
+
+def git(workspace: Path, *args: str, stdin: str | None = None, strip: bool = True) -> str:
+    """What ``git`` printed; a failure raises."""
+    out = run_git(workspace, *args, stdin=stdin, check=True).stdout
+    return out.strip() if strip else out
+
+
+def tree_of(workspace: Path, commit: str) -> str:
+    return git(workspace, "rev-parse", f"{commit}^{{tree}}")
+
+
+def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
+    """The files of ``commit`` in a directory of their own under ``root``, with the workspace's driver: what the
+    driver times there is that commit's kernel. Reused while the commit's tree is the same."""
+    tree = tree_of(workspace, commit)
+    target = root / tree
+    if (target / "driver.py").is_file():
+        return target
+    root.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f"{tree[:12]}.", dir=root))
+    archive = subprocess.run(
+        ["git", "-C", str(workspace), "archive", "--format=tar", tree], capture_output=True, check=True
+    ).stdout
+    with tempfile.TemporaryFile() as handle:
+        handle.write(archive)
+        handle.seek(0)
+        with tarfile.open(fileobj=handle) as tar:
+            tar.extractall(staging, filter="data")
+    shutil.copyfile(workspace / "driver.py", staging / "driver.py")
+    try:
+        staging.rename(target)
+    except OSError:
+        shutil.rmtree(staging, ignore_errors=True)
+    return target
+
+
+def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -> dict[str, float]:
+    """Each scored workload's time, from one ``--bench-mode`` run of ``driver``: a workload the driver tags
+    ``unscored`` is left out."""
+    completed = run_driver(
+        driver, ["--bench-mode", "--warmup", str(warmup), "--iters", str(iters)], timeout=timeout
+    )
+    case_times, unscored, _duplicates = parse_case_timings(completed.stdout)
+    for case in unscored:
+        case_times.pop(case, None)
+    if completed.returncode or not case_times:
+        why = "timed out" if completed.timed_out else f"exit {completed.returncode}"
+        tail = (completed.stdout[-1500:] + completed.stderr[-1500:]).strip()
+        raise TimingError(f"{driver} gave no timing ({why}):\n{tail}")
+    return case_times
+
+
+def median_cases(runs: list[dict[str, float]]) -> dict[str, float]:
+    cases = set.intersection(*(set(run) for run in runs)) if runs else set()
+    return {case: statistics.median(run[case] for run in runs) for case in sorted(cases)}
+
+
+def time_pairs(
+    first: Path,
+    second: Path,
+    *,
+    pairs: int,
+    warmup: int,
+    iters: int,
+    deadline: float | None,
+    timeout: float | None = None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """``first`` and ``second`` timed alternately, ``pairs`` times each (ABAB...), as each workload's median: a drift
+    of the machine during the pairs moves both alike. Each run has ``timeout`` seconds, and no more than is left
+    until ``deadline``; past the deadline no run starts."""
+    runs_a: list[dict[str, float]] = []
+    runs_b: list[dict[str, float]] = []
+    for _ in range(max(1, pairs)):
+        for driver, runs in ((first, runs_a), (second, runs_b)):
+            left = timeout
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimingError(f"the paired timing ran past its deadline before timing {driver}")
+                left = remaining if left is None else min(left, remaining)
+            runs.append(time_once(driver, warmup=warmup, iters=iters, timeout=left))
+    return median_cases(runs_a), median_cases(runs_b)

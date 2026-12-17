@@ -13,15 +13,11 @@ AITER_SHA=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["ai
 export AITER_USE_SYSTEM_TRITON=1 AITER_JIT_DIR=$RUNTIME_DIR/aiter-jit GPU_ARCHS=gfx950
 export PATH=$HOME/.local/bin:$PATH
 
-echo "install claude $CLAUDE_VERSION hyperloom $HYPERLOOM_SHA aiter $AITER_SHA"
+KERNELFORGE=$RUNTIME_DIR/aklr/harness/kernelforge
+echo "install claude $CLAUDE_VERSION kernelforge $MAIN_SHA aiter $AITER_SHA"
 echo "== Claude Code $CLAUDE_VERSION"
 install_claude() { curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION"; }
 retry install_claude
-
-echo "== KernelForge at $HYPERLOOM_SHA"
-mkdir -p "$RUNTIME_DIR/hl" && git -C "$RUNTIME_DIR/hl" init -q
-retry git -C "$RUNTIME_DIR/hl" fetch -q --depth=1 https://github.com/AMD-AGI/Hyperloom.git "$HYPERLOOM_SHA"
-git -C "$RUNTIME_DIR/hl" checkout -q FETCH_HEAD
 
 echo "== a venv over the image's packages"
 image_site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
@@ -35,7 +31,7 @@ unset PYTHONHOME
 retry pip install -q "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AITER_SHA"
 retry pip install -q -e "$RUNTIME_DIR/aklr"
 retry pip install -q "ruff==0.15.12"
-retry pip install -q -e "$RUNTIME_DIR/hl[forge]"
+retry pip install -q -e "$KERNELFORGE"
 
 echo "== the model answers"
 claude --version
@@ -55,6 +51,7 @@ python -m kernelforge.cli forge-loop --help > /dev/null
 python "$RUNTIME_DIR/aklr/harness/scripts/forge_task" prepare --help > /dev/null
 mkdir -p "$RUNTIME_DIR/review_guide"
 cp "$RUNTIME_DIR/aklr/harness/skills/kernel-optimization-book/flydsl/guides.md" "$RUNTIME_DIR/review_guide/"
-retry curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
+flydsl_tag=v$(python -c 'import flydsl; print(flydsl.__version__)')
+retry curl -sSfL "https://raw.githubusercontent.com/ROCm/FlyDSL/$flydsl_tag/.claude/skills/kernel-code-cleanup/SKILL.md" \
   -o "$RUNTIME_DIR/review_guide/flydsl_code_cleanup.md"
 echo "== bootstrap ok"

@@ -210,7 +210,6 @@ This playbook's own configuration: the campaign's check reads this block, and no
   },
   "campaign": {"timeout_minutes": 300},
   "runtime": {
-    "hyperloom_sha": "7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd",
     "claude_version": "2.1.317",
     "effort": "high",
     "plateau_rounds": 3

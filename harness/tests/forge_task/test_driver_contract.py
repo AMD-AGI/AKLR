@@ -160,7 +160,7 @@ def test_the_driver_reads_aklrs_own_report_of_a_wrong_workload(real_run):
 
 def test_bench_output_parses_into_every_case(run, monkeypatch, capsys):
     """KernelForge's `parse_case_timings` must find every scored workload, none unscored."""
-    runner = pytest.importorskip("kernelforge.evaluation.benchmark.runner")
+    runner = pytest.importorskip("kernelforge.utils.timing")
     driver = _import_driver(run)
     monkeypatch.setattr(driver, "_measure_candidate", lambda warmup, rounds: {"m=8": 0.01, "m=16": 0.02})
     assert driver._run_bench(1, 2) == 0
@@ -178,11 +178,27 @@ def test_bench_tags_the_workloads_outside_the_points_unscored(aklr_root: Path, t
     stdout = capsys.readouterr().out
     assert "case_ms: m=8 0.010000 unscored\n" in stdout and "case_ms: m=16 0.020000\n" in stdout
     assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
-    runner = pytest.importorskip("kernelforge.evaluation.benchmark.runner")
-    case_times, unscored, _ = runner.parse_case_timings(stdout)
+    timing = pytest.importorskip("kernelforge.utils.timing")
+    case_times, unscored, _ = timing.parse_case_timings(stdout)
     assert unscored == ["m=8"]
-    baseline = {"m=8": 1.0, "m=16": 0.04}
-    assert runner.calculate_mean_case_speedup(case_times, baseline, unscored) == pytest.approx(2.0)
+    anchor_path = tmp_path / "anchor.json"
+    anchor_path.write_text(
+        json.dumps({"wall_ms": 1.04, "case_times": {"m=8": 1.0, "m=16": 0.04}, "unscored": unscored}),
+        encoding="utf-8",
+    )
+    wall_ms, anchor = timing.load_anchor(anchor_path)
+    assert anchor == {"m=16": 0.04} and wall_ms == pytest.approx(0.04)
+    assert timing.mean_case_speedup(anchor, case_times) == pytest.approx(2.0)
+
+
+def test_the_baseline_names_the_workloads_outside_the_points(aklr_root: Path, tmp_path: Path):
+    path = tmp_path / "baseline.json"
+    _run_driver(_materialize(aklr_root, tmp_path, scored=("m=16",)), "--baseline-json", str(path))
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["unscored"] == ["m=8"]
+    timing = pytest.importorskip("kernelforge.utils.timing")
+    wall_ms, anchor = timing.load_anchor(path)
+    assert set(anchor) == {"m=16"} and wall_ms == pytest.approx(payload["case_times"]["m=16"])
 
 
 def test_bench_times_the_candidate_without_validating_it(run, aklr_root: Path, monkeypatch):
@@ -214,7 +230,7 @@ def test_the_baseline_is_what_kernelforge_reads_as_its_anchor(run, tmp_path: Pat
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert set(payload["case_times"]) == set(CASES)
     assert payload["wall_ms"] == pytest.approx(sum(payload["case_times"].values()))
-    loop = pytest.importorskip("kernelforge.cli.forge_loop_command")
+    loop = pytest.importorskip("kernelforge.cli")
     assert loop._load_external_baseline(str(path))[1] == payload["case_times"]
     assert loop._load_anchor_presentation(str(path)) == ("AKLR baseline", 1.05)
 
@@ -256,6 +272,16 @@ def test_the_published_candidate_leaves_the_checkout(run, aklr_root: Path):
         if json.loads(path.read_text())["kernel"]["sources"]
     ]
     assert published == []
+
+
+def test_a_candidate_a_killed_driver_left_is_taken_out_by_the_next_validate(run, aklr_root: Path):
+    stale = Path("aklr/plugins/aiter/provider/left_behind.json")
+    (aklr_root / stale).write_text("{}", encoding="utf-8")
+    run.validate_dir.mkdir(parents=True, exist_ok=True)
+    (run.validate_dir / "published_candidate").write_text(str(stale), encoding="utf-8")
+    _run_driver(run)
+    assert not (aklr_root / stale).exists()
+    assert not (run.validate_dir / "published_candidate").exists()
 
 
 def test_publish_keeps_the_kernel_in_the_checkout_to_commit(run, aklr_root: Path, capsys):
