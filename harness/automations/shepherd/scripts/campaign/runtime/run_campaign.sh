@@ -124,10 +124,13 @@ read_budget() {
   [[ $budget == no-time ]] || read -r loop_max_hours loop_deadline_s agent_deadline_s <<< "$budget"
 }
 run_loop() {
-  local options=(--max-hours "$loop_max_hours" --deadline-unix "$loop_deadline_s" --model "$MODEL"
+  local options=(--max-hours "$loop_max_hours" --model "$MODEL"
     --agent-reasoning-effort "$EFFORT" --lanes 1 --no-experience-kb --no-kb-warmstart --no-pr-kb)
   ((MAX_ROUNDS)) && options+=(--max-rounds "$MAX_ROUNDS")
-  [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
+  if [[ -n ${HYPERLOOM_SHA:-} ]]; then
+    options+=(--deadline-unix "$loop_deadline_s")
+    [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
+  fi
   log "KernelForge runs $1 until $(date -u -d "@$loop_deadline_s" +%H:%M) UTC"
   # A killed worker may never write an exit code. Its rounds still count.
   echo '{}' > "$RUN_DIR/loop.json" || end_campaign 1

@@ -66,6 +66,7 @@ permissions:
   actions: read
 
 checkout:
+  pull-request: false
   fetch-depth: 0
   fetch: ["book-weekly/*"]
 

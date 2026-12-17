@@ -367,6 +367,37 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's NoPE indexer tail under DCP 8 at its own head count, a page of keys for this rank
+    PointSpec(
+        contract_id="dsa_indexer_nope_tail@1.0",
+        axes={"n_tokens": 5, "n_heads": 32, "n_pages": 2},
+        dtypes={
+            "key_gate": "bfloat16",
+            "query": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "out_cache_loc": "int64",
+            "index_k_cache": "float8_e4m3fn",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="row_major",
+    ),
+    # the fp8_ds_mla KV write under DCP 8: k_nope and k_rope slices of a wider projection, a small KV buffer
+    PointSpec(
+        contract_id="dsa_kv_store_fp8@1.0",
+        axes={"n_tokens": 40, "n_slots": 16},
+        dtypes={
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "loc": "int64",
+            "kv_buffer": "uint8",
+            "no_values": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
+    ),
     # the DSA indexer's top-k over a short pool: two sequences, rows above and below topk
     PointSpec(
         contract_id="dsa_topk_transform@1.0",
@@ -1726,6 +1757,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     PointSpec(
         contract_id="mla_v_absorb@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
+        dtypes={"attn_output": "bfloat16", "w_vc": "bfloat16", "output": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="mla_v_project@1.0",
+        axes={"n_tokens": 4, "n_heads": 3, "v_head_dim": 32},
         dtypes={"attn_output": "bfloat16", "w_vc": "bfloat16", "output": "bfloat16"},
         attrs={},
         layout_variant_name="row_major",

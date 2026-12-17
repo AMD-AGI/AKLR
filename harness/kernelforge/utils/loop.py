@@ -1,0 +1,424 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""forge-loop on the kernel_agents engine: its ``IterationLoop`` and flat agent, run on an AKLR task.
+
+The engine proposes, checks, times and keeps or reverts one candidate a round. This module gives it the AKLR driver
+through ``driver_adapter.py``, stops it on ``.stop``, ``--max-hours``, ``--max-rounds`` and ``--early-stop``, hands
+each round the operator's messages, the skills and the lesson to write, and records each round where AKLR's tools
+read it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from kernelforge.utils.agent_session import provider_of
+from kernelforge.utils.campaign import Campaign, OperatorInbox
+from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_card
+from kernelforge.utils.timing import git, load_anchor, load_presentation, run_git, tree_of
+
+ADAPTER = Path(__file__).resolve().with_name("driver_adapter.py")
+FELLOWS = {"flydsl": "flydsl-fellow", "triton": "triton-fellow", "gluon": "triton-fellow"}
+# A round is the agent's turn plus the engine's checks; the time budget, not this, bounds a session.
+ROUND_SEC = 9000
+NOISE_FLOOR_PCT = 2.0
+PAIRS = 3
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+class CampaignError(RuntimeError):
+    """A campaign that cannot start or resume as asked."""
+
+
+@dataclass
+class LoopSettings:
+    """What one forge-loop session is given."""
+
+    workspace: Path
+    resume: bool = False
+    kernel: str = ""
+    driver: str = ""
+    program_md_file: str = ""
+    source_files: str = ""
+    kernel_backend: str = ""
+    git_branch: str = ""
+    gpu_target: str = ""
+    paired_keep: bool = False
+    early_stop: bool = False
+    skill_dirs: tuple[str, ...] = ()
+    baseline_json: str = ""
+    max_hours: float = 1.0
+    max_rounds: int = 0
+    model: str = ""
+    agent_backend: str = ""
+    effort: str = ""
+    gpu: GpuChoice = field(default_factory=GpuChoice)
+    bench_timeout_sec: int = 900
+
+
+def _relative(workspace: Path, path: str) -> str:
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(workspace).as_posix()
+    except ValueError as error:
+        raise CampaignError(f"{path} is not inside the workspace {workspace}") from error
+
+
+def program_addendum(record: dict, *, paired: bool) -> str:
+    """What every round's agent is told about this campaign, after the task's own program.md."""
+    files = ", ".join(record["source_files"])
+    skills = "\n".join(f"- {Path(path) / 'SKILL.md'}" for path in record.get("skill_dirs") or [])
+    judged = (
+        "Each candidate is timed in pairs beside the kernel kept so far and is kept only when it is faster by more "
+        f"than {NOISE_FLOOR_PCT:g}%."
+        if paired
+        else f"A candidate is kept only when it is faster than the kernel kept so far by more than {NOISE_FLOOR_PCT:g}%."
+    )
+    gluon = (
+        "\n- The kernel is written in Gluon, Triton's lower-level dialect: the Triton pages apply, and Gluon's own "
+        "layout and memory APIs are in the installed triton package (triton/experimental/gluon)."
+        if record.get("kernel_backend") == "gluon"
+        else ""
+    )
+    knowledge = (
+        f"""
+## Knowledge
+Read these skills before your first edit and whenever a question comes up; each SKILL.md routes to its pages:
+{skills}
+"""
+        if skills
+        else ""
+    )
+    return f"""
+
+## How this campaign judges a round (AKLR)
+- You may edit only the kernel's files: {files}. Never edit driver.py, program.md or .gitignore.
+- `python driver.py` checks the kernel with AKLR on every workload and prints `allclose: True` only when all pass;
+  one wrong workload rejects the candidate. `python driver.py --bench-mode` times it and prints `case_ms:` lines.
+- The score is the mean over the workloads of the anchor's time over the kernel's. {judged}{gluon}
+{knowledge}
+## Your round's lesson
+Each round names a lesson file under forge_experiments/lessons/. Before you end your turn, write it with a Bash
+heredoc (`cat > <path> <<'EOF'` ... `EOF`): a factual record of every direction you tried this round, what each
+measured, and whether it was finished. Give these lines of their own:
+- `Book: matched <page> §<section>` for a question a skill page answered, `Book: no-match <the question>` for one no
+  page answered, or exactly `Book: none` if you consulted no page.
+- `NEGATIVES:` the directions that measured worse than where you started, or `NEGATIVES: none`.
+- `HELD-FIXED:` the constants you held fixed while measuring each worse direction.
+- `DISPROOF:` for a claim that a direction cannot be reached: `tested`, `disproved` or `untested`, with the cheapest
+  experiment that would show it false; `DISPROOF: none` if you claim no such thing.
+Write no recommendation for later rounds; the loop appends what it measured.
+"""
+
+
+class RoundAgent:
+    """The engine's flat agent, given the round's card, the operator's messages and its lesson file first; what it
+    leaves outside the kernel's files is undone before the engine commits and checks the round."""
+
+    def __init__(self, inner, campaign: Campaign, choice: GpuChoice):
+        self.inner = inner
+        self.campaign = campaign
+        self.choice = choice
+        self.inbox = OperatorInbox(campaign.workspace)
+        self.loop = None
+        self.reads_this_call: list[str] = []
+        self.no_candidate_status = ""
+        self.last_rewrite_reason = ""
+
+    async def pick_card(self) -> bool:
+        """Move to a free card of the pool when the current one is taken; False when ``.stop`` came while every
+        card was taken."""
+        current = os.environ.get(DEVICE_ENV, self.choice.gpu)
+        card = await free_card(
+            self.choice,
+            current,
+            on_wait=lambda taken: print(f"  [gpu] every card of the pool is taken: {taken}"),
+            should_stop=lambda: (self.campaign.workspace / ".stop").exists(),
+        )
+        if card is None:
+            return False
+        if card and card != current:
+            print(f"  [gpu] card {current} is taken; moving to card {card}")
+            os.environ[DEVICE_ENV] = card
+        return True
+
+    async def __call__(self, kernel_path: str, history: str) -> str:
+        number = self.loop.round_number(len(self.loop.results) + 1) if self.loop else 1
+        self.reads_this_call, self.no_candidate_status, self.last_rewrite_reason = [], "", ""
+        if not await self.pick_card():
+            self.no_candidate_status = STOPPED_WAITING
+            return "stopped while every card of the pool was taken"
+        for message in self.inbox.consume(number):
+            self.campaign.event(
+                "operator_message_consumed", iter=number, name=message.name, text=message.text
+            )
+        lines = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        lines.append(
+            f"[LESSON] This is round {number}; write its lesson to {self.campaign.lesson_path(number)}"
+        )
+        self.campaign.lessons.mkdir(parents=True, exist_ok=True)
+        head = git(self.campaign.workspace, "rev-parse", "HEAD")
+        anchor = self.campaign.anchor_file.read_bytes() if self.campaign.anchor_file.is_file() else None
+        try:
+            rationale = await self.inner(kernel_path, "\n".join([*lines, history]))
+        finally:
+            self.reads_this_call = list(getattr(self.inner, "reads_this_call", []) or [])
+            self.no_candidate_status = str(getattr(self.inner, "no_candidate_status", "") or "")
+            self.last_rewrite_reason = str(getattr(self.inner, "last_rewrite_reason", "") or "")
+        undone = confine_edits(self.campaign, head, anchor)
+        if undone:
+            print(f"  [scope] undid the edits outside the kernel's files: {', '.join(undone)}")
+            self.campaign.event("out_of_scope_edits_undone", iter=number, paths=undone)
+        return rationale
+
+
+def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[str]:
+    """Undo what a round's agent did beyond editing the kernel's files: commits it made, edits to any other file
+    (``driver.py``, ``program.md``, ``.gitignore`` among them) and the anchor rewritten. What it undid."""
+    workspace = campaign.workspace
+    allowed = set(campaign.load()["source_files"])
+    undone: list[str] = []
+    if git(workspace, "rev-parse", "HEAD") != head:
+        run_git(workspace, "reset", "-q", "--soft", head, check=True)
+        undone.append(f"commits past {head[:12]}")
+    run_git(workspace, "reset", "-q", check=True)
+    status = git(workspace, "status", "--porcelain", "-z", "-uall", "--no-renames", strip=False)
+    for entry in filter(None, status.split("\0")):
+        code, path = entry[:2], entry[3:]
+        if path in allowed:
+            continue
+        if code == "??":
+            (workspace / path).unlink(missing_ok=True)
+        else:
+            run_git(workspace, "checkout", "-q", head, "--", path, check=True)
+        undone.append(path)
+    now = campaign.anchor_file.read_bytes() if campaign.anchor_file.is_file() else None
+    if now != anchor:
+        if anchor is None:
+            campaign.anchor_file.unlink()
+        else:
+            campaign.anchor_file.write_bytes(anchor)
+        undone.append(campaign.anchor_file.relative_to(workspace).as_posix())
+    return undone
+
+
+def _start_record(settings: LoopSettings, campaign: Campaign) -> dict:
+    workspace = settings.workspace
+    for name, value in (("--kernel", settings.kernel), ("--driver", settings.driver)):
+        if not value:
+            raise CampaignError(f"a new campaign needs {name}")
+    kernel = _relative(workspace, settings.kernel)
+    sources = [s.strip() for s in settings.source_files.replace("\n", ",").split(",") if s.strip()]
+    sources = [_relative(workspace, str(workspace / s)) for s in sources] or [kernel]
+    if kernel not in sources:
+        sources.insert(0, kernel)
+    if git(workspace, "status", "--porcelain"):
+        raise CampaignError("the workspace has uncommitted changes")
+    return {
+        "engine": "kernelforge",
+        "kernel": kernel,
+        "driver": _relative(workspace, settings.driver),
+        "program_md_file": str(Path(settings.program_md_file).resolve()) if settings.program_md_file else "",
+        "source_files": sources,
+        "kernel_backend": settings.kernel_backend or "flydsl",
+        "git_branch": settings.git_branch or "forge-optimize",
+        "base_commit": git(workspace, "rev-parse", "HEAD"),
+        "created": time.time(),
+        "sessions": [],
+    }
+
+
+def _anchor(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
+    """The scores' anchor: ``--baseline-json`` when given at the start, else the starting kernel when first timed."""
+    if campaign.anchor_file.is_file() or not settings.baseline_json:
+        record.setdefault("anchor", {"label": "the starting kernel", "serving_speedup": None})
+        return
+    load_anchor(settings.baseline_json)
+    label, serving = load_presentation(settings.baseline_json)
+    campaign.state.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(settings.baseline_json, campaign.anchor_file)
+    record["anchor"] = {
+        "label": label,
+        "serving_speedup": serving,
+        "source": str(Path(settings.baseline_json)),
+    }
+
+
+def _back_to_best(campaign: Campaign) -> None:
+    """A session that died mid-round left a candidate: put the workspace back at the kernel last kept."""
+    workspace = campaign.workspace
+    best = campaign.best().get("commit") or campaign.load()["base_commit"]
+    run_git(workspace, "reset", "-q", "--hard", check=True)
+    run_git(workspace, "clean", "-q", "-fd", check=True)
+    if tree_of(workspace, "HEAD") != tree_of(workspace, best):
+        run_git(workspace, "reset", "-q", "--hard", best, check=True)
+
+
+def _ensure_identity(workspace: Path) -> None:
+    """The engine commits each candidate with plain ``git commit``: without an identity every commit would fail."""
+    for key, value in (("user.name", "forge-loop"), ("user.email", "forge-loop@local")):
+        if not run_git(workspace, "config", key).stdout.strip():
+            run_git(workspace, "config", key, value, check=True)
+
+
+def _config(settings: LoopSettings, campaign: Campaign, record: dict):
+    from kernel_agents.config import Config
+
+    provider = provider_of(settings.model, settings.agent_backend)
+    model = {"model": settings.model} if provider == "claude" and settings.model else {}
+    if provider == "codex" and settings.model:
+        model = {"codex_model": settings.model}
+    effort = (settings.effort or "medium").strip().lower()
+    if effort not in EFFORTS:
+        raise CampaignError(f"--agent-reasoning-effort must be one of {', '.join(EFFORTS)}")
+    config = Config.from_env(
+        provider=provider,
+        gpu_target=settings.gpu_target or os.environ.get("GPU_TARGET") or "gfx950",
+        workspace=str(campaign.workspace),
+        lean_effort=effort,
+        lean_max_program_chars=200_000,
+        lean_max_history_chars=16_000,
+        lean_claude_disable_bash=False,
+        codex_patch_only=False,
+        codex_forbid_deterministic_tests=False,
+        precedent_search=False,
+        **model,
+    )
+    config.experiments_dir = campaign.state / "experiments"
+    config.knowledge_dir = campaign.state / "knowledge"
+    config.knowledge_dir.mkdir(parents=True, exist_ok=True)
+    return config
+
+
+def _environment(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
+    """What the driver adapter reads, set before the engine is imported: its bench module reads its timeout then."""
+    pairs = PAIRS if settings.paired_keep else 0
+    os.environ.update(
+        {
+            "AKLR_FORGE_DRIVER": str(campaign.workspace / record["driver"]),
+            "AKLR_FORGE_STATE": str(campaign.state),
+            "AKLR_FORGE_PAIRS": str(pairs),
+            "AKLR_FORGE_TIMEOUT": str(settings.bench_timeout_sec),
+            "AKLR_FORGE_INCUMBENT": "",
+            "AKLR_FORGE_INCUMBENT_MS": "",
+            "FORGE_BENCH_TIMEOUT_SEC": str(settings.bench_timeout_sec * (2 * pairs + 1) + 120),
+        }
+    )
+    if settings.gpu_target:
+        os.environ["GPU_TARGET"] = settings.gpu_target
+
+
+def _program(record: dict, settings: LoopSettings) -> str:
+    workspace = Path(record["workspace"])
+    path = Path(record["program_md_file"]) if record.get("program_md_file") else workspace / "program.md"
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    return text + program_addendum(record, paired=settings.paired_keep)
+
+
+async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict:
+    from kernel_agents.loop.runner import IterationConfig
+    from kernel_agents.orchestrator.agent import make_agent_fn
+    from kernel_agents.tracker import ExperimentTracker
+    from kernel_agents.tracker.usage import UsageAccumulator
+
+    from kernelforge.utils.iteration import AklrIterationLoop
+
+    config = _config(settings, campaign, record)
+    workspace = campaign.workspace
+    fellow = FELLOWS.get(record["kernel_backend"], "triton-fellow")
+    iter_config = IterationConfig(
+        kernel_file=str(workspace / record["kernel"]),
+        driver_script=str(ADAPTER),
+        max_iterations=10**9,
+        max_time_hours=settings.max_hours,
+        time_per_iteration_sec=ROUND_SEC,
+        noise_floor_pct=NOISE_FLOOR_PCT,
+        git_branch=record["git_branch"],
+        workspace_dir=str(workspace),
+        decision_workspace=str(campaign.state),
+        backend=record["kernel_backend"],
+        fellow=fellow,
+        warm_start=False,
+        pmc_environment={"AKLR_FORGE_PROFILE_RUN": "1"},
+    )
+    usage = UsageAccumulator()
+    inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=usage)
+    agent = RoundAgent(inner, campaign, settings.gpu)
+    loop = AklrIterationLoop(
+        iter_config,
+        ExperimentTracker(config.experiments_dir),
+        config,
+        campaign=campaign,
+        offset=len(campaign.rounds()),
+        settings=settings,
+        agent=agent,
+    )
+    agent.loop = loop
+    started = len(campaign.rounds())
+    campaign.write_run_state(None)
+    # The baseline is timed and profiled before the first round: on a free card of the pool too.
+    await agent.pick_card()
+    await loop.run(agent, usage=usage)
+    reason = loop.stop_reason or loop.termination_reason or "ended"
+    campaign.write_run_state(reason)
+    best = campaign.best()
+    campaign.event("run_terminated", reason=reason, best_mean_case_speedup=best.get("mean_case_speedup"))
+    campaign.publish_dashboard()
+    rounds = campaign.rounds()
+    return {
+        "workspace": str(workspace),
+        "engine": "kernelforge",
+        "termination_reason": reason,
+        "rounds_this_session": len(rounds) - started,
+        "rounds": len(rounds),
+        "kept": sum(1 for entry in rounds if entry.get("kept")),
+        "start_mean_case_speedup": campaign.load().get("start_speedup"),
+        "best": best,
+        "llm_usage": usage.totals(),
+        "dashboard": str(campaign.root / "dashboard.html"),
+    }
+
+
+def run_campaign(settings: LoopSettings) -> dict:
+    """Start or resume the campaign in ``settings.workspace`` and run it until it stops; its result."""
+    settings.workspace = settings.workspace.resolve()
+    campaign = Campaign(settings.workspace)
+    with campaign.lock():
+        record = campaign.load()
+        if settings.resume:
+            if not record:
+                raise CampaignError(f"no campaign to resume in {settings.workspace}")
+            _back_to_best(campaign)
+        else:
+            if record:
+                raise CampaignError(f"{settings.workspace} already holds a campaign: give --resume")
+            record = _start_record(settings, campaign)
+        record["workspace"] = str(settings.workspace)
+        if settings.skill_dirs or not settings.resume:
+            record["skill_dirs"] = [str(Path(path).resolve()) for path in settings.skill_dirs]
+        _anchor(settings, campaign, record)
+        record["sessions"].append(
+            {
+                "started": time.time(),
+                "max_hours": settings.max_hours,
+                "model": settings.model,
+                "argv": sys.argv[1:],
+            }
+        )
+        campaign.save(record)
+        _ensure_identity(settings.workspace)
+        settings.gpu.pin()
+        _environment(settings, campaign, record)
+        return asyncio.run(_run(settings, campaign, record))
+
+
+def result_json(result: dict) -> str:
+    return json.dumps(result, indent=2)

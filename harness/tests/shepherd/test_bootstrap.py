@@ -396,16 +396,17 @@ def test_loop_leaves_forty_minutes_of_the_slot_after_it(tmp_path, slot_minutes, 
     ((script, *options),) = read_loop_runs(tmp_path)
     assert script == str(tmp_path / "tasks/c0/task/forge_loop.sh")
     assert low <= float(options[options.index("--max-hours") + 1]) <= high
-    deadline = int(options[options.index("--deadline-unix") + 1])
-    assert abs(deadline - time.time() - float(options[options.index("--max-hours") + 1]) * 3600) < 120
+    assert "--deadline-unix" not in options
     assert "--max-rounds" not in options and "--roofline-target" not in options
 
 
-def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_path):
+@pytest.mark.parametrize("legacy_pin", ["", "c" * 40], ids=["in-tree", "hyperloom"])
+def test_loop_honors_goal_rounds_and_deadline_on_the_pinned_engine(tmp_path, legacy_pin):
     deadline = int(time.time()) + 180 * 60
     run_pinned_campaign(
         tmp_path,
         LOOP_HOURS="4",
+        HYPERLOOM_SHA=legacy_pin,
         GOAL="Goal: 1.2x on every Point",
         MAX_ROUNDS="7",
         ROOFLINE_TARGET="0.8",
@@ -413,9 +414,13 @@ def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_pa
     )
     ((_, *options),) = read_loop_runs(tmp_path)
     assert options[options.index("--max-rounds") + 1] == "7"
-    assert options[options.index("--roofline-target") + 1] == "0.8"
-    assert options[options.index("--roofline-ceiling") + 1] == "on"
-    assert deadline - 46 * 60 <= int(options[options.index("--deadline-unix") + 1]) <= deadline - 45 * 60
+    assert 2.2 <= float(options[options.index("--max-hours") + 1]) <= 2.25
+    if legacy_pin:
+        assert options[options.index("--roofline-target") + 1] == "0.8"
+        assert options[options.index("--roofline-ceiling") + 1] == "on"
+        assert deadline - 46 * 60 <= int(options[options.index("--deadline-unix") + 1]) <= deadline - 45 * 60
+    else:
+        assert not {"--deadline-unix", "--roofline-ceiling", "--roofline-target"}.intersection(options)
     workspace = tmp_path / "tasks/c0/task/workspace"
     assert (
         (workspace / "program.md")

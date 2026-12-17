@@ -1,0 +1,386 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n8192_k40960",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 8192,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 40960,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 7
+      }
+    },
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 14
+      }
+    },
+    {
+      "axes": {
+        "m": 21
+      }
+    },
+    {
+      "axes": {
+        "m": 28
+      }
+    },
+    {
+      "axes": {
+        "m": 35
+      }
+    },
+    {
+      "axes": {
+        "m": 42
+      }
+    },
+    {
+      "axes": {
+        "m": 49
+      }
+    },
+    {
+      "axes": {
+        "m": 53
+      }
+    },
+    {
+      "axes": {
+        "m": 55
+      }
+    },
+    {
+      "axes": {
+        "m": 56
+      }
+    },
+    {
+      "axes": {
+        "m": 70
+      }
+    },
+    {
+      "axes": {
+        "m": 77
+      }
+    },
+    {
+      "axes": {
+        "m": 84
+      }
+    },
+    {
+      "axes": {
+        "m": 91
+      }
+    },
+    {
+      "axes": {
+        "m": 96
+      }
+    },
+    {
+      "axes": {
+        "m": 98
+      }
+    },
+    {
+      "axes": {
+        "m": 105
+      }
+    },
+    {
+      "axes": {
+        "m": 112
+      }
+    },
+    {
+      "axes": {
+        "m": 126
+      }
+    },
+    {
+      "axes": {
+        "m": 133
+      }
+    },
+    {
+      "axes": {
+        "m": 140
+      }
+    },
+    {
+      "axes": {
+        "m": 147
+      }
+    },
+    {
+      "axes": {
+        "m": 154
+      }
+    },
+    {
+      "axes": {
+        "m": 161
+      }
+    },
+    {
+      "axes": {
+        "m": 168
+      }
+    },
+    {
+      "axes": {
+        "m": 182
+      }
+    },
+    {
+      "axes": {
+        "m": 189
+      }
+    },
+    {
+      "axes": {
+        "m": 196
+      }
+    },
+    {
+      "axes": {
+        "m": 203
+      }
+    },
+    {
+      "axes": {
+        "m": 210
+      }
+    },
+    {
+      "axes": {
+        "m": 217
+      }
+    },
+    {
+      "axes": {
+        "m": 224
+      }
+    },
+    {
+      "axes": {
+        "m": 238
+      }
+    },
+    {
+      "axes": {
+        "m": 245
+      }
+    },
+    {
+      "axes": {
+        "m": 252
+      }
+    },
+    {
+      "axes": {
+        "m": 259
+      }
+    },
+    {
+      "axes": {
+        "m": 273
+      }
+    },
+    {
+      "axes": {
+        "m": 280
+      }
+    },
+    {
+      "axes": {
+        "m": 294
+      }
+    },
+    {
+      "axes": {
+        "m": 308
+      }
+    },
+    {
+      "axes": {
+        "m": 322
+      }
+    },
+    {
+      "axes": {
+        "m": 336
+      }
+    },
+    {
+      "axes": {
+        "m": 357
+      }
+    },
+    {
+      "axes": {
+        "m": 371
+      }
+    },
+    {
+      "axes": {
+        "m": 385
+      }
+    },
+    {
+      "axes": {
+        "m": 392
+      }
+    },
+    {
+      "axes": {
+        "m": 406
+      }
+    },
+    {
+      "axes": {
+        "m": 420
+      }
+    },
+    {
+      "axes": {
+        "m": 434
+      }
+    },
+    {
+      "axes": {
+        "m": 448
+      }
+    },
+    {
+      "axes": {
+        "m": 469
+      }
+    },
+    {
+      "axes": {
+        "m": 483
+      }
+    },
+    {
+      "axes": {
+        "m": 497
+      }
+    },
+    {
+      "axes": {
+        "m": 504
+      }
+    },
+    {
+      "axes": {
+        "m": 672
+      }
+    },
+    {
+      "axes": {
+        "m": 768
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}

@@ -43,13 +43,15 @@ def format_track_line(run_id, run_url, pod_url):
 def pod_steps(jobs, attempt):
     """Collect the lifecycle steps of one pod attempt."""
     found = {}
+    fallback = {}
     for job in jobs:
         for step in job.get("steps") or []:
             name = step.get("name")
             if name not in (CREATE_STEP_NAME, WAIT_STEP_NAME, EXECUTE_STEP_NAME, DELETE_STEP_NAME):
                 continue
+            steps = fallback if name == DELETE_STEP_NAME and job.get("name") == "cleanup" else found
             if (
-                name in found
+                name in steps
                 or not is_strict_integer(job.get("run_attempt"))
                 or job["run_attempt"] != attempt
                 or job.get("status") not in STEP_STATUSES
@@ -57,7 +59,10 @@ def pod_steps(jobs, attempt):
             ):
                 raise RunStateError(f"invalid or ambiguous {name} for attempt {attempt}")
             if name != CREATE_STEP_NAME or job.get("name") == "provision":
-                found[name] = step
+                steps[name] = step
+    # A failed key revocation can trigger cleanup after the pod was already released.
+    if found.get(DELETE_STEP_NAME, {}).get("conclusion") != "success":
+        found.update(fallback)
     return found
 
 

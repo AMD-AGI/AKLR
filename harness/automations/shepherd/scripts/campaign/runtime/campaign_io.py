@@ -20,7 +20,7 @@ LOG_TAIL_CHARS = 6000
 DEADLINE_MARGIN_MINUTES = 5
 AFTER_LOOP_MINUTES = 40
 FINAL_CHECK_MINUTES = 15
-# The pinned KernelForge CLI rejects --max-hours below 1.0.
+# Reserve a full search hour, also supported by older pinned engines.
 MIN_LOOP_MINUTES = 60
 DRIVER_TIMEOUT_SECONDS = 600
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -596,15 +596,21 @@ def main(argv):
         return 0
     if command == "candidate":
         task, output, previous = args
-        state = read_json_file(Path(task) / LOOP_STATE_FILE) or {}
-        best = state.get("best") or {}
+        state_path = Path(task) / LOOP_STATE_FILE
+        if state_path.with_name("run.json").is_file() and not os.environ.get("HYPERLOOM_SHA"):
+            from kernelforge.utils.campaign import Campaign
+
+            best = Campaign(Path(task) / "workspace").best()
+            iteration, commit = best["iter"], best["commit"]
+        else:
+            best = (read_json_file(state_path) or {}).get("best") or {}
+            iteration, commit = best.get("iteration"), best.get("commit_hash")
         # An incomplete state cannot prove that there is no pending candidate.
-        if not isinstance(best, dict) or type(best.get("iteration")) is not int:
+        if type(iteration) is not int:
             return 0
-        if best["iteration"] == 0:
+        if iteration == 0:
             print("unchanged")
-        elif best["iteration"] > 0 and SHA_PATTERN.fullmatch(best.get("commit_hash") or ""):
-            commit = best["commit_hash"]
+        elif iteration > 0 and SHA_PATTERN.fullmatch(commit or ""):
             Path(output).write_text(commit)
             if commit == previous:
                 print("unchanged")

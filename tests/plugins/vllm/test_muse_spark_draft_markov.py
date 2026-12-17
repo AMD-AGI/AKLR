@@ -5,7 +5,9 @@
 of the whole vocabulary on every rank and every rank runs every Markov round on all of it. The route keeps each
 rank on its own columns: a round is muse_spark_draft_markov_round on them and an all-gather of the ranks' bests,
 and after the last round an all-gather of the biased logits and muse_spark_draft_markov_finish. Any other draft,
-and a request count whose first call the ranks did not agree on, is vLLM's _sample_sequential.
+and a request count whose first call the ranks did not agree on, is vLLM's _sample_sequential. vLLM 0.35.0's draft
+runs a round as one launch of its own (its fused Markov sampling), on the whole vocabulary still: the route
+takes its place the same way.
 
 The route keeps a speculator's verdict by its request count for as long as the speculator lives: every test
 here has a speculator of its own."""
@@ -169,6 +171,31 @@ def speculator(tp, **changed):
 
 def hidden():
     return torch.arange(REQS * ROUNDS, dtype=torch.float32)[:, None].expand(REQS * ROUNDS, HIDDEN).to(BF16)
+
+
+class MuseSparkFusedMarkov:
+    """vLLM 0.35.0's fused Markov sampling as the route knows it: the draft's ``sample_sequential`` hook is this
+    class's ``sample`` of vLLM's module. The route reaches it through vLLM's _sample_sequential alone."""
+
+    def sample(self, spec, num_reqs, head_hidden):
+        raise AssertionError("the route calls vLLM's _sample_sequential, not the draft's hook")
+
+
+MuseSparkFusedMarkov.sample.__module__ = "vllm.models.muse_spark.amd.ops.fused_markov_sampling"
+
+
+def speculator_035(tp, **changed):
+    """The speculator with vLLM 0.35.0's Muse Spark draft: the output transform's multiplier and soft cap are
+    the model's attributes beside ``apply_output_logit_transform``, the fused Markov sampling is its
+    ``sample_sequential`` hook, and the LM head names the dtype it is given its hidden states in."""
+    spec = speculator(tp, **changed)
+    model = spec.model
+    del model.output_logit_transform_params
+    model.output_multiplier, model.output_soft_cap_temp = 0.25, 20.0
+    model.apply_output_logit_transform = lambda logits: logits
+    model.sample_sequential = MuseSparkFusedMarkov().sample
+    model.lm_head.params_dtype = BF16
+    return spec
 
 
 def agreed(tp, ops, spec):
@@ -391,6 +418,50 @@ def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
         model.sample_markov_chain = lambda *args, **kwargs: None
     else:
         del model.compute_draft_logits_local
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []
+
+
+def test_vllm_0_35s_draft_with_its_fused_markov_sampling_takes_the_sharded_rounds(ops, ranks):
+    spec = speculator_035(ranks)
+    agreed(ranks, ops, spec)
+    # the first call ran the rounds and then vLLM's own sampling, whose tokens they were checked against
+    assert ranks.own == [REQS]
+    ops.tokens = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS) + 7
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert ranks.own == [REQS] and torch.equal(spec.draft_tokens[:REQS], ops.tokens)
+    assert len(ops.rounds) == ROUNDS and len(ops.finishes) == 1
+    for _, kwargs in (*ops.rounds, *ops.finishes):
+        assert (kwargs["multiplier"], kwargs["soft_cap"]) == (0.25, 20.0)
+
+
+def test_vllm_0_35s_draft_gets_its_hidden_states_in_the_lm_heads_dtype(ops, ranks):
+    spec = speculator_035(ranks)
+    given = []
+
+    def local_logits(hidden_states):
+        given.append(hidden_states.dtype)
+        return hidden_states[:, :1].expand(hidden_states.shape[0], COLS).contiguous()
+
+    spec.model.compute_draft_logits_local = local_logits
+    spec.model.lm_head.params_dtype = torch.float32
+    agreed(ranks, ops, spec)
+    assert given == [torch.float32]
+
+
+@pytest.mark.parametrize("case", ["no_soft_cap", "no_multiplier", "no_transform", "another_hook"])
+def test_another_draft_model_of_vllm_0_35_goes_back_to_vllm(ops, ranks, case):
+    spec = speculator_035(ranks)
+    model = spec.model
+    if case == "no_soft_cap":
+        model.output_soft_cap_temp = None
+    elif case == "no_multiplier":
+        del model.output_multiplier
+    elif case == "no_transform":
+        del model.apply_output_logit_transform
+    else:
+        # --monokernel's rounds are a function of another module
+        model.sample_sequential = lambda *args: True
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
     assert ops.rounds == [] and ranks.own == []
 

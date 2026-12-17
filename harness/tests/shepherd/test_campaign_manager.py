@@ -426,6 +426,29 @@ def test_gpu_minutes_count_a_pod_created_and_awaited_in_the_execute_job(monkeypa
     )
 
 
+@pytest.mark.parametrize(
+    ("primary", "fallback", "minutes", "release"),
+    [
+        ("failure", "success", 65, "success"),
+        ("success", "success", 60, "success"),
+        ("success", "failure", 60, "success"),
+        ("failure", "failure", 300, "failure"),
+    ],
+)
+def test_cleanup_retry_uses_the_first_confirmed_release(monkeypatch, primary, fallback, minutes, release):
+    ready = "2026-12-16T00:30:00Z"
+    first, retry = "2026-12-16T01:30:00Z", "2026-12-16T01:35:00Z"
+    steps = [("Wait for SaFE pod", "success", ready, ready), ("Delete SaFE workload", primary, first, first)]
+    jobs = [
+        job("cleanup", 1, retry, [("Delete SaFE workload", fallback, retry, retry)]),
+        job("execute", 1, first, steps),
+    ]
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (jobs, 2, True))
+    pods = {1: {"gpus": 2, "timeout_minutes": 300}}
+    assert manager.pod_usage({"id": 9, "status": "completed"}, pods, ["a"]) == 2 * minutes
+    assert pods[1]["release"] == release
+
+
 def zipped(record):
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as packed:
@@ -466,11 +489,13 @@ def test_workload_records_old_and_new_are_read(monkeypatch, extra, expected):
 
 
 @pytest.mark.parametrize("resuming", [False, True])
-def test_every_pod_pins_the_dashboard_baseline_and_hyperloom(tmp_path, monkeypatch, resuming):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_every_pod_uses_the_engine_from_the_pinned_baseline(tmp_path, monkeypatch, resuming, legacy):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 1}
-    original = PLAYBOOK.read_text().replace(config["runtime"]["hyperloom_sha"], "c" * 40).encode()
-    client = FakeClient(playbook=original)
+    runtime = {"hyperloom_sha": "c" * 40} if legacy else {}
+    original = "## Task configuration\n\n```json\n" + json.dumps({"runtime": runtime}) + "\n```\n"
+    client = FakeClient(playbook=original.encode())
     target = TARGET | {"resume": resume} if resuming else TARGET
     inputs = check_inputs(monkeypatch, tmp_path, [target], record={"main_sha": "b" * 40}, client=client)
     write_request(tmp_path / "runner", accepted_request([target], baseline_sha="b" * 40))
@@ -484,7 +509,10 @@ def test_every_pod_pins_the_dashboard_baseline_and_hyperloom(tmp_path, monkeypat
     assert summary["main_sha"] == "b" * 40 and checked == ["b" * 40]
     assert client.paths[0] == f"/compare/{'b' * 40}...{'a' * 40}"
     env = (tmp_path / "container.env").read_text()
-    assert f"MAIN_SHA={'b' * 40}\n" in env and f"HYPERLOOM_SHA={'c' * 40}\n" in env
+    assert f"MAIN_SHA={'b' * 40}\n" in env
+    assert dict(line.split("=", 1) for line in env.splitlines()).get("HYPERLOOM_SHA") == runtime.get(
+        "hyperloom_sha"
+    )
 
 
 @pytest.mark.parametrize(
@@ -492,7 +520,7 @@ def test_every_pod_pins_the_dashboard_baseline_and_hyperloom(tmp_path, monkeypat
     [
         (2, {}, FakeClient(), "only target"),
         (1, {"main_sha": "b" * 40}, FakeClient("diverged"), "not in the history of main"),
-        (1, {"main_sha": "b" * 40}, FakeClient(playbook=b"# no config"), "names no Hyperloom commit"),
+        (1, {"main_sha": "b" * 40}, FakeClient(playbook=b"# no config"), "invalid runtime"),
         (1, {"run_id": "71"}, FakeClient(), "is not the pod record"),
     ],
 )

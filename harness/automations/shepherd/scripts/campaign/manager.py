@@ -217,9 +217,12 @@ def read_previous_pod_record(run, attempt):
 
 
 def read_original_hyperloom_sha(main_sha):
+    """Only baselines predating the in-tree engine pin an external KernelForge."""
     contents_path = f"/contents/{urllib.parse.quote(PLAYBOOK_REPOSITORY_PATH)}?ref={main_sha}"
     page = GitHubClient().request("GET", contents_path, accept=RAW_ACCEPT, decode=False)
     runtime = safe_config.parse_json_block(page.decode(), TASK_CONFIG_SECTION)["runtime"]
+    if isinstance(runtime, dict) and "hyperloom_sha" not in runtime:
+        return None
     hyperloom_sha = runtime["hyperloom_sha"]
     if not progress.is_text(hyperloom_sha, SHA_PATTERN):
         raise ValueError(f"runtime.hyperloom_sha {hyperloom_sha!r} is not a commit")
@@ -358,7 +361,7 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         )
     current_sha = run_git(root, "rev-parse", "HEAD").strip()
     main_sha = request_status.get("baseline_sha", current_sha)
-    hyperloom_sha = config["runtime"]["hyperloom_sha"]
+    hyperloom_sha = None
     if campaigns[0]["resume"] is not None:
         resume_reasons, main_sha = resume_errors(campaigns[0]["resume"], issue, request_status)
         if resume_reasons:
@@ -370,7 +373,7 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         try:
             hyperloom_sha = read_original_hyperloom_sha(main_sha)
         except (ValueError, KeyError, TypeError) as error:
-            raise CampaignValidationError([f"{main_sha} names no Hyperloom commit: {error}"]) from error
+            raise CampaignValidationError([f"invalid runtime at {main_sha}: {error}"]) from error
         except GitHubApiError as error:
             if error.code != 404:
                 raise
@@ -406,11 +409,12 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         "MAIN_SHA": main_sha,
         "REPOSITORY": os.environ["GITHUB_REPOSITORY"],
         "TIMEOUT_MINUTES": str(pod_minutes - progress.POD_AFTER_CAMPAIGN_MINUTES),
-        "HYPERLOOM_SHA": hyperloom_sha,
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
         "POD_GPUS": str(pod_gpus),
     }
+    if hyperloom_sha:
+        env["HYPERLOOM_SHA"] = hyperloom_sha
     if several:
         env["MAX_JOBS"] = str(sizes["cpu"])
         env["POD_BACKENDS"] = ",".join(sorted({campaign["backend"] for campaign in campaigns}))

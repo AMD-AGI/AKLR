@@ -34,7 +34,8 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 - Add only explicit limits at request level. `deadline` includes queuing (UTC like started).
   `gpu_minutes` is shared across all GPUs and pods (GPU-hours × 60). Money requires a rate.
   `campaigns_per_gpu` is a sequential ceiling. `max_rounds` counts native rounds across resumes,
-  `loop_hours` bounds one invocation and `roofline_target` is a fraction.
+  `loop_hours` bounds one invocation. Put roofline targets in the goal and require measured
+  evidence. Only older Hyperloom baselines accept the optional `roofline_target` fraction.
 - Save the request, comparisons, plan and decisions in the issue's working notes. Set
   `shepherd:running` with `depends-on` referencing the first dashboard's `output_id`.
 
@@ -138,7 +139,6 @@ Shepherd run. Reconcile counts and include all verified links before posting.
 ```json
 {
   "runtime": {
-    "hyperloom_sha": "7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd",
     "claude_version": "2.1.317",
     "effort": "high"
   },
