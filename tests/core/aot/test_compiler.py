@@ -416,6 +416,9 @@ def aiter_build(monkeypatch, tmp_path):
 
     monkeypatch.setattr(core, "get_user_jit_dir", lambda: str(tmp_path))
     monkeypatch.setattr(core, "build_module", build_module)
+    monkeypatch.setattr(
+        core, "get_module", lambda name: SimpleNamespace(__file__=str(tmp_path / f"{name}.so"))
+    )
     monkeypatch.setenv("GPU_ARCHS", "gfx950")
     return built
 
@@ -428,6 +431,20 @@ def test_an_aiter_module_builds_once_into_aiters_jit_dir(aiter_build, tmp_path):
     assert (again.backend, again.status, again.written, again.reused) == ("aiter", "cached", 0, 1)
     assert (tmp_path / "module_moe_asm.so").is_file()
     assert aiter_build == ["module_moe_asm"]
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_aiter_rejects_an_unloadable_library(aiter_build, tmp_path, monkeypatch, existing):
+    from aiter.jit import core
+
+    def reject(name):
+        raise ImportError(f"invalid library {name}")
+
+    if existing:
+        (tmp_path / "module_moe_asm.so").write_bytes(b"broken")
+    monkeypatch.setattr(core, "get_module", reject)
+    with pytest.raises(ImportError, match="invalid library module_moe_asm"):
+        Compiler(MI355X).compile_aiter_module("module_moe_asm")
 
 
 def test_an_aiter_module_whose_build_leaves_no_library_fails(aiter_build, monkeypatch):
@@ -691,12 +708,18 @@ def test_official_dry_run_compiles_flydsl_and_falls_back_cleanly_on_compile_only
 
 
 @needs_the_dry_run
-def test_the_runtime_helpers_compile_into_tritons_and_tvm_ffis_caches(batch, tmp_path, monkeypatch):
+def test_runtime_helpers_defer_device_only_extensions_and_compile_flush(batch, tmp_path, monkeypatch):
     monkeypatch.setenv("TVM_FFI_CACHE_DIR", str(tmp_path / "tvm-ffi"))
     task = CompileTask("runtime helpers", "runtime", Compiler.compile_runtime_helpers, role="runtime")
     results = Compiler(MI355X).compile_batch([task], workers=1, scratch=tmp_path / "scratch")
     outcome = next(outcome for outcome in results if outcome.key == "runtime helpers")
-    assert outcome.status == "compiled" and not outcome.fallbacks, outcome
+    assert outcome.status == "compiled", outcome
+    assert any("HIPUtils" in reason for reason in outcome.fallbacks)
+    if importlib.util.find_spec("tvm_ffi") is not None:
+        assert any("tvm_ffi" in reason for reason in outcome.fallbacks)
+    assert not list((tmp_path / "triton").rglob("hip_utils*.so"))
+    assert not list((tmp_path / "tvm-ffi").glob("*-rocm.so"))
+    assert next(result for result in results if result.key == "aiter core").status == "verified"
     assert list((tmp_path / "triton").rglob("_flush_l2_cache_kernel.hsaco"))
 
 
