@@ -6,9 +6,10 @@
 from aklr.plugins.vllm.models.ergo import (
     boundary_router,
     boundary_rows,
+    draft_mlp,
     qkv_insert,
     verify_fp8kv,
     verify_greedy,
 )
 
-__all__ = ["boundary_router", "boundary_rows", "qkv_insert", "verify_fp8kv", "verify_greedy"]
+__all__ = ["boundary_router", "boundary_rows", "draft_mlp", "qkv_insert", "verify_fp8kv", "verify_greedy"]
