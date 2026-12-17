@@ -1,0 +1,259 @@
+{
+  "schema_version": 5,
+  "name": "ergo_qkv_norm_rope_insert_kv_cache_float8_e4m3fn_ergo_vllm_hidden_size8192_qkv_rows1280_n_kv_heads1_head_dim128_block_size32",
+  "contract_id": "ergo_qkv_norm_rope_insert@1.0",
+  "description": "qkv = x @ weight^T (bf16, one rounding); per q and k head h of 128: y = h * rsqrt(mean(h^2) + eps) * the head's norm weight in fp32, then on a sliding-window layer the interleaved RoPE of the pairs (2i, 2i + 1) by cos_sin_cache[position] (cos in its first half, sin in its second), one bf16 rounding; v is the projection unchanged. q: the query heads' rows, dense. Row r's k and v go to slot slots[r] of the cache (block slot // block_size, token slot % block_size; k the row's first head_dim values, v the rest): bf16 as they are, or e4m3fn of fp32(value) / scale, round to nearest even, saturated at +-448, as vLLM's reshape_and_cache_flash; a slot below 0 is not written.",
+  "op_type": "qkv_insert",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Verify rows: 7 a request (DSpark's drafts, then the bonus row)."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 8192,
+      "description": "Columns of x."
+    },
+    "qkv_rows": {
+      "type": "const",
+      "value": 1280,
+      "description": "The projection's rows: the query heads', then k's and v's."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads of the rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Values of a head."
+    },
+    "kv_width": {
+      "type": "const",
+      "value": 256,
+      "description": "A cache row: its k, then its v."
+    },
+    "q_cols": {
+      "type": "const",
+      "value": 1024,
+      "description": "The query's columns."
+    },
+    "block_size": {
+      "type": "const",
+      "value": 32,
+      "description": "Tokens of a cache block."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "Blocks of the cache."
+    }
+  },
+  "attrs": {
+    "has_rope": false
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's normed attention input."
+    },
+    "weight": {
+      "shape": [
+        "qkv_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 8192
+      },
+      "description": "wqkv of the rank: the q heads' rows, then k's, then v's."
+    },
+    "positions": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "verify_batch",
+        "field": "positions",
+        "requests": "n_rows // 7",
+        "steps": 7,
+        "context": 9216,
+        "kv_slots": "n_blocks * block_size",
+        "slots": "n_rows // 7",
+        "cache_slots": 1,
+        "ring": 4
+      },
+      "description": "Each row's position."
+    },
+    "slots": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "verify_batch",
+        "field": "out_cache_loc",
+        "requests": "n_rows // 7",
+        "steps": 7,
+        "context": 9216,
+        "kv_slots": "n_blocks * block_size",
+        "slots": "n_rows // 7",
+        "cache_slots": 1,
+        "ring": 4
+      },
+      "description": "Each row's KV slot (vLLM's slot_mapping); below 0: not written."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "The query heads' RMSNorm weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "The key head's RMSNorm weight."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The heads' RMSNorm epsilon (Ergo's rms_norm_eps)."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "kv_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's paged KV cache as vLLM's AITER backend holds it: a block's tokens, each row its k then its v (bf16 on a sliding-window layer, e4m3 of value / scale on a global one). The kernel writes the step's rows and nothing else."
+    },
+    "k_scale": {
+      "shape": [],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 2
+      },
+      "description": "The k cache's e4m3 scale (vLLM's _k_scale), read for an e4m3 cache alone."
+    },
+    "v_scale": {
+      "shape": [],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 2
+      },
+      "description": "The v cache's e4m3 scale (vLLM's _v_scale), read for an e4m3 cache alone."
+    }
+  },
+  "outputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "q_cols"
+      ],
+      "dtype": "bfloat16",
+      "description": "The query heads after the norm and RoPE, bf16, rows dense."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 56,
+        "n_blocks": 16384
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112,
+        "n_blocks": 16384
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 336,
+        "n_blocks": 16384
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "ergo_vllm": {
+        "layouts": {
+          "weight": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "ergo_vllm"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.5"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Ergo attention prologue in one launch: q = norm / RoPE of x [M, 8192] @ Wqkv^T (N 1280 = 8 q + 1 k + 1 v heads of\n128, bf16), the k / v heads inserted into the paged cache (bf16, or e4m3 of value / scale).\n\nAdapted from amd_kernels attention/bf16_qkv_norm_rope_insert_n1280_k8192_d128 (Apache-2.0; its kernel.py and host.py,\nwith buffer_ops' buffer resource, load and store inlined). The tile, the mainloop, the slab hand-off and the epilogue\nmath are the original's; it differs in what it writes: the q heads alone into ``q`` [M, 1024] (rows contiguous, the\nlayout vLLM's global-layer verify attention reads without a copy), and k / v only into the cache (the original also\nwrites q / k / v into ``out`` [M, 1280]). The cache comes as vLLM's AITER backend holds it, [blocks, 1, block_size,\n256], a token's k then its v; the kernel gets its k and v halves as the original does (one block stride, one token\nstride, v 128 values past k).\n\nGEMM: the weight-streaming mainloop of ``gemm/bf16_skinny_common`` (load-time packed W read with nontemporal 16-byte\nlane loads straight into v_mfma_f32_16x16x32_bf16 operands, activations through an LDS ring of asynchronous DMAs).\nA workgroup owns WN * NG 16-column groups inside one head, one M tile of 16 MT rows and K / S of the reduction.\nEvery workgroup publishes its fp32 tile into the slab ``[mtiles, S, 16 MT, 1280]`` at agent scope (sc1: a reader\non any XCD sees it), drains its stores and takes a ticket on its (M tile, head) counter; the last of the head's\nS * 128 / (16 WN NG) workgroups resets the counter and runs the epilogue of the head: one wave per row, lane l\nholding columns 2l, 2l + 1 (an interleaved RoPE pair): the S partials summed in split order and rounded once to\nbf16 (the GEMM output), the sum of squares by an xor butterfly, y = (x * rsqrt(ss / 128 + eps)) * w, RoPE in fp32,\none bf16 rounding. No output atomics. The slab and the counters are a per-device, per-stream scratch kept across\ncalls: a call relies on no value in it (every counter is back to 0 when the call ends, the slab is written before it\nis read).\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl._mlir.dialects import rocdl as _rocdl_ods\nfrom flydsl.expr import const_expr, range_constexpr\nfrom flydsl.expr.typing import T\nfrom flydsl.expr.typing import Vector as Vec\n\nPRELOAD_HINTS = {\"llvm_options\": {\"amdgpu-kernarg-preload\": True, \"amdgpu-kernarg-preload-count\": 16}}\nN, K, D = 1280, 8192, 128\nNQ = 8\nQN = NQ * D\nHEADS = N // D\nNT = 0x2\nSC1 = 0x10\nCNT_STRIDE = 32\nKB = 128\nLDS_MAX = 160 * 1024\nPREFETCH_STEPS = 8\nMAX_ROWS = 512\n# rows (upper bound) -> (mt, wn, wk, ng, s, depth, ring): the original's graph-replay sweep (cold weights)\nCONFIGS = [\n    (8, (1, 2, 4, 1, 4, 4, 3)),\n    (16, (1, 1, 4, 2, 4, 8, 6)),\n    (32, (2, 4, 2, 1, 8, 12, 4)),\n    (48, (1, 2, 4, 1, 2, 12, 3)),\n    (64, (2, 2, 2, 2, 4, 8, 3)),\n    (96, (2, 2, 4, 1, 2, 12, 3)),\n    (128, (3, 4, 2, 1, 4, 12, 2)),\n    (160, (3, 4, 1, 1, 4, 8, 6)),\n    (192, (4, 4, 2, 1, 4, 8, 3)),\n    (MAX_ROWS, (6, 4, 2, 1, 4, 4, 3)),\n]\n# gfx9 (CDNA) buffer resource flags: DATA_FORMAT 7 (float), NUM_FORMAT 4 (32-bit)\n_RSRC_FLAGS = (7 << 12) | (4 << 15)\n_WORKSPACE: dict = {}\n\n\ndef _unwrap(v):\n    if hasattr(v, \"ir_value\") and not isinstance(v, ir.Value):\n        return v.ir_value()\n    for _ in range(10):\n        if isinstance(v, ir.Value):\n            break\n        if hasattr(v, \"_value\"):\n            v = v._value\n        elif hasattr(v, \"value\"):\n            v = v.value\n        else:\n            break\n    return v\n\n\ndef _const(width, value):\n    ty = ir.IntegerType.get_signless(width)\n    if width == 32 and value > 0x7FFFFFFF:\n        value -= 2**32\n    return _arith.ConstantOp(ty, ir.IntegerAttr.get(ty, value)).result\n\n\ndef _i32_offset(offset):\n    if isinstance(offset, int):\n        return _const(32, offset)\n    offset = _unwrap(offset)\n    ot, i32 = offset.type, ir.IntegerType.get_signless(32)\n    if isinstance(ot, ir.IntegerType):\n        if ot.width == 32:\n            return offset\n        op = _arith.TruncIOp if ot.width > 32 else _arith.ExtSIOp\n        return op(i32, offset).result\n    return _arith.IndexCastOp(i32, offset).result\n\n\ndef _rsrc_from_addr(addr_i64, *, num_records_bytes):\n    \"\"\"The buffer resource of num_records_bytes bytes at a raw device address.\"\"\"\n    base = _llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr\"), _unwrap(addr_i64)).result\n    if isinstance(num_records_bytes, int):\n        records = _const(64, max(0, min(num_records_bytes, 0xFFFFFFFF)))\n    else:\n        records, i64 = _unwrap(num_records_bytes), ir.IntegerType.get_signless(64)\n        if not (isinstance(records.type, ir.IntegerType) and records.type.width == 64):\n            op = _arith.IndexCastOp if isinstance(records.type, ir.IndexType) else _arith.ExtSIOp\n            records = op(i64, records).result\n    return _rocdl_ods.MakeBufferRsrcOp(\n        ir.Type.parse(\"!llvm.ptr<8>\"), base, _const(16, 0), records, _const(32, _RSRC_FLAGS)\n    ).result\n\n\ndef _aux(cache_modifier):\n    return ir.IntegerAttr.get(ir.IntegerType.get_signless(32), cache_modifier) if cache_modifier else None\n\n\ndef _buffer_load(\n    rsrc, offset, vec_width=4, dtype=fx.Float32, mask=None, cache_modifier=0, soffset_bytes=None\n):\n    \"\"\"vec_width elements of dtype at an element offset; a masked-off lane reads past the buffer (zeros).\"\"\"\n    ty = dtype.ir_type\n    off = _arith.MulIOp(_i32_offset(offset), _const(32, ty.width // 8)).result\n    if mask is not None:\n        off = _arith.SelectOp(_unwrap(mask), off, _const(32, 0x7FFFFFFF)).result\n    soff = _const(32, 0) if soffset_bytes is None else _i32_offset(soffset_bytes)\n    rt = ty if vec_width == 1 else ir.VectorType.get([vec_width], ty)\n    return _rocdl_ods.RawPtrBufferLoadOp(rt, rsrc, off, soff, aux=_aux(cache_modifier)).result\n\n\ndef _buffer_store(data, rsrc, offset, mask=None, cache_modifier=0):\n    \"\"\"data at an element offset; a masked-off lane writes past the buffer (dropped).\"\"\"\n    data = _unwrap(data)\n    et = data.type.element_type if hasattr(data.type, \"element_type\") else data.type\n    off = _arith.MulIOp(_i32_offset(offset), _const(32, et.width // 8)).result\n    if mask is not None:\n        off = _arith.SelectOp(_unwrap(mask), off, _const(32, 0x7FFFFFFF)).result\n    _rocdl_ods.RawPtrBufferStoreOp(data, _unwrap(rsrc), off, _const(32, 0), aux=_aux(cache_modifier))\n\n\ndef _raw(v):\n    return v.ir_value() if not isinstance(v, ir.Value) and hasattr(v, \"ir_value\") else v\n\n\ndef _lds_ptr(byte_addr):\n    return _llvm.inttoptr(ir.Type.parse(\"!llvm.ptr<3>\"), _raw(fx.Int64(byte_addr)))\n\n\ndef _atomic_add(addr, v):\n    \"\"\"Returning scalar global RMW by one active lane (the ticket).\"\"\"\n    low = fx.Int32(fx.rocdl.readfirstlane(T.i32, fx.Int64(addr).to(fx.Int32)))\n    high = fx.Int32(fx.rocdl.readfirstlane(T.i32, (fx.Int64(addr) >> 32).to(fx.Int32)))\n    pointer = (low.to(fx.Uint32).to(fx.Uint64) | (high.to(fx.Uint32).to(fx.Uint64) << 32)).bitcast(fx.Int64)\n    inc = fx.Int32(fx.rocdl.readfirstlane(T.i32, fx.Int32(v)))\n    return fx.Int32(\n        _llvm.inline_asm(\n            T.i32,\n            [fx.as_ir_value(inc), fx.as_ir_value(pointer)],\n            \"s_atomic_add $0, $2, 0 glc\\n\\ts_waitcnt lgkmcnt(0)\",\n            \"=s,0,s,~{memory}\",\n            has_side_effects=True,\n            is_align_stack=False,\n            asm_dialect=_llvm.AsmDialect.AD_ATT,\n        )\n    )\n\n\ndef _barrier():\n    _llvm.inline_asm(None, [], \"s_barrier\", \"~{memory}\", has_side_effects=True)\n\n\ndef _bf16_round(x):\n    \"\"\"fp32 -> RNE bf16 -> fp32.\"\"\"\n    h = fx.Int32(fx.rocdl.cvt_pk_bf16_f32(fx.as_ir_value(fx.Float32(x)), fx.as_ir_value(fx.Float32(0.0))))\n    return (h << 16).bitcast(fx.Float32)\n\n\ndef _pack_bf16(a, b):\n    \"\"\"Two fp32 -> RNE bf16 pair (a low) as an i32.\"\"\"\n    return fx.Int32(fx.rocdl.cvt_pk_bf16_f32(fx.as_ir_value(fx.Float32(a)), fx.as_ir_value(fx.Float32(b))))\n\n\ndef _e4m3x2(a, b):\n    \"\"\"Two fp32 -> e4m3 bytes 0 (a) and 1 (b) of an i32 (v_cvt_scalef32_pk_fp8_f32, scale 1, RNE, saturating).\"\"\"\n    v2i16 = ir.VectorType.get([2], ir.IntegerType.get_signless(16))\n    res = _llvm.call_intrinsic(\n        v2i16,\n        \"llvm.amdgcn.cvt.scalef32.pk.fp8.f32\",\n        [\n            _llvm.bitcast(v2i16, fx.as_ir_value(fx.Int32(0))),\n            fx.as_ir_value(fx.Float32(a)),\n            fx.as_ir_value(fx.Float32(b)),\n            fx.as_ir_value(fx.Float32(1.0)),\n            fx.Boolean(False).ir_value(),\n        ],\n        [],\n        [],\n    )\n    return fx.Int32(_llvm.bitcast(T.i32, res))\n\n\ndef _gptr(addr):\n    return _llvm.inttoptr(ir.Type.parse(\"!llvm.ptr<1>\"), _raw(fx.Int64(addr)))\n\n\ndef _f32_at(addr):\n    f32p = fx.PointerType.get(T.f32, address_space=fx.AddressSpace.Global, alignment=4)\n    return fx.Float32(fx.inttoptr(f32p, fx.Int64(addr))[0])\n\n\ndef slab_floats(mt: int, s: int, mtiles: int) -> int:\n    return mtiles * s * 16 * mt * N\n\n\nDUMMY_OFF = (\n    64 * 1024\n)  # bytes into the counter buffer: 256 scratch bytes that masked-off epilogue stores write\n\n\ndef counter_words(mtiles: int) -> int:\n    assert mtiles * HEADS * CNT_STRIDE * 4 <= DUMMY_OFF, mtiles\n    return DUMMY_OFF // 4 + 64\n\n\n@functools.cache\ndef compile_qkv_norm_rope_insert(\n    mt: int, nwn: int, nwk: int, ng: int, s: int, depth: int, ring: int, sliding: bool, block_size: int\n):\n    \"\"\"``sliding``: RoPE and a bf16 cache; else no RoPE and an e4m3 cache.\"\"\"\n    n, k = N, K\n    assert (D // 16) % (nwn * ng) == 0 and k % (KB * s * nwk) == 0, (nwn, ng, s, nwk)\n    nw = nwn * nwk\n    NB = k // (KB * s)\n    NBK = NB // nwk\n    NSTEP = NBK * 4\n    KS = k // s\n    NGT = n // 16\n    NTILES = NGT // (nwn * ng)\n    TPH = (D // 16) // (nwn * ng)\n    TARGET = TPH * s\n    PER = NTILES * s\n    R = max(2, min(ring, NBK + 1))\n    XD = 4 * mt\n    XDT = nwk * XD\n    XPW = (XDT + nw - 1) // nw\n    XSLOT = 4096 * mt\n    SLOT = nwk * XSLOT\n    UN = nwn * ng * mt\n    UPT = (UN * 64 + 64 * nw - 1) // (64 * nw)\n    RT = 16 * mt\n    LDS = max(R * SLOT, nwk * UN * 1024 if nwk > 1 else 0)\n    D_ = min(depth, NSTEP)\n    assert LDS + 16 <= LDS_MAX and 64 * nw <= 1024 and (XPW * (R - 1) + D_ * ng) <= 63, (LDS, XPW, D_, ng)\n    name = (\n        f\"ergo_qkv_norm_rope_insert_q_n{n}_k{k}_mt{mt}_wn{nwn}_wk{nwk}_ng{ng}_s{s}_d{D_}_r{R}_\"\n        f\"{'swa' if sliding else 'global'}_p{block_size}\"\n    )\n\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Uint8, LDS, 16]\n        flag: fx.Array[fx.Int32, 4]\n\n    @flyc.kernel(name=name, known_block_size=[64 * nw, 1, 1])\n    def kernel(\n        arg_x: fx.Int64,\n        arg_w: fx.Int64,\n        arg_q: fx.Int64,\n        arg_slab: fx.Int64,\n        arg_cnt: fx.Int64,\n        i32_m: fx.Int32,\n        arg_pos: fx.Int64,\n        arg_slot: fx.Int64,\n        arg_cs: fx.Int64,\n        arg_qw: fx.Int64,\n        arg_kw: fx.Int64,\n        arg_kc: fx.Int64,\n        arg_vc: fx.Int64,\n        arg_ks: fx.Int64,\n        arg_vs: fx.Int64,\n        i64_blk_b: fx.Int64,\n        i32_tok_b: fx.Int32,\n        i32_nsl: fx.Int32,\n        f32_eps: fx.Float32,\n    ):\n        tx, bid = fx.thread_idx.x, fx.block_idx.x\n        smem = fx.SharedAllocator().allocate(Shared).peek()\n        lane = tx % 64\n        wave = fx.Int32(fx.rocdl.readfirstlane(T.i32, tx // 64))\n        wn = wave % nwn\n        wk = wave // nwn\n        l16, g4 = lane % 16, lane // 16\n        mtile = bid // PER\n        b8 = bid % PER\n        ntile = b8 // s\n        sp = b8 % s\n        head = ntile // TPH\n        m0 = mtile * RT\n\n        xr = _rsrc_from_addr(arg_x, num_records_bytes=i32_m * (k * 2))\n        wr = _rsrc_from_addr(arg_w, num_records_bytes=n * k * 2)\n        lds_base = fx.Int32(fx.ptrtoint(smem.buf.ptr))\n\n        gg = [(ntile * nwn + wn) * ng + gi for gi in range_constexpr(ng)]\n        w_off = [\n            (gg[gi] * (k // 32) + sp * (KS // 32) + wk * 4) * 256 + lane * 4 for gi in range_constexpr(ng)\n        ]\n\n        x_src, x_dst, x_blk = [], [], []\n        for q in range_constexpr(XPW):\n            j = wave + q * nw\n            j = (j < XDT).select(j, fx.Int32(XDT - 1))\n            kk = j // XD\n            jj = j % XD\n            rl = jj * 4 + lane // 16\n            row = m0 + rl\n            row = (row < i32_m).select(row, i32_m - 1)\n            piece = (lane % 16) ^ (rl % 16)\n            x_src.append(row * (k * 2) + sp * (KS * 2) + piece * 16)\n            x_dst.append(kk * XSLOT + jj * 1024)\n            x_blk.append(fx.Int32(fx.rocdl.readfirstlane(T.i32, kk * 256)))\n\n        aux_x = ir.IntegerAttr.get(ir.IntegerType.get_signless(32), 0)\n        log = []\n\n        def _sb():\n            fx.rocdl.sched_barrier(0)\n\n        def issue_x(r):\n            for q in range_constexpr(XPW):\n                d = fx.Int32(fx.rocdl.readfirstlane(T.i32, lds_base + (r % R) * SLOT + x_dst[q]))\n                lp = fx.to_llvm_ptr(\n                    fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Shared), fx.Int64(d))\n                )\n                _rocdl_ods.raw_ptr_buffer_load_async_lds(\n                    xr,\n                    lp,\n                    fx.Int32(16).ir_value(),\n                    fx.Int32(x_src[q]).ir_value(),\n                    fx.Int32(x_blk[q] + r * nwk * 256).ir_value(),\n                    fx.Int32(0).ir_value(),\n                    aux=aux_x,\n                )\n                log.append((\"x\", r))\n            _sb()\n\n        wkw = dict(vec_width=4, dtype=fx.Int32, cache_modifier=NT)\n        wregs = {}\n\n        def issue_w(t):\n            r, j = t // 4, t % 4\n            wregs[t] = [\n                _buffer_load(wr, w_off[gi], soffset_bytes=(r * nwk * 4 + j) * 1024, **wkw)\n                for gi in range_constexpr(ng)\n            ]\n            for _ in range_constexpr(ng):\n                log.append((\"w\", t))\n            _sb()\n\n        rd_off = [\n            [(mi * 16 + l16) * 256 + ((j * 4 + g4) ^ l16) * 16 for mi in range_constexpr(mt)]\n            for j in range_constexpr(4)\n        ]\n        rd_base = wk * XSLOT\n\n        def read_x(r, j):\n            return [\n                Vec(\n                    _llvm.load(\n                        T.vec(4, T.i32),\n                        _lds_ptr(lds_base + (r % R) * SLOT + rd_base + rd_off[j][mi]),\n                        alignment=16,\n                    )\n                )\n                for mi in range_constexpr(mt)\n            ]\n\n        def wait_x(r):\n            last = max(i for i, e in enumerate(log) if e == (\"x\", r))\n            fx.rocdl.s_waitcnt(lgkmcnt=0, vmcnt=min(63, len(log) - 1 - last))\n\n        acc = [[Vec.filled(4, 0.0, fx.Float32) for _ in range_constexpr(mt)] for _ in range_constexpr(ng)]\n\n        for r in range_constexpr(min(R - 1, NBK)):\n            issue_x(r)\n        for t in range_constexpr(D_):\n            issue_w(t)\n        for r in range_constexpr(NBK):\n            wait_x(r)\n            _barrier()\n            _sb()\n            if r + R - 1 < NBK:\n                issue_x(r + R - 1)\n            xv = read_x(r, 0)\n            _sb()\n            for j in range_constexpr(4):\n                t = r * 4 + j\n                if t + D_ < NSTEP:\n                    issue_w(t + D_)\n                xn = read_x(r, j + 1) if j < 3 else None\n                _sb()\n                wv = wregs.pop(t)\n                for gi in range_constexpr(ng):\n                    for mi in range_constexpr(mt):\n                        acc[gi][mi] = Vec(\n                            fx.rocdl.mfma_f32_16x16x32_bf16(\n                                Vec.make_type(4, fx.Float32),\n                                [\n                                    Vec(wv[gi]).bitcast(fx.BFloat16),\n                                    xv[mi].bitcast(fx.BFloat16),\n                                    acc[gi][mi],\n                                    0,\n                                    0,\n                                    0,\n                                ],\n                            )\n                        )\n                _sb()\n                xv = xn\n\n        # (fp32 x4 of columns nn..nn+3, tile row rl, live)\n        tiles = []\n        if const_expr(nwk == 1):\n            for gi in range_constexpr(ng):\n                nn = gg[gi] * 16 + g4 * 4\n                for mi in range_constexpr(mt):\n                    rl = mi * 16 + l16\n                    tiles.append((acc[gi][mi], nn, rl, (m0 + rl) < i32_m))\n        else:\n            fx.rocdl.s_waitcnt(lgkmcnt=0)\n            _barrier()\n            for gi in range_constexpr(ng):\n                for mi in range_constexpr(mt):\n                    p = _lds_ptr(lds_base + ((wk * UN + (wn * ng + gi) * mt + mi) * 64 + lane) * 16)\n                    _llvm.store(acc[gi][mi], p, alignment=16)\n            fx.rocdl.s_waitcnt(lgkmcnt=0)\n            _barrier()\n            for u in range_constexpr(UPT):\n                idx = tx + u * (64 * nw)\n                ui = idx // 64\n                ln = idx % 64\n                ok = ui < UN\n                uis = ok.select(ui, fx.Int32(0))\n                tot = Vec.filled(4, 0.0, fx.Float32)\n                for w in range_constexpr(nwk):\n                    p = _lds_ptr(lds_base + ((w * UN + uis) * 64 + ln) * 16)\n                    tot = tot + Vec(_llvm.load(T.vec(4, T.f32), p, alignment=16))\n                g_u = ntile * nwn * ng + uis // mt\n                nn = g_u * 16 + (ln // 16) * 4\n                rl = (uis % mt) * 16 + ln % 16\n                tiles.append((tot, nn, rl, ok & ((m0 + rl) < i32_m)))\n\n        sr = _rsrc_from_addr(arg_slab, num_records_bytes=0x7FFFFFF0)\n        steps = (RT + 2 * nw - 1) // (2 * nw)\n        pre = steps <= PREFETCH_STEPS\n        meta = _meta(arg_pos, arg_slot, arg_cs, i32_nsl, i32_m, m0, head, wave, lane, steps) if pre else None\n        for tot, nn, rl, live in tiles:\n            _buffer_store(tot, sr, ((mtile * s + sp) * RT + rl) * N + nn, mask=live, cache_modifier=SC1)\n        fx.rocdl.s_waitcnt(vmcnt=0)\n        fx.gpu.barrier()\n        if tx == 0:\n            cnt = arg_cnt + fx.Int64(mtile * HEADS + head) * (CNT_STRIDE * 4)\n            old = _atomic_add(cnt, fx.Int32(1))\n            last = old == (TARGET - 1)\n            if last:\n                _atomic_add(cnt, fx.Int32(-TARGET))\n            smem.flag.ptr[0] = last.select(fx.Int32(1), fx.Int32(0))\n        fx.gpu.barrier()\n        if fx.Int32(smem.flag.ptr[0]) == 1:\n            _epilogue(\n                arg_q,\n                arg_pos,\n                arg_slot,\n                arg_cs,\n                arg_qw,\n                arg_kw,\n                arg_kc,\n                arg_vc,\n                arg_ks,\n                arg_vs,\n                i64_blk_b,\n                i32_tok_b,\n                i32_nsl,\n                f32_eps,\n                i32_m,\n                sr,\n                mtile,\n                head,\n                wave,\n                lane,\n                steps,\n                meta,\n                arg_cnt + DUMMY_OFF,\n            )\n\n    def _meta(arg_pos, arg_slot, arg_cs, i32_nsl, i32_m, m0, head, wave, lane, steps, b0=0, b1=None):\n        \"\"\"Per step of the epilogue: (row, live, cos / sin, insert, slot) of this lane's row.\"\"\"\n        posr = _rsrc_from_addr(arg_pos, num_records_bytes=i32_m * 8)\n        slr = _rsrc_from_addr(arg_slot, num_records_bytes=i32_nsl * 8)\n        half = lane // 32\n        c4 = lane % 32\n        is_kv = head >= NQ\n        out = []\n        b1 = steps if b1 is None else b1\n        pos = []\n        for b in range_constexpr(b0, b1):\n            rl = (b * nw + wave) * 2 + half\n            row = m0 + rl\n            live = (rl < RT) & (row < i32_m)\n            rowc = live.select(row, fx.Int32(0))\n            ins = live & is_kv & (row < i32_nsl)\n            slot = fx.Int32(_buffer_load(slr, rowc * 2, vec_width=1, dtype=fx.Int32, mask=ins))\n            p = fx.Int32(_buffer_load(posr, rowc * 2, vec_width=1, dtype=fx.Int32)) if sliding else None\n            pos.append(p)\n            out.append([row, live, None, ins, slot])\n        if const_expr(sliding):\n            for i, b in enumerate(range(b0, b1)):\n                a = arg_cs + fx.Int64(pos[i]) * (D * 4) + fx.Int64(c4 * 8)\n                out[i][2] = (\n                    Vec(_llvm.load(T.vec(2, T.f32), _gptr(a), alignment=8)),\n                    Vec(_llvm.load(T.vec(2, T.f32), _gptr(a + D * 2), alignment=8)),\n                )\n        return out\n\n    def _epilogue(\n        arg_q,\n        arg_pos,\n        arg_slot,\n        arg_cs,\n        arg_qw,\n        arg_kw,\n        arg_kc,\n        arg_vc,\n        arg_ks,\n        arg_vs,\n        i64_blk_b,\n        i32_tok_b,\n        i32_nsl,\n        f32_eps,\n        i32_m,\n        sr,\n        mtile,\n        head,\n        wave,\n        lane,\n        steps,\n        meta,\n        arg_dummy,\n    ):\n        \"\"\"The head's rows: two rows a wave per step (lane l: row l // 32, columns 4 (l % 32) .. + 3).\"\"\"\n        m0 = mtile * RT\n        outr = _rsrc_from_addr(arg_q, num_records_bytes=i32_m * (QN * 2))\n        is_q = head < NQ\n        is_v = head == NQ + 1\n        c4 = lane % 32\n        wrs = _rsrc_from_addr(is_q.select(arg_qw, arg_kw), num_records_bytes=D * 4)\n        nwv = Vec(_buffer_load(wrs, c4 * 4, vec_width=4, dtype=fx.Float32))\n        if const_expr(not sliding):\n            sck = _f32_at(arg_ks)\n            scv = _f32_at(arg_vs)\n            sc = is_v.select(scv, sck)\n        ch = steps if meta is not None else max(1, min(steps, 64 // s))\n        for b0 in range_constexpr(0, steps, ch):\n            b1 = min(steps, b0 + ch)\n            mrows = (\n                meta[b0:b1]\n                if meta is not None\n                else _meta(arg_pos, arg_slot, arg_cs, i32_nsl, i32_m, m0, head, wave, lane, steps, b0, b1)\n            )\n            rows = []\n            for b in range_constexpr(b0, b1):\n                row, live, cs, ins, slot = mrows[b - b0]\n                rl = row - m0\n                parts = [\n                    Vec(\n                        _buffer_load(\n                            sr,\n                            ((mtile * s + q) * RT + rl) * N + head * D + c4 * 4,\n                            vec_width=4,\n                            dtype=fx.Float32,\n                            mask=live,\n                            cache_modifier=SC1,\n                        )\n                    )\n                    for q in range_constexpr(s)\n                ]\n                rows.append((row, live, parts, cs, ins, slot))\n            for row, live, parts, cs, ins, slot in rows:\n                x = []\n                for e in range_constexpr(4):\n                    a = fx.Float32(0.0)\n                    for q in range_constexpr(s):\n                        a = a + fx.Float32(parts[q][e])\n                    x.append(_bf16_round(a))\n                ss = (x[0] * x[0] + x[1] * x[1]) + (x[2] * x[2] + x[3] * x[3])\n                for sh in range_constexpr(5):\n                    ss = ss + ss.shuffle_xor(16 >> sh, 64)\n                rstd = fx.Float32(_rocdl_ods.rsq(T.f32, fx.as_ir_value(ss * fx.Float32(1.0 / D) + f32_eps)))\n                y = [(x[e] * rstd) * fx.Float32(nwv[e]) for e in range_constexpr(4)]\n                if const_expr(sliding):\n                    z = []\n                    for p in range_constexpr(2):\n                        c = fx.Float32(cs[0][p])\n                        sn = fx.Float32(cs[1][p])\n                        z.append(y[2 * p] * c - y[2 * p + 1] * sn)\n                        z.append(y[2 * p + 1] * c + y[2 * p] * sn)\n                    y = z\n                o = [is_v.select(x[e], y[e]) for e in range_constexpr(4)]\n                pk = Vec.from_elements([_pack_bf16(o[0], o[1]), _pack_bf16(o[2], o[3])], fx.Int32)\n                _buffer_store(pk, outr, row * (QN // 2) + head * (D // 2) + c4 * 2, mask=live & is_q)\n                ok = ins & (slot >= 0)\n                sl = ok.select(slot, fx.Int32(0))\n                base = (\n                    is_v.select(arg_vc, arg_kc)\n                    + fx.Int64(sl // block_size) * i64_blk_b\n                    + fx.Int64((sl % block_size) * i32_tok_b)\n                )\n                if const_expr(sliding):\n                    a = ok.select(base + fx.Int64(c4 * 8), arg_dummy + fx.Int64(c4 * 8))\n                    _llvm.store(fx.as_ir_value(pk), _gptr(a), alignment=8)\n                else:\n                    v0 = (fx.Int32(pk[0]) << 16).bitcast(fx.Float32) / sc\n                    v1 = (fx.Int32(pk[0]) & -65536).bitcast(fx.Float32) / sc\n                    v2 = (fx.Int32(pk[1]) << 16).bitcast(fx.Float32) / sc\n                    v3 = (fx.Int32(pk[1]) & -65536).bitcast(fx.Float32) / sc\n                    lo = _e4m3x2(v0, v1) & 0xFFFF\n                    hi = _e4m3x2(v2, v3) << 16\n                    a = ok.select(base + fx.Int64(c4 * 4), arg_dummy + fx.Int64(c4 * 4))\n                    _llvm.store(fx.as_ir_value(lo | hi), _gptr(a), alignment=4)\n\n    @flyc.jit\n    def launch(\n        arg_x: fx.Int64,\n        arg_w: fx.Int64,\n        arg_q: fx.Int64,\n        arg_slab: fx.Int64,\n        arg_cnt: fx.Int64,\n        i32_m: fx.Int32,\n        arg_pos: fx.Int64,\n        arg_slot: fx.Int64,\n        arg_cs: fx.Int64,\n        arg_qw: fx.Int64,\n        arg_kw: fx.Int64,\n        arg_kc: fx.Int64,\n        arg_vc: fx.Int64,\n        arg_ks: fx.Int64,\n        arg_vs: fx.Int64,\n        i64_blk_b: fx.Int64,\n        i32_tok_b: fx.Int32,\n        i32_nsl: fx.Int32,\n        f32_eps: fx.Float32,\n        i32_mtiles: fx.Int32,\n        stream: fx.Stream,\n    ):\n        kernel(\n            arg_x,\n            arg_w,\n            arg_q,\n            arg_slab,\n            arg_cnt,\n            i32_m,\n            arg_pos,\n            arg_slot,\n            arg_cs,\n            arg_qw,\n            arg_kw,\n            arg_kc,\n            arg_vc,\n            arg_ks,\n            arg_vs,\n            i64_blk_b,\n            i32_tok_b,\n            i32_nsl,\n            f32_eps,\n        ).launch(grid=(PER * i32_mtiles, 1, 1), block=(64 * nw, 1, 1), stream=stream)\n\n    launch.kernel_name = name\n    launch.compile_hints = PRELOAD_HINTS\n    return launch\n\n\ndef config_for(m: int) -> tuple:\n    for rows, cfg in CONFIGS:\n        if m <= rows:\n            return cfg\n    raise ValueError(f\"{m} rows > {MAX_ROWS}\")\n\n\ndef _workspace(dev, stream, slab_n: int):\n    \"\"\"The (slab, counters) of one device and stream, sized for every row count of ``CONFIGS`` (the counters reset\n    themselves).\"\"\"\n    ws = _WORKSPACE.get((dev, stream))\n    if ws is None or ws[0].numel() < slab_n:\n        assert ws is None or not torch.cuda.is_current_stream_capturing(), (\n            \"workspace grows inside graph capture\"\n        )\n        slab = max([slab_n] + [slab_floats(c[0], c[4], -(-rows // (16 * c[0]))) for rows, c in CONFIGS])\n        ws = (\n            torch.empty(slab, dtype=torch.float32, device=dev),\n            torch.zeros(counter_words(-(-MAX_ROWS // 16)), dtype=torch.int32, device=dev),\n        )\n        _WORKSPACE[(dev, stream)] = ws\n    return ws\n\n\ndef _run(exe, *args):\n    \"\"\"The first call compiles (and launches), later ones launch the compiled function.\"\"\"\n    cf = getattr(exe, \"_cf\", None)\n    if cf is None:\n        exe._cf = flyc.compile(exe, *args)\n    else:\n        cf(*args)\n\n\ndef run(\n    *,\n    x,\n    weight,\n    positions,\n    slots,\n    cos_sin_cache,\n    q_norm_weight,\n    k_norm_weight,\n    eps,\n    kv_cache,\n    k_scale,\n    v_scale,\n    storage,\n    q,\n):\n    # storage: vLLM's (\"ergo_vllm\"), the only one this kernel's schemas name: wqkv packed, the K / V cache halves\n    m = x.shape[0]\n    sliding, block_size = cos_sin_cache is not None, kv_cache.shape[2]\n    assert x.shape[1] == K and x.dtype == torch.bfloat16 and x.is_contiguous() and weight.shape == (N, K)\n    assert q.shape == (m, QN) and q.dtype == torch.bfloat16 and q.is_contiguous()\n    # vLLM's (blocks, 1, block_size, 2 x 128) page: a token's k, then its v\n    assert tuple(kv_cache.shape[1:]) == (1, block_size, 2 * D) and kv_cache.stride(-1) == 1, kv_cache.shape\n    if m == 0:\n        return\n    assert m <= MAX_ROWS, m\n    cfg = config_for(m)\n    mt = cfg[0]\n    mtiles = -(-m // (16 * mt))\n    st = torch.cuda.current_stream()\n    slab, cnt = _workspace(x.device, st.cuda_stream, slab_floats(mt, cfg[4], mtiles))\n    exe = compile_qkv_norm_rope_insert(*cfg[:7], sliding, block_size)\n    es = kv_cache.element_size()\n    _run(\n        exe,\n        x.data_ptr(),\n        weight.data_ptr(),\n        q.data_ptr(),\n        slab.data_ptr(),\n        cnt.data_ptr(),\n        m,\n        positions.data_ptr(),\n        slots.data_ptr(),\n        cos_sin_cache.data_ptr() if sliding else 0,\n        q_norm_weight.data_ptr(),\n        k_norm_weight.data_ptr(),\n        kv_cache.data_ptr(),\n        kv_cache.data_ptr() + D * es,\n        0 if sliding else k_scale.data_ptr(),\n        0 if sliding else v_scale.data_ptr(),\n        kv_cache.stride(0) * es,\n        kv_cache.stride(2) * es,\n        min(slots.numel(), m),\n        float(eps),\n        mtiles,\n        st,\n    )\n"
+      }
+    ]
+  }
+}
