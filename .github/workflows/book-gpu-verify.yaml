@@ -114,7 +114,7 @@ jobs:
     if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
     permissions:
       contents: read
-      actions: write
+      actions: read
       issues: read
     uses: ./.github/workflows/run-on-safe.yml
     with:

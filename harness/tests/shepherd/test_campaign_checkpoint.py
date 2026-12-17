@@ -11,10 +11,6 @@ spec = importlib.util.spec_from_file_location("campaign_execute", EXECUTE)
 execute = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(execute)
 checkpoint = execute.checkpoint
-COLLECTOR = EXECUTE.parent / "pod/collect_outputs.py"
-collector_spec = importlib.util.spec_from_file_location("collect_outputs", COLLECTOR)
-collector = importlib.util.module_from_spec(collector_spec)
-collector_spec.loader.exec_module(collector)
 
 
 @pytest.mark.parametrize("code,stdout,retry", [(1, b"", True), (1, b"garbage\n", True), (94, b"", False)])
@@ -24,10 +20,10 @@ def test_status_read_retries_an_interrupted_poll_only(monkeypatch, code, stdout,
     monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
     monkeypatch.setattr(execute.ssh.time, "sleep", lambda _: None)
     if retry:
-        assert execute.wait_for_campaign(client, None, 1) == 1
+        assert execute.wait_for_campaign(client, None) == 1
     else:
         with pytest.raises(execute.client.SafeRequestError, match="exited 94"):
-            execute.wait_for_campaign(client, None, 1)
+            execute.wait_for_campaign(client, None)
 
 
 def test_a_command_with_side_effects_is_not_retried_on_exit_1(monkeypatch):
@@ -45,42 +41,8 @@ def test_a_running_poll_hands_over_each_snapshot_it_lists(monkeypatch):
     monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
     monkeypatch.setattr(execute.time, "sleep", lambda _: None)
     kept = []
-    assert execute.wait_for_campaign(client, kept.append, 1) == 0
+    assert execute.wait_for_campaign(client, kept.append) == 0
     assert kept == [set(), {0, 2}]
-
-
-@pytest.mark.parametrize(
-    ("last", "code"),
-    [(b"ended 0\n0 running\n0 validating\n0 finished\n1 running\n1 finished\n", 0), (b"lost\n", None)],
-)
-def test_each_targets_new_phase_is_published_once_in_order(monkeypatch, last, code):
-    client = object.__new__(execute.ssh.PodSshClient)
-    polls = [b"running\n0 running\n", b"running\n0\n0 running\n0 validating\n1 running\n2 running\n", last]
-    replies = iter((0, reply) for reply in polls)
-    monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
-    monkeypatch.setattr(execute.time, "sleep", lambda _: None)
-    published = []
-    monkeypatch.setattr(execute, "notify", lambda phase, index: published.append((phase, index)))
-
-    assert execute.wait_for_campaign(client, lambda indices: None, 2) == code
-    assert published == [("running", 0), ("validating", 0), ("running", 1), ("finished", 0), ("finished", 1)]
-
-
-def test_the_pod_lists_recorded_phases_and_root_recorded_ends(monkeypatch, tmp_path, capsys):
-    dirs, finished = tmp_path / "campaign_dirs", tmp_path / "finished"
-    dirs.write_text("/w/0\n/w/1\n/w/2\n")
-    finished.write_text("0\n")
-    recorded = {"/w/0/out/phases": b"validating\nrunning\nrunning\nforged\n", "/w/1/out/phases": b"running\n"}
-
-    def read_as_user(uid, source, max_bytes, stdout):
-        found = source in recorded
-        return subprocess.CompletedProcess([], 0 if found else 1, recorded.get(source, b""))
-
-    monkeypatch.setattr(collector, "read_as_user", read_as_user)
-    argv = ["phases", "--uid", "65534", "--dirs", str(dirs), "--finished", str(finished)]
-
-    assert collector.main(argv) == 0
-    assert capsys.readouterr().out == "0 running\n0 validating\n0 finished\n1 running\n"
 
 
 MAIN_SHA = "a" * 40

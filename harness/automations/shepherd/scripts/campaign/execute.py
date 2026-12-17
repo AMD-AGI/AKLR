@@ -15,7 +15,6 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
 from campaign import checkpoint, progress
-from campaign.notify import notify
 from campaign.pod.result import (
     CAMPAIGN_ARTIFACT_FILES,
     CHECKPOINT_FILE,
@@ -36,8 +35,7 @@ STATUS_WAIT_SECONDS = 60
 UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
 START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
 STATUS_REPLY = re.compile(
-    rb"(?:(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)|ended (?P<exit_code>[0-9]{1,3})\n)"
-    rb"(?P<phases>(?:[0-9]{1,3} (?:running|validating|finished)\n)*)"
+    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)|ended (?P<exit_code>[0-9]{1,3})\n"
 )
 REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
 FAILURE_EVIDENCE = {
@@ -139,10 +137,6 @@ def build_start_command():
 
 
 def build_status_command():
-    list_phases = (
-        "[ ! -f campaign_dirs ] || python3 -I -B scripts/campaign/pod/collect_outputs.py phases"
-        f" --uid {CAMPAIGN_UID} --dirs campaign_dirs --finished finished 2> /dev/null || :\n"
-    )
     return wrap_pod_command(
         "[ -e started ] || { echo unlaunched; exit 0; }\n"
         "exec 9>> lock || exit 92\n"
@@ -152,15 +146,13 @@ def build_status_command():
         "  [ -f campaign_dirs ] || exit 0\n"
         f"  python3 -I -B scripts/campaign/pod/collect_outputs.py snapshot --uid {CAMPAIGN_UID}"
         " --dirs campaign_dirs --to campaign/checkpoint 2> /dev/null\n"
-        f"  {list_phases}"
         "  exit 0\n"
         "fi\n"
         "[ $held = 0 ] || exit 94\n"
-        f"[ -e exit_code ] || {{ echo lost; {list_phases.rstrip()}; exit 0; }}\n"
+        "[ -e exit_code ] || { echo lost; exit 0; }\n"
         "code=$(cat exit_code) || exit 95\n"
         "case $code in ''|*[!0-9]*) exit 96;; esac\n"
         "printf 'ended %s\\n' \"$code\"\n"
-        f"{list_phases}"
     )
 
 
@@ -177,28 +169,16 @@ def build_output_report_command(candidates):
     )
 
 
-def publish_phases(published, reply, count):
-    for line in reply.decode().splitlines():
-        index, phase = line.split()
-        if int(index) < count and (int(index), phase) not in published:
-            published.append((int(index), phase))
-            notify(phase, int(index))
-
-
-def wait_for_campaign(ssh_client, keep_snapshots, count):
-    published = []
+def wait_for_campaign(ssh_client, keep_snapshots):
     while True:
         status = ssh_client.run_command(
             "reading the campaign", build_status_command(), STATUS_REPLY, read_only=True
         )
-        publish_phases(published, status["phases"], count)
         if status["state"] == b"running":
             keep_snapshots({int(index) for index in status["snapshots"].split()})
             time.sleep(STATUS_WAIT_SECONDS)
             continue
         if status["state"] == b"lost":
-            started = dict.fromkeys(index for index, _ in published)
-            publish_phases(published, "".join(f"{index} finished\n" for index in started).encode(), count)
             return None
         if status["state"] == b"unlaunched":
             raise client.SafeRequestError("the pod has no started campaign to read")
@@ -322,7 +302,7 @@ def run_remote_campaigns(
         ):
             log_message(f"{problem}; it is tried again when the campaigns end")
 
-    exit_code, problems = wait_for_campaign(ssh_client, keep_snapshots, len(specs)), []
+    exit_code, problems = wait_for_campaign(ssh_client, keep_snapshots), []
     if exit_code is None:
         exit_code = 1
         problems.append(

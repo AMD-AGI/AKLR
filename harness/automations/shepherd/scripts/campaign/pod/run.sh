@@ -32,8 +32,7 @@ staging_dir=$shepherd_dir/campaign
 checkpoint_dir=$staging_dir/checkpoint
 uid_file=$shepherd_dir/uid
 campaign_dirs_file=$shepherd_dir/campaign_dirs
-finished_file=$shepherd_dir/finished
-rm -f "$uid_file" "$campaign_dirs_file" "$finished_file"
+rm -f "$uid_file" "$campaign_dirs_file"
 
 [[ $(id -u) == 0 ]] || die "runs as root"
 rm -rf "$staging_dir/out" "$checkpoint_dir"
@@ -180,7 +179,6 @@ for campaign_index in "${!specs[@]}"; do
       --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" \
       --checkpoint-to "$checkpoint_dir/$campaign_index" ||
       { ((exit_code)) || exit_code=1; }
-    echo "$campaign_index" >> "$finished_file"
   else
     "$python_bin" -I -B "$collector" unstarted --spec "${specs[campaign_index]}" --main-sha "$main_sha" \
       --reason "campaign $campaign_index was not started: $stop" --log "$stop_log" --to "${artifact_dirs[campaign_index]}"

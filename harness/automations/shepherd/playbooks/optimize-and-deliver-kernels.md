@@ -17,7 +17,7 @@ for unchanged requests. For new work write `/tmp/gh-aw/cache-memory/request.json
   "started": "2026-12-17T00:00:00Z",
   "goal": "Reach 1.05x geometric mean speedup per kernel over the original at 5 and 10 tokens",
   "targets": [
-    {"slug":"blocks1","name":"attention_blocks1","schema":"aklr/example/impls/flydsl/blocks1/kernel.json","points":[{"n_tokens":5},{"n_tokens":10}],"mode":"reoptimize","backend":"flydsl","gpus":8}
+    {"slug":"blocks1","schema":"aklr/example/impls/flydsl/blocks1/kernel.json","points":[{"n_tokens":5},{"n_tokens":10}],"mode":"reoptimize","backend":"flydsl","gpus":8}
   ]
 }
 ```
@@ -26,8 +26,7 @@ for unchanged requests. For new work write `/tmp/gh-aw/cache-memory/request.json
   (`git ls-files 'aklr/**/impls/**/*.json'`). Use its backend and GPU count from the op's
   benchmark ranks. Empty `kernel.sources` means `new`, otherwise `reoptimize`. Explain exclusions,
   including kernel-less non-GEMMs that forge_task cannot seed.
-- Use a short unique kernel name including distinguishing parameters, and a stable lowercase
-  slug (letters, digits and hyphens). Split small-M
+- Give each target a stable unique lowercase slug with digits and hyphens allowed. Split small-M
   and large-M regimes for independent search. Copy exact scored `workloads[].axes` objects into
   `points`, or null for all. Exclude correctness-only Points from scoring. Pin the user's comparator,
   otherwise the original implementation for reoptimization or the pinned AITER provider for new work.
@@ -39,7 +38,7 @@ for unchanged requests. For new work write `/tmp/gh-aw/cache-memory/request.json
   `campaigns_per_gpu` is a sequential ceiling. `max_rounds` counts native rounds across resumes,
   `loop_hours` bounds one invocation and `roofline_target` is a fraction.
 - Save original text, comparisons, plan and decisions in `/tmp/gh-aw/cache-memory/<issue>.md`.
-  Replace the label with `shepherd:running`. The publisher renders the dashboard automatically.
+  Post the dashboard, then replace the label with `shepherd:running` depending on its output_id.
   Safe outputs persist `shepherd-request-<issue>`. Only continuations dispatch.
 
 ## Continue
@@ -130,20 +129,24 @@ Leave CI to PR maintenance. Never edit, rebase, ready or merge PRs.
 When open runs and pending deliveries drain, finish with `shepherd:done`, or `shepherd:idle` for
 closure or limits stopping exploration short. Report why Maximize ended or the Reach gap.
 
-## Report
+## Dashboard
 
-The dashboard owns campaign comments. Record material decisions in
-`/tmp/gh-aw/cache-memory/report.json` with the owner's language for the summary.
-Keep earlier bests. Example after validation:
+Keep one replaceable add_comment in the owner's language. Update on acceptance, dispatch, resume,
+new verified results, blockers or completion. Otherwise noop when there is no action. Lead with
+workload, platform and goal. Show remaining limits only if requested.
 
-```json
-{"summary":"Validating the remaining targets.","results":{"blocks1":{"status":"Goal met","best":{"run_id":123,"attempt":1,"index":0},"comparison":"original","metric":"geomean","pr":456}}}
-```
+For multiple targets keep **Campaigns** expanded with exactly `Kernel | Status | Speedup | PR`.
+From the first plan keep every target in stable order, including Pending. Link each short unique
+operator name with distinguishing specialization parameters to
+`https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>` at the actual
+repository and full SHA. Show best validated gain and PR or —. For one target use a linked line.
 
-Use status only for Goal met, Stopped or Blocked. Omit unknown fields. Select a validated
-best with `original` or `provider` and `min` or `geomean`. The publisher reads measurements
-from that run. Explain withheld delivery, regressions, remaining explicit limits and next action.
-Finish with 3–5 short findings. Use noop when there is no action.
+Summarize Total as disjoint counts of Pending, Assigned, Goal met, Stopped and Blocked. Count
+queued or executing targets under Assigned. Use Running or Validating only with kernel-specific
+evidence. Annotate delivery separately, including withheld results. Fold GPU resources (pod,
+assigned kernels, status and Actions links) and Benchmark results (per-Point before → after with
+units) into separate details sections. Use the run-on-safe.yml Actions page until run links exist.
+Close with next action and snapshot time or 3–5 short findings.
 
 ## Task configuration
 

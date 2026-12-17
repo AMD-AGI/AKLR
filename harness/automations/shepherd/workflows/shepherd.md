@@ -126,7 +126,7 @@ steps:
       path: ${{ runner.temp }}/request
   - name: Rebuild working parameters from the accepted record
     if: needs.check_request.outputs.request_run != ''
-    run: cp "$RUNNER_TEMP"/request/*.json /tmp/gh-aw/cache-memory/
+    run: cp "$RUNNER_TEMP/request/request.json" /tmp/gh-aw/cache-memory/request.json
   - name: Collect campaign runs and remaining limits
     if: needs.check_request.outputs.campaign != ''
     env:
@@ -258,11 +258,6 @@ safe-outputs:
           const dispatches = items.filter(item => item?.type === "dispatch_workflow");
           const routing = process.env.CAMPAIGN !== String(issue);
           const accepts = items.some(item => item.type === "replace_label" && item.label_to_add === "shepherd:running");
-          const commentsOnIssue = items.some(item =>
-            item.type === "add_comment" && number(item.item_number, /^#?[1-9][0-9]{0,9}$/) === issue);
-          if ((!routing || accepts) && commentsOnIssue) {
-            return core.setFailed("The dashboard is the only comment on a campaign request.");
-          }
           if (routing && dispatches.length) return core.setFailed("Only a continuation may dispatch.");
           if (routing && !accepts) return;
           if (routing && process.env.OPEN_RUNS !== "[]" && accepts) {
@@ -311,14 +306,12 @@ safe-outputs:
       run: |
         mv "$GITHUB_WORKSPACE/shepherd-plan" "$RUNNER_TEMP/shepherd-plan"
         python3 -I "$RUNNER_TEMP/shepherd-plan/harness/automations/shepherd/scripts/campaign/manager.py" check-plan
-    - name: Persist the request and the agent's report
+    - name: Persist accepted request and retired targets
       if: steps.validate_request.outputs.record == 'true'
       uses: actions/upload-artifact@v7.0.2
       with:
         name: shepherd-request-${{ inputs.item_number || inputs.running_issue }}
-        path: |
-          ${{ runner.temp }}/proposed/request.json
-          ${{ runner.temp }}/proposed/report.json
+        path: ${{ runner.temp }}/proposed/request.json
         if-no-files-found: error
         overwrite: true
   add-comment:
@@ -375,25 +368,6 @@ safe-outputs:
     allowed: ["ci:gpu"]
 
 jobs:
-  refresh_dashboard:
-    needs: [safe_outputs, check_request, detection]
-    if: >-
-      needs.detection.result == 'success' && needs.safe_outputs.result == 'success' && github.ref == 'refs/heads/main' &&
-      (inputs.item_number || inputs.running_issue)
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Publish an accepted campaign after its dispatch receipts are available
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.item_number || inputs.running_issue }}
-        run: |
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=shepherd-request-$ISSUE" --jq .total_count)
-          if [[ $count == 1 ]]; then
-            gh workflow run shepherd-dashboard.yml -R "$GITHUB_REPOSITORY" --ref main \
-              -f issue="$ISSUE" -f source="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT" -f phase=plan -f task=optimize-and-deliver-kernels
-          fi
   check_request:
     needs: [pre_activation]
     if: >-
@@ -631,7 +605,7 @@ keep `shepherd:running`. Otherwise follow the playbook's completion or recovery 
 
 ## Output format
 
-For kernel campaigns let the dashboard publish your decisions. Never call add_comment for them.
+Use one replaceable dashboard comment for kernel work. Update it only for material changes.
 With nothing new to report or do, use `noop`. Comments never control scheduling.
 
 ## Never

@@ -123,7 +123,7 @@ jobs:
     permissions:
       contents: read
       issues: read
-      actions: write
+      actions: read
     outputs:
       released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
     steps:
@@ -193,12 +193,6 @@ jobs:
           path: ${{ runner.temp }}/safe-workload/workload.json
           if-no-files-found: error
           retention-days: 30
-      - name: Publish the allocated workload
-        if: inputs.task != 'book-verify'
-        env: &dashboard
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.issue }}
-        run: python3 -I "$CAMPAIGN_DIR/notify.py" created
       - name: Wait for SaFE pod
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
@@ -230,16 +224,10 @@ jobs:
           path: ${{ runner.temp }}/book-verify-results/
           if-no-files-found: error
           retention-days: 90
-      - name: Publish pod readiness
-        if: inputs.task != 'book-verify'
-        env: *dashboard
-        run: python3 -I "$CAMPAIGN_DIR/notify.py" ready
       - name: Run campaigns as UID 65534
         if: inputs.task != 'book-verify'
         timeout-minutes: 350
         env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE: ${{ inputs.issue }}
           SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
