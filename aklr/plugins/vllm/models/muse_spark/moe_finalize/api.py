@@ -33,7 +33,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail import api as moe_tail
 __all__ = ["muse_spark_moe_finalize"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.34.0", "0.35.0")
 _SEEN: set[str] = set()
 
 

@@ -18,18 +18,21 @@ SGLANG_READS = {
 MAX_LAYERS = 2
 
 
-# aklr: SGLang 0.5.23's engram_gather has no _dequant_rows (nor MXFP4 tables); its kernel's arithmetic, fp8 e4m3
-# rows times their e8m0 block scales, rounded once to bf16 by the caller
-@triton.jit
-def _dequant_rows(W, S, local, offs, owned, DIM: tl.constexpr, BLK: tl.constexpr, E8M0_ZERO: tl.constexpr,
-                  MX: tl.constexpr):  # fmt: skip
-    w = W.to(tl.pointer_type(tl.float8e4nv))
-    s = S.to(tl.pointer_type(tl.uint8))
-    vals = tl.load(w + local * DIM + offs, mask=owned, other=0.0).to(tl.float32)
-    exps = tl.load(s + local * (DIM // BLK) + offs // BLK, mask=owned, other=0).to(tl.int32)
-    scale = (exps << 23).to(tl.float32, bitcast=True)
-    scale = tl.where(exps == 0, E8M0_ZERO, scale)
-    return vals * scale
+try:  # aklr: SGLang 1.0.0's, which also reads MXFP4 tables (``MX``)
+    from sglang.kernels.ops.embeddings.engram_gather import _dequant_rows
+except ImportError:
+    # aklr: SGLang 0.5.23's engram_gather has no _dequant_rows (nor MXFP4 tables); its kernel's arithmetic,
+    # fp8 e4m3 rows times their e8m0 block scales, rounded once to bf16 by the caller
+    @triton.jit
+    def _dequant_rows(W, S, local, offs, owned, DIM: tl.constexpr, BLK: tl.constexpr, E8M0_ZERO: tl.constexpr,
+                      MX: tl.constexpr):  # fmt: skip
+        w = W.to(tl.pointer_type(tl.float8e4nv))
+        s = S.to(tl.pointer_type(tl.uint8))
+        vals = tl.load(w + local * DIM + offs, mask=owned, other=0.0).to(tl.float32)
+        exps = tl.load(s + local * (DIM // BLK) + offs // BLK, mask=owned, other=0).to(tl.int32)
+        scale = (exps << 23).to(tl.float32, bitcast=True)
+        scale = tl.where(exps == 0, E8M0_ZERO, scale)
+        return vals * scale
 
 
 @triton.jit

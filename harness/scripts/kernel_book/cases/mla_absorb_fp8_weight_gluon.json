@@ -1,0 +1,49 @@
+{
+  "contracts": [
+    "mla_vc",
+    "mla_kc_rope_cache"
+  ],
+  "kernels": [
+    "mla_vc_n_heads*_kv_lora_rank512_v_head_dim256",
+    "mla_kc_rope_cache_n_heads16_qk_nope_dim192_kv_lora_rank512_kv_dim576_latent_dim2624"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla_absorb/impls/triton/mla_vc_n_heads16_kv_lora_rank512_v_head_dim256",
+        "anchor": [
+          "X_BOUNDED: gl.constexpr,"
+        ]
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla_absorb/impls/triton/mla_vc_n_heads16_kv_lora_rank512_v_head_dim256",
+        "anchor": [
+          "def _reconstruct_columns("
+        ]
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla_absorb/impls/triton/mla_vc_n_heads16_kv_lora_rank512_v_head_dim256",
+        "anchor": [
+          "def _load_activation_groups("
+        ]
+      }
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla_absorb/impls/triton/mla_vc_n_heads8_kv_lora_rank512_v_head_dim256",
+        "anchor": [
+          "def _project_grouped_strided("
+        ]
+      }
+    },
+    "kernel_5.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla_absorb/impls/triton/mla_kc_rope_cache_n_heads16_qk_nope_dim192_kv_lora_rank512_kv_dim576_latent_dim2624"
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "contracts": [
+    "per_group_quant_fp8",
+    "per_group_quant_mxfp8",
+    "deepseek_v4_wo_a_mxfp8"
+  ],
+  "kernels": [
+    "per_group_quant_fp8_hidden_size*",
+    "per_group_quant_mxfp8_hidden_size7168",
+    "deepseek_v4_wo_a_mxfp8_strided_rows_n_groups4_o_lora_rank1024_group_dim4096"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_fp8_hidden_size7168"
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168"
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v4_wo_a/impls/triton/deepseek_v4_wo_a_mxfp8_strided_rows_n_groups4_o_lora_rank1024_group_dim4096"
+      }
+    }
+  }
+}

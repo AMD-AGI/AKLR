@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import functools
+import json
 
 import torch
 
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
@@ -81,11 +83,13 @@ _SERVED: set[tuple] = set()
 # layer: each layer's snapshot copy is queued on that stream before the next layer's kernel writes them; never kept
 # from inside a graph capture
 _STAGING: dict[tuple, torch.Tensor] = {}
+# the most rows a layer shape's committed workloads were run at (``_warm``), by (op, device, heads, head_dim, the
+# state pages' pitch)
+_WARMED: dict[tuple, int] = {}
 
 
-@functools.cache
 def _remembers():
-    """Whether the route keeps the table's answers: not while exporting (AKLR_EXPORT), read once."""
+    """Whether the route keeps the table's answers: not while exporting (AKLR_EXPORT, as ``env`` has it)."""
     return not env.AKLR_EXPORT
 
 
@@ -151,6 +155,60 @@ def _null_block_id():
     return NULL_BLOCK_ID
 
 
+def _workloads(contract, n_heads, head_dim):
+    """(n_tokens, n_seqs) of each committed workload of ``contract`` for ``n_heads`` heads of ``head_dim``, fewest
+    tokens first."""
+    found = set()
+    for path in committed_schema_paths(op_dir(contract.op_package)):
+        schema = json.loads(path.read_text())
+        axes = schema["axes"]
+        if schema["contract_id"] == contract.contract_id and (
+            axes["n_heads"].get("value"),
+            axes["head_dim"].get("value"),
+        ) == (n_heads, head_dim):
+            found.update((w["axes"]["n_tokens"], w["axes"]["n_seqs"]) for w in schema["workloads"])
+    return sorted(found)
+
+
+def _warm(op, contract, common, options):
+    """``op`` run once on each committed workload of at most this call's rows not run yet for the layer's shape,
+    before the route asks dispatch about the call (a call shape served or declined last time is not asked about and
+    warms nothing): the first launch of a committed shape compiles its kernels (some 180 ms a shape on MI355X, every
+    rank's step waiting on it), so it comes with the layer's first prefill call, not with the first request of that
+    shape. On vLLM 0.35.0 that call is the eager run before a graph capture, the largest first (the daily recipe's
+    token budget, 10240 rows): its profile run skips attention, KDA's among it. Each on rows of its own: dense rows
+    of its tokens, its sequences in equal parts from empty states, state pages of the layer's pitch (the layout its
+    schema takes) but not the layer's, and for the snapshot op no snapshot taken. Not while exporting: the export
+    would record the warm-up's calls, which the model never made."""
+    if env.AKLR_EXPORT:
+        return
+    q, state = common[0], common[7]
+    n_tokens, n_heads, head_dim = q.shape
+    key = (contract.contract_id, q.device, n_heads, head_dim, state.stride(0))
+    done = _WARMED.get(key, 0)
+    if n_tokens <= done:
+        return
+    _WARMED[key] = n_tokens
+    for n, seqs in _workloads(contract, n_heads, head_dim):
+        if done < n <= n_tokens:
+            rows = [torch.zeros((n, *t.shape[1:]), dtype=t.dtype, device=t.device) for t in common[:5]]
+            pages = torch.empty(seqs * state.stride(0), dtype=state.dtype, device=state.device)
+            sequences = [
+                pages.as_strided((seqs, *state.shape[1:]), state.stride()),
+                torch.arange(seqs, dtype=common[8].dtype, device=q.device),
+                torch.zeros(seqs, dtype=common[9].dtype, device=q.device),
+                torch.tensor(
+                    [i * n // seqs for i in range(seqs + 1)], dtype=common[10].dtype, device=q.device
+                ),
+            ]
+            if contract is KIMI_K3_KDA_PREFILL_CHECKPOINT:
+                sequences += [
+                    torch.zeros(seqs, dtype=torch.int32, device=q.device),
+                    torch.empty((seqs, *state.shape[1:]), dtype=torch.float32, device=q.device),
+                ]
+            op(*rows, *common[5:7], *sequences, **{**options, "out": None})
+
+
 def _contiguous_stand_in(x):
     """A contiguous tensor of x's shape, dtype and device for the dispatch question alone (its values are never
     read): a view of x's own storage when it fits there, else a new one."""
@@ -168,7 +226,7 @@ def _contiguous_stand_in(x):
 @vllm_route(
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention._forward",
     "vllm.models.kimi_k3.amd.kda.chunk_kda_prefill",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.34.0", "0.35.0", "0.32.1rc1.dev276"),
 )
 def _chunk_kda_prefill(
     q,
@@ -271,6 +329,7 @@ def _chunk_kda_prefill(
     if checkpoint_offsets is None:
         # most calls fall back (no workload at their size): ask first, so that a fallback costs no launch
         if not served:
+            _warm(kimi_k3_kda_prefill, KIMI_K3_KDA_PREFILL, common, options)
             reason = kimi_k3_kda_prefill.fallback_reason(*common, **options)
             if reason is not None:
                 return _remember(memo, reason)
@@ -283,6 +342,7 @@ def _chunk_kda_prefill(
         # kernel, which skips a negative or NULL_BLOCK_ID row): nothing waits on the device
         staging = _staging(checkpoint_offsets.shape[0], rows, q.device)
         if not served:
+            _warm(kimi_k3_kda_prefill_checkpoint, KIMI_K3_KDA_PREFILL_CHECKPOINT, common, options)
             stand_in = torch.empty(checkpoint_offsets.shape, dtype=torch.int32, device=q.device)
             reason = kimi_k3_kda_prefill_checkpoint.fallback_reason(*common, stand_in, staging, **options)
             if reason is not None:

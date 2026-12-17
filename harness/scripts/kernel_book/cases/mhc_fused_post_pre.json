@@ -1,0 +1,26 @@
+{
+  "contracts": [
+    "mhc_fused_post_pre"
+  ],
+  "kernels": [
+    "mhc_fused_post_pre_has_norm_weight_hidden_size4096",
+    "mhc_fused_post_pre_has_norm_weight_hidden_size7168"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size4096"
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size7168"
+      }
+    },
+    "kernel_3": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/hip/mhc_fused_post_pre_has_norm_weight_hidden_size7168"
+      }
+    }
+  }
+}

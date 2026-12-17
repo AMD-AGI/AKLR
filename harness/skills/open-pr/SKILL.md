@@ -43,7 +43,10 @@ them before opening the pull request.
      or route need only the kernel table.
      A PR that changes CI (`.github/workflows/`, `scripts/`, `actions/`) runs its own CI, so that
      run is not evidence:
-     code owners decide; keep such changes in a PR of their own.
+     code owners decide; keep such changes in a PR of their own. The stack upgrade PR (the
+     `upgrade-stack` skill) is the exception for `scripts/`: it may carry the changes there that
+     the new stack needs, listed separately in its body for the code owners. It changes nothing
+     under `.github/`.
    - `aklr/core`: also whether a schema or measurement version changes, and which kernels changed
      result against main (below the baseline, failing the audit or accuracy).
 4. **Write the body** from the template: keep the sections the kinds need, delete the rest and

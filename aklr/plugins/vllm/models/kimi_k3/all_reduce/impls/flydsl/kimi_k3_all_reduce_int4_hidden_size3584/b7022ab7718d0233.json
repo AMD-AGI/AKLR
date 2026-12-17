@@ -46,12 +46,18 @@
     {
       "axes": {
         "n_tokens": 2048
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.183,
+      "microseconds": 43.3
     },
     {
       "axes": {
         "n_tokens": 6721
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.563,
+      "microseconds": 101.0
     }
   ],
   "layout_variants": {

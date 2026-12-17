@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AKLR on / off pairing, the index and group pages, and publishing to site-data's e2e/ section."""
 
 from __future__ import annotations
@@ -7,7 +8,8 @@ import math
 
 import pytest
 from e2e_perf import publish, report
-from e2e_perf.utils import geomean, pair, read_json, write_json
+from e2e_perf.utils import geomean, pair
+from utils.files import read_json, write_json
 
 from tests.benchmarks.e2e_results import CONCS, WORKLOAD, point, results
 

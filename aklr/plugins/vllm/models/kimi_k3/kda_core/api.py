@@ -82,8 +82,16 @@ def _verify_step(attn, n_tokens):
     if slots is None or slots.dim() != 2 or accepted is None or accepted.dim() != 1:
         return "no window slots or accepted counts"
     window = slots.shape[1]
+    recurrent = attn.kv_cache[1]
     checks = (
         ("aiter's fused decode off", not attn.use_aiter_decode),
+        # vLLM 0.35.0 runs its own Triton path instead where aiter cannot address the states' slots: their pitch is
+        # no whole number of rows (the packed DSA block row) and aiter does not declare supports_unaligned_state_stride
+        (
+            "aiter's fused decode skipped for the states' pitch",
+            not getattr(attn, "aiter_supports_strided_state", False)
+            and recurrent.stride(0) % recurrent.shape[-1] != 0,
+        ),
         ("slot dtypes", (slots.dtype, accepted.dtype) != (torch.int32,) * 2),
         (
             "fewer slot rows or accepted counts than requests",
@@ -193,7 +201,7 @@ def _serve_reason(attn, states, n_tokens, n_seqs, window, slots, accepted) -> Fa
     # ``KimiDecoderLayer.forward``'s source, as latent_moe_front's route on ``KimiMoE.forward`` does
     "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer.forward",
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention.forward",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _forward(self, hidden_states, positions):
     """A KDA layer's attention in a pure speculative verify step: vLLM's in-projection, then the op in place of

@@ -1,0 +1,22 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n128_k7168"
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k7168"
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096",
+        "anchor": [
+          "def _launch_for(m, n, k):"
+        ]
+      }
+    }
+  }
+}

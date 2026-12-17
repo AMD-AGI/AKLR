@@ -41,7 +41,7 @@ permissions:
 concurrency:
   # Ignored PR events and refused manual runs must not replace a requested run waiting for the
   # GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
-  # queued manual run. The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it);
+  # queued manual run. The allowlist here must match benchmarks/allowlist.yaml (a test checks it);
   # the plan job still authorizes against main's allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
@@ -64,7 +64,7 @@ concurrency:
 defaults:
   run:
     shell: bash
-    working-directory: benchmarks/perf
+    working-directory: benchmarks
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
@@ -132,7 +132,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/benchmarks/perf/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
       - name: Read the PR comments that may authorize AgentX
         # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
         if: github.event_name == 'pull_request'
@@ -325,7 +325,7 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          bash ../../.github/scripts/commit_site_data.sh agentx \
+          bash ../.github/scripts/commit_site_data.sh agentx \
             "agentx: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
             python3 -m agentx publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
             --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

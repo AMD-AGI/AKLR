@@ -1,5 +1,5 @@
 # Created by OpenAI
-"""SGLang 0.5.23 Triton prefill and native block-128 FP8 activation quantization.
+"""SGLang 1.0.0 Triton prefill and native block-128 FP8 activation quantization.
 
 Projection GEMMs and the output projection are outside this op on both paths; the BF16
 prefill op ends at the unquantized output projection's BF16 input.
@@ -7,7 +7,7 @@ Fresh recurrent slots are initialized here to implement the contract independent
 of SGLang's allocator. The host maximum gives the convolution its native launch
 geometry without a timed device-to-host read.
 
-Decode replays SGLang 0.5.23's ROCm decode kernels between the projections; the
+Decode replays SGLang 1.0.0's ROCm decode kernels between the projections; the
 FP8 decode op adds the AITER quantization its output projection would run.
 
 The gated attention decode replays what Qwen3_5AttentionDecoderLayer.self_attention runs
@@ -32,6 +32,7 @@ __all__ = [
     "GdnDecodeGroupFp8QuantBaseline",
     "GdnPrefillBaseline",
     "GdnPrefillGroupFp8QuantBaseline",
+    "GdnReplayCommitBaseline",
     "GdnPrefillSigmoidGateBaseline",
     "GdnReplayVerifyTokenFp8QuantBaseline",
 ]
@@ -41,6 +42,19 @@ __all__ = [
 # fewer of them
 _SERVED_CONTEXT = 131072
 _PARTITION_SIZE = 256  # sglang's _AITER_PARTITION_SIZE_ROCM
+# sglang 1.0.0 launches fewer for a batch whose longest KV is short (its decode partition
+# buckets, SGLANG_AITER_DECODE_PARTITION_BUCKETS, on by default): (most KV tokens, partitions)
+_DECODE_PARTITION_BUCKETS = ((4096, 4096 // _PARTITION_SIZE), (32768, 32768 // _PARTITION_SIZE))
+
+
+def _decode_partitions(kv_tokens):
+    """The partitions sglang's decode launches for a batch whose longest KV is at most
+    ``kv_tokens``: the batch's KV token count bounds its longest, read off the host shape (no
+    timed device-to-host read), as sglang reads the longest off its host lengths."""
+    return next(
+        (partitions for limit, partitions in _DECODE_PARTITION_BUCKETS if kv_tokens <= limit),
+        -(-_SERVED_CONTEXT // _PARTITION_SIZE),
+    )
 
 
 def _prefill_normalized(
@@ -60,20 +74,22 @@ def _prefill_normalized(
     scale,
     eps,
 ):
-    """SGLang 0.5.23's Triton prefill up to the BF16 input of its output projection."""
+    """SGLang's Triton prefill up to the BF16 input of its output projection: since 1.0.0 on HIP
+    too, on strided views of the projections (qwen3_5_gdn_prefill_projection_views), the gate
+    norm reading Z where its projection left it."""
     from sglang.kernels.ops.attention.fla.chunk import chunk_gated_delta_rule
     from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
     from sglang.kernels.ops.attention.linear.fused_gdn_gating import fused_gdn_gating
     from sglang.kernels.ops.attention.triton_gdn_fused_proj import (
         fused_qkv_split_gdn_prefill,
-        fused_qkvzba_split_reshape_cat_contiguous,
+        qwen3_5_gdn_prefill_projection_views,
     )
     from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_fn
 
     _slots, heads, value_dim, key_dim = delta_state.shape
     key_heads = (conv_state.shape[1] - heads * value_dim) // (2 * key_dim)
     rows = projected_qkvz.shape[0]
-    mixed, z, b, a = fused_qkvzba_split_reshape_cat_contiguous(
+    mixed, z, b, a = qwen3_5_gdn_prefill_projection_views(
         projected_qkvz,
         projected_ba,
         key_heads,
@@ -124,12 +140,13 @@ def _prefill_normalized(
         use_qk_l2norm_in_kernel=True,
         inplace_update=True,
     )
+    # Z as a [rows, heads, value_dim] view of its projection, which the norm reads in place
     normed, _, _ = _layer_norm_fwd(
         core.reshape(-1, value_dim),
         norm_weight,
         None,
         eps,
-        z=z.reshape(-1, value_dim),
+        z=z,
         is_rms_norm=True,
         activation="swish",
     )
@@ -247,7 +264,7 @@ class GdnPrefillSigmoidGateBaseline(OpBaseline):
         eps=1e-6,
         normalized=None,
     ):
-        """SGLang 0.5.23's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an
+        """SGLang 1.0.0's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an
         extend batch) up to the BF16 input of its output projection. With three value heads a key
         head and 10240 convolution channels sglang's fused projection split and its fused
         Q/K/V split serve neither, so the projections are split and joined in torch."""
@@ -304,6 +321,126 @@ class GdnPrefillSigmoidGateBaseline(OpBaseline):
         return {"normalized": normed.reshape(rows, heads, value_dim)}
 
 
+class GdnPrefillCoreBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        cu_seqlens,
+        has_initial_state,
+        track_chunk_idx,
+        track_state,
+        conv_weight,
+        a_log,
+        dt_bias,
+        scale=128**-0.5,
+        core=None,
+    ):
+        """sglang 1.0.0's Qwen3.8 prefill between the input projections and the gated norm on ROCm:
+        Qwen3_5GatedDeltaNet.forward's split for 3 value heads a key head (B and A made contiguous,
+        Q/K/V concatenated), then GDNAttnBackend.forward_extend: the Triton convolution, the Q/K/V
+        split (the fused split up to 8192 channels, views beyond, as here), the gates and FLA's
+        chunked rule on the slots in place, and with prefix-cache tracking the per-chunk state h at
+        each tracked chunk. Without host lengths the convolution's launch
+        takes the token count as every sequence's maximum (exact for one sequence); fresh slots are
+        zeroed here, as sglang's allocator hands them."""
+        from sglang.kernels.ops.attention.fla.chunk import chunk_gated_delta_rule
+        from sglang.kernels.ops.attention.linear.fused_gdn_gating import fused_gdn_gating
+        from sglang.kernels.ops.attention.triton_gdn_fused_proj import fused_qkv_split_gdn_prefill
+        from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_fn
+
+        _, heads, value_dim, key_dim = delta_state.shape
+        key_heads = (conv_state.shape[1] - heads * value_dim) // (2 * key_dim)
+        rows, sequences = projected_qkvz.shape[0], cache_indices.numel()
+        width = key_heads * key_dim
+        query, key, value, _ = projected_qkvz.split(
+            [width, width, heads * value_dim, heads * value_dim], dim=-1
+        )
+        b, a = projected_ba.split([heads, heads], dim=-1)
+        b, a = b.contiguous(), a.contiguous()
+        mixed = torch.cat((query, key, value), dim=-1)
+        mixed = causal_conv1d_fn(
+            mixed.transpose(0, 1),
+            conv_weight,
+            None,
+            conv_states=conv_state,
+            query_start_loc=cu_seqlens,
+            seq_lens_cpu=[rows] * sequences,
+            cache_indices=cache_indices,
+            has_initial_state=has_initial_state,
+            activation="silu",
+        ).transpose(0, 1)[:rows]
+        if mixed.shape[1] <= 8192:  # gdn_backend.MAX_FUSED_QKV_SPLIT_DIM
+            q, k, v = fused_qkv_split_gdn_prefill(
+                mixed, key_heads, key_heads, heads, key_dim, key_dim, value_dim
+            )
+        else:  # GDNAttnBackend.forward_extend's views past the fused split's width
+            q, k, v = mixed.split([width, width, heads * value_dim], dim=-1)
+            q = q.view(1, rows, key_heads, key_dim)
+            k = k.view(1, rows, key_heads, key_dim)
+            v = v.view(1, rows, heads, value_dim)
+        g, beta = fused_gdn_gating(a_log, a, b, dt_bias)
+        delta_state[cache_indices] = torch.where(
+            has_initial_state[:, None, None, None], delta_state[cache_indices], 0
+        )
+        out, _, h = chunk_gated_delta_rule(
+            q=q,
+            k=k,
+            v=v,
+            g=g,
+            beta=beta,
+            scale=scale,
+            initial_state=delta_state,
+            initial_state_indices=cache_indices,
+            cu_seqlens=cu_seqlens,
+            head_first=False,
+            use_qk_l2norm_in_kernel=True,
+            inplace_update=True,
+        )
+        # HybridLinearAttnBackend._track_mamba_state_extend: h[chunk offset of the sequence + its chunk]
+        h = h.reshape(-1, heads, value_dim, key_dim)
+        chunks = (cu_seqlens[1:] - cu_seqlens[:-1] + 63) // 64
+        source = (chunks.cumsum(0) - chunks + track_chunk_idx).clamp(0, h.shape[0] - 1)
+        tracked = (track_chunk_idx >= 0) & (track_chunk_idx < chunks)
+        track_state.copy_(torch.where(tracked[:, None, None, None], h[source].float(), track_state))
+        return {
+            "core": out.reshape(rows, heads, value_dim),
+            "conv_state": conv_state,
+            "delta_state": delta_state,
+            "track_state": track_state,
+        }
+
+
+class GdnSigmoidNormTokenFp8QuantBaseline(OpBaseline):
+    def baseline(
+        self, *, core, gate, norm_weight, eps=1e-6, gate_storage="row_major", values=None, scales=None
+    ):
+        """Qwen3_5GatedDeltaNet.forward after the core at prefill: the Z rows reshaped per head (a
+        copy of the packed projection's columns), RMSNormGated's sigmoid-gated norm, then out_proj's
+        own per-token quantization of its BF16 input (QuarkW8A8Fp8 through apply_fp8_linear on ROCm)."""
+        from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
+        from sglang.kernels.ops.quantization.fp8_kernel import per_token_group_quant_fp8
+
+        rows, heads, value_dim = core.shape
+        normalized, _, _ = _layer_norm_fwd(
+            core.reshape(-1, value_dim),
+            norm_weight,
+            None,
+            eps,
+            z=gate.reshape(-1, value_dim),
+            is_rms_norm=True,
+            activation="sigmoid",
+        )
+        quantized, factors = per_token_group_quant_fp8(
+            normalized.reshape(rows, -1), group_size=heads * value_dim
+        )
+        return {"values": quantized, "scales": factors}
+
+
 def _decode_normalized(
     projected_qkvz,
     projected_ba,
@@ -317,7 +454,7 @@ def _decode_normalized(
     scale,
     eps,
 ):
-    """SGLang 0.5.23's ROCm decode: unpack, indexed Conv1D update, packed recurrence
+    """SGLang 1.0.0's ROCm decode: unpack, indexed Conv1D update, packed recurrence
     and gated RMSNorm; padding rows (-1) keep their state and give a zero core."""
     from sglang.kernels.ops.attention.fla.fused_recurrent import (
         fused_recurrent_gated_delta_rule_packed_decode,
@@ -429,7 +566,7 @@ class GdnDecodeBaseline(OpBaseline):
         eps=1e-6,
         normalized=None,
     ):
-        """SGLang 0.5.23's ROCm decode up to the BF16 input of its output projection."""
+        """SGLang 1.0.0's ROCm decode up to the BF16 input of its output projection."""
         return {
             "normalized": _decode_normalized(
                 projected_qkvz,
@@ -462,7 +599,7 @@ def _verify_core(
     scale,
     draft_tokens,
 ):
-    """SGLang 0.5.23's ROCm chain verify up to its gated norm: unpack, the indexed conv update
+    """SGLang 1.0.0's ROCm chain verify up to its gated norm: unpack, the indexed conv update
     writing the deduplicated window through its overlapping view, and the recurrence writing
     each draft token's state (gdn_backend.forward_extend, TritonGDNKernel.target_verify), without
     the index comparison select_verify_intermediate_state_indices launches for nothing. Returns
@@ -703,7 +840,7 @@ class GdnReplayVerifyTokenFp8QuantBaseline(OpBaseline):
         values=None,
         scales=None,
     ):
-        """SGLang 0.5.23's verify of a Qwen3.8 (qwen4_exp) GDN layer under
+        """SGLang 1.0.0's verify of a Qwen3.8 (qwen4_exp) GDN layer under
         --enable-linear-replayssm-spec with a BF16 checkpoint, from the projections to out_proj's
         FP8 input: Qwen3_5GatedDeltaNet.fix_query_key_value_ordering (a head ratio aiter's fused
         split does not take: B and A made contiguous, Q/K/V concatenated), the indexed conv
@@ -784,6 +921,86 @@ class GdnReplayVerifyTokenFp8QuantBaseline(OpBaseline):
         )
         quantized = per_token_group_quant_fp8(normed.reshape(rows, -1), group_size=value_width)
         return dict(zip(("values", "scales"), quantized, strict=True))
+
+
+class GdnReplayCommitBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        checkpoint,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        state_indices,
+        replay_indices,
+        write_pos,
+        cache_base,
+        is_flush,
+        accept_lens,
+        track_indices,
+        track_steps,
+        folded=None,
+    ):
+        """sglang 1.0.0's compact commit kernel (gdn_replayssm_compact_commit_kernel, all layers in one launch,
+        as commit_gdn_replayssm_circular launches it for cursors that are their own arrays: its cursor strides
+        at their defaults of 1), without the cursor reset that follows it. sglang counts no folded records:
+        ``folded`` is left unwritten."""
+        import triton
+        from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import (
+            gdn_replayssm_compact_commit_kernel,
+        )
+
+        layers, _, heads, value_dim, key_dim = checkpoint.shape
+        block_v = min(triton.next_power_of_2(value_dim), 64)
+        gdn_replayssm_compact_commit_kernel[
+            (triton.cdiv(value_dim, block_v), state_indices.shape[0], heads * layers)
+        ](
+            checkpoint,
+            ring_d,
+            ring_k,
+            ring_g,
+            ring_d_lo,
+            ring_k_lo,
+            state_indices,
+            replay_indices,
+            write_pos,
+            cache_base,
+            is_flush,
+            accept_lens,
+            track_indices,
+            track_steps,
+            checkpoint.stride(1),
+            ring_d.stride(1),
+            ring_k.stride(1),
+            ring_g.stride(1),
+            ring_d_lo.stride(1),
+            ring_k_lo.stride(1),
+            checkpoint.stride(0),
+            ring_d.stride(0),
+            ring_k.stride(0),
+            ring_g.stride(0),
+            ring_d_lo.stride(0),
+            ring_k_lo.stride(0),
+            state_indices.stride(0),
+            replay_indices.stride(0),
+            accept_lens.stride(0),
+            track_indices.stride(0),
+            track_steps.stride(0),
+            H=ring_k.shape[2],
+            HV=heads,
+            K=key_dim,
+            V=value_dim,
+            BV=block_v,
+            MAX_CACHE_LEN=ring_g.shape[-1],
+            NULL_BLOCK_ID=-1,
+            HAS_TRACK=True,
+            HAS_RESIDUAL=True,
+            num_warps=4,
+            num_stages=2,
+        )
+        return {"folded": torch.empty(state_indices.shape, dtype=torch.int32, device=checkpoint.device)}
 
 
 @functools.cache
@@ -897,7 +1114,7 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    partitions = -(-_SERVED_CONTEXT // _PARTITION_SIZE)
+    partitions = _decode_partitions(kv_indices.shape[0])
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -1020,10 +1237,12 @@ def _gated_attention_prefill(
     max_seq_len,
 ):
     """_prepare, the aiter backend's forward_extend without a prefix (gfx950, head width 256,
-    FP8 pool: flash_attn_varlen_fp8_pertensor_func on Q, K and V cast to E4M3FN at unit
-    scales) and fused_sigmoid_mul: the BF16 rows sglang hands o_proj."""
+    FP8 pool: flash_attn_varlen_fp8_pertensor_func on Q quantized at the backend's unit Q scale,
+    and K and V read back from the pool as its write left them, at unit scales) and
+    fused_sigmoid_mul: the BF16 rows sglang hands o_proj."""
     from aiter import flash_attn_varlen_fp8_pertensor_func
     from sglang.kernels.ops.elementwise.elementwise import fused_sigmoid_mul
+    from sglang.kernels.ops.quantization.fp8_kernel import scaled_fp8_quant
 
     query, key, value, gate = _prepare(
         projected_qkv,
@@ -1039,11 +1258,16 @@ def _gated_attention_prefill(
     rows, device = projected_qkv.shape[0], projected_qkv.device
     _, kv_heads, head_dim = key_cache.shape
     unit = _unit_scale(device)
-    fp8 = torch.float8_e4m3fn
+    query, _ = scaled_fp8_quant(query.reshape(rows, -1).contiguous(), unit)
+    # uint8 views: index_select is not implemented for FP8
+    key, value = (
+        cache.view(torch.uint8).index_select(0, cache_locations).view(cache.dtype)
+        for cache in (key_cache, value_cache)
+    )
     attended = flash_attn_varlen_fp8_pertensor_func(
-        query.contiguous().view(rows, -1, head_dim).to(fp8),
-        key.contiguous().view(rows, kv_heads, head_dim).to(fp8),
-        value.contiguous().view(rows, kv_heads, head_dim).to(fp8),
+        query.view(rows, -1, head_dim),
+        key.view(rows, kv_heads, head_dim),
+        value.view(rows, kv_heads, head_dim),
         unit,
         unit,
         unit,

@@ -250,23 +250,27 @@ class KimiK3SglKdaVerifyGatedBaseline(OpBaseline):
         eps=1e-5,
         output=None,
     ):
-        """sglang 0.5.23's own path for the stretch of KimiK3DeltaAttention.forward in a dense chain verify: f_b by
-        kimi_k3_tiny_gemm on f_a (forward_qkvbfg_fused's, its merged in-projection off), the chain verify as
-        kimi_k3_sgl_kda_verify's baseline runs it, and o_norm (FusedRMSNormGated with the sigmoid gate, in place)."""
+        """sglang 1.0.0's own path for the stretch of KimiK3DeltaAttention.forward in a dense chain verify on gfx950
+        in ReplaySSM ring mode: f_b by AITER's tuned GEMM on f_a in place (kda_f_b_gemm_hip, its merged
+        in-projection's), the chain verify by its gfx950 kernel (kda_chain_verify_ring@1.0's baseline: the copy of
+        kda_verify_gfx950), and o_norm (FusedRMSNormGated with the sigmoid gate). Three launches, where sglang
+        0.5.23 ran four (its Triton chain): the faster of the two."""
         from sglang.kernels.ops.attention.fla.fused_norm_gate import rms_norm_gated
-        from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
+        from sglang.srt.models.kimi_k3_amd.kimi_k3_hip import kda_f_b_gemm_hip
+
+        from aklr.plugins.sglang.layers.kda_backend_hip.baseline import KdaChainVerifyRingBaseline
 
         heads = gate.shape[1]
-        a = kimi_k3_tiny_gemm(f_a.flatten(1), fb_weight).unflatten(-1, (heads, -1))
-        o = KimiK3SglKdaVerifyBaseline().baseline(
-            mixed_qkv=mixed_qkv,
+        a = kda_f_b_gemm_hip(f_a.flatten(1), fb_weight).unflatten(-1, (heads, -1))
+        o = KdaChainVerifyRingBaseline().baseline(
+            mixed_qkv=mixed_qkv.flatten(1),
             conv_weight=conv_weight,
             conv_state=conv_state,
             cache_indices=cache_indices,
             conv_window=conv_window,
             window_indices=window_indices,
             a=a,
-            b=b,
+            b=b[..., 0],
             a_log=a_log,
             dt_bias=dt_bias,
             ssm_state=ssm_state,

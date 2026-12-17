@@ -110,6 +110,18 @@ def print_diagnostics():
             print("AKLR_DIAG", line[:2000])
 
 
+class NoGpu(RuntimeError):
+    """No node took the pod in the minutes the job waits for one (SAFE_PENDING_MINUTES)."""
+
+
+def report_no_gpu(error, reports):
+    """Leave why no GPU ran the job where the job's later steps look, and fail the step."""
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "NOT_RUN").write_text(f"{error}\n")
+    print(f"::warning::NOT_RUN, {error}")
+    return 1
+
+
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = "https://global.primus-safe.amd.com/api/v1/workloads"
@@ -119,6 +131,7 @@ class Deployment:
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
     WORKSPACE = "crusoe-hyperloom-cicd"
+    pending = None  # the minutes a job in SAFE_WORKSPACE waits for a node there
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
@@ -173,22 +186,31 @@ class Deployment:
         memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
         if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
             raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
+        # SAFE_WORKSPACE, a workspace people develop in: the job asks as they do, at the default priority and with no
+        # exemption from the low-use stop, and waits in its queue for at most SAFE_PENDING_MINUTES.
+        workspace = env.get("SAFE_WORKSPACE", self.WORKSPACE)
+        own = workspace == self.WORKSPACE
+        if not own:
+            if not env.get("SAFE_PENDING_MINUTES", "").isdigit():
+                raise ValueError(
+                    "A job in SAFE_WORKSPACE names SAFE_PENDING_MINUTES, the minutes it waits for a node"
+                )
+            self.pending = int(env["SAFE_PENDING_MINUTES"])
         payload = dict(
             workloadId=self.name,
             displayName=self.name,
-            workspaceId=self.WORKSPACE,
+            workspaceId=workspace,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
             resources=[dict(self.RESOURCES, memory=memory)],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
             entryPoints=[base64.b64encode(command.encode()).decode()],
-            priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]],
-            # SaFE counts from the dispatch, the wait for a node included, and the pod limits the
-            # tests itself: this only stops a Deployment no job deleted, at the job's own limit.
+            priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]] if own else 0,
+            # SaFE counts from the workload's start, the wait in the queue not included (Primus-SaFE's
+            # SaFE/docs/apis/workload.md), and the pod limits the tests itself: this only stops a Deployment no job
+            # deleted.
             timeout=int(limit) * 60,
-            # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
-            lowUtilizationExempt=True,
             env=dict(
                 passed,
                 TIMEOUT_MINUTES=env["TIMEOUT_MINUTES"],
@@ -199,13 +221,20 @@ class Deployment:
                 SGLANG_SET_CPU_AFFINITY="0",
             ),
         )
+        if own:
+            # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
+            payload["lowUtilizationExempt"] = True
+        else:
+            # SaFE removes it from the queue five minutes after the job gives up, should no job delete it.
+            payload["pendingTimeout"] = (self.pending + 5) * 60
         self.api("POST", payload=payload)
         # SaFE answers 404 for the first moments after it accepts a workload.
         for _ in range(30):
             if self.api("GET", "/" + self.name, allow=(404,)):
                 break
             time.sleep(2)
-        print(f"🚀 Workload {self.name} in {env['IMAGE']} at {env['AKLR_GPU_PRIORITY']} priority")
+        priority = env["AKLR_GPU_PRIORITY"] if own else "default"
+        print(f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {priority} priority")
 
     def delete(self):
         # Twice: SaFE does not see a workload for the first moments after it accepts one, and
@@ -220,6 +249,7 @@ class Deployment:
         reports.mkdir(parents=True, exist_ok=True)
         shown = pod = boot = ""
         printed = deadline = 0
+        placed = time.time() + 60 * (self.pending or 0)
         while True:
             state = self.api("GET", "/" + self.name, allow=(404,))
             if not state or state["phase"] in {"Stopped", "Failed", "Succeeded"}:
@@ -246,6 +276,8 @@ class Deployment:
             elif pods and pods[0].get("hostIP"):
                 # On its node, the queue behind it: this limits an image that never arrives.
                 deadline = deadline or time.time() + 60 * 60
+            elif self.pending is not None and time.time() > placed:
+                raise NoGpu(f"no node took the pod in {self.pending} minutes: {status}")
             if status != shown:
                 print(f"⏳ Workload {self.name}: {status}")
                 shown = status
@@ -350,5 +382,9 @@ if __name__ == "__main__":
         Deployment().delete()
     else:
         deployment = Deployment()
-        deployment.create(Path(sys.argv[1]).read_text())
-        sys.exit(deployment.collect(Path(os.environ["RUNNER_TEMP"], "gpu-reports")))
+        reports = Path(os.environ["RUNNER_TEMP"], "gpu-reports")
+        try:
+            deployment.create(Path(sys.argv[1]).read_text())
+            sys.exit(deployment.collect(reports))
+        except NoGpu as error:
+            sys.exit(report_no_gpu(error, reports))
