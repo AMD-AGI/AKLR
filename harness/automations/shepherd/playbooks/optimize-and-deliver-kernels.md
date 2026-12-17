@@ -20,27 +20,18 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 }
 ```
 
-Before any safe output, check the file with the `progress.read_status` that the safe-output gate
-runs. Run this from the checkout root.
+When this pass writes a new request (no accepted request run, or changed text the owner relabeled),
+run the gate's new-request check from the checkout root before any safe output.
 
 ```bash
-python3 -I - /tmp/gh-aw/cache-memory/request.json <<'PY'
-import json
-import sys
-from datetime import datetime, timezone
-
-sys.path.insert(0, "harness/automations/shepherd/scripts")
-from campaign.progress import read_status
-
-with open(sys.argv[1]) as request:
-    read_status(json.load(request), datetime.now(timezone.utc))
-print("request.json passes progress.read_status")
-PY
+python3 -I harness/automations/shepherd/scripts/campaign/manager.py check-request /tmp/gh-aw/cache-memory/request.json --issue <issue>
 ```
 
-If it fails, remove or correct the fields its error names and rerun it until it passes. Keep every
-explicit limit it accepts. State the comparator and statistic in `goal`, and record per-target
-attempt limits such as one attempt per target in the working notes.
+If it fails, correct the fields its error names and rerun it until it passes. State the comparator
+and statistic in `goal`, and record per-target attempt limits such as one attempt per target in the
+working notes. Never remove, raise or replace an explicit limit to pass. If the check refuses a
+requested limit, explain in `add_comment` which limit Shepherd cannot honor and set `shepherd:idle`.
+Plan-only passes and reroutes of an unchanged accepted request skip this check.
 
 - Record the UTC start and full baseline SHA. Resolve every schema there, its backend and op
   benchmark ranks. Empty `kernel.sources` means `new`, otherwise `reoptimize`. Explain exclusions
