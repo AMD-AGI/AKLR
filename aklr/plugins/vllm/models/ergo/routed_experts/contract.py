@@ -75,7 +75,7 @@ ERGO_ROUTED_EXPERTS = OpContract(
     ),
     op_type="routed_experts",
     axes={
-        "n_tokens": axis("Rows of the step.", 1, 1024, is_var=True),
+        "n_tokens": axis("Rows of the step: a decode step's, or a prefill step's.", 1, 32768, is_var=True),
         "topk": axis("Routes per row.", 1, 32),
         "model_dim": axis("The experts' hidden size.", 256, 16384, multiple_of=256),
         "inter_dim": axis("Expert intermediate size on this rank.", 256, 16384, multiple_of=256),
