@@ -2,9 +2,10 @@
 set -euo pipefail
 state=$(mktemp -d)
 cd "$state"
-export TMPDIR=$state XDG_CACHE_HOME=$state/cache PYTHONDONTWRITEBYTECODE=1
+export TMPDIR=$state HOME=$state/home XDG_CACHE_HOME=$state/cache PYTHONDONTWRITEBYTECODE=1
+export AITER_ROOT_DIR=$state/aiter-root
 export AITER_JIT_DIR=$state/aiter FLYDSL_RUNTIME_CACHE_DIR=$state/flydsl TRITON_CACHE_DIR=$state/triton
-mkdir claims results
+mkdir claims results home aiter-root
 finish() {
   local code=$?
   cd "$state/results"

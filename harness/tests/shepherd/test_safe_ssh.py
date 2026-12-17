@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -147,7 +148,10 @@ def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
 
 @pytest.mark.parametrize(
     ("gpu", "code", "seen"),
-    [(True, 17, b"clone-failed"), (False, 1, b"no ROCm GPU")],
+    [
+        (True, 17, rb"writable /\S+/tmp\.\w+/home /\S+/tmp\.\w+/aiter-root\n.*clone-failed"),
+        (False, 1, rb"no ROCm GPU"),
+    ],
 )
 def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, gpu, code, seen):
     image = tmp_path / "image"
@@ -168,7 +172,11 @@ def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, g
     (site / "triton.py").write_text("__version__ = '3.8.0'\n")
     fake = tmp_path / "fakes/git"
     fake.parent.mkdir()
-    fake.write_text("#!/bin/sh\nprintf '%3000s\\n' x\necho clone-failed >&2\nexit 17\n")
+    fake.write_text(
+        "#!/bin/sh\nprintf '%3000s\\n' x\n"
+        'touch "$HOME/probe" && mkdir -p "$AITER_ROOT_DIR/build" && echo "writable $HOME $AITER_ROOT_DIR"\n'
+        "echo clone-failed >&2\nexit 17\n"
+    )
     fake.chmod(0o755)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz"):
@@ -179,7 +187,7 @@ def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, g
         capture_output=True,
         env={"PATH": f"{fake.parent}:{image}/bin:/usr/bin:/bin", "TMPDIR": str(tmp_path)},
     )
-    assert result.returncode == code and seen in result.stderr
+    assert result.returncode == code and re.search(seen, result.stderr, re.S)
     assert len(result.stderr) <= 2000
 
 
