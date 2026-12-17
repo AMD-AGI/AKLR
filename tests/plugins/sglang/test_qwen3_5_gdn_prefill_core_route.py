@@ -118,15 +118,17 @@ def metadata(sequences=2, rows=ROWS):
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.23's modules the route imports, as stand-ins; returns its linear attention backend."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns its linear attention backend."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     cache = SimpleNamespace(
         conv=[torch.zeros(9, CONV, 3)], temporal=torch.zeros(9, HEADS, DIM, DIM, dtype=torch.bfloat16)
     )
     backend = Backend(
         forward_metadata=metadata(),
-        req_to_token_pool=SimpleNamespace(mamba2_layer_cache=lambda layer_id: cache),
+        state_layer_cache=lambda layer_id: cache,
         mis_metadata=None,
+        # set while a breakable prefill graph runs sglang's linear extend inside the graph
+        prefill_graph_metadata=None,
         gemms=[],
         quantized=[],
         tracked=[],
@@ -150,15 +152,17 @@ def sglang(monkeypatch):
         backend.quantized.append((x, group_size))
         return torch.zeros(x.shape, dtype=torch.float8_e4m3fn), torch.ones(x.shape[0], 1)
 
-    def eager_on_graph(capture_stub=None):
+    def eager_on_graph(fn=None, on_capture=None, **kwargs):
+        # sglang 1.0.0 records the call while capturing without running it; on_capture is host setup
         def wrap(inner):
             def run(*args):
-                backend.breaks.append((inner, capture_stub, args))
-                return inner(*args)
+                backend.breaks.append((inner, on_capture, kwargs, args))
+                out = inner(*args)
+                assert out is None, "a graph break returns None"
 
             return run
 
-        return wrap
+        return wrap(fn) if fn is not None else wrap
 
     def published():
         if not backend.bcg:
@@ -263,17 +267,29 @@ def test_prefix_cache_tracking_wraps_the_core_op(sglang, ops):
 
 
 def test_a_breakable_graph_runs_the_core_in_an_eager_break(sglang, ops):
-    """While a breakable prefill CUDA graph records the layer, the core runs in an eager break whose
-    stand-in during capture only zeroes the rows; only the break asks the core op, for the batch it
-    runs."""
+    """While a breakable prefill CUDA graph records the layer, the core runs in an eager break that
+    writes the layer's core rows and returns nothing, with no host setup at capture; only the break
+    asks the core op, for the batch it runs."""
     sglang.bcg = True
     prefill(Layer(), sglang)
-    ((inner, stub, args),) = sglang.breaks
+    ((inner, on_capture, options, args),) = sglang.breaks
+    assert on_capture is None and not options
     assert len(ops.core.calls) == 1 and len(ops.core.asked) == 1
-    core = args[3]
-    core.fill_(3)
-    stub(*args)
-    assert not core.any()
+    (norm,) = ops.norm.calls
+    assert norm["core"].data_ptr() == args[3].data_ptr()
+
+
+def test_a_graph_that_runs_sglangs_linear_extend_inside_it_stays_on_sglang(sglang, ops, monkeypatch):
+    """Where sglang captures the linear extend inside the breakable prefill graph (its static tables
+    set), the batch's prefix-cache tracking is in those tables and the layer has no break: the route
+    leaves the layer to sglang."""
+    sglang.bcg = True
+    sglang.prefill_graph_metadata = object()
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert prefill(Layer(), sglang) is FallbackReason.OUT_OF_CONTRACT
+    assert not sglang.breaks and not ops.core.asked and not ops.core.calls and not ops.norm.calls
+    assert not sglang.gemms
 
 
 def test_a_replayed_batch_the_core_op_declines_runs_sglangs_core(sglang, ops):

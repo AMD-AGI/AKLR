@@ -2,8 +2,8 @@
 name: fortnightly-stack-upgrade
 description: >-
   The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull
-  request's CI, not through the foreman. Each Monday that no version was released in the seven days before
-  (every second Monday, while each release is published within days), a script checks for newer SGLang and
+  request's CI. Every second Sunday at 00:00 Beijing time (two days after Friday's
+  release), a script checks for newer SGLang and
   vLLM release images and their aiter; when one is newer its agent adapts AKLR to them in full (stack.json
   and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull
   request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI
@@ -14,7 +14,7 @@ description: >-
 
 on:
   schedule:
-    - cron: "0 1 * * 1"
+    - cron: "0 16 * * 6"
   workflow_run:
     workflows: [AKLR-CI]
     types: [completed]
@@ -24,8 +24,12 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/shepherd.md]
+imports: [shared/agent-base.md, shared/code-lint.md]
 inlined-imports: true
+
+environment:
+  name: shepherd
+  deployment: false
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
@@ -52,6 +56,7 @@ network:
   allowed: [python]
 
 checkout:
+  pull-request: false
   fetch-depth: 0
   fetch: ["upgrade-stack/*"]
 
@@ -83,19 +88,10 @@ steps:
         fi
       fi
       chmod -R a+rX "$STATE_DIR"
-  - name: Install what code-lint checks with
-    env:
-      LINT_ENV: /tmp/gh-aw/agent/lint-env
-      PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
-    run: |
-      python3 -m venv --clear "$LINT_ENV"
-      "$LINT_ENV/bin/python" -m pip install -r requirements.txt
-      "$LINT_ENV/bin/python" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      "$LINT_ENV/bin/python" -m pip install pytest pyyaml
-      "$LINT_ENV/bin/pre-commit" install-hooks
-      chmod -R a+rwX "$LINT_ENV"
 
 tools:
+  bash: [":*"]
+  edit:
   cli-proxy: true
   github: false
   timeout: 600
@@ -139,6 +135,7 @@ safe-outputs:
     target: "*"
     required-labels: [upgrade-stack]
   add-comment:
+    footer: false
     max: 1
     target: "*"
     required-labels: [upgrade-stack]
@@ -216,36 +213,6 @@ jobs:
             echo "decided=$decided"
             jq -r '"phase=\(.phase)", "pr=\(.pr // "")"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
-  doctor:
-    needs: [activation, gate, agent, detection, safe_outputs, push_refused, incomplete]
-    detection-gate: status-only
-    if: always() && contains(needs.*.result, 'failure')
-    runs-on: aklr-shepherd
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-      SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
-      POLICY: harness/automations/shepherd/RESOURCES.md
-    steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - id: app
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-actions: write
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Start the doctor for this run
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 -I "$SHEPHERD" start --config "$POLICY" --doctor-run "$GITHUB_RUN_ID"
 ---
 
 # Stack upgrade
@@ -279,13 +246,8 @@ Each time it finishes, a run starts from the pull request. Read the upstream sou
 versions in a clone of each release's tag under `/tmp/gh-aw/agent`.
 
 `AKLR-CI` starts with `code-lint`, which needs no GPU, and runs no GPU job when it fails. Before the pull
-request opens and before every push, run what it runs (the skill's Checks Before a Push), and open or push
-only when all of it passes. `/tmp/gh-aw/agent/lint-env/bin` holds the `python`, `pre-commit`, `ruff` and
-`pytest` for that, with what `code-lint` installs, so `aklr` imports under that `python`; the runner's own
-`python3` has none of it, and no `pip`. Put that folder first on `PATH` and set
-`PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed. Run the tests the
-runner can with it too, and say what you could not run. A command has ten minutes; start a longer one in
-the background.
+request opens and before every push, run the skill's Checks Before a Push, and open or push only when all of
+it passes. A command has ten minutes; start a longer one in the background.
 
 ## Who instructs you
 
@@ -333,9 +295,6 @@ or `gh`, its answer is in a file here. Under `/tmp/gh-aw/agent/upgrade-stack/` a
 The checkout is `main` with all history, the tags and the `upgrade-stack/*` branches. You have a shell. `gh`
 has no token here: what a run needs of the pull request and its CI is in the files above. No GPU is here.
 `git push` has no credentials here: every write is a safe output, below.
-
-`git status` can show files under `harness/` whose mode alone changed: the runner restored that folder
-without its executable bits. They are not yours. Stage what you changed by path, never everything.
 
 ## How you write
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """record_trace.py - A recorded serving run as an AKLR serving trace (assets/traces/<name>.jsonl.xz).
 
     PYTHONPATH=. python scripts/traces/record_trace.py <run dir> <model>/<run> --page-size 64 --table-pages 16386

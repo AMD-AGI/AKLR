@@ -27,6 +27,8 @@ _LOGGER = logging.getLogger(__name__)
 _VERDICTS: weakref.WeakKeyDictionary[object, dict[int, FallbackReason | None]] = weakref.WeakKeyDictionary()
 # a speculator -> whether its draft-to-target map sends every token to itself
 _SAME_VOCABULARY: weakref.WeakKeyDictionary[object, bool] = weakref.WeakKeyDictionary()
+# vLLM 0.35.0's fused Markov sampling, as the draft's ``sample_sequential`` hook names it: module and method
+_FUSED = ("vllm.models.muse_spark.amd.ops.fused_markov_sampling", "MuseSparkFusedMarkov.sample")
 
 
 @api(MUSE_SPARK_DRAFT_MARKOV_ROUND)
@@ -66,7 +68,7 @@ def muse_spark_draft_markov_finish(
 @vllm_route(
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._generate_draft",
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _sample_sequential(self, num_reqs, head_hidden):
     """The sequential sampling of Muse Spark's DSpark draft with the vocabulary left split over the
@@ -129,17 +131,43 @@ def _same_vocabulary(speculator) -> bool | None:
     return same
 
 
+def _transform(model) -> tuple[float, float | None] | None:
+    """The draft's output transform, (multiplier, soft cap), or None for a draft that states none. vLLM 0.34.0's
+    draft states the two (``output_logit_transform_params``); vLLM 0.35.0's keeps them beside the transform
+    that reads them (``apply_output_logit_transform``: the multiplier, then the soft cap's tanh, in float32)."""
+    stated = getattr(model, "output_logit_transform_params", None)
+    if stated is not None:
+        return stated()
+    if not hasattr(model, "apply_output_logit_transform"):
+        return None
+    multiplier = getattr(model, "output_multiplier", None)
+    return None if multiplier is None else (float(multiplier), getattr(model, "output_soft_cap_temp", None))
+
+
+def _own_sampling(model) -> bool:
+    """Whether the draft samples its rounds with kernels the sharded rounds do not stand in for. vLLM 0.35.0's
+    fused Markov sampling (its default on gfx950) is the loop's round as one launch: still the whole Markov
+    projection and the whole vocabulary on every rank, every round. The sharded rounds take its place, checked
+    against it at a request count's first call as they are against the loop. Any other hook keeps its steps."""
+    own = getattr(model, "sample_sequential", None)
+    if own is None:
+        return False
+    return (getattr(own, "__module__", None), getattr(own, "__qualname__", None)) != _FUSED
+
+
 def _sharded_draft(speculator) -> SimpleNamespace | None:
     """What the sharded rounds read of Muse Spark's replicated, probabilistic draft under TP, or
     None for any other: vLLM's loop then runs."""
     model = speculator.model
-    transform = getattr(model, "output_logit_transform_params", None)
+    transform = _transform(model)
     cache = speculator.draft_logits
     if (
         transform is None
         or getattr(model, "has_recurrent_markov_head", False)
-        # a draft that samples with its own kernels, or cannot leave its logits on the ranks
-        or hasattr(model, "sample_sequential")
+        # a draft that samples with other kernels of its own (its whole sequential sampling, or its Markov chain
+        # alone), or cannot leave its logits on the ranks
+        or _own_sampling(model)
+        or getattr(model, "sample_markov_chain", None) is not None
         or not hasattr(model, "compute_draft_logits_local")
         or speculator._draft_topk is not None
         # the head reads each round's embedding, and the estimator each round's logits
@@ -152,7 +180,7 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         or cache.row_mapping is not None
     ):
         return None
-    multiplier, soft_cap = transform()
+    multiplier, soft_cap = transform
     if soft_cap is None:
         return None
     from vllm.distributed import get_tp_group
@@ -187,6 +215,8 @@ def _operands(speculator, num_reqs, head_hidden, draft) -> SimpleNamespace:
     rounds = speculator.num_speculative_steps
     num_sample = num_reqs * rounds
     sample_hidden = head_hidden[speculator.sample_indices[:num_sample]]
+    # vLLM 0.35.0's draft gives its LM head the hidden states in the head's dtype
+    sample_hidden = sample_hidden.to(getattr(draft.model.lm_head, "params_dtype", sample_hidden.dtype))
     logits = draft.model.compute_draft_logits_local(sample_hidden).view(num_reqs, rounds, draft.n_cols)
     return SimpleNamespace(
         logits=logits,

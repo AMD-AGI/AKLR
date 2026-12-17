@@ -23,6 +23,11 @@ changes. Whether a step is served is decided where the op's operands exist (``_f
 ranks call together (``aklr.plugins.vllm.ranks``), only from what every rank has alike and from verdicts the ranks
 agree on. A step the op does not serve runs vLLM's forward; each distinct reason is logged once, at debug level.
 
+A decode-size step of vLLM 0.35.0 runs on kernels of vLLM's own (``MuseSparkDecodeMoE``) in place of the experts a
+route a row, which the scope's own path still calls. The block op is asked first, as for any step; the scope's own
+path takes such a step only in a layer whose last eager step of that row count the tail op served (``_SERVED``).
+Any other is vLLM's forward, its decode kernels included.
+
 The first eager call of a row count is checked against vLLM's own tail on the same operands (``_checked``), once. In
 a server that call is vLLM's capture warm-up, whose rows are all the same token at the same position: the check
 covers a row's arithmetic and the sum over the ranks on the model's weights, not rows that changed places (the op's
@@ -58,7 +63,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
@@ -76,6 +81,10 @@ _CHECKED: dict[tuple, bool] = {}
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the open contexts, innermost last: one a ``_forward`` in flight
 _CONTEXTS: list[_Context] = []
+# where vLLM has kernels of its own for the step (0.35.0's decode MoE): whether the layer's last step of the row
+# count the scope's path ran had the tail op serve the routes of an experts' route (muse_spark_moe's), by (the layer's
+# id, rows). The same on every rank: both ops' verdicts are agreed
+_SERVED: dict[tuple[int, int], bool] = {}
 
 
 @api(MUSE_SPARK_MOE_TAIL)
@@ -97,7 +106,7 @@ def forget() -> None:
     watches, the logged reasons): the next step agrees anew. For a model reloaded in the process and for tests,
     never under a running step."""
     ranks.forget(_GROUPS)
-    for state in (_SEEN, _CHECKED, _VERDICTS):
+    for state in (_SEEN, _CHECKED, _VERDICTS, _SERVED):
         state.clear()
 
 
@@ -116,6 +125,8 @@ class _Context:
         # vLLM's output buffer, unwritten, and whether its all-reduce was skipped
         self.output: torch.Tensor | None = None
         self.reduce_skipped = False
+        # whether the routes are an experts' route's parked output (muse_spark_moe's), not vLLM's experts' own
+        self.experts_route = False
 
 
 def _once(reason: str) -> None:
@@ -147,18 +158,34 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     return a.data_ptr() == b.data_ptr() and a.shape == b.shape
 
 
+def _decode_kernels(moe, n: int) -> bool:
+    """Whether vLLM runs a step of ``n`` rows of this layer on kernels of its own in place of the experts a route a
+    row (vLLM 0.35.0's ``MuseSparkDecodeMoE``); read from the layer and the row count alone, the same on every
+    rank."""
+    decode_moe = getattr(moe, "decode_moe", None)
+    return decode_moe is not None and decode_moe.kernels(moe, n) is not None
+
+
 @vllm_route(
     "vllm.models.muse_spark.amd.model.MuseSparkDecoderLayer.after_attention",
     "vllm.models.muse_spark.amd.model.MuseSparkMoE.forward",
     versions=_VERSIONS,
     group=_GROUP,
 )
-def _forward(self, hidden_states):
+def _forward(self, hidden_states, shard=None):
     """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
     step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
     finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
-    [n, hidden], the same on every rank."""
-    out = moe_block.block(self, hidden_states)
+    [n, hidden], the same on every rank. A step vLLM 0.35.0 keeps by token (``shard``: this rank's rows) is vLLM's
+    forward, as is a step its decode MoE has kernels for (``decode_moe``) in a layer whose last step of the row
+    count here the tail op did not serve, or served on vLLM's experts rather than an experts' route's output.
+    Where the layer all-reduces the experts' output itself (``defer_reduce``) rather than the runner, the op's
+    reduce stands for the layer's."""
+    if shard is not None:
+        _once("a step whose stream vLLM keeps by token")
+        return FallbackReason.OUT_OF_CONTRACT
+    # the block's first call is checked against vLLM's own forward of the layer, its decode kernels included
+    out = moe_block.block(self, hidden_states, lambda rows: original(_forward)(self, rows))
     if not isinstance(out, FallbackReason):
         return out
     n = hidden_states.shape[0]
@@ -185,6 +212,16 @@ def _forward(self, hidden_states):
     if failed:
         _once(f"out of contract ({', '.join(failed)})")
         return FallbackReason.OUT_OF_CONTRACT
+    capturing = torch.cuda.is_current_stream_capturing()
+    # vLLM's own kernels for the step: the path below runs the experts a route a row instead, so it takes the step
+    # only where its last step of the layer and row count had both the experts' route and the tail op serve
+    decode_kernels, served = _decode_kernels(self, n), _SERVED.get((id(self), n))
+    if decode_kernels and (served is False or (served is None and (capturing or not tail_rows))):
+        _once(
+            f"vLLM's decode MoE kernels take a step of {n} rows "
+            + ("the ops did not serve" if served is False else "no eager step has tried the ops on")
+        )
+        return FallbackReason.OUT_OF_CONTRACT
     context = _Context(self.unpooler.weight) if tail_rows else None
     if context is not None:
         _CONTEXTS.append(context)
@@ -200,17 +237,38 @@ def _forward(self, hidden_states):
     finally:
         if context is not None:
             _CONTEXTS.pop()
+    layer_reduces = bool(getattr(self, "defer_reduce", False))
     if context is None or context.args is None:
-        # the finalize was not deferred: vLLM's own finalize and all-reduce ran
+        # the finalize was not deferred: vLLM's own finalize and all-reduce ran, or the layer's all-reduce runs
+        if decode_kernels:
+            _SERVED[(id(self), n)] = False
+            if capturing:
+                # the graph keeps the experts a route a row where vLLM's forward would have run its decode kernels
+                _LOGGER.warning(
+                    "aklr %s: a step of %d rows the op served eagerly is not served inside a graph capture; the "
+                    "graph runs vLLM's experts a route a row, not its decode MoE kernels",
+                    _WHAT,
+                    n,
+                )
+        if layer_reduces:
+            from vllm.distributed import tensor_model_parallel_all_reduce
+
+            experts_out = tensor_model_parallel_all_reduce(experts_out)
         out, _ = self.unpooler(experts_out)
         return out
-    if not (context.reduce_skipped and _same_buffer(experts_out, context.output)):
+    if not ((layer_reduces or context.reduce_skipped) and _same_buffer(experts_out, context.output)):
         raise RuntimeError(
             f"aklr {_WHAT}: vLLM's MoE did not hand the deferred finalize's buffer through its all-reduce "
             f"(AKLR_DISABLE={_ID} runs vLLM's tail)"
         )
-    if _CHECK and not torch.cuda.is_current_stream_capturing() and context.point not in _CHECKED:
-        return _checked(context, n)
+    if decode_kernels:
+        # vLLM's experts a route a row under the tail op are no trade for its decode kernels
+        _SERVED[(id(self), n)] = context.experts_route
+    if _CHECK and not capturing and context.point not in _CHECKED:
+        out = _checked(context, n)
+        if decode_kernels and not _CHECKED[context.point]:
+            _SERVED[(id(self), n)] = False
+        return out
     return ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
 
 
@@ -237,7 +295,7 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
             norm is None or not norm.has_weight or not norm.applies_weight_before_norm,
         ),
         # experts that leave other ranks' routes unwritten: vLLM's finalize masks them
-        ("routes masked by an expert map", getattr(self, "take_route_expert_map", None) is not None),
+        ("routes masked by an expert map", _masked(self)),
         ("no output buffer", output is None),
     )
     failed = [name for name, bad in checks if bad]
@@ -251,8 +309,8 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
     tp = get_tp_group()
     parked = self.take_route_output
     # the experts' own buffer unless a route parked its output: read without taking it, vLLM's finalize takes it
-    routed = getattr(getattr(parked, "__self__", None), "_route_output", None) if parked is not None else None
-    routed = (fused_expert_output if routed is None else routed).view(n, topk, -1)
+    own = getattr(getattr(parked, "__self__", None), "_route_output", None) if parked is not None else None
+    routed = (fused_expert_output if own is None else own).view(n, topk, -1)
     kwargs = {
         "tp_size": tp.world_size,
         "eps": float(norm.variance_epsilon),
@@ -289,13 +347,25 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
     context.args, context.kwargs, context.point = args, kwargs, point
     context.group, context.output = group, output
     context.vllm = (self, routed, topk_weights, topk_ids)
+    context.experts_route = own is not None
     return output
+
+
+def _masked(reducer) -> bool:
+    """Whether the finalize masks the routes by an expert map: one the experts parked with them (vLLM 0.35.0 hands
+    every reducer the experts' own taker of it, which returns None where none was parked), or another taker than
+    the experts' own (the experts' route's, for the routes of muse_spark_moe_owned)."""
+    take = getattr(reducer, "take_route_expert_map", None)
+    if take is None:
+        return False
+    experts = getattr(take, "__self__", None)
+    return experts is None or getattr(experts, "_route_expert_map", None) is not None
 
 
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner._maybe_reduce_final_output",
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.tensor_model_parallel_all_reduce",
-    versions=_VERSIONS,
+    versions=("0.34.0", "0.35.0"),
     group=_GROUP,
 )
 def _all_reduce(input_):

@@ -127,7 +127,7 @@ def _first_served(ops, *args, **kwargs):
     return first
 
 
-@sglang_route(f"{_GATED_RESIDUAL}.mix", versions=("0.5.23",))
+@sglang_route(f"{_GATED_RESIDUAL}.mix", versions=("0.5.23", "1.0.0"))
 def _mix(self, hyper_input, normalized_input=None):
     # a gate stream (sglang's CUDA decode path) prepares partials no contract states; a mixer
     # without the mix weights, or norms over the whole width, are not this op
@@ -175,7 +175,7 @@ def _mix(self, hyper_input, normalized_input=None):
     return mixed, (hyper_input, normalized_input, None)
 
 
-@sglang_route(f"{_GATED_RESIDUAL}.combine_and_normalize", versions=("0.5.23",))
+@sglang_route(f"{_GATED_RESIDUAL}.combine_and_normalize", versions=("0.5.23", "1.0.0"))
 def _combine_and_normalize(self, block_output, residuals, next_norm):
     hyper_input, normed, partials = residuals
     # sglang's own fused write-back (CUDA, with partials) or no next norm to fuse: sglang's code
@@ -235,6 +235,26 @@ def _combine_norm_down(self, next_norm, args):
         return None
     down, up = mixer.input_mix_weight_down.weight, mixer.input_mix_weight_up.weight
     hyper_input = args[0]
+    # a count the logits pair takes: the next mix projects the streams it reads itself, down and injection together,
+    # and its write-back reads the logits in place of the streams
+    inject = getattr(mixer, "block_inject_weight", None)
+    if (
+        inject is not None
+        and hc_mix_inject_prefill.fallback_reason(
+            hyper_input, down, inject.weight, up, hc_count=self.hc_count
+        )
+        is None
+    ):
+        logits = torch.empty(
+            (hyper_input.shape[0], self.hc_count), dtype=torch.float32, device=hyper_input.device
+        )
+        if (
+            hc_combine_norm_logits_prefill.fallback_reason(
+                *args[:2], logits, *args[4:], hc_count=self.hc_count
+            )
+            is None
+        ):
+            return None
     call = (*args[:5], down, args[5])
     # asked without t: a write-back the op does not take (a prefill chunk, the op turned off) allocates none
     if hc_combine_norm_down.fallback_reason(*call, hc_count=self.hc_count) is not None:

@@ -25,7 +25,7 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
 # the sglang releases whose aiter backend the packed verify query was run on
-_PACKED_QUERY_VERSIONS = ("0.5.23",)
+_PACKED_QUERY_VERSIONS = ("1.0.0",)
 
 
 def _once(reason: str) -> None:
@@ -113,7 +113,7 @@ def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_s
 def kimi_k3_dcp_verify_exchange(part, lse, empty, gate=None, tp_size=1, base_e=True, out=None): ...
 
 
-@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("1.0.0",))
 def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
@@ -121,17 +121,43 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     ``TAIL_ROWS_MIN`` to ``TAIL_ROWS_MAX`` rows whose collectives kimi_k3_reduce_scatter and
     kimi_k3_all_gather serve runs the tail on this rank's eighth of the rows instead
     (``_tail_on_rows``), off the op's partial sums or, where the op does not serve, sglang's."""
+    return _latent_moe_block(self, hidden_states, prefix_sum, hip=False)
+
+
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused_hip", versions=("1.0.0",))
+def _forward_fused_hip(self, hidden_states, *, prefix_sum):
+    """_forward_fused as sglang runs it on gfx950 (KimiK3MoEHipMixin): the op's partial sums, then the tail the
+    block takes there, sglang's: its row-sharded tail, its column-split up projection, or the single all-reduce
+    with the next layer's attention read or the fused latent tail. The tail on this rank's eighth of the rows by
+    kimi_k3_reduce_scatter and kimi_k3_all_gather is taken as on _forward_fused, but for a block whose residual
+    the decoder layer handed on this rank's rows or whose stream the next layers read on them."""
+    return _latent_moe_block(self, hidden_states, prefix_sum, hip=True)
+
+
+def _latent_moe_block(moe, hidden_states, prefix_sum, *, hip: bool):
+    """KimiK3MoE._forward_fused (``hip``: _forward_fused_hip) with kimi_k3_latent_moe for its partial sums."""
     if moe_blocks.runtime_falls_back():
         return FallbackReason.OUT_OF_CONTRACT
     num_tokens, hidden_size = hidden_states.shape
     # once the ranks have agreed the collectives do not serve, sglang's single all-reduce
-    on_rows = _tail_on_rows_taken(self, num_tokens) and TAIL_OPS.get(hidden_states.device, True)
-    op_falls_back = latent_moe_falls_back(self)
+    on_rows = _tail_on_rows_taken(moe, num_tokens) and TAIL_OPS.get(hidden_states.device, True)
+    # gfx950: sglang's own tail on a rank's rows (padded to the TP size), and its column-split up projection
+    row_sharded, up_proj_cols = False, None
+    if hip:
+        from sglang.srt.models.kimi_k3_amd import moe as hip_moe
+
+        on_rows = (
+            on_rows and not moe._row_stream and (prefix_sum is None or prefix_sum.shape[0] == num_tokens)
+        )
+        row_sharded = moe._row_sharded_tail_eligible(num_tokens, prefix_sum is not None)
+        if num_tokens >= hip_moe._UP_PROJ_COLUMN_SPLIT_MIN_TOKENS and not row_sharded:
+            up_proj_cols = moe._prefill_up_proj_cols
+    op_falls_back = latent_moe_falls_back(moe)
     if op_falls_back and not on_rows:
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.models import kimi_k3
 
-    latent_dim = self.moe_hidden_size
+    latent_dim = moe.moe_hidden_size
 
     def partial_sums(rows):
         with kimi_k3.use_symmetric_memory(
@@ -144,9 +170,12 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
             buf[rows * latent_dim :].view(rows, hidden_size),
         )
 
+    def padded_to(tp_size):
+        return num_tokens + -num_tokens % tp_size
+
     # on a rank's rows the block is padded to a multiple of the TP size with zero rows, which the
     # reduce-scatter carries and the all-gather's slice drops
-    padded = num_tokens + (-num_tokens % TAIL_TP_SIZE if on_rows else 0)
+    padded = padded_to(TAIL_TP_SIZE if on_rows else moe.tp_size if row_sharded else 1)
     buf, latent_all, shared_all = partial_sums(padded)
     tail = _tail_calls(latent_all, shared_all) if on_rows else None
     if tail is not None and not _tail_collectives(*tail):
@@ -154,8 +183,8 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
         tail, on_rows = None, False
         if op_falls_back:
             return FallbackReason.OUT_OF_CONTRACT
-        if padded > num_tokens:
-            padded = num_tokens
+        if padded != padded_to(moe.tp_size if row_sharded else 1):
+            padded = padded_to(moe.tp_size if row_sharded else 1)
             buf, latent_all, shared_all = partial_sums(padded)
     if padded > num_tokens:
         latent_all[num_tokens:].zero_()
@@ -164,24 +193,24 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     shared = shared_all[:num_tokens]
     out = FallbackReason.OUT_OF_CONTRACT
     if not op_falls_back:
-        experts = self.experts
+        experts = moe.experts
         out = kimi_k3_latent_moe(
             hidden_states=hidden_states,
-            front_weight=self._front_w,
-            correction_bias=self.gate.e_score_correction_bias,
+            front_weight=moe._front_w,
+            correction_bias=moe.gate.e_score_correction_bias,
             w1=experts.w13_weight,
             w1_scale=experts.w13_weight_scale,
             w2=experts.w2_weight,
             w2_scale=experts.w2_weight_scale,
-            shared_w2=self.shared_experts.down_proj.weight,
-            topk=self.topk.topk_config.top_k,
+            shared_w2=moe.shared_experts.down_proj.weight,
+            topk=moe.topk.topk_config.top_k,
             latent=latent,
             shared=shared,
         )
     if isinstance(out, FallbackReason):
         if not on_rows:
             return out
-        _sglang_partial_sums(self, hidden_states, latent, shared)
+        _sglang_partial_sums(moe, hidden_states, latent, shared)
     if on_rows:
         if "tail_on_rows" not in _SEEN:
             _SEEN.add("tail_on_rows")
@@ -191,12 +220,39 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
             _LOGGER.info(
                 "aklr kimi_k3 MoE tail on a rank's eighth of %d rows padded to %d", num_tokens, padded
             )
-        return _tail_on_rows(self, *tail, prefix_sum, num_tokens)
+        return _tail_on_rows(moe, *tail, prefix_sum, num_tokens)
+    if row_sharded:
+        return moe._row_sharded_tail(latent_all, shared_all, num_tokens, prefix_sum)
+    if up_proj_cols is not None:
+        return moe._column_split_tail(latent, shared, prefix_sum, cols=up_proj_cols)
     latent_numel = num_tokens * latent_dim
-    buf = self._reduce_latent_and_shared(buf)
-    latent = self._latent_norm(buf[:latent_numel].view(num_tokens, latent_dim))
-    up, _ = self.routed_expert_up_proj(latent)
-    return kimi_k3._add3(up, buf[latent_numel:].view(num_tokens, hidden_size), prefix_sum, prefetch_bc=True)
+    buf = moe._reduce_latent_and_shared(buf)
+    latent = buf[:latent_numel].view(num_tokens, latent_dim)
+    shared = buf[latent_numel:].view(num_tokens, hidden_size)
+    if hip:
+        stream = _hip_latent_tail(moe, latent, shared, prefix_sum)
+        if stream is not None:
+            return stream
+    up, _ = moe.routed_expert_up_proj(moe._latent_norm(latent))
+    return kimi_k3._add3(up, shared, prefix_sum, prefetch_bc=True)
+
+
+def _hip_latent_tail(moe, latent, shared, prefix_sum):
+    """_forward_fused_hip's tail after the single all-reduce where it is not the plain one: the column-parallel tail
+    whose all-gather stages the next layer's attention read, or the fused latent tail kernel; else None."""
+    if moe.next_attn_read is not None:
+        stream = moe._column_tail_and_next_read(latent, shared, prefix_sum)
+        if stream is not None:
+            return stream
+    if not moe._fused_latent_tail_eligible:
+        return None
+    from sglang.srt.models.kimi_k3_amd import moe as hip_moe
+
+    tail, up_weight = hip_moe.kimi_k3_latent_tail_hip, moe.routed_expert_up_proj.weight
+    if not tail.supports_latent_tail(latent, up_weight, shared, prefix_sum):
+        return None
+    norm = moe.routed_expert_norm
+    return tail.k3_latent_tail(latent, norm.weight, norm.variance_epsilon, up_weight, shared, prefix_sum)
 
 
 # A prefill block's rows from which the MoE tail runs on a rank's eighth of them: ATOM's floor for the same split
@@ -205,13 +261,13 @@ TAIL_ROWS_MIN = 4096
 # the most rows the collectives' contracts take (n_tokens), the block padded
 TAIL_ROWS_MAX = 65536
 TAIL_TP_SIZE = 8
-# the sglang release whose single-collective branch _sglang_partial_sums repeats
-_TAIL_ROWS_VERSIONS = ("0.5.23",)
+# the sglang release whose partial sums _sglang_partial_sums repeats
+_TAIL_ROWS_VERSIONS = ("1.0.0",)
 
 
 def _tail_on_rows_taken(moe, num_tokens: int) -> bool:
     """Whether the MoE tail runs on this rank's eighth of the rows: an eager block of
-    TAIL_ROWS_MIN to TAIL_ROWS_MAX rows (padded) at TP8 on sglang 0.5.23's single-collective branch (no K3 all-reduce
+    TAIL_ROWS_MIN to TAIL_ROWS_MAX rows (padded) at TP8 on sglang 1.0.0's single-collective branch (no K3 all-reduce
     fusion), with a latent norm and an unquantized up projection."""
     import torch
     from sglang.srt.layers.communication import k3_ar_fusion
@@ -234,19 +290,10 @@ def _tail_on_rows_taken(moe, num_tokens: int) -> bool:
 
 
 def _sglang_partial_sums(moe, hidden_states, latent, shared) -> None:
-    """sglang 0.5.23's _forward_fused up to its single collective: the merged front, then the
-    shared experts into ``shared`` and the routed ones into ``latent``, both TP-partial."""
-    import torch
-    from sglang.srt.models import kimi_k3
-
-    fused = kimi_k3._k3_bf16_gemm(
-        hidden_states, moe._front_w, out_dtype=torch.float32 if moe._front_fp32 else None
-    )
-    gate_up, router_logits, routed_input = torch.split(fused, moe._front_sizes, dim=-1)
-    if hidden_states.shape[0] > 1 and kimi_k3._is_hip and not kimi_k3._aiter_k3_opt:
-        router_logits = router_logits.contiguous()
-    if moe._moe_front_needs_dense_bf16:
-        routed_input = routed_input.to(hidden_states.dtype).contiguous()
+    """sglang 1.0.0's _forward_fused (and _forward_fused_hip) up to its single collective: the merged front, then the
+    shared experts into ``shared`` and the routed ones into ``latent``, both TP-partial. (_forward_fused_hip's cast
+    of the routed input riding the shared SiTU launch gives the same bf16 values as the front's own.)"""
+    gate_up, router_logits, routed_input = moe._fused_front(hidden_states)
     moe._forward_shared(gate_up, shared)
     moe._forward_routed(hidden_states, router_logits, routed_input, latent)
 
@@ -441,9 +488,7 @@ def _experts_fall_back(experts) -> bool:
     )
 
 
-@sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core", versions=("0.5.22", "0.5.23")
-)
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core", versions=("1.0.0",))
 def _forward_absorb_rocm_core(
     self,
     q_pe,
@@ -603,20 +648,24 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
     rows its projected-first schema serves, on the merged latent, then kimi_k3_mla_vc_output_gate where AKLR serves
     it; from them on, every head's partial projected by its W_UV first (one bmm over the group's heads: the merge is
     linear) and the values exchanged with the gate, a quarter of the bytes and no absorption after it. Where AKLR
-    serves neither, sglang's steps as it runs them, the partials going to the all-to-all's pack as the backend
-    returns them (it takes any strides)."""
+    serves neither, sglang's steps as it runs them: its own projection before the merge where it takes one
+    (``_dcp_project_before_merge``), else the partials going to the all-to-all's pack as the backend returns them (it
+    takes any strides)."""
     from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
+    from sglang.srt.layers.dcp.layout import is_mla_dcp_lse_base_on_e
     from sglang.srt.mem_cache.memory_pool import KVWriteLoc
-    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
-    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
+    from sglang.srt.model_executor.forward_context import get_kv_layers
+    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm
     from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
         resolve_attn_backend,
     )
     from sglang.srt.runtime_context import get_parallel
 
-    get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe)
+    get_kv_layers().layer(attn.attn_mqa.layer_id).store_mla(
+        attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe
+    )
     parallel = get_parallel()
-    base_e = forward_mla.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
+    base_e = is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
     backend = resolve_attn_backend(forward_batch)
     plan = _exchange_plan(attn, q.shape[0], base_e, parallel, backend.forward_metadata)
     if plan is not None:
@@ -634,6 +683,17 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
         plan.call["part"].copy_(attn_output)
         plan.call["lse"].copy_(lse)
         attn_output = _exchanged(plan)
+    elif attn._dcp_project_before_merge():
+        # every head's partial projected by the group's W_UV (sglang's own replica), then the values exchanged
+        projected = dcp_a2a_lse_reduce(
+            attn._dcp_project_partials(attn_output),
+            lse.contiguous(),
+            parallel.dcp_group,
+            is_lse_base_on_e=base_e,
+            comm_backend=parallel.dcp_comm_backend,
+        )
+        output, _ = attn.o_proj(projected.flatten(1, 2))
+        return output
     elif parallel.dcp_comm_backend in ("a2a", "fi_a2a"):
         attn_output = dcp_a2a_lse_reduce(
             attn_output,
@@ -871,8 +931,7 @@ def _scale(device, value: float):
 
 
 @sglang_route(
-    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=("0.5.22", "0.5.23"),
+    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr", versions=("1.0.0",)
 )
 def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     """The backend's DCP target verify. The query _dcp_verify_core packed (float8_e4m3fn at the kernel's
@@ -894,7 +953,7 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     out = q.new_empty((n_rows, kernel_heads, layer.v_head_dim), dtype=self.input_dtype)
     _, lse = aiter_backend.mla_decode_fwd(
         q,
-        self.token_to_kv_pool.get_key_buffer(layer.layer_id).view(-1, 1, 1, layer.qk_head_dim),
+        self.kv_layers.read(layer.layer_id).key().view(-1, 1, 1, layer.qk_head_dim),
         out,
         fm.qo_indptr,
         fm.cprr_kv_indptr,
@@ -925,7 +984,7 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
 
 
 @sglang_route(
-    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp", versions=("0.5.23",)
+    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp", versions=("1.0.0",)
 )
 def _forward_verify_dcp(self, q, k_window, layer, k_descale):
     """The backend's DCP target verify where _dcp_verify_tail asked it to leave the empty-shard masking to
@@ -949,6 +1008,8 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
         or attn.dcp_size > 1
         or attn.is_dcp_mla_decode_phase(forward_batch)
         or attn._skip_rope_for_aiter_fused_mla()
+        # gfx1250: prepare left the rope to the core, which fuses it with the KV write
+        or attn._fuse_rope_for_gfx1250_mla(forward_batch)
         or llama_4_scaling is not None
         or q_nope_unabsorbed is not None
         or attn.next_skip_topk is not None
@@ -965,7 +1026,7 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
 
 
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23", "1.0.0")
 )
 def _forward_normal_core(self, q, k, v, forward_batch, gate=None, key_value_num_tokens=None):
     """A Kimi-K3 prefill without cached prefix on the triton backend: the attention and the
@@ -1022,6 +1083,8 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or torch.cuda.is_current_stream_capturing()
         or type(backend).__name__ != "TritonAttnBackend"
         or backend.enable_deterministic
+        # a DFLASH draft's backend keeps q and the dots in bf16 over its FP8 cache (extend_attention_fwd's bf16_dot)
+        or getattr(backend, "draft_bf16_dot", False)
         or backend.dcp_size > 1
         or forward_batch.extend_seq_lens_cpu is None
         or any(forward_batch.extend_prefix_lens_cpu or ())
@@ -1037,9 +1100,7 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
     )
 
 
-@sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate", versions=("0.5.22", "0.5.23")
-)
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate", versions=("1.0.0",))
 def _compute_output_gate(self, hidden_states):
     """The output gate's projection: the one the layer's MLA front computed (hand_mla_front), else sglang's g_proj on
     ``hidden_states``."""

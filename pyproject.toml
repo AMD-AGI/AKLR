@@ -54,7 +54,9 @@ line-length = 110
 extend-exclude = [
     "aklr/plugins/sglang/monokernels/common",
     "aklr/plugins/sglang/monokernels/deepseek_v41",
-    "aklr/plugins/sglang/monokernels/qwen38_flash_next",
+    # KernelForge's kernel_agents engine (dev-john) and its tests, kept as upstream formats them.
+    "harness/kernelforge/kernel_agents",
+    "harness/kernelforge/tests",
 ]
 force-exclude = true
 
@@ -76,9 +78,11 @@ ignore = [
 "__init__.py" = ["F401"]
 
 [tool.pytest.ini_options]
-# The AgentX tests import the agentx package from benchmarks/perf, the kernels report tests
-# kernels_report from benchmarks/kernels.
-pythonpath = ["benchmarks/perf", "benchmarks/kernels"]
+# The benchmark tests import their packages (agentx, e2e_perf, accuracy, kernels_report, utils)
+# from benchmarks/.
+pythonpath = ["benchmarks"]
+# A marker is registered in a conftest.py; an unregistered one is an error.
+addopts = "--strict-markers"
 
 [tool.coverage.run]
 branch = true

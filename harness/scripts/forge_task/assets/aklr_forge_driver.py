@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import ast
 import faulthandler
+import functools
 import hashlib
 import importlib
 import importlib.util
@@ -30,6 +31,7 @@ LANGUAGE = "@LANGUAGE@"
 # One validate run per kernel serves correctness and the baseline anchor: it also times the baseline, which takes
 # longer than KernelForge allows a single benchmark, so the bench mode times the candidate alone.
 VALIDATE_DIR = Path("@VALIDATE_DIR@")
+SCORED_CASES = frozenset(json.loads("@SCORED_CASES@"))
 WORKSPACE = Path(__file__).resolve().parent
 KERNEL = WORKSPACE / "kernel.py"
 # The package the candidate's sources are imported into, a package made in memory, after the prefix AKLR's builder
@@ -129,7 +131,8 @@ def _publish() -> Path:
     _, _, schema_relative_path, _ = _aklr()
     text, uuid = _candidate_text()
     raw = json.loads(text)
-    path = Path("aklr/plugins/aiter/provider", OP_DIR, schema_relative_path(raw["name"], LANGUAGE, uuid))
+    base = Path(OP_DIR) if "/" in OP_DIR else Path("aklr/plugins/aiter/provider", OP_DIR)
+    path = base / schema_relative_path(raw["name"], LANGUAGE, uuid)
     (AKLR_ROOT / path).parent.mkdir(parents=True, exist_ok=True)
     (AKLR_ROOT / path).write_text(text, encoding="utf-8")
     return path
@@ -139,23 +142,43 @@ def _platform_failed(report: dict) -> bool:
     return any(f["code"] == "platform_fault" for v in report["validators"] for f in v.get("findings", []))
 
 
+@functools.cache
+def _schema_ranks() -> int:
+    registry, *_ = _aklr()
+    from aklr.core.validation import OpBench
+
+    schema = registry.parse_schema(SCHEMA_JSON.read_bytes(), str(SCHEMA_JSON))
+    return OpBench.for_op(schema.op_type).ranks(schema)
+
+
+def _kernel_digest() -> str:
+    sources = sorted(kernel_sources().items())
+    return hashlib.sha256(json.dumps(sources).encode()).hexdigest()[:16]
+
+
 def _report() -> dict:
     """AKLR's validation report for the current kernel, running validate once per kernel and once more when the
     platform failed the run: a tracer fault aborts every workload, and it is the platform's, not the kernel's.
     """
-    sources = sorted(kernel_sources().items())
-    digest = hashlib.sha256(json.dumps(sources).encode()).hexdigest()[:16]
+    digest = _kernel_digest()
     report = _validate(VALIDATE_DIR / digest)
     if _platform_failed(report):
         report = _validate(VALIDATE_DIR / f"{digest}-rerun")
     return report
 
 
-def _validate(out: Path) -> dict:
+def _validate(out: Path, *, validators: str = "audit,bench", extra_args: tuple[str, ...] = ()) -> dict:
     report = out / "report.json"
     if report.is_file():
         return json.loads(report.read_text(encoding="utf-8"))
+    ranks = _schema_ranks()
+    # A driver killed while validate ran left its candidate in the checkout; the marker names it.
+    marker = VALIDATE_DIR / "published_candidate"
+    if marker.is_file():
+        (AKLR_ROOT / marker.read_text(encoding="utf-8").strip()).unlink(missing_ok=True)
     path = _publish()
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(str(path), encoding="utf-8")
     # `python -m` run from the checkout's root imports that checkout's aklr.
     command = [
         sys.executable,
@@ -163,11 +186,12 @@ def _validate(out: Path) -> dict:
         "aklr",
         "validate",
         "--validators",
-        "audit,bench",
+        validators,
         "--devices",
-        "0",
+        "0" if ranks == 1 else f"0-{ranks - 1}",
         "--out",
         str(out),
+        *extra_args,
     ]
     try:
         completed = subprocess.run(
@@ -180,6 +204,7 @@ def _validate(out: Path) -> dict:
     finally:
         # Another kernel's file left in the checkout would be served beside the next one.
         (AKLR_ROOT / path).unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
     if not report.is_file():
         sys.stderr.write(completed.stdout[-3000:] + completed.stderr[-3000:])
         raise SystemExit(f"aklr validate wrote no report (exit {completed.returncode})")
@@ -212,7 +237,10 @@ def _outcomes(report: dict) -> dict[str, dict]:
     from aklr.core.validation.validators.workload_key import WorkloadKey
 
     workloads = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))["workloads"]
-    outcomes = {str(WorkloadKey(w["axes"])): {"incorrect": [], "baseline_ms": None} for w in workloads}
+    outcomes = {
+        str(WorkloadKey(w["axes"])): {"incorrect": [], "baseline_ms": None, "candidate_ms": None}
+        for w in workloads
+    }
     for name in ("audit", "bench"):
         found = _validator(report, name)
         for finding in (*found.get("findings", []), *found.get("demotions", [])):
@@ -230,6 +258,8 @@ def _outcomes(report: dict) -> dict[str, dict]:
         comparison = record.get("comparison")
         if comparison and record.get("versus") == "baseline":
             outcome["baseline_ms"] = statistics.median(comparison["opponent_ms"])
+        if comparison and comparison.get("candidate_ms"):
+            outcome["candidate_ms"] = statistics.median(comparison["candidate_ms"])
     unaudited = _unaudited(report)
     for outcome in outcomes.values():
         rejected = bool(outcome["incorrect"])
@@ -276,6 +306,8 @@ def _write_baseline(path: Path) -> int:
         "case_times": case_times,
         "label": "AKLR baseline",
     }
+    if SCORED_CASES:
+        payload["unscored"] = sorted(case_id for case_id in case_times if case_id not in SCORED_CASES)
     _aklr()
     from aklr.core.platform import env
 
@@ -323,9 +355,26 @@ def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
 
 def _run_bench(warmup: int, iterations: int) -> int:
     """Emit one ``case_ms`` line per workload plus the suite aggregate."""
-    times = _measure_candidate(warmup, max(1, iterations))
+    if _schema_ranks() > 1:
+        outcomes = _outcomes(_report())
+        failed = {
+            case_id: outcome
+            for case_id, outcome in outcomes.items()
+            if outcome["incorrect"] or outcome["candidate_ms"] is None
+        }
+        for case_id, outcome in failed.items():
+            found = " ".join(sorted(set(outcome["incorrect"]))) or "no candidate time"
+            print(f"bench: AKLR timed no correct candidate on {case_id}: {found}", file=sys.stderr)
+        if failed:
+            return 1
+        times = {case_id: outcome["candidate_ms"] for case_id, outcome in outcomes.items()}
+    else:
+        # Each reading of AKLR's graph timer already replays the workload many times. KernelForge's default
+        # --iters 30 would repeat that 30 times per workload and outrun its benchmark timeout on large schemas.
+        times = _measure_candidate(warmup, min(max(1, iterations), 3))
     for case_id, milliseconds in times.items():
-        print(f"case_ms: {case_id} {milliseconds:.6f}")
+        tag = " unscored" if SCORED_CASES and case_id not in SCORED_CASES else ""
+        print(f"case_ms: {case_id} {milliseconds:.6f}{tag}")
     # A schema is served workload by workload, but the loop reads one aggregate: the whole set's time.
     print(f"median_ms: {sum(times.values()):.6f}")
     return 0
@@ -386,6 +435,9 @@ def _load_candidate():
 
 def _run_profile() -> int:
     """Dispatch only the candidate on the largest workload, so a profiler sees its kernels."""
+    if _schema_ranks() > 1:
+        outcomes = _outcomes(_validate(VALIDATE_DIR / f"{_kernel_digest()}-profile"))
+        return 1 if any(outcome["incorrect"] for outcome in outcomes.values()) else 0
     import torch
 
     calls = _calls("cuda")
@@ -540,6 +592,8 @@ def _run_stress(device: str = "cuda") -> int:
     that does not finish is reported as hung and ends the check: the device is still running it. A mutable input is
     put back to what the call alone started from before every stressed call, and the state each call leaves in it is
     compared as an output is."""
+    if _schema_ranks() > 1:
+        return _run_ranked_stress()
     candidate = _load_candidate()
     outputs = _output_names()
     mutable = _mutable_input_names()
@@ -580,10 +634,22 @@ def _run_stress(device: str = "cuda") -> int:
     return 1 if failed else 0
 
 
+def _run_ranked_stress() -> int:
+    op_type = json.loads(SCHEMA_JSON.read_text(encoding="utf-8"))["op_type"]
+    report = _validate(VALIDATE_DIR / f"{_kernel_digest()}-stress", extra_args=("--isolate", op_type))
+    failed = {case_id: outcome for case_id, outcome in _outcomes(report).items() if outcome["incorrect"]}
+    for case_id, outcome in failed.items():
+        print(f"stress: {case_id} {' '.join(sorted(set(outcome['incorrect'])))}")
+    print(f"stress: {'FAIL' if failed else 'PASS'}")
+    return 1 if failed else 0
+
+
 def main() -> int:
     # KernelForge sends SIGUSR1 to a driver that outruns its timeout before killing it: every thread's stack is the
     # only record of where it hung.
     faulthandler.register(signal.SIGUSR1, all_threads=True)
+    # ...then SIGTERM: leaving through SystemExit stops validate and takes the published candidate back out.
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     parser = argparse.ArgumentParser(description=f"KernelForge driver for {SCHEMA_JSON.stem}")
     parser.add_argument("--bench-mode", action="store_true")
     parser.add_argument("--profile-run", action="store_true")
@@ -607,7 +673,7 @@ def main() -> int:
         "--iters",
         type=int,
         default=30,
-        help="readings of AKLR's graph timer per workload",
+        help="upper bound on readings of AKLR's graph timer per workload; at most 3 are taken",
     )
     args, _unknown = parser.parse_known_args()
     if args.publish:

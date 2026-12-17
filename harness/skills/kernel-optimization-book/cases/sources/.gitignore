@@ -1,9 +1,0 @@
-# The whole kernels of a case page are written here, in a folder named after the page, by
-# maintenance/book_sources.py from the delivered files that analysis/cases/<page>.json names: no copy is committed.
-/*/
-# These folders are committed: their kernels were delivered nowhere. A delivered kernel mapped beside them
-# (`sources` of the page's analysis/cases/<page>.json) is named again below its folder, so its written copy stays out.
-!/a8w8_n3072_k5120_m1_16384/
-!/fp8_paged_mqa_logits/
-/fp8_paged_mqa_logits/kernel_3.py
-/fp8_paged_mqa_logits/kernel_4.py

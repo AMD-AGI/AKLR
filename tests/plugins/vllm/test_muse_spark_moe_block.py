@@ -17,6 +17,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark.moe_block import api
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
+from aklr.plugins.vllm.models.muse_spark.moe_tail import api as tail_api
 from tests.op_case import OpCase
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
@@ -351,6 +352,35 @@ def test_a_first_call_that_differs_from_vllm_keeps_the_rows_with_vllm(op):
     assert api.block(layer, rows(16)).shape == (16, HIDDEN)
 
 
+def test_where_the_layer_reduces_the_experts_output_vllms_path_reduces_it_before_the_unpooler(
+    op, monkeypatch
+):
+    """vLLM 0.35.0's layer under expert parallelism with its stream kept by token at prefill (``defer_reduce``)
+    all-reduces the experts' output itself, not its runner: the path the first call is checked against and
+    returns where the check fails does too."""
+    reduced, unpooled = [], []
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"],
+        "tensor_model_parallel_all_reduce",
+        lambda x: reduced.append(x) or x + 1,
+        raising=False,
+    )
+    op.out = torch.full((8, HIDDEN), 3.0, dtype=BF16)
+    layer = moe(defer_reduce=True)
+    weight = layer.unpooler.weight
+
+    def unpooler(x):
+        unpooled.append(x)
+        return torch.ones(x.shape[0], HIDDEN, dtype=BF16), None
+
+    unpooler.weight = weight
+    layer.unpooler = unpooler
+    api.block(layer, rows())
+    # the check's run of vLLM's path, then the one returned: each reduces before its unpooler
+    assert len(reduced) == len(unpooled) == 2
+    assert all(torch.equal(x, r + 1) for x, r in zip(unpooled, reduced, strict=True))
+
+
 def _vllm_out(layer, out):
     """``layer``'s own path answers ``out``."""
     weight = layer.unpooler.weight
@@ -527,10 +557,18 @@ def test_vllms_all_reduce_reduces_for_the_check(op, monkeypatch):
 
 
 def test_the_scope_asks_the_block_first(op, monkeypatch):
-    """A step the block serves never reaches the scope's own path; a step it declines reaches it untouched."""
+    """A step the block serves never reaches the scope's own path; a step it declines reaches it untouched. The
+    first call of a row count is checked against vLLM's own forward of the layer, the one the scope's route saved."""
+    forwards = []
+
+    def vllms_forward(self, hidden_states):
+        forwards.append(hidden_states.shape[0])
+        return torch.ones(hidden_states.shape[0], HIDDEN, dtype=BF16)
+
+    monkeypatch.setattr(tail_api, "original", lambda route: vllms_forward)
     layer, x = moe(), rows()
     out = SCOPE(layer, x)
-    assert out.shape == (8, HIDDEN) and len(op.calls) == 1
+    assert out.shape == (8, HIDDEN) and len(op.calls) == 1 and forwards == [8]
     # the first call ran vLLM's path for its check; the second runs the op alone
     layer.ran.clear()
     assert SCOPE(layer, x).shape == (8, HIDDEN) and layer.ran == []

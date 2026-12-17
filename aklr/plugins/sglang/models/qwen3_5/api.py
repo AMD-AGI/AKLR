@@ -1,9 +1,9 @@
 # Created by OpenAI
-import os
 from functools import cache
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.qwen3_5.contract import (
@@ -17,6 +17,7 @@ from aklr.plugins.sglang.models.qwen3_5.contract import (
     GDN_PREFILL_CORE,
     GDN_PREFILL_GROUP_FP8_QUANT,
     GDN_PREFILL_SIGMOID_GATE,
+    GDN_REPLAY_COMMIT,
     GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
     GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GDN_VERIFY,
@@ -38,6 +39,7 @@ __all__ = [
     "gdn_prefill",
     "gdn_prefill_core",
     "gdn_prefill_group_fp8_quant",
+    "gdn_replay_commit",
     "gdn_prefill_sigmoid_gate",
     "gdn_replay_verify_token_fp8_quant",
     "gdn_sigmoid_norm_token_fp8_quant",
@@ -235,6 +237,25 @@ def gdn_sigmoid_norm_token_fp8_quant(
 ): ...
 
 
+@api(GDN_REPLAY_COMMIT)
+def gdn_replay_commit(
+    checkpoint,
+    ring_d,
+    ring_d_lo,
+    ring_k,
+    ring_k_lo,
+    ring_g,
+    state_indices,
+    replay_indices,
+    write_pos,
+    cache_base,
+    is_flush,
+    accept_lens,
+    track_indices,
+    track_steps,
+): ...
+
+
 @api(GATED_ATTENTION_DECODE_GROUP_FP8_QUANT)
 def gated_attention_decode_group_fp8_quant(
     projected_qkv,
@@ -323,10 +344,10 @@ def gdn_prefill_sigmoid_gate(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("0.5.22", "0.5.23"))
+@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0",))
 def _gdn_forward(self, hidden_states, forward_batch):
-    # sglang 0.5.23 relabels a decode under DP attention a one-token extend, the decode kept as
-    # logical_forward_mode: such a batch stays on sglang (0.5.22 has no logical mode)
+    # sglang relabels a decode under DP attention a one-token extend, the decode kept as
+    # logical_forward_mode: such a batch stays on sglang
     if (
         getattr(forward_batch, "logical_forward_mode", forward_batch.forward_mode)
         != forward_batch.forward_mode
@@ -411,6 +432,10 @@ def _sigmoid_prefill(layer, hidden_states, hidden, forward_batch, backend):
     if torch.cuda.is_available() and torch.cuda.is_current_stream_capturing() and not breakable:
         # another prefill graph would replay this call's sequences
         return FallbackReason.OUT_OF_CONTRACT
+    if breakable and backend.prefill_graph_metadata is not None:
+        # sglang runs the linear extend inside this graph, on static tables that hold the batch's
+        # prefix-cache tracking (forward_metadata does not): the layer has no break to run the op in
+        return FallbackReason.OUT_OF_CONTRACT
     heads, value_dim = layer.attn.num_v_heads, layer.head_v_dim
     width = heads * value_dim
     stand_ins = _projection_stand_ins(_layer_inputs(layer, _layer_cache(backend, layer)), hidden)
@@ -446,7 +471,7 @@ def _sigmoid_prefill(layer, hidden_states, hidden, forward_batch, backend):
 
 
 def _layer_cache(backend, layer):
-    return backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    return backend.state_layer_cache(layer.attn.layer_id)
 
 
 def _core_plan(layer, forward_batch, backend, rows, projections):
@@ -561,17 +586,12 @@ def _prefill_core(layer, qkvz, ba, core, forward_batch):
     )
 
 
-def _zero_core(layer, qkvz, ba, core, forward_batch):
-    """The break's stand-in while the graph is captured: its output is never read."""
-    core.zero_()
-
-
 def _core_break():
     """_prefill_core as an eager break of a breakable prefill CUDA graph (run directly outside one):
-    each replay runs it on the replayed batch."""
+    the capture records it without running it, and each replay runs it on the replayed batch."""
     from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import eager_on_graph
 
-    return eager_on_graph(capture_stub=_zero_core)(_prefill_core)
+    return eager_on_graph(_prefill_core)
 
 
 def _layer_falls_back(layer) -> bool:
@@ -630,7 +650,7 @@ def _prefill_sigmoid_gate(layer, hidden_states, hidden, forward_batch, backend):
     norm: out_proj's own forward takes the op's BF16 rows, whatever it then does with them."""
     from sglang.srt.runtime_context import get_lora
 
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     if (
         get_lora().enable_lora
         or layer.attn.activation != "silu"
@@ -659,7 +679,7 @@ def _prefill(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups
         or sum(lengths) != hidden.shape[0]
     ):
         return FallbackReason.OUT_OF_CONTRACT
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     weight = layer.attn.conv_weights
     arguments = _layer_inputs(layer, cache) | {
         "cache_indices": metadata.mamba_cache_indices,
@@ -707,7 +727,7 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=
     """Graph capture too: sglang's projections, the FP8 op or else the BF16 op (the BF16 op
     alone without ``fp8_groups``), then sglang's state tracking and out_proj."""
     metadata = backend.forward_metadata
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     # ReplaySSM keeps per-slot ring buffers that the ops do not update
     ring = (cache.replayssm_d, cache.replayssm_k, cache.replayssm_g)
     if any(t is not None for t in (*ring, metadata.replayssm_write_pos, metadata.replayssm_force_flush)):
@@ -769,7 +789,7 @@ def _verify(layer, hidden_states, hidden, forward_batch, backend):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     layer_id = layer.attn.layer_id
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer_id)
+    cache = backend.state_layer_cache(layer_id)
     # ReplaySSM keeps no per-draft states
     if cache.intermediate_ssm is None or any(
         getattr(cache, n, None) is not None for n in ("replayssm_d", "replayssm_rawv")
@@ -810,12 +830,12 @@ def _replay_ring(backend, layer):
     """The layer's ReplaySSM spec ring pools when sglang verifies against them as the replay op
     states: GDN's compact records with BF16 high and low parts (a BF16 checkpoint, folded at every
     commit, so no flush row reaches a verify), else None."""
-    pool = getattr(backend.req_to_token_pool, "mamba_pool", None)
+    pool = backend.state_pool
     if pool is None or getattr(pool, "replayssm_cache_base", None) is None:
         return None
     if getattr(pool, "replayssm_is_kda", False) or getattr(pool, "replayssm_spec_fold", False):
         return None
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     ring = tuple(
         getattr(cache, n, None)
         for n in ("replayssm_d", "replayssm_rawv", "replayssm_k", "replayssm_rawk", "replayssm_g")
@@ -865,7 +885,7 @@ def _replay_verify(layer, hidden_states, hidden, forward_batch, backend):
     sequences = rows // _DRAFT_TOKENS
     arguments = _layer_inputs(layer, cache) | {
         "cache_indices": metadata.mamba_cache_indices[:sequences],
-        "replay_indices": forward_batch.req_pool_indices[:sequences],
+        "replay_indices": metadata.replayssm_ring_indices[:sequences],
         "inter_indices": backend.verify_intermediate_state_indices[:sequences],
         "inter_conv": window,
         "ring_d": ring_d,
@@ -895,24 +915,65 @@ def _input_projections(layer, hidden_states):
     """sglang's input projections. Where both are Quark per-token FP8 on a plain BF16 input and
     sglang keeps no packed weight, the activation is quantized once for both: each projection
     quantizes the same rows with the same per-token quantization, so their outputs are sglang's."""
-    from sglang.srt.layers.quantization.fp8_utils import per_token_group_quant_fp8
+    if not _per_token_fp8_projections(layer, hidden_states):
+        return layer._forward_input_proj(hidden_states)
+    return _quantized_once(layer, hidden_states)
 
-    projections = (layer.in_proj_qkvz, layer.in_proj_ba)
-    if (
-        isinstance(hidden_states, tuple)
-        or hidden_states.dtype != torch.bfloat16
-        or getattr(layer, "_fused_in_proj_weight", None) is not None
-        or not all(
+
+def _per_token_fp8_projections(layer, hidden_states) -> bool:
+    """Whether both input projections are Quark per-token FP8 (dynamic activation scales, no bias) on
+    plain BF16 rows, and sglang keeps no packed weight for them."""
+    return (
+        not isinstance(hidden_states, tuple)
+        and hidden_states.dtype == torch.bfloat16
+        and getattr(layer, "_fused_in_proj_weight", None) is None
+        and all(
             _per_token_fp8(p)
             and getattr(p, "input_scale", None) is None
             and getattr(p, "bias", None) is None
             and getattr(p, "weight_scale", None) is not None
-            for p in projections
+            for p in (layer.in_proj_qkvz, layer.in_proj_ba)
         )
-    ):
-        return layer._forward_input_proj(hidden_states)
+    )
+
+
+def _quantized_once(layer, hidden_states):
+    """(qkvz, ba): both projections' GEMMs on one per-token quantization of the rows."""
+    from sglang.srt.layers.quantization.fp8_utils import per_token_group_quant_fp8
+
     values, scales = per_token_group_quant_fp8(hidden_states, group_size=hidden_states.shape[-1])
-    return tuple(_fp8_linear(p, values, scales) for p in projections)
+    return tuple(_fp8_linear(p, values, scales) for p in (layer.in_proj_qkvz, layer.in_proj_ba))
+
+
+# A route with no op behind it: AKLR_DISABLE names it with this id alone.
+ONE_QUANT_ROUTE_ID = "qwen3_5_gdn_in_proj_one_quant@1.0"
+
+
+@sglang_route(
+    # the method, Quark's per-token FP8 linear and apply_fp8_linear's ROCm path are the same code at 1.0.0
+    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
+)
+def _gdn_forward_input_proj(self, hidden_states):
+    """sglang's own GDN input projections (prefill, and what the layer route leaves to sglang) with one
+    per-token quantization of the rows for both, as _input_projections does for a verify: sglang's
+    in_proj_qkvz and in_proj_ba each quantize the same rows. LoRA wraps the projections, whose adapters
+    the shared quantization would bypass; a capture that may run in_proj_ba on sglang's side stream keeps
+    sglang's own."""
+    from sglang.srt.model_executor.runner import get_is_capture_mode
+    from sglang.srt.runtime_context import get_lora
+
+    if ONE_QUANT_ROUTE_ID in env.disabled_contracts():
+        return FallbackReason.DISABLED
+    lora = get_lora()
+    if (
+        lora.enable_lora
+        or lora.lora_paths
+        or not _per_token_fp8_projections(self, hidden_states)
+        or (getattr(self, "alt_stream", None) is not None and get_is_capture_mode())
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    return _quantized_once(self, hidden_states)
 
 
 def _fp8_linear(linear, values, scales):
@@ -934,11 +995,11 @@ def _conv_window_buffer(backend, cache, layer_id):
     """The layer's deduplicated conv window, [rows, conv_dim, draft tokens + 2]: the buffer
     under sglang's overlapping per-step view, which the commit reads; None when sglang keeps
     another layout."""
-    pool = backend.req_to_token_pool
-    buffers = getattr(pool.mamba_pool, "_intermediate_conv_window_phys", None)
+    state = backend.state_layer(layer_id)
+    buffers = getattr(state.view, "_intermediate_conv_window_phys", None)
     if not buffers or len(cache.intermediate_conv_window) != 1:
         return None
-    window, view = buffers[0][pool.mamba2_layer_index(layer_id)], cache.intermediate_conv_window[0]
+    window, view = buffers[0][state.view_layer_id], cache.intermediate_conv_window[0]
     # top-k drafts keep every draft token's window: one more dimension
     if window.dim() != 3:
         return None
@@ -956,10 +1017,11 @@ def _conv_window_buffer(backend, cache, layer_id):
 
 
 def _quantizes_small_m(linear, rows) -> bool:
-    """Whether sglang's block-FP8 GEMM quantizes ``rows`` BF16 rows itself: 0.5.23's fused
-    small-M GEMM on gfx950 (fp8_utils.apply_fp8_linear), which takes no FP8 pair."""
+    """Whether sglang's block-FP8 GEMM quantizes ``rows`` BF16 rows itself: its fused small-M
+    GEMM on gfx950 (fp8_utils.apply_fp8_linear), which takes no FP8 pair."""
     try:
         from sglang.kernels.ops.gemm.smallm_fp8_blockscale_gfx950 import SHAPES
+        from sglang.srt.environ import envs
         from sglang.srt.layers.quantization.fp8_utils import _use_aiter_bpreshuffle_gfx95
     except ImportError:
         return False
@@ -967,7 +1029,7 @@ def _quantizes_small_m(linear, rows) -> bool:
     return (
         _use_aiter_bpreshuffle_gfx95
         and getattr(linear, "bias", None) is None
-        and os.environ.get("SGLANG_ROCM_SMALLM_FP8_BS", "1") != "0"
+        and envs.SGLANG_ROCM_SMALLM_FP8_BS.get()
         and getattr(weight, "is_shuffled", False)
         and any(rows <= max_m for max_m, *_ in SHAPES.get(tuple(weight.shape), ()))
     )
@@ -1028,9 +1090,7 @@ def _no_bias(size, dtype, device):
     return torch.zeros(size, dtype=dtype, device=device)
 
 
-@sglang_route(
-    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("0.5.22", "0.5.23")
-)
+@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("1.0.0",))
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,
     fused_sigmoid_mul), graph capture too, and the prefill of fresh sequences (its
@@ -1058,7 +1118,8 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     op = _attention_op(self.o_proj, rows, decode)
     if op is None:
         return FallbackReason.OUT_OF_CONTRACT
-    key_cache, value_cache = backend.token_to_kv_pool.get_kv_buffer(self.attn.layer_id)
+    # the layer's pools as the backend reads them, once a layer-wise host load-back brought them in
+    key_cache, value_cache = backend.kv_layers.read(self.attn.layer_id).kv()
     arguments = {
         "q_norm_weight": self.q_norm.weight,
         "k_norm_weight": self.k_norm.weight,
@@ -1067,7 +1128,8 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         "key_cache": key_cache,
         "value_cache": value_cache,
         "eps": self.q_norm.variance_epsilon,
-        "scale": backend.scale,
+        # the backend attends at the layer's softmax scale
+        "scale": self.attn.scaling,
     }
     if decode:
         metadata = backend.forward_metadata
@@ -1180,3 +1242,88 @@ def _attention_stand_ins(layer, hidden, positions):
         ),
         "positions": torch.empty_like(positions, memory_format=torch.contiguous_format),
     }
+
+
+@sglang_route(
+    # sglang 0.5.22 has no gdn_replayssm_spec_decode module; 1.0.0 keeps the parameters and calls it from
+    # commit_gdn_replayssm_after_verify in the same module, with the ring rows of the verify (int32) where 0.5.23
+    # hands the request rows (int64)
+    "sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular",
+    versions=("0.5.23", "1.0.0"),
+)
+def _commit_gdn_replayssm_circular(
+    *,
+    checkpoint_state,
+    d_cache,
+    k_cache,
+    g_cache,
+    d_residual_cache,
+    k_residual_cache,
+    state_batch_indices,
+    replay_indices,
+    write_pos,
+    cache_base,
+    is_flush,
+    accept_lens,
+    mamba_track_indices=None,
+    mamba_steps_to_track=None,
+    null_block_id=-1,
+):
+    """sglang's ReplaySSM commit after a verify step: the fold of all GDN layers' rings into their BF16
+    checkpoints (and the track snapshots) by the commit op, then sglang's own cursor reset. Taken with the
+    BF16 low parts of the rings and the mamba track slots, padding at -1, the rings and the cursors their own
+    arrays: sglang 1.0.0's unified memory (--enable-unified-memory) keeps a ring row's records and cursors in
+    one entry, whose strides its kernels take and the op and the reset below do not."""
+    import triton
+
+    if (
+        null_block_id != -1
+        or d_residual_cache is None
+        or k_residual_cache is None
+        or mamba_track_indices is None
+        or mamba_steps_to_track is None
+        or not all(t.is_contiguous() for t in (d_cache, k_cache, g_cache, d_residual_cache, k_residual_cache))
+        or checkpoint_state[0, 0].stride() != checkpoint_state[0, 0].contiguous().stride()
+        or any(t.stride(0) != 1 for t in (state_batch_indices, replay_indices, accept_lens))
+        or any(t.stride(0) != 1 for t in (mamba_track_indices, mamba_steps_to_track))
+        or any(t.stride(0) != 1 for t in (write_pos, cache_base, is_flush))
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    folded = gdn_replay_commit(
+        checkpoint=checkpoint_state,
+        ring_d=d_cache,
+        ring_d_lo=d_residual_cache,
+        ring_k=k_cache,
+        ring_k_lo=k_residual_cache,
+        ring_g=g_cache,
+        state_indices=state_batch_indices,
+        replay_indices=replay_indices,
+        write_pos=write_pos,
+        cache_base=cache_base,
+        is_flush=is_flush,
+        accept_lens=accept_lens,
+        track_indices=mamba_track_indices,
+        track_steps=mamba_steps_to_track,
+    )
+    if isinstance(folded, FallbackReason):
+        return folded
+    from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import (
+        _finish_gdn_replayssm_circular_fold_kernel,
+    )
+
+    rows = state_batch_indices.shape[0]
+    # the cursors' strides are the kernel's defaults at 1.0.0 (1: their own arrays, checked above)
+    _finish_gdn_replayssm_circular_fold_kernel[(1,)](
+        write_pos,
+        cache_base,
+        is_flush,
+        state_batch_indices,
+        replay_indices,
+        rows,
+        stride_indices=state_batch_indices.stride(0),
+        stride_replay_indices=replay_indices.stride(0),
+        MAX_CACHE_LEN=d_cache.shape[-2],
+        BLOCK=triton.next_power_of_2(max(1, rows)),
+        NULL_BLOCK_ID=null_block_id,
+    )
+    return None

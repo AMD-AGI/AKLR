@@ -155,19 +155,30 @@ def _fill(template: str, values: dict[str, str]) -> str:
     return template
 
 
-def _workload_table(schema: Schema) -> str:
+def _workload_table(schema: Schema, scored: tuple[str, ...]) -> str:
     names = list(schema.variable_axes)
+    marked = ["scored"] if scored else []
     rows = [
-        "| case | " + " | ".join(f"`{name}`" for name in names) + " |",
-        "|---" * (len(names) + 1) + "|",
+        "| case | " + " | ".join([*(f"`{name}`" for name in names), *marked]) + " |",
+        "|---" * (len(names) + len(marked) + 1) + "|",
     ]
     for workload in schema.workloads:
-        values = " | ".join(str(workload.axes.get(name, "")) for name in names)
-        rows.append(f"| `{workload.case_id}` | {values} |")
+        values = [str(workload.axes.get(name, "")) for name in names]
+        if scored:
+            values.append("yes" if workload.case_id in scored else "no")
+        rows.append(f"| `{workload.case_id}` | {' | '.join(values)} |")
     return "\n".join(rows)
 
 
-def program_md(schema: Schema, *, aklr_root: Path, language: str, anchor: str, schema_json: Path) -> str:
+def program_md(
+    schema: Schema,
+    *,
+    aklr_root: Path,
+    language: str,
+    anchor: str,
+    schema_json: Path,
+    scored: tuple[str, ...] = (),
+) -> str:
     """The implementer's brief: the task, AKLR's contract for it, and its workloads."""
     constants = ", ".join(f"{k}={v}" for k, v in schema.constant_axes.items())
     return _fill(
@@ -186,7 +197,12 @@ def program_md(schema: Schema, *, aklr_root: Path, language: str, anchor: str, s
             "VARIABLE_AXES": ", ".join(schema.variable_axes) or "none",
             "COMPARE": json.dumps(schema.compare),
             "AKLR_ROOT": str(aklr_root),
-            "WORKLOAD_TABLE": _workload_table(schema),
+            "WORKLOAD_TABLE": _workload_table(schema, scored),
+            "SCORED": (
+                " The score counts only the workloads marked scored below; every workload is still checked."
+                if scored
+                else ""
+            ),
             "ANCHOR": _ANCHORS[anchor],
         },
     )
@@ -200,6 +216,7 @@ def materialize(
     language: str,
     starting_kernel: dict[str, str],
     anchor: str,
+    scored: tuple[str, ...] = (),
 ) -> Run:
     """Create the task directory, the starting kernel's files by name beside the driver. A non-empty directory is
     refused: the first commit takes the whole workspace, leftovers included."""
@@ -218,6 +235,7 @@ def materialize(
             "OP_DIR": schema.op_dir,
             "LANGUAGE": language,
             "VALIDATE_DIR": str(run.validate_dir),
+            "SCORED_CASES": json.dumps(json.dumps(list(scored)))[1:-1],
         },
     )
     run.driver.write_text(driver, encoding="utf-8")
@@ -228,6 +246,7 @@ def materialize(
             language=language,
             anchor=anchor,
             schema_json=run.schema_json,
+            scored=scored,
         ),
         encoding="utf-8",
     )

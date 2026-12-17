@@ -4,9 +4,11 @@
 """AKLR as aiter's kernel plugin: what each selector takes, what it declines, the AKLR call its run
 makes, and, with an aiter that has the plugin interface, the route aiter takes."""
 
+import enum
 import importlib
 import inspect
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
@@ -27,7 +29,7 @@ KERNEL = RunnableMetadata(
     build_type="flydsl", contract_id="any@1.0", schema_name="any_schema", content_hash="0123456789abcdef0123"
 )
 
-# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 78a14ae5d): version, positional parameters
+# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 1bba3f6f): version, positional parameters
 AITER_CONTRACTS = {
     "rmsnorm": (2, ("input", "weight", "epsilon", "use_model_sensitive_rmsnorm")),
     "rmsnorm_with_add": (
@@ -44,7 +46,8 @@ AITER_CONTRACTS = {
         ),
     ),
     "gemm_a8w8_blockscale": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "isBpreshuffled", "split_k")),
-    "gemm_a8w8_blockscale_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "out")),
+    # v2 has no out buffer: a provider allocates its result
+    "gemm_a8w8_blockscale_bpreshuffle": (2, ("XQ", "WQ", "x_scale", "w_scale", "dtype")),
     "gemm_a8w8_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "bias", "dtype", "check")),
     "per_group_quant": (
         1,
@@ -102,8 +105,9 @@ AITER_CONTRACTS = {
         1,
         ("x", "w", "x_scale", "w_scale", "dtype", "y", "config", "skip_reduce", "kernel_type"),
     ),
+    # v2 adds w1_global_scale and w2_global_scale, which make fp4x2 weights NVFP4
     "fused_moe": (
-        1,
+        2,
         (
             "hidden_states",
             "w1",
@@ -145,6 +149,8 @@ AITER_CONTRACTS = {
             "herd_topk",
             "herd_routed_scaling_factor",
             "deterministic",
+            "w1_global_scale",
+            "w2_global_scale",
         ),
     ),
     "biased_grouped_topk": (
@@ -374,7 +380,7 @@ def _served_calls():
             "use_model_sensitive_rmsnorm": 0,
         },
         "gemm_a8w8_blockscale": {**blockscale, "isBpreshuffled": False, "split_k": None},
-        "gemm_a8w8_blockscale_bpreshuffle": {**blockscale, "out": None},
+        "gemm_a8w8_blockscale_bpreshuffle": blockscale,
         "per_group_quant_fp8": {**quant, "group_size": 128, "transpose_scale": True, "scale_type": F32},
         "per_group_quant_mxfp8": {**quant, "group_size": 32, "transpose_scale": False, "scale_type": E8M0},
         "mhc_pre": {
@@ -542,6 +548,60 @@ def test_a_call_aklr_falls_back_on_is_declined(monkeypatch, aklr_serves, case):
     assert _select(case) is None
 
 
+@pytest.fixture
+def aiter_enums(monkeypatch):
+    """An aiter with the enums and dtypes the fused MoE selector reads (aiter's enums arrive as ints)."""
+    aiter = ModuleType("aiter")
+    aiter.ActivationType = enum.Enum("ActivationType", {"Silu": 0, "Situv2": 1, "Swiglu": 2})
+    aiter.QuantType = enum.Enum("QuantType", {"No": 0, "per_1x32": 1})
+    aiter.dtypes = SimpleNamespace(fp4x2=torch.float4_e2m1fn_x2, fp8=FP8)
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+
+
+def _fused_moe_args(**changes):
+    """A bf16 SiLU fused MoE call as aiter hands it: every parameter of its contract, defaults applied."""
+    z = torch.zeros
+    call = {
+        "hidden_states": z(4, 128, dtype=BF16),
+        "w1": z(2, 256, 128, dtype=BF16),
+        "w2": z(2, 128, 128, dtype=BF16),
+        "topk_weight": z(4, 1),
+        "topk_ids": z(4, 1, dtype=torch.int32),
+        "activation": 0,
+        "quant_type": 0,
+        "doweight_stage1": False,
+        "block_size_M": -1,
+        "moe_sorting_dispatch_policy": 0,
+        "hidden_pad": 0,
+        "intermediate_pad": 0,
+        "splitk": 0,
+        "gate_mode": "separated",
+        "herd_topk": 0,
+        "herd_routed_scaling_factor": 1.0,
+        "deterministic": False,
+        **dict.fromkeys(("ep_arena_handle", "ep_combine_input_offset", "ep_slot_stride_bytes"), 0),
+        **dict.fromkeys(("ep_max_tokens_per_rank", "ep_world_size", "ep_combine_quant"), 0),
+        **changes,
+    }
+    return tuple(call.get(name) for name in AITER_CONTRACTS["fused_moe"][1])
+
+
+def test_a_fused_moe_call_offers_a_run_taking_aiters_contract(aklr_serves, aiter_enums):
+    kernel, run = provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(), {})
+    assert kernel is KERNEL
+    inspect.signature(run).bind(*_fused_moe_args())
+
+
+@pytest.mark.parametrize(
+    "scale",
+    [{"w1_global_scale": torch.ones(2, 2)}, {"w2_global_scale": torch.ones(2)}],
+    ids=["w1_global_scale", "w2_global_scale"],
+)
+def test_an_nvfp4_fused_moe_call_is_declined(aklr_serves, aiter_enums, scale):
+    """A global scale makes aiter's fp4x2 weights NVFP4 (E4M3 per 16), which AKLR's fused_moe does not take."""
+    assert provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(**scale), {}) is None
+
+
 def _api(fn):
     """A stand-in AKLR api calling ``fn``, whose ``serving`` answers KERNEL."""
     fn.serving = lambda *a, **k: KERNEL
@@ -563,7 +623,8 @@ def test_runs_hand_aklr_aiters_layouts(monkeypatch, aklr_serves):
     monkeypatch.setattr(gemm, "gemm_a8w8_blockwise_scaled", _api(lambda *a, **k: calls.append(k) or "y"))
     _, run = _select("gemm_a8w8_blockscale_bpreshuffle")
     assert run(*_args("gemm_a8w8_blockscale_bpreshuffle")) == "y"
-    assert calls == [{"out_dtype": BF16, "out": None, "operand_format": "none:preshuffled"}]
+    # aiter's contract has no out buffer: AKLR allocates the result
+    assert calls == [{"out_dtype": BF16, "operand_format": "none:preshuffled"}]
 
 
 def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):

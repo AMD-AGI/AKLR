@@ -38,9 +38,12 @@ ALL_REDUCE = DECLARED[
 TP, HIDDEN, POOLED, TOPK = 8, 8192, 4096, 8
 BF16 = torch.bfloat16
 SERIAL = itertools.count(1)
-# the op's committed kernels: the first, of 8 and 16 rows, and the row-tile kernel, of 24 to 128 and 384 rows
+# the op's committed kernels: the first, of 8 and 16 rows, and the row-tile kernel, of the row counts vLLM captures
+# a decode step at from 24 to 384 rows (every 8 rows up to 256, every 16 from there). The row-tile kernel has two
+# schema files: its first row counts (24 to 128 and 384), and the others
 FIRST_ROWS = {8, 16}
-TILE_ROWS = set(range(24, 129, 8)) | {384}
+TILE_FIRST_ROWS = set(range(24, 129, 8)) | {384}
+TILE_ROWS = set(range(24, 257, 8)) | set(range(272, 385, 16))
 # the row counts the committed schemas serve, as the routes read them where no fixture stands in for them
 COMMITTED_ROWS = api.committed_rows
 
@@ -232,7 +235,7 @@ class _Unpooler:
 
 
 def test_the_routes_take_vllms_parameters():
-    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states"]
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard"]
     assert list(inspect.signature(FINALIZE).parameters) == [
         "self",
         "output",
@@ -367,11 +370,11 @@ def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     assert layer.ran == [] and op.asked == []
 
 
-def test_the_committed_schemas_serve_8_16_24_to_128_and_384_rows():
+def test_the_committed_schemas_serve_8_16_and_vllms_capture_sizes_from_24_to_384_rows():
     assert COMMITTED_ROWS() >= FIRST_ROWS | TILE_ROWS
 
 
-@pytest.mark.parametrize("n", [8, 16, 24, 128, 384])
+@pytest.mark.parametrize("n", [8, 16, 24, 128, 136, 256, 272, 368, 384])
 def test_a_step_of_a_committed_row_count_is_served(op, vllm_tp, committed, n):
     """At the row counts of both committed kernels: the first call is checked against vLLM's tail, the next is one
     op call on the step's rows and nothing of vLLM's tail."""
@@ -386,10 +389,10 @@ def test_a_step_of_a_committed_row_count_is_served(op, vllm_tp, committed, n):
     assert op.calls[-1][0][0].shape == (n, TOPK, POOLED) and len(op.setups) == 1
 
 
-@pytest.mark.parametrize("n", [1, 7, 9, 15, 17, 23, 25, 129, 136, 376, 383, 385, 392])
+@pytest.mark.parametrize("n", [1, 7, 9, 15, 17, 23, 25, 129, 257, 264, 280, 376, 383, 385, 392, 400])
 def test_a_row_count_beside_the_committed_ones_goes_back_to_vllm_before_anything_runs(op, committed, n):
-    """One row either side of each committed range, and the multiples of 8 next to them (136 to 376 and 392 on are
-    not declared)."""
+    """One row either side of the committed ones, and the multiples of 8 vLLM captures no decode step at (264 to
+    376, every other one) or the schemas do not declare (392 on)."""
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
     assert layer.ran == [] and op.asked == []
@@ -429,6 +432,163 @@ def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case
     assert layer.ran == [] and op.asked == []
 
 
+def test_a_token_sharded_step_goes_back_to_vllm_before_anything_runs(op):
+    """vLLM 0.35.0 hands the MoE a shard of the step's rows (``shard``) where it keeps the stream by token: its
+    rows are this rank's alone, which the op does not state."""
+    layer = moe()
+    shard = SimpleNamespace(num_tokens=64)
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16), shard) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def layer_reduced(monkeypatch):
+    """A MoE whose runner leaves the experts' output unreduced and whose layer all-reduces it (vLLM 0.35.0's
+    ``defer_reduce``, under expert parallelism with the stream kept by token at prefill), and the layer's
+    all-reduces (``reduced``)."""
+    reduced = []
+    distributed = sys.modules["vllm.distributed"]
+    monkeypatch.setattr(
+        distributed,
+        "tensor_model_parallel_all_reduce",
+        lambda x: reduced.append(x) or x.clone(),
+        raising=False,
+    )
+    layer = moe()
+    layer.defer_reduce = True
+
+    def experts_forward(hidden_states, router_logits):
+        n = hidden_states.shape[0]
+        layer.ran.append("experts")
+        layer.routed = torch.randn(n, TOPK, POOLED).to(BF16)
+        layer.topk_weights, topk_ids = torch.rand(n, TOPK), torch.zeros(n, TOPK, dtype=torch.int32)
+        output = torch.empty(n, POOLED, dtype=BF16)
+        finalized = FINALIZE(layer.reducer, output, layer.routed, layer.topk_weights, topk_ids, False)
+        if isinstance(finalized, FallbackReason):
+            layer.ran.append("vllm finalize")
+            finalized = output
+        return finalized  # no final reduce in the runner
+
+    layer.experts_forward = experts_forward
+    return layer, reduced
+
+
+def test_a_moe_whose_layer_reduces_the_experts_output_is_served(op, monkeypatch):
+    """The op's reduce stands for the layer's all-reduce, which does not run."""
+    layer, reduced = layer_reduced(monkeypatch)
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)  # the row count's first call, checked against vLLM's tail
+    layer.ran.clear()
+    out = FORWARD(layer, x)
+    assert out.shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 2 and reduced == []
+
+
+def test_where_the_op_declines_a_moe_whose_layer_reduces_runs_that_reduce_before_vllms_unpooler(
+    monkeypatch, vllm_tp
+):
+    monkeypatch.setattr(api, "muse_spark_moe_tail", Op(FallbackReason.NOT_QUALIFIED))
+    layer, reduced = layer_reduced(monkeypatch)
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm unpooler"] and len(reduced) == 1
+
+
+def decode_layer(experts_route=True):
+    """A layer's MoE whose steps vLLM 0.35.0 would run on its decode MoE kernels; ``experts_route``: an experts'
+    route (muse_spark_moe's) parks its output for the finalize at every step, as it does where it serves."""
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: object())
+    if experts_route:
+        experts, forward = SimpleNamespace(), layer.experts_forward
+
+        def take():
+            return vars(experts).pop("_route_output", None)
+
+        def experts_forward(hidden_states, router_logits):
+            vars(experts)["_route_output"] = torch.randn(hidden_states.shape[0], TOPK, POOLED).to(BF16)
+            return forward(hidden_states, router_logits)
+
+        take.__self__ = experts
+        layer.reducer.take_route_output, layer.experts_forward = take, experts_forward
+    return layer
+
+
+def test_a_step_vllms_decode_kernels_would_take_is_the_scopes_once_the_op_served_it_eagerly(op, monkeypatch):
+    """vLLM 0.35.0 runs a decode-size step on kernels of its own in place of the experts a route a row, which the
+    scope's path calls. The scope takes the layer's step from its first eager call, which the op serves, and in a
+    graph capture after it."""
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN)
+    layer.ran.clear()
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert FORWARD(layer, x).shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 2
+
+
+def test_a_step_vllms_decode_kernels_take_first_reached_in_a_capture_is_vllms(op, monkeypatch):
+    """No eager step has tried the op on the layer's rows: the graph keeps vLLM's forward, its decode kernels
+    included."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer = decode_layer()
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_the_op_declined_it(vllm_tp, monkeypatch):
+    """The first eager step tries the op, on vLLM's experts a route a row and its own tail; the layer's later
+    steps of the row count are vLLM's forward, eagerly and in a capture, while another layer's are tried anew."""
+    declining = Op(FallbackReason.NOT_QUALIFIED)
+    monkeypatch.setattr(api, "muse_spark_moe_tail", declining)
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN)
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    other = decode_layer()
+    assert FORWARD(other, x).shape == (8, HIDDEN) and other.ran[:3] == ["router", "pool", "experts"]
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_vllms_experts_ran_it(op):
+    """vLLM's experts a route a row under the tail op are no trade for vLLM's decode kernels: where no experts'
+    route parked its output at the first eager step, which the tail op serves all the same, the layer's later steps
+    of the row count are vLLM's forward."""
+    layer, x = decode_layer(experts_route=False), torch.zeros(8, HIDDEN, dtype=BF16)
+    assert FORWARD(layer, x).shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 1
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    assert len(op.calls) == 1
+
+
+def test_a_step_vllms_decode_kernels_take_is_vllms_once_its_check_failed(op, monkeypatch):
+    """Where the op's out of the first eager call differs from vLLM's tail on some rank, the layer's later steps
+    of the row count are vLLM's forward."""
+    layer, x = decode_layer(), torch.zeros(8, HIDDEN, dtype=BF16)
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    out = FORWARD(layer, x)
+    assert torch.equal(out, F.linear(torch.ones(8, POOLED, dtype=BF16), layer.unpooler.weight))
+    layer.ran.clear()
+    assert FORWARD(layer, x) is FallbackReason.OUT_OF_CONTRACT and layer.ran == []
+    assert len(op.calls) == 1
+
+
+def test_a_row_count_only_the_front_op_has_is_vllms_where_its_decode_kernels_take_it(op, monkeypatch):
+    """The scope's path without the tail op would trade vLLM's decode kernels for the experts a route a row."""
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({8, 24}))
+    layer = decode_layer()
+    assert FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_moe_kernels_do_not_take_is_the_routes(op):
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: None)
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[:3] == ["router", "pool", "experts"]
+
+
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):
     vllm_tp.stages = 2
     layer = moe()
@@ -450,6 +610,30 @@ def test_a_finalize_the_op_does_not_state_runs_vllms_tail_whole(op, case):
     assert out.shape == (8, HIDDEN)
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
     assert op.calls == [] and op.setups == []
+
+
+class Handoff:
+    """vLLM's experts as the reducer reaches them for the expert map they parked with their routes (vLLM 0.35.0
+    hands every reducer the experts' own taker of it, whether a map was parked or not)."""
+
+    def __init__(self, expert_map):
+        vars(self)["_route_expert_map"] = expert_map
+
+    def take_route_expert_map(self):
+        return vars(self).pop("_route_expert_map", None)
+
+
+@pytest.mark.parametrize("parked", [None, torch.zeros(4, dtype=torch.int32)], ids=["no_map", "a_map"])
+def test_routes_the_experts_parked_an_expert_map_with_run_vllms_tail_whole(op, parked):
+    """Where the experts parked a map with their routes, vLLM's finalize masks the routes the rank did not write;
+    where they parked none, the routes are the experts' as written and the step is served."""
+    layer = moe()
+    layer.reducer.take_route_expert_map = Handoff(parked).take_route_expert_map
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    if parked is None:
+        assert layer.ran == ["router", "pool", "experts"] and len(op.calls) == 1
+    else:
+        assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"] and op.calls == []
 
 
 def test_a_step_the_dispatcher_declines_runs_vllms_tail_whole(monkeypatch, vllm_tp):
@@ -591,22 +775,27 @@ def test_the_handed_over_operands_are_a_point_of_the_contract(op):
     assert FastKeyFnGenerator(codec, None).generate()(call) is not None
 
 
+def committed_schema(rows):
+    """The op's committed schema file that declares ``rows`` rows, as json."""
+    for path in committed_schema_paths(op_dir(MUSE_SPARK_MOE_TAIL.op_package)):
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        if any(w["axes"]["n_tokens"] == rows for w in schema["workloads"]):
+            return schema
+    raise AssertionError(f"no committed schema of the op declares {rows} rows")
+
+
 def committed_kernel(rows, name):
     """The sources of the committed kernel whose schema declares ``rows`` rows, as modules (``name``'s) of a package
     of their own: ``layout`` (integer arithmetic only) and ``runtime`` (the group's state; no GPU until ``setup``)
     run on the CPU. Returns (the row counts the schema declares, the package's name)."""
-    for path in committed_schema_paths(op_dir(MUSE_SPARK_MOE_TAIL.op_package)):
-        schema = json.loads(path.read_text(encoding="utf-8"))
-        declared = sorted(w["axes"]["n_tokens"] for w in schema["workloads"])
-        if rows in declared:
-            sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
-            package = f"tests_muse_spark_moe_tail_committed_{rows}"
-            for part in name:
-                module = types.ModuleType(f"{package}.{part}")
-                exec(sources[f"{part}.py"], module.__dict__)  # noqa: S102
-                sys.modules[module.__name__] = module
-            return declared, package
-    raise AssertionError(f"no committed schema of the op declares {rows} rows")
+    schema = committed_schema(rows)
+    sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
+    package = f"tests_muse_spark_moe_tail_committed_{rows}"
+    for part in name:
+        module = types.ModuleType(f"{package}.{part}")
+        exec(sources[f"{part}.py"], module.__dict__)  # noqa: S102
+        sys.modules[module.__name__] = module
+    return sorted(w["axes"]["n_tokens"] for w in schema["workloads"]), package
 
 
 @pytest.fixture
@@ -622,8 +811,13 @@ def test_the_row_tile_kernel_takes_every_element_of_its_rows_once(committed_modu
     the rank's columns once; its copy every output octet once."""
     rows, package = committed_modules(384, ["layout"])
     layout = sys.modules[f"{package}.layout"]
-    assert set(rows) == TILE_ROWS
-    for n in rows:
+    others = committed_schema(136)
+    more = {w["axes"]["n_tokens"] for w in others["workloads"]}
+    assert set(rows) == TILE_FIRST_ROWS and set(rows) | more == TILE_ROWS
+    # one kernel in both files
+    assert others["kernel"] == committed_schema(384)["kernel"]
+    # every row count of the first file; of the second its ends and either side of the step from 8 rows to 16
+    for n in [*rows, 136, 256, 272, 368]:
         finalized = [b + layout.GRID * i for b in range(layout.GRID) for i in range(layout.row_turns(b, n))]
         assert sorted(finalized) == list(range(n))
         assert max(layout.row_turns(b, n) for b in range(layout.GRID)) <= 2

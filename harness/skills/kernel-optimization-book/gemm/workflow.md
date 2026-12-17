@@ -63,7 +63,7 @@ workgroups at n 4096 and took 1.50x the other row's time *(field, E4)*. A path g
 error (`../attention/split_kv.md` §7). Keep the donor's per-m table, not one row for every m.
 
 **A size slower than the baseline is a structure problem, not a tuning one.** Before the next round elsewhere, time
-the kernels covering that size, aiter's among them (`analysis/advise.py` part 3), and route it to the first that ties.
+the kernels covering that size, aiter's among them, and dispatch it to the first that ties.
 Attainment against the floor does not show this.
 
 In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — reference kernels as a source of parts.
@@ -73,8 +73,8 @@ In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — reference kernels as a sou
 For a skinny GEMM (m 1-32), build the LDS-staged MFMA loop first. An LDS-DMA ring into MFMA 16x16 was not slower than
 a direct-to-VGPR fdot2 GEMV at n 896-4096, k 1024-7168, except m=1 k=7168 (1.05x) *(field, E1)*. Staging pays from
 re-use by 8 rows at long K (0.93x at m 8) and by 16 at both K (0.87x and 0.69x), up to 0.39x at m 32; below that,
-build both and time. The comparison also swaps fdot2 for MFMA, so much of what LDS buys at m ≥ 16 is the matrix
-core, not re-use as such.
+build both and time. The comparison also swaps fdot2 for MFMA: much of what LDS buys at m ≥ 16 is the matrix
+core, not re-use.
 
 Read kernel and launcher: logical M, N, K (which vary at run time), how waves divide the tile and share SIMDs, how
 operands arrive, what is re-read enough to stage, what the epilogue does. A kernel with incidental
@@ -101,9 +101,9 @@ Symptom table with first actions and the hot-loop instruction count: `../flydsl/
 
 **Two misreadings.**
 - TF/s rising with K does not prove memory-bound: a fixed per-tile cost gives the same curve (`grid_pricing.md` §6).
-- A busy matrix core is not enough. At the power cap time follows energy per instruction: the same kernel and
-  instruction stream ran 1.15-1.16x longer on random than on constant operands at m 4096-16384, 4.8-5.0% at m 2048 (a gap
-  that can differ by GPU), none at m 64 *(field, E2)*. A cut in register-file, LDS or datapath traffic can win as
+- A busy matrix core is not enough. At the power cap time follows energy per instruction: on random operands the
+  same instruction stream ran longer (Step 2), 4.8-5.0% at m 2048 (a gap that can differ by GPU), none at m 64
+  *(field, E2)*. A cut in register-file, LDS or datapath traffic can win as
   clock with no counter moving (which unit's traffic matters was not isolated): judge on wall time with random inputs.
 
 ## Step 3 — fix in this order
@@ -114,7 +114,7 @@ Symptom table with first actions and the hot-loop instruction count: `../flydsl/
 4. Epilogue and store
 5. Per-shape configuration (the race)
 
-A race run while steps 1–4 still have known problems may need repeating.
+A race run before steps 1–4 are done may need repeating.
 
 ## The round discipline
 
@@ -153,7 +153,7 @@ A race run while steps 1–4 still have known problems may need repeating.
 - LDS stages or prefetch added until occupancy or registers collapse.
 - Every LDS symptom treated as swizzle without checking the write-to-read distance.
 - Tuning one shape until it wins. On a bf16 split-K GEMM at n 1024 k 7168, a per-m table's m=16 row took 1/1.72 of
-  the m=128 row's time at m 16 but 1.93-2.03x at m 128-256, and 1.50x at m 16 with n 4096 *(field, E4)*. Score on the served m range plus a shape across each
+  the m=128 row's time at m 16 but 1.93-2.03x at m 128-256, and 1.50x at m 16 with n 4096 *(field, E4)*. Score on the deployment's m range plus a shape across each
   boundary, and keep a per-shape table.
 - Replacing a measured choice with a model because it agreed on the scored shapes (`autotune.md` §1).
 
@@ -172,8 +172,8 @@ A race run while steps 1–4 still have known problems may need repeating.
 `../flydsl/kernels/flydsl_kernel_library.md`
 
 ## Evidence
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] LDS-DMA ring + MFMA 16x16 time over direct-to-VGPR fdot2 GEMV time, pooled over both GPUs: n 896 k 7168 m 1 1.053, m 4 1.011 (tie), m 8 0.928, m 16 0.870, m 32 0.597; n 4096 k 1024 m 1 0.982 (tie), m 4 1.006 (tie), m 8 0.966, m 16 0.694, m 32 0.392; same-arm control 1.000; times on the first GPU, GEMV / ring: n 896 m 4 4.86 / 4.94 µs, m 8 5.92 / 5.46, m 16 8.25 / 7.18, m 32 17.27 / 10.30; n 4096 ring 4.52-4.67 µs at m 1-32, GEMV 11.79 µs at m 32; accuracy SNR ≥ 47 dB (two arms built from one FlyDSL kernel's builders, bf16, n 896-4096, k 1024-7168, m 1-32, HBM cold) check: checks/gemm__workflow__02_step_1_establish_that_it_really_is_a_gem/check_1.py
-- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1] random-operand time over all-zero / all-1.0 operand time, same kernel and launch, pooled over both GPUs: m 64 1.000 / 0.998 (ties), m 512 1.031 / 1.019 (tie), m 2048 1.048 / 1.050, m 4096 1.164 / 1.154, m 16384 1.163 / 1.162; control 1.001; random-operand kernel time 14.8, 39.0, 86.6, 142.9, 546.4 µs (0.22, 0.68, 1.22, 1.47, 1.54 PF/s) (bf16 FlyDSL GEMM, n 3584, k 7168, m 64-16384) check: checks/gemm__workflow__03_step_2_let_the_evidence_pick_the_problem/check_1.py
-- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1] arm time over the tuned configuration's time, pooled over both GPUs (W2: 2 K-splitting waves instead of 4; R2: 2-slot LDS ring instead of the tuned 4 or 6): n 1024 k 7168 m 16 W2 1.227, R2 1.311, both 2.291; m 64 W2 1.087, R2 1.005 (tie), both 1.563; m 128 W2 1.082, R2 0.998 (tie), both 1.402; n 4096 k 2048 m 16 W2 1.102, R2 1.078, both 1.460; m 128 W2 0.936, R2 0.850, both 0.886, W2 on R2 against W4 on R2 1.043, R2 on W2 against W2's 4-slot ring 0.947; same-arm control 1.000; accuracy ≥ 30 dB and within 3 dB of the tuned kernel (bf16 FlyDSL split-K GEMM, n 1024-4096, k 2048-7168, m 16-128) check: checks/gemm__workflow__05_the_round_discipline/check_1.py
-- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1] m=128 row's time over m=16 row's time, one row pinned for every m, pooled over both GPUs: n 1024 k 7168 m 16 1.717, m 32 1.617, m 64 0.922, m 128 0.519, m 256 0.492; n 4096 k 7168 m 16 0.666, m 128 0.333; n 1024 k 2048 m 16 0.998 (tie), m 128 0.513; same-arm control 0.999; accuracy SNR ≥ 47 dB (bf16 FlyDSL split-K GEMM with a per-m configuration table: m=16 row 16x8 tile, M-block 8, 6-slot ring; m=128 row 32x16 tile, 4-slot ring) check: checks/gemm__workflow__06_recurring_mistakes/check_1.py
-- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1] aiter's time over the kernel's at its own tile: m 512 1.500, m 2048 1.340, m 4096 1.187, m 16384 1.074; own tile against a borrowed tile (borrowed time over own): m 512 at m 1024's 1.180, at m 4096's 2.915; m 2048 at m 512's 1.585, at m 8192's 1.416; m 4096 at m 1024's 1.381, at m 16384's 1.167; m 16384 at m 2048's 1.262, at m 8192's 1.101; aiter's time over the borrowed tile's: m 512 / m 1024's 1.272, m 512 / m 4096's 0.515, m 2048 / m 512's 0.845, m 2048 / m 8192's 0.946, m 4096 / m 1024's 0.860, m 16384 / m 2048's 0.851, m 4096 / m 16384's and m 16384 / m 8192's unstable (the GPUs disagree); control 1.000; one fresh process per arm against paired rounds in one process at m 2048: +0.13 percentage points on the 1.344 gap; accuracy ≥ 85 dB at every tile (bf16 FlyDSL GEMM with a tile tuned per m against aiter's bf16 GEMM, n 3072, k 1024, m 512-16384) check: checks/gemm__workflow__07_verifying_a_change/check_1.py
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] LDS-DMA ring + MFMA 16x16 time over direct-to-VGPR fdot2 GEMV time, pooled over both GPUs: n 896 k 7168 m 1 1.053, m 4 1.011 (tie), m 8 0.928, m 16 0.870, m 32 0.597; n 4096 k 1024 m 1 0.982 (tie), m 4 1.006 (tie), m 8 0.966, m 16 0.694, m 32 0.392; same-arm control 1.000; times on the first GPU, GEMV / ring: n 896 m 4 4.86 / 4.94 µs, m 8 5.92 / 5.46, m 16 8.25 / 7.18, m 32 17.27 / 10.30; n 4096 ring 4.52-4.67 µs at m 1-32, GEMV 11.79 µs at m 32; accuracy SNR ≥ 47 dB (two arms built from one FlyDSL kernel's builders, bf16, n 896-4096, k 1024-7168, m 1-32, HBM cold)
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1, run again on a second GPU] random-operand time over all-zero / all-1.0 operand time, same kernel and launch, pooled over both GPUs: m 64 1.000 / 0.998 (ties), m 512 1.031 / 1.019 (tie), m 2048 1.048 / 1.050, m 4096 1.164 / 1.154, m 16384 1.163 / 1.162; control 1.001; random-operand kernel time 14.8, 39.0, 86.6, 142.9, 546.4 µs (0.22, 0.68, 1.22, 1.47, 1.54 PF/s) (bf16 FlyDSL GEMM, n 3584, k 7168, m 64-16384)
+- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1, run again on a second GPU] arm time over the tuned configuration's time, pooled over both GPUs (W2: 2 K-splitting waves instead of 4; R2: 2-slot LDS ring instead of the tuned 4 or 6): n 1024 k 7168 m 16 W2 1.227, R2 1.311, both 2.291; m 64 W2 1.087, R2 1.005 (tie), both 1.563; m 128 W2 1.082, R2 0.998 (tie), both 1.402; n 4096 k 2048 m 16 W2 1.102, R2 1.078, both 1.460; m 128 W2 0.936, R2 0.850, both 0.886, W2 on R2 against W4 on R2 1.043, R2 on W2 against W2's 4-slot ring 0.947; same-arm control 1.000; accuracy ≥ 30 dB and within 3 dB of the tuned kernel (bf16 FlyDSL split-K GEMM, n 1024-4096, k 2048-7168, m 16-128)
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1, run again on a second GPU] m=128 row's time over m=16 row's time, one row pinned for every m, pooled over both GPUs: n 1024 k 7168 m 16 1.717, m 32 1.617, m 64 0.922, m 128 0.519, m 256 0.492; n 4096 k 7168 m 16 0.666, m 128 0.333; n 1024 k 2048 m 16 0.998 (tie), m 128 0.513; same-arm control 0.999; accuracy SNR ≥ 47 dB (bf16 FlyDSL split-K GEMM with a per-m configuration table: m=16 row 16x8 tile, M-block 8, 6-slot ring; m=128 row 32x16 tile, 4-slot ring)
+- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, as E1, run again on a second GPU] aiter's time over the kernel's at its own tile: m 512 1.500, m 2048 1.340, m 4096 1.187, m 16384 1.074; own tile against a borrowed tile (borrowed time over own): m 512 at m 1024's 1.180, at m 4096's 2.915; m 2048 at m 512's 1.585, at m 8192's 1.416; m 4096 at m 1024's 1.381, at m 16384's 1.167; m 16384 at m 2048's 1.262, at m 8192's 1.101; aiter's time over the borrowed tile's: m 512 / m 1024's 1.272, m 512 / m 4096's 0.515, m 2048 / m 512's 0.845, m 2048 / m 8192's 0.946, m 4096 / m 1024's 0.860, m 16384 / m 2048's 0.851, m 4096 / m 16384's and m 16384 / m 8192's unstable (the GPUs disagree); control 1.000; one fresh process per arm against paired rounds in one process at m 2048: +0.13 percentage points on the 1.344 gap; accuracy ≥ 85 dB at every tile (bf16 FlyDSL GEMM with a tile tuned per m against aiter's bf16 GEMM, n 3072, k 1024, m 512-16384)
