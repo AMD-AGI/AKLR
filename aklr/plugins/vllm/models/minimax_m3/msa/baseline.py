@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs for MiniMax-M3's MSA attention on ROCm with the AITER attend and the MSA indexer
+"""What vLLM 0.35.0 runs for MiniMax-M3's MSA attention on ROCm with the AITER attend and the MSA indexer
 (``models/minimax_m3/amd``): AITER's block scores (``pa_sparse_block_score_decode`` / ``_prefill``) into the
 indexer's score buffer, AITER's top-k (``pa_sparse_block_topk``), which also writes the attend's page table through
 the page-16 rebase of the main block table, then ``pa_decode_gluon`` through vLLM's

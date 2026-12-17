@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""MiniMax-M3's MSA attention as vLLM 0.34.0 runs it on ROCm with the AITER sparse attend and the MSA indexer
+"""MiniMax-M3's MSA attention as vLLM 0.35.0 runs it on ROCm with the AITER sparse attend and the MSA indexer
 (``models/minimax_m3/amd``: ``MiniMaxM3SparseAttention._run_attention``): one step's decode rows or prefill rows,
 from the normed and RoPE'd queries to the attention output.
 

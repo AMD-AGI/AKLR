@@ -179,8 +179,14 @@ def ops(monkeypatch):
     return decode, prefill
 
 
+def test_the_route_is_declared_on_vllm_0_35():
+    (declared,) = (declared for declared in hook.routes() if declared.callee == CALLEE)
+    assert declared.caller == "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention.forward"
+    assert declared.versions == ("0.35.0",)
+
+
 def test_the_route_takes_vllms_parameters():
-    # vLLM 0.34.0's MiniMaxM3SparseAttention._run_attention
+    # vLLM 0.35.0's MiniMaxM3SparseAttention._run_attention
     assert list(inspect.signature(RUN_ATTENTION).parameters) == [
         "self",
         "query",
@@ -257,6 +263,11 @@ def setting(name, value):
     return lambda layer, context, tensors: setattr(layer, name, value)
 
 
+def reusing_layer(layer, context, tensors):
+    # vLLM 0.35.0 builds a layer that reuses another's selection without an indexer
+    layer.skip_index_topk, layer.indexer = True, None
+
+
 def another_layer_reuses(layer, context, tensors):
     context.no_compile_layers = {**context.no_compile_layers, "other": SimpleNamespace(skip_index_topk=True)}
 
@@ -265,7 +276,7 @@ def another_layer_reuses(layer, context, tensors):
     "change",
     [
         with_out_q,
-        setting("skip_index_topk", True),
+        reusing_layer,
         setting("use_aiter_sparse_pa", False),
         setting("indexer_emits_table", False),
         setting("indexer_cp", True),

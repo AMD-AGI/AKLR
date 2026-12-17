@@ -229,7 +229,7 @@ def _segment_calls(self, main, index, query, index_query, output):
 @vllm_route(
     "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention.forward",
     "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention._run_attention",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _run_attention(self, query, index_query, output, out_q=None, out_scale=None):
     """MiniMax-M3's MSA attention on ROCm, the MSA indexer with the AITER sparse attend (fp8 KV in the shuffled
