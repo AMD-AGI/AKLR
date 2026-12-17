@@ -4,9 +4,9 @@
 """Ergo's routed experts, and where they stand in for amd_kernels' ``relu2_norm_experts`` in vLLM's ``AkrExperts``.
 
 vLLM calls them once a MoE layer on the router's MXFP8 rows (amd_kernels' ``moe_router``, up to 288 rows), with the
-weights amd_kernels holds as views of vLLM's AITER-shuffled experts. The route takes a decode step of at most
-``MAX_ROWS`` rows (concurrency 1 and 2 at six draft tokens: 7 and 14 rows); a larger step, bf16 rows (the stock
-router's) and amd_kernels' other modes stay amd_kernels'."""
+weights amd_kernels holds as views of vLLM's AITER-shuffled experts. The route takes the router's MXFP8 rows of a
+step of at most ``MAX_ROWS`` rows (at six draft tokens, concurrency 8 and 16 are 56 and 112 rows); bf16 rows (the
+stock router's, above 288 rows), larger steps and amd_kernels' other modes stay amd_kernels'."""
 
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ __all__ = ["ergo_routed_experts"]
 
 # vLLM's ROCm nightly 44d15cc4 with Ergo's AMD model, its amd_kernels routes and its mono decode over it
 _VERSIONS = ("0.35.0rc1.dev928",)
-# the largest step the route takes: a decode step at concurrency 2 with six draft tokens is 14 rows
-MAX_ROWS = 16
+# the largest step the route takes: amd_kernels' fused launch (sort, then GEMM1 + GEMM2 + combine) serves up to 448
+# rows, larger steps take its prefill launches
+MAX_ROWS = 448
 
 
 @api(ERGO_ROUTED_EXPERTS)
