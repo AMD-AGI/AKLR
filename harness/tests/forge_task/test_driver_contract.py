@@ -789,3 +789,83 @@ def test_a_kernel_of_a_model_plugin_schema_is_published_beside_it(tmp_path: Path
     assert published.startswith(f"aklr/plugins/{op_path}/impls/flydsl/{SCHEMA_NAME}/")
     assert json.loads((aklr_root / published).read_text())["kernel"]["sources"]
     assert not list(aklr_root.glob("aklr/plugins/aiter/**/*.json"))
+
+
+class _Roctx:
+    """librocprofiler-sdk-roctx's region controls, recording each call beside the candidate's runs."""
+
+    def __init__(self, events: list[str]):
+        self.events = events
+
+    def roctxProfilerResume(self, thread: int) -> int:
+        self.events.append(f"resume {thread}")
+        return 0
+
+    def roctxProfilerPause(self, thread: int) -> int:
+        self.events.append(f"pause {thread}")
+        return 0
+
+
+def _profiled(aklr_root: Path, tmp_path: Path, monkeypatch, roctx_loads: bool):
+    """The driver with the GPU work of its profile run replaced: each candidate run and the final synchronize are
+    recorded, so is the exec a profile run asks for."""
+    driver = _import_driver(_materialize(aklr_root, tmp_path))
+    events: list[str] = []
+    candidate = type("Candidate", (), {"run": staticmethod(lambda **call: events.append("run"))})
+    monkeypatch.setattr(driver, "_calls", lambda device: {"m=8": {}, "m=16": {}})
+    monkeypatch.setattr(driver, "_load_candidate", lambda: candidate)
+    monkeypatch.setattr("torch.cuda.synchronize", lambda: events.append("synchronize"))
+    monkeypatch.setattr(driver, "_roctx", lambda: _Roctx(events) if roctx_loads else None)
+
+    def execve(path, argv, environment):
+        events.append(f"exec {environment.get('ROCPROF_SELECTED_REGIONS')}")
+        raise SystemExit(0)
+
+    monkeypatch.setattr(driver.os, "execve", execve)
+    return driver, events
+
+
+def test_a_profile_run_has_the_profiler_collect_only_the_candidates_runs(
+    aklr_root: Path, tmp_path: Path, monkeypatch
+):
+    """Input generation and the candidate's load dispatch hundreds of kernels before its own: under rocprofv3's
+    selected regions only what runs between roctxProfilerResume(0) and roctxProfilerPause(0) is collected. The
+    profiler reads the switch when the process starts, so the driver starts itself again with it set."""
+    pytest.importorskip("torch")
+    driver, events = _profiled(aklr_root, tmp_path, monkeypatch, roctx_loads=True)
+    monkeypatch.setenv("ROCPROF_COUNTER_COLLECTION", "1")
+    monkeypatch.delenv("ROCPROF_SELECTED_REGIONS", raising=False)
+    with pytest.raises(SystemExit):
+        driver._run_profile()
+    assert events == ["exec 1"]
+    events.clear()
+    monkeypatch.setenv("ROCPROF_SELECTED_REGIONS", "1")
+    assert driver._run_profile() == 0
+    assert events == ["resume 0", *["run"] * 6, "synchronize", "pause 0"]
+
+
+def test_a_profile_run_without_roctx_collects_every_dispatch(aklr_root: Path, tmp_path: Path, monkeypatch):
+    pytest.importorskip("torch")
+    driver, events = _profiled(aklr_root, tmp_path, monkeypatch, roctx_loads=False)
+    monkeypatch.delenv("ROCPROF_SELECTED_REGIONS", raising=False)
+    assert driver._run_profile() == 0
+    assert events == [*["run"] * 6, "synchronize"]
+
+
+def test_a_profile_run_of_several_ranks_collects_every_dispatch(tmp_path: Path, monkeypatch):
+    """A schema of several ranks is profiled through AKLR's validate, whose rank processes no region selects."""
+    driver = _import_driver(_ranked_run(tmp_path, 2))
+    monkeypatch.delenv("ROCPROF_SELECTED_REGIONS", raising=False)
+    monkeypatch.setattr(driver.os, "execve", lambda *args: pytest.fail("a rank process would start paused"))
+    driver._run_profile()
+    assert "ROCPROF_SELECTED_REGIONS" not in driver.os.environ
+
+
+def test_a_profile_run_outside_counter_collection_starts_once(aklr_root: Path, tmp_path: Path, monkeypatch):
+    """Without ``rocprofv3 --pmc``, which sets ``ROCPROF_COUNTER_COLLECTION``, no profiler reads the region switch."""
+    pytest.importorskip("torch")
+    driver, events = _profiled(aklr_root, tmp_path, monkeypatch, roctx_loads=True)
+    monkeypatch.delenv("ROCPROF_COUNTER_COLLECTION", raising=False)
+    monkeypatch.delenv("ROCPROF_SELECTED_REGIONS", raising=False)
+    assert driver._run_profile() == 0
+    assert events == ["resume 0", *["run"] * 6, "synchronize", "pause 0"]
