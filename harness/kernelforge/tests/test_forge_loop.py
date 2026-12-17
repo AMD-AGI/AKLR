@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -201,9 +202,10 @@ shutil.copytree(workspace, saved / f"round-{len(rounds)}")
 """
 
 
-def test_after_round_sees_each_recorded_round_and_its_copy_resumes_capped(workspace: Path, scripted, tmp_path):
+def test_after_round_sees_each_recorded_round_once_and_its_copy_resumes_capped(workspace: Path, scripted, tmp_path):
     edits, _ = scripted
-    edits += [FASTER, SLOWER]
+    # Round 2 proposes no change and round 3's agent fails: the engine records both and goes straight on.
+    edits += [FASTER, None]
     saved = tmp_path / "saved"
     saved.mkdir()
     (tmp_path / "after_round.py").write_text(AFTER_ROUND)
@@ -211,7 +213,7 @@ def test_after_round_sees_each_recorded_round_and_its_copy_resumes_capped(worksp
     ran = _start(workspace, "--max-rounds", "3", "--after-round", hook)
     assert ran.exit_code == 0, ran.output
     seen = [json.loads(line) for line in (saved / "seen.jsonl").read_text().splitlines()]
-    assert [entry["rounds"] for entry in seen[:2]] == [1, 2]
+    assert [entry["rounds"] for entry in seen] == [1, 2, 3]
     assert all(entry["dirty"] == "" and entry["tree"] == entry["best_tree"] for entry in seen)
     # The pod is lost while round 3 edits the kernel: the copy after round 2 comes back with that edit.
     shutil.rmtree(workspace)
@@ -227,6 +229,19 @@ def test_after_round_sees_each_recorded_round_and_its_copy_resumes_capped(worksp
     again = CliRunner().invoke(cli, resume)
     assert again.exit_code == 0, again.output
     assert _result(again.output)["rounds_this_session"] == 0 and _shepherd_ending(workspace) == "round_cap_reached"
+
+
+def test_a_stalled_after_round_is_stopped_and_the_campaign_goes_on(workspace: Path, scripted, tmp_path):
+    edits, _ = scripted
+    edits += [FASTER, SLOWER]
+    (tmp_path / "stall.py").write_text("import time\ntime.sleep(60)\n")
+    hook = f"{sys.executable} {tmp_path / 'stall.py'}"
+    started = time.monotonic()
+    ran = _start(workspace, "--max-rounds", "2", "--after-round", hook, "--after-round-timeout-sec", "1")
+    assert ran.exit_code == 0, ran.output
+    assert time.monotonic() - started < 30
+    assert _result(ran.output)["rounds"] == 2
+    assert ran.output.count("[after-round]") == 2 and "timed out after 1 s" in ran.output
 
 
 def test_operator_messages_reach_the_next_round(workspace: Path, scripted):

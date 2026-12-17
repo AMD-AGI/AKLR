@@ -15,7 +15,6 @@ import asyncio
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
@@ -64,6 +63,7 @@ class LoopSettings:
     gpu: GpuChoice = field(default_factory=GpuChoice)
     bench_timeout_sec: int = 900
     after_round: tuple[str, ...] = ()
+    after_round_timeout_sec: int = 600
 
 
 def _relative(workspace: Path, path: str) -> str:
@@ -367,18 +367,9 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
     started = len(campaign.rounds())
     campaign.write_run_state(None)
 
-    def after_round(result) -> None:
-        # The engine calls this once a round is kept or reverted and recorded, before the next one starts.
-        try:
-            outcome = subprocess.run(settings.after_round, check=False).returncode
-        except OSError as error:
-            outcome = error.strerror
-        if outcome:
-            print(f"  [after-round] {settings.after_round[0]} failed ({outcome}); the campaign goes on")
-
     # The baseline is timed and profiled before the first round: on a free card of the pool too.
     await agent.pick_card()
-    await loop.run(agent, usage=usage, on_iteration=after_round if settings.after_round else None)
+    await loop.run(agent, usage=usage)
     reason = loop.stop_reason or loop.termination_reason or "ended"
     campaign.write_run_state(reason)
     best = campaign.best()
