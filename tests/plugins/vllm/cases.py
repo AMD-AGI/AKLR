@@ -26,6 +26,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="a16w4_shuffled",
     ),
+    # the same on bf16 rows, which the op quantizes
+    PointSpec(
+        contract_id="ergo_routed_experts_bf16@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 256, "inter_dim": 256, "n_experts": 2},
+        dtypes={
+            "x": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "norm_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="a16w4_shuffled",
+    ),
     # Kimi-K3's attention residual shrunk: a layer folding the pending output into the prefix,
     # then the first layer of a block, which stores its prefix as the next bank row
     PointSpec(

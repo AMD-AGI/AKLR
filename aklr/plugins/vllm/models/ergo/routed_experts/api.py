@@ -3,11 +3,11 @@
 
 """Ergo's routed experts, and where they stand in for amd_kernels' ``relu2_norm_experts`` in vLLM's ``AkrExperts``.
 
-vLLM calls them once a MoE layer on the router's MXFP8 rows (amd_kernels' ``moe_router``, up to 288 rows), with the
-weights amd_kernels holds as views of vLLM's AITER-shuffled experts. The route takes the router's MXFP8 rows of a
-step of at most ``MAX_ROWS`` rows: decode steps (at six draft tokens, concurrency 8 and 16 are 56 and 112 rows) and
-prefill steps (8192 to 32768 rows); bf16 rows (the stock router's: above 288 rows where no fused router serves the
-step) and amd_kernels' other modes stay amd_kernels'."""
+vLLM calls them once a MoE layer, with the weights amd_kernels holds as views of vLLM's AITER-shuffled experts: on the
+router's MXFP8 rows where amd_kernels' ``moe_router`` routes the step (up to 288 rows), else on the stock router's
+bf16 rows. The route takes a step of at most ``MAX_ROWS`` rows: MXFP8 rows to ``ergo_routed_experts``, bf16 rows to
+``ergo_routed_experts_bf16`` (which quantizes them as amd_kernels' routing launch does); amd_kernels' other modes stay
+amd_kernels'."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.ergo.routed_experts.contract import ERGO_ROUTED_EXPERTS
+from aklr.plugins.vllm.models.ergo.routed_experts_bf16.api import ergo_routed_experts_bf16
 
 __all__ = ["ergo_routed_experts"]
 
@@ -49,24 +50,15 @@ def ergo_routed_experts(
     versions=_VERSIONS,
 )
 def _relu2_norm_experts(x, x_scales, w, topk_weights, topk_ids, norm_scale, eps, **kwargs):
-    """The rank's routed rows (each expert's output normed, the weighted top-k sum), before the all-reduce: the op
-    on the router's MXFP8 rows of a step of at most ``MAX_ROWS`` rows, else amd_kernels'."""
-    if x_scales is None or x.shape[0] > MAX_ROWS:
+    """The rank's routed rows (each expert's output normed, the weighted top-k sum), before the all-reduce: the op on
+    a step of at most ``MAX_ROWS`` rows, MXFP8 or bf16, else amd_kernels'."""
+    if x.shape[0] > MAX_ROWS:
         return FallbackReason.NOT_QUALIFIED
     if set(kwargs) - {"out", "expert_offset"}:
         return FallbackReason.OUT_OF_CONTRACT  # amd_kernels' unnormalized slots (return_slots)
+    experts = (w.w1, w.w1_scale, w.w2, w.w2_scale, topk_weights, topk_ids, norm_scale)
+    rest = dict(eps=eps, expert_offset=kwargs.get("expert_offset", 0), out=kwargs.get("out"))
+    if x_scales is None:  # the stock router's bf16 rows
+        return ergo_routed_experts_bf16(x, *experts, **rest)
     codes = x.view(torch.float8_e4m3fn) if x.dtype == torch.uint8 else x
-    return ergo_routed_experts(
-        codes,
-        x_scales,
-        w.w1,
-        w.w1_scale,
-        w.w2,
-        w.w2_scale,
-        topk_weights,
-        topk_ids,
-        norm_scale,
-        eps=eps,
-        expert_offset=kwargs.get("expert_offset", 0),
-        out=kwargs.get("out"),
-    )
+    return ergo_routed_experts(codes, x_scales, *experts, **rest)
