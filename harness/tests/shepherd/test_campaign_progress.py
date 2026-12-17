@@ -152,6 +152,36 @@ def test_lost_results_block_only_the_affected_targets():
 
 
 @pytest.mark.parametrize(
+    ("latest", "resumable", "blocked"),
+    [
+        ({"conclusion": "failure", "pod_ready": True}, False, True),
+        ({"conclusion": "cancelled", "gpu_minutes": 18}, False, True),
+        ({"conclusion": "failure", "results": {"a": {"loop_started": True}}}, False, True),
+        ({"conclusion": "failure", "results": {"a": {"loop_started": False}}}, True, False),
+        ({"conclusion": "success", "results": {"a": {"ended": "gate_met"}}}, False, False),
+    ],
+)
+def test_resume_cannot_rewind_later_work(latest, resumable, blocked):
+    saved = run_record(workload_id="w", checkpoint_indices=[0], attempt=1)
+    snapshot = calculate({"100": saved, "101": run_record(**latest)}, {"retired": None})
+    assert ("a" in snapshot.get("resume", {})) == resumable
+    assert ("a" in snapshot.get("blocked_slugs", [])) == blocked
+    assert "b" in progress.launchable(snapshot)
+
+
+def test_time_pause_at_the_round_limit_needs_no_new_pod():
+    run = run_record(
+        workload_id="w",
+        checkpoint_indices=[0],
+        attempt=1,
+        results={"a": {"ended": "budget_exhausted", "iteration": 3}},
+    )
+    assert calculate({"100": run}, {"max_rounds": 4})["resume"]["a"]["run_id"] == 100
+    exhausted = calculate({"100": run}, {"max_rounds": 3})
+    assert exhausted["finished_slugs"] == ["a"] and not progress.launchable(exhausted)
+
+
+@pytest.mark.parametrize(
     ("slugs", "fields", "active"),
     [
         (None, {}, None),

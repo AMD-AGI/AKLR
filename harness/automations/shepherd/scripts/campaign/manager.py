@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from campaign import checkpoint, progress
-from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, TIME_PAUSES
+from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, LIVE_PHASES, TIME_PAUSES
 from campaign.runtime.campaign_io import SHA_PATTERN
 from campaign.runtime.campaign_io import read_git as run_git
 from github import run_on_safe
@@ -236,10 +236,7 @@ def campaign_attempt(run):
         jobs, total, _ = fetch_paginated_items(f"{path}/{attempt}/jobs", "jobs")
         if total is not None and len(jobs) != total:
             break
-        ran = [job for job in jobs if job.get("conclusion") != "skipped"]
-        if len(ran) != 1 or ran[0].get("name") != "check" or ran[0].get("run_attempt") != attempt:
-            break
-        if ran[0].get("conclusion") not in ("failure", "cancelled"):
+        if not run_on_safe.rejected_before_launch(jobs, attempt):
             break
         previous = get_github_json(f"{path}/{attempt - 1}")
         expected = (run["id"], attempt - 1, "completed")
@@ -490,42 +487,55 @@ def read_artifact_files(artifacts, name, max_bytes):
 
 
 def read_workload_record(run, attempt, artifacts, workspaces):
+    pod = {}
     try:
         files = read_artifact_files(artifacts, f"safe-workload-{attempt}", WORKLOAD_ARTIFACT_MAX_BYTES)
         if files is None or set(files) != {WORKLOAD_RECORD_FILENAME}:
             return {}
         text = files[WORKLOAD_RECORD_FILENAME]
         record = json.loads(text) if len(text) <= WORKLOAD_RECORD_MAX_BYTES else None
+        pod = check_workload_record(record, run, attempt, workspaces)
+        allocation = read_artifact_files(artifacts, f"safe-allocation-{attempt}", WORKLOAD_ARTIFACT_MAX_BYTES)
+        if pod and allocation:
+            data = json.loads(allocation["allocation.json"])
+            if data["workload_id"] == pod["workload_id"]:
+                pod["allocated_at"] = data["start"]
     except WORKLOAD_RECORD_ERRORS:
-        return {}
-    return check_workload_record(record, run, attempt, workspaces)
+        pass
+    return pod
 
 
-def read_checked_campaign(attempt, artifacts, targets):
-    """Return the request's slugs of an attempt's checked campaigns in order and their GPU-minute share."""
+def read_checked_campaign(record, artifacts, targets):
+    """Bind each checked spec, in pod order, to its accepted target."""
+    attempt = record["attempt"]
     try:
         files = read_artifact_files(artifacts, f"campaign-input-{attempt}", CHECKED_CAMPAIGN_MAX_BYTES)
-        if files is None or targets is None:
-            return None, None
-        count = len([name for name in files if re.fullmatch(r"[0-9]+/spec\.json", name)])
-        names = ["spec.json"] if "spec.json" in files else [f"{index}/spec.json" for index in range(count)]
+        if not files:
+            return [], None
+        count = sum(name.endswith("/spec.json") for name in files)
+        names = ["spec.json"] if "spec.json" in files else [f"{i}/spec.json" for i in range(count)]
         specs = [json.loads(files[name]) for name in names]
-        identities = {progress.target_identity(row): row["slug"] for row in targets}
-        slugs = []
-        for spec in specs:
-            identity = progress.target_identity(
-                spec["target"] | {"mode": spec["mode"], "backend": spec["backend"]}
-            )
-            slug = identities[identity]
-            if spec.get("slug", slug) != slug:
+        if not specs or any(str(spec["issue"]) != record["issue"] for spec in specs):
+            raise ValueError("missing or mismatched campaign input")
+        rows = [dict(s["target"], mode=s["mode"], backend=s["backend"]) for s in specs]
+        if targets is None:
+            title = CAMPAIGN_TITLE_PATTERN.fullmatch(record["title"])
+            ranks = re.search(rb"^POD_GPUS=(\d+)$", files.get("container.env", b""), re.M)
+            if not title or not ranks or len(rows) != int(title[3] or 0):
+                return [], None
+            for i, row in enumerate(rows):
+                row.update(slug=title[2] if not i else f"{title[2]}-{i}", gpus=int(ranks[1]))
+        else:
+            accepted = {progress.target_identity(t): t for t in targets}
+            rows = [accepted[progress.target_identity(row)] for row in rows]
+            if any(s.get("slug", t["slug"]) != t["slug"] for s, t in zip(specs, rows)):
                 raise ValueError("checked slug and target disagree")
-            slugs.append(slug)
-    except (*WORKLOAD_RECORD_ERRORS, re.error) as error:
+        if len({row["slug"] for row in rows}) != len(rows):
+            raise ValueError("duplicate checked campaign")
+        return rows, specs[0].get("gpu_minutes")
+    except WORKLOAD_RECORD_ERRORS as error:
         print(f"manager.py: attempt {attempt}: no checked campaign: {error}", file=sys.stderr)
-        return None, None
-    if not specs or len(set(slugs)) != len(slugs):
-        return None, None
-    return slugs, specs[0].get("gpu_minutes")
+        return [], None
 
 
 def read_checkpoint_indices(run, attempt, artifacts, slugs, cached=None):
@@ -580,7 +590,7 @@ def check_workload_record(record, run, attempt, workspaces):
     }
 
 
-def pod_usage(run, pods, slugs):
+def pod_usage(run, pods, slugs, artifacts=()):
     """Record each attempt's resource state and return the total GPU minutes charged."""
     latest = run.get("run_attempt") or 1
     longest = resources()["timeout_minutes"]
@@ -591,43 +601,48 @@ def pod_usage(run, pods, slugs):
         reserved = gpus * pod.get("timeout_minutes", longest)
         jobs = fetch_paginated_items(f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")[0]
         steps = run_on_safe.pod_steps(jobs, attempt)
-        wait = steps.get(run_on_safe.WAIT_STEP_NAME)
+        create = steps.get(run_on_safe.CREATE_STEP_NAME, {})
+        wait = steps.get(run_on_safe.WAIT_STEP_NAME, {})
+        execute = steps.get(run_on_safe.EXECUTE_STEP_NAME, {})
         release = steps.get(run_on_safe.DELETE_STEP_NAME, {})
         active = attempt == latest and run.get("status") != "completed"
-        # Legacy split jobs can lack both the pod record and the wait step.
-        create = steps.get(run_on_safe.CREATE_STEP_NAME) if not pod and not wait else None
-        ready = bool(wait and wait.get("conclusion") == "success")
+        ready = wait.get("conclusion") == "success"
         pods[attempt] = pod | {"release": release.get("conclusion"), "pod_ready": ready}
-        if ready:
-            start = wait["completed_at"]
-            executing = steps.get(run_on_safe.EXECUTE_STEP_NAME, {}).get("status") == "in_progress"
-            if active and executing and len(slugs or ()) == 1 and not release.get("conclusion"):
-                pods[attempt]["running_slug"] = slugs[0]
-        elif create and create.get("conclusion") == "success":
-            start = create["started_at"]
-        else:
+        if execute.get("conclusion") == "skipped" or (not execute and wait.get("conclusion") == "failure"):
+            pods[attempt]["execution_skipped"] = True
+        executing = execute.get("status") == "in_progress" and not release.get("conclusion")
+        if active and ready and executing and slugs:
+            names = read_artifact_names(artifacts)
+            for index, slug in enumerate(slugs):
+                for phase in LIVE_PHASES:
+                    if f"campaign-phase-{attempt}-{index}-{phase}" in names:
+                        pods[attempt]["active_target"] = {"slug": slug, "phase": phase}
+        # A cancelled creation can have reached SaFE before Actions received the reply.
+        submitted = create.get("conclusion") in ("success", "cancelled", "failure")
+        if not (pod.get("workload_id") or ready or submitted):
             continue
-        if release.get("conclusion") == "success":
-            end = parse_github_time(release["completed_at"])
-        elif active:
-            end = now
-        elif release:
-            # Failed cleanup leaves the allocation live until SaFE enforces its lifetime.
+        if "allocated_at" in pod and pod["allocated_at"] is None and not ready:
+            continue
+        released = release.get("conclusion") == "success"
+        if not active and not released:
             used += reserved
             continue
-        else:
-            end = max(
-                parse_github_time(job["completed_at"])
-                for job in jobs
-                if job.get("run_attempt") == attempt and job.get("completed_at")
-            )
+        # Charge unknown starts conservatively from submission only on settlement.
+        start = pod.get("allocated_at") or (create.get("started_at") if released else None)
+        if ready:
+            start = start or wait["completed_at"]
+        if not start:
+            used += reserved if released else 0
+            continue
+        end = parse_github_time(release["completed_at"]) if released else now
         elapsed = max(end - parse_github_time(start), timedelta())
         used += min(reserved, gpus * math.ceil(elapsed.total_seconds() / 60))
     return used
 
 
 def parse_github_time(value):
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value.replace(tzinfo=value.tzinfo or timezone.utc)
 
 
 def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targets, harvest=True):
@@ -653,16 +668,24 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targ
     pods = {
         number: read_workload_record(run, number, artifacts, workspaces) for number in range(1, attempt + 1)
     }
-    record["main_sha"] = pods[attempt].get("main_sha", run.get("head_sha"))
-    record["slugs"], gpu_minute_share = read_checked_campaign(attempt, artifacts, targets)
-    campaign_count = campaign_count_from_title(run) if record["slugs"] is None else len(record["slugs"])
+    current = pods[attempt]
+    record["main_sha"] = current.get("main_sha", run.get("head_sha"))
+    rows, gpu_minute_share = read_checked_campaign(record, artifacts, targets)
+    record["slugs"] = [row["slug"] for row in rows] or None
+    if rows and targets is None:
+        record["legacy_targets"] = rows
+    if rows and "gpus" in rows[0]:
+        ranks = current.setdefault("gpus", rows[0]["gpus"])
+        if progress.is_whole_number(gpu_minute_share, 1):
+            ceiling = min(resources()["timeout_minutes"], gpu_minute_share // ranks)
+            current.setdefault("timeout_minutes", ceiling)
+    campaign_count = len(rows) or campaign_count_from_title(run)
     record["checkpoint_indices"] = read_checkpoint_indices(run, attempt, artifacts, record["slugs"])
-    if "timeout_minutes" in pods[attempt]:
-        record["reserved_gpu_minutes"] = pods[attempt]["gpus"] * pods[attempt]["timeout_minutes"]
-    else:
-        record["reserved_gpu_minutes"] = gpu_minute_share
+    record["reserved_gpu_minutes"] = (
+        current["gpus"] * current["timeout_minutes"] if "timeout_minutes" in current else gpu_minute_share
+    )
     try:
-        record["gpu_minutes"] = pod_usage(run, pods, record["slugs"])
+        record["gpu_minutes"] = pod_usage(run, pods, record["slugs"], artifacts)
     except (IndexError, *WORKLOAD_RECORD_ERRORS) as error:
         print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
     current = pods.pop(attempt)
@@ -703,6 +726,8 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targ
                 continue
             # Full measurements and logs live beside the patch. The index needs only scheduling facts.
             evidence = {key: data.get(key) for key in LOOP_FIELDS}
+            if isinstance(data.get("loop"), dict):
+                evidence["iteration"] = data["loop"].get("iteration")
             validation = data.get("validation")
             if files.get(group["changes.patch"]) and isinstance(validation, dict):
                 evidence.update({key: data.get(key) for key in CANDIDATE_FIELDS})
@@ -772,6 +797,41 @@ def read_request_status(issue, now):
         return None
 
 
+def legacy_request(issue, campaigns, now):
+    """Adopt the old request once, binding its ordered targets to checked dispatches."""
+
+    def key(row):
+        return row["schema"], progress.point_set(row.get("points"))
+
+    rows = {}
+    for record in campaigns.values():
+        for row in record.pop("legacy_targets", []):
+            if rows.setdefault(key(row), row) != row:
+                raise ValueError("conflicting legacy dispatches")
+    if not rows or any(not record["slugs"] for record in campaigns.values()):
+        raise ValueError("missing checked legacy inputs")
+    path = f"/contents/{issue}.md?ref=memory/shepherd"
+    page = GitHubClient().request("GET", path, accept=RAW_ACCEPT, decode=False).decode()
+    gate = safe_config.parse_json_block(page, "Gate")
+    budget = gate["budget"]
+    if "campaigns" in budget:
+        budget["experiments"] = budget.pop("campaigns")
+    goal = "\n".join(re.findall(r"^> ?(.*)$", page.partition("\n## Gate\n")[0], re.M))
+    first = min(campaigns.values(), key=lambda record: record["created"])
+    targets = [rows[key(t)] for t in gate["targets"]]
+    if len(rows) != len(targets):
+        raise ValueError("legacy request and dispatches disagree")
+    request = dict(
+        budget,
+        issue=int(issue),
+        started=first["created"],
+        baseline_sha=first["main_sha"],
+        goal=goal,
+        targets=targets,
+    )
+    return progress.read_status(request, now)
+
+
 def previous_campaigns(folder, request):
     # Only the collector's pre-agent artifact can supply settled usage, never the agent's notes.
     if not request or folder.is_symlink() or (folder / "index.json").is_symlink():
@@ -804,20 +864,18 @@ def build_campaign_index(config, output_dir, open_run_ids):
     issue = None if scope is None else str(scope)
     now = datetime.now(timezone.utc)
     since = (now - timedelta(hours=result_policy["created_within_hours"])).strftime(progress.TIME_FORMAT)
-    request_status = None if issue is None else read_request_status(issue, now)
+    runner = Path(os.environ.get("RUNNER_TEMP", output_dir.parent))
+    legacy_since = os.environ.get("LEGACY_SINCE") if issue and not (runner / REQUEST_FILE).exists() else None
+    request_status = None if issue is None or legacy_since else read_request_status(issue, now)
     if request_status is not None:
         since = request_status["started"]
-    workflow_runs, incomplete_reasons = list_request_runs(since, issue, resume, open_run_ids)
+    workflow_runs, incomplete_reasons = list_request_runs(legacy_since or since, issue, resume, open_run_ids)
     index = {"campaigns": {}, "complete": not incomplete_reasons}
-    if request_status:
-        index.update(
-            {key: request_status.get(key) for key in ("issue", "started", "baseline_sha", "targets")}
-        )
     output_dir.mkdir(parents=True, exist_ok=True)
     if incomplete_reasons:
         index["incomplete"] = "; ".join(incomplete_reasons)
         print(f"manager.py: {index['incomplete']}", file=sys.stderr)
-    previous = Path(os.environ.get("RUNNER_TEMP", output_dir.parent)) / "previous-progress"
+    previous = runner / "previous-progress"
     settled = previous_campaigns(previous, request_status)
     for run in workflow_runs:
         run_id = str(run["id"])
@@ -870,6 +928,15 @@ def build_campaign_index(config, output_dir, open_run_ids):
         record = index["campaigns"][run_id]
         if latest > record["attempt"]:
             record["rejected_attempts"] = list(range(record["attempt"] + 1, latest + 1))
+    if legacy_since and index["complete"]:
+        try:
+            request_status = legacy_request(issue, index["campaigns"], now)
+        except WORKLOAD_RECORD_ERRORS as error:
+            index.update(complete=False, incomplete=f"Cannot restore request #{issue}: {error}")
+    if request_status:
+        index.update(
+            {key: request_status.get(key) for key in ("issue", "started", "baseline_sha", "targets")}
+        )
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
     if issue is not None:
         snapshot = progress.calculate(request_status, index, issue, now)

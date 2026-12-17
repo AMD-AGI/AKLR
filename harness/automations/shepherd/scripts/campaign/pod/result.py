@@ -3,6 +3,7 @@ OUTPUT_MAX_BYTES = 16 << 20
 CHECKPOINT_FILE = "checkpoint.tar.gz"
 CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
+LIVE_PHASES = ("preparing", "running", "finalizing", "validating")
 END_STAGE = "end"
 SUCCESS_PATH = ("prepare", "agent", END_STAGE)
 TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")

@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -21,9 +22,12 @@ from safe.client import SafeRequestError, SafeTransientError
 POD_POLL_INTERVAL_SECONDS = 30
 POD_WAIT_SECONDS = workload.PENDING_TIMEOUT_SECONDS + 5 * 60
 PENDING_TIMEOUT_MESSAGE = "the workload has been pending longer than its pending timeout"
+QUEUE_EXPIRED = "exceeded its SaFE queue timeout before its pod started"
 MAX_RETRY_ATTEMPTS = 20
 SSH_TIMEOUT_SECONDS = 600
 SHELL_ACK = "shepherd-exec"
+START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
+WORKER_REPLY = re.compile(rb"(?P<state>running|lost|unlaunched)\n|ended (?P<exit_code>[0-9]{1,3})\n")
 KEY_MARKER_PREFIX = "aklr-shepherd:"
 KEY_PAGE_SIZE = 100
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -166,7 +170,7 @@ def phase_reason(resource):
             and condition.get("type") == "AdminStopped"
             and condition.get("message") == PENDING_TIMEOUT_MESSAGE
         ):
-            return "exceeded its SaFE queue timeout before its pod started"
+            return QUEUE_EXPIRED
         reason = reason or condition.get("reason") or condition.get("message")
     return reason
 
@@ -207,6 +211,7 @@ def wait_for_pod(args, environ):
         wait_seconds = min(wait_seconds, cutoff - shortest * 60 - int(time.time()))
     api_client = client.SafeClient(config, environ)
     last, deadline, user_id = None, time.monotonic() + wait_seconds, None
+    allocation = Path(environ["RUNNER_TEMP"]) / "allocation.json" if environ.get("RUNNER_TEMP") else None
 
     def fetch_before_deadline():
         if time.monotonic() >= deadline:
@@ -224,6 +229,10 @@ def wait_for_pod(args, environ):
             workload_details = retry_transient_errors(
                 f"reading workload {workload_id}", fetch_before_deadline
             )
+            start = workload_details.get("startTime")
+            if allocation and (start or phase_reason(workload_details) == QUEUE_EXPIRED):
+                allocation.write_text(json.dumps({"workload_id": workload_id, "start": start}))
+                allocation = None
             ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
             if ready:
                 log_message(
@@ -242,6 +251,33 @@ def wait_for_pod(args, environ):
     except SafeRequestError as error:
         log_message(f"refused: {error}")
         return 1
+
+
+def start_worker(command, prepare):
+    """The detached supervisor holds the lock until the exit code is visible."""
+    worker = f"{command} 9>&-; echo $? > exit_code.tmp; mv -f exit_code.tmp exit_code"
+    return (
+        "exec 9>> lock || exit 92\n"
+        "flock -n 9 && [ ! -e started ] || { cat >/dev/null; echo launched-before; exit 0; }\n"
+        f"{prepare} || exit 91\n"
+        ": > started || exit 93\n"
+        f"setsid bash -c {shlex.quote(worker)} < /dev/null > run.log 2>&1 &\n"
+        "echo launched\n"
+    )
+
+
+def worker_status(while_running=""):
+    return (
+        "[ -e started ] || { echo unlaunched; exit 0; }\n"
+        "exec 9>> lock || exit 92\n"
+        "flock -n -E 75 9; held=$?\n"
+        f"if [ $held = 75 ]; then\n  echo running\n{while_running}\n  exit 0\nfi\n"
+        "[ $held = 0 ] || exit 94\n"
+        "[ -e exit_code ] || { echo lost; exit 0; }\n"
+        "code=$(cat exit_code) || exit 95\n"
+        "case $code in ''|*[!0-9]*) exit 96;; esac\n"
+        "printf 'ended %s\\n' \"$code\"\n"
+    )
 
 
 class PodSshClient:
@@ -322,6 +358,19 @@ class PodSshClient:
         retry_transient_errors(
             f"fetching {remote_path}", lambda: self.run_subprocess(argv), before_retry=self.check_pod
         )
+
+    def wait_for_worker(self, name, command, reply=WORKER_REPLY, on_running=None):
+        while True:
+            status = self.run_command(f"reading the {name}", command, reply)
+            if status["state"] == b"lost":
+                return None
+            if status["state"] == b"unlaunched":
+                raise SafeRequestError(f"the pod has no started {name} to read")
+            if status["exit_code"] is not None:
+                return int(status["exit_code"])
+            if on_running:
+                on_running(status)
+            time.sleep(60)
 
 
 def list_public_keys(api_client):

@@ -6,6 +6,10 @@ run-name: >-
 
 on:
   workflow_call:
+    secrets:
+      SHEPHERD_SAFE_API_KEY: {required: false}
+      SHEPHERD_SAFE_KNOWN_HOSTS: {required: false}
+      SHEPHERD_SAFE_CA: {required: false}
     inputs:
       task: {type: string, required: true}
       workspace: {type: string, required: true}
@@ -203,6 +207,15 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Record SaFE allocation time
+        if: always() && inputs.task != 'book-verify'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: safe-allocation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/allocation.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Verify book claims
         if: inputs.task == 'book-verify'
         timeout-minutes: 160
@@ -217,16 +230,17 @@ jobs:
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
         run: python3 -I harness/automations/shepherd/scripts/safe/book.py
       - name: Upload book results
-        if: inputs.task == 'book-verify'
+        if: always() && inputs.task == 'book-verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: book-verify-results
           path: ${{ runner.temp }}/book-verify-results/
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 90
       - name: Run campaigns as UID 65534
         if: inputs.task != 'book-verify'
         timeout-minutes: 350
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
@@ -236,9 +250,30 @@ jobs:
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
-        run: >-
-          python3 -I harness/automations/shepherd/scripts/campaign/execute.py
-          --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+        with:
+          script: |
+            const dir = process.env.RUNNER_TEMP + '/progress';
+            const fs = require('node:fs');
+            async function publish(line) {
+              const { default: artifacts } = await import(dir + '/node_modules/@actions/artifact/lib/artifact.js');
+              const name = line.replace('phase-', 'phase-' + process.env.GITHUB_RUN_ATTEMPT + '-');
+              const file = dir + '/' + name;
+              fs.writeFileSync(file, name);
+              await artifacts.uploadArtifact(name, [file], dir, {retentionDays: 1});
+            }
+            const uploads = [];
+            const stdline = line => {
+              if (/^campaign-phase-\d+-[a-z]+$/.test(line)) {
+                uploads.push(publish(line).catch(e => core.warning(`Progress upload failed: ${e.message}`)));
+              }
+            };
+            const root = 'harness/automations/shepherd';
+            try {
+              await exec.exec('python3', ['-I', root + '/scripts/campaign/execute.py',
+                '--config', root + '/workflows/shared/safe-mcp.md'], {listeners: {stdline}});
+            } finally {
+              await Promise.all(uploads);
+            }
       - name: Upload campaign artifacts
         if: always() && inputs.task != 'book-verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

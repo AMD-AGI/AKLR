@@ -40,33 +40,32 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 
 ## Continue
 
-Read `/tmp/gh-aw/agent/shepherd-campaigns/{progress,index}.json` alongside the accepted request
-and PRs. Queued runs own their targets. Keep incomplete history pending for recovery. Preserve
-the best validated and best deliverable results across resumes and `rejected_attempts`.
-Append only finished slugs to `retired`, including those awaiting delivery.
+Read `/tmp/gh-aw/agent/shepherd-campaigns/{progress,index}.json`, the accepted request, returned
+evidence and PRs. Preserve the best validated and best deliverable results across resumes and
+`rejected_attempts`. Keep incomplete history pending. Escalate an unrecoverable request via
+`shepherd:needs-diagnose` after independent work drains.
 
-- **Validation passed** requires matching issue, target, base, head and axes, stress and accuracy
-  on every schema Point, finite positive timings on scored Points and no validation problems.
-- **Goal met** requires passed validation and one candidate's `validation.scored` against the
-  requested comparator and statistic (original, provider or matching `versus`, min/mean/geomean).
-  Check `validation.points` for paired original_ms / delivered_ms or direct_speedup. A repeat
-  scores the whole confirmation pass. Check it against each `first` pair and report disagreements.
+- **Validation passed** requires matching issue, target, base, head and axes, accuracy and stress
+  on all Points, finite positive scored timings and no validation problems.
+- **Goal met** requires one passing candidate's `validation.scored` against the requested comparator
+  and statistic (min/mean/geomean). Use `original_ms → delivered_ms` for the original, or matched
+  `versus`, `opponent_ms → candidate_ms` and `direct_speedup` in `points` (`provider_points` for a
+  separate provider test). Score a repeat as one pass and report disagreement with `first`.
 - **Delivery eligible** requires stage validated, AKLR acceptance, allowed changes and no regression
-  on any reoptimized Point. Report a passing mean and regressing Points separately. A shortfall
-  against Reach still allows a qualified draft with the gap.
+  on any reoptimized Point. Report a passing mean and regressing Points separately. An eligible
+  draft below Reach must state the gap.
 
-Judge Reach even after native `gate_met` or `roofline_target_met`. Continue after “Goal met ·
-Delivery blocked” within limits. Finish on eligible Reach, exhausted directions, force stop or
-a user limit. A short launch window affects new pods only. On closure harvest without dispatch.
-Resume time pauses even at zero KEEP. Missing checkpoints or uncertain round balances block only
-their targets. Resolve contention or orchestration failures before one safe retry. Escalate
-unrecoverable gaps via `shepherd:needs-diagnose` after independent work drains.
+Judge Reach even after native `gate_met` or `roofline_target_met`. Continue within limits if the
+candidate fails delivery checks. Append finished slugs to `retired` on eligible Reach, direction
+exhaustion, force stop or user limit, including targets awaiting delivery. A short launch window
+affects new pods only. On closure harvest without dispatch.
 
 ## Launch
 
-Backfill `launchable` targets on every pass, untried first. Maximize independent pods within
-runner, workspace and GPU capacity. Share sequentially only with owner permission, scarce
-capacity, matching ranks and sufficient time. Resume alone.
+Backfill `launchable` targets every pass, untried first. Maximize independent pods within runner,
+workspace and GPU capacity. Share sequentially only with owner permission, scarce capacity, equal
+ranks and enough time. Resume time pauses alone even at zero KEEP. Missing checkpoints or uncertain
+rounds block only affected targets. Resolve contention or orchestration failures before one safe retry.
 
 Send one `run_on_safe` per pod with task `optimize-and-deliver-kernels`, issue, request_run_id,
 workspace and JSON-string payload `{"targets":["blocks1"]}`. The scheduler binds the latest
@@ -76,27 +75,23 @@ at least ranks × min_minutes_by_count[group size − 1].
 
 ## Deliver after search
 
-Find PRs in all states by head `shepherd/<issue>-<slug>` or marker `shepherd-target: <issue>-<slug>`.
-Honor closed and merged PRs. Open at most one kernel draft per target. At PR capacity retain eligible
-patches and stay running. Never rerun a kernel to obtain a PR slot or artifact.
+Find PRs in every state by head `shepherd/<issue>-<slug>` or marker `shepherd-target: <issue>-<slug>`.
+Honor closed and merged PRs. Open at most one kernel draft per target. At capacity retain eligible
+patches and stay running. Never rerun a kernel for a PR slot or artifact.
 
-Split the best eligible changes.patch with git mailsplit. Review each diff. For the kernel branch
-apply only messages confined to aklr/ and tests/ with `git am --3way` from the result's start.
-Reject aklr/core/runtime/ and mixed or unexpected paths. Check the final branch diff before delivery.
-For one schema wait for all regimes. Prefer a single validated candidate covering them all.
-Combine compatible changes in one draft with all markers. Use ci:gpu to validate the exact
-combined head across the full schema. Keep it pending until CI passes and matching measurements
-confirm its gains. Report conflicts or missing evidence as blockers.
+Use `git mailsplit` on the best eligible changes.patch. Review each message. From the result's
+start, apply kernel-only messages confined to aklr/ and tests/ with `git am --3way`. Reject
+aklr/core/runtime/, mixed or unexpected paths. Check the final branch diff. Wait for all regimes
+of one schema. Prefer one validated candidate covering them. Combine compatible changes in one
+draft with all markers, pending ci:gpu and matched measurements on the exact combined head across
+the full schema. Report conflicts and missing evidence.
 
-Follow harness/skills/open-pr/SKILL.md. Include Refs #<issue>, a plain-text
-`shepherd-target: <issue>-<slug>` line, validation.base, comparator, Point results, goal and gap. Use
-`feat(<language>): <schema name> kernel` and ci:gpu for code. Deliver reusable verified lessons
-in a separate draft from standalone harness/skills/kernel-optimization-book/ messages only.
-Combine related lessons across this issue. Report absent deliverables.
-Leave CI to PR maintenance. Never edit, rebase, ready or merge PRs.
-
-When open runs and pending deliveries drain, finish with `shepherd:done`, or `shepherd:idle` for
-closure or limits stopping exploration short. Report why Maximize ended or the Reach gap.
+Follow harness/skills/open-pr/SKILL.md. Include Refs #<issue>, the plain-text marker,
+validation.base, comparator, Point results, goal and gap. Use `feat(<language>): <schema name> kernel`
+and ci:gpu for code. Combine verified reusable lessons from standalone
+harness/skills/kernel-optimization-book/ messages in a separate draft. Report absent deliverables.
+Leave CI to PR maintenance. When runs and deliveries drain, set `shepherd:done` or `shepherd:idle`
+for closure or limits cutting search short. Explain the stop or Reach gap.
 
 ## Dashboard
 
@@ -109,8 +104,8 @@ status, workload, platform, **Goal** against the pinned baseline and any explici
 In **Highlights**, explain gains and regressions. Count goals met, eligible targets and distinct
 PRs separately. Count each target once as Pending, Assigned (queued or active), Completed (eligible
 Reach or normal Maximize finish), Stopped (early end or shortfall) or Blocked (needs recovery).
-Keep search status while delivery waits. Use Assigned until `running_slug` confirms single-target
-execution or kernel logs identify the active target. Resumed and Validating need their own evidence.
+Keep search status while delivery waits. Only `active_target.slug` gets its observed `phase`
+(Preparing, Running, Finalizing or Validating). Count these under Assigned. Keep queued peers Assigned.
 
 Keep **Campaigns** expanded with `Kernel | Status | Speedup | PR`. List every target in request
 order from the first plan. Link each short name, distinguished by specialization and Points, to

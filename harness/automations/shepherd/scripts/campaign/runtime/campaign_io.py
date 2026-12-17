@@ -293,20 +293,6 @@ def scored_axes(spec):
     return {axes_key(axes) for axes in requested} if requested is not None else None
 
 
-def is_complete_point(record, evaluation, scored):
-    accuracy = evaluation.get("accuracy")
-    if accuracy not in ("passed", "failed"):
-        return False
-    if not scored:
-        return True
-    timed = is_positive_finite(evaluation.get("speedup")) and is_positive_finite(
-        evaluation.get("microseconds")
-    )
-    return (
-        isinstance(record.get("verdict"), str) and bool(record["verdict"]) and (accuracy == "failed" or timed)
-    )
-
-
 def read_git(clone, *args, check=True):
     return subprocess.run(
         ["git", "--literal-pathspecs", "-C", str(clone), *args], capture_output=True, text=True, check=check
@@ -317,9 +303,40 @@ def is_positive_finite(value):
     return not isinstance(value, bool) and isinstance(value, (int, float)) and 0 < value <= sys.float_info.max
 
 
-def direct_speedup(record):
-    value = (record.get("comparison") or {}).get("speedup")
-    return float(value) if is_positive_finite(value) else None
+def validation_point(record, evaluation, scored):
+    if record is None or not evaluation or evaluation.get("accuracy") not in ("passed", "failed"):
+        return None
+    verdict, opponent = record.get("verdict"), record.get("versus")
+    comparison = record.get("comparison") or {}
+    speedup = comparison.get("speedup")
+    before, after = comparison.get("opponent_ms"), comparison.get("candidate_ms")
+    paired = (
+        isinstance(before, list)
+        and isinstance(after, list)
+        and len(before) == len(after) > 0
+        and all(map(is_positive_finite, before))
+        and all(map(is_positive_finite, after))
+    )
+    if scored and (not isinstance(verdict, str) or not verdict):
+        return None
+    if scored and evaluation["accuracy"] == "passed":
+        # Only baseline comparisons populate the rounded, stored microseconds.
+        timed = paired if opponent == "incumbent" else is_positive_finite(evaluation.get("microseconds"))
+        if not timed or not is_positive_finite(evaluation.get("speedup")):
+            return None
+    return {
+        "axes": evaluation["axes"],
+        "verdict": verdict,
+        "accuracy": evaluation["accuracy"],
+        "speedup": evaluation.get("speedup"),
+        "microseconds": evaluation.get("microseconds"),
+        "versus": " ".join(part for part in (opponent, record.get("versus_name")) if part),
+        "opponent": opponent,
+        "ratio": comparison.get("ratio"),
+        "direct_speedup": speedup if is_positive_finite(speedup) else None,
+        "opponent_ms": statistics.median(before) if paired else None,
+        "candidate_ms": statistics.median(after) if paired else None,
+    }
 
 
 def speedup_summary(values):
@@ -328,14 +345,13 @@ def speedup_summary(values):
     return {"geomean": statistics.geometric_mean(values), "mean": statistics.mean(values), "min": min(values)}
 
 
-def score_points(spec, summary):
+def score_points(spec, measured):
     wanted = scored_axes(spec)
-    points = [point for point in summary["points"] if wanted is None or axes_key(point["axes"]) in wanted]
+    points = [point for point in measured if wanted is None or axes_key(point["axes"]) in wanted]
     if (
         not points
-        or summary["problems"]
         or (wanted and len(points) != len(wanted))
-        or any(point["accuracy"] != "passed" for point in summary["points"])
+        or any(point["accuracy"] != "passed" for point in measured)
     ):
         return {"original": None, "provider": None}
     opponents = {point["versus"] for point in points}
@@ -378,27 +394,29 @@ def compare_original(spec, summary, clone, start, forge_task):
     points = {axes_key(point["axes"]): point for point in summary["points"]}
     if {axes_key(workload.axes) for workload in delivered.workloads} != points.keys():
         raise ValueError("the delivered schema's Points are not the validated Points")
-    wanted = scored_axes(spec)
-    workloads = [w for w in delivered.workloads if wanted is None or axes_key(w.axes) in wanted]
-    runs = {}
+    workloads = delivered.workloads
+    # Ranked drivers cache validate by kernel and remove the published schema. Materialize
+    # both orders before the first measurement, with independent validation directories.
     with tempfile.TemporaryDirectory() as folder:
+        first_runs, reverse_runs = {}, {}
         for field, data in (("original_ms", original), ("delivered_ms", read_json_file(delivered.path))):
             sources = {Path(f["path"]).name: f["content"] for f in data["kernel"]["sources"]}
-            runs[field] = workspace.materialize(
-                delivered,
-                Path(folder) / field,
-                aklr_root=Path(clone),
-                language=data["kernel"]["language"],
-                starting_kernel=sources,
-                anchor="start",
-            )
-        first = {field: bench_times(run, workloads) for field, run in runs.items()}
+            for order, runs in (("first", first_runs), ("reverse", reverse_runs)):
+                runs[field] = workspace.materialize(
+                    delivered,
+                    Path(folder) / order / field,
+                    aklr_root=Path(clone),
+                    language=data["kernel"]["language"],
+                    starting_kernel=sources,
+                    anchor="start",
+                )
+        first = {field: bench_times(run, workloads) for field, run in first_runs.items()}
         repeated = spec.get("repeat_benchmark", False) or any(
             abs(ms / first["delivered_ms"][case] - 1) <= 0.03 for case, ms in first["original_ms"].items()
         )
         times = first
         if repeated:
-            times = {field: bench_times(runs[field], workloads) for field in reversed(runs)}
+            times = {field: bench_times(run, workloads) for field, run in reversed(reverse_runs.items())}
     for workload in workloads:
         point = points[axes_key(workload.axes)]
         if repeated:
@@ -406,6 +424,51 @@ def compare_original(spec, summary, clone, start, forge_task):
         point.update({field: readings[workload.case_id] for field, readings in times.items()})
         point["original_speedup"] = point["original_ms"] / point["delivered_ms"]
     return {"available": True, "repeated": repeated, "reason": None}
+
+
+def measured_points(validators, path, workloads, wanted):
+    bench = next((v for v in validators if v.get("name") == "bench"), {})
+    records = unique_by_axes(
+        (r for r in bench.get("records") or [] if r.get("schema_path") == path),
+        lambda record: record["workload"]["axes"],
+    )
+    evaluations = unique_by_axes(
+        ((bench.get("evaluations") or {}).get(path) or {}).values(), lambda evaluation: evaluation["axes"]
+    )
+    points, missing = [], []
+    for workload in workloads:
+        axes = workload["axes"]
+        key = axes_key(axes)
+        point = validation_point(records.get(key, {}), evaluations.get(key), wanted is None or key in wanted)
+        if point is None:
+            missing.append(axes)
+        else:
+            points.append(point)
+    return points, missing
+
+
+def compare_provider(clone, head, path, workloads, spec):
+    # With no --base AKLR benchmarks the contract provider, including on incumbent Points.
+    with tempfile.TemporaryDirectory() as out:
+        bench = subprocess.run(
+            [sys.executable, "-m", "aklr", "validate", "--validators", "bench", "--out", out, path],
+            cwd=clone,
+            stdout=sys.stderr,
+            timeout=DRIVER_TIMEOUT_SECONDS,
+        )
+        report = read_json_file(Path(out) / "report.json")
+    if not report or report["head_sha"] != head or report["base_sha"] is not None:
+        raise ValueError("no provider report for this candidate")
+    # AKLR writes verified timings even when no workload clears its admission bar.
+    if bench.returncode:
+        codes = {f["code"] for v in report["validators"] for f in v.get("findings", [])}
+        if bench.returncode != 1 or codes != {"no_qualifying_workload"}:
+            bench.check_returncode()
+    points, missing = measured_points(report["validators"], path, workloads, scored_axes(spec))
+    score = score_points(spec, points)["provider"]
+    if missing or not score:
+        raise ValueError("incomplete provider measurements")
+    return points, score
 
 
 def summarize_validation(spec, report_dir, clone, base, forge_task=None):
@@ -460,55 +523,18 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
             f"more than one schema under {delivered_dir} was changed: {', '.join(delivered)}"
         )
         return summary
-    bench = next((validator for validator in validators if validator.get("name") == "bench"), {})
-    records = unique_by_axes(
-        (
-            record
-            for record in bench.get("records") or []
-            if record.get("schema_path") == delivered_schema_path
-        ),
-        lambda record: record["workload"]["axes"],
+    summary["points"], summary["missing_points"] = measured_points(
+        validators, delivered_schema_path, workloads, scored_axes(spec)
     )
-    evaluations = unique_by_axes(
-        ((bench.get("evaluations") or {}).get(delivered_schema_path) or {}).values(),
-        lambda evaluation: evaluation["axes"],
-    )
-    wanted = scored_axes(spec)
-    summary["missing_points"] = []
-    for workload in workloads:
-        axes = workload["axes"]
-        key = axes_key(axes)
-        record, evaluation = records.get(key, {}), evaluations.get(key)
-        scored = wanted is None or key in wanted
-        if record is None or evaluation is None or not is_complete_point(record, evaluation, scored):
-            summary["missing_points"].append(axes)
-            continue
-        summary["points"].append(
-            {
-                "axes": axes,
-                "verdict": record.get("verdict"),
-                "accuracy": evaluation.get("accuracy"),
-                "speedup": evaluation.get("speedup"),
-                "microseconds": evaluation.get("microseconds"),
-                "versus": " ".join(
-                    part for part in (record.get("versus"), record.get("versus_name")) if part
-                ),
-                "opponent": record.get("versus"),
-                "ratio": (record.get("comparison") or {}).get("ratio"),
-                "direct_speedup": direct_speedup(record),
-            }
-        )
     if summary["missing_points"]:
         summary["problems"].append(
             f"{len(summary['missing_points'])} of the schema's {len(workloads)} Points have no complete measurement"
             f" of {delivered_schema_path} in the report"
         )
-    if (
-        forge_task
-        and spec["mode"] == "reoptimize"
-        and not summary["problems"]
-        and all(point["accuracy"] == "passed" for point in summary["points"])
-    ):
+    if summary["problems"] or any(p["accuracy"] != "passed" for p in summary["points"]):
+        return summary
+    reoptimize = spec["mode"] == "reoptimize"
+    if forge_task and reoptimize:
         try:
             summary["original_comparison"] = compare_original(spec, summary, clone, base, forge_task)
         except (ImportError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -517,7 +543,14 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
                 "repeated": False,
                 "reason": f"{type(error).__name__}: {error}"[:FINDING_DETAIL_CHARS],
             }
-    summary["scored"] = score_points(spec, summary)
+    summary["scored"] = score_points(spec, summary["points"])
+    if forge_task and not reoptimize and not summary["scored"]["provider"]:
+        try:
+            summary["provider_points"], summary["scored"]["provider"] = compare_provider(
+                clone, head, delivered_schema_path, workloads, spec
+            )
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            summary["provider_error"] = str(error)[:FINDING_DETAIL_CHARS]
     return summary
 
 

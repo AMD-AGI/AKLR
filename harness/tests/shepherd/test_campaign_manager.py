@@ -158,6 +158,65 @@ def test_collect_reuses_only_complete_unchanged_attempts(tmp_path, monkeypatch):
     assert reads == [1, 2]
 
 
+@pytest.mark.parametrize("expired", [False, True])
+def test_collect_adopts_legacy_limits_and_order_from_checked_inputs(tmp_path, monkeypatch, expired):
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("LEGACY_SINCE", STARTED)
+    (tmp_path / "shepherd-wake.json").write_text('{"running":5,"resume":null}')
+    gate = {
+        "targets": [{"schema": TARGET["schema"], "points": [{"m": m}]} for m in (8, 64)],
+        "budget": {"campaigns": 2, "loop_hours": 4, "campaigns_per_gpu": 1},
+    }
+    page = f"# Request #5\n\n> Gain 10%\n\n## Gate\n\n```json\n{json.dumps(gate)}\n```\n"
+    monkeypatch.setattr(manager, "GitHubClient", lambda: FakeClient(playbook=page.encode()))
+    runs = [
+        {
+            "id": n,
+            "display_title": f"campaign #5 {slug} x1",
+            "head_sha": "a" * 40,
+            "run_attempt": 1,
+            "created_at": STARTED,
+            "status": "completed",
+            "conclusion": "failure",
+        }
+        for n, slug in [(64, "large"), (8, "small")]
+    ]
+    monkeypatch.setattr(manager, "list_campaign_runs", lambda query: (runs, None))
+
+    checked = []
+
+    def fetch(path, key):
+        if key == "jobs":
+            return [], 0, True
+        run = int(path.split("/")[3])
+        checked.append(run)
+        if expired and run == 8:
+            return [], 0, True
+        return [{"id": run, "name": "campaign-input-1", "size_in_bytes": 100}], 1, True
+
+    monkeypatch.setattr(manager, "fetch_paginated_items", fetch)
+    monkeypatch.setattr(
+        manager,
+        "download_artifact",
+        lambda n, size: zipped_files(
+            {"spec.json": spec(TARGET["schema"], [{"m": n}]), "container.env": "POD_GPUS=1\n"}
+        ),
+    )
+    out = tmp_path / "results"
+    manager.main(["collect-results", "--playbook", str(PLAYBOOK), "--out", str(out)])
+    snapshot = json.loads((out / "progress.json").read_text())
+    accepted = snapshot["request"]
+    assert sorted(checked) == [8, 64]
+    if expired:
+        assert accepted is None and not manager.progress.launchable(snapshot)
+        assert not json.loads((out / "index.json").read_text())["complete"]
+        return
+    assert accepted["started"] == STARTED and accepted["baseline_sha"] == "a" * 40
+    assert accepted["goal"] == "Gain 10%" and accepted["loop_hours"] == 4
+    assert accepted["targets"] == [row | {"gpus": 1} for row in SAME_SCHEMA]
+    assert snapshot["legacy_slots"] == 0 and snapshot["launchable"] == []
+
+
 def test_unscoped_collect_writes_no_progress(tmp_path, monkeypatch):
     monkeypatch.setattr(manager, "list_campaign_runs", lambda query: ([], None))
     out = tmp_path / "results"
@@ -352,12 +411,38 @@ def job(name, attempt, completed_at, steps=(), conclusion="success"):
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "steps", "expected"),
+    [
+        ("check", [], 1),
+        ("execute", [("Check the attempt's campaign", "failure")], 1),
+        ("execute", [("Create SaFE workload", "skipped")], 1),
+        ("execute", [("Create SaFE workload", "success")], 2),
+        ("execute", [("Create SaFE workload", "failure")], 2),
+        ("execute", [], 2),
+    ],
+)
+def test_only_a_proven_pre_launch_rejection_preserves_the_previous_attempt(
+    monkeypatch, name, steps, expected
+):
+    run = {"id": 77, "status": "completed", "run_attempt": 2, "conclusion": "failure"}
+    jobs = [job(name, 2, STARTED, [(step, result, STARTED, STARTED) for step, result in steps], "failure")]
+    jobs.append(job("cleanup", 2, STARTED))
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (jobs, len(jobs), True))
+    monkeypatch.setattr(manager, "get_github_json", lambda path: run | {"run_attempt": 1})
+
+    assert manager.campaign_attempt(run)["run_attempt"] == expected
+
+
 def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
     create = ("Create SaFE workload", "success", "2026-12-16T00:00:00Z", "2026-12-16T00:01:00Z")
     jobs = {
         1: [
             job("provision", 1, "2026-12-16T00:01:00Z", [create]),
             job("wait", 1, "2026-12-16T00:10:00Z", conclusion="failure"),
+            job(
+                "cleanup", 1, STARTED, [("Delete SaFE workload", "success", STARTED, "2026-12-16T00:10:00Z")]
+            ),
         ],
         2: [
             job(
@@ -373,11 +458,24 @@ def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
                 [("Wait for SaFE pod", "success", "x", "2026-12-15T17:30:00.000-08:00")],
             ),
             job("execute", 2, "2026-12-16T02:40:00Z", [("Run campaigns as UID 65534", *create[1:])]),
+            job(
+                "cleanup", 2, STARTED, [("Delete SaFE workload", "success", STARTED, "2026-12-16T02:40:00Z")]
+            ),
         ],
         3: [job("check", 3, "2026-12-16T03:00:00Z", conclusion="failure")],
     }
     run = {"id": 9, "run_attempt": 3, "status": "completed", "display_title": "campaign #5 a"}
-    pods = {1: {}, 2: {"workload_id": "w", "workspace": "s", "gpus": 2, "timeout_minutes": 300}, 3: {}}
+    pods = {
+        1: {},
+        2: {
+            "workload_id": "w",
+            "workspace": "s",
+            "gpus": 2,
+            "timeout_minutes": 300,
+            "allocated_at": "2026-12-15T17:30:00.000-08:00",
+        },
+        3: {},
+    }
     requests = []
 
     def fetch(path, key):
@@ -393,6 +491,7 @@ def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
     record = manager.collect_run_record(run, None, 1, ["s"], None)
     assert record["gpu_minutes"] == 8 * 10 + 2 * 70
     requests.clear()
+    jobs[2].pop()
     run.update(run_attempt=2, status="in_progress")
     record = manager.collect_run_record(run, None, 1, ["s"], None)
     assert record["gpu_minutes"] == 8 * 10 + 2 * 30
@@ -424,6 +523,142 @@ def test_gpu_minutes_count_a_pod_created_and_awaited_in_the_execute_job(monkeypa
         8 * 90,
         2400,
     )
+
+
+@pytest.mark.parametrize(
+    ("phases", "active"),
+    [
+        ([], None),
+        (["1-0-running"], {"slug": "a", "phase": "running"}),
+        (["1-0-validating", "1-0-running"], {"slug": "a", "phase": "validating"}),
+        (["1-0-validating", "1-1-preparing"], {"slug": "b", "phase": "preparing"}),
+        (["2-1-validating", "1-2-running", "1-1-running"], {"slug": "b", "phase": "running"}),
+    ],
+)
+def test_only_the_current_campaign_has_a_live_phase(monkeypatch, phases, active):
+    ready = ("Wait for SaFE pod", "success", STARTED, STARTED)
+    running = job("execute", 1, None, [ready])
+    running["steps"].append({"name": "Run campaigns as UID 65534", "status": "in_progress"})
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: ([running], 1, True))
+    artifacts = [{"name": "campaign-phase-" + phase} for phase in phases]
+    pods = {1: {"workload_id": "w"}}
+    manager.pod_usage({"id": 9, "status": "in_progress"}, pods, ["a", "b"], artifacts)
+    assert pods[1].get("active_target") == active
+
+
+@pytest.mark.parametrize(
+    ("primary", "fallback", "minutes", "release"),
+    [
+        ("failure", "success", 65, "success"),
+        ("success", "success", 60, "success"),
+        ("success", "failure", 60, "success"),
+        ("failure", "failure", 300, "failure"),
+    ],
+)
+def test_cleanup_retry_uses_the_first_confirmed_release(monkeypatch, primary, fallback, minutes, release):
+    ready = "2026-12-16T00:30:00Z"
+    first, retry = "2026-12-16T01:30:00Z", "2026-12-16T01:35:00Z"
+    steps = [("Wait for SaFE pod", "success", ready, ready), ("Delete SaFE workload", primary, first, first)]
+    jobs = [
+        job("cleanup", 1, retry, [("Delete SaFE workload", fallback, retry, retry)]),
+        job("execute", 1, first, steps),
+    ]
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (jobs, 2, True))
+    pods = {1: {"gpus": 2, "timeout_minutes": 300}}
+    assert manager.pod_usage({"id": 9, "status": "completed"}, pods, ["a"]) == 2 * minutes
+    assert pods[1]["release"] == release
+
+
+@pytest.mark.parametrize("wait", ["failure", "success"])
+def test_metering_starts_at_safe_allocation_even_before_ssh(tmp_path, monkeypatch, wait):
+    ready, end = "2026-12-16T00:30:00Z", "2026-12-16T01:30:00Z"
+    jobs = [
+        job(
+            "execute",
+            1,
+            end,
+            [
+                ("Create SaFE workload", "success", STARTED, STARTED),
+                ("Wait for SaFE pod", wait, STARTED, ready),
+                ("Delete SaFE workload", "success", end, end),
+            ],
+        )
+    ]
+    pod = dict(
+        workload_id="w",
+        workspace="test",
+        run_id="9",
+        attempt=1,
+        workload_name="shepherd-9-1",
+        gpus=2,
+        timeout_minutes=300,
+    )
+    archives = {
+        1: zipped(pod),
+        2: zipped_files(
+            {"allocation.json": json.dumps({"workload_id": "w", "start": "2026-12-16T00:20:00"})}
+        ),
+    }
+    artifacts = [
+        {"id": i, "name": f"safe-{kind}-1", "size_in_bytes": len(archives[i])}
+        for i, kind in enumerate(("workload", "allocation"), 1)
+    ]
+    monkeypatch.setattr(
+        manager,
+        "fetch_paginated_items",
+        lambda path, key: (artifacts, 2, True) if key == "artifacts" else (jobs, 1, True),
+    )
+    monkeypatch.setattr(manager, "download_artifact", lambda n, size: archives[n])
+    run = {"id": 9, "status": "completed", "display_title": "campaign #5 a"}
+    assert manager.collect_run_record(run, tmp_path, 1, ["test"], None)["gpu_minutes"] == 2 * 70
+
+
+@pytest.mark.parametrize(
+    ("created", "recorded", "cleanup", "charged"),
+    [
+        ("success", True, "failure", 1200),
+        ("success", True, None, 1200),
+        ("success", False, "failure", 8 * 360),
+        ("cancelled", False, None, 8 * 360),
+        ("success", True, "success", 0),
+        ("skipped", False, "failure", 0),
+    ],
+)
+def test_wait_failure_keeps_unreleased_gpu_reservations(monkeypatch, created, recorded, cleanup, charged):
+    steps = [
+        ("Create SaFE workload", created, STARTED, STARTED),
+        ("Wait for SaFE pod", "failure", STARTED, STARTED),
+    ]
+    jobs = [job("execute", 1, STARTED, steps, "failure")]
+    if cleanup:
+        jobs.append(job("cleanup", 1, STARTED, [("Delete SaFE workload", cleanup, STARTED, STARTED)]))
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (jobs, len(jobs), True))
+    pod = {"workload_id": "w", "gpus": 8, "timeout_minutes": 150} if recorded else {}
+    used = manager.pod_usage({"id": 9, "status": "completed"}, {1: pod}, ["a"])
+    assert used == charged
+    record = {"issue": "5", "created": STARTED, "slugs": ["a"], "status": "completed", "gpu_minutes": used}
+    index = {"complete": True, "campaigns": {"9": record | {"failed": "wait"}}}
+    snapshot = manager.progress.calculate(REQUEST | {"gpu_minutes": 1200}, index, "5", FrozenTime.now())
+    assert snapshot["remaining_gpu_minutes"] == (0 if charged else 1200)
+
+
+def test_charged_pod_with_skipped_execution_preserves_checkpoint(monkeypatch):
+    steps = [
+        ("Wait for SaFE pod", "failure", STARTED, STARTED),
+        ("Run campaigns as UID 65534", "skipped", STARTED, STARTED),
+    ]
+    jobs = [job("execute", 1, STARTED, steps, "failure")]
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda *args: (jobs, 1, True))
+    pods = {1: {"workload_id": "w", "gpus": 1, "timeout_minutes": 150}}
+    used = manager.pod_usage({"id": 2, "status": "completed"}, pods, ["a"])
+    assert used == 150
+    common = dict(issue="5", created=STARTED, slugs=["a"], status="completed", attempt=1)
+    runs = {
+        "1": dict(common, workload_id="old", checkpoint_indices=[0], gpu_minutes=10),
+        "2": dict(common, **pods[1], conclusion="failure", gpu_minutes=used, failed="wait"),
+    }
+    snapshot = manager.progress.calculate(REQUEST, dict(complete=True, campaigns=runs), "5", FrozenTime.now())
+    assert snapshot["resume"]["a"]["run_id"] == 1 and manager.progress.launchable(snapshot) == ["a"]
 
 
 def zipped(record):

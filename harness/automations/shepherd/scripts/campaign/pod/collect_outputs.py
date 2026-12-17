@@ -11,6 +11,7 @@ from result import (
     CAMPAIGN_ARTIFACT_FILES,
     CHECKPOINT_FILE,
     CHECKPOINT_MAX_BYTES,
+    LIVE_PHASES,
     OUTPUT_MAX_BYTES,
     build_base_result,
 )
@@ -103,6 +104,11 @@ def main(argv):
         for index, campaign_dir in enumerate(campaign_dirs):
             if snapshot_checkpoint(args.uid, f"{campaign_dir}/out", Path(args.to) / str(index)):
                 print(index)
+        phase = Path(args.to) / "phase"
+        if campaign_dirs and copy_as_user(args.uid, f"{campaign_dirs[-1]}/out/phase", phase, 32):
+            value = phase.read_text(errors="replace").strip()
+            if value in LIVE_PHASES:
+                print("phase", len(campaign_dirs) - 1, value)
         return 0
     if args.command == "collect":
         returned = collect_campaign_outputs(args.uid, args.source, Path(args.to), Path(args.checkpoint_to))

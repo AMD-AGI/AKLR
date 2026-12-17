@@ -423,7 +423,41 @@ def test_validation_summarizes_every_point_of_the_schema(tmp_path):
         "opponent": "baseline",
         "ratio": 1.4,
         "direct_speedup": 1.4,
+        "opponent_ms": 0.009,
+        "candidate_ms": 0.006,
     }
+
+
+@pytest.mark.parametrize("opponent", ["baseline", "incumbent"])
+def test_validation_keeps_same_pass_medians_even_without_stored_incumbent_latency(tmp_path, opponent):
+    def report(head, base):
+        report = validation_report(head, base)
+        bench = report["validators"][1]
+        for record in bench["records"]:
+            record.update(versus=opponent, versus_name=SCHEMA if opponent == "incumbent" else "aiter")
+            record["comparison"].update(candidate_ms=[1, 1, 1], opponent_ms=[0.55, 1.375, 1.76], speedup=1.1)
+        for evaluation in bench["evaluations"][DELIVERED].values():
+            evaluation["microseconds"] = None if opponent == "incumbent" else 1000
+        return report
+
+    summary = check_validation(tmp_path, report, mode="reoptimize")
+    assert not summary["missing_points"]
+    assert [(p["opponent_ms"], p["candidate_ms"]) for p in summary["points"]] == [(1.375, 1)] * 3
+    score = "comparison" if opponent == "incumbent" else "provider"
+    assert summary["scored"][score]["geomean"] == pytest.approx(1.1)
+
+
+@pytest.mark.parametrize("readings", [[], [0], [float("nan")], [1, 2]])
+def test_incumbent_needs_valid_paired_timings(tmp_path, readings):
+    def report(head, base):
+        report = validation_report(head, base)
+        bench = report["validators"][1]
+        last_evaluation(bench)["microseconds"] = None
+        bench["records"][2]["versus"] = "incumbent"
+        bench["records"][2]["comparison"]["candidate_ms"] = readings
+        return report
+
+    assert check_validation(tmp_path, report, code=1)["missing_points"] == [{"m": 512}]
 
 
 @pytest.mark.parametrize(
@@ -682,6 +716,62 @@ def test_validation_scores_the_requested_points_against_one_opponent(tmp_path, c
 
     summary = check_validation(tmp_path, build, target={"schema": SCHEMA, "points": [{"m": 1}, {"m": 2}]})
     assert summary["scored"] == {"original": None, "provider": provider}
+
+
+@pytest.mark.parametrize("admitted", [True, False])
+def test_new_kernel_measures_the_provider_when_admission_used_an_incumbent(tmp_path, admitted):
+    root, git, base = clone(tmp_path)
+    head = commit(root, git, (DELIVERED,))
+    admission = validation_report(head, base)
+    bench = admission["validators"][1]
+    bench["records"][0].update(versus="incumbent", versus_name="older.json")
+    bench["evaluations"][DELIVERED]["m=1"]["microseconds"] = None
+    (tmp_path / "report.json").write_text(json.dumps(admission))
+    provider = validation_report(head, None)
+    if not admitted:
+        provider["validators"][1].update(status="failed", findings=[{"code": "no_qualifying_workload"}])
+    for record in provider["validators"][1]["records"]:
+        record["comparison"].update(opponent_ms=[0.012], speedup=2)
+    (root / "aklr/__init__.py").touch()
+    (root / "aklr/__main__.py").write_text(
+        "import pathlib, sys\n"
+        "assert sys.argv[1:4] == ['validate', '--validators', 'bench'] and '--base' not in sys.argv\n"
+        f"assert sys.argv[-1] == {DELIVERED!r}\n"
+        f"pathlib.Path(sys.argv[sys.argv.index('--out') + 1], 'report.json').write_text({json.dumps(provider)!r})\n"
+        f"sys.exit({int(not admitted)})\n"
+    )
+
+    summary = json.loads(run("validation", spec(tmp_path), tmp_path, root, base, root / "forge_task"))
+    assert summary["scored"]["provider"]["geomean"] == 2
+    assert summary["points"][0]["versus"] == "incumbent older.json"
+    assert [point["opponent_ms"] for point in summary["provider_points"]] == [0.012] * 3
+
+
+def test_ranked_confirmation_remeasures_both_kernels(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "forge_task"))
+    from fake_aklr import install_aklr, schema_payload
+
+    root, git, base = clone(tmp_path, sources=["kernel.py"])
+    install_aklr(root, ranks=8, passing="# kernel")
+    schema = schema_payload(name="name", sources=[{"path": "kernel.py", "content": "# kernel v2\n"}])
+    schema["workloads"] = [{"axes": {"m": m}} for m in (1, 2, 512)]
+    (root / DELIVERED).write_text(json.dumps(schema))
+    head = commit(root, git)
+    (tmp_path / "report.json").write_text(json.dumps(validation_report(head, base)))
+    request = spec(
+        tmp_path,
+        slug="gemm",
+        mode="reoptimize",
+        repeat_benchmark=True,
+        target={"schema": SCHEMA, "points": [{"m": 1}]},
+    )
+    forge_task = Path(__file__).parents[2] / "scripts/forge_task"
+
+    summary = json.loads(run("validation", request, tmp_path, root, base, forge_task))
+
+    assert summary["original_comparison"]["repeated"]
+    assert (root / "validate_calls").read_text() == "4"
+    assert [point["original_ms"] for point in summary["points"]] == [0.01, 0.02, 0.03]
 
 
 FAKE_SCHEMA = """

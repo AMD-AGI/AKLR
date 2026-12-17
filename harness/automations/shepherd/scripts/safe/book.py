@@ -11,7 +11,11 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from github.run_on_safe import build_run_url
+
 from safe import client, config, ssh
+
+POD_DIR = "/root/book-verify"
 
 
 def collect(data, output):
@@ -24,16 +28,13 @@ def collect(data, output):
                 (output / name).write_bytes(source.read())
 
 
-def main():
-    env = os.environ
-    temp = Path(env["RUNNER_TEMP"])
-    claims = temp / "book-verify"
-    output = temp / "book-verify-results"
-    output.mkdir()
+def run_book(pod, claims, folder, env):
     head = env["BOOK_HEAD"]
     aiter = json.loads(Path("stack.json").read_text())["aiter"]
     if not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in (head, aiter)):
         raise ValueError("Book and AITER revisions must be full SHAs")
+    if claims.is_symlink():
+        raise ValueError("Links in book claims are not supported")
     bundle = io.BytesIO()
     with tarfile.open(fileobj=bundle, mode="w:gz", dereference=False) as archive:
         for path in claims.rglob("*"):
@@ -48,26 +49,52 @@ def main():
         '--bounding-set=-all --no-new-privs env -i PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" '
         "timeout -k 1m 150m bash -c " + shlex.join([script, "book", env["GITHUB_REPOSITORY"], head, aiter])
     )
+    enter = f"cd {shlex.quote(POD_DIR)} || exit 90\n"
+    launch = ssh.start_worker(f"({command}) < claims.tgz > report.tgz", "cat > claims.tgz")
+    pod.run_command(
+        "starting book checks",
+        f"umask 077\nmkdir -p {shlex.quote(POD_DIR)}\n" + enter + launch,
+        ssh.START_REPLY,
+        bundle.getvalue(),
+    )
+    code = pod.wait_for_worker("book checks", enter + ssh.worker_status())
+    report = folder / "report.tgz"
+    pod.download_file(f"{POD_DIR}/report.tgz", report)
+    if not report.stat().st_size:
+        tail = pod.run_command(
+            "reading book failure", enter + "tail -c 2000 run.log", re.compile(rb".*", re.S)
+        )
+        detail = " ".join(client.redact(tail.group().decode(errors="replace")).split())
+        raise client.SafeRequestError(f"book worker exited {code} without results: {detail}")
+    output = folder / "results"
+    output.mkdir()
+    collect(report.read_bytes(), output)
+    result = output / "results.json"
+    data = json.loads(result.read_text())
+    data.update(
+        pr=int(env["BOOK_PR"]),
+        round=int(env["BOOK_ROUND"]),
+        run_url=build_run_url(env, env["GITHUB_RUN_ID"]),
+    )
+    result.write_text(json.dumps(data))
+    for name in ("manifest.json", "corrections.tsv"):
+        if (claims / name).is_file():
+            (output / name).write_bytes((claims / name).read_bytes())
+    output.rename(claims.parent / "book-verify-results")
+    return 1 if code is None else code
+
+
+def main():
+    env = os.environ
+    temp = Path(env["RUNNER_TEMP"])
     settings = config.read_config(Path(__file__).resolve().parents[2] / "workflows/shared/safe-mcp.md")
     identity = ssh.workload_identity_from_env(env, settings)
     with tempfile.TemporaryDirectory(dir=temp) as folder:
         with ssh.open_pod_session(
             client.SafeClient(settings, env), settings, env, *identity, Path(folder)
         ) as (pod, _):
-            report = pod.run_ssh_command(command, bundle.getvalue(), timeout=155 * 60)
-    collect(report, output)
-    result = output / "results.json"
-    data = json.loads(result.read_text())
-    data.update(
-        pr=int(env["BOOK_PR"]),
-        round=int(env["BOOK_ROUND"]),
-        run_url=f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}",
-    )
-    result.write_text(json.dumps(data))
-    for name in ("manifest.json", "corrections.tsv"):
-        if (claims / name).is_file():
-            (output / name).write_bytes((claims / name).read_bytes())
+            return run_book(pod, temp / "book-verify", Path(folder), env)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

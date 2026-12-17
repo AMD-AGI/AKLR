@@ -18,6 +18,7 @@ from campaign import checkpoint, progress
 from campaign.pod.result import (
     CAMPAIGN_ARTIFACT_FILES,
     CHECKPOINT_FILE,
+    LIVE_PHASES,
     LOOP_FAILURES,
     OUTPUT_MAX_BYTES,
     STEP_NAMES,
@@ -32,11 +33,11 @@ from safe import config as safe_config
 POD_DIR = "/root/shepherd"
 POD_SCRIPT_PATHS = ("campaign/pod", "campaign/runtime")
 CAMPAIGN_UID = "65534"
-STATUS_WAIT_SECONDS = 60
 UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
-START_REPLY = re.compile(rb"(?P<state>launched|launched-before)\n")
+START_REPLY = ssh.START_REPLY
 STATUS_REPLY = re.compile(
-    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)|ended (?P<exit_code>[0-9]{1,3})\n"
+    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)"
+    rb"(?:phase (?P<index>\d+) (?P<phase>[a-z]+)\n)?|ended (?P<exit_code>[0-9]{1,3})\n"
 )
 REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
 FAILURE_EVIDENCE = {
@@ -126,35 +127,20 @@ def build_upload_command():
 
 def build_start_command():
     return wrap_pod_command(
-        "IFS= read -r ANTHROPIC_API_KEY && IFS= read -r ANTHROPIC_BASE_URL || exit 91\n"
-        "export ANTHROPIC_API_KEY ANTHROPIC_BASE_URL\n"
-        "exec 9>> lock || exit 92\n"
-        "flock -n 9 && [ ! -e started ] || { echo launched-before; exit 0; }\n"
-        ": > started || exit 93\n"
-        "setsid bash -c 'bash scripts/campaign/pod/run.sh 9>&-; echo $? > exit_code.tmp;"
-        " mv -f exit_code.tmp exit_code' < /dev/null > run.log 2>&1 &\n"
-        "echo launched\n"
+        ssh.start_worker(
+            "bash scripts/campaign/pod/run.sh",
+            "IFS= read -r ANTHROPIC_API_KEY && IFS= read -r ANTHROPIC_BASE_URL && "
+            "export ANTHROPIC_API_KEY ANTHROPIC_BASE_URL",
+        )
     )
 
 
 def build_status_command():
-    return wrap_pod_command(
-        "[ -e started ] || { echo unlaunched; exit 0; }\n"
-        "exec 9>> lock || exit 92\n"
-        "flock -n -E 75 9; held=$?\n"
-        "if [ $held = 75 ]; then\n"
-        "  echo running\n"
-        "  [ -f campaign_dirs ] || exit 0\n"
-        f"  python3 -I -B scripts/campaign/pod/collect_outputs.py snapshot --uid {CAMPAIGN_UID}"
-        " --dirs campaign_dirs --to campaign/checkpoint 2> /dev/null\n"
-        "  exit 0\n"
-        "fi\n"
-        "[ $held = 0 ] || exit 94\n"
-        "[ -e exit_code ] || { echo lost; exit 0; }\n"
-        "code=$(cat exit_code) || exit 95\n"
-        "case $code in ''|*[!0-9]*) exit 96;; esac\n"
-        "printf 'ended %s\\n' \"$code\"\n"
+    snapshot = (
+        f"[ -f campaign_dirs ] && python3 -I -B scripts/campaign/pod/collect_outputs.py snapshot --uid {CAMPAIGN_UID}"
+        " --dirs campaign_dirs --to campaign/checkpoint 2> /dev/null"
     )
+    return wrap_pod_command(ssh.worker_status(snapshot))
 
 
 def build_output_report_command(candidates):
@@ -171,17 +157,18 @@ def build_output_report_command(candidates):
 
 
 def wait_for_campaign(ssh_client, keep_snapshots):
-    while True:
-        status = ssh_client.run_command("reading the campaign", build_status_command(), STATUS_REPLY)
-        if status["state"] == b"running":
-            keep_snapshots({int(index) for index in status["snapshots"].split()})
-            time.sleep(STATUS_WAIT_SECONDS)
-            continue
-        if status["state"] == b"lost":
-            return None
-        if status["state"] == b"unlaunched":
-            raise client.SafeRequestError("the pod has no started campaign to read")
-        return int(status["exit_code"])
+    observed = set()
+
+    def observe(status):
+        phase = (status["phase"] or b"").decode()
+        if phase in LIVE_PHASES:
+            event = f"campaign-phase-{int(status['index'])}-{phase}"
+            if event not in observed:
+                print(event, flush=True)
+                observed.add(event)
+        keep_snapshots({int(index) for index in status["snapshots"].split()})
+
+    return ssh_client.wait_for_worker("campaign", build_status_command(), STATUS_REPLY, observe)
 
 
 def read_output(path, name, spec):
@@ -301,6 +288,8 @@ def run_remote_campaigns(
 
     def keep_snapshots(indices):
         fresh = {f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in indices - snapshots_tried}
+        if not fresh:
+            return
         snapshots_tried.update(indices)
         for problem in download_checkpoints(
             ssh_client, specs, main_sha, environ, fresh, checkpoint_dir, work_dir

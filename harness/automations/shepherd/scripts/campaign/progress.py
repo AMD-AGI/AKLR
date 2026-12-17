@@ -154,13 +154,16 @@ def max_campaigns_in_pod(pod_minutes):
 MIN_POD_MINUTES = min_pod_minutes(1)
 
 
-def target_identity(target):
-    """What a campaign optimizes: the same schema scored at other Points is another target."""
-    points = target["points"]
+def point_set(points):
     axes = None if points is None else frozenset(json.dumps(point, sort_keys=True) for point in points)
     if points is not None and len(axes) != len(points):
         raise ValueError("duplicate scored Point")
-    return target["schema"], target["mode"], target["backend"], axes
+    return axes
+
+
+def target_identity(target):
+    """The same schema scored at other Points is another target."""
+    return target["schema"], target["mode"], target["backend"], point_set(target["points"])
 
 
 def launchable(snapshot):
@@ -205,6 +208,7 @@ def calculate(status, index, issue, now):
         }
     started = parse_time(status["started"], "started")
     baseline = status.get("baseline_sha")
+    cap = status.get("max_rounds")
     gpu_minutes, deadline = status.get("gpu_minutes"), status.get("deadline")
     gpu_minutes_used = still_reserved = dispatched = 0
     active_slugs = []
@@ -239,12 +243,14 @@ def calculate(status, index, issue, now):
                 active_slugs += slugs
             still_reserved += max((reserved or 0) - used, 0)
             continue
+        if record.get("execution_skipped"):
+            continue
         ran_pod = record.get("pod_ready") or used > 0
         success = record.get("conclusion") == "success"
         returned = record.get("returned", [])
         if not slugs:
             # Only a confirmed pre-pod failure can be retried without knowing its targets.
-            uncertain = unknown_usage and (status.get("max_rounds") or record.get("failed"))
+            uncertain = unknown_usage and (cap or record.get("failed"))
             if success or ran_pod or returned or uncertain or record.get("checkpoint_indices"):
                 complete = False
             continue
@@ -256,8 +262,8 @@ def calculate(status, index, issue, now):
             commit = measured_candidate(evidence, baseline, comparison[slug])
             if commit and f"{prefix}changes.patch" in returned:
                 validated[slug] = commit
-            # Only the agent can retire a target on the user's performance goal.
-            if ended in HARD_STOPS:
+            # KernelForge checks time before checking the cumulative round cap.
+            if ended in HARD_STOPS or (cap and is_whole_number(evidence.get("iteration"), cap)):
                 finished.add(slug)
                 continue
             saved = i in record.get("checkpoint_indices", [])
@@ -265,19 +271,20 @@ def calculate(status, index, issue, now):
                 resumes[slug] = {"run_id": int(run_id), "attempt": record["attempt"], "index": i}
                 blocked.discard(slug)
                 continue
-            missing = (
-                not evidence
-                if "results" in record
-                else record["failed"] or f"{prefix}result.json" not in returned
-            )
             ran = evidence.get("loop_started")
             if ran is None:  # Older attempts have no start marker.
                 ran = evidence.get("loop_exit_code") is not None or ran_pod or unknown_usage
-            if saved or ended in TIME_PAUSES or (status.get("max_rounds") and ran) or (success and missing):
-                # Restarting or rewinding would lose progress or replay capped rounds.
-                resumes.pop(slug, None)
+            if not (ran or success or saved or ended):
+                continue
+            resumes.pop(slug, None)
+            # One target may finish even if a peer in its pod failed.
+            complete_result = bool(evidence) if "results" in record else f"{prefix}result.json" in returned
+            completed = success or (
+                ended in ("gate_met", "roofline_target_met") and not evidence.get("failure")
+            )
+            if saved or ended in TIME_PAUSES or not (completed and complete_result) or (ran and cap):
                 blocked.add(slug)
-            elif success:
+            else:
                 blocked.discard(slug)
     closed = set(status.get("retired", [])) | finished
     open_targets = [target for target in status["targets"] if target["slug"] not in closed]
@@ -314,7 +321,7 @@ def calculate(status, index, issue, now):
         "active_slugs": active_slugs,
         "insufficient_slugs": insufficient_slugs,
     }
-    blocked.difference_update(closed)
+    blocked.difference_update(closed, active_slugs or [])
     if blocked:
         snapshot["blocked_slugs"] = sorted(blocked)
     if resumes:

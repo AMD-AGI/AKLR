@@ -96,7 +96,8 @@ def run_campaigns(tmp_path, number, *arguments, bootstrap=FAKE_BOOTSTRAP, inputs
         for name, text in (inputs or {}).items():
             (own / "campaign" / name).write_text(text)
         (own / "pod").mkdir(exist_ok=True)
-        shutil.copy(POD / "result.py", own / "pod")
+        for script in ("result.py", "reap.py"):
+            shutil.copy(POD / script, own / "pod")
         env = {
             **os.environ,
             "INPUT_DIR": str(own / "campaign"),
@@ -435,6 +436,22 @@ def test_time_paused_loop_leaves_a_checkpoint_before_the_agent(tmp_path):
     checkpoint = json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())
     assert checkpoint["available"] and (tmp_path / "0/out/checkpoint.tar.gz").is_file()
     assert json.loads((tmp_path / "0/b/run/loop.json").read_text()) == {"exit_code": 0}
+
+
+def test_a_driver_in_another_session_is_gone_before_resume(tmp_path, monkeypatch):
+    driver = """
+if [ ! -e "$EVENTS.driver" ]; then
+  setsid sleep 8 </dev/null >/dev/null 2>&1 &
+  echo $! > "$EVENTS.driver"
+  sleep 0.1
+elif kill -0 "$(cat "$EVENTS.driver")" 2>/dev/null; then
+  echo overlap >> "$EVENTS"
+fi
+"""
+    monkeypatch.setattr(sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace("exit ", driver + "exit "))
+    run_pinned_campaign(tmp_path, LOOP_CODE="3", LOOP_STATUS="running")
+    assert read_events(tmp_path).count("loop") == 2
+    assert "overlap" not in read_events(tmp_path)
 
 
 def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
