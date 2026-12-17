@@ -607,6 +607,8 @@ from pathlib import Path
 started = time.time()
 time.sleep(1.5)
 kernel = Path(os.environ["FLYDSL_RUNTIME_CACHE_DIR"], "k", "kernel.pkl")
+if "--check" in sys.argv:
+    sys.exit(0 if kernel.read_bytes() == b"kernel" else 1)
 kernel.parent.mkdir(parents=True, exist_ok=True)
 kernel.write_bytes(b"kernel")
 note = {"started": started, "ended": time.time(), "jobs": os.environ["AITER_MAX_JOBS"]}
@@ -647,19 +649,15 @@ def test_heavy_builds_share_the_cpus_two_at_a_time_and_a_light_task_gets_its_sha
     assert (tmp_path / "threads").read_text() == "8"
 
 
-def test_a_command_meeting_its_kernel_already_in_the_cache_reused_it(batch, monkeypatch, tmp_path):
-    cached = tmp_path / "flydsl" / "k" / "kernel.pkl"
-    cached.parent.mkdir(parents=True)
-    cached.write_bytes(b"kernel")
+def test_a_command_must_pass_its_own_native_check(monkeypatch, tmp_path):
     monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
     command = (sys.executable, "-c", TIMED_COMMAND, str(tmp_path / "note"))
-    results = Compiler(MI355X).compile_batch(
-        [CompileTask("command", "flydsl", partial(Compiler.compile_command, argv=command), heavy=True)],
-        workers=1,
-        scratch=tmp_path / "scratch",
-    )
-    outcome = next(outcome for outcome in results if outcome.key == "command")
-    assert (outcome.status, outcome.written, outcome.reused) == ("cached", 0, 1), outcome
+    monkeypatch.setenv("AITER_MAX_JOBS", "1")
+    outcome = Compiler(MI355X).compile_command(command)
+    assert outcome.status == "verified"
+    broken = (sys.executable, "-c", "import sys; sys.exit(int('--check' in sys.argv))")
+    with pytest.raises(subprocess.CalledProcessError):
+        Compiler(MI355X).compile_command(broken)
 
 
 needs_the_dry_run = pytest.mark.skipif(
@@ -684,7 +682,7 @@ def test_official_dry_run_compiles_flydsl_and_falls_back_cleanly_on_compile_only
         scratch=tmp_path / "scratch",
     )
     by_key = {result.key: result for result in results}
-    assert by_key["direct"].status == "compiled" and by_key["direct"].written >= 2, by_key["direct"]
+    assert by_key["direct"].status == "verified" and by_key["direct"].reused == 2, by_key["direct"]
     stages = {path.parent.name for path in (tmp_path / "flydsl").rglob("*.pkl")}
     assert {name.split("_")[0] for name in stages} >= {"first", "second"}, stages
     assert by_key["staged"].fallbacks and "NoneType" in by_key["staged"].reason, by_key["staged"]
@@ -702,31 +700,7 @@ def test_the_runtime_helpers_compile_into_tritons_and_tvm_ffis_caches(batch, tmp
     assert list((tmp_path / "triton").rglob("_flush_l2_cache_kernel.hsaco"))
 
 
-def test_verify_flydsl_artifacts_handles_v05_string_keys_and_rejects_empty_disk(tmp_path):
-    compiler = Compiler(MI355X)
-    cache = tmp_path / "flydsl-runtime"
-    cache.mkdir()
-    k1, k2 = "a" * 64, "b" * 64
-    # Empty disk never counts as compiled even when requested_kernels returned keys.
-    assert compiler.verify_flydsl_artifacts({k1, k2}, time.time_ns(), flydsl_cache_dir=cache) == (0, 0)
-
-    fn_dir = cache / "launch_moe_gemm"
-    fn_dir.mkdir()
-    p1 = fn_dir / ("1" * 64 + ".pkl")
-    p2 = fn_dir / ("2" * 64 + ".pkl")
-    p1.write_bytes(b"bin1")
-    p2.write_bytes(b"bin2")
-    before = min(p1.stat().st_mtime_ns, p2.stat().st_mtime_ns)
-    # Empty requested_kernels never counts disk files from unrelated work.
-    assert compiler.verify_flydsl_artifacts(set(), before, flydsl_cache_dir=cache) == (0, 0)
-    # Newly written files match written count.
-    assert compiler.verify_flydsl_artifacts({k1, k2}, before, flydsl_cache_dir=cache) == (2, 0)
-    # Pre-existing files (mtime before started_ns) count as reused.
-    later = max(p1.stat().st_mtime_ns, p2.stat().st_mtime_ns) + 1
-    assert compiler.verify_flydsl_artifacts({k1, k2}, later, flydsl_cache_dir=cache) == (0, 2)
-
-
-def test_worker_abort_on_missing_rocm_device_falls_back_cleanly(batch, tmp_path):
+def test_native_abort_always_reports_worker_failure(batch, tmp_path):
     results = Compiler(MI355X).compile_batch(
         [
             CompileTask("no_gpu_abort", "flydsl", abort_no_rocm_device, role="baseline"),
@@ -736,7 +710,7 @@ def test_worker_abort_on_missing_rocm_device_falls_back_cleanly(batch, tmp_path)
         scratch=tmp_path / "scratch",
     )
     by_key = {result.key: result for result in results}
-    assert by_key["no_gpu_abort"].status == "fallback", by_key["no_gpu_abort"]
+    assert by_key["no_gpu_abort"].status == "failed", by_key["no_gpu_abort"]
     assert "no ROCm-capable device is detected" in by_key["no_gpu_abort"].reason
     assert by_key["other_abort"].status == "failed", by_key["other_abort"]
 
@@ -751,3 +725,42 @@ def abort_unexpected(_compiler):
     sys.stderr.write("unexpected native assertion failure\n")
     sys.stderr.flush()
     os.kill(os.getpid(), 6)
+
+
+def test_no_file_or_request_alone_can_verify_a_replay(batch, tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "unrelated.pkl").write_bytes(b"unrelated")
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(cache))
+    outcomes, _ = batch([CompileTask("probe", "flydsl", missing_in_new_process)], workers=1)
+    assert outcomes["probe"].status == "fallback"
+    assert outcomes["probe"].reused == 0
+    assert "missing specialization" in outcomes["probe"].reason
+
+
+def missing_in_new_process(compiler):
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        return CompileResult("probe", "flydsl", "fallback", reason="missing specialization")
+    return CompileResult("probe", "flydsl", "requested", calls=1)
+
+
+def test_a_successful_worker_without_native_requests_cannot_claim_verification(batch):
+    outcomes, _ = batch([CompileTask("probe", "flydsl", no_native_launch)], workers=1)
+    assert outcomes["probe"].status == "fallback"
+
+
+def no_native_launch(compiler):
+    return CompileResult("probe", "flydsl", "requested", calls=1)
+
+
+def test_a_hip_build_marker_without_the_library_cannot_count_as_a_build(monkeypatch, tmp_path):
+    from aklr.core.jit import hip_extension
+
+    def missing(*args):
+        (tmp_path / "built").touch()
+        return tmp_path / "missing.so"
+
+    monkeypatch.setattr(hip_extension, "load_library", missing)
+    schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
+    with pytest.raises(RuntimeError, match="missing.so"):
+        Compiler(MI355X).compile_hip(schema)

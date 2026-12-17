@@ -50,6 +50,9 @@ def caches(monkeypatch, tmp_path):
     monkeypatch.setenv("FLYDSL_AUTOTUNE_CACHE_DIR", str(tmp_path / "cache/flydsl-autotune"))
     monkeypatch.setenv("PYTHONPATH", str(REPOSITORY))
     monkeypatch.setenv("GPU_ARCHS", "gfx950")
+    from aklr.core.platform import env
+
+    env.reset_cache()
     return {cache: directory for cache, (_, directory) in directories.items()}
 
 
@@ -474,16 +477,16 @@ def test_a_flydsl_candidate_compiles_into_flydsls_cache_and_distinguishes_candid
     assert (replay["backend"], replay["role"], replay["status"], replay["fallbacks"]) == (
         "flydsl",
         "candidate",
-        "compiled",
+        "verified",
         (),
     ), replay
     assert len(list(caches["flydsl-runtime"].rglob("*.pkl"))) == 1
-    assert stats["by_backend"]["flydsl"]["compiled"] == 1
-    assert stats["by_role"]["candidate"]["compiled"] == 1
+    assert stats["by_backend"]["flydsl"]["verified"] == 1
+    assert stats["by_role"]["candidate"]["verified"] == 1
 
     _, outcomes = precompiled(scope_of(tmp_path, [path]), caches, timed=False, workers=1)
     again = outcomes[str(path.relative_to(tmp_path))]
-    assert (again["status"], again["written"]) == ("cached", 0), again
+    assert (again["status"], again["written"]) == ("verified", 0), again
 
 
 @needs_the_dry_run
@@ -504,9 +507,10 @@ def test_an_opponent_that_kills_the_worker_fails_its_schema_alone(tmp_path, cach
     tasks = [task for task in tasks if task.backend == "flydsl"]
     results = Compiler(MI355X).compile_batch(tasks, workers=2)
     outcomes = {outcome.key: outcome for outcome in results}
-    killed = outcomes[str(path.relative_to(tmp_path))]
+    killed = outcomes[f"{path.relative_to(tmp_path)} [incumbent aborting]"]
+    assert outcomes[str(path.relative_to(tmp_path))].status == "verified"
     assert killed.status == "failed" and "exit -6" in killed.reason, killed
-    assert outcomes[str(other.relative_to(tmp_path))].status in ("compiled", "cached")
+    assert outcomes[str(other.relative_to(tmp_path))].status == "verified"
 
 
 @needs_the_dry_run
@@ -626,8 +630,6 @@ def test_replay_plan_skips_building_candidate_when_only_replaying_baseline(
     from dataclasses import replace
     from unittest.mock import MagicMock
 
-    import torch
-
     from aklr.core.validation.validators.bench._aot import replay_plan
     from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
     from aklr.core.validation.validators.bench._measure._op_bench import OpBench
@@ -667,8 +669,6 @@ def test_replay_plan_skips_building_candidate_when_only_replaying_baseline(
     monkeypatch.setattr(BuiltKernel, "build", classmethod(fail_build))
     monkeypatch.setattr(OpBench, "for_op", staticmethod(lambda _op: FakeBench))
     monkeypatch.setattr(Compiler, "compile_context", fake_context)
-    monkeypatch.setattr(Compiler, "verify_flydsl_artifacts", lambda self, kernels, started_ns: (1, 0))
-    monkeypatch.setattr(torch, "empty", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         BaselineOpponent,
         "bind",
@@ -676,17 +676,10 @@ def test_replay_plan_skips_building_candidate_when_only_replaying_baseline(
             lambda: baseline_calls.append(bench.candidate.schema.name)
         ),
     )
-    results = replay_plan(
-        plan,
-        MeasurementProfile(),
-        Compiler(MI355X),
-        replay_candidate=False,
-        replay_baseline=True,
-        replay_incumbent=False,
-    )
+    result = replay_plan(plan, MeasurementProfile(), "baseline", Compiler(MI355X))
     assert built_calls == []
     assert baseline_calls == [schema.name]
-    assert len(results) == 1 and results[0].role == "baseline" and results[0].status == "compiled"
+    assert result.role == "baseline" and result.status == "requested"
 
 
 def test_bench_tasks_isolates_candidate_and_baseline_replays_into_separate_tasks(tmp_path, any_toolchain):
@@ -713,3 +706,20 @@ def test_mla_decode_baselines_declare_module_mla_metadata():
 
     assert "module_mla_metadata" in MlaDecodeFwdBaseline.aiter_modules
     assert "module_mla_metadata" in MlaDecodeFwdCprrBaseline.aiter_modules
+    assert MlaDecodeFwdBaseline.aot_replay_unavailable
+    assert MlaDecodeFwdCprrBaseline.aot_replay_unavailable
+
+
+def test_each_incumbent_gets_its_own_workloads(tmp_path, any_toolchain):
+    from aklr.core.validation.validators.bench._plan._opponent import IncumbentOpponent
+
+    paths = [toy_gemm(tmp_path, name, FLYDSL_STAGES, "flydsl") for name in ("own", "a", "b")]
+    (own, a, b), profile = planned(tmp_path, paths)
+    workloads = tuple(
+        dataclasses.replace(own.workloads[0], opponent=IncumbentOpponent("toy", plan.path, plan.schema, None))
+        for plan in (a, b)
+    )
+    tasks, _ = _aot.bench_tasks(Compiler(MI355X), [dataclasses.replace(own, workloads=workloads)], profile)
+    incumbents = [task for task in tasks if task.role == "incumbent"]
+    assert len({task.key for task in incumbents}) == 2
+    assert [task.cost for task in incumbents] == [1, 1]

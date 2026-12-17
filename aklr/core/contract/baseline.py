@@ -27,6 +27,9 @@ class OpBaseline(ABC):
     # heaviest first: what aot_modules names by default
     aiter_modules: ClassVar[tuple[str, ...]] = ()
 
+    # A native entry that requires a live GPU can still declare its build dependencies.
+    aot_replay_unavailable: ClassVar[str | None] = None
+
     def aot_modules(self, schema: OpContract, ranks: int) -> Sequence[str]:
         """The aiter jit modules its calls on ``ranks`` build at their first call on a GPU, heaviest first,
         which a CPU compiles ahead (aiter's dry run answers a C++ op with its fake and builds nothing):
@@ -38,7 +41,7 @@ class OpBaseline(ABC):
     ) -> Sequence[tuple[str, ...]]:
         """The commands that compile ahead, on a CPU, the kernels its calls at the workload of var ``axes`` on
         ``ranks`` compile at their first call on a GPU, each into FlyDSL's runtime cache
-        (``FLYDSL_RUNTIME_CACHE_DIR``); none by default."""
+        (``FLYDSL_RUNTIME_CACHE_DIR``). Each command must accept ``--check`` to verify a fresh replay. None by default."""
         return ()
 
     def setup(self) -> None:  # noqa: B027 - optional

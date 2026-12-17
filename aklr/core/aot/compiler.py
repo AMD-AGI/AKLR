@@ -22,7 +22,6 @@ import importlib.util
 import json
 import os
 import pickle
-import signal
 import subprocess
 import sys
 import tempfile
@@ -45,7 +44,7 @@ if TYPE_CHECKING:
 __all__ = ["BACKENDS", "STATUSES", "CompileResult", "CompileTask", "Compiler"]
 
 BACKENDS = ("triton", "flydsl", "hip", "aiter", "hsaco", "python", "runtime")
-STATUSES = ("compiled", "cached", "fallback", "failed", "timed_out", "not_started", "skipped")
+STATUSES = ("verified", "compiled", "cached", "fallback", "failed", "timed_out", "not_started", "skipped")
 MEMORY_PER_COMPILE_JOB = 1_500_000_000
 AITER_CORE = "aiter core"
 WORKER = "from aklr.core.aot.compiler import _worker_main; _worker_main()"
@@ -57,13 +56,12 @@ HIP_PREFIX = "aklr_hip_"
 class CompileTask:
     """One keyed unit of ahead-of-time work run in an isolated worker process.
 
-    ``run`` is a picklable callable taking the :class:`Compiler` and returning a :class:`CompileResult` or a
-    sequence of them. Heavier ``cost`` starts first; ``heavy=True`` holds half the pool's slots and build
+    ``run`` is a picklable callable taking the :class:`Compiler` and returning a :class:`CompileResult`. Heavier ``cost`` starts first; ``heavy=True`` holds half the pool's slots and build
     parallelism (for multi-job C++/AOT builds)."""
 
     key: str
     backend: str
-    run: Callable[[Compiler], CompileResult | Sequence[CompileResult]]
+    run: Callable[[Compiler], CompileResult]
     role: str = ""
     cost: float = 1.0
     heavy: bool = False
@@ -97,8 +95,8 @@ class CompileResult:
 class Compiler:
     """Ahead-of-time compiler for one :class:`DeviceTarget` of :attr:`TARGETS`."""
 
-    TARGETS: ClassVar[dict[DeviceTarget, tuple[str, int, int]]] = {
-        DeviceTarget.from_names("gfx950", "MI355X"): ("AMD Instinct MI355X", 256, 163840)
+    TARGETS: ClassVar[dict[DeviceTarget, tuple[str, int]]] = {
+        DeviceTarget.from_names("gfx950", "MI355X"): ("AMD Instinct MI355X", 256)
     }
 
     def __init__(self, target: DeviceTarget) -> None:
@@ -106,7 +104,8 @@ class Compiler:
             supported = ", ".join(map(str, self.TARGETS))
             raise ValueError(f"no ahead-of-time compile for {target}: only for {supported}")
         self.target = target
-        self.device_name, self.cu_num, self.shared_memory = self.TARGETS[target]
+        self.device_name, self.cu_num = self.TARGETS[target]
+        self._requests: set[Any] = set()
         self.warp_size = 32 if target.arch.startswith("gfx1") else 64
 
     def triton_source(self, fn: Any, *args: Any, **kwargs: Any) -> tuple[ASTSource, dict[str, Any]]:
@@ -182,75 +181,7 @@ class Compiler:
             dry_run(self.target.arch, self.cu_num, self.device_name, python_ops=True),
         ):
             yield kernels
-
-    def verify_flydsl_artifacts(
-        self,
-        kernels: Iterable[Any],
-        started_ns: int,
-        *,
-        flydsl_cache_dir: Path | None = None,
-    ) -> tuple[int, int]:
-        """Counts real ``.pkl`` artifacts on disk in ``FLYDSL_RUNTIME_CACHE_DIR`` matching ``kernels``:
-        ``(written, reused)`` by whether each file's mtime is at least ``started_ns``."""
-        items = list(kernels)
-        if not items:
-            return 0, 0
-        root_text = (
-            str(flydsl_cache_dir)
-            if flydsl_cache_dir is not None
-            else os.environ.get("FLYDSL_RUNTIME_CACHE_DIR", "")
-        )
-        if not root_text:
-            return 0, 0
-        root = Path(root_text)
-        if not root.is_dir():
-            return 0, 0
-        written: set[Path] = set()
-        reused: set[Path] = set()
-        unmatched = 0
-        for item in items:
-            if isinstance(item, tuple) and len(item) == 2:
-                manager_key, cache_key = item
-                safe = hashlib.sha256(str(cache_key).encode()).hexdigest()[:16]
-                matches = [
-                    path
-                    for pattern in (f"*_{manager_key}/{safe}.pkl", f"{manager_key}/{safe}.pkl")
-                    for path in root.glob(pattern)
-                    if path.is_file() and not path.is_symlink()
-                ]
-                if not matches:
-                    matches = [
-                        path
-                        for pattern in (f"*_{manager_key}/*.pkl", f"{manager_key}/*.pkl")
-                        for path in root.glob(pattern)
-                        if path.is_file() and not path.is_symlink()
-                    ]
-            else:
-                key = str(item)
-                matches = [
-                    path for path in root.glob(f"*/{key}.pkl") if path.is_file() and not path.is_symlink()
-                ]
-                if not matches:
-                    unmatched += 1
-                    continue
-            for path in matches:
-                (written if path.stat().st_mtime_ns >= started_ns else reused).add(path)
-        w_count = len(written)
-        r_count = len(reused - written)
-        if unmatched:
-            matched = written | reused
-            extras = [
-                path
-                for path in root.glob("*/*.pkl")
-                if path not in matched and path.is_file() and not path.is_symlink()
-            ]
-            fresh = sum(1 for path in extras if path.stat().st_mtime_ns >= started_ns)
-            existing = len(extras) - fresh
-            extra_w = min(unmatched, fresh)
-            extra_r = min(unmatched - extra_w, existing)
-            w_count += extra_w
-            r_count += extra_r
-        return w_count, r_count
+            self._requests.update(kernels)
 
     def hip_package(self, schema: OpContract) -> str | None:
         """The torch extension package name a HIP schema builds into, or None for other languages."""
@@ -281,7 +212,7 @@ class Compiler:
         sources = {source.path: source.content for source in schema.kernel.sources}
         library = hip_extension.load_library(package, sources, build_path, self.target.arch)
         marker = library.with_name("built")
-        if not marker.is_file() and not library.is_file():
+        if not library.is_file():
             raise RuntimeError(f"hip_extension built {package} but no {library}")
         cached = marker in before and marker.stat().st_mtime_ns == before[marker]
         return CompileResult(
@@ -344,42 +275,11 @@ class Compiler:
             raise RuntimeError(f"aiter built {name} but no {library}")
         return CompileResult(name, "aiter", "compiled", role=role, written=1)
 
-    def compile_command(
-        self, argv: Sequence[str], *, flydsl_cache_dir: Path | None = None, role: str = "baseline"
-    ) -> CompileResult:
-        """Runs a Baseline ahead-of-time command in an isolated FlyDSL cache dir, links new artifacts into
-        ``FLYDSL_RUNTIME_CACHE_DIR``, and counts newly written vs already-cached files."""
-        root_text = (
-            str(flydsl_cache_dir)
-            if flydsl_cache_dir is not None
-            else os.environ.get("FLYDSL_RUNTIME_CACHE_DIR", "")
-        )
-        if not root_text:
-            raise ValueError("a command files FlyDSL kernels: set FLYDSL_RUNTIME_CACHE_DIR")
-        root = Path(root_text)
-        root.mkdir(parents=True, exist_ok=True)
-        written = reused = 0
-        with tempfile.TemporaryDirectory(prefix=".aot-command-", dir=root.parent) as own:
-            subprocess.run(list(argv), env=os.environ | {"FLYDSL_RUNTIME_CACHE_DIR": own}, check=True)
-            for path in sorted(Path(own).rglob("*")):
-                if (
-                    path.is_symlink()
-                    or not path.is_file()
-                    or path.name.startswith(".")
-                    or path.suffix == ".lock"
-                ):
-                    continue
-                final = root / path.relative_to(own)
-                final.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    os.link(path, final)
-                    written += 1
-                except FileExistsError:
-                    reused += 1
-        key = " ".join(argv[1:]) if len(argv) > 1 else str(argv[0])
-        status = "compiled" if written else ("cached" if reused else "fallback")
-        reason = "" if status != "fallback" else "command produced no FlyDSL cache artifacts"
-        return CompileResult(key, "flydsl", status, role=role, reason=reason, written=written, reused=reused)
+    def compile_command(self, argv: Sequence[str], *, role: str = "baseline") -> CompileResult:
+        """Run an AITER AOT command and require its own read-only cache check to pass."""
+        subprocess.run(argv, check=True)
+        subprocess.run([*argv, "--check"], check=True)
+        return CompileResult(" ".join(argv), "flydsl", "verified", role=role)
 
     def compile_runtime_helpers(self) -> CompileResult:
         """Compiles shared runtime helpers: AKLR's kernel tracer, Triton's HIP utilities, tvm_ffi's ROCm
@@ -482,7 +382,7 @@ class Compiler:
             if ordered and importlib.util.find_spec("aiter") is not None:
                 core_task = CompileTask(AITER_CORE, "aiter", _aiter_core, role="runtime")
                 core_results, extra = self._run(compiling, core_task, scratch, dict(os.environ), timeout_secs)
-                results.extend(core_results)
+                results.append(core_results)
                 replay_env = extra.get("replay_env")
             for task in ordered:
                 task_slots = heavy_slots if task.heavy else 1
@@ -501,7 +401,7 @@ class Compiler:
                     slots=task_slots,
                 )
             for task_results, _ in compiling.wait():
-                results.extend(task_results)
+                results.append(task_results)
         return tuple(results)
 
     def _environment(
@@ -526,77 +426,70 @@ class Compiler:
         scratch: Path,
         env: Mapping[str, str],
         timeout_secs: float,
-    ) -> tuple[list[CompileResult], dict[str, Any]]:
+    ) -> tuple[CompileResult, dict[str, Any]]:
         name = hashlib.sha256(task.key.encode()).hexdigest()[:16]
         request, result_file = scratch / f"{name}.request", scratch / f"{name}.json"
         try:
             request.write_bytes(pickle.dumps((self.target, task.run)))
         except Exception as error:
             reason = f"the task could not be handed to a worker: {message(error)}"
-            return [
-                CompileResult(
-                    task.key, task.backend, "failed", role=task.role, reason=reason, covers=task.covers
-                )
-            ], {}
+            return CompileResult(
+                task.key, task.backend, "failed", role=task.role, reason=reason, covers=task.covers
+            ), {}
         argv = [sys.executable, "-c", WORKER, str(request), str(result_file)]
-        process = compiling.run_subprocess(
-            task.key, argv, env=env, log_path=scratch / f"{name}.log", timeout_secs=timeout_secs
-        )
-        try:
-            record = json.loads(result_file.read_text())
-        except (OSError, ValueError):
-            record = {}
-        return _results_of(task, process, record), record.get("extra", {})
+
+        def execute(environment: Mapping[str, str], limit: float) -> tuple[CompileResult, dict[str, Any]]:
+            result_file.unlink(missing_ok=True)
+            process = compiling.run_subprocess(
+                task.key, argv, env=environment, log_path=scratch / f"{name}.log", timeout_secs=limit
+            )
+            try:
+                record = json.loads(result_file.read_text())
+            except (OSError, ValueError):
+                record = {}
+            return _results_of(task, process, record), record.get("extra", {})
+
+        started = time.monotonic()
+        result, extra = execute(env, timeout_secs)
+        if result.status != "requested":
+            return result, extra
+
+        # Only the backend can confirm a disk hit. A fresh interpreter excludes in-memory hits.
+        remaining = max(0.0, timeout_secs - (time.monotonic() - started))
+        checked, evidence = execute(dict(env, FLYDSL_RUNTIME_RUN_ONLY="1"), remaining)
+        if checked.status == "requested":
+            keys = extra.get("requests")
+            if keys and keys == evidence.get("requests") and result.calls == checked.calls == len(keys):
+                checked = replace(checked, status="verified", reused=len(keys))
+            else:
+                checked = replace(checked, status="fallback", reason="FlyDSL replay coverage changed")
+        return replace(checked, elapsed_secs=round(time.monotonic() - started, 1)), {}
 
 
-def _results_of(task: CompileTask, process: ProcessResult, record: Mapping[str, Any]) -> list[CompileResult]:
+def _results_of(task: CompileTask, process: ProcessResult, record: Mapping[str, Any]) -> CompileResult:
     tail = " ".join(process.log_tail.split())[-1500:]
-    base = {
-        "key": task.key,
-        "backend": task.backend,
-        "role": task.role,
-        "covers": task.covers,
-        "elapsed_secs": process.elapsed_secs,
-    }
+    result = CompileResult(
+        task.key, task.backend, "failed", task.role, covers=task.covers, elapsed_secs=process.elapsed_secs
+    )
     if process.not_started:
-        return [CompileResult(status="not_started", reason=process.error or "", **base)]
+        return replace(result, status="not_started", reason=process.error or "")
     if process.timed_out:
-        return [
-            CompileResult(
-                status="timed_out", reason=f"stopped after {process.elapsed_secs} s: {tail}", **base
-            )
-        ]
+        return replace(result, status="timed_out", reason=f"stopped after {process.elapsed_secs} s: {tail}")
     if process.error is not None:
-        return [CompileResult(status="failed", reason=f"the worker did not start: {process.error}", **base)]
-    if process.returncode != 0 or "results" not in record:
-        if process.returncode == -signal.SIGABRT and "no ROCm-capable device is detected" in tail:
-            return [CompileResult(status="fallback", reason=f"native ROCm call on CPU: {tail}", **base)]
-        return [
-            CompileResult(
-                status="failed", reason=f"the worker ended with exit {process.returncode}: {tail}", **base
-            )
-        ]
+        return replace(result, reason=f"the worker did not start: {process.error}")
     if record.get("error"):
-        return [CompileResult(status="failed", reason=record["error"], **base)]
-    out: list[CompileResult] = []
-    for item in record["results"]:
-        res = CompileResult(
-            key=item.get("key") or task.key,
-            backend=item.get("backend") or task.backend,
-            status=item["status"],
-            role=item.get("role") or task.role,
-            reason=item.get("reason", ""),
-            covers=tuple(item.get("covers") or task.covers),
-            written=int(item.get("written", 0)),
-            reused=int(item.get("reused", 0)),
-            calls=int(item.get("calls", 0)),
-            fallbacks=tuple(item.get("fallbacks", ()))[:REASONS_KEPT],
-            elapsed_secs=float(item.get("elapsed_secs") or process.elapsed_secs),
-        )
-        out.append(res)
-    if len(out) == 1 and out[0].key != task.key:
-        out[0] = replace(out[0], key=task.key)
-    return out
+        return replace(result, reason=record["error"])
+    if process.returncode != 0 or "result" not in record:
+        return replace(result, reason=f"the worker ended with exit {process.returncode}: {tail}")
+    item = CompileResult(**record["result"])
+    return replace(
+        item,
+        key=task.key,
+        role=item.role or task.role,
+        covers=tuple(item.covers or task.covers),
+        fallbacks=tuple(item.fallbacks[:REASONS_KEPT]),
+        elapsed_secs=process.elapsed_secs,
+    )
 
 
 def tvm_ffi_rocm_addon() -> tuple[int, int]:
@@ -665,21 +558,15 @@ def _worker_main() -> None:
     request, result_file = map(Path, sys.argv[1:3])
     target, run = pickle.loads(request.read_bytes())
     compiler = Compiler(target)
-    record: dict[str, Any] = {"results": [], "extra": {}, "error": None}
+    record: dict[str, Any] = {}
     try:
-        out = run(compiler)
-        if (
-            isinstance(out, tuple)
-            and len(out) == 2
-            and isinstance(out[0], CompileResult)
-            and isinstance(out[1], dict)
-        ):
-            results, record["extra"] = [out[0]], out[1]
-        elif isinstance(out, CompileResult):
-            results = [out]
+        if run is _aiter_core:
+            result, record["extra"] = _aiter_core(compiler)
         else:
-            results = list(out)
-        record["results"] = [item.as_dict() for item in results]
+            result = run(compiler)
+            if result.status == "requested":
+                record["extra"] = {"requests": sorted(map(repr, compiler._requests))}
+        record["result"] = result.as_dict()
     except Exception as error:
         record["error"] = f"{message(error)}\n{''.join(traceback.format_exception(error))[-1500:]}"
     partial = result_file.with_name(f".{result_file.name}.partial")

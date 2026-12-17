@@ -110,8 +110,16 @@ class AsyncCompile:
                 raise RuntimeError("AsyncCompile is closed")
             if key not in self._futures:
                 ticket = object()
-                self._waiters.append(ticket)
                 self._futures[key] = self._pool.submit(self._run_holding, ticket, need, fn, args, kwargs)
+                self._waiters.append(ticket)
+
+                def discard_cancelled(future: Future[Any]) -> None:
+                    if future.cancelled():
+                        with self._slots_freed:
+                            self._waiters.remove(ticket)
+                            self._slots_freed.notify_all()
+
+                self._futures[key].add_done_callback(discard_cancelled)
             return self._futures[key]
 
     def _run_holding(
