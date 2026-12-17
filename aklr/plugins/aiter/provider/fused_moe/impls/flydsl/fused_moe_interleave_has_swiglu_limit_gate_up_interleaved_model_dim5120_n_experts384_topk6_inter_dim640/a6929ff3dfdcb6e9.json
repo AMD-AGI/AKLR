@@ -162,7 +162,7 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 8192
+        "n_tokens": 4096
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -170,7 +170,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8198
+        "n_tokens": 4099
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -178,7 +178,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8204
+        "n_tokens": 4102
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -186,7 +186,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8210
+        "n_tokens": 4105
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -194,7 +194,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8216
+        "n_tokens": 4108
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -202,7 +202,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8222
+        "n_tokens": 4111
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -210,7 +210,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8228
+        "n_tokens": 4114
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -218,7 +218,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8234
+        "n_tokens": 4117
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -226,7 +226,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8240
+        "n_tokens": 4120
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -234,7 +234,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8246
+        "n_tokens": 4123
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -242,7 +242,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8252
+        "n_tokens": 4126
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -250,7 +250,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8258
+        "n_tokens": 4129
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -258,7 +258,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8264
+        "n_tokens": 4132
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -266,7 +266,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8270
+        "n_tokens": 4135
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -274,7 +274,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8276
+        "n_tokens": 4138
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -282,7 +282,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8282
+        "n_tokens": 4141
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -290,7 +290,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8288
+        "n_tokens": 4144
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -298,7 +298,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8294
+        "n_tokens": 4147
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -306,7 +306,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8300
+        "n_tokens": 4150
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -314,7 +314,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8306
+        "n_tokens": 4153
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -322,7 +322,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8312
+        "n_tokens": 4156
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -330,7 +330,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8318
+        "n_tokens": 4159
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -338,7 +338,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8324
+        "n_tokens": 4162
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -346,7 +346,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8330
+        "n_tokens": 4165
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -354,7 +354,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8336
+        "n_tokens": 4168
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -362,7 +362,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8342
+        "n_tokens": 4171
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -370,7 +370,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8348
+        "n_tokens": 4174
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -378,7 +378,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8354
+        "n_tokens": 4177
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -386,7 +386,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8360
+        "n_tokens": 4180
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -394,7 +394,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8366
+        "n_tokens": 4183
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -402,7 +402,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8372
+        "n_tokens": 4186
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -410,7 +410,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8378
+        "n_tokens": 4189
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -418,7 +418,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8384
+        "n_tokens": 4192
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -426,7 +426,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8390
+        "n_tokens": 4195
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -434,7 +434,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8396
+        "n_tokens": 4198
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -442,7 +442,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8402
+        "n_tokens": 4201
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -450,7 +450,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8408
+        "n_tokens": 4204
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -458,7 +458,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8414
+        "n_tokens": 4207
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -466,7 +466,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8420
+        "n_tokens": 4210
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -474,7 +474,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8426
+        "n_tokens": 4213
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -482,7 +482,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8432
+        "n_tokens": 4216
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -490,7 +490,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8438
+        "n_tokens": 4219
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -498,7 +498,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8444
+        "n_tokens": 4222
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -506,7 +506,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8450
+        "n_tokens": 4225
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -514,7 +514,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8456
+        "n_tokens": 4228
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -522,7 +522,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8462
+        "n_tokens": 4231
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -530,7 +530,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8468
+        "n_tokens": 4234
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -538,7 +538,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8474
+        "n_tokens": 4237
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -546,7 +546,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8480
+        "n_tokens": 4240
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -554,7 +554,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8486
+        "n_tokens": 4243
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -562,7 +562,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8492
+        "n_tokens": 4246
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -570,7 +570,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8498
+        "n_tokens": 4249
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -578,7 +578,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8504
+        "n_tokens": 4252
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -586,7 +586,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8510
+        "n_tokens": 4255
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -594,7 +594,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8516
+        "n_tokens": 4258
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -602,7 +602,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8522
+        "n_tokens": 4261
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -610,7 +610,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8528
+        "n_tokens": 4264
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -618,7 +618,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8534
+        "n_tokens": 4267
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -626,7 +626,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8540
+        "n_tokens": 4270
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -634,7 +634,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8546
+        "n_tokens": 4273
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -642,7 +642,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8552
+        "n_tokens": 4276
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -650,7 +650,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8558
+        "n_tokens": 4279
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -658,7 +658,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8564
+        "n_tokens": 4282
       },
       "scalars": {
         "swiglu_limit": 10.0
@@ -666,15 +666,7 @@
     },
     {
       "axes": {
-        "n_tokens": 8570
-      },
-      "scalars": {
-        "swiglu_limit": 10.0
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 16384
+        "n_tokens": 4285
       },
       "scalars": {
         "swiglu_limit": 10.0
