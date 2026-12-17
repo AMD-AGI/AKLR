@@ -1,9 +1,7 @@
 name: run-on-safe
 
 run-name: >-
-  campaign #${{ inputs.issue }} ${{ fromJSON(inputs.payload).slug }} x${{
-  fromJSON(inputs.payload).targets[3] && 4 || fromJSON(inputs.payload).targets[2] && 3
-  || fromJSON(inputs.payload).targets[1] && 2 || 1 }}
+  campaign #${{ inputs.issue }} ${{ fromJSON(inputs.payload).slug }}
 
 on:
   workflow_dispatch:
@@ -48,7 +46,7 @@ on:
       payload:
         description: >-
           JSON with slug, model, goal, optional deadline, gpu_minutes, max_rounds and roofline_target,
-          and 1 to 4 targets with schema, points, mode, backend and optional loop_hours, resume or start_from.
+          and ordered targets with schema, points, mode, backend and optional loop_hours, resume or start_from.
         required: true
         type: string
 
@@ -124,6 +122,15 @@ jobs:
           run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
           name: safe-workload-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
           path: ${{ runner.temp }}/previous-pod
+      - name: Recover the checkpoint index for this attempt
+        if: fromJSON(inputs.payload).targets[0].resume.run_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
+          pattern: campaign-checkpoints-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/previous-checkpoints
       - id: validate
         name: Validate campaign inputs
         env:
@@ -142,23 +149,20 @@ jobs:
           name: campaign-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/campaign/
           if-no-files-found: error
-          retention-days: 1
-  provision:
+          retention-days: 30
+  execute:
     needs: [check]
     runs-on: aklr-shepherd-safe
     environment:
       name: shepherd
       deployment: false
-    timeout-minutes: 15
+    timeout-minutes: 765  # setup, SaFE queue, execution and cleanup on the same runner
     permissions:
       contents: read
-    concurrency:
-      group: shepherd-safe-provision
-      cancel-in-progress: false
-      queue: max
+      issues: read
+      actions: read
     outputs:
-      workload_id: ${{ steps.launch.outputs.workload_id }}
-      attempt: ${{ steps.launch.outputs.attempt }}
+      released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
     steps:
       - name: Check the attempt's campaign
         env:
@@ -174,7 +178,7 @@ jobs:
       - &install-pyyaml
         name: Install Python packages
         run: python -m pip install pyyaml==6.0.3
-      - name: Read the stack pinned by the first experiment
+      - name: Read the pinned stack
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: needs.check.outputs.main_sha != github.sha
         with:
@@ -183,6 +187,31 @@ jobs:
           path: campaign-base
           sparse-checkout: stack.json
           sparse-checkout-cone-mode: false
+      - name: Install checkpoint encryption
+        run: python -m pip install cryptography==45.0.7
+      - name: Download checked campaign
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: campaign-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/campaign
+      - name: Download the encrypted KernelForge checkpoint
+        if: fromJSON(inputs.payload).targets[0].resume.run_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
+          name: campaign-checkpoint-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
+          path: ${{ runner.temp }}/prior
+      - name: Recheck the issue after waiting for a runner
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          ISSUE: ${{ inputs.issue }}
+        with:
+          script: |
+            const { data } = await github.rest.issues.get({ ...context.repo, issue_number: Number(process.env.ISSUE) });
+            if (data.state !== "open" || !data.labels.some(label => label.name === "shepherd:running")) {
+              core.setFailed("The request is no longer active.");
+            }
       - id: launch
         name: Create SaFE workload
         env:
@@ -211,79 +240,24 @@ jobs:
           path: ${{ runner.temp }}/safe-workload/workload.json
           if-no-files-found: error
           retention-days: 30
-  wait:
-    needs: [provision]
-    runs-on: aklr-shepherd-safe
-    environment:
-      name: shepherd
-      deployment: false
-    timeout-minutes: 390
-    permissions:
-      contents: read
-    steps:
-      - *empty-workspace
-      - *checkout
-      - &check-attempt-pod
-        name: Check the attempt's pod
-        env:
-          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt }}
-        run: |
-          if [[ $PROVISION_ATTEMPT != "$GITHUB_RUN_ATTEMPT" ]]; then
-            echo "::error::attempt $GITHUB_RUN_ATTEMPT has no pod of its own: re-run all jobs"
-            exit 1
-          fi
-      - *setup-python
-      - *install-pyyaml
       - name: Wait for SaFE pod
         env:
+          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
           WORKSPACE: ${{ inputs.workspace }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
-  execute:
-    needs: [provision, wait]
-    runs-on: aklr-shepherd-safe
-    environment:
-      name: shepherd
-      deployment: false
-    timeout-minutes: 360
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
-    steps:
-      - *empty-workspace
-      - *checkout
-      - *check-attempt-pod
-      - *setup-python
-      - *install-pyyaml
-      - name: Install checkpoint encryption
-        run: python -m pip install cryptography==45.0.7
-      - name: Download checked campaign
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: campaign-input-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/campaign
-      - name: Download the encrypted KernelForge checkpoint
-        if: fromJSON(inputs.payload).targets[0].resume.run_id
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
-          name: campaign-checkpoint-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
-          path: ${{ runner.temp }}/prior
       - name: Run campaigns as UID 65534
         timeout-minutes: 350
         env:
           SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
+          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
           WORKSPACE: ${{ inputs.workspace }}
           SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
@@ -308,6 +282,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
           compression-level: 0
+      - name: Upload sealed checkpoint indexes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: campaign-checkpoints-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/checkpoints.json
+          if-no-files-found: ignore
+          retention-days: 30
       - &delete-workload
         id: delete
         name: Delete SaFE workload
@@ -315,9 +297,8 @@ jobs:
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          WORKLOAD_ID: ${{ needs.provision.outputs.workload_id }}
           WORKSPACE: ${{ inputs.workspace }}
-          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt || github.run_attempt }}
+          PROVISION_ATTEMPT: ${{ github.run_attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py cleanup
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
@@ -328,15 +309,15 @@ jobs:
         env:
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
-          PROVISION_ATTEMPT: ${{ needs.provision.outputs.attempt || github.run_attempt }}
+          PROVISION_ATTEMPT: ${{ github.run_attempt }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py revoke
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
   cleanup:
-    needs: [provision, wait, execute]
+    needs: [execute]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
-      && needs.provision.result != 'skipped' && needs.execute.outputs.released != 'true'
+      && needs.execute.result != 'skipped' && needs.execute.outputs.released != 'true'
     runs-on: aklr-shepherd-safe
     environment:
       name: shepherd

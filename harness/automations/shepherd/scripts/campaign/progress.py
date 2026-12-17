@@ -5,13 +5,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign.runtime.campaign_io import MIN_LOOP_MINUTES, SHA_PATTERN
-from github.run_on_safe import CAMPAIGN_TITLE_PATTERN, campaign_count_from_title
+from campaign.runtime.campaign_io import (
+    AFTER_LOOP_MINUTES,
+    DEADLINE_MARGIN_MINUTES,
+    MIN_LOOP_MINUTES,
+    SHA_PATTERN,
+)
+from github.run_on_safe import campaign_count_from_title
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-# The shortest pod a check accepts: a loop plus setup, checks and cleanup. A smaller residual of time or
-# GPU-minutes ends the request instead of dispatching runs the check refuses.
-MIN_POD_MINUTES = MIN_LOOP_MINUTES + 90
+SHARED_INSTALL_MINUTES = 45
+PREPARE_MINUTES = 10
+POD_AFTER_CAMPAIGN_MINUTES = 30
 REQUIRED_FIELDS = {"issue", "started", "goal", "targets"}
 OPTIONAL_FIELDS = {
     "baseline_sha",
@@ -25,6 +30,7 @@ OPTIONAL_FIELDS = {
     "roofline_target",
 }
 TARGET_FIELDS = {"slug", "schema", "points", "mode", "backend"}
+OPTIONAL_TARGET_FIELDS = {"gpus"}
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -47,7 +53,7 @@ def is_text(value, pattern=None):
     return isinstance(value, str) and bool(value.strip() if pattern is None else pattern.fullmatch(value))
 
 
-def read_status(request, limits, now):
+def read_status(request, now):
     try:
         json.dumps(request, allow_nan=False)
     except (TypeError, ValueError) as error:
@@ -59,13 +65,19 @@ def read_status(request, limits, now):
     if (
         not isinstance(targets, list)
         or not targets
-        or not all(isinstance(target, dict) and target.keys() == TARGET_FIELDS for target in targets)
+        or not all(
+            isinstance(target, dict)
+            and TARGET_FIELDS <= target.keys() <= TARGET_FIELDS | OPTIONAL_TARGET_FIELDS
+            for target in targets
+        )
     ):
-        raise ValueError(f"targets is not a non-empty list of objects with {sorted(TARGET_FIELDS)}")
+        raise ValueError(
+            f"targets is not a non-empty list of objects with {sorted(TARGET_FIELDS)} and optional gpus"
+        )
     slugs = [target["slug"] for target in targets]
+    identities = [target_identity(target) for target in targets]
     retired = request.get("retired", [])
-    campaigns_per_gpu = request.get("campaigns_per_gpu", 1)
-    loop_hours = request.get("loop_hours", limits["loop_hours"]["min"])
+    loop_hours = request.get("loop_hours", MIN_LOOP_MINUTES / 60)
     roofline_target = request.get("roofline_target", 0)
     checks = {
         "baseline_sha": "baseline_sha" not in request or is_text(request["baseline_sha"], SHA_PATTERN),
@@ -78,15 +90,15 @@ def read_status(request, limits, now):
         ),
         "target modes": all(is_text(target["mode"]) for target in targets),
         "target backends": all(is_text(target["backend"]) for target in targets),
+        "target gpus": all(is_whole_number(target.get("gpus", 1), 1) for target in targets),
+        "target identities": len(set(identities)) == len(identities),
         "retired": isinstance(retired, list)
         and all(slug in slugs for slug in retired)
         and len(set(retired)) == len(retired),
         "gpu_minutes": is_whole_number(request.get("gpu_minutes", 1), 1),
         "experiments": is_whole_number(request.get("experiments", 1), 1),
-        "campaigns_per_gpu": is_whole_number(campaigns_per_gpu, 1)
-        and campaigns_per_gpu <= limits["campaigns_per_gpu"]["max"],
-        "loop_hours": type(loop_hours) in (int, float)
-        and limits["loop_hours"]["min"] <= loop_hours <= limits["loop_hours"]["max"],
+        "campaigns_per_gpu": is_whole_number(request.get("campaigns_per_gpu", 1), 1),
+        "loop_hours": type(loop_hours) in (int, float) and loop_hours >= MIN_LOOP_MINUTES / 60,
         "max_rounds": is_whole_number(request.get("max_rounds", 0), 0),
         "roofline_target": type(roofline_target) in (int, float) and 0 <= roofline_target <= 1,
     }
@@ -100,25 +112,44 @@ def read_status(request, limits, now):
     return request
 
 
+# The shortest turn of one campaign in a pod: preparation, a loop and its checks.
+MIN_CAMPAIGN_MINUTES = PREPARE_MINUTES + DEADLINE_MARGIN_MINUTES + MIN_LOOP_MINUTES + AFTER_LOOP_MINUTES
+
+
+def min_pod_minutes(count):
+    """The shortest pod that leaves each of its `count` campaigns a loop after setup, checks and cleanup."""
+    install = SHARED_INSTALL_MINUTES if count > 1 else 0
+    return POD_AFTER_CAMPAIGN_MINUTES + install + count * MIN_CAMPAIGN_MINUTES
+
+
+def max_campaigns_in_pod(pod_minutes):
+    """How many campaigns a pod of `pod_minutes` gives a loop each, and at least one."""
+    shared = (pod_minutes - POD_AFTER_CAMPAIGN_MINUTES - SHARED_INSTALL_MINUTES) // MIN_CAMPAIGN_MINUTES
+    return max(shared, 1)
+
+
+# A target with less time or GPU-minutes left than this is not dispatched: the check would refuse it.
+MIN_POD_MINUTES = min_pod_minutes(1)
+
+
+def target_identity(target):
+    """What a campaign optimizes: the same schema scored at other Points is another target."""
+    return json.dumps([target["schema"], target["points"], target["mode"], target["backend"]], sort_keys=True)
+
+
 def calculate(status, index, issue, now):
     if status is None:
         return {
             "request": None,
             "status": "unconfigured",
-            "remaining": 0,
             "gpu_minutes_used": 0,
             "remaining_gpu_minutes": None,
-            "experiments_running": 0,
-            "experiments_completed": 0,
             "active_slugs": [],
+            "insufficient_slugs": [],
         }
     started = parse_time(status["started"], "started")
-    experiments, gpu_minutes, deadline = (
-        status.get("experiments"),
-        status.get("gpu_minutes"),
-        status.get("deadline"),
-    )
-    running = completed = gpu_minutes_used = 0
+    gpu_minutes, deadline = status.get("gpu_minutes"), status.get("deadline")
+    gpu_minutes_used = still_reserved = dispatched = 0
     active_slugs = []
     complete = index["complete"]
     for run_id in sorted(index["campaigns"], key=int):
@@ -127,47 +158,56 @@ def calculate(status, index, issue, now):
             continue
         if gpu_minutes is not None and record.get("gpu_minutes") is None:
             complete = False
-        gpu_minutes_used += record.get("gpu_minutes") or 0
-        count = campaign_count_from_title({"display_title": record["title"]})
+        used = record.get("gpu_minutes") or 0
+        gpu_minutes_used += used
+        slugs = record.get("slugs")
+        dispatched += (
+            campaign_count_from_title({"display_title": record["title"]}) if slugs is None else len(slugs)
+        )
         if record["status"] == "completed":
-            completed += count
             if record["failed"] is not None and record.get("conclusion") == "success":
                 complete = False
             continue
-        running += count
-        title = CAMPAIGN_TITLE_PATTERN.fullmatch(record["title"])
-        if (
-            active_slugs is not None
-            and title is not None
-            and title.group(1) == issue
-            and SLUG_PATTERN.fullmatch(title.group(2))
-            and count == 1
-        ):
-            active_slugs.append(title.group(2))
-        else:
+        reserved = record.get("reserved_gpu_minutes")
+        if slugs is None or gpu_minutes is not None and reserved is None:
             active_slugs = None
-    remaining = None if experiments is None else experiments - running - completed
-    remaining_gpu_minutes = None if gpu_minutes is None else gpu_minutes - gpu_minutes_used
+        elif active_slugs is not None:
+            active_slugs += slugs
+        still_reserved += max((reserved or 0) - used, 0)
+    open_targets = [target for target in status["targets"] if target["slug"] not in status.get("retired", [])]
+    unspent = None if gpu_minutes is None else gpu_minutes - gpu_minutes_used
+    remaining_gpu_minutes = None if unspent is None else max(unspent - still_reserved, 0)
+    out_of_time = deadline is not None and now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(
+        deadline, "deadline"
+    )
+    insufficient_slugs = [
+        target["slug"]
+        for target in open_targets
+        if target["slug"] not in (active_slugs or [])
+        and (
+            out_of_time
+            or remaining_gpu_minutes is not None
+            and remaining_gpu_minutes < target.get("gpus", 1) * MIN_POD_MINUTES
+        )
+    ]
+    smallest_pod = min((target.get("gpus", 1) for target in open_targets), default=1) * MIN_POD_MINUTES
+    legacy_slots = None if "experiments" not in status else max(status["experiments"] - dispatched, 0)
     if not complete:
         state = "incomplete"
-    elif deadline is not None and now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(deadline, "deadline"):
+    elif out_of_time:
         state = "deadline"
-    elif (
-        remaining is not None
-        and remaining <= 0
-        or remaining_gpu_minutes is not None
-        and remaining_gpu_minutes < MIN_POD_MINUTES
-    ):
+    elif legacy_slots == 0 or unspent is not None and unspent < smallest_pod:
         state = "budget"
     else:
         state = "active"
-    return {
+    snapshot = {
         "request": status,
         "status": state,
-        "remaining": remaining if state == "active" else 0,
         "gpu_minutes_used": gpu_minutes_used,
-        "remaining_gpu_minutes": None if remaining_gpu_minutes is None else max(remaining_gpu_minutes, 0),
-        "experiments_running": running,
-        "experiments_completed": completed,
+        "remaining_gpu_minutes": remaining_gpu_minutes,
         "active_slugs": active_slugs,
+        "insufficient_slugs": insufficient_slugs,
     }
+    if legacy_slots is not None:
+        snapshot["legacy_slots"] = legacy_slots
+    return snapshot

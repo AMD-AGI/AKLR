@@ -50,9 +50,9 @@ For a pod that waits or ended badly, read `workload_events`, then `workload_logs
 
 The server is optional: a run whose gateway cannot reach SaFE starts without it. When the `primus-safe`
 tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
-`allowed_workspaces` in their listed order and keep the default sizes unless the request says otherwise.
+`allowed_workspaces` in their listed order and leave the sizes out unless the request gives them.
 Use the workload ID in the campaign index or the run's provisioning summary.
-`Wait for SaFE pod` bounds the queue time.
+`Wait for SaFE pod` bounds the queue time: six hours, and no later than the deadline less the shortest pod.
 
 A run's step `Delete SaFE workload` deletes its pod once its campaigns end, so SaFE may no longer list the pod of a run that
 ended. That is expected: never wait for it to appear.
@@ -60,37 +60,23 @@ ended. That is expected: never wait for it to appear.
 ## Resource configuration
 
 Only these workspaces are allowed. Each pod gets as many GPUs as its targets' schema requires (derived by
-`check` from the schema's `ranks`; targets sharing a pod must need the same GPU count). The `defaults` and
-`limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` are per GPU: for a pod of
-`N` GPUs, their default and `max` scale by `N` while `min` and `timeout_minutes` do not. A size left out
-takes its default; a size given stays within its scaled `limits`. `max_concurrent` counts the shepherd pods
-that have not ended in all these workspaces. Count all pods in the proposed batch. Check `workload_list`
-before dispatch. The admission job serializes submissions and checks capacity again.
+`check` from the schema's `ranks`; targets sharing a pod must need the same GPU count) and fits one node.
+A size left out is `defaults_per_gpu` times the pod's GPUs; a size given is used as it is. `timeout_minutes`
+is the longest pod and its default. SaFE itself refuses a pod over its node flavor or the user's quota and
+queues one it cannot place yet.
 
-When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,
-CPUs, memory or workloads), count that user's active workloads against it. If no allowed workspace
-can fit the pod, report the full quota and wait for a later pass with `shepherd:running`.
+Start as many independent pods as the free GPUs allow: read `availQuota` with `workspace_get` and
+`workload_list` for the allowed workspaces, and give each target its own pod while GPUs are free. Share a
+pod only when the free GPUs are fewer than the targets and the request's time allows it. A pod dispatched
+when no allowed workspace has free GPUs waits in SaFE's queue within the bounds above.
 
 ```json
 {
-  "max_concurrent": 32,
   "allowed_workspaces": [
     "crusoe-hyperloom-dev",
     "crusoe-primus-turbo-dev"
   ],
-  "defaults": {
-    "cpu": 12,
-    "memory_gi": 64,
-    "shared_memory_gi": 16,
-    "ephemeral_storage_gi": 36,
-    "timeout_minutes": 360
-  },
-  "limits": {
-    "cpu": {"min": 4, "max": 32},
-    "memory_gi": {"min": 32, "max": 256},
-    "shared_memory_gi": {"min": 8, "max": 64},
-    "ephemeral_storage_gi": {"min": 20, "max": 128},
-    "timeout_minutes": {"min": 30, "max": 360}
-  }
+  "timeout_minutes": 360,
+  "defaults_per_gpu": {"cpu": 12, "memory_gi": 64, "shared_memory_gi": 16, "ephemeral_storage_gi": 36}
 }
 ```

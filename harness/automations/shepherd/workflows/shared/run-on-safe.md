@@ -1,7 +1,7 @@
 ---
 safe-outputs:
   dispatch-workflow:
-    max: 8
+    max: 50
     workflows: [run-on-safe]
     target-ref: main
 ---

@@ -1,120 +1,158 @@
 # Optimize and deliver kernels
 
-Each target has one KernelForge campaign and at most one draft PR. A pod runs one segment of the
-search. KernelForge chooses directions and judges diminishing returns. Shepherd checks the user's
-goal against verified results and delivers the best eligible result when the search ends.
+Each target has one KernelForge campaign across pods. KernelForge chooses techniques and when
+directions are exhausted. Never steer it or add a plateau rule. Shepherd schedules work, judges
+the user's goal against measurements and delivers the best eligible result.
 
 ## Route
 
-On the `shepherd` label or manual `item_number`, read the issue, resolve targets and pin the
-comparison for each. A plan-only request gets a short plan and `shepherd:idle`. Wait for any
-open pods before rerouting. For a new optimization request:
-
-1. Write `/tmp/gh-aw/cache-memory/request.json` with the UTC start, goal and ordered targets.
-   Pin `baseline_sha` with `git rev-parse HEAD`. Verify each schema at that commit.
-   Use exactly the five target fields below. Omit unspecified limits.
-
-   ```json
-   {
-     "issue": 123,
-     "baseline_sha": "<full commit SHA>",
-     "started": "2026-12-17T00:00:00Z",
-     "goal": "Reach at least 1.05x geometric mean over the original for each kernel at 5 and 10 tokens",
-     "campaigns_per_gpu": 4,
-     "targets": [
-       {"slug":"blocks1","schema":"aklr/example/impls/flydsl/blocks1/kernel.json","points":[{"n_tokens":5},{"n_tokens":10}],"mode":"reoptimize","backend":"flydsl"}
-     ]
-   }
-   ```
-
-2. Keep the original issue text, plan, comparisons, best verified run/attempt/index, checkpoint
-   references and decisions in `/tmp/gh-aw/cache-memory/<issue>.md`. Reuse the accepted record for
-   unchanged requests, including the original start and previous limits.
-3. Post the dashboard. Call `replace_label` to `shepherd:running` depending on the comment's
-   `output_id`. Safe outputs persist the request as `shepherd-request-<issue>`. Dispatch on continuation.
-
-## Goals and explicit limits
-
-- **Reach** a threshold on every scored Point unless the owner asks for an aggregate.
-  "5% faster on average" means at least 1.05× geometric mean per kernel.
-- **Maximize** by default. Stop when KernelForge exhausts its directions or the owner's limits
-  end exploration. Never estimate diminishing returns. An end-to-end goal needs a matched benchmark.
-- `deadline` is a UTC timestamp like `started`, including queue time. `gpu_minutes` is a positive
-  integer shared across the request. "8 GPU-hours" means 480 GPU minutes. Only set `experiments`
-  for an explicit dispatch cap. One campaign per kernel can span many time-limited experiments.
-- `campaigns_per_gpu` is the user's ceiling (1–4). A 360-minute pod fits at most two campaigns.
-  Use the actual batch size when describing the next dispatch. `max_rounds` limits judged candidates across
-  resumes. `roofline_target` is a fraction, e.g. 0.85 for 85%. A monetary limit needs a billing rate.
-  Record target-specific goals and comparisons in prose.
-
-## Continue
-
-On the running label, a completion wake, manual `running_issue` or daily recovery, read
-`/tmp/gh-aw/agent/shepherd-campaigns/`. Use `progress.json` for the accepted `request`, active slugs,
-remaining limits and dispatch eligibility. Use `index.json` for attempts and artifacts. Reconcile
-each run and attempt once, including failures. On a closed issue only harvest and finish.
-
-- `active`: harvest, check PRs, decide and launch eligible work.
-- `deadline` or `budget`: harvest and deliver the best verified results after open runs drain.
-- `incomplete`: wait for missing evidence, then diagnose if it stays missing.
-- `unconfigured`: recover the accepted parameters on a routing pass from the original issue,
-  checked campaign inputs, runs and PRs. If the original limits cannot be recovered, diagnose.
-  Never reset a budget on cache loss or infer scheduling parameters from a dashboard.
-
-On cache loss rebuild notes from those records. The workflow restores `request.json` before
-the agent runs. Only append retired target slugs to its optional `retired` array. Keep all other
-fields identical. Retire targets after delivery or a final decision to stop or skip. Recover an
-already delivered target by its PR marker. Escalate unresolvable requests to `diagnose-stops`
-with the cause and evidence once no pod is open. Use `shepherd:needs-diagnose`.
-
-## Targets
-
-Targets are schemas on `main` (`git ls-files 'aklr/**/impls/**/*.json'`). `mode` is `new` for empty
-`kernel.sources`, else `reoptimize`, and never changes.
-
-**Scored Points** determine the optimization score and the reported speedup. Derive them from the
-performance objective in the goal. For "maximize M=8 and 16, keep M=32 correct and avoid regressions",
-send `"points": [{"m":8},{"m":16}]`. Stress and validation already cover **all** Points. Keep
-correctness-only and regression-only Points out of the score. Use exact `workloads[].axes` JSON
-(`16`, never `16.0`), or null to score all. Keep the scored set fixed across resumes.
-
-An op, backend or "the kernel-less ones" covers its schemas, a
-model only those you can name with a reason, and nothing is guessed. Split small-M and large-M into
-separate targets. Exclude kernel-less non-GEMM schemas `forge_task` cannot seed. Slugs are short,
-unique and stable: lowercase letters, digits and hyphens, the schema name plus a regime when one schema
-is two targets.
-
-Pin each target's comparator in routing: the requested opponent, the original incumbent for a fresh
-`reoptimize` target, or aiter at `stack.json`'s commit for a `new` target. Use that same comparator for
-every result of the target.
-
-## Evidence
-
-Read returned files and never execute them. `index.json` lists runs since the start with their current
-attempt's pod and `returned` files. When `complete` is false, a run may exist that it lacks. Each
-`<run id>/` (`<run id>/<n>/` per experiment in a shared pod) holds `result.json`, `log_tail.txt` and
-`changes.patch`.
-
-- **Match** a dispatch in the notes only to the single unclaimed run titled
-  `campaign #<issue> <slug> x<count>`, otherwise log the ambiguity. Its pod comes from that attempt’s workload record, never from a prefix, time or SaFE listing. Discard stale links on rerun.
-- **Unmatched.** Redispatch only if the pass's `safe_outputs` log shows failure or no matching
-  `run-on-safe` run exists.
-- **Ended runs.** A failed `check` started no pod. A failed `provision` with no successful `cleanup` may
-  leave `shepherd-<run id>-<attempt>`, so note it and never delete it. A completed run returning nothing did
-  not run only if `Run campaigns as UID 65534` never started. Otherwise its result is unknown.
-- **Queued runs** wait for capacity and bound their own wait, so never cancel or redispatch them.
-
-## Task configuration
-
-The experiment's check reads this block.
+Read the issue on the shepherd label or manual item_number. For plan-only requests give a short
+plan and set `shepherd:idle`. Wait for open runs before rerouting. Reuse the accepted record
+for unchanged requests. For new work write `/tmp/gh-aw/cache-memory/request.json`:
 
 ```json
 {
-  "limits": {
-    "campaigns_per_gpu": {"default": 1, "max": 4},
-    "loop_hours": {"min": 1, "max": 6}
-  },
-  "campaign": {"timeout_minutes": 330},
+  "issue": 123,
+  "baseline_sha": "<git rev-parse HEAD>",
+  "started": "2026-12-17T00:00:00Z",
+  "goal": "Reach 1.05x geometric mean speedup per kernel over the original at 5 and 10 tokens",
+  "targets": [
+    {"slug":"blocks1","schema":"aklr/example/impls/flydsl/blocks1/kernel.json","points":[{"n_tokens":5},{"n_tokens":10}],"mode":"reoptimize","backend":"flydsl","gpus":8}
+  ]
+}
+```
+
+- Record the current UTC start. Resolve every requested schema at the full baseline SHA
+  (`git ls-files 'aklr/**/impls/**/*.json'`). Use its backend and GPU count from the op's
+  benchmark ranks. Empty `kernel.sources` means `new`, otherwise `reoptimize`. Explain exclusions,
+  including kernel-less non-GEMMs that forge_task cannot seed.
+- Give each target a stable unique lowercase slug with digits and hyphens allowed. Split small-M
+  and large-M regimes for independent search. Copy exact scored `workloads[].axes` objects into
+  `points`, or null for all. Exclude correctness-only Points from scoring. Pin the user's comparator,
+  otherwise the original implementation for reoptimization or the pinned AITER provider for new work.
+- **Reach** a requested threshold on every scored Point unless an aggregate was requested.
+  “5% faster on average” means ≥1.05× geometric mean per kernel. **Maximize** by default.
+  An end-to-end claim needs a matched benchmark.
+- Add only explicit limits at request level. `deadline` includes queuing (UTC like started).
+  `gpu_minutes` is shared across all GPUs and pods (GPU-hours × 60). Money requires a rate.
+  `campaigns_per_gpu` is a sequential ceiling. `max_rounds` counts native rounds across resumes,
+  `loop_hours` bounds one invocation and `roofline_target` is a fraction.
+- Save original text, comparisons, plan and decisions in `/tmp/gh-aw/cache-memory/<issue>.md`.
+  Post the dashboard, then replace the label with `shepherd:running` depending on its output_id.
+  Safe outputs persist `shepherd-request-<issue>`. Only continuations dispatch.
+
+## Continue
+
+Read `/tmp/gh-aw/agent/shepherd-campaigns/{progress,index}.json`. Reconcile each run ID, attempt
+and zero-based target index once. Recover notes from the accepted request, checked campaign inputs,
+Actions, results and PRs. The workflow restores request.json. Append slugs only to `retired` when
+search ends, including those awaiting delivery. Preserve all other fields and prior retirements.
+Never reset limits or schedule from comments.
+
+Use ordered slugs from checked inputs. A run title identifies only the first target. Link pods
+from that attempt's workload record. Check safe outputs and Actions before retrying an unmatched
+dispatch. A queued run already owns its targets. If `Run campaigns as UID 65534` started, missing
+output means unknown results. Report failed cleanup with the run link.
+
+## Assess each result
+
+Read returned files as data. Never execute them. Track the latest usable checkpoint separately
+from the best measured and best deliverable run/attempt/index and patch.
+
+- **Validation passed** requires matching issue, target, base, head and scored axes, successful
+  stress and accuracy on every schema Point, complete measurements and no validation problems.
+- **Goal met** depends on the requested comparator and statistic. Use one candidate's
+  `validation.scored.original` or `validation.scored.provider` (min or geomean). Check
+  `validation.points` for paired original_ms / delivered_ms or direct_speedup against the matching
+  opponent. Require finite positive timings. Never combine single-Point wins across runs.
+- **Delivery eligible** requires stage validated, AKLR acceptance, allowed changes and no regression
+  on any reoptimized Point. Report a passing mean and regressing Points separately. A shortfall
+  against Reach still allows a qualified draft with the gap.
+
+## Decide
+
+Only dispatch on an open issue with active progress. On closure harvest and finish without new work.
+Wait for incomplete history or unknown active identities. Diagnose persistent gaps or unrecoverable
+parameters with evidence via `shepherd:needs-diagnose` once open runs drain.
+
+- Stop on a verified Reach success with eligible delivery, `directions_exhausted`, `round_cap_reached`,
+  deadline or exhausted budget. Verify `roofline_target_met` or `gate_met` against requested evidence.
+  Diagnose mismatches and force_stop.
+- On `budget_exhausted` or `round_budget_exhausted` resume within user limits, even with zero KEEP.
+  For an interrupted or lost pod recover once per affected target from the latest valid checkpoint,
+  or restart from the pinned baseline if none exists. Correct input or resource errors before retry.
+  Diagnose repeated failures or incompatible restores. Keep previous bests.
+
+## Launch
+
+Maximize simultaneous independent campaigns and backfill on every completion. Start untried
+targets first, then the least recently tried. Exclude active_slugs, retired, insufficient_slugs
+and already delivered targets. Wait if active_slugs is null. Honor legacy_slots when present.
+Fill available runner, workspace and GPU capacity across allowed workspaces. Prefer one pod per
+target. Actions queues independent runs before GPU allocation if runner availability is unknown.
+Only share sequentially when capacity is scarce, the owner allows it and time permits. Group
+equal GPU ranks up to max_targets_per_pod, never to fill a quota. Resume alone.
+
+Send one `run_on_safe` per pod, task `optimize-and-deliver-kernels`, issue, request_run_id and
+workspace with the shortest suitable MI355X queue unless specified. Omit timeout_minutes for
+the platform maximum. Encode payload as a JSON string:
+
+- First target's `slug`, `model` (default claude-opus-5-5), exact `goal`, ordered `targets` copied
+  **without slug or gpus**. Copy deadline, max_rounds and roofline_target when present.
+  Put an explicit loop_hours inside each target.
+- Only for a GPU budget allocate integer `gpu_minutes` per pod from remaining_gpu_minutes,
+  already net of reservations. Fund at least ranks × min_minutes_by_count[group size − 1].
+  Reassess after pending reservations settle.
+- For resume add `"resume":{"run_id":123,"attempt":1,"index":0}` inside the target using a
+  matching index in that run's checkpoint_indices. Preserve baseline, backend, mode, Points
+  and goal. Reserve start_from for legacy PR branches.
+
+## Deliver after search
+
+Honor merged or owner-closed PRs. Check `shepherd-target: <issue>-<slug>` before creating at most
+one kernel draft per target on `shepherd/<issue>-<slug>`. When PR capacity is full retain the
+eligible result and stay running for later delivery. Never rerun for a PR slot.
+
+Inspect the best eligible changes.patch as a mailbox. Split with git mailsplit and review each
+message and diff. Reject paths outside aklr/, tests/ and harness/skills/kernel-optimization-book/,
+including aklr/core/runtime/. Apply reviewed messages with `git am --3way` from the result's start.
+For one schema wait for all regimes. Prefer a single validated candidate covering them all.
+Combine compatible changes in one draft with all markers. Use ci:gpu to validate the exact
+combined head across the full schema. Keep it pending until CI passes and matching measurements
+confirm its gains. Report conflicts or missing evidence as blockers.
+
+Follow harness/skills/open-pr/SKILL.md. Include Refs #<issue>, marker, validation.base, comparator,
+Point results, goal and gap. Use `feat(<language>): <schema name> kernel` and ci:gpu for code.
+Only deliver reusable, verified knowledge. Select the actual standalone book message from the
+mailbox, combining related lessons across this issue where appropriate. Report absent deliverables.
+Leave CI to PR maintenance. Never edit, rebase, ready or merge PRs.
+
+When open runs and pending deliveries drain, finish with `shepherd:done`, or `shepherd:idle` for
+closure or limits stopping exploration short. Report why Maximize ended or the Reach gap.
+
+## Dashboard
+
+Keep one replaceable add_comment in the owner's language. Update on acceptance, dispatch, resume,
+new verified results, blockers or completion. Otherwise noop when there is no action. Lead with
+workload, platform and goal. Show remaining limits only if requested.
+
+For multiple targets keep **Campaigns** expanded with exactly `Kernel | Status | Speedup | PR`.
+From the first plan keep every target in stable order, including Pending. Link each short unique
+operator name with distinguishing specialization parameters to
+`https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>` at the actual
+repository and full SHA. Show best validated gain and PR or —. For one target use a linked line.
+
+Summarize Total as disjoint counts of Pending, Assigned, Goal met, Stopped and Blocked. Count
+queued or executing targets under Assigned. Use Running or Validating only with kernel-specific
+evidence. Annotate delivery separately, including withheld results. Fold GPU resources (pod,
+assigned kernels, status and Actions links) and Benchmark results (per-Point before → after with
+units) into separate details sections. Use the run-on-safe.yml Actions page until run links exist.
+Close with next action and snapshot time or 3–5 short findings.
+
+## Task configuration
+
+```json
+{
   "runtime": {
     "hyperloom_sha": "7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd",
     "claude_version": "2.1.317",
@@ -123,122 +161,3 @@ The experiment's check reads this block.
   "results": {"created_within_hours": 72, "artifact_max_mb": 16}
 }
 ```
-
-## Launch
-
-1. Harvest all results. From an active snapshot, dispatch distinct unfinished targets in parallel
-   up to free PR slots less `experiments_running`, available SaFE capacity and eight pods per pass.
-   Try untried targets first, then the least recently tried. Exclude `active_slugs`. Wait if that
-   list is null (a shared pod is still active) or a GPU-hour budget has outstanding runs.
-   `remaining` limits experiments across all pods only when set.
-   Use `progress.max_targets_per_pod` as the hard grouping limit. It accounts for the user's
-   ceiling and available loop time. Use a separate pod for each resume.
-2. Use the schema's backend, `claude-opus-5-5` and an allowed workspace with the shortest MI355X
-   queue unless specified. Omit `timeout_minutes` and `loop_hours` by default. The platform allows
-   360 minutes. Scripts cap that by the available GPU time and deadline and give KernelForge the
-   remaining window after setup and checks. Honor explicit shorter limits, including legacy ones.
-3. Send one `run_on_safe` call per pod. Use the workflow's `request_run_id`, issue number,
-   workspace and `task: optimize-and-deliver-kernels`. Encode `payload` as a JSON string with
-   `slug` of the first target, `model`, exact `request.goal` as `goal`, and `targets` copied from
-   the accepted request **without the per-target slug**. Copy any deadline. Split remaining
-   GPU minutes between pods only for a budgeted request. For each dispatch record the ordered
-   slugs, workspace and resource allocation in the notes. Report the submitted batch once.
-
-   Set top-level `max_rounds` or `roofline_target` only when requested. Keep them and the ordered
-   Points fixed. On a time pause add `"resume":{"run_id":<id>,"attempt":<attempt>,"index":0}` **inside
-   the target**. Use the latest run with `checkpoint: true` in the index and a matching target
-   (zero-based index in shared pods). A single-target run may return its checkpoint even if
-   finalization or result upload failed. Recover it with the same slug, goal, mode and Points.
-   Checkpoint availability alone proves no gain.
-   Resume uses the original code revision even when main advances. Reserve `start_from` for legacy
-   PR-based requests. A failed restore goes to diagnosis with the previous best and checkpoint IDs.
-
-
-## Harvest
-
-Use one experiment's `validation.points` at a time. Match its issue, target, scored axes,
-`validation.head` and base to the experiment. Require passing accuracy on every Point,
-no missing Points or validation problems, and positive finite timings.
-
-- Against the original, use `original_ms / delivered_ms` from the paired driver on each Point.
-  Check regressions across all Points. For provider comparisons use `direct_speedup` only
-  where `opponent` matches. Report missing evidence and keep loop estimates separate.
-- Use `validation.scored.original` or `validation.scored.provider` for `min` or `geomean`.
-  For older artifacts compute the same statistic from the individual matched Points.
-  Include per-Point timings when requested. Keep AKLR admission separate.
-
-- **Verified result**: `stage: validated`, the pinned comparator, changes only under `aklr/**`,
-  `tests/**` or `harness/skills/kernel-optimization-book/**` (never `aklr/core/runtime/**`), and no
-  Point slower on `reoptimize`. Record it as the best only if it beats the target's current best.
-- Record each returned checkpoint, even when the loop kept nothing. Earlier stages: why, from
-  `log_tail.txt`.
-- Deliver nothing until the target is retired or the campaign closes.
-- A target ending with no verified result delivers its latest `knowledge_commit` alone (after `git am`,
-  `git reset -q --hard` to it) as `docs(kernel-optimization-book): what <schema name>'s experiments learned`.
-
-Apply with `git am --3way < changes.patch` only, refusing the whole patch outside those paths.
-
-At delivery, branch from the best result's `start`, never rebased, apply only its patch, and
-`create_pull_request` titled `feat(<language>): <schema name> kernel` with `labels: ["ci:gpu"]` if it
-touches `aklr/**` or `tests/**`.
-
-Write the body as `harness/skills/open-pr/SKILL.md` says for a kernel: `validation.base`, the pinned
-comparator, the goal and its gap, and per-Point direct speedups marking
-those outside the goal. Include `shepherd-target: <issue>-<slug>` and `Refs #<issue>`, credit no model or
-tool, and keep a PR short of the goal a draft that says its gap.
-
-## Decide
-
-A Reach target whose verified result meets the goal is `passed`. Otherwise
-`result.loop.termination_reason` decides. Use `ended` only for failures without a loop reason.
-
-| Loop reason or failure | Action |
-|---|---|
-| `directions_exhausted` | Stop the target with its best verified result and gap. |
-| `roofline_target_met` | Check the requested roofline against verified evidence. Diagnose a missing or mismatched measurement. |
-| `gate_met` | Check the verified result against the user's goal. Diagnose a mismatch. |
-| `round_cap_reached` | Stop the target at `max_rounds` with its best verified result and gap. |
-| `budget_exhausted`, `round_budget_exhausted` | The pod window ended. Resume while active, even with zero KEEP. Retain the previous verified best. |
-| `force_stop` | Go to `diagnose-stops`. |
-| Input or resource refusal | Fix the input or resource, never the direction, before retrying. Skip siblings with the same cause. |
-| Pod lost or never started | If active, retry once using the last checkpoint or the original task when none exists. Report missing evidence and charge actual usage. |
-| Execution interrupted | Recover once from the latest checkpoint. If none exists, retry once from the original task within the remaining budget. |
-| Repeated failure or incompatible checkpoint | Go to `diagnose-stops` with the run link and last verified result. |
-
-A merged PR finishes its target, and an owner's closure stands. Leave CI failures to PR maintenance.
-**Close** when no run is open and no target is eligible: deliver each target's best verified result, write
-the final status, then `shepherd:done`, or
-`shepherd:idle` when the deadline or budget stopped a target short of the goal.
-Give a threshold gap only for Reach. For Maximize, report the best measured gain and the reason
-exploration ended. A resource limit leaves the achievable maximum unknown.
-
-## Dashboard
-
-Maintain one `add_comment` snapshot in the owner's language. Update on acceptance, dispatch,
-resume, new verified results, blockers or completion. Otherwise use `noop` when nothing needs
-action. Keep internal IDs, paths and logs out of the visible text.
-
-Lead with the workload, goal and confirmed platform. Show remaining limits only when requested.
-For one kernel show its linked name, best verified gain, status and next step. For several:
-
-1. Summarize Total, Goal met, Assigned (including queued or executing), Pending and Blocked.
-2. Keep **Campaigns** expanded with exactly `Kernel | Status | Speedup | PR`. From the
-   first plan, list every target including Pending in stable order. Link each short kernel
-   name to `https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>`
-   using the actual repository and full SHA. Retain the operator prefix and enough specialization
-   parameters in the name to distinguish every row. Show the best verified speedup and PR,
-   using — until available.
-3. Pending means undispatched. Use Assigned once dispatched, Queued for confirmed queueing.
-   Running and Validating require evidence for that specific kernel. A running pod can have
-   several sequential assignments. Use Goal met, Stopped or Blocked as appropriate.
-4. Fold **GPU resources** and **Benchmark results** into separate `<details>` sections.
-   Group kernel names by pod with confirmed GPU allocation, status and run links. Until assigned,
-   link to `https://github.com/<owner>/<repo>/actions/workflows/run-on-safe.yml`.
-   Report all requested before → after latencies with units per kernel and Point.
-5. Close with the next action and snapshot time, or 3–5 short findings and any remaining gap.
-
-## Never
-
-- Launch a retired or already active target or dispatch on a closed issue.
-- Suggest techniques or steer KernelForge, including through `forge-say`.
-- Execute returned code, open a second PR for a target, edit, rebase, ready or merge a PR, or change workflows.

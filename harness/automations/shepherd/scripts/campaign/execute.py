@@ -9,11 +9,12 @@ import sys
 import tarfile
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS_DIR))
-from campaign import checkpoint, manager
+from campaign import checkpoint, progress
 from campaign.pod.result import (
     CAMPAIGN_ARTIFACT_FILES,
     CHECKPOINT_FILE,
@@ -22,8 +23,9 @@ from campaign.pod.result import (
     find_failure,
     find_loop_ending,
 )
+from campaign.runtime.campaign_io import MIN_LOOP_MINUTES, read_deadline
 from github.api import GitHubApiError
-from safe import client, ssh
+from safe import client, ssh, workload
 from safe import config as safe_config
 
 POD_DIR = "/root/shepherd"
@@ -61,11 +63,8 @@ def collect_campaign_inputs(campaign):
         campaign_subdirs = [""]
     else:
         campaign_count = len([name for name in names if name.isdigit()])
-        max_campaigns = manager.max_campaigns_per_gpu()
-        if not 2 <= campaign_count <= max_campaigns:
-            raise ValueError(
-                f"{campaign} has no spec.json, nor 2 to {max_campaigns} campaigns' <n>/spec.json"
-            )
+        if campaign_count < 2:
+            raise ValueError(f"{campaign} has no spec.json, nor 2 or more campaigns' <n>/spec.json")
         campaign_subdirs = [str(campaign_index) for campaign_index in range(campaign_count)]
     files = [
         "container.env",
@@ -280,6 +279,7 @@ def download_checkpoints(ssh_client, specs, main_sha, environ, available_outputs
             checkpoint.seal(local_path, spec, main_sha, environ, index, checkpoint_dir)
         except (client.SafeRequestError, ValueError, OSError) as error:
             problems.append(f"{relative} could not be kept: {error}")
+    checkpoint.write_listing(checkpoint_dir, checkpoint_dir.parent / checkpoint.LISTING_FILE)
     return problems
 
 
@@ -353,6 +353,41 @@ def read_main_sha(campaign):
     raise ValueError(f"{campaign}/container.env has no MAIN_SHA")
 
 
+def read_pod_end(api_client, config, workload_id, workload_name, workspace):
+    user_id = ssh.fetch_safe_user_id(api_client)
+    details = ssh.retry_transient_errors(
+        f"reading workload {workload_id}",
+        lambda: workload.fetch_verified_workload(
+            api_client, config, workload_id, workload_name, workspace, user_id
+        ),
+    )
+    timeout_seconds = details.get("timeout")
+    if not isinstance(details.get("startTime"), str) or not safe_config.is_strict_integer(timeout_seconds):
+        raise client.SafeRequestError(f"workload {workload_id} gives no startTime and timeout")
+    started = datetime.fromisoformat(details["startTime"].removesuffix("Z"))
+    return started.replace(tzinfo=started.tzinfo or timezone.utc).timestamp() + timeout_seconds
+
+
+def fit_campaigns_to_pod(campaign, specs, pod_end, now):
+    """Shorten TIMEOUT_MINUTES to what the queues left of the pod and the request's deadline."""
+    env_path = campaign / "container.env"
+    lines = env_path.read_text().splitlines()
+    (planned,) = [
+        int(line.removeprefix("TIMEOUT_MINUTES=")) for line in lines if line.startswith("TIMEOUT_MINUTES=")
+    ]
+    end = min([pod_end, *(read_deadline(spec.get("deadline")) for spec in specs if spec.get("deadline"))])
+    available = int(end - now) // 60
+    if available < progress.min_pod_minutes(len(specs)):
+        raise client.SafeRequestError(
+            f"{available} minutes left for {len(specs)} campaigns gives each loop"
+            f" under the {MIN_LOOP_MINUTES} minutes it needs"
+        )
+    minutes = min(planned, available - progress.POD_AFTER_CAMPAIGN_MINUTES)
+    lines = [f"TIMEOUT_MINUTES={minutes}" if line.startswith("TIMEOUT_MINUTES=") else line for line in lines]
+    env_path.write_text("".join(f"{line}\n" for line in lines))
+    log_message(f"the campaigns have {minutes} of the {planned} minutes check planned", to_stdout=True)
+
+
 def restore_checkpoints(campaign_subdirs, specs, main_sha, environ, prior_dir, work_dir):
     restored = {}
     for subdir, spec in zip(campaign_subdirs, specs):
@@ -378,14 +413,18 @@ def execute_campaigns(args, environ):
     files, campaign_subdirs = collect_campaign_inputs(campaign)
     specs = [json.loads((campaign / subdir / "spec.json").read_text()) for subdir in campaign_subdirs]
     main_sha = read_main_sha(campaign)
+    checkpoint_dir = Path(runner_temp) / "checkpoint"
+    checkpoint.write_listing(checkpoint_dir, checkpoint_dir.parent / checkpoint.LISTING_FILE)
     work_dir = Path(tempfile.mkdtemp(prefix="shepherd-ssh-", dir=runner_temp))
     exit_code, problems = 1, []
     try:
+        api_client = client.SafeClient(config, environ)
+        pod_end = read_pod_end(api_client, config, workload_id, workload_name, workspace)
+        fit_campaigns_to_pod(campaign, specs, pod_end, time.time())
         restored = restore_checkpoints(
             campaign_subdirs, specs, main_sha, environ, Path(runner_temp) / "prior", work_dir
         )
         archive = build_upload_archive(campaign, files, restored)
-        api_client = client.SafeClient(config, environ)
         secrets = f"{model_key}\n{model_url}\n".encode()
         with ssh.open_pod_session(
             api_client, config, environ, workload_id, workload_name, workspace, work_dir

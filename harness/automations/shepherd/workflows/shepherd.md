@@ -175,7 +175,7 @@ safe-outputs:
         CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
         OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
         REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
-        NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
+        DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
       with:
         script: |
@@ -270,11 +270,20 @@ safe-outputs:
             if (dispatches.length) core.setFailed("No accepted request to dispatch.");
             return;
           }
+          const deliveries = items.filter(item => item.type === "create_pull_request");
+          if (!routing && deliveries.length > Number(process.env.DELIVERY_SLOTS)) {
+            return core.setFailed("Defer excess deliveries until PR capacity returns.");
+          }
           const request = read("proposed/request.json");
           const { retired = [], targets, goal, ...limits } = request;
           if (request.issue !== issue || !goal?.trim() || !Array.isArray(targets) || !targets.length ||
               !Array.isArray(retired) || retired.some(slug => !targets.some(t => t.slug === slug))) {
             return core.setFailed("Invalid campaign request or retired targets.");
+          }
+          if (routing && !process.env.REQUEST_RUN && ("experiments" in request ||
+              !/^[0-9a-f]{40}$/.test(request.baseline_sha) ||
+              targets.some(t => !Number.isSafeInteger(t.gpus) || t.gpus < 1))) {
+            return core.setFailed("Record the baseline SHA and GPU ranks for every target, with only user limits.");
           }
           if (previous) {
             const { retired: prior = [], ...fixed } = previous;
@@ -287,32 +296,39 @@ safe-outputs:
             core.setOutput("record", "true");
           }
           if (!dispatches.length) return;
+          const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue });
+          if (current.state !== "open" || !current.labels.some(label => label.name === "shepherd:running")) {
+            return core.setFailed("This request stopped while planning.");
+          }
           if (dispatches.some(item => String(item.inputs.request_run_id) !== process.env.REQUEST_RUN)) {
             return core.setFailed("Use this issue's accepted request run.");
           }
-          const pods = dispatches.map(item => JSON.parse(item.inputs.payload));
-          const open = JSON.parse(process.env.OPEN_RUNS);
           const active = progress.active_slugs;
-          if (progress.status !== "active" || !Array.isArray(active) ||
-              active.length !== progress.experiments_running || open.length > active.length ||
-              (request.deadline != null && !(Date.now() < Date.parse(request.deadline)))) {
+          if (progress.status !== "active" || !Array.isArray(active)) {
             core.setFailed("Update the status and launch only with known active targets before the deadline.");
             return;
           }
           const selected = new Set(active);
-          let newTargets = 0;
           let allocated = 0;
-          for (const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } of pods) {
-            if (!Array.isArray(targets) || !targets.length || !(targets.length <= progress.max_targets_per_pod) ||
+          for (const { inputs } of dispatches) {
+            const pod = JSON.parse(inputs.payload);
+            const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } = pod;
+            if (!Array.isArray(targets) || !targets.length || targets.length > progress.max_targets_per_pod ||
                 (max_rounds ?? 0) !== (request.max_rounds ?? 0) ||
                 (roofline_target ?? 0) !== (request.roofline_target ?? 0) ||
                 goal !== request.goal || (deadline ?? null) !== (request.deadline ?? null)) {
               core.setFailed("Use the recorded Goal, deadline and group size for each pod.");
               return;
             }
+            const minimum = progress.min_minutes_by_count[targets.length - 1];
+            const timeout = inputs.timeout_minutes;
+            if ((timeout && !(Number(timeout) >= minimum)) ||
+                (deadline && !(Date.parse(deadline) - Date.now() >= minimum * 60000))) {
+              return core.setFailed("The pod window is too short for these targets.");
+            }
             if (progress.remaining_gpu_minutes != null) {
-              if (active.length || !Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
-                core.setFailed("Wait for outstanding GPU reservations and assign each pod its share of the budget.");
+              if (!Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
+                core.setFailed("Allocate GPU minutes to each pod from the unreserved balance.");
                 return;
               }
               allocated += gpu_minutes;
@@ -320,6 +336,7 @@ safe-outputs:
               core.setFailed("Omit GPU minutes when the request has no GPU budget.");
               return;
             }
+            let ranks;
             for (const [index, target] of targets.entries()) {
               const matches = request.targets.filter(row =>
                 (index !== 0 || row.slug === slug) && !selected.has(row.slug) && !retired.includes(row.slug) &&
@@ -331,14 +348,18 @@ safe-outputs:
                 core.setFailed("Select distinct unfinished targets within their loop limits.");
                 return;
               }
-              selected.add(matches[0].slug);
-              if (!target.start_from) newTargets++;
+              const row = matches[0];
+              ranks ??= row.gpus;
+              if (row.gpus !== ranks || progress.insufficient_slugs?.includes(row.slug) ||
+                  (gpu_minutes != null && gpu_minutes < ranks * minimum)) {
+                return core.setFailed("Use compatible GPU ranks and fund the minimum pod window.");
+              }
+              selected.add(row.slug);
             }
           }
-          if (!(newTargets + active.length <= Number(process.env.NEW_SLOTS)) ||
-              (progress.remaining != null && selected.size - active.length > progress.remaining) ||
+          if ((progress.legacy_slots != null && selected.size - active.length > progress.legacy_slots) ||
               (progress.remaining_gpu_minutes != null && allocated > progress.remaining_gpu_minutes)) {
-            core.setFailed("Combined dispatch exceeds the budget or available PR slots.");
+            core.setFailed("Combined dispatch exceeds the request budget.");
             return;
           }
           const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
@@ -355,12 +376,12 @@ safe-outputs:
         overwrite: true
   add-comment:
     footer: false
-    max: 8
+    max: 1
     max-links: 256
     target: "*"
     replace-older-comments: true
   replace-label:
-    max: 8
+    max: 5
     target: "${{ inputs.item_number || inputs.running_issue }}"
     allowed-add: ["${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}"]
     allowed-transitions:
@@ -386,7 +407,7 @@ safe-outputs:
       - {from: "shepherd:needs-owner", to: "shepherd:needs-diagnose"}
   create-pull-request:
     draft: true
-    max: 8
+    max: 10
     base-branch: main
     auto-close-issue: false
     allow-full-history-fetch: true
@@ -395,7 +416,7 @@ safe-outputs:
     labels: ["shepherd-pr"]
   push-to-pull-request-branch:
     target: "*"
-    max: 8
+    max: 10
     required-labels: ["shepherd-pr"]
     fallback-as-pull-request: false
     allow-full-history-fetch: true
@@ -403,7 +424,7 @@ safe-outputs:
     allowed-files: ["aklr/**", "tests/**", "harness/skills/kernel-optimization-book/**"]
   add-labels:
     target: "*"
-    max: 8
+    max: 10
     allowed: ["ci:gpu"]
 
 jobs:
@@ -420,7 +441,7 @@ jobs:
     outputs:
       campaign: ${{ steps.request.outputs.campaign }}
       request_run: ${{ steps.request.outputs.request_run }}
-      new_slots: ${{ steps.request.outputs.new_slots }}
+      delivery_slots: ${{ steps.request.outputs.delivery_slots }}
       stale: ${{ steps.request.outputs.stale }}
       open_runs: ${{ steps.request.outputs.open_runs }}
     steps:
@@ -430,6 +451,7 @@ jobs:
         env:
           ITEM_NUMBER: ${{ inputs.item_number }}
           RUNNING_ISSUE: ${{ inputs.running_issue }}
+          MAX_OPEN_PRS: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
           RECOVERY: ${{ inputs.recovery }}
           RUN: ${{ inputs.resume_run_id }}
           ATTEMPT: ${{ inputs.resume_attempt }}
@@ -492,7 +514,9 @@ jobs:
               ...context.repo, state: 'open', labels: 'shepherd-pr', per_page: 100,
             });
             const backlog = prs.filter(pr => pr.pull_request && pr.user.login === 'aklr-shepherd[bot]');
-            core.setOutput('new_slots', Math.max(0, 8 - backlog.length));
+            const limit = process.env.MAX_OPEN_PRS;
+            const capacity = limit ? Math.max(0, Number(limit) - backlog.length) : 10;
+            core.setOutput('delivery_slots', Math.min(10, capacity));
             core.setOutput('campaign', String(number));
   route_request:
     needs: [pre_activation]
@@ -546,6 +570,7 @@ jobs:
           PR: ${{ inputs.pr }}
           ITEM_NUMBER: ${{ inputs.item_number }}
           RUNNING_ISSUE: ${{ inputs.running_issue }}
+          MAX_OPEN_PRS: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
           WAKE: ${{ inputs.resume_run_id || inputs.resume_attempt }}
         run: |
           [[ -z "$ITEM_NUMBER$RUNNING_ISSUE$WAKE" ]] || { echo "a run takes an issue or a pull request, not both" >&2; exit 2; }
@@ -624,8 +649,8 @@ name in this issue's working notes.
 | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
 
 Read the selected page in full. For kernel work, follow its routing or continuation pass.
-Only a continuation may launch experiments. It can start at most
-`${{ needs.check_request.outputs.new_slots }}` targets without a PR branch.
+Only a continuation may launch pods. It may open `${{ needs.check_request.outputs.delivery_slots }}`
+draft PRs this pass. PR capacity applies only to delivery.
 Complete ordinary work in this pass. For diagnosis, record the question and set
 `shepherd:needs-diagnose` without commenting. Never route the same text back to a playbook
 that handed it back.

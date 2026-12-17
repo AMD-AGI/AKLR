@@ -11,6 +11,7 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from campaign.progress import min_pod_minutes
 from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN
 
 from safe import client, workload
@@ -176,13 +177,21 @@ def wait_for_pod(args, environ):
     config = safe_config.read_config(args.config)
     workload_id, workload_name, workspace = workload_identity_from_env(environ, config)
     gateways = load_pinned_gateways(environ)
+    wait_seconds = POD_WAIT_SECONDS
+    campaign_deadline, count = safe_config.read_campaign_window(
+        json.loads(environ.get("SHEPHERD_INPUTS_JSON") or "{}")
+    )
+    shortest = min_pod_minutes(count)
+    if campaign_deadline is not None:
+        wait_seconds = min(wait_seconds, campaign_deadline - shortest * 60 - int(time.time()))
     api_client = client.SafeClient(config, environ)
-    last, deadline, user_id = None, time.monotonic() + POD_WAIT_SECONDS, None
+    last, deadline, user_id = None, time.monotonic() + wait_seconds, None
 
     def fetch_before_deadline():
         if time.monotonic() >= deadline:
             raise SafeRequestError(
-                f"{workload_name} did not run with SSH within {POD_WAIT_SECONDS // 60} minutes"
+                f"{workload_name} did not run with SSH within {max(wait_seconds, 0) // 60} minutes,"
+                f" before its queue limit or the last start leaving a {shortest}-minute pod"
             )
         return workload.fetch_verified_workload(
             api_client, config, workload_id, workload_name, workspace, user_id

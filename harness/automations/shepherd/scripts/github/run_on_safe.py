@@ -4,6 +4,7 @@ WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
 PROVISION_JOB_NAME = "provision"
 WAIT_JOB_NAME = "wait"
+EXECUTE_JOB_NAME = "execute"
 WAIT_STEP_NAME = "Wait for SaFE pod"
 CREATE_STEP_NAME = "Create SaFE workload"
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")

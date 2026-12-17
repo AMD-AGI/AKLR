@@ -6,6 +6,8 @@ from campaign.pod.result import CHECKPOINT_MAX_BYTES
 
 KEY_VARIABLE = "SHEPHERD_CHECKPOINT_KEY"
 SEALED_FILE = "checkpoint.bin"
+LISTING_FILE = "checkpoints.json"
+LISTING_MAX_BYTES = 64 << 10
 NONCE_BYTES = 12
 SEALED_MAX_BYTES = CHECKPOINT_MAX_BYTES + NONCE_BYTES + 16
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -61,7 +63,73 @@ def seal(path, spec, main_sha, environ, index, checkpoint_dir):
     path.unlink()
     folder = checkpoint_dir / str(index)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / SEALED_FILE).write_bytes(sealed)
+    partial = folder / f"{SEALED_FILE}.part"
+    try:
+        partial.write_bytes(sealed)
+        partial.replace(folder / SEALED_FILE)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def write_listing(checkpoint_dir, listing_path):
+    indices = sorted(
+        int(path.parent.name)
+        for path in checkpoint_dir.glob(f"*/{SEALED_FILE}")
+        if path.parent.name.isdigit()
+    )
+    partial = listing_path.with_name(f"{listing_path.name}.part")
+    try:
+        partial.write_text(json.dumps(indices) + "\n")
+        partial.replace(listing_path)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def read_listing(listing_path):
+    try:
+        folder = os.open(listing_path.parent, DIRECTORY_FLAGS)
+        try:
+            descriptor = os.open(
+                listing_path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder
+            )
+        finally:
+            os.close(folder)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise ValueError(f"{listing_path} is not a file: {error.strerror}") from None
+    with os.fdopen(descriptor, "rb") as listing_file:
+        status = os.fstat(listing_file.fileno())
+        if not stat.S_ISREG(status.st_mode) or status.st_size > LISTING_MAX_BYTES:
+            raise ValueError(f"{listing_path} is not a file of at most {LISTING_MAX_BYTES} bytes")
+        text = listing_file.read(LISTING_MAX_BYTES + 1)
+    return parse_listing(text)
+
+
+def parse_listing(text):
+    try:
+        indices = json.loads(text)
+    except ValueError:
+        indices = None
+    if not (
+        isinstance(indices, list)
+        and all(type(index) is int and index >= 0 for index in indices)
+        and indices == sorted(set(indices))
+    ):
+        raise ValueError("metadata is not an ordered list of checkpoint indices")
+    return indices
+
+
+def check_saved(client, resume, campaign_count, listing_path):
+    """Refuse a resume unless its run saved the checkpoint of its index."""
+    run_id, attempt, index = resume["run_id"], resume["attempt"], resume["index"]
+    indices = read_listing(listing_path)
+    if indices is None:
+        if campaign_count != 1 or index != 0:
+            raise ValueError(f"run {run_id} attempt {attempt} lists no saved checkpoints for index {index}")
+        find_artifact(client, run_id, attempt)
+    elif index not in indices:
+        raise ValueError(f"run {run_id} attempt {attempt} saved no checkpoint {index}")
 
 
 def find_artifact(client, run_id, attempt):

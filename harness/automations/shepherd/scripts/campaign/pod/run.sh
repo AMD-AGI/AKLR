@@ -48,9 +48,8 @@ collector=$pod_dir/collect_outputs.py
 if [[ -f $staging_dir/spec.json ]]; then
   specs=("$staging_dir/spec.json")
 else
-  shopt -s nullglob
-  specs=("$staging_dir"/[0-9]/spec.json)
-  shopt -u nullglob
+  specs=()
+  while [[ -f $staging_dir/${#specs[@]}/spec.json ]]; do specs+=("$staging_dir/${#specs[@]}/spec.json"); done
   ((${#specs[@]})) || die "campaign/ has no spec.json and no <n>/spec.json"
 fi
 pod_minutes='' main_sha='' pod_gpus='' container_env=()

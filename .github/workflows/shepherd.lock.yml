@@ -1,4 +1,4 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"232d287e98d9bcbc18b2ae6d1c35b409e26adea77eb946f5838c54ee63a518e9","body_hash":"2c475d845f600f53550fe06930e97ddb7853182e0a12271d1b973176a43fd77b","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"735bc0bae1508c3fbc21758f84a05f9f43d0524f670f9b253b73e65fdf0bfe3c","body_hash":"32204174a08f05fa99d254f1401c7d1dad972d647fee71e330dae2ea07938ea1","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
 # gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY","SHEPHERD_SAFE_API_KEY","SHEPHERD_SAFE_CA"],"actions":[{"repo":"actions/cache/restore","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/cache/save","sha":"55cc8345863c7cc4c66a329aec7e433d2d1c52a9","version":"v6.1.0"},{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"},{"repo":"github/gh-aw-actions/setup-cli","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"alpine:latest"},{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"},{"image":"ghcr.io/github/github-mcp-server:v2.1.0","digest":"sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a","pinned_image":"ghcr.io/github/github-mcp-server:v2.1.0@sha256:f6056fc10bfffcc8c81a6417a2e9ca12808647e8dd6049642a4feaadee0e0f8a"}],"mcp_servers":[{"name":"agenticworkflows","tools":["*"]},{"name":"github","tools":["actions_get","actions_list","get_commit","get_file_contents","get_job_logs","get_latest_release","get_pull_request","get_pull_request_comments","get_pull_request_diff","get_pull_request_files","get_pull_request_review_comments","get_pull_request_reviews","get_pull_request_status","get_release_by_tag","get_tag","issue_read","list_branches","list_commits","list_issue_types","list_issues","list_pull_requests","list_releases","list_starred_repositories","list_tags","pull_request_read","search_code","search_issues","search_pull_requests","search_repositories"]},{"name":"primus-safe","tools":["flavor_avail","flavor_list","node_list","node_status","workload_events","workload_list","workload_logs","workload_pod_containers","workload_pod_logs","workspace_get","workspace_list"]},{"name":"safeoutputs","tools":["add_comment","add_labels","create_pull_request","dispatch_workflow","noop","push_to_pull_request_branch","replace_label","report_incomplete","report_missing_data","report_missing_tool","run_on_safe"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
@@ -348,7 +348,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_PROMPT_CONTENT_0007","GH_AW_PROMPT_CONTENT_0008","GH_AW_PROMPT_CONTENT_0009","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_PROMPT_CONTENT_0006","GH_AW_PROMPT_CONTENT_0007","GH_AW_PROMPT_CONTENT_0008","GH_AW_PROMPT_CONTENT_0009","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -371,7 +371,7 @@ jobs:
           GH_AW_INPUTS_ITEM_NUMBER: ${{ inputs.item_number }}
           GH_AW_INPUTS_RUNNING_ISSUE: ${{ inputs.running_issue }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
-          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_OTLP_ENDPOINTS: ""
@@ -384,8 +384,8 @@ jobs:
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: add_comment(max:8), create_pull_request(max:8), add_labels(max:8), replace_label(max:8), push_to_pull_request_branch(max:8), run_on_safe, report_missing_tool, report_missing_data, noop(max:2)
-            Shared budgets: dispatch-workflow [run_on_safe](max:8 total)
+            Tools: add_comment, create_pull_request(max:10), add_labels(max:10), replace_label(max:5), push_to_pull_request_branch(max:10), run_on_safe, report_missing_tool, report_missing_data, noop(max:2)
+            Shared budgets: dispatch-workflow [run_on_safe](max:50 total)
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |+
@@ -472,9 +472,9 @@ jobs:
 
             The server is optional: a run whose gateway cannot reach SaFE starts without it. When the `primus-safe`
             tools are absent or their calls fail, do not guess what is free. For a dispatch, take workspaces from
-            `allowed_workspaces` in their listed order and keep the default sizes unless the request says otherwise.
+            `allowed_workspaces` in their listed order and leave the sizes out unless the request gives them.
             Use the workload ID in the campaign index or the run's provisioning summary.
-            `Wait for SaFE pod` bounds the queue time.
+            `Wait for SaFE pod` bounds the queue time: six hours, and no later than the deadline less the shortest pod.
 
             A run's step `Delete SaFE workload` deletes its pod once its campaigns end, so SaFE may no longer list the pod of a run that
             ended. That is expected: never wait for it to appear.
@@ -482,38 +482,24 @@ jobs:
             ## Resource configuration
 
             Only these workspaces are allowed. Each pod gets as many GPUs as its targets' schema requires (derived by
-            `check` from the schema's `ranks`; targets sharing a pod must need the same GPU count). The `defaults` and
-            `limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` are per GPU: for a pod of
-            `N` GPUs, their default and `max` scale by `N` while `min` and `timeout_minutes` do not. A size left out
-            takes its default; a size given stays within its scaled `limits`. `max_concurrent` counts the shepherd pods
-            that have not ended in all these workspaces. Count all pods in the proposed batch. Check `workload_list`
-            before dispatch. The admission job serializes submissions and checks capacity again.
+            `check` from the schema's `ranks`; targets sharing a pod must need the same GPU count) and fits one node.
+            A size left out is `defaults_per_gpu` times the pod's GPUs; a size given is used as it is. `timeout_minutes`
+            is the longest pod and its default. SaFE itself refuses a pod over its node flavor or the user's quota and
+            queues one it cannot place yet.
 
-            When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,
-            CPUs, memory or workloads), count that user's active workloads against it. If no allowed workspace
-            can fit the pod, report the full quota and wait for a later pass with `shepherd:running`.
+            Start as many independent pods as the free GPUs allow: read `availQuota` with `workspace_get` and
+            `workload_list` for the allowed workspaces, and give each target its own pod while GPUs are free. Share a
+            pod only when the free GPUs are fewer than the targets and the request's time allows it. A pod dispatched
+            when no allowed workspace has free GPUs waits in SaFE's queue within the bounds above.
 
             ```json
             {
-              "max_concurrent": 32,
               "allowed_workspaces": [
                 "crusoe-hyperloom-dev",
                 "crusoe-primus-turbo-dev"
               ],
-              "defaults": {
-                "cpu": 12,
-                "memory_gi": 64,
-                "shared_memory_gi": 16,
-                "ephemeral_storage_gi": 36,
-                "timeout_minutes": 360
-              },
-              "limits": {
-                "cpu": {"min": 4, "max": 32},
-                "memory_gi": {"min": 32, "max": 256},
-                "shared_memory_gi": {"min": 8, "max": 64},
-                "ephemeral_storage_gi": {"min": 20, "max": 128},
-                "timeout_minutes": {"min": 30, "max": 360}
-              }
+              "timeout_minutes": 360,
+              "defaults_per_gpu": {"cpu": 12, "memory_gi": 64, "shared_memory_gi": 16, "ephemeral_storage_gi": 36}
             }
             ```
           GH_AW_PROMPT_CONTENT_0008: |
@@ -547,8 +533,8 @@ jobs:
             | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
 
             Read the selected page in full. For kernel work, follow its routing or continuation pass.
-            Only a continuation may launch experiments. It can start at most
-            `__GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS__` targets without a PR branch.
+            Only a continuation may launch pods. It may open `__GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS__`
+            draft PRs this pass. PR capacity applies only to delivery.
             Complete ordinary work in this pass. For diagnosis, record the question and set
             `shepherd:needs-diagnose` without commenting. Never route the same text back to a playbook
             that handed it back.
@@ -589,14 +575,14 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_ENGINE_ID","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
             global.core = core;
             global.context = context;
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","inputs.item_number":"GH_AW_INPUTS_ITEM_NUMBER","inputs.item_number || inputs.running_issue":"GH_AW_EXPR_F39395EA","inputs.running_issue":"GH_AW_INPUTS_RUNNING_ISSUE","needs.check_request.outputs.campaign":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","needs.check_request.outputs.new_slots":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","needs.check_request.outputs.open_runs":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","needs.check_request.outputs.request_run":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","needs.check_request.outputs.stale":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.route_request.outputs.pr":"GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR"} });
+            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","inputs.item_number":"GH_AW_INPUTS_ITEM_NUMBER","inputs.item_number || inputs.running_issue":"GH_AW_EXPR_F39395EA","inputs.running_issue":"GH_AW_INPUTS_RUNNING_ISSUE","needs.check_request.outputs.campaign":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","needs.check_request.outputs.delivery_slots":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS","needs.check_request.outputs.open_runs":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","needs.check_request.outputs.request_run":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","needs.check_request.outputs.stale":"GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","needs.route_request.outputs.pr":"GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR"} });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ALLOWED_EXTENSIONS: |-
@@ -619,7 +605,7 @@ jobs:
           GH_AW_INPUTS_RUNNING_ISSUE: ${{ inputs.running_issue }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
-          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: ${{ needs.check_request.outputs.stale }}
@@ -644,7 +630,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ALLOWED_EXTENSIONS","GH_AW_CACHE_DESCRIPTION","GH_AW_CACHE_DIR","GH_AW_EXPR_76DF9333","GH_AW_EXPR_77C1A4D2","GH_AW_EXPR_7C248226","GH_AW_EXPR_C19C384F","GH_AW_EXPR_F39395EA","GH_AW_GITHUB_ACTOR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_GITHUB_WORKSPACE","GH_AW_INCLUDE_PR_CONTEXT","GH_AW_INPUTS_ITEM_NUMBER","GH_AW_INPUTS_RUNNING_ISSUE","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN","GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_NEEDS_ROUTE_REQUEST_OUTPUTS_PR","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -674,7 +660,7 @@ jobs:
                 GH_AW_INPUTS_RUNNING_ISSUE: process.env.GH_AW_INPUTS_RUNNING_ISSUE,
                 GH_AW_MCP_CLI_SERVERS_LIST: process.env.GH_AW_MCP_CLI_SERVERS_LIST,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN,
-                GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS,
+                GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN,
                 GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: process.env.GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE,
@@ -703,7 +689,7 @@ jobs:
           GH_AW_INPUTS_RUNNING_ISSUE: ${{ inputs.running_issue }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
-          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
+          GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
           GH_AW_NEEDS_CHECK_REQUEST_OUTPUTS_STALE: ${{ needs.check_request.outputs.stale }}
@@ -1135,7 +1121,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"footer\":false,\"max\":8,\"max_links\":256,\"replace_older_comments\":true,\"target\":\"*\"},\"add_labels\":{\"allowed\":[\"ci:gpu\"],\"max\":8,\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"excluded_files\":[\"aklr/core/runtime\"],\"labels\":[\"shepherd-pr\"],\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"max\":8,\"target-ref\":\"main\",\"workflow_files\":{\"run-on-safe\":\".yml\"},\"workflows\":[\"run-on-safe\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allowed_files\":[\"aklr/**\",\"tests/**\",\"harness/skills/kernel-optimization-book/**\"],\"excluded_files\":[\"aklr/core/runtime\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max\":8,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"required_labels\":[\"shepherd-pr\"],\"target\":\"*\"},\"replace_label\":{\"allowed_add\":[\"${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}\"],\"allowed_transitions\":[{\"from\":\"shepherd\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:needs-diagnose\"}],\"max\":8,\"target\":\"${{ inputs.item_number || inputs.running_issue }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"footer\":false,\"max\":1,\"max_links\":256,\"replace_older_comments\":true,\"target\":\"*\"},\"add_labels\":{\"allowed\":[\"ci:gpu\"],\"max\":10,\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"excluded_files\":[\"aklr/core/runtime\"],\"labels\":[\"shepherd-pr\"],\"max\":10,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"max\":50,\"target-ref\":\"main\",\"workflow_files\":{\"run-on-safe\":\".yml\"},\"workflows\":[\"run-on-safe\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allowed_files\":[\"aklr/**\",\"tests/**\",\"harness/skills/kernel-optimization-book/**\"],\"excluded_files\":[\"aklr/core/runtime\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max\":10,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"required_labels\":[\"shepherd-pr\"],\"target\":\"*\"},\"replace_label\":{\"allowed_add\":[\"${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}\"],\"allowed_transitions\":[{\"from\":\"shepherd\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:needs-diagnose\"}],\"max\":5,\"target\":\"${{ inputs.item_number || inputs.running_issue }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
         with:
           script: |
             const path = require('path');
@@ -1149,11 +1135,11 @@ jobs:
           GH_AW_TOOLS_META_JSON: |
             {
               "description_suffixes": {
-                "add_comment": " CONSTRAINTS: Maximum 8 comment(s) can be added. Maximum 256 link(s) in the comment body, excluding generated metadata. Target: *. Supports reply_to_id for discussion threading.",
-                "add_labels": " CONSTRAINTS: Maximum 8 add_labels call(s) allowed. Maximum 10 label(s) per call. Only these labels are allowed: [\"ci:gpu\"]. Target: *.",
-                "create_pull_request": " CONSTRAINTS: Maximum 8 pull request(s) can be created. Labels [\"shepherd-pr\"] will be automatically added. PRs will be created as drafts.",
-                "push_to_pull_request_branch": " CONSTRAINTS: Maximum 8 push(es) can be made.",
-                "replace_label": " CONSTRAINTS: Maximum 8 label replacement(s) allowed. Only these label transitions are allowed: [\"\\\"shepherd\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:needs-diagnose\\\"\"]. Only these labels can be added: [\"${GH_AW_EXPR_0CD99227}\"]. Target: ${GH_AW_EXPR_F39395EA}."
+                "add_comment": " CONSTRAINTS: Maximum 1 comment(s) can be added. Maximum 256 link(s) in the comment body, excluding generated metadata. Target: *. Supports reply_to_id for discussion threading.",
+                "add_labels": " CONSTRAINTS: Maximum 10 add_labels call(s) allowed. Maximum 10 label(s) per call. Only these labels are allowed: [\"ci:gpu\"]. Target: *.",
+                "create_pull_request": " CONSTRAINTS: Maximum 10 pull request(s) can be created. Labels [\"shepherd-pr\"] will be automatically added. PRs will be created as drafts.",
+                "push_to_pull_request_branch": " CONSTRAINTS: Maximum 10 push(es) can be made.",
+                "replace_label": " CONSTRAINTS: Maximum 5 label replacement(s) allowed. Only these label transitions are allowed: [\"\\\"shepherd\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:running\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:done\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:idle\\\" → \\\"shepherd:needs-diagnose\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:needs-diagnose\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:running\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:done\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:idle\\\"\" \"\\\"shepherd:needs-owner\\\" → \\\"shepherd:needs-diagnose\\\"\"]. Only these labels can be added: [\"${GH_AW_EXPR_0CD99227}\"]. Target: ${GH_AW_EXPR_F39395EA}."
               },
               "repo_params": {},
               "dynamic_tools": [
@@ -1180,7 +1166,7 @@ jobs:
                         "type": "string"
                       },
                       "payload": {
-                        "description": "JSON with slug, model, goal, optional deadline, gpu_minutes, max_rounds and roofline_target, and 1 to 4 targets with schema, points, mode, backend and optional loop_hours, resume or start_from.",
+                        "description": "JSON with slug, model, goal, optional deadline, gpu_minutes, max_rounds and roofline_target, and ordered targets with schema, points, mode, backend and optional loop_hours, resume or start_from.",
                         "type": "string"
                       },
                       "ref": {
@@ -2224,7 +2210,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       campaign: "${{ steps.request.outputs.campaign }}"
-      new_slots: "${{ steps.request.outputs.new_slots }}"
+      delivery_slots: "${{ steps.request.outputs.delivery_slots }}"
       open_runs: "${{ steps.request.outputs.open_runs }}"
       request_run: "${{ steps.request.outputs.request_run }}"
       stale: "${{ steps.request.outputs.stale }}"
@@ -2244,6 +2230,7 @@ jobs:
         env:
           ATTEMPT: ${{ inputs.resume_attempt }}
           ITEM_NUMBER: ${{ inputs.item_number }}
+          MAX_OPEN_PRS: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
           RECOVERY: ${{ inputs.recovery }}
           RUN: ${{ inputs.resume_run_id }}
           RUNNING_ISSUE: ${{ inputs.running_issue }}
@@ -2306,7 +2293,9 @@ jobs:
               ...context.repo, state: 'open', labels: 'shepherd-pr', per_page: 100,
             });
             const backlog = prs.filter(pr => pr.pull_request && pr.user.login === 'aklr-shepherd[bot]');
-            core.setOutput('new_slots', Math.max(0, 8 - backlog.length));
+            const limit = process.env.MAX_OPEN_PRS;
+            const capacity = limit ? Math.max(0, Number(limit) - backlog.length) : 10;
+            core.setOutput('delivery_slots', Math.min(10, capacity));
             core.setOutput('campaign', String(number));
 
   conclusion:
@@ -3150,6 +3139,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ITEM_NUMBER: ${{ inputs.item_number }}
+          MAX_OPEN_PRS: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
           MEMBERS: ${{ vars.SHEPHERD_ALLOWED_USERS }}
           PR: ${{ inputs.pr }}
           RUNNING_ISSUE: ${{ inputs.running_issue }}
@@ -3376,8 +3366,8 @@ jobs:
         env:
           AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
+          DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
           ISSUE: ${{ inputs.item_number || inputs.running_issue }}
-          NEW_SLOTS: ${{ needs.check_request.outputs.new_slots }}
           OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
           REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
         with:
@@ -3473,11 +3463,20 @@ jobs:
               if (dispatches.length) core.setFailed("No accepted request to dispatch.");
               return;
             }
+            const deliveries = items.filter(item => item.type === "create_pull_request");
+            if (!routing && deliveries.length > Number(process.env.DELIVERY_SLOTS)) {
+              return core.setFailed("Defer excess deliveries until PR capacity returns.");
+            }
             const request = read("proposed/request.json");
             const { retired = [], targets, goal, ...limits } = request;
             if (request.issue !== issue || !goal?.trim() || !Array.isArray(targets) || !targets.length ||
                 !Array.isArray(retired) || retired.some(slug => !targets.some(t => t.slug === slug))) {
               return core.setFailed("Invalid campaign request or retired targets.");
+            }
+            if (routing && !process.env.REQUEST_RUN && ("experiments" in request ||
+                !/^[0-9a-f]{40}$/.test(request.baseline_sha) ||
+                targets.some(t => !Number.isSafeInteger(t.gpus) || t.gpus < 1))) {
+              return core.setFailed("Record the baseline SHA and GPU ranks for every target, with only user limits.");
             }
             if (previous) {
               const { retired: prior = [], ...fixed } = previous;
@@ -3490,32 +3489,39 @@ jobs:
               core.setOutput("record", "true");
             }
             if (!dispatches.length) return;
+            const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue });
+            if (current.state !== "open" || !current.labels.some(label => label.name === "shepherd:running")) {
+              return core.setFailed("This request stopped while planning.");
+            }
             if (dispatches.some(item => String(item.inputs.request_run_id) !== process.env.REQUEST_RUN)) {
               return core.setFailed("Use this issue's accepted request run.");
             }
-            const pods = dispatches.map(item => JSON.parse(item.inputs.payload));
-            const open = JSON.parse(process.env.OPEN_RUNS);
             const active = progress.active_slugs;
-            if (progress.status !== "active" || !Array.isArray(active) ||
-                active.length !== progress.experiments_running || open.length > active.length ||
-                (request.deadline != null && !(Date.now() < Date.parse(request.deadline)))) {
+            if (progress.status !== "active" || !Array.isArray(active)) {
               core.setFailed("Update the status and launch only with known active targets before the deadline.");
               return;
             }
             const selected = new Set(active);
-            let newTargets = 0;
             let allocated = 0;
-            for (const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } of pods) {
-              if (!Array.isArray(targets) || !targets.length || !(targets.length <= progress.max_targets_per_pod) ||
+            for (const { inputs } of dispatches) {
+              const pod = JSON.parse(inputs.payload);
+              const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } = pod;
+              if (!Array.isArray(targets) || !targets.length || targets.length > progress.max_targets_per_pod ||
                   (max_rounds ?? 0) !== (request.max_rounds ?? 0) ||
                   (roofline_target ?? 0) !== (request.roofline_target ?? 0) ||
                   goal !== request.goal || (deadline ?? null) !== (request.deadline ?? null)) {
                 core.setFailed("Use the recorded Goal, deadline and group size for each pod.");
                 return;
               }
+              const minimum = progress.min_minutes_by_count[targets.length - 1];
+              const timeout = inputs.timeout_minutes;
+              if ((timeout && !(Number(timeout) >= minimum)) ||
+                  (deadline && !(Date.parse(deadline) - Date.now() >= minimum * 60000))) {
+                return core.setFailed("The pod window is too short for these targets.");
+              }
               if (progress.remaining_gpu_minutes != null) {
-                if (active.length || !Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
-                  core.setFailed("Wait for outstanding GPU reservations and assign each pod its share of the budget.");
+                if (!Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
+                  core.setFailed("Allocate GPU minutes to each pod from the unreserved balance.");
                   return;
                 }
                 allocated += gpu_minutes;
@@ -3523,6 +3529,7 @@ jobs:
                 core.setFailed("Omit GPU minutes when the request has no GPU budget.");
                 return;
               }
+              let ranks;
               for (const [index, target] of targets.entries()) {
                 const matches = request.targets.filter(row =>
                   (index !== 0 || row.slug === slug) && !selected.has(row.slug) && !retired.includes(row.slug) &&
@@ -3534,14 +3541,18 @@ jobs:
                   core.setFailed("Select distinct unfinished targets within their loop limits.");
                   return;
                 }
-                selected.add(matches[0].slug);
-                if (!target.start_from) newTargets++;
+                const row = matches[0];
+                ranks ??= row.gpus;
+                if (row.gpus !== ranks || progress.insufficient_slugs?.includes(row.slug) ||
+                    (gpu_minutes != null && gpu_minutes < ranks * minimum)) {
+                  return core.setFailed("Use compatible GPU ranks and fund the minimum pod window.");
+                }
+                selected.add(row.slug);
               }
             }
-            if (!(newTargets + active.length <= Number(process.env.NEW_SLOTS)) ||
-                (progress.remaining != null && selected.size - active.length > progress.remaining) ||
+            if ((progress.legacy_slots != null && selected.size - active.length > progress.legacy_slots) ||
                 (progress.remaining_gpu_minutes != null && allocated > progress.remaining_gpu_minutes)) {
-              core.setFailed("Combined dispatch exceeds the budget or available PR slots.");
+              core.setFailed("Combined dispatch exceeds the request budget.");
               return;
             }
             const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
@@ -3568,7 +3579,7 @@ jobs:
           GH_AW_ALLOWED_DOMAINS: "*.githubusercontent.com,*.pythonhosted.org,anaconda.org,archive.ubuntu.com,azure.archive.ubuntu.com,binstar.org,bootstrap.pypa.io,codeload.github.com,conda.anaconda.org,conda.binstar.org,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,docs.github.com,files.pythonhosted.org,github-cloud.githubusercontent.com,github-cloud.s3.amazonaws.com,github.blog,github.com,github.githubassets.com,global.primus-safe.amd.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,lfs.github.com,llm-api.amd.com,localhost,objects.githubusercontent.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,patch-diff.githubusercontent.com,patchdiff.githubusercontent.com,pip.pypa.io,pypi.org,pypi.python.org,raw.githubusercontent.com,repo.anaconda.com,repo.continuum.io,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"footer\":false,\"max\":8,\"max_links\":256,\"replace_older_comments\":true,\"target\":\"*\"},\"add_labels\":{\"allowed\":[\"ci:gpu\"],\"max\":8,\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"excluded_files\":[\"aklr/core/runtime\"],\"labels\":[\"shepherd-pr\"],\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"max\":8,\"target-ref\":\"main\",\"workflow_files\":{\"run-on-safe\":\".yml\"},\"workflows\":[\"run-on-safe\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allowed_files\":[\"aklr/**\",\"tests/**\",\"harness/skills/kernel-optimization-book/**\"],\"excluded_files\":[\"aklr/core/runtime\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max\":8,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"required_labels\":[\"shepherd-pr\"],\"target\":\"*\"},\"replace_label\":{\"allowed_add\":[\"${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}\"],\"allowed_transitions\":[{\"from\":\"shepherd\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:needs-diagnose\"}],\"max\":8,\"target\":\"${{ inputs.item_number || inputs.running_issue }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"footer\":false,\"max\":1,\"max_links\":256,\"replace_older_comments\":true,\"target\":\"*\"},\"add_labels\":{\"allowed\":[\"ci:gpu\"],\"max\":10,\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"auto_close_issue\":false,\"base_branch\":\"main\",\"draft\":true,\"excluded_files\":[\"aklr/core/runtime\"],\"labels\":[\"shepherd-pr\"],\"max\":10,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"dispatch_workflow\":{\"allowed_refs\":[\"refs/heads/${{ github.event.repository.default_branch }}\"],\"max\":50,\"target-ref\":\"main\",\"workflow_files\":{\"run-on-safe\":\".yml\"},\"workflows\":[\"run-on-safe\"]},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allowed_files\":[\"aklr/**\",\"tests/**\",\"harness/skills/kernel-optimization-book/**\"],\"excluded_files\":[\"aklr/core/runtime\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max\":10,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\",\"required_labels\":[\"shepherd-pr\"],\"target\":\"*\"},\"replace_label\":{\"allowed_add\":[\"${{ needs.check_request.outputs.open_runs == '[]' && '*' || 'shepherd:running' }}\"],\"allowed_transitions\":[{\"from\":\"shepherd\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:running\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:done\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:idle\",\"to\":\"shepherd:needs-diagnose\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-diagnose\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:running\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:done\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:idle\"},{\"from\":\"shepherd:needs-owner\",\"to\":\"shepherd:needs-diagnose\"}],\"max\":5,\"target\":\"${{ inputs.item_number || inputs.running_issue }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
           GH_AW_CI_TRIGGER_TOKEN: ${{ secrets.GH_AW_CI_TRIGGER_TOKEN }}
           GITHUB_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}
           GH_AW_GITHUB_TOKEN_SOURCE: "app"

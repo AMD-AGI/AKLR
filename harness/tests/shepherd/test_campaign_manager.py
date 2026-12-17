@@ -75,8 +75,41 @@ def test_collect_reads_only_the_request_artifact(tmp_path, monkeypatch, request_
     snapshot = json.loads((out / "progress.json").read_text())
     assert snapshot["request"] == (request_file if since == STARTED else None)
     if since == STARTED:
-        assert snapshot["max_targets_per_pod"] == (2 if "campaigns_per_gpu" in request_file else 1)
+        expected = [145, 305] if "campaigns_per_gpu" in request_file else [145]
+        assert snapshot["min_minutes_by_count"] == expected
+        assert snapshot["max_targets_per_pod"] == len(expected)
     assert queries == [{"created": f">={since}"}]
+
+
+@pytest.mark.parametrize(
+    ("request_fields", "remaining_gpu_minutes", "expected"),
+    [
+        ({}, None, 1),
+        ({"campaigns_per_gpu": 12}, None, 2),
+        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T05:04:00Z"}, None, 1),
+        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T05:05:00Z"}, None, 2),
+        ({"campaigns_per_gpu": 12}, 8 * 304, 1),
+        ({"campaigns_per_gpu": 12}, 8 * 305, 2),
+        (
+            {
+                "campaigns_per_gpu": 12,
+                "targets": [REQUEST["targets"][0] | {"gpus": 8}, TARGET | {"slug": "b"}],
+            },
+            305,
+            2,
+        ),
+        ({"campaigns_per_gpu": 10**9}, None, 2),
+    ],
+)
+def test_targets_share_a_pod_only_when_allowed_and_each_gets_a_loop(
+    monkeypatch, request_fields, remaining_gpu_minutes, expected
+):
+    monkeypatch.setattr(manager, "read_json_block", lambda path, section=None: workspaces(path, section))
+    request = REQUEST | {"targets": [REQUEST["targets"][0] | {"gpus": 8}]} | request_fields
+
+    count = manager.max_targets_per_pod(request, remaining_gpu_minutes, FrozenTime.now(manager.timezone.utc))
+
+    assert count == expected
 
 
 def test_unscoped_collect_writes_no_progress(tmp_path, monkeypatch):
@@ -90,13 +123,14 @@ def test_unscoped_collect_writes_no_progress(tmp_path, monkeypatch):
 def test_shared_pod_must_fit_setup_and_a_full_loop_per_target(tmp_path, monkeypatch):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     targets = [TARGET | {"schema": f"aklr/a/impls/flydsl/a/{n}.json"} for n in range(3)]
-    inputs = check_inputs(monkeypatch, tmp_path, targets, ranks=1)
+    inputs = check_inputs(monkeypatch, tmp_path, targets, ranks=1, campaigns_per_gpu=3)
     with pytest.raises(manager.CampaignValidationError, match="40 minutes"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert not (tmp_path / "0/spec.json").exists()
     inputs["payload"] = json.dumps(json.loads(inputs["payload"]) | {"targets": targets[:2]})
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert [s["max_loop_minutes"] for s in summary["schedule"]] == [87, 87]
+    assert [item["slug"] for item in summary["campaigns"]] == ["t0", "t1"]
 
 
 class FakeClient:
@@ -110,7 +144,26 @@ class FakeClient:
         return self.playbook
 
 
-def check_inputs(monkeypatch, tmp_path, targets, attempt="1", ranks=2, record=None, client=None, **budget):
+def accepted_request(targets, **fields):
+    rows = [
+        {"slug": f"t{n}", "schema": target["schema"], "points": target.get("points"), "mode": target["mode"]}
+        | {"backend": target["backend"]}
+        for n, target in enumerate(targets)
+    ]
+    return REQUEST | {"targets": rows} | fields
+
+
+def check_inputs(
+    monkeypatch,
+    tmp_path,
+    targets,
+    attempt="1",
+    ranks=2,
+    record=None,
+    client=None,
+    campaigns_per_gpu=1,
+    **budget,
+):
     monkeypatch.setenv("GITHUB_RUN_ID", "77")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", attempt)
     monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
@@ -121,7 +174,7 @@ def check_inputs(monkeypatch, tmp_path, targets, attempt="1", ranks=2, record=No
     monkeypatch.setattr(manager, "run_git", lambda root, *args: "a" * 40)
     monkeypatch.setattr(manager, "campaign_validation_errors", lambda *args: ([], ranks))
     monkeypatch.setattr(manager, "GitHubClient", lambda: client or FakeClient())
-    write_request(tmp_path / "runner", REQUEST)
+    write_request(tmp_path / "runner", accepted_request(targets, campaigns_per_gpu=campaigns_per_gpu))
     run = {
         "id": 70,
         "run_attempt": 2,
@@ -131,7 +184,7 @@ def check_inputs(monkeypatch, tmp_path, targets, attempt="1", ranks=2, record=No
         "created_at": "2026-12-15T00:00:00Z",
     }
     monkeypatch.setattr(manager.run_on_safe, "fetch_request_run", lambda client, run_id, issue: run)
-    monkeypatch.setattr(manager.checkpoint, "find_artifact", lambda *args: {"id": 123})
+    monkeypatch.setattr(manager.checkpoint, "check_saved", lambda *args: None)
     pod = {"workload_id": "w-1", "workspace": "test", "run_id": "70", "attempt": 2}
     pod |= {"workload_name": manager.workload_name(70, 2)} | (record or {})
     (tmp_path / "runner/previous-pod").mkdir(parents=True)
@@ -168,7 +221,7 @@ def test_budget_fields_reach_each_spec_and_cap_the_pod(tmp_path, monkeypatch):
     spec = json.loads((tmp_path / "spec.json").read_text())
     assert spec == summary["campaign"]
     assert spec["issue"] == "5" and spec["resume"] == resume and spec["loop_hours"] == 200 / 60
-    assert spec["slug"] == "a"
+    assert spec["slug"] == "t0"
     assert summary["main_sha"] == "a" * 40
     assert {name: spec[name] for name in budget} == budget | {"roofline_target": 1.0}
     assert spec["gpu_minutes"] == 401
@@ -192,8 +245,8 @@ def test_the_deadline_caps_the_pod_and_defaults_apply(tmp_path, monkeypatch):
         ({"gpu_minutes": 600}, "2", "cannot be re-run"),
         ({"gpu_minutes": 600.0}, "1", "not a positive whole number"),
         ({"roofline_target": 1.01}, "1", "not a number from 0 to 1"),
-        ({"gpu_minutes": 298}, "1", "timeout_minutes 149"),
-        ({"deadline": "2026-12-16T02:29:00Z"}, "1", "timeout_minutes 149"),
+        ({"gpu_minutes": 288}, "1", "timeout_minutes 144"),
+        ({"deadline": "2026-12-16T02:24:00Z"}, "1", "timeout_minutes 144"),
         ({"deadline": "2026-12-15T23:00:00Z"}, "1", "timeout_minutes -60"),
     ],
 )
@@ -221,6 +274,7 @@ def test_malformed_budget_and_resume_are_refused():
         "roofline_target": "high",
         "gpu_minutes": 0,
     }
+    targets[0]["gpus"] = 0
     inputs = {
         "issue": "5",
         "workspace": "w",
@@ -228,9 +282,9 @@ def test_malformed_budget_and_resume_are_refused():
         "payload": json.dumps(payload),
     }
 
-    _, reasons = manager.parse_campaign_inputs(inputs, {"max": 4})
+    _, reasons = manager.parse_campaign_inputs(inputs)
 
-    assert len(reasons) == 7
+    assert len(reasons) == 8
     assert "targets[1] start_from and resume cannot both be given" in reasons
 
 
@@ -292,14 +346,40 @@ def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
     monkeypatch.setattr(manager, "fetch_paginated_items", fetch)
     monkeypatch.setattr(manager, "read_workload_record", lambda run, attempt, *args: pods[attempt])
     monkeypatch.setattr(manager, "datetime", LaterTime)
-    record = manager.collect_run_record(run, None, 1, 1, ["s"])
+    record = manager.collect_run_record(run, None, 1, ["s"], None)
     assert record["gpu_minutes"] == 8 * 10 + 2 * 70
     requests.clear()
     run.update(run_attempt=2, status="in_progress")
-    record = manager.collect_run_record(run, None, 1, 1, ["s"])
+    record = manager.collect_run_record(run, None, 1, ["s"], None)
     assert record["gpu_minutes"] == 8 * 10 + 2 * 30
     assert record["status"] == "in_progress"
     assert requests == [1, 2]
+
+
+def test_gpu_minutes_count_a_pod_created_and_awaited_in_the_execute_job(monkeypatch):
+    steps = [
+        ("Create SaFE workload", "success", "2026-12-16T00:00:00Z", "2026-12-16T00:01:00Z"),
+        ("Wait for SaFE pod", "success", "2026-12-16T00:01:00Z", "2026-12-16T00:30:00Z"),
+    ]
+    jobs = [job("check", 1, "2026-12-16T00:00:00Z"), job("execute", 1, "2026-12-16T01:30:00Z", steps)]
+    jobs[1] |= {"status": "in_progress", "conclusion": None}
+    run = {"id": 9, "run_attempt": 1, "status": "in_progress", "display_title": "campaign #5 a"}
+    pod = {"workload_id": "w", "workspace": "s", "gpus": 8, "timeout_minutes": 300}
+    monkeypatch.setattr(
+        manager,
+        "fetch_paginated_items",
+        lambda path, key: ([], 0, True) if key == "artifacts" else (jobs, 2, True),
+    )
+    monkeypatch.setattr(manager, "read_workload_record", lambda *args: pod)
+    monkeypatch.setattr(manager, "datetime", LaterTime)
+
+    record = manager.collect_run_record(run, None, 1, ["s"], None)
+
+    assert (record["status"], record["gpu_minutes"], record["reserved_gpu_minutes"]) == (
+        "in_progress",
+        8 * 90,
+        2400,
+    )
 
 
 def zipped(record):
@@ -349,7 +429,7 @@ def test_every_pod_pins_the_dashboard_baseline_and_hyperloom(tmp_path, monkeypat
     client = FakeClient(playbook=original)
     target = TARGET | {"resume": resume} if resuming else TARGET
     inputs = check_inputs(monkeypatch, tmp_path, [target], record={"main_sha": "b" * 40}, client=client)
-    write_request(tmp_path / "runner", REQUEST | {"baseline_sha": "b" * 40})
+    write_request(tmp_path / "runner", accepted_request([target], baseline_sha="b" * 40))
     checked = []
     monkeypatch.setattr(
         manager, "campaign_validation_errors", lambda *args: checked.append(args[-1]) or ([], 1)
@@ -376,9 +456,40 @@ def test_unsafe_resumes_are_refused(tmp_path, monkeypatch, targets, record, clie
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 0}
     items = [TARGET | {"resume": resume}, TARGET | {"schema": "aklr/b/impls/b.json"}][:targets]
-    inputs = check_inputs(monkeypatch, tmp_path, items, record=record, client=client)
+    inputs = check_inputs(monkeypatch, tmp_path, items, record=record, client=client, campaigns_per_gpu=2)
     with pytest.raises(manager.CampaignValidationError, match=match):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("targets", "request_fields", "ranks", "match"),
+    [
+        ([TARGET | {"points": [{"m": 8}]}], {}, 2, "is not a target of"),
+        ([TARGET | {"gpus": 8}], {}, 2, "runs on 2 GPUs, not the declared 8"),
+        ([TARGET], {"gpus": 8}, 2, "runs on 2 GPUs, not the declared 8"),
+        ([TARGET, TARGET | {"schema": "aklr/b/impls/b.json"}], {}, 2, "campaigns_per_gpu allows 1"),
+    ],
+)
+def test_a_target_must_be_the_accepted_requests_on_its_declared_gpus(
+    tmp_path, monkeypatch, targets, request_fields, ranks, match
+):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = check_inputs(monkeypatch, tmp_path, targets, ranks=ranks)
+    request = accepted_request([TARGET, TARGET | {"schema": "aklr/b/impls/b.json"}][: len(targets)])
+    request["targets"][0] |= request_fields
+    write_request(tmp_path / "runner", request)
+    with pytest.raises(manager.CampaignValidationError, match=match):
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+def test_a_target_on_its_declared_gpus_is_checked(tmp_path, monkeypatch):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET | {"gpus": 2}], ranks=2)
+    request = accepted_request([TARGET])
+    request["targets"][0]["gpus"] = 2
+    write_request(tmp_path / "runner", request)
+
+    assert manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)["gpus"] == 2
 
 
 def test_resume_must_be_of_the_current_budget(tmp_path, monkeypatch):
@@ -386,7 +497,7 @@ def test_resume_must_be_of_the_current_budget(tmp_path, monkeypatch):
     inputs = check_inputs(
         monkeypatch, tmp_path, [TARGET | {"resume": {"run_id": 70, "attempt": 2, "index": 0}}]
     )
-    write_request(tmp_path / "runner", REQUEST | {"started": "2026-12-15T00:00:01Z"})
+    write_request(tmp_path / "runner", accepted_request([TARGET], started="2026-12-15T00:00:01Z"))
     with pytest.raises(manager.CampaignValidationError, match="current budget"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
 
@@ -417,18 +528,112 @@ def test_request_run_id_is_an_optional_run_id(run_id, refused):
     if run_id is not None:
         inputs["request_run_id"] = run_id
 
-    _, reasons = manager.parse_campaign_inputs(inputs, {"max": 4})
+    _, reasons = manager.parse_campaign_inputs(inputs)
 
     assert bool(reasons) == refused
 
 
-@pytest.mark.parametrize("expired", [False, True])
-def test_run_records_report_checkpoint_and_main(tmp_path, monkeypatch, expired):
-    artifacts = [{"id": 1, "name": "campaign-checkpoint-1", "expired": expired}]
+def zipped_files(files):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as packed:
+        for name, data in files.items():
+            packed.writestr(name, data)
+    return archive.getvalue()
+
+
+def spec(schema, points=None, gpu_minutes=None):
+    return json.dumps(
+        {"issue": "5", "target": {"schema": schema, "points": points}, "gpu_minutes": gpu_minutes} | MODE
+    )
+
+
+MODE = {"mode": "new", "backend": "flydsl"}
+SAME_SCHEMA = [
+    {"slug": "small", "schema": TARGET["schema"], "points": [{"m": 8}], **MODE},
+    {"slug": "large", "schema": TARGET["schema"], "points": [{"m": 64}], **MODE},
+]
+
+
+@pytest.mark.parametrize(
+    ("inputs", "listing", "expected"),
+    [
+        (
+            {
+                "0/spec.json": spec(TARGET["schema"], [{"m": 64}], 900),
+                "1/spec.json": spec(TARGET["schema"], [{"m": 8}], 900),
+            }
+            | {"container.env": "POD_GPUS=1\n"},
+            "[1]",
+            (["large", "small"], [1], 900),
+        ),
+        ({"spec.json": spec(TARGET["schema"], [{"m": 8}])}, None, (["small"], [], None)),
+        ({"spec.json": spec(TARGET["schema"], [{"m": 8}])}, "[1]", (["small"], [], None)),
+        ({"spec.json": spec(TARGET["schema"], [{"m": 16}])}, "[0]", (None, [0], None)),
+        (
+            {
+                "0/spec.json": spec(TARGET["schema"], [{"m": 8}]),
+                "1/spec.json": spec(TARGET["schema"], [{"m": 8}]),
+            },
+            "[0]",
+            (None, [0], None),
+        ),
+        (None, "[0, 3]", (None, [0, 3], None)),
+        (None, "[3, 0]", (None, [], None)),
+    ],
+)
+def test_run_records_recover_ordered_slugs_and_saved_checkpoints(
+    tmp_path, monkeypatch, inputs, listing, expected
+):
+    """A listing counts only beside the sealed checkpoints it lists."""
+    artifacts = [{"id": 1, "name": "campaign-checkpoint-1", "size_in_bytes": 10}]
+    archives = {}
+    if inputs is not None:
+        artifacts.append({"id": 2, "name": "campaign-input-1", "size_in_bytes": 100})
+        archives[2] = zipped_files(inputs)
+    if listing is not None:
+        artifacts.append({"id": 3, "name": "campaign-checkpoints-1", "size_in_bytes": 100})
+        archives[3] = zipped_files({"checkpoints.json": listing})
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (artifacts, len(artifacts), True))
+    monkeypatch.setattr(manager, "download_artifact", lambda artifact, size: archives[artifact])
+    monkeypatch.setattr(manager, "read_workload_record", lambda *args: {})
+    run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": "campaign #5 small"}
+
+    record = manager.collect_run_record(run, tmp_path, 1, ["test"], SAME_SCHEMA, harvest=False)
+
+    assert (record["slugs"], record["checkpoint_indices"], record["reserved_gpu_minutes"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "sealed", "expected"),
+    [
+        ("campaign #5 a x1", True, [0]),
+        ("campaign #5 a x1", False, []),
+        ("campaign #5 a x2", True, []),
+        ("campaign #5 a", True, []),
+    ],
+)
+def test_a_legacy_checkpoint_counts_only_for_a_single_target_run(
+    tmp_path, monkeypatch, title, sealed, expected
+):
+    artifacts = [{"id": 1, "name": "campaign-checkpoint-1", "expired": not sealed}]
     monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (artifacts, 1, True))
     monkeypatch.setattr(manager, "read_workload_record", lambda *args: {"main_sha": "b" * 40})
-    run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": "campaign #5 a"}
+    run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": title}
 
-    record = manager.collect_run_record(run, tmp_path, 1, 1, ["test"], harvest=False)
+    record = manager.collect_run_record(run, tmp_path, 1, ["test"], None, harvest=False)
 
-    assert (record["checkpoint"], record["main_sha"]) == (not expired, "b" * 40)
+    assert (record["slugs"], record["checkpoint_indices"], record["main_sha"]) == (None, expected, "b" * 40)
+
+
+def test_a_listing_without_its_sealed_checkpoints_reports_none(tmp_path, monkeypatch):
+    artifacts = [{"id": 3, "name": "campaign-checkpoints-1", "size_in_bytes": 100}]
+    monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (artifacts, 1, True))
+    monkeypatch.setattr(
+        manager, "download_artifact", lambda artifact, size: zipped_files({"checkpoints.json": "[0]"})
+    )
+    monkeypatch.setattr(manager, "read_workload_record", lambda *args: {})
+    run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": "campaign #5 small"}
+
+    record = manager.collect_run_record(run, tmp_path, 1, ["test"], SAME_SCHEMA, harvest=False)
+
+    assert record["checkpoint_indices"] == []

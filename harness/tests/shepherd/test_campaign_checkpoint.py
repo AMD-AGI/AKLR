@@ -205,3 +205,155 @@ def test_result_from_another_target_is_not_harvested(tmp_path):
         Pod(), [""], [expected], {"out/result.json"}, output, tmp_path
     )
     assert problems and not (output / "result.json").exists()
+
+
+class SealingPod:
+    def download_file(self, remote, local):
+        if "/0/" in remote:
+            raise execute.client.SafeRequestError("lost")
+        local.write_bytes(b"opaque checkpoint")
+
+
+def test_the_listing_names_each_sealed_checkpoint_even_when_another_fails(tmp_path):
+    (tmp_path / "out/2").mkdir(parents=True)
+    (tmp_path / "out/2/checkpoint.bin").write_bytes(b"sealed earlier")
+    available = {f"checkpoint/{index}/checkpoint.tar.gz" for index in (0, 1)}
+    problems = execute.download_checkpoints(
+        SealingPod(), [CAMPAIGN] * 3, MAIN_SHA, ENVIRON, available, tmp_path / "out", tmp_path
+    )
+    assert len(problems) == 1 and "checkpoint/0/" in problems[0]
+    assert (tmp_path / "checkpoints.json").read_text() == "[1, 2]\n"
+    assert sorted(path.name for path in (tmp_path / "out/1").iterdir()) == ["checkpoint.bin"]
+
+
+class Artifacts:
+    def __init__(self, names):
+        self.names = names
+
+    def request(self, method, path):
+        return {"artifacts": [{"name": name} for name in self.names]}
+
+
+@pytest.mark.parametrize(
+    ("listing", "index", "count", "artifacts", "refusal"),
+    [
+        ("[0, 3]\n", 3, 4, [], None),
+        ("[0, 3]\n", 1, 4, ["campaign-checkpoint-2"], "saved no checkpoint 1"),
+        ("[]\n", 0, 1, ["campaign-checkpoint-2"], "saved no checkpoint 0"),
+        ('[0, "1"]\n', 0, 2, [], "not an ordered list"),
+        ("[1, 0]\n", 0, 2, [], "not an ordered list"),
+        (None, 0, 1, ["campaign-checkpoint-2"], None),
+        (None, 0, 1, [], "has 0 unexpired artifacts"),
+        (None, 1, 2, ["campaign-checkpoint-2"], "lists no saved checkpoints"),
+    ],
+)
+def test_a_resume_needs_its_index_in_the_runs_checkpoint_listing(
+    tmp_path, listing, index, count, artifacts, refusal
+):
+    path = tmp_path / "previous-checkpoints/checkpoints.json"
+    if listing is not None:
+        path.parent.mkdir()
+        path.write_text(listing)
+    resume = {"run_id": 77, "attempt": 2, "index": index}
+    if refusal is None:
+        checkpoint.check_saved(Artifacts(artifacts), resume, count, path)
+    else:
+        with pytest.raises(ValueError, match=refusal):
+            checkpoint.check_saved(Artifacts(artifacts), resume, count, path)
+
+
+def test_a_linked_listing_is_refused(tmp_path):
+    (tmp_path / "real.json").write_text("[0]\n")
+    (tmp_path / "checkpoints.json").symlink_to(tmp_path / "real.json")
+    with pytest.raises(ValueError, match="not a file"):
+        checkpoint.check_saved(
+            None, {"run_id": 77, "attempt": 2, "index": 0}, 1, tmp_path / "checkpoints.json"
+        )
+
+
+def test_a_pod_takes_as_many_campaigns_as_check_wrote(tmp_path):
+    campaign = tmp_path / "campaign"
+    for index in range(11):
+        (campaign / str(index)).mkdir(parents=True)
+        (campaign / str(index) / "spec.json").write_text("{}\n")
+    (campaign / "container.env").write_text(f"MAIN_SHA={MAIN_SHA}\n")
+    files, subdirs = execute.collect_campaign_inputs(campaign)
+    assert subdirs == [str(index) for index in range(11)]
+    assert files[-1] == "10/spec.json"
+
+
+NOW = 1_800_000_000
+
+
+@pytest.mark.parametrize(
+    ("pod_left_minutes", "deadline_minutes", "loop_hours", "count", "timeout"),
+    [
+        (360, None, 6, 1, 330),
+        (300, None, 6, 1, 270),
+        (360, 200, 6, 1, 170),
+        (360, None, 6, 2, 330),
+        (300, None, 6, 2, None),
+        (140, None, 6, 1, None),
+        (360, 140, 6, 1, None),
+    ],
+)
+def test_the_campaigns_get_what_is_left_of_the_pod_and_the_deadline(
+    tmp_path, pod_left_minutes, deadline_minutes, loop_hours, count, timeout
+):
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    env = f"MAIN_SHA={MAIN_SHA}\nTIMEOUT_MINUTES=330\nPOD_GPUS=8\n"
+    (campaign / "container.env").write_text(env)
+    deadline = None
+    if deadline_minutes:
+        deadline = execute.datetime.fromtimestamp(NOW + deadline_minutes * 60, execute.timezone.utc)
+        deadline = deadline.strftime("%Y-%m-%dT%H:%M:%SZ")
+    specs = [{**CAMPAIGN, "deadline": deadline, "loop_hours": loop_hours}] * count
+    pod_end = NOW + pod_left_minutes * 60
+    if timeout is None:
+        with pytest.raises(execute.client.SafeRequestError, match="under the 60 minutes"):
+            execute.fit_campaigns_to_pod(campaign, specs, pod_end, NOW)
+        assert (campaign / "container.env").read_text() == env
+    else:
+        execute.fit_campaigns_to_pod(campaign, specs, pod_end, NOW)
+        assert (campaign / "container.env").read_text() == env.replace("330", str(timeout))
+
+
+@pytest.mark.parametrize("start", ["2027-01-15T00:00:00", "2027-01-15T00:00:00Z"])
+def test_the_pod_ends_its_safe_timeout_after_it_started(monkeypatch, start):
+    details = {"startTime": start, "timeout": 21600}
+    monkeypatch.setattr(execute.ssh, "fetch_safe_user_id", lambda api_client: "user")
+    monkeypatch.setattr(execute.workload, "fetch_verified_workload", lambda *args: details)
+    started = execute.datetime(2027, 1, 15, tzinfo=execute.timezone.utc).timestamp()
+    assert execute.read_pod_end(None, {}, "w", "n", "s") == started + 21600
+
+
+def test_a_listing_reached_through_a_linked_folder_is_refused(tmp_path):
+    (tmp_path / "real").mkdir()
+    (tmp_path / "real/checkpoints.json").write_text("[0]\n")
+    (tmp_path / "previous-checkpoints").symlink_to(tmp_path / "real")
+    resume = {"run_id": 77, "attempt": 2, "index": 0}
+    with pytest.raises(ValueError, match="not a file"):
+        checkpoint.check_saved(None, resume, 1, tmp_path / "previous-checkpoints/checkpoints.json")
+    assert (tmp_path / "real/checkpoints.json").read_text() == "[0]\n"
+    checkpoint.check_saved(None, resume, 1, tmp_path / "real/checkpoints.json")
+
+
+def test_a_failed_seal_or_listing_leaves_no_partial_or_stale_metadata(tmp_path, monkeypatch):
+    produced = tmp_path / "produced.tar.gz"
+    produced.write_bytes(b"opaque checkpoint")
+
+    def fail_replace(*args):
+        raise OSError("full")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    with pytest.raises(OSError, match="full"):
+        checkpoint.seal(produced, CAMPAIGN, MAIN_SHA, ENVIRON, 0, tmp_path / "checkpoint")
+    assert list((tmp_path / "checkpoint/0").iterdir()) == []
+    with pytest.raises(OSError, match="full"):
+        checkpoint.write_listing(tmp_path / "checkpoint", tmp_path / "checkpoints.json")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["checkpoint"]
+    monkeypatch.undo()
+    (tmp_path / "checkpoints.json").write_text("[0, 5]\n")
+    checkpoint.write_listing(tmp_path / "checkpoint", tmp_path / "checkpoints.json")
+    assert (tmp_path / "checkpoints.json").read_text() == "[]\n"

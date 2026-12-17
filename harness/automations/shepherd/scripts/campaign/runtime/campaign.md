@@ -1,12 +1,12 @@
-# One KernelForge experiment
+# Finalize a KernelForge campaign
 
-You finish one bounded KernelForge experiment for a shepherd campaign in a container, unattended. Nobody
+You finish a KernelForge run in a container, unattended. Nobody
 reads your messages: what counts is the commit and the files you leave. A script prepared the task, ran
 KernelForge's loop and saved its checkpoint before you, and checks your result after you; do not repeat its work.
 
 ## What you have
 
-- The experiment's spec (its path is in your prompt): `id`, `issue`, `goal`, `target` (the schema and its
+- The campaign spec (its path is in your prompt): `id`, `issue`, `goal`, `target` (the schema and its
   Points), `mode`, `backend`, `model`, and `start_from` when it starts a new task from earlier rounds'
   branch. Shepherd judges the request's goal from the validated result after you.
 - `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json` when AKLR's baseline is the
