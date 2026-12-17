@@ -6,7 +6,15 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import os
+import signal
+import subprocess
+import sys
+import textwrap
 from pathlib import Path
+
+import pytest
 
 from kernel_agents.mcp_server.tools import pmc
 
@@ -27,6 +35,81 @@ def _run(coro):
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     return loop.run_until_complete(coro)
+
+
+def _process_is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (ProcessLookupError, FileNotFoundError):
+        return False
+    return stat.rsplit(")", 1)[1].split()[0] != "Z"
+
+
+@pytest.mark.parametrize("ending", ["timeout", "cancel"])
+def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
+    tmp_path, monkeypatch, ending
+):
+    pid_file = tmp_path / "descendant.pid"
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        textwrap.dedent(
+            """
+            import os
+            import subprocess
+            import sys
+            import time
+
+            descendant = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"]
+            )
+            with open(os.environ["PMC_TEST_DESCENDANT_PID_FILE"], "w") as handle:
+                handle.write(str(descendant.pid))
+            time.sleep(60)
+            """
+        )
+    )
+    unrelated = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    unraisable = []
+    monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+
+    async def stop_profile():
+        profile = asyncio.create_task(
+            pmc.profile_pmc(
+                str(driver),
+                timeout_sec=1 if ending == "timeout" else 60,
+                execution_mode="harness",
+                environment={"PMC_TEST_DESCENDANT_PID_FILE": str(pid_file)},
+            )
+        )
+        if ending == "timeout":
+            return await profile
+        while not pid_file.exists():
+            await asyncio.sleep(0.05)
+        profile.cancel()
+        try:
+            await profile
+        except asyncio.CancelledError:
+            return "cancelled"
+
+    descendant_pid = None
+    try:
+        result = asyncio.run(stop_profile())
+        descendant_pid = int(pid_file.read_text())
+        gc.collect()
+
+        assert result == {
+            "timeout": {"success": False, "message": "TIMEOUT after 1s"},
+            "cancel": "cancelled",
+        }[ending]
+        assert not _process_is_running(descendant_pid)
+        assert [str(item.exc_value) for item in unraisable] == []
+        assert unrelated.poll() is None
+    finally:
+        if descendant_pid is not None and _process_is_running(descendant_pid):
+            os.kill(descendant_pid, signal.SIGKILL)
+        unrelated.kill()
+        unrelated.wait()
 
 
 def test_harness_mode_delegates_profiler_and_ignores_agent_info(

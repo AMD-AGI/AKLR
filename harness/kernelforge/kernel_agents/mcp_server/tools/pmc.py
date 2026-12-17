@@ -10,6 +10,7 @@ import glob
 import hashlib
 import json
 import os
+import signal
 import sys
 import tempfile
 import time
@@ -483,14 +484,21 @@ async def profile_pmc(
             stderr=asyncio.subprocess.PIPE,
             env=process_env,
             cwd=outdir,
+            start_new_session=True,
         )
     except OSError as exc:
         producer = "PMC harness" if execution_mode == "harness" else "rocprofv3"
         return {"success": False, "message": f"Failed to launch {producer}: {exc}"}
     try:
         _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
-    except asyncio.TimeoutError:
-        proc.kill()
+    except (asyncio.TimeoutError, asyncio.CancelledError) as stop:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await proc.communicate()
+        if isinstance(stop, asyncio.CancelledError):
+            raise
         return {"success": False, "message": f"TIMEOUT after {timeout_sec}s"}
 
     stderr_text = stderr.decode(errors="replace")
