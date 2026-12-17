@@ -11,34 +11,42 @@ environment, one server for every concurrency of the model's e2e.yaml row. The l
 is the source: `configs/<vendor>-master.yaml` (image, model, search space) and
 `benchmarks/single_node/srt-slurm-recipes/<srt-recipe-dir>/<file>[:<selector>]` (base arguments and environment, and
 the `override_*` and `zip_override_*` variants of per-point values), at the InferenceX commit e2e.yaml pins as its
-client, or at the commit that has the lane.
+client, or at the commit that has the lane. An agentic lane or a fixed-sequence one with 8k1k points will do.
 
 ```bash
 cd harness/scripts
 python3 -m fuse_kernel daily-recipe --inferencex <inferencex-e2e> --lane <lane id> --family <F> \
-  --display-name "<name>" --hub <HF hub holding the model> --aklr ../.. \
+  --display-name "<name>" --hub <HF hub holding the model> \
   --out ../../benchmarks/e2e_perf/recipes/<F>/<target>/<framework>/serving.<model>.json
 ```
 
-`<inferencex-e2e>` is the `inferencex-e2e` directory of a checkout. The tool imports InferenceX's own planner from
-it (`expand_variants`, `spec_parameters`, `acceptance_length`: PyYAML and the standard library are all they need), so
-a lane's selector, a null that deletes a key and a golden curve's identity mean what they mean at that commit.
+`<inferencex-e2e>` is the `inferencex-e2e` directory of a checkout, clean at the commit the notes then name (the tool
+refuses one with changes). The tool reads the lane with InferenceX's own matrix from it (`expand_full_sweep`,
+`select_recipe`, `build_overrides`: PyYAML and the standard library are all they need), so a lane's points, the variant
+its launcher runs at each and what a throughput run changes in it are what they are at that commit. `--aklr`, whose
+stack.json names the images, is the checkout the tool is in unless given.
 
 What it writes, and what it leaves to you:
 
-- **The arm**: the lane's arm without KV offload (`--kv-offloading dram` for its offload arm) at the point the arm
-  serves highest (`--point` another); the variant InferenceX binds to that point: every base argument and variable,
-  the variant's values merged over them (`--variant` names one when several fit). An argument or variable the lane
-  sets differently at another daily concurrency is listed in the notes, fixed at its value at the point.
+- **The point**: the lane's point without KV offload (`--kv-offloading dram` for its offload arm) at its highest
+  concurrency, or `--point CONC[@tp=4+...]` (the keys of `--agentx-points` below); where two arms serve it (Ergo's c8
+  is on TP8 and on TP4) the tool stops and lists them. The server is the variant InferenceX's launcher runs there.
+  An argument or variable the lane sets differently at another daily concurrency (its points of the same tensor
+  parallel size) is listed in the notes, fixed at its value at the point.
 - **One server for every daily concurrency** (`--conc`, e2e.yaml's), admission 2x the highest (`max-num-seqs`;
-  `max-running-requests` and `cuda-graph-max-bs-decode` on SGLang).
+  `max-running-requests` and `cuda-graph-max-bs-decode` on SGLang), the lane's values at its points in the notes.
+  A vLLM point of data-parallel replicas is refused (a row serves one tensor-parallel group), and a lane that leaves
+  the tensor parallel size to the engine gets it written out, as e2e_perf reads the GPUs from it.
 - **Prefix caching off**, the daily prompts being random (`--no-enable-prefix-caching`, `--disable-radix-cache`);
-  `--keep-prefix-caching` keeps the lane's, and a lane that offloads KV (a vLLM `kv-transfer-config`, an SGLang host
-  cache or mamba radix strategy) keeps the cache it is built on.
-- **The draft at InferenceX's golden acceptance length** of its token count, as the lane's throughput runs
-  (synthetic rejection on vLLM, `SGLANG_SIMULATE_ACC_*` on SGLang). The target then does not check the drafts, so the
-  row measures speed, not accuracy; `--real-acceptance` keeps the lane's verification (run both for a model that
-  matters, and report both rows).
+  vLLM's is on unless turned off, so the flag is written whatever the lane says. `--keep-prefix-caching` keeps the
+  lane's, as a model whose serving needs its cache does (Qwen3.8's SGLang row keeps its radix cache for page-aligned
+  QSA prefill), and a lane that offloads KV (a vLLM `kv-transfer-config`, an SGLang host cache or mamba radix
+  strategy) keeps the cache it is built on.
+- **The draft as the lane's throughput runs serve it** (InferenceX's `build_overrides`): at the golden acceptance
+  length of its token count (synthetic rejection on vLLM, `SGLANG_SIMULATE_ACC_*` on SGLang), with what those runs
+  drop beside it (a Kimi vLLM lane's tool and reasoning parsers). The target then does not check the drafts, so the
+  row measures speed, not accuracy; `--real-acceptance` verifies for real, as InferenceX's runs that verify (run both
+  for a model that matters, and report both rows).
 - **No framework monokernel flag** (`--monokernel`, `--enable-amd-monokernel`): a daily point is ordinary decode;
   `--keep-monokernel` keeps it.
 - **The framework image stack.json names**, on the image's own AITER (`--aiter image`, the recipe has no `aiter` key) or
@@ -47,7 +55,8 @@ What it writes, and what it leaves to you:
   the `aiter.plugin` interface, through which the enabled mode serves AITER's ops from AKLR's kernels
   ([benchmarks/agentx/README.md](../../../benchmarks/agentx/README.md) section 3.1), and the default is `image`: take
   what the family's other rows of the framework take, and say why in `--aiter-note`.
-- **`HF_HUB_OFFLINE`** and the 7200 s ready timeout of every e2e recipe.
+- **`HF_HUB_OFFLINE`** and the 7200 s ready timeout of every e2e recipe; a `tokenizer-path` at the model's own
+  repository is left out, so the server reads the tokenizer of the snapshot it serves, as the client does.
 - **The e2e.yaml block** is printed, its id the lane's prefix and precision without dots (`glm5.3flash` gives
   `glm53flash-fp8`; e2e_perf and AgentX take `[a-z0-9][a-z0-9_-]{0,63}` and the tool refuses any other `--model-id`) and
   its revision from `--hub`'s `refs/main`; add it with the family's targets.
@@ -94,21 +103,24 @@ Pareto frontier), so give the list as the issue states it, inline or as a file:
 
 A point is the lane's own point at that concurrency. When more than one arm of the lane serves it (Ergo's c8 is on
 TP8 and on TP4) the tool stops and lists the arms: say which with a key. A point no arm serves, and a lane whose points
-take their servers from more than one srt recipe file, are refused with the reason, as is a multinode lane.
+take their servers from more than one srt recipe file, are refused with the reason, as are a multinode lane and one
+that runs on another target than MI355X (the block registers `mi355x`).
 
 What it writes, and what it leaves to you:
 
 - **Each point's server as InferenceX launches it**: the variant of the point's concurrency and tensor parallel size
   merged over the base, selected by InferenceX's own `select_recipe`, with the lane's admission, prefix cache and
   monokernel flag. A point keeps the lane's values; nothing is changed but the draft and the two additions below.
-- **The draft at InferenceX's golden acceptance length** as in the daily recipe (`--real-acceptance` keeps the lane's
-  verification) and **`HF_HUB_OFFLINE`**; the ready timeout is the lane's `VLLM_ENGINE_READY_TIMEOUT_S` (7200 s where it
+- **The draft as the lane's throughput runs serve it**, as in the daily recipe (`--real-acceptance` verifies for
+  real), and **`HF_HUB_OFFLINE`**; the ready timeout is the lane's `VLLM_ENGINE_READY_TIMEOUT_S` (7200 s where it
   sets none), which the point's `runtime.ready_timeout_s` repeats.
 - **The client's environment**: the point's `CONC`, `TP`, `EP_SIZE`, `DCP_SIZE`, `KV_OFFLOADING`, `TOTAL_CPU_DRAM_GB`
   (the DRAM share InferenceX gives the point, 0 without offload), the speculation (`SPEC_ALGORITHM`,
-  `SPEC_DRAFT_MODEL`), the recipe's own benchmark variables, and AgentX's fixed ones (`DURATION` 3600,
+  `SPEC_DRAFT_MODEL`, as InferenceX names them where the checkout says), the recipe's own benchmark variables, and
+  AgentX's fixed ones (`DURATION` 3600,
   `IS_AGENTIC`, `AIPERF_*`).
-- **Arm names** from the arm's parallelism, KV offloading and speculation (`tp8-ep1-dcp8-dram-vllm-simple-spec-mtp`).
+- **Arm names** from the arm's parallelism (`dpa` for DP attention), KV offloading and speculation
+  (`tp8-ep1-dcp8-dram-vllm-simple-spec-mtp`).
 
 What it does not do: the registry's `display_name`, `precision` and id are yours (`--display-name`, `--precision`,
 `--model-id`; the defaults are the model's name, the lane's precision and `<model-prefix>-<precision>` without dots), and the

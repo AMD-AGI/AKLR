@@ -5,18 +5,16 @@ serving.<model>.json``, one server for every concurrency of e2e.yaml, AKLR off t
 takes its serving from the InferenceX lane its owners run (``configs/<vendor>-master.yaml``: the lane's image, model,
 search space; ``benchmarks/single_node/srt-slurm-recipes/<srt-recipe-dir>/<file>[:<selector>]``: the base arguments and
 environment, and the ``override_*`` and ``zip_override_*`` variants of per-point values), as the rows already there
-took theirs. A vLLM or an SGLang lane:
+took theirs. A vLLM or an SGLang lane, read by InferenceX's own matrix from the checkout:
 
-- the lane's arm without KV offload (``--kv-offloading dram`` for its offload arm), at the point the arm serves
-  highest or ``--point``: the variant InferenceX's own planner binds to that point, every base argument and variable
-  with the variant's values merged over them (its own ``expand_variants``, imported from the checkout);
+- the lane's point (its agentic points, or its 8k1k fixed-sequence ones) without KV offload at its highest
+  concurrency, or ``--point`` (``CONC[@kv=dram+tp=4...]``): the recipe variant InferenceX's launcher runs there;
 - one server for every daily concurrency, admission 2x the highest;
-- prefix caching off: the daily random prompts share no prefix (``--keep-prefix-caching`` keeps the lane's; an SGLang
-  lane with a host cache keeps its radix cache anyway);
-- a speculative draft's verification replaced by acceptance at the golden length of its token count, as the lane's
-  throughput runs do (synthetic rejection on vLLM, ``SGLANG_SIMULATE_ACC_*`` on SGLang; the length is InferenceX's
-  own ``golden_length``): the target does not check the drafts, so such a recipe measures speed, not accuracy
-  (``--real-acceptance`` keeps the lane's verification);
+- prefix caching off: the daily random prompts share no prefix (``--keep-prefix-caching`` keeps the lane's; a lane
+  that offloads KV keeps the cache it is built on);
+- the draft as the lane's throughput runs serve it (InferenceX's ``build_overrides``): acceptance at the golden length
+  of its token count, so the target does not check the drafts and such a recipe measures speed, not accuracy
+  (``--real-acceptance`` verifies for real);
 - no framework monokernel flag (``--monokernel``, ``--enable-amd-monokernel``; ``--keep-monokernel`` keeps the lane's):
   every point is on ordinary decode;
 - the framework image stack.json names, on its own AITER (``--aiter image``, the recipe without the key) or on
@@ -30,6 +28,8 @@ e2e.yaml block to add is printed.
 from __future__ import annotations
 
 import contextlib
+import copy
+import functools
 import json
 import re
 import subprocess
@@ -41,23 +41,24 @@ import yaml
 
 HEAD = ("served-model-name", "host", "port", "model-path")
 READY_S = 7200
-SRT_RECIPES = "benchmarks/single_node/srt-slurm-recipes"
-# the thinking mode InferenceX's AgentX throughput points take their golden acceptance length in
-THINKING = "thinking_on"
+AGENTIC = "agentic-coding"
+# the daily workload: a fixed-sequence lane's points at it serve the daily e2e as an agentic lane's do
+DAILY_SEQUENCE = (8192, 1024)
 IMAGES = {"vllm": "vllm_image", "sglang": "sglang_image"}
-# e2e_perf's and AgentX's model_config.validate_id
+# e2e_perf's and AgentX's model_config.validate_id; "all" selects every model there
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+# the checkout this file is in: <root>/harness/scripts/fuse_kernel/daily_recipe.py
+DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[3]
 # a lane that offloads KV (a vLLM connector, an SGLang host cache) keeps the prefix cache it is built on
 KEEPS_RADIX = ("enable-hierarchical-cache", "mamba-radix-cache-strategy")
-# what InferenceX's synthetic_acceptance.build_overrides sets on an SGLang worker beside the length itself
-SGLANG_SIMULATED = {
-    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
-    "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
-}
 # the flag that turns the framework's own monokernel on, which the daily e2e leaves off: a point is ordinary decode
 MONOKERNEL = {"vllm": "monokernel", "sglang": "enable-amd-monokernel"}
 # the engine's flag for its running requests, and the one it sizes its decode graphs by
 ADMISSION = {"vllm": ("max-num-seqs",), "sglang": ("max-running-requests", "cuda-graph-max-bs-decode")}
+# the tensor parallel flags e2e_perf reads the recipe's GPUs from
+TP_FLAGS = ("tensor-parallel-size", "tp-size", "tp")
+# a point's choice of arm: the key of --point and --agentx-points, and the row field it reads
+KEYS = {"kv": "kv-offloading", "tp": "tp", "ep": "ep", "dcp": "dcp-size"}
 
 
 @contextlib.contextmanager
@@ -77,27 +78,80 @@ def on_path(inferencex: Path, fresh: bool = True):
         sys.dont_write_bytecode = written
 
 
+def no_bytecode(fn):
+    """``fn`` with no bytecode written while it runs: InferenceX's functions import more of the checkout when called."""
+
+    @functools.wraps(fn)
+    def call(*args, **kwargs):
+        written = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            sys.dont_write_bytecode = written
+
+    return call
+
+
 def planner(inferencex: Path) -> SimpleNamespace:
-    """InferenceX's own reading of a recipe, from the checkout the lane is read from: the variants its planner binds
-    to a point (``expand_variants``), a speculative worker's parameters, and the golden acceptance length its
-    throughput runs simulate (``acceptance_length``); PyYAML and the standard library are all they need. The
-    checkout's code is the reading at the commit the notes name, so a lane's selector, a null that deletes a key and
-    a curve's identity mean what they mean there."""
+    """InferenceX's own reading of a lane, from the checkout it is read from (PyYAML and the standard library are all
+    it needs): the lane's points (``expand_full_sweep``, each with its DRAM share from the runners' inventory), the
+    environment the launcher reads for a point, the recipe variant it runs there (``select_recipe``), what a throughput
+    run changes in it (``build_overrides``: the golden acceptance length of a speculative worker), a worker's
+    speculation and its golden length, and the speculation identity the client records where the checkout has it.
+    The checkout's code is the reading at the commit the notes name."""
     try:
         with on_path(inferencex):
+            from infx.matrix.generate import FullSweepOptions, expand_full_sweep
+            from infx.matrix.validation import load_runner_file
             from infx.srt_slurm import synthetic_acceptance
+            from infx.srt_slurm.single_node import select_recipe
             from infx.srt_slurm.variants import expand_variants
 
-            acceptance_length, spec_parameters = (
-                synthetic_acceptance.acceptance_length,
-                synthetic_acceptance.spec_parameters,
-            )
+            try:
+                from infx.srt_slurm.bind import point_environment
+            except ImportError:  # before InferenceX's infx restructure (#5622)
+                from infx.srt_slurm.generate import point_environment
+            try:
+                from infx.srt_slurm.spec_identity import speculation_facts
+            except ImportError:  # before the client recorded InferenceX's own identity
+                speculation_facts = None
+            runners = load_runner_file(str(inferencex / "configs" / "runners.yaml"))
     except (ImportError, AttributeError) as error:
         raise SystemExit(
             f"daily-recipe: {inferencex} has no InferenceX planner to read the lane with: {error}"
         ) from error
+
+    def points(lane: str, entry: dict, scenarios: list[str] | None) -> list[dict]:
+        try:
+            options = FullSweepOptions(scenario_types=scenarios)
+            return expand_full_sweep({lane: entry}, runners, options=options, root=inferencex)
+        except ValueError as error:
+            raise SystemExit(f"daily-recipe: InferenceX expands no point of {lane}: {error}") from error
+
+    def variant(row: dict) -> tuple[str, dict]:
+        """(the variant's name, its recipe): what InferenceX runs at the point."""
+        try:
+            path, recipe = select_recipe(
+                str(inferencex / row["srt-recipe"]),
+                point_environment(row),
+                root=inferencex,
+                expand=expand_variants,
+            )
+        except (ValueError, KeyError, OSError) as error:
+            raise SystemExit(
+                f"daily-recipe: InferenceX binds no one recipe to c{row['conc']} of {arm_name(row)}: {error}"
+            ) from error
+        return str(path).rsplit("/", 1)[-1].partition(":")[2], recipe
+
     return SimpleNamespace(
-        expand_variants=expand_variants, spec_parameters=spec_parameters, acceptance_length=acceptance_length
+        points=no_bytecode(points),
+        variant=no_bytecode(variant),
+        environment=no_bytecode(point_environment),
+        build_overrides=no_bytecode(synthetic_acceptance.build_overrides),
+        spec_parameters=no_bytecode(synthetic_acceptance.spec_parameters),
+        acceptance_length=no_bytecode(synthetic_acceptance.acceptance_length),
+        speculation=speculation_facts and no_bytecode(speculation_facts),
     )
 
 
@@ -110,77 +164,138 @@ def lane_entry(inferencex: Path, lane: str) -> tuple[Path, dict]:
     raise SystemExit(f"daily-recipe: no lane {lane} in {inferencex / 'configs'}/*-master.yaml")
 
 
+def checkout_commit(inferencex: Path) -> str:
+    """The commit the checkout is at, which the outputs name as their source: refused when the checkout is not one,
+    or has changes the commit does not."""
+    run = functools.partial(subprocess.run, capture_output=True, text=True, cwd=inferencex)
+    sha = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+    if not sha:
+        raise SystemExit(f"daily-recipe: {inferencex} is not in a git checkout; the outputs name its commit")
+    if changed := run(["git", "status", "--porcelain", "--", "."]).stdout.strip():
+        raise SystemExit(
+            f"daily-recipe: {inferencex} has changes its commit {sha[:9]} does not, which no output could name: "
+            + changed.splitlines()[0]
+        )
+    return sha
+
+
 def model_id(args, entry: dict) -> str:
     """The model's id in e2e.yaml and agentx.yaml: ``--model-id``, else the lane's prefix and precision with what the
     ids do not allow (a dot) left out; refused when e2e_perf or AgentX would refuse it."""
     chosen = args.model_id or re.sub(
         r"[^a-z0-9_-]", "", f"{entry['model-prefix']}-{entry['precision']}".lower()
     )
-    if not MODEL_ID.fullmatch(chosen):
+    if not MODEL_ID.fullmatch(chosen) or chosen == "all":
         raise SystemExit(
-            f"daily-recipe: model id {chosen!r} is not one e2e_perf and AgentX take ({MODEL_ID.pattern}); give --model-id"
+            f"daily-recipe: model id {chosen!r} is not one e2e_perf and AgentX take "
+            f"({MODEL_ID.pattern}, not all); give --model-id"
         )
     return chosen
 
 
-def arm(entry: dict, point: int | None, offload: str) -> tuple[str, dict, int]:
-    """(scenario, the search-space arm whose KV offloading is ``offload`` and that serves ``point``, the point): the
-    arm with the highest point, and that point, unless ``point`` is given."""
-    highest = None
-    for scenario, groups in entry.get("scenarios", {}).items():
-        for group in groups:
-            for a in group.get("search-space", []):
-                concs = a.get("conc-list", [])
-                if a.get("kv-offloading", "none") != offload or not concs:
-                    continue
-                if point is not None and point in concs:
-                    return scenario, a, point
-                if point is None and (highest is None or max(concs) > highest[2]):
-                    highest = (scenario, a, max(concs))
-    if highest is None:
+def scalar(value) -> str:
+    """``value`` as a YAML scalar that reads back as the same string."""
+    text = str(value)
+    return text if yaml.safe_load(text) == text and text.strip() == text else json.dumps(text)
+
+
+def point_spec(token: str) -> dict:
+    """``CONC`` or ``CONC@KEY=VALUE[+KEY=VALUE...]``, the keys of ``KEYS`` and ``arm``: ``{conc, key: value...}``."""
+    conc, _, rest = token.strip().partition("@")
+    spec: dict = {"conc": conc}
+    for pair in filter(None, rest.split("+")):
+        key, _, value = pair.partition("=")
+        spec[key.strip()] = value.strip()
+    return spec
+
+
+def checked_spec(item) -> dict:
+    """A point's choice of arm: its concurrency as an int, its keys known."""
+    item = dict(item) if isinstance(item, dict) else {"conc": item}
+    try:
+        conc = int(item.pop("conc"))
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit(f"daily-recipe: a point needs a concurrency: {item!r}") from error
+    if unknown := sorted(set(item) - set(KEYS) - {"arm"}):
+        raise SystemExit(f"daily-recipe: a point has no key {', '.join(unknown)} (kv, tp, ep, dcp, arm)")
+    return {"conc": conc, **{k: str(v) for k, v in item.items()}}
+
+
+def arm_name(row: dict) -> str:
+    """The arm's name: its parallelism, KV offloading and speculation, as AgentX's recipes name them."""
+    backend = (row.get("kv-offload-backend") or {}).get("name")
+    spec = row.get("spec-decoding", "none")
+    return (
+        f"tp{row.get('tp') or 1}-ep{row.get('ep') or 1}"
+        + (f"-dcp{row['dcp-size']}" if int(row.get("dcp-size") or 1) > 1 else "")
+        + ("-dpa" if row.get("dp-attn") else "")
+        + f"-{row.get('kv-offloading', 'none')}"
+        + (f"-{backend}" if backend else "")
+        + (f"-spec-{spec}" if spec != "none" else "")
+    )
+
+
+def fits(row: dict, spec: dict) -> bool:
+    have = {
+        "kv": row.get("kv-offloading", "none"),
+        "tp": row.get("tp"),
+        "ep": row.get("ep") or 1,
+        "dcp": row.get("dcp-size") or 1,
+    }
+    return (
+        row["conc"] == spec.get("conc", row["conc"])
+        and all(str(have[k]) == spec[k] for k in KEYS if k in spec)
+        and spec.get("arm", arm_name(row)) == arm_name(row)
+    )
+
+
+def resolve(rows: list[dict], spec: dict) -> dict:
+    """The one row of the lane that serves the point, else refused with the arms that do (or, with none, the arms it
+    has)."""
+    found = [row for row in rows if fits(row, spec)]
+    if len(found) == 1:
+        return found[0]
+    keys = "+".join(f"{k}={v}" for k, v in spec.items() if k != "conc")
+    given = f"@{keys}" if keys else ""
+    arms = ", ".join(sorted({arm_name(r) for r in found or rows}))
+    if found:
         raise SystemExit(
-            f"daily-recipe: the lane has no arm with KV offloading {offload}"
-            + (f" at {point}" if point else "")
+            f"daily-recipe: c{spec['conc']}{given} fits {len(found)} arms of the lane; "
+            f"add @arm=NAME (or tp=, kv=, ep=, dcp=): {arms}"
         )
-    return highest
+    raise SystemExit(f"daily-recipe: no arm of the lane serves c{spec['conc']}{given}; its arms: {arms}")
+
+
+def throughput(
+    infx: SimpleNamespace, recipe: dict, framework: str, environment: dict
+) -> tuple[dict, list[str]]:
+    """(the recipe as the lane's run at the point serves it, the keys that leaves out): InferenceX's
+    ``build_overrides`` applied, which simulates a speculative worker's golden acceptance on a throughput run (and
+    drops what does not go with it) or turns a simulated one back into verification on a run that verifies."""
+    try:
+        overrides = infx.build_overrides(recipe, framework, environment)
+    except ValueError as error:
+        raise SystemExit(
+            f"daily-recipe: no golden acceptance length for {environment['MODEL_PREFIX']} ({error})"
+        ) from error
+    out, unset = copy.deepcopy(recipe), []
+    pairs = iter(overrides)
+    for flag, target in zip(pairs, pairs):
+        path, _, value = target.partition("=")
+        *parents, key = path.split(".")
+        node = out
+        for part in parents:
+            node = node.setdefault(part, {})
+        if flag == "--unset":
+            if node.pop(key, None) is not None:
+                unset.append(key)
+        else:
+            node[key] = json.loads(value)
+    return out, unset
 
 
 def _agg(recipe: dict) -> dict:
     return recipe.get("roles", {}).get("agg", {})
-
-
-def _point(recipe: dict) -> str:
-    return str(recipe.get("benchmark", {}).get("env", {}).get("CONC", ""))
-
-
-def _tp(recipe: dict) -> int | None:
-    """The tensor parallel size the recipe sets, None where it leaves the engine's."""
-    size = _agg(recipe).get("args", {}).get("tensor-parallel-size")
-    return None if size is None else int(size)
-
-
-def variant(infx: SimpleNamespace, raw: dict, selector: str, point: int, tp: int) -> tuple[str, dict, list]:
-    """(the variant's name, its recipe, the bundle's variants of the same tensor parallel size). A plain recipe is
-    its own variant, and a bundle of the base alone is its base. With no selector the one whose CONC is ``point``
-    and whose TP the arm's: srtctl runs each variant at its own point."""
-    if "base" not in raw:
-        return "", raw, []
-    every = infx.expand_variants(raw, None)
-    same = [(n, r) for n, r in every if _tp(r) in (None, tp)]
-    if not selector and not any(_point(r) for _, r in every):
-        return "", raw["base"], []  # no variant is for a point: the base is the recipe
-    chosen = (
-        infx.expand_variants(raw, selector)
-        if selector
-        else [(n, r) for n, r in same if _point(r) == str(point)]
-    )
-    if len(chosen) != 1:
-        found = ", ".join(n for n, _ in chosen) or "none"
-        raise SystemExit(
-            f"daily-recipe: {len(chosen)} variants of the lane's recipe fit c{point} at TP{tp} ({found}); "
-            "name one with --variant (override_<name> or zip_override_<name>[<i>])"
-        )
-    return chosen[0][0], chosen[0][1], same
 
 
 def _unset(value) -> str:
@@ -196,7 +311,7 @@ def _show(value) -> str:
     return text if len(text) <= 40 else text[:37] + "..."
 
 
-def per_point(mine: dict, same: list, concs: list[int], point: int) -> list[str]:
+def per_point(mine: dict, others: list[tuple[int, dict]], point: int) -> list[str]:
     """Each argument and variable the lane sets differently at another daily point than at ``point``, which one
     server for every concurrency fixes at its value there."""
     out = []
@@ -204,11 +319,6 @@ def per_point(mine: dict, same: list, concs: list[int], point: int) -> list[str]
         **{f"args.{k}": v for k, v in _agg(mine).get("args", {}).items()},
         **{f"env.{k}": v for k, v in _agg(mine).get("env", {}).items()},
     }
-    others = [
-        (int(_point(r)), r)
-        for _, r in same
-        if _point(r).isdigit() and int(_point(r)) in concs and int(_point(r)) != point
-    ]
     keys = sorted(
         {k for k in here}
         | {f"{part}.{k}" for _, r in others for part in ("args", "env") for k in _agg(r).get(part, {})}
@@ -217,8 +327,8 @@ def per_point(mine: dict, same: list, concs: list[int], point: int) -> list[str]
         part, name = key.split(".", 1)
         if part == "args" and name in sum(ADMISSION.values(), ()):
             continue
-        theirs = [(c, _agg(r).get(part, {}).get(name)) for c, r in sorted(others, key=lambda x: x[0])]
-        differ = [(c, v) for c, v in theirs if json.dumps(v) != json.dumps(here.get(key))]
+        theirs = dict.fromkeys((c, json.dumps(_agg(r).get(part, {}).get(name))) for c, r in others)
+        differ = [(c, json.loads(v)) for c, v in theirs if v != json.dumps(here.get(key))]
         if differ:
             out.append(
                 f"{name} {_show(here.get(key))} at every concurrency, as at c{point} "
@@ -227,26 +337,24 @@ def per_point(mine: dict, same: list, concs: list[int], point: int) -> list[str]
     return out
 
 
-def lane_admission(
-    recipe: dict, same: list, concs: list[int], point: int, framework: str
-) -> dict[int, object]:
-    """The lane's admission (its engine's running-requests flag) at each daily concurrency it has a variant for, and
-    at ``point``."""
-    key = ADMISSION[framework][0]
-    lane = {point: _agg(recipe).get("args", {}).get(key)}
-    for _, r in same:
-        if _point(r).isdigit() and int(_point(r)) in concs:
-            lane.setdefault(int(_point(r)), _agg(r).get("args", {}).get(key))
-    return dict(sorted(lane.items()))
-
-
-def admission_note(admission: int, lane: dict[int, object]) -> str:
-    """The deviation of one server with the same admission at every concurrency, against what the lane sets at its
-    points."""
-    note = f"one server for every concurrency of the daily e2e with admission 2x the highest ({admission} sequences"
-    if {json.dumps(v) for v in lane.values()} == {json.dumps(admission)}:
-        return note + ", as the lane's at every point)"
-    return note + f"; the lane's {', '.join(f'c{c}: {_unset(v)}' for c, v in lane.items())})"
+def admission_notes(admission: int, keys: tuple[str, ...], points: list[tuple[int, dict]]) -> list[str]:
+    """The deviations of one server with the same admission, in each of ``keys``, at every concurrency, against what
+    the lane sets at its points."""
+    notes = []
+    for key in keys:
+        # a concurrency two arms serve is listed once a value
+        lane = list(dict.fromkeys((c, json.dumps(_agg(r).get("args", {}).get(key))) for c, r in points))
+        lane = [(c, json.loads(v)) for c, v in lane]
+        same = {json.dumps(v) for _, v in lane} == {json.dumps(admission)}
+        theirs = f"the lane's {', '.join(f'c{c}: {_unset(v)}' for c, v in lane)}"
+        if key == keys[0]:
+            notes.append(
+                "one server for every concurrency of the daily e2e with admission 2x the highest "
+                f"({admission} sequences" + (", as the lane's at every point)" if same else f"; {theirs})")
+            )
+        elif not same:
+            notes.append(f"{key} {admission} at every concurrency, as the admission ({theirs})")
+    return notes
 
 
 def emit(key: str, value, framework: str) -> list[str]:
@@ -261,28 +369,13 @@ def emit(key: str, value, framework: str) -> list[str]:
     return [f"--{key}", str(value)]
 
 
-def acceptance(
-    infx: SimpleNamespace, entry: dict, a: dict, recipe: dict, framework: str
-) -> tuple[float, int] | None:
-    """(the golden acceptance length of the worker's draft, its draft tokens) where it speculates and its
-    verification is not synthetic already, else None."""
-    spec = infx.spec_parameters(_agg(recipe), framework)
-    if not spec or (framework == "vllm" and spec.get("rejection_sample_method") == "synthetic"):
-        return None
-    environment = {
-        "MODEL_PREFIX": entry["model-prefix"],
-        "THINKING_MODE": THINKING,
-        "EVAL_ONLY": "false",
-        "IS_AGENTIC": "1",
-        "SPEC_DECODING": str(a.get("spec-decoding", "none")),
-    }
-    try:
-        length = infx.acceptance_length(recipe, framework, environment)
-    except ValueError as error:
-        raise SystemExit(
-            f"daily-recipe: no golden acceptance length for {entry['model-prefix']} ({error})"
-        ) from error
-    return None if length is None else (length, spec["num_speculative_tokens"])
+def daily_rows(infx: SimpleNamespace, lane: str, entry: dict) -> list[dict]:
+    """The lane's points the daily e2e can take: its agentic ones, or its fixed-sequence ones at 8k1k."""
+    return [
+        row
+        for row in infx.points(lane, entry, None)
+        if row.get("scenario-type") == AGENTIC or (row.get("isl"), row.get("osl")) == DAILY_SEQUENCE
+    ]
 
 
 def build(args) -> tuple[dict, str, list[str]]:
@@ -295,73 +388,99 @@ def build(args) -> tuple[dict, str, list[str]]:
         raise SystemExit(f"daily-recipe: a vLLM or an SGLang lane only so far (this one is {framework})")
     if entry.get("multinode"):
         raise SystemExit("daily-recipe: a single-node lane only (the daily e2e serves one node)")
-    scenario, a, point = arm(entry, args.point, args.kv_offloading)
-    file, _, selector = a["srt-recipe"].partition(":")
-    srt_path = inferencex / SRT_RECIPES / entry["srt-recipe-dir"] / file
-    if not srt_path.is_file():
-        raise SystemExit(
-            f"daily-recipe: no single-node srt recipe {srt_path.relative_to(inferencex)} in the checkout"
-        )
-    name, recipe, same = variant(
-        infx, yaml.safe_load(srt_path.read_text()), args.variant or selector, point, int(a.get("tp", 1))
-    )
-    agg = _agg(recipe)
+    commit = checkout_commit(inferencex)
+    rows = daily_rows(infx, args.lane, entry)
+    spec = checked_spec(point_spec(args.point)) if args.point else {}
+    spec.setdefault("kv", args.kv_offloading)
+    if "conc" not in spec:
+        served = [r["conc"] for r in rows if fits(r, spec)]
+        if not served:
+            raise SystemExit(f"daily-recipe: the lane has no arm with KV offloading {spec['kv']}")
+        spec["conc"] = max(served)
+    row = resolve(rows, spec)
+    point, tp = row["conc"], int(row.get("tp") or 1)
+    name, recipe = infx.variant(row)
+    concs = [int(c) for c in args.conc.split(",")]
+    # the lane's points of the same tensor parallel size at the other daily concurrencies, each as InferenceX runs it
+    others = [
+        (r["conc"], infx.variant(r)[1])
+        for r in sorted(rows, key=lambda r: r["conc"])
+        if int(r.get("tp") or 1) == tp and r["conc"] in concs and r["conc"] != point
+    ]
+    environment = {
+        **infx.environment(row),
+        "EVAL_ONLY": "true" if args.real_acceptance else "false",
+        "IS_AGENTIC": "1",
+    }
+    served, unset = throughput(infx, recipe, framework, environment)
+    agg = _agg(served)
     values = dict(agg.get("args", {}))
     env = {k: str(v) for k, v in agg.get("env", {}).items()}
-    concs = [int(c) for c in args.conc.split(",")]
+    if framework == "vllm" and int(values.get("data-parallel-size") or 1) > 1:
+        raise SystemExit(
+            f"daily-recipe: c{point} of {arm_name(row)} serves data parallel ({values['data-parallel-size']} "
+            "replicas); a daily recipe serves one tensor-parallel group"
+        )
     admission = 2 * max(concs)
-    deviations = [admission_note(admission, lane_admission(recipe, same, concs, point, framework))]
-    deviations += per_point(recipe, same, concs, point)
+    # the running requests, and the decode graphs sized by them where the lane sets those
+    admitted = tuple(k for k in ADMISSION[framework] if k == ADMISSION[framework][0] or k in values)
+    deviations = admission_notes(admission, admitted, sorted([(point, recipe), *others], key=lambda p: p[0]))
+    deviations += per_point(recipe, others, point)
     mono = MONOKERNEL[framework]
     if values.get(mono) and not args.keep_monokernel:
         del values[mono]
         deviations.append(
             f"no --{mono}, so every point is on ordinary decode (AKLR's monokernels are mono's)"
         )
-    for key in ADMISSION[framework]:
-        if key == ADMISSION[framework][0] or key in values:
-            values[key] = admission
-    if args.kv_offloading == "none" and any(
-        s.get("kv-offloading", "none") != "none"
-        for group in entry["scenarios"][scenario]
-        for s in group.get("search-space", [])
-    ):
+    for key in admitted:
+        values[key] = admission
+    if not any(k in values for k in TP_FLAGS):
+        values["tensor-parallel-size"] = tp
+        deviations.append(
+            f"tensor-parallel-size {tp} written out (the lane leaves it to the engine's default)"
+        )
+    if spec["kv"] == "none" and any(r.get("kv-offloading", "none") != "none" for r in rows):
         deviations.append("the KV cache on the GPUs at every point (the lane's offload arms left out)")
+    if values.get("tokenizer-path") == entry["model"]:
+        del values["tokenizer-path"]
+        deviations.append(
+            "no tokenizer-path: the server reads the tokenizer of the snapshot it serves (the lane names the model's "
+            "repository, which resolves to the hub's refs/main)"
+        )
     vllm_prefix = (
-        framework == "vllm"
-        and values.get("enable-prefix-caching")
-        and not values.get("kv-transfer-config")
-        and not args.keep_prefix_caching
+        framework == "vllm" and not values.get("kv-transfer-config") and not args.keep_prefix_caching
     )
-    sglang_radix = (
+    if vllm_prefix:
+        was = values.get("enable-prefix-caching")
+        values["enable-prefix-caching"] = False  # written as --no-enable-prefix-caching
+        if was is not False:
+            deviations.append(
+                "prefix caching off (the daily random prompts share no prefix"
+                + ("; vLLM turns it on by default)" if was is None else ")")
+            )
+    if (
         framework == "sglang"
         and not args.keep_prefix_caching
         and not values.get("disable-radix-cache")
         and not any(values.get(k) for k in KEEPS_RADIX)
-    )
-    if vllm_prefix:
-        deviations.append("prefix caching off (the daily random prompts share no prefix)")
-    if sglang_radix:
+    ):
         values["disable-radix-cache"] = True
         deviations.append("the radix cache off (the daily random prompts share no prefix)")
-    gold = None if args.real_acceptance else acceptance(infx, entry, a, recipe, framework)
-    if args.real_acceptance and framework == "sglang":
-        # InferenceX unsets the simulation of a run that verifies for real, as here
-        for key in ("SGLANG_SIMULATE_ACC_LEN", *SGLANG_SIMULATED):
-            if env.pop(key, None) is not None:
-                deviations.append(f"{key} of the lane left out (the draft verifies for real)")
-    if gold is not None:
-        length, tokens = gold
-        if framework == "vllm":
-            spec = values["speculative-config"]
-            spec = json.loads(spec) if isinstance(spec, str) else dict(spec)
-            spec.update(rejection_sample_method="synthetic", synthetic_acceptance_length=length)
-            values["speculative-config"] = json.dumps(spec)
-        else:
-            env.update(SGLANG_SIMULATE_ACC_LEN=f"{length:g}", **SGLANG_SIMULATED)
+    length = None if args.real_acceptance else infx.acceptance_length(recipe, framework, environment)
+    if length is not None:
+        tokens = infx.spec_parameters(agg, framework)["num_speculative_tokens"]
         deviations.append(
             f"{'synthetic rejection' if framework == 'vllm' else 'simulated acceptance'} at InferenceX's golden "
             f"acceptance length {length:g} of {tokens} draft tokens, as the lane's throughput runs"
+        )
+    elif infx.spec_parameters(_agg(recipe), framework) != infx.spec_parameters(agg, framework):
+        deviations.append(
+            "the lane's simulated acceptance turned into verification (the draft verifies for real)"
+        )
+    if unset:
+        deviations.append(
+            f"{', '.join(unset)} of the lane left out, as InferenceX's "
+            + ("throughput runs leave them out" if length is not None else "runs that verify leave them out")
         )
     stack = json.loads((Path(args.aklr) / "stack.json").read_text())
     image = stack.get(IMAGES[framework], "")
@@ -389,17 +508,12 @@ def build(args) -> tuple[dict, str, list[str]]:
             command.append("--no-enable-prefix-caching")
         else:
             command += emit(key, values[key], framework)
-    commit = (
-        subprocess.run(
-            ["git", "-C", str(inferencex), "rev-parse", "--short=9", "HEAD"], capture_output=True, text=True
-        ).stdout.strip()
-        or "?"
-    )
-    tp = int(values.get("tensor-parallel-size", a.get("tp", 1)))
+    tp = int(next(values[k] for k in TP_FLAGS if k in values))
+    scenario = row.get("scenario-type") or f"{row.get('isl')}/{row.get('osl')} fixed-sequence"
     notes = (
-        f"InferenceX at {commit}: the lane {args.lane} ({config_path.relative_to(inferencex)}), its {scenario} arm "
-        f"(tp {tp}, kv-offloading {a.get('kv-offloading', 'none')}, spec-decoding {a.get('spec-decoding', 'none')}) "
-        f"as its c{point} point takes it from {srt_path.relative_to(inferencex)}"
+        f"InferenceX at {commit[:9]}: the lane {args.lane} ({config_path.relative_to(inferencex)}), its {scenario} arm "
+        f"(tp {tp}, kv-offloading {row.get('kv-offloading', 'none')}, spec-decoding {row.get('spec-decoding', 'none')}) "
+        f"as its c{point} point takes it from {row['srt-recipe'].partition(':')[0]}"
         + (f":{name}" if name else "")
         + ": every base argument and environment variable"
         + (f" and the {name} overrides" if name else "")
@@ -415,12 +529,12 @@ def build(args) -> tuple[dict, str, list[str]]:
     recipe["notes"] = notes
     revision = args.revision or _hub_revision(args.hub, entry["model"])
     block = (
-        f"  {model_id(args, entry)}:\n"
-        f"    display_name: {args.display_name or entry['model'].split('/')[-1]}\n"
-        f"    family: {args.family}\n"
+        f"  {scalar(model_id(args, entry))}:\n"
+        f"    display_name: {scalar(args.display_name or entry['model'].split('/')[-1])}\n"
+        f"    family: {scalar(args.family)}\n"
         "    weights:\n"
-        f"      repo: {entry['model']}\n"
-        f"      revision: {revision}\n"
+        f"      repo: {scalar(entry['model'])}\n"
+        f"      revision: {scalar(revision)}\n"
         f"    concurrency: [{', '.join(str(c) for c in concs)}]\n"
     )
     return recipe, block, deviations
@@ -458,10 +572,10 @@ def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[st
             f"({missing[0]}...): a sweep cannot load it"
         )
     ref = model / "refs" / "main"
-    if agentx and ref.is_file() and ref.read_text() != revision:
+    if agentx and (not ref.is_file() or ref.read_text() != revision):
         gaps.append(
-            f"refs/main of {repo} is {ref.read_text()!r}, not {revision!r}: AgentX's runtime wants exactly the "
-            "revision in it, no trailing newline"
+            f"refs/main of {repo} is {repr(ref.read_text()) if ref.is_file() else 'missing'}, not {revision!r}: "
+            "AgentX's runtime wants exactly the revision in it, no trailing newline"
         )
     return gaps
 
@@ -473,19 +587,16 @@ def add_arguments(p) -> None:
     p.add_argument("--lane", required=True, help="the lane's id in configs/<vendor>-master.yaml")
     p.add_argument("--conc", default="1,2,8,16,48", help="the daily concurrencies (e2e.yaml's for the model)")
     p.add_argument(
-        "--point", type=int, default=None, help="the lane point the arm is taken at (default its highest)"
+        "--point",
+        default=None,
+        help="the lane point the server is taken at: CONC[@kv=dram+tp=4+ep=..+dcp=..+arm=NAME] (default the highest "
+        "concurrency of the arm --kv-offloading names)",
     )
     p.add_argument(
         "--kv-offloading",
         choices=("none", "dram"),
         default="none",
         help="the lane's arm by its KV offloading (default none: the KV cache on the GPUs)",
-    )
-    p.add_argument(
-        "--variant",
-        default=None,
-        help="the srt recipe's variant (override_<name> or zip_override_<name>[<i>]) when the lane's row names none "
-        "and several fit the point",
     )
     p.add_argument(
         "--aiter",
@@ -499,9 +610,12 @@ def add_arguments(p) -> None:
     p.add_argument(
         "--real-acceptance",
         action="store_true",
-        help="keep the lane's verification of the draft: no golden acceptance length (speed and accuracy at once)",
+        help="the draft verified for real, as InferenceX's runs that verify: no golden acceptance length (speed and "
+        "accuracy at once)",
     )
-    p.add_argument("--aklr", default=".", help="the AKLR checkout (its stack.json)")
+    p.add_argument(
+        "--aklr", default=str(DEFAULT_AKLR_ROOT), help="the AKLR checkout (its stack.json; default this one)"
+    )
     p.add_argument(
         "--hub", default=None, help="an HF hub cache holding the model (its refs/main: the revision)"
     )
