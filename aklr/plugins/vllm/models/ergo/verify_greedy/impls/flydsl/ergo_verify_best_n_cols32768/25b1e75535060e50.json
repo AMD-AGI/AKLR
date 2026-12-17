@@ -1,0 +1,849 @@
+{
+  "schema_version": 5,
+  "name": "ergo_verify_best_n_cols32768",
+  "contract_id": "ergo_verify_best@1.0",
+  "description": "The best of each verify row on the columns [first_token, first_token + n_cols) of the vocabulary: best[r, 0] = (the row's largest logit, the lowest token id first_token + c of a column c holding it, as a float); best[r, 1] = (-inf, 0), which never wins, so that a row's bests are a whole 16-byte pack for the ranks to exchange. The ranks' bests side by side, ranks in vocabulary order, give the row's target argmax over the whole vocabulary as vLLM's rejection sampler takes it: the token of the first largest logit.",
+  "op_type": "verify_greedy",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Verify rows: each request's draft rows, then its bonus row."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32768,
+      "description": "Columns of this call: a rank's share of the vocabulary."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_rows",
+        "n_cols"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The target's logits of the verify rows on these columns, from its float32 head."
+    },
+    "first_token": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The token id of the first column."
+    }
+  },
+  "outputs": {
+    "best": {
+      "shape": [
+        "n_rows",
+        2,
+        2
+      ],
+      "dtype": "float32",
+      "description": "Each row's largest logit and its lowest token as a float, then (-inf, 0)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 7
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 14
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 21
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 28
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 42
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 49
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 56
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 63
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 77
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 84
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 91
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 98
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 119
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 126
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 133
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 147
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 154
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 161
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 168
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 182
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 189
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 196
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 203
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 217
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 224
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 231
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 238
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 245
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 252
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 259
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 266
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 273
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 280
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 287
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 294
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 301
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 308
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 315
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 322
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 329
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 336
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 343
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 350
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 357
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 364
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 371
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 378
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 385
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 392
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 399
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 406
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 413
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 420
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 427
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 434
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 441
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 448
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 455
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 462
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 469
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 476
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 483
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 490
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 497
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 504
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 511
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 518
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 525
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 532
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 539
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 546
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 553
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 560
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 567
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 574
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 581
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 588
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 595
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 602
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 609
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 616
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 623
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 630
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 637
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 644
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 651
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 658
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 665
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 672
+      },
+      "scalars": {
+        "first_token": 229376
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.5"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Each verify row's best on a span of the vocabulary, in one FlyDSL launch: a workgroup of 16 waves a row (8 at\nmany rows), each lane reading 16-byte columns 4 at a time, a column every 4096 bytes apart from the lane's last, and keeping the largest\nlogit it has seen and its first column (a later column takes the lane only when strictly larger); then the lanes'\nbests reduce across the wave (xor shuffles) and across the waves (LDS), a tie to the lower column, and one lane\nwrites the pack (largest, first_token + column), (-inf, 0).\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import _rocdl_ops_gen as _rocdl_ops\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\nfrom flydsl.expr.typing import Vector as Vec\n\nNEG_INF_BITS = -8388608  # 0xFF800000\n\n\ndef _rsrc(ptr, num_bytes=None):\n    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(ptr, num_records_bytes=num_bytes))\n\n\ndef _load4(rsrc, voffset, soffset):\n    \"\"\"Four dwords at byte offset voffset + soffset (soffset uniform: an SGPR), as four float32; nt (aux 2): the\n    logits stream through once.\"\"\"\n    v = rocdl.raw_ptr_buffer_load(\n        ir.VectorType.get([4], T.i32), rsrc, fx.Int32(voffset).ir_value(), fx.Int32(soffset).ir_value(), aux=2\n    )\n    words = Vec(v)\n    return [fx.Int32(words[k]).bitcast(fx.Float32) for k in range(4)]\n\n\ndef _store_dwordx4(words, rsrc, voffset):\n    \"\"\"Four int32 words in one 16-byte store at byte offset voffset.\"\"\"\n    rocdl.raw_ptr_buffer_store(\n        Vec.from_elements(words, fx.Int32).ir_value(),\n        rsrc,\n        fx.Int32(voffset).ir_value(),\n        fx.Int32(0).ir_value(),\n        aux=ir.IntegerAttr.get(ir.IntegerType.get_signless(32), 0),\n    )\n\n\ndef _slot_store4(words, rsrc, voffset):\n    \"\"\"Four int32 words, written through to device scope (sc0 sc1): the slot a row's other pieces read.\"\"\"\n    rocdl.raw_ptr_buffer_store(\n        Vec.from_elements(words, fx.Int32).ir_value(),\n        rsrc,\n        fx.Int32(voffset).ir_value(),\n        fx.Int32(0).ir_value(),\n        aux=ir.IntegerAttr.get(ir.IntegerType.get_signless(32), 17),\n    )\n\n\ndef _slot_load4(rsrc, voffset):\n    \"\"\"Four int32 words of a slot read at device scope (sc0 sc1).\"\"\"\n    v = rocdl.raw_ptr_buffer_load(\n        ir.VectorType.get([4], T.i32), rsrc, fx.Int32(voffset).ir_value(), fx.Int32(0).ir_value(), aux=17\n    )\n    words = Vec(v)\n    return [fx.Int32(words[k]) for k in range(4)]\n\n\ndef _launch_tag():\n    \"\"\"This dispatch's id (64 bits, as two words): no word an earlier launch left in a slot carries it.\"\"\"\n    i64 = ir.IntegerType.get_signless(64)\n    did = _llvm.call_intrinsic(i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n    lo = _arith.trunci(T.i32, did)\n    hi = _arith.trunci(T.i32, _arith.shrui(did, _arith.constant(i64, 32)))\n    return fx.Int32(lo), fx.Int32(hi)\n\n\ndef _keep(v1, i1, v2, i2):\n    \"\"\"(v1, i1) when v1 is larger, or equal with the lower column; else (v2, i2).\"\"\"\n    keep = (v1 > v2) | ((v1 == v2) & (i1 < i2))\n    return keep.select(v1, v2), keep.select(i1, i2)\n\n\n# DPP controls inside a row of 16 lanes: xor 1, xor 2 (quad_perm), half-row mirror, row mirror\n_ROW_STEPS = (0xB1, 0x4E, 0x141, 0x140)\n\n\ndef _dpp(x, ctrl):\n    \"\"\"x (Int32) of the lane the DPP control names, every row and bank enabled.\"\"\"\n    xv = x.ir_value()\n    return fx.Int32(_rocdl_ops.update_dpp(T.i32, xv, xv, ctrl, 0xF, 0xF, True))\n\n\ndef _swap(x, op):\n    \"\"\"The two words {x[L], x[L ^ 16 or 32]} a permlane swap of x with itself leaves a lane.\"\"\"\n    xv = x.ir_value()\n    st = _llvm.StructType.get_literal([T.i32, T.i32])\n    s = op(st, xv, xv, False, False)\n    return fx.Int32(_llvm.extractvalue(T.i32, s, [0])), fx.Int32(_llvm.extractvalue(T.i32, s, [1]))\n\n\n_VF = True\n_PERMS = (_rocdl_ops.permlane16_swap, _rocdl_ops.permlane32_swap)\n\n\ndef _fmax(a, b):\n    \"\"\"max of two finite float32 (no NaN: no canonicalize).\"\"\"\n    fm = ir.Attribute.parse(\"#arith.fastmath<nnan>\")\n    return fx.Float32(_arith.maxnumf(a.ir_value(), b.ir_value(), fastmath=fm))\n\n\ndef _umin(a, b):\n    return fx.Int32(_arith.minui(a.ir_value(), b.ir_value()))\n\n\ndef _over(x, ops, combine, to_int, from_int):\n    \"\"\"x combined over the lanes the ops name (a DPP control, or a permlane swap op).\"\"\"\n    for c in ops:\n        if const_expr(isinstance(c, int)):\n            x = combine(x, from_int(_dpp(to_int(x), c)))\n        else:\n            a, b = _swap(to_int(x), c)\n            x = combine(from_int(a), from_int(b))\n    return x\n\n\ndef _first_over(v, i, ops):\n    \"\"\"The best over the ops' lanes in every lane: the largest value first, then the lowest column holding it\n    (an unsigned min over keys (column << 1 | sign), the sign of a zero taken from the element that wins).\"\"\"\n    bits = v.bitcast(fx.Int32)\n    m = _over(v, ops, _fmax, lambda x: x.bitcast(fx.Int32), lambda x: x.bitcast(fx.Float32))\n    i32 = T.i32\n    sign = fx.Int32(_arith.shrui(bits.ir_value(), _arith.constant(i32, 31)))\n    key = (v == m).select((i << fx.Int32(1)) | sign, fx.Int32(-1))\n    key = _over(key, ops, _umin, lambda x: x, lambda x: x)\n    ci = fx.Int32(_arith.shrui(key.ir_value(), _arith.constant(i32, 1)))\n    vb = (m.bitcast(fx.Int32) & fx.Int32(0x7FFFFFFF)) | ((key & fx.Int32(1)) << fx.Int32(31))\n    return vb.bitcast(fx.Float32), ci\n\n\ndef _row_best(v, i, steps=_ROW_STEPS, vf=_VF):\n    \"\"\"Every lane of each row of 16 ends with the row's best (_keep is a total order and commutative).\"\"\"\n    if const_expr(vf):\n        return _first_over(v, i, tuple(steps))\n    for c in steps:\n        ov = _dpp(v.bitcast(fx.Int32), c).bitcast(fx.Float32)\n        oi = _dpp(i, c)\n        v, i = _keep(v, i, ov, oi)\n    return v, i\n\n\ndef _wave_best(v, i, vf=_VF):\n    \"\"\"Every lane of the wave ends with the wave's best: DPP inside rows, then permlane16 and permlane32 swaps.\"\"\"\n    if const_expr(vf):\n        return _first_over(v, i, tuple(_ROW_STEPS) + _PERMS)\n    v, i = _row_best(v, i, vf=False)\n    for op in _PERMS:\n        a, b = _swap(v.bitcast(fx.Int32), op)\n        ia, ib = _swap(i, op)\n        v, i = _keep(a.bitcast(fx.Float32), ia, b.bitcast(fx.Float32), ib)\n    return v, i\n\n\n@functools.cache\ndef _build(WAVES, P):\n    \"\"\"The kernel and its launcher at WAVES waves a workgroup and P workgroups (pieces) a row.\"\"\"\n    THREADS = 64 * WAVES\n    LOG_P = P.bit_length() - 1\n    LOG_W = WAVES.bit_length() - 1\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def _best_kernel(\n        logits: fx.Pointer,\n        best: fx.Pointer,\n        slots: fx.Pointer,\n        first_token: fx.Int32,\n        N_ROWS: fx.Constexpr[int],\n        ROW_BYTES: fx.Constexpr[int],\n        N_COLS: fx.Constexpr[int],\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        bid = fx.Int32(gpu.block_id(\"x\"))\n        row = bid >> fx.Int32(LOG_P)\n        piece = bid & fx.Int32(P - 1)\n        lane = tid & fx.Int32(63)\n        wave = fx.Int32(rocdl.readfirstlane(T.i32, (tid >> fx.Int32(6)).ir_value()))\n        r_in = _rsrc(logits)\n        base = row * fx.Int32(ROW_BYTES)\n        first_col = piece * fx.Int32(N_COLS // P) + tid * fx.Int32(4)\n        J = N_COLS // (4 * P * THREADS)\n        # the lane's byte offset is the only lane-varying part; the row, the piece and the load go in soffset\n        voff = tid * fx.Int32(16)\n        sbase = base + piece * fx.Int32((N_COLS // P) * 4)\n        loads = [_load4(r_in, voff, sbase + fx.Int32(j * 16 * THREADS)) for j in range_constexpr(J)]\n        # carry the slot (j * 4 + k, an inline constant), not the column; the column is rebuilt once after the scan\n        bv, bs = loads[0][0], fx.Int32(0)\n        for j in range_constexpr(J):\n            for k in range_constexpr(4):\n                if const_expr(j + k > 0):\n                    larger = loads[j][k] > bv\n                    bv = larger.select(loads[j][k], bv)\n                    bs = larger.select(fx.Int32(j * 4 + k), bs)\n        LOG_STRIDE = (4 * THREADS).bit_length() - 1\n        bi = first_col + ((bs >> fx.Int32(2)) << fx.Int32(LOG_STRIDE)) + (bs & fx.Int32(3))\n        bv, bi = _wave_best(bv, bi)\n        lds = fx.SharedAllocator().allocate(fx.Array[fx.Int32, 2 * WAVES]).peek()\n        waves = lds.view(fx.make_layout(2 * WAVES, 1))\n        waves[wave] = bv.bitcast(fx.Int32)\n        waves[wave + fx.Int32(WAVES)] = bi\n        gpu.barrier()\n        if wave == fx.Int32(0):\n            slot = lane & fx.Int32(WAVES - 1)\n            wv = fx.Int32(waves[slot]).bitcast(fx.Float32)\n            wi = fx.Int32(waves[slot + fx.Int32(WAVES)])\n            # lane L holds slot L & (WAVES - 1): xor 1, xor 2 (and the half-row mirror at 8 waves) bring every\n            # slot to lane 0, the one lane read below; after this, lane 0 holds the workgroup's best (value bits, column)\n            wv, wi = _row_best(wv, wi, steps=_ROW_STEPS[:LOG_W])\n            if const_expr(P > 1):\n                # publish this piece's best in its slot, tagged with the launch; once it is written, read the\n                # row's P slots: the piece that sees every slot tagged by this launch writes the row (the last\n                # slot written is seen by its writer with all the others, and any reader of all P folds the same\n                # bits: _keep is a total order). No piece waits on another.\n                tlo, thi = _launch_tag()\n                r_slot = _rsrc(slots, N_ROWS * P * 16)\n                vb = wv.bitcast(fx.Int32)\n                mine = (lane == fx.Int32(0)).select((row * fx.Int32(P) + piece) * fx.Int32(16), fx.Int32(0x7FFFFFF0))\n                _slot_store4([vb, wi, vb ^ tlo, wi ^ thi], r_slot, mine)\n                rocdl.s_waitcnt(vmcnt=0)\n                inrow = lane < fx.Int32(P)\n                theirs = inrow.select((row * fx.Int32(P) + lane) * fx.Int32(16), fx.Int32(0x7FFFFFF0))\n                w = _slot_load4(r_slot, theirs)\n                ok = (((w[2] ^ w[0]) == tlo) & ((w[3] ^ w[1]) == thi)) | (lane >= fx.Int32(P))\n                missing = fx.Int64(rocdl.ballot(T.i64, (ok == False).ir_value()))  # noqa: E712\n                wv = inrow.select(w[0], fx.Int32(NEG_INF_BITS)).bitcast(fx.Float32)\n                wi = inrow.select(w[1], fx.Int32(0x7FFFFFFF))\n                wv, wi = _row_best(wv, wi)\n                write = (lane == fx.Int32(0)) & (missing == fx.Int64(0))\n            else:\n                write = lane == fx.Int32(0)\n            # lane 0 alone writes: every other lane's offset falls past the buffer's N_ROWS * 16 bytes\n            r_out = _rsrc(best, N_ROWS * 16)\n            out = write.select(row * fx.Int32(16), fx.Int32(0x7FFFFFF0))\n            pack = [\n                wv.bitcast(fx.Int32),\n                (first_token + wi).to(fx.Float32).bitcast(fx.Int32),\n                fx.Int32(NEG_INF_BITS),\n                fx.Int32(0),\n            ]\n            _store_dwordx4(pack, r_out, out)\n\n    @flyc.jit\n    def _launch(\n        logits: fx.Pointer,\n        best: fx.Pointer,\n        slots: fx.Pointer,\n        first_token: fx.Int32,\n        N_ROWS: fx.Constexpr[int],\n        ROW_BYTES: fx.Constexpr[int],\n        N_COLS: fx.Constexpr[int],\n        stream: fx.Stream = fx.Stream(None),  # noqa: B008\n    ):\n        _best_kernel(logits, best, slots, first_token, N_ROWS, ROW_BYTES, N_COLS).launch(\n            grid=(N_ROWS * P, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    # the kernel arguments go into SGPRs at dispatch (no s_load before the first logits load)\n    _launch.compile_hints = {\n        **_launch.compile_hints,\n        \"llvm_options\": {\"amdgpu-kernarg-preload\": True, \"amdgpu-kernarg-preload-count\": 16},\n    }\n    return _launch\n\n\ndef _config(n_rows):\n    \"\"\"(waves a workgroup, workgroups a row): split the row at few rows, where one workgroup a row leaves the\n    CUs idle; at 336 rows 4 workgroups of 8 waves a row; 8 waves at 672 rows, else 16.\"\"\"\n    if n_rows <= 14:\n        return (4, 16)\n    if n_rows <= 56:\n        return (4, 8)\n    if 256 <= n_rows < 512:\n        return (8, 4)\n    return (8, 1) if n_rows >= 512 else (16, 1)\n\n\ndef run(*, logits, first_token, best):\n    n_rows, n_cols = logits.shape\n    waves, p = _config(n_rows)\n    if n_cols % (256 * waves * p):\n        raise ValueError(f\"{n_cols} columns: a multiple of {256 * waves * p} only\")\n    # the pieces' slots: undefined bytes, every word read is checked against this launch's tag\n    slots = torch.empty(n_rows * p * 4 if p > 1 else 4, dtype=torch.int32, device=logits.device)\n    _build(waves, p)(\n        flyc.from_c_void_p(fx.Int32, logits.data_ptr()),\n        flyc.from_c_void_p(fx.Int32, best.data_ptr()),\n        flyc.from_c_void_p(fx.Int32, slots.data_ptr()),\n        first_token,\n        n_rows,\n        logits.stride(0) * 4,\n        n_cols,\n        stream=torch.cuda.current_stream(),\n    )\n"
+      }
+    ]
+  }
+}
