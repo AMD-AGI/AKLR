@@ -222,19 +222,17 @@ Lead with the workload, goal and confirmed platform. Show remaining limits only 
 For one kernel show its linked name, best verified gain, status and next step. For several:
 
 1. Summarize Total, Goal met, Assigned (including queued or executing), Pending and Blocked.
-2. Show **Campaigns** expanded from the first plan through completion. One row per target,
-   including pending targets, in stable order. Use columns Kernel, distinguishing schema
-   attributes (e.g. Bank blocks and Write bank from `attrs.n_blocks` and `attrs.write_bank`),
-   Status, best verified Speedup, Pod and PR. Sort by those attributes when planning.
-   In every row link the short Kernel name directly to
-   `https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>`.
-   Use the actual repository and full SHA. Link the Pod letter separately to its confirmed
-   Actions run. Use — for unavailable results and links.
+2. Keep **Campaigns** expanded with exactly `Kernel | Status | Speedup | PR`. From the
+   first plan, list every target including Pending in stable order. Link each short kernel
+   name to `https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>`
+   using the actual repository and full SHA. Retain the operator prefix and enough specialization
+   parameters in the name to distinguish every row. Show the best verified speedup and PR,
+   using — until available.
 3. Pending means undispatched. Use Assigned once dispatched, Queued for confirmed queueing.
    Running and Validating require evidence for that specific kernel. A running pod can have
    several sequential assignments. Use Goal met, Stopped or Blocked as appropriate.
 4. Fold **GPU resources** and **Benchmark results** into separate `<details>` sections.
-   Show confirmed pod counts, GPU allocation, queue state and run links. Before run IDs exist,
+   Group kernel names by pod with confirmed GPU allocation, status and run links. Until assigned,
    link to `https://github.com/<owner>/<repo>/actions/workflows/run-on-safe.yml`.
    Report all requested before → after latencies with units per kernel and Point.
 5. Close with the next action and snapshot time, or 3–5 short findings and any remaining gap.
