@@ -29,7 +29,7 @@ PRs and returned files. GitHub wins.
   `progress.json` and `index.json` in `/tmp/gh-aw/agent/shepherd-campaigns/` come from the status
   comment and current attempts. Reconcile each current attempt once, including failures and
   cancellations, and log the wake's run ID and attempt. A stale or duplicate wake repeats nothing.
-  Harvest, check PRs, decide, and dispatch at most one pod. On a closed issue, record results and
+  Harvest, check PRs, decide, and dispatch independent targets in parallel. On a closed issue, record results and
   dispatch or deliver nothing.
 
 | `progress.json` status | Action |
@@ -69,17 +69,19 @@ give different targets different goals, such as
   unverified objective until a matched end-to-end benchmark measures it.
 
 For a simple request to optimize a named kernel, resolve the schema and maximize its
-speedup. Start immediately with the repository defaults. Write one visible budget line in UTC:
+speedup. Record the UTC routing time followed by only the limits the user specified, in this order:
 
 ```text
-Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours
+Budget: <start>[ to <deadline>][, N GPU-hours][, N experiments][, N per pod]
 ```
 
-Use the routing time and a 30-day cutoff unless specified. GPU-hours are cumulative across all
-targets, default 12. "Within 8 hours" is a deadline including queue time. "8 GPU-hours" is a
-resource cap. Only an explicit experiment limit adds `, N experiments` to the line. A round is a
-judged candidate across all resumes. Preserve explicit limits, Points and comparison conditions in
-the goal. A monetary limit needs a known billing rate. Seek clarification through diagnosis if needed.
+With no limits write only `Budget: 2026-12-16T00:00:00Z` using the actual start. No default
+deadline, GPU-hour budget or experiment count applies. "Within 8 hours" includes queue time.
+"8 GPU-hours" caps the request's cumulative consumption. "Up to four sequentially on each GPU"
+adds `, 4 per pod`. One campaign per kernel means one target each. Resuming that campaign uses
+another experiment. Only an explicit cap on experiments limits resumes. A round is a judged
+candidate across all resumes. Preserve explicit limits, Points and comparison conditions in the
+goal. A monetary limit needs a known billing rate. Seek clarification through diagnosis if needed.
 Copy both lines exactly on every pass. Only an edited request relabeled `shepherd` starts a new budget.
 
 **Legacy status.** When the status lacks the line, migrate once. Take the original start, goal and
@@ -151,19 +153,26 @@ The experiment's check reads this block.
 
 ## Launch
 
-1. Harvest all results, then select one unfinished target. Try untried targets first, then the least
-   recently tried. Wait for open runs to drain and a PR slot to be free. Use only an active snapshot.
-   `remaining` is null unless the request limits experiments.
+1. Harvest all results. From an active snapshot, dispatch distinct unfinished targets in parallel
+   up to free PR slots less `experiments_running`, available SaFE capacity and eight pods per pass.
+   Try untried targets first, then the least recently tried. Exclude `active_slugs`. Wait if that
+   list is null (a shared pod is still active) or a GPU-hour budget has outstanding runs.
+   `remaining` limits experiments across all pods only when set.
+   Default to one target per pod. When sequential sharing is requested, pack compatible fresh
+   targets up to `campaigns_per_gpu`. At 360 minutes, setup and checks leave room for two
+   one-hour minimum loops. Use a separate pod for each resume.
 2. Use the schema's backend, `claude-opus-5-5` and an allowed workspace with the shortest MI355X
    queue unless specified. Omit `timeout_minutes` and `loop_hours` by default. The platform allows
    360 minutes. Scripts cap that by the available GPU time and deadline and give KernelForge the
    remaining window after setup and checks. Honor explicit shorter limits, including legacy ones.
-3. Call `add_comment` with the status, then `run_on_safe` depending on its `output_id`. Send the exact
-   `goal_line`, `deadline`, `remaining_gpu_minutes` and one target. For example:
+3. Call `add_comment` once with all target rows, then one `run_on_safe` per pod depending on that
+   comment's `output_id`. Use the first target's slug. Send the exact `goal_line`. Omit null
+   limits. Include `deadline` when set. For a GPU budget, split `remaining_gpu_minutes` between
+   pods as positive integer `gpu_minutes` shares whose total fits. Example without limits:
 
    ```json
    {"task":"optimize-and-deliver-kernels","issue":"<issue>","workspace":"crusoe-hyperloom-dev",
-    "payload":"{\"slug\":\"<slug>\",\"model\":\"claude-opus-5-5\",\"goal\":\"Goal: Maximize speedup over the original kernel\",\"deadline\":\"2027-01-15T00:00:00Z\",\"gpu_minutes\":720,\"targets\":[{\"schema\":\"<path>\",\"points\":null,\"mode\":\"reoptimize\",\"backend\":\"flydsl\"}]}"}
+    "payload":"{\"slug\":\"<slug>\",\"model\":\"claude-opus-5-5\",\"goal\":\"Goal: Maximize speedup over the original kernel\",\"targets\":[{\"schema\":\"<path>\",\"points\":null,\"mode\":\"reoptimize\",\"backend\":\"flydsl\"}]}"}
    ```
 
    Set top-level `max_rounds` or `roofline_target` only when requested. Keep them and the ordered
@@ -265,6 +274,6 @@ mean and coverage for a geometric mean. After the table, give a stop's cause and
 
 ## Never
 
-- Dispatch with a run open, for a retired target, on a closed issue, or with an unsettled `Stopping:` line.
+- Dispatch a target already in flight, for a retired target, on a closed issue, or with an unsettled `Stopping:` line.
 - Propose optimization ideas, hypotheses or backends, or steer KernelForge (`forge-say` included).
 - Run returned code, or open a second PR, edit, rebase, ready or merge a PR, or change a workflow.

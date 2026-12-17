@@ -211,6 +211,7 @@ def test_each_verified_experiment_is_measured(tmp_path):
         "remaining_gpu_minutes": None,
         "experiments_running": 1,
         "experiments_completed": 6,
+        "active_slugs": ["b"],
         "targets": [
             {"slug": "a", "schema": SCHEMA, "status": "planned"},
             {"slug": "b", "schema": OTHER, "status": "passed"},
@@ -242,6 +243,7 @@ def test_an_unconfigured_request_launches_nothing(tmp_path):
         "remaining_gpu_minutes": None,
         "experiments_running": 0,
         "experiments_completed": 0,
+        "active_slugs": [],
         "targets": [],
         "measurements": [],
     }
@@ -390,3 +392,81 @@ def test_gpu_hour_budget_lines_have_no_default_experiment_cap(tmp_path, suffix, 
     snapshot = calculate(tmp_path, {"100": run_record(returned=(), gpu_minutes=60)}, status)
 
     assert (snapshot["status"], snapshot["remaining"], snapshot["loop_hours"]) == ("active", remaining, None)
+
+
+def test_a_start_only_budget_has_no_time_gpu_or_experiment_limit(tmp_path):
+    budget = "Budget: 2026-12-16T00:00:00Z"
+    status = read_status(status_body(budget=budget))
+    assert (
+        status["deadline"],
+        status["experiments"],
+        status["campaigns_per_gpu"],
+        status["loop_hours"],
+        status["gpu_minutes"],
+    ) == (None, None, 1, None, None)
+
+    snapshot = calculate(tmp_path, {"100": run_record(returned=(), gpu_minutes=10_000)}, status)
+
+    assert (
+        snapshot["status"],
+        snapshot["deadline"],
+        snapshot["remaining"],
+        snapshot["gpu_minutes_used"],
+        snapshot["remaining_gpu_minutes"],
+    ) == ("active", None, None, 10_000, None)
+
+
+def test_an_explicit_budget_sets_every_limit(tmp_path):
+    budget = "Budget: 2026-12-16T00:00:00Z to 2026-12-16T14:30:00Z, 12 GPU-hours, 2 experiments, 4 per pod"
+    status = read_status(status_body(budget=budget))
+    assert (
+        status["deadline"],
+        status["experiments"],
+        status["campaigns_per_gpu"],
+        status["loop_hours"],
+        status["gpu_minutes"],
+    ) == ("2026-12-16T14:30:00Z", 2, 4, None, 720)
+
+    snapshot = calculate(tmp_path, {"100": run_record(returned=(), gpu_minutes=60)}, status)
+
+    assert (snapshot["status"], snapshot["remaining"], snapshot["remaining_gpu_minutes"]) == (
+        "active",
+        1,
+        660,
+    )
+
+
+@pytest.mark.parametrize(
+    "budget",
+    [
+        "Budget: 2026-12-16T00:00:00Z, 5 per pod",
+        "Budget: 2026-12-16T00:00:00Z, 0 per pod",
+        "Budget: 2026-12-16T00:00:00Z, 2 experiments, 12 GPU-hours",
+        "Budget: 2026-12-16T00:00:00Z, 1 per pod, 2 experiments",
+    ],
+)
+def test_malformed_optional_budget_parts_are_refused(budget):
+    with pytest.raises(ValueError):
+        read_status(status_body(budget=budget))
+
+
+def test_active_slugs_list_open_single_target_runs_of_this_budget(tmp_path):
+    campaigns = {
+        "100": run_record("campaign #5 a", status="queued", returned=()),
+        "101": run_record("campaign #5 b x1", status="in_progress", returned=()),
+        "102": run_record("campaign #5 c"),
+        "103": run_record("campaign #5 d", status="queued", issue="6", returned=()),
+        "104": run_record("campaign #5 e", status="queued", created="2026-12-15T23:59:59Z", returned=()),
+    }
+
+    assert calculate(tmp_path, campaigns)["active_slugs"] == ["a", "b"]
+
+
+@pytest.mark.parametrize("title", ["campaign #5 a x2", "campaign #5", "campaign #6 a", "campaign #5 A"])
+def test_active_slugs_wait_for_unknown_or_shared_open_runs(tmp_path, title):
+    campaigns = {
+        "100": run_record("campaign #5 a", status="queued", returned=()),
+        "101": run_record(title, status="queued", returned=()),
+    }
+
+    assert calculate(tmp_path, campaigns)["active_slugs"] is None

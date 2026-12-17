@@ -728,7 +728,7 @@ jobs:
             `limits` for `cpu`, `memory_gi`, `shared_memory_gi` and `ephemeral_storage_gi` are per GPU: for a pod of
             `N` GPUs, their default and `max` scale by `N` while `min` and `timeout_minutes` do not. A size left out
             takes its default; a size given stays within its scaled `limits`. `max_concurrent` counts the shepherd pods
-            that have not ended in all these workspaces. Each pass may dispatch one pod. Check `workload_list`
+            that have not ended in all these workspaces. Count all pods in the proposed batch. Check `workload_list`
             before dispatch. The admission job serializes submissions and checks capacity again.
 
             When a `primus-safe` tool reports a quota of the user the shepherd's pods run as in a workspace (GPUs,

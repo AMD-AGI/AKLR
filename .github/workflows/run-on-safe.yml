@@ -43,7 +43,7 @@ on:
         type: string
       payload:
         description: >-
-          JSON with slug, model, goal, deadline, gpu_minutes, optional max_rounds and roofline_target,
+          JSON with slug, model, goal, optional deadline, gpu_minutes, max_rounds and roofline_target,
           and 1 to 4 targets with schema, points, mode, backend and optional loop_hours, resume or start_from.
         required: true
         type: string

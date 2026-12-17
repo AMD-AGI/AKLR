@@ -15,15 +15,20 @@ from campaign.runtime.campaign_io import (
     is_positive_finite,
     read_json_file,
 )
-from github.run_on_safe import campaign_count_from_title
+from github.run_on_safe import CAMPAIGN_TITLE_PATTERN, campaign_count_from_title
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # The shortest pod a check accepts: a loop plus setup, checks and cleanup. A smaller residual of time or
 # GPU-minutes ends the request instead of dispatching runs the check refuses.
 MIN_POD_MINUTES = MIN_LOOP_MINUTES + 90
-BUDGET_EXAMPLE = "Budget: 2026-12-16T00:00:00Z to 2027-01-15T00:00:00Z, 12 GPU-hours[, 3 experiments]"
+BUDGET_EXAMPLE = (
+    "Budget: 2026-12-16T00:00:00Z[ to 2027-01-15T00:00:00Z][, 12 GPU-hours][, 3 experiments][, 2 per pod]"
+)
 HOURS = r"((?:0|[1-9][0-9]*)(?:\.[0-9]+)?)"
-BUDGET_PATTERN = re.compile(rf"Budget: (\S+) to (\S+), {HOURS} GPU-hours(?:, ([1-9][0-9]*) experiments?)?")
+BUDGET_PATTERN = re.compile(
+    rf"Budget: (\S+)(?: to (\S+))?(?:, {HOURS} GPU-hours)?(?:, ([1-9][0-9]*) experiments?)?"
+    r"(?:, ([1-9][0-9]*) per pod)?"
+)
 LEGACY_BUDGET_PATTERN = re.compile(
     rf"Budget: (\S+) to (\S+), ([1-9][0-9]*) experiments?, ([1-9][0-9]*) per pod,"
     rf" {HOURS} h each(?:, {HOURS} GPU-hours)?"
@@ -83,19 +88,20 @@ def read_status(body, limits, now):
     match = BUDGET_PATTERN.fullmatch(budget_line)
     legacy = LEGACY_BUDGET_PATTERN.fullmatch(budget_line)
     if match is not None:
-        start, cutoff, gpu_hours, experiments = match.groups()
-        per_pod, hours = 1, None
+        start, cutoff, gpu_hours, experiments, per_pod = match.groups()
+        per_pod, hours = int(per_pod or 1), None
     elif legacy is not None:
         start, cutoff, experiments, per_pod, hours, gpu_hours = legacy.groups()
         per_pod, hours = int(per_pod), json.loads(hours)
-        if per_pod > limits["campaigns_per_gpu"]["max"]:
-            raise ValueError(f"{per_pod} per pod is over limits.campaigns_per_gpu.max")
         if not limits["loop_hours"]["min"] <= hours <= limits["loop_hours"]["max"]:
             raise ValueError(f"{hours} h is outside limits.loop_hours")
     else:
         raise ValueError(f"{budget_line!r} is not a line like {BUDGET_EXAMPLE!r}")
-    started, deadline = parse_time(start, "the start"), parse_time(cutoff, "the cutoff")
-    if started > now or started >= deadline:
+    if per_pod > limits["campaigns_per_gpu"]["max"]:
+        raise ValueError(f"{per_pod} per pod is over limits.campaigns_per_gpu.max")
+    started = parse_time(start, "the start")
+    deadline = None if cutoff is None else parse_time(cutoff, "the cutoff")
+    if started > now or deadline is not None and started >= deadline:
         raise ValueError(f"{budget_line!r} starts in the future or ends before it starts")
     # A broken Track table can be repaired without granting a new time or experiment budget.
     try:
@@ -215,11 +221,13 @@ def calculate(status, index, output_dir, issue, now):
             "remaining_gpu_minutes": None,
             "experiments_running": 0,
             "experiments_completed": 0,
+            "active_slugs": [],
             "targets": [],
             "measurements": [],
         }
     started = parse_time(status["started"], "the start")
     running = completed = gpu_minutes_used = 0
+    active_slugs = []
     complete = index["complete"]
     measurements = []
     for run_id in sorted(index["campaigns"], key=int):
@@ -232,6 +240,17 @@ def calculate(status, index, output_dir, issue, now):
         count = campaign_count_from_title({"display_title": record["title"]})
         if record["status"] != "completed":
             running += count
+            title = CAMPAIGN_TITLE_PATTERN.fullmatch(record["title"])
+            if (
+                active_slugs is None
+                or title is None
+                or title.group(1) != issue
+                or not SLUG_PATTERN.fullmatch(title.group(2))
+                or count != 1
+            ):
+                active_slugs = None
+            else:
+                active_slugs.append(title.group(2))
             continue
         completed += count
         if record["failed"] is not None:
@@ -257,7 +276,9 @@ def calculate(status, index, output_dir, issue, now):
         state = "unconfigured"
     elif not complete:
         state = "incomplete"
-    elif now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(status["deadline"], "the cutoff"):
+    elif status["deadline"] is not None and now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(
+        status["deadline"], "the cutoff"
+    ):
         state = "deadline"
     elif (
         allowed is not None
@@ -284,6 +305,7 @@ def calculate(status, index, output_dir, issue, now):
         "remaining_gpu_minutes": None if remaining_gpu_minutes is None else max(remaining_gpu_minutes, 0),
         "experiments_running": running,
         "experiments_completed": completed,
+        "active_slugs": active_slugs,
         "targets": status["targets"],
         "measurements": measurements,
     }

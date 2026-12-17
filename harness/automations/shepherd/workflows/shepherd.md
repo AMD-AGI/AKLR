@@ -254,37 +254,52 @@ safe-outputs:
             }
           }
           if (!dispatches.length) return;
-          const payload = JSON.parse(dispatches[0].inputs.payload);
-          const { slug, targets: batch } = payload;
-          if (dispatches.length !== 1 || updates.length !== 1 || !Array.isArray(batch) || !batch.length ||
-              !(batch.length <= progress.campaigns_per_gpu) || progress.experiments_running !== 0 ||
-              process.env.OPEN_RUNS !== "[]") {
-            core.setFailed("Update the status and launch one pod within the group size after earlier runs drain.");
+          const pods = dispatches.map(item => JSON.parse(item.inputs.payload));
+          const open = JSON.parse(process.env.OPEN_RUNS);
+          const active = progress.active_slugs;
+          if (updates.length !== 1 || progress.status !== "active" || !Array.isArray(active) ||
+              active.length !== progress.experiments_running || open.length > active.length ||
+              (progress.deadline != null && !(Date.now() < Date.parse(progress.deadline)))) {
+            core.setFailed("Update the status and launch only with known active targets before the deadline.");
             return;
           }
-          const newTargets = batch.filter(target => !target.start_from).length;
-          if (payload.goal !== progress.goal_line || payload.deadline !== progress.deadline ||
-              (payload.gpu_minutes ?? null) !== (progress.remaining_gpu_minutes ?? null)) {
-            core.setFailed("Use the recorded Goal line, UTC deadline and remaining GPU minutes for this request.");
-            return;
-          }
-          if (progress.status !== "active" || (progress.remaining != null && batch.length > progress.remaining) ||
-              !(newTargets <= Number(process.env.NEW_SLOTS)) || !(Date.now() < Date.parse(progress.deadline)) ||
-              (progress.loop_hours != null && batch.some(target =>
-                !(target.loop_hours > 0 && target.loop_hours <= progress.loop_hours)))) {
-            core.setFailed("Experiment batch exceeds the budget, deadline or available PR slots.");
-            return;
-          }
-          const selected = new Set();
-          for (const [index, target] of batch.entries()) {
-            const matches = progress.targets.filter(row =>
-              (index !== 0 || row.slug === slug) && !selected.has(row.slug) &&
-              (target.start_from ? target.start_from === `shepherd/${issue}-${row.slug}` : row.schema === target.schema));
-            if (matches.length !== 1 || !["planned", "queued", "running", "reworking"].includes(matches[0].status)) {
-              core.setFailed("Select distinct unfinished targets from the issue status.");
+          const selected = new Set(active);
+          let newTargets = 0;
+          let allocated = 0;
+          for (const { slug, targets, goal, deadline, gpu_minutes } of pods) {
+            if (!Array.isArray(targets) || !targets.length || !(targets.length <= progress.campaigns_per_gpu) ||
+                goal !== progress.goal_line || (deadline ?? null) !== progress.deadline) {
+              core.setFailed("Use the recorded Goal, deadline and group size for each pod.");
               return;
             }
-            selected.add(matches[0].slug);
+            if (progress.remaining_gpu_minutes != null) {
+              if (active.length || !Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
+                core.setFailed("Wait for outstanding GPU reservations and assign each pod its share of the budget.");
+                return;
+              }
+              allocated += gpu_minutes;
+            } else if (gpu_minutes != null) {
+              core.setFailed("Omit GPU minutes when the request has no GPU budget.");
+              return;
+            }
+            for (const [index, target] of targets.entries()) {
+              const matches = progress.targets.filter(row =>
+                (index !== 0 || row.slug === slug) && !selected.has(row.slug) &&
+                (target.start_from ? target.start_from === `shepherd/${issue}-${row.slug}` : row.schema === target.schema));
+              if (matches.length !== 1 || !["planned", "queued", "running", "reworking"].includes(matches[0].status) ||
+                  (progress.loop_hours != null && !(target.loop_hours > 0 && target.loop_hours <= progress.loop_hours))) {
+                core.setFailed("Select distinct unfinished targets within their loop limits.");
+                return;
+              }
+              selected.add(matches[0].slug);
+              if (!target.start_from) newTargets++;
+            }
+          }
+          if (!(newTargets + active.length <= Number(process.env.NEW_SLOTS)) ||
+              (progress.remaining != null && selected.size - active.length > progress.remaining) ||
+              (progress.remaining_gpu_minutes != null && allocated > progress.remaining_gpu_minutes)) {
+            core.setFailed("Combined dispatch exceeds the budget or available PR slots.");
+            return;
           }
           const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
           if (settles) {
@@ -535,7 +550,10 @@ owns all technical direction. Pass the recorded objective and resource limits to
 Use its checkpoint to continue a time-limited search. Never suggest tuning strategies.
 
 On a routing pass, select the first match below from the member-labeled request. Reuse the
-recorded targets, original start and limits for unchanged text. Only a changed request routed
+recorded targets, original start and explicit limits for unchanged text. On a manual routing
+pass, correct a previous default of 12 GPU-hours and 30 days when the original request
+specified neither. Preserve the start, existing runs, all user limits and per-GPU grouping.
+Only a changed request routed
 again starts a new budget. Keep the request and playbook name in the issue notes.
 
 | Playbook | The request asks | Not this | Page |

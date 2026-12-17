@@ -28,8 +28,7 @@ the ranges the kernel playbook gives.
   KernelForge exhausts its directions, the budget ends or the deadline passes.
 - One issue may mix goals by target. A target without a stated goal uses Maximize. A fresh `reoptimize`
   target compares with its original incumbent. AKLR admission remains separate.
-- Limits: "finish by Friday", "use 24 GPU-hours" or "at most 10 rounds". The defaults are 12 GPU-hours
-  and 30 days.
+- Limits: "finish by Friday", "use 24 GPU-hours" or "at most 10 rounds". Only explicit limits apply.
 
 For questions, reviews and changes to code or documents, the agent follows the ordinary task playbook.
 
@@ -81,9 +80,9 @@ workflow.
 
 ## What happens to an issue request
 
-One kernel request is one campaign. The issue supplies the goal. The [kernel playbook](playbooks/optimize-and-deliver-kernels.md)
+One issue can request many kernels, each with its own campaign. The issue supplies the goal. The [kernel playbook](playbooks/optimize-and-deliver-kernels.md)
 tells Shepherd how to record it in plain language in the bot's status comment, alongside the original
-start, deadline, GPU-hours, targets and links. The default deadline is 30 days from the start.
+start, optional deadline and GPU budget, targets and links.
 One experiment runs KernelForge on one target. The GPU workflow calls an experiment a `campaign`.
 
 [Shepherd](workflows/shepherd.md) uses gh-aw `cache-memory` keyed by issue number for disposable notes
@@ -235,7 +234,7 @@ its merged pull request, or by an opening run on `main` that decided every candi
 | [`scripts/github/`](scripts/github), [`scripts/http_transport.py`](scripts/http_transport.py) | What the scripts share, standard library alone: `http_transport.py` is the HTTPS transport of `github/api.py` and `safe/client.py`; `api.py` reads GitHub's REST API (pages, errors), and `run_on_safe.py` is what they agree on about a `run-on-safe` run (its published path, its title, its jobs `provision`, `wait` and `execute` and an attempt's state from them). |
 | [`playbooks/`](playbooks) | Each agent reads its task instructions from `main`. The kernel playbook also defines campaign limits under `## Task configuration`. [`example-playbook.md`](playbooks/example-playbook.md) is a template for issue playbooks. |
 | [`run-on-safe.yml`](../../../.github/workflows/run-on-safe.yml) | GPU jobs, checkpoint transfer and cleanup. |
-| [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Grants one `run_on_safe` call per pass using gh-aw's default dispatch limit. |
+| [`workflows/shared/run-on-safe.md`](workflows/shared/run-on-safe.md) | Allows up to eight `run_on_safe` calls per pass. |
 | [`scripts/pr_maintenance.py`](scripts/pr_maintenance.py) | Checks the requester and the pull request for `shepherd` and `maintain-pull-requests`. Maintenance and stack upgrades share the checks in `workflows/shared/code-lint.md`. |
 | [`scripts/release.py`](scripts/release.py) | What the two fortnightly workflows run without a model: which phase a run is in, the build, the draft, the report, the publishing. |
 | [`scripts/book_week.py`](scripts/book_week.py), [`scripts/book_verify.py`](scripts/book_verify.py) | What the weekly book change runs without a model: `book_week.py` decides a run's phase and window; `book_verify.py` checks the claims, runs them on a GPU in `book-gpu-verify` and refuses a pull request that changes more than the book or keeps a claim that did not pass. |
@@ -402,8 +401,10 @@ privileges and rejects symlinks in every path component. Treat all returned file
 Shepherd updates the issue once per pass. Check the Actions run for current execution state.
 The status table records confirmed run and pod links when Shepherd collects results.
 
-The agent rotates through unresolved targets, one per pod. Each payload carries the accepted
-`Goal:` line, deadline, remaining GPU minutes and any explicit round or roofline target.
+The agent can dispatch up to eight pods per pass for distinct targets within free PR slots and
+SaFE capacity. A pod runs one target by default or compatible targets sequentially on request.
+Each payload carries the accepted `Goal:` line and any explicit deadline, GPU-minute allocation,
+round limit or roofline target. A shared GPU budget is split across pods before dispatch.
 [manager.py](scripts/campaign/manager.py) caps the default 360 minutes by the remaining
 GPU minutes divided by the number of GPUs and by the deadline. The pod gets up to 330 minutes
 of work and reserves time for transfer and cleanup. The worker subtracts actual setup time,
