@@ -172,7 +172,13 @@ def _validate(out: Path, *, validators: str = "audit,bench", extra_args: tuple[s
     if report.is_file():
         return json.loads(report.read_text(encoding="utf-8"))
     ranks = _schema_ranks()
+    # A driver killed while validate ran left its candidate in the checkout; the marker names it.
+    marker = VALIDATE_DIR / "published_candidate"
+    if marker.is_file():
+        (AKLR_ROOT / marker.read_text(encoding="utf-8").strip()).unlink(missing_ok=True)
     path = _publish()
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(str(path), encoding="utf-8")
     # `python -m` run from the checkout's root imports that checkout's aklr.
     command = [
         sys.executable,
@@ -198,6 +204,7 @@ def _validate(out: Path, *, validators: str = "audit,bench", extra_args: tuple[s
     finally:
         # Another kernel's file left in the checkout would be served beside the next one.
         (AKLR_ROOT / path).unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
     if not report.is_file():
         sys.stderr.write(completed.stdout[-3000:] + completed.stderr[-3000:])
         raise SystemExit(f"aklr validate wrote no report (exit {completed.returncode})")
@@ -299,6 +306,8 @@ def _write_baseline(path: Path) -> int:
         "case_times": case_times,
         "label": "AKLR baseline",
     }
+    if SCORED_CASES:
+        payload["unscored"] = sorted(case_id for case_id in case_times if case_id not in SCORED_CASES)
     _aklr()
     from aklr.core.platform import env
 
@@ -639,6 +648,8 @@ def main() -> int:
     # KernelForge sends SIGUSR1 to a driver that outruns its timeout before killing it: every thread's stack is the
     # only record of where it hung.
     faulthandler.register(signal.SIGUSR1, all_threads=True)
+    # ...then SIGTERM: leaving through SystemExit stops validate and takes the published candidate back out.
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     parser = argparse.ArgumentParser(description=f"KernelForge driver for {SCHEMA_JSON.stem}")
     parser.add_argument("--bench-mode", action="store_true")
     parser.add_argument("--profile-run", action="store_true")
