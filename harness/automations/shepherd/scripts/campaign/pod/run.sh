@@ -122,7 +122,7 @@ for campaign_index in "${!specs[@]}"; do
   campaign_dir=${campaign_dirs[campaign_index]}
   if ! { mkdir -p "$campaign_dir/campaign" "$campaign_dir/pod" "$campaign_dir/out" "${artifact_dirs[campaign_index]}" &&
     cp -r "$runtime_dir/." "$campaign_dir/campaign/" &&
-    cp "$pod_dir/result.py" "$campaign_dir/pod/" &&
+    cp "$pod_dir/result.py" "$reaper" "$campaign_dir/pod/" &&
     cp "${specs[campaign_index]}" "$campaign_dir/campaign/spec.json"; }; then
     die "could not prepare campaign $campaign_index"
   fi
@@ -132,7 +132,6 @@ for campaign_index in "${!specs[@]}"; do
   fi
 done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
-printf '%s\n' "${campaign_dirs[@]}" > "$campaign_dirs_file" || die "could not list the campaigns' directories"
 
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
 slot_minutes() {
@@ -172,6 +171,7 @@ fi
 for campaign_index in "${!specs[@]}"; do
   launched=''
   if [[ -z $stop ]]; then
+    printf '%s\n' "${campaign_dirs[campaign_index]}" >> "$campaign_dirs_file" || die "cannot record campaign"
     launch "$campaign_index" "$(slot_minutes $((${#specs[@]} - campaign_index)))" "$campaign_index" \
       > >(prefix_campaign_logs "$campaign_index") 2>&1 || exit_code=$?
   fi

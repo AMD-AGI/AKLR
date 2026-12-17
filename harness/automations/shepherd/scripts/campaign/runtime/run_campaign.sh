@@ -23,17 +23,16 @@ end_campaign() {
   record_stage end "$1" "$(date +%s)"
   exit "$1"
 }
-# timeout leads its own process group: after it ends, kill what its command left behind.
-run_in_group() {
-  local pid exit_code
-  timeout "$@" &
-  pid=$!
-  wait "$pid"; exit_code=$?
-  kill -KILL -- "-$pid" 2> /dev/null
-  return "$exit_code"
+# Drivers start their own sessions. Reap them before another stage uses the same GPU.
+supervise() {
+  local code=0
+  python3 -I -B "$INPUT_DIR/../pod/reap.py" "$RUN_DIR/reaped" "$@" || code=$?
+  rm -- "$RUN_DIR/reaped" || end_campaign 125
+  return "$code"
 }
 
 log "bootstrap (${TIMEOUT_MINUTES%.*} min slot)"
+echo preparing > "$OUTPUT_DIR/phase"
 bootstrap_runtime() { timeout 45m bash "$INPUT_DIR/bootstrap.sh" > "$RUN_DIR/bootstrap.log" 2>&1; }
 bootstrap_failed() {
   log "bootstrap failed"; tail -n 60 "$RUN_DIR/bootstrap.log"
@@ -95,7 +94,7 @@ if [[ -z ${RESUME:-} ]]; then
   [[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]] &&
     prepare_args+=(--starting-kernel "$CAMPAIGN_WORK_DIR/target/starting_kernel" --anchor start)
   [[ -f $CAMPAIGN_WORK_DIR/target/points.json ]] && prepare_args+=(--points "$CAMPAIGN_WORK_DIR/target/points.json")
-  run_stage prepare timeout 30m python "$FORGE_TASK" prepare --aklr-root "$REPO_DIR" --schema-file "$prepared_schema_path" \
+  run_stage prepare supervise timeout 30m python "$FORGE_TASK" prepare --aklr-root "$REPO_DIR" --schema-file "$prepared_schema_path" \
     --kernel-backend "$BACKEND" --run-dir "$RUN" "${prepare_args[@]}" > "$RUN_DIR/prepare.log" 2>&1 || {
     exit_code=$?
     log "prepare failed"; tail -c 2000 "$RUN_DIR/prepare.log"
@@ -110,7 +109,7 @@ if [[ -z ${RESUME:-} ]]; then
   fi
   if [[ -d $CAMPAIGN_WORK_DIR/target/starting_kernel ]]; then
     log "the starting kernel's stress check, on the task's driver"
-    run_stage baseline-stress timeout 30m python "$RUN/workspace/driver.py" --stress > "$RUN_DIR/baseline_stress.log" 2>&1 || {
+    run_stage baseline-stress supervise timeout 30m python "$RUN/workspace/driver.py" --stress > "$RUN_DIR/baseline_stress.log" 2>&1 || {
       exit_code=$?
       log "the starting kernel fails driver.py --stress"; tail -c 2000 "$RUN_DIR/baseline_stress.log"
       end_campaign "$exit_code"
@@ -134,7 +133,8 @@ run_loop() {
   log "KernelForge runs $1 until $(date -u -d "@$loop_deadline_s" +%H:%M) UTC"
   # A killed worker may never write an exit code. Its rounds still count.
   echo '{}' > "$RUN_DIR/loop.json" || end_campaign 1
-  run_in_group -k 2m "$(( loop_deadline_s - $(date +%s) + loop_grace_s ))s" "$1" "${options[@]}" >> "$RUN/forge_loop.log" 2>&1
+  echo running > "$OUTPUT_DIR/phase"
+  supervise timeout -k 2m "$(( loop_deadline_s - $(date +%s) + loop_grace_s ))s" "$1" "${options[@]}" >> "$RUN/forge_loop.log" 2>&1
   loop_exit_code=$?
   echo "{\"exit_code\": $loop_exit_code}" > "$RUN_DIR/loop.json"
   log "KernelForge exited $loop_exit_code"
@@ -153,6 +153,7 @@ if ((loop_exit_code)) && [[ $(python3 "$INPUT_DIR/campaign_io.py" loop-status "$
   read_budget
   [[ $budget == no-time ]] || run_loop "$RUN/forge_loop_resume.sh"
 fi
+echo finalizing > "$OUTPUT_DIR/phase"
 python3 "$INPUT_DIR/campaign_io.py" checkpoint "$RUN" "$MAIN_SHA" "$OUTPUT_DIR/checkpoint.tar.gz" "$loop_exit_code" \
   > "$RUN_DIR/checkpoint.json"
 log "checkpoint: $(cat "$RUN_DIR/checkpoint.json")"
@@ -164,7 +165,7 @@ if [[ $(python3 "$INPUT_DIR/campaign_io.py" candidate "$RUN" "$RUN_DIR/candidate
 fi
 log "the agent finalizes what the loop kept"
 BASH_DEFAULT_TIMEOUT_MS=600000 BASH_MAX_TIMEOUT_MS=1800000 run_stage agent \
-  run_in_group -k 2m "$(( agent_deadline_s - $(date +%s) ))s" claude -p "Read $INPUT_DIR/campaign.md and do what it says. The campaign's spec is $spec_path." \
+  supervise timeout -k 2m "$(( agent_deadline_s - $(date +%s) ))s" claude -p "Read $INPUT_DIR/campaign.md and do what it says. The campaign's spec is $spec_path." \
   --model "$MODEL" --dangerously-skip-permissions >> "$RUN_DIR/agent.log" 2>&1
 agent_exit_code=$?
 git -C "$REPO_DIR" diff --quiet "$MAIN_SHA" HEAD -- . ':(exclude)harness/skills/kernel-optimization-book' &&
@@ -181,12 +182,13 @@ exit_code=$agent_exit_code
 keep_first_failure() { ((exit_code)) || exit_code=$1; }
 run_stage export-check python -m aklr export check > "$RUN_DIR/export_check.log" 2>&1 || keep_first_failure $?
 validate_started_at_s=$(date +%s) validate_exit_code=0 summary_exit_code=0
-timeout 60m python -m aklr validate --base "$MAIN_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
+echo validating > "$OUTPUT_DIR/phase"
+supervise timeout 60m python -m aklr validate --base "$MAIN_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
   > "$RUN_DIR/validate.log" 2>&1 || validate_exit_code=$?
-python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MAIN_SHA" "$FORGE_TASK" \
+supervise python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MAIN_SHA" "$FORGE_TASK" \
   > "$RUN_DIR/validation.json" || summary_exit_code=$?
 ((validate_exit_code)) || validate_exit_code=$summary_exit_code
 record_stage validate "$validate_exit_code" "$validate_started_at_s"
 ((validate_exit_code)) && keep_first_failure "$validate_exit_code"
-run_stage stress timeout 30m python "$RUN/workspace/driver.py" --stress > "$RUN_DIR/stress.log" 2>&1 || keep_first_failure $?
+run_stage stress supervise timeout 30m python "$RUN/workspace/driver.py" --stress > "$RUN_DIR/stress.log" 2>&1 || keep_first_failure $?
 end_campaign "$exit_code"

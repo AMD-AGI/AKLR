@@ -40,6 +40,24 @@ def format_track_line(run_id, run_url, pod_url):
     return f"Track: [{run_id}]({run_url}) · [pod]({pod_url})"
 
 
+def rejected_before_launch(jobs, attempt):
+    """A failed-jobs rerun can enter execute without repeating check."""
+    ran = {
+        job["name"]: job
+        for job in jobs
+        if job.get("run_attempt") == attempt and job.get("conclusion") != "skipped"
+    }
+    job = ran.get("execute") or ran.get("check")
+    if not job or job.get("conclusion") not in ("failure", "cancelled") or "provision" in ran:
+        return False
+    if job["name"] == "check":
+        return True
+    steps = {step["name"]: step.get("conclusion") for step in job.get("steps", [])}
+    if CREATE_STEP_NAME in steps:
+        return steps[CREATE_STEP_NAME] == "skipped"
+    return steps.get("Check the attempt's campaign") == "failure"
+
+
 def pod_steps(jobs, attempt):
     """Collect the lifecycle steps of one pod attempt."""
     found = {}
@@ -58,8 +76,7 @@ def pod_steps(jobs, attempt):
                 or step.get("status") not in STEP_STATUSES
             ):
                 raise RunStateError(f"invalid or ambiguous {name} for attempt {attempt}")
-            if name != CREATE_STEP_NAME or job.get("name") == "provision":
-                steps[name] = step
+            steps[name] = step
     # A failed key revocation can trigger cleanup after the pod was already released.
     if found.get(DELETE_STEP_NAME, {}).get("conclusion") != "success":
         found.update(fallback)

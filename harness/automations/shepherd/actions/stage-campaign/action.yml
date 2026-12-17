@@ -6,6 +6,15 @@ runs:
     - name: Install checkpoint encryption
       shell: bash
       run: python -m pip install cryptography==45.0.7
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      continue-on-error: true
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - name: Install the Actions artifact client for live progress
+      shell: bash
+      continue-on-error: true
+      run: timeout 90s npm install --prefix "$RUNNER_TEMP/progress" --ignore-scripts --no-audit --no-fund @actions/artifact@6.3.1
     - name: Download checked campaign
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:

@@ -117,6 +117,10 @@ jobs:
       actions: read
       issues: read
     uses: ./.github/workflows/run-on-safe.yml
+    secrets:
+      SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+      SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+      SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
     with:
       task: book-verify
       gpus: 8

@@ -1,5 +1,9 @@
+import contextlib
+import io
+import json
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -7,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 sys.path.insert(0, str(ROOT / "scripts"))
 from campaign import execute
-from safe import ssh
+from safe import book, ssh
 
 NOW = 1_800_000_000
 FULL_WAIT = ssh.POD_WAIT_SECONDS - ssh.POD_POLL_INTERVAL_SECONDS
@@ -55,6 +59,27 @@ def pod(monkeypatch, tmp_path):
     return ssh.PodSshClient(("runner", "safe", "2222"), tmp_path / "key", tmp_path / "hosts", {})
 
 
+def test_wait_records_allocation_even_when_the_gateway_never_becomes_ready(tmp_path, monkeypatch):
+    details = {"phase": "Failed", "startTime": "2026-12-16T00:20:00"}
+    monkeypatch.setattr(ssh, "fetch_safe_user_id", lambda client: "u")
+    monkeypatch.setattr(ssh.client, "SafeClient", lambda config, environ: None)
+    monkeypatch.setattr(ssh.workload, "fetch_verified_workload", lambda *args: details)
+    env = dict(
+        GITHUB_REPOSITORY_ID="1",
+        GITHUB_RUN_ID="77",
+        GITHUB_RUN_ATTEMPT="2",
+        WORKLOAD_ID="shepherd-1-77-2",
+        WORKSPACE="crusoe-hyperloom-dev",
+        SHEPHERD_SAFE_KNOWN_HOSTS="global.primus-safe.amd.com ssh-rsa AAAA",
+        RUNNER_TEMP=str(tmp_path),
+    )
+    assert ssh.main(["wait", "--config", str(ROOT / "workflows/shared/safe-mcp.md")], env) == 1
+    assert json.loads((tmp_path / "allocation.json").read_text()) == {
+        "workload_id": env["WORKLOAD_ID"],
+        "start": details["startTime"],
+    }
+
+
 def gateway(monkeypatch, *responses):
     replies = iter(responses)
 
@@ -63,6 +88,78 @@ def gateway(monkeypatch, *responses):
         return subprocess.CompletedProcess(argv, *next(replies))
 
     monkeypatch.setattr(subprocess, "run", run)
+
+
+@pytest.mark.parametrize("exit_code", [0, 17])
+def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
+    pod, tmp_path, monkeypatch, exit_code
+):
+    claims = tmp_path / "book-verify"
+    claims.mkdir()
+    (claims / "manifest.json").write_text('{"claims":[]}')
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "stack.json").write_text(json.dumps({"aiter": "a" * 40}))
+    env = dict(
+        GITHUB_REPOSITORY_ID="1",
+        GITHUB_RUN_ID="77",
+        GITHUB_RUN_ATTEMPT="2",
+        WORKLOAD_ID="shepherd-1-77-2",
+        WORKSPACE="crusoe-hyperloom-dev",
+        RUNNER_TEMP=str(tmp_path),
+        GITHUB_REPOSITORY="org/repo",
+        GITHUB_SERVER_URL="https://github.com",
+        BOOK_HEAD="a" * 40,
+        BOOK_PR="13",
+        BOOK_ROUND="2",
+        SAFE_API_KEY="fake",
+    )
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+    @contextlib.contextmanager
+    def session(*args):
+        yield pod, "gpu"
+        raise ssh.SafeRequestError("revoke failed")
+
+    def download(remote, local):
+        content = b'{"complete":false,"claims":{"done":{"status":"PASS"}}}'
+        with tarfile.open(local, "w:gz") as archive:
+            member = tarfile.TarInfo("results.json")
+            member.size = len(content)
+            archive.addfile(member, io.BytesIO(content))
+
+    monkeypatch.setattr(ssh, "open_pod_session", session)
+    monkeypatch.setattr(pod, "download_file", download)
+    gateway(
+        monkeypatch,
+        (0, b"launched\n", b""),
+        (1, b"", b"gateway restart"),
+        (0, b"running\n", b""),
+        (0, f"ended {exit_code}\n".encode(), b""),
+    )
+    with pytest.raises(ssh.SafeRequestError, match="revoke failed"):
+        book.main()
+
+    result = json.loads((tmp_path / "book-verify-results/results.json").read_text())
+    assert result["claims"]["done"]["status"] == "PASS" and not result["complete"]
+    assert (result["pr"], result["round"]) == (13, 2)
+
+
+def test_book_worker_returns_setup_failure_and_bounded_log_tail(tmp_path):
+    fake = tmp_path / "git"
+    fake.write_text("#!/bin/sh\nprintf '%3000s\\n' x\necho clone-failed >&2\nexit 17\n")
+    fake.chmod(0o755)
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz"):
+        pass
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/safe/book.sh")],
+        input=data.getvalue(),
+        capture_output=True,
+        env={"PATH": f"{tmp_path}:/usr/bin", "TMPDIR": str(tmp_path)},
+    )
+    assert result.returncode == 17 and b"clone-failed" in result.stderr
+    assert len(result.stderr) <= 2000
 
 
 @pytest.mark.parametrize(
@@ -97,6 +194,15 @@ def test_a_running_poll_hands_over_each_snapshot_it_lists(pod, monkeypatch):
     kept = []
     assert execute.wait_for_campaign(pod, kept.append) == 1
     assert kept == [set(), {0, 2}]
+
+
+def test_poll_reports_each_observed_transition_once(pod, monkeypatch, capsys):
+    replies = [b"running\n0\nphase 1 running\n"] * 2 + [b"running\n0\nphase 1 validating\n", b"ended 0\n"]
+    gateway(monkeypatch, *((0, reply, b"") for reply in replies))
+    kept = []
+    assert execute.wait_for_campaign(pod, kept.append) == 0
+    assert kept == [{0}] * 3
+    assert capsys.readouterr().out.splitlines() == ["campaign-phase-1-running", "campaign-phase-1-validating"]
 
 
 @pytest.mark.parametrize("code", [1, 255])
@@ -235,7 +341,8 @@ def test_poll_stops_immediately_for_a_terminal_workload_or_pod(session, monkeypa
     if phase == "Evicted":
         details["pods"][0].update(phase=phase, reason="node reclaimed")
     else:
-        details.update(phase=phase, conditions=[{"status": "True", "message": "node reclaimed"}])
+        message = "PyTorchJob failed, details: " + "x" * 400 + " node reclaimed"
+        details.update(phase=phase, conditions=[{"status": "True", "message": message}])
     gateway(monkeypatch, (1, b"", b"exec refused"))
     with pytest.raises(ssh.client.SafeRequestError, match=f"exec refused.*{phase}.*node reclaimed"):
         execute.wait_for_campaign(remote, None)
