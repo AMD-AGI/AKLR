@@ -1122,4 +1122,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 4},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4.1-Flash's two Engram projections shrunk to a hash column of 32 a rank and 160 output columns a
+    # rank: two tokens
+    PointSpec(
+        contract_id="deepseek_v41_engram_kv@1.0",
+        axes={"n_tokens": 2, "local_heads": 1, "head_dim": 32, "in_dim": 128, "n_cols": 160, "kv_cols": 640},
+        dtypes={
+            "rows0": "bfloat16",
+            "rows1": "bfloat16",
+            "wkv0": "float8_e4m3fn",
+            "wkv0_scale": "uint8",
+            "wkv1": "float8_e4m3fn",
+            "wkv1_scale": "uint8",
+            "kv": "bfloat16",
+        },
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
 )

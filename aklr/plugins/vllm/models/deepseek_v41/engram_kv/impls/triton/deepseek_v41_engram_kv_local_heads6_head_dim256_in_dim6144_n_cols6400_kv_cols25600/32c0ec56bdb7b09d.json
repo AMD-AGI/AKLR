@@ -1,0 +1,217 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_engram_kv_local_heads6_head_dim256_in_dim6144_n_cols6400_kv_cols25600",
+  "contract_id": "deepseek_v41_engram_kv@1.0",
+  "description": "Both Engram layers' wkv outputs of a step, every rank's columns side by side. Layer i's input x_i [n_tokens, in_dim] is every rank's rows_i, each flattened over its hash columns, side by side in rank order (vLLM's all-gather along the hash columns). Each 32 columns of a token's x_i are MXFP8-quantized as vLLM's activation quant: amax = max(max |x|, 2^-126) in float32, the code s = clamp(ceil(log2(amax / 448)) + 127, 0, 254), the values x * 2^(127 - s) rounded to e4m3, worth that times 2^(s - 127). Rank p's wkv_i [n_cols, in_dim] (e4m3, each 32 x 32 block times 2^(code - 127)) holds w = n_cols / 5 columns of each of the five groups of the output (the four keys, then the value; each group tp_size * w wide): its row g * w + j is the output's column g * tp_size * w + p * w + j. kv[i, t, c] is the sum over in_dim of the dequantized products of token t's quantized x_i and that column's row, in float32, rounded to bf16; the same on every rank.",
+  "op_type": "engram_kv",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of the step, every rank's alike."
+    },
+    "local_heads": {
+      "type": "const",
+      "value": 6,
+      "description": "Hash columns of a rank's shard of an Engram table."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "An embedding row's width."
+    },
+    "in_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "wkv's input width: every rank's hash columns of a token."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 6400,
+      "description": "A rank's wkv output columns: its slice of each key and of the value."
+    },
+    "kv_cols": {
+      "type": "const",
+      "value": 25600,
+      "description": "wkv's whole output: the four keys and the value."
+    },
+    "col_blocks": {
+      "type": "const",
+      "value": 200,
+      "description": "32-blocks of a rank's wkv rows."
+    },
+    "in_blocks": {
+      "type": "const",
+      "value": 192,
+      "description": "32-blocks of wkv's input."
+    }
+  },
+  "attrs": {
+    "tp_size": 4
+  },
+  "inputs": {
+    "rows0": {
+      "shape": [
+        "n_tokens",
+        "local_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's staged embedding rows of Engram layer 0: its hash columns of each token."
+    },
+    "rows1": {
+      "shape": [
+        "n_tokens",
+        "local_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's staged embedding rows of Engram layer 1: its hash columns of each token."
+    },
+    "wkv0": {
+      "shape": [
+        "n_cols",
+        "in_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "This rank's shard of Engram layer 0's wkv: its slice of each key, then of the value."
+    },
+    "wkv0_scale": {
+      "shape": [
+        "col_blocks",
+        "in_blocks"
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 120,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "The E8M0 scale code of each 32 x 32 block of wkv0."
+    },
+    "wkv1": {
+      "shape": [
+        "n_cols",
+        "in_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "This rank's shard of Engram layer 1's wkv: its slice of each key, then of the value."
+    },
+    "wkv1_scale": {
+      "shape": [
+        "col_blocks",
+        "in_blocks"
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 120,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "The E8M0 scale code of each 32 x 32 block of wkv1."
+    }
+  },
+  "outputs": {
+    "kv": {
+      "shape": [
+        2,
+        "n_tokens",
+        "kv_cols"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each layer's wkv output of each token, whole: [layer, token, the keys then the value]."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/model_executor/kernels/linear/mxfp8/rocm_block32_gemm.py (_block32_packed_quant_kernel: the MXFP8\n# activation quant folded into the K loop, the 32 x 32 block-scaled tl.dot_scaled, the s_waitcnt before a flag), as\n# in vLLM 0.35.0; the peer flags and give-up after AKLR's draft_markov_split kernel\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/deepseek_v41/engram_kv: both Engram layers' wkv in one launch, the ranks'\n# quantized rows and output columns exchanged through peer memory (runtime.py) inside it\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"Both Engram layers' wkv outputs of a DeepSeek-V4.1-Flash step, whole on every rank, in one launch a rank.\n\nA rank holds its own shard of each layer's staged rows (its hash columns: a slice of wkv's input) and its own shard\nof each layer's wkv (a slice of each key's and the value's columns), as vLLM's ROCm Engram splits them. Two kinds of\nprogram, every one resident at once:\n\n* a pusher takes a 256-wide tile of the rank's rows of a layer, quantizes it with vLLM's MXFP8 activation quant\n  (``_mxfp8_quant_triton_kernel``'s arithmetic, as vLLM's fused GEMM runs it), stores the e4m3 values and their codes\n  into every peer's ROWS and SCALES, then, once they have landed, its flag into every peer's ROW_FLAGS;\n* a GEMM program takes BLOCK_N of the rank's wkv rows of a layer: first its own slice of the input, its rows\n  quantized in registers as the pushers do, then, once the peers' flags are in, the peers' slices from ROWS; each\n  K tile one ``tl.dot_scaled`` of e4m3 values on their E8M0 codes (the activation's per 32 columns, the weight's per\n  32 x 32 block), summed in float32. Its output columns, rounded to bf16, go to the rank's output and every peer's\n  KV, then, once they have landed, its flag to every peer's KV_FLAGS; once the same program of every peer has\n  flagged, it copies the peers' columns of the block from KV into the output.\n\nEvery flag holds its launch's tag: the program's epoch plus one, each program advancing its own at its end.\nA wait gives up after the group's timeout, records itself in the rank's health words and sets the group's FAILED\nword on every rank (runtime.py); a wait that finds that word set ends too.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\nfrom . import runtime\n\nPUSH_K = 256  # a pusher's tile of the rank's rows\nBLOCK_N = 64  # a GEMM program's wkv rows: one for every token count, so every launch runs the same programs\nTICKS_PER_SECOND = 100_000_000  # s_memrealtime\n\n\n@triton.jit\ndef _clock():\n    \"\"\"s_memrealtime (100 MHz) once it has landed: its counter is lgkmcnt, which Triton's own memrealtime does not\n    wait for (it waits for vmcnt) and so reads a stale register.\"\"\"\n    return tl.inline_asm_elementwise(\"s_memrealtime $0\\n s_waitcnt lgkmcnt(0)\", \"=r\", [], dtype=tl.int64,\n                                     is_pure=False, pack=1)  # fmt: skip\n\n\n@triton.jit\ndef _sleep():\n    \"\"\"A short back-off between a wait's polls.\"\"\"\n    return tl.inline_asm_elementwise(\"s_sleep 1\\n s_mov_b32 $0, 0\", \"=r\", [], dtype=tl.int32, is_pure=False, pack=1)\n\n\n@triton.jit\ndef _stores_landed(x):\n    \"\"\"Every store this thread issued done, then every thread of the program past that point.\"\"\"\n    tl.inline_asm_elementwise(\"s_waitcnt vmcnt(0)\", \"=v,v\", [x], dtype=tl.int32, is_pure=False, pack=1)\n    tl.debug_barrier()\n\n\n@triton.jit\ndef _peer(peers_ptr, table_addr, address, AT: tl.constexpr, DTYPE: tl.constexpr):\n    \"\"\"The peer buffer at ``address`` plus AT as a pointer to DTYPE the compiler knows is 16-byte aligned (an offset\n    from the peer table, a pointer argument at ``table_addr``). Offsetting it by a scalar, then by small non-negative\n    tensor offsets, keeps its loads and stores vectorized.\"\"\"\n    base = peers_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n    return (base + tl.multiple_of(address + AT - table_addr, 16)).to(tl.pointer_type(DTYPE), bitcast=True)\n\n\n@triton.jit\ndef _give_up(own, peers_ptr, tag, TP: tl.constexpr, HEALTH_AT: tl.constexpr, FAILED_AT: tl.constexpr):\n    \"\"\"Record this wait in the rank's health words and set the group's FAILED word on every rank.\"\"\"\n    health = (own + HEALTH_AT).to(tl.pointer_type(tl.int32))\n    tl.store(health + 1, tag, cache_modifier=\".wt\")\n    tl.store(health + 2, tl.program_id(0), cache_modifier=\".wt\")\n    tl.store(health, 1, cache_modifier=\".wt\")\n    for p in tl.static_range(TP):\n        tl.store((tl.load(peers_ptr + p) + FAILED_AT).to(tl.pointer_type(tl.int32)), 1, cache_modifier=\".wt\")\n\n\n@triton.jit\ndef _wait(ptrs, mask, tag, own, peers_ptr, wait_ticks, TP: tl.constexpr, HEALTH_AT: tl.constexpr,\n          FAILED_AT: tl.constexpr):  # fmt: skip\n    \"\"\"Return once every flag at ``ptrs`` (under ``mask``) holds ``tag``; past ``wait_ticks``, or once the group's\n    FAILED word is set, give up.\"\"\"\n    words = tl.load(ptrs, mask=mask, other=tag, volatile=True, cache_modifier=\".cv\")\n    ready = tl.min((words == tag).to(tl.int32))\n    if ready == 0:\n        failed_word = (own + FAILED_AT).to(tl.pointer_type(tl.int32))\n        start = _clock()\n        while ready == 0:\n            _sleep()\n            words = tl.load(ptrs, mask=mask, other=tag, volatile=True, cache_modifier=\".cv\")\n            ready = tl.min((words == tag).to(tl.int32))\n            if ready == 0:\n                late = _clock() - start > wait_ticks\n                failed = tl.load(failed_word, volatile=True, cache_modifier=\".cv\") != 0\n                if late | failed:\n                    _give_up(own, peers_ptr, tag, TP, HEALTH_AT, FAILED_AT)\n                    ready = 1\n\n\n@triton.jit\ndef _quantized(x):\n    \"\"\"vLLM's MXFP8 activation quant of ``x`` [rows, k] (float32): the e4m3 values and each 32 columns' E8M0 code.\"\"\"\n    ROWS: tl.constexpr = x.shape[0]\n    K: tl.constexpr = x.shape[1]\n    xb = tl.reshape(x, (ROWS, K // 32, 32))\n    # amax floored at float32's smallest normal; 448 is e4m3's largest value\n    amax = tl.maximum(tl.max(tl.abs(xb), axis=2), 1.1754943508222875e-38)\n    code = tl.ceil(tl.log2(amax / 448.0)) + 127.0\n    code = tl.minimum(tl.maximum(code, 0.0), 254.0)\n    rescale = tl.exp2(127.0 - code)\n    xq = tl.reshape(xb * rescale[:, :, None], (ROWS, K)).to(tl.float8e4nv)\n    return xq, code.to(tl.uint8)\n\n\n@triton.jit\ndef _push(rows0_ptr, rows1_ptr, rows_stride, peers_ptr, table_addr, rank, n_tokens, tag, pid, TP: tl.constexpr,\n          KL: tl.constexpr, BLOCK_T: tl.constexpr, PUSH_K: tl.constexpr, MAX_TOKENS: tl.constexpr,\n          MAX_IN: tl.constexpr, MAX_IN_BLOCKS: tl.constexpr, MAX_ROW_TILES: tl.constexpr, ROW_FLAGS_AT: tl.constexpr,\n          ROWS_AT: tl.constexpr, SCALES_AT: tl.constexpr):  # fmt: skip\n    \"\"\"A pusher: its tile of the rank's rows of a layer, quantized, into every peer's ROWS and SCALES, then its flag\n    in every peer's ROW_FLAGS.\"\"\"\n    PUSH_TILES: tl.constexpr = KL // PUSH_K\n    t = tl.arange(0, BLOCK_T)\n    t_ok = t < n_tokens\n    layer = pid // PUSH_TILES\n    j = pid - layer * PUSH_TILES\n    if layer == 0:\n        rows_ptr = rows0_ptr\n    else:\n        rows_ptr = rows1_ptr\n    k = tl.arange(0, PUSH_K)\n    x = tl.load(rows_ptr + t[:, None] * rows_stride + j * PUSH_K + k[None, :], mask=t_ok[:, None], other=0.0)\n    xq, codes = _quantized(x.to(tl.float32))\n    xq = xq.to(tl.uint8, bitcast=True)\n    g = tl.arange(0, PUSH_K // 32)\n    first = rank * KL + j * PUSH_K\n    for p in tl.static_range(TP):\n        if p != rank:\n            peer = tl.load(peers_ptr + p)\n            values = _peer(peers_ptr, table_addr, peer, ROWS_AT, tl.uint8) + (layer * MAX_TOKENS * MAX_IN + first)\n            tl.store(values + (t[:, None] * MAX_IN + k[None, :]), xq, mask=t_ok[:, None], cache_modifier=\".wt\")\n            scales = _peer(peers_ptr, table_addr, peer, SCALES_AT, tl.uint8) + (layer * MAX_TOKENS * MAX_IN_BLOCKS\n                                                                                  + first // 32)  # fmt: skip\n            tl.store(scales + (t[:, None] * MAX_IN_BLOCKS + g[None, :]), codes, mask=t_ok[:, None],\n                     cache_modifier=\".wt\")  # fmt: skip\n    _stores_landed(rank)\n    for p in tl.static_range(TP):\n        if p != rank:\n            flags = (tl.load(peers_ptr + p) + ROW_FLAGS_AT).to(tl.pointer_type(tl.int32))\n            tl.store(flags + (layer * TP + rank) * MAX_ROW_TILES + j, tag, cache_modifier=\".wt\")\n\n\n@triton.jit\ndef _project(rows0_ptr, rows1_ptr, rows_stride, w0_ptr, w1_ptr, s0_ptr, s1_ptr, kv_ptr, peers_ptr, table_addr,\n             own, rank, n_tokens, tag, gp, wait_ticks, TP: tl.constexpr, TP_POW2: tl.constexpr, N: tl.constexpr,\n             IN: tl.constexpr, KL: tl.constexpr, WIDTH: tl.constexpr, BLOCK_T: tl.constexpr, BLOCK_N: tl.constexpr,\n             BLOCK_K: tl.constexpr, PUSH_K: tl.constexpr, MAX_TOKENS: tl.constexpr, MAX_IN: tl.constexpr,\n             MAX_IN_BLOCKS: tl.constexpr, MAX_ROW_TILES: tl.constexpr, MAX_PROGRAMS: tl.constexpr,\n             MAX_KV: tl.constexpr, HEALTH_AT: tl.constexpr, FAILED_AT: tl.constexpr, ROW_FLAGS_AT: tl.constexpr,\n             KV_FLAGS_AT: tl.constexpr, ROWS_AT: tl.constexpr, SCALES_AT: tl.constexpr,\n             KV_AT: tl.constexpr):  # fmt: skip\n    \"\"\"A GEMM program: its BLOCK_N wkv rows of a layer on every rank's rows, its columns of the output to every rank,\n    the peers' columns of the block from KV. The weight is the dot's left operand, so that a thread's share of the\n    [BLOCK_N, BLOCK_T] sums runs along the output's columns.\"\"\"\n    PUSH_TILES: tl.constexpr = KL // PUSH_K\n    BLOCKS: tl.constexpr = N // BLOCK_N\n    t = tl.arange(0, BLOCK_T)\n    t_ok = t < n_tokens\n    layer = gp // BLOCKS\n    block = gp - layer * BLOCKS\n    if layer == 0:\n        rows_ptr = rows0_ptr\n        w_ptr = w0_ptr\n        s_ptr = s0_ptr\n    else:\n        rows_ptr = rows1_ptr\n        w_ptr = w1_ptr\n        s_ptr = s1_ptr\n    cols = block * BLOCK_N + tl.arange(0, BLOCK_N)\n    k = tl.arange(0, BLOCK_K)\n    g = tl.arange(0, BLOCK_K // 32)\n    w_rows = w_ptr + cols[:, None].to(tl.int64) * IN + k[None, :]\n    s_rows = s_ptr + (cols[:, None] // 32) * (IN // 32) + g[None, :]\n    acc = tl.zeros((BLOCK_N, BLOCK_T), dtype=tl.float32)\n    # this rank's slice of the input: its rows, quantized here\n    for k0 in range(0, KL, BLOCK_K):\n        x = tl.load(rows_ptr + t[:, None] * rows_stride + k0 + k[None, :], mask=t_ok[:, None], other=0.0)\n        xq, xs = _quantized(x.to(tl.float32))\n        kg = rank * KL + k0\n        w = tl.load(w_rows + kg)\n        ws = tl.load(s_rows + kg // 32)\n        acc = tl.dot_scaled(w, ws, \"e4m3\", xq.T, xs, \"e4m3\", acc=acc)\n    # the peers' slices, once their rows are in\n    src = tl.arange(0, TP_POW2)\n    tiles = tl.arange(0, MAX_ROW_TILES)\n    row_flags = (own + ROW_FLAGS_AT).to(tl.pointer_type(tl.int32)) + layer * TP * MAX_ROW_TILES\n    wanted = ((src[:, None] < TP) & (src[:, None] != rank)) & (tiles[None, :] < PUSH_TILES)\n    _wait(row_flags + src[:, None] * MAX_ROW_TILES + tiles[None, :], wanted, tag, own, peers_ptr, wait_ticks, TP,\n          HEALTH_AT, FAILED_AT)  # fmt: skip\n    values = _peer(peers_ptr, table_addr, own, ROWS_AT, tl.uint8) + layer * MAX_TOKENS * MAX_IN\n    scales = _peer(peers_ptr, table_addr, own, SCALES_AT, tl.uint8) + layer * MAX_TOKENS * MAX_IN_BLOCKS\n    x_at = t[:, None] * MAX_IN + k[None, :]\n    xs_at = t[:, None] * MAX_IN_BLOCKS + g[None, :]\n    SLICE_TILES: tl.constexpr = KL // BLOCK_K\n    for i in range(0, (TP - 1) * SLICE_TILES):\n        s = (rank + 1 + i // SLICE_TILES) % TP\n        kg = s * KL + (i % SLICE_TILES) * BLOCK_K\n        xq = tl.load((values + kg) + x_at, mask=t_ok[:, None], other=0, cache_modifier=\".cv\")\n        xs = tl.load((scales + kg // 32) + xs_at, mask=t_ok[:, None], other=0, cache_modifier=\".cv\")\n        w = tl.load(w_rows + kg)\n        ws = tl.load(s_rows + kg // 32)\n        acc = tl.dot_scaled(w, ws, \"e4m3\", xq.to(tl.float8e4nv, bitcast=True).T, xs, \"e4m3\", acc=acc)\n    y = acc.to(tl.bfloat16)\n    # the block's columns of the whole output: group block // (WIDTH // BLOCK_N), this rank's slice of it (no\n    # remainders: the compiler then knows the columns' alignment)\n    KV_COLS: tl.constexpr = TP * N\n    group = block // (WIDTH // BLOCK_N)\n    column = group * TP * WIDTH + (block - group * (WIDTH // BLOCK_N)) * BLOCK_N\n    out = kv_ptr + (layer * n_tokens * KV_COLS + column)\n    out_at = t[None, :] * KV_COLS + tl.arange(0, BLOCK_N)[:, None]\n    t_out = t_ok[None, :]\n    tl.store((out + rank * WIDTH) + out_at, y, mask=t_out)\n    stage_at = t[None, :] * MAX_KV + tl.arange(0, BLOCK_N)[:, None]\n    first = layer * MAX_TOKENS * MAX_KV + column\n    for p in tl.static_range(TP):\n        if p != rank:\n            stage = _peer(peers_ptr, table_addr, tl.load(peers_ptr + p), KV_AT, tl.bfloat16)\n            tl.store((stage + (first + rank * WIDTH)) + stage_at, y, mask=t_out, cache_modifier=\".wt\")\n    _stores_landed(rank)\n    for p in tl.static_range(TP):\n        if p != rank:\n            flags = (tl.load(peers_ptr + p) + KV_FLAGS_AT).to(tl.pointer_type(tl.int32))\n            tl.store(flags + rank * MAX_PROGRAMS + gp, tag, cache_modifier=\".wt\")\n    kv_flags = (own + KV_FLAGS_AT).to(tl.pointer_type(tl.int32))\n    _wait(kv_flags + src * MAX_PROGRAMS + gp, (src < TP) & (src != rank), tag, own, peers_ptr, wait_ticks, TP,\n          HEALTH_AT, FAILED_AT)  # fmt: skip\n    stage = _peer(peers_ptr, table_addr, own, KV_AT, tl.bfloat16) + first\n    for p in tl.static_range(TP):\n        if p != rank:\n            v = tl.load((stage + p * WIDTH) + stage_at, mask=t_out, cache_modifier=\".cv\")\n            tl.store((out + p * WIDTH) + out_at, v, mask=t_out)\n\n\n@triton.jit(do_not_specialize=[\"n_tokens\", \"rank\", \"wait_ticks\", \"active\"])\ndef _engram_kv_kernel(\n    rows0_ptr,  # [n_tokens, KL] this rank's rows of each layer\n    rows1_ptr,\n    rows_stride,\n    w0_ptr,  # [N, IN] this rank's wkv shard of each layer, e4m3\n    w1_ptr,\n    s0_ptr,  # [N / 32, IN / 32] its E8M0 block codes\n    s1_ptr,\n    kv_ptr,  # [2, n_tokens, TP * N], contiguous\n    peers_ptr,  # [TP] int64: every rank's peer buffer\n    table_addr,  # peers_ptr's address\n    rank,\n    n_tokens,\n    wait_ticks,\n    active,\n    TP: tl.constexpr,\n    TP_POW2: tl.constexpr,\n    N: tl.constexpr,\n    IN: tl.constexpr,\n    KL: tl.constexpr,\n    WIDTH: tl.constexpr,\n    BLOCK_T: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    PUSH_K: tl.constexpr,\n    MAX_TOKENS: tl.constexpr,\n    MAX_IN: tl.constexpr,\n    MAX_IN_BLOCKS: tl.constexpr,\n    MAX_ROW_TILES: tl.constexpr,\n    MAX_PROGRAMS: tl.constexpr,\n    MAX_KV: tl.constexpr,\n    HEALTH_AT: tl.constexpr,\n    FAILED_AT: tl.constexpr,\n    EPOCHS_AT: tl.constexpr,\n    ROW_FLAGS_AT: tl.constexpr,\n    KV_FLAGS_AT: tl.constexpr,\n    ROWS_AT: tl.constexpr,\n    SCALES_AT: tl.constexpr,\n    KV_AT: tl.constexpr,\n):\n    if active == 0:  # the compile's empty launch\n        return\n    N_PUSH: tl.constexpr = 2 * (KL // PUSH_K)\n    pid = tl.program_id(0)\n    own = tl.load(peers_ptr + rank)\n    epoch = (own + EPOCHS_AT).to(tl.pointer_type(tl.int32)) + pid\n    tag = tl.load(epoch, volatile=True, cache_modifier=\".cv\") + 1\n    if pid < N_PUSH:\n        _push(rows0_ptr, rows1_ptr, rows_stride, peers_ptr, table_addr, rank, n_tokens, tag, pid, TP, KL, BLOCK_T,\n              PUSH_K, MAX_TOKENS, MAX_IN, MAX_IN_BLOCKS, MAX_ROW_TILES, ROW_FLAGS_AT, ROWS_AT, SCALES_AT)\n    else:\n        _project(rows0_ptr, rows1_ptr, rows_stride, w0_ptr, w1_ptr, s0_ptr, s1_ptr, kv_ptr, peers_ptr, table_addr,\n                 own, rank, n_tokens, tag, pid - N_PUSH, wait_ticks, TP, TP_POW2, N, IN, KL, WIDTH, BLOCK_T, BLOCK_N,\n                 BLOCK_K, PUSH_K, MAX_TOKENS, MAX_IN, MAX_IN_BLOCKS, MAX_ROW_TILES, MAX_PROGRAMS, MAX_KV, HEALTH_AT,\n                 FAILED_AT, ROW_FLAGS_AT, KV_FLAGS_AT, ROWS_AT, SCALES_AT, KV_AT)\n    tl.store(epoch, tag, cache_modifier=\".wt\")\n\n\ndef _config(n_tokens):\n    \"\"\"(BLOCK_T, BLOCK_K, num_warps, num_stages) of a step's tokens.\"\"\"\n    if n_tokens <= 16:\n        return 16, 512, 4, 3\n    if n_tokens <= 32:\n        return 32, 512, 4, 2\n    return 64, 256, 4, 2\n\n\ndef run(*, rows0, rows1, wkv0, wkv0_scale, wkv1, wkv1_scale, tp_size, kv):\n    \"\"\"kv: both layers' whole wkv outputs; every rank of the group calls it with the same tokens.\"\"\"\n    n_tokens, local_heads, head_dim = rows0.shape\n    n, in_dim = wkv0.shape\n    kl = local_heads * head_dim\n    width = n // 5\n    block_t, block_k, num_warps, num_stages = _config(n_tokens)\n    assert rows1.shape == rows0.shape and wkv1.shape == wkv0.shape and in_dim == kl * tp_size\n    assert rows0.stride()[1:] == (head_dim, 1) and rows1.stride() == rows0.stride()\n    assert kv.shape == (2, n_tokens, n * tp_size) and kv.is_contiguous()\n    assert 1 <= n_tokens <= runtime.MAX_TOKENS and in_dim <= runtime.MAX_IN and n * tp_size <= runtime.MAX_KV\n    assert tp_size <= runtime.MAX_TP and kl % PUSH_K == 0 and kl % block_k == 0 and width % BLOCK_N == 0\n    grid = (2 * (kl // PUSH_K) + 2 * (n // BLOCK_N),)\n    assert kl // PUSH_K <= runtime.MAX_ROW_TILES and grid[0] <= runtime.MAX_PROGRAMS\n    device = rows0.device\n    # the group the caller set up (vLLM's route), else one over torch.distributed's default group\n    group = runtime.GROUPS.get(device) or runtime.default_group(device.index)\n    args = (\n        rows0, rows1, rows0.stride(0), wkv0, wkv1, wkv0_scale, wkv1_scale, kv,\n        group.peer_table, group.peer_table.data_ptr(), group.rank, n_tokens,\n        int(group.wait_seconds * TICKS_PER_SECOND),\n    )  # fmt: skip\n    consts = dict(\n        TP=tp_size,\n        TP_POW2=max(2, triton.next_power_of_2(tp_size)),\n        N=n,\n        IN=in_dim,\n        KL=kl,\n        WIDTH=width,\n        BLOCK_T=block_t,\n        BLOCK_N=BLOCK_N,\n        BLOCK_K=block_k,\n        PUSH_K=PUSH_K,\n        MAX_TOKENS=runtime.MAX_TOKENS,\n        MAX_IN=runtime.MAX_IN,\n        MAX_IN_BLOCKS=runtime.MAX_IN_BLOCKS,\n        MAX_ROW_TILES=runtime.MAX_ROW_TILES,\n        MAX_PROGRAMS=runtime.MAX_PROGRAMS,\n        MAX_KV=runtime.MAX_KV,\n        HEALTH_AT=runtime.HEALTH_AT,\n        FAILED_AT=runtime.FAILED_AT,\n        EPOCHS_AT=runtime.EPOCHS_AT,\n        ROW_FLAGS_AT=runtime.ROW_FLAGS_AT,\n        KV_FLAGS_AT=runtime.KV_FLAGS_AT,\n        ROWS_AT=runtime.ROWS_AT,\n        SCALES_AT=runtime.SCALES_AT,\n        KV_AT=runtime.KV_AT,\n        num_warps=num_warps,\n        num_stages=num_stages,\n    )\n    build = (block_t, tp_size, n, in_dim, kl)\n    if build not in group.warmed:\n        # the build's first launch compiles it: an empty one on every rank, then every rank past it, so that no\n        # rank's first real launch waits on another's compile\n        _engram_kv_kernel[grid](*args, 0, **consts)\n        group.warmed.add(build)\n        runtime.every_rank_compiled(group, build)\n    _engram_kv_kernel[grid](*args, 1, **consts)\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/peer.py (PeerBuffer, tp_agree; itself adapted from\n# ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276, through AKLR's kimi_k3_latent_moe_tail runtime\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/deepseek_v41/engram_kv: the regions of the Engram projections' exchange (the\n# ranks' quantized rows and output columns, their flags, the launch epoch) in one uncached buffer\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"What the Engram projections' kernel keeps per rank between calls: one uncached buffer that every rank of the group\nhas mapped (``peer_table``, the ranks' base addresses). Every word the ranks' programs hand each other lives in it,\nuncached, so that a program reads what a peer's program wrote without a cache fence:\n\n    HEALTH     RECORD_WORDS int32                       this rank's give-up record: given up, tag, program\n    FAILED     int32                                    the group's FAILED word, set on every rank by any rank\n    EPOCHS     [MAX_PROGRAMS] int32                     each program's launches so far: the next one's tag\n    ROW_FLAGS  [LAYERS][MAX_TP][MAX_ROW_TILES] int32    a peer's tile of quantized rows landed\n    KV_FLAGS   [MAX_TP][MAX_PROGRAMS] int32             a peer's program's output columns landed\n    ROWS       [LAYERS][MAX_TOKENS][MAX_IN] u8          the peers' quantized rows (e4m3)\n    SCALES     [LAYERS][MAX_TOKENS][MAX_IN_BLOCKS] u8   their E8M0 codes\n    KV         [LAYERS][MAX_TOKENS][MAX_KV] bf16        the peers' output columns\n\nA flag holds the tag of the launch that set it, so nothing is ever zeroed between calls: a launch's\nprograms all run on every rank (the grid depends only on the weights' shapes), each advances its own epoch, and so\nevery rank's epochs advance together as long as every rank launches the kernel the same number of times, which the\ncaller ensures by declining alike on every rank. Nothing needs a second copy by launch parity: a peer writes a\nlaunch's rows and columns into this rank's buffer only once this rank has pushed its rows of that launch, past its\nreads of the one before.\n\nA rank whose in-kernel wait gives up (``WAIT_SECONDS``) records the wait in its health words and sets the group's\nFAILED word in every rank's buffer; a wait that ends because that word is set does the same. The word is sticky:\na rank's own copy (``EngramGroup.failed_word``), read after its step's launches, says whether its step saw one.\n\nThe group is set up collectively, once a device: by the caller over its group (vLLM's route, over vLLM's TP group,\nthrough ``setup`` before its first call), else by the kernel's first call over torch.distributed's default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"EPOCHS_AT\",\n    \"FAILED_AT\",\n    \"GROUPS\",\n    \"HEALTH_AT\",\n    \"KV_AT\",\n    \"KV_FLAGS_AT\",\n    \"LAYERS\",\n    \"MAX_IN\",\n    \"MAX_IN_BLOCKS\",\n    \"MAX_KV\",\n    \"MAX_PROGRAMS\",\n    \"MAX_ROW_TILES\",\n    \"MAX_TOKENS\",\n    \"MAX_TP\",\n    \"PEER_BYTES\",\n    \"ROW_FLAGS_AT\",\n    \"ROWS_AT\",\n    \"SCALES_AT\",\n    \"WAIT_SECONDS\",\n    \"EngramGroup\",\n    \"Hip\",\n    \"default_group\",\n    \"every_rank_compiled\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\n\nLAYERS = 2  # the Engram layers a launch projects\nMAX_TP = 8  # ranks of the group\nMAX_TOKENS = 64  # tokens a launch\nMAX_IN = 8192  # wkv's input width\nMAX_IN_BLOCKS = MAX_IN // 32\nMAX_ROW_TILES = 64  # tiles of a rank's quantized rows of a layer\nMAX_PROGRAMS = 2048  # programs a launch\nMAX_KV = 1 << 15  # wkv's whole output width\nRECORD_WORDS = 8  # a health record: given up, tag, program\n\nHEALTH_AT = 0\nFAILED_AT = HEALTH_AT + 64\nEPOCHS_AT = 4096\nROW_FLAGS_AT = EPOCHS_AT + MAX_PROGRAMS * 4\nKV_FLAGS_AT = ROW_FLAGS_AT + LAYERS * MAX_TP * MAX_ROW_TILES * 4\nROWS_AT = 1 << 17\nSCALES_AT = ROWS_AT + LAYERS * MAX_TOKENS * MAX_IN\nKV_AT = 1 << 21\nPEER_BYTES = KV_AT + LAYERS * MAX_TOKENS * MAX_KV * 2\nWAIT_SECONDS = 10  # an in-kernel wait gives up after this long\n\n# each device's group state, the one ``setup`` made\nGROUPS: dict[torch.device, EngramGroup] = {}\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group, or None for one rank) passed ``ok``; every rank must\n    call it at the same point.\"\"\"\n    if group is None:\n        return ok\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The HIP runtime calls of uncached IPC memory, through the runtime torch has loaded.\"\"\"\n\n    HANDLE_BYTES = 64\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipMemcpyAsync\", [void_p, void_p, ctypes.c_size_t, ctypes.c_int, void_p]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n                (\"hipIpcCloseMemHandle\", [void_p]),\n                (\"hipFree\", [void_p]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @classmethod\n    def alloc_uncached(cls, nbytes: int) -> int:\n        \"\"\"Zeroed uncached device memory on the current device, whole pages (IPC handles of uncached memory need\n        them); the zeros land before a peer can map it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        nbytes = -(-nbytes // 4096) * 4096\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), nbytes, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, nbytes), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def copy_word(cls, host: torch.Tensor, address: int, stream: int) -> None:\n        \"\"\"The int32 at device ``address`` into ``host`` (one pinned int32), queued on ``stream``.\"\"\"\n        lib, d2h = cls.lib(), 2  # hipMemcpyDeviceToHost\n        err = lib.hipMemcpyAsync(ctypes.c_void_p(host.data_ptr()), ctypes.c_void_p(address), 4, d2h,\n                                 ctypes.c_void_p(stream))  # fmt: skip\n        cls.check(err, \"hipMemcpyAsync\")\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, cls.HANDLE_BYTES)\n        cls.check(\n            cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\"\n        )\n        return int(ptr.value)\n\n    @classmethod\n    def close(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipIpcCloseMemHandle(ctypes.c_void_p(ptr)), \"hipIpcCloseMemHandle\")\n\n    @classmethod\n    def free(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipFree(ctypes.c_void_p(ptr)), \"hipFree\")\n\n\ndef _all_gather_objects(obj: Any, group: Any) -> list[Any]:\n    \"\"\"``obj`` of every rank of ``group``, in group-rank order (CPU broadcasts).\"\"\"\n    ranks = dist.get_process_group_ranks(group)\n    objs = [[None] for _ in ranks]\n    objs[dist.get_rank(group)][0] = obj\n    for i, global_rank in enumerate(ranks):\n        dist.broadcast_object_list(objs[i], src=global_rank, group=group, device=\"cpu\")\n    return [o[0] for o in objs]\n\n\nclass EngramGroup:\n    \"\"\"One rank's state of the kernel's group, made by ``setup``: what its launches read and write.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, peer_table: torch.Tensor, local: int,\n                 hip: Any) -> None:  # fmt: skip\n        self.cpu_group, self.rank, self.world, self.hip = cpu_group, rank, world, hip\n        self.peer_table = peer_table\n        # this rank's group FAILED word, the address a step's check reads (``hip.copy_word``)\n        self.failed_word = local + FAILED_AT\n        # the kernel's wait timeout (a caller lengthens it) and the builds compiled on every rank\n        self.wait_seconds = WAIT_SECONDS\n        self.warmed: set[Any] = set()\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device, hip: Any = Hip) -> EngramGroup | None:\n    \"\"\"This rank's group state, made collectively: every rank of ``cpu_group`` (a CPU process group of the ``world``\n    ranks, ``rank`` this one's) must call it at the same point. None on every rank when any rank cannot take part\n    (more ranks than the kernel's packets hold, a failed allocation, export or mapping); an earlier group of the device\n    is kept. ``hip`` makes the HIP calls (``Hip``'s).\n\n    The ranks agree after each step that can fail on one rank alone, before any of them goes on to the next\n    collective: a rank that skipped one the others entered would leave them waiting in it for ever.\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    failure = None if 1 <= world <= MAX_TP else RuntimeError(f\"{world} ranks, past the kernel's {MAX_TP}\")\n    if not _agreed(failure, cpu_group, \"the group check\"):\n        return None\n    local = handle = None\n    try:\n        with torch.cuda.device(device):\n            local = hip.alloc_uncached(PEER_BYTES)\n        handle = hip.handle(local) if world > 1 else None\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"allocating or exporting the peer buffer\"):\n        _release(hip, [], local)\n        return None\n    handles = _all_gather_objects(handle, cpu_group) if world > 1 else [None]\n    opened, group = [], None\n    try:\n        addresses = []\n        with torch.cuda.device(device):\n            for peer, peer_handle in enumerate(handles):\n                if peer == rank:\n                    addresses.append(local)\n                else:\n                    opened.append(hip.open(peer_handle))\n                    addresses.append(opened[-1])\n        table = torch.tensor(addresses, dtype=torch.int64, device=device)\n        group = EngramGroup(cpu_group, rank, world, table, local, hip)\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"mapping the peers' buffers\"):\n        _release(hip, opened, local)\n        return None\n    GROUPS[device] = group\n    return group\n\n\ndef _release(hip: Any, opened: list[int], local: int | None) -> None:\n    \"\"\"Unmap ``opened`` and free ``local`` after the ranks agreed to give up: a failure here is only logged, as no\n    rank waits on this one any more.\"\"\"\n    try:\n        for base in opened:\n            hip.close(base)\n        if local:\n            hip.free(local)\n    except Exception as e:\n        _LOGGER.warning(\"Engram projections: releasing the peer memory failed (%r)\", e)\n\n\ndef _agreed(failure: BaseException | None, cpu_group: Any, what: str) -> bool:\n    \"\"\"Whether no rank's ``failure`` is set (every rank calls it at the same point); the warning where one is.\"\"\"\n    if tp_agree(failure is None, cpu_group):\n        return True\n    _LOGGER.warning(\"Engram projections: %s failed on %s rank (%r); the kernel is off\",\n                    what, \"this\" if failure else \"another\", failure)  # fmt: skip\n    return False\n\n\n@functools.cache\ndef default_group(device_index: int) -> EngramGroup:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call that no\n    caller set a group up for (validation's ranks, a process each in the default group, which calls the kernel's\n    Points in the same order on every rank): set up collectively, as ``setup``.\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    group = setup(dist.group.WORLD, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(\"Engram projections: the group's peer memory could not be set up\")\n    return group\n\n\n@functools.cache\ndef every_rank_compiled(group: EngramGroup, launch: Any) -> None:\n    \"\"\"Every rank of ``group`` past its first launch of ``launch``, the empty one that compiled it: no rank's first\n    real launch then waits on another rank's compile (a barrier on the group's CPU group, once a build).\"\"\"\n    tp_agree(True, group.cpu_group)\n"
+      }
+    ]
+  }
+}

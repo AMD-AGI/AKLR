@@ -421,6 +421,36 @@ model.
   `deepseek_v41_compressed_slots@1.0`, `deepseek_v41_embedding@1.0`, `deepseek_v41_draft_context_kv@1.0`,
   `deepseek_v41_draft_inputs@1.0`, `deepseek_v41_draft_swa_meta@1.0` (the draft's groups).
 
+## DeepSeek-V4.1-Flash's Engram projections on vLLM
+
+`vllm/models/deepseek_v41/engram_kv/`, an op (`deepseek_v41_engram_kv@1.0`) and two routes on vLLM 0.35.0's ROCm
+Engram (`models/deepseek_v41/amd/engram.py`, `RocmEngram`), TP4 on gfx950 with `--monokernel`. vLLM runs about
+sixteen launches at each of the two Engram layers (1 and 14): the all-gather of the staged rows, the rank's shard of
+the MXFP8 wkv GEMM, the gate's partial sums, their all-gather and the gate's finish. The projection reads only the
+step's hash ids, so the op runs both layers' at the model's prologue, once the second layer's rows are staged
+(`Engram.prepare_embeddings`), in one Triton launch a rank: pushers quantize the rank's rows (vLLM's MXFP8 activation
+quant) into every peer's uncached buffer, the GEMM programs sum the rank's own slice while those land, then the
+peers', and put their bf16 columns to every peer; every rank keeps both layers' whole outputs. Each layer's
+`Engram.forward` then runs vLLM's own unsharded gate (the base `Engram._post_wkv`, one launch, no exchange) on its
+kept output.
+
+- Taken: steps of 1 to 48 tokens. Measured 2.5x vLLM's two all-gathers and GEMMs at 6 tokens (28 us against
+  70 us), 1.2x at 48; the gate's partial sums, their all-gather and its finish are saved on top. In a c1 step
+  (DSpark k5) the two layers' 14 Engram kernels (about 95 us) become 3 (about 46 us); e2e TP4 at AL 4.07, 8k/1k,
+  c1: 1102 -> 1114 tok/s/user, 2207 -> 2222 tok/s/chip (four runs each); c8 at par.
+- Numerics: vLLM's quant and dot (`tl.dot_scaled` on the e4m3 values and their E8M0 codes, float32 sums), bit for
+  bit vLLM's GEMM on the checkpoint's weights at 1 to 48 tokens; at 8 tokens and fewer vLLM's tiny-M kernel sums in
+  another order, so on other weights a few outputs of thousands are a bf16 rounding apart. The unsharded gate sums
+  each token's dim in one program where the sharded one adds four ranks' partial sums: about five outputs in a
+  million are a bf16 rounding apart, each as far from a float64 gate as vLLM's.
+- Left to vLLM: sequence parallelism, a DP-sharded or offloaded table, a model's own column gather, a projection
+  other than the row-major 32 x 32 block-scaled MXFP8 GEMM, a TP group other than four, and steps of more tokens.
+- The ranks agree: the kernel waits on every rank of the group inside itself, so each decision reads what is the
+  same on every rank (the model's configuration and its two Engram layers', agreed at the first step that gets to
+  them, the step's tokens, and the dispatcher's verdict, agreed at a key's first call).
+- With `--monokernel` off vLLM's standard forward runs, and the routes are never reached.
+- `AKLR_DISABLE=deepseek_v41_engram_kv@1.0` turns it off.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:
