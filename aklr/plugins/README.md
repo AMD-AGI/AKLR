@@ -506,6 +506,47 @@ first eager call it serves and agreed by the TP ranks (out of memory on any rank
   norm the op does not take, and the dispatcher's declines.
 - `AKLR_DISABLE=deepseek_v41_draft_head@1.0` turns it off.
 
+## DeepSeek-V4.1-Flash's prefill all-reduces beside the layer's work on vLLM, a route with no op behind it
+
+`vllm/models/deepseek_v41/prefill_overlap.py` (vLLM 0.35.0, MI355X TP4). A decoder layer of a prefill step sums
+two partials over the TP group, wo_b's and the MoE's, `[rows, 5120]` bf16 each; vLLM runs each in line, through
+RCCL from 6554 rows (past aiter's 64 MiB cap): 1.6 ms each at 16384 rows, some 40% of a layer, with the compute
+units idle. Under vLLM's SWA bounded replay the first 20 layers run on every row of a step. From 8192 rows
+(`MIN_ROWS`) the route runs a layer's attention as vLLM does, then the rest by chunks of about 4096 rows
+(`CHUNK_ROWS`): wo_a and wo_b of every chunk, then each chunk's FFN seam and MoE, every chunk's two sums through
+vLLM's RCCL communicator on a side stream while the layer's stream runs the next chunk's work. It changes when
+vLLM's kernels run and on how many rows, not which, so it has no contract and no `aklr validate`; it is checked
+against vLLM's layer in its tests and by running the model.
+
+- Measured in one server (MI355X x4, DSpark k5, `--monokernel`), the route turned off and on between runs: prefill
+  bursts of 8192-token prompts, 16384-row steps 186 -> 167 ms (88k -> 98k prompt tokens/s), 8192-row steps 126 ->
+  121 ms (TTFT). e2e on one node (8k/1k, warm JIT cache, a fresh server each, two of each), AKLR on without and
+  with the route, tok/s/chip and P90 interactivity (tok/s/user): c48 12093 / 10740 -> 12738 / 12704 and 116.7 /
+  113.5 -> 123.2 / 123.3 (the 10740 with three FlyDSL builds during the run; the warm-up c48 runs before them,
+  11924 / 11942 -> 12492 / 12531); c16 8413 / 8404 -> 8762 / 8691 and 249.2 / 249.4 -> 262.2 / 259.0; c8 6044 /
+  6132 -> 6265 / 6264; c4 and c1 alike (c1 TTFT 127 / 124 -> 122 / 122 ms). gsm8k with 50 shots (prompts of 33k
+  to 43k characters), 16 at a time, strict-match 0.9757 -> 0.9735 (5 questions lost, 2 gained); 5 shots, 8 at a
+  time, with the route 0.9742.
+- Chunks: each costs the MoE another pass over its experts' weights (by chunks on one stream a 16384-row step is
+  205 ms). Three or four chunks a 16384-row step served best, five gained 1% and six lost 12%; the MoE by fewer
+  chunks than the projections gained nothing, nor 2048-row chunks. aiter's custom all-reduce on the side stream (the
+  float32 sum, vLLM's under 64 MiB) gained nothing: it takes compute units from the layer's work.
+- Not vLLM's bit for bit. The sums: RCCL's order of an element's four terms depends on the message's size and the
+  element's place in it, so vLLM's own sum of a row differs between step sizes. On 16384-row steps of the server
+  (every layer, rank and step of a burst), a chunk's RCCL sum against vLLM's whole one: 34% of the elements differ,
+  relative L2 3.2e-3; vLLM's own sum of the same chunk (aiter's, a step under 6554 rows) 32% and 2.9e-3. The
+  chunked wo_a and wo_b, and the residual the seam writes, are bitwise vLLM's; the seam's float32 mixes are 1e-7
+  apart and 0.0014% of its bf16 layer inputs a step apart (its kernel sums by the call's rows); the MoE's outputs
+  on the same input are 0.005% apart (a few router near-ties, up to 0.034%).
+- Left to vLLM: steps of fewer rows, CUDA graph capture and piecewise graphs, the first layer, sequence
+  parallelism and MegaMoE, a seam that is not aiter's fused one with the norm folded in (gfx942's), TP 1 and a TP
+  group without vLLM's RCCL communicator. Every decision reads what the ranks have alike, so they call the same
+  sums in the same order.
+- Tests: `tests/plugins/vllm/test_deepseek_v41_prefill_overlap.py`, vLLM's layer written with stand-ins exact row by
+  row and a side stream that runs only when waited for, against the route's, bit for bit.
+- `AKLR_DISABLE=deepseek_v41_prefill_overlap@1.0` turns it off (it has no contract: the id names it for that
+  alone).
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:
