@@ -1,0 +1,22 @@
+{
+ "schema": 1,
+ "id": "e2e",
+ "title": {
+  "en": "Daily end-to-end performance",
+  "zh": "端到端性能"
+ },
+ "path": "index.html",
+ "updated_at": "2026-12-14T00:09:09Z",
+ "last_run": {
+  "run_id": "49115604123",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49115604123",
+  "commit": "b5ee350e8fa2c0adb4321eea5dc7987d1a95e97f",
+  "ref": "refs/heads/main",
+  "event": "schedule"
+ },
+ "targets": 10,
+ "status_counts": {
+  "ok": 5,
+  "failed": 5
+ }
+}
