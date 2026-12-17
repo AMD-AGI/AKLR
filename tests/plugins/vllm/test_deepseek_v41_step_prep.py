@@ -32,6 +32,7 @@ from aklr.plugins.vllm.models.deepseek_v41.step_prep import (
     compressed_slots,
     context_kv,
     embedding,
+    head_rows,
     inputs,
     speculators,
     swa_meta,
@@ -52,6 +53,8 @@ TOKEN_MAP = ROUTES["vllm.v1.attention.ops.metadata.compute_token_to_req_indices"
 RUNNER = "vllm.v1.worker.gpu.model_runner"
 UPLOAD = ROUTES[f"{RUNNER}.async_tensor_h2d"]
 SLOTS = ROUTES["vllm.models.deepseek_v41.sparse_mla.get_compressed_slot_mapping"]
+CAPTURE = ROUTES[f"{RUNNER}.GPUModelRunner.capture_model"]
+FINAL_NORM = ROUTES["vllm.model_executor.layers.layernorm.RMSNorm.forward_native"]
 
 HIDDEN, Q_LORA, KV, ROWS, LAYERS = 8, 4, 4, 6, 3
 HEADS, HEAD_DIM, PADDED_HEADS, EPS = 2, 4, 16, 1e-6
@@ -314,6 +317,209 @@ def test_other_caches_and_slot_mappings_are_vllms(vllm, monkeypatch):
     env.reset_cache("AKLR_DISABLE")
     assert PRECOMPUTE(model, main_x, positions, slots) is FallbackReason.DISABLED
     assert vllm.inserts == []
+
+
+# ---- the context step: the three layers' K/V in one GEMM and one insert ------------------------------------------
+
+V41_Q_LORA, V41_KV, BLOCK, PAD = 1280, 512, 32, 64
+# a token's bytes in a block of V4.1's MXFP8 records, of V4's (448 fp8, 64 bf16 and 8 scale bytes)
+TOKEN_BYTES = {True: 528, False: 584}
+
+
+def exact_gemm(rows, weight):
+    """A GEMM whose every output element is the same sum wherever its weight row sits (exact in float64 here)."""
+    return (rows.double() @ weight.double().T).to(BF16)
+
+
+class V41Linear(Linear):
+    """A draft layer's fused_wqa_wkv of V4.1-Flash's rows (q_lora_rank 1280 and 512 K/V), weights of its own:
+    [q_lora | kv] of its input rows, the GEMM of the MXFP8 copy's data where it is given one."""
+
+    def __init__(self, kernel, layer):
+        super().__init__(kernel, layer)
+        generator = torch.Generator().manual_seed(layer)
+        self.weight = torch.randint(
+            0, 4, (V41_Q_LORA + V41_KV, HIDDEN), generator=generator, dtype=torch.uint8
+        )
+        self.weight_scale = torch.zeros((V41_Q_LORA + V41_KV) // 32, 1, dtype=torch.uint8)
+        self.weight_preshuffled = self.weight
+
+    def __call__(self, x):
+        self.given.append(x)
+        return exact_gemm(x if torch.is_tensor(x) else x.data, self.weight), None
+
+
+class KvNorm:
+    """A layer's kv_norm (vLLM's RMSNorm) as the route reads it: its weight times the rows."""
+
+    has_weight, variance_size_override = True, None
+
+    def __init__(self, layer):
+        self.weight = torch.full((V41_KV,), 1.0 + layer).to(BF16)
+        self.variance_epsilon = 1e-6 * (layer + 1)
+
+    def __call__(self, kv):
+        return kv * self.weight
+
+
+class DraftModel(SimpleNamespace):
+    """DSparkDeepseekV4Model as a key: hashed by identity, weakly referenced."""
+
+    __hash__ = object.__hash__
+
+
+@pytest.fixture
+def layers(monkeypatch, vllm):
+    """V4.1-Flash's draft layers on gfx950, AITER's GEMM of 32x32 block scales (``gemms``: what it was given, the
+    weight's rows) and the launch of the layers' inserts (``launches``), which writes ``skew`` into its first cache
+    where it is not 0."""
+    state = SimpleNamespace(gemms=[], launches=[], skew=0, gemm_skew=0, arch="gfx950:sramecc+:xnack-")
+
+    def gemm(x, x_scale, weight, weight_scale, out_dtype, preshuffled):
+        state.gemms.append((weight.shape, weight_scale.shape, out_dtype, preshuffled is weight))
+        return exact_gemm(x, weight) + state.gemm_skew
+
+    def launch(kv, weights, eps, positions, cos_sin, caches, slots, block_size, mxfp8):
+        state.launches.append(
+            SimpleNamespace(
+                kv=kv.clone(),
+                weights=weights,
+                eps=eps,
+                positions=positions,
+                cos_sin=cos_sin,
+                caches=caches,
+                slots=slots,
+                block_size=block_size,
+                mxfp8=mxfp8,
+            )
+        )
+        if state.skew:
+            caches[0].view(-1)[0] = state.skew
+
+    monkeypatch.setitem(
+        sys.modules,
+        "vllm.model_executor.kernels.linear.mxfp8.rocm_block32_gemm",
+        module("rocm_block32_gemm", rocm_mxfp8_block32_gemm=gemm),
+    )
+    kernels = module("kernels", context_kv=launch)
+    monkeypatch.setitem(sys.modules, f"{step_prep.__name__}.kernels", kernels)
+    monkeypatch.setattr(step_prep, "kernels", kernels, raising=False)
+    monkeypatch.setattr(
+        torch.cuda, "get_device_properties", lambda device: SimpleNamespace(gcnArchName=state.arch)
+    )
+    state.vllm = vllm
+    return state
+
+
+def v41_draft(layers, tables=1, mxfp8=True):
+    """DSparkDeepseekV4Model's three layers of V4.1-Flash as the route reads them: uint8 fp8_ds_mla caches of 32-token
+    blocks, V4.1's MXFP8 records (``mxfp8``) or V4's, one rotation table (or one each for ``tables`` 3)."""
+    shared = torch.zeros(16, 64)
+    model = DraftModel(
+        layers=[
+            SimpleNamespace(
+                attn=SimpleNamespace(
+                    fused_wqa_wkv=V41Linear(layers.vllm.DotScaled(), i),
+                    kv_norm=KvNorm(i),
+                    q_lora_rank=V41_Q_LORA,
+                    n_local_heads=HEADS,
+                    head_dim=V41_KV,
+                    padded_heads=PADDED_HEADS,
+                    eps=EPS,
+                    # blocks padded to a whole number of the compressed caches' records too, as vLLM pads them
+                    swa_cache_layer=SimpleNamespace(
+                        kv_cache=torch.zeros(4, BLOCK * TOKEN_BYTES[mxfp8] + PAD, dtype=torch.uint8)[
+                            :, : BLOCK * TOKEN_BYTES[mxfp8]
+                        ].view(4, BLOCK, TOKEN_BYTES[mxfp8]),
+                        block_size=BLOCK,
+                    ),
+                    rotary_emb=SimpleNamespace(cos_sin_cache=shared if tables == 1 else torch.zeros(16, 64)),
+                    kv_mxfp8=mxfp8,
+                )
+            )
+            for i in range(LAYERS)
+        ]
+    )
+    KEPT.append(model)
+    return model
+
+
+@pytest.mark.parametrize("mxfp8", [True, False], ids=["v41-mxfp8-records", "v4-records"])
+def test_the_layers_kv_is_one_gemm_of_their_kv_rows_and_one_insert(layers, mxfp8):
+    model = v41_draft(layers, mxfp8=mxfp8)
+    main_x, positions, slots = context()
+    assert PRECOMPUTE(model, *context()) is None  # the row count's first call: the checks
+    layers.gemms.clear(), layers.launches.clear(), layers.vllm.inserts.clear(), layers.vllm.quantized.clear()
+    for layer in model.layers:
+        layer.attn.fused_wqa_wkv.given.clear()
+    assert PRECOMPUTE(model, main_x, positions, slots) is None
+    assert layers.vllm.inserts == [] and all(layer.attn.fused_wqa_wkv.given == [] for layer in model.layers)
+    assert len(layers.vllm.quantized) == 1 and torch.equal(layers.vllm.quantized[0], main_x)
+    # vLLM's GEMM of a layer's whole rows, so the same M, N and K: the same kernel
+    first = model.layers[0].attn.fused_wqa_wkv
+    assert layers.gemms == [(first.weight.shape, first.weight_scale.shape, BF16, True)]
+    (launch,) = layers.launches
+    for i, layer in enumerate(model.layers):
+        attn = layer.attn
+        theirs = exact_gemm(main_x, attn.fused_wqa_wkv.weight)[:, V41_Q_LORA:]
+        assert torch.equal(launch.kv[:, i * V41_KV : (i + 1) * V41_KV], theirs)
+        assert torch.equal(launch.weights[i], attn.kv_norm.weight)
+        assert launch.eps[i].item() == attn.kv_norm.variance_epsilon and launch.eps.dtype == torch.float64
+        cache = attn.swa_cache_layer.kv_cache
+        assert launch.caches[i].data_ptr() == cache.data_ptr()
+        assert launch.caches[i].shape == (4, BLOCK * TOKEN_BYTES[mxfp8])
+        assert launch.caches[i].stride() == (BLOCK * TOKEN_BYTES[mxfp8] + PAD, 1)
+        assert launch.slots[i] is slots[i]
+    assert launch.positions is positions and launch.cos_sin is model.layers[0].attn.rotary_emb.cos_sin_cache
+    assert launch.block_size == BLOCK and launch.mxfp8 is mxfp8
+
+
+def test_layers_whose_one_gemm_or_insert_differs_from_vllms_are_vllms_loop(layers, caplog):
+    for skew in ("gemm_skew", "skew"):
+        setattr(layers, skew, 1)
+        model = v41_draft(layers)
+        main_x, positions, slots = context()
+        with caplog.at_level(logging.WARNING):
+            assert PRECOMPUTE(model, main_x, positions, slots) is None
+        assert "draft layers' K/V in one GEMM and one insert differs from vLLM's" in caplog.text
+        layers.launches.clear(), layers.vllm.inserts.clear()
+        assert PRECOMPUTE(model, main_x, positions, slots) is None
+        assert layers.launches == [] and [insert[3] for insert in layers.vllm.inserts] == slots
+        setattr(layers, skew, 0)
+        caplog.clear()
+
+
+@pytest.mark.parametrize(
+    "unlike",
+    [
+        "a-layer-without-slots",
+        "another-device",
+        "another-norm",
+        "a-table-each",
+        "the-route-off",
+        "int32-slots",
+        "a-layout-each",
+    ],
+)
+def test_layers_not_inserting_alike_or_with_the_route_off_are_vllms_loop(layers, monkeypatch, unlike):
+    model = v41_draft(layers, tables=3 if unlike == "a-table-each" else 1)
+    if unlike == "a-layout-each":
+        model.layers[1].attn.kv_mxfp8 = False
+    main_x, positions, slots = context()
+    if unlike == "a-layer-without-slots":
+        slots[1] = None
+    if unlike == "int32-slots":
+        slots = [slot.to(torch.int32) for slot in slots]
+    layers.arch = "gfx942:sramecc+:xnack-" if unlike == "another-device" else layers.arch
+    layers.vllm.provider = "native" if unlike == "another-norm" else "aiter"
+    if unlike == "the-route-off":
+        monkeypatch.setenv("AKLR_DISABLE", context_kv.LAYERS_ROUTE_ID)
+        env.reset_cache("AKLR_DISABLE")
+    for _ in range(2):
+        layers.vllm.inserts.clear()
+        assert PRECOMPUTE(model, main_x, positions, slots) is None
+        assert layers.launches == [] and layers.gemms == []
+        assert [insert[3] for insert in layers.vllm.inserts] == [slot for slot in slots if slot is not None]
 
 
 # ---- the context step: the norm into the hidden-state rows --------------------------------------------------
@@ -1317,3 +1523,156 @@ def test_embeddings_of_other_ids_or_with_the_route_off_are_vllms(embed, monkeypa
     embed.target(embed.model, torch.tensor([1]))
     assert embed.runs == ["vllm"]
     assert embed.collectives == []
+
+
+# ---- the target's outputs into vLLM's persistent rows of its capture ------------------------------------------
+
+
+TargetModel = type("DeepseekV4Model", (), {"__module__": "vllm.models.deepseek_v41.amd.model"})
+
+
+class FinalNorm(Norm):
+    """The target's final norm (vLLM's RMSNorm), its weight times the rows plus ``off``."""
+
+    __hash__ = object.__hash__
+
+
+class Manager(SimpleNamespace):
+    """vLLM's ModelCudaGraphManager as the route reads it: its persistent rows, made at the first warmup."""
+
+    __hash__ = object.__hash__
+    hidden_states = ubatch_runner = None
+    aux_hidden_states = ()
+    use_aux_hidden_state_outputs = True
+
+
+@pytest.fixture
+def head(monkeypatch, vllm):
+    """vLLM's runner capturing its graphs (``capture``, the route in front): its graph manager warms the model up
+    eagerly, makes its persistent rows of the outputs and captures a graph of the ``mode`` (``capturing``), copying
+    the outputs into the rows: its copies of other bytes than the rows' own are ``copies``. The model's forward is its
+    final norm of ``ROWS`` rows (the route in front of vLLM's native norm, ``runs``) and three DSpark captures the mono
+    layers hand rows to (``capture_rows``). A DeepSeek-V4.1 DSpark speculator is recorded."""
+    state = SimpleNamespace(copies=[], runs=[], capturing=False, off=0, vllm=vllm, mode="FULL")
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: state.capturing)
+    modes = SimpleNamespace(FULL="FULL", PIECEWISE="PIECEWISE", NONE="NONE")
+    monkeypatch.setitem(sys.modules, "vllm.config", module("config", CUDAGraphMode=modes))
+    monkeypatch.setitem(
+        sys.modules,
+        "vllm.forward_context",
+        module(
+            "forward_context",
+            is_forward_context_available=lambda: True,
+            get_forward_context=lambda: SimpleNamespace(
+                cudagraph_runtime_mode=state.mode if state.capturing else "NONE"
+            ),
+        ),
+    )
+
+    def native(norm, x, residual=None):
+        state.runs.append("vllm")
+        return x * norm.weight.data + state.off
+
+    def forward(model):
+        x = torch.randn(ROWS, HIDDEN).to(BF16)
+        hidden = hooked(FINAL_NORM, native)(model.norm, x)
+        aux = []
+        for i in range(3):
+            rows = head_rows.capture_rows(model, i, ROWS, HIDDEN, x)
+            aux.append(torch.empty(ROWS, HIDDEN, dtype=BF16) if rows is None else rows)
+            aux[-1].fill_(i)
+        return hidden, aux, x
+
+    def store(manager, out, aux):
+        if manager.hidden_states is None:
+            manager.hidden_states = torch.empty(MAX_TOKENS, HIDDEN, dtype=BF16)
+            manager.aux_hidden_states = [torch.empty(MAX_TOKENS, HIDDEN, dtype=BF16) for _ in aux]
+        for held, made in zip([manager.hidden_states, *manager.aux_hidden_states], [out, *aux], strict=True):
+            if held[:ROWS].data_ptr() != made.data_ptr():
+                state.copies.append(made)
+            held[:ROWS] = made
+
+    def capture_model(runner, *, profile_only=False):
+        manager, model = runner.cudagraph_manager, runner.model.model
+        out, aux, x = forward(model)  # the warmup
+        store(manager, out, aux)
+        state.copies.clear()
+        state.capturing = True
+        out, aux, x = forward(model)
+        store(manager, out, aux)
+        state.capturing = False
+        state.captured = (out, aux, x)
+        return 0
+
+    monkeypatch.setattr(head_rows, "original", {CAPTURE: capture_model, FINAL_NORM: native}.__getitem__)
+
+    def captured(off=0, **manager):
+        state.off = off
+        model = TargetModel()
+        model.norm = FinalNorm()
+        KEPT.append(model)
+        made = Manager(**manager)
+        runner = SimpleNamespace(model=SimpleNamespace(model=model), cudagraph_manager=made)
+        hooked(CAPTURE, capture_model)(runner)
+        return made, model
+
+    state.captured_by = captured
+    state.spec = recorded(Speculator(model=Draft()))
+    return state
+
+
+def test_the_targets_outputs_are_written_into_vllms_rows_inside_its_capture(head):
+    manager, model = head.captured_by()
+    out, aux, x = head.captured
+    assert head.copies == []
+    assert out.data_ptr() == manager.hidden_states.data_ptr() and out.shape == (ROWS, HIDDEN)
+    assert torch.equal(manager.hidden_states[:ROWS], x * model.norm.weight.data)
+    for i, (rows, held) in enumerate(zip(aux, manager.aux_hidden_states, strict=True)):
+        assert rows.data_ptr() == held.data_ptr() and bool((held[:ROWS] == i).all())
+    assert head.runs == ["vllm", "vllm"]  # the warmup's: vLLM's norm, and the check's
+
+
+def test_a_final_norm_that_differs_from_vllms_or_another_norm_keeps_vllms_copy(head, caplog):
+    with caplog.at_level(logging.WARNING):
+        manager, model = head.captured_by(off=1)
+    assert "final norm differs from vLLM's" in caplog.text
+    out, _, x = head.captured
+    assert [made.data_ptr() for made in head.copies] == [out.data_ptr()]
+    assert torch.equal(manager.hidden_states[:ROWS], x * model.norm.weight.data + 1)
+    head.vllm.provider = "native"
+    head.copies.clear()
+    head.captured_by()
+    assert [made.data_ptr() for made in head.copies] == [head.captured[0].data_ptr()]
+
+
+def test_captures_without_aux_rows_of_other_graphs_or_with_the_route_off_keep_vllms_copies(head, monkeypatch):
+    head.captured_by(use_aux_hidden_state_outputs=False)
+    assert len(head.copies) == 3  # the captures', into rows vLLM made
+    head.captured_by(ubatch_runner=object())
+    assert len(head.copies) == 4
+    head.mode = "PIECEWISE"
+    head.captured_by()
+    assert len(head.copies) == 4
+    head.mode = "FULL"
+    monkeypatch.setenv("AKLR_DISABLE", head_rows.ROUTE_ID)
+    env.reset_cache("AKLR_DISABLE")
+    head.captured_by()
+    assert len(head.copies) == 4
+
+
+def test_norms_with_a_residual_of_another_model_or_outside_a_capture_and_rows_unlike_are_vllms(head):
+    _, model = head.captured_by()
+    x = torch.randn(ROWS, HIDDEN).to(BF16)
+    assert FINAL_NORM(model.norm, x) is FallbackReason.OUT_OF_CONTRACT
+    head.capturing = True
+    assert FINAL_NORM(FinalNorm(), x) is FallbackReason.OUT_OF_CONTRACT
+    assert FINAL_NORM(model.norm, x, torch.zeros_like(x)) is FallbackReason.OUT_OF_CONTRACT
+    assert head_rows.capture_rows(model, 0, ROWS, HIDDEN, x) is not None
+    for unlike in (
+        (TargetModel(), 0, ROWS, HIDDEN, x),
+        (model, 3, ROWS, HIDDEN, x),
+        (model, 0, ROWS, HIDDEN + 8, x),
+        (model, 0, MAX_TOKENS + 1, HIDDEN, x),
+        (model, 0, ROWS, HIDDEN, x.float()),
+    ):
+        assert head_rows.capture_rows(*unlike) is None

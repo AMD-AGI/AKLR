@@ -52,6 +52,7 @@ from vllm.v1.worker.gpu.spec_decode.dflash.speculator import _NUM_PAD_PROGRAMS, 
 __all__ = [
     "PREPARE_BLOCK",
     "compressed_slots",
+    "context_kv",
     "embedding",
     "prepare_inputs",
     "swa_meta",
@@ -680,3 +681,217 @@ def embedding(table: torch.Tensor, ids: torch.Tensor) -> torch.Tensor:
             ids, table.view(torch.int16), out.view(torch.int16), vocab, dim, BLOCK=block, num_warps=4
         )
     return out
+
+
+@triton.jit
+def _pairwise_sum(s):
+    """The sum of a wave's 64 lane values as AITER's wave reduction adds them: adjacent lanes, then adjacent pairs,
+    and so on (its quad_perm, row_half_mirror, row_mirror and row_bcast steps, read at the last lane)."""
+    s = tl.sum(tl.reshape(s, (32, 2)), axis=1)
+    s = tl.sum(tl.reshape(s, (16, 2)), axis=1)
+    s = tl.sum(tl.reshape(s, (8, 2)), axis=1)
+    s = tl.sum(tl.reshape(s, (4, 2)), axis=1)
+    s = tl.sum(tl.reshape(s, (2, 2)), axis=1)
+    return tl.sum(s, axis=0)
+
+
+@triton.jit
+def _rotated(even, odd, cos, sin, last):
+    """vLLM's GPT-J rotation of a pair as its fused insert's compiled code rounds it: each output one product fused
+    into the other's sum, the second's other way round at the last of the insert thread's eight pairs (``last``)."""
+    second = tl.where(last, tl.fma(even, sin, odd * cos), tl.fma(odd, cos, even * sin))
+    return tl.fma(even, cos, -(odd * sin)), second
+
+
+@triton.jit
+def _context_kv_kernel(
+    kv_ptr,
+    kv_stride,
+    weight_ptr,
+    eps_ptr,
+    pos_ptr,
+    cos_sin_ptr,
+    # [layers, 2]: the layer's paged cache (uint8), its slot mapping (int64)
+    layer_addresses,
+    # [layers, 2]: block size, block stride
+    layer_integers,
+    FP8_MAX: tl.constexpr,
+    MXFP8: tl.constexpr,
+):
+    """A token's context K/V of a draft layer, a program each: AITER's rmsnorm of the layer's 512 columns of ``kv``
+    (``kv_norm``), then vLLM's fused insert's K/V half (GPT-J RoPE on the last 64 dims, bf16, UE8M0-scaled fp8) into
+    the layer's fp8_ds_mla cache at the token's slot (none at a slot below 0): V4.1's MXFP8 records (``MXFP8``) or
+    V4's. A lane holds 8 dims, as a thread of AITER's 64-thread rmsnorm does."""
+    token = tl.program_id(0)
+    layer = tl.program_id(1)
+    lane = tl.arange(0, 64)
+    row = kv_ptr + token.to(tl.int64) * kv_stride + layer * 512 + lane * 8
+    weight = weight_ptr + layer * 512 + lane * 8
+    # each thread's sum of its squares, in order; then the wave's
+    x0 = tl.load(row).to(tl.float32)
+    x1 = tl.load(row + 1).to(tl.float32)
+    x2 = tl.load(row + 2).to(tl.float32)
+    x3 = tl.load(row + 3).to(tl.float32)
+    x4 = tl.load(row + 4).to(tl.float32)
+    x5 = tl.load(row + 5).to(tl.float32)
+    x6 = tl.load(row + 6).to(tl.float32)
+    x7 = tl.load(row + 7).to(tl.float32)
+    s = x0 * x0
+    s = tl.fma(x1, x1, s)
+    s = tl.fma(x2, x2, s)
+    s = tl.fma(x3, x3, s)
+    s = tl.fma(x4, x4, s)
+    s = tl.fma(x5, x5, s)
+    s = tl.fma(x6, x6, s)
+    s = tl.fma(x7, x7, s)
+    # rsqrtf(sum / n + epsilon), the epsilon a double
+    mean = _pairwise_sum(s) * (1.0 / 512.0)
+    rcp = tl.math.rsqrt((mean.to(tl.float64) + tl.load(eps_ptr + layer)).to(tl.float32))
+    y0 = ((x0 * rcp) * tl.load(weight).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y1 = ((x1 * rcp) * tl.load(weight + 1).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y2 = ((x2 * rcp) * tl.load(weight + 2).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y3 = ((x3 * rcp) * tl.load(weight + 3).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y4 = ((x4 * rcp) * tl.load(weight + 4).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y5 = ((x5 * rcp) * tl.load(weight + 5).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y6 = ((x6 * rcp) * tl.load(weight + 6).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    y7 = ((x7 * rcp) * tl.load(weight + 7).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+    # GPT-J RoPE on dims 448..511 (lanes 56..63): pair q is dims 448 + 2q, 449 + 2q, with cos[q] and sin[q]
+    roped = lane >= 56
+    pos = tl.load(pos_ptr + token)
+    pair = tl.where(roped, (lane - 56) * 4, 0)
+    trig = cos_sin_ptr + pos * 64 + pair
+    c0, s0 = tl.load(trig, mask=roped, other=1.0), tl.load(trig + 32, mask=roped, other=0.0)
+    c1, s1 = tl.load(trig + 1, mask=roped, other=1.0), tl.load(trig + 33, mask=roped, other=0.0)
+    c2, s2 = tl.load(trig + 2, mask=roped, other=1.0), tl.load(trig + 34, mask=roped, other=0.0)
+    c3, s3 = tl.load(trig + 3, mask=roped, other=1.0), tl.load(trig + 35, mask=roped, other=0.0)
+    # the insert's thread holds 8 pairs (two of these lanes): its last is this odd lane's last
+    last = (lane % 2) == 1
+    r0, r1 = _rotated(y0, y1, c0, s0, False)
+    r2, r3 = _rotated(y2, y3, c1, s1, False)
+    r4, r5 = _rotated(y4, y5, c2, s2, False)
+    r6, r7 = _rotated(y6, y7, c3, s3, last)
+    v0 = tl.where(roped, r0.to(tl.bfloat16).to(tl.float32), y0)
+    v1 = tl.where(roped, r1.to(tl.bfloat16).to(tl.float32), y1)
+    v2 = tl.where(roped, r2.to(tl.bfloat16).to(tl.float32), y2)
+    v3 = tl.where(roped, r3.to(tl.bfloat16).to(tl.float32), y3)
+    v4 = tl.where(roped, r4.to(tl.bfloat16).to(tl.float32), y4)
+    v5 = tl.where(roped, r5.to(tl.bfloat16).to(tl.float32), y5)
+    v6 = tl.where(roped, r6.to(tl.bfloat16).to(tl.float32), y6)
+    v7 = tl.where(roped, r7.to(tl.bfloat16).to(tl.float32), y7)
+    # one UE8M0 scale per 32 dims (4 lanes) of V4.1's MXFP8 record; per 64 dims (8 lanes) of V4's, whose last 64
+    # dims (the rotated ones) it keeps in bf16
+    m = tl.maximum(tl.maximum(tl.maximum(tl.abs(v0), tl.abs(v1)), tl.maximum(tl.abs(v2), tl.abs(v3))),
+                   tl.maximum(tl.maximum(tl.abs(v4), tl.abs(v5)), tl.maximum(tl.abs(v6), tl.abs(v7))))  # fmt: skip
+    if MXFP8:
+        block_max = tl.maximum(tl.max(tl.reshape(m, (16, 4)), axis=1), 1e-4)
+        exponent = tl.math.ceil(tl.math.log2(tl.math.div_rn(block_max, FP8_MAX)))
+        inv = tl.reshape(tl.broadcast_to(tl.math.exp2(-exponent)[:, None], (16, 4)), (64,))
+    else:
+        block_max = tl.maximum(tl.max(tl.reshape(m, (8, 8)), axis=1), 1e-4)
+        exponent = tl.math.ceil(tl.math.log2(tl.math.div_rn(block_max, FP8_MAX)))
+        inv = tl.reshape(tl.broadcast_to(tl.math.exp2(-exponent)[:, None], (8, 8)), (64,))
+    slot = tl.load(tl.load(layer_addresses + layer * 2 + 1).to(tl.pointer_type(tl.int64)) + token)
+    if slot >= 0:
+        block_size = tl.load(layer_integers + layer * 2)
+        block_stride = tl.load(layer_integers + layer * 2 + 1)
+        block = (
+            tl.load(layer_addresses + layer * 2).to(tl.pointer_type(tl.uint8))
+            + (slot // block_size) * block_stride
+        )
+        encoded = tl.clamp(exponent + 127.0, 0.0, 255.0).to(tl.uint8)
+        if MXFP8:
+            # [512 fp8 | 16 scales] a token
+            record = block + (slot % block_size) * 528
+            fp8 = lane >= 0
+            tl.store(record + 512 + tl.arange(0, 16), encoded)
+        else:
+            # [448 fp8 | 64 bf16] a token, then the block's [7 scales | 0] a token
+            record = block + (slot % block_size) * 576
+            fp8 = lane < 56
+            kept = (record + 448).to(tl.pointer_type(tl.bfloat16)) + (lane - 56) * 8
+            tl.store(kept, v0.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 1, v1.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 2, v2.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 3, v3.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 4, v4.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 5, v5.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 6, v6.to(tl.bfloat16), mask=roped)
+            tl.store(kept + 7, v7.to(tl.bfloat16), mask=roped)
+            scales = block + block_size * 576 + (slot % block_size) * 8 + tl.arange(0, 8)
+            tl.store(scales, tl.where(tl.arange(0, 8) < 7, encoded, 0).to(tl.uint8))
+        data = record + lane * 8
+        tl.store(
+            data, tl.clamp(v0 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True), mask=fp8
+        )
+        tl.store(
+            data + 1,
+            tl.clamp(v1 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 2,
+            tl.clamp(v2 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 3,
+            tl.clamp(v3 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 4,
+            tl.clamp(v4 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 5,
+            tl.clamp(v5 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 6,
+            tl.clamp(v6 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+        tl.store(
+            data + 7,
+            tl.clamp(v7 * inv, -FP8_MAX, FP8_MAX).to(tl.float8e4nv).to(tl.uint8, bitcast=True),
+            mask=fp8,
+        )
+
+
+def context_kv(
+    kv: torch.Tensor,
+    weights: torch.Tensor,
+    eps: torch.Tensor,
+    positions: torch.Tensor,
+    cos_sin_cache: torch.Tensor,
+    caches: Sequence[torch.Tensor],
+    slot_mappings: Sequence[torch.Tensor],
+    block_size: int,
+    mxfp8: bool,
+) -> None:
+    """Each layer's normed, rotated and quantized context K/V into its cache, one launch for every layer: ``kv`` holds
+    layer l's rows at columns ``512 l`` on, ``weights`` [layers, 512] their kv_norm weights and ``eps`` [layers]
+    (float64) their epsilons; ``caches`` the layers' fp8_ds_mla caches as [blocks, bytes a block], of V4.1's MXFP8
+    records (``mxfp8``) or V4's."""
+    table, integers = _table(
+        kv.device,
+        [(cache.data_ptr(), slots.data_ptr()) for cache, slots in zip(caches, slot_mappings, strict=True)],
+        [(block_size, cache.stride(0)) for cache in caches],
+    )
+    if kv.shape[0]:
+        _context_kv_kernel[(kv.shape[0], len(caches))](
+            kv,
+            kv.stride(0),
+            weights,
+            eps,
+            positions,
+            cos_sin_cache,
+            table,
+            integers,
+            FP8_MAX=float(torch.finfo(torch.float8_e4m3fn).max),
+            MXFP8=mxfp8,
+            num_warps=1,
+            enable_fp_fusion=False,
+        )

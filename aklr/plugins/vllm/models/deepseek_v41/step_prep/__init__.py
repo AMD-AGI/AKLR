@@ -13,11 +13,17 @@ compressed slot mapping in one launch (``compressed_slots``) where vLLM fills it
 Both models' token embeddings, inside their FULL CUDA graphs (``embedding``): one launch from the whole table each
 rank keeps where vLLM gathers from the rank's shard of the vocabulary and all-reduces the ranks' rows, four launches.
 
+The target's outputs. Inside its FULL CUDA graph (``head_rows``): the final norm and the mono layers' DSpark captures
+write vLLM's persistent rows of the capture themselves, so the capture's four copies into them are copies onto
+themselves, which launch nothing.
+
 The DSpark draft's, between the target's sampling and its first layer. Inside the draft's FULL CUDA graph
 (``context_kv``): the draft's three layers take one MXFP8 quantization of the projected target hidden states where
 vLLM quantizes the same bf16 rows once a layer; each layer's context K/V goes into its cache through vLLM's insert with
-the query it discards left unfilled, where vLLM zero-fills it; and the projection's norm writes the speculator's
-hidden-state rows itself, so vLLM's copy of them is a copy onto themselves, which launches nothing. Before the replay
+the query it discards left unfilled, where vLLM zero-fills it, and the three layers' K/V are one GEMM of their K/V
+rows and one launch of their norms, rotations, quantizations and inserts, where vLLM launches four kernels a layer;
+the projection's norm writes the speculator's hidden-state rows itself, so vLLM's copy of them is a copy onto
+themselves, which launches nothing. Before the replay
 (``inputs``, ``swa_meta``): the draft's inputs of its three KV cache groups in one launch where vLLM launches once a
 group, and the token-to-request map with the three groups' sliding-window metadata in one more where vLLM launches
 four.
@@ -36,6 +42,7 @@ from aklr.plugins.vllm.models.deepseek_v41.step_prep import (
     compressed_slots,
     context_kv,
     embedding,
+    head_rows,
     inputs,
     speculators,
     swa_meta,
@@ -47,6 +54,7 @@ __all__ = [
     "compressed_slots",
     "context_kv",
     "embedding",
+    "head_rows",
     "inputs",
     "speculators",
     "swa_meta",

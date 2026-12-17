@@ -442,7 +442,14 @@ def _run_layers(self, layer_ids, hidden_states, positions, input_ids, pre_mix, p
         ):
             continue
         if idx + 1 in layer_ids and _takes_capture(self.layers[idx + 1], hidden_states.shape[0]):
-            aux = hidden_states.new_empty(hidden_states.shape[0], residual.shape[-1])
+            from aklr.plugins.vllm.models.deepseek_v41.step_prep.head_rows import capture_rows
+
+            # inside vLLM's capture, its persistent rows of the capture (its copy into them is then of nothing)
+            aux = capture_rows(
+                self, len(aux_hidden_states), hidden_states.shape[0], residual.shape[-1], hidden_states
+            )
+            if aux is None:
+                aux = hidden_states.new_empty(hidden_states.shape[0], residual.shape[-1])
             _AUX[hidden_states.device] = (aux, self.mhc_post)
             handed = ((aux, self.mhc_post), hidden_states, residual, post_mix, res_mix, True)
             aux_hidden_states.append(aux)

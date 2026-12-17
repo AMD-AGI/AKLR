@@ -406,8 +406,16 @@ model.
   ids to the rank's shard, gathers, zeroes the other ranks' rows and all-reduces: four launches, one a collective,
   which only adds zeros (a -0.0 comes out 0.0, as the launch writes it).
 - `context_kv` (inside the draft's graph): the three draft layers take one MXFP8 quantization of the projected
-  target rows; each layer's context K/V goes in through vLLM's insert with the discarded query left unfilled; the
-  projection's norm writes the speculator's hidden-state rows itself.
+  target rows; their K/V is one GEMM of the three layers' K/V rows (vLLM's AITER call at a layer's M, N and K, so the
+  same kernel and sums) and one launch of the three layers' norms, rotations, fp8 quantizations and cache inserts,
+  where vLLM launches a GEMM, a norm and an insert a layer and throws the GEMM's `wq_a` rows away; each byte is
+  compared with vLLM's at the row count's first call. Where they differ, each layer's context K/V goes in through
+  vLLM's insert with the discarded query left unfilled. The projection's norm writes the speculator's hidden-state
+  rows itself.
+- `head_rows` (inside the target's FULL graph): the final norm and the mono layers' DSpark captures write vLLM's
+  persistent rows of the capture's outputs (`ModelCudaGraphManager.hidden_states`, `aux_hidden_states`), so the
+  capture's four copies into them at the end of the graph launch nothing. The mono layers' `_run_layers` route takes
+  the capture's rows from `step_prep.head_rows.capture_rows`.
 - `inputs` (the draft, eager): the three KV cache groups' `prepare_dflash_inputs`, one launch of vLLM's own Triton
   kernel with a dimension of groups (`kernels.py`).
 - Each eager launch is compared with vLLM's calls byte by byte at its first call of a shape; vLLM's run where a byte
@@ -419,6 +427,7 @@ model.
 - `AKLR_DISABLE=<ROUTE_ID>` turns a module off: `deepseek_v41_target_uploads@1.0`, `deepseek_v41_target_inputs@1.0`,
   `deepseek_v41_target_swa_meta@1.0` (the target's groups), `deepseek_v41_swa_meta_rows@1.0` (batches over 32 rows),
   `deepseek_v41_compressed_slots@1.0`, `deepseek_v41_embedding@1.0`, `deepseek_v41_draft_context_kv@1.0`,
+  `deepseek_v41_draft_context_layers@1.0` (the layers' one GEMM and one insert), `deepseek_v41_target_head_rows@1.0`,
   `deepseek_v41_draft_inputs@1.0`, `deepseek_v41_draft_swa_meta@1.0` (the draft's groups).
 
 ## DeepSeek-V4.1-Flash's Engram projections on vLLM

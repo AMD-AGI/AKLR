@@ -33,26 +33,53 @@ Where vLLM's code runs instead:
   vLLM's dispatch does not give AITER's HIP ``rmsnorm`` or whose norm by it differed from ``main_norm``'s at their
   count's first call outside a capture.
 
+Where the three layers' linears share the quantization, their K/V rows are one GEMM and their normed, rotated and
+quantized K/V go into the three caches with one more launch (``AKLR_DISABLE=deepseek_v41_draft_context_layers@1.0``
+leaves the layers to the loop above). vLLM's GEMM of a layer computes all of ``fused_wqa_wkv``'s 1792 rows, the
+first 1280 (``wq_a``) thrown away; the route keeps one weight of the three layers' ``wkv`` rows of AITER's preshuffled
+copies (whole 16-row blocks of it, so the same bytes) and their 32x32 block scales, padded with 256 more rows of the
+first layer's to the same 1792 rows, so that vLLM's call (``rocm_mxfp8_block32_gemm``) runs the same tuned kernel of
+the same M, N and K on it: each output element the same sum of the same products, a K/V column at another place.
+``kernels.context_kv`` then does what ``kv_norm`` (AITER's 64-thread rmsnorm) and the K/V half of the insert do to
+each layer's columns, in their order and rounding (the insert's compiled rotation included: each output one product
+fused into the other's sum), a program a token and layer, into the caches' fp8_ds_mla layout: V4's (448 fp8 and 64
+bf16 dims a token, 7 UE8M0 scales a token after the block's tokens), which the DSpark draft's caches are, or V4.1's
+MXFP8 records. Both are compared with vLLM's calls on random rows at each row count's first call outside a capture
+(``checks.verdict``), the insert into scratch caches of the same layout, byte by byte; vLLM's loop runs where any byte
+differs, for a model whose layers do not read one rotation table, insert into uint8 caches of one layout and block
+size, norm by AITER or split their linears the same way, and on a device other than gfx950 (the fp8 format the kernel
+writes).
+
 ``AKLR_DISABLE=deepseek_v41_draft_context_kv@1.0`` turns both routes off."""
 
 from __future__ import annotations
+
+import weakref
+from types import SimpleNamespace
 
 import torch
 
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
-from aklr.plugins.vllm.models.deepseek_v41.step_prep.checks import verdict
+from aklr.plugins.vllm.models.deepseek_v41.step_prep.checks import same_writes, verdict
 from aklr.plugins.vllm.models.deepseek_v41.step_prep.speculators import speculator
 
-__all__ = ["ROUTE_ID"]
+__all__ = ["LAYERS_ROUTE_ID", "ROUTE_ID"]
 
-# what AKLR_DISABLE names the routes by
+# what AKLR_DISABLE names the routes by, and the layers' one GEMM and one insert by
 ROUTE_ID = "deepseek_v41_draft_context_kv@1.0"
+LAYERS_ROUTE_ID = "deepseek_v41_draft_context_layers@1.0"
 _VERSIONS = ("0.35.0",)
 _DSPARK = "vllm.models.deepseek_v41.amd.dspark"
 # rows of the one-time checks
 _CHECK_ROWS = 32
+# vLLM's DeepSeek-V4 K/V head dim
+_HEAD_DIM = 512
+# a token's bytes in an fp8_ds_mla cache block: V4.1's MXFP8 record, V4's (448 fp8, 64 bf16, then 8 scale bytes)
+_TOKEN_BYTES = {True: 528, False: 584}
+# by draft model: its layers' one GEMM's weight and scales with their norms' weights and epsilons, or None
+_STACKED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def _quantized(x: torch.Tensor):
@@ -97,6 +124,215 @@ def _takes_one_quantization(model, main_x: torch.Tensor) -> bool:
     )
 
 
+def _stacked(model) -> SimpleNamespace | None:
+    """The layers' one GEMM (their ``wkv`` rows of AITER's preshuffled weights, padded to a layer's rows, with their
+    block scales) and their norms' weights and epsilons, made once for the model; None where the layers do not split
+    their linears and caches alike (the same rows, a 16-row and 32-row multiple of a q_lora_rank, 512 K/V columns)."""
+    if model in _STACKED:
+        return _STACKED[model]
+    if torch.cuda.is_current_stream_capturing():
+        return None  # made outside a capture only (the model's eager call before it makes it)
+    attns = [layer.attn for layer in model.layers]
+    linears = [attn.fused_wqa_wkv for attn in attns]
+    first = linears[0]
+    rows, q_lora = first.weight.shape[0], attns[0].q_lora_rank
+    made = None
+    if (
+        len(attns) * _HEAD_DIM <= rows
+        and all(_quantizes_then_gemms(linear) for linear in linears)
+        and all(
+            attn.q_lora_rank == q_lora
+            and attn.head_dim == _HEAD_DIM
+            and linear.weight.shape == first.weight.shape
+            and linear.weight_preshuffled.shape == first.weight.shape
+            and linear.weight_scale.shape == first.weight_scale.shape
+            and linear.weight_scale.dtype == first.weight_scale.dtype
+            and attn.kv_norm.weight.shape == (_HEAD_DIM,)
+            for attn, linear in zip(attns, linears, strict=True)
+        )
+        and q_lora % 32 == 0
+        and rows == q_lora + _HEAD_DIM
+        and first.weight_scale.shape[0] * 32 == rows
+    ):
+        pad = rows - len(attns) * _HEAD_DIM
+        weight = torch.cat(
+            [linear.weight_preshuffled[q_lora:] for linear in linears] + [first.weight_preshuffled[:pad]]
+        )
+        scale = torch.cat(
+            [linear.weight_scale[q_lora // 32 :] for linear in linears] + [first.weight_scale[: pad // 32]]
+        )
+        made = SimpleNamespace(
+            weight=weight,
+            scale=scale,
+            norms=torch.stack([attn.kv_norm.weight.data for attn in attns]),
+            eps=torch.tensor(
+                [attn.kv_norm.variance_epsilon for attn in attns], dtype=torch.float64, device=weight.device
+            ),
+        )
+    _STACKED[model] = made
+    return made
+
+
+def _one_gemm(stacked, x) -> torch.Tensor:
+    """The GEMM of the layers' ``wkv`` rows of the MXFP8 copy ``x``: layer l's K/V at columns ``512 l`` on."""
+    from vllm.model_executor.kernels.linear.mxfp8.rocm_block32_gemm import rocm_mxfp8_block32_gemm
+
+    weight = stacked.weight
+    return rocm_mxfp8_block32_gemm(
+        x.data.reshape(-1, x.orig_shape[-1]), x.scale, weight, stacked.scale, x.orig_dtype, weight
+    )
+
+
+def _inserts_alike(layers, slots) -> tuple | None:
+    """The layers' caches (as vLLM's insert views them), rotation table, block size and record layout (V4.1's MXFP8,
+    or V4's) where one launch can insert their K/V as vLLM's insert does: uint8 fp8_ds_mla caches of one layout and
+    block size, one rotation table, AITER's norm, on gfx950; else None."""
+    import vllm.envs as envs
+    from vllm import ir
+
+    attns = [layer.attn for layer in layers]
+    swa = [attn.swa_cache_layer for attn in attns]
+    table = attns[0].rotary_emb.cos_sin_cache
+    norm = attns[0].kv_norm
+    if (
+        any(slot is None or slot.dtype != torch.int64 or not slot.is_contiguous() for slot in slots)
+        or any(
+            attn.kv_mxfp8 != attns[0].kv_mxfp8
+            or attn.rotary_emb.cos_sin_cache is not table
+            or cache.kv_cache.dtype != torch.uint8
+            or cache.block_size != swa[0].block_size
+            or _blocks(cache, attn.kv_mxfp8) is None
+            or attn.kv_norm.variance_size_override is not None
+            or not attn.kv_norm.has_weight
+            for attn, cache in zip(attns, swa, strict=True)
+        )
+        or envs.VLLM_BATCH_INVARIANT
+        or table.dtype != torch.float32
+        or table.dim() != 2
+        or table.shape[1] != 64
+        or not table.is_contiguous()
+        or not torch.cuda.get_device_properties(table.device).gcnArchName.startswith("gfx950")
+        or ir.ops.rms_norm.dispatch(
+            table.new_empty((1, _HEAD_DIM), dtype=torch.bfloat16),
+            norm.weight.data,
+            norm.variance_epsilon,
+            None,
+        ).provider
+        != "aiter"
+    ):
+        return None
+    mxfp8 = attns[0].kv_mxfp8
+    return [_blocks(cache, mxfp8) for cache in swa], table, swa[0].block_size, mxfp8
+
+
+def _blocks(cache, mxfp8) -> torch.Tensor | None:
+    """A layer's SWA cache as vLLM's insert takes it, a row of bytes a block (blocks at the cache's stride, which
+    vLLM pads to a whole number of the compressed caches' records too), where each row holds the block's tokens of
+    the layout (``mxfp8``: V4.1's, else V4's); else None."""
+    kv = cache.kv_cache
+    if kv.dim() < 2:
+        return None
+    try:
+        rows = kv.view(kv.shape[0], -1)
+    except RuntimeError:  # vLLM's own view of it would fail too
+        return None
+    if (
+        mxfp8 not in _TOKEN_BYTES
+        or rows.stride(1) != 1
+        or rows.shape[1] < cache.block_size * _TOKEN_BYTES[mxfp8]
+    ):
+        return None
+    return rows
+
+
+def _scratch(caches, rows: int, block_size: int):
+    """Caches of the layers' layout with the blocks ``rows`` slots take, and slot mappings into them (the last slot
+    of a layer -1: no insert)."""
+    blocks = (rows + block_size - 1) // block_size + 1
+    scratch = [
+        torch.zeros((blocks, cache.shape[1]), dtype=torch.uint8, device=cache.device) for cache in caches
+    ]
+    slots = []
+    for _ in caches:
+        slot = torch.randperm(blocks * block_size, device=caches[0].device)[:rows]
+        slot[-1] = -1
+        slots.append(slot)
+    return scratch, slots
+
+
+def _batched(model, x, positions, slots) -> bool | None:
+    """Whether the layers' K/V of ``x`` (the MXFP8 copy) went into their caches with one GEMM and one insert: where
+    the route is on, the model's layers take them alike, and both left vLLM's bytes at this row count's check."""
+    if LAYERS_ROUTE_ID in env.disabled_contracts() or not hasattr(x, "orig_shape"):
+        return False
+    alike = _inserts_alike(model.layers, slots)
+    stacked = _stacked(model) if alike is not None else None
+    if stacked is None:
+        return False
+    caches, table, block_size, mxfp8 = alike
+    rows = x.orig_shape[0]
+
+    def same() -> bool:
+        from aklr.plugins.vllm.models.deepseek_v41.step_prep import kernels
+
+        main_x = torch.randn(rows, x.orig_shape[-1], dtype=x.orig_dtype, device=table.device)
+        one = _quantized(main_x)
+        ours = _one_gemm(stacked, one)
+        theirs = [layer.attn.fused_wqa_wkv(one)[0] for layer in model.layers]
+        attns = [layer.attn for layer in model.layers]
+        if not all(
+            torch.equal(ours[:, i * _HEAD_DIM : (i + 1) * _HEAD_DIM], qr_kv[:, attn.q_lora_rank :])
+            for i, (attn, qr_kv) in enumerate(zip(attns, theirs, strict=True))
+        ):
+            return False
+        # the insert: vLLM's norm of each layer's columns of its own GEMM's rows, then its insert
+        kv = torch.randn(rows, ours.shape[1], dtype=ours.dtype, device=ours.device)
+        qr_kv = [torch.randn_like(t) for t in theirs]
+        for i, (attn, t) in enumerate(zip(attns, qr_kv, strict=True)):
+            t[:, attn.q_lora_rank :] = kv[:, i * _HEAD_DIM : (i + 1) * _HEAD_DIM]
+        pos = torch.randint(0, table.shape[0], (rows,), device=table.device)
+        scratch, scratch_slots = _scratch(caches, rows, block_size)
+
+        def vllms() -> None:
+            for attn, t, cache, slot in zip(attns, qr_kv, scratch, scratch_slots, strict=True):
+                normed = attn.kv_norm(t[..., attn.q_lora_rank :])
+                query = torch.zeros(
+                    (rows, attn.n_local_heads, attn.head_dim), dtype=normed.dtype, device=normed.device
+                )
+                torch.ops._C.fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert(
+                    query,
+                    normed,
+                    cache,
+                    slot,
+                    pos,
+                    table,
+                    attn.padded_heads,
+                    attn.eps,
+                    block_size,
+                    True,
+                    mxfp8,
+                )
+
+        def ours_() -> None:
+            kernels.context_kv(
+                kv, stacked.norms, stacked.eps, pos, table, scratch, scratch_slots, block_size, mxfp8
+            )
+
+        return same_writes(scratch, vllms, ours_)
+
+    if not verdict(
+        ("deepseek_v41_draft_context_layers", id(model), rows),
+        same,
+        "DSpark draft layers' K/V in one GEMM and one insert",
+    ):
+        return False
+    from aklr.plugins.vllm.models.deepseek_v41.step_prep import kernels
+
+    kv = _one_gemm(stacked, x)
+    kernels.context_kv(kv, stacked.norms, stacked.eps, positions, table, caches, slots, block_size, mxfp8)
+    return True
+
+
 @vllm_route(
     f"{_DSPARK}.DSparkDeepseekV4ForCausalLM.precompute_and_store_context_kv",
     f"{_DSPARK}.DSparkDeepseekV4Model.precompute_and_store_context_kv",
@@ -116,6 +352,8 @@ def _precompute_and_store_context_kv(self, main_x, context_positions, context_sl
         return FallbackReason.OUT_OF_CONTRACT
     with torch.inference_mode():
         x = _quantized(main_x) if _takes_one_quantization(self, main_x) else main_x
+        if main_x.dim() == 2 and _batched(self, x, context_positions, slots):
+            return None
         for layer, slot in zip(layers, slots, strict=True):
             attn = layer.attn
             qr_kv, _ = attn.fused_wqa_wkv(x)
