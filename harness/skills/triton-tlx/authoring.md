@@ -81,6 +81,7 @@ Mask invalid output rows and columns. Duplicating a K element changes the sum.
 ## Warp pipeline
 
 First check the ring without stages. Then mark the compute and memory regions of the loop.
+[The warp-pipelined GEMM](examples/05-warp-pipelined-gemm.py) shows the full pattern below.
 The AMD pass can stagger wave groups across stage boundaries.
 Each group runs both stages. The markers do not manage slots or wait for data.
 

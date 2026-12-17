@@ -103,7 +103,8 @@ State the limit and the next Triton option.
 | Check a signature or target | [API](language_api.md#exports) § Exports |
 | Write a producer and consumer | [Authoring](authoring.md#lds-ring) § LDS ring |
 | Count commits and waits | [Authoring](authoring.md#wait-rule) § Wait rule |
-| Split the loop into stages | [Authoring](authoring.md#warp-pipeline) § Warp pipeline |
+| Split the loop into stages | [Authoring](authoring.md#warp-pipeline) § Warp pipeline, [example](examples/05-warp-pipelined-gemm.py) |
+| Start a plain gemm task in TLX | [Seed](seeds/gemm_bf16_warp_pipeline.py): a `--starting-kernel` for bf16, N and K multiples of 64 |
 | Budget the tile | [Targets](amd_targets.md#resource-limits) § Resource limits |
 | Use scales or packed FP4 | [Targets](amd_targets.md#scaled-mfma-and-fp4-upcast) § Scaled MFMA and FP4 upcast |
 | Tune copies and layouts | [Levers](levers.md#sweep-order) § Sweep order |
