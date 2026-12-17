@@ -293,6 +293,39 @@ def test_a_hook_sglang_did_not_apply_ends_the_process(hooks, caplog):
     assert applied_lines(caplog) == []
 
 
+def started(x):
+    return f"started({x})"
+
+
+STARTED = f"{__name__}.started"
+
+
+@pytest.mark.parametrize("is_applied", [True, False])
+def test_the_hook_aklr_starts_from_is_confirmed_with_the_routes(hooks, caplog, is_applied):
+    """sglang applying every route and not the hook AKLR's dispatch starts from leaves each route to fall back."""
+    hooks.declare(lambda x: f"aklr({x})")
+    hooks.registered.append((STARTED, lambda sglangs, x: sglangs(x), "after"))
+    if not is_applied:
+        hooks.unapplied.add(STARTED)
+    hook.install((STARTED,))
+    if not is_applied:
+        with pytest.raises(SystemExit, match=f"applied 1 of the 2 hooks AKLR registered, not {STARTED}"):
+            hooks.registry.apply_hooks()
+        return
+    hooks.registry.apply_hooks()
+    (line,) = applied_lines(caplog)
+    assert line.startswith("aklr applied 2/2 sglang hooks ")
+    assert sorted(line.rpartition(" targets=")[2].split(",")) == sorted([TARGET, STARTED])
+
+
+def test_register_has_the_hook_aklr_starts_from_confirmed(monkeypatch, register_calls):
+    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
+    monkeypatch.setattr(hook, "install", lambda also=(): register_calls.append(("install", tuple(also))))
+    plugin.register()
+    started_from = "sglang.srt.model_executor.model_runner.ModelRunner.init_torch_distributed"
+    assert register_calls[-1] == ("install", (started_from,))
+
+
 def test_a_process_that_hooks_nothing_confirms_nothing_applied(hooks, caplog):
     hook.install()
     hooks.registry.apply_hooks()
@@ -337,14 +370,18 @@ def test_the_confirmation_names_the_role_install_ran_in(hooks, caplog):
     assert " role=scheduler " in applied_lines(caplog)[0]
 
 
-class _Layer:
-    """A sglang layer as a route takes it: scalars and tensors among what it holds."""
+class _Layer(torch.nn.Module):
+    """A sglang layer as a route takes it: a registered weight and buffer, scalars and a tensor among what it
+    holds, a submodule."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.num_v_heads = 32
         self.activation = "silu"
-        self.weight = torch.zeros(4, 8, dtype=torch.bfloat16)
-        self.submodule = object()
+        self.weight = torch.nn.Parameter(torch.zeros(4, 8, dtype=torch.bfloat16))
+        self.register_buffer("scale", torch.ones(1))
+        self.positions = torch.zeros(3, dtype=torch.int64)
+        self.norm = torch.nn.Identity()
         self._private = 1
 
 
@@ -367,7 +404,8 @@ def test_a_call_out_of_contract_names_its_arguments_once(hooks, monkeypatch, cap
     prefix = (
         f"[aklr unkeyed] pid={os.getpid()} framework=sglang target={TARGET} "
         f"route={route.__module__}.{route.__qualname__} reason=out_of_contract "
-        "args=self=_Layer(num_v_heads=32,activation=silu,weight=bfloat16[4,8]);"
+        "args=self=_Layer(weight=bfloat16[4,8],scale=float32[1],training=True,num_v_heads=32,activation=silu,"
+        "positions=int64[3]);"
     )
     assert unkeyed_lines(caplog) == [
         prefix + "x=float32[2,5];mode=(extend,7)",
@@ -499,7 +537,7 @@ def register_calls(monkeypatch):
         plugin, "op_packages", lambda: ("aklr.plugins.aiter.provider.gemm", "aklr.plugins.sglang.x.y")
     )
     monkeypatch.setattr(plugin.importlib, "import_module", calls.append)
-    monkeypatch.setattr(hook, "install", lambda: calls.append("install"))
+    monkeypatch.setattr(hook, "install", lambda also=(): calls.append("install"))
     return calls
 
 
@@ -626,7 +664,7 @@ def test_a_plugin_that_cannot_start_ends_the_process(monkeypatch, register_calls
     """sglang only logs an exception from a plugin."""
     monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
 
-    def install():
+    def install(also=()):
         raise ValueError("broken declaration")
 
     monkeypatch.setattr(hook, "install", install)

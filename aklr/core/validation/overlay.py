@@ -21,15 +21,11 @@ from aklr.core.contract.fastkey import FastKeyCodec
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import axes_text
-from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.runtime.builder import RunnableMetadata
 from aklr.core.validation.command import DEFAULT_REPORT_DIR
 from aklr.core.validation.report import PlatformRecord, ValidationReport
 from aklr.core.validation.validators import BenchReport, ValidationScope
-from aklr.core.validation.validators.bench._plan._incumbent_pool import IncumbentPool
-from aklr.core.validation.validators.bench._plan._plan import SchemaPlan
-from aklr.core.validation.validators.report._finding import FindingRaised
 from aklr.core.validation.validators.workload_key import WorkloadKey
 
 __all__ = ["MANIFEST_NAME", "OVERLAY_NAME", "main"]
@@ -37,6 +33,7 @@ __all__ = ["MANIFEST_NAME", "OVERLAY_NAME", "main"]
 OVERLAY_NAME: Final = "rl-measured-overlay"
 MANIFEST_NAME: Final = "measurement_manifest.json"
 _MANIFEST_VERSION: Final = 1
+_PLAN_FIELDS: Final = ("is_released", "defends", "holds", "versus", "threshold", "admission")
 
 
 def _read_report(directory: Path) -> dict[str, Any]:
@@ -51,10 +48,8 @@ def _read_report(directory: Path) -> dict[str, Any]:
 
 
 def _scope(report: dict[str, Any]) -> ValidationScope:
-    scope = ValidationScope.of_working_tree(report["base_sha"], ())
-    paths = tuple(scope.root / path for path in report["bench_paths"])
-    scope = replace(scope, schema_paths=paths, bench_paths=paths)
     tested, base = report["head_sha"], report["base_sha"]
+    scope = ValidationScope.of_working_tree(base, ())
     if scope.head_sha != tested:
         raise ValueError(
             f"the report measured {tested[:12]}, this checkout is at {scope.head_sha[:12]}:"
@@ -62,19 +57,18 @@ def _scope(report: dict[str, Any]) -> ValidationScope:
         )
     if scope.base_sha != base:
         raise ValueError(f"the report's base {base[:12]} is no ancestor of this checkout")
-    return scope
+    edited = set(ValidationScope.of_working_tree(tested, ()).changed_paths()) & set(report["bench_paths"])
+    if edited:
+        raise ValueError(
+            f"the working tree's {', '.join(sorted(edited))} is not the file of {tested[:12]}:"
+            " its measurements would be attributed to a commit that does not hold it"
+        )
+    paths = tuple(scope.root / path for path in report["bench_paths"])
+    return replace(scope, schema_paths=paths, bench_paths=paths)
 
 
-def _point_plans(
-    scope: ValidationScope, path: str, schema: OpContract, target: DeviceTarget, is_released: bool
-) -> list[dict[str, Any]]:
-    registry = ContractRegistry.default()
-    contract = registry.get(schema.contract_id)
-    baseline_type = type(contract.baseline)
-    baseline = f"{baseline_type.__module__}.{baseline_type.__qualname__}"
-    pool = IncumbentPool.read(scope, path, schema, target, env.AKLR_MIN_SPEEDUP, baseline)
-    calls = {str(WorkloadKey.from_workload(w)): () for w in schema.workloads}
-    plan = SchemaPlan.from_schema(path, pool, is_released, calls)
+def _points(path: str, schema: OpContract, bench: BenchReport) -> list[dict[str, Any]]:
+    contract = ContractRegistry.default().get(schema.contract_id)
     codec = FastKeyCodec.from_contract(contract)
     kernel = schema.kernel
     kernel_ref = RunnableMetadata(
@@ -83,26 +77,37 @@ def _point_plans(
         schema_name=schema.name,
         content_hash=kernel.content_hash,
     ).kernel_ref
+    records = {str(r.workload): r for r in bench.records if r.schema_path == path}
+    measured = bench.evaluations.get(path)
     points = []
-    for workload, planned in zip(schema.workloads, plan.workloads, strict=True):
+    for workload in schema.workloads:
+        key = str(WorkloadKey.from_workload(workload))
+        record = records.get(key)
+        if record is not None and record.kernel_hash != kernel.content_hash:
+            raise ValueError(f"{path}: the report measured another kernel than the checkout holds")
+        if measured is not None and (key not in measured or measured[key].scalars != workload.scalars):
+            raise ValueError(
+                f"{path}: the report measured {{{key}}} at other scalars than the checkout holds"
+            )
+        if record is not None and record.threshold is not None and record.admission is None:
+            raise ValueError(f"{path}: the report's records carry no plan: validate again with this AKLR")
         traced = codec.to_point(codec.to_fast_key(schema.point(workload.axes)))
+        planned = (
+            dict.fromkeys(_PLAN_FIELDS) if record is None else {f: getattr(record, f) for f in _PLAN_FIELDS}
+        )
+        planned["expected_threshold"] = planned.pop("threshold")
         points.append(
             {
                 "schema_path": path,
                 "contract_id": schema.contract_id,
                 "kernel_hash": kernel.content_hash,
                 "kernel_ref": kernel_ref,
-                "workload_key": str(planned.key),
+                "workload_key": key,
                 "scenario": contract.name_at(traced),
                 "point": axes_text(traced.axes),
                 "any_size_axes": [name for name, axis in contract.axes.items() if axis.any_size],
                 "scalars": dict(workload.scalars),
-                "is_released": is_released,
-                "defends": pool.defends(workload),
-                "holds": pool.holds(workload),
-                "versus": planned.opponent.label,
-                "expected_threshold": planned.threshold.value,
-                "admission": planned.admission.value,
+                **planned,
             }
         )
     return points
@@ -118,54 +123,57 @@ def write_overlay(report_directory: Path, out: Path, pr_head_sha: str | None) ->
     scope = _scope(raw)
     platform = TypeAdapter(PlatformRecord).validate_python(raw["platform"])
     bench_json = next((v for v in raw.get("validators", ()) if v.get("name") == "bench"), None)
-    bench = None if bench_json is None else TypeAdapter(BenchReport).validate_python(bench_json)
+    bench = BenchReport(status="skipped")
+    if bench_json is not None:
+        bench = TypeAdapter(BenchReport).validate_python(bench_json)
     bench_paths = tuple(raw["bench_paths"])
-    sparse: dict[str, OpContract] = {}
-    if bench is not None:
-        sparse = ValidationReport(
-            head_sha=raw["head_sha"],
-            base_sha=raw["base_sha"],
-            platform=platform,
-            schema_paths=tuple(raw.get("schema_paths", bench_paths)),
-            bench_paths=bench_paths,
-            validators=(bench,),
-        ).measured_schemas(scope.root)
+    if bench.evaluations and bench.min_speedup is None:
+        raise ValueError(
+            "the report does not say which AKLR_MIN_SPEEDUP it planned with: validate again with this AKLR"
+        )
+    sparse = ValidationReport(
+        head_sha=raw["head_sha"],
+        base_sha=raw["base_sha"],
+        platform=platform,
+        schema_paths=tuple(raw.get("schema_paths", bench_paths)),
+        bench_paths=bench_paths,
+        validators=(bench,),
+    ).measured_schemas(scope.root)
     target = DeviceTarget.from_names(platform.arch, platform.hardware)
-    is_released = scope.base_sha is not None and not scope.is_first_release
     registry = ContractRegistry.default()
     overlay = out / OVERLAY_NAME
     shutil.rmtree(overlay, ignore_errors=True)
     overlay.mkdir(parents=True)
     points: list[dict[str, Any]] = []
     files: dict[str, str] = {}
-    unplanned: dict[str, str] = {}
+    unread: dict[str, str] = {}
+    unwritten: dict[str, str] = {}
     for path in bench_paths:
         try:
             schema = registry.parse_schema((scope.root / path).read_bytes(), path)
         except (OSError, ValueError) as error:
-            unplanned[path] = f"the schema does not parse: {error}"
+            unread[path] = f"the schema does not parse: {error}"
             continue
         if not schema.kernel.sources:
             continue
-        if not target.is_complete:
-            unplanned[path] = f"unknown device {platform.arch}/{platform.hardware}"
-            continue
-        try:
-            planned = _point_plans(scope, path, schema, target, is_released)
-        except FindingRaised as failure:
-            unplanned[path] = f"{failure.code}: {failure.detail}"
-            continue
-        measured = None if bench is None else bench.evaluations.get(path)
-        state = "NOT_MEASURED"
-        if bench is not None and path in bench.skipped_schemas:
-            state = "SKIPPED"
-        elif measured is not None:
-            state = "MEASURED_UPDATED" if path in sparse else "MEASURED_UNCHANGED"
-            text = schema.with_measurements(measured).schema_text()
-            written = overlay / path
-            written.parent.mkdir(parents=True, exist_ok=True)
-            written.write_text(text, encoding="utf-8")
-            files[path] = hashlib.sha256(text.encode()).hexdigest()
+        planned = _points(path, schema, bench)
+        measured = bench.evaluations.get(path)
+        state = "SKIPPED" if path in bench.skipped_schemas else "NOT_MEASURED"
+        if measured is not None:
+            written = schema.with_measurements(measured)
+            contract = registry.get(schema.contract_id)
+            committed = contract.schema_errors(Path(path), schema)
+            errors = [e for e in contract.schema_errors(Path(path), written) if e not in committed]
+            if schema.kernel.targets != (target,):
+                errors = [f"its kernel targets are not this device alone ({target})", *errors]
+            if errors:
+                state, unwritten[path] = "MEASURED_NOT_WRITTEN", "; ".join(errors)
+            else:
+                state = "MEASURED_UPDATED" if path in sparse else "MEASURED_UNCHANGED"
+                text = written.schema_text()
+                (overlay / path).parent.mkdir(parents=True, exist_ok=True)
+                (overlay / path).write_text(text, encoding="utf-8")
+                files[path] = hashlib.sha256(text.encode()).hexdigest()
         for point in planned:
             evaluation = None if measured is None else measured[point["workload_key"]]
             point["artifact_state"] = state
@@ -186,20 +194,20 @@ def write_overlay(report_directory: Path, out: Path, pr_head_sha: str | None) ->
         "tested_sha": raw["head_sha"],
         "base_sha": raw["base_sha"],
         "mode": "full_no_base" if raw["base_sha"] is None else "pr_incremental",
-        "is_first_release": scope.is_first_release,
         "has_bench_paths": bool(bench_paths),
         "bench_paths": list(bench_paths),
         "platform": {"arch": platform.arch, "hardware": platform.hardware},
-        "min_speedup": env.AKLR_MIN_SPEEDUP,
-        "bars": {} if bench is None else dict(bench.bars),
-        "bench_status": None if bench is None else bench.status,
+        "min_speedup": bench.min_speedup,
+        "bars": dict(bench.bars),
+        "bench_status": bench.status,
         "overlay_dir": OVERLAY_NAME,
         "overlay_files": files,
         "overlay_sha256": _digest(files),
         "points": points,
-        "soft_admissions": [] if bench is None else list(bench.soft_admissions),
-        "skipped_schemas": {} if bench is None else dict(bench.skipped_schemas),
-        "unplanned_schemas": unplanned,
+        "soft_admissions": list(bench.soft_admissions),
+        "skipped_schemas": dict(bench.skipped_schemas),
+        "unread_schemas": unread,
+        "unwritten_schemas": unwritten,
     }
     (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest

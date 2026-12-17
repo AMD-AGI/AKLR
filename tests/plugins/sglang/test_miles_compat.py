@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from aklr.core.contract.locate import op_packages
+from aklr.core.runtime.dispatch import SGLANG_HOOKED_METHOD, register_sglang_plugin
 from aklr.plugins.sglang import hook
 
 # at collection, as the plugin does at start-up: importing these declares their routes
@@ -150,23 +151,26 @@ def test_a_servers_processes_load_the_plugins_in_the_functions_their_role_is_rea
 
 def test_sglang_applies_the_audited_hooks_and_no_other(miles, monkeypatch, caplog):
     """A start as a rollout engine's scheduler makes it, as far as its confirmation: sglang's own registry wraps
-    each audited target, and nothing AKLR did not audit on this build, ``select_experts`` least of all."""
+    each audited target and the hook AKLR starts its dispatch from, and nothing AKLR did not audit on this build,
+    ``select_experts`` least of all."""
     from sglang.srt.plugins.hook_registry import HookRegistry
 
     # what sglang is about to wrap, put back as it is once the test ends
     monkeypatch.setattr(HookRegistry, "apply_hooks", inspect.getattr_static(HookRegistry, "apply_hooks"))
-    for target in AUDITED:
+    hooked = (*AUDITED, SGLANG_HOOKED_METHOD)
+    for target in hooked:
         owner, _, name = target.rpartition(".")
         owner = pkgutil.resolve_name(owner)
         monkeypatch.setattr(owner, name, inspect.getattr_static(owner, name))
     monkeypatch.setenv("AKLR_BOOT_ID", "l0")
     try:
-        hook.install()
+        register_sglang_plugin()
+        hook.install((SGLANG_HOOKED_METHOD,))
         HookRegistry.apply_hooks()
     finally:
         HookRegistry.reset()
     (line,) = [r.message for r in caplog.records if r.message.startswith("aklr applied ")]
     assert line.startswith(
-        f"aklr applied {len(AUDITED)}/{len(AUDITED)} sglang hooks on sglang {miles}; boot_id=l0 "
+        f"aklr applied {len(hooked)}/{len(hooked)} sglang hooks on sglang {miles}; boot_id=l0 "
     )
-    assert sorted(line.rpartition(" targets=")[2].split(",")) == sorted(AUDITED)
+    assert sorted(line.rpartition(" targets=")[2].split(",")) == sorted(hooked)

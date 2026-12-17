@@ -13,7 +13,7 @@ import pkgutil
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from importlib.metadata import version
 from typing import Any, NamedTuple
@@ -155,9 +155,10 @@ def _confirm_applied(installed: str, role: str, held: Mapping[str, Any]) -> None
     )
 
 
-def install() -> None:
+def install(also: Sequence[str] = ()) -> None:
     """Wrap targets whose declared version policy admits the installed sglang, and confirm them once sglang
-    applied its hooks."""
+    applied its hooks, together with the targets in ``also``: those AKLR hooked apart from its routes, such as
+    the one it starts from, without which every route would find its dispatcher closed."""
     from sglang.srt.plugins.hook_registry import HookRegistry, HookType
 
     installed = sglang_version()
@@ -190,6 +191,8 @@ def install() -> None:
         f"; not {', '.join(untested)}, outside their version policy" if untested else "",
         f"; not {', '.join(absent)}" if absent else "",
     )
+    for target in also:
+        held[target] = _function(pkgutil.resolve_name(target))
     role, applies = process_role(), HookRegistry.apply_hooks
 
     def apply_hooks() -> None:
@@ -214,7 +217,8 @@ def _step(route: Callable) -> Callable:
 
 def _described(value: Any, depth: int = 1) -> str:
     """A tensor's dtype and shape, a scalar as written, the items of a sequence, and of any other object its type
-    with the tensors and scalars it holds under public names; no whitespace."""
+    with the tensors and scalars it holds under public names (a module's own parameters and buffers first); no
+    whitespace."""
     if torch.is_tensor(value):
         return f"{str(value.dtype).removeprefix('torch.')}[{','.join(map(str, value.shape))}]"
     if value is None or isinstance(value, (bool, int, float, str, Enum)):
@@ -224,9 +228,17 @@ def _described(value: Any, depth: int = 1) -> str:
         return f"({','.join(items)}{',...' if len(value) > 8 else ''})"
     if depth == 0:
         return type(value).__name__
+    attributes = dict(getattr(value, "__dict__", {}))
+    if isinstance(value, torch.nn.Module):
+        # a module keeps its own parameters and buffers apart from its attributes
+        registered = {
+            **dict(value.named_parameters(recurse=False)),
+            **dict(value.named_buffers(recurse=False)),
+        }
+        attributes = {**registered, **attributes}
     held = [
         f"{name}={_described(item, 0)}"
-        for name, item in getattr(value, "__dict__", {}).items()
+        for name, item in attributes.items()
         if not name.startswith("_")
         and (torch.is_tensor(item) or isinstance(item, (bool, int, float, str, Enum)))
     ]

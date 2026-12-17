@@ -11,7 +11,7 @@ import os
 
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
-from aklr.core.runtime.dispatch import register_sglang_plugin
+from aklr.core.runtime.dispatch import SGLANG_HOOKED_METHOD, register_sglang_plugin
 from aklr.plugins import compat
 from aklr.plugins.sglang import hook, monokernels
 
@@ -65,7 +65,8 @@ def _register() -> None:
             dsv41_glue,
         )
     if layer_routes or capture_only:
-        hook.install()
+        # with the hook AKLR starts from: where sglang did not apply it, the routes would all fall back
+        hook.install((SGLANG_HOOKED_METHOD,))
 
 
 def _log_aiter_provider() -> None:

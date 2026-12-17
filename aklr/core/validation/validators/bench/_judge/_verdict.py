@@ -41,6 +41,10 @@ class WorkloadRecord:
     comparison: Comparison | None
     kernel_hash: str
     trace_trials: tuple[TraceTrial, ...] = ()
+    admission: str | None = None
+    is_released: bool | None = None
+    defends: bool | None = None
+    holds: bool | None = None
 
     def inputs_cell(self) -> str:
         if not self.trace_trials:
@@ -132,6 +136,7 @@ class WorkloadJudgement:
 
     def record(self, schema_path: str, kernel_hash: str) -> WorkloadRecord:
         calls, c = self.plan.trace_calls, self.comparison
+        is_opposed = not isinstance(self.plan.opponent, Unopposed)
         ratios: list[float | None] = [None] * len(calls)
         if c is not None and len(c.candidate_ms) == len(calls):
             ratios = [round(o / k, 3) for k, o in zip(c.candidate_ms, c.opponent_ms, strict=True)]
@@ -142,10 +147,14 @@ class WorkloadJudgement:
             is_demoted=self.is_demoted,
             versus=self.plan.opponent.label,
             versus_name=self.plan.opponent.name,
-            threshold=None if isinstance(self.plan.opponent, Unopposed) else self.plan.threshold,
+            threshold=self.plan.threshold if is_opposed else None,
             comparison=self.comparison,
             kernel_hash=kernel_hash,
             trace_trials=tuple(TraceTrial(call, r) for call, r in zip(calls, ratios, strict=True)),
+            admission=self.plan.admission if is_opposed else None,
+            is_released=self.plan.is_released if is_opposed else None,
+            defends=self.plan.defends if is_opposed else None,
+            holds=self.plan.holds if is_opposed else None,
         )
 
 

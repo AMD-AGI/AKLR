@@ -281,7 +281,22 @@ class TestPlan:
         repo.validate({1: 1.08}, base, path)
         manifest = repo.overlay()
         assert _plan(manifest["points"][0]) == (False, False, False, "baseline", "retain", "hard_entry")
-        assert manifest["is_first_release"] is True
+        assert manifest["mode"] == "pr_incremental"
+
+    def test_the_plan_is_the_runs_own_whatever_the_overlay_is_written_under(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Planned again here it would depend on this process: without the incumbent's toolchain, or at another
+        AKLR_MIN_SPEEDUP, the same report would read as timed against the baseline."""
+        repo.write(_gemm(_OTHER_KERNEL, speedup=1.2), "1")
+        base = repo.commit()
+        path = repo.write(_gemm(), "2")
+        repo.validate({1: 1.07}, base, path)
+        monkeypatch.setattr(toolchain, "toolchain_version", lambda name: None)
+        monkeypatch.setenv("AKLR_MIN_SPEEDUP", "2.0")
+        manifest = repo.overlay()
+        assert _plan(manifest["points"][0]) == (True, False, False, "incumbent", "hard_entry", "hard_entry")
+        assert manifest["min_speedup"] == 1.05
 
 
 def test_a_point_is_named_as_dispatch_traces_it(repo: _Repo) -> None:
@@ -316,6 +331,74 @@ def test_a_schema_the_bench_could_not_measure_has_no_overlay_file(repo: _Repo) -
     assert list(manifest["overlay_files"]) == [repo.relative(measured)]
     with pytest.raises(FileNotFoundError):
         repo.measured(faulted)
+
+
+def _refused(repo: _Repo, capsys) -> str:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--report", str(repo.report_dir)])
+    assert exit_info.value.code == 2
+    assert not (repo.report_dir / "measurement_manifest.json").exists()
+    return capsys.readouterr().err
+
+
+def test_a_schema_edited_since_the_run_is_refused(repo: _Repo, capsys) -> None:
+    """HEAD is still the commit measured; the file is not that commit's, and would get its measurements."""
+    path = repo.write(_gemm(speedup=1.5), "1")
+    tested = repo.validate({1: 1.6}, None, path)
+    path.write_text(_gemm(_OTHER_KERNEL, speedup=1.5).schema_text(), encoding="utf-8")
+    assert f"{repo.relative(path)} is not the file of {tested[:12]}" in _refused(repo, capsys)
+
+
+def _edit_report(repo: _Repo, edit) -> None:
+    path = repo.report_dir / "report.json"
+    report = json.loads(path.read_text())
+    edit(next(v for v in report["validators"] if v["name"] == "bench"))
+    path.write_text(json.dumps(report))
+
+
+def test_a_report_of_another_kernel_than_the_checkouts_is_refused(repo: _Repo, capsys) -> None:
+    """A run on an edited working tree names the commit and measured something else."""
+    repo.validate({1: 1.6}, None, repo.write(_gemm(speedup=1.5), "1"))
+    _edit_report(repo, lambda bench: bench["records"][0].update(kernel_hash="0" * 64))
+    assert "the report measured another kernel than the checkout holds" in _refused(repo, capsys)
+
+
+def test_a_report_of_other_scalars_than_the_checkouts_is_refused(repo: _Repo, capsys) -> None:
+    path = repo.write(_norm(1e-3, speedup=1.06), "1")
+    size = next(iter(_norm(1e-3).workloads[0].axes.values()))
+    repo.validate({size: 1.1}, None, path)
+
+    def other_epsilon(bench: dict) -> None:
+        (measured,) = bench["evaluations"][repo.relative(path)].values()
+        measured["scalars"]["epsilon"] = 0.5
+
+    _edit_report(repo, other_epsilon)
+    assert "at other scalars than the checkout holds" in _refused(repo, capsys)
+
+
+def test_a_report_without_its_plan_is_refused(repo: _Repo, capsys) -> None:
+    """A report an earlier AKLR wrote: its records do not say what decided their thresholds."""
+    repo.validate({1: 1.6}, None, repo.write(_gemm(speedup=1.5), "1"))
+    _edit_report(repo, lambda bench: bench["records"][0].update(admission=None))
+    assert "carry no plan: validate again" in _refused(repo, capsys)
+
+
+def test_a_schema_of_several_targets_is_measured_and_not_written(repo: _Repo) -> None:
+    """A schema holds measurements for one kernel target only: with them, dispatch would refuse the file, and
+    with it every schema of the overlay."""
+    schema = _gemm()
+    both = _kernel(GEMM_KERNEL_SOURCE) | {
+        "targets": [{"arch": "gfx950", "hardware": "MI355X"}, {"arch": "gfx942", "hardware": "MI300X"}]
+    }
+    path = repo.write(schema.model_copy(update={"kernel": type(schema.kernel).model_validate(both)}), "1")
+    repo.validate({1: 1.6}, None, path)
+    manifest = repo.overlay()
+    assert manifest["overlay_files"] == {}
+    assert [p["artifact_state"] for p in manifest["points"]] == ["MEASURED_NOT_WRITTEN"]
+    assert (
+        "its kernel targets are not this device alone" in manifest["unwritten_schemas"][repo.relative(path)]
+    )
+    assert manifest["points"][0]["measured"]["speedup"] == 1.6
 
 
 def test_a_run_that_benched_nothing_has_an_empty_overlay(repo: _Repo) -> None:

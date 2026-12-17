@@ -119,8 +119,8 @@ class OpBench(Registrable):
             with FindingCode.CANDIDATE_RAISED.failing_every_rank(f"trial {trial}"):
                 bound = self.candidate.bind(inputs, plan.key.axes, sizes)
                 output_check.verify(reference_outputs, bound(), trial)
-                if self.profile.is_repeat_checked:
-                    self.check_repeat(plan, inputs, sizes, trial)
+            if self.profile.is_repeat_checked:
+                self.check_repeat(plan, inputs, sizes, trial)
             yield inputs
 
     def check_repeat(
@@ -129,13 +129,15 @@ class OpBench(Registrable):
         import torch
 
         runs = []
-        for _ in range(2):
-            own = {n: v.clone() if torch.is_tensor(v) else v for n, v in inputs.items()}
-            runs.append(self.candidate.bind(own, plan.key.axes, sizes)())
-        differing = self.unrepeated(*runs)
-        if differing:
-            detail = f"trial {trial}: two runs on the same inputs differ in {', '.join(differing)}"
-            raise FindingRaised(FindingCode.NOT_REPEATABLE, detail)
+        for repeat in range(2):
+            with FindingCode.CANDIDATE_RAISED.failing_every_rank(f"trial {trial}: repeat {repeat}"):
+                produced = self.candidate.bind(inputs, plan.key.axes, sizes)()
+                runs.append({o: t.clone() if torch.is_tensor(t) else t for o, t in produced.items()})
+        with FindingCode.NOT_REPEATABLE.failing_every_rank(f"trial {trial}"):
+            differing = self.unrepeated(*runs)
+            if differing:
+                detail = f"trial {trial}: two runs on the same inputs differ in {', '.join(differing)}"
+                raise FindingRaised(FindingCode.NOT_REPEATABLE, detail)
 
     @staticmethod
     def unrepeated(first: Mapping[str, Any], second: Mapping[str, Any]) -> list[str]:

@@ -120,7 +120,7 @@ def env_word(name: str, default: str) -> Callable[[], str]:
 
     def _get() -> str:
         value = os.environ.get(name) or default
-        if len(value.split()) != 1:
+        if any(character.isspace() for character in value):
             raise ValueError(f"{name}={value!r}: expected one word, without whitespace")
         return value
 

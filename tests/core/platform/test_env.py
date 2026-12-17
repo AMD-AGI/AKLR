@@ -24,6 +24,9 @@ class TestValues:
             ("AKLR_TRACE", "1"),
             ("AKLR_TRACE_UNKEYED", "on"),
             ("AKLR_BOOT_ID", "two words"),
+            ("AKLR_BOOT_ID", "run "),
+            ("AKLR_BOOT_ID", "run\n"),
+            ("AKLR_BOOT_ID", " "),
         ],
     )
     def test_bad_value_raises(self, monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:

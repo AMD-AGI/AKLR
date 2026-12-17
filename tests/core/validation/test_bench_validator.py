@@ -737,6 +737,27 @@ class TestVerdict:
         assert (report.records[0].verdict, report.records[0].is_demoted) == ("not_repeatable", True)
         assert _written(report)["m=1"].accuracy == "failed"
 
+    def test_a_record_carries_the_plan_that_decided_its_threshold_and_admission(self, repo: _Repo) -> None:
+        """What a later reader of the report cannot work out again without the base, the device and the toolchain
+        the run had: here the base defends the point (the same kernel) and does not hold it (other scalars)."""
+        held = _norm_schema(1e-3, speedup=1.06)
+        path = repo.write(held, "2")
+        base = repo.commit()
+        path.write_text(_norm_schema(1e-4, speedup=1.06).schema_text(), encoding="utf-8")
+        size = next(iter(held.workloads[0].axes.values()))
+        report = repo.run(_Tasks({size: _timed(1.1)}), base, path)
+        (record,) = report.records
+        plan = (record.threshold, record.admission, record.is_released, record.defends, record.holds)
+        assert plan == ("retain", "hard_entry", True, True, False)
+        assert report.min_speedup == 1.05
+
+    def test_an_untimed_record_carries_no_plan(self, repo: _Repo) -> None:
+        validator = BenchValidator(["cuda:0"], timed=False)
+        report = repo.run(_Tasks({}), None, repo.write(_schema(), "2"), validator=validator)
+        (record,) = report.records
+        assert (record.threshold, record.admission, record.holds) == (None, None, None)
+        assert report.min_speedup is None
+
     def test_the_repeat_check_is_off_unless_asked_and_named_by_the_protocol(self, repo: _Repo) -> None:
         path = repo.write(_schema(), "2")
         plain = repo.run(_Tasks({1: _timed(1.5)}), None, path)
@@ -820,34 +841,67 @@ def test_two_runs_of_another_dtype_do_not_repeat() -> None:
 
 
 class _Candidate:
-    """A built kernel as the bench binds it: each call adds the calls so far times drift to its input, in place."""
+    """A built kernel as the bench binds it: binding copies the inputs, and each call writes its result, the input
+    plus the calls so far times drift, into the one buffer it hands back every time."""
 
-    def __init__(self, drift: float) -> None:
+    def __init__(self, drift: float, raising_at: int = 0) -> None:
         self.drift = drift
+        self.raising_at = raising_at
         self.calls = 0
+        self.out = torch.empty(4)
 
     def bind(self, inputs: dict, axes: dict, sizes: dict | None = None):
+        x = inputs["x"].clone()
+
         def run() -> dict:
             self.calls += 1
-            return {"y": inputs["x"].add_(self.calls * self.drift)}
+            if self.calls == self.raising_at:
+                raise RuntimeError("out of memory")
+            self.out.copy_(x + self.calls * self.drift)
+            return {"y": self.out}
 
         return run
 
 
-@pytest.mark.parametrize(("drift", "repeats"), [(0.0, True), (1e-3, False)])
-def test_the_repeat_check_runs_the_candidate_twice_on_copies_of_a_trials_inputs(
-    drift: float, repeats: bool
-) -> None:
-    candidate = _Candidate(drift)
-    bench = OpBench("gemm.json", candidate, None, "cpu")
-    plan = SimpleNamespace(key=SimpleNamespace(axes={"m": 1}))
+@pytest.fixture
+def one_rank(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A process group of this process alone, which a finding is agreed on across."""
+    monkeypatch.setattr("torch.distributed.get_world_size", lambda: 1)
+    monkeypatch.setattr(
+        "torch.distributed.all_gather_object", lambda gathered, own: gathered.__setitem__(0, own)
+    )
+
+
+def _repeat_check(candidate: _Candidate) -> dict:
+    """The repeat check of a trial on the candidate; the trial's inputs afterwards."""
     inputs = {"x": torch.ones(4), "epsilon": 1e-6}
-    if repeats:
-        bench.check_repeat(plan, inputs, None, trial=0)
-    else:
-        with pytest.raises(
-            Exception, match="not_repeatable: trial 0: two runs on the same inputs differ in y"
-        ):
-            bench.check_repeat(plan, inputs, None, trial=0)
+    plan = SimpleNamespace(key=SimpleNamespace(axes={"m": 1}))
+    OpBench("gemm.json", candidate, None, "cpu").check_repeat(plan, inputs, None, trial=0)
+    return inputs
+
+
+@pytest.mark.usefixtures("one_rank")
+def test_the_repeat_check_runs_the_candidate_twice_more_on_a_trials_inputs() -> None:
+    candidate = _Candidate(drift=0.0)
+    inputs = _repeat_check(candidate)
     assert candidate.calls == 2
     assert torch.equal(inputs["x"], torch.ones(4))  # the trial's inputs are left for its timing
+
+
+@pytest.mark.usefixtures("one_rank")
+def test_a_kernel_that_hands_back_one_buffer_is_compared_with_its_first_runs_values() -> None:
+    """Its second run overwrites what its first returned: compared as returned, the two would always agree."""
+    candidate = _Candidate(drift=1e-3)
+    with pytest.raises(Exception, match="not_repeatable: trial 0: two runs on the same inputs differ in y"):
+        _repeat_check(candidate)
+    assert candidate.calls == 2
+
+
+@pytest.mark.usefixtures("one_rank")
+def test_a_repeat_that_raises_is_the_candidates_finding_agreed_on_before_the_next_call() -> None:
+    """Each repeat is its own step across the ranks: a rank whose call raised does not leave the others in the
+    next call's collective."""
+    candidate = _Candidate(drift=0.0, raising_at=1)
+    with pytest.raises(Exception, match="candidate_raised: trial 0: repeat 0: RuntimeError: out of memory"):
+        _repeat_check(candidate)
+    assert candidate.calls == 1
