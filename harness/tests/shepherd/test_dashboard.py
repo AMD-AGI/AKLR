@@ -35,9 +35,10 @@ def test_shared_pod_updates_only_the_active_target_and_ignores_old_signals():
     assert body.count("| Validating |") == 1
     assert body.count("| Assigned |") == 1
     assert body.count("| Pending |") == 1
-    assert "Running" not in body
+    assert "| Running |" not in body and "0 Running · 1 Validating" in body
     signals.append((42, 2, 1, "running"))
     next_body = dashboard.render(REQUEST, {}, runs, signals, "org/project")
+    assert "1 Pending · 0 Assigned · 1 Running · 0 Validating · 1 Awaiting review" in next_body
     assert "| Validating |" not in next_body and next_body.count("| Running |") == 1
 
 

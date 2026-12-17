@@ -16,7 +16,8 @@ from github.api import fetch_paginated_items
 from safe.config import build_pod_url, read_json_block, read_safe_origin
 
 PHASES = ("created", "ready", "running", "validating", "finished")
-STATES = ("Pending", "Assigned", "Goal met", "Stopped", "Blocked")
+FINAL_STATES = ("Goal met", "Stopped", "Blocked")
+STATES = ("Pending", "Assigned", "Running", "Validating", "Awaiting review", *FINAL_STATES)
 
 
 def plain(value):
@@ -62,14 +63,14 @@ def render(request, report, runs, signals, repository):
         item = report.get("results", {}).get(slug, {})
         state = statuses.get(slug, "Pending")
         if state in ("Pending", "Awaiting review"):
-            if item.get("status") in STATES[2:]:
+            if item.get("status") in FINAL_STATES:
                 state = item["status"]
             elif slug in request.get("retired", []):
                 state = "Stopped"
         speedup = measurement(request, target, item, runs, bench)
         if state == "Goal met" and speedup == "—":
             state = "Blocked"
-        counts[state if state in STATES else "Assigned"] += 1
+        counts[state] += 1
         pr = item.get("pr")
         link = f"[#{pr}]({repo}/pull/{pr})" if type(pr) is int and pr > 0 else "—"
         path = f"{repo}/blob/{request['baseline_sha']}/{target['schema']}"
