@@ -45,9 +45,12 @@ CANDIDATES, CANDIDATE_BLOCK = 2048, 8  # the earlier layer's top-2048 blocks of 
 _ROPE_DIM = 64  # the index heads' dims RoPE leaves; the rest it turns, GPT-J style
 _WEIGHT_SCALE = 2.0**-6  # softmax scale 128^-0.5 times the head scale 32^-0.5, exact in f32
 _E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
-# a row's top-512 near a tie, relative to its top score: the launch's own index query and head weights each within
-# a code step or a bf16 step of the reference's score each key this close
-_SELECT_WIDTH = 2.0**-4
+# a row's top-512 near a tie, relative to its top score. A query's bf16 qr a step off moves its MXFP8 codes, and so
+# every head's score of a key, past a code step of the reference's: vLLM's own selection on the op's inputs (the
+# baseline: its K1's qr, its MXFP8 GEMM, MXFP4 query and MQA logits) takes keys down to 0.154 of the top score below
+# the k-th, and pool blocks down to 0.103 below the 2048-th, on the validator's draws of the index, compress-index and
+# candidate layers' workloads whose x is whole (72 draws); the launch's own query, 0.074
+_SELECT_WIDTH = 3 * 2.0**-4
 
 
 def _mxfp4(x):
