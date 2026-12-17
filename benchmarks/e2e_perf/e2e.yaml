@@ -156,3 +156,17 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
+  ergo-fp4:
+    display_name: Ergo MXFP4
+    family: Ergo
+    weights:
+      repo: Amazon-FMR/Ergo
+      revision: 6c3135eb42c8ef2ae46eb693e1a503f57432ff26
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [vllm]
