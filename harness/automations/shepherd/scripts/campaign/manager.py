@@ -385,7 +385,6 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         "MAIN_SHA": run_git(root, "rev-parse", "HEAD"),
         "REPOSITORY": os.environ["GITHUB_REPOSITORY"],
         "TIMEOUT_MINUTES": str(campaign_timeout_minutes(config, pod_minutes)),
-        "HYPERLOOM_SHA": runtime["hyperloom_sha"],
         "CLAUDE_VERSION": runtime["claude_version"],
         "EFFORT": runtime["effort"],
         "POD_GPUS": str(pod_gpus),
