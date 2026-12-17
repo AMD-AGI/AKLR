@@ -11,7 +11,8 @@ import pytest
 import yaml
 from agentx import publish, report_all, utils
 from agentx.model_config import ConfigError
-from perf_utils import history
+from utils import history
+from utils.files import read_json, write_json
 
 from tests.benchmarks.agentx_results import REPO, formal_results
 
@@ -45,7 +46,7 @@ def write_site(root: Path, run_id: str, items: list[dict]) -> Path:
             page = root / utils.target_path(*key) / "index.html"
             page.parent.mkdir(parents=True)
             page.write_text(run_id)
-    utils.write_json(
+    write_json(
         root / "manifest.json",
         {"schema": utils.SCHEMA, "run_id": run_id, "generated_at": "now", "targets": items},
     )
@@ -83,8 +84,8 @@ def test_a_run_replaces_only_its_targets(tmp_path, published):
     manifest = publish.merge(site, section, source("2"), config=config)
     assert [page(section, key) for key in RUNS] == ["1", "2", "1"]
     assert [item["source"]["run_id"] for item in manifest["targets"]] == ["1", "2", "1"]
-    assert utils.read_json(section / "manifest.json") == manifest
-    summary = utils.read_json(section / "section.json")
+    assert read_json(section / "manifest.json") == manifest
+    summary = read_json(section / "section.json")
     assert (summary["id"], summary["path"], summary["last_run"]) == ("agentx", "index.html", source("2"))
     assert (summary["targets"], summary["status_counts"]) == (3, {"ok": 3})
     index = (section / "index.html").read_text()
@@ -94,10 +95,10 @@ def test_a_run_replaces_only_its_targets(tmp_path, published):
 
 def test_section_lists_the_main_commits_of_its_targets(tmp_path, published):
     section, config = published
-    assert utils.read_json(section / "section.json")["commits"] == ["11111111"]
+    assert read_json(section / "section.json")["commits"] == ["11111111"]
     site = write_site(tmp_path / "run-2", "2", [entry(RUNS[1])])
     publish.merge(site, section, source("2"), config=config)
-    assert utils.read_json(section / "section.json")["commits"] == ["11111111", "22222222"]
+    assert read_json(section / "section.json")["commits"] == ["11111111", "22222222"]
 
 
 def test_a_failed_target_replaces_its_previous_report(tmp_path, published):
@@ -106,7 +107,7 @@ def test_a_failed_target_replaces_its_previous_report(tmp_path, published):
     manifest = publish.merge(site, section, source("2"), config=config)
     assert page(section, RUNS[0]) is None
     assert [item["status"] for item in manifest["targets"]] == ["failed", "ok", "ok"]
-    assert utils.read_json(section / "section.json")["status_counts"] == {"failed": 1, "ok": 2}
+    assert read_json(section / "section.json")["status_counts"] == {"failed": 1, "ok": 2}
     index = (section / "index.html").read_text()
     assert '<a href="https://github.com/o/r/actions/runs/2" title="boom">Failed</a>' in index
 
@@ -123,8 +124,8 @@ def test_targets_no_longer_enabled_are_removed(tmp_path, published):
 
 def test_a_previous_schema_starts_a_fresh_section(tmp_path, published):
     section, config = published
-    stale = utils.read_json(section / "manifest.json") | {"schema": utils.SCHEMA - 1}
-    utils.write_json(section / "manifest.json", stale)
+    stale = read_json(section / "manifest.json") | {"schema": utils.SCHEMA - 1}
+    write_json(section / "manifest.json", stale)
     site = write_site(tmp_path / "run-2", "2", [entry(RUNS[2])])
     manifest = publish.merge(site, section, source("2"), config=config)
     assert len(manifest["targets"]) == 1
@@ -184,12 +185,20 @@ def test_the_site_workflow_deploys_only_after_main_runs():
     site = workflow("site.yaml")
     run = site[True]["workflow_run"]
     assert (run["workflows"], run["types"], run["branches"]) == (
-        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-render"],
+        [
+            "AKLR-agentx-ci",
+            "AKLR-CI",
+            "AKLR-e2e-perf-ci",
+            "AKLR-mono-ci",
+            "AKLR-site-render",
+            "AKLR-crystal-site-data",
+        ],
         ["completed"],
         ["main"],
     )
     assert workflow("agentx-ci.yaml")["name"] == "AKLR-agentx-ci"
     assert workflow("e2e-perf-ci.yaml")["name"] == "AKLR-e2e-perf-ci"
+    assert workflow("mono-ci.yaml")["name"] == "AKLR-mono-ci"
     assert workflow("ci.yaml")["name"] == "AKLR-CI"
     assert workflow("site-render.yaml")["name"] == "AKLR-site-render"
     build, deploy = site["jobs"]["build"], site["jobs"]["deploy"]
@@ -210,9 +219,9 @@ def stored_target(section: Path, results: dict, files: dict[str, dict], **fields
     key = report_all.target_key(results)
     folder = section / utils.target_path(*key)
     for name, data in {"results.json": results, **files}.items():
-        utils.write_json(folder / name, data)
+        write_json(folder / name, data)
     item = {**entry(key), "failure_stage": None, "error": None, "source": source("2"), **fields}
-    utils.write_json(
+    write_json(
         section / "manifest.json",
         {"schema": utils.SCHEMA, "run_id": "2", "generated_at": "now", "targets": [item]},
     )
@@ -308,7 +317,7 @@ def test_rerender_rebuilds_the_past_states_too(tmp_path, published, capsys):
 def test_a_past_state_this_code_cannot_read_keeps_its_pages(tmp_path, published, capsys):
     section, config = published
     publish.merge(write_site(tmp_path / "run-2", "2", [entry(RUNS[1])]), section, source("2"), config=config)
-    utils.write_json(section / "history/1/manifest.json", {"schema": 0})
+    write_json(section / "history/1/manifest.json", {"schema": 0})
     (section / "history/1/index.html").write_text("old")
     assert publish.rerender_main([str(section)]) == 0
     assert (section / "history/1/index.html").read_text() == "old"

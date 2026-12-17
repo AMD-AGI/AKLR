@@ -6,10 +6,10 @@ import re
 import sys
 from pathlib import Path
 
-PRIVATE = "private name; test the public API it sits behind (tests/AGENTS.md rule 2)"
-KERNEL = "kernels are tested by the validation bench, `python -m aklr validate` (tests/AGENTS.md rule 3)"
-DECLARED = "a reference or baseline is a declaration people review, not unit-tested (tests/AGENTS.md rule 4)"
-GPU = "tests run without a GPU; replace the GPU, the driver and the compiler with a mock (tests/AGENTS.md rule 6)"
+PRIVATE = "private name; test the public API it sits behind"
+KERNEL = "kernels are tested by the validation bench, `python -m aklr validate`"
+DECLARED = "a reference or baseline is a declaration code owners review, not unit-tested"
+GPU = "tests run without a GPU; replace the GPU, the driver and the compiler with a mock"
 
 NAMING_CALLS = {
     "import_module",

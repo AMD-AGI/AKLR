@@ -17,6 +17,7 @@ FAKE_TOOLCHAINS = {"flydsl": "0.3.4.1"}
 # The contract surface the driver and the api-params probe call, with the schema text as plain JSON.
 FAKE_CONTRACT = """import hashlib, json
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 
 
 class _Param:
@@ -56,6 +57,10 @@ class ContractRegistry:
     def for_schema_json(self, raw):
         return _Contract(raw)
 
+    def parse_schema(self, data, where):
+        raw = json.loads(data)
+        return SimpleNamespace(op_type=raw["op_type"], workloads=raw["workloads"])
+
 
 class OpContract:
     @staticmethod
@@ -69,6 +74,16 @@ def schema_relative_path(name, language, uuid):
 
 def schema_uuid(name, parts):
     return hashlib.sha256(json.dumps([name, parts], sort_keys=True).encode()).hexdigest()[:16]
+"""
+
+FAKE_OP_BENCH = """class OpBench:
+    @staticmethod
+    def for_op(op_type):
+        return OpBench
+
+    @staticmethod
+    def ranks(schema):
+        return {ranks}
 """
 
 FAKE_WORKLOAD_KEY = """class WorkloadKey:
@@ -85,6 +100,8 @@ out = pathlib.Path(argv[argv.index("--out") + 1])
 candidate = json.loads(pathlib.Path(argv[-1]).read_text())
 calls = pathlib.Path("validate_calls")
 calls.write_text(str(int(calls.read_text()) + 1 if calls.exists() else 1))
+with pathlib.Path("validate_argv").open("a") as recorded:
+    recorded.write(json.dumps(argv) + "\\n")
 aborted = int(calls.read_text()) <= {platform_failures}
 passing = any({passing!r} in source["content"] for source in candidate["kernel"]["sources"])
 findings, demotions, records = [], [], []
@@ -124,6 +141,7 @@ def install_aklr(
     min_speedup: float = 1.05,
     audit_status: str = "passed",
     audit_detail: str = "",
+    ranks: int = 1,
 ) -> Path:
     """Plant the AKLR stand-in at ``root``, a checkout `--aklr-root` can name."""
     core = root / "aklr" / "core"
@@ -144,6 +162,7 @@ def install_aklr(
         package.mkdir(parents=True, exist_ok=True)
         (package / "__init__.py").write_text("", encoding="utf-8")
     (validators / "workload_key.py").write_text(FAKE_WORKLOAD_KEY, encoding="utf-8")
+    (validators.parent / "__init__.py").write_text(FAKE_OP_BENCH.format(ranks=ranks), encoding="utf-8")
     # what the driver loads and times a candidate with: the builder's package prefix, and the launch cache and
     # the timer's module, each of which notes its use in the checkout
     (builder / "builder.py").write_text('KERNEL_PACKAGE_PREFIX = "_aklr_"\n', encoding="utf-8")
@@ -211,14 +230,14 @@ def schema_payload(
     }
 
 
-def write_schema(aklr_root: Path, payload: dict, uuid: str = "0123456789abcdef") -> Path:
+def write_schema(
+    aklr_root: Path, payload: dict, uuid: str = "0123456789abcdef", op_path: str | None = None
+) -> Path:
     path = (
         aklr_root
         / "aklr"
         / "plugins"
-        / "aiter"
-        / "provider"
-        / payload["op_type"]
+        / (op_path or f"aiter/provider/{payload['op_type']}")
         / "impls"
         / "flydsl"
         / payload["name"]

@@ -611,7 +611,10 @@
         "n_req_slots": 8,
         "vocab": 248320,
         "ngram_rows": 1048576
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.889,
+      "microseconds": 75.3
     },
     {
       "axes": {
@@ -622,7 +625,10 @@
         "n_req_slots": 8,
         "vocab": 248320,
         "ngram_rows": 1048576
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.259,
+      "microseconds": 106.0
     }
   ],
   "layout_variants": {
