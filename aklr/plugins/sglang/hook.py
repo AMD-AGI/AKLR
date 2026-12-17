@@ -18,9 +18,23 @@ from packaging.version import Version
 
 from aklr.core.runtime.dispatch import FallbackReason, trace
 
-__all__ = ["Route", "install", "routes", "sglang_route", "sglang_version", "sglang_version_matches"]
+__all__ = [
+    "SGLANG_MILES",
+    "Route",
+    "install",
+    "routes",
+    "sglang_route",
+    "sglang_version",
+    "sglang_version_matches",
+]
 
 _LOGGER = logging.getLogger(__name__)
+
+# sglang-miles: the 1.0.1 development builds the Miles RL image serves rollouts on, from the one a route was
+# first run on there (rocm/sgl-dev:miles-rocm10-mi35x-20261214, 1.0.1.dev99+gafce681fd) up to the release. A
+# route lists it beside its releases once its target and what it reads of sglang are the same code there. An
+# exact release does not match a development build, so a route without it runs sglang's own code on that image.
+SGLANG_MILES = ">=1.0.1.dev99,<1.0.1a0"
 
 
 class Route(NamedTuple):
