@@ -27,22 +27,6 @@ DIAGNOSTICS = Path("/dev/shm/aklr-diagnostics")
 # A validation pod's checkout, reports archive and precompile: the same paths in the CPU and the GPU job, which
 # compiled entries record.
 VALIDATION_WORK = Path("/tmp/aklr-validation")
-# What validation_job.py reads.
-VALIDATION_VARIABLES = (
-    "JOB_DEVICE",
-    "STACK",
-    "IMAGE",
-    "BASE",
-    "TESTS",
-    "VALIDATE",
-    "VALIDATION_WORKERS",
-    "AKLR_BASELINE_AITER",
-    "REPORT_ARTIFACT",
-    "CHECK_ARTIFACT",
-    "GITHUB_RUN_ID",
-    "GITHUB_RUN_ATTEMPT",
-    "PYTHONDONTWRITEBYTECODE",
-)
 CACHE_FILES = ("manifest.json", "aot-cache.tar")
 GATEWAY = "global.primus-safe.amd.com"
 GATEWAY_PORT = "2222"
@@ -199,6 +183,17 @@ class Pod:
 
     def __init__(self, user, directory):
         self.directory = directory
+        options = (
+            "IdentitiesOnly=yes",
+            "IdentityAgent=none",
+            "BatchMode=yes",
+            "StrictHostKeyChecking=yes",
+            "UserKnownHostsFile=known_hosts",
+            "GlobalKnownHostsFile=/dev/null",
+            "ConnectTimeout=30",
+            "ServerAliveInterval=60",
+            "ServerAliveCountMax=3",
+        )
         self.argv = [
             "ssh",
             "-T",
@@ -206,24 +201,7 @@ class Pod:
             "/dev/null",
             "-i",
             "id_ed25519",
-            "-o",
-            "IdentitiesOnly=yes",
-            "-o",
-            "IdentityAgent=none",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "StrictHostKeyChecking=yes",
-            "-o",
-            "UserKnownHostsFile=known_hosts",
-            "-o",
-            "GlobalKnownHostsFile=/dev/null",
-            "-o",
-            "ConnectTimeout=30",
-            "-o",
-            "ServerAliveInterval=60",
-            "-o",
-            "ServerAliveCountMax=3",
+            *(part for option in options for part in ("-o", option)),
             "-p",
             GATEWAY_PORT,
             f"{user}@{GATEWAY}",
@@ -295,6 +273,8 @@ class Deployment:
         self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{job}"
         # cpu or gpu in a validation job (validate()); unset in a test script's job, which takes GPUs.
         self.device = env.get("JOB_DEVICE")
+        if self.device:
+            self.name += f"-{self.device}"
         self.workload = "/workloads/" + quote(self.name, safe="")
         self.marker = f"aklr-ci:{self.name}"
         self.root = None
@@ -329,13 +309,12 @@ class Deployment:
             time.sleep(2**retry)
 
     def create(self, script):
-        """Start the workload's pod on script. A validation job's pod gets VALIDATION_VARIABLES, in place of
-        PASS_ENV's, and leaves its reports for SSH."""
+        """Start the pod with only the environment requested by the job."""
         env = os.environ
         source = base64.b64encode(Path(__file__).read_bytes()).decode()
         names, mode = env.get("PASS_ENV", "").split(), "pod"
         if self.root:
-            names, mode = VALIDATION_VARIABLES, "pod validation"
+            mode = "pod validation"
         command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" {mode}'
         passed = {name: env[name] for name in names if name in env}
         # off: no workspace volume (ci.yaml); readonly: /shared_nfs read-only, e.g. the e2e weights.
@@ -414,10 +393,8 @@ class Deployment:
             time.sleep(wait)
         print(f"🧹 Deleted the workload {self.name}")
 
-    def validate(self):
-        """Run the validation job of JOB_DEVICE in the workload: its files in RUNNER_TEMP/<workload>, reports/
-        and precompile/ (manifest.json and aot-cache.tar). A GPU job's precompile is checked before its workload
-        is asked for; return the job's exit code."""
+    def validate(self, script):
+        """Stage CPU outputs in RUNNER_TEMP and check them before requesting a GPU pod."""
         env = os.environ
         workspace = {"cpu": self.CPU_WORKSPACE, "gpu": self.WORKSPACE}.get(self.device)
         if not workspace or env.get("SAFE_WORKSPACE", self.WORKSPACE) != workspace:
@@ -425,28 +402,47 @@ class Deployment:
                 f"JOB_DEVICE={self.device} in SAFE_WORKSPACE={env.get('SAFE_WORKSPACE')}: a validation job runs"
                 f" on cpu in {self.CPU_WORKSPACE} or on gpu in {self.WORKSPACE}"
             )
-        self.known_hosts = env.get("SAFE_KNOWN_HOSTS", "")
+        self.known_hosts = env.get("SAFE_KNOWN_HOSTS") or env.get("SAFE_GATEWAY_KEYS")
         gateway = f"[{GATEWAY}]:{GATEWAY_PORT}"
-        if not any(
+        if self.known_hosts and not any(
             len(fields) >= 3 and gateway in fields[0].split(",")
             for fields in map(str.split, self.known_hosts.splitlines())
         ):
-            raise ValueError(f"SAFE_KNOWN_HOSTS must pin {gateway} on this runner")
-        root = Path(env["RUNNER_TEMP"], self.name).absolute()
-        # Nothing is read or written through a link: every component as given, the one before a .. too.
-        for path in (*reversed(root.parents), root, root / "precompile", root / "reports"):
+            raise ValueError(f"SAFE_KNOWN_HOSTS must pin {gateway}")
+        if not self.known_hosts:
+            # Also accept hosts already pinned by the runner's OpenSSH configuration.
+            for path in (Path("/etc/ssh/ssh_known_hosts"), Path.home() / ".ssh/known_hosts"):
+                if path.is_file():
+                    pinned = subprocess.run(
+                        ["ssh-keygen", "-F", gateway, "-f", path], capture_output=True, text=True
+                    )
+                    if pinned.returncode == 0:
+                        self.known_hosts = pinned.stdout
+                        break
+        if not self.known_hosts:
+            raise ValueError(f"pin {gateway} via OpenSSH or SAFE_KNOWN_HOSTS on this runner")
+        root = Path(env["RUNNER_TEMP"]).absolute()
+        reports = root / f"{self.device}-reports"
+        cache = root / "precompile"
+        for path in (*reversed(root.parents), root, cache, reports, root / "cpu-reports"):
             if path.is_symlink():
                 raise ValueError(f"{path} is a symbolic link")
-        if (root / "reports").exists() or self.device == "cpu" and (root / "precompile").exists():
+        if reports.exists() or self.device == "cpu" and cache.exists():
             raise ValueError(f"{root} holds the files of an earlier run")
-        root.mkdir(mode=0o700, exist_ok=True)
-        script = f"export PRECOMPILE_DIR={VALIDATION_WORK}/precompile\n"
-        if self.device == "gpu":  # until send() publishes the precompile
-            self.unsent = check_cache(root / "precompile")
-            script += 'until test -d "$PRECOMPILE_DIR"; do sleep 5; done\n'
         self.root = root
-        self.create(script + "exec python3 .github/scripts/validation_job.py\n")
-        return self.collect(root / "reports")
+        setup = f"export PRECOMPILE_DIR={VALIDATION_WORK}/precompile\n"
+        if self.device == "gpu":
+            self.unsent = check_cache(cache)
+            self.uploads = [cache / name for name in CACHE_FILES]
+            if env.get("AKLR_BASELINE_AITER"):
+                baseline = root / "cpu-reports/baseline.tar.gz"
+                if baseline.is_symlink() or not baseline.is_file():
+                    raise ValueError("missing CPU baseline archive")
+                self.uploads.append(baseline)
+                self.unsent += f"{sha256(baseline)}  {baseline.name}\n".encode()
+            setup += 'until test -d "$PRECOMPILE_DIR"; do sleep 5; done\n'
+        self.create(setup + script)
+        return self.collect(reports)
 
     def revoke(self):
         """Remove this attempt's temporary keys, including any left by cancellation."""
@@ -528,8 +524,8 @@ class Deployment:
         incoming = f"{published}.incoming"
         with self.session(pod) as session:
             session.command(f"mkdir -p {incoming}")
-            for name in CACHE_FILES:
-                session.copy(self.root / "precompile" / name, f"{incoming}/{name}", upload=True)
+            for path in self.uploads:
+                session.copy(path, f"{incoming}/{path.name}", upload=True)
             session.command(
                 f"if test -d {published}; then cd {published} && sha256sum --check --status; "
                 f"else cd {incoming} && sha256sum --check --status && mv -T {incoming} {published}; fi",
@@ -612,7 +608,7 @@ class Deployment:
             for line in lines:
                 if match := re.fullmatch(r"test (\d+) (\d+) \| ?(.*)", line):
                     if boot and match[1] != boot:
-                        raise RuntimeError("The GPU pod's container restarted during the tests")
+                        raise RuntimeError("The pod's container restarted during the tests")
                     boot = match[1]
                     number = int(match[2])
                     if number > printed:
@@ -642,7 +638,7 @@ class Deployment:
                         print("::group::What the tests left in /dev/shm before the container restarted")
                         print("\n".join(diagnostics))
                         print("::endgroup::")
-                    raise RuntimeError(f"The GPU pod failed: {line[11:]}")
+                    raise RuntimeError(f"The pod failed: {line[11:]}")
             if deadline and time.time() > deadline:
                 raise RuntimeError(
                     f"Workload {self.name} ran out of time, {status}; its log ends: {lines[-3:]}"
@@ -719,8 +715,8 @@ if __name__ == "__main__":
         finally:
             if deployment.device in {"cpu", "gpu"}:  # a validation job: the SSH keys a cancelled one left
                 deployment.revoke()
-    elif sys.argv[1] == "validation":
-        sys.exit(Deployment().validate())
+    elif os.environ.get("JOB_DEVICE"):
+        sys.exit(Deployment().validate(Path(sys.argv[1]).read_text()))
     else:
         deployment = Deployment()
         reports = Path(os.environ["RUNNER_TEMP"], "gpu-reports")

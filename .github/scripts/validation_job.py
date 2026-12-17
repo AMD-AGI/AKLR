@@ -61,22 +61,6 @@ def output_dir(value: str, checkout: Path) -> Path:
     return path
 
 
-def install(stack: str, environment: dict[str, str]) -> None:
-    pip = ["python3", "-m", "pip", "install"]
-    version = ["python3", "-c", "import torch, triton; print(triton.__version__)"]
-    if stack == "aiter":
-        before = subprocess.check_output(version, env=environment)
-        baseline = environment["AKLR_BASELINE_AITER"]
-        subprocess.run(
-            [*pip, f"amd-aiter @ git+https://github.com/ROCm/aiter.git@{baseline}"],
-            env=environment | {"AITER_USE_SYSTEM_TRITON": "1"},
-            check=True,
-        )
-    subprocess.run([*pip, "-e", "."], env=environment, check=True)
-    if stack == "aiter" and subprocess.check_output(version, env=environment) != before:
-        raise ValueError("Installing the baseline changed the image's Triton version")
-
-
 def check_baseline(environment: dict[str, str]) -> None:
     # This import builds into the JIT directory. It must follow snapshot or restore.
     if environment["STACK"] == "aiter":
@@ -129,7 +113,9 @@ class ValidationJob:
     def __init__(self, state: Path):
         self.stack = os.environ["STACK"]
         self.cpu = os.environ["JOB_DEVICE"] == "cpu"
-        self.enabled = os.environ.get("VALIDATE") == "true"
+        if os.environ.get("VALIDATE") not in ("true", "false"):
+            raise ValueError("The audit must set VALIDATE to true or false")
+        self.enabled = os.environ["VALIDATE"] == "true"
         if self.stack not in STACKS or os.environ["JOB_DEVICE"] not in ("cpu", "gpu"):
             raise ValueError("Expected STACK=aiter|sglang|vllm and JOB_DEVICE=cpu|gpu")
         if (self.stack == "aiter") != bool(os.environ.get("AKLR_BASELINE_AITER")):
@@ -178,7 +164,7 @@ print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":"
             self.env["GPU_ARCHS"] = subprocess.check_output(
                 ["python3", "-c", probe], text=True, env=self.env
             ).strip()
-        install(self.stack, self.env)
+        subprocess.run(["python3", "-m", "pip", "install", "-e", "."], env=self.env, check=True)
         self.validation_env = self.env.copy()
         if not any(k.startswith(("FLYDSL_DEBUG_", "FLYDSL_DUMP_", "FLYDSL_KTRACE_")) for k in self.env):
             self.validation_env["FLYDSL_DEBUG_MAX_LOC_DEPTH"] = "1"
@@ -430,6 +416,15 @@ def save_cache(args: argparse.Namespace, device: DeviceTarget) -> str:
     with ProcessPoolExecutor(max_workers=1) as pool:
         stats = pool.submit(precompile, args, device).result()
     compile_secs = time.monotonic() - started
+    statuses: Counter[str] = Counter()
+    incomplete = {"failed", "timed_out", "not_started"}
+    for entry in stats:
+        statuses.update(entry["stats"]["statuses"])
+        for outcome in entry["stats"]["outcomes"]:
+            if outcome["status"] in incomplete:
+                print(f"  {outcome['status']}: {outcome['key']}: {outcome['reason'][:300]}")
+    if any(statuses[state] for state in incomplete):
+        raise artifacts.ArtifactError("CPU precompile incomplete; see the task failures above")
     saved = artifacts.save(
         artifact_dir,
         dirs,
@@ -445,12 +440,6 @@ def save_cache(args: argparse.Namespace, device: DeviceTarget) -> str:
             "aiter_jit_dir": str(dirs["aiter-jit"]),
         },
     )
-    statuses: Counter[str] = Counter()
-    for entry in stats:
-        statuses.update(entry["stats"]["statuses"])
-        for outcome in entry["stats"]["outcomes"]:
-            if outcome["status"] in ("failed", "timed_out", "not_started"):
-                print(f"  {outcome['status']}: {outcome['key']}: {outcome['reason'][:300]}")
     counted = ", ".join(f"{status} {count}" for status, count in statuses.items() if count)
     return (
         f"CPU precompile ({args.stack}): {statuses.total()} tasks ({counted or 'none'}) in {compile_secs:.0f} s; "
