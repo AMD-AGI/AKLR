@@ -728,4 +728,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"dcp_size": 8, "topk": 2048},
         layout_variant_name="row_major",
     ),
+    # Ergo's greedy verify best shrunk: one request's six draft rows and its bonus row on a rank's
+    # 64 columns of the vocabulary
+    PointSpec(
+        contract_id="ergo_verify_best@1.0",
+        axes={"n_rows": 7, "n_cols": 64},
+        dtypes={"logits": "float32", "best": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )

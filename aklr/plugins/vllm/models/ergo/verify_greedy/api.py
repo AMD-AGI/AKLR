@@ -1,0 +1,315 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+from __future__ import annotations
+
+import logging
+import weakref
+
+import numpy as np
+import torch
+import torch.distributed as dist
+
+from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.ergo.verify_greedy.contract import ERGO_VERIFY_BEST
+
+__all__ = ["ergo_verify_best"]
+
+_LOGGER = logging.getLogger(__name__)
+
+_RUNNER = "vllm.v1.worker.gpu.model_runner.GPUModelRunner"
+# the ROCm nightly 44d15cc4 with Ergo's AMD path (vllm/vllm-openai-rocm:amazon-fmr-ergo-36a9c105)
+_ERGO_NIGHTLY = "0.35.0rc1.dev928"
+
+# a runner -> verify rows -> None where the ranks agreed, at that row count's first call, that the
+# sharded verify is vLLM's, else why the row count stays vLLM's; absent until that call
+_VERDICTS: weakref.WeakKeyDictionary[object, dict[int, FallbackReason | None]] = weakref.WeakKeyDictionary()
+
+
+@api(ERGO_VERIFY_BEST)
+def ergo_verify_best(logits, first_token=0, best=None): ...
+
+
+@vllm_route(f"{_RUNNER}.sample_tokens", f"{_RUNNER}.sample", versions=(_ERGO_NIGHTLY,))
+def _sample(self, hidden_states, input_batch, grammar_output):
+    """A verify step whose requests are all greedy, with the vocabulary left split over the TP
+    ranks. vLLM gathers the whole float32 logits of every verify row on every rank (an all-gather
+    of rows x vocab x 4 bytes a step: 44 MB at Ergo's 48 requests) and its rejection sampler then
+    reads only each row's largest logit and its token. Here a rank takes the best of its own
+    columns (one op call), the ranks exchange the bests (16 bytes a row a rank), and vLLM's own
+    rejection kernel verifies from them, the bests standing in for its per-block statistics; the
+    bonus or rejected row's token is the same argmax.
+
+    A rank that took this path while another did not would wait in a collective, so every decision
+    reads only what the ranks have alike (the batch's sampling parameters and the runner's
+    configuration) and a verdict they agree on: a row count's first call asks every rank's
+    dispatcher, runs both the sharded verify and vLLM's own sample, and the ranks exchange whether
+    the tokens agreed. Where any rank's did not, the row count stays vLLM's on every rank."""
+    declined = _declined(self, input_batch, grammar_output)
+    if declined is not None:
+        return declined
+    n_rows = int(input_batch.logits_indices.shape[0])
+    verdicts = _VERDICTS.setdefault(self, {})
+    if n_rows not in verdicts:
+        if torch.cuda.is_current_stream_capturing():
+            # the first call is checked against vLLM's, which a capture must not record
+            return FallbackReason.NOT_WARMED
+        declined, result = _first_call(self, hidden_states, input_batch, grammar_output)
+        verdicts[n_rows] = declined
+        if declined is not None and _tp().rank_in_group == 0:
+            # once a row count: the reason is the same on every rank
+            _LOGGER.warning("aklr Ergo greedy verify stays vLLM's at %d rows: %s", n_rows, declined.value)
+        # vLLM's sample ran last: its tokens stand
+        return result
+    declined = verdicts[n_rows]
+    if declined is not None:
+        return declined
+    return _verify(self, hidden_states, input_batch)
+
+
+def _tp():
+    from vllm.distributed import get_tp_group
+
+    return get_tp_group()
+
+
+def _declined(runner, input_batch, grammar_output) -> FallbackReason | None:
+    """Why this step is vLLM's, from what every rank holds alike: a step without drafts, a request
+    that is not greedy or whose logits vLLM processes or keeps (logprobs, penalties, masks, NaN
+    counts, structured output), a rejection method other than synthetic or exact acceptance, or a
+    head whose ranks' columns side by side are not the vocabulary."""
+    rejection, sampler, model = runner.rejection_sampler, runner.sampler, runner.model
+    if (
+        rejection is None
+        or runner.speculator is None
+        or input_batch.num_reqs == 0
+        or input_batch.num_draft_tokens == 0
+        or grammar_output is not None
+        or runner.batch_sharder is not None
+        or runner.masked_token_ids is not None
+        or rejection.use_block_verification
+        or rejection.fly_window_size
+        or rejection.watermark_key is not None
+        or rejection.enable_adaptive_verification
+        or sampler.compute_nans
+        or sampler.trace_replay_state is not None
+        or sampler.return_sampling_mask
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    idx = input_batch.idx_mapping_np[: input_batch.num_reqs]
+    if (
+        np.any(sampler.sampling_states.temperature.np[idx] != 0.0)
+        or np.any(sampler.needs_logits_processing[idx])
+        or sampler.get_logprobs_dims(idx) is not None
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    head, world = getattr(model, "lm_head", None), _tp().world_size
+    if (
+        not hasattr(model, "compute_logits_local")
+        or head is None
+        or world < 2
+        or head.tp_size != world
+        # the ranks' columns side by side are the vocabulary, in order, with no padding between
+        or head.org_vocab_size != head.num_embeddings_per_partition * world
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    return None
+
+
+def _verify(runner, hidden_states, input_batch):
+    """The sharded verify of an all-greedy step: what vLLM's sample returns."""
+    from vllm.v1.worker.gpu.input_batch import get_num_sampled_and_rejected
+    from vllm.v1.worker.gpu.sample.output import SamplerOutput
+    from vllm.v1.worker.gpu.spec_decode.rejection_sampler import gather_draft_sampled
+
+    tp, rejection, sampler = _tp(), runner.rejection_sampler, runner.sampler
+    states, prefill_len = sampler.sampling_states, sampler.req_states.prefill_len.gpu
+    markov = getattr(runner.speculator, "akr_sharded_markov", None)
+    if hasattr(markov, "poll_health"):
+        # Ergo's FP32 sharded Markov chain: its fail-stop, as the model state's sample logits polls it
+        markov.poll_health()
+    head = runner.model.lm_head
+    local = runner.model.compute_logits_local(hidden_states[input_batch.logits_indices])
+    best = _served(ergo_verify_best(local, first_token=head.shard_indices.org_vocab_start_index))
+    n_rows = local.shape[0]
+    # each row's (best, never-winning) pairs of every rank, in vocabulary order
+    candidates = _all_gather(tp, best.view(n_rows, 4)).view(n_rows, 2 * tp.world_size, 2)
+    draft_sampled, pos = gather_draft_sampled(
+        input_batch.input_ids,
+        input_batch.positions,
+        input_batch.logits_indices,
+        input_batch.expanded_idx_mapping,
+        input_batch.expanded_local_pos,
+        prefill_len,
+    )
+    sampled, num_sampled = greedy_verify(
+        candidates,
+        draft_sampled,
+        pos,
+        input_batch.cu_num_logits,
+        input_batch.idx_mapping,
+        states.temperature.gpu,
+        states.seeds.gpu,
+        states.draft_temperature.gpu,
+        rejection.synthetic_conditional_rates,
+        rejection.num_speculative_steps,
+    )
+    num_sampled, num_rejected = get_num_sampled_and_rejected(
+        num_sampled, input_batch.seq_lens, input_batch.cu_num_logits, input_batch.idx_mapping, prefill_len
+    )
+    output = SamplerOutput(
+        sampled_token_ids=sampled,
+        logprobs_tensors=None,
+        num_nans=None,
+        num_sampled=num_sampled,
+        num_rejected=num_rejected,
+    )
+    return output, num_sampled, num_rejected
+
+
+def greedy_verify(
+    candidates,
+    draft_sampled,
+    pos,
+    cu_num_logits,
+    idx_mapping,
+    temperature,
+    seeds,
+    draft_temperature,
+    rates,
+    num_steps,
+):
+    """rejection_sample's (sampled, num_sampled) for requests all at temperature 0, from the rows' candidates
+    [rows, blocks, (score, token)] instead of their logits: vLLM's rejection kernel launched as rejection_sample
+    launches it, the candidates standing in for its per-block statistics (a row's target argmax is the token of
+    its first largest block); then the token after the accepted drafts, the bonus row's argmax or the rejected
+    row's, which the kernel already wrote (vLLM's resampling at temperature 0)."""
+    from vllm.triton_utils import triton
+    from vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils import _rejection_kernel
+
+    num_reqs = cu_num_logits.shape[0] - 1
+    block_max = candidates[..., 0].contiguous()
+    block_token = candidates[..., 1].long()
+    n_blocks = block_max.shape[1]
+    sampled = draft_sampled.new_empty((num_reqs, num_steps + 1), dtype=torch.int64)
+    num_sampled = sampled.new_empty(num_reqs, dtype=torch.int32)
+    rejected_logsumexp = block_max.new_empty((2, num_reqs))
+    _rejection_kernel[(num_reqs,)](
+        sampled,
+        sampled.stride(0),
+        num_sampled,
+        rejected_logsumexp[0],
+        rejected_logsumexp[1],
+        # the target logits, which a greedy request reads only under a FLy window
+        block_max,
+        block_max.stride(0),
+        block_token,
+        block_token.stride(0),
+        block_max,
+        block_max.stride(0),
+        block_max,
+        block_max.stride(0),
+        draft_sampled,
+        None,
+        0,
+        0,
+        0,
+        None,
+        block_max,
+        block_max.stride(0),
+        block_max,
+        block_max.stride(0),
+        cu_num_logits,
+        idx_mapping,
+        temperature,
+        seeds,
+        pos,
+        rates,
+        None,
+        None,
+        0,
+        None,
+        0.0,
+        n_blocks,
+        PADDED_VOCAB_NUM_BLOCKS=triton.next_power_of_2(n_blocks),
+        HAS_DRAFT_LOGITS=False,
+        SYNTHETIC_MODE=rates is not None,
+        USE_BLOCK_VERIFICATION=False,
+        FLY_WINDOW_SIZE=0,
+        num_warps=1,
+        draft_temp_ptr=draft_temperature,
+    )
+    token = block_token.gather(1, block_max.argmax(dim=1, keepdim=True))[:, 0]
+    after = num_sampled.long()
+    sampled.scatter_(1, after[:, None], token[cu_num_logits[:num_reqs].long() + after][:, None])
+    num_sampled += 1
+    return sampled, num_sampled
+
+
+def _served(result):
+    """An op's result once the ranks agreed to launch: the others are already in their collective."""
+    if isinstance(result, FallbackReason):
+        raise RuntimeError(f"aklr: a rank of Ergo's sharded greedy verify cannot fall back alone ({result})")
+    return result
+
+
+def _first_call(runner, hidden_states, input_batch, grammar_output):
+    """(Why this row count stays vLLM's, or None where every rank's dispatcher serves the best and, having
+    run the sharded verify and then vLLM's own sample on the same step, agrees on the tokens; vLLM's
+    result, which the step returns)."""
+    tp = _tp()
+    head = runner.model.lm_head
+    shard = hidden_states.new_empty(
+        (int(input_batch.logits_indices.shape[0]), head.num_embeddings_per_partition),
+        dtype=runner.model.logits_processor.head_dtype or hidden_states.dtype,
+    )
+    reason = ergo_verify_best.fallback_reason(shard, first_token=head.shard_indices.org_vocab_start_index)
+    declined = _first_reason(reason, tp.cpu_group)
+    if declined is None:
+        ours, ours_sampled, _ = _verify(runner, hidden_states, input_batch)
+        ours = (ours.sampled_token_ids, ours_sampled.clone())
+    result = original(_sample)(runner, hidden_states, input_batch, grammar_output)
+    if declined is None and not _all_ranks(_agrees(ours, result), tp.cpu_group):
+        declined = FallbackReason.INACCURATE
+    return declined, result
+
+
+def _agrees(ours, theirs) -> bool:
+    """Whether the sharded verify's tokens are vLLM's: the counts, and each request's tokens up to its count."""
+    (sampled, num_sampled), (output, their_num_sampled, _) = ours, theirs
+    if not torch.equal(num_sampled, their_num_sampled):
+        return False
+    kept = torch.arange(sampled.shape[1], device=sampled.device)[None, :] < num_sampled[:, None]
+    return bool(torch.equal(sampled[kept], output.sampled_token_ids[kept]))
+
+
+def _all_gather(tp, shard):
+    """The ranks' shards side by side along the last dim: aiter's all-gather where vLLM's TP
+    communicator has it for the shard, else vLLM's."""
+    comm = getattr(tp, "device_communicator", None)
+    aiter = getattr(comm, "aiter_ar_comm", None)
+    if (
+        aiter is not None
+        and getattr(comm, "use_aiter_tp_all_gather", False)
+        and aiter.should_custom_ag(shard)
+    ):
+        out = aiter.custom_all_gather(shard, dim=-1)
+        if out is not None:
+            return out
+    return tp.all_gather(shard, -1)
+
+
+def _first_reason(declined: FallbackReason | None, cpu_group) -> FallbackReason | None:
+    """The lowest rank's reason among the ranks of ``cpu_group`` that declined, the same on every rank, or
+    None where none did; every rank calls it at the same point."""
+    reasons = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(reasons, None if declined is None else declined.value, group=cpu_group)
+    return next((FallbackReason(reason) for reason in reasons if reason is not None), None)
+
+
+def _all_ranks(ok: bool, cpu_group) -> bool:
+    """Whether every rank of ``cpu_group`` passed ``ok``; every rank calls it at the same point."""
+    flags = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(flags, ok, group=cpu_group)
+    return all(flags)
