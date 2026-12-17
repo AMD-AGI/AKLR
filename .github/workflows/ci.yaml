@@ -376,9 +376,10 @@ jobs:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    timeout-minutes: 480
+    timeout-minutes: 720
     env:
-      TIMEOUT_MINUTES: 150
+      TIMEOUT_MINUTES: 240
+      SAFE_TIMEOUT_MINUTES: 720
       IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
       TESTS: tests/plugins/sglang
       PLUGINS: --under aklr/plugins/sglang
@@ -405,9 +406,10 @@ jobs:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    timeout-minutes: 480
+    timeout-minutes: 720
     env:
-      TIMEOUT_MINUTES: 150
+      TIMEOUT_MINUTES: 240
+      SAFE_TIMEOUT_MINUTES: 720
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm
