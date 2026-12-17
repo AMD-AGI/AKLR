@@ -136,7 +136,8 @@ printf '%s\n' "${campaign_dirs[@]}" > "$campaign_dirs_file" || die "could not li
 
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
 slot_minutes() {
-  echo $(( (started_at + pod_minutes * 60 - $(date +%s)) / 60 / $1 ))
+  local seconds=$(( (started_at + pod_minutes * 60 - $(date +%s)) / $1 ))
+  awk -v seconds="$seconds" 'BEGIN { printf "%.6f", seconds / 60 }'
 }
 run_entrypoint() {
   local campaign_dir=${campaign_dirs[$1]} minutes=$2 label=$3
@@ -150,7 +151,7 @@ run_entrypoint() {
 }
 launch() {
   local exit_code=0
-  (($2 > 0)) || { stop="the pod's time ran out"; return 1; }
+  ((${2%.*} > 0)) || { stop="the pod's time ran out"; return 1; }
   launched=1
   run_entrypoint "$@" || exit_code=$?
   if [[ ! -f $root_dir/$3.ended ]]; then

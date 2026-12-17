@@ -75,7 +75,7 @@ def test_collect_reads_only_the_request_artifact(tmp_path, monkeypatch, request_
     snapshot = json.loads((out / "progress.json").read_text())
     assert snapshot["request"] == (request_file if since == STARTED else None)
     if since == STARTED:
-        expected = [145, 305] if "campaigns_per_gpu" in request_file else [145]
+        expected = [150, 265] if "campaigns_per_gpu" in request_file else [150]
         assert snapshot["min_minutes_by_count"] == expected
         assert snapshot["max_targets_per_pod"] == len(expected)
     assert queries == [{"created": f">={since}"}]
@@ -86,16 +86,16 @@ def test_collect_reads_only_the_request_artifact(tmp_path, monkeypatch, request_
     [
         ({}, None, 1),
         ({"campaigns_per_gpu": 12}, None, 2),
-        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T05:04:00Z"}, None, 1),
-        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T05:05:00Z"}, None, 2),
-        ({"campaigns_per_gpu": 12}, 8 * 304, 1),
-        ({"campaigns_per_gpu": 12}, 8 * 305, 2),
+        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T04:24:00Z"}, None, 1),
+        ({"campaigns_per_gpu": 12, "deadline": "2026-12-16T04:25:00Z"}, None, 2),
+        ({"campaigns_per_gpu": 12}, 8 * 264, 1),
+        ({"campaigns_per_gpu": 12}, 8 * 265, 2),
         (
             {
                 "campaigns_per_gpu": 12,
                 "targets": [REQUEST["targets"][0] | {"gpus": 8}, TARGET | {"slug": "b"}],
             },
-            305,
+            265,
             2,
         ),
         ({"campaigns_per_gpu": 10**9}, None, 2),
@@ -112,6 +112,52 @@ def test_targets_share_a_pod_only_when_allowed_and_each_gets_a_loop(
     assert count == expected
 
 
+def test_collect_reuses_only_complete_unchanged_attempts(tmp_path, monkeypatch):
+    write_request(tmp_path, REQUEST)
+    (tmp_path / "shepherd-wake.json").write_text('{"running":5,"resume":null}')
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    run = {
+        "id": 77,
+        "display_title": "campaign #5 a",
+        "created_at": STARTED,
+        "updated_at": STARTED,
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+    }
+    monkeypatch.setattr(manager, "list_campaign_runs", lambda query: ([run], None))
+    reads = []
+
+    def fetch(path, key):
+        if key == "jobs":
+            return [], 0, True
+        reads.append(run["run_attempt"])
+        artifacts = [
+            {"id": i, "name": f"campaign{suffix}-{run['run_attempt']}", "size_in_bytes": 500}
+            for i, suffix in enumerate(("-input", ""), 1)
+        ]
+        return artifacts, 2, True
+
+    def download(artifact, size):
+        if artifact == 1:
+            return zipped_files({"spec.json": spec(TARGET["schema"])})
+        return zipped_files({"result.json": str(run["run_attempt"])})
+
+    monkeypatch.setattr(manager, "fetch_paginated_items", fetch)
+    monkeypatch.setattr(manager, "download_artifact", download)
+    out = tmp_path / "results"
+    for step, attempt in enumerate((1, 1, 2)):
+        run["run_attempt"] = attempt
+        assert manager.main(["collect-results", "--playbook", str(PLAYBOOK), "--out", str(out)]) == 0
+        assert (out / "77/result.json").read_text() == str(attempt)
+        previous = tmp_path / "previous-progress"
+        if previous.exists():
+            previous.rename(tmp_path / f"used-{step}")
+        out.rename(previous)
+
+    assert reads == [1, 2]
+
+
 def test_unscoped_collect_writes_no_progress(tmp_path, monkeypatch):
     monkeypatch.setattr(manager, "list_campaign_runs", lambda query: ([], None))
     out = tmp_path / "results"
@@ -124,12 +170,12 @@ def test_shared_pod_must_fit_setup_and_a_full_loop_per_target(tmp_path, monkeypa
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     targets = [TARGET | {"schema": f"aklr/a/impls/flydsl/a/{n}.json"} for n in range(3)]
     inputs = check_inputs(monkeypatch, tmp_path, targets, ranks=1, campaigns_per_gpu=3)
-    with pytest.raises(manager.CampaignValidationError, match="40 minutes"):
+    with pytest.raises(manager.CampaignValidationError, match="360.*380"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert not (tmp_path / "0/spec.json").exists()
-    inputs["payload"] = json.dumps(json.loads(inputs["payload"]) | {"targets": targets[:2]})
+    inputs["payload"] = json.dumps(json.loads(inputs["payload"]) | {"targets": ["t0", "t1"]})
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
-    assert [s["max_loop_minutes"] for s in summary["schedule"]] == [87, 87]
+    assert summary["minimum_minutes"] == 265
     assert [item["slug"] for item in summary["campaigns"]] == ["t0", "t1"]
 
 
@@ -174,7 +220,11 @@ def check_inputs(
     monkeypatch.setattr(manager, "run_git", lambda root, *args: "a" * 40)
     monkeypatch.setattr(manager, "campaign_validation_errors", lambda *args: ([], ranks))
     monkeypatch.setattr(manager, "GitHubClient", lambda: client or FakeClient())
-    write_request(tmp_path / "runner", accepted_request(targets, campaigns_per_gpu=campaigns_per_gpu))
+    gpu_minutes = budget.pop("gpu_minutes", None)
+    request = accepted_request(targets, campaigns_per_gpu=campaigns_per_gpu, **budget)
+    if gpu_minutes is not None:
+        request["gpu_minutes"] = 10000
+    write_request(tmp_path / "runner", request)
     run = {
         "id": 70,
         "run_attempt": 2,
@@ -190,7 +240,11 @@ def check_inputs(
     (tmp_path / "runner/previous-pod").mkdir(parents=True)
     (tmp_path / "runner/previous-pod/workload.json").write_text(json.dumps(pod))
     monkeypatch.setattr(manager, "read_json_block", lambda path, section=None: workspaces(path, section))
-    payload = {"model": "claude-opus-5-5", "slug": "a", "targets": targets, **budget}
+    payload = {"targets": [row["slug"] for row in request["targets"]]}
+    if "resume" in targets[0]:
+        payload["resume"] = targets[0]["resume"]
+    if gpu_minutes is not None:
+        payload["gpu_minutes"] = gpu_minutes
     return {
         "issue": "5",
         "workspace": "test",
@@ -235,7 +289,13 @@ def test_the_deadline_caps_the_pod_and_defaults_apply(tmp_path, monkeypatch):
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
 
     assert (summary["timeout_minutes"], summary["gpu_minutes"]) == (180, 180)
-    defaults = {"goal": None, "max_rounds": 0, "roofline_target": 0.0, "gpu_minutes": None, "resume": None}
+    defaults = {
+        "goal": REQUEST["goal"],
+        "max_rounds": 0,
+        "roofline_target": 0.0,
+        "gpu_minutes": None,
+        "resume": None,
+    }
     assert {name: summary["campaign"][name] for name in defaults} == defaults
 
 
@@ -244,7 +304,6 @@ def test_the_deadline_caps_the_pod_and_defaults_apply(tmp_path, monkeypatch):
     [
         ({"gpu_minutes": 600}, "2", "cannot be re-run"),
         ({"gpu_minutes": 600.0}, "1", "not a positive whole number"),
-        ({"roofline_target": 1.01}, "1", "not a number from 0 to 1"),
         ({"gpu_minutes": 288}, "1", "timeout_minutes 144"),
         ({"deadline": "2026-12-16T02:24:00Z"}, "1", "timeout_minutes 144"),
         ({"deadline": "2026-12-15T23:00:00Z"}, "1", "timeout_minutes -60"),
@@ -258,34 +317,19 @@ def test_a_budget_too_small_for_a_pod_is_refused(tmp_path, monkeypatch, budget, 
     assert not (tmp_path / "spec.json").exists()
 
 
-def test_malformed_budget_and_resume_are_refused():
-    targets = [
-        TARGET | {"resume": {"run_id": 7, "attempt": 1, "index": -1}},
-        TARGET
-        | {"schema": "b", "start_from": "shepherd/5-a", "resume": {"run_id": 7, "attempt": 1, "index": 0}},
-    ]
-    payload = {
-        "model": "m",
-        "slug": "a",
-        "targets": targets,
-        "goal": 5,
-        "deadline": "2026-12-16 04:00",
-        "max_rounds": -1,
-        "roofline_target": "high",
-        "gpu_minutes": 0,
-    }
-    targets[0]["gpus"] = 0
-    inputs = {
-        "issue": "5",
-        "workspace": "w",
-        "task": "optimize-and-deliver-kernels",
-        "payload": json.dumps(payload),
-    }
-
-    _, reasons = manager.parse_campaign_inputs(inputs)
-
-    assert len(reasons) == 8
-    assert "targets[1] start_from and resume cannot both be given" in reasons
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"targets": [TARGET], "slug": "a", "model": "m"},
+        {"targets": ["a"], "resume": {"run_id": 7, "attempt": 1, "index": -1}},
+        {"targets": ["a"], "start_from": "shepherd/5-a"},
+        {"targets": ["a"], "max_rounds": 5},
+    ],
+)
+def test_dispatch_cannot_override_accepted_parameters(payload):
+    inputs = {"issue": "5", "workspace": "w", "task": manager.TASK_ID, "payload": json.dumps(payload)}
+    _, reasons = manager.parse_campaign_inputs(inputs, REQUEST)
+    assert reasons
 
 
 def job(name, attempt, completed_at, steps=(), conclusion="success"):
@@ -464,8 +508,6 @@ def test_unsafe_resumes_are_refused(tmp_path, monkeypatch, targets, record, clie
 @pytest.mark.parametrize(
     ("targets", "request_fields", "ranks", "match"),
     [
-        ([TARGET | {"points": [{"m": 8}]}], {}, 2, "is not a target of"),
-        ([TARGET | {"gpus": 8}], {}, 2, "runs on 2 GPUs, not the declared 8"),
         ([TARGET], {"gpus": 8}, 2, "runs on 2 GPUs, not the declared 8"),
         ([TARGET, TARGET | {"schema": "aklr/b/impls/b.json"}], {}, 2, "campaigns_per_gpu allows 1"),
     ],
@@ -518,7 +560,7 @@ def test_a_dispatch_needs_its_issues_request(tmp_path, monkeypatch, request_file
     ("run_id", "refused"), [(None, False), ("", False), ("123", False), ("x1", True), (1, True)]
 )
 def test_request_run_id_is_an_optional_run_id(run_id, refused):
-    payload = {"model": "m", "slug": "a", "targets": [TARGET]}
+    payload = {"model": "m", "targets": ["a"]}
     inputs = {
         "issue": "5",
         "workspace": "w",
@@ -528,7 +570,7 @@ def test_request_run_id_is_an_optional_run_id(run_id, refused):
     if run_id is not None:
         inputs["request_run_id"] = run_id
 
-    _, reasons = manager.parse_campaign_inputs(inputs)
+    _, reasons = manager.parse_campaign_inputs(inputs, REQUEST)
 
     assert bool(reasons) == refused
 
@@ -654,7 +696,7 @@ def test_a_dispatch_by_slug_runs_the_accepted_target_goal_and_limits(tmp_path, m
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 1}
     payload = {"targets": ["t1"], "resume": resume, "gpu_minutes": 400}
-    inputs = slug_inputs(monkeypatch, tmp_path, payload, loop_hours=2, **LIMITS)
+    inputs = slug_inputs(monkeypatch, tmp_path, payload, gpu_minutes=800, loop_hours=2, **LIMITS)
 
     campaign = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)["campaign"]
 
@@ -699,9 +741,10 @@ def test_a_dispatch_by_slug_names_distinct_unretired_targets(
 )
 def test_dispatch_reserves_the_whole_batch_once(batch, error):
     request = REQUEST | {
+        "gpu_minutes": 2400,
         "targets": [
             REQUEST["targets"][0] | {"slug": slug, "gpus": 8, "schema": f"aklr/{slug}.json"} for slug in "abc"
-        ]
+        ],
     }
     snapshot = {
         "status": "active",

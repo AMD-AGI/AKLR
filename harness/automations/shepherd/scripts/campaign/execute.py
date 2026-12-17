@@ -18,6 +18,7 @@ from campaign import checkpoint, progress
 from campaign.pod.result import (
     CAMPAIGN_ARTIFACT_FILES,
     CHECKPOINT_FILE,
+    LOOP_FAILURES,
     OUTPUT_MAX_BYTES,
     STEP_NAMES,
     find_failure,
@@ -171,9 +172,7 @@ def build_output_report_command(candidates):
 
 def wait_for_campaign(ssh_client, keep_snapshots):
     while True:
-        status = ssh_client.run_command(
-            "reading the campaign", build_status_command(), STATUS_REPLY, read_only=True
-        )
+        status = ssh_client.run_command("reading the campaign", build_status_command(), STATUS_REPLY)
         if status["state"] == b"running":
             keep_snapshots({int(index) for index in status["snapshots"].split()})
             time.sleep(STATUS_WAIT_SECONDS)
@@ -198,8 +197,11 @@ def read_output(path, name, spec):
         return None, "is not JSON"
     if not isinstance(result, dict):
         return None, "is not a JSON object"
-    if any(result.get(key) != spec.get(key) for key in ("id", "issue", "target", "start_from")):
+    if any(result.get(key) != spec.get(key) for key in ("id", "issue", "target")):
         return None, "does not match the checked campaign"
+    # Older pods also reported a disposition. Derive it here from the same facts for every run.
+    result.pop("ended", None)
+    result.pop("failure", None)
     return result, None
 
 
@@ -212,14 +214,16 @@ def is_step(step):
 
 
 def campaign_result_problem(result, label, folder):
-    steps, ended = result.get("steps"), result.get("ended")
+    steps = result.get("steps")
     if not isinstance(steps, list) or not all(map(is_step, steps)):
         return f"{label}'s result.json has no well-formed steps"
-    if ended != find_loop_ending(result.get("loop")):
-        return f"{label}'s result.json has an ended its loop state does not give"
+    ended = find_loop_ending(result.get("loop"))
+    if ended == "crashed" and isinstance(result.get("loop"), dict):
+        reason = result["loop"].get("termination_reason")
+        if reason in LOOP_FAILURES:
+            ended = reason
     failure = find_failure(steps, ended)
-    if "failure" not in result or result["failure"] != failure:
-        return f"{label}'s result.json has a failure that does not match its steps"
+    result.update(ended=ended, failure=failure)
     if failure is None:
         return None
     exit_text = "" if failure["code"] is None else f" (exit {failure['code']})"
@@ -232,7 +236,7 @@ def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_out
     problems, staging = [], work_dir / "fetched"
     staging.mkdir()
     for subdir, spec in zip(campaign_subdirs, specs):
-        missing, result = [], None
+        missing = []
         for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
             if f"out/{relative}" not in available_outputs:
@@ -248,16 +252,17 @@ def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_out
             if problem:
                 problems.append(f"out/{relative} {problem}")
                 continue
+            if name == "result.json":
+                problem = campaign_result_problem(content, f"campaign {subdir}".strip(), subdir or ".")
+                if problem:
+                    problems.append(problem)
+                if "ended" not in content or "failure" not in content:
+                    continue
+                local_path.write_text(json.dumps(content) + "\n")
             (output_dir / subdir).mkdir(parents=True, exist_ok=True)
             os.replace(local_path, output_dir / relative)
-            if name == "result.json":
-                result = content
         if missing:
             problems.append(f"out/{subdir or '.'} lacks {', '.join(missing)}")
-        if result is not None:
-            problem = campaign_result_problem(result, f"campaign {subdir}".strip(), subdir or ".")
-            if problem:
-                problems.append(problem)
     return problems
 
 
@@ -316,7 +321,7 @@ def run_remote_campaigns(
         for name in CAMPAIGN_ARTIFACT_FILES
     ] + [f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in range(len(specs))]
     report = ssh_client.run_command(
-        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY, read_only=True
+        "listing the outputs", build_output_report_command(candidates), REPORT_REPLY
     )
     uid = report["uid"].decode(errors="replace")
     available_outputs = report["outputs"].decode(errors="replace").splitlines()
@@ -377,7 +382,7 @@ def fit_campaigns_to_pod(campaign, specs, pod_end, now):
     ]
     end = min([pod_end, *(read_deadline(spec.get("deadline")) for spec in specs if spec.get("deadline"))])
     available = int(end - now) // 60
-    if available < progress.min_pod_minutes(len(specs)):
+    if available < progress.min_pod_minutes(len(specs), started=True):
         raise client.SafeRequestError(
             f"{available} minutes left for {len(specs)} campaigns gives each loop"
             f" under the {MIN_LOOP_MINUTES} minutes it needs"
@@ -408,7 +413,6 @@ def execute_campaigns(args, environ):
     model_key, model_url = environ.get("ANTHROPIC_API_KEY", ""), environ.get("ANTHROPIC_BASE_URL", "")
     if not model_key or not model_url or any(mark in model_key + model_url for mark in "\n\r\0"):
         raise ValueError("ANTHROPIC_API_KEY or ANTHROPIC_BASE_URL is empty or not one line")
-    client.register_sensitive_values(model_key)
     campaign = Path(runner_temp) / "campaign"
     files, campaign_subdirs = collect_campaign_inputs(campaign)
     specs = [json.loads((campaign / subdir / "spec.json").read_text()) for subdir in campaign_subdirs]

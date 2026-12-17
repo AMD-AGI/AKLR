@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pod"))
-from result import CHECKPOINT_MAX_BYTES, CHECKS, build_base_result, find_failure, find_loop_ending
+import result as pod_result
 
 STAGES = ("prepare", "loop", "finalize", "validated")
 BOOK_DIR = "harness/skills/kernel-optimization-book/"
@@ -23,15 +23,12 @@ FINAL_CHECK_MINUTES = 15
 # The pinned KernelForge CLI rejects --max-hours below 1.0.
 MIN_LOOP_MINUTES = 60
 DRIVER_TIMEOUT_SECONDS = 600
-# A ratio this close to 1.0 is measured once more before it counts as faster or slower.
-REPEAT_BAND = 0.03
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 LOOP_STATE_FILE = "workspace/forge_experiments/run_state.json"
 LOOP_STATE_FIELDS = ("session_status", "termination_reason", "iteration")
 MAX_VALIDATION_FINDINGS = 50
 FINDING_DETAIL_CHARS = 500
 TASK_ROOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
-TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")
 CHECKPOINT_MANIFEST = "checkpoint.json"
 CHECKPOINT_FILE_MAX_BYTES = 16 << 20
 CHECKPOINT_TASK_FILES = ("baseline.json", "schema.json")
@@ -56,21 +53,13 @@ def read_tail(path, size=LOG_TAIL_CHARS):
     return path.read_text(errors="replace")[-size:] if path.is_file() else None
 
 
-def loop_budget(slot_minutes, elapsed_seconds, loop_hours):
-    remaining_minutes = (slot_minutes * 60 - DEADLINE_MARGIN_MINUTES * 60 - elapsed_seconds) // 60
-    return min(int(loop_hours * 60), remaining_minutes - AFTER_LOOP_MINUTES), AFTER_LOOP_MINUTES
-
-
 def format_budget(slot_minutes, elapsed_seconds, loop_hours, deadline_unix, now):
-    slot_minutes, elapsed_seconds, deadline_unix, now = map(
-        int, (slot_minutes, elapsed_seconds, deadline_unix, now)
-    )
-    loop_minutes, after_loop_minutes = loop_budget(slot_minutes, elapsed_seconds, float(loop_hours))
-    end = now - elapsed_seconds + slot_minutes * 60
+    elapsed_seconds, deadline_unix, now = map(int, (elapsed_seconds, deadline_unix, now))
+    end = now - elapsed_seconds + round(float(slot_minutes) * 60)
     if deadline_unix:
-        request_minutes = (deadline_unix - now) // 60 - after_loop_minutes - DEADLINE_MARGIN_MINUTES
-        loop_minutes = min(loop_minutes, request_minutes)
         end = min(end, deadline_unix)
+    available = (end - now) // 60 - DEADLINE_MARGIN_MINUTES - AFTER_LOOP_MINUTES
+    loop_minutes = min(int(float(loop_hours) * 60), available)
     if loop_minutes < MIN_LOOP_MINUTES:
         return "no-time"
     agent_deadline = end - (DEADLINE_MARGIN_MINUTES + FINAL_CHECK_MINUTES) * 60
@@ -86,10 +75,6 @@ def read_deadline(value):
     if deadline.tzinfo is None:
         raise ValueError("deadline has no UTC offset")
     return int(deadline.timestamp())
-
-
-def is_reach(goal):
-    return re.search(r"\bReach\b", goal or "") is not None
 
 
 def read_roofline_target(value):
@@ -137,9 +122,19 @@ def write_checkpoint(task, start, output, loop_exit_code):
         raise ValueError(f"{task} is not a task under a stable root")
     state = read_loop_state(task) or {}
     reason = state.get("termination_reason")
-    if state.get("session_status") != "paused" or reason not in TIME_PAUSES:
+    if state.get("session_status") != "paused" or reason not in pod_result.TIME_PAUSES:
         return {"available": False, "reason": f"the loop did not pause for time: {reason!r}", "bytes": None}
     paths, skipped = checkpoint_paths(task)
+    if skipped:
+        tracked = set(read_git(task / "workspace", "ls-files", "-z").split("\0"))
+        for name in skipped:
+            relative = name.removeprefix("workspace/")
+            if (
+                relative in tracked
+                or relative.startswith(".git/")
+                or not relative.endswith((".log", ".trace"))
+            ):
+                return {"available": False, "reason": f"oversized required file: {name}", "bytes": None}
     secrets = [value.encode() for value in (os.environ.get("ANTHROPIC_API_KEY"),) if value]
     if holds_secret(task, paths, secrets):
         return {"available": False, "reason": "the workspace holds the model gateway key", "bytes": None}
@@ -153,10 +148,10 @@ def write_checkpoint(task, start, output, loop_exit_code):
             for path in paths:
                 archive.add(path, f"task/{path.relative_to(task).as_posix()}", recursive=False)
         size = partial.stat().st_size
-        if size > CHECKPOINT_MAX_BYTES:
+        if size > pod_result.CHECKPOINT_MAX_BYTES:
             return {
                 "available": False,
-                "reason": f"the checkpoint is over {CHECKPOINT_MAX_BYTES} bytes",
+                "reason": f"the checkpoint is over {pod_result.CHECKPOINT_MAX_BYTES} bytes",
                 "bytes": size,
             }
         partial.replace(output)
@@ -216,7 +211,7 @@ def write_target_schema(spec, clone, output_dir):
     source = Path(clone) / target["schema"]
     schema = json.loads(source.read_text())
     points = target.get("points")
-    if spec["mode"] == "reoptimize" or (spec.get("start_from") and schema["kernel"]["sources"]):
+    if spec["mode"] == "reoptimize":
         sources = schema["kernel"]["sources"]
         if not sources:
             raise ValueError("mode reoptimize needs a schema that has a kernel")
@@ -233,7 +228,15 @@ def write_target_schema(spec, clone, output_dir):
     ]
     path = output_dir / target["schema"]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(schema, indent=2) + "\n")
+    if "contract_id" in schema:
+        from aklr.core.contract.registry import ContractRegistry
+
+        contract = ContractRegistry.default().for_schema_json(schema)
+        point = contract.point_from_json(schema, schema["workloads"][0]["axes"])
+        text = contract.narrow(point, workloads=schema["workloads"], kernel=schema["kernel"]).schema_text()
+    else:
+        text = json.dumps(schema, indent=2) + "\n"
+    path.write_text(text)
     if points is not None:
         (output_dir / "points.json").write_text(json.dumps(points) + "\n")
     return path
@@ -285,20 +288,28 @@ def unique_by_axes(items, read_axes):
     return unique
 
 
-def is_complete_point(record, evaluation):
+def scored_axes(spec):
+    requested = spec["target"].get("points")
+    return {axes_key(axes) for axes in requested} if requested is not None else None
+
+
+def is_complete_point(record, evaluation, scored):
     accuracy = evaluation.get("accuracy")
-    timed = evaluation.get("speedup") is not None and evaluation.get("microseconds") is not None
+    if accuracy not in ("passed", "failed"):
+        return False
+    if not scored:
+        return True
+    timed = is_positive_finite(evaluation.get("speedup")) and is_positive_finite(
+        evaluation.get("microseconds")
+    )
     return (
-        isinstance(record.get("verdict"), str)
-        and bool(record["verdict"])
-        and accuracy in ("passed", "failed")
-        and (accuracy == "failed" or timed)
+        isinstance(record.get("verdict"), str) and bool(record["verdict"]) and (accuracy == "failed" or timed)
     )
 
 
-def read_git(clone, *args):
+def read_git(clone, *args, check=True):
     return subprocess.run(
-        ["git", "--literal-pathspecs", "-C", str(clone), *args], capture_output=True, text=True, check=True
+        ["git", "--literal-pathspecs", "-C", str(clone), *args], capture_output=True, text=True, check=check
     ).stdout
 
 
@@ -314,27 +325,30 @@ def direct_speedup(record):
 def speedup_summary(values):
     if not all(is_positive_finite(value) for value in values):
         return None
-    return {"geomean": statistics.geometric_mean(values), "min": min(values)}
+    return {"geomean": statistics.geometric_mean(values), "mean": statistics.mean(values), "min": min(values)}
 
 
 def score_points(spec, summary):
-    requested = spec["target"].get("points")
-    wanted = {axes_key(axes) for axes in requested} if requested else None
+    wanted = scored_axes(spec)
     points = [point for point in summary["points"] if wanted is None or axes_key(point["axes"]) in wanted]
-    validated = (
-        points
-        and not summary["problems"]
-        and len(points) == len(wanted or summary["points"])
-        and all(point["accuracy"] == "passed" for point in points)
-    )
-    if not validated:
+    if (
+        not points
+        or summary["problems"]
+        or (wanted and len(points) != len(wanted))
+        or any(point["accuracy"] != "passed" for point in summary["points"])
+    ):
         return {"original": None, "provider": None}
     opponents = {point["versus"] for point in points}
-    provider = speedup_summary([point["direct_speedup"] for point in points])
-    return {
+    comparison = speedup_summary([point["direct_speedup"] for point in points])
+    scores = {
         "original": speedup_summary([point.get("original_speedup") for point in points]),
-        "provider": provider | {"versus": points[0]["versus"]} if provider and len(opponents) == 1 else None,
+        "provider": None,
     }
+    if comparison and len(opponents) == 1:
+        versus = points[0]["versus"]
+        key = "provider" if versus.partition(" ")[0] in ("baseline", "provider") else "comparison"
+        scores[key] = comparison | {"versus": versus}
+    return scores
 
 
 def bench_times(run, workloads):
@@ -355,17 +369,17 @@ def bench_times(run, workloads):
 
 
 def compare_original(spec, summary, clone, start, forge_task):
-    """AKLR may time a replacement against the provider baseline even on reoptimization: time both sources on the
-    task's driver, and once more in reverse order for a Reach goal or when a Point is within REPEAT_BAND of a tie."""
+    """Confirm requested measurements and near ties in reverse order, keeping each pair intact."""
     sys.path.insert(0, str(Path(forge_task).parent))
     from forge_task import schema, workspace
 
     original = json.loads(read_git(clone, "show", f"{start}:{spec['target']['schema']}"))
     delivered = schema.load(Path(clone) / summary["schema_path"])
     points = {axes_key(point["axes"]): point for point in summary["points"]}
-    measured = {axes_key(workload.axes): workload.case_id for workload in delivered.workloads}
-    if measured.keys() != points.keys():
+    if {axes_key(workload.axes) for workload in delivered.workloads} != points.keys():
         raise ValueError("the delivered schema's Points are not the validated Points")
+    wanted = scored_axes(spec)
+    workloads = [w for w in delivered.workloads if wanted is None or axes_key(w.axes) in wanted]
     runs = {}
     with tempfile.TemporaryDirectory() as folder:
         for field, data in (("original_ms", original), ("delivered_ms", read_json_file(delivered.path))):
@@ -378,35 +392,30 @@ def compare_original(spec, summary, clone, start, forge_task):
                 starting_kernel=sources,
                 anchor="start",
             )
-        times = {field: bench_times(run, delivered.workloads) for field, run in runs.items()}
-        repeated = is_reach(spec.get("goal")) or any(
-            abs(times["original_ms"][workload.case_id] / times["delivered_ms"][workload.case_id] - 1)
-            <= REPEAT_BAND
-            for workload in delivered.workloads
+        first = {field: bench_times(run, workloads) for field, run in runs.items()}
+        repeated = spec.get("repeat_benchmark", False) or any(
+            abs(ms / first["delivered_ms"][case] - 1) <= 0.03 for case, ms in first["original_ms"].items()
         )
+        times = first
         if repeated:
-            for field in reversed(runs):
-                again = bench_times(runs[field], delivered.workloads)
-                times[field] = {case: min(ms, again[case]) for case, ms in times[field].items()}
-    for key, case in measured.items():
-        points[key] |= {field: field_times[case] for field, field_times in times.items()}
-        points[key]["original_speedup"] = points[key]["original_ms"] / points[key]["delivered_ms"]
+            times = {field: bench_times(runs[field], workloads) for field in reversed(runs)}
+    for workload in workloads:
+        point = points[axes_key(workload.axes)]
+        if repeated:
+            point["first"] = {field: readings[workload.case_id] for field, readings in first.items()}
+        point.update({field: readings[workload.case_id] for field, readings in times.items()})
+        point["original_speedup"] = point["original_ms"] / point["delivered_ms"]
     return {"available": True, "repeated": repeated, "reason": None}
 
 
 def summarize_validation(spec, report_dir, clone, base, forge_task=None):
     target_schema_path = spec["target"]["schema"]
     target_path = PurePosixPath(target_schema_path)
-    start_from = spec.get("start_from")
-    start_rev = start_from["sha"] if start_from else base
-    for name, rev in (("start_from.sha", start_rev), ("base", base)):
-        if not isinstance(rev, str) or not SHA_PATTERN.fullmatch(rev):
-            raise ValueError(f"{name} is not a full lowercase commit sha")
+    if not isinstance(base, str) or not SHA_PATTERN.fullmatch(base):
+        raise ValueError("base is not a full lowercase commit sha")
     delivered_dir = (target_path.parents[3] / "impls" / spec["backend"] / target_path.parent.name).as_posix()
-    workloads = json.loads(read_git(clone, "show", f"{start_rev}:{target_schema_path}"))["workloads"]
-    changed = read_git(
-        clone, "diff", "--name-only", "--diff-filter=d", start_rev, "HEAD", "--", delivered_dir
-    )
+    workloads = json.loads(read_git(clone, "show", f"{base}:{target_schema_path}"))["workloads"]
+    changed = read_git(clone, "diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", delivered_dir)
     delivered = [
         path
         for path in changed.splitlines()
@@ -464,12 +473,14 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
         ((bench.get("evaluations") or {}).get(delivered_schema_path) or {}).values(),
         lambda evaluation: evaluation["axes"],
     )
+    wanted = scored_axes(spec)
     summary["missing_points"] = []
     for workload in workloads:
         axes = workload["axes"]
         key = axes_key(axes)
-        record, evaluation = records.get(key), evaluations.get(key)
-        if record is None or evaluation is None or not is_complete_point(record, evaluation):
+        record, evaluation = records.get(key, {}), evaluations.get(key)
+        scored = wanted is None or key in wanted
+        if record is None or evaluation is None or not is_complete_point(record, evaluation, scored):
             summary["missing_points"].append(axes)
             continue
         summary["points"].append(
@@ -492,9 +503,14 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
             f"{len(summary['missing_points'])} of the schema's {len(workloads)} Points have no complete measurement"
             f" of {delivered_schema_path} in the report"
         )
-    if forge_task and spec["mode"] == "reoptimize" and not summary["problems"]:
+    if (
+        forge_task
+        and spec["mode"] == "reoptimize"
+        and not summary["problems"]
+        and all(point["accuracy"] == "passed" for point in summary["points"])
+    ):
         try:
-            summary["original_comparison"] = compare_original(spec, summary, clone, start_rev, forge_task)
+            summary["original_comparison"] = compare_original(spec, summary, clone, base, forge_task)
         except (ImportError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             summary["original_comparison"] = {
                 "available": False,
@@ -511,62 +527,55 @@ def build_campaign_result(spec, run, clone, base):
     stage_exit_codes = {step["stage"]: step.get("exit_code") for step in steps}
     loop_log = read_tail(task / "forge_loop.log")
     finalize = read_tail(task / "workspace/forge_experiments/finalize.md")
-    commits = subprocess.run(
-        ["git", "-C", str(clone), "rev-list", "--count", f"{base}..HEAD"], capture_output=True, text=True
-    ).stdout.strip()
-    files = subprocess.run(
-        ["git", "-C", str(clone), "diff", "--name-only", base, "HEAD"], capture_output=True, text=True
-    ).stdout.split()
-    checks = {name: stage_exit_codes.get(name) for name in CHECKS}
+    # Even a failed clone must return the stages and logs already recorded.
+    head = read_git(clone, "rev-parse", "--verify", "HEAD", check=False).strip()
+    commits = read_git(clone, "rev-list", "--reverse", f"{base}..HEAD", check=False).splitlines()
+    files = read_git(clone, "diff", "--name-only", base, "HEAD", check=False).splitlines()
+    first_files = read_git(clone, "diff", "--name-only", base, commits[0]).splitlines() if commits else []
+    checks = {name: stage_exit_codes.get(name) for name in pod_result.CHECKS}
     stress = read_tail(run / "stress.log", 2000)
-    non_book_files = [file for file in files if not file.startswith(BOOK_DIR)]
     loop_exit = read_json_file(run / "loop.json")
     loop_exit_code = loop_exit.get("exit_code") if isinstance(loop_exit, dict) else None
-    # A state left by an earlier session, or by a session that failed, is not this run's ending.
-    loop_state = read_loop_state(task) if loop_exit_code == 0 else None
-    first = subprocess.run(
-        ["git", "-C", str(clone), "rev-list", "--reverse", f"{base}..HEAD"], capture_output=True, text=True
-    ).stdout.split()[:1]
-    first_commit_files = (
-        first
-        and subprocess.run(
-            ["git", "-C", str(clone), "diff", "--name-only", base, first[0]], capture_output=True, text=True
-        ).stdout.split()
-    )
+    # A failed resume can leave the previous pause on disk. Only carry its failure signal.
+    loop_state = read_loop_state(task) if loop_exit_code is not None else None
+    if loop_exit_code and loop_state and loop_state.get("termination_reason") not in pod_result.LOOP_FAILURES:
+        loop_state = None
+    if loop_state and loop_state.get("termination_reason") == "roofline_target_met":
+        # Keep the native evidence with the result even when the full log is unavailable later.
+        loop_state["roofline"] = [
+            line.strip()
+            for line in (loop_log or "").splitlines()
+            if "ROOFLINE TARGET MET" in line or "[roofline]" in line
+        ]
     passed = {
         "prepare": stage_exit_codes.get("prepare") == 0,
-        "loop": loop_state is not None,
-        "finalize": bool(non_book_files),
-        "validated": bool(non_book_files)
-        and all(code == 0 for code in checks.values())
-        and "stress: PASS" in (stress or ""),
+        "loop": loop_exit_code == 0 and loop_state is not None,
+        "finalize": any(not name.startswith(BOOK_DIR) for name in files),
+        "validated": all(code == 0 for code in checks.values()) and "stress: PASS" in (stress or ""),
     }
     stage = "started"
     for name in STAGES:
         if not passed[name]:
             break
         stage = name
-    baseline = task / "baseline.json"
-    head = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True)
-    ended = find_loop_ending(loop_state)
     checkpoint = read_json_file(run / "checkpoint.json") or {"available": False, "reason": "not written"}
-    return build_base_result(spec, base) | {
+    return pod_result.build_base_result(spec, base) | {
         "stage": stage,
-        "ended": ended,
         "loop": loop_state,
+        "loop_started": (run / "loop.json").exists(),
         "loop_exit_code": loop_exit_code,
+        "candidate": (read_tail(run / "candidate", 64) or "").strip() or None,
         "checkpoint": checkpoint,
-        "failure": find_failure(steps, ended),
-        "knowledge_commit": first[0]
-        if first_commit_files and all(file.startswith(BOOK_DIR) for file in first_commit_files)
+        "knowledge_commit": commits[0]
+        if first_files and all(name.startswith(BOOK_DIR) for name in first_files)
         else None,
         "steps": steps,
-        "head": head.stdout.strip() or None,
-        "commits": int(commits or 0),
+        "head": head or None,
+        "commits": len(commits),
         "changed_files": files,
         "checks": checks,
         "validation": read_json_file(run / "validation.json"),
-        "baseline": json.loads(baseline.read_text()) if baseline.is_file() else None,
+        "baseline": read_json_file(task / "baseline.json"),
         "publish": read_tail(task / "publish.txt", 2000),
         "validate_tail": read_tail(run / "validate.log"),
         "stress_tail": stress,
@@ -575,7 +584,6 @@ def build_campaign_result(spec, run, clone, base):
         "export_check_tail": read_tail(run / "export_check.log", 2000),
         "forge_loop_tail": loop_log,
         "finalize_tail": finalize,
-        "knowledge_patch": (task / "knowledge_patch/knowledge_patch.diff").is_file(),
         "report": read_tail(run / "report.md", 12000),
         "agent_log_tail": read_tail(run / "agent.log", 3000),
     }
@@ -586,8 +594,25 @@ def main(argv):
     if command == "budget":
         print(format_budget(*args))
         return 0
+    if command == "candidate":
+        task, output, previous = args
+        state = read_json_file(Path(task) / LOOP_STATE_FILE) or {}
+        best = state.get("best") or {}
+        # An incomplete state cannot prove that there is no pending candidate.
+        if not isinstance(best, dict) or type(best.get("iteration")) is not int:
+            return 0
+        if best["iteration"] == 0:
+            print("unchanged")
+        elif best["iteration"] > 0 and SHA_PATTERN.fullmatch(best.get("commit_hash") or ""):
+            commit = best["commit_hash"]
+            Path(output).write_text(commit)
+            if commit == previous:
+                print("unchanged")
+        return 0
     if command == "loop-status":
-        print((read_loop_state(args[0]) or {}).get("session_status") or "none")
+        state = read_loop_state(args[0]) or {}
+        reason = state.get("termination_reason")
+        print(reason if reason in pod_result.LOOP_FAILURES else state.get("session_status") or "none")
         return 0
     if command == "checkpoint":
         print(json.dumps(write_checkpoint(*args)))
@@ -596,8 +621,8 @@ def main(argv):
         print(restore_checkpoint(*args))
         return 0
     spec = json.loads(Path(args[0]).read_text())
+    legacy = "slug" not in spec
     if command == "env":
-        target = Path(spec["target"]["schema"])
         goal, max_rounds = spec.get("goal") or "", spec.get("max_rounds", 0)
         if not isinstance(goal, str):
             raise ValueError("goal is not text")
@@ -612,25 +637,29 @@ def main(argv):
             "MAX_ROUNDS": max_rounds,
             "ROOFLINE_TARGET": read_roofline_target(spec.get("roofline_target", 0)),
             "BACKEND": spec["backend"],
-            "MODE": spec["mode"],
+            **({"MODE": spec["mode"]} if legacy else {}),
             "LOOP_HOURS": spec["loop_hours"],
             "MODEL": spec["model"],
-            "SCHEMA_PATH": target,
-            "NAME": target.parts[-2],
         }
-        if spec.get("start_from"):
-            sha = spec["start_from"]["sha"]
-            if not isinstance(sha, str) or not SHA_PATTERN.fullmatch(sha):
-                raise ValueError("start_from.sha is not a full lowercase commit sha")
-            values |= {"START_FROM": spec["start_from"]["branch"], "START_SHA": sha}
+        if legacy:
+            target = Path(spec["target"]["schema"])
+            values.update(SCHEMA_PATH=target, NAME=target.parts[-2])
+        if spec.get("validated_candidate"):
+            values["VALIDATED_CANDIDATE"] = spec["validated_candidate"]
         if spec.get("resume") is not None:
             values["RESUME"] = 1
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
     elif command == "schema":
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
-        print(json.dumps(build_campaign_result(spec, *args[1:4])))
+        result = build_campaign_result(spec, *args[1:4])
+        if legacy:
+            result["ended"] = pod_result.find_loop_ending(result["loop"])
+            result["failure"] = pod_result.find_failure(result["steps"], result["ended"])
+        print(json.dumps(result))
     elif command == "validation":
+        if legacy:
+            spec.setdefault("repeat_benchmark", bool(spec.get("goal")))
         summary = summarize_validation(spec, *args[1:])
         print(json.dumps(summary))
         return 1 if summary["problems"] else 0

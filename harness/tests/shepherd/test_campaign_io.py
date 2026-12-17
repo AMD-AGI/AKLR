@@ -162,11 +162,6 @@ def test_env_prints_spec_as_shell_assignments(tmp_path):
         f"SCHEMA_PATH={SCHEMA}",
         "NAME=name",
     ]
-    start_from_spec = spec(tmp_path, start_from={"branch": "shepherd/5-abc", "sha": "c" * 40})
-    assert run("env", start_from_spec).splitlines()[-2:] == [
-        "START_FROM=shepherd/5-abc",
-        "START_SHA=" + "c" * 40,
-    ]
     legacy = run("env", spec(tmp_path, goal=None, deadline=None, max_rounds=3, roofline_target=1, resume={}))
     assert {"GOAL=''", "DEADLINE_UNIX=0", "MAX_ROUNDS=3", "ROOFLINE_TARGET=1.0", "RESUME=1"} <= set(
         legacy.splitlines()
@@ -500,24 +495,6 @@ def test_validation_finds_a_kernel_delivered_in_another_backend(tmp_path):
     assert len(summary["points"]) == 3
 
 
-def test_validation_of_a_continued_campaign_measures_only_its_own_delivery(tmp_path):
-    first, earlier, delivered = (SCHEMA.replace("abc.json", f"v{n}.json") for n in range(3))
-    root, git, base = clone(tmp_path, schema=first)
-    start = commit(root, git, [earlier])
-    head = commit(root, git, [delivered])
-    report = lambda head, base: validation_report(head, base, schema=delivered)
-    summary = summarize(
-        tmp_path,
-        root,
-        base,
-        head,
-        report,
-        target={"schema": earlier, "points": None},
-        start_from={"branch": "shepherd/5-abc", "sha": start},
-    )
-    assert summary["problems"] == [] and summary["schema_path"] == delivered
-
-
 def test_validation_without_a_delivered_schema_keeps_its_diagnosis(tmp_path):
     finding = {"code": "regressed", "schema_path": SCHEMA, "workload": {"axes": {"m": 2}}, "detail": "slow"}
     report = lambda head, base: validation_report(head, base, findings=[finding])
@@ -541,14 +518,12 @@ def test_validation_with_two_delivered_schemas_is_refused(tmp_path):
     assert summary["validators"] == {"audit": "passed", "bench": "passed"}
 
 
-@pytest.mark.parametrize("field", ["base", "start"])
 @pytest.mark.parametrize("sha", ["--output=pwned", "C" * 40, "main"], ids=lambda sha: repr(sha)[:12])
-def test_validation_refuses_a_revision_that_is_not_a_sha_before_git(tmp_path, field, sha):
+def test_validation_refuses_a_revision_that_is_not_a_sha_before_git(tmp_path, sha):
     root, git, base = clone(tmp_path)
     report_dir = tmp_path / "validation"
     report_dir.mkdir()
-    more = {"start_from": {"branch": "shepherd/5-abc", "sha": sha}} if field == "start" else {}
-    run("validation", spec(tmp_path, **more), report_dir, root, base if field == "start" else sha, code=2)
+    run("validation", spec(tmp_path), report_dir, root, sha, code=2)
     assert not (root / "pwned").exists() and not Path("pwned").exists()
 
 
@@ -660,6 +635,17 @@ def test_validation_keeps_only_a_positive_finite_direct_speedup(tmp_path, compar
     json.dumps(summary, allow_nan=False)
 
 
+def test_failed_unscored_point_prevents_a_goal_claim(tmp_path):
+    def build(head, base):
+        report = validation_report(head, base)
+        last_evaluation(report["validators"][1])["accuracy"] = "failed"
+        return report
+
+    summary = check_validation(tmp_path, build, target={"schema": SCHEMA, "points": [{"m": 1}]})
+    assert summary["scored"] == {"original": None, "provider": None}
+    assert summary["points"][-1]["accuracy"] == "failed"
+
+
 def set_opponent(record):
     record["versus"] = "incumbent"
 
@@ -675,7 +661,7 @@ def fail_scored_accuracy(record):
 @pytest.mark.parametrize(
     ("change", "provider"),
     [
-        (None, {"versus": "baseline aiter", "geomean": 4.0, "min": 2.0}),
+        (None, {"versus": "baseline aiter", "geomean": 4.0, "mean": 5.0, "min": 2.0}),
         (set_opponent, None),
         (drop_direct_speedup, None),
         (fail_scored_accuracy, None),
@@ -804,9 +790,14 @@ def test_validation_times_the_original_kernel_on_the_same_driver(
         else:
             assert (point["original_ms"], point["delivered_ms"]) == times
             assert point["original_speedup"] == pytest.approx(times[0] / times[1])
-    original = None if times is None else {"geomean": times[0] / times[1], "min": times[0] / times[1]}
+    original = None if times is None else dict.fromkeys(("geomean", "mean", "min"), times[0] / times[1])
     assert summary["scored"]["original"] == (original and pytest.approx(original))
-    assert summary["scored"]["provider"] == {"versus": "baseline aiter", "geomean": 1.4, "min": 1.4}
+    assert summary["scored"]["provider"] == {
+        "versus": "baseline aiter",
+        "geomean": 1.4,
+        "mean": 1.4,
+        "min": 1.4,
+    }
 
 
 @pytest.mark.parametrize(
@@ -887,14 +878,6 @@ def test_result_names_the_first_failed_step_with_its_evidence(
     assert {"prepare_tail", "baseline_stress_tail"} <= set(result)
     if evidence:
         assert evidence[1] in result[evidence[0]]
-
-
-@pytest.mark.parametrize(
-    "sha", ["--upload-pack=touch pwned", "C" * 40, "c" * 39, "main", "", None], ids=lambda sha: repr(sha)[:12]
-)
-def test_invalid_start_sha_is_refused_before_git(tmp_path, sha):
-    start_from_spec = spec(tmp_path, start_from={"branch": "shepherd/5-abc", "sha": sha})
-    assert run("env", start_from_spec, code=2) == ""
 
 
 ENTRY = SCRIPT.parent / "entrypoint.sh"

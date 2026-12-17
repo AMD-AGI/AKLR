@@ -54,9 +54,7 @@ def main():
         with ssh.open_pod_session(
             client.SafeClient(settings, env), settings, env, *identity, Path(folder)
         ) as (pod, _):
-            code, report = pod.run_ssh_command(command, bundle.getvalue(), timeout=155 * 60)
-    if code:
-        raise RuntimeError(f"Book verification exited {code}")
+            report = pod.run_ssh_command(command, bundle.getvalue(), timeout=155 * 60)
     collect(report, output)
     result = output / "results.json"
     data = json.loads(result.read_text())

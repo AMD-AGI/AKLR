@@ -2,20 +2,18 @@ import re
 
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
-PROVISION_JOB_NAME = "provision"
-WAIT_JOB_NAME = "wait"
-EXECUTE_JOB_NAME = "execute"
 WAIT_STEP_NAME = "Wait for SaFE pod"
 CREATE_STEP_NAME = "Create SaFE workload"
+EXECUTE_STEP_NAME = "Run campaigns as UID 65534"
+DELETE_STEP_NAME = "Delete SaFE workload"
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
-STARTED_STEP_STATUSES = ("in_progress", "completed")
-STEP_STATUSES = (*WAITING_JOB_STATUSES, *STARTED_STEP_STATUSES)
+STEP_STATUSES = (*WAITING_JOB_STATUSES, "in_progress", "completed")
 CAMPAIGN_TITLE_PATTERN = re.compile(r"campaign #([1-9][0-9]{0,9}) (\S+)(?: x([1-9]))?")
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 
 
-class RunStateError(Exception):
+class RunStateError(RuntimeError):
     pass
 
 
@@ -38,67 +36,52 @@ def build_run_url(environ, run_id):
     return f"{server}/{environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
 
 
-def format_track_links(run_id, run_url, pod_url):
-    return f"[{run_id}]({run_url}) · [pod]({pod_url})"
-
-
 def format_track_line(run_id, run_url, pod_url):
-    return f"Track: {format_track_links(run_id, run_url, pod_url)}"
+    return f"Track: [{run_id}]({run_url}) · [pod]({pod_url})"
 
 
-def get_started_step_names(job):
-    steps = job.get("steps") or []
-    if not isinstance(steps, list) or not all(
-        isinstance(step, dict) and step.get("status") in STEP_STATUSES for step in steps
-    ):
-        return None
-    return [
-        step.get("name")
-        for step in steps
-        if step.get("status") in STARTED_STEP_STATUSES and step.get("conclusion") != "skipped"
-    ]
+def pod_steps(jobs, attempt):
+    """Collect the lifecycle steps of one pod attempt."""
+    found = {}
+    for job in jobs:
+        for step in job.get("steps") or []:
+            name = step.get("name")
+            if name not in (CREATE_STEP_NAME, WAIT_STEP_NAME, EXECUTE_STEP_NAME, DELETE_STEP_NAME):
+                continue
+            if (
+                name in found
+                or not is_strict_integer(job.get("run_attempt"))
+                or job["run_attempt"] != attempt
+                or job.get("status") not in STEP_STATUSES
+                or step.get("status") not in STEP_STATUSES
+            ):
+                raise RunStateError(f"invalid or ambiguous {name} for attempt {attempt}")
+            if name != CREATE_STEP_NAME or job.get("name") == "provision":
+                found[name] = step
+    return found
 
 
-def step_succeeded(job, name):
-    return any(step.get("conclusion") == "success" for step in find_steps(job, name))
+def is_main_dispatch(run, repository):
+    head = run.get("head_repository")
+    return (
+        run.get("event") == "workflow_dispatch"
+        and run.get("head_branch") == "main"
+        and isinstance(head, dict)
+        and head.get("full_name") == repository
+    )
 
 
-def find_steps(job, name):
-    steps = job.get("steps") if isinstance(job.get("steps"), list) else []
-    return [step for step in steps if isinstance(step, dict) and step.get("name") == name]
-
-
-def find_attempt_job(jobs, name, attempt):
-    listed = [job for job in jobs if isinstance(job, dict) and job.get("name") == name]
-    if len(listed) > 1:
-        raise RunStateError(f"has {len(listed)} jobs {name}, not one")
-    if not listed:
-        return None
-    job = listed[0]
-    job_attempt = job.get("run_attempt")
-    if not is_strict_integer(job_attempt) or job_attempt != int(attempt):
-        raise RunStateError(f"listed its job {name} of attempt {job_attempt}, not {attempt}")
-    if job.get("status") not in STEP_STATUSES or get_started_step_names(job) is None:
-        raise RunStateError(
-            f"its job {name} is {job.get('status')!r} with steps, a state GitHub does not list"
-        )
-    return job
-
-
-def fetch_request_run(client, run_id, issue):
+def fetch_request_run(client, run_id, issue, *, minimum_attempt=1):
     run = client.request("GET", f"/actions/runs/{run_id}")
     run = run if isinstance(run, dict) else {}
     path = run.get("path")
     if run.get("id") != int(run_id) or not isinstance(path, str) or path.split("@", 1)[0] != WORKFLOW_PATH:
         raise RunStateError(f"run {run_id} is not a run of {WORKFLOW}")
-    head = run.get("head_repository")
-    if (
-        run.get("event") != "workflow_dispatch"
-        or run.get("head_branch") != "main"
-        or not isinstance(head, dict)
-        or head.get("full_name") != client.repository
-    ):
+    if not is_main_dispatch(run, client.repository):
         raise RunStateError(f"run {run_id} is not a dispatched run of main in {client.repository}")
-    if issue_number_from_title(run) != issue:
+    if issue is not None and issue_number_from_title(run) != issue:
         raise RunStateError(f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}")
+    attempt = run.get("run_attempt")
+    if not is_strict_integer(attempt) or attempt < minimum_attempt:
+        raise RunStateError(f"run {run_id} is at attempt {attempt!r}, before {minimum_attempt}")
     return run

@@ -12,12 +12,12 @@ runs:
         name: campaign-input-${{ github.run_attempt }}
         path: ${{ runner.temp }}/campaign
     - name: Download the encrypted KernelForge checkpoint
-      if: github.event.inputs.payload && (fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id)
+      if: github.event.inputs.payload && fromJSON(github.event.inputs.payload).resume.run_id
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         github-token: ${{ github.token }}
-        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id }}
-        name: campaign-checkpoint-${{ fromJSON(github.event.inputs.payload).resume.attempt || fromJSON(github.event.inputs.payload).targets[0].resume.attempt }}
+        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id }}
+        name: campaign-checkpoint-${{ fromJSON(github.event.inputs.payload).resume.attempt }}
         path: ${{ runner.temp }}/prior
     - name: Recheck the issue after waiting for a runner
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3

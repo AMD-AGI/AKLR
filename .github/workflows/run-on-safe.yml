@@ -2,7 +2,7 @@ name: run-on-safe
 
 run-name: >-
   ${{ inputs.task == 'book-verify' && 'Book GPU verification' ||
-  format('campaign #{0} {1}', inputs.issue, fromJSON(inputs.payload).slug || fromJSON(inputs.payload).targets[0]) }}
+  format('campaign #{0} {1}', inputs.issue, fromJSON(inputs.payload).targets[0]) }}
 
 on:
   workflow_call:

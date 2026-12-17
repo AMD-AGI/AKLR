@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -uo pipefail
-source "$INPUT_DIR/retry.sh"
 started_at_s=$(date +%s)
 # The driver forge_task writes holds absolute paths, and KernelForge resumes only the same driver.
 task_parent=${TASK_PARENT:-/tmp/aklr-shepherd}
@@ -69,10 +68,9 @@ unset PYTHONHOME
 export FORGE_TASK=$RUNTIME_DIR/aklr/harness/scripts/forge_task
 
 export REPORT=$RUN_DIR/report.md
-export START=${START_SHA:-$MAIN_SHA} MERGE_BASE_SHA
 if [[ -n ${RESUME:-} ]]; then
   task_root=$(run_stage prepare python "$INPUT_DIR/campaign_io.py" restore "$INPUT_DIR/checkpoint.tar.gz" \
-    "$task_parent" "$START" "$BACKEND" "$FORGE_TASK" 2> "$RUN_DIR/prepare.log") || {
+    "$task_parent" "$MAIN_SHA" "$BACKEND" "$FORGE_TASK" 2> "$RUN_DIR/prepare.log") || {
     exit_code=$?
     log "the checkpoint cannot be restored"; tail -c 2000 "$RUN_DIR/prepare.log"
     end_campaign "$exit_code"
@@ -89,18 +87,7 @@ mkdir -p "$task_root" || end_campaign $?
 run_stage clone git clone -q "${clone_options[@]}" "$RUNTIME_DIR/aklr" "$REPO_DIR" || end_campaign $?
 cd "$REPO_DIR" || end_campaign 1
 git config user.name "AKLR shepherd"; git config user.email "shepherd@users.noreply.github.com"
-if [[ -n ${START_FROM:-} ]]; then
-  start_from_started_at_s=$(date +%s)
-  { retry git -C "$REPO_DIR" fetch -q "https://github.com/$REPOSITORY.git" "$START" &&
-      git -C "$REPO_DIR" checkout -q --detach "$START"; } > "$RUN_DIR/carry.log" 2>&1
-  exit_code=$?
-  record_stage start-from "$exit_code" "$start_from_started_at_s"
-  if ((exit_code)); then
-    log "the campaign cannot start from $START of $REPOSITORY"; tail -c 1000 "$RUN_DIR/carry.log"
-    end_campaign "$exit_code"
-  fi
-fi
-MERGE_BASE_SHA=$(run_stage merge-base git merge-base "$MAIN_SHA" HEAD) || end_campaign $?
+run_stage baseline git checkout -q --detach "$MAIN_SHA" || end_campaign $?
 if [[ -z ${RESUME:-} ]]; then
   prepared_schema_path=$(run_stage target python3 "$INPUT_DIR/campaign_io.py" schema "$spec_path" "$REPO_DIR" "$CAMPAIGN_WORK_DIR/target") ||
     end_campaign $?
@@ -132,7 +119,7 @@ if [[ -z ${RESUME:-} ]]; then
 fi
 
 read_budget() {
-  budget=$(python3 "$INPUT_DIR/campaign_io.py" budget "${TIMEOUT_MINUTES%.*}" "$(( $(date +%s) - started_at_s ))" \
+  budget=$(python3 "$INPUT_DIR/campaign_io.py" budget "$TIMEOUT_MINUTES" "$(( $(date +%s) - started_at_s ))" \
     "$LOOP_HOURS" "$DEADLINE_UNIX" "$(date +%s)") || end_campaign $?
   [[ $budget == no-time ]] || read -r loop_max_hours loop_deadline_s agent_deadline_s <<< "$budget"
 }
@@ -142,6 +129,8 @@ run_loop() {
   ((MAX_ROUNDS)) && options+=(--max-rounds "$MAX_ROUNDS")
   [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
   log "KernelForge runs $1 until $(date -u -d "@$loop_deadline_s" +%H:%M) UTC"
+  # A killed worker may never write an exit code. Its rounds still count.
+  echo '{}' > "$RUN_DIR/loop.json" || end_campaign 1
   run_in_group -k 2m "$(( loop_deadline_s - $(date +%s) + loop_grace_s ))s" "$1" "${options[@]}" >> "$RUN/forge_loop.log" 2>&1
   loop_exit_code=$?
   echo "{\"exit_code\": $loop_exit_code}" > "$RUN_DIR/loop.json"
@@ -161,16 +150,21 @@ if ((loop_exit_code)) && [[ $(python3 "$INPUT_DIR/campaign_io.py" loop-status "$
   read_budget
   [[ $budget == no-time ]] || run_loop "$RUN/forge_loop_resume.sh"
 fi
-python3 "$INPUT_DIR/campaign_io.py" checkpoint "$RUN" "$START" "$OUTPUT_DIR/checkpoint.tar.gz" "$loop_exit_code" \
+python3 "$INPUT_DIR/campaign_io.py" checkpoint "$RUN" "$MAIN_SHA" "$OUTPUT_DIR/checkpoint.tar.gz" "$loop_exit_code" \
   > "$RUN_DIR/checkpoint.json"
 log "checkpoint: $(cat "$RUN_DIR/checkpoint.json")"
 
+if [[ $(python3 "$INPUT_DIR/campaign_io.py" candidate "$RUN" "$RUN_DIR/candidate" "${VALIDATED_CANDIDATE:-}") == unchanged ]]; then
+  log "no new candidate to finalize"
+  record_stage unchanged 0 "$(date +%s)"
+  end_campaign "$loop_exit_code"
+fi
 log "the agent finalizes what the loop kept"
 BASH_DEFAULT_TIMEOUT_MS=600000 BASH_MAX_TIMEOUT_MS=1800000 run_stage agent \
   run_in_group -k 2m "$(( agent_deadline_s - $(date +%s) ))s" claude -p "Read $INPUT_DIR/campaign.md and do what it says. The campaign's spec is $spec_path." \
   --model "$MODEL" --dangerously-skip-permissions >> "$RUN_DIR/agent.log" 2>&1
 agent_exit_code=$?
-git -C "$REPO_DIR" diff --quiet "$START" HEAD -- . ':(exclude)harness/skills/kernel-optimization-book' &&
+git -C "$REPO_DIR" diff --quiet "$MAIN_SHA" HEAD -- . ':(exclude)harness/skills/kernel-optimization-book' &&
   end_campaign "$agent_exit_code"
 
 log "checking what the agent left, in a clone without the model"
@@ -179,14 +173,14 @@ VERIFY_DIR=$CAMPAIGN_WORK_DIR/verify
 run_stage verify-clone git clone -q "$REPO_DIR" "$VERIFY_DIR" || end_campaign $?
 cd "$VERIFY_DIR" || end_campaign 1
 export PYTHONPATH=$VERIFY_DIR
-mapfile -t changed < <(git diff --name-only --diff-filter=d "$MERGE_BASE_SHA" HEAD -- 'aklr/**/impls/**/*.json')
+mapfile -t changed < <(git diff --name-only --diff-filter=d "$MAIN_SHA" HEAD -- 'aklr/**/impls/**/*.json')
 exit_code=$agent_exit_code
 keep_first_failure() { ((exit_code)) || exit_code=$1; }
 run_stage export-check python -m aklr export check > "$RUN_DIR/export_check.log" 2>&1 || keep_first_failure $?
 validate_started_at_s=$(date +%s) validate_exit_code=0 summary_exit_code=0
-timeout 60m python -m aklr validate --base "$MERGE_BASE_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
+timeout 60m python -m aklr validate --base "$MAIN_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
   > "$RUN_DIR/validate.log" 2>&1 || validate_exit_code=$?
-python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MERGE_BASE_SHA" "$FORGE_TASK" \
+python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MAIN_SHA" "$FORGE_TASK" \
   > "$RUN_DIR/validation.json" || summary_exit_code=$?
 ((validate_exit_code)) || validate_exit_code=$summary_exit_code
 record_stage validate "$validate_exit_code" "$validate_started_at_s"

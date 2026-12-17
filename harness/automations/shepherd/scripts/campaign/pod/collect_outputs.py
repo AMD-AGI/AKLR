@@ -67,13 +67,12 @@ def collect_campaign_outputs(uid, source, artifact_dir, checkpoint_dir):
 
 def write_unstarted_outputs(spec_path, main_sha, reason, log, artifact_dir):
     spec = json.loads(Path(spec_path).read_text())
-    start = (spec.get("start_from") or {}).get("sha") or main_sha
     text = Path(log).read_text(errors="replace") if log else ""
     key = os.environ.get("ANTHROPIC_API_KEY")
     if key:
         text = text.replace(key, "[redacted]")
     artifact_dir.mkdir(parents=True, exist_ok=True)
-    (artifact_dir / "result.json").write_text(json.dumps(build_base_result(spec, start)) + "\n")
+    (artifact_dir / "result.json").write_text(json.dumps(build_base_result(spec, main_sha)) + "\n")
     (artifact_dir / "changes.patch").write_text("")
     (artifact_dir / "log_tail.txt").write_text(f"{reason}\n{text[-UNSTARTED_LOG_CHARS:]}")
 

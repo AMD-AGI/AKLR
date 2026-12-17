@@ -90,7 +90,7 @@ def change_target(**fields):
         {"loop_hours": 0.5},
         {"max_rounds": -1},
         {"roofline_target": float("inf")},
-        {"roofline_target": 1.1},
+        {"roofline_target": 1.01},
         {"unknown": 1},
     ],
 )
@@ -137,10 +137,18 @@ def test_an_unconfigured_request_launches_nothing():
     }
 
 
-@pytest.mark.parametrize("conclusion, expected", [("success", "incomplete"), ("failure", "active")])
-def test_a_successful_run_with_lost_evidence_makes_the_request_incomplete(conclusion, expected):
-    record = run_record(conclusion=conclusion, failed="the run has no artifact")
-    assert calculate({"100": record})["status"] == expected
+def test_lost_results_block_only_the_affected_targets():
+    lost = run_record(conclusion="success", failed="the run has no artifact")
+    snapshot = calculate({"100": lost}, {"retired": None})
+    assert snapshot["status"] == "active"
+    assert snapshot["blocked_slugs"] == ["a"]
+    assert (
+        calculate({"100": lost, "101": run_record(conclusion="success", returned=["result.json"])}).get(
+            "blocked_slugs", []
+        )
+        == []
+    )
+    assert calculate({"100": lost}, {"gpu_minutes": 2000})["status"] == "incomplete"
 
 
 @pytest.mark.parametrize(
@@ -166,8 +174,8 @@ def test_an_open_run_without_identity_or_reservation_blocks_dispatch(slugs, fiel
         ({"experiments": 3}, {"100": {"slugs": ["a", "b"]}}, {}, ("active", 1)),
         ({}, {"100": {}, "101": {"status": "queued"}, "102": {}}, {}, ("active", None)),
         ({}, {"100": {}}, {"complete": False}, ("incomplete", None)),
-        ({"deadline": "2026-12-16T14:24:59Z"}, {}, {}, ("deadline", None)),
-        ({"deadline": "2026-12-16T14:25:00Z"}, {}, {}, ("active", None)),
+        ({"deadline": "2026-12-16T14:29:59Z"}, {}, {}, ("deadline", None)),
+        ({"deadline": "2026-12-16T14:30:00Z"}, {}, {}, ("active", None)),
     ],
 )
 def test_time_and_legacy_experiment_limits_apply(request_fields, campaigns, options, expected):
@@ -184,8 +192,8 @@ def test_time_and_legacy_experiment_limits_apply(request_fields, campaigns, opti
         (2000, [("completed", 100, None), ("queued", 200, None)], ("active", 300, 1700, [])),
         (1500, [("in_progress", 100, 1200)], ("active", 100, 300, ["b"])),
         (1500, [("in_progress", 100, 1400)], ("active", 100, 100, ["a", "b"])),
-        (244, [("completed", 100, None)], ("budget", 100, 144, ["a", "b", "c"])),
-        (245, [("completed", 100, None)], ("active", 100, 145, ["b"])),
+        (249, [("completed", 100, None)], ("budget", 100, 149, ["a", "b", "c"])),
+        (250, [("completed", 100, None)], ("active", 100, 150, ["b"])),
         (300, [("completed", 400, None)], ("budget", 400, 0, ["a", "b", "c"])),
         (300, [("queued", None, 300)], ("incomplete", 0, 0, ["a", "b"])),
     ],
@@ -212,15 +220,15 @@ def test_a_target_that_cannot_finish_before_the_deadline_is_insufficient():
 
 @pytest.mark.parametrize("count", [1, 2, 3, 4])
 def test_the_shortest_pod_leaves_each_campaign_the_shortest_loop(count):
-    from campaign.runtime.campaign_io import loop_budget
+    from campaign.runtime.campaign_io import format_budget
 
-    def shortest_loop(pod_minutes):
-        install = progress.SHARED_INSTALL_MINUTES if count > 1 else 0
+    def fits(pod_minutes):
+        install = progress.INSTALL_MINUTES
         slot = (pod_minutes - progress.POD_AFTER_CAMPAIGN_MINUTES - install) // count
-        return loop_budget(slot, progress.PREPARE_MINUTES * 60, pod_minutes / 60)[0]
+        return format_budget(slot, progress.PREPARE_MINUTES * 60, pod_minutes / 60, 0, 0) != "no-time"
 
     shortest = progress.min_pod_minutes(count)
 
-    assert shortest_loop(shortest) >= progress.MIN_LOOP_MINUTES > shortest_loop(shortest - 1)
+    assert fits(shortest) and not fits(shortest - 1)
     if count > 1:
         assert progress.max_campaigns_in_pod(shortest) == count > progress.max_campaigns_in_pod(shortest - 1)

@@ -13,38 +13,6 @@ spec.loader.exec_module(execute)
 checkpoint = execute.checkpoint
 
 
-@pytest.mark.parametrize("code,stdout,retry", [(1, b"", True), (1, b"garbage\n", True), (94, b"", False)])
-def test_status_read_retries_an_interrupted_poll_only(monkeypatch, code, stdout, retry):
-    client = object.__new__(execute.ssh.PodSshClient)
-    replies = iter([(code, stdout), (0, b"ended 1\n")])
-    monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
-    monkeypatch.setattr(execute.ssh.time, "sleep", lambda _: None)
-    if retry:
-        assert execute.wait_for_campaign(client, None) == 1
-    else:
-        with pytest.raises(execute.client.SafeRequestError, match="exited 94"):
-            execute.wait_for_campaign(client, None)
-
-
-def test_a_command_with_side_effects_is_not_retried_on_exit_1(monkeypatch):
-    client = object.__new__(execute.ssh.PodSshClient)
-    calls = []
-    monkeypatch.setattr(client, "run_ssh_command", lambda *args: calls.append(args) or (1, b"garbage\n"))
-    with pytest.raises(execute.client.SafeRequestError, match="exited 1"):
-        client.run_command("starting the campaign", "start", execute.START_REPLY, b"secrets\n")
-    assert len(calls) == 1
-
-
-def test_a_running_poll_hands_over_each_snapshot_it_lists(monkeypatch):
-    client = object.__new__(execute.ssh.PodSshClient)
-    replies = iter([(0, b"running\n"), (0, b"running\n0\n2\n"), (0, b"ended 0\n")])
-    monkeypatch.setattr(client, "run_ssh_command", lambda *_: next(replies))
-    monkeypatch.setattr(execute.time, "sleep", lambda _: None)
-    kept = []
-    assert execute.wait_for_campaign(client, kept.append) == 0
-    assert kept == [set(), {0, 2}]
-
-
 MAIN_SHA = "a" * 40
 ENVIRON = {
     "SHEPHERD_CHECKPOINT_KEY": "11" * 32,
@@ -292,7 +260,9 @@ NOW = 1_800_000_000
         (300, None, 6, 1, 270),
         (360, 200, 6, 1, 170),
         (360, None, 6, 2, 330),
-        (300, None, 6, 2, None),
+        (300, None, 6, 2, 270),
+        (259, None, 6, 2, None),
+        (149, None, 6, 1, 119),
         (140, None, 6, 1, None),
         (360, 140, 6, 1, None),
     ],

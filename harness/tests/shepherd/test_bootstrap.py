@@ -131,7 +131,7 @@ def test_shared_pod_installs_one_read_only_runtime_before_its_campaigns(tmp_path
         assert read_steps(tmp_path, campaign_index) == [
             ("runtime", 0),
             ("clone", 0),
-            ("merge-base", 128),
+            ("baseline", 128),
             ("end", 128),
         ]
     assert (tmp_path / "count").read_text().count("run") == 1
@@ -153,7 +153,7 @@ def test_single_campaign_installs_own_runtime(tmp_path):
     ((printed, code),) = run_campaigns(tmp_path, 1)
     own = tmp_path / "0/b"
     assert code == 128 and "install fake" in printed
-    assert read_steps(tmp_path) == [("bootstrap", 0), ("clone", 0), ("merge-base", 128), ("end", 128)]
+    assert read_steps(tmp_path) == [("bootstrap", 0), ("clone", 0), ("baseline", 128), ("end", 128)]
     assert (own / "venv/bin/activate").is_file() and (own / "clone/.git").is_dir()
     assert not (own / "clone/.git/objects/info/alternates").exists()
     assert own.stat().st_mode & 0o200
@@ -161,50 +161,14 @@ def test_single_campaign_installs_own_runtime(tmp_path):
 
 def make_fork(tmp_path):
     fork = tmp_path / "github/someone/fork.git"
-    git = ["git", "-C", str(fork), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "init", "-q", str(fork)], check=True)
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "the branch's tip"], check=True)
-    branch_tip_sha = subprocess.run(
-        [*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    return branch_tip_sha, {
+    return {
         "REPOSITORY": "someone/fork",
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": f"url.{tmp_path / 'github'}/.insteadOf",
         "GIT_CONFIG_VALUE_0": "https://github.com/",
         "RETRY_PAUSE": "0",
-        "START_FROM": "shepherd/5-abc",
     }
-
-
-def read_clone_head(tmp_path):
-    clone = tmp_path / "0/b/clone"
-    return subprocess.run(
-        ["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True, text=True
-    ).stdout
-
-
-def test_campaign_starts_from_branch_tip(tmp_path):
-    branch_tip_sha, more = make_fork(tmp_path)
-    ((printed, code),) = run_campaigns(tmp_path, 1, START_SHA=branch_tip_sha, **more)
-    assert code == 128 and read_clone_head(tmp_path).strip() == branch_tip_sha
-    assert read_steps(tmp_path)[:3] == [("bootstrap", 0), ("clone", 0), ("start-from", 0)]
-    assert "cannot start from" not in printed
-
-
-def test_unfetchable_start_stops_after_three_tries(
-    tmp_path,
-):
-    _, more = make_fork(tmp_path)
-    gone = "c" * 40
-    own = tmp_path / "0"
-    ((printed, code),) = run_campaigns(tmp_path, 1, START_SHA=gone, **more)
-    assert code != 0 and f"cannot start from {gone}" in printed
-    log = (own / "b/run/carry.log").read_text()
-    assert log.count("try ") == 3 and len(log) < 2000
-    steps = [json.loads(line) for line in (own / "b/run/stages.jsonl").read_text().splitlines()]
-    assert [step["stage"] for step in steps] == ["bootstrap", "clone", "start-from", "end"]
-    assert steps[-2]["exit_code"] == steps[-1]["exit_code"] == code
 
 
 RECORDING_FORGE_TASK = """import os, pathlib, sys
@@ -272,18 +236,19 @@ def commit_files(repository, files, message):
     ).stdout.strip()
 
 
-def run_branch_campaign(
+def run_pinned_campaign(
     tmp_path,
     bootstrap=CLONING_BOOTSTRAP,
-    branch_kernel=False,
+    reoptimize=False,
     code=0,
     inputs=None,
     main_forge_task=None,
     **more,
 ):
     schema_path = "aklr/ops/toy/impls/toy/toy.json"
-    _, fork_env = make_fork(tmp_path)
+    fork_env = make_fork(tmp_path)
     fork = tmp_path / "github/someone/fork.git"
+    sources = [{"path": "kernel.py", "content": "DELIVERED = True\n"}] if reoptimize else []
     main_sha = commit_files(
         fork,
         {
@@ -291,34 +256,23 @@ def run_branch_campaign(
             or RECORDING_FORGE_TASK.format(tree="main"),
             "aklr/__init__.py": "",
             "aklr/__main__.py": RECORDING_AKLR,
-            schema_path: json.dumps({"kernel": {"sources": []}, "workloads": []}),
+            schema_path: json.dumps({"kernel": {"sources": sources}, "workloads": []}),
         },
         "main",
     )
-    branch_files = {"harness/scripts/forge_task/__main__.py": RECORDING_FORGE_TASK.format(tree="branch")}
-    if branch_kernel:
-        delivered = {
-            "kernel": {"sources": [{"path": "kernel.py", "content": "DELIVERED = True\n"}]},
-            "workloads": [],
-        }
-        branch_files[schema_path] = json.dumps(delivered)
-    branch_sha = commit_files(fork, branch_files, "the branch's earlier rounds")
     tools = tmp_path / "tools"
     tools.mkdir()
     (tools / "claude").write_text(FAKE_AGENT)
     (tools / "claude").chmod(0o755)
     (tmp_path / "fake_loop.sh").write_text(FAKE_LOOP)
     (tmp_path / "fake_loop.sh").chmod(0o755)
-    spec = {"target": {"schema": schema_path}, "mode": "new", "backend": "triton"}
-    if branch_kernel:
-        spec["start_from"] = {"branch": "shepherd/5-toy", "sha": branch_sha}
+    mode = "reoptimize" if reoptimize else "new"
+    spec = {"target": {"schema": schema_path}, "mode": mode, "backend": "triton"}
     env = fork_env | {
-        "START_FROM": "shepherd/5-toy",
-        "START_SHA": branch_sha,
         "MAIN_SHA": main_sha,
         "TIMEOUT_MINUTES": "200",
         "LOOP_HOURS": "1",
-        "MODE": "new",
+        "MODE": mode,
         "BACKEND": "triton",
         "MODEL": "m",
         "PREPARED": str(tmp_path / "prepared"),
@@ -357,19 +311,18 @@ def read_loop_runs(tmp_path):
     return [line.split() for line in (tmp_path / "loop_args").read_text().splitlines()]
 
 
-def test_campaign_from_a_branch_prepares_and_publishes_with_main_tools(tmp_path):
-    publisher, run = run_branch_campaign(tmp_path)
+def test_campaign_prepares_and_publishes_with_pinned_tools(tmp_path):
+    publisher, run = run_pinned_campaign(tmp_path)
     tree, command, *arguments = (tmp_path / "prepared").read_text().splitlines()
     assert (tree, command) == ("main", "prepare")
     assert arguments[arguments.index("--aklr-root") + 1] == str(tmp_path / "tasks/c0/clone")
     assert arguments[arguments.index("--run-dir") + 1] == run == str(tmp_path / "tasks/c0/task")
     assert Path(publisher).is_relative_to(tmp_path / "0/b/aklr")
-    assert "branch" not in (Path(publisher) / "__main__.py").read_text()
     assert "--anchor" not in arguments and "--starting-kernel" not in arguments
 
 
-def test_new_campaign_continuing_a_delivered_kernel_scores_against_it(tmp_path):
-    run_branch_campaign(tmp_path, branch_kernel=True)
+def test_reoptimization_scores_against_the_pinned_kernel(tmp_path):
+    run_pinned_campaign(tmp_path, reoptimize=True)
     _, command, *arguments = (tmp_path / "prepared").read_text().splitlines()
     assert command == "prepare"
     kernel = Path(arguments[arguments.index("--starting-kernel") + 1])
@@ -378,13 +331,12 @@ def test_new_campaign_continuing_a_delivered_kernel_scores_against_it(tmp_path):
 
 
 def test_starting_kernel_passes_the_tasks_stress_before_the_agent_starts(tmp_path):
-    run_branch_campaign(tmp_path, branch_kernel=True)
+    run_pinned_campaign(tmp_path, reoptimize=True)
     assert read_events(tmp_path) == ["driver --stress DELIVERED = True", "loop", "agent"]
     assert read_steps(tmp_path) == [
         ("bootstrap", 0),
         ("clone", 0),
-        ("start-from", 0),
-        ("merge-base", 0),
+        ("baseline", 0),
         ("target", 0),
         ("prepare", 0),
         ("baseline-stress", 0),
@@ -394,21 +346,21 @@ def test_starting_kernel_passes_the_tasks_stress_before_the_agent_starts(tmp_pat
 
 
 def test_starting_kernel_failing_stress_ends_the_campaign_before_the_agent(tmp_path):
-    run_branch_campaign(tmp_path, branch_kernel=True, code=1, STRESS_CODE="1")
+    run_pinned_campaign(tmp_path, reoptimize=True, code=1, STRESS_CODE="1")
     assert read_events(tmp_path) == ["driver --stress DELIVERED = True"]
     assert read_steps(tmp_path)[-2:] == [("baseline-stress", 1), ("end", 1)]
     assert "m=528" in (tmp_path / "0/b/run/baseline_stress.log").read_text()
 
 
 def test_campaign_without_starting_kernel_runs_no_baseline_stress(tmp_path):
-    run_branch_campaign(tmp_path)
+    run_pinned_campaign(tmp_path)
     assert read_events(tmp_path) == ["loop", "agent"]
     assert "baseline-stress" not in dict(read_steps(tmp_path))
 
 
 def test_failed_prepare_ends_the_campaign_with_its_code_and_log(tmp_path):
     failing = 'import sys\nprint("cannot supply 8 resources")\nsys.exit(2)\n'
-    run_branch_campaign(tmp_path, code=2, main_forge_task=failing)
+    run_pinned_campaign(tmp_path, code=2, main_forge_task=failing)
     assert read_steps(tmp_path)[-2:] == [("prepare", 2), ("end", 2)]
     assert "cannot supply 8 resources" in (tmp_path / "0/b/run/prepare.log").read_text()
     assert read_events(tmp_path) == []
@@ -416,7 +368,7 @@ def test_failed_prepare_ends_the_campaign_with_its_code_and_log(tmp_path):
 
 def test_selected_points_reach_prepare(tmp_path):
     spec = {"target": {"schema": "aklr/ops/toy/impls/toy/toy.json", "points": [{"m": 1}]}, "mode": "new"}
-    run_branch_campaign(tmp_path, inputs={"spec.json": json.dumps(spec)})
+    run_pinned_campaign(tmp_path, inputs={"spec.json": json.dumps(spec)})
     _, _, *arguments = (tmp_path / "prepared").read_text().splitlines()
     assert arguments[arguments.index("--points") + 1] == str(tmp_path / "0/b/target/points.json")
 
@@ -428,7 +380,7 @@ chmod +x "$RUNTIME_DIR/venv/bin/python"
 
 
 def test_campaign_runs_the_runtime_venv(tmp_path):
-    run_branch_campaign(
+    run_pinned_campaign(
         tmp_path, bootstrap=CLONING_BOOTSTRAP + VENV_PYTHON, VENV_SEEN=str(tmp_path / "venv_seen")
     )
     assert (tmp_path / "venv_seen").read_text().strip() == str(tmp_path / "0/b/venv")
@@ -440,7 +392,7 @@ def test_campaign_runs_the_runtime_venv(tmp_path):
     ids=["shared-slot", "whole-pod", "loop-hours-ceiling"],
 )
 def test_loop_leaves_forty_minutes_of_the_slot_after_it(tmp_path, slot_minutes, loop_hours, low, high):
-    run_branch_campaign(tmp_path, TIMEOUT_MINUTES=slot_minutes, LOOP_HOURS=loop_hours)
+    run_pinned_campaign(tmp_path, TIMEOUT_MINUTES=slot_minutes, LOOP_HOURS=loop_hours)
     ((script, *options),) = read_loop_runs(tmp_path)
     assert script == str(tmp_path / "tasks/c0/task/forge_loop.sh")
     assert low <= float(options[options.index("--max-hours") + 1]) <= high
@@ -451,7 +403,7 @@ def test_loop_leaves_forty_minutes_of_the_slot_after_it(tmp_path, slot_minutes, 
 
 def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_path):
     deadline = int(time.time()) + 180 * 60
-    run_branch_campaign(
+    run_pinned_campaign(
         tmp_path,
         LOOP_HOURS="4",
         GOAL="Goal: 1.2x on every Point",
@@ -479,14 +431,14 @@ def test_native_loop_takes_the_requests_goal_rounds_roofline_and_deadline(tmp_pa
 
 
 def test_time_paused_loop_leaves_a_checkpoint_before_the_agent(tmp_path):
-    run_branch_campaign(tmp_path)
+    run_pinned_campaign(tmp_path)
     checkpoint = json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())
     assert checkpoint["available"] and (tmp_path / "0/out/checkpoint.tar.gz").is_file()
     assert json.loads((tmp_path / "0/b/run/loop.json").read_text()) == {"exit_code": 0}
 
 
 def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
-    run_branch_campaign(tmp_path, code=1, GOAL="Goal: Reach at least 1.2x over aiter", DELIVER="1")
+    run_pinned_campaign(tmp_path, code=1, GOAL="Goal: Reach at least 1.2x over aiter", DELIVER="1")
     assert read_events(tmp_path) == [
         "loop",
         "agent",
@@ -507,7 +459,7 @@ def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
     ids=["no-time-pause", "failed-session-with-a-paused-state", "crash-resumed-once"],
 )
 def test_only_a_time_pause_of_a_clean_session_leaves_a_checkpoint(tmp_path, more, runs):
-    run_branch_campaign(tmp_path, **more)
+    run_pinned_campaign(tmp_path, **more)
     assert not (tmp_path / "0/out/checkpoint.tar.gz").exists()
     assert not json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())["available"]
     assert [Path(script).name for script, *_ in read_loop_runs(tmp_path)] == [

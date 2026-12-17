@@ -5,21 +5,25 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from campaign.pod.result import HARD_STOPS, TIME_PAUSES
 from campaign.runtime.campaign_io import (
     AFTER_LOOP_MINUTES,
     DEADLINE_MARGIN_MINUTES,
     MIN_LOOP_MINUTES,
     SHA_PATTERN,
+    is_positive_finite,
 )
 from github.run_on_safe import campaign_count_from_title
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-SHARED_INSTALL_MINUTES = 45
+# Bootstrap runs once, even for one target. Allow five minutes for recent ~2 minute installs.
+INSTALL_MINUTES = 5
 PREPARE_MINUTES = 10
 POD_AFTER_CAMPAIGN_MINUTES = 30
 REQUIRED_FIELDS = {"issue", "started", "goal", "targets"}
 OPTIONAL_FIELDS = {
     "baseline_sha",
+    "source_sha256",
     "retired",
     "deadline",
     "gpu_minutes",
@@ -30,7 +34,7 @@ OPTIONAL_FIELDS = {
     "roofline_target",
 }
 TARGET_FIELDS = {"slug", "schema", "points", "mode", "backend"}
-OPTIONAL_TARGET_FIELDS = {"gpus", "name"}
+OPTIONAL_TARGET_FIELDS = {"gpus", "name", "repeat_benchmark"}
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -76,7 +80,6 @@ def read_status(request, now):
             f" and optional {sorted(OPTIONAL_TARGET_FIELDS)}"
         )
     slugs = [target["slug"] for target in targets]
-    identities = [target_identity(target) for target in targets]
     retired = request.get("retired", [])
     loop_hours = request.get("loop_hours", MIN_LOOP_MINUTES / 60)
     roofline_target = request.get("roofline_target", 0)
@@ -85,15 +88,21 @@ def read_status(request, now):
         "issue": is_whole_number(request["issue"], 1),
         "goal": is_text(request["goal"]),
         "target slugs": all(is_text(slug, SLUG_PATTERN) for slug in slugs) and len(set(slugs)) == len(slugs),
-        "target schemas": all(is_text(target["schema"], SCHEMA_PATTERN) for target in targets),
-        "target points": all(
-            target["points"] is None or isinstance(target["points"], list) for target in targets
+        "target schemas": all(
+            is_text(target["schema"], SCHEMA_PATTERN) and "/impls/" in target["schema"] for target in targets
         ),
-        "target modes": all(is_text(target["mode"]) for target in targets),
-        "target backends": all(is_text(target["backend"]) for target in targets),
+        "target points": all(
+            points is None
+            or (isinstance(points, list) and points and all(isinstance(point, dict) for point in points))
+            for points in (target["points"] for target in targets)
+        ),
+        "target modes": all(is_text(row["mode"]) for row in targets),
+        "target backends": all(row["backend"] in ("flydsl", "gluon", "triton") for row in targets),
         "target gpus": all(is_whole_number(target.get("gpus", 1), 1) for target in targets),
         "target names": all(is_text(target.get("name", "unnamed")) for target in targets),
-        "target identities": len(set(identities)) == len(identities),
+        "target repeat_benchmark": all(
+            isinstance(row.get("repeat_benchmark", False), bool) for row in targets
+        ),
         "retired": isinstance(retired, list)
         and all(slug in slugs for slug in retired)
         and len(set(retired)) == len(retired),
@@ -107,6 +116,17 @@ def read_status(request, now):
     invalid = [name for name, valid in checks.items() if not valid]
     if invalid:
         raise ValueError(f"the request has invalid {', '.join(invalid)}")
+    identities = set()
+    full = set()
+    for row in targets:
+        identity = target_identity(row)
+        if identity in identities:
+            raise ValueError("duplicate target identity")
+        identities.add(identity)
+        if row["points"] is None:
+            full.add(identity[:3])
+    if any(key[:3] in full and key[3] is not None for key in identities):
+        raise ValueError("all Points overlap an explicit subset")
     started = parse_time(request["started"], "started")
     deadline = request.get("deadline")
     if started > now or deadline is not None and started >= parse_time(deadline, "deadline"):
@@ -118,15 +138,15 @@ def read_status(request, now):
 MIN_CAMPAIGN_MINUTES = PREPARE_MINUTES + DEADLINE_MARGIN_MINUTES + MIN_LOOP_MINUTES + AFTER_LOOP_MINUTES
 
 
-def min_pod_minutes(count):
-    """The shortest pod that leaves each of its `count` campaigns a loop after setup, checks and cleanup."""
-    install = SHARED_INSTALL_MINUTES if count > 1 else 0
+def min_pod_minutes(count, *, started=False):
+    """Plan installation once. At startup let actual elapsed time consume the setup allowance."""
+    install = 0 if started else INSTALL_MINUTES
     return POD_AFTER_CAMPAIGN_MINUTES + install + count * MIN_CAMPAIGN_MINUTES
 
 
 def max_campaigns_in_pod(pod_minutes):
     """How many campaigns a pod of `pod_minutes` gives a loop each, and at least one."""
-    shared = (pod_minutes - POD_AFTER_CAMPAIGN_MINUTES - SHARED_INSTALL_MINUTES) // MIN_CAMPAIGN_MINUTES
+    shared = (pod_minutes - POD_AFTER_CAMPAIGN_MINUTES - INSTALL_MINUTES) // MIN_CAMPAIGN_MINUTES
     return max(shared, 1)
 
 
@@ -136,7 +156,41 @@ MIN_POD_MINUTES = min_pod_minutes(1)
 
 def target_identity(target):
     """What a campaign optimizes: the same schema scored at other Points is another target."""
-    return json.dumps([target["schema"], target["points"], target["mode"], target["backend"]], sort_keys=True)
+    points = target["points"]
+    axes = None if points is None else frozenset(json.dumps(point, sort_keys=True) for point in points)
+    if points is not None and len(axes) != len(points):
+        raise ValueError("duplicate scored Point")
+    return target["schema"], target["mode"], target["backend"], axes
+
+
+def launchable(snapshot):
+    if snapshot["status"] != "active" or snapshot["active_slugs"] is None:
+        return []
+    request = snapshot["request"]
+    excluded = set(request.get("retired", []))
+    for field in ("active_slugs", "insufficient_slugs", "blocked_slugs", "finished_slugs"):
+        excluded.update(snapshot.get(field, []))
+    return [row["slug"] for row in request["targets"] if row["slug"] not in excluded]
+
+
+def measured_candidate(result, baseline, comparator):
+    """Skip repeat validation only for a complete measurement of this exact candidate."""
+    if result.get("stage") != "validated" or result.get("failure"):
+        return None
+    try:
+        validation = result["validation"]
+        score = validation["scored"][comparator]
+        if (
+            is_text(result["candidate"], SHA_PATTERN)
+            and is_text(result["head"], SHA_PATTERN)
+            and validation["head"] == result["head"]
+            and validation["base"] == result["start"] == baseline
+            and validation["problems"] == []
+            and all(is_positive_finite(score[stat]) for stat in ("min", "mean", "geomean"))
+        ):
+            return result["candidate"]
+    except (KeyError, TypeError):
+        return None
 
 
 def calculate(status, index, issue, now):
@@ -150,32 +204,77 @@ def calculate(status, index, issue, now):
             "insufficient_slugs": [],
         }
     started = parse_time(status["started"], "started")
+    baseline = status.get("baseline_sha")
     gpu_minutes, deadline = status.get("gpu_minutes"), status.get("deadline")
     gpu_minutes_used = still_reserved = dispatched = 0
     active_slugs = []
+    blocked = set()
+    resumes = {}
+    validated = {}
+    comparison = {
+        target["slug"]: "original" if target["mode"] == "reoptimize" else "provider"
+        for target in status["targets"]
+    }
+    finished = set()
     complete = index["complete"]
     for run_id in sorted(index["campaigns"], key=int):
         record = index["campaigns"][run_id]
         if record["issue"] != issue or parse_time(record["created"], "created") < started:
             continue
-        if gpu_minutes is not None and record.get("gpu_minutes") is None:
+        unknown_usage = record.get("gpu_minutes") is None
+        if gpu_minutes is not None and unknown_usage:
             complete = False
         used = record.get("gpu_minutes") or 0
         gpu_minutes_used += used
         slugs = record.get("slugs")
-        dispatched += (
-            campaign_count_from_title({"display_title": record["title"]}) if slugs is None else len(slugs)
-        )
-        if record["status"] == "completed":
-            if record["failed"] is not None and record.get("conclusion") == "success":
-                complete = False
+        if "experiments" in status:
+            dispatched += (
+                len(slugs) if slugs else campaign_count_from_title({"display_title": record["title"]})
+            )
+        if record["status"] != "completed":
+            reserved = record.get("reserved_gpu_minutes")
+            if slugs is None or gpu_minutes is not None and reserved is None:
+                active_slugs = None
+            elif active_slugs is not None:
+                active_slugs += slugs
+            still_reserved += max((reserved or 0) - used, 0)
             continue
-        reserved = record.get("reserved_gpu_minutes")
-        if slugs is None or gpu_minutes is not None and reserved is None:
-            active_slugs = None
-        elif active_slugs is not None:
-            active_slugs += slugs
-        still_reserved += max((reserved or 0) - used, 0)
+        ran_pod = record.get("pod_ready") or used > 0 or (status.get("max_rounds") and unknown_usage)
+        if not slugs and (ran_pod or record.get("checkpoint_indices")):
+            complete = False
+        source = record.get("workload_id") and (not baseline or record.get("main_sha") == baseline)
+        returned = record.get("returned", [])
+        for i, slug in enumerate(slugs or []):
+            prefix = "" if len(slugs) == 1 else f"{i}/"
+            evidence = record.get("results", {}).get(slug, {})
+            ended = evidence.get("ended")
+            commit = measured_candidate(evidence, baseline, comparison[slug])
+            if commit and f"{prefix}changes.patch" in returned:
+                validated[slug] = commit
+            # Only the agent can retire a target on the user's performance goal.
+            if ended in HARD_STOPS:
+                finished.add(slug)
+                continue
+            saved = i in record.get("checkpoint_indices", [])
+            if saved and source:
+                resumes[slug] = {"run_id": int(run_id), "attempt": record["attempt"], "index": i}
+                blocked.discard(slug)
+                continue
+            missing = (
+                not evidence
+                if "results" in record
+                else record["failed"] or f"{prefix}result.json" not in returned
+            )
+            ran = evidence.get("loop_started")
+            if ran is None:  # Older attempts have no start marker.
+                ran = evidence.get("loop_exit_code") is not None or ran_pod
+            success = record.get("conclusion") == "success"
+            if saved or ended in TIME_PAUSES or (status.get("max_rounds") and ran) or (success and missing):
+                # Restarting or rewinding would lose progress or replay capped rounds.
+                resumes.pop(slug, None)
+                blocked.add(slug)
+            elif success:
+                blocked.discard(slug)
     open_targets = [target for target in status["targets"] if target["slug"] not in status.get("retired", [])]
     unspent = None if gpu_minutes is None else gpu_minutes - gpu_minutes_used
     remaining_gpu_minutes = None if unspent is None else max(unspent - still_reserved, 0)
@@ -210,6 +309,16 @@ def calculate(status, index, issue, now):
         "active_slugs": active_slugs,
         "insufficient_slugs": insufficient_slugs,
     }
+    retired = set(status.get("retired", []))
+    blocked.difference_update(retired, finished)
+    if blocked:
+        snapshot["blocked_slugs"] = sorted(blocked)
+    if resumes:
+        snapshot["resume"] = {s: ref for s, ref in resumes.items() if s not in retired | finished}
+    if finished:
+        snapshot["finished_slugs"] = sorted(finished)
+    if validated:
+        snapshot["validated"] = validated
     if legacy_slots is not None:
         snapshot["legacy_slots"] = legacy_slots
     return snapshot

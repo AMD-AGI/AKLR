@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN
+from http_transport import ERROR_PREVIEW_CHARS
 
 from safe import client, workload
 from safe import config as safe_config
@@ -22,6 +23,7 @@ POD_WAIT_SECONDS = workload.PENDING_TIMEOUT_SECONDS + 5 * 60
 PENDING_TIMEOUT_MESSAGE = "the workload has been pending longer than its pending timeout"
 MAX_RETRY_ATTEMPTS = 20
 SSH_TIMEOUT_SECONDS = 600
+SHELL_ACK = "shepherd-exec"
 KEY_MARKER_PREFIX = "aklr-shepherd:"
 KEY_PAGE_SIZE = 100
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -37,7 +39,8 @@ PUBLIC_KEY_BODY_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 OPENSSH_UNREADABLE_PATH_PATTERN = re.compile(r'["\\\x00-\x1f]|\$\{')
 NON_RETRYABLE_ERROR_PATTERN = re.compile(
     r"Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|no matching host key type"
-    r"|Permission denied|No such file or directory|not a regular file"
+    r"|Permission denied|No such file or directory|not a regular file",
+    re.IGNORECASE,
 )
 
 
@@ -55,15 +58,28 @@ def log_message(text, to_stdout=False, script="ssh.py"):
     print(client.redact(f"{script}: {text}"), file=sys.stdout if to_stdout else sys.stderr, flush=True)
 
 
-def retry_transient_errors(operation, operation_fn):
+def error_summary(text):
+    return " ".join(client.redact(text).strip()[:ERROR_PREVIEW_CHARS].split())
+
+
+def retry_transient_errors(operation, operation_fn, *, before_retry=None):
     for attempt in range(1, MAX_RETRY_ATTEMPTS + 1):
         try:
             return operation_fn()
         except SafeTransientError as error:
             if attempt == MAX_RETRY_ATTEMPTS:
                 raise SafeRequestError(f"{operation}: {attempt} attempts failed, the last: {error}") from None
+            if before_retry is not None:
+                try:
+                    before_retry()
+                except SafeTransientError as unavailable:
+                    log_message(f"{operation}: SaFE status unavailable: {unavailable}")
+                except SafeRequestError as stopped:
+                    raise SafeRequestError(client.redact(f"{operation}: {error}; {stopped}")) from None
             log_message(f"{operation}: {error}; trying again")
             time.sleep(POD_POLL_INTERVAL_SECONDS)
+        except SafeRequestError as error:
+            raise SafeRequestError(client.redact(f"{operation}: {error}")) from None
 
 
 def workload_name_from_env(environ, attempt_variable):
@@ -136,40 +152,47 @@ def parse_ssh_command(text, pod_id, workspace, safe_host, gateways):
     return match["user"], host, port
 
 
-def stopped_for_pending_timeout(workload_details):
-    conditions = workload_details.get("conditions")
-    return (
-        workload_details.get("phase") == "Stopped"
-        and not workload_details.get("startTime")
-        and isinstance(conditions, list)
-        and any(
-            isinstance(condition, dict)
+def phase_reason(resource):
+    reason = resource.get("reason") or resource.get("message")
+    conditions = resource.get("conditions")
+    if not isinstance(conditions, list):
+        return reason
+    for condition in reversed(conditions):
+        if not isinstance(condition, dict) or condition.get("status") not in ("True", True):
+            continue
+        if (
+            resource.get("phase") == "Stopped"
+            and not resource.get("startTime")
             and condition.get("type") == "AdminStopped"
-            and condition.get("status") == "True"
             and condition.get("message") == PENDING_TIMEOUT_MESSAGE
-            for condition in conditions
-        )
-    )
+        ):
+            return "exceeded its SaFE queue timeout before its pod started"
+        reason = reason or condition.get("reason") or condition.get("message")
+    return reason
 
 
 def resolve_ssh_target(workload_details, workload_id, config, gateways):
     phase = workload_details.get("phase")
-    if stopped_for_pending_timeout(workload_details):
-        raise SafeRequestError(
-            f"{workload_details['displayName']} exceeded its SaFE queue timeout before its pod started"
-        )
-    if phase in workload.TERMINAL_WORKLOAD_PHASES:
-        raise SafeRequestError(f"workload {workload_id} is {phase}: its pod will not run")
     pods = workload_details.get("pods") or []
     if not isinstance(pods, list) or not all(isinstance(pod, dict) for pod in pods) or len(pods) > 1:
         raise SafeRequestError(f"workload {workload_id} has not one pod")
-    if phase != "Running" or not pods or pods[0].get("phase") != "Running" or not pods[0].get("sshCommand"):
+    pod = pods[0] if pods else {}
+    pod_phase = pod.get("phase")
+    pod_ended = pod_phase in workload.TERMINAL_WORKLOAD_PHASES
+    if phase in workload.TERMINAL_WORKLOAD_PHASES or pod_ended:
+        state = f"workload {workload_id} is {phase}"
+        if pod_ended:
+            state += f", pod {pod.get('podId')} is {pod_phase}"
+        reason = phase_reason(pod) if pod_ended else None
+        reason = reason or phase_reason(workload_details) or "no reason reported"
+        raise SafeRequestError(error_summary(f"{state}: {reason}"))
+    if phase != "Running" or pod_phase != "Running" or not pod.get("sshCommand"):
         return None
     safe_host = urllib.parse.urlsplit(config["url"]).hostname
     target = parse_ssh_command(
-        pods[0]["sshCommand"], pods[0].get("podId"), workload_details["workspaceId"], safe_host, gateways
+        pod["sshCommand"], pod.get("podId"), workload_details["workspaceId"], safe_host, gateways
     )
-    return pods[0]["podId"], target
+    return pod["podId"], target
 
 
 def wait_for_pod(args, environ):
@@ -220,10 +243,11 @@ def wait_for_pod(args, environ):
 
 
 class PodSshClient:
-    def __init__(self, target, key_file, known_hosts_file, environment):
+    def __init__(self, target, key_file, known_hosts_file, environment, *, check_pod=None):
         self.user, self.host, self.port = target
         self.key_file, self.environment = str(key_file), environment
         self.known_hosts_file = str(known_hosts_file)
+        self.check_pod = check_pod
 
     def ssh_options(self):
         settings = (
@@ -242,69 +266,60 @@ class PodSshClient:
         )
         return ["-F", "/dev/null", *(part for item in settings for part in ("-o", item))]
 
-    def run_subprocess(self, argv, data=b"", timeout=SSH_TIMEOUT_SECONDS):
+    def run_subprocess(self, argv, data=b"", timeout=SSH_TIMEOUT_SECONDS, *, reply=None):
         try:
-            process_result = subprocess.run(
+            result = subprocess.run(
                 argv, input=data, capture_output=True, env=self.environment, timeout=timeout
             )
         except subprocess.TimeoutExpired:
             raise SshConnectionError(f"{argv[0]} did not end within {timeout} seconds") from None
-        stderr = process_result.stderr.decode(errors="replace").strip()[-300:]
-        return process_result.returncode, process_result.stdout, stderr
+        code = result.returncode
+        marker = f"{SHELL_ACK}\n".encode()
+        entered = reply is not None and result.stdout.startswith(marker)
+        stdout = result.stdout[len(marker) :] if entered else result.stdout
+        if not code:
+            return stdout
+        # SaFE can return 1 on an authenticated connection before forwarding exec to the pod.
+        unconfirmed = code == 1 and reply is not None and not entered and not reply.fullmatch(stdout)
+        detail = (result.stderr if result.stderr.strip() else stdout).decode(errors="replace")
+        message = f"{argv[0]} exited {code}"
+        if unconfirmed:
+            message += " without a pod acknowledgement"
+        if summary := error_summary(detail):
+            message += f": {summary}"
+        transient = argv[0] == "scp" or code == 255 or unconfirmed
+        if transient and not NON_RETRYABLE_ERROR_PATTERN.search(detail):
+            raise SshConnectionError(message)
+        raise SafeRequestError(message)
 
-    def raise_transfer_error(self, tool, exit_code, stderr):
-        if NON_RETRYABLE_ERROR_PATTERN.search(stderr):
-            raise SafeRequestError(f"{tool}: {stderr}")
-        raise SshConnectionError(stderr or f"{tool} exited {exit_code}")
-
-    def run_ssh_command(self, command, data=b"", *, timeout=SSH_TIMEOUT_SECONDS):
-        exit_code, stdout, stderr = self.run_subprocess(
+    def run_ssh_command(self, command, data=b"", *, timeout=SSH_TIMEOUT_SECONDS, reply=None):
+        if reply is not None:
+            command = f"echo {SHELL_ACK}\n{command}"
+        return self.run_subprocess(
             ["ssh", "-T", *self.ssh_options(), "-p", self.port, f"{self.user}@{self.host}", command],
             data,
             timeout=timeout,
+            reply=reply,
         )
-        if exit_code == 255:
-            self.raise_transfer_error("ssh", exit_code, stderr)
-        return exit_code, stdout
 
-    def read_reply(self, command, data, reply, read_only):
-        exit_code, stdout = self.run_ssh_command(command, data)
-        # Read-only scripts reserve 90–96 for errors and report the campaign's own exit code in stdout,
-        # so their exit 1 is the connection's, whatever it printed.
-        if exit_code == 1 and read_only:
-            raise SshConnectionError(f"read-only pod command returned 1 ({len(stdout)} bytes of stdout)")
-        if exit_code != 0:
-            return exit_code, None
-        match = reply.fullmatch(stdout)
-        if not match:
-            raise SshConnectionError(f"the pod's reply is incomplete or malformed ({len(stdout)} bytes)")
-        return exit_code, match
+    def run_command(self, operation, command, reply, data=b""):
+        """Only replay idempotent commands. A lost reply can hide a successful execution."""
 
-    def run_command(self, operation, command, reply, data=b"", read_only=False):
-        exit_code, match = retry_transient_errors(
-            operation, lambda: self.read_reply(command, data, reply, read_only)
-        )
-        if exit_code != 0:
-            raise SafeRequestError(f"{operation}: the pod's command exited {exit_code}")
-        return match
+        def read_reply():
+            stdout = self.run_ssh_command(command, data, reply=reply)
+            match = reply.fullmatch(stdout)
+            if not match:
+                raise SshConnectionError(f"the pod's reply is incomplete or malformed ({len(stdout)} bytes)")
+            return match
+
+        return retry_transient_errors(operation, read_reply, before_retry=self.check_pod)
 
     def download_file(self, remote_path, local_path):
-
-        def copy():
-            exit_code, _, stderr = self.run_subprocess(
-                [
-                    "scp",
-                    *self.ssh_options(),
-                    "-P",
-                    self.port,
-                    f"{self.user}@{self.host}:{remote_path}",
-                    str(local_path),
-                ]
-            )
-            if exit_code != 0:
-                self.raise_transfer_error("scp", exit_code, stderr)
-
-        retry_transient_errors(f"fetching {remote_path}", copy)
+        remote = f"{self.user}@{self.host}:{remote_path}"
+        argv = ["scp", *self.ssh_options(), "-P", self.port, remote, str(local_path)]
+        retry_transient_errors(
+            f"fetching {remote_path}", lambda: self.run_subprocess(argv), before_retry=self.check_pod
+        )
 
 
 def list_public_keys(api_client):
@@ -377,19 +392,20 @@ def open_pod_session(api_client, config, environ, workload_id, workload_name, wo
     registered, failing = [], False
     try:
         user_id = fetch_safe_user_id(api_client)
-        workload_details = retry_transient_errors(
-            f"reading workload {workload_id}",
-            lambda: workload.fetch_verified_workload(
+
+        def read_target():
+            workload_details = workload.fetch_verified_workload(
                 api_client, config, workload_id, workload_name, workspace, user_id
-            ),
-        )
-        ready = resolve_ssh_target(workload_details, workload_id, config, gateways)
+            )
+            return resolve_ssh_target(workload_details, workload_id, config, gateways)
+
+        ready = retry_transient_errors(f"reading workload {workload_id}", read_target)
         if not ready:
             raise SafeRequestError(f"pod {workload_name} does not run with an sshCommand")
         environment = {"PATH": environ.get("PATH") or os.defpath, "HOME": str(work_dir), "LC_ALL": "C.UTF-8"}
         marker = f"{KEY_MARKER_PREFIX}{workload_name}"
         key_file = register_public_key(api_client, work_dir, marker, environment, registered)
-        yield PodSshClient(ready[1], key_file, known_hosts_file, environment), ready[0]
+        yield PodSshClient(ready[1], key_file, known_hosts_file, environment, check_pod=read_target), ready[0]
     except BaseException:
         failing = True
         raise

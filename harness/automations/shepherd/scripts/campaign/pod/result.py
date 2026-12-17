@@ -5,27 +5,22 @@ CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
 END_STAGE = "end"
 SUCCESS_PATH = ("prepare", "agent", END_STAGE)
-COMPLETED_ENDINGS = {
-    "gate_met",
-    "roofline_target_met",
-    "directions_exhausted",
-    "force_stop",
-    "budget_exhausted",
-    "round_budget_exhausted",
-    "round_cap_reached",
-}
+TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")
+HARD_STOPS = ("directions_exhausted", "round_cap_reached", "force_stop")
+COMPLETED_ENDINGS = {"gate_met", "roofline_target_met", *TIME_PAUSES, *HARD_STOPS}
 TERMINAL_LOOP_STATUSES = ("paused", "completed")
+LOOP_FAILURES = ("device_contended", "orchestration_failed")
 STEP_NAMES = (
     "bootstrap",
     "runtime",
     "clone",
-    "start-from",
-    "merge-base",
+    "baseline",
     "target",
     "prepare",
     "baseline-stress",
     "no-time",
     "agent",
+    "unchanged",
     "verify-clone",
     *CHECKS,
     END_STAGE,
@@ -48,7 +43,11 @@ def find_failure(steps, ended):
     stages = [step["stage"] for step in steps]
     if stages[-1:] != [END_STAGE]:
         return {"stage": END_STAGE, "code": None}
-    path = [stage for stage in stages if stage in SUCCESS_PATH]
+    path = [
+        "agent" if stage == "unchanged" else stage
+        for stage in stages
+        if stage in SUCCESS_PATH or stage == "unchanged"
+    ]
     for expected, seen in zip(SUCCESS_PATH, path):
         if expected != seen:
             return {"stage": expected, "code": None}
@@ -65,21 +64,7 @@ def build_base_result(spec, start):
         "issue": spec.get("issue"),
         "target": spec["target"],
         "start": start,
-        "start_from": spec.get("start_from"),
-        "stage": "started",
-        "ended": None,
-        "loop": None,
-        "failure": find_failure([], None),
-        "knowledge_commit": None,
+        "stage": "unstarted",
+        "loop_started": False,
         "steps": [],
-        "head": None,
-        "commits": 0,
-        "changed_files": [],
-        "checks": dict.fromkeys(CHECKS),
-        "validation": None,
-        "validate_tail": None,
-        "stress_tail": None,
-        "prepare_tail": None,
-        "baseline_stress_tail": None,
-        "report": None,
     }

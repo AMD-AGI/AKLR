@@ -29,7 +29,6 @@ python3 -m venv "$RUNTIME_DIR/venv"
 venv_site=$("$RUNTIME_DIR/venv/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
 echo "import site; site.addsitedir(\"$image_site\")" > "$venv_site/image.pth"
 image_triton=$(python3 -c 'import triton; print(triton.__version__)')
-image_flydsl=$(python3 -c 'import flydsl; print(flydsl.__version__)' 2> /dev/null || echo none)
 export VIRTUAL_ENV=$RUNTIME_DIR/venv PATH=$RUNTIME_DIR/venv/bin:$PATH
 unset PYTHONHOME
 retry pip install -q "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AITER_SHA"
@@ -45,16 +44,19 @@ retry model_answers
 echo "== preflight"
 [[ $(python -c 'import triton; print(triton.__version__)') == "$image_triton" ]] ||
   { echo "the image's Triton $image_triton changed"; exit 1; }
-python - <<PY
-import torch, aiter, flydsl
+python - <<'PY'
+import torch, aiter
 assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
-print("flydsl", flydsl.__version__, "(image: $image_flydsl)", "cards", torch.cuda.device_count())
+print("cards", torch.cuda.device_count())
 import aklr.plugins.aiter.provider.gemm.baseline
 PY
 python -m kernelforge.cli forge-loop --help > /dev/null
 python "$RUNTIME_DIR/aklr/harness/scripts/forge_task" prepare --help > /dev/null
-mkdir -p "$RUNTIME_DIR/review_guide"
-cp "$RUNTIME_DIR/aklr/harness/skills/kernel-optimization-book/flydsl/guides.md" "$RUNTIME_DIR/review_guide/"
-retry curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
-  -o "$RUNTIME_DIR/review_guide/flydsl_code_cleanup.md"
+if [[ ,${POD_BACKENDS:-${BACKEND:-flydsl}}, == *,flydsl,* ]]; then
+  python -c 'import flydsl; print("flydsl", flydsl.__version__)'
+  mkdir -p "$RUNTIME_DIR/review_guide"
+  cp "$RUNTIME_DIR/aklr/harness/skills/kernel-optimization-book/flydsl/guides.md" "$RUNTIME_DIR/review_guide/"
+  retry curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
+    -o "$RUNTIME_DIR/review_guide/flydsl_code_cleanup.md"
+fi
 echo "== bootstrap ok"

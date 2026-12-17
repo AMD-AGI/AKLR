@@ -1,9 +1,8 @@
 ---
 name: shepherd
 description: >-
-  One pass over a request. Route a labeled issue, run an ordinary task or advance a kernel
-  campaign. GPU completions wake the request; daily recovery covers missed wakes. PR maintenance
-  requests go to maintain-pull-requests.
+  Route a request, run an ordinary task or advance kernel campaigns on GPU progress and completion.
+  PR maintenance requests go to maintain-pull-requests.
 
 run-name: >-
   shepherd ${{ (github.event.issue.pull_request || github.event.inputs.pr) &&
@@ -14,23 +13,24 @@ on:
   issues:
     types: [labeled]
     names: [shepherd, "shepherd:running"]
-  schedule: daily
+  workflow_run:
+    workflows: [run-on-safe]
+    types: [in_progress]
+    branches: [main]
+  schedule:
+    - cron: "4-59/10 * * * *"
   issue_comment:
     types: [created]
   workflow_dispatch:
     inputs:
       item_number:
-        description: >-
-          An issue to take as if labeled shepherd now. Empty, with running_issue and pr, starts one pass for
-          each running request.
+        description: Route this issue as if labeled shepherd. Leave all inputs empty to revisit every running request.
         type: string
       running_issue:
-        description: >-
-          A running request to make one pass over, never a new one; the run by hand without an issue
-          starts one per request labeled shepherd:running.
+        description: Continue this issue labeled shepherd:running.
         type: string
       recovery:
-        description: Skip running issues with outstanding GPU work on the daily pass.
+        description: Refresh a running request only when its GPU work has changed.
         type: boolean
         default: false
       pr:
@@ -39,11 +39,9 @@ on:
       resume_run_id:
         description: The run of run-on-safe the wake is for.
         type: string
-        required: false
       resume_attempt:
         description: That run's attempt, a whole number.
         type: string
-        required: false
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
   status-comment: false
@@ -127,6 +125,16 @@ steps:
   - name: Rebuild working parameters from the accepted record
     if: needs.check_request.outputs.request_run != ''
     run: cp "$RUNNER_TEMP/request/request.json" /tmp/gh-aw/cache-memory/request.json
+  - name: Restore the last collector snapshot when available
+    continue-on-error: true
+    if: needs.check_request.outputs.campaign != '' && needs.check_request.outputs.request_run != ''
+    uses: actions/download-artifact@v8.0.2
+    with:
+      github-token: ${{ github.token }}
+      run-id: ${{ needs.check_request.outputs.request_run }}
+      pattern: campaign-history
+      merge-multiple: true
+      path: ${{ runner.temp }}/previous-progress
   - name: Collect campaign runs and remaining limits
     if: needs.check_request.outputs.campaign != ''
     env:
@@ -148,8 +156,17 @@ steps:
   - uses: actions/upload-artifact@v7.0.2
     if: needs.check_request.outputs.campaign != ''
     with:
+      name: campaign-history
+      path: |
+        /tmp/gh-aw/agent/shepherd-campaigns/
+        !/tmp/gh-aw/agent/shepherd-campaigns/progress.json
+      retention-days: 2
+      overwrite: true
+  - uses: actions/upload-artifact@v7.0.2
+    if: needs.check_request.outputs.campaign != '' || needs.check_request.outputs.request_run != ''
+    with:
       name: campaign-progress
-      path: /tmp/gh-aw/agent/shepherd-campaigns/progress.json
+      path: ${{ needs.check_request.outputs.campaign && '/tmp/gh-aw/agent/shepherd-campaigns/progress.json' || format('{0}/request/request.json', runner.temp) }}
       if-no-files-found: error
       overwrite: true
 
@@ -158,7 +175,7 @@ safe-outputs:
   needs: [check_request]
   steps:
     - uses: actions/download-artifact@v8.0.2
-      if: needs.check_request.outputs.campaign != ''
+      if: needs.check_request.outputs.campaign != '' || needs.check_request.outputs.request_run != ''
       with:
         name: campaign-progress
         path: ${{ runner.temp }}/campaign-progress
@@ -175,14 +192,12 @@ safe-outputs:
         CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
         OPEN_RUNS: ${{ needs.check_request.outputs.open_runs }}
         REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
-        DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
       with:
         script: |
           const fs = require("fs");
           if (!/^[1-9][0-9]{0,9}$/.test(process.env.ISSUE || "")) {
-            core.setFailed("This run has no request: the handler writes none of its safe outputs.");
-            return;
+            return core.setFailed("This run has no request.");
           }
           const issue = Number(process.env.ISSUE);
           if (!process.env.AGENT_OUTPUT) return;
@@ -192,10 +207,7 @@ safe-outputs:
           } catch {
             items = null;
           }
-          if (!Array.isArray(items)) {
-            core.setFailed("The agent's output cannot be read as a list of items: the handler writes none of them.");
-            return;
-          }
+          if (!Array.isArray(items)) return core.setFailed("Expected a list of safe outputs.");
           const metadata = ["type", "output_id", "depends-on"];
           const fields = {
             add_comment: ["item_number", "body", "temporary_id"],
@@ -209,10 +221,6 @@ safe-outputs:
             replace_label: ["item_number", "label_to_add", "label_to_remove"],
           };
           const itemTargets = { add_comment: "item_number", push_to_pull_request_branch: "pull_request_number", add_labels: "item_number" };
-          const dispatched = [
-            "task", "issue", "request_run_id", "workspace", "cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi",
-            "timeout_minutes", "payload",
-          ];
           const number = (value, form) =>
             Number.isSafeInteger(value) && value > 0 ? value
               : typeof value === "string" && form.test(value) ? Number(value.replace("#", "")) : null;
@@ -235,8 +243,7 @@ safe-outputs:
             if (item.type === "dispatch_workflow") {
               const inputs = item.inputs;
               const plain = inputs !== null && typeof inputs === "object" && !Array.isArray(inputs);
-              return plain && Object.keys(inputs).every(key => dispatched.includes(key)) &&
-                number(inputs.issue, /^[1-9][0-9]{0,9}$/) === issue;
+              return plain && number(inputs.issue, /^[1-9][0-9]{0,9}$/) === issue;
             }
             if (item.type === "create_pull_request") {
               return typeof item.branch === "string" && new RegExp(`^shepherd/${issue}-[a-z0-9][a-z0-9-]*$`).test(item.branch);
@@ -251,41 +258,34 @@ safe-outputs:
             core.error(`Output ${index + 1}, a ${item.type}, is not for request #${issue} or a pull request the shepherd opened for it, or has a field its type does not take.`);
             refused++;
           }
-          if (refused) {
-            core.setFailed(`${refused} output(s) are not for request #${issue}: the handler writes none of its safe outputs.`);
-            return;
-          }
+          if (refused) return core.setFailed(`Rejected ${refused} outputs for request #${issue}.`);
           const dispatches = items.filter(item => item?.type === "dispatch_workflow");
           const routing = process.env.CAMPAIGN !== String(issue);
           const accepts = items.some(item => item.type === "replace_label" && item.label_to_add === "shepherd:running");
           if (routing && dispatches.length) return core.setFailed("Only a continuation may dispatch.");
           if (routing && !accepts) return;
-          if (routing && process.env.OPEN_RUNS !== "[]" && accepts) {
+          if (routing && process.env.OPEN_RUNS !== "[]") {
             return core.setFailed("A running campaign cannot be replaced while its pods are open.");
           }
-          const read = file => JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/" + file, "utf8"));
-          const progress = routing ? null : read("campaign-progress/progress.json");
-          const previous = progress?.request;
-          if (!routing && !previous) {
+          const progress = process.env.RUNNER_TEMP + "/campaign-progress/progress.json";
+          if (!routing && !JSON.parse(fs.readFileSync(progress, "utf8")).request) {
             if (dispatches.length) core.setFailed("No accepted request to dispatch.");
             return;
           }
-          const deliveries = items.filter(item => item.type === "create_pull_request");
-          if (!routing && deliveries.length > Number(process.env.DELIVERY_SLOTS)) {
-            return core.setFailed("Defer excess deliveries until PR capacity returns.");
-          }
           core.setOutput("record", "true");
-          if (!dispatches.length) return;
+          if (!routing && !dispatches.length) return;
           const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue });
+          if (routing) {
+            const source = JSON.stringify([current.title, current.body ?? ""]);
+            core.setOutput("source", require("node:crypto").createHash("sha256").update(source).digest("hex"));
+            core.setOutput("relabeled", current.labels.some(label => label.name === "shepherd"));
+            return;
+          }
           if (current.state !== "open" || !current.labels.some(label => label.name === "shepherd:running")) {
             return core.setFailed("This request stopped while planning.");
           }
           if (dispatches.some(item => String(item.inputs.request_run_id) !== process.env.REQUEST_RUN)) {
             return core.setFailed("Use this issue's accepted request run.");
-          }
-          const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
-          if (settles) {
-            core.setFailed(`Request #${issue} stays shepherd:running: this pass also dispatches a run. The handler writes none of its safe outputs.`);
           }
     - uses: actions/checkout@v7.0.1
       if: steps.validate_request.outputs.record == 'true'
@@ -293,15 +293,16 @@ safe-outputs:
         ref: ${{ github.sha }}
         persist-credentials: false
         path: shepherd-plan
-        sparse-checkout: |
-          harness/automations/shepherd
-          harness/scripts/forge_task
+        sparse-checkout: harness/automations/shepherd
     - name: Check accepted targets and reserve the whole batch
       if: steps.validate_request.outputs.record == 'true'
       env:
         ISSUE: ${{ inputs.item_number || inputs.running_issue }}
         CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
+        DELIVERY_SLOTS: ${{ needs.check_request.outputs.delivery_slots }}
         REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
+        SOURCE_SHA256: ${{ steps.validate_request.outputs.source }}
+        RELABELED: ${{ steps.validate_request.outputs.relabeled }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
       run: |
         mv "$GITHUB_WORKSPACE/shepherd-plan" "$RUNNER_TEMP/shepherd-plan"
@@ -401,24 +402,24 @@ jobs:
             const campaign = Boolean(RUNNING_ISSUE);
             const input = RUNNING_ISSUE || ITEM_NUMBER;
             if ((campaign && ITEM_NUMBER) || !/^[1-9][0-9]{0,9}$/.test(input || "")) {
-              core.setFailed("Supply exactly one issue number.");
-              return;
+              return core.setFailed("Supply exactly one issue number.");
             }
             if ((RUN || ATTEMPT) && (!campaign || !/^[1-9][0-9]{0,15}$/.test(RUN) || !/^[1-9][0-9]{0,3}$/.test(ATTEMPT))) {
-              core.setFailed("A wake requires running_issue, resume_run_id and resume_attempt.");
-              return;
+              return core.setFailed("A wake requires running_issue, resume_run_id and resume_attempt.");
             }
             const number = Number(input);
+            let closedAt;
             if (campaign) {
               const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number: number });
+              closedAt = issue.closed_at;
               if (issue.pull_request || !issue.labels.some(label => label.name === 'shepherd:running')) {
-                core.setOutput('stale', 'true');
-                return;
+                return core.setOutput('stale', 'true');
               }
             }
             const records = await github.paginate(github.rest.actions.listArtifactsForRepo, {
               ...context.repo, name: `shepherd-request-${number}`, per_page: 100,
             });
+            let observed;
             for (const artifact of records.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
               if (artifact.expired || artifact.workflow_run?.head_branch !== "main") continue;
               const { data: run } = await github.rest.actions.getWorkflowRun({
@@ -428,36 +429,64 @@ jobs:
                   run.head_repository?.id === run.repository.id && run.conclusion === "success" &&
                   (run.display_title === `shepherd ${number}` || run.display_title.startsWith(`shepherd ${number} wake `))) {
                 core.setOutput("request_run", String(run.id));
+                observed = run.run_started_at;
                 break;
               }
             }
+            const query = { ...context.repo, workflow_id: 'run-on-safe.yml', branch: 'main', event: 'workflow_dispatch', per_page: 100 };
+            const belongs = run => run.head_repository?.id === run.repository.id &&
+              run.display_title?.startsWith(`campaign #${number} `);
             const open = new Set();
-            const title = new RegExp(`^campaign #${number} `);
-            const listingLimit = 1000;
+            // Keep a daily recovery pass even if GitHub missed an event.
+            let changed = process.env.RECOVERY !== 'true' || !observed || closedAt >= observed ||
+              Date.now() - Date.parse(observed) >= 86400000;
             for (const status of ['requested', 'pending', 'queued', 'waiting', 'in_progress']) {
-              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-                ...context.repo, workflow_id: 'run-on-safe.yml', status, per_page: 100,
-              });
-              if (runs.length >= listingLimit) {
-                core.setFailed(`GitHub lists at most ${listingLimit} runs of run-on-safe ${status} per query`);
-                return;
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, { ...query, status });
+              if (runs.length >= 1000) return core.setFailed(`GitHub's 1000-run limit hides ${status} runs`);
+              for (const run of runs.filter(belongs)) {
+                open.add(run.id);
+                changed ||= run.created_at >= observed || run.updated_at >= observed;
               }
-              runs.filter(run => title.test(run.display_title ?? '')).forEach(run => open.add(run.id));
             }
             core.setOutput('open_runs', JSON.stringify([...open]));
             if (!campaign) return;
-            if (process.env.RECOVERY === 'true' && open.size) {
-              core.setOutput('stale', 'true');
-              return;
+            // The run can stay in_progress across provisioning, queueing and execution.
+            for (const run_id of open) {
+              if (changed) break;
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id, filter: 'latest', per_page: 100,
+              });
+              changed = jobs.some(job => job.steps?.some(step =>
+                step.started_at >= observed || step.completed_at >= observed));
             }
-            const prs = await github.paginate(github.rest.issues.listForRepo, {
-              ...context.repo, state: 'open', labels: 'shepherd-pr', per_page: 100,
-            });
-            const backlog = prs.filter(pr => pr.pull_request && pr.user.login === 'aklr-shepherd[bot]');
-            const limit = process.env.MAX_OPEN_PRS;
-            const capacity = limit ? Math.max(0, Number(limit) - backlog.length) : 10;
-            core.setOutput('delivery_slots', Math.min(10, capacity));
+            if (!changed) {
+              const { data } = await github.rest.actions.listWorkflowRuns({ ...query, status: 'completed' });
+              changed = data.workflow_runs.some(run => belongs(run) && run.updated_at >= observed);
+            }
+            if (!changed) {
+              const { data } = await github.rest.issues.listForRepo({
+                ...context.repo, state: open.size ? 'closed' : 'all', labels: 'shepherd-pr', since: observed, per_page: 1,
+              });
+              changed = data.length > 0;
+            }
+            if (!changed) return core.setOutput('stale', 'true');
             core.setOutput('campaign', String(number));
+            const limit = Number(process.env.MAX_OPEN_PRS || 0);
+            let slots = process.env.MAX_OPEN_PRS ? 0 : 10;
+            if (!Number.isSafeInteger(limit) || limit < 0) {
+              core.warning('Invalid SHEPHERD_MAX_OPEN_PRS. Deferring delivery.');
+            } else if (limit) {
+              try {
+                const prs = await github.paginate(github.rest.issues.listForRepo, {
+                  ...context.repo, state: 'open', labels: 'shepherd-pr', per_page: 100,
+                });
+                const backlog = prs.filter(pr => pr.pull_request && pr.user?.login === 'aklr-shepherd[bot]');
+                slots = Math.max(0, limit - backlog.length);
+              } catch (error) {
+                core.warning(`PR lookup failed (${error.status ?? error.name}). Deferring delivery.`);
+              }
+            }
+            core.setOutput('delivery_slots', Math.min(10, slots));
   route_request:
     needs: [pre_activation]
     if: >-
@@ -488,11 +517,21 @@ jobs:
         id: fan_out
         if: >-
           github.ref == 'refs/heads/main' && (github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id &&
+          github.event.workflow_run.path == '.github/workflows/run-on-safe.yml') ||
           (github.event_name == 'issues' && (github.event.label.name == 'shepherd' ||
           github.event.label.name == 'shepherd:running')) ||
           (github.event_name == 'workflow_dispatch' && !inputs.item_number && !inputs.running_issue &&
           !inputs.pr && !inputs.resume_run_id && !inputs.resume_attempt))
-        run: echo "due=true" >> "$GITHUB_OUTPUT"
+        env:
+          TITLE: ${{ github.event.workflow_run.display_title }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == workflow_run ]]; then
+            [[ $TITLE =~ ^"campaign #"([1-9][0-9]{0,9})" " ]] || exit 0
+            echo "issue=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "due=true" >> "$GITHUB_OUTPUT"
       - name: Start from an empty workspace
         if: steps.pr_route.outputs.should_route_pr == 'true'
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -543,9 +582,9 @@ jobs:
         if: steps.fan_out.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          LABELED: ${{ github.event.issue.number }}
+          LABELED: ${{ github.event.issue.number || steps.fan_out.outputs.issue }}
           REQUEST_INPUT: ${{ github.event.label.name == 'shepherd' && 'item_number' || 'running_issue' }}
-          RECOVERY: ${{ github.event_name == 'schedule' }}
+          RECOVERY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_run' }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           issues=$LABELED

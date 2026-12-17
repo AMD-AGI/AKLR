@@ -32,22 +32,51 @@ runs:
         name: shepherd-request-${{ github.event.inputs.issue }}
         path: ${{ runner.temp }}/request
     - name: Recover the source revision for a resume
-      if: github.event.inputs.payload && (fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id)
+      if: github.event.inputs.payload && fromJSON(github.event.inputs.payload).resume.run_id
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         github-token: ${{ github.token }}
-        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id }}
-        name: safe-workload-${{ fromJSON(github.event.inputs.payload).resume.attempt || fromJSON(github.event.inputs.payload).targets[0].resume.attempt }}
+        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id }}
+        name: safe-workload-${{ fromJSON(github.event.inputs.payload).resume.attempt }}
         path: ${{ runner.temp }}/previous-pod
     - name: Recover the checkpoint index for this attempt
-      if: github.event.inputs.payload && (fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id)
+      if: github.event.inputs.payload && fromJSON(github.event.inputs.payload).resume.run_id
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         github-token: ${{ github.token }}
-        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id || fromJSON(github.event.inputs.payload).targets[0].resume.run_id }}
-        pattern: campaign-checkpoints-${{ fromJSON(github.event.inputs.payload).resume.attempt || fromJSON(github.event.inputs.payload).targets[0].resume.attempt }}
+        run-id: ${{ fromJSON(github.event.inputs.payload).resume.run_id }}
+        pattern: campaign-checkpoints-${{ fromJSON(github.event.inputs.payload).resume.attempt }}
         merge-multiple: true
         path: ${{ runner.temp }}/previous-checkpoints
+    - id: baseline
+      name: Locate the campaign's original revision
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        ref=$(jq -r '.baseline_sha // empty' "$RUNNER_TEMP/request/request.json")
+        prior=$RUNNER_TEMP/previous-pod/workload.json
+        if [[ -z $ref && -f $prior ]]; then
+          ref=$(jq -r '.main_sha // empty' "$prior")
+          if [[ -z $ref ]]; then
+            run=$(jq -er '.run_id | select(test("^[0-9]+$"))' "$prior")
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+          fi
+        fi
+        if [[ -n $ref && $ref != "$(git rev-parse HEAD)" ]]; then
+          [[ $ref =~ ^[a-f0-9]{40}$ ]]
+          echo "sha=$ref" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Load the original schema and its contracts
+      if: steps.baseline.outputs.sha
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ steps.baseline.outputs.sha }}
+        persist-credentials: false
+        path: shepherd-baseline
+        sparse-checkout: |
+          aklr
+          harness/scripts/forge_task
     - id: validate
       name: Validate campaign inputs
       env:
