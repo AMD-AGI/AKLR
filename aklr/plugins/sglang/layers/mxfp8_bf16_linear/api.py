@@ -22,7 +22,7 @@ def mxfp8_bf16_linear(x, weight, weight_scale, out=None): ...
 # plugin's hooks are in place: every MXFP8 dense linear on gfx950 calls the route, the fused projections that
 # cache the method included.
 @sglang_route(
-    "sglang.kernels.ops.gemm.mxfp8_amd_gfx95.dot_scaled_mxfp8_blockscaled_linear", versions=("0.5.23",)
+    "sglang.kernels.ops.gemm.mxfp8_amd_gfx95.dot_scaled_mxfp8_blockscaled_linear", versions=("1.0.0",)
 )
 def _dot_scaled_mxfp8_blockscaled_linear(
     input, weight, weight_scale, input_scale=None, bias=None, output_dtype=None

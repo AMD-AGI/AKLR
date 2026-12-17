@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""sglang's MXFP8 dense linear on gfx950 (dot_scaled_mxfp8_blockscaled_linear, sglang 0.5.23), which
+"""sglang's MXFP8 dense linear on gfx950 (dot_scaled_mxfp8_blockscaled_linear, sglang 1.0.0), which
 Fp8LinearMethod.apply calls for every dense linear of an MXFP8 checkpoint, served by AKLR's
 mxfp8_bf16_linear: a bf16 input of any leading shape goes to the op as rows and comes back in that shape; a
 call with an input scale, a bias or another output dtype, and every call under batch-invariant or
@@ -73,8 +73,8 @@ def call(**changes):
     return {**arguments, **changes}
 
 
-def test_the_route_is_declared_for_sglang_0_5_23_with_its_targets_parameters():
-    assert DECLARED.versions == ("0.5.23",) and not DECLARED.around
+def test_the_route_is_declared_for_sglang_1_0_0_with_its_targets_parameters():
+    assert DECLARED.versions == ("1.0.0",) and not DECLARED.around
     parameters = [(p.name, p.default) for p in inspect.signature(ROUTE).parameters.values()]
     empty = inspect.Parameter.empty
     assert parameters == [
