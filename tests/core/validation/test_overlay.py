@@ -383,6 +383,45 @@ def test_a_report_without_its_plan_is_refused(repo: _Repo, capsys) -> None:
     assert "carry no plan: validate again" in _refused(repo, capsys)
 
 
+def _bench_path(repo: _Repo, path: str) -> None:
+    """Rewrite the report as one that benched ``path``."""
+    file = repo.report_dir / "report.json"
+    report = json.loads(file.read_text())
+    report["bench_paths"] = report["schema_paths"] = [path]
+    file.write_text(json.dumps(report))
+
+
+def test_a_bench_path_that_is_not_a_schemas_path_in_the_repository_is_refused(repo: _Repo, capsys) -> None:
+    """The overlay is written at each bench path under its own directory: an absolute path, or one that climbs
+    out, would name the committed schema itself, and the overlay's text would be written over it."""
+    path = repo.write(_gemm(speedup=1.5), "1")
+    repo.validate({1: 1.6}, None, path)
+    committed = path.read_bytes()
+    relative = repo.relative(path)
+    escaping = [
+        str(path),
+        f"../checkout/{relative}",
+        f"aklr/plugins/../plugins/{relative.split('/', 2)[2]}",
+        "x.json",
+    ]
+    for named in escaping:
+        _bench_path(repo, named)
+        assert "is not a schema file's path in the repository" in _refused(repo, capsys), named
+    assert path.read_bytes() == committed
+    assert not (repo.report_dir / "rl-measured-overlay").exists()
+
+
+def test_a_bench_path_behind_a_link_or_missing_is_refused(repo: _Repo, capsys) -> None:
+    path = repo.write(_gemm(speedup=1.5), "1")
+    repo.validate({1: 1.6}, None, path)
+    linked = path.parent.parent / "linked"
+    linked.symlink_to(path.parent, target_is_directory=True)
+    _bench_path(repo, repo.relative(linked / path.name))
+    assert "is not a file of this checkout, or is behind a link" in _refused(repo, capsys)
+    _bench_path(repo, repo.relative(path.with_name("0" * 15 + "9.json")))
+    assert "is not a file of this checkout, or is behind a link" in _refused(repo, capsys)
+
+
 def test_a_schema_of_several_targets_is_measured_and_not_written(repo: _Repo) -> None:
     """A schema holds measurements for one kernel target only: with them, dispatch would refuse the file, and
     with it every schema of the overlay."""

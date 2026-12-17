@@ -12,7 +12,7 @@ import json
 import shutil
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from pydantic import TypeAdapter
@@ -47,9 +47,31 @@ def _read_report(directory: Path) -> dict[str, Any]:
     return report
 
 
+def _check_bench_paths(root: Path, paths: Any) -> None:
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        raise ValueError("the report's bench_paths are not a list of paths")
+    for path in paths:
+        pure = PurePosixPath(path)
+        if (
+            pure.is_absolute()
+            or ".." in pure.parts
+            or pure.as_posix() != path
+            or ValidationScope.path_kind(path) != "schema_data"
+        ):
+            raise ValueError(
+                f"the report's bench path {path!r} is not a schema file's path in the repository"
+            )
+        file = root / path
+        if not file.is_file() or file.resolve() != root.resolve() / path:
+            raise ValueError(
+                f"the report's bench path {path!r} is not a file of this checkout, or is behind a link"
+            )
+
+
 def _scope(report: dict[str, Any]) -> ValidationScope:
     tested, base = report["head_sha"], report["base_sha"]
     scope = ValidationScope.of_working_tree(base, ())
+    _check_bench_paths(scope.root, report["bench_paths"])
     if scope.head_sha != tested:
         raise ValueError(
             f"the report measured {tested[:12]}, this checkout is at {scope.head_sha[:12]}:"
@@ -171,6 +193,8 @@ def write_overlay(report_directory: Path, out: Path, pr_head_sha: str | None) ->
             else:
                 state = "MEASURED_UPDATED" if path in sparse else "MEASURED_UNCHANGED"
                 text = written.schema_text()
+                if not (overlay / path).resolve().is_relative_to(overlay.resolve()):
+                    raise ValueError(f"{path} would be written outside {overlay}")
                 (overlay / path).parent.mkdir(parents=True, exist_ok=True)
                 (overlay / path).write_text(text, encoding="utf-8")
                 files[path] = hashlib.sha256(text.encode()).hexdigest()

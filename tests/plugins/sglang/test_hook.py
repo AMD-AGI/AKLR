@@ -600,19 +600,19 @@ def provider_lines(caplog):
         (
             "1",
             False,
-            "enabled=aklr asks_aklr=true kill_switch=false "
+            "aiter_plugin=1 enabled=aklr asks_aklr=true kill_switch=false "
             "config_source=AKLR_sglang_plugin,_AKLR_AITER_PLUGIN=1 eligible_ops=gemm_a16w16:1,rmsnorm:2",
         ),
         (
             "1",
             True,
-            "enabled=aklr asks_aklr=false kill_switch=true "
+            "aiter_plugin=1 enabled=aklr asks_aklr=false kill_switch=true "
             "config_source=AKLR_sglang_plugin,_AKLR_AITER_PLUGIN=1 eligible_ops=",
         ),
         (
             "capture",
             False,
-            "enabled=none asks_aklr=false kill_switch=false config_source=capture eligible_ops=",
+            "aiter_plugin=capture enabled=none asks_aklr=false kill_switch=false config_source=capture eligible_ops=",
         ),
     ],
 )
@@ -637,7 +637,7 @@ def test_an_aiter_without_a_plugin_interface_is_logged_as_absent(monkeypatch, re
     plugin.register()
     assert provider_lines(caplog) == [
         f"aklr aiter_provider status; boot_id=- role=engine pid={os.getpid()} "
-        "enabled=none asks_aklr=false kill_switch=- config_source=absent eligible_ops="
+        "aiter_plugin=1 enabled=none asks_aklr=false kill_switch=- config_source=absent eligible_ops="
     ]
 
 
