@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import subprocess
@@ -87,25 +88,21 @@ def test_a_restore_refuses_a_link_anywhere_under_the_prior_directory(tmp_path, l
     assert (tmp_path / "restored.tar.gz").read_bytes() == b"opaque checkpoint"
 
 
-def test_a_checkpoint_sealed_while_running_is_not_fetched_again(tmp_path):
+def test_a_checkpoint_the_pod_no_longer_has_is_dropped(tmp_path):
     (tmp_path / "out/0").mkdir(parents=True)
     (tmp_path / "out/0/checkpoint.bin").write_bytes(b"sealed earlier")
-    available = {"checkpoint/0/checkpoint.tar.gz"}
-    assert (
-        execute.download_checkpoints(
-            None, [CAMPAIGN], MAIN_SHA, ENVIRON, available, tmp_path / "out", tmp_path
-        )
-        == []
-    )
-    assert (tmp_path / "out/0/checkpoint.bin").read_bytes() == b"sealed earlier"
+    assert execute.download_checkpoints(
+        None, [CAMPAIGN], MAIN_SHA, ENVIRON, set(), set(), tmp_path / "out", tmp_path
+    ) == ([], set())
+    assert not (tmp_path / "out/0").exists()
+    assert (tmp_path / "checkpoints.json").read_text() == "[]\n"
 
 
 def test_no_checkpoint_is_kept_without_the_key(tmp_path):
-    available = {"checkpoint/0/checkpoint.tar.gz"}
     unkeyed = {**ENVIRON, "SHEPHERD_CHECKPOINT_KEY": ""}
-    assert (
-        execute.download_checkpoints(None, [CAMPAIGN], MAIN_SHA, unkeyed, available, tmp_path, tmp_path) == []
-    )
+    assert execute.download_checkpoints(
+        None, [CAMPAIGN], MAIN_SHA, unkeyed, {0}, {0}, tmp_path, tmp_path
+    ) == ([], set())
     produced = tmp_path / "produced.tar.gz"
     produced.write_bytes(b"secret")
     with pytest.raises(ValueError, match="SHEPHERD_CHECKPOINT_KEY"):
@@ -185,13 +182,112 @@ class SealingPod:
 def test_the_listing_names_each_sealed_checkpoint_even_when_another_fails(tmp_path):
     (tmp_path / "out/2").mkdir(parents=True)
     (tmp_path / "out/2/checkpoint.bin").write_bytes(b"sealed earlier")
-    available = {f"checkpoint/{index}/checkpoint.tar.gz" for index in (0, 1)}
-    problems = execute.download_checkpoints(
-        SealingPod(), [CAMPAIGN] * 3, MAIN_SHA, ENVIRON, available, tmp_path / "out", tmp_path
+    problems, failed = execute.download_checkpoints(
+        SealingPod(), [CAMPAIGN] * 3, MAIN_SHA, ENVIRON, {0, 1}, {0, 1, 2}, tmp_path / "out", tmp_path
     )
-    assert len(problems) == 1 and "checkpoint/0/" in problems[0]
+    assert len(problems) == 1 and "checkpoint/0/" in problems[0] and failed == {0}
     assert (tmp_path / "checkpoints.json").read_text() == "[1, 2]\n"
     assert sorted(path.name for path in (tmp_path / "out/1").iterdir()) == ["checkpoint.bin"]
+
+
+class LostPod:
+    """A pod whose campaign polls show ``checkpoints`` (index -> content, None for none) until its node is lost."""
+
+    def __init__(self, polls):
+        self.polls, self.files, self.downloads = polls, {}, []
+
+    def run_command(self, operation, command, reply, data=None):
+        return reply.fullmatch(b"launched-before\n" if reply is execute.UPLOAD_REPLY else b"started\n")
+
+    def wait_for_worker(self, name, command, reply, observe):
+        for checkpoints in self.polls:
+            lines = b""
+            for index, content in checkpoints.items():
+                if content is not None:
+                    self.files[index] = content
+                    lines += f"{index} {hashlib.sha256(content).hexdigest()}\n".encode()
+            observe(reply.fullmatch(b"running\n" + lines + b"phase 0 running\n"))
+        raise execute.client.SafeRequestError("its scheduler job reached NODE_FAIL")
+
+    def download_file(self, remote, local):
+        index = int(remote.split("/")[-2])
+        self.downloads.append(index)
+        local.write_bytes(self.files[index])
+
+
+def test_a_pod_lost_mid_loop_leaves_its_latest_round_resumable(tmp_path, monkeypatch):
+    monkeypatch.setattr(execute, "log_message", lambda *args, **kwargs: None)
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    pod = LostPod([{0: b"round 1"}, {0: b"round 1"}, {0: b"round 2"}])
+    with pytest.raises(execute.client.SafeRequestError, match="NODE_FAIL"):
+        execute.run_remote_campaigns(
+            pod, "pod-0", b"", b"", [""], [CAMPAIGN], MAIN_SHA, ENVIRON, campaign, tmp_path
+        )
+    assert pod.downloads == [0, 0]
+    assert (tmp_path / "checkpoints.json").read_text() == "[0]\n"
+    resumed = {**CAMPAIGN, "resume": {"run_id": 77, "attempt": 2, "index": 0}}
+    checkpoint.restore(resumed, MAIN_SHA, ENVIRON, tmp_path / "checkpoint", tmp_path / "restored.tar.gz")
+    assert (tmp_path / "restored.tar.gz").read_bytes() == b"round 2"
+
+
+def test_a_poll_without_the_checkpoint_keeps_the_last_one_sealed(tmp_path, monkeypatch):
+    monkeypatch.setattr(execute, "log_message", lambda *args, **kwargs: None)
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    pod = LostPod([{0: b"round 1"}, {0: None}])
+    with pytest.raises(execute.client.SafeRequestError, match="NODE_FAIL"):
+        execute.run_remote_campaigns(
+            pod, "pod-0", b"", b"", [""], [CAMPAIGN], MAIN_SHA, ENVIRON, campaign, tmp_path
+        )
+    assert (tmp_path / "checkpoints.json").read_text() == "[0]\n"
+    resumed = {**CAMPAIGN, "resume": {"run_id": 77, "attempt": 2, "index": 0}}
+    checkpoint.restore(resumed, MAIN_SHA, ENVIRON, tmp_path / "checkpoint", tmp_path / "restored.tar.gz")
+    assert (tmp_path / "restored.tar.gz").read_bytes() == b"round 1"
+
+
+def load_collector():
+    path = EXECUTE.parent / "pod/collect_outputs.py"
+    module_spec = importlib.util.spec_from_file_location("campaign_collect_outputs", path)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+def test_the_pod_snapshot_keeps_the_latest_checkpoint_until_the_campaign_ends(tmp_path, monkeypatch):
+    collector = load_collector()
+    copies = []
+
+    def copy_as_user(uid, source, target, max_bytes):
+        if not Path(source).is_file():
+            return False
+        copies.append(Path(source).name)
+        target.write_bytes(Path(source).read_bytes())
+        return True
+
+    monkeypatch.setattr(collector, "copy_as_user", copy_as_user)
+    out, staged = tmp_path / "out", tmp_path / "staged"
+    out.mkdir()
+
+    def write(content):
+        (out / "checkpoint.tar.gz").write_bytes(content)
+        (out / "checkpoint.sha256").write_text(hashlib.sha256(content).hexdigest() + "\n")
+        return hashlib.sha256(content).hexdigest()
+
+    assert collector.snapshot_checkpoint(1000, str(out), staged) is None
+    first = write(b"round 1")
+    assert collector.snapshot_checkpoint(1000, str(out), staged) == first
+    assert collector.snapshot_checkpoint(1000, str(out), staged) == first
+    assert copies.count("checkpoint.tar.gz") == 1
+    second = write(b"round 2")
+    assert collector.snapshot_checkpoint(1000, str(out), staged) == second
+    assert (staged / "checkpoint.tar.gz").read_bytes() == b"round 2"
+    (out / "checkpoint.sha256").unlink()
+    (out / "checkpoint.tar.gz").unlink()
+    assert collector.snapshot_checkpoint(1000, str(out), staged) == second
+    assert (staged / "checkpoint.tar.gz").read_bytes() == b"round 2"
+    assert collector.snapshot_checkpoint(1000, str(out), staged, final=True) is None
+    assert not (staged / "checkpoint.tar.gz").exists()
 
 
 class Artifacts:

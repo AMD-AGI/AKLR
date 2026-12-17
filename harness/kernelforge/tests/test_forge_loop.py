@@ -10,6 +10,7 @@ import contextlib
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -182,6 +183,52 @@ def test_a_second_start_on_a_campaign_is_refused(workspace: Path, scripted):
     assert again.exit_code != 0 and "--resume" in again.output
 
 
+AFTER_ROUND = """import json, shutil, subprocess, sys
+from pathlib import Path
+workspace, saved = Path(sys.argv[1]), Path(sys.argv[2])
+git = ["git", "-C", str(workspace)]
+rounds = (workspace / "forge_experiments/kernelforge/rounds.jsonl").read_text().splitlines()
+seen = {
+    "rounds": len(rounds),
+    "dirty": subprocess.check_output([*git, "status", "--porcelain"], text=True),
+    "tree": subprocess.check_output([*git, "rev-parse", "HEAD^{tree}"], text=True),
+}
+best = [json.loads(line)["commit"] for line in rounds if json.loads(line)["kept"]][-1]
+seen["best_tree"] = subprocess.check_output([*git, "rev-parse", best + "^{tree}"], text=True)
+with (saved / "seen.jsonl").open("a") as lines:
+    lines.write(json.dumps(seen) + "\\n")
+shutil.copytree(workspace, saved / f"round-{len(rounds)}")
+"""
+
+
+def test_after_round_sees_each_recorded_round_and_its_copy_resumes_capped(workspace: Path, scripted, tmp_path):
+    edits, _ = scripted
+    edits += [FASTER, SLOWER]
+    saved = tmp_path / "saved"
+    saved.mkdir()
+    (tmp_path / "after_round.py").write_text(AFTER_ROUND)
+    hook = f"{sys.executable} {tmp_path / 'after_round.py'} {workspace} {saved}"
+    ran = _start(workspace, "--max-rounds", "3", "--after-round", hook)
+    assert ran.exit_code == 0, ran.output
+    seen = [json.loads(line) for line in (saved / "seen.jsonl").read_text().splitlines()]
+    assert [entry["rounds"] for entry in seen[:2]] == [1, 2]
+    assert all(entry["dirty"] == "" and entry["tree"] == entry["best_tree"] for entry in seen)
+    # The pod is lost while round 3 edits the kernel: the copy after round 2 comes back with that edit.
+    shutil.rmtree(workspace)
+    shutil.copytree(saved / "round-2", workspace)
+    (workspace / "kernel.py").write_text(WRONG)
+    (workspace / "half_written.py").write_text("partial\n")
+    edits += [SLOWER]
+    resume = ["forge-loop", "--workspace", str(workspace), "--resume", "--paired-keep", "--max-rounds", "3"]
+    resumed = CliRunner().invoke(cli, resume)
+    assert resumed.exit_code == 0, resumed.output
+    assert _result(resumed.output)["rounds"] == 3 and _result(resumed.output)["rounds_this_session"] == 1
+    assert (workspace / "kernel.py").read_text() == FASTER and not (workspace / "half_written.py").exists()
+    again = CliRunner().invoke(cli, resume)
+    assert again.exit_code == 0, again.output
+    assert _result(again.output)["rounds_this_session"] == 0 and _shepherd_ending(workspace) == "round_cap_reached"
+
+
 def test_operator_messages_reach_the_next_round(workspace: Path, scripted):
     edits, seen = scripted
     edits += [None]
@@ -264,7 +311,7 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     async def free_card(choice, current, **kwargs):
         return "3"
 
-    def run(self, agent, usage=None):
+    def run(self, agent, usage=None, on_iteration=None):
         seen.append(os.environ.get("HIP_VISIBLE_DEVICES", ""))
 
         async def ran():

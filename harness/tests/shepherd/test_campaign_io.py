@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -1170,21 +1171,50 @@ def test_time_paused_loop_checkpoint_restores_at_the_same_path(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("code", "reason", "key", "secret"),
+    ("code", "status", "reason", "key", "secret"),
     [
-        (2, "budget_exhausted", None, None),
-        (0, "directions_exhausted", None, None),
-        (0, "budget_exhausted", "model-key-123", "model-key-123"),
+        (2, "paused", "budget_exhausted", None, None),
+        (0, "failed", "orchestration_failed", None, None),
+        (0, "paused", "budget_exhausted", "model-key-123", "model-key-123"),
     ],
-    ids=["failed-session", "not-a-time-pause", "gateway-key-in-git-history"],
+    ids=["failed-session", "failed-loop", "gateway-key-in-git-history"],
 )
-def test_checkpoint_is_withheld(tmp_path, code, reason, key, secret):
+def test_checkpoint_is_withheld(tmp_path, code, status, reason, key, secret):
     task = make_task(tmp_path / "tasks", secret=secret)
     state = task / "workspace/forge_experiments/run_state.json"
-    state.write_text(json.dumps({"session_status": "paused", "termination_reason": reason, "iteration": 3}))
+    state.write_text(json.dumps({"session_status": status, "termination_reason": reason, "iteration": 3}))
     archive = tmp_path / "checkpoint.tar.gz"
-    status = checkpoint(task, archive, code, key)
-    assert not status["available"] and not archive.exists()
+    # The checkpoint the last round left must not outlive an ending that keeps none.
+    archive.write_bytes(b"round checkpoint")
+    (tmp_path / "checkpoint.sha256").write_text("0" * 64 + "\n")
+    assert not checkpoint(task, archive, code, key)["available"]
+    assert not archive.exists() and not (tmp_path / "checkpoint.sha256").exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "finalize_only"),
+    [
+        ("running", None, None),
+        ("paused", "budget_exhausted", False),
+        ("paused", "round_cap_reached", True),
+        ("completed", "gate_met", True),
+    ],
+)
+def test_a_checkpoint_resumes_the_search_only_while_it_is_open(tmp_path, status, reason, finalize_only):
+    task = make_task(tmp_path / "tasks")
+    state = task / "workspace/forge_experiments/run_state.json"
+    state.write_text(json.dumps({"session_status": status, "termination_reason": reason, "iteration": 2}))
+    archive = tmp_path / "out/checkpoint.tar.gz"
+    archive.parent.mkdir()
+    if status == "running":
+        assert json.loads(run("round-checkpoint", task, START, archive))["available"]
+    else:
+        assert checkpoint(task, archive)["finalize_only"] is finalize_only
+    digest = archive.with_name("checkpoint.sha256").read_text()
+    assert digest == hashlib.sha256(archive.read_bytes()).hexdigest() + "\n"
+    assert run("search-ended", task).strip() == ("ended" if finalize_only else "open")
+    run("finalized", task, archive)
+    assert archive.exists() != bool(finalize_only)
 
 
 def write_archive(path, root, members, start=START):

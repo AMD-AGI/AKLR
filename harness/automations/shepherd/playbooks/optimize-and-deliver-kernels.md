@@ -65,7 +65,7 @@ affects new pods only. On closure harvest without dispatch.
 
 Backfill `launchable` targets every pass, untried first. Maximize independent pods within runner,
 workspace and GPU capacity. Share sequentially only with owner permission, scarce capacity, equal
-ranks and enough time. Resume time pauses alone even at zero KEEP. Missing checkpoints or uncertain
+ranks and enough time. Resume time pauses and pods lost mid-loop or mid-finalization alone even at zero KEEP. Missing checkpoints or uncertain
 rounds block only affected targets. Resolve contention or orchestration failures before one safe retry.
 
 Send one `run_on_safe` per pod with task `optimize-and-deliver-kernels`, issue, request_run_id,

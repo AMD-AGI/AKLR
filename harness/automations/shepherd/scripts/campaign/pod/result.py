@@ -1,6 +1,7 @@
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
 OUTPUT_MAX_BYTES = 16 << 20
 CHECKPOINT_FILE = "checkpoint.tar.gz"
+CHECKPOINT_DIGEST_FILE = "checkpoint.sha256"
 CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
 LIVE_PHASES = ("preparing", "running", "finalizing", "validating")

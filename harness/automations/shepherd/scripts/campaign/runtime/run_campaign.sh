@@ -21,6 +21,9 @@ run_stage() {
 }
 end_campaign() {
   record_stage end "$1" "$(date +%s)"
+  if ((!$1)) && [[ -n ${RUN:-} ]]; then
+    python3 "$INPUT_DIR/campaign_io.py" finalized "$RUN" "$OUTPUT_DIR/checkpoint.tar.gz"
+  fi
   exit "$1"
 }
 # Drivers start their own sessions. Reap them before another stage uses the same GPU.
@@ -129,6 +132,12 @@ run_loop() {
   if [[ -n ${HYPERLOOM_SHA:-} ]]; then
     options+=(--deadline-unix "$loop_deadline_s")
     [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
+  else
+    # A pod lost mid-loop resumes from the last round: KernelForge waits for this between rounds.
+    local after_round
+    printf -v after_round '%q ' python3 "$INPUT_DIR/campaign_io.py" round-checkpoint "$RUN" "$MAIN_SHA" \
+      "$OUTPUT_DIR/checkpoint.tar.gz"
+    options+=(--after-round "$after_round")
   fi
   log "KernelForge runs $1 until $(date -u -d "@$loop_deadline_s" +%H:%M) UTC"
   # A killed worker may never write an exit code. Its rounds still count.
@@ -147,7 +156,13 @@ if [[ $budget == no-time ]]; then
 fi
 loop_script=$RUN/forge_loop.sh
 [[ -n ${RESUME:-} ]] && loop_script=$RUN/forge_loop_resume.sh
-run_loop "$loop_script"
+if [[ -n ${RESUME:-} && $(python3 "$INPUT_DIR/campaign_io.py" search-ended "$RUN") == ended ]]; then
+  log "the checkpoint's loop had ended; finalizing what it kept without searching again"
+  loop_exit_code=0
+  echo '{"exit_code": 0}' > "$RUN_DIR/loop.json" || end_campaign 1
+else
+  run_loop "$loop_script"
+fi
 if ((loop_exit_code)) && [[ $(python3 "$INPUT_DIR/campaign_io.py" loop-status "$RUN") == @(running|interrupted) ]]; then
   log "the loop did not end; resuming its workspace once"
   read_budget

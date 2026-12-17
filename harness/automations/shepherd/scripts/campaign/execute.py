@@ -36,7 +36,7 @@ CAMPAIGN_UID = "65534"
 UPLOAD_REPLY = re.compile(rb"(?P<state>uploaded|launched-before)\n")
 START_REPLY = ssh.START_REPLY
 STATUS_REPLY = re.compile(
-    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3}\n)*)"
+    rb"(?P<state>running|lost|unlaunched)\n(?P<snapshots>(?:[0-9]{1,3} [0-9a-f]{64}\n)*)"
     rb"(?:phase (?P<index>\d+) (?P<phase>[a-z]+)\n)?|ended (?P<exit_code>[0-9]{1,3})\n"
 )
 REPORT_REPLY = re.compile(rb"(?P<uid>[^\n]*)\n(?P<outputs>(?:[^\n]+\n)*)listed\n")
@@ -166,7 +166,8 @@ def wait_for_campaign(ssh_client, keep_snapshots):
             if event not in observed:
                 print(event, flush=True)
                 observed.add(event)
-        keep_snapshots({int(index) for index in status["snapshots"].split()})
+        lines = status["snapshots"].decode().splitlines()
+        keep_snapshots(dict((int(index), digest) for index, digest in map(str.split, lines)))
 
     return ssh_client.wait_for_worker("campaign", build_status_command(), STATUS_REPLY, observe)
 
@@ -253,17 +254,20 @@ def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_out
     return problems
 
 
-def download_checkpoints(ssh_client, specs, main_sha, environ, available_outputs, checkpoint_dir, work_dir):
+def download_checkpoints(ssh_client, specs, main_sha, environ, fetch, current, checkpoint_dir, work_dir):
+    """Seal the pod's checkpoint of each campaign in ``fetch`` over the one kept before, and drop the kept
+    checkpoint of each campaign not in ``current``: the pod no longer has one for it. Returns the problems
+    and the campaigns whose checkpoint could not be fetched, which keep what was sealed before."""
     if not environ.get(checkpoint.KEY_VARIABLE):
         log_message(f"{checkpoint.KEY_VARIABLE} is not set: no checkpoint is kept", to_stdout=True)
-        return []
-    problems = []
+        return [], set()
+    problems, failed = [], set()
     for index, spec in enumerate(specs):
         relative = f"checkpoint/{index}/{CHECKPOINT_FILE}"
-        if (
-            relative not in available_outputs
-            or (checkpoint_dir / str(index) / checkpoint.SEALED_FILE).exists()
-        ):
+        if index not in current:
+            shutil.rmtree(checkpoint_dir / str(index), ignore_errors=True)
+            continue
+        if index not in fetch:
             continue
         local_path = work_dir / f"checkpoint-{index}.tar.gz"
         try:
@@ -271,8 +275,9 @@ def download_checkpoints(ssh_client, specs, main_sha, environ, available_outputs
             checkpoint.seal(local_path, spec, main_sha, environ, index, checkpoint_dir)
         except (client.SafeRequestError, ValueError, OSError) as error:
             problems.append(f"{relative} could not be kept: {error}")
+            failed.add(index)
     checkpoint.write_listing(checkpoint_dir, checkpoint_dir.parent / checkpoint.LISTING_FILE)
-    return problems
+    return problems, failed
 
 
 def run_remote_campaigns(
@@ -284,16 +289,18 @@ def run_remote_campaigns(
         state = ssh_client.run_command("starting the campaign", build_start_command(), START_REPLY, secrets)
         state = state["state"].decode()
     log_message(f"campaign in {POD_DIR} of pod {pod_id}: {state}", to_stdout=True)
-    checkpoint_dir, snapshots_tried = campaign.parent / "checkpoint", set()
+    checkpoint_dir, sealed_digests = campaign.parent / "checkpoint", {}
 
-    def keep_snapshots(indices):
-        fresh = {f"checkpoint/{index}/{CHECKPOINT_FILE}" for index in indices - snapshots_tried}
+    def keep_snapshots(digests):
+        # A campaign missing from one poll keeps what was sealed: only the pod's final listing drops it.
+        fresh = {index for index, digest in digests.items() if sealed_digests.get(index) != digest}
         if not fresh:
             return
-        snapshots_tried.update(indices)
-        for problem in download_checkpoints(
-            ssh_client, specs, main_sha, environ, fresh, checkpoint_dir, work_dir
-        ):
+        problems, failed = download_checkpoints(
+            ssh_client, specs, main_sha, environ, fresh, set(range(len(specs))), checkpoint_dir, work_dir
+        )
+        sealed_digests.update({index: digests[index] for index in fresh - failed})
+        for problem in problems:
             log_message(f"{problem}; it is tried again when the campaigns end")
 
     exit_code, problems = wait_for_campaign(ssh_client, keep_snapshots), []
@@ -328,15 +335,12 @@ def run_remote_campaigns(
         campaign / "out",
         work_dir,
     )
+    final = {
+        index for index in range(len(specs)) if f"checkpoint/{index}/{CHECKPOINT_FILE}" in available_outputs
+    }
     problems += download_checkpoints(
-        ssh_client,
-        specs,
-        main_sha,
-        environ,
-        set(available_outputs),
-        checkpoint_dir,
-        work_dir,
-    )
+        ssh_client, specs, main_sha, environ, final, final, checkpoint_dir, work_dir
+    )[0]
     return exit_code, problems
 
 

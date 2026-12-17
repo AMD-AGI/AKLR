@@ -167,10 +167,11 @@ def test_book_worker_returns_setup_failure_and_bounded_log_tail(tmp_path):
     [(b"", b"exec forwarding refused"), (b"", b""), (b"connection interrupted\n", b"")],
 )
 def test_poll_recovers_after_gateway_rollover(pod, monkeypatch, capsys, stdout, stderr):
-    gateway(monkeypatch, (1, stdout, stderr), (0, b"running\n0\n2\n", b""), (0, b"ended 0\n", b""))
+    listed = f"running\n0 {'a' * 64}\n2 {'b' * 64}\n".encode()
+    gateway(monkeypatch, (1, stdout, stderr), (0, listed, b""), (0, b"ended 0\n", b""))
     kept = []
     assert execute.wait_for_campaign(pod, kept.append) == 0
-    assert kept == [{0, 2}]
+    assert kept == [{0: "a" * 64, 2: "b" * 64}]
     log = capsys.readouterr().err
     assert "reading the campaign" in log and "ssh exited 1" in log
     assert (stderr or stdout).decode().strip() in log
@@ -190,18 +191,20 @@ def test_a_command_with_side_effects_is_not_retried_on_exit_1(pod, monkeypatch):
 
 
 def test_a_running_poll_hands_over_each_snapshot_it_lists(pod, monkeypatch):
-    gateway(monkeypatch, (0, b"running\n", b""), (0, b"running\n0\n2\n", b""), (0, b"ended 1\n", b""))
+    listed = f"running\n0 {'a' * 64}\n2 {'b' * 64}\n".encode()
+    gateway(monkeypatch, (0, b"running\n", b""), (0, listed, b""), (0, b"ended 1\n", b""))
     kept = []
     assert execute.wait_for_campaign(pod, kept.append) == 1
-    assert kept == [set(), {0, 2}]
+    assert kept == [{}, {0: "a" * 64, 2: "b" * 64}]
 
 
 def test_poll_reports_each_observed_transition_once(pod, monkeypatch, capsys):
-    replies = [b"running\n0\nphase 1 running\n"] * 2 + [b"running\n0\nphase 1 validating\n", b"ended 0\n"]
+    snapshot = f"running\n0 {'a' * 64}\n".encode()
+    replies = [snapshot + b"phase 1 running\n"] * 2 + [snapshot + b"phase 1 validating\n", b"ended 0\n"]
     gateway(monkeypatch, *((0, reply, b"") for reply in replies))
     kept = []
     assert execute.wait_for_campaign(pod, kept.append) == 0
-    assert kept == [{0}] * 3
+    assert kept == [{0: "a" * 64}] * 3
     assert capsys.readouterr().out.splitlines() == ["campaign-phase-1-running", "campaign-phase-1-validating"]
 
 
