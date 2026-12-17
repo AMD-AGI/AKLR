@@ -59,12 +59,13 @@ def _noise(seeds, step, positions, vocab):
 
 def _step(x, step, prev):
     """Step ``step`` of every request from its previous tokens ``prev``: (the biased logits [requests, vocab] in
-    float32, each column's score, and how far a correct kernel's score can be from it: a step of the bias and of the
-    logit, which round float32 sums of another order, over the temperature, and the float32 noise's last bits)."""
+    float32, each column's score, how far a correct kernel's score can be from it: a step of the bias and of the
+    logit, which round float32 sums of another order, over the temperature, and the float32 noise's last bits; how far
+    its logit can be: those steps alone, whatever the temperature)."""
     proj = x["proj_weight"]
     bias = (x["embed_weight"][prev].float() @ proj.float().T).to(proj.dtype).float()
     logits = (x["base"][:, step].float() + bias).to(proj.dtype).float()
-    slack = _BF16_STEP * (bias.abs() + logits.abs()) + 2.0**-10
+    logit_slack = _BF16_STEP * (bias.abs() + logits.abs()) + 2.0**-10
     slots = x["slots"][:, step]
     has_slot = slots >= 0
     slot = slots.clamp_min(0)
@@ -75,8 +76,8 @@ def _step(x, step, prev):
         torch.where(has_slot, x["seeds"][slot], 0), step, x["positions"][:, step], logits.shape[-1]
     )
     scores = torch.where(sampled, logits / divisor + noise, logits)
-    slack = torch.where(sampled, slack / divisor.abs() + 2.0**-18 * (scores.abs() + 1.0), slack)
-    return logits, scores, slack, sampled[:, 0]
+    slack = torch.where(sampled, logit_slack / divisor.abs() + 2.0**-18 * (scores.abs() + 1.0), logit_slack)
+    return logits, scores, slack, logit_slack, sampled[:, 0]
 
 
 class DraftMarkovSplitReference(DistOpReference):
@@ -96,7 +97,7 @@ class DraftMarkovSplitReference(DistOpReference):
         cache = call["cache"].clone()
         prev = x["prev"]
         for step in range(n_steps):
-            logits, scores, _, _ = _step(x, step, prev)
+            logits, scores, _, _, _ = _step(x, step, prev)
             prev = tokens[:, step] = scores.argmax(dim=-1)
             for r in (x["slots"][:, step] >= 0).nonzero()[:, 0].tolist():
                 cache[x["slots"][r, step], step] = logits[r].to(cache.dtype)
@@ -107,9 +108,9 @@ class DraftMarkovSplitReference(DistOpReference):
         """The call's tokens and cache, judged by the call's own tokens: each step's previous token is the call's,
         and its token must score a largest score of the step within what the roundings of a correct kernel move it
         (the bias's and the logit's bf16 steps, which float32 sums of another order can reach, over the temperature;
-        the noise's last bits), its cache row the step's logits within those steps: every column of a sampled
-        request's, this rank's columns of a greedy one's. Cache rows no request writes are as they were; a row two
-        requests write at one step is not judged."""
+        the noise's last bits), its cache row the step's logits within those steps, whatever the temperature (the
+        cache holds logits, not scores): every column of a sampled request's, this rank's columns of a greedy one's.
+        Cache rows no request writes are as they were; a row two requests write at one step is not judged."""
         x, tokens, cache = expected, outputs["tokens"], outputs["cache"]
         n_reqs, n_steps = tokens.shape
         vocab = x["base"].shape[-1]
@@ -118,7 +119,7 @@ class DraftMarkovSplitReference(DistOpReference):
         written = torch.zeros(cache.shape[:2], dtype=torch.int64, device=cache.device)
         prev = x["prev"]
         for step in range(n_steps):
-            logits, scores, slack, sampled = _step(x, step, prev)
+            logits, scores, slack, logit_slack, sampled = _step(x, step, prev)
             token = tokens[:, step]
             fits = (token >= 0) & (token < vocab)
             picked = token.clamp(0, vocab - 1)[:, None]
@@ -132,7 +133,7 @@ class DraftMarkovSplitReference(DistOpReference):
                     continue
                 columns = slice(None) if bool(sampled[r]) else slice(lo, hi)
                 got = cache[q, step, columns].float()
-                bound = (_BF16_STEP * (logits[r, columns].abs()) + slack[r, columns]).nan_to_num(0.0)
+                bound = (_BF16_STEP * (logits[r, columns].abs()) + logit_slack[r, columns]).nan_to_num(0.0)
                 if not bool(((got - logits[r, columns]).abs() <= bound).all()):
                     wrong_rows += 1
             prev = token.clamp(0, vocab - 1)

@@ -8,15 +8,29 @@ vLLM 0.35.0's DSpark speculator hands the draft's Markov steps to the draft mode
 ``fused_markov.sample_sequential``: the draft LM head's logits all-gathered over the TP group, then a launch a step
 over the whole vocabulary on every rank, the whole of markov_w2 read at each. The route serves that call with the op:
 each rank keeps its LM head columns (the logits processor's ``skip_gather``), and one launch a rank runs every step on
-them, the ranks exchanging only their bests inside it. A step's tokens and the cache rows vLLM reads are vLLM's bit for
-bit: the op's kernel runs vLLM's fused step on each block of a rank's columns.
+them, the ranks exchanging only their bests inside it. Up to the requests vLLM's fused steps take on gfx950
+(``fused_markov.MAX_ROWS_GFX950``), a step's tokens and the cache rows vLLM reads are vLLM's bit for bit: the op's
+kernel runs vLLM's fused step on each block of a rank's columns.
+
+For more requests vLLM's fused steps decline, and the speculator runs its own loop (``_sample_markov_chain``) on the
+gathered logits, each step's bias a hipBLASLt GEMM (``dispatch_unquantized_gemm``). The route serves those steps with
+the op too, where nothing but the request count stands in the way of vLLM's fused steps. A GEMM's float32 sums have no
+fixed order (they change with its shape and the library's choice of kernel), so vLLM's bits are no target there: the
+op's tokens and cache rows are judged by the op's contract, the reference's check on the very call. Each step's token,
+the previous one being the call's own, must be a largest score of its step within what the bf16 roundings of the
+bias and of the logit move a score (a tie within that bound passes); each cache row vLLM reads (a sampled request's
+whole row, this rank's columns of a greedy one's) must be the step's logits within those roundings; a cache row no
+request writes must be as it was.
 
 The kernel waits inside itself on every other rank of the TP group, so every decision reads only what is the same on
 every rank (the draft's configuration, the request count, whether a graph is being captured) and verdicts the ranks
 agree on over the TP group: the dispatcher's (``ranks.agreed``), the peer memory's setup (``ranks.group``), and a
-request count's first eager call, which runs the op and then vLLM's fused steps on the same step and compares the
-tokens and the cache rows vLLM reads, bit for bit. A request count without a verdict is captured into a graph with
-vLLM's steps. Anything else is vLLM's: ``AKLR_DISABLE=deepseek_v41_draft_markov_split@1.0`` hands every call back."""
+request count's first eager call. That call runs the op, then, up to the fused steps' requests, vLLM's fused steps on
+the same step, comparing the tokens and the cache rows vLLM reads bit for bit; past them it gathers every rank's
+columns of the step's logits over the TP group, runs the reference's check on the op's tokens and cache rows, and
+returns vLLM's False, so that the speculator's loop runs the step. Either way vLLM's tokens and cache rows stand at
+that call. A request count without a verdict is captured into a graph with vLLM's steps. Anything else is vLLM's:
+``AKLR_DISABLE=deepseek_v41_draft_markov_split@1.0`` hands every call back."""
 
 from __future__ import annotations
 
@@ -41,8 +55,22 @@ _SEEN: set[str] = set()
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the dispatcher's agreed verdict by (device, capturing, requests)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
-# the first eager call's agreed verdict by (device, requests): the op's tokens and cache rows against vLLM's
+# the first eager call's agreed verdict by (device, requests): the op's tokens and cache rows against vLLM's, or past
+# vLLM's fused steps against the op's contract
 _CHECKED: dict[tuple[torch.device, int], bool] = {}
+# the op's parameters, in order
+_NAMES = (
+    "logits",
+    "embed_weight",
+    "proj_weight",
+    "input_ids",
+    "anchor_idx",
+    "slots",
+    "positions",
+    "temperature",
+    "seeds",
+    "cache",
+)
 # a speculator -> what the op reads of its draft, or why its draft is not the op's
 _DRAFTS: weakref.WeakKeyDictionary[object, SimpleNamespace | str] = weakref.WeakKeyDictionary()
 
@@ -168,7 +196,9 @@ def _sample_sequential(spec, num_reqs, head_hidden):
     if isinstance(draft, str):
         _once(draft)
         return FallbackReason.OUT_OF_CONTRACT
-    why = fused_markov._why_not(spec, num_reqs)
+    # vLLM's other reasons to run its loop, asked of a request count its fused steps take: more requests are the
+    # wide kernel's
+    why = fused_markov._why_not(spec, min(num_reqs, fused_markov.MAX_ROWS_GFX950))
     if why is not None:
         _once(f"vLLM's fused steps decline: {why}")
         return FallbackReason.OUT_OF_CONTRACT
@@ -197,7 +227,8 @@ def _sample_sequential(spec, num_reqs, head_hidden):
         _once("the peer memory could not be set up")
         return FallbackReason.OUT_OF_CONTRACT
     if verdict is None:
-        return _first_call(spec, num_reqs, head_hidden, draft, group, args, kwargs)
+        first_call = _first_call if num_reqs <= fused_markov.MAX_ROWS_GFX950 else _first_loop_call
+        return first_call(spec, num_reqs, head_hidden, draft, group, args, kwargs)
     ranks.served(deepseek_v41_draft_markov_split, args, kwargs, _WHAT, _ID)
     return True
 
@@ -234,3 +265,52 @@ def _first_call(spec, num_reqs, head_hidden, draft, group, args, kwargs):
             num_reqs,
         )
     return theirs
+
+
+def _first_loop_call(spec, num_reqs, head_hidden, draft, group, args, kwargs):
+    """A request count's first eager call past vLLM's fused steps: the op, judged by the op's contract (the reference's
+    check) on every rank's columns of the step's logits, gathered over the TP group; then vLLM's False, so that the
+    speculator's loop runs the step and its tokens and cache stand. The request count is the op's from then on where
+    the check passed on every rank. The reference reads the slots the step writes, the rows of the others are compared
+    whole, bit for bit."""
+    logits, slots, temperature, seeds, cache = args[0], args[5], args[7], args[8], args[9]
+    before = cache.clone()
+    ranks.served(deepseek_v41_draft_markov_split, args, kwargs, _WHAT, _ID)
+    gathered = draft.tp.all_gather(logits, -1)
+    rank, n_cols = draft.tp.rank_in_group, draft.n_cols
+    try:
+        # the step's slots, renumbered in order; slot 0 is among them so that none is empty
+        used = torch.unique(slots.clamp_min(0))
+        local = torch.where(slots >= 0, torch.searchsorted(used, slots.clamp_min(0)), -1)
+        call = dict(zip(_NAMES, args))
+        call.update(slots=local, temperature=temperature[used], seeds=seeds[used], cache=before[used])
+        calls = [
+            {**call, "logits": gathered[..., p * n_cols : (p + 1) * n_cols]}
+            for p in range(draft.tp.world_size)
+        ]
+        reference = DEEPSEEK_V41_DRAFT_MARKOV_SPLIT.reference
+        failures = dict(reference.check({"tokens": kwargs["tokens"], "cache": cache[used]},
+                                        reference.reference(calls, rank), None))  # fmt: skip
+        others = torch.ones(cache.shape[0], dtype=torch.bool, device=cache.device)
+        others[used] = False
+        if not torch.equal(cache[others].view(torch.int16), before[others].view(torch.int16)):
+            failures["cache"] = "a cache row of a slot the step does not write was changed"
+    except Exception as e:
+        # a rank that cannot judge the call says no, so that the ranks still agree
+        failures = {"check": repr(e)}
+    del before
+    agreed = ranks.all_ranks(draft.first == rank * n_cols and not failures, group.cpu_group)
+    _CHECKED[(head_hidden.device, num_reqs)] = agreed
+    if failures:
+        _LOGGER.warning("aklr %s, %d requests, TP rank %d: %s", _WHAT, num_reqs, rank, failures)
+    # the verdict is every rank's: TP rank 0 says it, as a warning so that it shows at any vLLM log level
+    if rank == 0:
+        _LOGGER.warning(
+            "aklr %s serves the draft's Markov steps of %d requests"
+            if agreed
+            else "aklr %s: the tokens or draft logits of %d requests are off the op's contract on some TP rank; "
+            "they stay with vLLM's loop",
+            _WHAT,
+            num_reqs,
+        )
+    return original(_sample_sequential)(spec, num_reqs, head_hidden)

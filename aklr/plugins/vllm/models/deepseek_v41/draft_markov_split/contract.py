@@ -63,8 +63,11 @@ DEEPSEEK_V41_DRAFT_MARKOV_SPLIT = OpContract(
         "never reads a greedy request's draft logits; its other columns are unspecified). Two requests with one slot "
         "at a step leave that cache row unspecified; every other cache row is left as it is. The noise is vLLM's "
         "float32 draft Gumbel noise: murmur3 over the seed with s in its high word, the position plus 2**30 and the "
-        "token id, as a uniform u in (0, 1), then -log(-log1p(-u)). vLLM's fused launches compute each bias as a "
-        "float32 sum in their own order: the tokens and logits are theirs, bit for bit, where the op is served."
+        "token id, as a uniform u in (0, 1), then -log(-log1p(-u)). Up to 5 requests vLLM's fused launches compute "
+        "each bias as a float32 sum in their own order, and the tokens and logits are theirs, bit for bit, where the "
+        "op is served; for more, vLLM's loop takes each bias from a GEMM whose float32 sums have no fixed order, and "
+        "the op's tokens and logits are the step's within the bias's and the logit's bf16 roundings, a token whose "
+        "score is within them of the largest passing (the reference's check)."
     ),
     op_type="draft_markov_split",
     axes={

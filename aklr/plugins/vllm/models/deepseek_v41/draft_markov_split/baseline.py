@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.35.0 runs for the draft's Markov steps on ROCm with ``--monokernel`` (``fused_markov.sample_sequential``
-in ``models/deepseek_v41/amd/ops``): its logits processor's all-gather of the ranks' columns over vLLM's TP group
-(``tensor_model_parallel_all_gather``), then a launch of ``_markov_step_kernel`` a step over the whole vocabulary and
-``_markov_last_kernel``. vLLM's TP group is set up over the caller's process group on the first call."""
+"""What vLLM 0.35.0 runs for the draft's Markov steps on ROCm with ``--monokernel``: its logits processor's all-gather
+of the ranks' columns over vLLM's TP group (``tensor_model_parallel_all_gather``), then, up to the requests its fused
+steps take on gfx950 (``fused_markov.MAX_ROWS_GFX950``), ``fused_markov.sample_sequential`` in
+``models/deepseek_v41/amd/ops``: a launch of ``_markov_step_kernel`` a step over the whole vocabulary and
+``_markov_last_kernel``. For more requests ``DSparkSpeculator._sample_markov_chain``'s loop, each step: markov_w1's row
+of the previous token (``nn.Embedding``), its bias over the whole vocabulary through markov_w2 (the logits processor's
+GEMM, ``dispatch_unquantized_gemm``: hipBLASLt at these row counts), and ``gumbel_sample`` with the bias fused, which
+caches the biased logits. vLLM's TP group is set up over the caller's process group on the first call."""
+
+import functools
 
 import torch
 
@@ -43,7 +49,7 @@ class DraftMarkovSplitBaseline(DistOpBaseline):
             import triton
             from vllm.models.deepseek_v41.amd.ops import fused_markov as fm
         except ImportError as e:
-            raise NotImplementedError("vLLM's fused Markov steps need vLLM") from e
+            raise NotImplementedError("vLLM's Markov steps need vLLM") from e
 
         n_reqs, n_steps, n_cols = logits.shape
         _vllm_tp(tp_size, logits.device)
@@ -59,6 +65,10 @@ class DraftMarkovSplitBaseline(DistOpBaseline):
             if tokens is None
             else tokens
         )
+        if n_reqs > fm.MAX_ROWS_GFX950:
+            _loop(base, embed_weight, proj_weight, input_ids, anchor_idx, slots, positions, temperature, seeds, cache,
+                  tokens)  # fmt: skip
+            return {"tokens": tokens, "cache": cache}
         bufs = fm._scratch(logits.device, vocab, False)
         nb = triton.cdiv(vocab, fm.BLOCK)
         nb2 = triton.next_power_of_2(nb)
@@ -77,3 +87,43 @@ class DraftMarkovSplitBaseline(DistOpBaseline):
             last_max, last_arg, tokens, tokens.stride(0), nb, STEP=n_steps - 1, BLOCKS_POW2=nb2
         )  # fmt: skip
         return {"tokens": tokens, "cache": cache}
+
+
+@functools.cache
+def _step_cols(device, n_steps):
+    """The speculator's ``_step_cols``: each step's cache column, made once as vLLM makes it."""
+    return torch.arange(n_steps, dtype=torch.int32, device=device)
+
+
+def _loop(
+    base,
+    embed_weight,
+    proj_weight,
+    input_ids,
+    anchor_idx,
+    slots,
+    positions,
+    temperature,
+    seeds,
+    cache,
+    tokens,
+):
+    """``DSparkSpeculator._sample_markov_chain`` on vLLM's base logits, its bias fused into the sample
+    (``_fuse_markov_bias``, as for DeepSeek-V4.1-Flash's draft): the step's sample keyed by the position before the
+    sampled token and by the step's cache column."""
+    from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
+    from vllm.v1.worker.gpu.sample.gumbel import gumbel_sample
+
+    gemm = dispatch_unquantized_gemm()
+    steps = _step_cols(base.device, base.shape[1])
+    prev = input_ids[anchor_idx]
+    for i in range(base.shape[1]):
+        embed = torch.nn.functional.embedding(prev, embed_weight)
+        # the logits processor's GEMM through markov_w2's unquantized method (no TP: its weight is whole on each rank)
+        bias = gemm(None, embed, proj_weight, None)
+        draft = gumbel_sample(
+            base[:, i], slots[:, i], temperature, seeds, positions[:, i] - 1, apply_temperature=True,
+            is_drafting=True, logits_cache=cache, logits_cache_col=steps[i], use_fp64=False, bias=bias,
+        )  # fmt: skip
+        tokens[:, i] = draft
+        prev = draft
