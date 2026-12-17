@@ -30,6 +30,7 @@ __all__ = [
     "ROPE_DIM",
     "SCALE_FLOOR",
     "DsaIndexerKeyPrepareReference",
+    "DsaIndexerNopeTailReference",
     "DsaIndexerPrepareFp8Reference",
     "DsaIndexerPrepareReference",
     "fp8_scales",
@@ -321,3 +322,63 @@ class DsaIndexerKeyPrepareReference(_IndexKCacheReference):
             "index_k_cache": cache,
             "written_slots": out_cache_loc,
         }
+
+
+def _local_slots(out_cache_loc, cp_world_size, rank):
+    """(this rank's tokens, their local slots): a widened slot s is rank s % cp_world_size's, at its row
+    s // cp_world_size (sglang's dcp_local_store_loc), as Kimi-K3.1 shards index-K by token under DCP; slot 0,
+    sglang's graph padding, is no rank's."""
+    owned = (out_cache_loc > 0) & (out_cache_loc % cp_world_size == rank)
+    return owned, out_cache_loc[owned] // cp_world_size
+
+
+class DsaIndexerNopeTailReference(_IndexKCacheReference):
+    def reference(
+        self,
+        *,
+        key_gate,
+        query,
+        k_norm_weight,
+        k_norm_bias,
+        out_cache_loc,
+        index_k_cache,
+        rank,
+        cp_world_size,
+        k_norm_eps,
+        **_,
+    ):
+        """Each query head over its scale; head_weights bf16(gate * n_heads^-0.5) * that scale *
+        HEAD_DIM^-0.5; this rank's keys, LayerNorm(key) rounded to bf16, stored at their local slots, and
+        those slots, for check."""
+        n_heads = query.shape[1]
+        rows = key_gate.float()
+        k = k_norm(rows[:, :HEAD_DIM], k_norm_weight, k_norm_bias, k_norm_eps)
+        owned, slots = _local_slots(out_cache_loc, cp_world_size, rank)
+        q = query.float()
+        q_scales = fp8_scales(q)
+        gate = _bf16(rows[:, HEAD_DIM:] * n_heads**-0.5)
+        return {
+            "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
+            "head_weights": gate * q_scales * HEAD_DIM**-0.5,
+            "index_k_cache": stored_index_cache(index_k_cache, slots, k[owned], fp8_scales(k)[owned]),
+            "written_slots": slots,
+        }
+
+    def check(self, outputs, expected, schema):
+        """``_IndexKCacheReference.check``, and every byte of the cache but the stored keys' fp8 values exact once
+        a twice or half scale is restated: the cache's bound reads a scale's float32 bytes as fp8 values, under
+        which a scale four times the reference's could pass."""
+        failures = super().check(outputs, expected, schema)
+        slots = expected["written_slots"]
+        cache = restated_scale_steps(outputs["index_k_cache"], expected["index_k_cache"], slots)
+        got = cache.view(torch.uint8).reshape(-1, _PAGE_BYTES)
+        want = expected["index_k_cache"].view(torch.uint8).reshape(-1, _PAGE_BYTES)
+        is_exact = torch.ones_like(got, dtype=torch.bool)
+        page, value_columns, _ = key_columns(slots)
+        is_exact[page, value_columns] = False
+        if not torch.equal(got[is_exact], want[is_exact]):
+            failures = {
+                **failures,
+                "index_k_cache": "a stored scale or a byte no key of this rank owns differs",
+            }
+        return failures

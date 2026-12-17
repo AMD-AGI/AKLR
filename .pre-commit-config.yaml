@@ -41,6 +41,7 @@ repos:
     rev: v0.10.0.1
     hooks:
       - id: shellcheck
+        args: [-x, -P, SCRIPTDIR]
   - repo: local
     hooks:
       # Checks every recipe, not only the changed ones: a schema edit can break the others.
@@ -84,12 +85,6 @@ repos:
         language: system
         pass_filenames: false
         files: ^(aklr/core/platform/env\.py|scripts/lint/gen_env_docs\.py|docs/env\.md)$
-      - id: env-access
-        name: AKLR_* variables are declared in env.py and read through it
-        entry: python3 scripts/lint/check_env_access.py
-        language: system
-        pass_filenames: false
-        files: ^(aklr|tests)/.*\.py$
       - id: tests-layout
         name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
@@ -107,7 +102,7 @@ repos:
         entry: python3 scripts/lint/check_skills.py
         language: system
         pass_filenames: false
-        files: \.md$
+        always_run: true  # a commit that only deletes a linked file passes no file to the hook
       - id: shepherd-workflows
         name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
         entry: gh aw lint
@@ -116,3 +111,9 @@ repos:
           - secret-leak,otlp-secret-leak,job-timeout,needs-consistency,step-reference,template-injection,workflow-run-scope,permission-scope,version-check,conditional-import,private-to-public,install-scripts,allowed-labels,network-scope,push-target,tool-scope,sandbox-config,image-argument,checkout-mode,fork-association,pull-request-target-roles,safe-output-shell-expansion,firewall-ssl-bump,custom-job-detection,grader-file-io,grader-shell-file-write,pull-request-target-checkout,prompt-expression,gateway-dispatch-literals,artipacked,cache-poisoning,excessive-permissions,obfuscation,bash-case-pattern,privileged-checkout,artifact-execution
         language: system
         files: ^harness/automations/shepherd/workflows/.*\.md$
+      - id: gh-aw-compile
+        name: the shepherd's published workflows are what its sources compile to (gh extension install github/gh-aw@v1.2.2)
+        entry: scripts/lint/check_shepherd_workflows.sh
+        language: system
+        pass_filenames: false
+        files: ^(harness/automations/shepherd/(compile_workflows\.sh|workflows/.*)|\.github/(aw/.*|workflows/((shepherd|diagnose-stops|maintain-pull-requests|fortnightly-release|fortnightly-stack-upgrade|weekly-book-update)\.(md|lock\.yml)|run-on-safe\.yml|shared/.*))|\.gitattributes)$

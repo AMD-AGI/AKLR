@@ -916,20 +916,19 @@ def test_a_bf16_in_projection_is_the_bf16_ops():
     assert in_projection(SimpleNamespace(in_proj_qkvgfab=linear)) == {"in_weight": linear.weight}
 
 
-@pytest.mark.parametrize("requests", [1, 2], ids=["one_request", "two_requests"])
-def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8, requests):
-    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a step whose KDA
-    layers run the KDA launch asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the step's
-    rows among its committed schemas' Points, handed vLLM's own weight and scales, nothing copied; kimi_k3_kda_pre
-    is asked nothing."""
+def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8):
+    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a one-request step,
+    whose KDA layers run the KDA launch, asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the
+    step's rows, its committed schemas' Points, handed vLLM's own weight and scales, nothing copied;
+    kimi_k3_kda_pre is asked nothing."""
     kda_pre, layer_post = keyed_ops
-    model, plan, metadata = served_model(kda_states(), requests=requests)
+    model, plan, metadata = served_model(kda_states())
     linear = fp8_in_projection()
     model.layers[1].self_attn.in_proj_qkvgfab = linear
-    verdict = step_verdict(model, plan, metadata, requests * WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    verdict = step_verdict(model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16)
     assert verdict == (None, "", ("kimi_k3_kda_pre_fp8", "kimi_k3_layer_post"))
     assert kda_pre.calls == [] and len(keyed_fp8.calls) == len(plan.kda)
-    assert keyed_fp8.asked < keyed_fp8.points and (len(keyed_fp8.asked), len(keyed_fp8.points)) == (15, 30)
+    assert keyed_fp8.asked == keyed_fp8.points and len(keyed_fp8.asked) == 15
     call = keyed_fp8.calls[0]
     assert (
         call["in_weight"].data_ptr() == linear.weight.data_ptr() and call["in_scale"] is linear.weight_scale
@@ -967,10 +966,14 @@ def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops, wind
     ("window", "kda_pre", "packages", "kda_calls"),
     [
         (WINDOW, False, ("kimi_k3_layer_post",), 0),
-        (WINDOW, True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
         (K31_WINDOW, False, ("kimi_k3_layer_post",), 0),
+        (K31_WINDOW, True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
     ],
-    ids=["after_vllms_own_kda_attention", "after_the_kda_launch", "six_drafts_after_vllms_own_kda_attention"],
+    ids=[
+        "after_vllms_own_kda_attention",
+        "six_drafts_after_vllms_own_kda_attention",
+        "six_drafts_after_the_kda_launch",
+    ],
 )
 def test_a_two_request_steps_calls_are_points_at_twice_its_window(
     keyed_ops, window, kda_pre, packages, kda_calls
@@ -978,7 +981,8 @@ def test_a_two_request_steps_calls_are_points_at_twice_its_window(
     """A verify step of two requests is twice the window's rows: ten at Kimi-K3's recipe's four drafts, fourteen at
     Kimi-K3.1's six. Its layers' calls are fifteen other Points of each op: kimi_k3_layer_post's alone where a KDA
     layer's attention stays vLLM's own at those rows (no call of kimi_k3_kda_pre is asked about, nor are the
-    layer's states read), both ops' where the KDA launch runs there too (Kimi-K3.1 has no 14-row KDA launch)."""
+    layer's states read), both ops' where the KDA launch runs there too (Kimi-K3.1's 14 rows; Kimi-K3 has no 10-row
+    KDA launch)."""
     kda, post = keyed_ops
     model, plan, metadata = served_model(kda_states(window=window), window=window, requests=2)
     step_verdict(
@@ -1036,13 +1040,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_where_its_schemas_hold_the_rows():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's and two
     requests', 5 and 10 with Kimi-K3's recipe's four drafts, 7 and 14 with Kimi-K3.1's six. A KDA layer's attention
-    runs on kimi_k3_kda_pre at a one-request step alone: from one request's rows to two requests' the two launches
-    grow by more than vLLM's own ops do, and at two requests the layer launch is tried behind vLLM's own KDA
-    attention."""
-    assert served_rows() == (frozenset({5, 7, 10, 14}), frozenset({5, 7}))
+    runs on kimi_k3_kda_pre at the taken rows its schemas hold too (Kimi-K3's one request, Kimi-K3.1's one and two),
+    behind vLLM's own KDA attention at the others."""
+    assert served_rows() == (frozenset({5, 7, 10, 14}), frozenset({5, 7, 14}))
 
 
 @pytest.mark.parametrize(
@@ -2535,7 +2538,8 @@ def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_o
 
 
 @pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
-def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(rows, taken):
+def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(monkeypatch, rows, taken):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
 
 

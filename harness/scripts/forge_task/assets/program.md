@@ -3,7 +3,7 @@
 ## Objective
 
 Make `run` in `kernel.py` faster than AKLR's baseline on as many of the @N_WORKLOADS@ workloads below as
-possible, keeping every one of them correct: a candidate that wins on time and loses a workload is rejected.
+possible, keeping every one of them correct: a candidate that wins on time and loses a workload is rejected.@SCORED@
 
 ## Contract
 

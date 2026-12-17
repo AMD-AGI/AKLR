@@ -165,6 +165,23 @@ def test_the_pooled_rows_reach_the_op_with_their_norm(monkeypatch):
     assert run_experts(experts, output, hidden_states, topk_ids) is FallbackReason.OUT_OF_CONTRACT
 
 
+def test_at_a_row_count_of_the_moe_tails_the_routes_are_parked_without_a_mask(monkeypatch):
+    """muse_spark_moe writes every route, zeros for the other ranks' experts. At a row count the MoE tail's op has
+    (a decode step's) the routes are parked alone, as vLLM's own experts park theirs: the tail reads them all, and
+    with a mask beside them it would be vLLM's finalize."""
+    monkeypatch.setattr(api, "muse_spark_moe", Op())
+    monkeypatch.setattr(api.moe_tail, "committed_rows", lambda: frozenset({2}))
+    weight, experts = layer_weight(), experts_of()
+    hidden_states = torch.zeros(2, 4, dtype=torch.bfloat16)
+    output = torch.empty(4, 4, dtype=torch.bfloat16)
+    pool(hidden_states, weight)
+    expert_mask = torch.tensor([1, 0, 0], dtype=torch.int32)
+    assert (
+        run_experts(experts, output, hidden_states, torch.zeros(2, 2, dtype=torch.int32), expert_mask) is None
+    )
+    assert experts.parked.data_ptr() == output.data_ptr() and experts.parked_mask is None
+
+
 def test_a_deferred_norm_lost_on_the_way_ends_the_step(monkeypatch):
     """Rows other than the pooled ones reach the experts while a norm is left to them: vLLM's
     apply would run on unnormalized rows."""

@@ -333,11 +333,40 @@ def test_a_mixer_without_a_write_back_asks_no_inject_op(ops):
     assert not ops["hc_mix_inject_prefill"].asks and len(ops["hc_mix_prefill"].calls) == 1
 
 
-def test_the_decode_write_back_goes_first(ops):
-    """A count both take (a verify batch past 256 rows): the write-back takes the next mix's down projection."""
+def test_the_logits_pair_goes_first(ops):
+    """A count both take (a verify batch from the prefill ops' lowest count to 256 rows): the write-back leaves the
+    next mix's down projection to that mix, which takes the injection logits of its own write-back on the same read."""
     writer, reader = Mixer(), Mixer()
     ops["hc_mix_inject_prefill"].ask = None
     MIX(reader, streams())  # the reader's norm is now known
     _, residuals = MIX(writer, streams())
+    normed_out = streams()
+    ops["hc_combine_norm_logits_prefill"].result = (streams(), normed_out)
     COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
-    assert len(ops["hc_combine_norm_down"].calls) == 1 and not ops["hc_combine_norm_logits_prefill"].calls
+    assert not ops["hc_combine_norm_down"].calls and len(ops["hc_combine_norm_logits_prefill"].calls) == 1
+    MIX(reader, streams(), normalized_input=normed_out)
+    assert not ops["hc_mix_up"].calls and len(ops["hc_mix_inject_prefill"].calls) == 3
+
+
+def test_a_reader_without_a_write_back_takes_the_down_projection(ops):
+    """The next mix cannot take the injection logits (its mixer has no write-back): the down projection rides on the
+    write-back, as at a count the prefill ops do not take."""
+    writer, reader = Mixer(), Mixer()
+    del reader.block_inject_weight
+    ops["hc_mix_inject_prefill"].ask = None
+    MIX(reader, streams())
+    _, residuals = MIX(writer, streams())
+    COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert len(ops["hc_combine_norm_down"].calls) == 1
+
+
+def test_a_write_back_the_logits_op_does_not_take_keeps_the_down_projection(ops):
+    """The next mix could take the injection logits, but its write-back could not use them: the down projection rides
+    on this write-back, as at a count the logits pair does not take."""
+    writer, reader = Mixer(), Mixer()
+    ops["hc_mix_inject_prefill"].ask = None
+    ops["hc_combine_norm_logits_prefill"].ask = FallbackReason.NO_WORKLOAD
+    MIX(reader, streams())
+    _, residuals = MIX(writer, streams())
+    COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert len(ops["hc_combine_norm_down"].calls) == 1
