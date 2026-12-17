@@ -39,6 +39,15 @@ def run_image(framework: str) -> str:
     return ci_images()[framework]
 
 
+def stack_aiter(stack: Path | None = None) -> str:
+    """The AITER commit stack.json pins, which a recipe's "aiter": "stack" serves on."""
+    stack = Path(stack or STACK)
+    commit = json.loads(stack.read_text(encoding="utf-8")).get("aiter")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"{stack}: aiter must be a 40-hex commit")
+    return commit
+
+
 def verify_image(image: str, inspection: dict) -> dict:
     image_id = inspection.get("Id", "")
     if not pinned_image(image) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
