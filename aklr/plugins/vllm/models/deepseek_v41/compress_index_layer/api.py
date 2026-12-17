@@ -151,7 +151,8 @@ def _source(runner, layer, rows, ratio) -> tuple[str | None, object | None, obje
 
 
 def source_call(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
-                swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, left, leaves, ratio):  # fmt: skip
+                swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, left, leaves, ratio,
+                whole=False):  # fmt: skip
     """A KV source's call at ``ratio`` (its own compressor and index keys): (args, kwargs) as the source ops take
     them (``deepseek_v41_mono_compress_index_layer``'s at ratio 2, the ring's two last; the candidate source's at
     ratio 1, its pool the last), else why not (a str)."""
@@ -190,7 +191,7 @@ def source_call(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, posit
     if ratio != RATIO:
         args += (indexer.indexer_op.candidate_blocks[:rows],)
     kwargs = {
-        **handoffs(left, leaves, rows),
+        **handoffs(left, leaves, rows, whole),
         "fold": fold,
         "rows_per_request": rows,
         "topk": runner.topk,
@@ -201,12 +202,12 @@ def source_call(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, posit
     return args, kwargs
 
 
-def serve_source(op, name, runner, layer, w, x, *rest, fold, agreed, left, leaves, ratio):
+def serve_source(op, name, runner, layer, w, x, *rest, fold, agreed, left, leaves, ratio, whole=False):
     """A KV source's call (``source_call``'s, ``rest`` its arguments past x) served by ``op`` as one launch, else
     why not: vLLM's runner's outputs, its top-k into the indexer's buffer. ``agreed(op, args, kwargs, key)``: the
     ranks' verdict on the call."""
     rows = x.shape[0]
-    call = source_call(runner, layer, w, x, *rest, fold, left, leaves, ratio)
+    call = source_call(runner, layer, w, x, *rest, fold, left, leaves, ratio, whole)
     if isinstance(call, str):
         _once(call)
         return FallbackReason.OUT_OF_CONTRACT
@@ -227,11 +228,11 @@ def serve_source(op, name, runner, layer, w, x, *rest, fold, agreed, left, leave
 
 
 def serve(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
-          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves):  # fmt: skip
+          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves, whole=False):  # fmt: skip
     """The mono layer route's ratio-2 source call (``layer``'s) served as one launch, else why not (``serve_source``;
     ``left`` / ``leaves``: its hand-offs, ``index_layer.api.serve``'s)."""
     return serve_source(
         deepseek_v41_mono_compress_index_layer, "compress_index", runner, layer, w, x, residual, post_mix, res_mix,
         pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens, token_to_req, comp_cache,
-        comp_block_table, fold=fold, agreed=agreed, left=left, leaves=leaves, ratio=RATIO,
+        comp_block_table, fold=fold, agreed=agreed, left=left, leaves=leaves, ratio=RATIO, whole=whole,
     )  # fmt: skip

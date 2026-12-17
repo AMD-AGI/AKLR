@@ -34,9 +34,10 @@ ROWS, HC, HIDDEN, LAYERS = 3, 4, 8, 4
 
 @pytest.fixture(autouse=True)
 def mono_decode(monkeypatch):
-    """vLLM's mono decode module: its flush of a merged launch, none pending here."""
+    """vLLM's mono decode module: its flush of a merged launch, none pending here, and its test of a layer pair
+    whose calls vLLM hooks together (none here)."""
     module = types.ModuleType("vllm.models.deepseek_v41.amd.mono_decode")
-    module.flush = lambda: None
+    vars(module).update({"flush": lambda: None, "_hooked": lambda layer, nxt: False})
     monkeypatch.setitem(sys.modules, module.__name__, module)
 
 
@@ -232,3 +233,149 @@ def test_a_layer_without_every_copy_hands_the_row_major_weights(monkeypatch, tp_
     call, attn = asked(monkeypatch, linears(("fused_wqa_wkv", "wq_b")))
     assert call["layout"] == "moe_shuffled"
     assert call["wqkv"] is attn.wqkv and call["wqb"] is attn.wq_b and call["wob"] is attn.wo_b
+
+
+# The hand-offs around a DSpark capture. vLLM links no layer to one whose input DSpark captures (``link_layers``'
+# ``blocked``), so the call before a captured one would make its MoE's last sum itself and the captured call would read
+# it summed. Where the captured call takes the capture (its launch writes it), the route links the two: the call
+# before leaves its MoE output as partials, its FFN seam whole (the capture reads every column of the streams), and the
+# captured call sums them.
+CHAIN_ROWS, CHAIN_LAYERS = 5, 4
+API = inspect.signature(api.deepseek_v41_mono_layer)
+
+
+def weights():
+    """A ratio-0 layer's weights as vLLM's mono runner holds them (shapes the route does not read are 1-element)."""
+    t = torch.zeros
+    attn = SimpleNamespace(
+        wqkv=t(1), wqkv_scale=t(1), q_norm=t(1), kv_norm=t(1), wq_b=t(2 * 512, 1), wq_b_scale=t(1), cos_sin=t(1),
+        attn_sink=t(2), wo_a=t(1), wo_a_scale=t(1), wo_b=t(1), wo_b_scale=t(1), ratio=0,
+    )  # fmt: skip
+    return SimpleNamespace(attn=attn, **{n: t(1) for n in (
+        "hc_attn_fn", "hc_attn_scale", "hc_attn_base", "attn_norm", "hc_ffn_fn", "hc_ffn_scale", "hc_ffn_base",
+        "ffn_norm", "gate_w", "bias", "w13", "w13_s", "w2", "w2_s", "sgu", "sgu_s", "sw2", "sw2_s",
+    )})  # fmt: skip
+
+
+class MonoLayer:
+    """A ratio-0 decoder layer under vLLM's mono decode (``MonoDecodeLayer.__call__``): its call asks ``_defers``
+    whether it leaves partials, then runs the runner's forward; where that is not served, vLLM's runner's outputs."""
+
+    def __init__(self, index, runner):
+        self.index, self.runner, self.w, self.running = index, runner, weights(), False
+        self.attn = SimpleNamespace(indexer=None, compressor=None, compress_ratio=0, **linears(()))
+        self.engram = None
+        self.mono = SimpleNamespace(
+            ffn_only=False, next_layer=None, _whole_step=lambda layer, rows: (None, None, None)
+        )
+
+    def __call__(self, x, positions, input_ids, pre, post, comb, residual, hashes, mask):
+        rows, t = x.shape[0], torch.zeros
+        self.running = True
+        assert DEFERS(self.mono, self, self.runner, rows) is FallbackReason.OUT_OF_CONTRACT
+        out = FORWARD(
+            self.runner, self.w, x, residual, post, comb, pre, positions, t(rows, dtype=torch.long),
+            t(4, 64, 584, dtype=torch.uint8), t(rows, 1, 128, dtype=torch.int32), t(rows, dtype=torch.int32),
+            t(rows, dtype=torch.int32),
+        )  # fmt: skip
+        self.running = False
+        if isinstance(out, FallbackReason):
+            return x + 1, residual + 1, post, comb, pre
+        return out
+
+
+def linked(captures):
+    """CHAIN_LAYERS layers each linked to the next as vLLM's ``link_layers`` links them: none to a captured one."""
+    runner = SimpleNamespace(
+        pending=False, timeline=False, generic=False, experts=384, topk=6, tp=TP, swa_width=128,
+        device=torch.device("cpu"), merges=lambda rows: False,
+    )  # fmt: skip
+    layers = [MonoLayer(i, runner) for i in range(CHAIN_LAYERS)]
+    for layer, nxt in zip(layers, layers[1:]):
+        layer.mono.next_layer = None if nxt.index in captures else nxt
+    return Model(layers, captures)
+
+
+@pytest.fixture
+def served(monkeypatch, tp_group):
+    """The op serving every call but the captured ones where ``declined["capture"]``: each served call's arguments by
+    name, in order."""
+    calls, declined = [], {"capture": False}
+
+    class Op:
+        @staticmethod
+        def serving(*args, **kwargs):
+            call = API.bind_partial(*args, **kwargs).arguments
+            return FallbackReason.NOT_QUALIFIED if call["capture"] and declined["capture"] else object()
+
+        def __call__(self, *args, **kwargs):
+            call = API.bind_partial(*args, **kwargs).arguments
+            calls.append(call)
+            return call["x"] + 1, call["residual"] + 1, call["post"], call["comb"], call["pre"]
+
+    monkeypatch.setattr(api, "deepseek_v41_mono_layer", Op())
+    return calls, declined
+
+
+def chained(m, rows=CHAIN_ROWS):
+    """Two steps of ``rows`` rows through ``_run_layers`` (the first agrees each layer kind's verdict, kept by rows);
+    the second's outputs."""
+    torch.manual_seed(0)
+    x, residual = torch.randn(rows, HIDDEN), torch.randn(rows, HC, HIDDEN)
+    pre, post, comb = torch.rand(rows, HC), torch.rand(rows, HC, 1), torch.rand(rows, HC, HC)
+    for _ in range(2):
+        out = RUN_LAYERS(
+            m, range(CHAIN_LAYERS), x, torch.arange(rows), None, pre, post, comb, residual, None, None, rows
+        )
+    return out
+
+
+def flags(call):
+    return {n: bool(call[n]) for n in ("x_partial", "shard_in", "out_partial", "shard_out", "capture")}
+
+
+def test_the_call_before_a_capture_leaves_its_partials_whole(served):
+    calls, _ = served
+    chained(linked(captures=(2,)))
+    assert [flags(c) for c in calls[CHAIN_LAYERS:]] == [
+        {"x_partial": False, "shard_in": False, "out_partial": True, "shard_out": True, "capture": False},
+        {"x_partial": True, "shard_in": True, "out_partial": True, "shard_out": False, "capture": False},
+        {"x_partial": True, "shard_in": False, "out_partial": True, "shard_out": True, "capture": True},
+        {"x_partial": True, "shard_in": True, "out_partial": False, "shard_out": False, "capture": False},
+    ]
+
+
+def test_captured_calls_in_a_row_hand_their_partials_on_whole(served):
+    calls, _ = served
+    chained(linked(captures=(1, 2, 3)))
+    assert [flags(c) for c in calls[CHAIN_LAYERS:]] == [
+        {"x_partial": False, "shard_in": False, "out_partial": True, "shard_out": False, "capture": False},
+        {"x_partial": True, "shard_in": False, "out_partial": True, "shard_out": False, "capture": True},
+        {"x_partial": True, "shard_in": False, "out_partial": True, "shard_out": False, "capture": True},
+        {"x_partial": True, "shard_in": False, "out_partial": False, "shard_out": False, "capture": True},
+    ]
+
+
+def test_the_call_before_a_capture_the_op_declines_leaves_nothing(served):
+    calls, declined = served
+    declined["capture"] = True
+    m = linked(captures=(2,))
+    chained(m, rows=CHAIN_ROWS - 1)  # rows of its own: the ranks' verdicts are kept by rows
+    assert [flags(c) for c in calls[CHAIN_LAYERS - 1 :]] == [
+        {"x_partial": False, "shard_in": False, "out_partial": True, "shard_out": True, "capture": False},
+        {"x_partial": True, "shard_in": True, "out_partial": False, "shard_out": False, "capture": False},
+        {"x_partial": False, "shard_in": False, "out_partial": False, "shard_out": False, "capture": False},
+    ]
+    assert m.posts[-1] == 2  # vLLM's capture, made in the declined call's fallback
+
+
+def test_an_index_layers_hand_offs_into_a_capture_leave_the_seam_whole():
+    from aklr.plugins.vllm.models.deepseek_v41.index_layer.api import handoffs
+
+    left = (0, MONO_ROWS, True)
+    assert handoffs(left, True, MONO_ROWS) == {
+        "x_partial": True, "shard_in": True, "out_partial": True, "shard_out": True,
+    }  # fmt: skip
+    assert handoffs(left, True, MONO_ROWS, whole=True) == {
+        "x_partial": True, "shard_in": True, "out_partial": True, "shard_out": False,
+    }  # fmt: skip

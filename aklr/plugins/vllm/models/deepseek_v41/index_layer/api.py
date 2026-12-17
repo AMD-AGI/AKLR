@@ -96,16 +96,17 @@ def deepseek_v41_mono_index_layer(
 ): ...
 
 
-def handoffs(left, leaves, rows) -> dict[str, bool]:
+def handoffs(left, leaves, rows, whole=False) -> dict[str, bool]:
     """The hand-off flags of a call that takes ``left`` (the partials x is: (out's address, rows, sharded)) and leaves
-    its out as partials where ``leaves``, as ``deepseek_v41_mono_layer``'s route sets them."""
+    its out as partials where ``leaves`` (``whole``: its FFN seam unsharded, for a call that takes a DSpark capture),
+    as ``deepseek_v41_mono_layer``'s route sets them."""
     from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import SHARD_ROWS
 
     return {
         "x_partial": left is not None,
         "out_partial": leaves,
         "shard_in": left is not None and left[2],
-        "shard_out": leaves and rows <= SHARD_ROWS,
+        "shard_out": leaves and not whole and rows <= SHARD_ROWS,
     }
 
 
@@ -162,12 +163,12 @@ def _consumer(runner, layer, rows) -> tuple[str | None, object | None]:
 
 
 def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
-          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves):  # fmt: skip
+          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves, whole=False):  # fmt: skip
     """The mono layer route's index source call served as one launch, else why not: vLLM's runner's outputs, its
     top-k into the indexer's buffer; a source with a compressor's by ``compress_index_layer`` (ratio 2) or
     ``candidate_layer`` (ratio 1). ``agreed(op, args,
     kwargs, key)``: the ranks' verdict on the call; ``left``: the partials x is (``deepseek_v41_mono_layer``'s
-    route's), ``leaves``: whether out is left so."""
+    route's), ``leaves``: whether out is left so (``whole``: its FFN seam unsharded)."""
     rows = x.shape[0]
     layer = _layer_of(select)
     if layer is not None and layer.attn.compressor is not None:
@@ -178,7 +179,7 @@ def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions,
 
         return serve_source(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping,
                             swa_cache, swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold,
-                            agreed, left, leaves)  # fmt: skip
+                            agreed, left, leaves, whole)  # fmt: skip
     why, meta = _consumer(runner, layer, rows)
     if why is not None:
         _once(why)
@@ -208,7 +209,7 @@ def serve(runner, w, select, x, residual, post_mix, res_mix, pre_mix, positions,
         indexer.indexer_op.candidate_blocks[:rows, :CANDIDATES],
     )  # fmt: skip
     kwargs = {
-        **handoffs(left, leaves, rows),
+        **handoffs(left, leaves, rows, whole),
         "fold": fold,
         "rows_per_request": rows,
         "topk": runner.topk,

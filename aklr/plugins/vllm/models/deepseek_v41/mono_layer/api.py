@@ -20,7 +20,9 @@ layer that does not index, whose verdict the ranks agreed on at an earlier call.
 
 Where the DSpark draft captures a layer's input (``DeepseekV4Model._run_layers``), the layer's call takes the capture:
 its launch writes the mean of the streams its attention seam reads (``aux``), in place of vLLM's post and mean between
-the two layers' calls.
+the two layers' calls. vLLM links no layer to one whose input DSpark captures; where the captured call takes the
+capture, the call before it leaves its MoE output as partials for it all the same, its FFN seam whole (the capture
+reads every column of the streams).
 
 vLLM keeps a dense MXFP8 linear's weight row-major for its mono decode and, where aiter has tuned GEMMs for its shape,
 a copy in aiter's (16, 16) preshuffle (``weight_preshuffled``). A layer whose wqkv, wq_b and wo_b all have one hands
@@ -47,8 +49,12 @@ _VERDICTS: dict[tuple, FallbackReason | None] = {}
 # unread operands by device: a comb [rows, HC, HC] for a layer without a post owed, whose caller passes the first
 # pre-mix there, a layer without compressed rows' top-k and block table, and a call's aux without a capture
 _UNREAD: dict[torch.device, dict[str, torch.Tensor]] = {}
-# by vLLM runner: whether its next call leaves its MoE output as partials (``_defers``, read by ``_forward``)
-_DEFERS: dict[int, bool] = {}
+# by vLLM runner: whether its next call leaves its MoE output as partials, and whether whole (for a call that takes a
+# DSpark capture, which reads every column): ``_defers``', read by ``_forward``
+_DEFERS: dict[int, tuple[bool, bool]] = {}
+# by vLLM's mono decode layer (``MonoDecodeLayer``): the next layer, whose input DSpark captures and whose call takes
+# the capture, during the layer's call (``_run_layers``; vLLM links no layer to it)
+_CAPTURED: dict[int, object] = {}
 # by device: the partials the last served call left, (out's address, rows, sharded residual)
 _LEFT: dict[torch.device, tuple[int, int, bool]] = {}
 # by device: the DSpark capture the next call takes (``_run_layers``): (aux, vLLM's model's mhc_post)
@@ -192,11 +198,13 @@ def _verdict(key) -> FallbackReason | None | bool:
 )
 def _defers(self, layer, runner, rows):
     """Records whether the layer's call (next, on ``runner``) leaves partials for the next layer's: where vLLM hands
-    the next layer this one's outputs alone (``next_layer``), on a step the next takes whole, and the op serves the
-    next's call; and the layer's preshuffled linears. vLLM's own choice (a merged launch's) is then its
-    ``_defers``'."""
+    the next layer this one's outputs alone (``next_layer``), or the next takes a DSpark capture of them (whole,
+    ``_CAPTURED``), on a step the next takes whole, and the op serves the next's call; and the layer's preshuffled
+    linears. vLLM's own choice (a merged launch's) is then its ``_defers``'."""
     _COPIES[id(runner)] = preshuffled(layer)
-    nxt, leaves = self.next_layer, False
+    nxt, leaves, captured = self.next_layer, False, None
+    if nxt is None:
+        nxt = captured = _CAPTURED.get(id(self))
     if nxt is not None and not runner.merges(rows):
         from vllm.models.deepseek_v41.amd.mono_decode import _hooked
 
@@ -205,7 +213,6 @@ def _defers(self, layer, runner, rows):
             capturing = torch.cuda.is_current_stream_capturing()
             ratio = nxt.attn.compress_ratio
             layout = "moe_shuffled" if preshuffled(nxt) is None else "preshuffled"  # dense_linears'
-            # a linked layer's call captures nothing: vLLM links no layer to one that DSpark captures the input of
             key = (
                 runner.device,
                 rows,
@@ -214,7 +221,7 @@ def _defers(self, layer, runner, rows):
                 runner.experts,
                 runner.topk,
                 runner.swa_width,
-                False,
+                captured is not None,
                 layout,
                 capturing,
             )
@@ -222,7 +229,7 @@ def _defers(self, layer, runner, rows):
                 op = "index" if nxt.attn.compressor is None else ("candidate", "compress_index")[ratio - 1]
                 key = (op, runner.device, rows, True, layout, capturing)
             leaves = _verdict(key) is None and mono._whole_step(nxt, rows)[0] is None
-    _DEFERS[id(runner)] = leaves
+    _DEFERS[id(runner)] = (leaves, captured is not None)
     return FallbackReason.OUT_OF_CONTRACT
 
 
@@ -293,7 +300,8 @@ def _forward(
     vLLM's mono decode inputs: the step's rows of vLLM's SWA indices and top-k buffers, its caches as V4 records.
     Returns what vLLM's runner does: (out, residual, post_mix, res_mix, pre_mix), fresh tensors; out as this rank's
     partial, and the residual sharded, where ``_defers`` found the next layer's call takes them so."""
-    rows, leaves, copies = x.shape[0], _DEFERS.pop(id(self), False), _COPIES.pop(id(self), None)
+    rows, copies = x.shape[0], _COPIES.pop(id(self), None)
+    leaves, whole = _DEFERS.pop(id(self), (False, False))
     left, capture = _LEFT.pop(x.device, None), _AUX.pop(x.device, None)
     takes = left is not None and fold and left[:2] == (x.data_ptr(), rows)
     if left is not None and not takes:
@@ -309,14 +317,14 @@ def _forward(
 
         reason = serve(self, w, select, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
                        swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table, fold, _agreed,
-                       left if takes else None, leaves)  # fmt: skip
+                       left if takes else None, leaves, whole)  # fmt: skip
         if not isinstance(reason, FallbackReason):
             if leaves:
-                _LEFT[x.device] = (reason[0].data_ptr(), rows, rows <= SHARD_ROWS)
+                _LEFT[x.device] = (reason[0].data_ptr(), rows, rows <= SHARD_ROWS and not whole)
             return reason
     reason = _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
                     swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer,
-                    left if takes else None, leaves, capture, copies)  # fmt: skip
+                    left if takes else None, leaves, capture, copies, whole)  # fmt: skip
     if isinstance(reason, FallbackReason):
         if takes:
             _settle_for_vllm(x, residual, left[2])
@@ -327,9 +335,10 @@ def _forward(
 
 def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens,
            token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer, left, leaves, capture,
-           copies):  # fmt: skip
-    """``_forward``'s call served, else why not; ``left``: the partials x is, ``leaves``: whether out is left so,
-    ``capture``: the DSpark capture it takes (``_AUX``'s), ``copies``: the layer's preshuffled linears."""
+           copies, whole):  # fmt: skip
+    """``_forward``'s call served, else why not; ``left``: the partials x is, ``leaves``: whether out is left so
+    (``whole``: its FFN seam unsharded), ``capture``: the DSpark capture it takes (``_AUX``'s), ``copies``: the
+    layer's preshuffled linears."""
     why = _out_of_contract(self, select, outs, defer)
     if why is not None:
         _once(why)
@@ -355,7 +364,7 @@ def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_map
         w.hc_ffn_fn, w.hc_ffn_scale, w.hc_ffn_base, w.ffn_norm,
         w.gate_w, w.bias, w.w13, w.w13_s, w.w2, w.w2_s, w.sgu, w.sgu_s, w.sw2, w.sw2_s,
     )  # fmt: skip
-    shard = rows <= SHARD_ROWS
+    shard = rows <= SHARD_ROWS and not whole
     kwargs = {
         **optional,
         "x_partial": left is not None,
@@ -423,6 +432,15 @@ def _run_layers(self, layer_ids, hidden_states, positions, input_ids, pre_mix, p
     aux_hidden_states, final_aux_recon, ran_layers, handed = [], None, False, None
     for idx in layer_ids:
         ran_layers = True
+        captured = idx + 1 in captures and not (
+            self.decoder_replay_layers is not None and idx + 1 == self.decoder_replay_start
+        )
+        takes = (
+            captured and idx + 1 in layer_ids and _takes_capture(self.layers[idx + 1], hidden_states.shape[0])
+        )
+        mono = getattr(self.layers[idx], "mono", None)
+        if takes and mono is not None:  # the call may leave its partials for the captured call (``_defers``)
+            _CAPTURED[id(mono)] = self.layers[idx + 1]
         hidden_states, residual, post_mix, res_mix, pre_mix = self.layers[idx](
             hidden_states,
             positions,
@@ -434,14 +452,13 @@ def _run_layers(self, layer_ids, hidden_states, positions, input_ids, pre_mix, p
             engram_hashes,
             engram_mask,
         )
+        _CAPTURED.pop(id(mono), None)
         if handed is not None and _AUX.pop(handed[1].device, None) is not None:
             _capture_for_vllm(*handed)  # the call did not reach ``_forward`` (AKLR standing aside)
         handed = None
-        if idx + 1 not in captures or (
-            self.decoder_replay_layers is not None and idx + 1 == self.decoder_replay_start
-        ):
+        if not captured:
             continue
-        if idx + 1 in layer_ids and _takes_capture(self.layers[idx + 1], hidden_states.shape[0]):
+        if takes:
             from aklr.plugins.vllm.models.deepseek_v41.step_prep.head_rows import capture_rows
 
             # inside vLLM's capture, its persistent rows of the capture (its copy into them is then of nothing)

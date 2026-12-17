@@ -92,11 +92,11 @@ def deepseek_v41_mono_candidate_layer(
 
 
 def serve(runner, layer, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices,
-          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves):  # fmt: skip
+          swa_lens, token_to_req, comp_cache, comp_block_table, fold, agreed, left, leaves, whole=False):  # fmt: skip
     """The mono layer route's candidate source call (``layer``'s) served as one launch, else why not
     (``serve_source``; ``left`` / ``leaves``: its hand-offs, ``index_layer.api.serve``'s)."""
     return serve_source(
         deepseek_v41_mono_candidate_layer, "candidate", runner, layer, w, x, residual, post_mix, res_mix, pre_mix,
         positions, slot_mapping, swa_cache, swa_indices, swa_lens, token_to_req, comp_cache, comp_block_table,
-        fold=fold, agreed=agreed, left=left, leaves=leaves, ratio=1,
+        fold=fold, agreed=agreed, left=left, leaves=leaves, ratio=1, whole=whole,
     )  # fmt: skip
