@@ -441,9 +441,9 @@ model.
   target rows; their K/V is one GEMM of the three layers' K/V rows (vLLM's AITER call at a layer's M, N and K, so the
   same kernel and sums) and one launch of the three layers' norms, rotations, fp8 quantizations and cache inserts,
   where vLLM launches a GEMM, a norm and an insert a layer and throws the GEMM's `wq_a` rows away; each byte is
-  compared with vLLM's at the row count's first call. Where they differ, each layer's context K/V goes in through
-  vLLM's insert with the discarded query left unfilled. The projection's norm writes the speculator's hidden-state
-  rows itself.
+  compared with vLLM's at the first call of each row bucket (the row count's bit length). Where they differ, each
+  layer's context K/V goes in through vLLM's insert with the discarded query left unfilled. The projection's norm
+  writes the speculator's hidden-state rows itself.
 - `head_rows` (inside the target's FULL graph): the final norm and the mono layers' DSpark captures write vLLM's
   persistent rows of the capture's outputs (`ModelCudaGraphManager.hidden_states`, `aux_hidden_states`), so the
   capture's four copies into them at the end of the graph launch nothing. The mono layers' `_run_layers` route takes
@@ -452,6 +452,15 @@ model.
   kernel with a dimension of groups (`kernels.py`).
 - Each eager launch is compared with vLLM's calls byte by byte at its first call of a shape; vLLM's run where a byte
   differs. What a route holds back runs as vLLM runs it, in vLLM's order, as soon as anything else comes between.
+- A prompt's step is vLLM's in `target_inputs` (a batch with prefills) and `compressed_slots` (more tokens than the
+  requests' verifies have rows), the final norm is `head_rows`' only inside vLLM's `capture_model`, and the context
+  layers are checked once a row bucket: a prompt's step has a shape no step had before nearly every time, and a check
+  waits for the device, so the GPU then idles while the host finishes the step's prep, and the other ranks wait for
+  the slowest at the first collective (up to 8 ms of an 8192-row step). e2e TP4 at AL 4.07, 8k/1k, on one node: c48
+  12580 -> 12713 tok/s/chip (+1.1%), P90 interactivity 119.3 -> 121.9 (+2.2%); c16 8713 -> 8747 (+0.4%), P90 at par.
+  The benchmark at fixed lengths runs a server either in waves (the requests start and finish together) or staggered
+  (requests always waiting), 7% / 10% apart at c16 / c48, with and without the change: these are servers in waves
+  (median TTFT at c48 665 ms, 819 ms staggered).
 - No choice reaches a collective but the embedding's, which takes the all-reduce away: the ranks decide it together,
   once, at its first call outside a CUDA graph capture (vLLM's profile run, before the KV cache is sized), each step
   agreed over the TP group: that every rank allocated the table, then that every rank's launch leaves vLLM's bytes,

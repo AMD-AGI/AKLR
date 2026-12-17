@@ -11,7 +11,9 @@ write -1 to the rest of the buffer, from the batch's last token on (``kernels.co
 fill and the kernel leave, in one launch.
 
 What the route leaves to vLLM: a process without DeepSeek-V4.1's DSpark speculator, a call inside a CUDA graph
-capture or without a buffer, a buffer that is not one contiguous run of int64, and a shape (the requests, the tokens,
+capture or without a buffer, a buffer that is not one contiguous run of int64, a batch of more tokens than its
+requests' verifies have rows (a prompt's step, whose forward a launch less does not shorten, and whose token count is
+new at nearly every such step, where its check would wait for the device), and a shape (the requests, the tokens,
 the buffer, the ratio, block size and context-parallel layout) whose first launch did not leave every byte of the
 buffer as vLLM's fill and launch do (``checks.same_writes``).
 
@@ -63,10 +65,12 @@ def _slots(
 ):
     if ROUTE_ID in env.disabled_contracts():
         return FallbackReason.DISABLED
+    specs = draft_speculators()
     if (
         out is None
         or torch.cuda.is_current_stream_capturing()
-        or not draft_speculators()
+        or not specs
+        or num_tokens > block_table.shape[0] * (specs[0].num_speculative_steps + 1)
         or out.dtype != torch.int64
         or out.dim() != 1
         or not out.is_contiguous()

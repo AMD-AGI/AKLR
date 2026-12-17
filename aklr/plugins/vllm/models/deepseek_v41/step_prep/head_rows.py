@@ -47,6 +47,8 @@ _TARGET = ("vllm.models.deepseek_v41.amd.model", "DeepseekV4Model")
 _MANAGERS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 # by the target model's final norm: the model
 _HEADS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# whether vLLM's runner is capturing its graphs (their warmups included), where alone the final norm's route serves
+_CAPTURING = [False]
 
 
 def _target(model):
@@ -117,7 +119,11 @@ def _capture_model(self, *, profile_only=False):
         norm = getattr(target, "norm", None)
         if norm is not None:
             _HEADS[norm] = target
-    return original(_capture_model)(self, profile_only=profile_only)
+    _CAPTURING[0] = True
+    try:
+        return original(_capture_model)(self, profile_only=profile_only)
+    finally:
+        _CAPTURING[0] = False
 
 
 def _norms_alike(norm, x: torch.Tensor) -> bool:
@@ -158,7 +164,15 @@ def _norm(self, x, residual=None):
     if ROUTE_ID in env.disabled_contracts():
         return FallbackReason.DISABLED
     model = _HEADS.get(self)
-    if model is None or residual is not None or not isinstance(x, torch.Tensor) or not _norms_alike(self, x):
+    # a served step's norm (eager, as a prompt's: rows of a count no capture ran) is vLLM's: its check would wait for
+    # the device
+    if (
+        model is None
+        or not _CAPTURING[0]
+        or residual is not None
+        or not isinstance(x, torch.Tensor)
+        or not _norms_alike(self, x)
+    ):
         return FallbackReason.OUT_OF_CONTRACT
     manager = _manager(model)
     held = None if manager is None else manager.hidden_states

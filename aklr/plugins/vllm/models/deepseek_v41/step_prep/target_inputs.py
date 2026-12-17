@@ -16,8 +16,9 @@ What the route leaves to vLLM, each held call then run as vLLM runs it and in vL
 held ``expand_idx_mapping``'s rows copied into the tensors vLLM was handed):
 
 - a process without DeepSeek-V4.1's DSpark speculator, or a call inside a CUDA graph capture;
-- a call out of that order; a held ``expand_idx_mapping`` where ``prepare_prefill_inputs`` comes after it (a batch
-  with prefills; the two after it still run as one launch);
+- a call out of that order; a batch with prefills (``prepare_prefill_inputs`` comes before its positions): a prompt's
+  step, whose forward a launch less does not shorten, and whose shape is new at nearly every such step, where its
+  check would wait for the device;
 - calls that do not read the same requests, query offsets, logits' offsets and sequence lengths;
 - a shape (the requests, the logits, the blocks) whose first launch did not leave every byte of every output as vLLM's
   launches do (``checks.same_writes``).
@@ -45,6 +46,8 @@ _PREPARE = f"{_RUNNER}.GPUModelRunner.prepare_inputs"
 # the calls held back, in order: ("expand", its arguments, the rows and positions handed to vLLM),
 # ("positions", its arguments)
 _HELD: list[tuple] = []
+# whether prepare_prefill_inputs ran since the last positions: the batch being prepared has prefills
+_PREFILL = [False]
 
 
 def _release() -> None:
@@ -97,7 +100,8 @@ def _expand(idx_mapping, total_num_logits, cu_num_logits, max_expand_len):
 
 @vllm_route(_PREPARE, f"{_RUNNER}.prepare_pos_seq_lens", versions=_VERSIONS, group=_GROUP)
 def _positions(idx_mapping, query_start_loc, num_computed_tokens, pos, seq_lens):
-    if [kind for kind, *_ in _HELD] not in ([], ["expand"]) or not _taken():
+    prefill, _PREFILL[0] = _PREFILL[0], False
+    if prefill or [kind for kind, *_ in _HELD] not in ([], ["expand"]) or not _taken():
         _release()
         return FallbackReason.OUT_OF_CONTRACT
     _HELD.append(("positions", (idx_mapping, query_start_loc, num_computed_tokens, pos, seq_lens)))
@@ -114,8 +118,9 @@ def _prefill(
     prefill_len,
     num_computed_tokens,
 ):
-    """A batch with prefills: what is held runs first, then vLLM's."""
+    """A batch with prefills: what is held runs first, then vLLM's, and its positions and input ids are vLLM's."""
     _release()
+    _PREFILL[0] = True
     return FallbackReason.OUT_OF_CONTRACT
 
 

@@ -70,11 +70,12 @@ OtherDraft = type("Qwen3DFlashForCausalLM", (), {"__module__": "vllm.model_execu
 
 class Speculator(SimpleNamespace):
     """vLLM's DSparkSpeculator as a key: hashed by identity, weakly referenced; what a test leaves out is None, but
-    the target's attention groups, which are none."""
+    the target's attention groups, which are none, and its 5 drafts a request."""
 
     __hash__ = object.__hash__
     model = input_buffers = None
     target_attn_groups = ()
+    num_speculative_steps = 5
 
 
 class Builder(SimpleNamespace):
@@ -472,6 +473,17 @@ def test_the_layers_kv_is_one_gemm_of_their_kv_rows_and_one_insert(layers, mxfp8
         assert launch.slots[i] is slots[i]
     assert launch.positions is positions and launch.cos_sin is model.layers[0].attn.rotary_emb.cos_sin_cache
     assert launch.block_size == BLOCK and launch.mxfp8 is mxfp8
+
+
+def test_the_layers_one_gemm_and_insert_are_checked_once_a_row_bucket(layers):
+    model = v41_draft(layers)
+    assert PRECOMPUTE(model, *context()) is None  # 6 rows: the bucket's first call, the checks
+    layers.gemms.clear(), layers.launches.clear(), layers.vllm.inserts.clear()
+    for layer in model.layers:
+        layer.attn.fused_wqa_wkv.given.clear()
+    assert PRECOMPUTE(model, *context(rows=5)) is None  # 5 rows, the same bit length: no check
+    assert len(layers.gemms) == 1 and len(layers.launches) == 1 and layers.vllm.inserts == []
+    assert all(layer.attn.fused_wqa_wkv.given == [] for layer in model.layers)
 
 
 def test_layers_whose_one_gemm_or_insert_differs_from_vllms_are_vllms_loop(layers, caplog):
@@ -1237,15 +1249,19 @@ def test_inputs_whose_launch_differs_from_vllms_are_vllms(target, caplog):
     assert target.runs == ["expand", "positions", "combine"]
 
 
-def test_a_prefill_or_calls_of_other_requests_run_the_held_calls_first(target):
-    prepared(target, reqs=4, prefill=True)
-    target.runs.clear()
+def test_a_batch_with_prefills_or_calls_of_other_requests_are_vllms(target):
+    # a prompt's step: vLLM's calls, the held one first, and no check of its shape
     rows, _, _ = prepared(target, reqs=4, prefill=True)
-    assert target.runs == ["expand", "prefill", ("one launch", False)]
+    assert target.runs == ["expand", "prefill", "positions", "combine"]
     assert rows[0].eq(7).all() and rows[1].tolist() == list(range(24))
     target.runs.clear()
     prepared(target, reqs=4, other_rows=True)
     assert target.runs == ["expand", "positions", "combine"]
+    target.runs.clear()
+    prepared(target, reqs=4)  # the next batch, without prefills: its shape's check, then one launch
+    target.runs.clear()
+    prepared(target, reqs=4)
+    assert target.runs == [("one launch", True)]
 
 
 def test_inputs_inside_a_capture_or_with_the_route_off_are_vllms(target, monkeypatch):
@@ -1319,6 +1335,12 @@ def test_a_compressed_slot_mapping_whose_launch_differs_from_vllms_is_vllms(slot
     assert "differs from vLLM's" in caplog.text
     slots.runs.clear()
     slots_of(slots, tokens=7)
+    assert slots.runs == ["vllm"]
+
+
+def test_a_compressed_slot_mapping_of_a_prompts_step_is_vllms_unchecked(slots):
+    # 13 tokens of two requests: more than their verifies' 12 rows
+    assert slots_of(slots, tokens=13).tolist() == [5] * 13
     assert slots.runs == ["vllm"]
 
 
@@ -1658,6 +1680,14 @@ def test_captures_without_aux_rows_of_other_graphs_or_with_the_route_off_keep_vl
     env.reset_cache("AKLR_DISABLE")
     head.captured_by()
     assert len(head.copies) == 4
+
+
+def test_a_served_steps_final_norm_runs_no_check(head):
+    _, model = head.captured_by()
+    head.runs.clear()
+    # a step's row count vLLM's captures never ran: its eager norm is vLLM's, compared with nothing
+    assert FINAL_NORM(model.norm, torch.randn(ROWS + 1, HIDDEN).to(BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert head.runs == []
 
 
 def test_norms_with_a_residual_of_another_model_or_outside_a_capture_and_rows_unlike_are_vllms(head):

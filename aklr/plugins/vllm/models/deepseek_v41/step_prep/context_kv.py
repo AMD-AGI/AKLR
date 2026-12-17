@@ -44,11 +44,13 @@ the same M, N and K on it: each output element the same sum of the same products
 each layer's columns, in their order and rounding (the insert's compiled rotation included: each output one product
 fused into the other's sum), a program a token and layer, into the caches' fp8_ds_mla layout: V4's (448 fp8 and 64
 bf16 dims a token, 7 UE8M0 scales a token after the block's tokens), which the DSpark draft's caches are, or V4.1's
-MXFP8 records. Both are compared with vLLM's calls on random rows at each row count's first call outside a capture
-(``checks.verdict``), the insert into scratch caches of the same layout, byte by byte; vLLM's loop runs where any byte
-differs, for a model whose layers do not read one rotation table, insert into uint8 caches of one layout and block
-size, norm by AITER or split their linears the same way, and on a device other than gfx950 (the fp8 format the kernel
-writes).
+MXFP8 records. Both are compared with vLLM's calls on random rows at the first call outside a capture of each row
+bucket (the rows' bit length: the GEMM is vLLM's call at the same M and the insert a program a token, so a bucket's
+row counts run the same code, and a prompt's step, whose row count is new at nearly every such step, would wait for
+the device at each; ``checks.verdict``), the insert into scratch caches of the same layout, byte by byte; vLLM's
+loop runs where any byte differs, for a model whose layers do not read one rotation table, insert into uint8 caches
+of one layout and block size, norm by AITER or split their linears the same way, and on a device other than gfx950
+(the fp8 format the kernel writes).
 
 ``AKLR_DISABLE=deepseek_v41_draft_context_kv@1.0`` turns both routes off."""
 
@@ -262,7 +264,7 @@ def _scratch(caches, rows: int, block_size: int):
 
 def _batched(model, x, positions, slots) -> bool | None:
     """Whether the layers' K/V of ``x`` (the MXFP8 copy) went into their caches with one GEMM and one insert: where
-    the route is on, the model's layers take them alike, and both left vLLM's bytes at this row count's check."""
+    the route is on, the model's layers take them alike, and both left vLLM's bytes at this row bucket's check."""
     if LAYERS_ROUTE_ID in env.disabled_contracts() or not hasattr(x, "orig_shape"):
         return False
     alike = _inserts_alike(model.layers, slots)
@@ -321,7 +323,7 @@ def _batched(model, x, positions, slots) -> bool | None:
         return same_writes(scratch, vllms, ours_)
 
     if not verdict(
-        ("deepseek_v41_draft_context_layers", id(model), rows),
+        ("deepseek_v41_draft_context_layers", id(model), rows.bit_length()),
         same,
         "DSpark draft layers' K/V in one GEMM and one insert",
     ):
