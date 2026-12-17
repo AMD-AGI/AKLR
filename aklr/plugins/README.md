@@ -163,6 +163,24 @@ it changes when the host waits, not what is computed, so it has no contract and 
 - `AKLR_DISABLE=vllm_aiter_fa_host_seq_lens@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_aiter_fa_metadata.py`.
 
+## Ergo's fused boundary on long prefill steps on vLLM, a route with no op behind it
+
+`vllm/models/ergo/boundary_rows.py` (vLLM's ROCm nightly with Ergo, 0.35.0rc1.dev928). Ergo's AMD path ends each
+sublayer in `AllReduceBoundary`: the TP all-reduce of the partials and the boundary norm as one amd_kernels launch
+(`ErgoBoundaryComm.allreduce_residual_norm`) on steps of up to 16384 rows, where the entry's row tables end; a longer
+prefill step runs RCCL's all-reduce of each partial, then vLLM's Triton boundary. The kernel takes up to 32768 rows and
+treats each row alike, so the route group (on `step_rows`, the entry's blocker and its launch, all three as
+`AllReduceBoundary.__call__` calls them) runs a longer step as one launch, and a step past 32768 rows in equal blocks.
+It changes which of vLLM's paths runs, not what is computed, so it has no contract and no `aklr validate`.
+
+- Taken: a step of more than 16384 rows whose first 16384 the entry takes (8 ranks, its dtypes and layouts). Left to
+  vLLM: every step of up to 16384 rows (already fused) and a step the entry declines.
+- Checked on 8 x MI355X: the launch's rows match blocks of 16384 bit for bit and are nearer amd_kernels' fp64
+  reference than vLLM's RCCL path. 32768 rows with the shared expert: 4.32 ms against 6.18; without: 2.94 against
+  3.37. A 28.4k-row prefill step of the daily recipe: 0.77 s against 0.865.
+- `AKLR_DISABLE=ergo_boundary_rows@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_boundary_rows.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
