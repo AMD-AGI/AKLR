@@ -6,6 +6,7 @@ stand-in driver checks and times it."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import importlib.util
 import json
@@ -335,3 +336,24 @@ def test_other_campaigns_keep_a_kernel_without_tlx(tlx_task: Path, scripted, bac
     assert ran.exit_code == 0, ran.output
     assert "[tlx-rule]" not in ran.output
     assert _result(ran.output)["kept"] == 1
+
+
+def test_the_tlx_rule_skips_a_measurement_without_a_candidate(tlx_task: Path, monkeypatch):
+    """The engine's no-agent path measures the starting kernel through run_one_iteration with no changed file: a
+    tlx task may start from a kernel without TLX, such as the built-in torch GEMM."""
+    from kernel_agents.loop.runner import IterationLoop
+
+    from kernelforge.utils.iteration import AklrIterationLoop
+
+    async def measured(self, iteration):
+        return "measured"
+
+    monkeypatch.setattr(IterationLoop, "run_one_iteration", measured)
+    (tlx_task / "kernel.py").write_text(TRITON_FASTER)
+    loop = AklrIterationLoop.__new__(AklrIterationLoop)
+    loop.ic = SimpleNamespace(kernel_file=str(tlx_task / "kernel.py"))
+    loop.tlx_rule, loop._last_kept_commit, loop.best_wall_ms = True, "", None
+    loop._candidate_changed_files = set()
+    assert asyncio.run(loop.run_one_iteration(0)) == "measured"
+    loop._candidate_changed_files = {"kernel.py"}
+    assert asyncio.run(loop.run_one_iteration(1)).validation_passed is False

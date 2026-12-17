@@ -66,7 +66,9 @@ class AklrIterationLoop(IterationLoop):
     async def run_one_iteration(self, iteration: int):
         os.environ["AKLR_FORGE_INCUMBENT"] = self._last_kept_commit or ""
         os.environ["AKLR_FORGE_INCUMBENT_MS"] = repr(self.best_wall_ms) if self.best_wall_ms else ""
-        if self.tlx_rule:
+        # The engine's no-agent path measures the starting kernel here too, with no changed file: a tlx task may start
+        # from a kernel without TLX, such as the built-in torch GEMM, so only a candidate is checked.
+        if self.tlx_rule and self._candidate_changed_files:
             # A static check: a candidate that breaks the rule is never validated or timed, so it cannot be kept.
             kernel = Path(self.ic.kernel_file)
             violation = tlx_rule_violation(kernel.parent, kernel.name)
