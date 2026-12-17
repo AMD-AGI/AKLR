@@ -94,6 +94,9 @@ FUSED_MOE_BF16 = OpContract(
             description="Routing-weighted sum of the chosen experts' outputs.",
             shape=("n_tokens", "model_dim"),
             dtype=DTypeSpec(same_as_tensor="hidden_states", param_name="out_dtype"),
+            # aiter's own two CK stages read 46.2-47.7 dB against the reference at this op's first shape (model_dim
+            # 2048, inter_dim 512, 256 experts, top-8; 1-128 tokens; uniform, concentrated and skewed routing, MI355X,
+            # aiter 1bba3f6f): the shared bf16 bound, 45 dB, is within 1.2 dB of the baseline's own rounding
             error_bounds=SqnrBound(min_sqnr_db=40.0),
         )
     },
