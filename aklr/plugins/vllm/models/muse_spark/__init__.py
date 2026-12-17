@@ -4,6 +4,6 @@
 """Muse Spark on ROCm (vLLM's ``models/muse_spark/amd``), which vLLM runs uncompiled under
 breakable CUDA graphs."""
 
-from aklr.plugins.vllm.models.muse_spark import api
+from aklr.plugins.vllm.models.muse_spark import api, mono
 
-__all__ = ["api"]
+__all__ = ["api", "mono"]
