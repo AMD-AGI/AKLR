@@ -15,3 +15,9 @@
   and of tooling that does not import `aklr` (`.github/` CI, `benchmarks/utils`).
 - Run `pre-commit run` on your change before you finish, and fix what it reports in the change; do
   not add an ignore. Its hooks carry the repository's mechanical rules.
+- A change under `harness/kernelforge/` runs KernelForge's tests and forge_task's, which drive it, before you
+  finish: `pip install -e "harness/kernelforge[dev]"`, then
+  `python -m pytest harness/kernelforge/tests harness/tests/forge_task`. Fix what fails in the change; do not skip
+  or xfail a test. A behavior the change makes is tested in `harness/kernelforge/tests`. A few driver tests load a
+  kernel and need torch (the CPU build will do): without it they fail, not skip. CI runs the same command
+  (`.github/workflows/kernelforge-tests.yaml`).
