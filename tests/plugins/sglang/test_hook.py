@@ -63,7 +63,9 @@ def test_every_route_was_tested_on_the_installed_sglang():
 
 def test_every_range_ends():
     """A range open above admits sglang's next releases and Miles's next development builds untested."""
-    importlib.import_module("aklr.plugins.sglang.aiter_capture")
+    # the routes of no op package, which the plugin imports apart
+    for module in ("aiter_capture", "aiter_gemm"):
+        importlib.import_module(f"aklr.plugins.sglang.{module}")
     open_above = [
         (declared.target, v)
         for declared in hook.routes()
@@ -72,6 +74,22 @@ def test_every_range_ends():
         and not any(s.operator in ("<", "<=", "==", "===", "~=") for s in SpecifierSet(v))
     ]
     assert open_above == []
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal",
+        "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang",
+        "sglang.srt.model_executor.runner.decode_cuda_graph_runner.DecodeCudaGraphRunner.capture_one_shape",
+    ],
+)
+def test_the_ranges_from_0_5_23s_daily_build_end_at_1_0_0(target):
+    """Not Miles's 1.0.1 development builds, nor the 1.0.1 release."""
+    importlib.import_module("aklr.plugins.sglang.aiter_capture")
+    (versions,) = (declared.versions for declared in hook.routes() if declared.target == target)
+    admitted = [hook.sglang_version_matches(v, versions) for v in ("0.5.24", "1.0.0", "1.0.1.dev99", "1.0.1")]
+    assert admitted == [True, True, False, False]
 
 
 # aiter's options that pick a kernel's schedule, not its result
