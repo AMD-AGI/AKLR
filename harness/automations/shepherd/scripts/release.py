@@ -57,7 +57,7 @@ E2E_RUNS_DIR, KERNELS_SECTION_PATH, KERNELS_DATA_PATH = (
 E2E_RESULTS_PATTERN = re.compile(
     rf"{E2E_RUNS_DIR}/[^/]+/models/[^/]+/targets/[^/]+/frameworks/[^/]+/results\.json"
 )
-E2E_UTILS_PATH = REPO_ROOT / "benchmarks/perf/e2e_perf/utils.py"
+E2E_UTILS_PATH = REPO_ROOT / "benchmarks/e2e_perf/utils.py"
 E2E_SUMMARY_FIELDS = (
     "matched",
     "expected",
