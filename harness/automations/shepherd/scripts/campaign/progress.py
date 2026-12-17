@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign.runtime.campaign_io import MIN_LOOP_MINUTES
+from campaign.runtime.campaign_io import MIN_LOOP_MINUTES, SHA_PATTERN
 from github.run_on_safe import CAMPAIGN_TITLE_PATTERN, campaign_count_from_title
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -14,6 +14,7 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 MIN_POD_MINUTES = MIN_LOOP_MINUTES + 90
 REQUIRED_FIELDS = {"issue", "started", "goal", "targets"}
 OPTIONAL_FIELDS = {
+    "baseline_sha",
     "retired",
     "deadline",
     "gpu_minutes",
@@ -67,6 +68,7 @@ def read_status(request, limits, now):
     loop_hours = request.get("loop_hours", limits["loop_hours"]["min"])
     roofline_target = request.get("roofline_target", 0)
     checks = {
+        "baseline_sha": "baseline_sha" not in request or is_text(request["baseline_sha"], SHA_PATTERN),
         "issue": is_whole_number(request["issue"], 1),
         "goal": is_text(request["goal"]),
         "target slugs": all(is_text(slug, SLUG_PATTERN) for slug in slugs) and len(set(slugs)) == len(slugs),

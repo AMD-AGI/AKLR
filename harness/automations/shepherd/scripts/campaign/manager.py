@@ -299,7 +299,7 @@ def read_original_hyperloom_sha(main_sha):
     return hyperloom_sha
 
 
-def resume_errors(resume, issue, current_sha, request_status):
+def resume_errors(resume, issue, request_status):
     """Return the refusals of a resume and the revision of main its campaign started from."""
     try:
         client = GitHubClient()
@@ -321,10 +321,8 @@ def resume_errors(resume, issue, current_sha, request_status):
         main_sha = record.get("main_sha", run.get("head_sha"))
         if not isinstance(main_sha, str) or not SHA_PATTERN.fullmatch(main_sha):
             return [f"resume: run {resume['run_id']} records no revision of main"], None
-        if main_sha != current_sha:
-            compared = client.request("GET", f"/compare/{main_sha}...{current_sha}")
-            if compared.get("status") != "ahead":
-                return [f"resume: {main_sha} is not in the history of main at {current_sha}"], None
+        if main_sha != request_status.get("baseline_sha", main_sha):
+            return ["resume: the checkpoint belongs to a different baseline"], None
         checkpoint.find_artifact(client, resume["run_id"], resume["attempt"])
     except ValueError as error:
         return [f"resume: {error}"], None
@@ -458,22 +456,26 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         )
     branch_tip_shas = [fetch_branch_tip_sha(issue, campaign["start_from"]) for campaign in campaigns]
     current_sha = run_git(root, "rev-parse", "HEAD")
-    main_sha, hyperloom_sha = current_sha, config["runtime"]["hyperloom_sha"]
+    main_sha = (request_status or {}).get("baseline_sha", current_sha)
+    hyperloom_sha = config["runtime"]["hyperloom_sha"]
     resumes = [campaign["resume"] for campaign in campaigns if campaign["resume"] is not None]
     if resumes and several:
         reasons.append("a resume must be the only target of its run")
     elif resumes and request_status is not None:
-        resume_reasons, main_sha = resume_errors(resumes[0], issue, current_sha, request_status)
+        resume_reasons, main_sha = resume_errors(resumes[0], issue, request_status)
         reasons += [f"targets[0] {reason}" for reason in resume_reasons]
     if main_sha is not None and main_sha != current_sha:
         try:
+            compared = GitHubClient().request("GET", f"/compare/{main_sha}...{current_sha}")
+            if compared.get("status") != "ahead":
+                raise CampaignValidationError([f"{main_sha} is not in the history of main at {current_sha}"])
             hyperloom_sha = read_original_hyperloom_sha(main_sha)
         except (ValueError, KeyError, TypeError) as error:
-            reasons.append(f"resume: the playbook at {main_sha} names no Hyperloom commit: {error}")
+            reasons.append(f"the playbook at {main_sha} names no Hyperloom commit: {error}")
         except GitHubApiError as error:
             if error.code != 404:
                 raise
-            reasons.append(f"resume: the playbook at {main_sha} does not exist: {error}")
+            reasons.append(f"the playbook at {main_sha} does not exist: {error}")
     moved_main_sha = None if main_sha == current_sha else main_sha
     target_ranks = []
     for campaign_index, (campaign, branch_tip_sha) in enumerate(zip(campaigns, branch_tip_shas)):

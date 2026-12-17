@@ -10,13 +10,14 @@ On the `shepherd` label or manual `item_number`, read the issue, resolve targets
 comparison for each. A plan-only request gets a short plan and `shepherd:idle`. Wait for any
 open pods before rerouting. For a new optimization request:
 
-1. Write `/tmp/gh-aw/cache-memory/request.json` with the issue number, current UTC start, natural
-   language goal and ordered targets. Each target has exactly the five fields in this example.
-   Use the real schema path. Omit optional limits the user did not specify.
+1. Write `/tmp/gh-aw/cache-memory/request.json` with the UTC start, goal and ordered targets.
+   Pin `baseline_sha` with `git rev-parse HEAD`. Verify each schema at that commit.
+   Use exactly the five target fields below. Omit unspecified limits.
 
    ```json
    {
      "issue": 123,
+     "baseline_sha": "<full commit SHA>",
      "started": "2026-12-17T00:00:00Z",
      "goal": "Reach at least 1.05x geometric mean over the original for each kernel at 5 and 10 tokens",
      "campaigns_per_gpu": 4,
@@ -213,57 +214,30 @@ exploration ended. A resource limit leaves the achievable maximum unknown.
 
 ## Dashboard
 
-Use `add_comment` to maintain one replaceable snapshot in the owner's language. Update on
-acceptance, dispatch, verified results, resume, a meaningful blocker or final outcome. Combine
-changes in one update. Skip unchanged queues, individual rounds, ordinary KEEP/DISCARD and
-transient retries. When there is no other action, call `noop`.
+Maintain one `add_comment` snapshot in the owner's language. Update on acceptance, dispatch,
+resume, new verified results, blockers or completion. Otherwise use `noop` when nothing needs
+action. Keep internal IDs, paths and logs out of the visible text.
 
-For one kernel give the goal, current best verified result, status and next step. For several,
-use short names. For links use absolute HTTPS URLs only, including
-`https://github.com/<owner>/<repo>/blob/<sha>/<full-schema-path>.json` for a schema.
-Use a plain short name when the URL is uncertain. Keep the overview, goal, progress and best measured gains
-visible. Show remaining limits only when requested. For example, with the actual numbers and
-only sections that have evidence:
+Lead with the workload, goal and confirmed platform. Show remaining limits only when requested.
+For one kernel show its linked name, best verified gain, status and next step. For several:
 
-### Kernel Optimization · In progress
-
-Optimizing Kimi-K3 MLA on MI355X. Each kernel needs ≥1.05× geometric mean over its original.
-
-| Progress | Goal met | Optimizing | Pending | Blocked |
-|---|---|---|---|---|
-| 1/3 completed | 1 | 1 | 1 | 0 |
-
-| Kernel | 5 tokens | 10 tokens | GeoMean | Status | PR |
-|---|---:|---:|---:|---|---|
-| Blocks 1 | 1.08× | 1.12× | **1.10×** | Goal met | #123 |
-
-<details>
-<summary>All kernels and before → after latency</summary>
-
-| Kernel | 5 tokens (μs) | 10 tokens (μs) | GeoMean |
-|---|---:|---:|---:|
-| Blocks 1 | 54.0 → 50.0 | 67.2 → 60.0 | 1.10× |
-
-</details>
-
-<details>
-<summary>Active campaigns</summary>
-
-| Pod | Sequential kernels | GPU | Last confirmed state | Run |
-|---|---|---|---|---|
-| A | Blocks 2 | 8× MI355X | Submitted | Actions |
-
-</details>
-
-**Next** — Validate Blocks 2. *Updated Dec 17, 01:30 UTC.*
-
-Include all requested latencies in the details, with units, and show missing evidence explicitly.
-At submission link to `https://github.com/<owner>/<repo>/actions/workflows/run-on-safe.yml`.
-Use individual run and pod links when confirmed. Until the run index supplies `gpus`, omit
-the GPU count. Each target may require multiple GPUs.
-Distinguish assigned targets from kernels actually executing. Keep raw paths, internal identifiers,
-logs and scheduling fields out of visible prose. Finish with 3–5 short findings for a multi-kernel
-request, including any gap and the next decision.
+1. Summarize Total, Goal met, Assigned (including queued or executing), Pending and Blocked.
+2. Show **Campaigns** expanded from the first plan through completion. One row per target,
+   including pending targets, in stable order. Use columns Kernel, distinguishing schema
+   attributes (e.g. Bank blocks and Write bank from `attrs.n_blocks` and `attrs.write_bank`),
+   Status, best verified Speedup, Pod and PR. Sort by those attributes when planning.
+   In every row link the short Kernel name directly to
+   `https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>`.
+   Use the actual repository and full SHA. Link the Pod letter separately to its confirmed
+   Actions run. Use — for unavailable results and links.
+3. Pending means undispatched. Use Assigned once dispatched, Queued for confirmed queueing.
+   Running and Validating require evidence for that specific kernel. A running pod can have
+   several sequential assignments. Use Goal met, Stopped or Blocked as appropriate.
+4. Fold **GPU resources** and **Benchmark results** into separate `<details>` sections.
+   Show confirmed pod counts, GPU allocation, queue state and run links. Before run IDs exist,
+   link to `https://github.com/<owner>/<repo>/actions/workflows/run-on-safe.yml`.
+   Report all requested before → after latencies with units per kernel and Point.
+5. Close with the next action and snapshot time, or 3–5 short findings and any remaining gap.
 
 ## Never
 

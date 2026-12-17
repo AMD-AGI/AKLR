@@ -341,14 +341,15 @@ def test_workload_records_old_and_new_are_read(monkeypatch, extra, expected):
     assert manager.read_workload_record({"id": 9}, 1, artifacts, ["test"]) == expected
 
 
-def test_resume_pins_the_original_main_and_hyperloom(tmp_path, monkeypatch):
+@pytest.mark.parametrize("resuming", [False, True])
+def test_every_pod_pins_the_dashboard_baseline_and_hyperloom(tmp_path, monkeypatch, resuming):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
     resume = {"run_id": 70, "attempt": 2, "index": 1}
     original = PLAYBOOK.read_text().replace(config["runtime"]["hyperloom_sha"], "c" * 40).encode()
     client = FakeClient(playbook=original)
-    inputs = check_inputs(
-        monkeypatch, tmp_path, [TARGET | {"resume": resume}], record={"main_sha": "b" * 40}, client=client
-    )
+    target = TARGET | {"resume": resume} if resuming else TARGET
+    inputs = check_inputs(monkeypatch, tmp_path, [target], record={"main_sha": "b" * 40}, client=client)
+    write_request(tmp_path / "runner", REQUEST | {"baseline_sha": "b" * 40})
     checked = []
     monkeypatch.setattr(
         manager, "campaign_validation_errors", lambda *args: checked.append(args[-1]) or ([], 1)
