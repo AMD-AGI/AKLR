@@ -59,8 +59,9 @@ def _core(self, positions, x):
         self.k_norm.weight,
         self.eps,
         kv_cache,
-        attn._k_scale,
-        attn._v_scale,
+        # the layer's 0-d scales as one element (a view: graph replays read the same buffers)
+        attn._k_scale.view(1),
+        attn._v_scale.view(1),
         storage="ergo_vllm",
     )
     if isinstance(q, FallbackReason):

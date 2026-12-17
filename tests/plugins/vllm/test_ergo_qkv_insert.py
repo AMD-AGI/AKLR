@@ -92,6 +92,10 @@ def test_a_decode_step_runs_the_op_then_attention_on_the_dense_query(vllm, slidi
         32,
         256,
     )
+    scales = (lyr.attn._k_scale, lyr.attn._v_scale)
+    assert all(
+        s.shape == (1,) and s.data_ptr() == t.data_ptr() for s, t in zip(args[9:11], scales, strict=True)
+    )
     assert kwargs == {"storage": "ergo_vllm"}
     assert lyr.attn.calls == [(vllm.answer, None, None)]
 

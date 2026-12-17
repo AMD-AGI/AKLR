@@ -155,24 +155,24 @@
       "description": "The layer's paged KV cache as vLLM's AITER backend holds it: a block's tokens, each row its k then its v (bf16 on a sliding-window layer, e4m3 of value / scale on a global one). The kernel writes the step's rows and nothing else."
     },
     "k_scale": {
-      "shape": [],
+      "shape": [1],
       "dtype": "float32",
       "distribution": {
         "kind": "log_uniform",
         "log2_lo": -2,
         "log2_hi": 2
       },
-      "description": "The k cache's e4m3 scale (vLLM's _k_scale), read for an e4m3 cache alone."
+      "description": "The k cache's e4m3 scale (vLLM's 0-d _k_scale as one element), read for an e4m3 cache alone."
     },
     "v_scale": {
-      "shape": [],
+      "shape": [1],
       "dtype": "float32",
       "distribution": {
         "kind": "log_uniform",
         "log2_lo": -2,
         "log2_hi": 2
       },
-      "description": "The v cache's e4m3 scale (vLLM's _v_scale), read for an e4m3 cache alone."
+      "description": "The v cache's e4m3 scale (vLLM's 0-d _v_scale as one element), read for an e4m3 cache alone."
     }
   },
   "outputs": {

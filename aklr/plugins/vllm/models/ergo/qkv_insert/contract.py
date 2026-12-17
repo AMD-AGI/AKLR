@@ -177,8 +177,9 @@ ERGO_QKV_INSERT = OpContract(
         "kv_cache": _CACHE,
         **{
             f"{side}_scale": TensorSpec(
-                description=f"The {side} cache's e4m3 scale (vLLM's _{side}_scale), read for an e4m3 cache alone.",
-                shape=(),
+                description=f"The {side} cache's e4m3 scale (vLLM's 0-d _{side}_scale as one element), read for an e4m3 "
+                "cache alone.",
+                shape=(1,),
                 dtype=_FP32,
                 distribution=LogUniformDistribution(log2_lo="-2", log2_hi="2"),
             )
