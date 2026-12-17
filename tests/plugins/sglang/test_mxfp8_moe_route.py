@@ -65,7 +65,7 @@ def tensors(ranks=1):
 def sglang(monkeypatch):
     """The op replaced by a recording one; SGLang's runtime guards that keep a MoE on SGLang off, its switch
     of the fused SwiGLU-quantize (``sglang.srt.environ``, read at each call) as ``fused`` says, and the size
-    of its expert-parallel group as ``ranks`` says, where SGLang 0.5.23 has it: in
+    of its expert-parallel group as ``ranks`` says, where SGLang 1.0.0 has it, as 0.5.23 did: in
     ``sglang.srt.distributed.parallel_state`` only, since the package's star import leaves out the deprecated
     ``get_moe_expert_parallel_world_size``."""
     op, fused, ranks = Op(), [False], [RANKS]
