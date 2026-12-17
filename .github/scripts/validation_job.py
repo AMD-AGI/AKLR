@@ -183,7 +183,10 @@ print(*target)
 
     def validate(self) -> int:
         options = ["--base", self.env["BASE"]] if self.env.get("BASE") else []
+        env = self.validation_env.copy()
         if self.cpu:
+            # Keep rocJITsu's fault log and exit status without a GPU core file per failed replay.
+            env.setdefault("HSA_DISABLE_COREDUMP_ON_EXCEPTION", "1")
             options.extend(["--validators", "sanitize,verify", "--workers", self.env["VALIDATION_WORKERS"]])
         else:
             options.extend(["--validators", "bench"])
@@ -194,7 +197,7 @@ print(*target)
             command = ["python3", "-m", "aklr", "validate", *options, "--under", under, "--out", directory]
             if not self.cpu and not timed:
                 command.append("--no-timing")
-            code = subprocess.run(command, env=self.validation_env).returncode
+            code = subprocess.run(command, env=env).returncode
             if code:
                 print(f"::error::Validation of {under} failed (exit {code})")
             summary = summarize(directory, self.env.get(f"{name.upper()}_ARTIFACT", ""))

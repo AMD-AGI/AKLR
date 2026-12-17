@@ -1090,6 +1090,49 @@ def test_flydsl_run_only_reuses_the_binary_and_binds_the_new_launch(tmp_path, mo
     assert Path(first.isa_path).read_bytes() == Path(second.isa_path).read_bytes()
 
 
+def test_flydsl_binds_integer_addresses_only_on_the_live_launcher_branch(tmp_path):
+    pytest.importorskip("flydsl")
+    source = (
+        _RAW_POINTER_FLYDSL.split("def run(")[0]
+        .replace("out: fx.Pointer, a: fx.Pointer", "out: fx.Int64, a: fx.Int64")
+        .replace(
+            "def _rsrc(pointer):",
+            "def _rsrc(pointer):\n"
+            "    pointer = fx.inttoptr(fx.PointerType.get(fx.BFloat16.ir_type, fx.AddressSpace.Global, 16), pointer)",
+        )
+        .replace("stream: fx.Stream =", "enabled: fx.Int32, stream: fx.Stream =")
+        .replace("    copy8(out, a).launch", "    if enabled != 0:\n        copy8(out, a).launch")
+    )
+    source += """
+def run(*, a, out, **_):
+    stream = fx.Stream(torch.cuda.current_stream(a.device) if a.is_cuda else None)
+    compiled = flyc.compile(launch, 0, 0, 0, stream)
+    compiled(out.data_ptr(), a.data_ptr(), 1, stream)
+"""
+    records = _extracted(tmp_path, source)
+    assert not records[0].failure, records[0].failure
+    (record,) = records
+    assert record.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+    assert {p["array"] for p in json.loads(Path(record.capsule_path).read_text())["pointer_patches"]} == {
+        "out",
+        "a",
+    }
+    scratch = source.replace(
+        "compiled(out.data_ptr(), a.data_ptr(), 1, stream)",
+        "scratch = torch.empty(256, dtype=torch.uint8, device=a.device)\n"
+        "    base = scratch.data_ptr()\n"
+        "    compiled(base + 128, base + 64, 1, stream)",
+    )
+    (aliased,) = _extracted(tmp_path / "scratch", scratch)
+    capsule = json.loads(Path(aliased.capsule_path).read_text())
+    (storage,) = capsule["arrays"]
+    assert storage["size_bytes"] == 256
+    assert capsule["pointer_patches"] == [
+        {"offset": 0, "array": storage["name"], "byte_offset": 128},
+        {"offset": 8, "array": storage["name"], "byte_offset": 64},
+    ]
+
+
 def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_point_at(tmp_path):
     pytest.importorskip("flydsl")
     schema = OpCase.of("gemm@1.0").schema(_RAW_POINTER_FLYDSL)
