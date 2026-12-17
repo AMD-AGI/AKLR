@@ -250,11 +250,20 @@ def _shard_out(calls, call):
     return bool(call.get("shard_out") and call.get("out_partial") and len(calls) > 1 and rows <= SHARD_ROWS)
 
 
-def _front(calls, rank):
+def _wq_b(call, qr):
+    """q from q_norm's output qr: wq_b on its MXFP8, the rope dims turned (the call's heads)."""
+    cos, sin = _cos_sin(call["cos_sin"], call["positions"])
+    q = _bf(_mxfp8(qr) @ _mx_weight(call["wqb"], call["wqb_scale"]).T).unflatten(-1, (-1, 512))
+    return _bf(torch.cat((q[..., :NOPE], _rope(q[..., NOPE:], cos[:, None], sin[:, None])), dim=-1))
+
+
+def _front(calls, rank, normed_x8=False):
     """The rank's attention seam and front: (seam, q, the SWA pool with the rows' records written, q_norm's output
     qr). wqkv_a's input is
-    the MXFP8 of bf16(bf16(layer input) x norm weight), without the rstd, which q_norm and kv_norm cancel. A sharded
-    seam (shard_in) takes each rank's column slice of the streams from that rank's call."""
+    the MXFP8 of bf16(bf16(layer input) x norm weight), without the rstd, which q_norm and kv_norm cancel; with
+    ``normed_x8`` (vLLM's K1 past one token tile) the MXFP8 of the normed input. A sharded
+    seam (shard_in) takes each rank's column slice of the streams from that rank's call. A call without wq_b
+    (deepseek_v41_tokpar_front's) has no q."""
     call = calls[rank]
     device = call["residual"].device
     owners = (
@@ -265,17 +274,15 @@ def _front(calls, rank):
         for c, columns in owners
     ]
     seam = _seam(call, "", parts, _x(calls, call), call["fold"])
-    x8 = _mxfp8(_bf(_bf(seam[5]) * call["norm_weight"].float()))
+    x8 = _mxfp8(seam[4] if normed_x8 else _bf(_bf(seam[5]) * call["norm_weight"].float()))
     qkv = x8 @ _mx_weight(call["wqkv"], call["wqkv_scale"]).T
     qr = _bf(_rms_norm(_bf(qkv[:, :Q_RANK]), call["q_norm_weight"]))
     latent = _rms_norm(_bf(qkv[:, Q_RANK:]), call["kv_norm_weight"])
     cos, sin = _cos_sin(call["cos_sin"], call["positions"])
     kv = torch.cat((latent[:, :NOPE], _rope(latent[:, NOPE:], cos, sin)), dim=-1)
-    q = _bf(_mxfp8(qr) @ _mx_weight(call["wqb"], call["wqb_scale"]).T).unflatten(-1, (-1, 512))
-    q = torch.cat((q[..., :NOPE], _rope(q[..., NOPE:], cos[:, None], sin[:, None])), dim=-1)
     cache = call["swa_cache"].clone(memory_format=torch.contiguous_format)  # pages a block apart
     _write_records(cache, call["slots"], kv)
-    return seam, _bf(q), cache, qr
+    return seam, _wq_b(call, qr) if "wqb" in call else None, cache, qr
 
 
 def _topk(call):
@@ -414,10 +421,12 @@ class MonoLayerReference(DistOpReference):
     sure; a row of a near-tie route may take either route (its input a bf16 step off), so its out is only required
     finite."""
 
+    normed_x8 = False  # wqkv_a's input: the MXFP8 of the normed input (``_front``)
+
     def reference(self, calls, rank):
         call, tp = calls[rank], len(calls)
         device = call["residual"].device
-        fronts = [_front(calls, r) for r in range(tp)]
+        fronts = [_front(calls, r, self.normed_x8) for r in range(tp)]
         attention = _bf(
             sum(
                 _attention(c, q, cache, _key_table(c)).to(device)

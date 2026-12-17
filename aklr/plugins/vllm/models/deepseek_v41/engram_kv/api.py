@@ -31,7 +31,7 @@ from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.deepseek_v41.engram_kv.contract import DEEPSEEK_V41_ENGRAM_KV
 
-__all__ = ["deepseek_v41_engram_kv"]
+__all__ = ["deepseek_v41_engram_kv", "kept"]
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
@@ -58,6 +58,13 @@ _GROUPS: dict = {}
 
 @api(DEEPSEEK_V41_ENGRAM_KV)
 def deepseek_v41_engram_kv(rows0, rows1, wkv0, wkv0_scale, wkv1, wkv1_scale, tp_size=4, kv=None): ...
+
+
+def kept(engram, n_tokens: int) -> bool:
+    """Whether the op served ``engram``'s projection of the step in progress, of ``n_tokens`` tokens: its whole output
+    kept for its gate, which then runs token by token (the base ``Engram._post_wkv``), a token's write its own."""
+    kv = _KEPT.get(engram)
+    return kv is not None and kv.shape[0] == n_tokens
 
 
 def _once(message: str, level: int = logging.INFO) -> None:

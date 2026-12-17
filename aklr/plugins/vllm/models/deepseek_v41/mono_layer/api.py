@@ -18,6 +18,8 @@ partials only where vLLM hands its outputs to the next layer's call and nothing 
 write, no captured hidden state, no hook between) and the next layer's call is one the op serves: the same step, a
 layer that does not index, whose verdict the ranks agreed on at an earlier call.
 
+On a step the token-parallel route runs (``tokpar.api``: 12 to 48 rows), every layer's call is that route's.
+
 Where the DSpark draft captures a layer's input (``DeepseekV4Model._run_layers``), the layer's call takes the capture:
 its launch writes the mean of the streams its attention seam reads (``aux``), in place of vLLM's post and mean between
 the two layers' calls. vLLM links no layer to one whose input DSpark captures; where the captured call takes the
@@ -40,7 +42,7 @@ from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.deepseek_v41.mono_layer.contract import DEEPSEEK_V41_MONO_LAYER
 from aklr.plugins.vllm.models.deepseek_v41.mono_layer.reference import HC, HIDDEN, MAX_ROWS, SHARD_ROWS, TOPK
 
-__all__ = ["deepseek_v41_mono_layer", "dense_linears", "preshuffled"]
+__all__ = ["deepseek_v41_mono_layer", "dense_linears", "layer_args", "preshuffled"]
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
@@ -303,6 +305,13 @@ def _forward(
     rows, copies = x.shape[0], _COPIES.pop(id(self), None)
     leaves, whole = _DEFERS.pop(id(self), (False, False))
     left, capture = _LEFT.pop(x.device, None), _AUX.pop(x.device, None)
+    from aklr.plugins.vllm.models.deepseek_v41.tokpar.api import serve as serve_token_parallel
+
+    served = serve_token_parallel(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
+                                  swa_indices, swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, outs,
+                                  fold, select, capture, copies)  # fmt: skip
+    if served is not None:  # a layer of a token-parallel step
+        return served
     takes = left is not None and fold and left[:2] == (x.data_ptr(), rows)
     if left is not None and not takes:
         raise RuntimeError(
@@ -333,24 +342,19 @@ def _forward(
     return reason
 
 
-def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens,
-           token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer, left, leaves, capture,
-           copies, whole):  # fmt: skip
-    """``_forward``'s call served, else why not; ``left``: the partials x is, ``leaves``: whether out is left so
-    (``whole``: its FFN seam unsharded), ``capture``: the DSpark capture it takes (``_AUX``'s), ``copies``: the
-    layer's preshuffled linears."""
-    why = _out_of_contract(self, select, outs, defer)
-    if why is not None:
-        _once(why)
-        return FallbackReason.OUT_OF_CONTRACT
+def layer_args(w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens,
+               token_to_req, topk_indices, comp_cache, comp_block_table, fold, aux, copies, unread):  # fmt: skip
+    """(args, kwargs) of a layer's call from vLLM's runner's inputs (``DSV41MonoLayer.forward``'s): its tensors in
+    ``deepseek_v41_mono_layer``'s order, then aux (``unread``'s where ``aux`` is None: the call takes no capture) and
+    comp_cache where the layer is compressed (else ``unread``'s top-k and block table stand for the unread ones), the
+    ratio, fold and layout. ``copies``: the layer's preshuffled linears (``preshuffled``); ``unread``: the operands a
+    call does not read ("comb", "topk_indices", "comp_block_table", "aux"), each of at least the call's rows."""
     rows, a = x.shape[0], w.attn
-    if rows > MAX_ROWS:
-        return FallbackReason.OUT_OF_CONTRACT
-    heads, ratio, unread = a.wq_b.shape[0] // 512, a.ratio, _unread(x.device)
+    heads, ratio = a.wq_b.shape[0] // 512, a.ratio
     layout, wqkv, wqb, wob = dense_linears(a, copies)
     if not fold and res_mix.dim() != 3:  # the first layer's: the first pre-mix stands for the unread mixes
         post_mix, res_mix = pre_mix.view(rows, HC, 1), unread["comb"][:rows]
-    optional = {"aux": unread["aux"][:rows] if capture is None else capture[0]}
+    optional = {"aux": unread["aux"][:rows] if aux is None else aux}
     if ratio:
         optional["comp_cache"] = comp_cache.unsqueeze(2)
     else:
@@ -364,20 +368,38 @@ def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_map
         w.hc_ffn_fn, w.hc_ffn_scale, w.hc_ffn_base, w.ffn_norm,
         w.gate_w, w.bias, w.w13, w.w13_s, w.w2, w.w2_s, w.sgu, w.sgu_s, w.sw2, w.sw2_s,
     )  # fmt: skip
+    return args, {**optional, "ratio": ratio, "fold": fold, "layout": layout}
+
+
+def _serve(self, w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache, swa_indices, swa_lens,
+           token_to_req, topk_indices, comp_cache, comp_block_table, outs, fold, select, defer, left, leaves, capture,
+           copies, whole):  # fmt: skip
+    """``_forward``'s call served, else why not; ``left``: the partials x is, ``leaves``: whether out is left so
+    (``whole``: its FFN seam unsharded), ``capture``: the DSpark capture it takes (``_AUX``'s), ``copies``: the
+    layer's preshuffled linears."""
+    why = _out_of_contract(self, select, outs, defer)
+    if why is not None:
+        _once(why)
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = x.shape[0]
+    if rows > MAX_ROWS:
+        return FallbackReason.OUT_OF_CONTRACT
+    args, kwargs = layer_args(w, x, residual, post_mix, res_mix, pre_mix, positions, slot_mapping, swa_cache,
+                              swa_indices, swa_lens, token_to_req, topk_indices, comp_cache, comp_block_table, fold,
+                              None if capture is None else capture[0], copies, _unread(x.device))  # fmt: skip
+    ratio, layout = kwargs["ratio"], kwargs["layout"]
     shard = rows <= SHARD_ROWS and not whole
-    kwargs = {
-        **optional,
-        "x_partial": left is not None,
-        "out_partial": leaves,
-        "shard_in": left is not None and left[2],
-        "shard_out": leaves and shard,
-        "ratio": ratio,
-        "fold": fold,
-        "topk": self.topk,
-        "tp_size": self.tp,
-        "capture": capture is not None,
-        "layout": layout,
-    }
+    kwargs.update(
+        {
+            "x_partial": left is not None,
+            "out_partial": leaves,
+            "shard_in": left is not None and left[2],
+            "shard_out": leaves and shard,
+            "topk": self.topk,
+            "tp_size": self.tp,
+            "capture": capture is not None,
+        }
+    )
     capturing = torch.cuda.is_current_stream_capturing()
     key = (
         x.device,

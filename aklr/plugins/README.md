@@ -381,6 +381,34 @@ into slots through vLLM's block table itself.
 - With `--monokernel` off vLLM's standard forward runs, and the route is never reached.
 - `AKLR_DISABLE=deepseek_v41_mono_layer@1.0` turns it off.
 
+## DeepSeek-V4.1-Flash's token-parallel step on vLLM
+
+`vllm/models/deepseek_v41/tokpar/`, four ops and a route on the target's `DeepseekV4Model.forward` (vLLM 0.35.0,
+`--monokernel`, TP4 on gfx950). At 48 rows (c8, DSpark k5) vLLM's mono decode has every rank repeat the seams, norms
+and attention front of every row. On a step the ops serve, the residual stream stays token parallel from the first
+layer to the last: rank r computes the seams of its own quarter of the rows, the sublayers' sums are reduce-scattered
+to the rows' owners, and the rows every rank needs inside a layer (q's latent, the window records, the MoE's input,
+an index source's normed input and qr for vLLM's selection) go between the ranks inside its launches. What vLLM runs
+between two layers is row by row (the Engram gate, the DSpark captures, the last post, collapse and norm), so each
+rank's other rows carry what no row reads. After the last norm, one launch gathers the hidden state and the three
+captures through peer memory (`deepseek_v41_row_gather`), and the step's output is vLLM's on every rank.
+
+- `deepseek_v41_tokpar_layer`: a layer that does not index, deepseek_v41_mono_layer's computation on its own rows.
+- `deepseek_v41_tokpar_front` / `_back`: an index source's K1 and K2 around vLLM's selection; the back builds its key
+  table from the top-k vLLM selected. The front stops at q_norm and the back runs wq_b on qr, which the front hands
+  every rank for the selection anyway: q's latent no longer goes between the ranks inside K1, where its hop held wq_b
+  (a front with wq_b measured 0.97x vLLM's K1 at 48 rows; the hop now lies under the selection).
+- `deepseek_v41_row_gather`: the four tensors' own rows on every rank, one Triton launch.
+- Whole step or none: the first layer's call decides for the step. It runs token parallel where every layer runs
+  vLLM's mono decode on the step, both Engram projections were engram_kv's, the draft captures three layers'
+  inputs, and the dispatcher serves every kind of layer of the step and the gather, agreed over the TP group at a
+  kind's first call. Else every layer runs as before (the mono layer's route or vLLM's).
+- Taken: the target's steps of 48 rows (c8 at DSpark k5), as the schema files list. Measured against vLLM's
+  launches at 48 rows: a layer 1.22x to 1.33x, a front 1.34x (folded) and 1.48x, a back 1.09x (ratio 2) and 1.11x,
+  the gather 1.57x one all_gather_into_tensor. e2e TP4 at AL 4.07, 8k/1k, c8, on one node: 5868 -> 6194
+  tok/s/chip (+5.5%), P90 TPOT 2.86 -> 2.63 ms; c1, c4 and c16 at par. Not built for 24 rows (c4) or the draft's 40.
+- `AKLR_DISABLE=deepseek_v41_tokpar_layer@1.0` (or `_front`, `_back`, `deepseek_v41_row_gather@1.0`) turns it off.
+
 ## DeepSeek-V4.1-Flash's step prep on vLLM (the target's and the DSpark draft's), routes with no op behind them
 
 `vllm/models/deepseek_v41/step_prep/` (vLLM 0.35.0): what runs before the target's first layer and between the
