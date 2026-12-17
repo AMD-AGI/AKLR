@@ -737,8 +737,9 @@ def _gated_attention(
     own rounding, as (rows, heads, head_dim); then both pools as the call leaves them.
 
     Rounding points: the normalized and the rotated Q and K to BF16 (the tensors sglang
-    keeps between its kernels), the keys and values to E4M3FN in the pools, and the
-    attention output to BF16. Rows write their slots before any row attends.
+    keeps between its kernels), the keys and values to the pools' dtype (E4M3FN; a BF16 pool
+    holds them as they are), and the attention output to BF16. Rows write their slots before
+    any row attends.
     """
     qkv_dim, (kv_heads, head_dim) = projected_qkv.shape[1], key_cache.shape[1:]
     kv_width = kv_heads * head_dim
@@ -762,8 +763,8 @@ def _gated_attention(
     pool_dtype = key_cache.dtype
     key_cache = key_cache.float().clone()
     value_cache = value_cache.float().clone()
-    key_cache[cache_locations] = _rounded(keys, torch.float8_e4m3fn)
-    value_cache[cache_locations] = _rounded(values, torch.float8_e4m3fn)
+    key_cache[cache_locations] = _rounded(keys, pool_dtype)
+    value_cache[cache_locations] = _rounded(values, pool_dtype)
 
     group = heads // kv_heads
     attention = torch.empty((rows, kv_heads, group, head_dim), dtype=qkv.dtype, device=device)
@@ -829,8 +830,9 @@ class GatedAttentionReference(OpReference):
         each row's heads side by side, then both pools as the call leaves them.
 
         Rounding points: the normalized and the rotated Q and K to BF16 (the tensors sglang
-        keeps between its kernels), the keys and values to E4M3FN in the pools, the attention
-        output and the gated output to BF16. Rows write their slots before any row attends.
+        keeps between its kernels), the keys and values to the pools' dtype (E4M3FN or BF16), the
+        attention output and the gated output to BF16. Rows write their slots before any row
+        attends.
         """
         product, key_cache, value_cache = _gated_attention(**call)
         return {

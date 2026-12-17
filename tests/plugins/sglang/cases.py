@@ -1540,6 +1540,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same decode on BF16 KV pools (an unquantized checkpoint at --kv-cache-dtype auto), the
+    # heads of Qwen3.5-35B-A3B unsharded shrunk to four query heads on two KV heads
+    PointSpec(
+        contract_id="gated_attention_decode_bf16_cache@1.0",
+        axes={
+            "n_tokens": 4,
+            "qkv_dim": 3072,
+            "n_kv_heads": 2,
+            "head_dim": 256,
+            "n_slots": 320,
+            "n_positions": 64,
+            "n_offsets": 5,
+            "n_kv_tokens": 256,
+        },
+        dtypes={
+            "projected_qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "positions": "int64",
+            "cos_sin_cache": "float32",
+            "cache_locations": "int64",
+            "key_cache": "bfloat16",
+            "value_cache": "bfloat16",
+            "kv_indptr": "int32",
+            "kv_indices": "int32",
+            "gated": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # the decode Points' heads prefilling two fresh sequences of up to 32 rows
     *(
         PointSpec(
