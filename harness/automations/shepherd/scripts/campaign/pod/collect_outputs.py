@@ -46,23 +46,35 @@ def copy_as_user(uid, source, target, max_bytes):
     return True
 
 
+def is_removed(path):
+    """Whether ``path`` is confirmed gone. Root reads only whether it exists; an error is no confirmation."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    return False
+
+
 def snapshot_checkpoint(uid, source, checkpoint_dir, final=False):
     """Keep a copy of the campaign's current checkpoint and return its digest, or None without one. While the
-    campaign runs, a read that fails keeps the last copy. Once it ended, the copy is exactly the campaign's."""
+    campaign runs, a read that fails keeps the last copy. Once it ended, the copy is read again, and dropped
+    only when the campaign removed its checkpoint: a read that fails still keeps the last copy."""
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     target, kept_digest = checkpoint_dir / CHECKPOINT_FILE, checkpoint_dir / CHECKPOINT_DIGEST_FILE
     source_digest = checkpoint_dir / f"source-{CHECKPOINT_DIGEST_FILE}"
     with (checkpoint_dir / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if final:
-            kept_digest.unlink(missing_ok=True)
-            target.unlink(missing_ok=True)
-        if copy_as_user(uid, f"{source}/{CHECKPOINT_DIGEST_FILE}", source_digest, 65) and (
-            not kept_digest.is_file() or source_digest.read_bytes() != kept_digest.read_bytes()
-        ):
-            if copy_as_user(uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES):
+        if copy_as_user(uid, f"{source}/{CHECKPOINT_DIGEST_FILE}", source_digest, 65):
+            changed = not kept_digest.is_file() or source_digest.read_bytes() != kept_digest.read_bytes()
+            # A campaign stopped between writing its checkpoint and its digest leaves the older digest.
+            if (final or changed) and copy_as_user(
+                uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES
+            ):
                 # The copy may be newer than the digest read before it: keep the copy's own digest.
                 kept_digest.write_text(hashlib.sha256(target.read_bytes()).hexdigest() + "\n")
+        elif final and is_removed(f"{source}/{CHECKPOINT_DIGEST_FILE}"):
+            kept_digest.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
         return kept_digest.read_text().strip() if kept_digest.is_file() else None
 
 

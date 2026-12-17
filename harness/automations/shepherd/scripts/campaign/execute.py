@@ -221,10 +221,11 @@ def campaign_result_problem(result, label, folder):
 
 
 def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_outputs, output_dir, work_dir):
-    problems, staging = [], work_dir / "fetched"
+    """Fetch each campaign's outputs. Returns the problems and the campaigns whose every output was kept."""
+    problems, harvested, staging = [], set(), work_dir / "fetched"
     staging.mkdir()
-    for subdir, spec in zip(campaign_subdirs, specs):
-        missing = []
+    for index, (subdir, spec) in enumerate(zip(campaign_subdirs, specs)):
+        missing, kept = [], 0
         for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
             if f"out/{relative}" not in available_outputs:
@@ -249,15 +250,18 @@ def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_out
                 local_path.write_text(json.dumps(content) + "\n")
             (output_dir / subdir).mkdir(parents=True, exist_ok=True)
             os.replace(local_path, output_dir / relative)
+            kept += 1
         if missing:
             problems.append(f"out/{subdir or '.'} lacks {', '.join(missing)}")
-    return problems
+        if kept == len(CAMPAIGN_ARTIFACT_FILES):
+            harvested.add(index)
+    return problems, harvested
 
 
 def download_checkpoints(ssh_client, specs, main_sha, environ, fetch, current, checkpoint_dir, work_dir):
     """Seal the pod's checkpoint of each campaign in ``fetch`` over the one kept before, and drop the kept
-    checkpoint of each campaign not in ``current``: the pod no longer has one for it. Returns the problems
-    and the campaigns whose checkpoint could not be fetched, which keep what was sealed before."""
+    checkpoint of each campaign not in ``current``: it no longer needs one. Returns the problems and the
+    campaigns whose checkpoint could not be fetched, which keep what was sealed before."""
     if not environ.get(checkpoint.KEY_VARIABLE):
         log_message(f"{checkpoint.KEY_VARIABLE} is not set: no checkpoint is kept", to_stdout=True)
         return [], set()
@@ -327,7 +331,7 @@ def run_remote_campaigns(
         problems.append(
             f"{POD_DIR}/uid is not {CAMPAIGN_UID}: the campaigns did not run as uid {CAMPAIGN_UID}"
         )
-    problems += download_campaign_outputs(
+    output_problems, harvested = download_campaign_outputs(
         ssh_client,
         campaign_subdirs,
         specs,
@@ -335,11 +339,14 @@ def run_remote_campaigns(
         campaign / "out",
         work_dir,
     )
+    problems += output_problems
     final = {
         index for index in range(len(specs)) if f"checkpoint/{index}/{CHECKPOINT_FILE}" in available_outputs
     }
+    # A campaign whose outputs did not all arrive keeps what was sealed: it is how the campaign recovers.
+    current = final | (set(range(len(specs))) - harvested)
     problems += download_checkpoints(
-        ssh_client, specs, main_sha, environ, final, final, checkpoint_dir, work_dir
+        ssh_client, specs, main_sha, environ, final, current, checkpoint_dir, work_dir
     )[0]
     return exit_code, problems
 

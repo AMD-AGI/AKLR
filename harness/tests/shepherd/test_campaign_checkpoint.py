@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import io
+import json
 import subprocess
 import tarfile
 from pathlib import Path
@@ -166,10 +167,10 @@ def test_result_from_another_target_is_not_harvested(tmp_path):
 
     expected = {"id": "c42", "issue": "5", "target": {"schema": "gemm"}}
     output = tmp_path / "out"
-    problems = execute.download_campaign_outputs(
+    problems, harvested = execute.download_campaign_outputs(
         Pod(), [""], [expected], {"out/result.json"}, output, tmp_path
     )
-    assert problems and not (output / "result.json").exists()
+    assert problems and not harvested and not (output / "result.json").exists()
 
 
 class SealingPod:
@@ -246,6 +247,49 @@ def test_a_poll_without_the_checkpoint_keeps_the_last_one_sealed(tmp_path, monke
     assert (tmp_path / "restored.tar.gz").read_bytes() == b"round 1"
 
 
+class EndedPod:
+    """A pod whose campaign sealed ``b"round 1"``, then ended and removed its own checkpoint."""
+
+    def __init__(self, outputs_arrive):
+        self.outputs_arrive = outputs_arrive
+
+    def run_command(self, operation, command, reply, data=None):
+        if reply is execute.REPORT_REPLY:
+            listed = "".join(f"out/{name}\n" for name in execute.CAMPAIGN_ARTIFACT_FILES)
+            return reply.fullmatch(f"{execute.CAMPAIGN_UID}\n{listed}listed\n".encode())
+        return reply.fullmatch(b"launched-before\n" if reply is execute.UPLOAD_REPLY else b"started\n")
+
+    def wait_for_worker(self, name, command, reply, observe):
+        digest = hashlib.sha256(b"round 1").hexdigest()
+        observe(reply.fullmatch(f"running\n0 {digest}\n".encode()))
+        return 0
+
+    def download_file(self, remote, local):
+        if remote.endswith("/checkpoint.tar.gz"):
+            local.write_bytes(b"round 1")
+        elif not self.outputs_arrive:
+            raise execute.client.SafeRequestError("its scheduler job reached NODE_FAIL")
+        elif remote.endswith("/result.json"):
+            result = {key: CAMPAIGN[key] for key in ("id", "issue", "target")}
+            local.write_text(json.dumps(result | {"steps": []}))
+        else:
+            local.write_text("")
+
+
+@pytest.mark.parametrize(("outputs_arrive", "listing"), [(False, "[0]\n"), (True, "[]\n")])
+def test_an_ended_campaign_keeps_its_checkpoint_until_its_outputs_arrive(
+    tmp_path, monkeypatch, outputs_arrive, listing
+):
+    monkeypatch.setattr(execute, "log_message", lambda *args, **kwargs: None)
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    execute.run_remote_campaigns(
+        EndedPod(outputs_arrive), "pod-0", b"", b"", [""], [CAMPAIGN], MAIN_SHA, ENVIRON, campaign, tmp_path
+    )
+    assert (tmp_path / "checkpoints.json").read_text() == listing
+    assert (tmp_path / "checkpoint/0").exists() is not outputs_arrive
+
+
 def load_collector():
     path = EXECUTE.parent / "pod/collect_outputs.py"
     module_spec = importlib.util.spec_from_file_location("campaign_collect_outputs", path)
@@ -288,6 +332,55 @@ def test_the_pod_snapshot_keeps_the_latest_checkpoint_until_the_campaign_ends(tm
     assert (staged / "checkpoint.tar.gz").read_bytes() == b"round 2"
     assert collector.snapshot_checkpoint(1000, str(out), staged, final=True) is None
     assert not (staged / "checkpoint.tar.gz").exists()
+
+
+def write_pod_checkpoint(out, content):
+    (out / "checkpoint.tar.gz").write_bytes(content)
+    (out / "checkpoint.sha256").write_text(hashlib.sha256(content).hexdigest() + "\n")
+
+
+@pytest.mark.parametrize("unreadable", ["checkpoint.sha256", "checkpoint.tar.gz"])
+def test_a_final_read_that_fails_keeps_the_last_snapshot(tmp_path, monkeypatch, unreadable):
+    collector = load_collector()
+    failing = set()
+
+    def copy_as_user(uid, source, target, max_bytes):
+        if Path(source).name in failing:
+            return False
+        target.write_bytes(Path(source).read_bytes())
+        return True
+
+    monkeypatch.setattr(collector, "copy_as_user", copy_as_user)
+    out, staged = tmp_path / "out", tmp_path / "staged"
+    out.mkdir()
+    write_pod_checkpoint(out, b"round 1")
+    collector.snapshot_checkpoint(1000, str(out), staged)
+    write_pod_checkpoint(out, b"finalized")
+    failing.add(unreadable)
+    assert collector.snapshot_checkpoint(1000, str(out), staged, final=True) == (
+        hashlib.sha256(b"round 1").hexdigest()
+    )
+    assert (staged / "checkpoint.tar.gz").read_bytes() == b"round 1"
+
+
+def test_a_final_read_takes_the_campaigns_own_checkpoint(tmp_path, monkeypatch):
+    collector = load_collector()
+
+    def copy_as_user(uid, source, target, max_bytes):
+        target.write_bytes(Path(source).read_bytes())
+        return True
+
+    monkeypatch.setattr(collector, "copy_as_user", copy_as_user)
+    out, staged = tmp_path / "out", tmp_path / "staged"
+    out.mkdir()
+    write_pod_checkpoint(out, b"round 1")
+    collector.snapshot_checkpoint(1000, str(out), staged)
+    # A campaign stopped between writing its checkpoint and its digest leaves the older digest.
+    (out / "checkpoint.tar.gz").write_bytes(b"round 2")
+    assert collector.snapshot_checkpoint(1000, str(out), staged, final=True) == (
+        hashlib.sha256(b"round 2").hexdigest()
+    )
+    assert (staged / "checkpoint.tar.gz").read_bytes() == b"round 2"
 
 
 class Artifacts:
