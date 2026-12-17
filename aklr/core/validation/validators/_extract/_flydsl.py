@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import gc
 import hashlib
 import math
@@ -166,7 +167,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                 for value in runtime
             ]
             if not any(addresses):
-                return [runtime, None, allocations() or list(self._cpu_ranges.items())]
+                return [runtime, None, allocations(), self._pointer_ranges.copy()]
             live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
             pointed = [
                 max((t for t in live if t.data_ptr() == address), key=lambda t: t.numel(), default=None)
@@ -177,7 +178,8 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             return [
                 [value if tensor is None else tensor for value, tensor in zip(runtime, pointed, strict=True)],
                 None,
-                allocations() or list(self._cpu_ranges.items()),
+                allocations(),
+                self._pointer_ranges.copy(),
             ]
 
         def compile_launches(function: Any, own_args: Any, kwargs: Any) -> bool:
@@ -219,18 +221,27 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         JitFunction._compile_or_execute = recording
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
-        return [
-            self._launch_fields(
-                found["kernel"],
-                isa_path,
-                lambda found=found, isa_path=isa_path, runtime=runtime, allocated=allocated: self._launch(
-                    found, isa_path, runtime, allocated, tensors, mutable
-                ),
-            )
-            for runtime, modules, allocated in self._calls
-            for module, isa_path in modules
-            for found in _LAUNCH.finditer(_launcher_ir(module, runtime))
-        ]
+        records = []
+        for runtime, modules, allocated, ranges in self._calls:
+            for module, isa_path in modules:
+                for found in _LAUNCH.finditer(_launcher_ir(module, runtime)):
+                    launch = functools.partial(
+                        self._launch, found, isa_path, runtime, allocated, ranges, tensors, mutable
+                    )
+                    record = self._launch_fields(found["kernel"], isa_path, launch)
+                    records.append(record)
+                    if record.get("failure"):
+                        self._remember_workspaces(found["args"], runtime)
+        return records
+
+    def _remember_workspaces(self, operands: str, runtime: list[Any]) -> None:
+        for index in map(int, re.findall(r"%arg(\d+)\s*:", operands)):
+            if index < len(runtime):
+                value = runtime[index]
+                if hasattr(value, "data_ptr"):
+                    self._workspaces.add(value.data_ptr())
+                elif isinstance(value, int):
+                    self._workspaces.add(value)
 
     def _binary(self, compiled: str) -> Path:
         from flydsl._mlir import ir
@@ -254,6 +265,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         isa_path: Path,
         runtime: list[Any],
         allocated: list[tuple[int, int]],
+        ranges: dict[int, int],
         tensors: dict[str, Any],
         mutable: set[str],
     ) -> KernelLaunch:
@@ -276,7 +288,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             tensors,
             mutable,
             self._workspaces,
-            allocated,
+            allocated or list(ranges.items()),
         )
         explicit = list(launch.explicit)
         for operand in re.split(r",\s*(?=%)", found["args"]):
@@ -322,8 +334,9 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                             )
                         struct.pack_into(f"<{len(packed)}I", launch.data, layout_offset, *packed)
             elif kind == "by_value" and isinstance(value, (int, float)) and width in (4, 8):
-                if width == 8 and isinstance(value, int) and value > 0 and launch.address(offset, value):
-                    continue
+                if width == 8 and isinstance(value, int) and value > 0:
+                    if launch.address(offset, value, ranges):
+                        continue
                 launch.value(offset, width, value)
             else:
                 raise ValueError(f"{name}: a {width}-byte {kind} kernel argument for {type(value).__name__}")

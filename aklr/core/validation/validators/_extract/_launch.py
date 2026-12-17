@@ -11,7 +11,7 @@ import struct
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
 __all__ = ["CAPSULE_LIMIT_BYTES", "KernelLaunch", "allocations", "kernel_arguments"]
@@ -99,6 +99,7 @@ class KernelLaunch:
         self._fresh: set[int] = set()
         self._pointers: dict[int, str] = {}
         self._scratch: dict[str, tuple[int, int, int]] = {}
+        self._expired: set[str] = set()
         self._unnamed: dict[int, str] = {}
         self._live: list[Any] | None = None
         self._blocks = allocated
@@ -144,15 +145,6 @@ class KernelLaunch:
         self._extents[array] = words * tensor.element_size()
         if known is not None or tensor.data_ptr() not in self._workspaces:
             self._sources[array] = (tensor, words)
-        if (
-            known is not None
-            and self._arrays[array]["kind"] == "in"
-            and dtype == "i32"
-            and words <= _CONTENTS_LIMIT
-        ):
-            self._arrays[array]["contents"] = tensor.as_strided(
-                (words,), (1,), tensor.storage_offset()
-            ).tolist()
         self._pointers[offset] = array
         struct.pack_into("<Q", self.data, offset, tensor.data_ptr())
 
@@ -167,7 +159,7 @@ class KernelLaunch:
                     if address := struct.unpack_from("<Q", self.data, at)[0]:
                         self.address(at, address)
 
-    def address(self, offset: int, address: int) -> bool:
+    def address(self, offset: int, address: int, ranges: dict[int, int] | None = None) -> bool:
         tensor = next((t for t in self._tensors.values() if t.data_ptr() == address), None)
         if tensor is None:
             if self._live is None:
@@ -185,6 +177,10 @@ class KernelLaunch:
             self.tensor(offset, tensor)
             return True
         block = next((b for b in self._allocations() if b[0] <= address < b[1]), None)
+        if block is None and ranges:
+            block = next((b for b in ranges.items() if b[0] <= address < b[1]), None)
+            if block is not None:
+                self._expired.add(self._unnamed_array(address, offset))
         if block is None:
             return False
         start, end = block
@@ -212,8 +208,19 @@ class KernelLaunch:
         else:
             raise ValueError(f"a {width}-byte kernel argument for {type(value).__name__}")
 
-    def fields(self) -> dict[str, Any]:
+    def fields(self, pending: dict[str, Callable[[], None]]) -> dict[str, Any]:
         self._workspaces |= self._fresh
+        for name, (tensor, words) in self._sources.items():
+            array = self._arrays[name]
+            if (
+                name in self._tensors
+                and array["kind"] == "in"
+                and array["dtype"] == "i32"
+                and words <= _CONTENTS_LIMIT
+            ):
+                if name in pending:
+                    pending[name]()
+                array["contents"] = tensor.as_strided((words,), (1,), tensor.storage_offset()).tolist()
         params: list[dict[str, Any]] = []
         offset = 0
         while offset < len(self.data):
@@ -240,11 +247,18 @@ class KernelLaunch:
         uninitialized: set[str] | None = None,
         pending: dict[str, Callable[[], None]] | None = None,
         device_inputs: set[str] | None = None,
+        empty_storage: Collection[Any] = (),
     ) -> dict[str, Any]:
         import torch
 
+        if self._expired:
+            names = ", ".join(sorted(self._expired))
+            return {"capsule_skip_reason": f"capsule: {names} released before the launch"}
         sources = {
-            name: source for name, source in self._sources.items() if name not in (uninitialized or ())
+            name: source
+            for name, source in self._sources.items()
+            if name not in (uninitialized or ())
+            and not (name in self._unnamed.values() and source[0].untyped_storage() in empty_storage)
         }
 
         unknown = [

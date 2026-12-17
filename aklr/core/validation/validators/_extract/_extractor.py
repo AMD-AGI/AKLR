@@ -12,6 +12,7 @@ import signal
 import struct
 import subprocess
 import traceback
+import weakref
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -58,7 +59,8 @@ class IsaExtractor(Registrable):
         self._capsules = itertools.count()
         self._pending: dict[str, Callable[[], None]] = {}
         self._device_inputs: set[str] = set()
-        self._cpu_ranges: dict[int, int] = {}
+        self._pointer_ranges: dict[int, int] = {}
+        self._empty_storage: weakref.WeakSet[Any] = weakref.WeakSet()
 
     @staticmethod
     def environment(arch: str, directory: Path) -> dict[str, str]:
@@ -87,7 +89,7 @@ class IsaExtractor(Registrable):
         code_object = isa_path.with_suffix(".hsaco")
         try:
             launched = launch()
-            fields["launch"] = launched.fields()
+            fields["launch"] = launched.fields(self._pending)
         except (ValueError, LookupError, AttributeError, TypeError, struct.error, OSError) as e:
             fields["failure"] = f"launch: {' '.join(str(e).split())[:300]}"
         except subprocess.CalledProcessError as e:
@@ -105,6 +107,7 @@ class IsaExtractor(Registrable):
                 self._uninitialized,
                 self._pending,
                 self._device_inputs,
+                self._empty_storage,
             )
         except Exception as e:  # noqa: BLE001 -- a launch sanitize cannot replay is still verified
             capsule = {
@@ -113,20 +116,33 @@ class IsaExtractor(Registrable):
         return fields | capsule
 
     def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
-        if device != "cpu":
-            return self._invoke_with_inputs(workload, device, tensors)
-
         import torch
 
-        ranges = self._cpu_ranges
+        ranges = self._pointer_ranges
+        empty = self._empty_storage
 
         class Capture(torch.overrides.TorchFunctionMode):
             def __torch_function__(self, func, types, args=(), kwargs=None):
+                result = func(*args, **(kwargs or {}))
                 if func is torch.Tensor.data_ptr:
                     storage = args[0].untyped_storage()
                     start = storage.data_ptr()
                     ranges[start] = start + storage.nbytes()
-                return func(*args, **(kwargs or {}))
+                elif func in (torch.empty, torch.empty_like, torch.empty_strided):
+                    empty.add(result.untyped_storage())
+                elif (
+                    empty
+                    and torch.is_tensor(result)
+                    and (
+                        (kwargs or {}).get("out") is result
+                        or func.__name__.endswith("_")
+                        and not func.__name__.startswith("__")
+                    )
+                ):
+                    empty.discard(result.untyped_storage())
+                elif func is torch.Tensor.__setitem__:
+                    empty.discard(args[0].untyped_storage())
+                return result
 
         with Capture():
             self._invoke_with_inputs(workload, device, tensors)
@@ -144,7 +160,7 @@ class IsaExtractor(Registrable):
         for name, distribution in workload.distributions.items():
             dtype = semantics.torch_dtypes(point.dtypes[name])[0]
             if (
-                distribution["kind"] == "finite"
+                distribution["kind"] in ("finite", "log_uniform")
                 and dtype.is_floating_point
                 and not contract.inputs[name].mutable
             ):
@@ -168,19 +184,22 @@ class IsaExtractor(Registrable):
         for fact in contract.layout_variants.by_name[point.layout_variant_name].detect_facts:
             fact.location.set_on_tensor(tensors, fact.name, fact.expected_value)
         remaining = {name: spec for name, spec in workload.distributions.items() if name not in metadata}
-        names = {id(tensor): name for name, tensor in tensors.items()}
+        names = {tensor.untyped_storage(): name for name, tensor in tensors.items()}
         pending = self._pending
 
         def read(value: Any) -> None:
             if isinstance(value, (list, tuple, dict)):
                 for item in value.values() if isinstance(value, dict) else value:
                     read(item)
-            elif (name := names.get(id(value))) in pending:
+            elif torch.is_tensor(value) and (name := names.get(value.untyped_storage())) in pending:
                 pending[name]()
 
         class DrawOnRead(torch.overrides.TorchFunctionMode):
             def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func is torch.Tensor.contiguous and args[0].is_contiguous(**(kwargs or {})):
+                    return func(*args, **(kwargs or {}))
                 if pending and func not in (
+                    torch.Tensor.view,
                     torch.Tensor.data_ptr,
                     torch.Tensor.numel,
                     torch.Tensor.shape.__get__,

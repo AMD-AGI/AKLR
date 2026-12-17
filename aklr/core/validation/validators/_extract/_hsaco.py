@@ -50,7 +50,7 @@ class HsacoIsaExtractor(IsaExtractor, name="hsaco"):
                     [*block, 1, 1][:3],
                     bytes(kernarg),
                     shared_memory,
-                    allocations() or list(self._cpu_ranges.items()),
+                    allocations() or list(self._pointer_ranges.items()),
                 )
             )
 
