@@ -34,6 +34,10 @@ AKLR delivers for the op's other shapes. The first candidate is the nearest whol
 these workloads before any kernel of your own; one in another language is read for its structure. The book's entry
 page says how to go on from there: `@AKLR_ROOT@/harness/skills/kernel-optimization-book/SKILL.md` § The book over a
 run.
+A ported kernel too must not depend on the other workgroups of its launch being resident: a split-K fold or hand-off
+that polls another workgroup's flag hangs or changes its answer on a stream limited to a few CUs. Make it wait-free as
+`@AKLR_ROOT@/harness/skills/kernel-optimization-book/gemm/wait_free_fold.md` § How to write it says. A round whose
+kernel's workgroups hand results to each other ends only after `python driver.py --stress` passes every workload.
 A round that is reverted keeps an unfinished structure under `forge_experiments/wip/<name>/`, which the revert does
 not touch.
 
