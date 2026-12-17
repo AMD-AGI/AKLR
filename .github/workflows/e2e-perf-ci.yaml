@@ -44,10 +44,10 @@ permissions:
 
 concurrency:
   # Not AgentX's group: a group holds one pending run, so sharing it would let a scheduled run replace a
-  # queued AgentX run. Ignored PR events and refused manual runs must not replace a requested run either.
+  # queued AgentX run. Ignored PR events and manual runs off main must not replace a requested run either.
   # Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
-  # The allowlist here must match benchmarks/allowlist.yaml (a test checks it); the plan job still
-  # authorizes against main's.
+  # A group cannot read files, so who may run is left to the plan job, which authorizes against main's
+  # benchmarks/allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -56,10 +56,7 @@ concurrency:
          github.event.label.name == 'ci:priority-high') &&
         format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
-        github.event_name == 'workflow_dispatch' &&
-        (github.ref != 'refs/heads/main' ||
-         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
-                   github.triggering_actor)) &&
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
         format('e2e-perf-refused-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'e2e-perf-schedule' ||
         'e2e-perf' }}
@@ -253,6 +250,8 @@ jobs:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: sweep-${{ matrix.job_index }}
           SAFE_WORKSPACE_STORAGE: readonly
+          # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
           TIMEOUT_MINUTES: 960
           SAFE_TIMEOUT_MINUTES: 1080

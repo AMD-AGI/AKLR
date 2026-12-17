@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import json
-import re
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_reci
 from e2e_perf.runtime import server_env, switches
 from e2e_perf.utils import read_into_page_cache
 from utils.files import read_json
-from utils.gh import ConfigError, load_reviewers
+from utils.gh import ConfigError
 from utils.image import ci_images
 
 COMMIT = "c" * 40
@@ -136,9 +138,8 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
 
 
 def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
-    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images, not on the Kimi-K3.1 image: on vLLM with
-    stack.json's AITER, on SGLang with the image's (stack.json's AITER has its headers where SGLang 1.0.0's
-    sparse MLA decode build does not look for them)."""
+    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images with stack.json's AITER, not on the Kimi-K3.1
+    image (on SGLang, its recipe's command links the AITER headers where SGLang 1.0.0's JIT builds look for them)."""
     manifest = run_plan(tmp_path, "--models", "kimik31pro-fp4")
     assert sorted(g["framework"]["id"] for g in manifest["groups"]) == ["sglang", "vllm"]
     images = ci_images()
@@ -148,8 +149,7 @@ def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
         spec = read_json(
             tmp_path / f"plan/models/kimik31pro-fp4/targets/mi355x/frameworks/{framework}/plan.json"
         )
-        aiter = {"sglang": "image", "vllm": "stack"}[framework]
-        assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == aiter
+        assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == "stack"
         assert spec["weights"] == {
             "repo": "moonshotai/Kimi-K3.1-Pro",
             "revision": "d9e99b0792a5e93b78ea9bea62a68167e36ddd9e",
@@ -174,6 +174,51 @@ def test_kimi_k31_pro_recipes_pin_their_drafts():
     }
 
 
+@pytest.mark.parametrize(
+    ("layout", "first", "second"),
+    [
+        ("aiter_meta/csrc", "{site}/csrc -> aiter_meta/csrc", "skipped, {site}/csrc exists"),
+        ("csrc", "skipped, {site}/csrc exists", "skipped, {site}/csrc exists"),
+    ],
+    ids=["pip-install", "source-checkout"],
+)
+def test_kimi_k31_pro_on_sglang_puts_aiters_headers_where_sglang_looks(tmp_path, layout, first, second):
+    """The SGLang recipe's bash wrapper links <site-packages>/csrc to a pip-installed AITER's aiter_meta/csrc, where
+    SGLang 1.0.0's JIT looks for AITER's headers, leaves a source checkout's csrc as it is, and hands the server its
+    arguments unchanged, on every start."""
+    (group,) = groups(load_config(), models="kimik31pro-fp4", frameworks="sglang")
+    command = load_recipe(group)["launch"]["command"]
+    assert command[:2] == ["bash", "-c"] and command[3:7] == ["_", "python3", "-m", "sglang.launch_server"]
+    site = tmp_path / "site-packages"
+    (site / "aiter").mkdir(parents=True)
+    (site / "aiter" / "__init__.py").write_text("")
+    if layout == "aiter_meta/csrc":
+        (site / "aiter" / "install_mode").write_text("install")
+    (site / layout / "include").mkdir(parents=True)
+    (site / layout / "include" / "hip_reduce.h").write_text("")
+    server_args = command[7:]
+    env = {
+        **os.environ,
+        "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
+        "PYTHONPATH": str(site),
+    }
+    printer = "import json, sys; print(json.dumps(sys.argv[1:]))"
+    for expected in (first, second):
+        done = subprocess.run(
+            [*command[:4], sys.executable, "-c", printer, *server_args],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        link_line, argv_line = done.stdout.splitlines()
+        assert link_line == f"aiter headers link: {expected.format(site=site.resolve())}"
+        assert json.loads(argv_line) == server_args
+    assert (site / "csrc" / "include" / "hip_reduce.h").is_file()
+    assert (site / "csrc").is_symlink() == (layout == "aiter_meta/csrc")
+
+
 def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
     """vLLM 0.35.0 on ROCm takes an MXFP4 indexer cache for DeepSeek-V4 and V4.1 only: InferenceX's
     indexer_kv_dtype mxfp4 stops Kimi-K3.1-Pro's server before it is ready."""
@@ -185,11 +230,45 @@ def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
     assert all("indexer_kv_dtype" not in config for config in configs)
 
 
-def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
-    """Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's AITER lacks."""
-    run_plan(tmp_path, "--models", "musespark-fp4")
+def test_muse_spark_on_vllm_is_planned_on_the_stacks_aiter(tmp_path):
+    """On vLLM, Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's
+    AITER lacks."""
+    run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "vllm")
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/vllm/plan.json")
     assert spec["recipe"]["aiter"] == "stack"
+
+
+def test_muse_spark_is_planned_on_sglang_at_tp8_and_ep8_on_the_images_aiter(tmp_path):
+    """Muse Spark on SGLang serves on stack.json's SGLang image with the image's own AITER and FlyDSL, the
+    ones SGLang 1.0.0's Muse Spark kernels ship with."""
+    manifest = run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "sglang")
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned" and group["gpus"] == 8
+    spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/sglang/plan.json")
+    assert spec["image"]["run"] == ci_images()["sglang"] and spec["recipe"].get("aiter", "image") == "image"
+    assert spec["weights"] == {
+        "repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
+        "revision": "17159bf7d2e7d6c79961efe1530ff40aea608ae2",
+    }
+    command = spec["recipe"]["launch"]["command"]
+    assert command[command.index("--tp-size") + 1] == "8" and command[command.index("--ep-size") + 1] == "8"
+
+
+def test_muse_spark_on_sglang_pins_its_draft():
+    """The offline hub serves the DFlash2 draft at the revision the recipe names; unpinned, it would be the
+    hub's newest."""
+    (group,) = groups(load_config(), models="musespark-fp4", frameworks="sglang")
+    command = load_recipe(group)["launch"]["command"]
+    assert command[command.index("--speculative-draft-model-path") + 1] == "RadixArk/Muse-Spark-Open-DFlash2"
+    revision = command[command.index("--speculative-draft-model-revision") + 1]
+    assert revision == "46c90f412549c472941a68382d91a99e5e6372a0"
+
+
+def test_muse_spark_on_sglang_serves_every_concurrency_on_sglangs_own_forward():
+    """One server serves every concurrency on SGLang's own forward, so the recipe leaves out the monokernel
+    flag of the cookbook's low-concurrency command."""
+    (group,) = groups(load_config(), models="musespark-fp4", frameworks="sglang")
+    assert "--enable-amd-monokernel" not in load_recipe(group)["launch"]["command"]
 
 
 @pytest.mark.parametrize(
@@ -448,11 +527,10 @@ def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
     assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     concurrency = e2e_workflow()["concurrency"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])
-    assert len(lists) == 1
-    assert json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
+    assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

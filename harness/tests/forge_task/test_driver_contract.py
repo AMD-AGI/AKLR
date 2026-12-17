@@ -30,7 +30,9 @@ SPLIT_KERNEL = {
 }
 
 
-def _materialize(aklr_root: Path, tmp_path: Path, kernel: dict | None = None) -> workspace.Run:
+def _materialize(
+    aklr_root: Path, tmp_path: Path, kernel: dict | None = None, scored: tuple[str, ...] = ()
+) -> workspace.Run:
     return workspace.materialize(
         load(find(aklr_root, SCHEMA_NAME)),
         tmp_path / "run",
@@ -38,6 +40,7 @@ def _materialize(aklr_root: Path, tmp_path: Path, kernel: dict | None = None) ->
         language="flydsl",
         starting_kernel=kernel or {"kernel.py": STARTING_KERNEL},
         anchor="baseline",
+        scored=scored,
     )
 
 
@@ -166,6 +169,20 @@ def test_bench_output_parses_into_every_case(run, monkeypatch, capsys):
     assert set(case_times) == set(CASES)
     assert not unscored and not duplicates
     assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
+
+
+def test_bench_tags_the_workloads_outside_the_points_unscored(aklr_root: Path, tmp_path: Path, capsys):
+    driver = _import_driver(_materialize(aklr_root, tmp_path, scored=("m=16",)))
+    driver._measure_candidate = lambda warmup, rounds: {"m=8": 0.01, "m=16": 0.02}
+    assert driver._run_bench(1, 2) == 0
+    stdout = capsys.readouterr().out
+    assert "case_ms: m=8 0.010000 unscored\n" in stdout and "case_ms: m=16 0.020000\n" in stdout
+    assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
+    runner = pytest.importorskip("kernelforge.evaluation.benchmark.runner")
+    case_times, unscored, _ = runner.parse_case_timings(stdout)
+    assert unscored == ["m=8"]
+    baseline = {"m=8": 1.0, "m=16": 0.04}
+    assert runner.calculate_mean_case_speedup(case_times, baseline, unscored) == pytest.approx(2.0)
 
 
 def test_bench_times_the_candidate_without_validating_it(run, aklr_root: Path, monkeypatch):
@@ -628,3 +645,103 @@ def test_stress_reports_a_call_that_never_finishes_as_hung(real_run, monkeypatch
     out = capsys.readouterr().out
     assert f"hung, no result within 60 s: {schema.workloads[0].case_id} on 16 CUs" in out
     assert out.strip().endswith("stress: FAIL")
+
+
+def _ranked_run(tmp_path: Path, ranks: int, *, scored: tuple[str, ...] = (), **install) -> workspace.Run:
+    aklr_root = install_aklr(tmp_path / "aklr_checkout", ranks=ranks, **install)
+    write_schema(aklr_root, schema_payload())
+    return _materialize(aklr_root, tmp_path, scored=scored)
+
+
+def _validate_argvs(aklr_root: Path) -> list[list[str]]:
+    recorded = aklr_root / "validate_argv"
+    return [json.loads(line) for line in recorded.read_text().splitlines()] if recorded.exists() else []
+
+
+@pytest.mark.parametrize(("ranks", "devices"), [(1, "0"), (2, "0-1"), (8, "0-7"), (72, "0-71")])
+def test_validate_runs_on_as_many_devices_as_the_schema_has_ranks(tmp_path: Path, ranks, devices):
+    run = _ranked_run(tmp_path, ranks)
+    assert "allclose: True" in _run_driver(run)
+    (argv,) = _validate_argvs(tmp_path / "aklr_checkout")
+    assert argv[argv.index("--devices") + 1] == devices
+    assert argv[argv.index("--validators") + 1] == "audit,bench"
+
+
+@pytest.mark.parametrize("ranks", [8, 72])
+def test_a_ranked_bench_reads_the_candidate_times_aklr_measured(tmp_path: Path, monkeypatch, capsys, ranks):
+    driver = _import_driver(_ranked_run(tmp_path, ranks, scored=("m=16",)))
+
+    def unreachable(warmup, rounds):
+        raise AssertionError("a ranked schema is not timed on one device")
+
+    monkeypatch.setattr(driver, "_measure_candidate", unreachable)
+    assert driver._run_bench(1, 2) == 0
+    stdout = capsys.readouterr().out
+    assert "case_ms: m=8 0.010000 unscored\n" in stdout and "case_ms: m=16 0.020000\n" in stdout
+    assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
+    driver._run_bench(1, 2)
+    assert _validate_calls(tmp_path / "aklr_checkout") == 1
+
+
+def test_a_ranked_bench_of_a_wrong_candidate_times_nothing(tmp_path: Path, capsys):
+    run = _ranked_run(tmp_path, 8)
+    run.kernel.write_text(FAILING_KERNEL, encoding="utf-8")
+    assert _import_driver(run)._run_bench(1, 2) == 1
+    captured = capsys.readouterr()
+    assert "case_ms:" not in captured.out and "median_ms:" not in captured.out
+    assert "m=8: numeric_mismatch" in captured.err and "m=16: numeric_mismatch" in captured.err
+
+
+def test_a_ranked_bench_without_candidate_times_fails(tmp_path: Path, capsys):
+    run = _ranked_run(tmp_path, 8, timed_baseline=False)
+    assert _import_driver(run)._run_bench(1, 2) == 1
+    assert "no candidate time" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("ranks", [8, 72])
+def test_a_ranked_stress_validates_the_candidate_on_every_rank_afresh(tmp_path: Path, capsys, ranks):
+    run = _ranked_run(tmp_path, ranks)
+    driver = _import_driver(run)
+    assert driver._run_stress() == 0
+    assert capsys.readouterr().out.strip().endswith("stress: PASS")
+    (argv,) = _validate_argvs(tmp_path / "aklr_checkout")
+    assert argv[argv.index("--devices") + 1] == f"0-{ranks - 1}"
+    assert argv[argv.index("--isolate") + 1] == "gemm"
+    assert argv[argv.index("--out") + 1].endswith("-stress")
+    run.kernel.write_text(FAILING_KERNEL, encoding="utf-8")
+    assert driver._run_stress() == 1
+    out = capsys.readouterr().out
+    assert "stress: m=8 numeric_mismatch" in out and "stress: m=16 numeric_mismatch" in out
+    assert out.strip().endswith("stress: FAIL")
+
+
+def test_a_ranked_profile_run_validates_the_candidate_on_every_rank(tmp_path: Path):
+    run = _ranked_run(tmp_path, 8)
+    driver = _import_driver(run)
+    assert driver._run_profile() == 0
+    (argv,) = _validate_argvs(tmp_path / "aklr_checkout")
+    assert argv[argv.index("--devices") + 1] == "0-7"
+    assert argv[argv.index("--out") + 1].endswith("-profile")
+    run.kernel.write_text(FAILING_KERNEL, encoding="utf-8")
+    assert driver._run_profile() == 1
+
+
+def test_a_kernel_of_a_model_plugin_schema_is_published_beside_it(tmp_path: Path, capsys):
+    from forge_task import cli
+
+    aklr_root = install_aklr(tmp_path / "aklr_checkout", ranks=8)
+    op_path = "vllm/models/kimi_k3/mla_front"
+    schema = load(write_schema(aklr_root, schema_payload(), op_path=op_path))
+    run = workspace.materialize(
+        schema,
+        tmp_path / "run",
+        aklr_root=aklr_root,
+        language="flydsl",
+        starting_kernel={"kernel.py": CANDIDATE_KERNEL},
+        anchor="baseline",
+    )
+    assert cli.main(["publish", str(run.root)]) == 0
+    published = capsys.readouterr().out.split("published: ")[1].splitlines()[0]
+    assert published.startswith(f"aklr/plugins/{op_path}/impls/flydsl/{SCHEMA_NAME}/")
+    assert json.loads((aklr_root / published).read_text())["kernel"]["sources"]
+    assert not list(aklr_root.glob("aklr/plugins/aiter/**/*.json"))

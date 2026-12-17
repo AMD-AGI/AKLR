@@ -17,11 +17,15 @@ import pytest
 import torch
 
 from aklr.core.platform import env
+from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark import api
 
 CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 (LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+# vLLM 0.35.0 gives the pooler its default GEMM on MI355X: there the route is on vLLM's pooling of a layer's MoE
+POOL_CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkMoE._pool"
+(POOL,) = (declared.route for declared in hook.routes() if declared.callee == POOL_CALLEE)
 # AKLR's route on vLLM's skinny GEMM: what it replaced is vLLM's own, which the pooler's shard is handed to
 (SKINNY,) = (declared.route for declared in hook.routes() if declared.callee == "vllm._custom_ops.wvSplitKrc")
 
@@ -66,7 +70,8 @@ def ranks(monkeypatch):
     too: ``skinny`` keeps the weight and the compute units of each call, ``fits`` is what vLLM's dispatch says of a
     shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch. The installed vLLM is ``version``; the
     call is inside a forward (``forward``) whose context carries ``dp_metadata`` (None: no data parallelism and no
-    sequence-parallel MoE)."""
+    sequence-parallel MoE) and ``is_padding``, the step's padding mask (``padding``: None where the forward does not
+    set it). ``envs`` holds vLLM's environment switches the route reads besides the skinny GEMM's."""
     tp = SimpleNamespace(
         rank_in_group=0,
         world_size=TP,
@@ -83,6 +88,8 @@ def ranks(monkeypatch):
         version="0.34.0",
         forward=True,
         dp_metadata=None,
+        padding=None,
+        envs={},
     )
 
     def all_gather(x, dim=-1):
@@ -99,14 +106,23 @@ def ranks(monkeypatch):
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     forward_context = types.ModuleType("vllm.forward_context")
     forward_context.is_forward_context_available = lambda: tp.forward
-    forward_context.get_forward_context = lambda: SimpleNamespace(dp_metadata=tp.dp_metadata)
+    forward_context.get_forward_context = lambda: SimpleNamespace(
+        dp_metadata=tp.dp_metadata, is_padding=tp.padding
+    )
     monkeypatch.setitem(sys.modules, "vllm.forward_context", forward_context)
     monkeypatch.setattr(hook, "vllm_version", lambda: tp.version)
     envs, utils, rocm = (
         types.ModuleType(name)
         for name in ("vllm.envs", "vllm.model_executor.layers.utils", "vllm.platforms.rocm")
     )
-    envs.__getattr__ = lambda name: {"VLLM_ROCM_USE_SKINNY_GEMM": tp.skinny_on}[name]
+
+    def switch(name):
+        switches = {"VLLM_ROCM_USE_SKINNY_GEMM": tp.skinny_on, **tp.envs}
+        if name not in switches:
+            raise AttributeError(name)
+        return switches[name]
+
+    envs.__getattr__ = switch
     utils.num_compute_units = lambda: CU_COUNT
     utils.wvsplitkrc_dispatch = lambda n, k, m, cu_count: tp.asked.append((n, k, m, cu_count)) or (1, tp.fits)
     rocm.on_gfx950 = lambda: True
@@ -302,6 +318,25 @@ def test_under_sequence_parallel_moe_every_rank_multiplies_the_whole_weight(rank
     )
 
 
+@pytest.mark.parametrize(
+    ("step_tokens", "is_sharded"),
+    [(FIRST_ROWS * TP - 1, True), (FIRST_ROWS * TP, False), (None, False)],
+    ids=["below_the_token_shard", "a_token_sharded_step", "no_padding_mask"],
+)
+def test_on_a_step_vllm_cuts_by_token_every_rank_multiplies_the_whole_weight(ranks, step_tokens, is_sharded):
+    """vLLM 0.35.0 cuts Muse Spark's residual stream by token over the TP ranks at an eager step of
+    VLLM_ROCM_MUSE_SP_MIN_TOKENS tokens and more (``TokenShard``): the pooler and the unpooler then get this rank's
+    own rows, as many on every rank. The route reads the switch and the step's tokens (its padding mask, one entry
+    a row of the step); a step whose tokens it cannot read may be cut, and stays on the whole weight too."""
+    ranks.version = "0.35.0"
+    ranks.envs = {"VLLM_ROCM_MUSE_SP_MIN_TOKENS": FIRST_ROWS * TP}
+    ranks.padding = None if step_tokens is None else torch.zeros(step_tokens, dtype=torch.bool)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert bool(ranks.shards) is is_sharded
+
+
 def test_outside_a_forward_every_rank_multiplies_the_whole_weight(ranks):
     """With no forward context the route cannot tell how vLLM hands out the rows."""
     ranks.forward = False
@@ -309,6 +344,23 @@ def test_outside_a_forward_every_rank_multiplies_the_whole_weight(ranks):
     ranks.others = project(x, layer.weight)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own
+
+
+def test_a_step_inside_a_graph_capture_is_not_cut_by_token(ranks, monkeypatch):
+    """vLLM never cuts a step it captures: with the switch on and as many rows as it names, a bucket checked before
+    the capture is sharded inside it."""
+    ranks.version = "0.35.0"
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    ranks.envs = {"VLLM_ROCM_MUSE_SP_MIN_TOKENS": FIRST_ROWS}
+    ranks.padding = torch.zeros(FIRST_ROWS, dtype=torch.bool)
+    ranks.shards.clear()
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert not ranks.shards
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert ranks.shards
 
 
 def huge(layer):
@@ -424,12 +476,12 @@ def test_a_weight_at_the_address_of_one_that_is_gone_is_checked_anew(ranks, monk
     assert ranks.shards and [w is again.weight for w in ranks.own_weights].count(True) == 1
 
 
-@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.35.0"])
+@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.36.0"])
 @pytest.mark.parametrize("n", [FIRST_ROWS, SKINNY_ROWS[0]])
 def test_on_a_vllm_the_route_was_not_run_on_every_rank_multiplies_the_whole_weight(
     ranks, monkeypatch, version, n
 ):
-    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 alone, and what it reads of
+    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 and 0.35.0 alone, and what it reads of
     vLLM's skinny dispatch need not exist elsewhere."""
     ranks.version = version
     monkeypatch.delattr(sys.modules["vllm.model_executor.layers.utils"], "wvsplitkrc_dispatch")
@@ -561,3 +613,188 @@ def test_all_zero_rows_that_check_out_on_the_routes_own_rows_are_sharded(ranks):
     ranks.own_weights.clear()
     assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
     assert [w.shape for w in ranks.own_weights] == [(SHARD, IN)] and not ranks.gemms
+
+
+# vLLM 0.35.0: the pooler's route is on vLLM's pooling (``MuseSparkMoE._pool``)
+TOP_K = 2
+
+
+class UnquantizedLinearMethod:
+    """vLLM's linear method of a layer that is not quantized."""
+
+
+class QuantizedLinearMethod(UnquantizedLinearMethod):
+    """A method whose layer's ``weight`` is not the matrix the rows are multiplied by."""
+
+
+class ReplicatedLinear:
+    """vLLM 0.35.0's pooler on MI355X as the route reads it: a replicated linear with vLLM's default method, no
+    bias."""
+
+    bias = None
+
+    def __init__(self, out=OUT):
+        self.weight = pooler(out=out).weight
+        self.quant_method = UnquantizedLinearMethod()
+
+
+class ColumnParallelLinear(ReplicatedLinear):
+    """A pooler every rank holds only its columns of."""
+
+
+class ReplicatedLinearWithLoRA(ReplicatedLinear):
+    """vLLM's LoRA wrapper of the pooler: its weight is the base layer's, without the adapter."""
+
+
+class MuseSparkMoE:
+    """vLLM 0.35.0's MoE layer as its pooling reads it."""
+
+    def __init__(self, layer):
+        self.pooler = layer
+        self.pre_expert_norm = "the layer's pre-expert norm"
+        self._experts_take_expanded_input = True
+        self.top_k = TOP_K
+
+
+def moe(layer=ReplicatedLinear, **kwargs):
+    return MuseSparkMoE(layer and layer(**kwargs))
+
+
+@pytest.fixture
+def pooling(ranks, monkeypatch):
+    """The same group on vLLM 0.35.0. torch's F.linear is ``project`` (``native`` keeps its rows and weights).
+    vLLM's own pooling, what the route on it replaced, projects with the layer's pooler where it has one (``own``
+    keeps those rows) and hands back a row per route; ``pooled`` keeps the layer and the rows it was handed."""
+    ranks.version = "0.35.0"
+    ranks.native, ranks.pooled = [], []
+    monkeypatch.setattr(
+        torch.nn.functional,
+        "linear",
+        lambda x, weight, bias=None: ranks.native.append((x, weight)) or project(x, weight, bias),
+    )
+
+    def vllms_pooling(self, hidden_states, shard=None):
+        ranks.pooled.append((self, hidden_states))
+        if self.pooler is not None:
+            ranks.own.append(hidden_states)
+            hidden_states = project(hidden_states, self.pooler.weight)
+        return (
+            hidden_states.repeat_interleave(self.top_k, 0)
+            if self._experts_take_expanded_input
+            else hidden_states
+        )
+
+    monkeypatch.setattr(api, "original", lambda route: vllms_pooling)
+    return ranks
+
+
+def test_on_vllm_035_the_pooler_of_a_step_that_is_not_token_sharded_is_each_ranks_eighth(pooling):
+    """This rank's eighth through torch's GEMM and the all-gather, then vLLM's own pooling from the pooled rows on:
+    a layer with no pooler in front of the same norm and routes."""
+    layer, x = moe(), rows(FIRST_ROWS)
+    weight = layer.pooler.weight
+    pooling.others = project(x, weight)
+    for rank in range(TP):
+        pooling.rank_in_group = rank
+        pooling.native.clear(), pooling.pooled.clear()
+        assert torch.equal(POOL(layer, x), pooling.others.repeat_interleave(TOP_K, 0))
+        shard = weight[rank * SHARD : (rank + 1) * SHARD]
+        assert any(torch.equal(w, shard) for _, w in pooling.native)
+        assert torch.equal(pooling.shards[rank], pooling.others[:, rank * SHARD : (rank + 1) * SHARD])
+        ((stood_in, pooled),) = pooling.pooled
+        assert stood_in.pooler is None and torch.equal(pooled, pooling.others)
+        assert (stood_in.pre_expert_norm, stood_in.top_k) == (layer.pre_expert_norm, TOP_K)
+    assert not pooling.gemms and not pooling.own
+
+
+def test_on_vllm_035_the_pooling_of_a_token_sharded_step_is_vllms(pooling):
+    """A token-sharded step hands the pooler this rank's own rows: the route launches nothing, on a layer whose
+    bucket is sharded on its other steps too."""
+    layer, x = moe(), rows(FIRST_ROWS)
+    pooling.others = project(x, layer.pooler.weight)
+    assert torch.equal(POOL(layer, x), pooling.others.repeat_interleave(TOP_K, 0))
+    pooling.shards.clear(), pooling.native.clear(), pooling.pooled.clear()
+    assert POOL(layer, x, object()) is FallbackReason.OUT_OF_CONTRACT
+    assert not pooling.shards and not pooling.native and not pooling.pooled
+
+
+def test_on_vllm_035_a_step_vllm_did_not_cut_is_sharded_whatever_the_switch_would_allow(pooling):
+    """An eager step of as many tokens as VLLM_ROCM_MUSE_SP_MIN_TOKENS that vLLM did not cut (it hands no shard:
+    the model's own threshold is 0 in its configuration, or the ranks cannot split the step's tokens): every rank
+    holds the same rows, and the pooler is each rank's eighth."""
+    pooling.envs = {"VLLM_ROCM_MUSE_SP_MIN_TOKENS": FIRST_ROWS}
+    pooling.padding = torch.zeros(FIRST_ROWS, dtype=torch.bool)
+    layer, x = moe(), rows(FIRST_ROWS)
+    pooling.others = project(x, layer.pooler.weight)
+    assert torch.equal(POOL(layer, x), pooling.others.repeat_interleave(TOP_K, 0))
+    assert pooling.shards and not pooling.own
+
+
+@pytest.mark.parametrize("checked", [False, True], ids=["first_reached_in_the_capture", "checked_before_it"])
+def test_on_vllm_035_inside_a_graph_capture_only_a_checked_bucket_is_sharded(pooling, monkeypatch, checked):
+    """The check compares values, which a capture cannot: a bucket first reached inside one is vLLM's pooling,
+    one checked before it is sharded there."""
+    layer, x = moe(), rows(FIRST_ROWS)
+    pooling.others = project(x, layer.pooler.weight)
+    if checked:
+        assert torch.equal(POOL(layer, x), pooling.others.repeat_interleave(TOP_K, 0))
+        pooling.shards.clear()
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    pooled = POOL(layer, x)
+    if checked:
+        assert torch.equal(pooled, pooling.others.repeat_interleave(TOP_K, 0)) and pooling.shards
+    else:
+        assert pooled is FallbackReason.OUT_OF_CONTRACT and not pooling.shards
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "below",
+        "above",
+        "another_shape",
+        "sequence_parallel",
+        "skinny_rows",
+        "switch",
+        "no_pooler",
+        "column_parallel",
+        "lora",
+        "quantized",
+    ],
+)
+def test_on_vllm_035_what_is_not_the_measured_pooler_call_is_vllms_pooling(pooling, monkeypatch, case):
+    """The 16 to 32 rows 0.34.0 shards through vLLM's skinny GEMM are the fused MoE ops' on 0.35.0: not sharded."""
+    layer, x = moe(), rows(FIRST_ROWS)
+    if case == "below":
+        x = rows(FIRST_ROWS - 1)
+    elif case == "above":
+        monkeypatch.setitem(api.LAST_ROWS, (OUT, IN), FIRST_ROWS)
+        x = rows(FIRST_ROWS + 1)
+    elif case == "another_shape":
+        layer = moe(out=OUT // 2)
+    elif case == "sequence_parallel":
+        pooling.dp_metadata = object()
+    elif case == "skinny_rows":
+        x = rows(SKINNY_ROWS[0])
+    elif case == "switch":
+        monkeypatch.setenv("AKLR_DISABLE", "muse_spark_tp_shard@1.0")
+        env.reset_cache("AKLR_DISABLE")
+    elif case == "no_pooler":
+        layer = moe(None)
+    elif case == "column_parallel":
+        layer = moe(ColumnParallelLinear)
+    elif case == "lora":
+        layer = moe(ReplicatedLinearWithLoRA)
+    else:
+        layer.pooler.quant_method = QuantizedLinearMethod()
+    assert POOL(layer, x) is FallbackReason.OUT_OF_CONTRACT
+    assert not pooling.shards and not pooling.native and not pooling.pooled and not pooling.skinny
+
+
+def test_on_vllm_035_where_the_gathered_pooler_is_not_the_whole_one_the_pooling_stays_vllms(pooling):
+    layer, x = moe(), rows(FIRST_ROWS)
+    pooling.others = project(2 * x, layer.pooler.weight)
+    assert POOL(layer, x) is FallbackReason.OUT_OF_CONTRACT
+    pooling.shards.clear(), pooling.native.clear()
+    assert POOL(layer, x) is FallbackReason.OUT_OF_CONTRACT
+    assert not pooling.shards and not pooling.native and not pooling.pooled

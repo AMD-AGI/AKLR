@@ -5,7 +5,10 @@
 
 Each directory has a ``SKILL.md`` whose frontmatter names it and describes it, and every relative link in a
 skill's Markdown files leads to a file. The kernel optimization book's pages have a lint of their own
-(``book_lint``): of the book, only ``SKILL.md`` files are checked here."""
+(``book_lint``): of the book, only ``SKILL.md`` files are checked here.
+
+The frontmatter is read without a YAML parser: top-level ``key: value`` lines, a value in quotes, and a
+block (``>`` or ``|``) whose text is the indented lines under it."""
 
 import re
 import sys
@@ -13,8 +16,29 @@ from pathlib import Path
 
 SKILLS = Path("harness/skills")
 BOOK = SKILLS / "kernel-optimization-book"
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+LINK = re.compile(r"""\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)""")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+FIELD = re.compile(r"([A-Za-z_][\w-]*):(.*)")
+
+
+def frontmatter(text: str) -> dict[str, str]:
+    matched = FRONTMATTER.match(text)
+    fields, block = {}, None
+    for line in matched[1].splitlines() if matched else []:
+        field = FIELD.fullmatch(line)
+        if field:
+            key, value = field[1], field[2].strip()
+            block = key if value[:1] in (">", "|") else None
+            if block:
+                value = ""
+            elif len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1].strip()
+            fields[key] = value
+        elif block and (not line.strip() or line[:1].isspace()):
+            fields[block] = f"{fields[block]} {line.strip()}".strip()
+        else:
+            block = None
+    return fields
 
 
 def link_errors(path: Path) -> list[str]:
@@ -43,13 +67,11 @@ def main() -> int:
         if not skill.is_file():
             errors.append(f"{directory}: no SKILL.md")
             continue
-        matched = FRONTMATTER.match(skill.read_text())
-        lines = matched[1].splitlines() if matched else []
-        fields = dict(line.split(":", 1) for line in lines if ":" in line)
-        if not fields.get("name", "").strip() or not fields.get("description", "").strip():
+        fields = frontmatter(skill.read_text())
+        if not fields.get("name") or not fields.get("description"):
             errors.append(f"{skill}: no frontmatter with a name and a description")
-        elif fields["name"].strip() != directory.name:
-            errors.append(f"{skill}: name: {fields['name'].strip()} is not its directory, {directory.name}")
+        elif fields["name"] != directory.name:
+            errors.append(f"{skill}: name: {fields['name']} is not its directory, {directory.name}")
         pages = directory.rglob("SKILL.md") if directory == BOOK else directory.rglob("*.md")
         for page in sorted(pages):
             errors += link_errors(page)

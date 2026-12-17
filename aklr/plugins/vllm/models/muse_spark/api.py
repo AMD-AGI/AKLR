@@ -8,8 +8,9 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark import _row_stream
+from aklr.plugins.vllm.models.muse_spark import _row_stream, _shard_attention
 from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS, ROW_WEIGHTS_ROWS
+from aklr.plugins.vllm.models.muse_spark._shard_attention import SHARD_ATTENTION_ROWS
 from aklr.plugins.vllm.models.muse_spark._tp_shard import (
     LAST_ROWS,
     SHARDED_ROWS,
@@ -26,6 +27,7 @@ __all__ = [
     "LAST_ROWS",
     "ROW_STREAM_ROWS",
     "ROW_WEIGHTS_ROWS",
+    "SHARD_ATTENTION_ROWS",
     "SHARDED_ROWS",
     "SKINNY_ROWS",
     "muse_spark_moe",
@@ -87,7 +89,7 @@ def _torch_linear(self, layer, x, bias=None):
     SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard). Not where vLLM hands the MoE each
     rank's own rows (sequence-parallel MoE). vLLM 0.35.0 gives the pooler and the unpooler this method only off
     CDNA3 and CDNA4 (on those, its default GEMM: aiter's tuned GEMM), and hands it on bound by ``functools.partial``
-    to ``apply_flattened``."""
+    to ``apply_flattened``; there the pooler's shard is the pooling's route (``_pool``)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def whole(rows):
@@ -113,6 +115,54 @@ def _torch_linear(self, layer, x, bias=None):
             skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
         )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
+
+
+@vllm_route(
+    "vllm.models.muse_spark.amd.model.MuseSparkMoE.forward",
+    "vllm.models.muse_spark.amd.model.MuseSparkMoE._pool",
+    versions=_VERSIONS,
+)
+def _pool(self, hidden_states, shard=None):
+    """vLLM 0.35.0's pooling of a layer's MoE (the pooler, then the pre-expert norm) under TP8, from SHARDED_ROWS'
+    to LAST_ROWS' rows of a step that is not token-sharded: the pooler as this rank's eighth through torch's GEMM
+    and the TP all-gather (_tp_shard), as on 0.34.0, then vLLM's own pooling of the pooled rows. vLLM 0.35.0 gives
+    the pooler its default GEMM on MI355X, so the route on its PyTorch linear method (``_torch_linear``) has
+    nothing to take there; and a token-sharded step (``shard``) hands the pooler this rank's own rows, which only
+    this call is told: that step, and any other pooler or call, is vLLM's. vLLM's decode MoE (a step of up to 2048
+    rows on a layer with MXFP4 experts) calls the pooler itself and not this function: the shard takes the layers
+    and steps it leaves, and a step AKLR's fused MoE ops run, which pool through this function."""
+    import torch.nn.functional as F
+
+    pooler = getattr(self, "pooler", None)
+    if (
+        shard is not None
+        or type(pooler).__name__ != "ReplicatedLinear"
+        # a LoRA-wrapped or quantized pooler's weight is not the matrix the rows are multiplied by
+        or type(getattr(pooler, "quant_method", None)).__name__ != "UnquantizedLinearMethod"
+        or tuple(pooler.weight.shape) not in SHARDED_ROWS
+        # vLLM handed no shard: the step is not cut by token, whatever its tokens and the switch would allow
+        or rows_by_rank(not_cut=True)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    weight = pooler.weight
+    pooled = sharded(
+        hidden_states,
+        weight,
+        pooler.bias,
+        # torch's own on this rank's rows of the weight: what the shard's times were measured with
+        lambda rows, shard, bias: F.linear(rows, shard, bias),
+        lambda rows: F.linear(rows, weight),
+    )
+    if pooled is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    # vLLM's own pooling from the pooled rows on: what it reads of a layer, with no pooler in front of the norm
+    layer = SimpleNamespace(
+        pooler=None,
+        pre_expert_norm=self.pre_expert_norm,
+        _experts_take_expanded_input=self._experts_take_expanded_input,
+        top_k=self.top_k,
+    )
+    return original(_pool)(layer, pooled)
 
 
 @vllm_route(
@@ -156,8 +206,9 @@ def _weights_reloading(self, weights_iterator=None, weights_path=None, is_checkp
     """A reload of the model's weights starts, on every worker (``Worker.reload_weights``): vLLM writes them into
     the parameters in place from here on, so the row-kept stream's copies of the other ranks' attention weights
     are dropped before the first write (a reload that fails midway has changed weights too), then vLLM's reload
-    runs."""
+    runs. The token-sharded attention's are set aside until the post-load hook refills them (_shard_attention)."""
     _row_stream.weights_changed(self.get_model())
+    _shard_attention.weights_changing(self.get_model())
     return FallbackReason.OUT_OF_CONTRACT
 
 
@@ -183,9 +234,11 @@ def _weights_replaced(self):
 def _weight_update_started(self, is_draft=False):
     """A weight transfer into the target model starts, on every worker: its engine may move weights from here on
     and writes them chunk by chunk until ``finish_weight_update``, so the row-kept stream's copies are dropped
-    before the first of them, not at the end. A transfer into the draft model leaves the target's weights."""
+    before the first of them, not at the end; the token-sharded attention's are set aside until the post-load hook
+    refills them (_shard_attention). A transfer into the draft model leaves the target's weights."""
     if not is_draft:
         _row_stream.weights_changed(self.model_runner.get_model())
+        _shard_attention.weights_changing(self.model_runner.get_model())
     return FallbackReason.OUT_OF_CONTRACT
 
 
@@ -196,9 +249,41 @@ def _weight_update_started(self, is_draft=False):
 )
 def _weights_zeroed(model):
     """The worker zeroes the model's weights in place (``reset_weights``, on every worker): the row-kept
-    stream's copies are dropped first."""
+    stream's copies are dropped first, the token-sharded attention's set aside (_shard_attention)."""
     _row_stream.weights_changed(model)
+    _shard_attention.weights_changing(model)
     return FallbackReason.OUT_OF_CONTRACT
+
+
+@vllm_route(
+    "vllm.model_executor.model_loader.utils.process_weights_after_loading",
+    "vllm.models.muse_spark.amd.model.MuseSparkForCausalLM.process_weights_after_loading",
+    versions=_VERSIONS,
+)
+def _weights_loaded(self):
+    """Muse Spark's post-load hook, which vLLM runs on every worker at the end of a load and of every weight update
+    (``finalize_model_weights``, from the loader's ``process_weights_after_loading`` and from the reload and
+    weight-transfer paths) and in which it builds its own Ulysses copies: after it, the attention layers gather
+    every rank's projection weights for the token-sharded steps, or refill the ones they hold
+    (``_shard_attention``). ``finalize_model_weights`` fetches the hook with ``getattr`` and calls it under another
+    name, which the install's check of a caller (a call by the callee's name) does not find: the caller declared is
+    the loader's function, which reaches it."""
+    original(_weights_loaded)(self)
+    _shard_attention.hold(self.model)
+
+
+@vllm_route(
+    "vllm.models.muse_spark.amd.model.MuseSparkDecoderLayer.forward",
+    "vllm.models.muse_spark.amd.model.MuseSparkAttention.forward",
+    versions=_VERSIONS,
+)
+def _attention(self, positions, hidden_states, shard=None):
+    """A layer's attention of a token-sharded step (``shard``: a prompt chunk, whose rows vLLM gathers before the
+    QKV projection and reduce-scatters after ``o_proj``): where the ranks hold each other's projection weights
+    they exchange what each rank needs instead (``_shard_attention``). Any other step is vLLM's."""
+    if shard is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    return _shard_attention.attention(self, positions, hidden_states, shard)
 
 
 @vllm_route(
@@ -435,8 +520,11 @@ def _experts_apply(
             expert_tokens_meta,
             apply_router_weight_on_input,
         )
-    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone
-    self._park_route_output(route_output.view_as(output), expert_map)
+    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone. A row
+    # count of the MoE tail's is not that route's: its routes go without a mask, every one written (zeros for
+    # the other ranks' experts), for a tail that reads them all (the tail op, else vLLM's finalize without a map)
+    mask = None if n_tokens in moe_tail.committed_rows() else expert_map
+    self._park_route_output(route_output.view_as(output), mask)
     return None
 
 

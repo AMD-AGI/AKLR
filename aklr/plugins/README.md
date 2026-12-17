@@ -176,7 +176,8 @@ it changes when the host waits, not what is computed, so it has no contract and 
 
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
-`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0 only: on 0.35.0 a token-sharded step hands the pooler each rank's own rows). Under TP8
+`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
+linear method (`_torch_linear`), on 0.35.0 the one on the MoE's pooling (`MuseSparkMoE._pool`; below). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
 projection. From 72 to 512 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view)
 with vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
@@ -225,8 +226,18 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   parallelism), each rank's pooler and unpooler get that rank's own rows, and the route leaves them whole without
   a check: it takes the MoE's projections only in a forward that carries no `dp_metadata`, which also leaves data
   parallelism alone (not run). The draft's fc reads the target's hidden states, the same on every rank.
-- Run on vLLM 0.34.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank multiplies the
-  whole weight.
+- Run on vLLM 0.34.0 and 0.35.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank
+  multiplies the whole weight.
+- On vLLM 0.35.0 the pooler on MI355X goes through vLLM's default GEMM, which `_torch_linear` does not see, so the
+  route is on `MuseSparkMoE._pool`: 72 to 512 rows, the shard through torch's `F.linear`. vLLM tells that call
+  whether the step's residual stream is cut by token over the ranks (an eager step of
+  `VLLM_ROCM_MUSE_SP_MIN_TOKENS` tokens or more, whose pooler gets each rank's own rows): such a step stays
+  vLLM's. vLLM's decode MoE (steps of up to 2048 rows on the layers with MXFP4 experts) calls the pooler itself,
+  not `_pool`, so the pooler's shard takes the layers and steps the decode MoE leaves; a step AKLR's fused MoE
+  ops run pools through `_pool` and is sharded too. The skinny shard at 16 to 32 rows and the unpooler's shard are
+  0.34.0's alone: `_pool` asks for no skinny shard, and the unpooler goes through vLLM's default GEMM too. The
+  row counts and the times above were measured on 0.34.0, where the whole pooler was AKLR's kernel, and not again
+  on 0.35.0.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
 - `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
@@ -365,6 +376,36 @@ not what is computed, so it has no contract and no `aklr validate`.
   route, and against the route with vLLM's own all-reduce inside. On a step's own partials
   the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
   goes through RCCL there.
+
+## Muse Spark's token-sharded attention with every rank's weights on vLLM, a route with no op behind it
+
+`vllm/models/muse_spark/_shard_attention.py`, a route on `MuseSparkAttention.forward` (vLLM 0.35.0, TP with expert
+parallelism). From vLLM 0.35.0 an eager step that carries a chunk of a prompt keeps the residual stream by token
+across the ranks (`TokenShard`), and a layer's attention all-gathers [n, 8192] before its QKV projection and
+reduce-scatters [n, 8192] after `o_proj`. Where every rank holds every rank's QKV, O-gate and `o_proj` weights, a
+rank projects its own rows for every rank's heads in one GEMM, and the ranks exchange [n, 1280] and [n, 1024]
+through vLLM's own Ulysses all-to-alls (`ulysses_sp.a2a_tokens_to_heads`, `a2a_heads_to_tokens`). The weights
+stay bf16 and each product is the projection's own GEMM, so it has no contract and no `aklr validate`.
+
+- Steps: token-sharded steps from `SHARD_ATTENTION_ROWS`' rows (4096 at a hidden size of 8192) up to
+  `max_num_batched_tokens`. vLLM's own Ulysses step, a step of fewer rows and a step that is not token-sharded
+  are vLLM's.
+- Memory: the size of the model's attention weights over all the ranks on each rank (Muse Spark under TP8: 436 MB
+  a layer, 25 GiB a rank), all-gathered behind the model's post-load hook, before vLLM sizes the KV cache, and
+  only where on every rank they are at most a third of what vLLM's memory budget leaves for the KV cache.
+- The check: where the weights are gathered, and again after every weight update, each layer's routed QKV and
+  `o_proj` are compared with vLLM's own functions on rows of the check's own, at six row counts up to the most
+  rows of a step; the ranks exchange their verdicts and the weights are kept only where every rank's agreed. It
+  does not cover the model's own rows, nor row counts between those six (aiter's tuned table picks the wide
+  GEMM's kernel by the rows a rank multiplies), nor a defect the wide GEMM shares with vLLM's own (both sides are
+  vLLM's linear method). A step's `o_proj` sums the ranks' partials inside one GEMM where vLLM's reduce-scatter
+  rounds them at every hop, so its output is not bit-identical to vLLM's.
+- Weights that change: from the start of a reload, a weight transfer or a reset until the post-load hook refills
+  them the steps are vLLM's. A layer whose projection is another module than the one gathered from (vLLM's LoRA
+  wrapper, installed after the load) or whose weight is another tensor keeps vLLM's steps for good.
+- Tests: `tests/plugins/vllm/test_muse_spark_shard_attention.py`.
+- `AKLR_DISABLE=muse_spark_shard_attention@1.0` turns it off (the id names the route for that alone; it has no
+  contract): the weights are then not gathered.
 
 ## Validation and tests
 

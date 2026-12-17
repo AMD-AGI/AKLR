@@ -8,11 +8,12 @@ in ``moe_tail.api``), which hands a step ``block`` declines to its own fused ops
 decides before anything is launched, so a declined step reaches them untouched.
 
 As for every op its ranks call together (``aklr.plugins.vllm.ranks``), a step is served only where every rank's
-dispatcher agrees, the first eager call of a row count is checked against the path it replaces (vLLM's router,
-pooler, experts, finalize, all-reduce and unpooler on the same rows; on rows of the check's own unless every rank
-holds the same call rows and they are not all zeros: a graph capture's warm-up hands rows vLLM's all-reduce did not
-write), and a rank whose in-kernel wait gives up stops the step. ``AKLR_DISABLE=muse_spark_moe_block@1.0`` hands
-every step back to the scope."""
+dispatcher agrees, the first eager call of a row count is checked against the path it replaces (vLLM's own forward
+of the layer, which the scope hands over: its router, pooler, experts, finalize, all-reduce and unpooler, or from
+vLLM 0.35.0 its decode MoE kernels, on the same rows; on rows of the check's own unless every rank holds the same
+call rows and they are not all zeros: a graph capture's warm-up hands rows vLLM's all-reduce did not write), and a
+rank whose in-kernel wait gives up stops the step. ``AKLR_DISABLE=muse_spark_moe_block@1.0`` hands every step back
+to the scope."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import functools
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 
 import torch
 import torch.distributed as dist
@@ -192,9 +194,15 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
     return args, kwargs
 
 
-def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
+def block(
+    moe, hidden_states, vllm: Callable[[torch.Tensor], torch.Tensor] | None = None
+) -> torch.Tensor | FallbackReason:
     """Muse Spark's MoE of a step as one op call, for the MoE scope: the MoE's output [n, hidden], the same on
-    every rank, else the reason the scope's own path runs. Every rank gets the same answer."""
+    every rank, else the reason the scope's own path runs. Every rank gets the same answer. ``vllm`` is vLLM's own
+    forward of the layer on rows of the step's shape (the scope's saved one), which the first call of a row count
+    is checked against; without it, the forward's body with the experts a route a row (``_vllm``)."""
+    if vllm is None:
+        vllm = functools.partial(_vllm, moe)
     n = hidden_states.shape[0]
     if n not in committed_rows():
         _once(f"{n} rows, not the committed schemas' {sorted(committed_rows())}")
@@ -232,7 +240,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
     ours = ranks.served(muse_spark_moe_block, args, kwargs, _WHAT, _ID)
     if _CHECK and not capturing and point not in _CHECKED:
         agreed = ranks.all_ranks(
-            _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, group.cpu_group), group.cpu_group
+            _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, group.cpu_group), group.cpu_group
         )
         _CHECKED[point] = agreed
         if not agreed:
@@ -244,7 +252,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
                 _MIN_ROW_SQNR_DB,
                 n,
             )
-            return _vllm(moe, hidden_states)
+            return vllm(hidden_states)
     return ours
 
 
@@ -255,8 +263,9 @@ def _point(device: torch.device, args: tuple, kwargs: dict) -> tuple:
     return device, layouts, *sorted(kwargs.items())
 
 
-def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
-    """Whether the kernel's out is vLLM's on this rank, at a row count's first eager call: on the call's rows
+def _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
+    """Whether the kernel's out is vLLM's (``vllm``, its forward of the layer) on this rank, at a row count's first
+    eager call: on the call's rows
     (``ours`` the kernel's out for them) where every rank holds the same rows, finite and not all zeros, else on
     rows of the check's own, the same on every rank. A graph capture's warm-up hands rows vLLM's all-reduce did not
     write (``torch.empty_like``): zeros, which every path maps to zeros, or whatever the memory held, which differs
@@ -269,7 +278,7 @@ def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) ->
         rows = _probe(rows)
         ours = ranks.served(muse_spark_moe_block, (*ranks.aligned(rows), *args[1:]), kwargs, _WHAT, _ID)
     with _reducing(tp):
-        theirs = _vllm(moe, rows)
+        theirs = vllm(rows)
     db = _row_sqnr(ours, theirs)
     _LOGGER.debug(
         "aklr %s: first call of %d rows (%s), dB a row against vLLM's: %s",
