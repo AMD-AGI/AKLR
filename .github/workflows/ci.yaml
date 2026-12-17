@@ -224,6 +224,9 @@ jobs:
         name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
+          # CI's own workspace, safe_gpu_job.py's default, said here: a SAFE_WORKSPACE from the runner's own
+          # environment would send the job to another, which safe_gpu_job.py refuses without SAFE_PENDING_MINUTES.
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
           VALIDATE: ${{ needs.code-lint.outputs.has_bench_paths }}
           BASE: ${{ needs.code-lint.outputs.validation_base }}
@@ -656,6 +659,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           sha=$(git rev-parse HEAD)
-          PYTHONPATH=benchmarks/kernels bash .github/scripts/commit_site_data.sh kernels \
+          PYTHONPATH=benchmarks bash .github/scripts/commit_site_data.sh kernels \
             "kernels: main ${sha::12} (run $GITHUB_RUN_ID)" \
             python3 -m kernels_report --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"

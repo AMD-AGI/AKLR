@@ -44,7 +44,7 @@ $ python -m aklr export check
 ### Declarations
 
 <!-- Required when the PR adds or changes a reference.py or a baseline.py; delete otherwise.
-No unit test covers these (tests/AGENTS.md): a code owner reads them against their source.
+No unit test covers these (the tests-scope pre-commit hook rejects one): a code owner reads them against their source.
 One row per contract: what the reference states (the formula, or the upstream function it restates),
 what the baseline calls, and the upstream repository and commit both were read at. -->
 
