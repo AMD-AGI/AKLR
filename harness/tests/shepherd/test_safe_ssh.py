@@ -145,8 +145,29 @@ def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
     assert (result["pr"], result["round"]) == (13, 2)
 
 
-def test_book_worker_returns_setup_failure_and_bounded_log_tail(tmp_path):
-    fake = tmp_path / "git"
+@pytest.mark.parametrize(
+    ("gpu", "code", "seen"),
+    [(True, 17, b"clone-failed"), (False, 1, b"no ROCm GPU")],
+)
+def test_book_setup_sees_the_venv_image_and_returns_its_failure_tail(tmp_path, gpu, code, seen):
+    image = tmp_path / "image"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(image)], check=True)
+    site = Path(
+        subprocess.run(
+            [image / "bin/python", "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    (site / "torch").mkdir()
+    (site / "torch/__init__.py").write_text(
+        f"class version:\n    hip = '7.0'\nclass cuda:\n    is_available = staticmethod(lambda: {gpu})\n"
+        "    device_count = staticmethod(lambda: 8)\n"
+    )
+    (site / "triton.py").write_text("__version__ = '3.8.0'\n")
+    fake = tmp_path / "fakes/git"
+    fake.parent.mkdir()
     fake.write_text("#!/bin/sh\nprintf '%3000s\\n' x\necho clone-failed >&2\nexit 17\n")
     fake.chmod(0o755)
     data = io.BytesIO()
@@ -156,9 +177,9 @@ def test_book_worker_returns_setup_failure_and_bounded_log_tail(tmp_path):
         ["bash", str(ROOT / "scripts/safe/book.sh")],
         input=data.getvalue(),
         capture_output=True,
-        env={"PATH": f"{tmp_path}:/usr/bin", "TMPDIR": str(tmp_path)},
+        env={"PATH": f"{fake.parent}:{image}/bin:/usr/bin:/bin", "TMPDIR": str(tmp_path)},
     )
-    assert result.returncode == 17 and b"clone-failed" in result.stderr
+    assert result.returncode == code and seen in result.stderr
     assert len(result.stderr) <= 2000
 
 

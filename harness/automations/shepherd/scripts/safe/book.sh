@@ -15,14 +15,27 @@ finish() {
 trap finish EXIT
 (
   tar -xzf - -C claims
+  echo "image python $(command -v python3)"
+  image_site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+  image_triton=$(python3 -c 'import triton; print(triton.__version__)')
+  python3 -m venv "$state/venv"
+  venv_site=$("$state/venv/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+  echo "import site; site.addsitedir(\"$image_site\")" > "$venv_site/image.pth"
+  export VIRTUAL_ENV=$state/venv PATH=$state/venv/bin:$PATH
+  python - <<'PY'
+import torch
+assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
+print("cards", torch.cuda.device_count())
+PY
   git init -q repo
   cd repo
   git fetch -q --depth=1 "https://github.com/$1.git" "$2"
   git checkout -q --detach "$2"
-  python3 -m venv --system-site-packages "$state/venv"
-  export PATH=$state/venv/bin:$PATH
   AITER_USE_SYSTEM_TRITON=1 python -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$3"
   python -m pip install -e .
+  [[ $(python -c 'import triton; print(triton.__version__)') == "$image_triton" ]] ||
+    { echo "the image's Triton $image_triton changed"; exit 1; }
+  python -c 'import aiter'
   verify=harness/automations/shepherd/scripts/book_verify.py
   python "$verify" check --manifest "$state/claims/manifest.json"
   left=$((140 - SECONDS / 60))
