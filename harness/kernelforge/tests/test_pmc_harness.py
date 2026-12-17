@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -63,8 +64,10 @@ def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
             descendant = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(60)"]
             )
-            with open(os.environ["PMC_TEST_DESCENDANT_PID_FILE"], "w") as handle:
+            pid_file = os.environ["PMC_TEST_DESCENDANT_PID_FILE"]
+            with open(pid_file + ".tmp", "w") as handle:
                 handle.write(str(descendant.pid))
+            os.replace(pid_file + ".tmp", pid_file)
             time.sleep(60)
             """
         )
@@ -84,7 +87,12 @@ def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
         )
         if ending == "timeout":
             return await profile
+        deadline = time.monotonic() + 10
         while not pid_file.exists():
+            if profile.done():
+                pytest.fail(f"PMC driver ended before writing its PID: {profile.result()}")
+            if time.monotonic() > deadline:
+                pytest.fail("PMC driver did not write its PID within 10s")
             await asyncio.sleep(0.05)
         profile.cancel()
         try:
@@ -95,6 +103,7 @@ def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
     descendant_pid = None
     try:
         result = asyncio.run(stop_profile())
+        assert pid_file.exists(), f"PMC driver did not write its PID: {result}"
         descendant_pid = int(pid_file.read_text())
         gc.collect()
 
