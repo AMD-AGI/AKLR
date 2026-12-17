@@ -41,7 +41,8 @@ open pods before rerouting. For a new optimization request:
 - `deadline` is a UTC timestamp like `started`, including queue time. `gpu_minutes` is a positive
   integer shared across the request. "8 GPU-hours" means 480 GPU minutes. Only set `experiments`
   for an explicit dispatch cap. One campaign per kernel can span many time-limited experiments.
-- `campaigns_per_gpu` caps sequential sharing (1–4). `max_rounds` limits judged candidates across
+- `campaigns_per_gpu` is the user's ceiling (1–4). A 360-minute pod fits at most two campaigns.
+  Use the actual batch size when describing the next dispatch. `max_rounds` limits judged candidates across
   resumes. `roofline_target` is a fraction, e.g. 0.85 for 85%. A monetary limit needs a billing rate.
   Record target-specific goals and comparisons in prose.
 
@@ -130,8 +131,8 @@ The experiment's check reads this block.
    list is null (a shared pod is still active) or a GPU-hour budget has outstanding runs.
    `remaining` limits experiments across all pods only when set.
    Default to one target per pod. When sequential sharing is requested, pack compatible fresh
-   targets up to `campaigns_per_gpu`. At 360 minutes, setup and checks leave room for two
-   one-hour minimum loops. Use a separate pod for each resume.
+   targets in pairs at most, even when the owner allows four. A 360-minute pod fits two
+   87-minute loops after setup and checks. Use a separate pod for each resume.
 2. Use the schema's backend, `claude-opus-5-5` and an allowed workspace with the shortest MI355X
    queue unless specified. Omit `timeout_minutes` and `loop_hours` by default. The platform allows
    360 minutes. Scripts cap that by the available GPU time and deadline and give KernelForge the
@@ -219,7 +220,9 @@ changes in one update. Skip unchanged queues, individual rounds, ordinary KEEP/D
 transient retries. When there is no other action, call `noop`.
 
 For one kernel give the goal, current best verified result, status and next step. For several,
-use short names linked to schemas. Keep the overview, goal, progress and best measured gains
+use short names. For links use absolute HTTPS URLs only, including
+`https://github.com/<owner>/<repo>/blob/<sha>/<full-schema-path>.json` for a schema.
+Use a plain short name when the URL is uncertain. Keep the overview, goal, progress and best measured gains
 visible. Show remaining limits only when requested. For example, with the actual numbers and
 only sections that have evidence:
 
