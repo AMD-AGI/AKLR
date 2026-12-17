@@ -201,8 +201,10 @@ print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":"
         snapshot_code = self.cache_step("snapshot")
         check_baseline(self.env)
         deps = self.state / "validation-deps"
+        # The build uses nproc, which honors the validation workers' OMP_NUM_THREADS=1.
         validation = subprocess.run(
-            ["bash", ".github/scripts/install_validation_deps.sh", deps], env=self.env
+            ["bash", ".github/scripts/install_validation_deps.sh", deps],
+            env=os.environ | {"TMPDIR": str(self.state)},
         ).returncode
         if validation:
             print(f"::error::The validation tools were not installed (exit {validation})")
