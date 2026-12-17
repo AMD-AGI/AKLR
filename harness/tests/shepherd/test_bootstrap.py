@@ -197,6 +197,7 @@ for script in ("forge_loop.sh", "forge_loop_resume.sh"):
 """
 
 FAKE_LOOP = """#!/bin/sh
+case " $* " in *" --help "*) printf '%s\\n' "${LOOP_HELP---after-round TEXT}"; exec true ;; esac
 echo "$0 $*" >> "$LOOP_ARGS"
 echo loop >> "$EVENTS"
 state=$(dirname "$0")/workspace/forge_experiments
@@ -456,7 +457,7 @@ elif kill -0 "$(cat "$EVENTS.driver")" 2>/dev/null; then
   echo overlap >> "$EVENTS"
 fi
 """
-    monkeypatch.setattr(sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace("exit ", driver + "exit "))
+    monkeypatch.setattr(sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace('exit "$', driver + 'exit "$'))
     run_pinned_campaign(tmp_path, LOOP_CODE="3", LOOP_STATUS="running")
     assert read_events(tmp_path).count("loop") == 2
     assert "overlap" not in read_events(tmp_path)
@@ -524,7 +525,9 @@ REAL_FORGE_TASK = {
 def test_each_recorded_round_leaves_a_checkpoint_the_ending_keeps_or_drops(
     tmp_path, monkeypatch, more, code, kept, finalize_only
 ):
-    monkeypatch.setattr(sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace("exit ", ROUND_LOOP + "exit "))
+    monkeypatch.setattr(
+        sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace('exit "$', ROUND_LOOP + 'exit "$')
+    )
     run_pinned_campaign(tmp_path, code=code, **more)
     assert read_events(tmp_path)[1:3] == ["ROUND = 1", "ROUND = 2"]
     assert (
@@ -540,7 +543,9 @@ def test_each_recorded_round_leaves_a_checkpoint_the_ending_keeps_or_drops(
 def test_a_checkpoint_of_an_ended_loop_resumes_only_its_finalization(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-12-17T00:00:00Z")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-17T00:00:00Z")
-    monkeypatch.setattr(sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace("exit ", ROUND_LOOP + "exit "))
+    monkeypatch.setattr(
+        sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace('exit "$', ROUND_LOOP + 'exit "$')
+    )
     (tmp_path / "lost").mkdir()
     (tmp_path / "resumed").mkdir()
     failed = {"LOOP_REASON": "round_cap_reached", "MAX_ROUNDS": "2", "DELIVER": "1", "STRESS_CODE": "1"}
@@ -561,6 +566,54 @@ def test_a_checkpoint_of_an_ended_loop_resumes_only_its_finalization(tmp_path, m
     assert (tmp_path / "tasks/c0/task/workspace/kernel.py").read_text() == "ROUND = 2\n"
     assert json.loads((tmp_path / "resumed/0/b/run/loop.json").read_text()) == {"exit_code": 0}
     assert not (tmp_path / "resumed/0/out/checkpoint.tar.gz").exists()
+
+
+FAKE_KERNELFORGE = {
+    "kernelforge/__init__.py": "",
+    "kernelforge/cli.py": """import os, pathlib, sys
+args = sys.argv[1:]
+if "--help" in args:
+    print(os.environ.get("LOOP_HELP", "--after-round TEXT"))
+    sys.exit(0)
+open(os.environ["LOOP_ARGS"], "a").write(" ".join(["kernelforge", *args]) + chr(10))
+open(os.environ["EVENTS"], "a").write("loop" + chr(10))
+state = pathlib.Path(args[args.index("--workspace") + 1]) / "forge_experiments/run_state.json"
+state.write_text('{"session_status": "paused", "termination_reason": "budget_exhausted", "iteration": 3}')
+""",
+}
+OLDER_ENGINE_HELP = "Usage: forge-loop [OPTIONS]"
+
+
+def test_an_older_engine_runs_without_the_round_hook_and_keeps_its_time_pause(tmp_path):
+    run_pinned_campaign(tmp_path, LOOP_HELP=OLDER_ENGINE_HELP)
+    ((_, *options),) = read_loop_runs(tmp_path)
+    assert "--after-round" not in options and "--max-hours" in options
+    assert json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())["finalize_only"] is False
+    assert (tmp_path / "0/out/checkpoint.tar.gz").is_file()
+
+
+@pytest.mark.parametrize("help_text", ["--after-round TEXT", OLDER_ENGINE_HELP], ids=["current", "older"])
+def test_a_time_paused_checkpoint_resumes_its_loop_on_either_engine(tmp_path, monkeypatch, help_text):
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-12-17T00:00:00Z")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-17T00:00:00Z")
+    (tmp_path / "lost").mkdir()
+    (tmp_path / "resumed").mkdir()
+    parent, files = str(tmp_path / "tasks"), REAL_FORGE_TASK | FAKE_KERNELFORGE
+    run_pinned_campaign(tmp_path / "lost", fork_files=files, TASK_PARENT=parent, LOOP_HELP=help_text)
+    archive = (tmp_path / "lost/0/out/checkpoint.tar.gz").read_bytes()
+    shutil.move(tmp_path / "tasks", tmp_path / "lost-pod-tasks")
+    run_pinned_campaign(
+        tmp_path / "resumed",
+        fork_files=files,
+        inputs={"checkpoint.tar.gz": archive},
+        TASK_PARENT=parent,
+        RESUME="1",
+        LOOP_HELP=help_text,
+    )
+    ((engine, *options),) = read_loop_runs(tmp_path / "resumed")
+    assert engine == "kernelforge" and options[:2] == ["forge-loop", "--resume"]
+    assert ("--after-round" in options) == (help_text != OLDER_ENGINE_HELP)
+    assert read_events(tmp_path / "resumed")[0] == "loop"
 
 
 def test_campaign_prompt_publishes_with_the_tool_the_script_prepared_with():

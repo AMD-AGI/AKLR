@@ -132,8 +132,9 @@ run_loop() {
   if [[ -n ${HYPERLOOM_SHA:-} ]]; then
     options+=(--deadline-unix "$loop_deadline_s")
     [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
-  else
-    # A pod lost mid-loop resumes from the last round: KernelForge waits for this between rounds.
+  elif [[ $("$1" --help 2> /dev/null) == *--after-round* ]]; then
+    # A pod lost mid-loop resumes from the last round: KernelForge waits for this between rounds. The
+    # KernelForge of an older main the request started from has no such option and keeps the old checkpoints.
     local after_round
     printf -v after_round '%q ' python3 "$INPUT_DIR/campaign_io.py" round-checkpoint "$RUN" "$MAIN_SHA" \
       "$OUTPUT_DIR/checkpoint.tar.gz"
