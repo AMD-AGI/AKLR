@@ -152,18 +152,21 @@ class ValidationJob:
                 env=self.env,
             )
             self.env["GPU_ARCHS"] = "gfx950"
+            # AITER builds gfx950 for both 128 and 256 CUs. CI targets the MI355X.
+            self.compute_units = "256"
             self.env.setdefault("OMP_NUM_THREADS", "1")
             self.env.setdefault("MAX_JOBS", "8")
             self.env.setdefault("AITER_MAX_JOBS", "8")
         else:
             probe = """import torch
 assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
-print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":")[0]
-                       for i in range(torch.cuda.device_count())})))
+devices = [torch.cuda.get_device_properties(i) for i in range(torch.cuda.device_count())]
+target, = {(d.gcnArchName.split(":")[0], d.multi_processor_count) for d in devices}
+print(*target)
 """
-            self.env["GPU_ARCHS"] = subprocess.check_output(
+            self.env["GPU_ARCHS"], self.compute_units = subprocess.check_output(
                 ["python3", "-c", probe], text=True, env=self.env
-            ).strip()
+            ).split()
         subprocess.run(["python3", "-m", "pip", "install", "-e", "."], env=self.env, check=True)
         self.validation_env = self.env.copy()
         if not any(k.startswith(("FLYDSL_DEBUG_", "FLYDSL_DUMP_", "FLYDSL_KTRACE_")) for k in self.env):
@@ -175,7 +178,8 @@ print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":"
             args.extend(["--artifact-dir", self.artifact, "--summary", self.reports / "summary.md"])
         if command == "prepare":
             args.extend(["--workers", self.env["VALIDATION_WORKERS"]])
-        return subprocess.run(args, env=self.env if command == "snapshot" else self.validation_env).returncode
+        env = self.env if command == "snapshot" else self.validation_env | {"CU_NUM": self.compute_units}
+        return subprocess.run(args, env=env).returncode
 
     def validate(self) -> int:
         options = ["--base", self.env["BASE"]] if self.env.get("BASE") else []

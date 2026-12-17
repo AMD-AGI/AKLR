@@ -27,7 +27,7 @@ class HipBackend(AOTBackend, name="hip"):
             return None
         return f"aklr_hip_{schema.kernel.content_hash[:16]}"
 
-    def compile(self, schema: OpContract, *, role: str = "candidate") -> CompileOutcome:
+    def compile(self, schema: OpContract, *, role: str = "") -> CompileOutcome:
         from aklr.core.jit import hip_extension
         from aklr.core.runtime.builder.builder import get_build_cache_path
 

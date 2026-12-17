@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 __all__ = ["WORKLOADS_PER_EXTRACTOR", "ExtractionSession"]
 
 WORKLOADS_PER_EXTRACTOR: Final = 4
+_CPU_WORKLOADS_PER_EXTRACTOR: Final = 16
 _Judged = TypeVar("_Judged")
 
 
@@ -108,7 +109,8 @@ class ExtractionSession:
         first: int,
         device: str | None,
     ) -> list[Extraction]:
-        key = (extractor, schema_path, first)
+        count = _CPU_WORKLOADS_PER_EXTRACTOR if device is None else WORKLOADS_PER_EXTRACTOR
+        key = (extractor, schema_path, first, count, device)
         with self._lock:
             future = self._extracted.get(key)
             owner = future is None
@@ -117,9 +119,7 @@ class ExtractionSession:
         if owner:
             directory = self.directory / "extract" / self.schema_directory(schema_path) / str(first)
             try:
-                future.set_result(
-                    extractor(root, schema_path, schema, directory, first, WORKLOADS_PER_EXTRACTOR, device)
-                )
+                future.set_result(extractor(root, schema_path, schema, directory, first, count, device))
             except BaseException as error:
                 with self._lock:
                     self._extracted.pop(key, None)
@@ -136,12 +136,13 @@ class ExtractionSession:
         n_workers: int,
         judge: Callable[[Extraction], _Judged],
     ) -> tuple[_Judged, ...]:
+        count = WORKLOADS_PER_EXTRACTOR if devices else _CPU_WORKLOADS_PER_EXTRACTOR
         parts = [
             (ordinal, schema_path, first)
             for ordinal, (schema_path, first) in enumerate(
                 (schema_path, first)
                 for schema_path, schema in schemas.items()
-                for first in range(0, len(schema.workloads), WORKLOADS_PER_EXTRACTOR)
+                for first in range(0, len(schema.workloads), count)
             )
         ]
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from aklr.core import aot
 from aklr.core.platform.device import DeviceTarget
+from aklr.core.validation.validators.bench import CompileRequest
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 COMPILE = aot.compile
@@ -77,4 +78,4 @@ def requested(monkeypatch, checkout, paths, *, timed=True, plans=None):
 
 
 def requests_in(asked):
-    return {(item.key, item.role): item for item in asked if isinstance(item, aot.CompileRequest)}
+    return {(item.key, item.role): item for item in asked if isinstance(item, CompileRequest)}

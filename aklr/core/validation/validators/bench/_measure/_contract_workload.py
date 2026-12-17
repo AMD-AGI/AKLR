@@ -75,6 +75,38 @@ class ContractWorkload:
             for name in self.distributions
         )
 
+    def meta_input(self, name: str) -> torch.Tensor:
+        import torch
+
+        shape = self.contract.dtype_storage_shape_of(name, self.point)
+        dtype = semantics.torch_dtypes(self.point.dtypes[name])[0]
+        return torch.empty(shape, dtype=dtype, device="meta")
+
+    @staticmethod
+    def allocate_views(inputs: Mapping[str, Any], device: Any) -> dict[str, Any]:
+        import torch
+
+        buffers = {}
+        result = {}
+        for name, value in inputs.items():
+            if not torch.is_tensor(value):
+                result[name] = value
+                continue
+            storage = value.untyped_storage()
+            if storage not in buffers and value.is_contiguous() and value.nbytes == storage.nbytes():
+                result[name] = torch.empty_strided(
+                    value.shape, value.stride(), dtype=value.dtype, device=device
+                )
+                buffers[storage] = result[name].reshape(-1).view(torch.uint8)
+                continue
+            if storage not in buffers:
+                buffers[storage] = torch.empty(storage.nbytes(), dtype=torch.uint8, device=device)
+            buffer = buffers[storage]
+            size = storage.nbytes() // value.element_size()
+            words = buffer[: size * value.element_size()].view(value.dtype)
+            result[name] = words.as_strided(value.shape, value.stride(), value.storage_offset())
+        return result
+
     def draw(self, input_set: str, device: Any, rank: int = 0) -> dict[str, Any]:
         return semantics.row_major_inputs(
             self.schema_json,

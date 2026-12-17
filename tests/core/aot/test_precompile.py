@@ -31,6 +31,21 @@ def any_toolchain(monkeypatch):
     monkeypatch.setattr(toolchain, "toolchain_version", lambda name: "3.8.0")
 
 
+def test_trace_views_keep_storage_offsets_strides_and_aliases_for_compilation():
+    import torch
+
+    from aklr.core.validation.validators.bench import ContractWorkload
+
+    base = torch.empty((6, 8), device="meta")
+    views = {"left": base[1:, 1::2], "right": base[2:, 3::2], "other": torch.empty_like(base)}
+    inputs = ContractWorkload.allocate_views(views, torch.device("cpu"))
+    for name, view in views.items():
+        assert inputs[name].stride() == view.stride()
+        assert inputs[name].storage_offset() == view.storage_offset()
+    assert inputs["left"].untyped_storage() == inputs["right"].untyped_storage()
+    assert inputs["left"].untyped_storage() != inputs["other"].untyped_storage()
+
+
 def test_a_schema_on_several_ranks_asks_for_its_calls_on_them_and_aot_leaves_them_to_the_gpu(
     tmp_path, any_toolchain, monkeypatch
 ):
@@ -104,6 +119,21 @@ def test_a_schema_asks_for_its_candidates_calls_and_timed_for_its_baselines_too(
     ]
     baseline = requests_in(asked)[f"{relative} [baseline]", "baseline"]
     assert (baseline.schema, baseline.covers) == (None, (relative,))
+
+
+def test_call_discovery_releases_the_baseline_before_reusing_a_worker(tmp_path, any_toolchain, monkeypatch):
+    from aklr.core.validation import OpBench
+
+    path = toy_gemm(tmp_path, "toy", "def run(**_): pass\n")
+    asked, _ = requested(monkeypatch, tmp_path, [path])
+    request = requests_in(asked)[f"{path.relative_to(tmp_path)} [baseline]", "baseline"]
+    events = []
+    monkeypatch.setattr(OpBench, "setup", staticmethod(lambda schema: events.append("setup")))
+    monkeypatch.setattr(OpBench, "teardown", staticmethod(lambda schema: events.append("teardown")))
+    calls = request.calls()
+    next(calls)
+    calls.close()
+    assert events == ["setup", "teardown"]
 
 
 def test_a_scope_without_schemas_compiles_nothing_without_loading_any_op_or_aiter(tmp_path):

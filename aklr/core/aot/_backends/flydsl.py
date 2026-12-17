@@ -6,9 +6,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
+from functools import partial
+from inspect import signature
 from typing import Any
 
-from aklr.core.aot.compilation import AOTBackend, CompileOutcome
+from aklr.core.aot._backends.aiter import AiterBackend
+from aklr.core.aot.compilation import AOTBackend, CompileOutcome, CompileTask
+
+Calls = Callable[[], Iterable[tuple[str, Callable[[], object]]]]
 
 NO_LAUNCH = (
     "the calls requested no FlyDSL kernel in AITER's dry run: what else they compile, such as AITER's C++"
@@ -21,6 +26,10 @@ class FlyDSLBackend(AOTBackend, name="flydsl"):
     packages = ("flydsl",)
     prefixes = ("FLYDSL_",)
     excluded_env = ("FLYDSL_AUTOTUNE_CACHE_DIR",)
+
+    @classmethod
+    def preparation(cls) -> CompileTask | None:
+        return AiterBackend.preparation()
 
     @staticmethod
     def verify(
@@ -44,13 +53,19 @@ class FlyDSLBackend(AOTBackend, name="flydsl"):
             status, reused = "fallback", 0
             reasons.insert(0, "FlyDSL replay coverage changed")
         reason = "; ".join(dict.fromkeys(filter(None, reasons)))
-        return replace(checked, status=status, reused=reused, reason=reason, fallbacks=fallbacks)
+        return replace(
+            checked,
+            status=status,
+            reused=reused,
+            reason=reason,
+            fallbacks=fallbacks,
+            build_calls=result.build_calls,
+        )
 
     @contextmanager
-    def compile_context(self) -> Iterator[set[Any]]:
+    def _dry_run(self) -> Iterator[None]:
         from aiter.aot.flydsl.common import check_replay_process
         from aiter.aot.flydsl.dry_run import dry_run
-        from aiter.aot.flydsl.replay import requested_kernels
         from aiter.jit.utils.build_targets import get_build_targets_env
 
         check_replay_process(self.target.arch)
@@ -63,37 +78,97 @@ class FlyDSLBackend(AOTBackend, name="flydsl"):
         name = self.target.hardware
         if name and name.startswith("MI"):
             name = f"AMD Instinct {name}"
-        with (
-            requested_kernels() as kernels,
-            dry_run(arch, cu_num, name, python_ops=True),
-        ):
-            yield kernels
-            self.extra.setdefault("requests", []).extend(map(repr, kernels))
+        with dry_run(arch, cu_num, name, python_ops=True):
+            yield
 
-    def replay(
-        self, calls: Callable[[], Iterable[tuple[str, Callable[[], object]]]], *, key: str, role: str
-    ) -> CompileOutcome:
+    @contextmanager
+    def compile_context(self) -> Iterator[set[Any]]:
+        from aiter.aot.flydsl.replay import requested_kernels
+
+        with self._dry_run(), requested_kernels() as kernels:
+            yield kernels
+            self.extra["requests"] = sorted(map(repr, kernels))
+
+    @classmethod
+    def task(cls, key: str, calls: Calls, **metadata: Any) -> CompileTask:
+        return CompileTask(
+            key,
+            cls.name,
+            partial(cls.replay, calls=calls),
+            identify=partial(cls.identify, calls=calls),
+            reusable=True,
+            **metadata,
+        )
+
+    def identify(self, calls: Calls) -> CompileOutcome:
+        """AITER's trace memo is valid only inside this one dry run."""
         errors = []
-        requested: set[Any] = set()
+        groups = {}
+        count = 0
         try:
-            with self.compile_context() as kernels:
-                requested = kernels
-                try:
-                    for name, call in calls():
+            from aiter.aot.flydsl.replay import identified_kernels
+
+            with self._dry_run():
+                options = {"memo": {}} if "memo" in signature(identified_kernels).parameters else {}
+                for index, (name, call) in enumerate(calls()):
+                    count += 1
+                    with identified_kernels(**options) as keys:
                         try:
                             call()
                         except Exception as error:
                             errors.append(f"{name}: {error}")
-                except Exception as error:
-                    errors.append(f"the calls stopped: {error}")
+                        else:
+                            if not keys:
+                                errors.append(NO_LAUNCH)
+                    if keys:
+                        groups.setdefault(tuple(sorted(map(repr, keys))), index)
         except Exception as error:
             errors.append(str(error))
+        self.extra["specializations"] = [(index, keys) for keys, index in groups.items()]
+        errors = list(dict.fromkeys(errors))
+        reason = "; ".join(errors[:3]) or ("" if groups else NO_LAUNCH)
         return CompileOutcome(
-            key,
-            "flydsl",
+            "",
+            self.name,
+            "fallback" if errors or not groups else "requested",
+            reason=reason,
+            discovered=count,
+            fallbacks=tuple(errors),
+        )
+
+    def replay(self, calls: Calls, selection: dict[int, tuple[str, ...]]) -> CompileOutcome:
+        errors = []
+        requested = set()
+        attempted = 0
+        try:
+            from aiter.aot.flydsl.replay import requested_kernels
+
+            with self._dry_run():
+                for index, (name, call) in enumerate(calls()):
+                    if index not in selection:
+                        continue
+                    attempted += 1
+                    with requested_kernels() as keys:
+                        try:
+                            call()
+                        except Exception as error:
+                            errors.append(f"{name}: {error}")
+                    actual = set(map(repr, keys))
+                    requested.update(actual)
+                    if actual != set(selection[index]):
+                        errors.append(f"{name}: FlyDSL replay coverage changed")
+        except Exception as error:
+            errors.append(str(error))
+        expected = {key for group in selection.values() for key in group}
+        if expected != requested:
+            errors.append("FlyDSL replay coverage changed")
+        self.extra["requests"] = sorted(requested)
+        return CompileOutcome(
+            "",
+            self.name,
             "requested" if requested else "fallback",
-            role,
-            reason="; ".join(errors[:3]) or ("" if requested else NO_LAUNCH),
+            reason="; ".join(errors[:3]),
             calls=len(requested),
+            build_calls=attempted,
             fallbacks=tuple(errors),
         )

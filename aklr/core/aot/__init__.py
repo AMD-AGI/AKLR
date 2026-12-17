@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from aklr.core.aot._backends import flush_l2_cache_task
 from aklr.core.aot.artifacts import load, save
 from aklr.core.aot.async_compile import compile
 from aklr.core.aot.compilation import AOTBackend, CompileOutcome, CompileRequest, CompileStatus, CompileTask
@@ -15,7 +14,6 @@ __all__ = [
     "CompileStatus",
     "CompileTask",
     "compile",
-    "flush_l2_cache_task",
     "save",
     "load",
 ]

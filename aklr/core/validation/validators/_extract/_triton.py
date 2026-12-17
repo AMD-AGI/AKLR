@@ -32,6 +32,7 @@ def _runtime_values(values: Any, types: Any) -> Iterator[Any]:
 
 class TritonIsaExtractor(IsaExtractor, name="triton"):
     LANGUAGE = "Triton"
+    CAPTURE_ONLY = True
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)

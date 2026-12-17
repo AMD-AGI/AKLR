@@ -11,6 +11,7 @@ import struct
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 __all__ = ["CAPSULE_LIMIT_BYTES", "KernelLaunch", "allocations", "kernel_arguments"]
@@ -154,6 +155,17 @@ class KernelLaunch:
         self._pointers[offset] = array
         struct.pack_into("<Q", self.data, offset, tensor.data_ptr())
 
+    def bind_addresses(self, n_bytes: int) -> None:
+        for offset, width, kind in self.explicit:
+            if kind == "global_buffer":
+                address = struct.unpack_from("<Q", self.data, offset)[0]
+                if address and not self.address(offset, address):
+                    raise ValueError(f"the pointer at kernel argument offset {offset} is in no tensor")
+            elif kind == "by_value":
+                for at in range(-(-offset // 8) * 8, min(offset + width, n_bytes) - 7, 8):
+                    if address := struct.unpack_from("<Q", self.data, at)[0]:
+                        self.address(at, address)
+
     def address(self, offset: int, address: int) -> bool:
         tensor = next((t for t in self._tensors.values() if t.data_ptr() == address), None)
         if tensor is None:
@@ -218,7 +230,13 @@ class KernelLaunch:
         }
 
     def capsule(
-        self, directory: Path, code_object: Path, arch: str, uninitialized: set[str] | None = None
+        self,
+        directory: Path,
+        code_object: Path,
+        arch: str,
+        uninitialized: set[str] | None = None,
+        pending: dict[str, Callable[[], None]] | None = None,
+        device_inputs: set[str] | None = None,
     ) -> dict[str, Any]:
         import torch
 
@@ -240,11 +258,15 @@ class KernelLaunch:
                 "capsule_skip_reason": f"capsule: {n_bytes >> 20} MiB of input arrays exceed the"
                 f" {CAPSULE_LIMIT_BYTES >> 20} MiB a capsule holds"
             }
+        if device_inputs and device_inputs.intersection(sources):
+            return {"needs_runtime": True, "capsule_skip_reason": "capsule: the input requires device RNG"}
         directory.mkdir(parents=True, exist_ok=True)
         arrays = []
         for name in self._arrays:
             blob = None
             if name in sources:
+                if pending and name in pending:
+                    pending[name]()
                 tensor, words = sources[name]
                 blob = directory / f"array{len(arrays)}.bin"
                 flat = tensor.detach().as_strided((words,), (1,), tensor.storage_offset())
