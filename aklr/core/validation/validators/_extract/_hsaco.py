@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import struct
 from typing import TYPE_CHECKING, Any
 
 from aklr.core.validation.validators._extract._disassembly import assembly, code_object
@@ -125,13 +124,5 @@ class HsacoIsaExtractor(IsaExtractor, name="hsaco"):
                 f"{len(kernarg)} bytes of kernel arguments for a {len(launch.data)}-byte segment"
             )
         launch.data[: len(kernarg)] = kernarg
-        for offset, width, kind in launch.explicit:
-            if kind == "global_buffer":
-                address = struct.unpack_from("<Q", launch.data, offset)[0]
-                if address and not launch.address(offset, address):
-                    raise ValueError(f"the pointer at kernel argument offset {offset} is in no tensor")
-            elif kind == "by_value":
-                for at in range(-(-offset // 8) * 8, min(offset + width, len(kernarg)) - 7, 8):
-                    if address := struct.unpack_from("<Q", launch.data, at)[0]:
-                        launch.address(at, address)
+        launch.bind_addresses(len(kernarg))
         return launch

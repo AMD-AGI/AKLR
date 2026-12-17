@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -80,7 +81,6 @@ class BenchTask:
     def draw_meta(sampler: InputSampler, trial: int) -> dict[str, Any]:
         import torch
 
-        from aklr.core.contract import semantics
         from aklr.core.validation import traces
         from aklr.core.validation.validators.workload_key import WorkloadKey
 
@@ -93,9 +93,7 @@ class BenchTask:
                 if name in scalars:
                     inputs[name] = scalars[name]
                 elif name in work.distributions:
-                    shape = work.contract.dtype_storage_shape_of(name, work.point)
-                    dtype = semantics.torch_dtypes(work.point.dtypes[name])[0]
-                    inputs[name] = torch.empty(shape, dtype=dtype)
+                    inputs[name] = work.meta_input(name)
             if sampler.calls:
                 adapter = traces.adapter(work.schema, work.contract)
                 seed = WorkloadKey.seed(work.schema.name, sizes, f"trial {trial}")
@@ -105,14 +103,7 @@ class BenchTask:
                 inputs.update(traced)
         return inputs
 
-    @staticmethod
-    def replay_inputs(inputs: dict[str, Any], device: Any) -> dict[str, Any]:
-        import torch
-
-        return {
-            name: torch.empty_like(value, device=device) if torch.is_tensor(value) else value
-            for name, value in inputs.items()
-        }
+    replay_inputs = staticmethod(ContractWorkload.allocate_views)
 
     def calls(self, *, role: str) -> Iterator[tuple[str, Callable[[], object]]]:
         import torch
@@ -120,9 +111,10 @@ class BenchTask:
         from aklr.core.runtime.dispatch import KernelDispatcher
 
         device = torch.device("cuda", 0)
-        with torch.no_grad():
+        with torch.no_grad(), ExitStack() as stack:
             if role == "baseline":
                 self.bench_type.setup(self.schema)
+                stack.callback(self.bench_type.teardown, self.schema)
             if role == "candidate":
                 candidate = BuiltKernel.build(self.schema, device)
             else:

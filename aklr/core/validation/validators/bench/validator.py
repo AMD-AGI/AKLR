@@ -80,7 +80,7 @@ class BenchValidator(Validator, name="bench"):
         by_role: dict[str, Counter] = {}
         for item in outcomes:
             by_backend.setdefault(item.backend, Counter())[item.status] += 1
-            by_role.setdefault(item.role, Counter())[item.status] += 1
+            by_role.setdefault(item.role or "helper", Counter())[item.status] += 1
 
         return {
             "schema_paths": sorted(map(scope.relative_path, scope.bench_paths)),

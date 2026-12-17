@@ -20,6 +20,7 @@ from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.runtime.builder import HipBuilder
 from aklr.core.runtime.dispatch import DispatchTable, FallbackReason, KernelDispatcher
+from aklr.core.validation.validators.bench import CompileRequest
 from tests.op_case import GEMM_KERNEL_SOURCE, HIP_GEMM_KERNEL_SOURCE, OpCase
 
 AiterBackend = aot.AOTBackend.resolve("aiter")
@@ -51,6 +52,8 @@ def test_registered_backends_are_independent_of_validation_and_dispatch():
     assert importlib.util.find_spec("aklr.core.aot.backends") is None
     assert "Compiler" not in vars(aot)
     assert not (AOT / "compiler.py").exists()
+    scheduler = (AOT / "async_compile.py").read_text()
+    assert "AiterBackend" not in scheduler and '"flydsl"' not in scheduler
     text = "\n".join(path.read_text() for path in AOT.rglob("*.py"))
     for word in (
         "mega_moe",
@@ -59,6 +62,12 @@ def test_registered_backends_are_independent_of_validation_and_dispatch():
         "single_rank_aiter_modules",
         "warmed_keys",
         "aklr.core.validation",
+        "aklr.core.utils import testing",
+        "flush_l2_cache",
+        "static extraction",
+        '"candidate"',
+        '"baseline"',
+        '"helper"',
         "data_ptr",
         "_cdata",
         "mock",
@@ -337,6 +346,26 @@ def test_a_launch_compiled_ahead_says_whether_tritons_cache_held_it(add_kernel):
     assert [hit for _, hit in add_kernel.compiles] == [False, True]
 
 
+def test_gluon_uses_its_native_frontend_and_actual_storage_range(monkeypatch, tmp_path):
+    gluon = pytest.importorskip("triton.experimental.gluon")
+    from triton.backends.compiler import Language
+    from triton.experimental.gluon import language as gl
+
+    @gluon.jit(debug=True)
+    def fill(ptr):
+        gl.store(ptr, 1.0)
+
+    monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path))
+    compiler = TritonBackend(MI355X)
+    large = torch.empty(2**29, dtype=torch.float32)
+    source, options = compiler.source(fill, large[:1])
+    assert source.language == Language.GLUON
+    assert options["debug"] and ["tt.pointer_range", 32] not in source.attrs[(0,)]
+    kernel, hit = compiler.compile(source, options=options)
+    assert not hit and kernel.asm["hsaco"].startswith(b"\x7fELF")
+    assert not kernel.module
+
+
 def wrote_an_artifact(compiler):
     """A task returning a native compiled result after writing a real file."""
     entry = Path(os.environ["TRITON_CACHE_DIR"], "KEY")
@@ -442,12 +471,10 @@ def schema_in(language, source=GEMM_KERNEL_SOURCE):
 
 def test_a_request_aot_cannot_compile_ahead_on_the_cpu_says_why_and_starts_no_worker(batch):
     requests = [
-        aot.CompileRequest(
-            "ranks", "candidate", no_calls, schema=schema_in("flydsl"), ranks=8, covers=("r",)
-        ),
-        aot.CompileRequest("library ranks", "baseline", no_calls, ranks=2),
-        aot.CompileRequest("triton", "candidate", no_calls, schema=schema_in("triton")),
-        aot.CompileRequest("hsaco", "incumbent", no_calls, schema=schema_in("hsaco")),
+        CompileRequest("ranks", "candidate", no_calls, schema=schema_in("flydsl"), ranks=8, covers=("r",)),
+        CompileRequest("library ranks", "baseline", no_calls, ranks=2),
+        CompileRequest("triton", "candidate", no_calls, schema=schema_in("triton")),
+        CompileRequest("hsaco", "incumbent", no_calls, schema=schema_in("hsaco")),
     ]
     outcomes, results = batch(requests, workers=1)
     assert len(results) == 4
@@ -467,7 +494,7 @@ def test_a_request_aot_cannot_compile_ahead_on_the_cpu_says_why_and_starts_no_wo
 def test_requests_calling_one_hip_library_compile_it_once_for_all_of_them(batch):
     source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_shared")
     requests = [
-        aot.CompileRequest(name, "candidate", no_calls, schema=schema_in("hip", source), covers=(name,))
+        CompileRequest(name, "candidate", no_calls, schema=schema_in("hip", source), covers=(name,))
         for name in ("one.json", "two.json")
     ]
     _, results = batch(requests, workers=1, budget_secs=0)
@@ -495,6 +522,26 @@ def no_launch():
     yield "nothing", lambda: None
 
 
+def repeated_launches():
+    calls = importlib.import_module("tests.core.aot.compile_only_calls")
+    for n in (8, 16, 32):
+        yield str(n), partial(calls.first, n)
+
+
+def unguarded_calls():
+    from aiter.jit.utils.torch_guard import NONE_WRAPPED_OP, torch_compile_guard
+
+    def native_query():
+        raise AssertionError("called the native implementation")
+
+    native_query.__module__ = "aiter.ops.example"
+    NONE_WRAPPED_OP.append(native_query.__name__)
+    try:
+        yield "unwrapped", torch_compile_guard()(native_query)
+    finally:
+        NONE_WRAPPED_OP.remove(native_query.__name__)
+
+
 @pytest.mark.skipif(
     any(importlib.util.find_spec(name) is None for name in ("aiter", "flydsl", "triton")),
     reason="needs aiter's FlyDSL dry run, flydsl and triton",
@@ -503,9 +550,9 @@ def test_calls_replay_in_aiters_dry_run_and_report_what_they_left_to_the_gpu(bat
     monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
     monkeypatch.setenv("CU_NUM", "256")
     requests = [
-        aot.CompileRequest("kernel", "candidate", flydsl_calls, schema=schema_in("flydsl"), covers=("k",)),
-        aot.CompileRequest("library", "baseline", library_calls, covers=("k",)),
-        aot.CompileRequest("idle", "incumbent", no_launch, schema=schema_in("flydsl")),
+        CompileRequest("kernel", "candidate", flydsl_calls, schema=schema_in("flydsl"), covers=("k",)),
+        CompileRequest("library", "baseline", library_calls, covers=("k",)),
+        CompileRequest("idle", "incumbent", no_launch, schema=schema_in("flydsl")),
     ]
     _, results = batch(requests, workers=2)
     assert sorted(o.key for o in results) == ["aiter core", "idle", "kernel", "library"]
@@ -596,10 +643,10 @@ def test_a_request_for_a_schema_without_a_kernel_or_in_another_language_starts_n
     schema = OpCase.of("gemm@1.0").schema()
     custom = schema.model_copy(update={"kernel": schema.kernel.model_copy(update={"language": "custom"})})
     requests = [
-        aot.CompileRequest(
+        CompileRequest(
             "kernel-less", "candidate", no_calls, schema=schema.model_copy(update={"kernel": None})
         ),
-        aot.CompileRequest("custom", "candidate", no_calls, schema=custom),
+        CompileRequest("custom", "candidate", no_calls, schema=custom),
     ]
     outcomes, results = batch(requests, workers=1)
     assert len(results) == 2
@@ -614,6 +661,54 @@ needs_the_dry_run = pytest.mark.skipif(
     any(importlib.util.find_spec(name) is None for name in ("aiter", "flydsl", "triton")),
     reason="needs aiter's FlyDSL dry run, flydsl and triton",
 )
+
+
+@needs_the_dry_run
+def test_discovery_reports_unsupported_native_dependencies_before_invoking_them(batch, monkeypatch):
+    monkeypatch.setenv("CU_NUM", "256")
+    outcomes, _ = batch([CompileRequest("external", "baseline", unguarded_calls)], workers=1)
+    assert outcomes["external"].status == "fallback"
+    assert "no fake dispatch for aiter.ops.example.native_query" in outcomes["external"].reason
+    assert not outcomes["external"].reused
+
+
+def foreign_jit_calls():
+    import tilelang
+
+    @tilelang.jit
+    def external(size):
+        raise AssertionError("the FlyDSL scan invoked a different compiler")
+
+    yield "foreign", partial(external, 16)
+
+
+@needs_the_dry_run
+@pytest.mark.skipif(importlib.util.find_spec("tilelang") is None, reason="needs TileLang")
+def test_library_discovery_stops_at_a_foreign_jit(batch, monkeypatch):
+    monkeypatch.setenv("CU_NUM", "256")
+    outcomes, _ = batch([CompileRequest("external", "baseline", foreign_jit_calls)], workers=1)
+    result = outcomes["external"]
+    assert result.status == "fallback"
+    assert "TileLang JIT" in result.reason
+    assert result.reused == result.build_calls == 0
+
+
+@needs_the_dry_run
+def test_identification_scans_all_calls_but_builds_one_representative_per_native_key(
+    batch, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
+    monkeypatch.setenv("CU_NUM", "256")
+    requests = [
+        CompileRequest(key, role, repeated_launches, schema=schema_in("flydsl"))
+        for key, role in (("one", "candidate"), ("two", "incumbent"))
+    ]
+    outcomes, _ = batch(requests, workers=2)
+    actual = [outcomes[key] for key in ("one", "two")]
+    assert all(item.status == "verified" and item.reused == 1 for item in actual), actual
+    assert sum(item.discovered for item in actual) == 6
+    assert sum(item.build_calls for item in actual) == 1
+    assert len(list((tmp_path / "flydsl").rglob("*.pkl"))) == 1
 
 
 @needs_the_dry_run
@@ -814,6 +909,54 @@ def test_same_key_on_two_backends_has_independent_futures(batch, tmp_path, monke
     results = aot.compile(tasks, target=MI355X, workers=1)
     assert len(results) == 2
     assert order.read_text().split() == ["triton", "hip"]
+
+
+def record_worker(backend):
+    return CompileOutcome("", backend.name, "compiled", reason=str(os.getpid()))
+
+
+def unidentified(backend):
+    return CompileOutcome("", backend.name, "fallback", reason="no native key")
+
+
+def one_key(backend):
+    backend.extra["specializations"] = [(0, ["k"])]
+    return CompileOutcome("", backend.name, "requested", discovered=1)
+
+
+def compile_without_check(backend, selection):
+    return CompileOutcome("", backend.name, "compiled", written=len(selection))
+
+
+def test_discovery_and_build_without_a_check_cannot_claim_reuse(batch):
+    task = CompileTask("call", "triton", compile_without_check, identify=one_key, reusable=True)
+    outcomes, _ = batch([task], workers=1)
+    assert outcomes["call"].status == "compiled"
+    assert outcomes["call"].reused == 0
+
+
+def test_caller_labels_do_not_deduplicate_discovery(batch):
+    tasks = [
+        CompileTask("same", "triton", record_worker, covers=(name,), identify=unidentified)
+        for name in ("one", "two")
+    ]
+    _, results = batch(tasks, workers=2)
+    assert [item.covers for item in results] == [("one",), ("two",)]
+
+
+def test_reusable_workers_are_isolated_after_native_failure_and_between_backends(batch):
+    tasks = [
+        CompileTask("one", "triton", record_worker, reusable=True),
+        CompileTask("two", "triton", record_worker, reusable=True),
+        CompileTask("crash", "triton", abort_unexpected, reusable=True),
+        CompileTask("three", "triton", record_worker, reusable=True),
+        CompileTask("other", "hip", record_worker, reusable=True),
+    ]
+    outcomes, _ = batch(tasks, workers=1)
+    assert outcomes["one"].reason == outcomes["two"].reason
+    assert outcomes["crash"].status == "failed" and "exit -6" in outcomes["crash"].reason
+    assert len({outcomes[name].reason for name in ("one", "three", "other")}) == 3
+    assert all(outcomes[name].status == "compiled" for name in ("one", "two", "three", "other"))
 
 
 def unsupported_replay(backend):

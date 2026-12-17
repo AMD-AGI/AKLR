@@ -62,6 +62,7 @@ class _Symbol(ctypes.Structure):
 
 
 class HipIsaExtractor(IsaExtractor, name="hip"):
+    DEVICE_LAUNCH = True
     LANGUAGE = "HIP"
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
@@ -196,9 +197,7 @@ class HipIsaExtractor(IsaExtractor, name="hip"):
         launch = KernelLaunch(
             self._isa, kernel, grid, block, shared, tensors, mutable, self._workspaces, allocated
         )
-        for (offset, width, kind), value in zip(launch.explicit, values, strict=True):
+        for (offset, width, _), value in zip(launch.explicit, values, strict=True):
             launch.data[offset : offset + width] = value
-            address = int.from_bytes(value, "little")
-            if kind == "global_buffer" and address and not launch.address(offset, address):
-                raise ValueError(f"the pointer at kernel argument offset {offset} is in no tensor")
+        launch.bind_addresses(len(launch.data))
         return launch

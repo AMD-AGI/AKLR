@@ -12,16 +12,17 @@ import signal
 import struct
 import subprocess
 import traceback
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from aklr.core.common import Registrable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from aklr.core.contract.op import OpContract
-    from aklr.core.contract.spec import KernelSpec
+    from aklr.core.contract.spec import KernelSpec, WorkloadSpec
     from aklr.core.platform.device import DeviceTarget
     from aklr.core.runtime.builder import Runnable
     from aklr.core.validation.validators._extract._launch import KernelLaunch
@@ -32,6 +33,18 @@ __all__ = ["IsaExtractor"]
 
 class IsaExtractor(Registrable):
     LANGUAGE: ClassVar[str]
+    DEVICE_LAUNCH: ClassVar[bool] = False
+    CAPTURE_ONLY: ClassVar[bool] = False
+
+    @classmethod
+    def requires_device(cls, schema: OpContract, workloads: Sequence[WorkloadSpec]) -> bool:
+        if cls.DEVICE_LAUNCH:
+            return True
+        for workload in workloads:
+            point = schema.point_with_contract_id(workload.axes, schema.contract_id)
+            if any(point.dtypes[name] in ("int32", "uint32") for name in schema.distributions_at(point)):
+                return True
+        return False
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         self._workloads = slice(int(first), int(first) + int(count))
@@ -43,6 +56,8 @@ class IsaExtractor(Registrable):
         self._arch = ""
         self._uninitialized: set[str] = set()
         self._capsules = itertools.count()
+        self._pending: dict[str, Callable[[], None]] = {}
+        self._device_inputs: set[str] = set()
 
     @staticmethod
     def environment(arch: str, directory: Path) -> dict[str, str]:
@@ -67,23 +82,28 @@ class IsaExtractor(Registrable):
     def _launch_fields(
         self, kernel: str, isa_path: Path, launch: Callable[[], KernelLaunch]
     ) -> dict[str, Any]:
-        fields: dict[str, Any] = {"kernel": kernel}
+        fields: dict[str, Any] = {"kernel": kernel, "isa_path": str(isa_path)}
+        code_object = isa_path.with_suffix(".hsaco")
         try:
             launched = launch()
-            fields |= {"launch": launched.fields(), "isa_path": str(isa_path)}
+            fields["launch"] = launched.fields()
         except (ValueError, LookupError, AttributeError, TypeError, struct.error, OSError) as e:
-            return fields | {"failure": f"launch: {' '.join(str(e).split())[:300]}"}
+            fields["failure"] = f"launch: {' '.join(str(e).split())[:300]}"
         except subprocess.CalledProcessError as e:
-            return fields | {
-                "failure": f"launch: {e.cmd[0]} exited {e.returncode}: {e.stderr.strip()[-300:]}"
-            }
-        code_object = isa_path.with_suffix(".hsaco")
+            fields["failure"] = f"launch: {e.cmd[0]} exited {e.returncode}: {e.stderr.strip()[-300:]}"
         if not code_object.is_file():
             return fields
         fields["code_object_path"] = str(code_object)
+        if "failure" in fields:
+            return fields
         try:
             capsule = launched.capsule(
-                self._where / f"capsule-{next(self._capsules)}", code_object, self._arch, self._uninitialized
+                self._where / f"capsule-{next(self._capsules)}",
+                code_object,
+                self._arch,
+                self._uninitialized,
+                self._pending,
+                self._device_inputs,
             )
         except Exception as e:  # noqa: BLE001 -- a launch sanitize cannot replay is still verified
             capsule = {
@@ -92,6 +112,76 @@ class IsaExtractor(Registrable):
         return fields | capsule
 
     def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
+        import torch
+
+        from aklr.core.contract import semantics
+
+        if not self.CAPTURE_ONLY:
+            return self._call(workload, device, tensors)
+
+        contract, point = workload.contract, workload.point
+        metadata = {}
+        for name, distribution in workload.distributions.items():
+            dtype = semantics.torch_dtypes(point.dtypes[name])[0]
+            if (
+                distribution["kind"] == "finite"
+                and dtype.is_floating_point
+                and not contract.inputs[name].mutable
+            ):
+                metadata[name] = workload.meta_input(name)
+        if not metadata:
+            return self._call(workload, device, tensors)
+
+        def draw(name: str) -> None:
+            one = replace(workload, distributions={name: workload.distributions[name]})
+            values = semantics.stored_inputs(workload.schema_json, one.draw("trial 0", device), device=device)
+            source = values[name]
+            target = tensors[name]
+            size = source.untyped_storage().nbytes() // source.element_size()
+            target.as_strided((size,), (1,), 0).copy_(source.as_strided((size,), (1,), 0))
+            del self._pending[name]
+
+        stored = semantics.stored_inputs(workload.schema_json, metadata, device="meta")
+        tensors.update(workload.allocate_views(stored, device))
+        for name in metadata:
+            self._pending[name] = lambda name=name: draw(name)
+        for fact in contract.layout_variants.by_name[point.layout_variant_name].detect_facts:
+            fact.location.set_on_tensor(tensors, fact.name, fact.expected_value)
+        remaining = {name: spec for name, spec in workload.distributions.items() if name not in metadata}
+        names = {id(tensor): name for name, tensor in tensors.items()}
+        pending = self._pending
+
+        def read(value: Any) -> None:
+            if isinstance(value, (list, tuple, dict)):
+                for item in value.values() if isinstance(value, dict) else value:
+                    read(item)
+            elif (name := names.get(id(value))) in pending:
+                pending[name]()
+
+        class DrawOnRead(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if pending and func not in (
+                    torch.Tensor.data_ptr,
+                    torch.Tensor.numel,
+                    torch.Tensor.shape.__get__,
+                    torch.Tensor.stride,
+                    torch.Tensor.dtype.__get__,
+                    torch.Tensor.device.__get__,
+                    torch.Tensor.is_cuda.__get__,
+                    torch.Tensor.is_contiguous,
+                    torch.Tensor.storage_offset,
+                    torch.Tensor.dim,
+                    torch.Tensor.size,
+                    torch.Tensor.element_size,
+                ):
+                    read(args)
+                    read(kwargs)
+                return func(*args, **(kwargs or {}))
+
+        with DrawOnRead():
+            self._call(replace(workload, distributions=remaining), device, tensors)
+
+    def _call(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
         import torch
 
         from aklr.core.contract import semantics
@@ -108,7 +198,9 @@ class IsaExtractor(Registrable):
         self._built(runnable)
         runnable(**call)
 
-    def extract_workloads(self, *, emulated: bool = False) -> None:
+    def extract_workloads(
+        self, *, emulated: bool = False, indices: list[int] | None = None, device_rng: bool = False
+    ) -> None:
         import torch
 
         from aklr.core.contract.registry import ContractRegistry
@@ -127,7 +219,12 @@ class IsaExtractor(Registrable):
         self._arch = target.arch if target is not None else ""
         self._install(schema)
         with (self._directory / MANIFEST).open("a", encoding="utf-8") as manifest:
-            for workload in schema.workloads[self._workloads]:
+            workloads = (
+                schema.workloads[self._workloads]
+                if indices is None
+                else [schema.workloads[i] for i in indices]
+            )
+            for workload in workloads:
                 child = os.fork()
                 if child:
                     status = os.waitpid(child, 0)[1]
@@ -144,6 +241,7 @@ class IsaExtractor(Registrable):
                             schema_path=self._schema_path,
                             axes=workload.axes,
                             arch=self._arch,
+                            emulated=emulated,
                             failure=failure,
                         )
                         manifest.write("\n" + crashed.model_dump_json() + "\n")
@@ -162,10 +260,20 @@ class IsaExtractor(Registrable):
                     try:
                         if emulated and device == "cpu":
                             raise RuntimeError("the emulated GPU is not available")
-                        self._invoke(ContractWorkload.of(schema, workload.axes), device, tensors)
+                        drawn = ContractWorkload.of(schema, workload.axes)
+                        if device_rng and device == "cpu":
+                            self._device_inputs.update(drawn.distributions)
+                        self._invoke(drawn, device, tensors)
                     except Exception as e:  # noqa: BLE001
                         message = " ".join(str(e).split())[:300]
-                        failure = {"failure": f"extract: {type(e).__name__}: {message}"}
+                        needs_runtime = device == "cpu" and any(
+                            frame.f_globals.get("__name__", "").startswith("torch.cuda")
+                            for frame, _ in traceback.walk_tb(e.__traceback__)
+                        )
+                        failure = {
+                            "failure": f"extract: {type(e).__name__}: {message}",
+                            "needs_runtime": needs_runtime,
+                        }
                     launched: list[dict[str, Any]] = []
                     for fields in self._launches(tensors, mutable):
                         if fields not in launched:
@@ -175,7 +283,11 @@ class IsaExtractor(Registrable):
                     nothing = {"failure": f"extract: the call launched no {self.LANGUAGE} kernel"}
                     for fields in launched or [nothing]:
                         extraction = Extraction(
-                            schema_path=self._schema_path, axes=workload.axes, arch=self._arch, **fields
+                            schema_path=self._schema_path,
+                            axes=workload.axes,
+                            arch=self._arch,
+                            emulated=emulated,
+                            **fields,
                         )
                         manifest.write(extraction.model_dump_json() + "\n")
                         manifest.flush()

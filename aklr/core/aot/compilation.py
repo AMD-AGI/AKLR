@@ -4,19 +4,16 @@
 from __future__ import annotations
 
 import platform
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from importlib import metadata
 from pathlib import Path
 from struct import Struct
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from aklr.core.common import Registrable
 from aklr.core.platform.device import DeviceTarget
-
-if TYPE_CHECKING:
-    from aklr.core.contract.op import OpContract
 
 _ELF64_HEADER = Struct("<7s9xHHI28xH10x")
 _ELF64_LITTLE_ENDIAN = b"\x7fELF\x02\x01\x01"
@@ -105,6 +102,10 @@ class AOTBackend(Registrable, CachePolicy):
         if not target.is_complete:
             raise ValueError(f"ahead-of-time compilation requires a complete device target, got {target}")
 
+    @classmethod
+    def preparation(cls) -> CompileTask | None:
+        return None
+
     @staticmethod
     def verify(
         result: CompileOutcome,
@@ -136,23 +137,17 @@ class CompileTask:
     heavy: bool = False
     covers: tuple[str, ...] = ()
 
+    identify: Callable[[AOTBackend], CompileOutcome] | None = None
+    reusable: bool = False
+
     def __post_init__(self) -> None:
         AOTBackend.resolve(self.backend)
 
 
-@dataclass(frozen=True)
-class CompileRequest:
-    """Calls a GPU run will make, for ``compile`` to compile what they reach ahead of it. ``calls`` yields each
-    call, named, and makes them in the process it runs in; ``schema`` is that of the AKLR kernel they run, None
-    for code outside AKLR, such as an op's Baseline."""
+class CompileRequest(Protocol):
+    """A caller resolves its own dependencies before submitting native work."""
 
-    key: str
-    role: str
-    calls: Callable[[], Iterable[tuple[str, Callable[[], object]]]]
-    schema: OpContract | None = None
-    ranks: int = 1
-    cost: float = 1.0
-    covers: tuple[str, ...] = ()
+    def task(self) -> CompileTask | CompileOutcome: ...
 
 
 @dataclass(frozen=True)
@@ -168,6 +163,8 @@ class CompileOutcome:
     calls: int = 0
     fallbacks: tuple[str, ...] = ()
     elapsed_secs: float = 0.0
+    discovered: int = 0
+    build_calls: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "status", CompileStatus(self.status))

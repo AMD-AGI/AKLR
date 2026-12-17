@@ -106,7 +106,8 @@ def assembly(elf: bytes) -> str:
         notes = _run(rocm_tool("llvm-readobj"), "--notes", str(path))
         metadata = notes[notes.index("---\n") : notes.index("\n...\n") + 5]
         target = re.search(r"amdhsa\.target:\s+(\S+)", metadata)[1]
-        mcpu = f"--mcpu={target.rpartition('--')[2].partition(':')[0]}"
+        arch = target.partition(":")[0].rsplit("-gfx", 1)[-1]
+        mcpu = f"--mcpu=gfx{arch}"
         text = _run(rocm_tool("llvm-objdump"), "-d", mcpu, str(path))
         rodata = _run(rocm_tool("llvm-objdump"), "-d", "-j", ".rodata", mcpu, str(path))
     lines = [f'\t.amdgcn_target "{target}"', "\t.text"]

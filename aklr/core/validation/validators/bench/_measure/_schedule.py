@@ -7,11 +7,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from dataclasses import replace
+import sys
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from functools import partial
+from types import FunctionType
 
 from aklr.core import aot
+from aklr.core.contract.op import OpContract
 from aklr.core.validation.validators.bench._measure._op_bench import OpBench
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._task import BenchTask
@@ -19,6 +22,100 @@ from aklr.core.validation.validators.bench._plan._opponent import BaselineOppone
 from aklr.core.validation.validators.bench._plan._plan import SchemaPlan
 
 __all__ = ["TaskSchedule"]
+
+
+def _compile_flush_l2_cache(backend: aot.AOTBackend) -> aot.CompileOutcome:
+    import torch
+    import triton
+    from triton.runtime.jit import MockTensor
+
+    from aklr.core.utils import testing
+
+    size = 2**30 // 4
+    return backend.compile_launch(
+        testing._flush_l2_cache_kernel,
+        MockTensor(torch.int32, [size]),
+        MockTensor(torch.int32, [triton.cdiv(size, 4096)]),
+        size,
+        4096,
+    )
+
+
+@dataclass(frozen=True)
+class CompileRequest:
+    key: str
+    role: str
+    calls: Callable[[], Iterable[tuple[str, Callable[[], object]]]]
+    schema: OpContract | None = None
+    ranks: int = 1
+    cost: float = 1.0
+    covers: tuple[str, ...] = ()
+
+    def _library_calls(self) -> Iterator[tuple[str, Callable[[], object]]]:
+        from aiter.jit.utils.torch_guard import NONE_WRAPPED_OP
+
+        def dependency(code, offset, function, first):
+            if isinstance(function, partial):
+                function = function.func
+            if type(function).__module__ == "tilelang.jit":
+                from tilelang.jit import JITImpl
+
+                if isinstance(function, JITImpl):
+                    raise RuntimeError("TileLang JIT requires a separate target outside FlyDSL discovery")
+            if isinstance(function, FunctionType):
+                op = getattr(function, "__wrapped__", None)
+                if (
+                    isinstance(op, FunctionType)
+                    and op.__name__ in NONE_WRAPPED_OP
+                    and (op.__module__ or "").startswith("aiter.")
+                ):
+                    raise RuntimeError(f"AITER has no fake dispatch for {op.__module__}.{op.__name__}")
+
+        if not hasattr(sys, "monitoring"):
+            raise RuntimeError("native call discovery requires Python 3.12")
+        events = sys.monitoring
+        tool = next(i for i in range(6) if events.get_tool(i) is None)
+        events.use_tool_id(tool, "AOT dependency discovery")
+        try:
+            events.register_callback(tool, events.events.CALL, dependency)
+            events.set_events(tool, events.events.CALL)
+            yield from self.calls()
+        finally:
+            events.set_events(tool, 0)
+            events.register_callback(tool, events.events.CALL, None)
+            events.free_tool_id(tool)
+
+    def task(self) -> aot.CompileTask | aot.CompileOutcome:
+        covers = self.covers or (self.key,)
+        kernel = None if self.schema is None else self.schema.kernel
+        language = "unknown" if kernel is None else kernel.language
+        if self.ranks > 1:
+            reason = (
+                f"{self.ranks} ranks: the dry run replays one process, so these calls compile at their first call"
+                " on the GPU"
+            )
+            return aot.CompileOutcome(self.key, language, "fallback", self.role, reason, covers)
+        if self.schema is None or language == "flydsl":
+            return aot.AOTBackend.resolve("flydsl").task(
+                self.key,
+                self._library_calls if self.schema is None else self.calls,
+                role=self.role,
+                cost=self.cost,
+                covers=covers,
+            )
+        if kernel is None:
+            return aot.CompileOutcome(
+                self.key, language, "skipped", self.role, "the schema has no kernel", covers
+            )
+        if language == "hsaco":
+            return aot.CompileOutcome(self.key, language, "cached", self.role, "embedded HSACO", covers)
+        if language == "hip" and (package := aot.AOTBackend.resolve("hip").package(self.schema)):
+            run = partial(aot.AOTBackend.resolve("hip").compile, schema=self.schema, role=self.role)
+            return aot.CompileTask(package, "hip", run, self.role, self.cost, covers=covers)
+        reason = (
+            f"{language} compiles at its first call on the GPU, unless static extraction compiled it already"
+        )
+        return aot.CompileOutcome(self.key, language, "fallback", self.role, reason, covers)
 
 
 class TaskSchedule:
@@ -56,8 +153,8 @@ class TaskSchedule:
     @classmethod
     def compile_requests(
         cls, plans: Sequence[SchemaPlan], profile: MeasurementProfile
-    ) -> tuple[list[aot.CompileRequest | aot.CompileTask], list[aot.CompileOutcome]]:
-        requests: list[aot.CompileRequest | aot.CompileTask] = []
+    ) -> tuple[list[CompileRequest | aot.CompileTask], list[aot.CompileOutcome]]:
+        requests: list[CompileRequest | aot.CompileTask] = []
         outcomes = []
         single_rank = False
         for plan in plans:
@@ -82,7 +179,7 @@ class TaskSchedule:
                 key = path if role == "candidate" else f"{path} [{label}]"
                 replay = replace(task, workloads=tuple(workloads))
                 requests.append(
-                    aot.CompileRequest(
+                    CompileRequest(
                         key,
                         role,
                         partial(replay.calls, role=role),
@@ -93,7 +190,7 @@ class TaskSchedule:
                     )
                 )
         if single_rank:
-            requests.append(aot.flush_l2_cache_task())
+            requests.append(aot.CompileTask("flush_l2_cache", "triton", _compile_flush_l2_cache, "helper"))
         return requests, outcomes
 
     def runner(self, task: BenchTask) -> str:

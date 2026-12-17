@@ -6,7 +6,6 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import os
-from collections.abc import Iterable
 from pathlib import Path
 
 from aklr.core.aot.compilation import AOTBackend, CompileOutcome, CompileTask
@@ -34,12 +33,10 @@ class AiterBackend(AOTBackend, name="aiter"):
             raise RuntimeError(f"aiter loaded {loaded.__file__} instead of {library}")
 
     @classmethod
-    def preparation(cls, tasks: Iterable[CompileTask]) -> CompileTask | None:
-        if not any(task.backend in ("aiter", "flydsl") for task in tasks):
-            return None
+    def preparation(cls) -> CompileTask | None:
         if importlib.util.find_spec("aiter") is None:
             return None
-        return CompileTask("aiter core", cls.name, cls._prepare, role="helper")
+        return CompileTask("aiter core", cls.name, cls._prepare)
 
     def _prepare(self) -> CompileOutcome:
         from aiter.jit import core
@@ -52,9 +49,11 @@ class AiterBackend(AOTBackend, name="aiter"):
 
             importlib.import_module("aiter.aot.flydsl.dry_run")
             env = replay_env(self.target.arch)
-            self.extra["replay_env"] = {
-                "set": {name: value for name, value in env.items() if os.environ.get(name) != value},
-                "unset": sorted(set(os.environ) - set(env)),
+            self.extra["environments"] = {
+                "flydsl": {
+                    "set": {name: value for name, value in env.items() if os.environ.get(name) != value},
+                    "unset": sorted(set(os.environ) - set(env)),
+                }
             }
         except ImportError as error:
             fallbacks.append(f"this aiter has no FlyDSL AOT dry run: {error}")
@@ -62,7 +61,6 @@ class AiterBackend(AOTBackend, name="aiter"):
             "aiter core",
             "aiter",
             "verified",
-            role="helper",
             reason="; ".join(fallbacks),
             fallbacks=tuple(fallbacks),
         )

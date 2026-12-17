@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from aklr.core.aot.compilation import AOTBackend, ArtifactError, CompileOutcome, CompileTask
+from aklr.core.aot.compilation import AOTBackend, ArtifactError, CompileOutcome
 
 if TYPE_CHECKING:
     from triton.backends.compiler import GPUTarget
@@ -51,9 +51,12 @@ class TritonBackend(AOTBackend, name="triton"):
         return True
 
     def source(self, fn: Any, *args: Any, **kwargs: Any) -> tuple[ASTSource, dict[str, Any]]:
+        from triton import knobs
         from triton.compiler import ASTSource, make_backend
         from triton.runtime.jit import create_function_from_signature, find_paths_if, get_iterable_path
 
+        kwargs["debug"] = kwargs.get("debug", fn.debug) or knobs.runtime.debug
+        kwargs["instrumentation_mode"] = knobs.compilation.instrumentation_mode
         target = self.gpu_target()
         backend = make_backend(target)
         binder = create_function_from_signature(fn.signature, fn.params, backend)
@@ -75,7 +78,11 @@ class TritonBackend(AOTBackend, name="triton"):
             path: backend.parse_attr(get_iterable_path(attrvals, path))
             for path in find_paths_if(attrvals, lambda _, value: isinstance(value, str))
         }
-        return ASTSource(fn, signature, constexprs, attrs), dict(options.__dict__)
+        if fn.is_gluon():
+            from triton.experimental.gluon._runtime import GluonASTSource
+
+            return GluonASTSource(fn, signature, constexprs, attrs), vars(options)
+        return ASTSource(fn, signature, constexprs, attrs), vars(options)
 
     def compile(
         self, source: ASTSource, *, options: Mapping[str, object] | None = None
@@ -111,29 +118,6 @@ class TritonBackend(AOTBackend, name="triton"):
             written=int(not cached),
             reused=int(cached),
         )
-
-
-def flush_l2_cache_task() -> CompileTask:
-    """Compiles the kernel ``aklr.core.utils.testing.flush_l2_cache`` launches between timed runs, at its
-    arguments."""
-    return CompileTask("flush_l2_cache", "triton", _compile_flush_l2_cache, "helper")
-
-
-def _compile_flush_l2_cache(backend: TritonBackend) -> CompileOutcome:
-    import torch
-    import triton
-    from triton.runtime.jit import MockTensor
-
-    from aklr.core.utils import testing
-
-    size = 2**30 // 4
-    return backend.compile_launch(
-        testing._flush_l2_cache_kernel,
-        MockTensor(torch.int32, [size]),
-        MockTensor(torch.int32, [triton.cdiv(size, 4096)]),
-        size,
-        4096,
-    )
 
 
 def _triton_groups(

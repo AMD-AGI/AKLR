@@ -671,6 +671,13 @@ def test_every_workload_of_every_kernel_is_compiled_and_a_definition_is_not(tmp_
     assert {device for *_, device in extractor.extracted} == {"4", "5"}
 
 
+def test_cpu_extraction_amortizes_imports_and_keeps_every_workload(tmp_path, volta):
+    extractor = _Extractor(tmp_path, _log())
+    report = _verify(tmp_path, extractor, _schema(n=17))
+    assert len(extractor.extracted) == 2
+    assert sorted(entry.workload.axes["m"] for entry in report.path_records) == list(range(1, 18))
+
+
 def test_the_report_counts_each_rule_and_lists_what_was_rejected(tmp_path, volta):
     abort = "wave 0 aborted at instruction 7: vector register v2 in lane 0 has a pending load"
     report = _verify(tmp_path, _Extractor(tmp_path, _log(abort=abort)))
@@ -986,16 +993,35 @@ def test_only_the_workload_queries_the_emulated_gpu_in_a_process_that_may_use_it
     assert "child" in queries
 
 
-def test_one_emulated_worker_handles_the_whole_chunk(tmp_path, rocjitsu):
+def test_offline_triton_extracts_every_launch_without_emulating_input_generation(
+    tmp_path, rocjitsu, monkeypatch
+):
     pytest.importorskip("triton")
     calls, _ = rocjitsu
+    (tmp_path / "sitecustomize.py").write_text(
+        "from aklr.core.validation.validators._extract import _launch\n_launch.CAPSULE_LIMIT_BYTES = 1\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     schema = _schema(_COPY_TRITON, n=3, language="triton")
     path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
     (tmp_path / path).parent.mkdir(parents=True)
     (tmp_path / path).write_text(schema.schema_text())
     records = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 3, None)
     assert [r.axes for r in records] == [dict(w.axes) for w in schema.workloads]
-    assert all("emulated GPU is not available" in r.failure for r in records)
+    assert all(r.kernel == "copy" and r.launch and not r.failure for r in records), records
+    assert not calls.exists()
+
+
+def test_a_replayable_input_needs_device_rng_even_if_the_launch_can_be_captured_offline(tmp_path, rocjitsu):
+    pytest.importorskip("triton")
+    calls, _ = rocjitsu
+    schema = _schema(_COPY_TRITON, language="triton")
+    path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(schema.schema_text())
+    records = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 1, None)
+    assert any(item.launch for item in records)
+    assert not any(item.capsule_path for item in records)
     assert len(calls.read_text().splitlines()) == 1
 
 
@@ -1046,6 +1072,24 @@ def run(*, a, out, **_):
 """
 
 
+def test_flydsl_run_only_reuses_the_binary_and_binds_the_new_launch(tmp_path, monkeypatch):
+    pytest.importorskip("flydsl", minversion="0.5")
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(cache))
+    monkeypatch.setenv("FLYDSL_RUNTIME_ENABLE_CACHE", "1")
+    (first,) = _extracted(tmp_path / "build", _COMPUTED_LAUNCH_FLYDSL)
+    assert not first.failure and first.launch["grid"] == [7, 1, 1]
+    assert list(cache.rglob("*.pkl"))
+    monkeypatch.setenv("FLYDSL_RUNTIME_RUN_ONLY", "1")
+    (second,) = _extracted(
+        tmp_path / "reuse", _COMPUTED_LAUNCH_FLYDSL.replace(", 3, fx.Stream", ", 4, fx.Stream")
+    )
+    assert not second.failure and second.launch["grid"] == [9, 1, 1]
+    assert second.launch["params"][:3] == [{"ptr": "out"}, {"ptr": "a"}, {"int": 5}]
+    assert Path(first.code_object_path).read_bytes() == Path(second.code_object_path).read_bytes()
+    assert Path(first.isa_path).read_bytes() == Path(second.isa_path).read_bytes()
+
+
 def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_point_at(tmp_path):
     pytest.importorskip("flydsl")
     schema = OpCase.of("gemm@1.0").schema(_RAW_POINTER_FLYDSL)
@@ -1058,6 +1102,10 @@ def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_
     assert extraction.failure == ""
     assert extraction.kernel.startswith("copy8")
     assert extraction.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+    inputs = _drawn_inputs(schema)
+    assert next(a["shape"] for a in extraction.launch["arrays"] if a["name"] == "a") == list(
+        inputs["a"].shape
+    )
     assert {array["name"]: array["kind"] for array in extraction.launch["arrays"]} == {
         "out": "out",
         "a": "in",
@@ -1241,7 +1289,8 @@ def test_large_weights_are_drawn_only_when_the_launcher_reads_them(tmp_path, mon
         f"""import torch
 from pathlib import Path
 from aklr.core.validation.validators._extract import _launch
-_launch.CAPSULE_LIMIT_BYTES = 1
+import os
+_launch.CAPSULE_LIMIT_BYTES = int(os.environ.get("CAPSULE_LIMIT", "1"))
 original = torch.randn
 def draw(shape, **kwargs):
     if tuple(shape) == {tuple(weight.shape)!r}:
@@ -1273,6 +1322,21 @@ torch.randn = draw
     )
     assert not record.failure
     assert log.exists()
+    log.unlink()
+
+    # The weight alone fits. Only the launch reveals whether both inputs fit.
+    both = source.replace("launch(_pointer(out)", "launch(_pointer(a)")
+    monkeypatch.setenv("CAPSULE_LIMIT", str(weight.nbytes))
+    (large,) = _extracted(tmp_path / "large", both)
+    assert "exceed" in large.capsule_skip_reason
+    assert not log.exists()
+    monkeypatch.setenv("CAPSULE_LIMIT", str(weight.nbytes + _drawn_inputs(schema)["a"].nbytes))
+    (small,) = _extracted(tmp_path / "fits", both)
+    assert log.exists()
+    arrays = json.loads(Path(small.capsule_path).read_text())["arrays"]
+    for array in arrays:
+        value = _drawn_inputs(schema)[array["name"]]
+        assert Path(array["blob_path"]).read_bytes() == value.view(torch.uint8).numpy().tobytes()
 
 
 _COPY_IDS_TRITON = """\
