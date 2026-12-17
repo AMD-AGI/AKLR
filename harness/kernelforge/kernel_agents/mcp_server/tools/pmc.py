@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import glob
 import hashlib
 import json
@@ -492,12 +493,12 @@ async def profile_pmc(
         try:
             await asyncio.wait_for(proc.wait(), timeout=timeout_sec)
         except (asyncio.TimeoutError, asyncio.CancelledError) as stop:
-            if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
                 proc.terminate()
             try:
                 await asyncio.wait_for(proc.wait(), timeout=_TERMINATE_GRACE_SEC)
             except asyncio.TimeoutError:
-                if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
                     proc.kill()
                 await proc.wait()
             if isinstance(stop, asyncio.CancelledError):

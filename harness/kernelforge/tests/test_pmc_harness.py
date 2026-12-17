@@ -27,6 +27,33 @@ class _CompletedProcess:
         return 0
 
 
+class _ExitsWhileStopping:
+    returncode = None
+
+    def __init__(self):
+        self.waits = 0
+
+    async def wait(self):
+        self.waits += 1
+        if self.waits == 1:
+            await asyncio.sleep(60)
+        return 0
+
+    def terminate(self):
+        raise ProcessLookupError
+
+
+def test_profile_pmc_timeout_tolerates_process_exiting_before_terminate(monkeypatch):
+    async def _create(*cmd, **kwargs):
+        return _ExitsWhileStopping()
+
+    monkeypatch.setattr(pmc.asyncio, "create_subprocess_exec", _create)
+
+    result = _run(pmc.profile_pmc("driver.py", timeout_sec=0.01, execution_mode="harness"))
+
+    assert result == {"success": False, "message": "TIMEOUT after 0.01s"}
+
+
 def _run(coro):
     # dev-john's older tests use asyncio.get_event_loop() after this module.
     # Leave a current loop installed instead of asyncio.run() closing it.
