@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from accuracy import plan
+from accuracy import plan, runtime
 from accuracy.model_config import DEFAULT_CONFIG
 from utils.files import read_json
 from utils.gh import load_reviewers
@@ -225,3 +225,17 @@ def test_workflow_queue_allowlist_matches_the_allowlist_file():
     assert len(lists) == 1 and json.loads(lists[0]) == load_reviewers()
     assert "format('accuracy-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_a_sweep_refuses_a_checkout_other_than_the_planned_commit(tmp_path, monkeypatch):
+    """The results carry the plan's run key, which names its commit; another checkout's scores must not."""
+    run_plan(tmp_path, "--models", "glm52-fp8")
+    monkeypatch.setattr(runtime, "checkout_sha", lambda: "d" * 40)
+    out = tmp_path / "out"
+    argv = ["--plan", str(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")]
+    assert (
+        runtime.main([*argv, "--out", str(out), "--work", str(tmp_path / "work"), "--hub", str(tmp_path)])
+        == 1
+    )
+    run = read_json(out / "results.json")["run"]
+    assert run["aklr_sha"] == "d" * 40 and f"not the planned commit {COMMIT}" in run["error"]

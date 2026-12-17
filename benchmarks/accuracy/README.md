@@ -140,7 +140,7 @@ python3 -m accuracy pipeline --help
 | `pipeline` | Run one model/target/framework through plan → sweep → report → cleanup |
 | `plan` | Select groups, compute reference and run keys, decide the phases, skip unchanged groups, and write a `plan.json` per group plus `manifest.json` |
 | `inspect-images` | Write each planned group's `execution.json` from the image registry, for a sweep on SaFE |
-| `sweep` | Evaluate one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, prepare the clients, then run the planned phases |
+| `sweep` | Evaluate one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, refuse it unless it is the planned commit, prepare the clients, then run the planned phases |
 | `report` | Judge the daily scores against the references and render the index, one page per evaluated group, and `manifest.json` |
 | `publish` | Merge a `report` site into `accuracy/` of a `site-data` checkout (section 1.4) |
 | `rerender` | Re-render the pages in `accuracy/` of a `site-data` checkout from the results it holds, and those of its past states under `history/`, with this checkout's code |
@@ -234,10 +234,11 @@ python3 -m accuracy report \
 │   └── attempts/<attempt-id>/<phase>/       # reference or daily
 │       ├── server.log
 │       └── r<repeat>/
-│           ├── gsm8k/{client.log,lm-eval/}  # lm-eval/: results_*.json only
+│           ├── gsm8k/{tasks/,client.log,lm-eval/}  # lm-eval/: results_*.json only
 │           └── niah-<length>/{tasks/,client.log,lm-eval/}
 ├── work/ cache/                             # pipeline's defaults, deleted after the run;
-│                                            # work/lm-eval/ keeps lm-eval's per-sample logs
+│                                            # work/lm-eval/ keeps lm-eval's per-sample logs;
+│                                            # work/data/<pins>/ the datasets and punkt_tab
 └── site/
     ├── index.html
     ├── manifest.json
@@ -255,6 +256,8 @@ python3 -m accuracy report \
 | --- | --- |
 | `client.inferencex.repo` / `sha` | InferenceX repository and pinned commit: GSM8K's task and chat-completions patch (`infx/evals`) |
 | `client.lm_eval.repo` / `sha` | lm-evaluation-harness and the commit InferenceX pins; RULER's NIAH tasks come from it |
+| `client.packages` | `name==version` pins installed with lm-eval: `wonderwords` and `nltk`, which NIAH's generator uses and lm-eval leaves unpinned |
+| `client.nltk_data.repo` / `sha` / `punkt_tab_sha256` | nltk_data commit and checksum of `punkt_tab`, the sentence splitter NIAH's essay haystack uses |
 | `reference.repeats` | Reference repeats, at least 2 |
 | `reference.sigmas` | σ multiplier in the threshold |
 | `suites.gsm8k.num_fewshot` / `samples` | Few-shot count and the number of questions lm-eval must score |
@@ -262,7 +265,7 @@ python3 -m accuracy report \
 | `suites.niah.tasks` / `lengths` / `samples` | RULER `niah_*` tasks, ascending lengths in tokens, samples per task and length |
 | `suites.niah.max_gen_toks` / `max_conc` / `kv_fraction` | NIAH output budget and the concurrency formula's cap and KV fraction |
 | `suites.<suite>.min_tolerance` | Minimum tolerance in points (per length for NIAH) |
-| `suites.<suite>.dataset.repo` / `revision` | Dataset and its pinned 40-hex revision, fetched before the evaluations |
+| `suites.<suite>.dataset.repo` / `revision` | Dataset and its pinned 40-hex revision, fetched before the evaluations; GSM8K's task and NIAH's essay haystack read it at that revision, offline, from a cache of these pins only |
 | `models.<id>` | Model identity: 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` / `family` | Name shown in reports; model series, whose recipes live in `recipes/<family>/` |
 | `weights.repo` / `weights.revision` | Hugging Face repository and pinned commit SHA; the server loads that snapshot from the hub |

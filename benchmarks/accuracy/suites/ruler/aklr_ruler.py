@@ -2,10 +2,13 @@
 """RULER NIAH datasets for lm-eval, lm-eval's own generator with a configurable number of samples.
 
 lm-eval loads this file beside the aklr_* task YAMLs; the task YAML names a function per RULER task.
-Metadata gives max_seq_lengths, num_samples and the tokenizer (from --model_args).
+Metadata gives max_seq_lengths, num_samples, the essays' dataset (haystack_repo, haystack_revision) and the
+tokenizer (from --model_args). lm-eval's get_haystack reads the essays from a fixed repository at no revision.
 """
 
+import functools
 import itertools
+import re
 
 import datasets
 from lm_eval.tasks.ruler.common_utils import get_tokenizer, postprocess_pred, string_match_all
@@ -40,12 +43,21 @@ VARIANTS = {
 }
 
 
+@functools.cache
+def haystack(type_haystack, repo, revision):
+    """get_haystack's haystack, with the essays read from the configured dataset at its revision."""
+    if type_haystack != "essay":
+        return get_haystack(type_haystack=type_haystack)
+    essay = " ".join(datasets.load_dataset(repo, split="train", revision=revision)["text"])
+    return re.sub(r"\s+", " ", essay).split(" ")
+
+
 def build(task, **kwargs):
     variant = VARIANTS[task]
     tokenizer = get_tokenizer(tokenizer=kwargs.get("tokenizer"), pretrained=kwargs.get("pretrained"))
     samples = (
         generate_samples(
-            get_haystack(type_haystack=variant["type_haystack"]),
+            haystack(variant["type_haystack"], kwargs["haystack_repo"], kwargs["haystack_revision"]),
             max_seq_length=length,
             template=TEMPLATE,
             num_samples=int(kwargs["num_samples"]),

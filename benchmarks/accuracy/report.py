@@ -299,10 +299,15 @@ def entry(item: dict, results: dict | None, run_url: str | None, reference: dict
         return row
     run = results["run"]
     built = judge.build_reference(results, run_url)
-    used = (
-        built
-        if built and built.get("complete") and built.get("key") == run.get("reference_key")
-        else reference
+    # A reference judges only the run whose reference key it was built for: a failed rebuild leaves the
+    # previous key's reference published, and a re-render passes it here.
+    used = next(
+        (
+            candidate
+            for candidate in (built, reference)
+            if candidate and candidate.get("complete") and candidate.get("key") == run.get("reference_key")
+        ),
+        None,
     )
     decided = judge.verdict(results, used)
     devices = (run.get("hardware") or {}).get("devices") or []

@@ -38,6 +38,10 @@ def pinned_sha(value) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(r"[0-9a-f]{40}", value))
 
 
+def pinned_package(value) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+==[A-Za-z0-9_.+-]+", value))
+
+
 def check_dataset(value, where: str) -> None:
     if (
         not isinstance(value, dict)
@@ -87,6 +91,17 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
         for name in ("inferencex", "lm_eval")
     ):
         raise ConfigError(f"{path}: client needs inferencex and lm_eval, each with a repo and a 40-hex sha")
+    packages = client.get("packages")
+    if not isinstance(packages, list) or not all(pinned_package(package) for package in packages):
+        raise ConfigError(f"{path}: client.packages must list name==version pins")
+    nltk_data = client.get("nltk_data")
+    if (
+        not isinstance(nltk_data, dict)
+        or not isinstance(nltk_data.get("repo"), str)
+        or not pinned_sha(nltk_data.get("sha"))
+        or not re.fullmatch(r"[0-9a-f]{64}", str(nltk_data.get("punkt_tab_sha256")))
+    ):
+        raise ConfigError(f"{path}: client.nltk_data needs a repo, a 40-hex sha and punkt_tab's sha256")
     reference = config.get("reference")
     if (
         not isinstance(reference, dict)

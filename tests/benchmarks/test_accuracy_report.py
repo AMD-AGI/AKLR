@@ -9,7 +9,7 @@ import json
 import pytest
 from accuracy import publish, report
 from accuracy.model_config import DEFAULT_CONFIG, group_path
-from utils.files import read_json
+from utils.files import read_json, write_json
 from utils.gh import ConfigError
 
 from tests.benchmarks.accuracy_results import GROUP, make_plan, make_results
@@ -212,6 +212,20 @@ def test_rerender_rebuilds_pages_from_the_published_results(tmp_path):
     assert latest["groups"][KEY]["status"] == "pass" and latest["groups"][KEY]["reference"]["run_id"] == "1"
     assert page.read_text() != "stale" and (section / "index.html").read_text() != "stale"
     assert read_json(section / "section.json")["status_counts"] == {"pass": 1}
+
+
+def test_rerender_judges_only_against_a_reference_of_the_runs_key(tmp_path):
+    """A failed rebuild leaves the previous key's reference published; it must not judge the new key's run."""
+    section = tmp_path / "section"
+    publish_run(tmp_path, section, "1", day=1)
+    path = section / RELATIVE / "results.json"
+    results = read_json(path)
+    results["run"]["reference_key"] = "f" * 64
+    results["phases"].pop("reference")
+    write_json(path, results)
+    row = publish.rerender(section)["groups"][KEY]
+    assert row["status"] == "pending" and row["gsm8k"]["status"] == "pending"
+    assert row["reference"]["run_id"] == "1"
 
 
 def test_publish_keeps_the_previous_state_in_history_without_the_run_archive(tmp_path):

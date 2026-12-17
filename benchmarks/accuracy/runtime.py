@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from utils.files import begin_attempt, read_json, snapshot, utc_now, write_json
-from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
+from utils.identity import REPO_ROOT, observed_hardware, server_packages, source_dirty
 from utils.image import execution_identity, validate_hardware
 from utils.inferencex import FetchError, fetch
 from utils.server import (
@@ -176,8 +176,9 @@ def run_phase(
                     where, raw = out / item_dir, scratch / item_dir / "lm-eval"
                     try:
                         if length is None:
+                            task = gsm8k.write_task(host["inferencex"], where / "tasks", suites["gsm8k"])
                             argv = gsm8k.argv(
-                                host["python"], base_url, recipe["served_model_name"], host["inferencex"],
+                                host["python"], base_url, recipe["served_model_name"], task,
                                 conc, plan["max_model_len"], raw, suites["gsm8k"],
                             )  # fmt: skip
                             pythonpath = os.pathsep.join([str(host["patch"]), str(host["inferencex"])])
@@ -239,6 +240,14 @@ def gsm8k_patch(inferencex: Path, work: Path) -> Path:
     return directory
 
 
+def checkout_sha() -> str:
+    """The commit checked out here, not GITHUB_SHA, which names the commit the plan was made for."""
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, timeout=60, check=False
+    )
+    return done.stdout.strip() or "unknown"
+
+
 def items(results: dict) -> list[dict]:
     return [
         item
@@ -265,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         {
             "id": str(args.run_id),
             "attempt_id": attempt_id,
-            "aklr_sha": aklr_sha(),
+            "aklr_sha": checkout_sha(),
             "source_dirty": source_dirty(),
             "host": socket.gethostname(),
         },
@@ -286,6 +295,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.hub is None:
             raise RuntimeError("--hub or HF_HUB_CACHE must name the HF hub cache")
+        # The results carry the plan's run key, which names its commit: another checkout's scores must not.
+        if run["aklr_sha"] != plan["aklr_sha"]:
+            raise RuntimeError(
+                f"the checkout is {run['aklr_sha']}, not the planned commit {plan['aklr_sha']}"
+            )
         execution, image_env = execution_identity(plan)
         hardware = observed_hardware()
         validate_hardware(hardware, plan["hardware"])
@@ -308,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
             "inferencex": inferencex,
             "patch": patch,
             "python": prepared["python"],
-            "env": prefetch.client_env(work),
+            "env": prepared["env"],
             "image_env": image_env,
         }
         run.update(

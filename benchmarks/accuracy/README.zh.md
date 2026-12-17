@@ -140,7 +140,7 @@ python3 -m accuracy pipeline --help
 | `pipeline` | 对单个模型/target/框架依次执行 plan → sweep → report → 清理 |
 | `plan` | 选择测试组，计算参考 key 和 run key，决定运行哪些阶段，跳过未变化的组，为每组写 `plan.json` 并写 `manifest.json` |
 | `inspect-images` | 从镜像仓库读取每个已计划组的镜像，写出 `execution.json`，供 SaFE 上的 sweep 使用 |
-| `sweep` | 在固定的 Docker 镜像中评测一个组：用 `scripts/install_aklr.sh` 安装当前代码，准备客户端，然后运行计划的阶段 |
+| `sweep` | 在固定的 Docker 镜像中评测一个组：用 `scripts/install_aklr.sh` 安装当前代码，当前 checkout 不是计划中的 commit 时拒绝运行，准备客户端，然后运行计划的阶段 |
 | `report` | 依据参考运行判定 daily 分数，生成首页、每个被评测组的页面和 `manifest.json` |
 | `publish` | 把 `report` 生成的站点合并进 `site-data` checkout 的 `accuracy/`（见 1.4 节） |
 | `rerender` | 用当前代码，根据 `site-data` checkout 中 `accuracy/` 及其 `history/` 下历史状态已有的结果重新生成页面 |
@@ -234,10 +234,11 @@ python3 -m accuracy report \
 │   └── attempts/<attempt-id>/<phase>/       # reference 或 daily
 │       ├── server.log
 │       └── r<repeat>/
-│           ├── gsm8k/{client.log,lm-eval/}  # lm-eval/ 只存 results_*.json
+│           ├── gsm8k/{tasks/,client.log,lm-eval/}  # lm-eval/ 只存 results_*.json
 │           └── niah-<length>/{tasks/,client.log,lm-eval/}
 ├── work/ cache/                             # pipeline 的默认目录，运行后删除；
-│                                            # work/lm-eval/ 存 lm-eval 的逐条样本日志
+│                                            # work/lm-eval/ 存 lm-eval 的逐条样本日志；
+│                                            # work/data/<pins>/ 存数据集和 punkt_tab
 └── site/
     ├── index.html
     ├── manifest.json
@@ -255,6 +256,8 @@ python3 -m accuracy report \
 | --- | --- |
 | `client.inferencex.repo` / `sha` | InferenceX 仓库和固定 commit：GSM8K 的任务和 chat-completions 补丁（`infx/evals`） |
 | `client.lm_eval.repo` / `sha` | lm-evaluation-harness 及 InferenceX 固定的 commit；RULER 的 NIAH 任务也来自它 |
+| `client.packages` | 与 lm-eval 一起安装的 `name==version` 固定版本：NIAH 生成器用到、lm-eval 未固定的 `wonderwords` 和 `nltk` |
+| `client.nltk_data.repo` / `sha` / `punkt_tab_sha256` | nltk_data 的 commit 和 `punkt_tab` 的校验和；NIAH 的 essay haystack 用它分句 |
 | `reference.repeats` | 参考运行的重复次数，至少为 2 |
 | `reference.sigmas` | 阈值中 σ 的倍数 |
 | `suites.gsm8k.num_fewshot` / `samples` | few-shot 数和 lm-eval 必须评完的题数 |
@@ -262,7 +265,7 @@ python3 -m accuracy report \
 | `suites.niah.tasks` / `lengths` / `samples` | RULER `niah_*` 任务、升序的长度（token）、每个任务每个长度的样本数 |
 | `suites.niah.max_gen_toks` / `max_conc` / `kv_fraction` | NIAH 输出上限，以及并发公式的上限和 KV 比例 |
 | `suites.<suite>.min_tolerance` | 最小容差，单位为分（NIAH 按每个长度） |
-| `suites.<suite>.dataset.repo` / `revision` | 数据集及其固定的 40 位十六进制 revision，评测前预先下载 |
+| `suites.<suite>.dataset.repo` / `revision` | 数据集及其固定的 40 位十六进制 revision，评测前预先下载；GSM8K 的任务和 NIAH 的 essay haystack 离线按该 revision 读取，缓存目录只存这组固定版本的数据 |
 | `models.<id>` | 模型标识：1–64 个小写字母、数字、`_` 或 `-`，以字母或数字开头 |
 | `display_name` / `family` | 报告中显示的名称；模型系列，其 recipe 放在 `recipes/<family>/` |
 | `weights.repo` / `weights.revision` | Hugging Face 仓库和固定的 commit SHA；服务从 hub 加载该 snapshot |

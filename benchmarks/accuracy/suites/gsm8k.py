@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""GSM8K: InferenceX's lm-eval task (infx/evals/gsm8k.yaml) through /v1/chat/completions, as InferenceX runs it.
+"""GSM8K: InferenceX's lm-eval task (infx/evals/gsm8k.yaml) through /v1/chat/completions, as InferenceX runs it,
+on the configured dataset revision.
 
 5-shot, greedy, the full 1,319-question test split; strict-match and flexible-extract scored.
 """
@@ -7,6 +8,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+
+import yaml
 
 from accuracy.suites import effective_samples, latest_results, score
 
@@ -23,8 +26,19 @@ def max_output_tokens(context: int) -> int:
     return min(budget, MAX_OUTPUT_TOKENS)
 
 
+def write_task(inferencex: Path, directory: Path, suite: dict) -> Path:
+    """InferenceX's task on this suite's dataset at its pinned revision; InferenceX's names only a repository."""
+    task = yaml.safe_load((inferencex / TASK_FILE).read_text())
+    task["dataset_path"] = suite["dataset"]["repo"]
+    task["dataset_kwargs"] = {**(task.get("dataset_kwargs") or {}), "revision": suite["dataset"]["revision"]}
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / Path(TASK_FILE).name
+    path.write_text(yaml.safe_dump(task, sort_keys=False, allow_unicode=True))
+    return path
+
+
 def argv(
-    python: str, base_url: str, model: str, inferencex: Path, conc: int, context: int, out: Path, suite: dict
+    python: str, base_url: str, model: str, task: Path, conc: int, context: int, out: Path, suite: dict
 ) -> list[str]:
     """lm-eval's command line, InferenceX's lm_eval.run with this suite's few-shot count."""
     model_args = [
@@ -40,7 +54,7 @@ def argv(
     ]
     return [
         python, "-m", "lm_eval", "--model", "local-chat-completions",
-        "--apply_chat_template", "--tasks", str(inferencex / TASK_FILE),
+        "--apply_chat_template", "--tasks", str(task),
         "--num_fewshot", str(suite["num_fewshot"]),
         "--output_path", str(out), "--log_samples",
         "--model_args", ",".join(model_args),

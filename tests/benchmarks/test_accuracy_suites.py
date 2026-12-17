@@ -43,12 +43,22 @@ def test_kv_capacity_is_read_from_either_framework_log():
     assert niah.kv_tokens("nothing", "vllm") is None
 
 
-def test_gsm8k_runs_inferencex_task_through_chat_completions(tmp_path):
-    argv = gsm8k.argv(
-        "py", "http://h:1", "zai/GLM", tmp_path / "infx", 48, 131072, tmp_path / "out", SUITES["gsm8k"]
+def test_gsm8k_runs_inferencex_task_on_the_pinned_dataset_through_chat_completions(tmp_path):
+    inferencex = tmp_path / "infx"
+    (inferencex / gsm8k.TASK_FILE).parent.mkdir(parents=True)
+    (inferencex / gsm8k.TASK_FILE).write_text(
+        "task: gsm8k\ndataset_path: elsewhere/gsm8k\ndataset_name: main\n"
     )
+    task = gsm8k.write_task(inferencex, tmp_path / "tasks", SUITES["gsm8k"])
+    assert yaml.safe_load(task.read_text()) == {
+        "task": "gsm8k",
+        "dataset_path": "openai/gsm8k",
+        "dataset_name": "main",
+        "dataset_kwargs": {"revision": SUITES["gsm8k"]["dataset"]["revision"]},
+    }
+    argv = gsm8k.argv("py", "http://h:1", "zai/GLM", task, 48, 131072, tmp_path / "out", SUITES["gsm8k"])
     assert argv[:5] == ["py", "-m", "lm_eval", "--model", "local-chat-completions"]
-    assert str(tmp_path / "infx" / "infx/evals/gsm8k.yaml") in argv
+    assert argv[argv.index("--tasks") + 1] == str(task)
     args = argv[argv.index("--model_args") + 1]
     assert "base_url=http://h:1/v1/chat/completions" in args and "num_concurrent=48" in args
     assert argv[argv.index("--gen_kwargs") + 1] == "max_tokens=16384,temperature=0"
@@ -104,7 +114,12 @@ def test_niah_tasks_declare_only_their_length(tmp_path):
         "aklr_niah_multivalue",
         "--metadata",
     ]
-    assert json.loads(argv[argv.index("--metadata") + 1]) == {"max_seq_lengths": [32768], "num_samples": 100}
+    assert json.loads(argv[argv.index("--metadata") + 1]) == {
+        "max_seq_lengths": [32768],
+        "num_samples": 100,
+        "haystack_repo": "baber/paul_graham_essays",
+        "haystack_revision": SUITES["niah"]["dataset"]["revision"],
+    }
     assert "base_url=http://h:1/v1/completions" in argv[argv.index("--model_args") + 1]
 
 
@@ -120,14 +135,26 @@ def test_niah_score_is_the_mean_of_its_tasks(tmp_path):
     assert parsed["tasks"]["niah_multikey_2"] == 97.0 and parsed["samples"] == 300
 
 
-def test_the_client_keeps_its_hf_caches_in_the_work_directory(tmp_path):
-    """The weights' hub cache is mounted read-only; datasets fetched by the client must not go there."""
+def test_the_client_keeps_its_data_in_a_work_directory_of_its_own_pins(tmp_path):
+    """The weights' hub cache is mounted read-only; datasets fetched by the client must not go there. Offline,
+    datasets loads the latest cached revision whatever revision it is asked for: another pin's data never
+    shares the directory."""
     from accuracy import prefetch
 
-    env = prefetch.client_env(tmp_path)
-    assert env["HF_HUB_CACHE"] == str(tmp_path / "hub")
-    assert env["HF_DATASETS_CACHE"] == str(tmp_path / "datasets")
+    client = load_config()["client"]
+    data = prefetch.data_dir(tmp_path, client, SUITES)
+    env = prefetch.client_env(data)
+    assert data.parent == tmp_path / "data"
+    assert env["HF_HUB_CACHE"] == str(data / "hub") and env["HF_DATASETS_CACHE"] == str(data / "datasets")
+    assert env["NLTK_DATA"] == str(data / "nltk_data")
     assert env["HF_HUB_OFFLINE"] == env["HF_DATASETS_OFFLINE"] == "1"
+    moved = {
+        **SUITES,
+        "niah": {**SUITES["niah"], "dataset": {**SUITES["niah"]["dataset"], "revision": "0" * 40}},
+    }
+    assert prefetch.data_dir(tmp_path, client, moved) != data
+    unpinned = {**client, "nltk_data": {**client["nltk_data"], "sha": "1" * 40}}
+    assert prefetch.data_dir(tmp_path, unpinned, SUITES) != data
 
 
 def test_the_reports_keep_lm_eval_results_but_not_its_samples(tmp_path):

@@ -7,6 +7,7 @@ number with the same generator, template and seed, so the tasks here are aklr_<R
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from pathlib import Path
@@ -95,7 +96,15 @@ def argv(
         "timeout=3600",
         f"max_length={context}",
     ]
-    metadata = f'{{"max_seq_lengths":[{length}],"num_samples":{suite["samples"]}}}'
+    metadata = json.dumps(
+        {
+            "max_seq_lengths": [length],
+            "num_samples": suite["samples"],
+            "haystack_repo": suite["dataset"]["repo"],
+            "haystack_revision": suite["dataset"]["revision"],
+        },
+        separators=(",", ":"),
+    )
     return [
         python, "-m", "lm_eval", "--model", "local-completions",
         "--include_path", str(tasks),

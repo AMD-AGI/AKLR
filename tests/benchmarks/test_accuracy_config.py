@@ -84,6 +84,8 @@ def test_a_niah_length_needs_headroom_above_it_in_the_context():
         (lambda c: c["suites"]["niah"].update(lengths=[32768, 8192]), "ascending"),
         (lambda c: c["suites"]["gsm8k"]["dataset"].update(revision="main"), "40-hex revision"),
         (lambda c: c["client"]["lm_eval"].update(sha="v0.4"), "40-hex sha"),
+        (lambda c: c["client"].update(packages=["nltk>=3.9"]), "name==version pins"),
+        (lambda c: c["client"]["nltk_data"].update(sha="gh-pages"), "punkt_tab's sha256"),
         (lambda c: c["suites"].pop("niah"), "exactly gsm8k, niah"),
         (lambda c: c["models"]["glm52-fp8"].update(concurrency=[48]), "concurrency"),
     ],

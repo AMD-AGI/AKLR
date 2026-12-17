@@ -10,6 +10,13 @@ client:
   lm_eval: # the lm-eval InferenceX pins; RULER's NIAH tasks come from the same commit
     repo: EleutherAI/lm-evaluation-harness
     sha: b315ef3b05176acc9732bb7fdec116abe1ecc476
+  # NIAH's generator draws its keys from wonderwords' word lists and splits the essays with nltk's punkt_tab;
+  # lm-eval leaves both packages unpinned and nltk.download reads nltk_data's tip, so all three are pinned here.
+  packages: [wonderwords==3.0.1, nltk==3.10.4]
+  nltk_data:
+    repo: nltk/nltk_data
+    sha: 4f15a3d89eefe9748ec1c05be495d91289197155
+    punkt_tab_sha256: e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106
 reference:
   repeats: 3
   sigmas: 3
