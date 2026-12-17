@@ -2373,6 +2373,7 @@ Inspect the current kernel and make one change now.
                 prompt,
                 cwd=_workspace_root(kernel_path, config.workspace),
                 model=config.codex_model,
+                reasoning_effort=config.lean_effort,
                 cli_path=config.codex_cli,
                 timeout_sec=config.codex_timeout_sec,
                 sandbox="workspace-write",
