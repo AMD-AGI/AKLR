@@ -81,6 +81,8 @@ PAYLOAD_FIELDS = (
     "roofline_target",
     "gpu_minutes",
 )
+SLUG_PAYLOAD_FIELDS = ("targets", "resume", "gpu_minutes", "model")
+DEFAULT_MODEL = "claude-opus-5-5"
 ALLOWED_MODES = {"new", "reoptimize"}
 MODEL_OR_BACKEND_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 KERNEL_BACKENDS = ("flydsl", "gluon", "triton")
@@ -181,7 +183,40 @@ def parse_request_budget(payload):
     return budget, reasons
 
 
-def parse_campaign_inputs(inputs):
+def spell_out_slug_payload(payload, request):
+    """Write a dispatch that names the request's targets by slug as those targets, goal and limits."""
+    reasons = [
+        f"payload has {name!r}, which is not one of {', '.join(SLUG_PAYLOAD_FIELDS)}"
+        for name in sorted(set(payload) - set(SLUG_PAYLOAD_FIELDS))
+    ]
+    rows = {row["slug"]: row for row in request["targets"] if row["slug"] not in request.get("retired", [])}
+    reasons += [
+        f"targets names {slug!r}, which is not an unretired target"
+        for slug in payload["targets"]
+        if slug not in rows
+    ]
+    loop_hours = {"loop_hours": request["loop_hours"]} if "loop_hours" in request else {}
+    targets = [
+        {name: rows[slug][name] for name in ("schema", "points", "mode", "backend")} | loop_hours
+        for slug in payload["targets"]
+        if slug in rows
+    ]
+    if "resume" in payload and targets:
+        targets[0]["resume"] = payload["resume"]
+    spelled = {
+        "model": payload.get("model", DEFAULT_MODEL),
+        "slug": payload["targets"][0],
+        "targets": targets,
+    }
+    for name in ("goal", "deadline", "max_rounds", "roofline_target"):
+        if name in request:
+            spelled[name] = request[name]
+    if "gpu_minutes" in payload:
+        spelled["gpu_minutes"] = payload["gpu_minutes"]
+    return spelled, reasons
+
+
+def parse_campaign_inputs(inputs, request=None):
     reasons = [
         f"has the input {name!r}, which is not a run's"
         for name in sorted(set(inputs) - set(WORKFLOW_INPUT_FIELDS))
@@ -208,6 +243,12 @@ def parse_campaign_inputs(inputs):
         payload = None
     if not isinstance(payload, dict):
         return [], reasons + ["payload is not a JSON object"]
+    slugs = payload.get("targets")
+    if isinstance(slugs, list) and slugs and all(isinstance(slug, str) for slug in slugs):
+        if request is None:
+            return [], reasons
+        payload, slug_reasons = spell_out_slug_payload(payload, request)
+        reasons += slug_reasons
     reasons += [
         f"payload has {name!r}, which is not one of {', '.join(PAYLOAD_FIELDS)}"
         for name in sorted(set(payload) - set(PAYLOAD_FIELDS))
@@ -455,14 +496,14 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     issue = inputs.get("issue") or ""
     if not isinstance(issue, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", issue):
         raise CampaignValidationError([f"the issue {issue!r} is not a number"])
-    campaigns, reasons = parse_campaign_inputs(inputs)
+    request_status = read_request_status(issue, datetime.now(timezone.utc))
+    campaigns, reasons = parse_campaign_inputs(inputs, request_status)
     several = len(campaigns) > 1
     request = get_github_json(f"/issues/{issue}")
     if request.get("state") != "open":
         reasons.append(f"issue #{issue} is {request.get('state')}, not open")
     if RUNNING_LABEL not in [label["name"] for label in request.get("labels", [])]:
         reasons.append(f"issue #{issue} does not have the label {RUNNING_LABEL}")
-    request_status = read_request_status(issue, datetime.now(timezone.utc))
     if request_status is None:
         reasons.append(
             f"issue #{issue} has no request: {REQUEST_FILE} is missing, invalid or another issue's"
@@ -580,6 +621,8 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         "main_sha": main_sha,
         "gpus": pod_gpus,
         "timeout_minutes": pod_minutes,
+        "minimum_minutes": progress.min_pod_minutes(len(campaigns)),
+        "deadline": budget["deadline"],
         "gpu_minutes": pod_gpus * pod_minutes,
     }
     if not several:
@@ -990,6 +1033,77 @@ def build_campaign_index(config, output_dir, open_run_ids):
     return index
 
 
+def validate_dispatches(batch, request, snapshot, now):
+    """Reserve every selected slug and GPU minute once across the pass."""
+    active = snapshot["active_slugs"]
+    if snapshot["status"] != "active" or active is None:
+        raise ValueError("Dispatch requires active progress with known assignments")
+    unavailable = set(active + snapshot["insufficient_slugs"] + request.get("retired", []))
+    rows = {t["slug"]: t for t in request["targets"]}
+    remaining = snapshot["remaining_gpu_minutes"]
+    selected = set()
+    for inputs in batch:
+        payload = json.loads(inputs["payload"])
+        slugs = payload["targets"]
+        if not isinstance(slugs, list) or not 1 <= len(slugs) <= snapshot["max_targets_per_pod"]:
+            raise ValueError("Invalid pod group size")
+        for slug in slugs:
+            if slug not in rows or slug in unavailable or slug in selected:
+                raise ValueError("Unknown or unavailable target")
+            selected.add(slug)
+        campaigns, errors = parse_campaign_inputs(inputs, request)
+        if errors or not campaigns or ("resume" in payload and len(slugs) > 1):
+            raise ValueError(errors or "Resume one target at a time")
+        ranks = {rows[slug].get("gpus", 1) for slug in slugs}
+        if len(ranks) != 1:
+            raise ValueError("Shared targets need equal GPU ranks")
+        minimum = progress.min_pod_minutes(len(slugs))
+        window = resolve_pod_minutes(inputs)
+        if request.get("deadline"):
+            available = progress.parse_time(request["deadline"], "deadline") - now
+            window = min(window, available.total_seconds() // 60)
+        amount = payload.get("gpu_minutes")
+        if remaining is not None:
+            if not is_positive_integer(amount):
+                raise ValueError("Allocate GPU minutes per pod")
+            remaining -= amount
+            window = min(window, amount // ranks.pop())
+        elif amount is not None:
+            raise ValueError("No GPU budget to allocate")
+        if window < minimum:
+            raise ValueError(f"Pod window too short for {len(slugs)} targets")
+    if (remaining is not None and remaining < 0) or len(selected) > snapshot.get(
+        "legacy_slots", len(selected)
+    ):
+        raise ValueError("Combined dispatch exceeds the request budget")
+
+
+def check_plan():
+    temp = Path(os.environ["RUNNER_TEMP"])
+    now = datetime.now(timezone.utc)
+    request = progress.read_status(json.loads((temp / "proposed/request.json").read_text()), now)
+    if request["issue"] != int(os.environ["ISSUE"]):
+        raise ValueError("Wrong request")
+    if not os.environ.get("CAMPAIGN"):
+        if not os.environ.get("REQUEST_RUN") and (
+            "experiments" in request
+            or "baseline_sha" not in request
+            or any("gpus" not in row for row in request["targets"])
+        ):
+            raise ValueError("Record baseline and ranks for all targets, with only user limits")
+        return
+    snapshot = json.loads((temp / "campaign-progress/progress.json").read_text())
+    previous = snapshot["request"]
+    prior = previous.pop("retired", [])
+    fixed = {k: v for k, v in request.items() if k != "retired"}
+    if previous != fixed or not set(prior).issubset(request.get("retired", [])):
+        raise ValueError("Accepted parameters and retired targets are immutable")
+    items = json.loads(Path(os.environ["AGENT_OUTPUT"]).read_text())["items"]
+    batch = [item["inputs"] for item in items if item["type"] == "dispatch_workflow"]
+    if batch:
+        validate_dispatches(batch, request, snapshot, now)
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description="Check a run's campaigns or collect what campaign runs returned."
@@ -1001,7 +1115,11 @@ def main(argv):
         command.add_argument("--out", required=True)
         if name == "collect-results":
             command.add_argument("--open-runs", default="[]")
+    commands.add_parser("check-plan")
     args = parser.parse_args(argv)
+    if args.command == "check-plan":
+        check_plan()
+        return 0
     config = read_json_block(args.playbook, TASK_CONFIG_SECTION)
     if args.command in ("collect-results", "results"):
         build_campaign_index(config, Path(args.out), parse_open_run_ids(args.open_runs))

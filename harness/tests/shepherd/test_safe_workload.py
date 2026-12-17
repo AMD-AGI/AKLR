@@ -55,6 +55,8 @@ def provision(monkeypatch, tmp_path, gpus="2", minutes=None, targets=1, deadline
     environ = {
         "SHEPHERD_INPUTS_JSON": json.dumps({"workspace": WORKSPACE, "payload": json.dumps(payload)} | inputs),
         "POD_GPUS": gpus,
+        "MINIMUM_MINUTES": "305" if targets == 2 else "145",
+        "REQUEST_DEADLINE": deadline,
         "GITHUB_RUN_ATTEMPT": "2",
         "GITHUB_OUTPUT": str(tmp_path / "output"),
     } | ({"POD_MINUTES": minutes} if minutes else {})
@@ -83,7 +85,7 @@ def test_sizes_default_per_gpu_and_given_sizes_have_no_cap(monkeypatch, tmp_path
 
 
 def test_the_deadline_bounds_the_queue_and_lifetime_by_the_shortest_pod(monkeypatch, tmp_path):
-    shortest = workload.min_pod_minutes(2)
+    shortest = 305
     code, fake = provision(monkeypatch, tmp_path, targets=2, deadline=at(shortest + 50))
 
     assert code == 0
@@ -93,9 +95,9 @@ def test_the_deadline_bounds_the_queue_and_lifetime_by_the_shortest_pod(monkeypa
 @pytest.mark.parametrize(
     ("deadline", "minutes", "inputs"),
     [
-        (workload.min_pod_minutes(2), None, {}),
+        (305, None, {}),
         (None, "361", {}),
-        (None, str(workload.min_pod_minutes(2) - 1), {}),
+        (None, str(305 - 1), {}),
         (None, None, {"cpu": "0"}),
         (None, None, {"workspace": "elsewhere"}),
     ],
@@ -111,3 +113,12 @@ def test_cleanup_finds_the_attempts_workload_without_its_id(monkeypatch, tmp_pat
     code, fake = run(monkeypatch, tmp_path, ["cleanup"], PROVISION_ATTEMPT="2", WORKSPACE=WORKSPACE)
 
     assert (code, fake.deleted) == (0, ["/workloads/shepherd-1-77-2"])
+
+
+def test_book_and_campaign_use_their_own_admission_windows():
+    config = workload.safe_config.read_config(CONFIG)
+    inputs = {"workspace": WORKSPACE, "timeout_minutes": "120", "task": "book-verify"}
+    assert workload.build_provision_plan(inputs, config, 8, {"PENDING_MINUTES": "150"})["pending"] == 150 * 60
+    inputs["task"] = "optimize-and-deliver-kernels"
+    with pytest.raises(workload.SafeRequestError, match="under"):
+        workload.build_provision_plan(inputs, config, 8, {"MINIMUM_MINUTES": "145"})

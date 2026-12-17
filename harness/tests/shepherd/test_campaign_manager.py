@@ -637,3 +637,90 @@ def test_a_listing_without_its_sealed_checkpoints_reports_none(tmp_path, monkeyp
     record = manager.collect_run_record(run, tmp_path, 1, ["test"], SAME_SCHEMA, harvest=False)
 
     assert record["checkpoint_indices"] == []
+
+
+SCORED = [TARGET | {"points": [{"m": 8}]}, TARGET | {"points": [{"m": 64}]}]
+LIMITS = {"goal": "1.2x", "deadline": "2026-12-16T04:00:00Z", "max_rounds": 6, "roofline_target": 0.5}
+
+
+def slug_inputs(monkeypatch, tmp_path, payload, **request_fields):
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET], ranks=1, campaigns_per_gpu=2)
+    write_request(tmp_path / "runner", accepted_request(SCORED, campaigns_per_gpu=2, **request_fields))
+    inputs["payload"] = json.dumps(payload)
+    return inputs
+
+
+def test_a_dispatch_by_slug_runs_the_accepted_target_goal_and_limits(tmp_path, monkeypatch):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    resume = {"run_id": 70, "attempt": 2, "index": 1}
+    payload = {"targets": ["t1"], "resume": resume, "gpu_minutes": 400}
+    inputs = slug_inputs(monkeypatch, tmp_path, payload, loop_hours=2, **LIMITS)
+
+    campaign = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)["campaign"]
+
+    assert campaign["target"] == {"schema": TARGET["schema"], "points": [{"m": 64}]}
+    assert (campaign["slug"], campaign["model"], campaign["resume"], campaign["loop_hours"]) == (
+        "t1",
+        "claude-opus-5-5",
+        resume,
+        2,
+    )
+    assert {name: campaign[name] for name in LIMITS} == LIMITS
+    assert campaign["gpu_minutes"] == 400
+
+
+@pytest.mark.parametrize(
+    ("payload", "request_fields", "match"),
+    [
+        ({"targets": ["t9"]}, {}, "'t9', which is not an unretired target"),
+        ({"targets": ["t0"]}, {"retired": ["t0"]}, "'t0', which is not an unretired target"),
+        ({"targets": ["t0", "t0"]}, {}, "names a target twice"),
+        ({"targets": ["t0", "t1"], "resume": {"run_id": 70, "attempt": 2, "index": 0}}, {}, "only target"),
+        ({"targets": ["t0"], "goal": "2x"}, {}, "'goal', which is not one of targets"),
+    ],
+)
+def test_a_dispatch_by_slug_names_distinct_unretired_targets(
+    tmp_path, monkeypatch, payload, request_fields, match
+):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = slug_inputs(monkeypatch, tmp_path, payload, **request_fields)
+    with pytest.raises(manager.CampaignValidationError, match=match):
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("batch", "error"),
+    [
+        ([["a"], ["b"]], None),
+        ([["a"], ["a"]], "unavailable"),
+        ([["a", "b"]], "window"),
+        ([["a"], ["b"], ["c"]], "budget"),
+    ],
+)
+def test_dispatch_reserves_the_whole_batch_once(batch, error):
+    request = REQUEST | {
+        "targets": [
+            REQUEST["targets"][0] | {"slug": slug, "gpus": 8, "schema": f"aklr/{slug}.json"} for slug in "abc"
+        ]
+    }
+    snapshot = {
+        "status": "active",
+        "active_slugs": [],
+        "remaining_gpu_minutes": 2400,
+        "insufficient_slugs": [],
+        "max_targets_per_pod": 2,
+    }
+    items = [
+        {
+            "task": manager.TASK_ID,
+            "issue": "5",
+            "workspace": "test",
+            "payload": json.dumps({"targets": group, "gpu_minutes": 1200}),
+        }
+        for group in batch
+    ]
+    if error:
+        with pytest.raises(ValueError, match=error):
+            manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))
+    else:
+        manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))

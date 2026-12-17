@@ -1,9 +1,21 @@
 name: run-on-safe
 
 run-name: >-
-  campaign #${{ inputs.issue }} ${{ fromJSON(inputs.payload).slug }}
+  ${{ inputs.task == 'book-verify' && 'Book GPU verification' ||
+  format('campaign #{0} {1}', inputs.issue, fromJSON(inputs.payload).slug || fromJSON(inputs.payload).targets[0]) }}
 
 on:
+  workflow_call:
+    inputs:
+      task: {type: string, required: true}
+      workspace: {type: string, required: true}
+      gpus: {type: number, required: true}
+      timeout_minutes: {type: string, required: true}
+      pending_minutes: {type: number, required: true}
+      claims_run: {type: string, required: true}
+      book_head: {type: string, required: true}
+      book_pr: {type: string, required: true}
+      book_round: {type: string, required: true}
   workflow_dispatch:
     inputs:
       task:
@@ -45,8 +57,7 @@ on:
         type: string
       payload:
         description: >-
-          JSON with slug, model, goal, optional deadline, gpu_minutes, max_rounds and roofline_target,
-          and ordered targets with schema, points, mode, backend and optional loop_hours, resume or start_from.
+          JSON with ordered target slugs and optional gpu_minutes, model or resume.
         required: true
         type: string
 
@@ -61,7 +72,7 @@ env:
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
+    if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]' && inputs.task == 'optimize-and-deliver-kernels'
     runs-on: aklr-shepherd-safe
     environment:
       name: shepherd
@@ -76,6 +87,8 @@ jobs:
       main_sha: ${{ steps.validate.outputs.main_sha }}
       gpus: ${{ steps.validate.outputs.gpus }}
       timeout_minutes: ${{ steps.validate.outputs.timeout_minutes }}
+      deadline: ${{ steps.validate.outputs.deadline }}
+      minimum_minutes: ${{ steps.validate.outputs.minimum_minutes }}
     steps:
       - &empty-workspace
         name: Start from an empty workspace
@@ -90,81 +103,32 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - name: Install Python packages
-        run: |
-          python -m pip install pyyaml==6.0.3 pydantic==2.13.4 packaging==26.3
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Check the task
-        env:
-          TASK: ${{ inputs.task }}
-          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
-        run: |
-          if [[ $TASK != optimize-and-deliver-kernels ]]; then
-            echo "::error::no campaign does the task $TASK"
-            exit 1
-          fi
-          if [[ ! $SHEPHERD_SAFE_KNOWN_HOSTS =~ [^[:space:]] ]]; then
-            echo "::error::SHEPHERD_SAFE_KNOWN_HOSTS is not set: no SSH host key to trust for SaFE"
-            exit 1
-          fi
-      - name: Recover the accepted request
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.request_run_id }}
-          name: shepherd-request-${{ inputs.issue }}
-          path: ${{ runner.temp }}/request
-      - name: Recover the source revision for a resume
-        if: fromJSON(inputs.payload).targets[0].resume.run_id
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
-          name: safe-workload-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
-          path: ${{ runner.temp }}/previous-pod
-      - name: Recover the checkpoint index for this attempt
-        if: fromJSON(inputs.payload).targets[0].resume.run_id
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
-          pattern: campaign-checkpoints-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/previous-checkpoints
       - id: validate
-        name: Validate campaign inputs
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-          GH_TOKEN: ${{ github.token }}
-          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
-        run: |
-          python3 -I "$CAMPAIGN_DIR/manager.py" check \
-            --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md \
-            --out "$RUNNER_TEMP/campaign" | tee "$RUNNER_TEMP/check.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -er '"main_sha=\(.main_sha)","gpus=\(.gpus)","timeout_minutes=\(.timeout_minutes)"' "$RUNNER_TEMP/check.json" >> "$GITHUB_OUTPUT"
-          rm -f "$RUNNER_TEMP/check.json"
-      - name: Upload checked campaign
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: campaign-input-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/campaign/
-          if-no-files-found: error
-          retention-days: 30
+        uses: ./harness/automations/shepherd/actions/check-campaign
   execute:
     needs: [check]
-    runs-on: aklr-shepherd-safe
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.check.result == 'success' || (inputs.task == 'book-verify' &&
+      github.workflow_ref == format('{0}/.github/workflows/book-gpu-verify.yaml@refs/heads/main', github.repository)))
+    runs-on: ${{ inputs.task == 'book-verify' && vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     environment:
       name: shepherd
       deployment: false
+    env:
+      REQUEST_DEADLINE: ${{ needs.check.outputs.deadline }}
+      MINIMUM_MINUTES: ${{ needs.check.outputs.minimum_minutes }}
+      PENDING_MINUTES: ${{ inputs.pending_minutes }}
     timeout-minutes: 765  # setup, SaFE queue, execution and cleanup on the same runner
     permissions:
       contents: read
       issues: read
-      actions: read
+      actions: write
     outputs:
       released: ${{ steps.delete.outcome == 'success' && steps.revoke.outcome == 'success' }}
     steps:
       - name: Check the attempt's campaign
+        if: inputs.task != 'book-verify'
         env:
           CHECK_ATTEMPT: ${{ needs.check.outputs.attempt }}
         run: |
@@ -180,53 +144,42 @@ jobs:
         run: python -m pip install pyyaml==6.0.3
       - name: Read the pinned stack
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.check.outputs.main_sha != github.sha
+        if: needs.check.outputs.main_sha && needs.check.outputs.main_sha != github.sha
         with:
           ref: ${{ needs.check.outputs.main_sha }}
           persist-credentials: false
           path: campaign-base
           sparse-checkout: stack.json
           sparse-checkout-cone-mode: false
-      - name: Install checkpoint encryption
-        run: python -m pip install cryptography==45.0.7
-      - name: Download checked campaign
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: campaign-input-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/campaign
-      - name: Download the encrypted KernelForge checkpoint
-        if: fromJSON(inputs.payload).targets[0].resume.run_id
+      - name: Check SaFE access before provisioning
+        env:
+          KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+        run: '[[ $KNOWN_HOSTS =~ [^[:space:]] ]] || { echo "::error::Missing SaFE SSH host keys"; exit 1; }'
+      - uses: ./harness/automations/shepherd/actions/stage-campaign
+        if: inputs.task == 'optimize-and-deliver-kernels'
+      - name: Download book claims
+        if: inputs.task == 'book-verify'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ fromJSON(inputs.payload).targets[0].resume.run_id }}
-          name: campaign-checkpoint-${{ fromJSON(inputs.payload).targets[0].resume.attempt }}
-          path: ${{ runner.temp }}/prior
-      - name: Recheck the issue after waiting for a runner
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
-        env:
-          ISSUE: ${{ inputs.issue }}
-        with:
-          script: |
-            const { data } = await github.rest.issues.get({ ...context.repo, issue_number: Number(process.env.ISSUE) });
-            if (data.state !== "open" || !data.labels.some(label => label.name === "shepherd:running")) {
-              core.setFailed("The request is no longer active.");
-            }
+          run-id: ${{ inputs.claims_run }}
+          name: book-verify
+          path: ${{ runner.temp }}/book-verify
       - id: launch
         name: Create SaFE workload
         env:
           SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
-          POD_GPUS: ${{ needs.check.outputs.gpus }}
-          POD_MINUTES: ${{ needs.check.outputs.timeout_minutes }}
+          POD_GPUS: ${{ needs.check.outputs.gpus || inputs.gpus }}
+          POD_MINUTES: ${{ needs.check.outputs.timeout_minutes || inputs.timeout_minutes }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/workload.py provision
-          --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack "${{ needs.check.outputs.main_sha != github.sha && 'campaign-base/stack.json' || 'stack.json' }}"
+          --config harness/automations/shepherd/workflows/shared/safe-mcp.md --stack "${{ needs.check.outputs.main_sha && needs.check.outputs.main_sha != github.sha && 'campaign-base/stack.json' || 'stack.json' }}"
           | tee "$RUNNER_TEMP/launch.json"
       - name: Record SaFE workload metadata
         env:
-          MAIN_SHA: ${{ needs.check.outputs.main_sha }}
+          MAIN_SHA: ${{ needs.check.outputs.main_sha || github.sha }}
         run: |
           record=$(jq -ce --arg run_id "$GITHUB_RUN_ID" --arg main_sha "$MAIN_SHA" \
             '{workload_id, workspace, $run_id, $main_sha, workload_name, attempt, gpus, timeout_minutes} | select(all(.[]; . != null))' \
@@ -240,9 +193,14 @@ jobs:
           path: ${{ runner.temp }}/safe-workload/workload.json
           if-no-files-found: error
           retention-days: 30
+      - name: Publish the allocated workload
+        if: inputs.task != 'book-verify'
+        env: &dashboard
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: python3 -I "$CAMPAIGN_DIR/notify.py" created
       - name: Wait for SaFE pod
         env:
-          SHEPHERD_INPUTS_JSON: ${{ toJSON(inputs) }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
           WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
@@ -251,9 +209,37 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py wait
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+      - name: Verify book claims
+        if: inputs.task == 'book-verify'
+        timeout-minutes: 160
+        env:
+          BOOK_HEAD: ${{ inputs.book_head }}
+          BOOK_PR: ${{ inputs.book_pr }}
+          BOOK_ROUND: ${{ inputs.book_round }}
+          SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
+          WORKLOAD_ID: ${{ steps.launch.outputs.workload_id }}
+          WORKSPACE: ${{ inputs.workspace }}
+          SHEPHERD_SAFE_KNOWN_HOSTS: ${{ secrets.SHEPHERD_SAFE_KNOWN_HOSTS }}
+        run: python3 -I harness/automations/shepherd/scripts/safe/book.py
+      - name: Upload book results
+        if: inputs.task == 'book-verify'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: book-verify-results
+          path: ${{ runner.temp }}/book-verify-results/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish pod readiness
+        if: inputs.task != 'book-verify'
+        env: *dashboard
+        run: python3 -I "$CAMPAIGN_DIR/notify.py" ready
       - name: Run campaigns as UID 65534
+        if: inputs.task != 'book-verify'
         timeout-minutes: 350
         env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
           SHEPHERD_CHECKPOINT_KEY: ${{ secrets.SHEPHERD_CHECKPOINT_KEY }}
           SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           SHEPHERD_SAFE_CA: ${{ secrets.SHEPHERD_SAFE_CA }}
@@ -266,7 +252,7 @@ jobs:
           python3 -I harness/automations/shepherd/scripts/campaign/execute.py
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
       - name: Upload campaign artifacts
-        if: always()
+        if: always() && inputs.task != 'book-verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: campaign-${{ github.run_attempt }}
@@ -274,7 +260,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Upload campaign checkpoints
-        if: always()
+        if: always() && inputs.task != 'book-verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: campaign-checkpoint-${{ github.run_attempt }}
@@ -283,7 +269,7 @@ jobs:
           retention-days: 30
           compression-level: 0
       - name: Upload sealed checkpoint indexes
-        if: always()
+        if: always() && inputs.task != 'book-verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: campaign-checkpoints-${{ github.run_attempt }}
@@ -316,9 +302,9 @@ jobs:
   cleanup:
     needs: [execute]
     if: >-
-      always() && github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]'
+      always() && github.ref == 'refs/heads/main'
       && needs.execute.result != 'skipped' && needs.execute.outputs.released != 'true'
-    runs-on: aklr-shepherd-safe
+    runs-on: ${{ inputs.task == 'book-verify' && vars.SHEPHERD_SAFE_RUNNER || 'aklr-shepherd-safe' }}
     environment:
       name: shepherd
       deployment: false

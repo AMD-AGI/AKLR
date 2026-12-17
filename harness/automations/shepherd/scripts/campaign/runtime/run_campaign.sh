@@ -142,6 +142,7 @@ run_loop() {
   ((MAX_ROUNDS)) && options+=(--max-rounds "$MAX_ROUNDS")
   [[ $ROOFLINE_TARGET != 0 ]] && options+=(--roofline-ceiling on --roofline-target "$ROOFLINE_TARGET")
   log "KernelForge runs $1 until $(date -u -d "@$loop_deadline_s" +%H:%M) UTC"
+  echo running >> "$OUTPUT_DIR/phases"
   run_in_group -k 2m "$(( loop_deadline_s - $(date +%s) + loop_grace_s ))s" "$1" "${options[@]}" >> "$RUN/forge_loop.log" 2>&1
   loop_exit_code=$?
   echo "{\"exit_code\": $loop_exit_code}" > "$RUN_DIR/loop.json"
@@ -184,6 +185,7 @@ exit_code=$agent_exit_code
 keep_first_failure() { ((exit_code)) || exit_code=$1; }
 run_stage export-check python -m aklr export check > "$RUN_DIR/export_check.log" 2>&1 || keep_first_failure $?
 validate_started_at_s=$(date +%s) validate_exit_code=0 summary_exit_code=0
+echo validating >> "$OUTPUT_DIR/phases"
 timeout 60m python -m aklr validate --base "$MERGE_BASE_SHA" --out "$RUN_DIR/validation" "${changed[@]}" \
   > "$RUN_DIR/validate.log" 2>&1 || validate_exit_code=$?
 python3 "$INPUT_DIR/campaign_io.py" validation "$spec_path" "$RUN_DIR/validation" "$VERIFY_DIR" "$MERGE_BASE_SHA" "$FORGE_TASK" \

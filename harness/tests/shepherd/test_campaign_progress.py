@@ -50,6 +50,7 @@ def test_read_status_returns_the_trusted_request_unchanged():
         roofline_target=0.85,
         experiments=3,
     )
+    trusted["targets"][0]["name"] = "MLA front, blocks 1"
 
     assert progress.read_status(trusted, NOW) == trusted
 
@@ -76,6 +77,8 @@ def change_target(**fields):
         {"targets": change_target(mode="")},
         {"targets": change_target(gpus=0)},
         {"targets": change_target(gpus=True)},
+        {"targets": change_target(name=" ")},
+        {"targets": change_target(name=1)},
         {"targets": [{"slug": "a", "schema": SCHEMA}]},
         {"retired": ["c"]},
         {"retired": ["b", "b"]},

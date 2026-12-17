@@ -144,14 +144,13 @@ def parse_positive_integer(value, label):
     return number
 
 
-def read_campaign_window(given_inputs):
-    """The campaign's deadline in Unix seconds, or None, and how many campaigns its pod runs."""
-    payload = json.loads(given_inputs.get("payload") or "{}")
-    count = max(len(payload.get("targets") or []), 1)
-    if not payload.get("deadline"):
-        return None, count
-    cutoff = datetime.strptime(payload["deadline"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    return int(cutoff.timestamp()), count
+def pod_window(environ):
+    minimum = parse_positive_integer(environ.get("MINIMUM_MINUTES") or 1, "minimum_minutes")
+    deadline = environ.get("REQUEST_DEADLINE")
+    if not deadline:
+        return None, minimum
+    cutoff = datetime.strptime(deadline, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return int(cutoff.timestamp()), minimum
 
 
 def resolve_resource_sizes(given_inputs, config, gpus):

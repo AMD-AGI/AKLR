@@ -483,6 +483,7 @@ def test_time_paused_loop_leaves_a_checkpoint_before_the_agent(tmp_path):
     checkpoint = json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())
     assert checkpoint["available"] and (tmp_path / "0/out/checkpoint.tar.gz").is_file()
     assert json.loads((tmp_path / "0/b/run/loop.json").read_text()) == {"exit_code": 0}
+    assert (tmp_path / "0/out/phases").read_text() == "running\n"
 
 
 def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
@@ -495,6 +496,7 @@ def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
         "driver --stress TORCH = True",
     ]
     assert ("validate", 1) in read_steps(tmp_path)
+    assert (tmp_path / "0/out/phases").read_text() == "running\nvalidating\n"
 
 
 @pytest.mark.parametrize(

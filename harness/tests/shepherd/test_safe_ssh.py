@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
@@ -25,7 +24,7 @@ def test_the_wait_stops_when_the_deadline_no_longer_leaves_the_shortest_pod(
     clock, reads = [0], []
     payload = {"targets": [{}, {}]}
     if deadline_minutes is not None:
-        deadline = NOW + (ssh.min_pod_minutes(2) + deadline_minutes) * 60
+        deadline = NOW + (305 + deadline_minutes) * 60
         payload["deadline"] = ssh.time.strftime("%Y-%m-%dT%H:%M:%SZ", ssh.time.gmtime(deadline))
     monkeypatch.setattr(ssh, "fetch_safe_user_id", lambda api_client: "user-1")
     monkeypatch.setattr(ssh.client, "SafeClient", lambda config, environ: None)
@@ -42,7 +41,8 @@ def test_the_wait_stops_when_the_deadline_no_longer_leaves_the_shortest_pod(
         "WORKLOAD_ID": "shepherd-1-77-2",
         "WORKSPACE": "crusoe-hyperloom-dev",
         "SHEPHERD_SAFE_KNOWN_HOSTS": "global.primus-safe.amd.com ssh-rsa AAAA",
-        "SHEPHERD_INPUTS_JSON": json.dumps({"payload": json.dumps(payload)}),
+        "REQUEST_DEADLINE": payload.get("deadline"),
+        "MINIMUM_MINUTES": "305",
     }
 
     assert ssh.main(["wait", "--config", str(ROOT / "workflows/shared/safe-mcp.md")], environ) == 1

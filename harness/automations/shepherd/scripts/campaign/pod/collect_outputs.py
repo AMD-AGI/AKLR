@@ -18,29 +18,45 @@ from result import (
 READ_SECONDS = 60
 UNSTARTED_LOG_CHARS = 20000
 READ_OUTPUT_SCRIPT = Path(__file__).resolve().with_name("read_output.py")
+CAMPAIGN_PHASES = ("running", "validating")
+PHASES_MAX_BYTES = 4096
 
 
-def copy_as_user(uid, source, target, max_bytes):
+def read_as_user(uid, source, max_bytes, stdout):
     setpriv_args = ["setpriv", f"--reuid={uid}", f"--regid={uid}", "--clear-groups"]
     setpriv_args += ["--bounding-set=-all", "--inh-caps=-all", "--no-new-privs"]
-    partial = target.with_name(target.name + ".part")
-    with READ_OUTPUT_SCRIPT.open("rb") as script, partial.open("wb") as copy:
+    with READ_OUTPUT_SCRIPT.open("rb") as script:
         try:
-            process_result = subprocess.run(
+            return subprocess.run(
                 [*setpriv_args, sys.executable, "-I", "-", str(source), str(max_bytes)],
                 stdin=script,
-                stdout=copy,
+                stdout=stdout,
                 stderr=subprocess.DEVNULL,
                 env={"PATH": os.environ.get("PATH", os.defpath)},
                 timeout=READ_SECONDS,
             )
         except subprocess.TimeoutExpired:
-            process_result = None
+            return None
+
+
+def copy_as_user(uid, source, target, max_bytes):
+    partial = target.with_name(target.name + ".part")
+    with partial.open("wb") as copy:
+        process_result = read_as_user(uid, source, max_bytes, copy)
     if process_result is None or process_result.returncode != 0 or partial.stat().st_size > max_bytes:
         partial.unlink()
         return False
     partial.replace(target)
     return True
+
+
+def read_phases(uid, campaign_dir, ended):
+    process_result = read_as_user(uid, f"{campaign_dir}/out/phases", PHASES_MAX_BYTES, subprocess.PIPE)
+    recorded = process_result.stdout.split() if process_result and process_result.returncode == 0 else []
+    phases = [phase for phase in CAMPAIGN_PHASES if phase.encode() in recorded]
+    if ended:
+        phases.append("finished")
+    return phases
 
 
 def snapshot_checkpoint(uid, source, checkpoint_dir):
@@ -90,6 +106,12 @@ def main(argv):
     snapshot.add_argument("--uid", type=int, required=True)
     snapshot.add_argument("--dirs", required=True, help="a file naming each campaign's directory, in order")
     snapshot.add_argument("--to", required=True)
+    phases = commands.add_parser("phases", help="list each campaign's phases: its own, then the root's end")
+    phases.add_argument("--uid", type=int, required=True)
+    phases.add_argument("--dirs", required=True, help="a file naming each campaign's directory, in order")
+    phases.add_argument(
+        "--finished", required=True, help="a file run.sh lists each ended campaign's index in"
+    )
     unstarted = commands.add_parser("unstarted", help="write the outputs of a campaign that did not start")
     unstarted.add_argument("--spec", required=True)
     unstarted.add_argument("--main-sha", required=True)
@@ -104,6 +126,12 @@ def main(argv):
         for index, campaign_dir in enumerate(campaign_dirs):
             if snapshot_checkpoint(args.uid, f"{campaign_dir}/out", Path(args.to) / str(index)):
                 print(index)
+        return 0
+    if args.command == "phases":
+        finished = Path(args.finished).read_text().split() if Path(args.finished).is_file() else []
+        for index, campaign_dir in enumerate(Path(args.dirs).read_text().splitlines()):
+            for phase in read_phases(args.uid, campaign_dir, str(index) in finished):
+                print(index, phase)
         return 0
     if args.command == "collect":
         returned = collect_campaign_outputs(args.uid, args.source, Path(args.to), Path(args.checkpoint_to))

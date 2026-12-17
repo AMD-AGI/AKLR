@@ -9,7 +9,6 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign.progress import min_pod_minutes
 from github import run_on_safe
 from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN, WORKFLOW
 
@@ -40,14 +39,17 @@ def read_aiter_image(path):
     return image
 
 
-def build_provision_plan(given_inputs, config, gpus):
+def build_provision_plan(given_inputs, config, gpus, environ):
     workspace = given_inputs.get("workspace")
     if not isinstance(workspace, str) or workspace not in config["allowed_workspaces"]:
         raise SafeRequestError(f"workspace {workspace!r} is not one of allowed_workspaces")
     sizes = safe_config.resolve_resource_sizes(given_inputs, config, gpus)
-    deadline, count = safe_config.read_campaign_window(given_inputs)
-    shortest = min_pod_minutes(count)
+    deadline, shortest = safe_config.pod_window(environ)
     pending = PENDING_TIMEOUT_SECONDS
+    if environ.get("PENDING_MINUTES"):
+        pending = min(
+            pending, safe_config.parse_positive_integer(environ["PENDING_MINUTES"], "pending_minutes") * 60
+        )
     if deadline is not None:
         # SaFE starts its runtime clock only after queueing: a pod that starts later than the queue allows
         # would have less than the shortest pod before the deadline.
@@ -55,7 +57,7 @@ def build_provision_plan(given_inputs, config, gpus):
         pending = min(pending, left - shortest * 60)
         sizes["timeout_minutes"] = min(sizes["timeout_minutes"], left // 60)
         if pending < 1:
-            raise SafeRequestError(f"the campaign deadline leaves less than a {shortest}-minute pod")
+            raise SafeRequestError(f"the request deadline leaves less than a {shortest}-minute pod")
     if sizes["timeout_minutes"] < shortest:
         raise SafeRequestError(f"timeout_minutes {sizes['timeout_minutes']} is under a {shortest}-minute pod")
     return {"workspace": workspace, "gpus": gpus, "sizes": sizes, "deadline": deadline, "pending": pending}
@@ -231,7 +233,7 @@ def provision(args, environ):
     api_client = client.SafeClient(config, environ)
     try:
         gpus = safe_config.parse_positive_integer(environ["POD_GPUS"], "POD_GPUS")
-        plan = build_provision_plan(given_inputs, config, gpus)
+        plan = build_provision_plan(given_inputs, config, gpus, environ)
         user_id = fetch_current_user_id(api_client)
         workload_id = submit_workload(api_client, image, plan, run, expected_id, user_id, config)
         try:

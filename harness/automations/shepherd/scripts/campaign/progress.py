@@ -30,7 +30,7 @@ OPTIONAL_FIELDS = {
     "roofline_target",
 }
 TARGET_FIELDS = {"slug", "schema", "points", "mode", "backend"}
-OPTIONAL_TARGET_FIELDS = {"gpus"}
+OPTIONAL_TARGET_FIELDS = {"gpus", "name"}
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -72,7 +72,8 @@ def read_status(request, now):
         )
     ):
         raise ValueError(
-            f"targets is not a non-empty list of objects with {sorted(TARGET_FIELDS)} and optional gpus"
+            f"targets is not a non-empty list of objects with {sorted(TARGET_FIELDS)}"
+            f" and optional {sorted(OPTIONAL_TARGET_FIELDS)}"
         )
     slugs = [target["slug"] for target in targets]
     identities = [target_identity(target) for target in targets]
@@ -91,6 +92,7 @@ def read_status(request, now):
         "target modes": all(is_text(target["mode"]) for target in targets),
         "target backends": all(is_text(target["backend"]) for target in targets),
         "target gpus": all(is_whole_number(target.get("gpus", 1), 1) for target in targets),
+        "target names": all(is_text(target.get("name", "unnamed")) for target in targets),
         "target identities": len(set(identities)) == len(identities),
         "retired": isinstance(retired, list)
         and all(slug in slugs for slug in retired)

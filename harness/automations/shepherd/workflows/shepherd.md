@@ -126,7 +126,7 @@ steps:
       path: ${{ runner.temp }}/request
   - name: Rebuild working parameters from the accepted record
     if: needs.check_request.outputs.request_run != ''
-    run: cp "$RUNNER_TEMP/request/request.json" /tmp/gh-aw/cache-memory/request.json
+    run: cp "$RUNNER_TEMP"/request/*.json /tmp/gh-aw/cache-memory/
   - name: Collect campaign runs and remaining limits
     if: needs.check_request.outputs.campaign != ''
     env:
@@ -258,6 +258,11 @@ safe-outputs:
           const dispatches = items.filter(item => item?.type === "dispatch_workflow");
           const routing = process.env.CAMPAIGN !== String(issue);
           const accepts = items.some(item => item.type === "replace_label" && item.label_to_add === "shepherd:running");
+          const commentsOnIssue = items.some(item =>
+            item.type === "add_comment" && number(item.item_number, /^#?[1-9][0-9]{0,9}$/) === issue);
+          if ((!routing || accepts) && commentsOnIssue) {
+            return core.setFailed("The dashboard is the only comment on a campaign request.");
+          }
           if (routing && dispatches.length) return core.setFailed("Only a continuation may dispatch.");
           if (routing && !accepts) return;
           if (routing && process.env.OPEN_RUNS !== "[]" && accepts) {
@@ -274,27 +279,7 @@ safe-outputs:
           if (!routing && deliveries.length > Number(process.env.DELIVERY_SLOTS)) {
             return core.setFailed("Defer excess deliveries until PR capacity returns.");
           }
-          const request = read("proposed/request.json");
-          const { retired = [], targets, goal, ...limits } = request;
-          if (request.issue !== issue || !goal?.trim() || !Array.isArray(targets) || !targets.length ||
-              !Array.isArray(retired) || retired.some(slug => !targets.some(t => t.slug === slug))) {
-            return core.setFailed("Invalid campaign request or retired targets.");
-          }
-          if (routing && !process.env.REQUEST_RUN && ("experiments" in request ||
-              !/^[0-9a-f]{40}$/.test(request.baseline_sha) ||
-              targets.some(t => !Number.isSafeInteger(t.gpus) || t.gpus < 1))) {
-            return core.setFailed("Record the baseline SHA and GPU ranks for every target, with only user limits.");
-          }
-          if (previous) {
-            const { retired: prior = [], ...fixed } = previous;
-            if (!require("util").isDeepStrictEqual(fixed, { targets, goal, ...limits }) ||
-                prior.some(slug => !retired.includes(slug))) {
-              return core.setFailed("The accepted campaign parameters and retired targets are immutable.");
-            }
-          }
-          if (routing || retired.length !== (previous.retired || []).length) {
-            core.setOutput("record", "true");
-          }
+          core.setOutput("record", "true");
           if (!dispatches.length) return;
           const { data: current } = await github.rest.issues.get({ ...context.repo, issue_number: issue });
           if (current.state !== "open" || !current.labels.some(label => label.name === "shepherd:running")) {
@@ -303,75 +288,37 @@ safe-outputs:
           if (dispatches.some(item => String(item.inputs.request_run_id) !== process.env.REQUEST_RUN)) {
             return core.setFailed("Use this issue's accepted request run.");
           }
-          const active = progress.active_slugs;
-          if (progress.status !== "active" || !Array.isArray(active)) {
-            core.setFailed("Update the status and launch only with known active targets before the deadline.");
-            return;
-          }
-          const selected = new Set(active);
-          let allocated = 0;
-          for (const { inputs } of dispatches) {
-            const pod = JSON.parse(inputs.payload);
-            const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } = pod;
-            if (!Array.isArray(targets) || !targets.length || targets.length > progress.max_targets_per_pod ||
-                (max_rounds ?? 0) !== (request.max_rounds ?? 0) ||
-                (roofline_target ?? 0) !== (request.roofline_target ?? 0) ||
-                goal !== request.goal || (deadline ?? null) !== (request.deadline ?? null)) {
-              core.setFailed("Use the recorded Goal, deadline and group size for each pod.");
-              return;
-            }
-            const minimum = progress.min_minutes_by_count[targets.length - 1];
-            const timeout = inputs.timeout_minutes;
-            if ((timeout && !(Number(timeout) >= minimum)) ||
-                (deadline && !(Date.parse(deadline) - Date.now() >= minimum * 60000))) {
-              return core.setFailed("The pod window is too short for these targets.");
-            }
-            if (progress.remaining_gpu_minutes != null) {
-              if (!Number.isSafeInteger(gpu_minutes) || gpu_minutes <= 0) {
-                core.setFailed("Allocate GPU minutes to each pod from the unreserved balance.");
-                return;
-              }
-              allocated += gpu_minutes;
-            } else if (gpu_minutes != null) {
-              core.setFailed("Omit GPU minutes when the request has no GPU budget.");
-              return;
-            }
-            let ranks;
-            for (const [index, target] of targets.entries()) {
-              const matches = request.targets.filter(row =>
-                (index !== 0 || row.slug === slug) && !selected.has(row.slug) && !retired.includes(row.slug) &&
-                row.schema === target.schema && row.backend === target.backend && row.mode === target.mode &&
-                require("util").isDeepStrictEqual(row.points ?? null, target.points ?? null) &&
-                (!target.start_from || target.start_from === `shepherd/${issue}-${row.slug}`));
-              if (matches.length !== 1 ||
-                  (request.loop_hours != null && !(target.loop_hours > 0 && target.loop_hours <= request.loop_hours))) {
-                core.setFailed("Select distinct unfinished targets within their loop limits.");
-                return;
-              }
-              const row = matches[0];
-              ranks ??= row.gpus;
-              if (row.gpus !== ranks || progress.insufficient_slugs?.includes(row.slug) ||
-                  (gpu_minutes != null && gpu_minutes < ranks * minimum)) {
-                return core.setFailed("Use compatible GPU ranks and fund the minimum pod window.");
-              }
-              selected.add(row.slug);
-            }
-          }
-          if ((progress.legacy_slots != null && selected.size - active.length > progress.legacy_slots) ||
-              (progress.remaining_gpu_minutes != null && allocated > progress.remaining_gpu_minutes)) {
-            core.setFailed("Combined dispatch exceeds the request budget.");
-            return;
-          }
           const settles = items.some(item => item?.type === "replace_label" && item.label_to_add !== "shepherd:running");
           if (settles) {
             core.setFailed(`Request #${issue} stays shepherd:running: this pass also dispatches a run. The handler writes none of its safe outputs.`);
           }
-    - name: Persist accepted request and retired targets
+    - uses: actions/checkout@v7.0.1
+      if: steps.validate_request.outputs.record == 'true'
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+        path: shepherd-plan
+        sparse-checkout: |
+          harness/automations/shepherd
+          harness/scripts/forge_task
+    - name: Check accepted targets and reserve the whole batch
+      if: steps.validate_request.outputs.record == 'true'
+      env:
+        ISSUE: ${{ inputs.item_number || inputs.running_issue }}
+        CAMPAIGN: ${{ needs.check_request.outputs.campaign }}
+        REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
+        AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+      run: |
+        mv "$GITHUB_WORKSPACE/shepherd-plan" "$RUNNER_TEMP/shepherd-plan"
+        python3 -I "$RUNNER_TEMP/shepherd-plan/harness/automations/shepherd/scripts/campaign/manager.py" check-plan
+    - name: Persist the request and the agent's report
       if: steps.validate_request.outputs.record == 'true'
       uses: actions/upload-artifact@v7.0.2
       with:
         name: shepherd-request-${{ inputs.item_number || inputs.running_issue }}
-        path: ${{ runner.temp }}/proposed/request.json
+        path: |
+          ${{ runner.temp }}/proposed/request.json
+          ${{ runner.temp }}/proposed/report.json
         if-no-files-found: error
         overwrite: true
   add-comment:
@@ -428,6 +375,25 @@ safe-outputs:
     allowed: ["ci:gpu"]
 
 jobs:
+  refresh_dashboard:
+    needs: [safe_outputs, check_request, detection]
+    if: >-
+      needs.detection.result == 'success' && needs.safe_outputs.result == 'success' && github.ref == 'refs/heads/main' &&
+      (inputs.item_number || inputs.running_issue)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Publish an accepted campaign after its dispatch receipts are available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.item_number || inputs.running_issue }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=shepherd-request-$ISSUE" --jq .total_count)
+          if [[ $count == 1 ]]; then
+            gh workflow run shepherd-dashboard.yml -R "$GITHUB_REPOSITORY" --ref main \
+              -f issue="$ISSUE" -f source="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT" -f phase=plan
+          fi
   check_request:
     needs: [pre_activation]
     if: >-
@@ -665,7 +631,7 @@ keep `shepherd:running`. Otherwise follow the playbook's completion or recovery 
 
 ## Output format
 
-Use one replaceable dashboard comment for kernel work. Update it only for material changes.
+For kernel campaigns let the dashboard publish your decisions. Never call add_comment for them.
 With nothing new to report or do, use `noop`. Comments never control scheduling.
 
 ## Never

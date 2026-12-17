@@ -11,7 +11,6 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign.progress import min_pod_minutes
 from github.run_on_safe import RUN_ATTEMPT_PATTERN, RUN_ID_PATTERN
 
 from safe import client, workload
@@ -178,12 +177,9 @@ def wait_for_pod(args, environ):
     workload_id, workload_name, workspace = workload_identity_from_env(environ, config)
     gateways = load_pinned_gateways(environ)
     wait_seconds = POD_WAIT_SECONDS
-    campaign_deadline, count = safe_config.read_campaign_window(
-        json.loads(environ.get("SHEPHERD_INPUTS_JSON") or "{}")
-    )
-    shortest = min_pod_minutes(count)
-    if campaign_deadline is not None:
-        wait_seconds = min(wait_seconds, campaign_deadline - shortest * 60 - int(time.time()))
+    cutoff, shortest = safe_config.pod_window(environ)
+    if cutoff is not None:
+        wait_seconds = min(wait_seconds, cutoff - shortest * 60 - int(time.time()))
     api_client = client.SafeClient(config, environ)
     last, deadline, user_id = None, time.monotonic() + wait_seconds, None
 
@@ -246,13 +242,13 @@ class PodSshClient:
         )
         return ["-F", "/dev/null", *(part for item in settings for part in ("-o", item))]
 
-    def run_subprocess(self, argv, data=b""):
+    def run_subprocess(self, argv, data=b"", timeout=SSH_TIMEOUT_SECONDS):
         try:
             process_result = subprocess.run(
-                argv, input=data, capture_output=True, env=self.environment, timeout=SSH_TIMEOUT_SECONDS
+                argv, input=data, capture_output=True, env=self.environment, timeout=timeout
             )
         except subprocess.TimeoutExpired:
-            raise SshConnectionError(f"{argv[0]} did not end within {SSH_TIMEOUT_SECONDS} seconds") from None
+            raise SshConnectionError(f"{argv[0]} did not end within {timeout} seconds") from None
         stderr = process_result.stderr.decode(errors="replace").strip()[-300:]
         return process_result.returncode, process_result.stdout, stderr
 
@@ -261,9 +257,11 @@ class PodSshClient:
             raise SafeRequestError(f"{tool}: {stderr}")
         raise SshConnectionError(stderr or f"{tool} exited {exit_code}")
 
-    def run_ssh_command(self, command, data=b""):
+    def run_ssh_command(self, command, data=b"", *, timeout=SSH_TIMEOUT_SECONDS):
         exit_code, stdout, stderr = self.run_subprocess(
-            ["ssh", "-T", *self.ssh_options(), "-p", self.port, f"{self.user}@{self.host}", command], data
+            ["ssh", "-T", *self.ssh_options(), "-p", self.port, f"{self.user}@{self.host}", command],
+            data,
+            timeout=timeout,
         )
         if exit_code == 255:
             self.raise_transfer_error("ssh", exit_code, stderr)

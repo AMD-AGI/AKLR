@@ -7,7 +7,7 @@ description: >-
   from the failed runs' logs, the request's issue, status comment, pull requests and Actions runs, and reports
   the cause; it alone asks a request's owner (shepherd:needs-owner). When the cause is in a file of the
   shepherd's it may change
-  (its playbooks, campaign runtime, README and tests), opens one draft pull request that fixes it. A request's
+  (its playbooks, campaign runtime and tests), opens one draft pull request that fixes it. A request's
   run holds the request's concurrency group and alone changes its label. Use
   when shepherd workflow runs failed, or when a request asks why a shepherd request stopped or failed.
 
@@ -386,7 +386,6 @@ safe-outputs:
     base-branch: main
     auto-close-issue: false
     allowed-files:
-      - "harness/automations/shepherd/README.md"
       - "harness/automations/shepherd/playbooks/**"
       - "harness/automations/shepherd/scripts/campaign/runtime/**"
       - "harness/tests/shepherd/**"
@@ -493,7 +492,7 @@ it, never a fix.
 ## 3. Fix a durable cause
 
 You may change the shepherd's playbooks (`harness/automations/shepherd/playbooks/`), the campaign's
-runtime in its pod, which runs as the campaign's user (`harness/automations/shepherd/scripts/campaign/runtime/`), its `README.md`, and
+runtime in its pod, which runs as the campaign's user (`harness/automations/shepherd/scripts/campaign/runtime/`), and
 `harness/tests/shepherd/`, and nothing else: a pull request that holds another path is refused whole. A
 change that loosens a check or a resource limit says so in the pull request's first line. A
 playbook's page is read as it is and needs no compiling. The rest is its owner's: the workflow sources and
