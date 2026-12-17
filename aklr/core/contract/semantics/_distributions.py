@@ -588,6 +588,52 @@ class LeadingFiniteDistribution(Distribution):
         return bool(decoded.isfinite().all() & (padding == 0).all())
 
 
+class ZeroTailsDistribution(Distribution):
+    """Any finite value, but zeros in the last ``zeros`` entries of every ``period`` along ``dim``:
+    parts each padded to a size a kernel takes (an expert's gate rows and its up rows). A 4-bit
+    dtype counts its values, two a stored byte along the last dim. Drawn as FiniteDistribution,
+    the tails zeroed."""
+
+    kind: Literal["zero_tails"] = "zero_tails"
+    zeros: str | int
+    period: str | int
+    dim: int
+    # (lo, hi) order for op.py's check: zeros <= period
+    expr_fields = ("zeros", "period")
+
+    def accepts_dtype(self, dtype):
+        return FiniteDistribution().accepts_dtype(dtype)
+
+    def _stored(self, shape, dtype) -> tuple[int, int, int]:
+        """``dim``, ``period`` and ``zeros`` in stored entries of ``shape``."""
+        dim = self.dim % len(shape)
+        per_entry = 2 if DTYPE_TRAITS[dtype].bits == 4 and dim == len(shape) - 1 else 1
+        if self.period % per_entry or self.zeros % per_entry:
+            raise ValueError(f"{self.zeros} of {self.period} 4-bit values split a byte")
+        return dim, self.period // per_entry, self.zeros // per_entry
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        dim, period, zeros = self._stored(shape, dtype)
+        if shape[dim] % period or zeros > period:
+            raise ValueError(f"{shape[dim]} entries hold no whole periods of {period}, {zeros} of them zero")
+        values = FiniteDistribution().sample(shape, dtype, generator)
+        words = values.view(torch.uint8) if DTYPE_TRAITS[dtype].bits == 4 else values
+        words.unflatten(dim, (-1, period)).narrow(dim + 1, period - zeros, zeros).zero_()
+        return values
+
+    def contains(self, tensor, dtype):
+        decoded = to_float32(tensor, dtype)
+        dim = self.dim % decoded.dim()
+        if decoded.shape[dim] % self.period or self.zeros > self.period:
+            return False
+        tails = decoded.unflatten(dim, (-1, self.period)).narrow(
+            dim + 1, self.period - self.zeros, self.zeros
+        )
+        return bool(decoded.isfinite().all() & (tails == 0).all())
+
+
 class DrawnIntRangeDistribution(Distribution):
     """Integers in [lo, hi]; drawn uniformly in [draw_lo, draw_hi], the part of the range a
     benchmark times (a context's long rows, where every length up to the table's is valid)."""
@@ -1069,7 +1115,8 @@ DistributionUnion = Annotated[
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
     | RingSlotsDistribution
-    | VerifyBatchDistribution,
+    | VerifyBatchDistribution
+    | ZeroTailsDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

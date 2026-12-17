@@ -304,6 +304,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "has_num_local_tokens": False,
             "has_swiglu_limit": False,
             "act_quant": 4,
+            "intermediate_pad": 0,
         },
         layout_variant_name="shuffled_16x16",
     ),
@@ -341,6 +342,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
                 "has_num_local_tokens": ep,
                 "has_swiglu_limit": True,
                 "act_quant": 4,
+                "intermediate_pad": 0,
             },
             layout_variant_name="gate_up_interleaved",
         )
@@ -377,6 +379,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "has_num_local_tokens": False,
             "has_swiglu_limit": False,
             "act_quant": 4,
+            "intermediate_pad": 0,
         },
         layout_variant_name="shuffled_16x16",
     ),
@@ -412,6 +415,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
                 "has_num_local_tokens": False,
                 "has_swiglu_limit": True,
                 "act_quant": 4,
+                "intermediate_pad": 0,
             },
             layout_variant_name="shuffled_16x16",
         )

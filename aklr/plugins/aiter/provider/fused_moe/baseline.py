@@ -28,10 +28,14 @@ class FusedMoeBaseline(OpBaseline):
         out_dtype=None,
         num_local_tokens=None,
         act_quant=4,
+        intermediate_pad=0,
         out=None,
     ):
         """aiter's fused_moe, in the environment sglang runs it with; that environment, not
-        the call, gives situv2 its 8-bit activations."""
+        the call, gives situv2 its 8-bit activations. Padded experts as vLLM 0.35.0 runs them
+        on the AITER it serves on: told no padding (their padding is zero, so it adds nothing),
+        since that AITER's FlyDSL stage 1 leaves the padded columns unwritten when told
+        (ROCm/aiter#6598)."""
         import os
 
         from aiter import ActivationType, QuantType

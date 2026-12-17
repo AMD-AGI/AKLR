@@ -602,6 +602,34 @@ def test_an_nvfp4_fused_moe_call_is_declined(aklr_serves, aiter_enums, scale):
     assert provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(**scale), {}) is None
 
 
+@pytest.mark.parametrize(
+    ("padding", "is_offered"),
+    [({"gate_mode": "interleave", "intermediate_pad": 64}, True), ({"hidden_pad": 128}, False)],
+    ids=["intermediate_pad", "hidden_pad"],
+)
+def test_a_fused_moe_call_is_offered_with_its_intermediate_size_padded(
+    aklr_serves, aiter_enums, padding, is_offered
+):
+    """AKLR's fused_moe takes aiter's intermediate_pad (its contract decides where); a padded hidden size goes
+    back to aiter."""
+    offered = provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(**padding), {})
+    assert (offered is not None) == is_offered
+
+
+def test_a_padded_situv2_call_on_mxfp4_activations_is_declined(monkeypatch, aklr_serves, aiter_enums):
+    """situv2_a4w4_moe takes no padding."""
+    aiter_moe = ModuleType("aiter.fused_moe")
+    aiter_moe.resolve_activation_dtype = lambda *args, **kwargs: torch.float4_e2m1fn_x2
+    monkeypatch.setitem(sys.modules, "aiter.fused_moe", aiter_moe)
+    call = {"activation": 1, "quant_type": 1, "w1_scale": torch.ones(1), "w2_scale": torch.ones(1)}
+    call |= {"beta": 1.0, "linear_beta": 1.0}
+    for pad, is_offered in ((0, True), (64, False)):
+        args = _fused_moe_args(**call, intermediate_pad=pad)
+        assert (
+            provider.provider.select(SimpleNamespace(name="fused_moe"), args, {}) is not None
+        ) == is_offered
+
+
 def _api(fn):
     """A stand-in AKLR api calling ``fn``, whose ``serving`` answers KERNEL."""
     fn.serving = lambda *a, **k: KERNEL

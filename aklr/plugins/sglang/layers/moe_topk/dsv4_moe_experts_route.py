@@ -28,8 +28,8 @@ every padded column adds zero to the result. The op computes them, which aiter d
 schema's measurements decide whether it still pays at a row count.
 
 An AITER with the plugin offers the same op to AKLR from its own side, but not for this call:
-SGLang pads this model's intermediate size and names the activation dtype, and the provider's
-selector declines a call with either (``aiter/provider/fused_moe/selector.py``). Standing back
+SGLang names the activation dtype, and the provider's selector declines a call that does
+(``aiter/provider/fused_moe/selector.py``). Standing back
 there would leave the call to aiter alone, so the route takes it whether or not the plugin is
 installed; a call it declines still reaches aiter, and the selector with it.
 

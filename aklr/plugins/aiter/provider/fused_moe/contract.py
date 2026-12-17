@@ -18,6 +18,7 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     LogUniformDistribution,
     Preshuffle,
+    ZeroTailsDistribution,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
@@ -52,6 +53,17 @@ def _beta(description: str) -> ScalarSpec:
 
 
 _FINITE_DISTRIBUTION = FiniteDistribution()
+
+
+def _padded_distribution(dim: int):
+    # each part of inter_dim along ``dim`` (w1's gate rows and its up rows, w2's columns) ends in its padding
+    return (
+        (
+            "intermediate_pad > 0",
+            ZeroTailsDistribution(zeros="intermediate_pad", period="inter_dim", dim=dim),
+        ),
+        (None, _FINITE_DISTRIBUTION),
+    )
 
 
 def _e8m0_scale_distribution(fan_in: str, shift: int = 0) -> Distribution:
@@ -136,6 +148,17 @@ FUSED_MOE = OpContract(
             default=4,
             param_name="act_quant",
         ),
+        # vLLM pads DeepSeek-V4.1-Flash's 2304 / 4 = 576 to 640 at TP4
+        "intermediate_pad": attr(
+            "Trailing columns of inter_dim that are padding: the last ones of each expert's gate rows, of"
+            " its up rows and of its w2 columns, zero, as aiter's intermediate_pad names them.",
+            0,
+            64,
+            default=0,
+            param_name="intermediate_pad",
+            # the schemas committed before it keep their text and their kernels' parameters
+            optional=True,
+        ),
     },
     constraints=(
         "has_expert_mask or topk <= n_experts",
@@ -155,6 +178,7 @@ FUSED_MOE = OpContract(
         # aiter's clamped SwiGLU: silu on sglang's gate-up-interleaved weights
         ("gate_mode == 'separated' or (activation == 'silu' and layout_variant == 'gate_up_interleaved')"),
         "has_swiglu_limit == (gate_mode == 'interleave' or activation == 'swiglu')",
+        "intermediate_pad == 0 or gate_mode == 'interleave'",
         # aiter's swiglu path is measured on preshuffled weights, weighted in stage 2
         ("activation != 'swiglu' or (layout_variant == 'shuffled_16x16' and (not doweight_stage1))"),
         # aiter's bf16 swiglu splits model_dim in two, each half whole 256-wide tiles
@@ -179,14 +203,14 @@ FUSED_MOE = OpContract(
             description="Gate-up projection per expert: gate rows, then up rows.",
             shape=("n_experts", "gate_up_rows", "model_dim"),
             dtype=_FP4,
-            distribution=_FINITE_DISTRIBUTION,
+            distribution=_padded_distribution(1),
             lifetime="weight",
         ),
         "w2": TensorSpec(
             description="Down projection per expert.",
             shape=("n_experts", "model_dim", "inter_dim"),
             dtype=_FP4,
-            distribution=_FINITE_DISTRIBUTION,
+            distribution=_padded_distribution(2),
             lifetime="weight",
         ),
         "topk_weights": TensorSpec(

@@ -34,6 +34,7 @@ NONE_TAKEN = {
     "beta": None,
     "linear_beta": None,
     "gate_mode": "separated",
+    "intermediate_pad": 0,
     "output": None,
 }
 
@@ -54,3 +55,7 @@ def test_the_callers_buffer_and_dtype_reach_the_op():
     assert call["out_dtype"] is torch.bfloat16
     # vLLM's 0.0 is no limit
     assert call["swiglu_limit"] is None
+
+
+def test_the_padding_of_the_experts_intermediate_size_reaches_the_op():
+    assert mapped(ActivationType.Silu, gate_mode="interleave", intermediate_pad=64)["intermediate_pad"] == 64

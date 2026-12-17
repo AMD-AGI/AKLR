@@ -27,6 +27,7 @@ from ._distributions import (
     TopkStaticPlanDistribution,
     VerifyBatchDistribution,
     VisibleLengthDistribution,
+    ZeroTailsDistribution,
     contains,
 )
 from ._dtypes import (
@@ -113,6 +114,7 @@ __all__ = [
     "TopkStaticPlanDistribution",
     "VerifyBatchDistribution",
     "VisibleLengthDistribution",
+    "ZeroTailsDistribution",
     "contains",
     "default_scalar",
     "derive_seed",

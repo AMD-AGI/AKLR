@@ -72,13 +72,15 @@ class FusedMoeReference(OpReference):
         swiglu_limit=None,
         beta=None,
         linear_beta=None,
+        intermediate_pad=0,
         **_,
     ):
         """Each token through its top-k experts, weighted by its routing weights, summed.
 
         Rounded as aiter: both stages' activations to MXFP4 per 1 x 32 (MXFP8 when
         act_quant is 8), kept unrounded under gate_mode 'interleave' and for swiglu below
-        SWIGLU_BF16_ROWS rows; the gated product to hidden_states' dtype.
+        SWIGLU_BF16_ROWS rows; the gated product to hidden_states' dtype. The last
+        intermediate_pad columns of each expert are padding, left out.
         """
         ids = topk_ids.long().clone()  # .long() may return topk_ids itself, and ids is written
         if expert_mask is not None:
@@ -111,6 +113,8 @@ class FusedMoeReference(OpReference):
             if doweight_stage1:
                 projected = projected * weights[routed].unsqueeze(-1)
             gate, up = projected.chunk(2, dim=-1)  # w1 stores [gate | up] along its rows
+            width = gate.shape[-1] - intermediate_pad
+            gate, up = gate[..., :width], up[..., :width]
             if swiglu_limit is not None:  # aiter's torch_moe_stage1 order: clamp, then activate
                 gate, up = gate.clamp(max=swiglu_limit), up.clamp(-swiglu_limit, swiglu_limit)
             if activation == "silu":
@@ -123,7 +127,7 @@ class FusedMoeReference(OpReference):
                 gate = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
                 gated = gate * (linear_beta * torch.tanh(up / linear_beta))
             gated = gated.to(hidden_states.dtype).to(x.dtype)
-            out[routed] = quantize(gated) @ mxfp4_weight(w2[expert], w2_scale[expert]).mT
+            out[routed] = quantize(gated) @ mxfp4_weight(w2[expert], w2_scale[expert])[..., :width].mT
         if not doweight_stage1:
             out = out * weights.unsqueeze(-1)
         return {"out": out.sum(dim=1).to(hidden_states.dtype)}

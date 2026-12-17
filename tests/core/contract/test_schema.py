@@ -38,8 +38,8 @@ class TestSchemaFile:
         )
 
     def test_optional_attr_at_its_default_is_left_out(self) -> None:
-        """A fused_moe schema written before ``has_num_local_tokens`` and
-        ``has_swiglu_limit`` existed parses at their defaults and writes back byte for
+        """A fused_moe schema written before ``has_num_local_tokens``, ``has_swiglu_limit``
+        and ``intermediate_pad`` existed parses at their defaults and writes back byte for
         byte; its kernel takes neither them nor the inputs they gate. An interleave
         schema, ``has_swiglu_limit`` true, takes ``swiglu_limit``."""
         registry = ContractRegistry.default()
@@ -53,9 +53,10 @@ class TestSchemaFile:
         point = schema.point(schema.workloads[0].axes)
         assert not point.attrs["has_num_local_tokens"]
         assert not point.attrs["has_swiglu_limit"]
+        assert point.attrs["intermediate_pad"] == 0
         assert schema.schema_text().encode() == text
         keys = set(schema.kernel_call_keys)
-        assert {"num_local_tokens", "swiglu_limit"}.isdisjoint(keys)
+        assert {"num_local_tokens", "swiglu_limit", "intermediate_pad"}.isdisjoint(keys)
         assert "expert_mask" in keys
         data = json.loads(text)
         data["attrs"]["has_num_local_tokens"] = False

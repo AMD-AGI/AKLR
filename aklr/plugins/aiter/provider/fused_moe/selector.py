@@ -66,7 +66,8 @@ def _select_fused_moe(args, kwargs):
         w1_global_scale,
         w2_global_scale,
     ) = args
-    # block_size_M other than -1 pins aiter's tile; the stage-2 scatter (ep_*) writes the rows into the peers'
+    # block_size_M other than -1 pins aiter's tile; AKLR's fused_moe takes a padded intermediate size, not a
+    # padded hidden size; the stage-2 scatter (ep_*) writes the rows into the peers'
     # buffers, where AKLR returns them; deterministic asks for a fixed order of the top-k sums, which AKLR's
     # is not; a global scale makes fp4x2 weights NVFP4 (E4M3 scales per 16, times the expert's), where AKLR's
     # fp4 is MXFP4. aiter's sorting policy only schedules its own sort, the HERD routing factor only scales
@@ -74,7 +75,6 @@ def _select_fused_moe(args, kwargs):
     if (
         block_size_M != -1
         or hidden_pad
-        or intermediate_pad
         or a1_scale is not None
         or a2_scale is not None
         or bias1 is not None
@@ -112,7 +112,8 @@ def _select_fused_moe(args, kwargs):
         gate_mode,
         output,
     )
-    if isinstance(a4w4, FallbackReason):
+    # situv2_a4w4_moe takes no padding
+    if isinstance(a4w4, FallbackReason) or (a4w4 is not None and intermediate_pad):
         return None
     if a4w4 is not None:
         return offer(
@@ -133,6 +134,7 @@ def _select_fused_moe(args, kwargs):
         beta,
         linear_beta,
         gate_mode,
+        intermediate_pad,
         output,
     )
     if isinstance(call, FallbackReason):
@@ -212,6 +214,7 @@ def _op_kwargs(
     beta,
     linear_beta,
     gate_mode,
+    intermediate_pad,
     output,
 ):
     """``op_kwargs`` of the call: aiter's custom-op schema carries its enums as their values."""
@@ -232,6 +235,7 @@ def _op_kwargs(
         beta=beta,
         linear_beta=linear_beta,
         gate_mode=gate_mode,
+        intermediate_pad=intermediate_pad,
         output=output,
     )
 
@@ -325,6 +329,7 @@ def _run_fused_moe(
         beta,
         linear_beta,
         gate_mode,
+        intermediate_pad,
         output,
     )
     # [M, model_dim], in output when given
@@ -347,11 +352,12 @@ def op_kwargs(
     beta,
     linear_beta,
     gate_mode,
+    intermediate_pad,
     output,
 ):
     """AKLR's ``fused_moe`` keyword arguments, after its five tensors, for a call of aiter's fused MoE
     passing nothing else, or why aiter computes it. ``activation`` and ``quant_type`` are aiter's
-    enums."""
+    enums; ``intermediate_pad`` is aiter's, the trailing padding of each expert's intermediate size."""
     act_quant = 4
     name = attr_value(activation)
     # aiter picks SiTUv2's activation dtype at each call (AITER_SITUV2_A8W4, AITER_SITUV2_A4W4): fp8 is
@@ -392,6 +398,7 @@ def op_kwargs(
         "out_dtype": dtype,
         "num_local_tokens": num_local_tokens,
         "act_quant": act_quant,
+        "intermediate_pad": intermediate_pad,
         "out": output,
     }
 
