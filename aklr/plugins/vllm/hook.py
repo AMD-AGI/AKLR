@@ -12,8 +12,9 @@ looks up when it runs, either a vLLM function inside one of vLLM's opaque custom
 vLLM runs uncompiled (``@ignore_torch_compile``). Those run at every eager call and at every CUDA
 graph capture, where the route's choice is recorded. A route never replaces an aiter function, nor
 a vLLM function that only calls one: aiter's ops reach AKLR through the aiter provider
-(``aklr.plugins.aiter.provider``). The exception is an op that fuses vLLM's own work into the same
-launch (Muse Spark's experts take the pre-expert RMSNorm ``_defer_norm`` leaves them)."""
+(``aklr.plugins.aiter.provider``). The exceptions are an op that fuses vLLM's own work into the same
+launch (Muse Spark's experts take the pre-expert RMSNorm ``_defer_norm`` leaves them) and a call vLLM
+cannot tell aiter all of (the padding of MXFP4 experts, ``layers/fused_moe_experts``)."""
 
 from __future__ import annotations
 

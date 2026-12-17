@@ -46,7 +46,7 @@ aklr/plugins/
 
 aiter routes some of its public functions through its kernel plugin interface (`aiter.plugin`, RFC ROCm/aiter#7240): before running its own kernel, aiter asks each enabled provider whether it serves the call. `aklr/plugins/aiter/provider` is AKLR's provider, declared by the `aiter.plugins` entry point. It replaces no function: aiter keeps the call, and the provider answers from AKLR's dispatch table without running anything.
 
-- sglang and vLLM call aiter's functions and nothing under `aklr/plugins/aiter`: aiter reaches AKLR through this provider, and runs its own kernel for a call the provider declines. A route replaces a framework segment that calls aiter only where its op fuses the framework's own work into the same launch (Muse Spark's pre-expert RMSNorm into its experts).
+- sglang and vLLM call aiter's functions and nothing under `aklr/plugins/aiter`: aiter reaches AKLR through this provider, and runs its own kernel for a call the provider declines. A route replaces a framework segment that calls aiter only where its op fuses the framework's own work into the same launch (Muse Spark's pre-expert RMSNorm into its experts), or where the framework cannot tell aiter all of the call (vLLM's padded MXFP4 experts, below).
 - Enabling: with `AKLR_AITER_PLUGIN=1` the sglang and vLLM plugins call `aklr.plugins.aiter.provider.enable()` at start-up, which puts AKLR first among the providers aiter asks and keeps the others; another host calls it itself. With `AKLR_AITER_PLUGIN=capture` the sglang plugin instead keeps AKLR out of aiter's enabled providers (`aklr.plugins.aiter.provider.disable()`) and enables it only around each `DecodeCudaGraphRunner.capture_one_shape` (the decode graph's warm-ups and capture; `aklr/plugins/sglang/aiter_capture.py`), taking it out again afterwards even if the capture raises: an eager call of an aiter-routed op then takes aiter's own path without asking any provider, about 12-15 µs of Python less a call, while the decode graphs keep AKLR's kernels. The vLLM plugin has no such mode and ends the process on it. aiter's `AITER_PLUGINS=0` turns all routing off. An aiter without the interface leaves its ops to aiter.
 - Selecting: one selector per aiter op, registered with `@selector("<aiter op>", version=...)` at the version of aiter's contract. It unpacks the call by aiter's parameter names, declines what the AKLR contract does not take, and asks the op's api `serving(...)`: the kernel `dispatch` would run, or the `FallbackReason`, counted and traced as a fallback. Its `run` takes aiter's parameters exactly, since aiter checks them before the call, and returns what aiter's op returns.
 - Not falling back: once `run` starts, aiter does not fall back, so `run` asks the same table `select` asked and raises if it fell back. Inside a CUDA graph capture, a Point never run outside one is declined, so aiter's kernel is captured.
@@ -550,6 +550,36 @@ against vLLM's layer in its tests and by running the model.
   row and a side stream that runs only when waited for, against the route's, bit for bit.
 - `AKLR_DISABLE=deepseek_v41_prefill_overlap@1.0` turns it off (it has no contract: the id names it for that
   alone).
+
+## vLLM's MXFP4 experts told their padding (DeepSeek-V4.1-Flash at TP4)
+
+`vllm/layers/fused_moe_experts.py` (vLLM 0.35.0). vLLM pads each rank's expert intermediate size to aiter's
+alignment with zeros (DeepSeek-V4.1-Flash at TP4: 2304 / 4 = 576 columns an expert, stored as 640), but tells aiter
+no padding on bias-less W4A16 experts: told, the FlyDSL stage 1 of the AITER it serves on (stack.json's 1bba3f6f)
+leaves the padded columns unwritten (ROCm/aiter#6598, open). So aiter, and the schemas before this, read and compute
+the padding, a tenth of the experts' weights. `fused_moe@1.0` takes it as the optional attr `intermediate_pad`
+(aiter's argument: the last columns of each expert's gate rows, up rows and w2 columns, zero; the bench draws them
+so, `ZeroTailsDistribution`), and DeepSeek-V4.1-Flash's TP4 schemas take 64: stage 1 bounds an expert's w1 buffer
+before its padded rows and stage 2 reads w2's padded K lanes past its view, zeros with no memory traffic. The padding
+cannot reach the op through aiter, since a call the provider declined would reach that stage 1; the route takes
+`rocm_aiter_fused_experts` from `AiterExperts.apply` instead and hands the call to the op told the padding. A call
+the op declines goes back to vLLM, which tells aiter no padding as before.
+
+- Left to vLLM: unpadded experts (aiter's call, which the provider serves), a bias, an expert mask, MoRI's fields,
+  activation scales, a shared expert fused in, DeepSeek-V4.1's opt-in a4w4 weights (gate and up separated), other
+  activations, a padded hidden size, and every call the op declines (the DSpark draft's experts, rows no schema
+  takes).
+- Measured with `python -m aklr validate` on one MI355X, against aiter computing the padding: decode 1.148 to 1.186
+  at 54 to 126 rows (the schema computing it, 1.069 to 1.095) and 1.106 to 1.134 at 132 to 288, rows aiter's before
+  (1.031 to 1.055 computing it); prefill 1.123 to 1.189 (1.093 to 1.134). Prefill's outputs are bitwise those
+  computing the padding; decode's differ from them as two runs of either do (bf16 atomics). e2e on one node (8k/1k,
+  DSpark k5, `--monokernel`, warm JIT cache, a fresh server each, off on on off, runs with a FlyDSL build left out),
+  the mean of each side, tok/s/chip and P90 interactivity (tok/s/user): c16 8707 -> 8890 and 259.8 -> 265.1, c48
+  12700 -> 13021 and 123.0 -> 125.7. gsm8k (5 shots, 16 at a time) strict-match 0.9742 -> 0.9712 (7
+  questions lost, 3 gained).
+- Tests: `tests/plugins/vllm/test_fused_moe_experts.py` (the calls taken and left), the contract's in
+  `tests/plugins/aiter/provider/fused_moe/test_contract.py`, the distribution's in
+  `tests/core/contract/test_zero_tails.py`.
 
 ## Validation and tests
 
