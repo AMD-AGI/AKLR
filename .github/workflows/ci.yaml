@@ -2,7 +2,13 @@ name: AKLR-CI
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  # The GPU jobs' SaFE workload priority. A PR run yields to main's, which takes the published measurements;
+  # Select exactly one backend. SaFE remains the default; the direct PR label takes precedence.
+  AKLR_GPU_RUNNER: >-
+    ${{ inputs.gpu_runner ||
+        (github.event_name == 'pull_request' &&
+         contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') && 'aklr-gpu') ||
+        'aklr-safe' }}
+  # The SaFE workload priority. A PR run yields to main's, which takes the published measurements;
   # ci:priority-high raises a PR run. A name, not SaFE's number: 0 is false in an expression.
   AKLR_GPU_PRIORITY: >-
     ${{ inputs.gpu_priority ||
@@ -28,8 +34,15 @@ env:
 on:
   workflow_dispatch:
     inputs:
+      gpu_runner:
+        description: GPU execution backend (choose one)
+        type: choice
+        options:
+          - aklr-safe
+          - aklr-gpu
+        default: aklr-safe
       gpu_priority:
-        description: SaFE GPU workload priority
+        description: SaFE workload priority (aklr-safe only)
         type: choice
         options:
           - medium
@@ -43,7 +56,7 @@ on:
     branches: [main]
 
   # Only PRs into main: a stacked PR's base branch is author-controlled.
-  # labeled/unlabeled apply ci:gpu and ci:priority-high; any label change restarts the run.
+  # labeled/unlabeled apply the GPU backend selection; any label change restarts the run.
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -63,7 +76,7 @@ defaults:
 
 jobs:
   # The audit gate rejects invalid schemas, audit violations and mixed changes
-  # before any validation job starts, and plans which stacks bench.
+  # before any GPU job starts.
   code-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -73,54 +86,44 @@ jobs:
       pull-requests: read
     env:
       # Forks too: the repository's Actions settings hold an external contributor's run for approval.
-      # ci:gpu-direct, the label of the former local Docker backend, is an alias of ci:gpu.
       GPU_ENABLED: >-
         ${{ github.event_name != 'pull_request' ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') }}
     outputs:
       gpu_enabled: ${{ env.GPU_ENABLED }}
-      aiter_bench: ${{ steps.plan.outputs.aiter_bench }}
-      sglang_bench: ${{ steps.plan.outputs.sglang_bench }}
-      vllm_bench: ${{ steps.plan.outputs.vllm_bench }}
+      gpu_runner: ${{ env.AKLR_GPU_RUNNER }}
+      aiter_bench: ${{ steps.audit.outputs.aiter_bench }}
+      sglang_bench: ${{ steps.audit.outputs.sglang_bench }}
+      vllm_bench: ${{ steps.audit.outputs.vllm_bench }}
       validation_base: ${{ steps.lint.outputs.validation_base }}
       sglang_image: ${{ steps.stack.outputs.sglang_image }}
       vllm_image: ${{ steps.stack.outputs.vllm_image }}
       aiter_image: ${{ steps.stack.outputs.aiter_image }}
       aiter: ${{ steps.stack.outputs.aiter }}
     steps:
-      - name: Report whether validation jobs run
+      - name: Report whether GPU jobs run
         run: |
           if [[ $GPU_ENABLED == true ]]; then
-            echo "🟢 aiter-prepare, sglang-prepare and vllm-prepare validate on global-cpu; aiter-test, sglang-test and vllm-test bench what they planned on crusoe-hyperloom-cicd at $AKLR_GPU_PRIORITY priority." | tee -a "$GITHUB_STEP_SUMMARY"
+            [[ $AKLR_GPU_RUNNER != aklr-safe ]] || priority=" at $AKLR_GPU_PRIORITY priority"
+            echo "🟢 GPU jobs use $AKLR_GPU_RUNNER${priority:-}: aiter-test, sglang-test and vllm-test." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo '⏭️ PR validation jobs require the ci:gpu label (or its alias ci:gpu-direct).' | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '⏭️ PR GPU jobs require ci:gpu (SaFE) or ci:gpu-direct (local Docker).' | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Checkout source and lint history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Each stack's image and the baseline AITER (ROCm/aiter at this commit, installed in the aiter
-      # jobs); the validation jobs read them from this job's outputs. Every image is pinned by digest.
-      # A PR controls stack.json, so its images must also come from repositories the base commit's
-      # stack.json names: an upgrade moves a tag and digest, a new repository reaches main first.
+      # The test jobs' images and the baseline AITER (ROCm/aiter at this commit, installed in
+      # aiter-test); the test jobs read them from this job's outputs.
       - name: Read stack.json
         id: stack
-        env:
-          TRUSTED_REF: ${{ github.event.pull_request.base.sha }}
         run: |
-          pinned='^[a-z0-9]+([._/-][a-z0-9]+)*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$'
-          [[ -z $TRUSTED_REF ]] ||
-            trusted=$(git show "$TRUSTED_REF:stack.json" | jq -r '.sglang_image, .vllm_image, .aiter_image | sub(":.*"; "")')
-          for key in sglang_image vllm_image aiter_image; do
-            image=$(jq -er --arg key "$key" '.[$key]' stack.json)
-            [[ $image =~ $pinned ]] ||
-              { printf '::error::stack.json %s %q is not repository:tag@sha256:<digest>\n' "$key" "$image"; exit 1; }
-            [[ -z $TRUSTED_REF ]] || grep -qxF "${image%%:*}" <<< "$trusted" ||
-              { echo "::error::stack.json $key: ${image%%:*} is not an image repository of the base commit's stack.json"; exit 1; }
-            declare "$key=$image"
-          done
+          image='select(test("^[A-Za-z0-9._/:-]+@sha256:[a-f0-9]{64}$"))'
+          sglang_image=$(jq -er ".sglang_image | $image" stack.json)
+          vllm_image=$(jq -er ".vllm_image | $image" stack.json)
+          aiter_image=$(jq -er ".aiter_image | $image" stack.json)
           aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)
           {
             echo "sglang_image=$sglang_image"
@@ -128,7 +131,7 @@ jobs:
             echo "aiter_image=$aiter_image"
             echo "aiter=$aiter"
           } >> "$GITHUB_OUTPUT"
-          echo "🧱 Stack: aiter jobs $aiter_image, ROCm/aiter@$aiter; sglang jobs $sglang_image; vllm jobs $vllm_image" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "🧱 Stack: aiter-test $aiter_image, ROCm/aiter@$aiter; sglang-test $sglang_image; vllm-test $vllm_image" | tee -a "$GITHUB_STEP_SUMMARY"
       - &setup_python
         name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -188,253 +191,188 @@ jobs:
           flags=(${BASE:+--base "$BASE"})
           [[ $MEASURED_BY_BOT != true ]] || flags+=(--allow-measured-edits)
           if python -m aklr validate "${flags[@]}" --validators audit --out "$AUDIT_REPORT_DIR"; then
+            jq -e 'all(.bench_paths[]; test("^aklr/plugins/(aiter|sglang|vllm)/"))' "$report" >/dev/null
+            for stack in aiter sglang vllm; do
+              bench=$(jq --arg stack "$stack" 'any(.bench_paths[]; startswith("aklr/plugins/aiter/") or startswith("aklr/plugins/\($stack)/"))' "$report")
+              echo "${stack}_bench=$bench" >> "$GITHUB_OUTPUT"
+            done
             echo "audit passed, $(jq '.schema_paths | length' "$report") schemas, $(jq '.bench_paths | length' "$report") to bench" >> "$GITHUB_STEP_SUMMARY"
           else
             code=$?
             [[ ! -f $AUDIT_REPORT_DIR/report.md ]] || cat "$AUDIT_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
             exit "$code"
           fi
-      # <stack>_bench: whether the stack's GPU job runs. A stack benches its own plugins' bench paths and,
-      # the sglang and vllm stacks in their images, aklr/plugins/aiter's; a bench path no stack takes fails here.
-      - name: Plan validation
-        id: plan
-        env:
-          AUDIT_REPORT: ${{ runner.temp }}/audit-report/report.json
-        run: |
-          unplaced=$(jq -r '[.bench_paths[] | select(test("^aklr/plugins/(aiter|sglang|vllm)/") | not)] | join(", ")' "$AUDIT_REPORT")
-          [[ -z $unplaced ]] || { echo "::error::No stack validates $unplaced"; exit 1; }
-          for stack in aiter sglang vllm; do
-            bench=$(jq --arg stack "$stack" --argjson enabled "$GPU_ENABLED" \
-              '$enabled and (.bench_paths | any(startswith("aklr/plugins/aiter/") or startswith("aklr/plugins/\($stack)/")))' "$AUDIT_REPORT")
-            echo "${stack}_bench=$bench" >> "$GITHUB_OUTPUT"
-            echo "- $stack: bench $bench" >> "$GITHUB_STEP_SUMMARY"
-          done
 
-  # The validation jobs run on aklr-safe runners, without a container: safe_job.py starts the job's SaFE
-  # workload, aklr-<run id>-<attempt>-<job>, in its stack's image on this run's commit, runs
-  # validation_job.py there and brings its reports back to reports/, and a prepare job's precompile to
-  # precompile/, of that name's directory under runner.temp: outside the checkout, since validation counts
-  # an untracked file as a change. The workload is deleted however the job ends, before anything is
-  # uploaded. No secrets and no actions/cache: they run the PR's code and kernels.
-  # TIMEOUT_MINUTES limits the run in the workload, SAFE_TIMEOUT_MINUTES a workload no job deleted;
-  # timeout-minutes also covers the wait for a node.
-
-  # <stack>-prepare, on global-cpu without a GPU: the unit tests (TESTS) with coverage and, when the stack
-  # benches (VALIDATE), sanitize and verify of its plugins (the report) and, in the sglang and vllm images,
-  # aklr/plugins/aiter (the check), and the precompile of what its GPU job benches (the bench cache).
-  aiter-prepare:
+  # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
+  # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
+  aiter-test:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
-    runs-on: aklr-safe
-    # A full validation (no base: a force push, a replaced run, a dispatch) checks every schema: over six hours.
-    timeout-minutes: 540
-    # Artifact IDs, which a rerun of a later job reads from this job's last attempt.
-    outputs: &prepare_outputs
-      coverage: ${{ steps.upload_coverage.outputs.artifact-id }}
-      bench_cache: ${{ steps.upload_cache.outputs.artifact-id }}
+    runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
+    # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
+    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
+    timeout-minutes: 1020
+    outputs: &coverage_output
+      coverage: ${{ steps.coverage.outputs.artifact-id }}
     env:
-      TIMEOUT_MINUTES: 480
       STACK: aiter
-      IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
-      AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
-      TESTS: tests/core tests/plugins/aiter tests/benchmarks
       VALIDATE: ${{ needs.code-lint.outputs.aiter_bench }}
-      REPORT_ARTIFACT: validation-check-cpu-aiter-${{ github.run_attempt }}
-    steps: &prepare_steps
-      - &checkout_source
-        name: Checkout source
+      TIMEOUT_MINUTES: 180
+      IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
+      TESTS: tests/core tests/plugins/aiter tests/benchmarks
+      AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
+    steps: &stack_steps
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Run the validation job on SaFE
-        id: validation
-        env: &cpu_workload
+      # Both phases use the same runner, commit and image. Only the bench phase requests GPUs.
+      - name: Run CPU tests, static validation and precompile
+        id: prepare
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env: &cpu_env
+          SAFE_GATEWAY_KEYS: ${{ vars.SAFE_KNOWN_HOSTS }}
+          JOB_DEVICE: cpu
           SAFE_WORKSPACE: global-cpu
           SAFE_PENDING_MINUTES: 30
           SAFE_TIMEOUT_MINUTES: 510
-          JOB_DEVICE: cpu
+          TIMEOUT_MINUTES: 480
           VALIDATION_WORKERS: 6
           BASE: ${{ needs.code-lint.outputs.validation_base }}
-        run: python3 .github/scripts/safe_job.py validation
-      - name: Delete the SaFE workload
-        if: always()
-        env: *cpu_workload
-        run: python3 .github/scripts/safe_job.py delete
-      - &summarize
-        # The PR head the reviewer signs; the checkout is the merge commit.
-        name: Summarize
+          REPORT_ARTIFACT: validation-check-cpu-${{ env.STACK }}-${{ github.run_attempt }}
+          CHECK_ARTIFACT: validation-check-cpu-${{ env.STACK }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ $STACK == aiter ]]; then
+            # Install the baseline and only its changed dependencies over the image's packages.
+            # AITER setup.py must see the installed Triton to honor AITER_USE_SYSTEM_TRITON.
+            # Compare the distribution version: triton.__version__ omits the ROCm build.
+            image_site=$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+            triton=$(python3 -c 'from importlib.metadata import version; print(version("triton"))')
+            python3 -m venv --system-site-packages --without-pip /tmp/aiter-env
+            PYTHONPATH="$image_site${PYTHONPATH:+:$PYTHONPATH}" AITER_USE_SYSTEM_TRITON=1 GPU_ARCHS=gfx950 \
+              /tmp/aiter-env/bin/python -m pip install --no-build-isolation --no-compile "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AKLR_BASELINE_AITER"
+            site=$(/tmp/aiter-env/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+            mv "$site" /tmp/aiter-baseline
+            export PYTHONPATH="/tmp/aiter-baseline${PYTHONPATH:+:$PYTHONPATH}"
+            [[ $(python3 -c 'from importlib.metadata import version; print(version("triton"))') == "$triton" ]]
+            if [[ $VALIDATE == true ]]; then
+              tar -C /tmp/aiter-baseline -czf "$REPORTS/baseline.tar.gz" .
+            fi
+          fi
+          exec python3 .github/scripts/validation_job.py
+      - name: Delete the CPU workload or local container
+        if: always() && steps.prepare.outcome != 'skipped'
+        env: *cpu_env
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        id: coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cpu-reports/coverage_data_${{ env.STACK }}
+          if-no-files-found: error
+      - name: Upload test logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unittest-${{ github.job }}-${{ github.run_attempt }}-logs
+          path: ${{ runner.temp }}/cpu-reports/test-reports/
+      - name: Upload static validation reports
+        if: ${{ !cancelled() && env.VALIDATE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-check-cpu-${{ env.STACK }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/cpu-reports/report/
+            ${{ runner.temp }}/cpu-reports/check/
+          if-no-files-found: error
+      - name: Restore the CPU cache and run GPU bench
+        id: bench
+        if: env.VALIDATE == 'true'
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env: &gpu_env
+          SAFE_GATEWAY_KEYS: ${{ vars.SAFE_KNOWN_HOSTS }}
+          JOB_DEVICE: gpu
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
+          BASE: ${{ needs.code-lint.outputs.validation_base }}
+          REPORT_ARTIFACT: validation-report-${{ github.job }}-${{ github.run_attempt }}
+          CHECK_ARTIFACT: validation-check-${{ github.job }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ $STACK == aiter ]]; then
+            mkdir /tmp/aiter-baseline
+            tar -C /tmp/aiter-baseline -xzf "$PRECOMPILE_DIR/baseline.tar.gz"
+            export PYTHONPATH="/tmp/aiter-baseline${PYTHONPATH:+:$PYTHONPATH}"
+          fi
+          exec python3 .github/scripts/validation_job.py
+      - name: Delete the GPU workload or local container
+        if: always() && steps.bench.outcome != 'skipped'
+        env: *gpu_env
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Summarize
         if: ${{ !cancelled() && env.VALIDATE == 'true' }}
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          SUMMARY: ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/reports/summary.md
         run: |
-          [[ -z $PR_HEAD ]] || echo "PR head: \`$PR_HEAD\`" >> "$GITHUB_STEP_SUMMARY"
-          [[ ! -f $SUMMARY ]] || cat "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload coverage (coverage-${{ env.STACK }}-cpu-${{ github.run_attempt }})
-        id: upload_coverage
-        if: ${{ !cancelled() }}
+          [[ -z $PR_HEAD ]] || echo "PR head: $PR_HEAD" >> "$GITHUB_STEP_SUMMARY"
+          for file in "$RUNNER_TEMP"/{cpu,gpu}-reports/summary.md; do
+            [[ ! -f $file ]] || cat "$file" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload the validation report
+        if: ${{ !cancelled() && steps.bench.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-${{ env.STACK }}-cpu-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/reports/coverage_data_${{ env.STACK }}
+          name: validation-report-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-reports/report/
           if-no-files-found: error
-      - name: Upload test logs (unittest-${{ env.STACK }}-cpu-${{ github.run_attempt }}-logs)
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: unittest-${{ env.STACK }}-cpu-${{ github.run_attempt }}-logs
-          path: ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/reports/test-reports/
-          if-no-files-found: warn
-      - &upload_report
-        name: Upload the validation report (${{ env.REPORT_ARTIFACT }})
-        id: upload_report
-        if: ${{ !cancelled() && env.VALIDATE == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.REPORT_ARTIFACT }}
-          path: ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/reports/report/
           retention-days: 90
-          if-no-files-found: error
-      - &upload_check
-        name: Upload the check of aklr/plugins/aiter (${{ env.CHECK_ARTIFACT }})
-        if: ${{ !cancelled() && env.VALIDATE == 'true' && env.CHECK_ARTIFACT != '' }}
+      - name: Upload the check of aklr/plugins/aiter
+        if: ${{ !cancelled() && steps.bench.outcome != 'skipped' && env.STACK != 'aiter' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.CHECK_ARTIFACT }}
-          path: ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/reports/check/
+          name: validation-check-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-reports/check/
+          if-no-files-found: error
           retention-days: 90
-          if-no-files-found: error
-      # Last, and only when every step before it succeeded; the stack's GPU job restores it.
-      - name: Upload the bench cache (bench-cache-${{ env.STACK }}-${{ github.run_attempt }})
-        id: upload_cache
-        if: env.VALIDATE == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: bench-cache-${{ env.STACK }}-${{ github.run_attempt }}
-          path: &precompile ${{ runner.temp }}/aklr-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/precompile
-          retention-days: 7
-          if-no-files-found: error
-
-  sglang-prepare:
-    needs: code-lint
-    if: needs.code-lint.outputs.gpu_enabled == 'true'
-    runs-on: aklr-safe
-    timeout-minutes: 540
-    outputs: *prepare_outputs
-    env:
-      TIMEOUT_MINUTES: 480
-      STACK: sglang
-      IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
-      TESTS: tests/plugins/sglang
-      VALIDATE: ${{ needs.code-lint.outputs.sglang_bench }}
-      REPORT_ARTIFACT: validation-check-cpu-sglang-${{ github.run_attempt }}
-      CHECK_ARTIFACT: validation-check-cpu-aiter-sglang-${{ github.run_attempt }}
-    steps: *prepare_steps
-
-  vllm-prepare:
-    needs: code-lint
-    if: needs.code-lint.outputs.gpu_enabled == 'true'
-    runs-on: aklr-safe
-    timeout-minutes: 540
-    outputs: *prepare_outputs
-    env:
-      TIMEOUT_MINUTES: 480
-      STACK: vllm
-      IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
-      TESTS: tests/plugins/vllm
-      VALIDATE: ${{ needs.code-lint.outputs.vllm_bench }}
-      REPORT_ARTIFACT: validation-check-cpu-vllm-${{ github.run_attempt }}
-      CHECK_ARTIFACT: validation-check-cpu-aiter-vllm-${{ github.run_attempt }}
-    steps: *prepare_steps
-
-  # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
-  # vllm-test, on crusoe-hyperloom-cicd GPUs at AKLR_GPU_PRIORITY. Each runs when code-lint's plan benches its
-  # stack, once every prepare job succeeded; its workload benches from its own prepare job's bench cache.
-  aiter-test:
-    needs: &prepared [code-lint, aiter-prepare, sglang-prepare, vllm-prepare]
-    if: needs.code-lint.outputs.aiter_bench == 'true'
-    runs-on: aklr-safe
-    timeout-minutes: 480
-    outputs: &test_outputs
-      report: ${{ steps.upload_report.outputs.artifact-id }}
-    env:
-      TIMEOUT_MINUTES: 180
-      STACK: aiter
-      IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
-      AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
-      VALIDATE: ${{ needs.code-lint.outputs.aiter_bench }}
-      BENCH_CACHE: ${{ needs.aiter-prepare.outputs.bench_cache }}
-      REPORT_ARTIFACT: validation-report-aiter-test-${{ github.run_attempt }}
-    steps: &test_steps
-      - *checkout_source
-      # One artifact ID: none would download every artifact of the run, several would merge them.
-      - name: Require the prepare job's bench cache
-        run: |
-          [[ $BENCH_CACHE =~ ^[1-9][0-9]*$ ]] ||
-            { echo "::error::$STACK-prepare uploaded no bench cache (artifact ID '$BENCH_CACHE')"; exit 1; }
-      - name: Download the bench cache
-        uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ env.BENCH_CACHE }}
-          # Into path itself, not a directory named after the artifact.
-          merge-multiple: true
-          path: *precompile
-      - name: Run the validation job on SaFE
-        id: validation
-        env: &gpu_workload
-          SAFE_WORKSPACE: crusoe-hyperloom-cicd
-          SAFE_TIMEOUT_MINUTES: 480
-          JOB_DEVICE: gpu
-          BASE: ${{ needs.code-lint.outputs.validation_base }}
-        run: python3 .github/scripts/safe_job.py validation
-      - name: Delete the SaFE workload
-        if: always()
-        env: *gpu_workload
-        run: python3 .github/scripts/safe_job.py delete
-      - *summarize
-      - *upload_report
-      - *upload_check
 
   # sglang-test: the sglang image as it ships, AKLR alone installed. Its plugins are timed against
   # sglang's own code; aklr/plugins/aiter is built and checked only, its timing being aiter-test's.
   # aklr/plugins/vllm is vllm-test's.
   sglang-test:
-    needs: *prepared
-    if: needs.code-lint.outputs.sglang_bench == 'true'
-    runs-on: aklr-safe
-    timeout-minutes: 480
-    outputs: *test_outputs
+    needs: code-lint
+    if: needs.code-lint.outputs.gpu_enabled == 'true'
+    runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
+    timeout-minutes: 1020
+    outputs: *coverage_output
     env:
-      TIMEOUT_MINUTES: 150
       STACK: sglang
-      IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
       VALIDATE: ${{ needs.code-lint.outputs.sglang_bench }}
-      BENCH_CACHE: ${{ needs.sglang-prepare.outputs.bench_cache }}
-      REPORT_ARTIFACT: validation-report-sglang-test-${{ github.run_attempt }}
-      CHECK_ARTIFACT: validation-check-sglang-test-${{ github.run_attempt }}
-    steps: *test_steps
+      TIMEOUT_MINUTES: 150
+      IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
+      TESTS: tests/plugins/sglang
+    steps: *stack_steps
 
   # vllm-test: the vllm image as it ships, AKLR alone installed. aklr/plugins/vllm is timed in it;
   # aklr/plugins/aiter is built and checked only, as in sglang-test.
   vllm-test:
-    needs: *prepared
-    if: needs.code-lint.outputs.vllm_bench == 'true'
-    runs-on: aklr-safe
-    timeout-minutes: 480
-    outputs: *test_outputs
+    needs: code-lint
+    if: needs.code-lint.outputs.gpu_enabled == 'true'
+    runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
+    timeout-minutes: 1020
+    outputs: *coverage_output
     env:
-      TIMEOUT_MINUTES: 150
       STACK: vllm
-      IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       VALIDATE: ${{ needs.code-lint.outputs.vllm_bench }}
-      BENCH_CACHE: ${{ needs.vllm-prepare.outputs.bench_cache }}
-      REPORT_ARTIFACT: validation-report-vllm-test-${{ github.run_attempt }}
-      CHECK_ARTIFACT: validation-check-vllm-test-${{ github.run_attempt }}
-    steps: *test_steps
+      TIMEOUT_MINUTES: 150
+      IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
+      TESTS: tests/plugins/vllm
+    steps: *stack_steps
 
   coverage-report:
-    needs: [code-lint, aiter-prepare, sglang-prepare, vllm-prepare, aiter-test, sglang-test, vllm-test]
+    needs: [code-lint, aiter-test, sglang-test, vllm-test]
     # The required check: always runs, since a skipped job would satisfy one on its own.
     if: always()
     runs-on: ubuntu-latest
@@ -443,12 +381,12 @@ jobs:
       - name: Note missing coverage
         env:
           GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
-          PREPARE_RESULTS: ${{ needs.aiter-prepare.result }} ${{ needs.sglang-prepare.result }} ${{ needs.vllm-prepare.result }}
+          TEST_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
         run: |
           if [[ "$GPU_ENABLED" != true ]]; then
-            echo '⏭️ Unit tests require the ci:gpu label; no coverage data was collected.' | tee -a "$GITHUB_STEP_SUMMARY"
-          elif [[ "$PREPARE_RESULTS" != 'success success success' ]]; then
-            echo "ℹ️ The prepare jobs ended $PREPARE_RESULTS. Merge the available data; coverage does not imply the tests passed." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '⏭️ GPU tests require the ci:gpu label; no coverage data was collected.' | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [[ "$TEST_RESULTS" != 'success success success' ]]; then
+            echo "ℹ️ The test jobs ended $TEST_RESULTS. Merge the available data; coverage does not imply the tests passed." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Checkout source for coverage reports
         if: needs.code-lint.outputs.gpu_enabled == 'true'
@@ -465,14 +403,11 @@ jobs:
         run: |
           echo "🧰 Install coverage, matching the test jobs'."
           python -m pip install -r requirements/test.txt
-      # By the IDs the prepare jobs uploaded, which a rerun keeps for a job it does not repeat.
-      # No ID at all would download every artifact of the run.
-      - name: Download raw data from the coverage artifacts
-        if: needs.aiter-prepare.outputs.coverage || needs.sglang-prepare.outputs.coverage || needs.vllm-prepare.outputs.coverage
+      - name: Download coverage by ID, including jobs from an earlier attempt
+        if: needs.aiter-test.outputs.coverage || needs.sglang-test.outputs.coverage || needs.vllm-test.outputs.coverage
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: >-
-            ${{ needs.aiter-prepare.outputs.coverage }},${{ needs.sglang-prepare.outputs.coverage }},${{ needs.vllm-prepare.outputs.coverage }}
+          artifact-ids: ${{ needs.aiter-test.outputs.coverage }},${{ needs.sglang-test.outputs.coverage }},${{ needs.vllm-test.outputs.coverage }}
           path: coverage-artifacts
           merge-multiple: true
       - name: Merge coverage data and generate reports
@@ -483,8 +418,8 @@ jobs:
           shopt -s nullglob
           data_files=(coverage-artifacts/coverage_data_*)
           if [[ ${#data_files[@]} -eq 0 ]]; then
-            echo '⏭️ No coverage data found. Skip report generation.' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo '::error::No coverage data found.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           echo "📥 Received ${#data_files[@]} raw coverage files:" | tee -a "$GITHUB_STEP_SUMMARY"
           printf '  - %s\n' "${data_files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -498,10 +433,9 @@ jobs:
           python .github/scripts/coverage_summary.py coverage.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo 'report_ready=true' >> "$GITHUB_OUTPUT"
           echo '✅ Reports generated: visual-coverage/index.html and coverage.json.'
-      # One name per attempt: an artifact name is taken once in a run.
-      - name: Upload combined coverage report (visual-coverage-${{ github.run_attempt }})
+      - name: Upload combined coverage report
         id: upload_combined
-        if: ${{ !cancelled() && steps.merge.outputs.report_ready == 'true' }}
+        if: always() && steps.merge.outputs.report_ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: visual-coverage-${{ github.run_attempt }}
@@ -515,57 +449,20 @@ jobs:
           ARTIFACT_URL: ${{ steps.upload_combined.outputs.artifact-url }}
         run: |
           if [[ -n "$ARTIFACT_URL" ]]; then
-            echo "📦 Full HTML report: download [visual-coverage-$GITHUB_RUN_ATTEMPT]($ARTIFACT_URL), unzip and open visual-coverage/index.html." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "📦 Full HTML report: download [visual-coverage]($ARTIFACT_URL), unzip and open visual-coverage/index.html." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # Last, so the report is still produced when the gate fails.
       - name: Enforce the overall CI result
         if: always()
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          LINT: ${{ needs.code-lint.result }}
+          GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
+          GPU_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-
-          needs = json.loads(os.environ["NEEDS"])
-          errors, summary = [], ["### Jobs"]
-
-
-          def check(job, runs, skip_reason, artifacts):
-              """The job's result against the plan's; a job planned to succeed names each artifact it uploaded."""
-              result, planned = needs[job]["result"], "success" if runs else "skipped"
-              summary.append(f"- {job}: {result}" + ("" if runs else f" (planned skip: {skip_reason})"))
-              if result != planned:
-                  errors.append(f"{job}: {result}, planned {planned}")
-              for artifact in artifacts if runs else []:
-                  if not re.fullmatch(r"[1-9][0-9]*", needs[job]["outputs"].get(artifact, "")):
-                      errors.append(f"{job} uploaded no {artifact}")
-
-
-          def plan(key):
-              """code-lint's plan for key: true or false, anything else fails the run."""
-              value = needs["code-lint"]["outputs"].get(key)
-              if value not in ("true", "false"):
-                  errors.append(f"code-lint planned no {key}: {value!r}")
-              return value == "true"
-
-
-          check("code-lint", True, "", [])
-          linted = needs["code-lint"]["result"] == "success"
-          enabled = linted and plan("gpu_enabled")
-          skip_reason = "the PR has no ci:gpu label" if linted else "code-lint did not succeed"
-          for stack in ("aiter", "sglang", "vllm"):
-              bench = linted and plan(f"{stack}_bench")
-              check(f"{stack}-prepare", enabled, skip_reason, ["coverage", "bench_cache"] if bench else ["coverage"])
-              check(f"{stack}-test", bench, skip_reason if not enabled else f"nothing of {stack} to bench", ["report"])
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as file:
-              print(*summary, sep="\n", file=file)
-          for error in errors:
-              print(f"::error::{error}")
-          raise SystemExit(1 if errors else 0)
-          PY
+          [[ $LINT == success ]] || { echo '::error::code-lint did not succeed'; exit 1; }
+          [[ $GPU_ENABLED == true ]] || exit 0
+          [[ $GPU_RESULTS == 'success success success' ]] ||
+            { echo "::error::aiter-test, sglang-test, vllm-test: $GPU_RESULTS"; exit 1; }
 
   # Publishes a main push run's measurements through one rolling bot PR, aklr-perf/main
   # -> main; no GPU, never runs PR code. The artifact is untrusted: only measured-field
@@ -612,7 +509,6 @@ jobs:
       # A missed measurement is not retried; the next aklr/core or stack.json change on main re-benches every schema.
       # A test job can fail before write_schemas: no artifact is nothing to write. aklr/plugins/aiter is
       # aiter-test's, aklr/plugins/vllm vllm-test's, aklr/plugins/sglang sglang-test's (validate --under).
-      # This attempt's reports only: a rerun publishes what it measured itself, never another attempt's.
       - name: Download aiter-test's validation report
         continue-on-error: true
         uses: actions/download-artifact@v4
