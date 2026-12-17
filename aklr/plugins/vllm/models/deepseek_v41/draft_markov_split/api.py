@@ -30,7 +30,12 @@ the same step, comparing the tokens and the cache rows vLLM reads bit for bit; p
 columns of the step's logits over the TP group, runs the reference's check on the op's tokens and cache rows, and
 returns vLLM's False, so that the speculator's loop runs the step. Either way vLLM's tokens and cache rows stand at
 that call. A request count without a verdict is captured into a graph with vLLM's steps. Anything else is vLLM's:
-``AKLR_DISABLE=deepseek_v41_draft_markov_split@1.0`` hands every call back."""
+``AKLR_DISABLE=deepseek_v41_draft_markov_split@1.0`` hands every call back.
+
+Once a request count's check agreed, its steps take their columns of the draft's base logits from the draft head
+(``draft_head.logits``: the gather, the final norm and an FP8 copy of the LM head in one launch) where it serves
+them, else from vLLM's head: the check itself runs on vLLM's head, and asks the draft head once after it, at an
+eager call."""
 
 from __future__ import annotations
 
@@ -43,6 +48,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.deepseek_v41.draft_head import api as draft_head
 from aklr.plugins.vllm.models.deepseek_v41.draft_markov_split.contract import DEEPSEEK_V41_DRAFT_MARKOV_SPLIT
 
 __all__ = ["deepseek_v41_draft_markov_split", "forget"]
@@ -99,6 +105,7 @@ def forget() -> None:
     for state in (_SEEN, _VERDICTS, _CHECKED):
         state.clear()
     _DRAFTS.clear()
+    draft_head.forget()
 
 
 def _once(reason: str) -> None:
@@ -159,14 +166,17 @@ def _judge(spec) -> SimpleNamespace | str:
     )
 
 
-def _operands(spec, num_reqs, head_hidden, draft) -> tuple[tuple, dict]:
-    """The op's call on vLLM's tensors: this rank's columns of the draft's base logits (vLLM's compute_logits with
-    the gather left out), vLLM's buffers as its fused steps read them, the tokens into its draft_tokens."""
+def _operands(spec, num_reqs, head_hidden, draft, fp8=False) -> tuple[tuple, dict]:
+    """The op's call on vLLM's tensors: this rank's columns of the draft's base logits (with ``fp8`` the draft
+    head's where it serves them, else vLLM's compute_logits with the gather left out), vLLM's buffers as its fused
+    steps read them, the tokens into its draft_tokens."""
     model = spec.model
     n_spec = spec.num_speculative_steps
     num_sample = num_reqs * n_spec
-    sample_hidden = head_hidden[spec.sample_indices[:num_sample]]
-    shard = model.logits_processor(model.lm_head, model.model.norm(sample_hidden), skip_gather=True)
+    rows = spec.sample_indices[:num_sample]
+    shard = draft_head.logits(model, head_hidden, rows, draft.tp.cpu_group) if fp8 else None
+    if shard is None:
+        shard = model.logits_processor(model.lm_head, model.model.norm(head_hidden[rows]), skip_gather=True)
     args = (
         shard.view(num_reqs, n_spec, draft.n_cols),
         draft.embed_weight,
@@ -215,7 +225,7 @@ def _sample_sequential(spec, num_reqs, head_hidden):
     key = (device, capturing, num_reqs)
     if _VERDICTS.get(key, (None,))[0] is not None:
         return _VERDICTS[key][0]
-    args, kwargs = _operands(spec, num_reqs, head_hidden, draft)
+    args, kwargs = _operands(spec, num_reqs, head_hidden, draft, fp8=verdict is True)
     reason, package = ranks.agreed(
         deepseek_v41_draft_markov_split, args, kwargs, key, draft.tp.cpu_group, _VERDICTS
     )
@@ -254,6 +264,10 @@ def _first_call(spec, num_reqs, head_hidden, draft, group, args, kwargs):
     )
     agreed = ranks.all_ranks(agrees, group.cpu_group)
     _CHECKED[(head_hidden.device, num_reqs)] = agreed
+    if agreed:
+        # the draft head's copy is made and its call warmed at an eager call, for the graphs captured next
+        rows = spec.sample_indices[: num_reqs * spec.num_speculative_steps]
+        draft_head.logits(spec.model, head_hidden, rows, draft.tp.cpu_group)
     # the verdict is every rank's: TP rank 0 says it, as a warning so that it shows at any vLLM log level
     if draft.tp.rank_in_group == 0:
         _LOGGER.warning(

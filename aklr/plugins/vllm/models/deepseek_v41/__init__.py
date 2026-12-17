@@ -6,12 +6,13 @@ does not index, the target's and the DSpark draft's, as one launch a rank (``mon
 (``index_layer``), a ratio-2 KV source's (``compress_index_layer``) and the candidate source's (``candidate_layer``),
 and both Engram layers' projections at the step's prologue (``engram_kv``); with or without it, the verify tail of a
 greedy DSpark step on the vocabulary split over the TP ranks (``greedy_verify``), the target's and the DSpark draft's
-prep before their first layers in fewer launches (``step_prep``), the draft's head (``hc_head``) and its Markov steps
-on that split (``draft_markov_split``)."""
+prep before their first layers in fewer launches (``step_prep``), the draft's head (``hc_head``), its base logits from
+an FP8 copy of the LM head (``draft_head``) and its Markov steps on that split (``draft_markov_split``)."""
 
 from aklr.plugins.vllm.models.deepseek_v41 import (
     candidate_layer,
     compress_index_layer,
+    draft_head,
     draft_markov_split,
     engram_kv,
     greedy_verify,
@@ -24,6 +25,7 @@ from aklr.plugins.vllm.models.deepseek_v41 import (
 __all__ = [
     "candidate_layer",
     "compress_index_layer",
+    "draft_head",
     "draft_markov_split",
     "engram_kv",
     "greedy_verify",

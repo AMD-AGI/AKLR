@@ -1,0 +1,170 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_draft_head_width5120_n_cols32320",
+  "contract_id": "deepseek_v41_draft_head@1.0",
+  "description": "For each r: x = float32(hidden[rows[r]]); logits[r, v] = bf16(rsqrt(mean(x * x) + eps) * sum over k of x[k] * float32(weight[v, k]) * scale[v]), in float32: the draft's final RMSNorm and the LM head, on the head's rows times the norm's weight held in FP8 E4M3, each at its own float32 scale.",
+  "op_type": "draft_head",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows: the draft steps of the step's requests."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the draft head's hidden states."
+    },
+    "width": {
+      "type": "const",
+      "value": 5120,
+      "description": "Hidden width."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32320,
+      "description": "Columns of a rank: its share of the vocabulary."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "hidden": {
+      "shape": [
+        "n_tokens",
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft head's hidden states, before the final norm."
+    },
+    "rows": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_tokens - 1",
+        "distinct": false
+      },
+      "description": "The row of hidden of each draft step (vLLM's sample_indices)."
+    },
+    "weight": {
+      "shape": [
+        "n_cols",
+        "width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's LM head rows times the final norm's weight, FP8 E4M3."
+    },
+    "scale": {
+      "shape": [
+        "n_cols"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -7,
+        "log2_hi": -5
+      },
+      "description": "Each row's float32 scale (its largest magnitude over 448)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each row's mean square."
+    }
+  },
+  "outputs": {
+    "logits": {
+      "shape": [
+        "n_rows",
+        "n_cols"
+      ],
+      "dtype": "bfloat16",
+      "description": "This rank's columns of the draft's base logits, a row a draft step."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The DSpark draft's base logits in one launch. A program takes a block of the rank's LM head rows, read once in FP8\nand widened to bf16, and the draft steps' hidden rows, gathered by ``rows``, as they are: bf16 MFMA products summed in\nfloat32 along the width. Each hidden row's sum of squares adds up from the same loads; at the end each logit is its\nsum times its hidden row's rsqrt(mean square + eps) and its head row's scale, rounded once to bf16. The final norm's\nweight is in the FP8 rows.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _draft_head(\n    H,\n    ROWS,\n    W,\n    S,\n    OUT,\n    stride_h,\n    n_rows,\n    n_cols,\n    eps,\n    WIDTH: tl.constexpr,\n    BM: tl.constexpr,\n    BN: tl.constexpr,\n    BK: tl.constexpr,\n):\n    rm = tl.arange(0, BM)\n    rk = tl.arange(0, BK)\n    live = rm < n_rows\n    rows = tl.load(ROWS + rm, mask=live, other=0).to(tl.int64)\n    x_at = H + rows[:, None] * stride_h + rk[None, :]\n    rn = tl.program_id(0) * BN + tl.arange(0, BN)\n    keep = rn < n_cols\n    w_at = W + rn[:, None].to(tl.int64) * WIDTH + rk[None, :]\n    acc = tl.zeros((BM, BN), dtype=tl.float32)\n    squares = tl.zeros((BM,), dtype=tl.float32)\n    for k in tl.static_range(0, WIDTH, BK):\n        w = tl.load(w_at + k, mask=keep[:, None], other=0.0, cache_modifier=\".cg\")\n        x = tl.load(x_at + k, mask=live[:, None], other=0.0)\n        xf = x.to(tl.float32)\n        squares += tl.sum(xf * xf, axis=1)\n        acc = tl.dot(x, tl.trans(w.to(tl.bfloat16)), acc)\n    rstd = 1.0 / tl.sqrt(squares / WIDTH + eps)\n    scale = tl.load(S + rn, mask=keep, other=0.0)\n    out = acc * rstd[:, None] * scale[None, :]\n    tl.store(\n        OUT + rm[:, None].to(tl.int64) * n_cols + rn[None, :],\n        out.to(tl.bfloat16),\n        mask=live[:, None] & keep[None, :],\n    )\n\n\ndef launch(hidden, rows, weight, scale, eps, logits, bn, bk, num_warps):\n    n_rows = rows.shape[0]\n    n_cols, width = weight.shape\n    _draft_head[(triton.cdiv(n_cols, bn),)](\n        hidden,\n        rows,\n        weight,\n        scale,\n        logits,\n        hidden.stride(0),\n        n_rows,\n        n_cols,\n        eps,\n        WIDTH=width,\n        BM=max(16, triton.next_power_of_2(n_rows)),\n        BN=bn,\n        BK=bk,\n        num_warps=num_warps,\n    )\n\n\ndef run(*, hidden, rows, weight, scale, eps, logits):\n    # the fastest blocks on MI355X at DeepSeek-V4.1-Flash's TP4 shard (32320 x 5120): 64 head rows by 512 of the\n    # width up to 16 rows (a 16-row MFMA tile), 128 by 256 past them\n    if rows.shape[0] <= 16:\n        launch(hidden, rows, weight, scale, eps, logits, 64, 512, 4)\n    else:\n        launch(hidden, rows, weight, scale, eps, logits, 128, 256, 4)\n"
+      }
+    ]
+  }
+}

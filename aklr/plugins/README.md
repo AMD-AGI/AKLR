@@ -460,6 +460,24 @@ kept output.
 - With `--monokernel` off vLLM's standard forward runs, and the routes are never reached.
 - `AKLR_DISABLE=deepseek_v41_engram_kv@1.0` turns it off.
 
+## DeepSeek-V4.1-Flash's DSpark draft base logits on vLLM
+
+`vllm/models/deepseek_v41/draft_head/`, an op (`deepseek_v41_draft_head@1.0`) behind the draft Markov split's
+route (`draft_markov_split/api.py`). vLLM gathers the draft steps' rows, runs the final RMSNorm and the bf16 LM head
+GEMM over the rank's 32320 x 5120 vocabulary rows (331 MB read a step); the op does the three in one Triton launch on
+a copy of the rank's head rows times the norm's weight in FP8 E4M3 at a float32 scale a row (165 MB), made at the
+first eager call it serves and agreed by the TP ranks (out of memory on any rank: none uses it).
+
+- Only the draft's proposals change: the target verifies with its bf16 head, and the Markov steps draw a sampled
+  request's tokens from the very logits its draft logits cache keeps for the rejection sampler. The copy's logits are
+  31.5 dB SQNR from the bf16 head's (SGLang's MXFP8 32 x 32 copy, on by default there: the same); real acceptance
+  (block rejection, gsm8k) 3.963 -> 4.001.
+- Taken: 5 to 25 rows (1 to 5 requests), where the Markov split's fused steps serve; 1.65x at 5 to 15 rows, 1.28x
+  at 20 to 25. c1 e2e TP4: P90 interactivity 1237.8 -> 1252.3 tok/s/user.
+- Left to vLLM: a request count before its Markov check agreed, graphs captured before the copy exists, a head or
+  norm the op does not take, and the dispatcher's declines.
+- `AKLR_DISABLE=deepseek_v41_draft_head@1.0` turns it off.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:

@@ -1139,4 +1139,19 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 4},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4.1-Flash's draft base logits from an FP8 copy of the LM head shrunk: three draft steps of eight
+    # hidden rows of width 256, a rank's 32 columns
+    PointSpec(
+        contract_id="deepseek_v41_draft_head@1.0",
+        axes={"n_rows": 3, "n_tokens": 8, "width": 256, "n_cols": 32},
+        dtypes={
+            "hidden": "bfloat16",
+            "rows": "int64",
+            "weight": "float8_e4m3fn",
+            "scale": "float32",
+            "logits": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )

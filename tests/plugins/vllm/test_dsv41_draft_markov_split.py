@@ -21,6 +21,7 @@ import torch
 import aklr.plugins.vllm as plugin
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.deepseek_v41.draft_head import api as draft_head
 from aklr.plugins.vllm.models.deepseek_v41.draft_markov_split import api
 from aklr.plugins.vllm.models.deepseek_v41.draft_markov_split.contract import DEEPSEEK_V41_DRAFT_MARKOV_SPLIT
 
@@ -95,7 +96,8 @@ def vllm(monkeypatch):
     being captured, its fused steps taking up to FUSED requests and nothing else in the way (``why_not`` None), no step
     watch registered. vLLM's fused steps (``original``) write ``tokens`` and whole cache rows of ``value``, and are
     counted in ``own``; for more requests they do nothing and return False, and the speculator's loop runs the step.
-    Its TP group gathers a tensor of every rank (``gathered``), the other ranks' as this one's moved by their distance."""
+    Its TP group gathers a tensor of every rank (``gathered``), the other ranks' as this one's moved by their distance.
+    The draft head's logits answer ``head`` (None: vLLM's head), their calls in ``heads``."""
     api.forget()
     state = SimpleNamespace(
         mono=True, gfx942=False, capturing=False, why_not=None, world_size=TP, own=[], tokens=None, value=1.0,
@@ -138,6 +140,13 @@ def vllm(monkeypatch):
 
     monkeypatch.setattr(api, "original", lambda route: fused_steps)
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    state.head, state.heads = None, []
+
+    def head_logits(model, head_hidden, rows, cpu_group):
+        state.heads.append((model, head_hidden, rows, cpu_group))
+        return state.head
+
+    monkeypatch.setattr(draft_head, "logits", head_logits)
     yield state
     api.forget()
 
@@ -366,6 +375,38 @@ def test_a_graph_captured_before_a_request_counts_check_keeps_vllms_steps(vllm, 
     spec = prepared(vllm, op, reqs)
     assert SAMPLE(spec, reqs, hidden()) is FallbackReason.NOT_WARMED
     assert spec.model.logits_processor.calls == [] and op.asked == [] and op.calls == [] and op.setups == []
+
+
+def test_once_checked_the_op_gets_the_draft_heads_logits(vllm, op):
+    """The first call checks the op on vLLM's head's logits, then asks the draft head once (its copy made and its
+    call warmed at an eager call); later calls hand the op the draft head's logits, vLLM's head left out."""
+    spec, head_hidden = speculator(), hidden()
+    vllm.head = torch.full((REQS * STEPS, COLS), 3.0, dtype=BF16)
+    SAMPLE(spec, REQS, head_hidden)
+    assert len(spec.model.logits_processor.calls) == 1
+    ((model, taken_hidden, rows, cpu_group),) = vllm.heads
+    assert model is spec.model and taken_hidden is head_hidden and cpu_group is vllm.tp.cpu_group
+    assert rows.data_ptr() == spec.sample_indices.data_ptr() and rows.shape == (REQS * STEPS,)
+    assert not torch.equal(op.calls[0][0][0], vllm.head.view(REQS, STEPS, COLS))
+    vllm.capturing = True
+    assert SAMPLE(spec, REQS, head_hidden) is True
+    assert len(spec.model.logits_processor.calls) == 1 and len(vllm.heads) == 2
+    assert torch.equal(op.calls[1][0][0], vllm.head.view(REQS, STEPS, COLS))
+
+
+def test_where_the_draft_head_declines_the_op_gets_vllms_heads_logits(vllm, op):
+    spec = speculator()
+    SAMPLE(spec, REQS, hidden())
+    SAMPLE(spec, REQS, hidden())
+    assert len(vllm.heads) == 2 and len(spec.model.logits_processor.calls) == 2 and len(op.calls) == 2
+
+
+def test_a_request_count_left_to_vllms_steps_never_asks_the_draft_head(vllm, op):
+    op.tokens = vllm.tokens + 1
+    spec = speculator()
+    SAMPLE(spec, REQS, hidden())
+    SAMPLE(spec, REQS, hidden())
+    assert vllm.heads == []
 
 
 def test_other_tokens_than_vllms_keep_the_request_count_on_vllms_steps(vllm, op, caplog):
