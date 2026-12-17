@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +17,7 @@ from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_reci
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
 from utils.files import read_json
-from utils.gh import ConfigError, load_reviewers
+from utils.gh import ConfigError
 from utils.image import ci_images
 
 COMMIT = "c" * 40
@@ -231,11 +230,45 @@ def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
     assert all("indexer_kv_dtype" not in config for config in configs)
 
 
-def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
-    """Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's AITER lacks."""
-    run_plan(tmp_path, "--models", "musespark-fp4")
+def test_muse_spark_on_vllm_is_planned_on_the_stacks_aiter(tmp_path):
+    """On vLLM, Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's
+    AITER lacks."""
+    run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "vllm")
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/vllm/plan.json")
     assert spec["recipe"]["aiter"] == "stack"
+
+
+def test_muse_spark_is_planned_on_sglang_at_tp8_and_ep8_on_the_images_aiter(tmp_path):
+    """Muse Spark on SGLang serves on stack.json's SGLang image with the image's own AITER and FlyDSL, the
+    ones SGLang 1.0.0's Muse Spark kernels ship with."""
+    manifest = run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "sglang")
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned" and group["gpus"] == 8
+    spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/sglang/plan.json")
+    assert spec["image"]["run"] == ci_images()["sglang"] and spec["recipe"].get("aiter", "image") == "image"
+    assert spec["weights"] == {
+        "repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
+        "revision": "17159bf7d2e7d6c79961efe1530ff40aea608ae2",
+    }
+    command = spec["recipe"]["launch"]["command"]
+    assert command[command.index("--tp-size") + 1] == "8" and command[command.index("--ep-size") + 1] == "8"
+
+
+def test_muse_spark_on_sglang_pins_its_draft():
+    """The offline hub serves the DFlash2 draft at the revision the recipe names; unpinned, it would be the
+    hub's newest."""
+    (group,) = groups(load_config(), models="musespark-fp4", frameworks="sglang")
+    command = load_recipe(group)["launch"]["command"]
+    assert command[command.index("--speculative-draft-model-path") + 1] == "RadixArk/Muse-Spark-Open-DFlash2"
+    revision = command[command.index("--speculative-draft-model-revision") + 1]
+    assert revision == "46c90f412549c472941a68382d91a99e5e6372a0"
+
+
+def test_muse_spark_on_sglang_serves_every_concurrency_on_sglangs_own_forward():
+    """One server serves every concurrency on SGLang's own forward, so the recipe leaves out the monokernel
+    flag of the cookbook's low-concurrency command."""
+    (group,) = groups(load_config(), models="musespark-fp4", frameworks="sglang")
+    assert "--enable-amd-monokernel" not in load_recipe(group)["launch"]["command"]
 
 
 @pytest.mark.parametrize(
@@ -474,11 +507,10 @@ def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
     assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     concurrency = e2e_workflow()["concurrency"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])
-    assert len(lists) == 1
-    assert json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
+    assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

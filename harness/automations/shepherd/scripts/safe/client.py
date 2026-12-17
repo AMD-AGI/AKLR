@@ -40,7 +40,7 @@ def redact(text):
 class SafeClient:
     def __init__(self, config, environ):
         keys = [environ.get(name) for name in SAFE_KEY_VARIABLES]
-        register_sensitive_values(*keys)
+        register_sensitive_values(*keys, environ.get("ANTHROPIC_API_KEY"))
         self.api_key = next((key for key in keys if key), None)
         if not self.api_key:
             raise ValueError(f"needs {' or '.join(SAFE_KEY_VARIABLES)}")

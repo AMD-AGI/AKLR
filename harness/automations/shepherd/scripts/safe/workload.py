@@ -18,7 +18,6 @@ from safe.client import SafeRequestError, SafeTransientError, redact
 
 WORKLOAD_NAME_PATTERN = re.compile(r"shepherd-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}")
 TERMINAL_WORKLOAD_PHASES = ("Succeeded", "Failed", "Stopped", "Evicted")
-WORKLOAD_PAGE_SIZE = 1000
 LISTING_PAGE_SIZE = 100
 WORKLOAD_KIND = "PyTorchJob"
 PENDING_TIMEOUT_SECONDS = 6 * 60 * 60
@@ -40,50 +39,28 @@ def read_aiter_image(path):
     return image
 
 
-def build_provision_plan(given_inputs, config, gpus=1):
+def build_provision_plan(given_inputs, config, gpus, environ):
     workspace = given_inputs.get("workspace")
     if not isinstance(workspace, str) or workspace not in config["allowed_workspaces"]:
         raise SafeRequestError(f"workspace {workspace!r} is not one of allowed_workspaces")
-    gpus = safe_config.parse_positive_gpu_count(gpus, "POD_GPUS")
-    sizes = safe_config.resolve_resource_sizes(given_inputs, config, gpus=gpus)
-    return {"workspace": workspace, "gpus": gpus, "sizes": sizes}
-
-
-def list_shepherd_workloads(api_client, config):
-    workloads = []
-    for workspace in config["allowed_workspaces"]:
-        offset, total = 0, None
-        while total is None or offset < total:
-            query = urllib.parse.urlencode(
-                {"limit": WORKLOAD_PAGE_SIZE, "offset": offset, "workspaceId": workspace}
-            )
-            _, workload_page = api_client.request("GET", f"/workloads?{query}")
-            workload_page = workload_page if isinstance(workload_page, dict) else {}
-            total, items = workload_page.get("totalCount"), workload_page.get("items")
-            items = [] if items is None and total == 0 else items
-            whole_page = isinstance(items, list) and all(isinstance(item, dict) for item in items)
-            if (
-                not whole_page
-                or not safe_config.is_strict_integer(total)
-                or len(items) != min(WORKLOAD_PAGE_SIZE, max(total - offset, 0))
-            ):
-                raise SafeRequestError("GET /api/v1/workloads: not a whole list of workloads")
-            workloads.extend(
-                {"workspaceId": workspace, **item}
-                for item in items
-                if isinstance(item.get("displayName"), str)
-                and WORKLOAD_NAME_PATTERN.fullmatch(item["displayName"])
-            )
-            offset += len(items)
-    return workloads
-
-
-def list_active_workloads(api_client, config):
-    try:
-        workloads = list_shepherd_workloads(api_client, config)
-    except SafeRequestError as error:
-        raise SafeRequestError(f"could not count the running pods: {error}") from None
-    return [workload for workload in workloads if workload.get("phase") not in TERMINAL_WORKLOAD_PHASES]
+    sizes = safe_config.resolve_resource_sizes(given_inputs, config, gpus)
+    deadline, shortest = safe_config.pod_window(environ)
+    pending = PENDING_TIMEOUT_SECONDS
+    if environ.get("PENDING_MINUTES"):
+        pending = min(
+            pending, safe_config.parse_positive_integer(environ["PENDING_MINUTES"], "pending_minutes") * 60
+        )
+    if deadline is not None:
+        # SaFE starts its runtime clock only after queueing: a pod that starts later than the queue allows
+        # would have less than the shortest pod before the deadline.
+        left = deadline - int(time.time())
+        pending = min(pending, left - shortest * 60)
+        sizes["timeout_minutes"] = min(sizes["timeout_minutes"], left // 60)
+        if pending < 1:
+            raise SafeRequestError(f"the request deadline leaves less than a {shortest}-minute pod")
+    if sizes["timeout_minutes"] < shortest:
+        raise SafeRequestError(f"timeout_minutes {sizes['timeout_minutes']} is under a {shortest}-minute pod")
+    return {"workspace": workspace, "gpus": gpus, "sizes": sizes, "deadline": deadline, "pending": pending}
 
 
 def fetch_current_user_id(api_client):
@@ -168,7 +145,15 @@ def adopt_existing_workload(api_client, config, expected_id, workload_name, work
 
 def submit_workload(api_client, image, plan, run, expected_id, expected_user_id, config):
     workload_name, sizes = safe_config.workload_name(*run), plan["sizes"]
-    entry = IDLE_ENTRYPOINT.format(seconds=sizes["timeout_minutes"] * 60)
+    seconds = sizes["timeout_minutes"] * 60
+    entry = IDLE_ENTRYPOINT.format(seconds=seconds)
+    if deadline := plan["deadline"]:
+        entry = (
+            f"left=$(({deadline} - $(date +%s)))\n"
+            '[ "$left" -gt 0 ] || exit 0\n'
+            f'[ "$left" -le {seconds} ] || left={seconds}\n'
+            'exec sleep "$left"\n'
+        )
     body = {
         "workloadId": expected_id,
         "displayName": workload_name,
@@ -188,8 +173,8 @@ def submit_workload(api_client, image, plan, run, expected_id, expected_user_id,
                 "ephemeralStorage": f"{sizes['ephemeral_storage_gi']}Gi",
             }
         ],
-        "timeout": sizes["timeout_minutes"] * 60,
-        "pendingTimeout": PENDING_TIMEOUT_SECONDS,
+        "timeout": seconds,
+        "pendingTimeout": plan["pending"],
     }
     owner = (api_client, config, expected_id, workload_name, plan["workspace"], expected_user_id)
     try:
@@ -241,15 +226,15 @@ def provision(args, environ):
     given_inputs = json.loads(environ[inputs_var])
     if not isinstance(given_inputs, dict):
         raise ValueError(f"{inputs_var} is not a JSON object")
+    if "POD_MINUTES" in environ:
+        given_inputs["timeout_minutes"] = environ["POD_MINUTES"]
     expected_id = safe_config.workload_id(repo_id, *run)
     workload_name = safe_config.workload_name(*run)
     api_client = client.SafeClient(config, environ)
     try:
-        plan = build_provision_plan(given_inputs, config, gpus=environ["POD_GPUS"])
+        gpus = safe_config.parse_positive_integer(environ["POD_GPUS"], "POD_GPUS")
+        plan = build_provision_plan(given_inputs, config, gpus, environ)
         user_id = fetch_current_user_id(api_client)
-        running = len(list_active_workloads(api_client, config))
-        if running >= config["max_concurrent"]:
-            raise SafeRequestError(f"{running} pods run, and max_concurrent is {config['max_concurrent']}")
         workload_id = submit_workload(api_client, image, plan, run, expected_id, user_id, config)
         try:
             wait_until_listed(api_client, config, workload_id, workload_name, plan["workspace"], user_id)
@@ -332,13 +317,11 @@ def cleanup(args, environ):
         raise ValueError("GITHUB_RUN_ID or PROVISION_ATTEMPT is not a whole number of at least 1")
     expected_id = safe_config.workload_id(repo_id, run_id, attempt)
     workload_name = safe_config.workload_name(run_id, attempt)
-    workspace, given_id = environ["WORKSPACE"], environ.get("WORKLOAD_ID", "")
+    workspace = environ["WORKSPACE"]
     api_client = client.SafeClient(config, environ)
     try:
         if workspace not in config["allowed_workspaces"]:
             raise SafeRequestError(f"WORKSPACE {workspace!r} is not one of allowed_workspaces")
-        if given_id and given_id != expected_id:
-            raise SafeRequestError(f"WORKLOAD_ID {given_id!r} is not this attempt's workload {expected_id}")
         user_id = fetch_current_user_id(api_client)
         removed = delete_verified_workload(api_client, config, expected_id, workload_name, workspace, user_id)
     except SafeRequestError as error:

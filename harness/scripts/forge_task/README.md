@@ -26,8 +26,9 @@ one reviewed commit ── publish ──▶ aklr/plugins ── aklr validate �
 - In that container:
 
   ```bash
-  pip install "flydsl==0.3.2" "ruff==0.15.12"   # the ruff that .pre-commit-config.yaml pins
-  pip install -e "<your Hyperloom checkout>[forge]"    # KernelForge, from Hyperloom's AKLR branch
+  pip install "ruff==0.15.12"                   # the ruff that .pre-commit-config.yaml pins
+  pip install -e harness/kernelforge            # KernelForge, kept in this repository
+  python -m kernelforge.cli forge-loop --help   # must print help
   ```
 
 - The Claude Code CLI, logged in: `claude -p "reply ok"` answers. KernelForge's agents run through it.
@@ -35,14 +36,14 @@ one reviewed commit ── publish ──▶ aklr/plugins ── aklr validate �
 
 ## Run a campaign
 
-Run every command from the AKLR clone's root. The example optimizes `bmm_n128_k512`; `ls -d
-aklr/plugins/**/impls/*/*/` lists the schema names.
+Run every command from the AKLR clone's root. The example optimizes `gemm_n256_k4096`, a plain GEMM schema without a
+kernel; `ls -d aklr/plugins/**/impls/*/*/` lists the schema names.
 
 **1. Prepare the task.** A few minutes on one GPU; no agent runs yet.
 
 ```bash
-RUN=~/aklr-runs/bmm_n128_k512
-HIP_VISIBLE_DEVICES=0 python harness/scripts/forge_task prepare --schema bmm_n128_k512 --run-dir $RUN
+RUN=~/aklr-runs/gemm_n256_k4096
+HIP_VISIBLE_DEVICES=0 python harness/scripts/forge_task prepare --schema gemm_n256_k4096 --run-dir $RUN
 ```
 
 It checks the starting kernel with AKLR, records AKLR's baseline times and writes the task into `$RUN`. A plain GEMM
@@ -95,10 +96,12 @@ A=$(pwd) W=$RUN/workspace
 # What each kept round is worth: pays, within noise, or faster without it
 python -m kernelforge.cli forge-ablate --workspace $W --gpus 0
 # An agent reviews the whole change against AKLR's checks and squashes it into one commit
-# The review's guides: FlyDSL's own code-cleanup skill (linked, not kept in this repository) and what this
-# repository corrects in it. They go in a folder of their own: the review agent may edit the guides' folder.
+# The review's guides: FlyDSL's own code-cleanup skill, at the installed FlyDSL's version (linked, not kept in this
+# repository), and what this repository corrects in it. They go in a folder of their own: the review agent may edit
+# the guides' folder.
 mkdir -p $RUN/review_guide && cp $A/harness/skills/kernel-optimization-book/flydsl/guides.md $RUN/review_guide/
-curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
+FLYDSL=v$(python -c 'import flydsl; print(flydsl.__version__)')
+curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/$FLYDSL/.claude/skills/kernel-code-cleanup/SKILL.md \
   -o $RUN/review_guide/flydsl_code_cleanup.md
 python -m kernelforge.cli forge-finalize --workspace $W --gpu 0 --model claude-opus-5-5 \
   --author "$(git config user.name) <$(git config user.email)>" \
@@ -116,6 +119,8 @@ python -m kernelforge.cli forge-distill --workspace $W --model claude-opus-5-5 \
 ```
 
 Their reports are `$W/forge_experiments/ablation.md` and `finalize.md`, and `$RUN/knowledge_patch/distill.md`.
+`forge-finalize` delivers nothing when the review session fails, or when the kernel to deliver still fails a `--lint`
+command the starting kernel passed: it undoes the review's edits and can be run again.
 For a Triton kernel, leave out `--review-guide` and skip `forge-distill`.
 
 **6. Deliver.**
@@ -163,8 +168,10 @@ stressed and published); `--run-dir` (default `./aklr-runs/<schema>-<time>`).
   an audit that did not pass rejects every workload (`not_audited`), whatever the bench found.
 - **Fast** by AKLR's graph timer on AKLR's timing inputs. A candidate is kept only when it beats the kernel kept so
   far by more than the measured noise.
-- The score is the baseline's time over the candidate's, per workload, averaged over the workloads.
-- The agents cannot edit `driver.py`.
+- The score is the baseline's time over the candidate's, per workload, averaged over the scored workloads (every
+  workload, or the `--points`).
+- What a round's agent changes beyond the kernel's files is undone before the round is checked and timed: edits to
+  `driver.py`, `program.md` or any other file, commits of its own, and the anchor.
 
 ## When something goes wrong
 
@@ -179,6 +186,7 @@ stressed and published); `--run-dir` (default `./aklr-runs/<schema>-<time>`).
 
 ## Tests
 
-`python -m pytest harness/tests/forge_task` runs on a CPU against an AKLR stand-in. Two tests also need
-KernelForge installed (they read the driver's output with KernelForge's own parsers), and two need torch (they
-build the timed calls and read a report with this checkout's AKLR); each is skipped without it.
+`python -m pytest harness/tests/forge_task` runs on a CPU against an AKLR stand-in. Two tests read the driver's
+output with KernelForge's own parsers, from `harness/kernelforge` (they need its dependencies, `click` among them),
+and two need torch (they build the timed calls and read a report with this checkout's AKLR); each is skipped
+without it.
