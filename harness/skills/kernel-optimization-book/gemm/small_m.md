@@ -249,8 +249,10 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
 - **Count LDS per workgroup (stages × (block_m + block_n) × block_k × 2 B for a shared ring) against the grid before
   adding a stage:** every step that left fewer workgroups resident than the grid cost 10–23% *(field, E181, E190)*.
   Where the grid stayed resident, 2 → 3 stages paid 9.5–25% on long K loops (and lost 4.2% at one place) and further
-  stages nothing
-  *(field, E190)*. Private rings per wave: 2 → 6 slots took 9.47 → 5.53 µs at m=8 and nothing at m 64–128
+  stages nothing at `block_k` 128–256
+  *(field, E190)*; at BK 64 a 64×80 tile (N=1280, K=8192, m=120, 256 workgroups) took 14.32 → 10.64 µs from 3 to 5
+  stages, tiles of 128×128 and up nothing past 3 *(field, E212)*. Private rings per wave: 2 → 6 slots took
+  9.47 → 5.53 µs at m=8 and nothing at m 64–128
   *(field, E191)*. Sweep stages with the tile and judge a tile at its best depth.
 - **For a B in its (N, K) layout, race the LDS path against loading straight to VGPRs.** At m ≤ 128 every bypass
   tried lost at N 2048–6144 with K ≥ 1536. Register paths won only narrowly, with every load issued up front:
@@ -508,4 +510,5 @@ every GPU's runs.
 - E209 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] (N=896, K=7168, B 12.25 MiB) a torch row sum of B with fp32 accumulation 19.12 and 19.13 µs in two readings, against 4.30 µs for the 4-wave LDS-ring kernel at m=1 (E174) (torch row sum; FlyDSL bf16 GEMM)
 - E210 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1 a run, four tuning runs of 7–8 h on one node, each run's kept kernels timed beside the baseline in one process, graph timer with the cache flushed, 8 paired rounds] N=2560 K=5120 bf16, m 1–256: two runs that ported aiter's skinny kernel, each final kernel 5.63 / 5.58 µs at m=1, 5.81 / 5.78 at m=4 (aiter `gemm_a16w16_skinny_gfx950.py` as ported in round 1, 160 workgroups: 1.53 / 1.54× hipBLASLt at m=1; final table m ≤ 8: block_m 8, 10-column slab, block_k 128, 6–8 stages, 2 K waves); two runs that kept other designs 6.29 / 6.70 µs at m=1, 6.40 / 7.31 at m=4; baseline (hipBLASLt) 9.56 at m=1 (FlyDSL bf16 GEMM; aiter FlyDSL skinny)
 - E211 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1 a kernel, a stress test (each size on streams limited to 16 and 64 CUs and beside a second call on another stream, outputs compared bitwise with the call alone)] N=2560 K=5120 bf16: kernels of rounds 1, 3 and 4 of one run, all with a workspace and counters allocated once per shape: outputs differed at m=32/64/128 (round 4), m=32–256 (round 3), m=64–256 (round 1); the best kernel of another run on the same shape: none differed (FlyDSL bf16 GEMM)
+- E212 [2026-12, gfx950 (MI355X), FlyDSL 0.5.3, N=1 per arm (median of 3 readings in one run), graph timer with the cache flushed] one-launch split-K 8 FlyDSL kernel, A and B DMA'd into one workgroup-shared LDS ring at BK 64, ring depth the only knob, 3 / 4 / 5 / 6 stages: m=120 64×80 (256 workgroups) 14.32 / – / 10.64 / 10.59 µs; m=144 64×128 12.58 / – / 11.91 / 11.92; m=180 64×128 13.07 / 12.56 / 12.51 / 12.37; m=384 128×128 15.74 and 16.27 / 15.78 / 15.98; m=432 160×128 17.53 and 17.73 / 17.58; m=576 192×128 19.39 / 19.80 (bf16 GEMM N=1280, K=8192)
 - S1 ROCm/aiter@a6c759b1f:aiter/ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py:127 `skinny_config_error`: LDS bytes are `k_waves * wave_elems * 2` with `wave_elems = min(stages, K chunks per wave) * (block_m + block_n) * block_k` (:117), rejected above the gfx950 LDS capacity (:128); each wave streams its K slice through a wave-private ring with no workgroup barrier in the K loop (the file's docstring, :14-19)
