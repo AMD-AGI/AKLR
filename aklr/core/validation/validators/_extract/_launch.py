@@ -98,6 +98,7 @@ class KernelLaunch:
         self._sources: dict[str, tuple[Any, int]] = {}
         self._fresh: set[int] = set()
         self._pointers: dict[int, str] = {}
+        self._scratch: dict[str, tuple[int, int, int]] = {}
         self._unnamed: dict[int, str] = {}
         self._live: list[Any] | None = None
         self._blocks = allocated
@@ -183,13 +184,15 @@ class KernelLaunch:
         if tensor is not None:
             self.tensor(offset, tensor)
             return True
-        end = next((end for start, end in self._allocations() if start <= address < end), None)
-        if end is None:
+        block = next((b for b in self._allocations() if b[0] <= address < b[1]), None)
+        if block is None:
             return False
-        if address not in self._workspaces:
-            self._fresh.add(address)
+        start, end = block
+        if start not in self._workspaces:
+            self._fresh.add(start)
         name = self._unnamed_array(address, offset)
-        kind = "out" if address in self._fresh else "in"
+        self._scratch[name] = (start, end, address)
+        kind = "out" if start in self._fresh else "in"
         self._add_array({"name": name, "kind": kind, "dtype": "i32", "shape": [(end - address) // 4]})
         self._extents[name] = end - address
         self._pointers[offset] = name
@@ -262,7 +265,19 @@ class KernelLaunch:
             return {"needs_runtime": True, "capsule_skip_reason": "capsule: the input requires device RNG"}
         directory.mkdir(parents=True, exist_ok=True)
         arrays = []
+        workspaces = {}
+        patches = {}
         for name in self._arrays:
+            size = self._extents[name]
+            if name in self._scratch:
+                start, end, address = self._scratch[name]
+                storage = workspaces.setdefault(start, name)
+                patches[name] = storage, address - start
+                if storage != name:
+                    continue
+                size = end - start
+            else:
+                patches[name] = name, 0
             blob = None
             if name in sources:
                 if pending and name in pending:
@@ -274,7 +289,7 @@ class KernelLaunch:
             arrays.append(
                 {
                     "name": name,
-                    "size_bytes": self._extents[name],
+                    "size_bytes": size,
                     "blob_path": None if blob is None else str(blob),
                 }
             )
@@ -288,7 +303,7 @@ class KernelLaunch:
             "dynamic_shared_bytes": self._dynamic_shared_bytes,
             "kernarg_hex": bytes(self.data[:explicit_bytes]).hex(),
             "pointer_patches": [
-                {"offset": offset, "array": name, "byte_offset": 0}
+                {"offset": offset, "array": patches[name][0], "byte_offset": patches[name][1]}
                 for offset, name in sorted(self._pointers.items())
             ],
             "arrays": arrays,

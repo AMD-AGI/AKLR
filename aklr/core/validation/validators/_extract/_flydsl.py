@@ -89,6 +89,27 @@ def _launcher_values(launcher: str, runtime: list[Any]) -> dict[str, int]:
     return values
 
 
+def _launcher_ir(module: str, runtime: list[Any]) -> str:
+    if "scf." not in module[module.rfind("func.func @") :]:
+        return module
+
+    from flydsl._mlir import ir
+    from flydsl._mlir.dialects import arith
+    from flydsl._mlir.passmanager import PassManager
+
+    with ir.Context() as context, ir.Location.unknown():
+        context.enable_multithreading(False)
+        context.load_all_available_dialects()
+        parsed = ir.Module.parse(module)
+        (launcher,) = [op for op in parsed.body.operations if op.operation.name == "func.func"]
+        with ir.InsertionPoint.at_block_begin(launcher.entry_block):
+            for arg, value in zip(launcher.arguments, runtime, strict=False):
+                if isinstance(value, int) and isinstance(arg.type, ir.IntegerType):
+                    arg.replace_all_uses_with(arith.ConstantOp(arg.type, value).result)
+        PassManager.parse("builtin.module(func.func(canonicalize))").run(parsed.operation)
+        return str(launcher)
+
+
 class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
     LANGUAGE = "FlyDSL"
     CAPTURE_ONLY = True
@@ -145,7 +166,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                 for value in runtime
             ]
             if not any(addresses):
-                return [runtime, None, allocations()]
+                return [runtime, None, allocations() or list(self._cpu_ranges.items())]
             live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
             pointed = [
                 max((t for t in live if t.data_ptr() == address), key=lambda t: t.numel(), default=None)
@@ -156,7 +177,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             return [
                 [value if tensor is None else tensor for value, tensor in zip(runtime, pointed, strict=True)],
                 None,
-                allocations(),
+                allocations() or list(self._cpu_ranges.items()),
             ]
 
         def compile_launches(function: Any, own_args: Any, kwargs: Any) -> bool:
@@ -208,7 +229,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             )
             for runtime, modules, allocated in self._calls
             for module, isa_path in modules
-            for found in _LAUNCH.finditer(module)
+            for found in _LAUNCH.finditer(_launcher_ir(module, runtime))
         ]
 
     def _binary(self, compiled: str) -> Path:
@@ -237,6 +258,8 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         mutable: set[str],
     ) -> KernelLaunch:
         launcher = found.string[found.string.rfind("func.func @", 0, found.start()) : found.start()]
+        if "scf." in launcher:
+            raise ValueError("the launcher's control flow is unresolved")
         values = _launcher_values(launcher, runtime)
         grid, block = ([values.get(c.strip()) for c in found[g].split(",")] for g in ("grid", "block"))
         if None in grid or None in block:
@@ -299,6 +322,8 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                             )
                         struct.pack_into(f"<{len(packed)}I", launch.data, layout_offset, *packed)
             elif kind == "by_value" and isinstance(value, (int, float)) and width in (4, 8):
+                if width == 8 and isinstance(value, int) and value > 0 and launch.address(offset, value):
+                    continue
                 launch.value(offset, width, value)
             else:
                 raise ValueError(f"{name}: a {width}-byte {kind} kernel argument for {type(value).__name__}")

@@ -58,6 +58,7 @@ class IsaExtractor(Registrable):
         self._capsules = itertools.count()
         self._pending: dict[str, Callable[[], None]] = {}
         self._device_inputs: set[str] = set()
+        self._cpu_ranges: dict[int, int] = {}
 
     @staticmethod
     def environment(arch: str, directory: Path) -> dict[str, str]:
@@ -112,6 +113,25 @@ class IsaExtractor(Registrable):
         return fields | capsule
 
     def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
+        if device != "cpu":
+            return self._invoke_with_inputs(workload, device, tensors)
+
+        import torch
+
+        ranges = self._cpu_ranges
+
+        class Capture(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func is torch.Tensor.data_ptr:
+                    storage = args[0].untyped_storage()
+                    start = storage.data_ptr()
+                    ranges[start] = start + storage.nbytes()
+                return func(*args, **(kwargs or {}))
+
+        with Capture():
+            self._invoke_with_inputs(workload, device, tensors)
+
+    def _invoke_with_inputs(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
         import torch
 
         from aklr.core.contract import semantics
