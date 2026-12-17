@@ -44,9 +44,9 @@ permissions:
 
 concurrency:
   # Its own group, as e2e's: a group holds one pending run, so sharing one would let a run replace another CI's.
-  # Ignored PR events and refused manual runs must not replace a requested run either. Hourly schedule ticks have
-  # a group of their own, so a tick never replaces a queued manual run. The allowlist here must match
-  # benchmarks/allowlist.yaml (a test checks it); the plan job still authorizes against main's.
+  # Ignored PR events and manual runs off main must not replace a requested run either. Hourly schedule ticks have
+  # a group of their own, so a tick never replaces a queued manual run. A group cannot read files, so who may run
+  # is left to the plan job, which authorizes against main's benchmarks/allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -55,10 +55,7 @@ concurrency:
          github.event.label.name == 'ci:priority-high') &&
         format('mono-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('mono-ignored-{0}', github.run_id) ||
-        github.event_name == 'workflow_dispatch' &&
-        (github.ref != 'refs/heads/main' ||
-         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256", "jihonghe-amd"]'),
-                   github.triggering_actor)) &&
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
         format('mono-refused-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'mono-schedule' ||
         'mono' }}

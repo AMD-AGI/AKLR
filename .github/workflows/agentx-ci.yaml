@@ -39,10 +39,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Ignored PR events and refused manual runs must not replace a requested run waiting for the
+  # Ignored PR events and manual runs off main must not replace a requested run waiting for the
   # GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
-  # queued manual run. The allowlist here must match benchmarks/allowlist.yaml (a test checks it);
-  # the plan job still authorizes against main's allowlist.yaml.
+  # queued manual run. A group cannot read files, so who may run is left to the plan job, which
+  # authorizes against main's benchmarks/allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -50,10 +50,7 @@ concurrency:
         (github.event.action != 'labeled' || github.event.label.name == 'ci:agentx-mi355x') &&
         format('agentx-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('agentx-ignored-{0}', github.run_id) ||
-        github.event_name == 'workflow_dispatch' &&
-        (github.ref != 'refs/heads/main' ||
-         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256", "jihonghe-amd"]'),
-                   github.triggering_actor)) &&
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
         format('agentx-refused-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'agentx-schedule' ||
         'agentx-weekly' }}
