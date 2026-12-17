@@ -139,6 +139,7 @@ def test_a_tlx_campaign_runs_the_triton_fellow_told_that_the_kernel_is_tlx(works
     assert ran.exit_code == 0, ran.output
     assert "PROGRAM triton-fellow" in seen[0]
     assert "triton.language.extra.tlx" in seen[0]
+    assert "Use TLX for the main compute on every workload, small M included" in seen[0]
 
 
 def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):

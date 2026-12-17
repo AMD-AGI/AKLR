@@ -15,6 +15,15 @@ A TLX kernel uses `@triton.jit` and calls `tlx.*`.
 `prepare --kernel-backend tlx`, which stops when `import triton.language.extra.tlx` fails.
 The [kernel language](../aklr-kernel-rules/languages.md#triton-and-gluon) stays `"triton"`.
 
+## Rules of a tlx task
+
+- Write the main compute in TLX for every workload, small M included: the GEMM, attention or MoE main loop.
+- Tune the TLX kernel for small shapes (tile size, split-K, direct loads).
+  Do not send small shapes to a plain-Triton kernel.
+- Use plain Triton only for trivial helpers: elementwise work, casts, small reductions and setup.
+- forge-loop keeps a round only when the entry reaches a `@triton.jit` kernel that uses `tlx.*`
+  and calls no library compute (a torch GEMM, convolution or attention, or an aiter op).
+
 Use TLX when a trace or the generated code shows a schedule or layout problem.
 For a launch limit, too few programs or excess global traffic, use the
 [book](../kernel-optimization-book/SKILL.md#by-symptom).
