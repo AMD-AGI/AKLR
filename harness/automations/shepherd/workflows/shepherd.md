@@ -8,7 +8,7 @@ run-name: >-
   shepherd ${{ (github.event.issue.pull_request || github.event.inputs.pr) &&
   format('pr {0}', github.event.issue.number || github.event.inputs.pr) ||
   github.event.issue.number || inputs.item_number || inputs.running_issue }}${{
-  inputs.resume_run_id && format(' wake {0}-{1}', inputs.resume_run_id, inputs.resume_attempt) || '' }}
+  inputs.resume_run_id && !inputs.recovery && format(' wake {0}-{1}', inputs.resume_run_id, inputs.resume_attempt) || '' }}
 on:
   issues:
     types: [labeled]
@@ -398,7 +398,7 @@ jobs:
           ATTEMPT: ${{ inputs.resume_attempt }}
         with:
           script: |
-            const { ITEM_NUMBER, RUNNING_ISSUE, RUN, ATTEMPT } = process.env;
+            const { ITEM_NUMBER, RUNNING_ISSUE, RUN, ATTEMPT, RECOVERY } = process.env;
             const campaign = Boolean(RUNNING_ISSUE);
             const input = RUNNING_ISSUE || ITEM_NUMBER;
             if ((campaign && ITEM_NUMBER) || !/^[1-9][0-9]{0,9}$/.test(input || "")) {
@@ -434,12 +434,21 @@ jobs:
               }
             }
             const query = { ...context.repo, workflow_id: 'run-on-safe.yml', branch: 'main', event: 'workflow_dispatch', per_page: 100 };
-            const belongs = run => run.head_repository?.id === run.repository.id &&
+            const belongs = run => run.head_repository?.id === run.repository.id && run.head_branch === 'main' &&
+              run.event === 'workflow_dispatch' && run.path === '.github/workflows/run-on-safe.yml' &&
               run.display_title?.startsWith(`campaign #${number} `);
             const open = new Set();
             // Keep a daily recovery pass even if GitHub missed an event.
-            let changed = process.env.RECOVERY !== 'true' || !observed || closedAt >= observed ||
+            let changed = RECOVERY !== 'true' || !observed || closedAt >= observed ||
               Date.now() - Date.parse(observed) >= 86400000;
+            // Starts queue behind the dispatching pass. Reconcile each batch once, even during list lag.
+            if (RUN && RECOVERY === 'true') {
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: RUN });
+              if (!belongs(run) || String(run.run_attempt) !== ATTEMPT ||
+                  run.status === 'completed' || run.run_started_at < observed) return core.setOutput('stale', 'true');
+              open.add(run.id);
+              changed = true;
+            }
             for (const status of ['requested', 'pending', 'queued', 'waiting', 'in_progress']) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, { ...query, status });
               if (runs.length >= 1000) return core.setFailed(`GitHub's 1000-run limit hides ${status} runs`);
@@ -585,6 +594,8 @@ jobs:
           LABELED: ${{ github.event.issue.number || steps.fan_out.outputs.issue }}
           REQUEST_INPUT: ${{ github.event.label.name == 'shepherd' && 'item_number' || 'running_issue' }}
           RECOVERY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_run' }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          SOURCE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           issues=$LABELED
@@ -595,7 +606,8 @@ jobs:
           for issue in $issues; do
             [[ $issue =~ ^[1-9][0-9]*$ ]]
             GH_TOKEN=$APP_TOKEN gh workflow run shepherd.lock.yml --repo "$GITHUB_REPOSITORY" --ref main \
-              -f "$REQUEST_INPUT=$issue" -f recovery="$RECOVERY"
+              -f "$REQUEST_INPUT=$issue" -f recovery="$RECOVERY" \
+              -f resume_run_id="$SOURCE_RUN" -f resume_attempt="$SOURCE_ATTEMPT"
             echo "started a pass over #$issue"
           done
 ---

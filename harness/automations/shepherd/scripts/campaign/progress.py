@@ -239,12 +239,17 @@ def calculate(status, index, issue, now):
                 active_slugs += slugs
             still_reserved += max((reserved or 0) - used, 0)
             continue
-        ran_pod = record.get("pod_ready") or used > 0 or (status.get("max_rounds") and unknown_usage)
-        if not slugs and (ran_pod or record.get("checkpoint_indices")):
-            complete = False
-        source = record.get("workload_id") and (not baseline or record.get("main_sha") == baseline)
+        ran_pod = record.get("pod_ready") or used > 0
+        success = record.get("conclusion") == "success"
         returned = record.get("returned", [])
-        for i, slug in enumerate(slugs or []):
+        if not slugs:
+            # Only a confirmed pre-pod failure can be retried without knowing its targets.
+            uncertain = unknown_usage and (status.get("max_rounds") or record.get("failed"))
+            if success or ran_pod or returned or uncertain or record.get("checkpoint_indices"):
+                complete = False
+            continue
+        source = record.get("workload_id") and (not baseline or record.get("main_sha") == baseline)
+        for i, slug in enumerate(slugs):
             prefix = "" if len(slugs) == 1 else f"{i}/"
             evidence = record.get("results", {}).get(slug, {})
             ended = evidence.get("ended")
@@ -267,15 +272,15 @@ def calculate(status, index, issue, now):
             )
             ran = evidence.get("loop_started")
             if ran is None:  # Older attempts have no start marker.
-                ran = evidence.get("loop_exit_code") is not None or ran_pod
-            success = record.get("conclusion") == "success"
+                ran = evidence.get("loop_exit_code") is not None or ran_pod or unknown_usage
             if saved or ended in TIME_PAUSES or (status.get("max_rounds") and ran) or (success and missing):
                 # Restarting or rewinding would lose progress or replay capped rounds.
                 resumes.pop(slug, None)
                 blocked.add(slug)
             elif success:
                 blocked.discard(slug)
-    open_targets = [target for target in status["targets"] if target["slug"] not in status.get("retired", [])]
+    closed = set(status.get("retired", [])) | finished
+    open_targets = [target for target in status["targets"] if target["slug"] not in closed]
     unspent = None if gpu_minutes is None else gpu_minutes - gpu_minutes_used
     remaining_gpu_minutes = None if unspent is None else max(unspent - still_reserved, 0)
     out_of_time = deadline is not None and now + timedelta(minutes=MIN_POD_MINUTES) > parse_time(
@@ -309,12 +314,11 @@ def calculate(status, index, issue, now):
         "active_slugs": active_slugs,
         "insufficient_slugs": insufficient_slugs,
     }
-    retired = set(status.get("retired", []))
-    blocked.difference_update(retired, finished)
+    blocked.difference_update(closed)
     if blocked:
         snapshot["blocked_slugs"] = sorted(blocked)
     if resumes:
-        snapshot["resume"] = {s: ref for s, ref in resumes.items() if s not in retired | finished}
+        snapshot["resume"] = {slug: ref for slug, ref in resumes.items() if slug not in closed}
     if finished:
         snapshot["finished_slugs"] = sorted(finished)
     if validated:

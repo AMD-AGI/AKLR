@@ -40,11 +40,10 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 
 ## Continue
 
-Read `/tmp/gh-aw/agent/shepherd-campaigns/{progress,index}.json`. Reconcile the accepted request,
-ordered slugs, run evidence and PRs. Queued runs own their targets. Resolve unknown assignments
-before retrying. Append only finished slugs to `retired`, including those awaiting delivery.
-
-Keep the best validated and best deliverable results across resumes, even without a new KEEP.
+Read `/tmp/gh-aw/agent/shepherd-campaigns/{progress,index}.json` alongside the accepted request
+and PRs. Queued runs own their targets. Keep incomplete history pending for recovery. Preserve
+the best validated and best deliverable results across resumes and `rejected_attempts`.
+Append only finished slugs to `retired`, including those awaiting delivery.
 
 - **Validation passed** requires matching issue, target, base, head and axes, stress and accuracy
   on every schema Point, finite positive timings on scored Points and no validation problems.

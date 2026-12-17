@@ -226,6 +226,29 @@ def read_original_hyperloom_sha(main_sha):
     return hyperloom_sha
 
 
+def campaign_attempt(run):
+    """A rejected re-run never replaced the last attempt's results or checkpoint."""
+    while run.get("status") == "completed" and run.get("run_attempt", 1) > 1:
+        if run.get("conclusion") not in ("failure", "cancelled"):
+            break
+        attempt = run["run_attempt"]
+        path = f"/actions/runs/{run['id']}/attempts"
+        jobs, total, _ = fetch_paginated_items(f"{path}/{attempt}/jobs", "jobs")
+        if total is not None and len(jobs) != total:
+            break
+        ran = [job for job in jobs if job.get("conclusion") != "skipped"]
+        if len(ran) != 1 or ran[0].get("name") != "check" or ran[0].get("run_attempt") != attempt:
+            break
+        if ran[0].get("conclusion") not in ("failure", "cancelled"):
+            break
+        previous = get_github_json(f"{path}/{attempt - 1}")
+        expected = (run["id"], attempt - 1, "completed")
+        if (previous["id"], previous["run_attempt"], previous["status"]) != expected:
+            raise RunStateError(f"Invalid prior attempt for run {run['id']}")
+        run = previous
+    return run
+
+
 def resume_errors(resume, issue, request_status):
     """Return the refusals of a resume and the revision of main its campaign started from."""
     try:
@@ -237,7 +260,7 @@ def resume_errors(resume, issue, request_status):
             request_status["started"], "the start"
         ):
             return [f"resume: run {resume['run_id']} is not of issue #{issue}'s current budget"], None
-        if resume["attempt"] != run.get("run_attempt"):
+        if resume["attempt"] != campaign_attempt(run)["run_attempt"]:
             return [f"resume {resume} is not the latest attempt of run {resume['run_id']}"], None
         record = read_previous_pod_record(run, resume["attempt"])
         if not record:
@@ -487,16 +510,14 @@ def read_checked_campaign(attempt, artifacts, targets):
         count = len([name for name in files if re.fullmatch(r"[0-9]+/spec\.json", name)])
         names = ["spec.json"] if "spec.json" in files else [f"{index}/spec.json" for index in range(count)]
         specs = [json.loads(files[name]) for name in names]
-        rows = {row["slug"]: row for row in targets}
+        identities = {progress.target_identity(row): row["slug"] for row in targets}
         slugs = []
         for spec in specs:
             identity = progress.target_identity(
                 spec["target"] | {"mode": spec["mode"], "backend": spec["backend"]}
             )
-            slug = spec.get("slug")
-            if slug is None:
-                (slug,) = [key for key, row in rows.items() if progress.target_identity(row) == identity]
-            elif progress.target_identity(rows[slug]) != identity:
+            slug = identities[identity]
+            if spec.get("slug", slug) != slug:
                 raise ValueError("checked slug and target disagree")
             slugs.append(slug)
     except (*WORKLOAD_RECORD_ERRORS, re.error) as error:
@@ -625,11 +646,10 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targ
         "failed": None,
         "gpu_minutes": None,
     }
-    artifacts, listing_error = [], None
     try:
         artifacts = fetch_paginated_items(f"/actions/runs/{run['id']}/artifacts", "artifacts")[0]
-    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
-        listing_error = error
+    except WORKLOAD_RECORD_ERRORS as error:
+        return record | {"slugs": None, "failed": f"{type(error).__name__}: {error}"[:1000]}
     pods = {
         number: read_workload_record(run, number, artifacts, workspaces) for number in range(1, attempt + 1)
     }
@@ -641,11 +661,10 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targ
         record["reserved_gpu_minutes"] = pods[attempt]["gpus"] * pods[attempt]["timeout_minutes"]
     else:
         record["reserved_gpu_minutes"] = gpu_minute_share
-    if listing_error is None:
-        try:
-            record["gpu_minutes"] = pod_usage(run, pods, record["slugs"])
-        except (IndexError, *WORKLOAD_RECORD_ERRORS) as error:
-            print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
+    try:
+        record["gpu_minutes"] = pod_usage(run, pods, record["slugs"])
+    except (IndexError, *WORKLOAD_RECORD_ERRORS) as error:
+        print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
     current = pods.pop(attempt)
     if record["status"] != "completed":
         record["status"] = "in_progress" if current.get("pod_ready") else "queued"
@@ -659,8 +678,6 @@ def collect_run_record(run, output_dir, max_bytes_per_campaign, workspaces, targ
     if record["status"] != "completed":
         return record
     try:
-        if listing_error:
-            raise listing_error
         files = read_artifact_files(artifacts, f"campaign-{attempt}", max_bytes_per_campaign * campaign_count)
         if files is None:
             record["failed"] = "the run has no artifact"
@@ -806,6 +823,8 @@ def build_campaign_index(config, output_dir, open_run_ids):
         run_id = str(run["id"])
         if not run_id.isdigit():
             continue
+        latest = run.get("run_attempt", 1)
+        run = campaign_attempt(run)
         cached = settled.get(run_id)
         if (
             cached
@@ -848,6 +867,9 @@ def build_campaign_index(config, output_dir, open_run_ids):
                 workspaces,
                 None if request_status is None else request_status["targets"],
             )
+        record = index["campaigns"][run_id]
+        if latest > record["attempt"]:
+            record["rejected_attempts"] = list(range(record["attempt"] + 1, latest + 1))
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
     if issue is not None:
         snapshot = progress.calculate(request_status, index, issue, now)
