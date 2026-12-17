@@ -37,6 +37,7 @@ PY
   [[ $(python -c 'import triton; print(triton.__version__)') == "$image_triton" ]] ||
     { echo "the image's Triton $image_triton changed"; exit 1; }
   python -c 'import aiter'
+  python -c 'import aklr.core.utils.testing'
   verify=harness/automations/shepherd/scripts/book_verify.py
   python "$verify" check --manifest "$state/claims/manifest.json"
   left=$((140 - SECONDS / 60))

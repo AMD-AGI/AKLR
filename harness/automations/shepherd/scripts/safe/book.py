@@ -45,9 +45,11 @@ def run_book(pod, claims, folder, env):
     script = Path(__file__).with_name("book.sh").read_text()
     command = (
         "groups=$(stat -c %g /dev/kfd /dev/dri/renderD* | sort -u | grep -vx 0 | paste -sd,); "
+        "mapfile -d '' rocm < <(grep -zE '^ROCM_(HOME|PATH)=' /proc/1/environ); "
         'cd /tmp && exec setpriv --reuid=65534 --regid=65534 --groups="65534${groups:+,$groups}" '
         '--bounding-set=-all --no-new-privs env -i PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" '
-        "timeout -k 1m 150m bash -c " + shlex.join([script, "book", env["GITHUB_REPOSITORY"], head, aiter])
+        '"${rocm[@]}" timeout -k 1m 150m bash -c '
+        + shlex.join([script, "book", env["GITHUB_REPOSITORY"], head, aiter])
     )
     enter = f"cd {shlex.quote(POD_DIR)} || exit 90\n"
     launch = ssh.start_worker(f"({command}) < claims.tgz > report.tgz", "cat > claims.tgz")
