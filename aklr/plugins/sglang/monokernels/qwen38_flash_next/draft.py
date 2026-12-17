@@ -67,6 +67,7 @@ logger = logging.getLogger(__name__)
 # The SGLang names this module reads, by file under the sglang package (``f(p)``: a
 # parameter, ``"x"``: a string literal); test/unit/test_contract.py pins them.
 SGLANG_READS = {
+    "srt/arg_groups/fields/*.py": ("enable_unified_memory",),
     "kernels/plugin_kernels/amd/spec.py|srt/monokernels/spec.py": (
         "DeviceLimits",
         "Feature",
@@ -561,7 +562,10 @@ SPEC = MonoSpec(
     features=frozenset({Feature.SPECULATIVE_DECODING}),
     # the launcher checks the target's requirements; a draft step is checked
     # against these by the draft-step wrapper
-    requires=Requirements(attention_backends=DRAFT_ATTENTION_BACKENDS),
+    requires=Requirements(
+        attention_backends=DRAFT_ATTENTION_BACKENDS,
+        server_args={"enable_unified_memory": frozenset({False})},
+    ),
     numerics=target.NUMERICS,
     model_disable_reasons=_model_disable_reasons,
     build=_build,

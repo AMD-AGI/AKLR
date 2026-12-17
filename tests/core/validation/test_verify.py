@@ -2,6 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract
+from aklr.core.jit import hsaco
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope, VerifyReport, VerifyValidator
 from aklr.core.validation.report import PlatformRecord
@@ -112,12 +114,15 @@ def _log(failed: dict[str, str] | None = None, abort: str = "", deadlock: bool =
 
 _FAKE_VOLTA = """\
 #!{python}
-import pathlib, re, sys
+import json, os, pathlib, re, resource, sys
 if sys.argv[1] == "--help":
     print("The Volta PTX analysis engine.")
 elif sys.argv[1] == "--version":
     print("volta 0.1.0")
 else:
+    limits = [resource.getrlimit(resource.RLIMIT_AS), resource.getrlimit(resource.RLIMIT_CPU)]
+    with pathlib.Path(sys.argv[2]).with_suffix(".limits").open("a") as runs:
+        runs.write(json.dumps(limits) + "\\n")
     log = pathlib.Path(sys.argv[2]).with_suffix(".log").read_text()
     print(log, end="")
     conclusion = re.search(r"^GRAPH VERIFICATION: (\\w+)", log, re.MULTILINE)
@@ -127,13 +132,14 @@ else:
 
 @pytest.fixture
 def volta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The volta binary, mocked on PATH: it prints the log written beside the ISA it is given."""
+    """The volta binary, mocked first on PATH: it prints the log written beside the ISA it is given, and adds
+    beside it a line of the limits of its address space and CPU time each run."""
     directory = tmp_path / "bin"
     directory.mkdir()
     binary = directory / "volta"
     binary.write_text(_FAKE_VOLTA.format(python=sys.executable), encoding="utf-8")
     binary.chmod(0o755)
-    monkeypatch.setenv("PATH", str(directory))
+    monkeypatch.setenv("PATH", str(directory), prepend=os.pathsep)
     return binary
 
 
@@ -652,6 +658,46 @@ def test_without_volta_every_rule_is_unchecked(tmp_path, monkeypatch):
     assert set(_details(report).values()) == {"no-volta: the volta binary is not on PATH"}
 
 
+def test_volta_runs_with_4_gib_of_address_space_and_120_s_of_cpu_time(tmp_path, volta):
+    _verify(tmp_path, _Extractor(tmp_path, _log()))
+    (limits,) = tmp_path.glob("*.limits")
+    # the CPU time's hard limit 10 s past its soft one, which sends the SIGXCPU volta is read as timed out by
+    assert [json.loads(run) for run in limits.read_text().splitlines()] == [[[4 << 30, 4 << 30], [120, 130]]]
+
+
+@pytest.mark.parametrize(
+    ("needed", "status", "detail"),
+    [(48, "proved", ""), (64, "unchecked", "crashed: volta exited -6")],
+    ids=["proved_at_48_gib", "crashed_at_every_tier"],
+)
+def test_a_volta_that_aborts_short_of_memory_runs_again_with_more(tmp_path, volta, needed, status, detail):
+    # volta aborts, as it does when an allocation fails, while its address space is under `needed` GiB
+    aborts = f"if limits[0][0] < {needed} << 30:\n        os.abort()\n    log = "
+    volta.write_text(volta.read_text().replace("log = ", aborts, 1), encoding="utf-8")
+    report = _verify(tmp_path, _Extractor(tmp_path, _log()))
+    (limits,) = tmp_path.glob("*.limits")
+    assert [json.loads(run) for run in limits.read_text().splitlines()] == [
+        [[memory << 30, memory << 30], [120, 130]] for memory in (4, 16, 48)
+    ]
+    assert _statuses(report) == dict.fromkeys(_RULES, status)
+    assert set(_details(report).values()) == {detail}
+
+
+def test_volta_without_prlimit_on_path_fails_the_run(tmp_path, volta, monkeypatch):
+    monkeypatch.setenv("PATH", str(volta.parent))
+    with pytest.raises(FileNotFoundError, match="prlimit"):
+        _verify(tmp_path, _Extractor(tmp_path, _log()))
+
+
+def test_a_volta_that_cannot_be_executed_fails_the_run(tmp_path, volta):
+    # volta answers --help and --version, then can no longer be executed
+    stops = 'print("volta 0.1.0")\n    pathlib.Path(sys.argv[0]).chmod(0o644)'
+    volta.write_text(volta.read_text().replace('print("volta 0.1.0")', stops), encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"^volta did not start: prlimit: ") as error:
+        _verify(tmp_path, _Extractor(tmp_path, _log()))
+    assert str(volta) in str(error.value)
+
+
 def test_a_workload_that_does_not_compile_is_unchecked_for_that_reason(tmp_path, volta):
     report = _verify(tmp_path, _Extractor(tmp_path, failure="requires: flydsl>=0.5"))
     assert report.status == "passed"
@@ -710,6 +756,145 @@ def test_a_kernel_targeting_only_hardware_is_extracted_for_no_architecture(tmp_p
     assert extraction.failure == "target: the kernel names no architecture to extract its ISA for"
 
 
+# A `sitecustomize` that makes `prctl` fail with EPERM either in the extractor process or in the processes it forks:
+# a process that cannot arrange to die with its parent.
+_PRCTL_FAILS = """\
+import ctypes
+import errno
+import os
+
+_STARTED = os.getpid()
+
+
+def _failed(*_):
+    ctypes.set_errno(errno.EPERM)
+    return -1
+
+
+class _Library(ctypes.CDLL):
+    def __getattr__(self, name):
+        if name == "prctl" and (os.getpid() == _STARTED) == {in_extractor}:
+            return _failed
+        return super().__getattr__(name)
+
+
+ctypes.CDLL = _Library
+"""
+
+
+@pytest.mark.parametrize(
+    ("failing", "failure"),
+    [
+        ("extractor", "extract: the extractor exited 1: "),
+        ("workload", "extract: the workload's extractor process exited 1"),
+    ],
+)
+def test_an_extractor_process_that_cannot_die_with_its_parent_extracts_nothing(
+    tmp_path, monkeypatch, failing, failure
+):
+    schema = OpCase.of("gemm@1.0").schema(language="hsaco")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hsaco/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text(), encoding="utf-8")
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "sitecustomize.py").write_text(
+        _PRCTL_FAILS.format(in_extractor=failing == "extractor"), encoding="utf-8"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "site"), prepend=os.pathsep)
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.kernel is None
+    assert extraction.failure.startswith(failure)
+    log = (tmp_path / "extracted" / "extractor.log").read_text(encoding="utf-8")
+    assert "prctl(PR_SET_PDEATHSIG): Operation not permitted" in log
+
+
+# The start of a Python program that goes on holding a lock, with an audit hook that makes a child this process
+# forks wait for that lock at its first audited operation (an import, a dlopen, a setrlimit): what such a child
+# does when it runs Python while another thread holds a lock it needs, the dynamic loader's or the import
+# system's. The alarm ends a child that waits.
+_A_LOCK_HELD_AT_EVERY_FORK = """\
+import json
+import os
+import signal
+import sys
+import threading
+
+held, parent = threading.Lock(), os.getpid()
+
+
+def wait_for_the_lock(event, args):
+    if os.getpid() != parent:
+        signal.alarm(2)
+        with held:
+            pass
+
+
+sys.addaudithook(wait_for_the_lock)
+held.acquire()
+"""
+
+
+def _holding_a_lock_at_every_fork(program: str, *args: str) -> object:
+    """What ``program`` prints last, as JSON, run after ``_A_LOCK_HELD_AT_EVERY_FORK`` in a process of its own."""
+    done = subprocess.run(
+        [sys.executable, "-c", _A_LOCK_HELD_AT_EVERY_FORK + program, *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(done.stdout.splitlines()[-1])
+
+
+def test_the_extractor_runs_while_another_thread_holds_a_lock(tmp_path):
+    schema = OpCase.of("gemm@1.0").schema(language="hsaco")
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hsaco/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text(), encoding="utf-8")
+    program = """\
+from pathlib import Path
+from aklr.core.contract.registry import ContractRegistry
+from aklr.core.validation.validators.verify import Extraction
+root, schema_path = Path(sys.argv[1]), sys.argv[2]
+schema = ContractRegistry.default().parse_schema((root / schema_path).read_bytes(), schema_path)
+(extraction,) = Extraction.of_schema(root, schema_path, schema, root / "extracted", 0, 1, None)
+print(json.dumps(extraction.failure))
+"""
+
+    failure = _holding_a_lock_at_every_fork(program, str(tmp_path), schema_path)
+
+    # what the extractor itself reports of a kernel that launches nothing, built or not
+    if hsaco.is_available():
+        assert failure == "extract: the call launched no hsaco kernel"
+    else:
+        assert failure == "extract: BuildError: no builder for language 'hsaco'"
+
+
+def test_volta_runs_while_another_thread_holds_a_lock(tmp_path, volta):
+    schema = _schema()
+    path = tmp_path / f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(schema.schema_text(), encoding="utf-8")
+    (extraction,) = _Extractor(tmp_path, _log())(tmp_path, str(path), schema, tmp_path, 0, 1, None)
+    program = f"""\
+from pathlib import Path
+from aklr.core.validation import ValidationScope, VerifyValidator
+from aklr.core.validation.report import PlatformRecord
+from aklr.core.validation.validators.verify import Extraction
+root, path = Path(sys.argv[1]), Path(sys.argv[2])
+extraction = Extraction.model_validate_json(sys.argv[3])
+scope = ValidationScope(root, "1" * 40, None, (path,), (path,))
+report = VerifyValidator(extractor=lambda *_: [extraction]).run(scope, {_PLATFORM!r})
+(record,) = report.path_records
+print(json.dumps({{verdict.rule: verdict.status for verdict in record.verdicts}}))
+"""
+
+    statuses = _holding_a_lock_at_every_fork(program, str(tmp_path), str(path), extraction.model_dump_json())
+
+    assert statuses == dict.fromkeys(_RULES, "proved")
+
+
 # Two pointers and the work dimension, so its code object lists `hidden_grid_dims`.
 _TWO_POINTERS_HIP = """\
 #include <hip/hip_runtime.h>
@@ -748,6 +933,10 @@ def _word_at(params, offset):
     raise LookupError(offset)
 
 
+@pytest.mark.skipif(
+    not hsaco.is_available(),
+    reason="needs a ROCm build of torch, which the hsaco builder launches code objects through",
+)
 @pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc to build the code object")
 def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
     source = tmp_path / "copy.hip"

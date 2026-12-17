@@ -6,11 +6,14 @@ import json
 import subprocess
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import torch
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract
+from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
 from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
@@ -177,6 +180,32 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Repo:
     return _Repo(tmp_path, monkeypatch)
 
 
+@pytest.fixture
+def gathered(monkeypatch: pytest.MonkeyPatch) -> list:
+    """A world of one rank: what the rank gathers to its peers, in order."""
+    shared: list = []
+
+    def all_gather_object(out: list, obj: object, group: object = None) -> None:
+        shared.append(obj)
+        out[0] = obj
+
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: 1)
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    return shared
+
+
+def _baseline_bench(schema: OpContract, clock) -> OpBench:
+    """An OpBench of a Candidate that copies its inputs into its call and launches nothing, timed by clock."""
+    candidate = SimpleNamespace(
+        schema=schema,
+        call=lambda inputs, axes, sizes=None: dict(inputs),
+        bind=lambda inputs, axes, sizes=None: lambda: {},
+    )
+    bench = OpBench("schema.json", candidate, None, "cpu")
+    bench.clock = clock
+    return bench
+
+
 def _only(plans: list):
     assert len(plans) == 1
     assert len(plans[0].workloads) == 1
@@ -213,6 +242,74 @@ class TestPlan:
     def test_without_a_base_the_baseline_is_timed_at_retain(self, repo: _Repo) -> None:
         workload = _only(repo.plans(None, repo.write(_schema(), "2")))
         assert _baseline(workload) == ("baseline", "retain", _BASELINE)
+
+    def test_the_baseline_is_prepared_once_run_once_untimed_and_timed_as_it_binds(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch, gathered: list
+    ) -> None:
+        schema = _schema()
+        workload = _only(repo.plans(None, repo.write(schema, "2")))
+        events, clocking = [], []
+
+        def bind(**call):
+            def run():
+                events.append(("timed run" if clocking else "untimed run", call, run))
+                return {}
+
+            events.append(("prepare", call, run))
+            return run
+
+        def clock(fn) -> float:
+            clocking.append(fn)
+            fn()
+            clocking.clear()
+            return 1.0
+
+        monkeypatch.setattr(ContractRegistry.default().get(schema.contract_id).baseline, "bind", bind)
+        inputs = {"a": torch.ones(2)}
+        assert _baseline_bench(schema, clock).time(workload, inputs, 0) == (1.0, 1.0)
+        assert [stage for stage, _, _ in events] == ["prepare", "untimed run", "timed run"]
+        _, call, bound = events[0]
+        assert all(each_call is call and run is bound for _, each_call, run in events)
+        assert torch.equal(call["a"], inputs["a"])
+        assert call["a"] is not inputs["a"]
+
+    @pytest.mark.parametrize("stage", ["prepare", "first call"])
+    @pytest.mark.parametrize(
+        ("error", "code", "detail"),
+        [
+            (NotImplementedError(), "baseline_unbound", f"the {_BASELINE} Baseline declines this workload"),
+            (RuntimeError("boom"), "platform_fault", f"the Baseline {_BASELINE} raised RuntimeError('boom')"),
+        ],
+        ids=["declined", "raised"],
+    )
+    def test_a_baseline_that_fails_before_timing_is_a_finding_every_rank_gathers(
+        self,
+        repo: _Repo,
+        monkeypatch: pytest.MonkeyPatch,
+        gathered: list,
+        stage: str,
+        error: Exception,
+        code: str,
+        detail: str,
+    ) -> None:
+        schema = _schema()
+        workload = _only(repo.plans(None, repo.write(schema, "2")))
+
+        def fail():
+            raise error
+
+        def bind(**call):
+            if stage == "prepare":
+                fail()
+            return fail
+
+        clocked = []
+        monkeypatch.setattr(ContractRegistry.default().get(schema.contract_id).baseline, "bind", bind)
+        with pytest.raises(Exception, match=f"^{code}: ") as raised:
+            _baseline_bench(schema, clocked.append).time(workload, {"a": torch.ones(2)}, 0)
+        assert (raised.value.code, raised.value.detail) == (code, detail)
+        assert [shared for shared in gathered if shared is not None] == [(code, detail)]
+        assert clocked == []
 
     def test_a_candidate_that_is_its_own_incumbent_retains_against_the_baseline(self, repo: _Repo) -> None:
         path = repo.write(_schema(speedup=1.5), "1")

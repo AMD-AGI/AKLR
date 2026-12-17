@@ -28,6 +28,8 @@ class Distribution(FrozenModel):
     kind: str
     # expression fields in declaration order (op.py unpacks ``lo, hi`` by position)
     expr_fields: ClassVar[tuple[str, ...]] = ()
+    # expression fields that may be None (unset); op.py's lo <= hi check reads none of them
+    optional_expr_fields: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def accepts_dtype(self, dtype: str) -> bool:
@@ -378,13 +380,22 @@ class ExpertMaskDistribution(Distribution):
 class CuSeqlensDistribution(Distribution):
     """Varlen cumulative sequence lengths: 0..``total``, each sequence at least
     ``min_seqlen`` rows; the spare rows are split by weights exp(N(0, 1) clipped to +-2).
+
+    With ``draw_max_seqlen``, no drawn sequence is longer than it, the part of the range a
+    benchmark times (the lengths a server built for that context serves). A draw within it is
+    kept as it is; a draw past it is moved to the nearest partition within it: its longer
+    sequences cut to ``draw_max_seqlen`` and the rows they lose spread evenly over the others,
+    each raised by the same count up to ``draw_max_seqlen`` (the longest of them one row more
+    when the rows do not divide), so the sequences keep their order.
     """
 
     kind: Literal["cu_seqlens"] = "cu_seqlens"
     min_seqlen: str | int
     total: str | int
+    draw_max_seqlen: str | int | None = Field(default=None, exclude_if=lambda value: value is None)
     # (lo, hi) order for op.py's check: min_seqlen <= total
     expr_fields = ("min_seqlen", "total")
+    optional_expr_fields = ("draw_max_seqlen",)
 
     def accepts_dtype(self, dtype):
         return dtype == DType.INT32  # as the offsets kernels read
@@ -392,7 +403,9 @@ class CuSeqlensDistribution(Distribution):
     def sample(self, shape, dtype, generator):
         import torch
 
-        parts = shape[-1] - 1
+        parts, cap = shape[-1] - 1, self.draw_max_seqlen
+        if cap is not None and self.total > parts * cap:
+            raise ValueError(f"{self.total} rows do not fit {parts} drawn parts of at most {cap}")
         spare = self.total - parts * self.min_seqlen
         if spare < 0:
             raise ValueError(f"{self.total} rows hold no {parts} parts of {self.min_seqlen}")
@@ -403,7 +416,30 @@ class CuSeqlensDistribution(Distribution):
         ends[-1:] = spare
         ends += self.min_seqlen * torch.arange(1, parts + 1)
         offsets = torch.cat((ends.new_zeros(1), ends))
+        if cap is not None:
+            offsets = self._within_draw_max_seqlen(offsets)
         return offsets.expand(shape).to(torch_dtypes(dtype)[0])
+
+    def _within_draw_max_seqlen(self, offsets):
+        import torch
+
+        parts, cap = len(offsets) - 1, self.draw_max_seqlen
+        drawn = offsets.diff().tolist()
+        excess = sum(max(length - cap, 0) for length in drawn)
+        if not excess:
+            return offsets
+        lengths = [min(length, cap) for length in drawn]
+        # longest first, the least room first: an even share of the rows still to place, rounded
+        # up, or the room it has; what it cannot take goes to the longer room after it
+        longest_first = sorted(range(parts), key=drawn.__getitem__, reverse=True)
+        for placed, index in enumerate(longest_first):
+            share, remainder = divmod(excess, parts - placed)
+            added = min(share + bool(remainder), cap - lengths[index])
+            lengths[index] += added
+            excess -= added
+            if not excess:
+                break
+        return torch.tensor([0, *lengths], device=offsets.device).cumsum(0)
 
     def contains(self, tensor, dtype):
         steps = tensor.diff(dim=-1)

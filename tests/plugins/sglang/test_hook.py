@@ -146,6 +146,7 @@ def original(x):
 
 
 TARGET = f"{__name__}.original"
+SWITCH_ON, SWITCH_OFF = True, False
 _VERSIONS = itertools.count()
 
 
@@ -225,6 +226,20 @@ def test_a_route_untested_on_the_installed_sglang_is_neither_resolved_nor_hooked
 
 def test_a_target_that_does_not_resolve_raises(hooks):
     hooks.declare(lambda x: x, f"{__name__}.missing")
+    with pytest.raises(AttributeError, match="missing"):
+        hook.install()
+
+
+def test_a_target_sglang_does_not_define_in_this_process_is_neither_resolved_nor_hooked(hooks):
+    """sglang binds some names only under a switch of its own: off, nothing calls the target. The same route on
+    another target is hooked there."""
+    route = hooks.declare(lambda x: f"aklr({x})", f"{__name__}.missing", when=f"{__name__}.SWITCH_OFF")
+    hooks.declare(route)
+    assert hooks.install()(original, 1) == "aklr(1)"
+
+
+def test_a_target_sglang_defines_in_this_process_that_does_not_resolve_raises(hooks):
+    hooks.declare(lambda x: x, f"{__name__}.missing", when=f"{__name__}.SWITCH_ON")
     with pytest.raises(AttributeError, match="missing"):
         hook.install()
 

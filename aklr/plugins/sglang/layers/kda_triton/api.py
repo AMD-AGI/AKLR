@@ -369,17 +369,21 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
     the verify and o_norm with the gate sglang offered, and marks it consumed (on 1.0.0's gfx950
     chain verify too: its baseline is that chain); where it declines, f_b runs as sglang's
-    forward_qkvbfg_fused runs it and the verify goes on without it."""
+    forward_qkvbfg_fused runs it and the verify goes on without it. sglang's forward_extend hands
+    over the step's whole verify chains, the MoE token padding past them cut off: a is then f_a's
+    leading rows, the gated op takes those of f_a and of the gate, and sglang puts back zero rows for the
+    padding, which o_norm leaves zero; with no rows left sglang's verify returns at once."""
+    rows = mixed_qkv.shape[0]
     gated = _GATED.get()
     if gated is not None and gated.f_a is not None and gated.layer.attn is layer:
         f_a, module = gated.f_a, gated.layer
         gated.f_a = None
-        if a.data_ptr() == f_a.data_ptr() and a.numel() == f_a.numel():
+        if rows > 0 and a.data_ptr() == f_a.data_ptr() and a.numel() == f_a[:rows].numel():
             out = _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module)
             if not isinstance(out, FallbackReason):
                 layer._k3_onorm_consumed = True
                 return out
-            a = _f_b(module, f_a).unflatten(-1, (-1, layer.head_k_dim)).unsqueeze(0)
+            a = _f_b(module, f_a[:rows]).unflatten(-1, (-1, layer.head_k_dim)).unsqueeze(0)
             return self._forward_target_verify(layer, forward_batch, mixed_qkv, a, b)
     failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=a)
     if failed:
@@ -409,10 +413,11 @@ def _f_b(module, f_a):
 
 def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
     """The gated op on the verify's operands, f_a, f_b_proj's weight and o_norm's (its gate as sglang offers it on
-    layer._k3_onorm_gate): the normalized and gated output [1, n_tokens, heads, dim], or why not."""
+    layer._k3_onorm_gate): the normalized and gated output [1, n_tokens, heads, dim], or why not. f_a and the gate
+    hold the step's rows, the MoE token padding included; the op takes the verify's leading rows of both."""
     failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b, gated=True)
     heads, dim = layer.num_v_heads, layer.head_k_dim
-    seq_len = mixed_qkv.shape[0]
+    seq_len, step_rows = mixed_qkv.shape[0], f_a.shape[0]
     gate = getattr(layer, "_k3_onorm_gate", None)
     fb_weight, norm = module._bfa_f_b_w, module.o_norm
     failed += [
@@ -421,11 +426,14 @@ def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
             ("no o_norm gate offered", gate is None),
             (
                 "o_norm gate",
-                gate is not None and (tuple(gate.shape) != (seq_len, heads * dim) or gate.stride(-1) != 1),
+                gate is not None and (tuple(gate.shape) != (step_rows, heads * dim) or gate.stride(-1) != 1),
             ),
             # the kernel loads mixed_qkv's and f_a's channels in pairs: their rows an even number of channels apart
             ("convolution input rows an odd number apart", mixed_qkv.stride(0) % 2 != 0),
-            ("f_a", tuple(f_a.shape) != (seq_len, dim) or f_a.stride(-1) != 1 or f_a.stride(0) % 2 != 0),
+            (
+                "f_a",
+                tuple(f_a[:seq_len].shape) != (seq_len, dim) or f_a.stride(-1) != 1 or f_a.stride(0) % 2 != 0,
+            ),
             ("f_b weight", tuple(fb_weight.shape) != (heads * dim, dim) or not fb_weight.is_contiguous()),
             ("no gate lower bound", layer.lower_bound is None),
         )
@@ -437,9 +445,9 @@ def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
     arguments.pop("softplus_beta", None)
     arguments.pop("softplus_threshold", None)
     arguments.update(
-        f_a=f_a.unsqueeze(1),
+        f_a=f_a[:seq_len].unsqueeze(1),
         fb_weight=fb_weight,
-        gate=gate.unflatten(-1, (heads, dim)),
+        gate=gate[:seq_len].unflatten(-1, (heads, dim)),
         norm_weight=norm.weight,
         eps=float(norm.eps),
     )

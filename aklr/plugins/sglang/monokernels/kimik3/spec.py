@@ -196,6 +196,7 @@ def front_step_reason(layer, forward_batch, rows: int) -> str | None:
     backend = get_attn_backend().linear_attn_backend
     metadata, dispatcher = backend.forward_metadata, backend.kernel_dispatcher
     cache = _state_cache(backend, layer)
+    state_pool = getattr(backend, "state_pool", None)
     # the step's ragged layout: the ForwardBatch's from SGLang 1.0.0 on, its verify input's on 0.5.23
     ragged = (
         forward_batch.ragged_verify_layout
@@ -205,6 +206,8 @@ def front_step_reason(layer, forward_batch, rows: int) -> str | None:
     checks = (
         (f"{rows} rows in chains of {steps}", rows % steps != 0),
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
+        # The front uses mamba_cache_indices for both the state and the ring.
+        ("request-scoped ring", getattr(state_pool, "replayssm_request_ring", False)),
         ("per-step state snapshots", getattr(cache, "intermediate_ssm", None) is not None),
         ("ragged verify layout", ragged is not None),
         (

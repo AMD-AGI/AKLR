@@ -154,7 +154,8 @@
       "distribution": {
         "kind": "cu_seqlens",
         "min_seqlen": 1,
-        "total": "n_kv_tokens"
+        "total": "n_kv_tokens",
+        "draw_max_seqlen": "max(131072, ceil_div(n_kv_tokens, n_tokens))"
       },
       "description": "Where each row's slots start in kv_indices, then where the last row's end."
     },

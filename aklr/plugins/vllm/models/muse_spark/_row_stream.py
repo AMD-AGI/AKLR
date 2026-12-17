@@ -408,12 +408,12 @@ def forward(model, input_ids, positions, intermediate_tensors, inputs_embeds, li
         return None
     if stream.verdicts.get(n.bit_length()) is not True:
         return None
-    moe = model.layers[0].feed_forward
-    decode_moe = getattr(moe, "decode_moe", None)
-    if decode_moe is not None and decode_moe.kernels(moe, n) is not None:
-        # vLLM 0.35.0's decode MoE runs the step's MoE layers on kernels of its own, which the row-kept layer
-        # (vLLM's runner on all the rows) does not call: the same for every layer and on every rank
-        return None
+    # Only some layers may have MXFP4 experts eligible for vLLM's decode MoE.
+    for layer in model.layers:
+        moe = layer.feed_forward
+        decode_moe = getattr(moe, "decode_moe", None)
+        if decode_moe is not None and decode_moe.kernels(moe, n) is not None:
+            return None
     rows = _plan(stream, n)
     if rows is None:
         return None

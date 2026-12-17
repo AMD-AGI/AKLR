@@ -13,7 +13,7 @@ import struct
 import subprocess
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from aklr.core.common import Registrable
 
@@ -27,6 +27,8 @@ if TYPE_CHECKING:
     from aklr.core.validation.validators._extract._launch import KernelLaunch
 
 __all__ = ["IsaExtractor"]
+
+PR_SET_PDEATHSIG: Final = 1
 
 
 class IsaExtractor(Registrable):
@@ -50,6 +52,14 @@ class IsaExtractor(Registrable):
     @staticmethod
     def target(kernel: KernelSpec) -> DeviceTarget | None:
         return next((target for target in kernel.targets or () if target.arch is not None), None)
+
+    @staticmethod
+    def _die_with_parent(parent: int) -> None:
+        if ctypes.CDLL(None, use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGKILL):
+            error = ctypes.get_errno()
+            raise OSError(error, f"prctl(PR_SET_PDEATHSIG): {os.strerror(error)}")
+        if os.getppid() != parent:
+            os.kill(os.getpid(), signal.SIGKILL)
 
     def _install(self, schema: OpContract) -> None:
         raise NotImplementedError
@@ -90,7 +100,9 @@ class IsaExtractor(Registrable):
             }
         return fields | capsule
 
-    def extract_workloads(self) -> None:
+    def extract_workloads(self, parent: int | None = None) -> None:
+        if parent is not None:
+            self._die_with_parent(parent)
         import torch
 
         from aklr.core.contract import semantics
@@ -99,7 +111,6 @@ class IsaExtractor(Registrable):
         from aklr.core.runtime.builder import BuilderRegistry
         from aklr.core.validation.validators._extract._extraction import (
             MANIFEST,
-            PR_SET_PDEATHSIG,
             WORKLOAD_TIMEOUT_SECONDS,
             Extraction,
         )
@@ -110,6 +121,7 @@ class IsaExtractor(Registrable):
         target = self.target(schema.kernel)
         self._arch = target.arch if target is not None else ""
         self._install(schema)
+        extractor = os.getpid()
         with (self._directory / MANIFEST).open("a", encoding="utf-8") as manifest:
             for workload in schema.workloads[self._workloads]:
                 child = os.fork()
@@ -134,7 +146,7 @@ class IsaExtractor(Registrable):
                         manifest.flush()
                     continue
                 try:
-                    ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
+                    self._die_with_parent(extractor)
                     signal.alarm(WORKLOAD_TIMEOUT_SECONDS)
                     device = "cuda" if torch.cuda.is_available() else "cpu"
                     if device == "cpu":

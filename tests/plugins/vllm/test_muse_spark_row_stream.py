@@ -773,7 +773,7 @@ def test_where_one_ranks_rows_differ_from_vllms_the_buckets_stay_on_vllms_forwar
 @pytest.mark.parametrize(
     "case",
     ["below", "switch", "capture", "tp4", "another_model", "monokernel", "pipeline", "sequence_parallel",
-     "another_hidden_size", "intermediate", "vllms_token_shard", "vllms_decode_moe"],
+     "another_hidden_size", "intermediate", "vllms_token_shard", "vllms_decode_moe", "middle_decode_moe"],
 )  # fmt: skip
 def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
     """vLLM 0.35.0 keeps the stream by rows itself from ``token_shard_min_tokens`` rows where its configuration
@@ -802,8 +802,9 @@ def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
             model.layers[1].feed_forward.is_sequence_parallel = True
         elif case == "vllms_token_shard":
             model.token_shard_min_tokens = FIRST_ROWS
-        elif case == "vllms_decode_moe":
-            for layer in model.layers:
+        elif case in ("vllms_decode_moe", "middle_decode_moe"):
+            layers = model.layers if case == "vllms_decode_moe" else model.layers[1:2]
+            for layer in layers:
                 layer.feed_forward.decode_moe = SimpleNamespace(
                     kernels=lambda moe, num_tokens: "stages" if num_tokens == n else None
                 )

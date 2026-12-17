@@ -275,7 +275,9 @@ class OpContract(FrozenModel):
                 if predicate and expr.parse(predicate).symbols & self.var_axes.keys():
                     raise ValueError(f"{name}: a distribution predicate reads a var axis")
                 bounds = [str(getattr(distribution, f)) for f in type(distribution).expr_fields]
-                for text in (*bounds, *([predicate] if predicate else [])):
+                optional = [getattr(distribution, f) for f in type(distribution).optional_expr_fields]
+                optional_bounds = [str(value) for value in optional if value is not None]
+                for text in (*bounds, *optional_bounds, *([predicate] if predicate else [])):
                     e = expr.parse(text)
                     expr.check_scope(e, ints, strs)
                     dtypes_read |= {s for s in e.symbols if s.endswith(".dtype")}

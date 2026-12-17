@@ -142,7 +142,7 @@ class OpBench(Registrable):
         if bound is None:
             return None
         with FindingCode.PLATFORM_FAULT.failing_every_rank(versus):
-            bound()
+            opponent.warm_up(bound)
         participants = {"candidate": self.candidate.bind(inputs, plan.key.axes, sizes), "opponent": bound}
         order = list(participants)
         random.Random(plan.key.seed(self.candidate.schema.name, plan.key.axes, f"timing {trial}")).shuffle(

@@ -22,6 +22,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_DIM
+from aklr.plugins.sglang.models.qwen_decode import PARTITION_SIZE, PagedDecodeBaseline, bucket_partitions
 
 __all__ = [
     "GatedAttentionDecodeBaseline",
@@ -39,22 +40,9 @@ __all__ = [
 
 # sglang's aiter backend sizes its decode partitions for the served context
 # (--context-length): 131072 here, half of Qwen3.5's 262144-token default, which launches
-# fewer of them
-_SERVED_CONTEXT = 131072
-_PARTITION_SIZE = 256  # sglang's _AITER_PARTITION_SIZE_ROCM
-# sglang 1.0.0 launches fewer for a batch whose longest KV is short (its decode partition
-# buckets, SGLANG_AITER_DECODE_PARTITION_BUCKETS, on by default): (most KV tokens, partitions)
-_DECODE_PARTITION_BUCKETS = ((4096, 4096 // _PARTITION_SIZE), (32768, 32768 // _PARTITION_SIZE))
-
-
-def _decode_partitions(kv_tokens):
-    """The partitions sglang's decode launches for a batch whose longest KV is at most
-    ``kv_tokens``: the batch's KV token count bounds its longest, read off the host shape (no
-    timed device-to-host read), as sglang reads the longest off its host lengths."""
-    return next(
-        (partitions for limit, partitions in _DECODE_PARTITION_BUCKETS if kv_tokens <= limit),
-        -(-_SERVED_CONTEXT // _PARTITION_SIZE),
-    )
+# fewer of them. The contract draws every row of a Point whose rows can hold its KV tokens
+# within it; a call with a longer row runs only on a server whose context holds that row
+SERVED_CONTEXT = 131072
 
 
 def _prefill_normalized(
@@ -1090,6 +1078,7 @@ def _gated_attention(
     kv_indices,
     eps,
     scale,
+    partitions,
 ):
     """_prepare, the aiter backend's forward_decode (paged_attention_ragged over one-token
     pages at unit KV scales) and fused_sigmoid_mul: the BF16 rows sglang hands o_proj."""
@@ -1114,7 +1103,6 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    partitions = _decode_partitions(kv_indices.shape[0])
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -1137,15 +1125,23 @@ def _gated_attention(
         unit,
         unit,
         None,
-        _PARTITION_SIZE,
+        PARTITION_SIZE,
     )
     fused_sigmoid_mul(attended, gate, inplace=True)
     return attended
 
 
-class GatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
-    def baseline(
+class _GatedAttentionDecode(PagedDecodeBaseline):
+    def partitions(self, *, kv_indptr, **_call):
+        longest = kv_indptr.diff().max().item()
+        served_context = max(SERVED_CONTEXT, longest)
+        return bucket_partitions(longest, -(-served_context // PARTITION_SIZE))
+
+
+class GatedAttentionDecodeGroupFp8QuantBaseline(_GatedAttentionDecode):
+    def decode(
         self,
+        partitions,
         *,
         projected_qkv,
         q_norm_weight,
@@ -1179,15 +1175,17 @@ class GatedAttentionDecodeGroupFp8QuantBaseline(OpBaseline):
             kv_indices,
             eps,
             scale,
+            partitions,
         )
         quantize = aiter.get_hip_quant(aiter.QuantType.per_1x128)
         quantized, factors = quantize(attended, quant_dtype=aiter.dtypes.fp8)
         return {"values": quantized.view(attended.shape[0], -1, key_cache.shape[-1]), "scales": factors}
 
 
-class GatedAttentionDecodeBaseline(OpBaseline):
-    def baseline(
+class GatedAttentionDecodeBaseline(_GatedAttentionDecode):
+    def decode(
         self,
+        partitions,
         *,
         projected_qkv,
         q_norm_weight,
@@ -1218,6 +1216,7 @@ class GatedAttentionDecodeBaseline(OpBaseline):
                 kv_indices,
                 eps,
                 scale,
+                partitions,
             )
         }
 

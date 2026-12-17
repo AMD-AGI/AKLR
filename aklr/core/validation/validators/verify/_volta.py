@@ -7,7 +7,6 @@ from __future__ import annotations
 import functools
 import json
 import re
-import resource
 import shutil
 import signal
 import subprocess
@@ -135,19 +134,19 @@ class Volta:
             with self._memory_freed:
                 self._memory_freed.wait_for(lambda m=memory: self._free_memory >= m)
                 self._free_memory -= memory
-
-            def limited(memory: int = memory) -> None:
-                resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-                resource.setrlimit(resource.RLIMIT_CPU, (VOLTA_CPU_SECONDS, VOLTA_CPU_SECONDS + 10))
-
             try:
                 done = subprocess.run(
-                    argv,
+                    [
+                        "prlimit",
+                        f"--as={memory}",
+                        f"--cpu={VOLTA_CPU_SECONDS}:{VOLTA_CPU_SECONDS + 10}",
+                        "--",
+                        *argv,
+                    ],
                     capture_output=True,
                     text=True,
                     timeout=VOLTA_CPU_SECONDS * 20,
                     check=False,
-                    preexec_fn=limited,
                 )
             except subprocess.TimeoutExpired:
                 return VoltaRun(failure=f"timeout: volta waited {VOLTA_CPU_SECONDS * 20} s")
@@ -155,6 +154,8 @@ class Volta:
                 with self._memory_freed:
                     self._free_memory += memory
                     self._memory_freed.notify_all()
+            if done.returncode and done.stderr.startswith("prlimit: "):
+                raise RuntimeError(f"volta did not start: {done.stderr.strip()}")
             if done.returncode == -signal.SIGXCPU:
                 return VoltaRun(failure=f"timeout: volta ran {VOLTA_CPU_SECONDS} s of CPU time")
             log = done.stdout + done.stderr

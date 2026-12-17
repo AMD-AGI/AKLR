@@ -211,7 +211,7 @@ def _fields_decided(distribution: Distribution, symbols: Mapping[str, Any]) -> D
     """``distribution`` with each ``expr_fields`` text that ``symbols`` decide to an int
     replaced by it."""
     values = {}
-    for field_name in type(distribution).expr_fields:
+    for field_name in (*type(distribution).expr_fields, *type(distribution).optional_expr_fields):
         text = getattr(distribution, field_name)
         if isinstance(text, str):
             closure, reads = expr.compile(text)
@@ -223,7 +223,7 @@ def _fields_decided(distribution: Distribution, symbols: Mapping[str, Any]) -> D
 def evaluated_json(value: Distribution, symbols: Mapping[str, Any]) -> dict[str, Any]:
     """The json of ``value`` (defaults included) with ``expr_fields`` texts evaluated."""
     evaluated = value.model_dump(mode="json")
-    for field_name in type(value).expr_fields:
-        if isinstance(evaluated[field_name], str):
+    for field_name in (*type(value).expr_fields, *type(value).optional_expr_fields):
+        if isinstance(evaluated.get(field_name), str):
             evaluated[field_name] = expr.compile(evaluated[field_name])[0](symbols)
     return evaluated
