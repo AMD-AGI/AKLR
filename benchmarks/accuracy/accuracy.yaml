@@ -1,7 +1,7 @@
 # AKLR accuracy: does each model × target × framework group still meet its bar with AKLR on.
 # A reference run (AKLR off, every suite `reference.repeats` times) fixes each group's baseline; it runs
-# again only when its reference key changes (image, recipe, weights, suites or clients). Daily runs serve
-# AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
+# again only when its reference key changes (image, stack AITER, recipe, weights, suites or clients). Daily
+# runs serve AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
 # Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json.
 client:
   inferencex: # GSM8K's lm-eval task and its chat-completions patch (infx/evals), as InferenceX runs them

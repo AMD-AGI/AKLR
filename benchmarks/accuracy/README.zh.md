@@ -282,7 +282,7 @@ python3 -m accuracy report \
 | `schema` | `1` |
 | `gpus` | 服务使用的 GPU 数；须等于命令中唯一的张量并行大小（`--tp`、`--tp-size`、`--tensor-parallel-size` 或 `-tp`），且不超过 `gpu_count` |
 | `served_model_name` | 客户端请求的模型名 |
-| `aiter` | 可选：`image`（默认）或 `stack` |
+| `aiter` | 可选：`image`（默认）或 `stack`；为 `stack` 时，`stack.json` 中的 AITER commit 计入参考 key |
 | `launch.command` | 服务启动参数；`${ACC_MODEL_PATH}` 和 `${ACC_PORT}` 各出现一次且独占一个参数，不允许其他 `${...}`；须设置 `--context-length`（SGLang）或 `--max-model-len`（vLLM），它决定可运行的 NIAH 长度 |
 | `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN`、`AKLR_AITER_PLUGIN` 由 sweep 按阶段设置 |
 | `runtime` | `ready_timeout_s`、`poll_s`、`suite_timeout_s` |

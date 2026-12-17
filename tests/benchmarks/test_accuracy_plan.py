@@ -117,8 +117,9 @@ def test_the_reference_key_ignores_the_aklr_commit_and_the_run_key_does_not(tmp_
         {"config": {"suites": {"gsm8k": {"num_fewshot": 8}}, "client": {}, "reference": {}}},
         {"config": {"suites": {}, "client": {"lm_eval": "f" * 40}, "reference": {}}},
         {"config": {"suites": {}, "client": {}, "reference": {"repeats": 5}}},
+        {"aiter": "1" * 40},
     ],
-    ids=["gpu_runner", "image", "recipe", "weights", "concurrency", "suites", "client", "reference"],
+    ids=["gpu_runner", "image", "recipe", "weights", "concurrency", "suites", "client", "reference", "aiter"],
 )
 def test_the_reference_key_changes_with_every_input(change):
     base = {
@@ -129,6 +130,20 @@ def test_the_reference_key_changes_with_every_input(change):
         "config": {"suites": {}, "client": {}, "reference": {}},
     }
     assert plan.reference_key(**base) != plan.reference_key(**{**base, **change})
+
+
+def test_stack_aiter_enters_the_reference_key_only_for_a_recipe_on_it(tmp_path, monkeypatch):
+    """A recipe on stack.json's AITER installs its commit over the image's, with AKLR off too."""
+    real = plan.load_recipe
+
+    def keys(out, aiter, commit):
+        monkeypatch.setattr(plan, "load_recipe", lambda group: {**real(group), "aiter": aiter})
+        monkeypatch.setattr(plan.ci_image, "stack_aiter", lambda: commit)
+        return by_key(run_plan(tmp_path, "--models", "glm52-fp8", out=out))[GLM]["reference_key"]
+
+    assert keys("image-1", "image", "1" * 40) == keys("image-2", "image", "2" * 40)
+    assert keys("stack-1", "stack", "1" * 40) != keys("stack-2", "stack", "2" * 40)
+    assert keys("stack-1b", "stack", "1" * 40) != keys("image-1b", "image", "1" * 40)
 
 
 def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):

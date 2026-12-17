@@ -282,7 +282,7 @@ Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model
 | `schema` | `1` |
 | `gpus` | GPUs the server uses; must equal the single tensor-parallel size in the command (`--tp`, `--tp-size`, `--tensor-parallel-size` or `-tp`) and not exceed `gpu_count` |
 | `served_model_name` | Model name the clients request |
-| `aiter` | Optional: `image` (default) or `stack` |
+| `aiter` | Optional: `image` (default) or `stack`; with `stack`, `stack.json`'s AITER commit is part of the reference key |
 | `launch.command` | Server argv; holds `${ACC_MODEL_PATH}` and `${ACC_PORT}` once each, as their own arguments, and no other `${...}`; must set `--context-length` (SGLang) or `--max-model-len` (vLLM), which bounds the NIAH lengths |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per phase |
 | `runtime` | `ready_timeout_s`, `poll_s`, `suite_timeout_s` |

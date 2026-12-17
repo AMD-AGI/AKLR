@@ -37,12 +37,16 @@ GPU_RUNNERS = ("aklr-gpu", "aklr-safe")
 MODES = ("auto", "daily", "reference")
 
 
-def reference_key(gpu_runner: str, image: str, recipe: dict, group: dict, config: dict) -> str:
-    """Everything a reference depends on; AKLR is off there, so not the AKLR commit."""
+def reference_key(
+    gpu_runner: str, image: str, recipe: dict, group: dict, config: dict, aiter: str | None = None
+) -> str:
+    """Everything a reference depends on; AKLR is off there, so not the AKLR commit. aiter is the AITER commit
+    a recipe on stack.json's AITER serves on, None on the image's own (the image pins it)."""
     return sha256_json(
         {
             "gpu_runner": gpu_runner,
             "image": image,
+            "aiter": aiter,
             "recipe_sha256": sha256_json(recipe),
             "weights": group["weights"],
             "concurrency": group["concurrency"],
@@ -111,7 +115,8 @@ def build(args: argparse.Namespace) -> dict:
         try:
             recipe = load_recipe(group)
             image = ci_image.run_image(group["framework"]["id"])
-            item["reference_key"] = reference_key(args.gpu_runner, image, recipe, group, config)
+            aiter = ci_image.stack_aiter() if recipe.get("aiter", "image") == "stack" else None
+            item["reference_key"] = reference_key(args.gpu_runner, image, recipe, group, config, aiter)
             item["run_key"] = run_key(args.commit, item["reference_key"])
             item["gpus"] = recipe["gpus"]
             reference = valid_reference(previous.get(key), item["reference_key"])
