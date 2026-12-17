@@ -23,11 +23,8 @@ from kernel_agents.mcp_server.tools import pmc
 class _CompletedProcess:
     returncode = 0
 
-    async def communicate(self):
-        return b"", b""
-
-    def kill(self):
-        pass
+    async def wait(self):
+        return 0
 
 
 def _run(coro):
@@ -48,25 +45,34 @@ def _process_is_running(pid: int) -> bool:
 
 
 @pytest.mark.parametrize("ending", ["timeout", "cancel"])
-def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
+def test_profile_pmc_stopping_terminates_driver_without_waiting_for_inherited_stdio(
     tmp_path, monkeypatch, ending
 ):
-    pid_file = tmp_path / "descendant.pid"
+    pid_file = tmp_path / "escapee.pid"
+    terminated_file = tmp_path / "terminated"
     driver = tmp_path / "driver.py"
     driver.write_text(
         textwrap.dedent(
             """
             import os
+            import signal
             import subprocess
             import sys
             import time
 
-            descendant = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(60)"]
+            def stop(signum, frame):
+                with open(os.environ["PMC_TEST_TERMINATED_FILE"], "w") as handle:
+                    handle.write(str(os.getpgrp()))
+                sys.exit(0)
+
+            signal.signal(signal.SIGTERM, stop)
+            escapee = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"],
+                start_new_session=True,
             )
-            pid_file = os.environ["PMC_TEST_DESCENDANT_PID_FILE"]
+            pid_file = os.environ["PMC_TEST_ESCAPEE_PID_FILE"]
             with open(pid_file + ".tmp", "w") as handle:
-                handle.write(str(descendant.pid))
+                handle.write(str(escapee.pid))
             os.replace(pid_file + ".tmp", pid_file)
             time.sleep(60)
             """
@@ -82,7 +88,10 @@ def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
                 str(driver),
                 timeout_sec=1 if ending == "timeout" else 60,
                 execution_mode="harness",
-                environment={"PMC_TEST_DESCENDANT_PID_FILE": str(pid_file)},
+                environment={
+                    "PMC_TEST_ESCAPEE_PID_FILE": str(pid_file),
+                    "PMC_TEST_TERMINATED_FILE": str(terminated_file),
+                },
             )
         )
         if ending == "timeout":
@@ -100,23 +109,23 @@ def test_profile_pmc_stopping_kills_profiler_descendants_holding_pipes(
         except asyncio.CancelledError:
             return "cancelled"
 
-    descendant_pid = None
+    escapee_pid = None
     try:
-        result = asyncio.run(stop_profile())
+        result = asyncio.run(asyncio.wait_for(stop_profile(), timeout=10))
         assert pid_file.exists(), f"PMC driver did not write its PID: {result}"
-        descendant_pid = int(pid_file.read_text())
+        escapee_pid = int(pid_file.read_text())
         gc.collect()
 
         assert result == {
             "timeout": {"success": False, "message": "TIMEOUT after 1s"},
             "cancel": "cancelled",
         }[ending]
-        assert not _process_is_running(descendant_pid)
+        assert terminated_file.read_text() == str(os.getpgrp())
         assert [str(item.exc_value) for item in unraisable] == []
         assert unrelated.poll() is None
     finally:
-        if descendant_pid is not None and _process_is_running(descendant_pid):
-            os.kill(descendant_pid, signal.SIGKILL)
+        if escapee_pid is not None and _process_is_running(escapee_pid):
+            os.kill(escapee_pid, signal.SIGKILL)
         unrelated.kill()
         unrelated.wait()
 
