@@ -57,7 +57,7 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        frameworks: [vllm]
+        frameworks: [vllm, sglang]
   dsv41flash-fp4-tp4:
     display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
