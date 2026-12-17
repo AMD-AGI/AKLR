@@ -10,6 +10,8 @@ import contextlib
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -119,7 +121,7 @@ def test_a_campaign_keeps_the_faster_kernel_and_reverts_the_rest(workspace: Path
     result = _result(ran.output)
     assert result["rounds"] == 4 and result["kept"] == 1
     assert result["termination_reason"] == "max_rounds"
-    assert _shepherd_ending(workspace) == "rounds"
+    assert _shepherd_ending(workspace) == "round_cap_reached"
     assert result["best"]["mean_case_speedup"] == pytest.approx(2.0)
     assert result["llm_usage"]["calls"] == 4
     assert result["llm_usage"]["input_tokens"] == 400 and result["llm_usage"]["output_tokens"] == 40
@@ -146,6 +148,12 @@ def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     assert [entry["kept"] for entry in dashboard["rounds"]] == [True, False]
     assert dashboard["directions"]["ledger"] == []
     assert (root / "dashboard.html").is_file()
+    script = SHEPHERD_RESULT.parents[1] / "runtime" / "campaign_io.py"
+    candidate = workspace.parent / "candidate"
+    command = [sys.executable, script, "candidate", workspace.parent, candidate]
+    assert subprocess.check_output([*command, ""], text=True) == ""
+    assert candidate.read_text() == dashboard["best"]["commit"]
+    assert subprocess.check_output([*command, candidate.read_text()], text=True) == "unchanged\n"
 
 
 def test_a_resume_numbers_rounds_on_and_refuses_the_task_options(workspace: Path, scripted):
@@ -191,7 +199,7 @@ def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted)
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "stopped"
     assert _result(ran.output)["rounds"] == 0
-    assert _shepherd_ending(workspace) == "plateau"
+    assert _shepherd_ending(workspace) == "force_stop"
 
 
 def test_a_loop_that_finds_nothing_more_ends_as_a_plateau(workspace: Path, scripted):
@@ -200,7 +208,7 @@ def test_a_loop_that_finds_nothing_more_ends_as_a_plateau(workspace: Path, scrip
     ran = _start(workspace, "--max-rounds", "12")
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "plateaued"
-    assert _shepherd_ending(workspace) == "plateau"
+    assert _shepherd_ending(workspace) == "directions_exhausted"
 
 
 def test_the_run_state_reads_as_crashed_while_the_loop_runs(workspace: Path, scripted, monkeypatch):
