@@ -1,0 +1,34 @@
+name: KernelForge tests
+
+# KernelForge's own tests, and forge_task's, which drive it: CPU only. torch is the CPU build, for the driver tests
+# that load a kernel.
+on:
+  pull_request:
+    paths:
+      - harness/kernelforge/**
+      - harness/tests/forge_task/**
+      - .github/workflows/kernelforge-tests.yaml
+  push:
+    branches: [main]
+    paths:
+      - harness/kernelforge/**
+      - harness/tests/forge_task/**
+      - .github/workflows/kernelforge-tests.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e "harness/kernelforge[dev]"
+      - run: python -m pytest -v harness/kernelforge/tests harness/tests/forge_task

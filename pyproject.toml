@@ -61,6 +61,9 @@ extend-exclude = [
     "aklr/plugins/sglang/monokernels/common",
     "aklr/plugins/sglang/models/deepseek_v41/glue/draft_sampler.py",
     "aklr/plugins/sglang/models/deepseek_v41/glue/markov",
+    # KernelForge's kernel_agents engine (dev-john) and its tests, kept as upstream formats them.
+    "harness/kernelforge/kernel_agents",
+    "harness/kernelforge/tests",
 ]
 force-exclude = true
 
