@@ -855,11 +855,9 @@ def test_allowlist_and_workflow_read_the_pr_comments():
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     group = agentx_workflow()["concurrency"]["group"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", group)
-    assert len(lists) == 1
-    assert json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in group and "fromJSON" not in group
     assert "github.ref != 'refs/heads/main'" in group
     assert "format('agentx-refused-{0}', github.run_id)" in group
 

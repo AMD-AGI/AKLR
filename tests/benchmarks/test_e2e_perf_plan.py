@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +17,7 @@ from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_reci
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
 from utils.files import read_json
-from utils.gh import ConfigError, load_reviewers
+from utils.gh import ConfigError
 from utils.image import ci_images
 
 COMMIT = "c" * 40
@@ -474,11 +473,10 @@ def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
     assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     concurrency = e2e_workflow()["concurrency"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])
-    assert len(lists) == 1
-    assert json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
+    assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

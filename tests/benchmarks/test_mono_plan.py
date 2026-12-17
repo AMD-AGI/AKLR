@@ -6,14 +6,12 @@ complete published result."""
 from __future__ import annotations
 
 import json
-import re
 import shutil
 from pathlib import Path
 
 import yaml
 from mono import plan
 from mono.config import DEFAULT_CONFIG, SIDES
-from utils.gh import load_reviewers
 
 COMMIT = "c" * 40
 
@@ -78,11 +76,11 @@ def test_a_change_to_either_sides_recipe_measures_only_its_group(tmp_path):
     assert {key for key, g in again.items() if g["status"] == "planned"} == {"kimik3-fp4/mi355x/vllm"}
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     workflow = yaml.safe_load(
         (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/mono-ci.yaml").read_text()
     )
     group = workflow["concurrency"]["group"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", group)
-    assert len(lists) == 1
-    assert json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in group and "fromJSON" not in group
+    assert "github.ref != 'refs/heads/main'" in group
+    assert "format('mono-refused-{0}', github.run_id)" in group
