@@ -2,7 +2,6 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import os
-import sys
 
 import torch
 import torch.distributed as dist
@@ -12,35 +11,15 @@ from aklr.plugins.aiter.provider.fused_moe.baseline import FusedMoeBaseline
 
 __all__ = ["MegaMoeBaseline"]
 
+# sglang's DeepSeek-V4 MegaMoE capacity (SGLANG_AMD_FLYDSL_MEGA_MOE_MTPR)
+_MAX_TOKENS_PER_RANK = 8192
+
 
 # one aiter MegaMoEV2 per device and shape, built at its first call, as sglang keeps one for every layer
 _INSTANCES = {}
 
 
 class MegaMoeBaseline(DistOpBaseline):
-    # the MegaMoEV2 it builds, and aiter's MegaMoE AOT compiles for: sglang's DeepSeek-V4 MegaMoE
-    # capacity (SGLANG_AMD_FLYDSL_MEGA_MOE_MTPR) and the contract's MXFP8 activations on MXFP4 weights
-    max_tokens_per_rank = 8192
-    quant = "a8w4"
-
-    def aot_modules(self, schema, ranks):
-        """With one rank it calls FusedMoeBaseline, whose modules those are; MegaMoEV2 is FlyDSL's."""
-        return FusedMoeBaseline.aiter_modules if ranks == 1 else ()
-
-    def aot_commands(self, schema, axes, ranks):
-        """On aiter's MegaMoE profiles' 8 ranks, aiter's MegaMoE AOT of the MegaMoEV2 it builds at the
-        workload: its Point's shape, the workload's swiglu_limit, its capacity and quant."""
-        if ranks != 8:
-            return ()
-        point = schema.point(axes)
-        scalars = next(workload.scalars for workload in schema.workloads if workload.axes == axes)
-        shape = point.axes
-        command = (sys.executable, "-m", "aiter.aot.flydsl.mega_moe", "--world-size", str(ranks))
-        command += ("--experts-per-rank", str(shape["n_experts"]), "--topk", str(shape["topk"]))
-        command += ("--model-dim", str(shape["model_dim"]), "--inter-dim", str(shape["inter_dim"]))
-        command += ("--swiglu-limit", str(float(scalars["swiglu_limit"])))
-        return ((*command, "--mtpr", str(self.max_tokens_per_rank), "--quant", self.quant),)
-
     def setup(self):
         """mori's symmetric heap over the group, as aiter's MoriAll2AllManager sets it up: the
         kernels and MegaMoEV2 allocate their buffers there."""
@@ -50,12 +29,6 @@ class MegaMoeBaseline(DistOpBaseline):
 
         torch._C._distributed_c10d._register_process_group("mori", dist.group.WORLD)
         mori.shmem.shmem_torch_process_group_init("mori")
-        # aiter's first import (about 2 s) on every rank at once: the Candidate's build would make
-        # it under its lock, one rank after another
-        try:
-            import aiter  # noqa: F401
-        except Exception:  # noqa: BLE001, S110 -- the Candidate's build imports it again and reports it
-            pass
 
     def teardown(self):
         """Drops the MegaMoEV2 instances, whose buffers are on mori's heap, then the heap."""
@@ -122,12 +95,12 @@ class MegaMoeBaseline(DistOpBaseline):
                 inter_dim=inter_dim,
                 experts=n_experts * ep_size,
                 topk=topk,
-                quant=self.quant,
+                quant="a8w4",
                 w1=weights[0],
                 w1_scale=weights[1],
                 w2=weights[2],
                 w2_scale=weights[3],
-                max_tok_per_rank=self.max_tokens_per_rank,
+                max_tok_per_rank=_MAX_TOKENS_PER_RANK,
                 swiglu_limit=float(swiglu_limit),
             )
         mega = _INSTANCES[key]

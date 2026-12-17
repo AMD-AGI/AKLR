@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Calls a CPU worker runs under ``Compiler.compile_context`` to test official FlyDSL dry-run behavior
-without monkey-patching FlyDSL or Triton drivers."""
-
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 import torch
 import triton
 import triton.language as tl
 
-from aklr.core.aot import CompileResult
+from aklr.core.aot import CompileOutcome
 
 DEFAULT_STREAM = fx.Stream(None)
 
@@ -46,7 +43,7 @@ def flydsl_direct_launch(compiler):
     with compiler.compile_context() as kernels:
         first(8)
         second(8)
-    return CompileResult("direct", "flydsl", "requested", calls=len(kernels))
+    return CompileOutcome("direct", "flydsl", "requested", calls=len(kernels))
 
 
 def flydsl_compile_then_call_fallback(compiler):
@@ -59,7 +56,7 @@ def flydsl_compile_then_call_fallback(compiler):
             flyc.compile(second, 8)(8)
         except TypeError as error:
             fallbacks.append(f"TypeError: {error}")
-    return CompileResult(
+    return CompileOutcome(
         "staged",
         "flydsl",
         "fallback",
@@ -79,7 +76,7 @@ def triton_in_flydsl_dry_run(compiler):
             zero[(1,)](out, out.numel(), BLOCK=64)
         except RuntimeError as error:
             fallbacks.append(str(error))
-    return CompileResult(
+    return CompileOutcome(
         "triton_dry_run",
         "triton",
         "fallback",

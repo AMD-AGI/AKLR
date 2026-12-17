@@ -31,11 +31,3 @@ def test_the_block_is_one_drawn_rank_and_the_draw_takes_only_it(shape, dtype, to
         assert mask.dtype == torch_dtype and mask.is_contiguous()
         assert torch.equal(mask, expected)
         assert torch.equal(generator.get_state(), control.get_state())
-
-
-def test_a_draw_reads_no_drawn_value_on_the_host():
-    """A meta tensor holds no values, so a draw that read the drawn rank would raise."""
-    with torch.device("meta"):
-        mask = ExpertMaskDistribution(local_experts=32).sample((2, 257), DType.INT32, None)
-    assert mask.device.type == "meta"
-    assert mask.shape == (2, 257) and mask.dtype == torch.int32 and mask.stride() == (257, 1)

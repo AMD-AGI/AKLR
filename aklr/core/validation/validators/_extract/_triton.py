@@ -38,7 +38,18 @@ class TritonIsaExtractor(IsaExtractor, name="triton"):
         self._recorded: list[tuple[Any, list[int], tuple[Any, ...]]] = []
 
     def _install(self, schema: OpContract) -> None:
-        from triton.compiler.compiler import CompiledKernel
+        from triton.compiler import CompiledKernel
+
+        from aklr.core import aot
+
+        target = self.target(schema.kernel)
+        if target.is_complete:
+            self._target = aot.AOTBackend.resolve("triton")(target).gpu_target()
+        else:
+            from triton.backends.amd.compiler import HIPOptions
+            from triton.backends.compiler import GPUTarget
+
+            self._target = GPUTarget("hip", self._arch, HIPOptions(arch=self._arch).warp_size)
 
         recorded = self._recorded
 
@@ -52,17 +63,39 @@ class TritonIsaExtractor(IsaExtractor, name="triton"):
         CompiledKernel.launch_metadata = lambda kernel, grid, stream, *args: None
 
     def _built(self, runnable: Runnable) -> None:
-        from triton.backends.amd.driver import HIPDriver
-        from triton.backends.compiler import GPUTarget
-        from triton.backends.driver import GPUDriver
+        import torch
+        from triton.backends.amd.driver import ty_to_cpp
+        from triton.backends.driver import DriverBase
         from triton.runtime import driver
 
-        if not HIPDriver.is_active():
-            compile_only = HIPDriver.__new__(HIPDriver)
-            GPUDriver.__init__(compile_only)
-            driver.set_active(compile_only)
-        target = GPUTarget("hip", self._arch, 64)
-        driver.active.get_current_target = lambda: target
+        if torch.cuda.is_available():
+            if driver.active.get_current_target() != self._target:
+                raise ValueError(f"the active Triton target differs from {self._target}")
+            return
+
+        target = self._target
+
+        class OfflineDriver(DriverBase):
+            map_python_to_cpp_type = staticmethod(ty_to_cpp)
+
+            def is_active(self):
+                return True
+
+            def get_current_target(self):
+                return target
+
+            def get_active_torch_device(self):
+                return torch.device("cpu")
+
+            get_current_device = get_active_torch_device
+
+            def get_current_stream(self, device):
+                return None
+
+            def get_benchmarker(self):
+                raise RuntimeError("offline Triton compilation cannot benchmark kernels")
+
+        driver.set_active(OfflineDriver())
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
         launches = []

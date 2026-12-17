@@ -72,7 +72,7 @@ E2E_SUMMARY_FIELDS = (
 )
 SERVED_REASON = "served"
 KERNEL_AREA_PARTS = 2
-VALIDATION_REPORTS_GLOBS = ("validation-check-cpu-*/report.json", "validation-report-*/report.json")
+VALIDATION_REPORTS_GLOB = "validation-report-*/report.json"
 VALIDATION_FAILED_TITLE = "Release validation failed on {branch} at {commit}"
 DOCKER_HUB_TAGS_URL = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
 RAW_GITHUB_FILE_URL = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
@@ -350,26 +350,10 @@ def summarize_kernels(snapshot):
 
 def summarize_validation_reports(artifacts, commit):
     reports = []
-    paths = (
-        sorted(path for pattern in VALIDATION_REPORTS_GLOBS for path in Path(artifacts).glob(pattern))
-        if artifacts
-        else []
-    )
-    # A run lists every attempt's artifacts, named `<job>-<attempt>`. A rerun replaces the reports of the
-    # jobs it ran again; the jobs it did not rerun keep theirs from the earlier attempt.
-    newest = {
-        path.parent.name.rpartition("-")[0]: path
-        for path in sorted(paths, key=lambda path: int(path.parent.name.rpartition("-")[2]))
-    }
-    for path in sorted(newest.values()):
+    for path in sorted(Path(artifacts).glob(VALIDATION_REPORTS_GLOB)) if artifacts else []:
         report = json.loads(path.read_text())
         validators = report.get("validators") or []
-        records = [
-            record
-            for validator in validators
-            if validator["name"] == "bench"
-            for record in validator.get("records") or []
-        ]
+        records = [record for validator in validators for record in validator.get("records") or []]
         reports.append(
             {
                 "artifact": path.parent.name,

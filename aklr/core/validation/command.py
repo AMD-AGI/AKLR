@@ -21,7 +21,6 @@ from aklr.core.validation.validators import (
     Validator,
     VerifyValidator,
 )
-from aklr.core.validation.validators.validation_scope import schema_weight
 
 __all__ = ["DEFAULT_REPORT_DIR", "main"]
 
@@ -39,21 +38,11 @@ def main(argv: Sequence[str]) -> int:
         help=f"which of {','.join(Validator.names())} to run, comma-separated, each on its own (default: all)",
     )
     parser.add_argument("--devices", help="0-7 or 0,2,5")
-    parser.add_argument(
-        "--workers",
-        type=int,
-        help="sanitize and verify extract and judge this many workloads at once (default: up to 96)",
-    )
+    parser.add_argument("--workers", type=int, help="parallel workers for sanitize and verify")
     parser.add_argument(
         "--under", metavar="DIR", help="only the schemas under DIR, such as aklr/plugins/aiter"
     )
     parser.add_argument("--exclude", metavar="DIR", help="not the schemas under DIR")
-    parser.add_argument(
-        "--shard",
-        type=_shard,
-        metavar="INDEX/COUNT",
-        help="only shard INDEX (from 0) of COUNT of the schemas, split by the workloads of their kernels",
-    )
     parser.add_argument(
         "--no-timing",
         action="store_true",
@@ -89,13 +78,6 @@ def main(argv: Sequence[str]) -> int:
             scope = scope.under(args.under)
         if args.exclude is not None:
             scope = scope.under(args.exclude, inside=False)
-        if args.shard is not None:
-            index, count = args.shard
-            scope = scope.shard(index, count)
-            Progress().write(
-                f"shard {index} of {count}: {len(scope.bench_paths)} bench paths,"
-                f" {sum(map(schema_weight, scope.bench_paths))} workloads"
-            )
         validators: list[Validator] = []
         for validator_type in validator_types:
             if validator_type is AuditValidator:
@@ -130,10 +112,3 @@ def main(argv: Sequence[str]) -> int:
     report.write_schemas(scope.root, args.out / "schemas")
     print(f"validation {report.conclusion}: {args.out / 'report.md'}")
     return report.exit_code
-
-
-def _shard(text: str) -> tuple[int, int]:
-    index, _, count = text.partition("/")
-    if not (index.isdecimal() and count.isdecimal() and int(index) < int(count)):
-        raise argparse.ArgumentTypeError(f"expected INDEX/COUNT with 0 <= INDEX < COUNT, not {text!r}")
-    return int(index), int(count)

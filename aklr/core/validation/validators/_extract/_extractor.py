@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import ctypes
 import itertools
-import json
 import os
 import re
 import signal
@@ -26,13 +25,13 @@ if TYPE_CHECKING:
     from aklr.core.platform.device import DeviceTarget
     from aklr.core.runtime.builder import Runnable
     from aklr.core.validation.validators._extract._launch import KernelLaunch
+    from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
 __all__ = ["IsaExtractor"]
 
 
 class IsaExtractor(Registrable):
     LANGUAGE: ClassVar[str]
-    NEEDS_A_GPU: ClassVar[bool] = False
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         self._workloads = slice(int(first), int(first) + int(count))
@@ -92,33 +91,41 @@ class IsaExtractor(Registrable):
             }
         return fields | capsule
 
-    def extract_workloads(self, emulated: bool = False) -> None:
+    def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
         import torch
 
-        from aklr.core.contract import locate, semantics
+        from aklr.core.contract import semantics
+        from aklr.core.runtime.builder import BuilderRegistry
+
+        call = workload.assemble_call(workload.draw("trial 0", device), device)
+        call.update(tensors)
+        contract, point = workload.contract, workload.point
+        for name in contract.allocated_outputs:
+            dtype = semantics.torch_dtypes(point.dtypes[name])[0]
+            call[name] = torch.empty(contract.storage_shape_of(name, point), dtype=dtype, device=device)
+        tensors.update((name, value) for name, value in call.items() if torch.is_tensor(value))
+        runnable = BuilderRegistry.get_instance().build(workload.schema)
+        self._built(runnable)
+        runnable(**call)
+
+    def extract_workloads(self, *, emulated: bool = False) -> None:
+        import torch
+
         from aklr.core.contract.registry import ContractRegistry
         from aklr.core.contract.spec import axes_text
-        from aklr.core.runtime.builder import BuilderRegistry
         from aklr.core.validation.validators._extract._extraction import (
             MANIFEST,
             PR_SET_PDEATHSIG,
             WORKLOAD_TIMEOUT_SECONDS,
             Extraction,
         )
-        from aklr.core.validation.validators._extract._index_draws import INDEX_DRAWS
-        from aklr.core.validation.validators.contract_workload import ContractWorkload
+        from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
         torch.set_num_threads(1)
-        data = self._schema_file.read_bytes()
-        package = locate.op_package_of(json.loads(data)["op_type"])
-        registry = ContractRegistry(locate.op_module(package, "contract").CONTRACTS)
-        schema = registry.parse_schema(data, self._schema_path)
-        contract = registry.get(schema.contract_id)
+        schema = ContractRegistry.default().parse_schema(self._schema_file.read_bytes(), self._schema_path)
         target = self.target(schema.kernel)
         self._arch = target.arch if target is not None else ""
         self._install(schema)
-        drawn_on_the_gpu = self._directory / INDEX_DRAWS
-        index_draws = torch.load(drawn_on_the_gpu) if drawn_on_the_gpu.is_file() else {}
         with (self._directory / MANIFEST).open("a", encoding="utf-8") as manifest:
             for workload in schema.workloads[self._workloads]:
                 child = os.fork()
@@ -146,10 +153,7 @@ class IsaExtractor(Registrable):
                     ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
                     signal.alarm(WORKLOAD_TIMEOUT_SECONDS)
                     device = "cuda" if torch.cuda.is_available() else "cpu"
-                    if device == "cpu":
-                        torch.cuda.current_stream = lambda device=None: None
-                        torch.cuda.current_device = lambda: 0
-                        torch._C._cuda_getCurrentRawStream = lambda index=0: 0
+                    contract = ContractRegistry.default().get(schema.contract_id)
                     self._where = self._directory / re.sub(r"[^\w=,.-]", "_", axes_text(workload.axes))
                     mutable = set(contract.mutable_tensors)
                     self._uninitialized = set(contract.allocated_outputs)
@@ -158,23 +162,7 @@ class IsaExtractor(Registrable):
                     try:
                         if emulated and device == "cpu":
                             raise RuntimeError("the emulated GPU is not available")
-                        with registry.as_default():
-                            drawn = ContractWorkload.of(schema, workload.axes)
-                        values = drawn.draw("trial 0", device)
-                        values |= {
-                            name: value.to(device)
-                            for name, value in index_draws.get(axes_text(workload.axes), {}).items()
-                        }
-                        call = drawn.assemble_call(values, device)
-                        for output in contract.allocated_outputs:
-                            dtype = semantics.torch_dtypes(drawn.point.dtypes[output])[0]
-                            call[output] = torch.empty(
-                                contract.storage_shape_of(output, drawn.point), dtype=dtype, device=device
-                            )
-                        tensors = {name: value for name, value in call.items() if torch.is_tensor(value)}
-                        runnable = BuilderRegistry.get_instance().build(schema)
-                        self._built(runnable)
-                        runnable(**call)
+                        self._invoke(ContractWorkload.of(schema, workload.axes), device, tensors)
                     except Exception as e:  # noqa: BLE001
                         message = " ".join(str(e).split())[:300]
                         failure = {"failure": f"extract: {type(e).__name__}: {message}"}

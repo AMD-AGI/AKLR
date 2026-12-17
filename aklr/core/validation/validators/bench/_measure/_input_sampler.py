@@ -30,38 +30,6 @@ class InputSampler:
     def sizes_of(self, trial: int) -> dict[str, int]:
         return self.axes | self.calls[trial]["axes"] if self.calls else self.axes
 
-    def draw_meta(self, trial: int) -> dict[str, Any]:
-        import torch
-
-        from aklr.core.contract import semantics
-
-        sizes = self.sizes_of(trial)
-        workload = ContractWorkload.of(self.schema, self.axes, sizes)
-        contract, point = workload.contract, workload.point
-        scalars = workload.workload_json.get("scalars", {})
-        inputs: dict[str, Any] = {}
-        for name in workload.schema.inputs:
-            if name in scalars:
-                inputs[name] = scalars[name]
-            elif name in workload.distributions:
-                dtype = semantics.torch_dtypes(point.dtypes[name])[0]
-                inputs[name] = torch.empty(
-                    contract.dtype_storage_shape_of(name, point), dtype=dtype, device="meta"
-                )
-        if self.calls:
-            from torch._subclasses.fake_tensor import FakeTensorMode
-
-            generator = torch.Generator().manual_seed(
-                WorkloadKey.seed(self.schema.name, sizes, f"trial {trial}")
-            )
-            with FakeTensorMode():
-                traced = traces.adapter(workload.schema, contract).tensors(self.calls[trial], generator)
-            inputs |= {
-                name: torch.empty_strided(t.shape, t.stride(), dtype=t.dtype, device="meta")
-                for name, t in traced.items()
-            }
-        return inputs
-
     def draw(self, trial: int, rank: int, device: Any) -> dict[str, Any]:
         return self.draw_group(trial, rank + 1, device)[rank]
 

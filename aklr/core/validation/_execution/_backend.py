@@ -95,12 +95,11 @@ class RunnerSupervisor:
             self._is_closing = True
             runners = (*self._active.values(), *self._idle.values())
             self._idle.clear()
-        with ThreadPoolExecutor(
-            max_workers=max(1, len(runners)),
-            thread_name_prefix="aklr-execution-runner-close",
-        ) as closer:
-            for runner in runners:
-                closer.submit(runner.close)
+        for runner in runners:
+            try:
+                runner.close()
+            except Exception:  # noqa: BLE001, S110
+                pass
         self._pool.shutdown(wait=True)
         shutil.rmtree(self._job_dir, ignore_errors=True)
 

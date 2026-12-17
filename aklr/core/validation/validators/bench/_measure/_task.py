@@ -7,23 +7,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract as Schema
 from aklr.core.validation._execution import RunnerCrashed, TaskTimeout
 from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
+from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 from aklr.core.validation.validators.bench._measure._op_bench import OpBench
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._result import WorkloadResult
-from aklr.core.validation.validators.contract_workload import ContractWorkload
 from aklr.core.validation.validators.report._finding import FindingCode, FindingRaised, Outcome
 from aklr.core.validation.validators.report._markdown import schema_short_name
 
 if TYPE_CHECKING:
     from aklr.core.validation._execution import ExecutionContext, ExecutionFuture
+    from aklr.core.validation.validators.bench._measure._input_sampler import InputSampler
     from aklr.core.validation.validators.bench._plan._plan import WorkloadPlan
 
 __all__ = ["BenchTask"]
@@ -72,6 +75,75 @@ class BenchTask:
         line = f"{schema_short_name(self.schema_path)}: {len(results)} workloads, {timed},"
         line += f" accuracy {len(results) - failed - unmeasured}/{len(results)} passed"
         return line + (f", {unmeasured} not measured" if unmeasured else "")
+
+    @staticmethod
+    def draw_meta(sampler: InputSampler, trial: int) -> dict[str, Any]:
+        import torch
+
+        from aklr.core.contract import semantics
+        from aklr.core.validation import traces
+        from aklr.core.validation.validators.workload_key import WorkloadKey
+
+        sizes = sampler.sizes_of(trial)
+        work = ContractWorkload.of(sampler.schema, sampler.axes, sizes)
+        scalars = work.workload_json.get("scalars", {})
+        inputs = {}
+        with torch.device("meta"):
+            for name in work.schema.inputs:
+                if name in scalars:
+                    inputs[name] = scalars[name]
+                elif name in work.distributions:
+                    shape = work.contract.dtype_storage_shape_of(name, work.point)
+                    dtype = semantics.torch_dtypes(work.point.dtypes[name])[0]
+                    inputs[name] = torch.empty(shape, dtype=dtype)
+            if sampler.calls:
+                adapter = traces.adapter(work.schema, work.contract)
+                seed = WorkloadKey.seed(work.schema.name, sizes, f"trial {trial}")
+                traced = adapter.tensors(sampler.calls[trial], torch.Generator().manual_seed(seed))
+                if not all(t.is_meta for t in traced.values()):
+                    raise RuntimeError("trace adapter needs real inputs")
+                inputs.update(traced)
+        return inputs
+
+    @staticmethod
+    def replay_inputs(inputs: dict[str, Any], device: Any) -> dict[str, Any]:
+        import torch
+
+        return {
+            name: torch.empty_like(value, device=device) if torch.is_tensor(value) else value
+            for name, value in inputs.items()
+        }
+
+    def calls(self, *, role: str) -> Iterator[tuple[str, Callable[[], object]]]:
+        import torch
+
+        from aklr.core.runtime.dispatch import KernelDispatcher
+
+        device = torch.device("cuda", 0)
+        with torch.no_grad():
+            if role == "baseline":
+                self.bench_type.setup(self.schema)
+            if role == "candidate":
+                candidate = BuiltKernel.build(self.schema, device)
+            else:
+                candidate = BuiltKernel(self.schema, KernelDispatcher(self.schema), device)
+            bench = self.bench_type(self.schema_path, candidate, self.profile, device)
+            for workload in self.workloads:
+                sampler = bench.sampler(workload)
+                for trial in range(sampler.num_trials(1)):
+                    yield str(workload.key), partial(self._call, bench, sampler, workload, trial, role)
+
+    def _call(
+        self, bench: OpBench, sampler: InputSampler, workload: WorkloadPlan, trial: int, role: str
+    ) -> None:
+        sizes = sampler.sizes_of(trial)
+        inputs = self.replay_inputs(self.draw_meta(sampler, trial), bench.device)
+        if role == "candidate":
+            call = bench.candidate.bind(inputs, workload.key.axes, sizes)
+        else:
+            call = workload.opponent.bind(bench, inputs, workload.key, sizes)
+        if call is not None:
+            call()
 
     def run(self, context: ExecutionContext) -> str:
         import torch

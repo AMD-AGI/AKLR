@@ -12,6 +12,7 @@ import operator
 import re
 import shutil
 import struct
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,7 @@ from aklr.core.validation.validators._extract._launch import KernelLaunch, alloc
 
 if TYPE_CHECKING:
     from aklr.core.contract.op import OpContract
+    from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
 __all__ = ["FlyDSLIsaExtractor"]
 
@@ -107,6 +109,61 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             "FLYDSL_DUMP_DIR": str(directory / "flydsl_dump"),
             "FLYDSL_RUNTIME_ENABLE_CACHE": "0",
         }
+
+    def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
+        import torch
+
+        from aklr.core.contract import semantics
+        from aklr.core.validation.validators._extract._launch import CAPSULE_LIMIT_BYTES
+
+        contract, point = workload.contract, workload.point
+        variant = contract.layout_variants.by_name[point.layout_variant_name]
+        weights = {}
+        for name, distribution in workload.distributions.items():
+            spec = contract.inputs[name]
+            if spec.lifetime != "weight" or spec.mutable or distribution["kind"] != "finite":
+                continue
+            layout = variant.layouts.get(name)
+            if layout is not None and not isinstance(layout, semantics.RowMajor):
+                continue
+            dtype = semantics.torch_dtypes(point.dtypes[name])[0]
+            shape = contract.dtype_storage_shape_of(name, point)
+            if dtype.is_floating_point and math.prod(shape) * dtype.itemsize > CAPSULE_LIMIT_BYTES:
+                weights[name] = torch.empty(shape, dtype=dtype, device=device)
+        if not weights:
+            return super()._invoke(workload, device, tensors)
+        for fact in variant.detect_facts:
+            fact.location.set_on_tensor(weights, fact.name, fact.expected_value)
+        tensors.update(weights)
+        remaining = {name: spec for name, spec in workload.distributions.items() if name not in weights}
+        pending = {id(tensor): name for name, tensor in weights.items()}
+
+        def read(value):
+            if isinstance(value, (list, tuple, dict)):
+                for item in value.values() if isinstance(value, dict) else value:
+                    read(item)
+            elif id(value) in pending:
+                name = pending[id(value)]
+                one = replace(workload, distributions={name: workload.distributions[name]})
+                value.copy_(one.draw("trial 0", device)[name])
+                del pending[id(value)]
+
+        class DrawOnRead(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if pending and func not in (
+                    torch.Tensor.data_ptr,
+                    torch.Tensor.numel,
+                    torch.Tensor.shape.__get__,
+                    torch.Tensor.stride,
+                    torch.Tensor.dtype.__get__,
+                    torch.Tensor.device.__get__,
+                ):
+                    read(args)
+                    read(kwargs)
+                return func(*args, **(kwargs or {}))
+
+        with DrawOnRead():
+            super()._invoke(replace(workload, distributions=remaining), device, tensors)
 
     def _install(self, schema: OpContract) -> None:
         from flydsl._mlir import ir

@@ -9,8 +9,6 @@ __all__ = ["MhcFusedPostPreBaseline", "MhcPostBaseline", "MhcPreBaseline"]
 
 
 class MhcPreBaseline(OpBaseline):
-    aiter_modules = ("module_mhc",)
-
     def baseline(
         self,
         *,
@@ -54,8 +52,6 @@ class MhcPreBaseline(OpBaseline):
 
 
 class MhcPostBaseline(OpBaseline):
-    aiter_modules = ("module_mhc",)
-
     def baseline(self, *, x, residual, post_mix, comb_mix, out_dtype=None, out=None):
         """aiter's mHC post, into ``out``; ``out`` is ``residual``'s shape and dtype."""
         from aiter.ops.mhc import mhc_post
@@ -67,8 +63,6 @@ class MhcPostBaseline(OpBaseline):
 
 
 class MhcFusedPostPreBaseline(OpBaseline):
-    aiter_modules = ("module_mhc",)
-
     def baseline(
         self,
         *,

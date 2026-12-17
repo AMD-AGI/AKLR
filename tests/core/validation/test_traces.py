@@ -145,7 +145,6 @@ class Trials:
                 }
             )
         future: Future = Future()
-        future.devices, future.run_secs = ("cuda:0",), None
         future.set_result(json.dumps(results))
         return future
 

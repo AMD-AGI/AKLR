@@ -8,9 +8,7 @@ from threading import Event, Lock, Thread
 
 import pytest
 
-from aklr.core.aot.async_compile import AsyncCompile, ProcessResult, available_resources, default_workers
-
-GIB = 2**30
+from aklr.core.aot.async_compile import AsyncCompile, ProcessResult
 
 
 def test_submit_returns_a_future_holding_the_result_after_wait():
@@ -300,60 +298,6 @@ def test_a_subprocess_timeout_is_cut_to_what_the_budget_leaves():
         )
     assert future.result().timed_out
     assert time.monotonic() - started < 20
-
-
-AFFINITY = len(os.sched_getaffinity(0))
-
-
-@pytest.mark.parametrize(
-    ("files", "budget"),
-    [
-        ({"cpu.max": "200000 100000\n", "memory.max": "68719476736\n"}, (min(AFFINITY, 2), 64 * GIB)),
-        ({"cpu.max": "max 100000\n", "memory.max": "max\n"}, (AFFINITY, 512 * GIB)),
-        (
-            {
-                "cpu/cpu.cfs_quota_us": "150000\n",
-                "cpu/cpu.cfs_period_us": "100000\n",
-                "memory/memory.limit_in_bytes": "34359738368\n",
-            },
-            (1, 32 * GIB),
-        ),
-        (
-            {
-                "cpu/cpu.cfs_quota_us": "-1\n",
-                "cpu/cpu.cfs_period_us": "100000\n",
-                "memory/memory.limit_in_bytes": "9223372036854771712\n",
-            },
-            (AFFINITY, 512 * GIB),
-        ),
-        ({"cpu.max": "garbled\n", "memory.max": "unknown\n"}, (AFFINITY, 512 * GIB)),
-        ({}, (AFFINITY, 512 * GIB)),
-    ],
-    ids=[
-        "cgroup v2 limits",
-        "cgroup v2 unlimited",
-        "cgroup v1 limits",
-        "cgroup v1 unlimited",
-        "unreadable",
-        "no cgroup",
-    ],
-)
-def test_the_cpus_and_memory_are_the_tightest_known_limits(tmp_path, files, budget):
-    for name, text in files.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text)
-    meminfo = tmp_path / "meminfo"
-    meminfo.write_text(f"MemTotal: {1024 * GIB // 1024} kB\nMemAvailable: {512 * GIB // 1024} kB\n")
-    assert available_resources(tmp_path, meminfo) == budget
-
-
-@pytest.mark.parametrize(
-    ("cpus", "memory", "workers"),
-    [(64, 1024 * GIB, 8), (32, 1024 * GIB, 4), (64, 40 * GIB, 2), (4, 512 * GIB, 1), (2, 1 * GIB, 1)],
-    ids=["cpu bound", "32 cpus", "memory bound", "few cpus", "at least one"],
-)
-def test_the_default_workers_fit_the_cpus_and_memory(cpus, memory, workers):
-    assert default_workers(cpus, memory) == workers
 
 
 def test_cancelled_queued_work_does_not_block_the_next_submission():

@@ -471,3 +471,80 @@ def test_load_checks_each_directory_before_following_parent_components(tmp_path,
         load(artifact, caches(link / suffix), MI355X)
     assert files_under(outside) == {"dir/sentinel"}
     assert (outside / "dir/sentinel").read_text() == "original"
+
+
+def test_public_api_writes_unversioned_manifests_and_reads_previous_archives(tmp_path, built):
+    from aklr.core import aot
+
+    source, artifact = built
+    aot.save(artifact, caches(source), MI355X)
+    manifest = read_manifest(artifact)
+    assert "format" not in manifest
+    manifest["format"] = 3
+    manifest["binding"]["key_env"]["AITER_MAX_JOBS"] = hashlib.sha256(b"2").hexdigest()
+    (artifact / "manifest.json").write_text(json.dumps(manifest))
+    assert aot.load(artifact, caches(tmp_path / "restored"), MI355X).placed == 5
+    manifest["format"] = 99
+    (artifact / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ArtifactError):
+        aot.load(artifact, caches(tmp_path / "other"), MI355X)
+
+
+def test_missing_parent_before_dotdot_cannot_hide_a_symlink(tmp_path, built):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    outside = tmp_path / "outside"
+    write(outside, {"sentinel": "original"})
+    link = tmp_path / "link"
+    link.symlink_to(outside)
+    missing = tmp_path / "missing"
+    with pytest.raises(ArtifactError, match="symlink"):
+        load(artifact, caches(missing / ".." / "link" / "cache"), MI355X)
+    assert not missing.exists()
+    assert files_under(outside) == {"sentinel"}
+    assert (outside / "sentinel").read_text() == "original"
+    loaded = load(artifact, caches(missing / ".." / "valid"), MI355X)
+    assert loaded.placed == 5
+    assert (tmp_path / "valid/aiter-jit/module_gemm.so").read_text() == "module"
+
+
+def test_missing_parent_cannot_hide_an_occupied_cache(tmp_path, built):
+    source, artifact = built
+    save(artifact, caches(source), MI355X)
+    existing = tmp_path / "existing"
+    write(existing, {"triton/sentinel": "original"})
+    with pytest.raises(ArtifactError, match="already holds files"):
+        load(artifact, caches(tmp_path / "missing" / ".." / "existing"), MI355X)
+    assert files_under(existing) == {"triton/sentinel"}
+    assert (existing / "triton/sentinel").read_text() == "original"
+
+
+def test_explicit_compute_unit_count_is_bound_to_the_artifact(tmp_path, built, monkeypatch):
+    source, artifact = built
+    monkeypatch.setenv("CU_NUM", "128")
+    save(artifact, caches(source), MI355X)
+    monkeypatch.setenv("CU_NUM", "256")
+    with pytest.raises(ArtifactError, match="CU_NUM"):
+        load(artifact, caches(tmp_path / "new"), MI355X)
+
+
+def test_build_parallelism_does_not_change_cache_compatibility(tmp_path, built, monkeypatch):
+    source, artifact = built
+    monkeypatch.setenv("AITER_MAX_JOBS", "2")
+    save(artifact, caches(source), MI355X)
+    monkeypatch.setenv("AITER_MAX_JOBS", "1")
+    assert load(artifact, caches(tmp_path / "restored"), MI355X).placed == 5
+
+
+def test_failed_save_allows_retry_into_the_same_directory(built, monkeypatch):
+    source, artifact = built
+    with monkeypatch.context() as patch:
+
+        def fail(*args, **kwargs):
+            raise OSError("interrupted")
+
+        patch.setattr(tarfile.TarFile, "addfile", fail)
+        with pytest.raises(ArtifactError, match="interrupted"):
+            save(artifact, caches(source), MI355X)
+    assert not files_under(artifact)
+    assert save(artifact, caches(source), MI355X).files == 5

@@ -14,14 +14,18 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-import aklr.core.aot.compiler as compiler_module
-from aklr.core.aot.compiler import Compiler, CompileResult, CompileTask
-from aklr.core.contract.baseline import OpBaseline
+from aklr.core import aot
+from aklr.core.aot import CompileOutcome, CompileTask
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.runtime.builder import HipBuilder
 from aklr.core.runtime.dispatch import DispatchTable, FallbackReason, KernelDispatcher
 from tests.op_case import GEMM_KERNEL_SOURCE, HIP_GEMM_KERNEL_SOURCE, OpCase
+
+AiterBackend = aot.AOTBackend.resolve("aiter")
+FlyDSLBackend = aot.AOTBackend.resolve("flydsl")
+HipBackend = aot.AOTBackend.resolve("hip")
+TritonBackend = aot.AOTBackend.resolve("triton")
 
 MI355X = DeviceTarget.from_names("gfx950", "MI355X")
 REPOSITORY = Path(__file__).resolve().parents[3]
@@ -31,25 +35,23 @@ AOT = REPOSITORY / "aklr/core/aot"
 def test_importing_and_constructing_a_compiler_loads_no_torch_triton_aiter_or_validation():
     code = (
         "import sys\n"
-        "import aklr.core.aot\n"
-        "import aklr.core.aot.compiler, aklr.core.aot.async_compile, aklr.core.aot.artifacts\n"
-        "from aklr.core.aot import Compiler\n"
+        "from aklr.core import aot\n"
+        "AiterBackend = aot.AOTBackend.resolve('aiter')\n"
         "from aklr.core.platform.device import DeviceTarget\n"
-        "Compiler(DeviceTarget.from_names('gfx950', 'MI355X'))\n"
+        "AiterBackend(DeviceTarget.from_names('gfx950', 'MI355X'))\n"
         "print(sorted(m for m in ('torch', 'triton', 'aiter', 'aklr.core.validation') if m in sys.modules))\n"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "[]"
 
 
-def test_the_aot_package_is_three_modules_naming_no_op_and_warming_no_dispatch():
-    assert sorted(path.name for path in AOT.glob("*.py")) == [
-        "__init__.py",
-        "artifacts.py",
-        "async_compile.py",
-        "compiler.py",
-    ]
-    text = "\n".join(path.read_text() for path in AOT.glob("*.py"))
+def test_registered_backends_are_independent_of_validation_and_dispatch():
+    assert set(aot.AOTBackend.names()) == {"triton", "flydsl", "hip", "aiter"}
+    assert "backends" not in vars(aot)
+    assert importlib.util.find_spec("aklr.core.aot.backends") is None
+    assert "Compiler" not in vars(aot)
+    assert not (AOT / "compiler.py").exists()
+    text = "\n".join(path.read_text() for path in AOT.rglob("*.py"))
     for word in (
         "mega_moe",
         "max_tokens_per_rank",
@@ -71,12 +73,12 @@ def test_the_aot_package_is_three_modules_naming_no_op_and_warming_no_dispatch()
 
 @pytest.mark.parametrize(
     "target",
-    [DeviceTarget.from_names("gfx942", "MI300X"), DeviceTarget.from_names("gfx950", None), DeviceTarget()],
-    ids=["other gpu", "no hardware", "unknown"],
+    [DeviceTarget.from_names(None, "MI300X"), DeviceTarget.from_names("gfx950", None), DeviceTarget()],
+    ids=["no arch", "no hardware", "unknown"],
 )
 def test_a_compiler_is_only_for_a_target_it_supports(target):
-    with pytest.raises(ValueError, match=r"only for gfx950/MI355X"):
-        Compiler(target)
+    with pytest.raises(ValueError, match="complete"):
+        aot.compile([], target=target)
 
 
 def test_a_hip_kernel_compiled_ahead_is_the_library_its_first_call_on_the_gpu_loads(
@@ -84,24 +86,24 @@ def test_a_hip_kernel_compiled_ahead_is_the_library_its_first_call_on_the_gpu_lo
 ):
     source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_reuse")
     schema = OpCase.of("gemm@1.0").schema(source, language="hip")
-    compiler = Compiler(MI355X)
-    result = compiler.compile_hip(schema)
+    compiler = HipBackend(MI355X)
+    result = compiler.compile(schema)
     assert (result.backend, result.status, result.written, result.reused) == ("hip", "compiled", 1, 0)
-    again = compiler.compile_hip(schema)
+    again = compiler.compile(schema)
     assert (again.backend, again.status, again.written, again.reused) == ("hip", "cached", 0, 1)
 
     monkeypatch.setattr(DeviceTarget, "current", classmethod(lambda cls, device=None: MI355X))
     runnable = HipBuilder().build(schema)
-    assert Path(runnable.metadata.misc["library"]).name == f"{compiler.hip_package(schema)}.so"
-    assert hip_compiler == [compiler.hip_package(schema)]
+    assert Path(runnable.metadata.misc["library"]).name == f"{compiler.package(schema)}.so"
+    assert hip_compiler == [compiler.package(schema)]
 
 
 def test_a_kernel_in_another_language_has_no_hip_package_to_compile(hip_compiler):
     schema = OpCase.of("gemm@1.0").schema()
-    compiler = Compiler(MI355X)
-    assert compiler.hip_package(schema) is None
+    compiler = HipBackend(MI355X)
+    assert compiler.package(schema) is None
     with pytest.raises(ValueError, match=r"not a hip kernel"):
-        compiler.compile_hip(schema)
+        compiler.compile(schema)
     assert hip_compiler == []
 
 
@@ -111,7 +113,7 @@ def test_a_hip_kernel_compiles_ahead_only_if_its_targets_match_the_compilers(hip
     other = DeviceTarget.from_names("gfx942", "MI300X")
     schema = schema.model_copy(update={"kernel": schema.kernel.model_copy(update={"targets": (other,)})})
     with pytest.raises(ValueError, match=r"gfx942/MI300X.*not gfx950/MI355X"):
-        Compiler(MI355X).compile_hip(schema)
+        HipBackend(MI355X).compile(schema)
     assert hip_compiler == []
 
 
@@ -145,11 +147,11 @@ def test_a_triton_kernel_compiled_ahead_is_tritons_own_compile_of_it_for_the_tar
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "direct"))
     direct = triton.compile(zero_source(), target=GPUTarget("hip", "gfx950", 64), options=options)
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "ahead"))
-    kernel, cached = Compiler(MI355X).compile_triton(zero_source(), options=options)
+    kernel, cached = TritonBackend(MI355X).compile(zero_source(), options=options)
     assert not cached
     assert kernel.hash == direct.hash
 
-    same_arch, hit = Compiler(MI355X).compile_triton(zero_source(), options={**options, "arch": "gfx950"})
+    same_arch, hit = TritonBackend(MI355X).compile(zero_source(), options={**options, "arch": "gfx950"})
     assert hit and same_arch.hash == direct.hash
     assert kernel.asm["hsaco"] == direct.asm["hsaco"]
     assert kernel.asm["hsaco"].startswith(b"\x7fELF")
@@ -173,7 +175,7 @@ def test_a_triton_kernel_compiles_ahead_for_no_arch_but_the_targets(
     if override:
         monkeypatch.setenv("TRITON_OVERRIDE_ARCH", override)
     with pytest.raises(ValueError, match=r"gfx942.*only for gfx950"):
-        Compiler(MI355X).compile_triton(zero_source(), options=options)
+        TritonBackend(MI355X).compile(zero_source(), options=options)
     assert not any(tmp_path.iterdir())
 
 
@@ -181,11 +183,11 @@ def test_a_triton_kernel_compiles_ahead_once_for_each_constexpr_specialization_a
     zero_source, monkeypatch, tmp_path
 ):
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path))
-    compiler = Compiler(MI355X)
-    base, _ = compiler.compile_triton(zero_source(), options={"num_warps": 4})
-    block, _ = compiler.compile_triton(zero_source(block=64), options={"num_warps": 4})
-    undivisible, _ = compiler.compile_triton(zero_source(divisible=False), options={"num_warps": 4})
-    warps, _ = compiler.compile_triton(zero_source(), options={"num_warps": 8})
+    compiler = TritonBackend(MI355X)
+    base, _ = compiler.compile(zero_source(), options={"num_warps": 4})
+    block, _ = compiler.compile(zero_source(block=64), options={"num_warps": 4})
+    undivisible, _ = compiler.compile(zero_source(divisible=False), options={"num_warps": 4})
+    warps, _ = compiler.compile(zero_source(), options={"num_warps": 8})
 
     assert len({kernel.hash for kernel in (base, block, undivisible, warps)}) == 4
     assert "end = 32 : i32" in base.asm["ttir"]
@@ -234,8 +236,8 @@ def compile_add(compiler, kernel, *, dtype=torch.float32, n=1024, stride=1, bloc
     x = TensorSpec(dtype, [n], addr_x)
     y = TensorSpec(dtype, [n], 0)
     out = TensorSpec(dtype, [n], 0)
-    source, options = compiler.triton_source(kernel, x, y, out, n, stride, BLOCK=block, num_warps=num_warps)
-    return compiler.compile_triton(source, options=options)
+    source, options = compiler.source(kernel, x, y, out, n, stride, BLOCK=block, num_warps=num_warps)
+    return compiler.compile(source, options=options)
 
 
 def ast_source(kernel, *, dtype="fp32", n=1024, block=256, aligned=(0, 1, 2)):
@@ -254,9 +256,9 @@ def ast_source(kernel, *, dtype="fp32", n=1024, block=256, aligned=(0, 1, 2)):
 
 
 def test_a_launch_compiled_on_the_cpu_specializes_as_tritons_jit_on_the_gpu_and_files_its_group(add_kernel):
-    compiler = Compiler(MI355X)
+    compiler = TritonBackend(MI355X)
     launched, first_hit = compile_add(compiler, add_kernel.fn)
-    explicit, second_hit = compiler.compile_triton(ast_source(add_kernel.fn), options={"num_warps": 4})
+    explicit, second_hit = compiler.compile(ast_source(add_kernel.fn), options={"num_warps": 4})
     assert (first_hit, second_hit) == (False, True)
     assert launched.hash == explicit.hash
     assert (launched.metadata.target.arch, launched.metadata.target.warp_size) == ("gfx950", 64)
@@ -270,7 +272,7 @@ def test_a_launch_compiled_on_the_cpu_specializes_as_tritons_jit_on_the_gpu_and_
 def test_a_launch_compiled_again_in_a_new_jit_function_hits_the_cache_at_once(add_kernel):
     import triton
 
-    compiler = Compiler(MI355X)
+    compiler = TritonBackend(MI355X)
     first, hit1 = compile_add(compiler, add_kernel.fn)
     _, hit2 = compile_add(compiler, triton.jit(add_kernel.fn.fn))
     started = time.perf_counter()
@@ -295,13 +297,13 @@ def test_a_launch_compiled_again_in_a_new_jit_function_hits_the_cache_at_once(ad
     ids=["shape", "dtype", "constexpr", "unaligned pointer", "stride other than 1", "num_warps"],
 )
 def test_each_axis_of_a_launch_compiles_its_own_specialization(add_kernel, change, explicit):
-    compiler = Compiler(MI355X)
+    compiler = TritonBackend(MI355X)
     base, base_hit = compile_add(compiler, add_kernel.fn)
     changed, changed_hit = compile_add(compiler, add_kernel.fn, **change)
     assert (base_hit, changed_hit) == (False, False)
     assert changed.hash != base.hash
     if explicit is not None:
-        exp, exp_hit = compiler.compile_triton(ast_source(add_kernel.fn, **explicit))
+        exp, exp_hit = compiler.compile(ast_source(add_kernel.fn, **explicit))
         assert exp_hit and changed.hash == exp.hash
     assert [hit for _, hit in add_kernel.compiles] == [False, False] + [True] * (explicit is not None)
 
@@ -309,7 +311,7 @@ def test_each_axis_of_a_launch_compiles_its_own_specialization(add_kernel, chang
 def test_same_shape_different_specializations_all_compile_distinct_triton_artifacts(add_kernel):
     """Same shape (n=1024) under different dtype, stride, alignment, constexpr and num_warps produces 6
     distinct HSACOs matching Triton's native specialization."""
-    compiler = Compiler(MI355X)
+    compiler = TritonBackend(MI355X)
     variants = [
         {},
         {"dtype": torch.bfloat16},
@@ -323,173 +325,16 @@ def test_same_shape_different_specializations_all_compile_distinct_triton_artifa
     assert len(list(add_kernel.cache.rglob("add.hsaco"))) == len(variants)
 
 
-class StandIn(OpBaseline):
-    def baseline(self, **call):
-        raise NotImplementedError
+def test_a_launch_compiled_ahead_says_whether_tritons_cache_held_it(add_kernel):
+    from triton.runtime.jit import MockTensor
 
-
-class TwoModules(StandIn):
-    aiter_modules = ("module_a", "module_shared")
-
-
-class ThreeModules(StandIn):
-    aiter_modules = ("module_b", "module_shared", "module_c")
-
-
-class OnOneRank(StandIn):
-    def aot_modules(self, schema, ranks):
-        return ("module_single",) if ranks == 1 else ()
-
-
-def baselined(baseline):
-    return SimpleNamespace(baseline=baseline)
-
-
-def test_the_aiter_modules_of_several_baselines_build_each_once_each_baselines_heaviest_first():
-    schemas = [
-        baselined(TwoModules()),
-        baselined(ThreeModules()),
-        baselined(StandIn()),
-        baselined(TwoModules()),
-    ]
-    modules = Compiler(MI355X).aiter_modules(schemas, ranks_of=lambda schema: 1)
-    assert modules == ["module_a", "module_b", "module_shared", "module_c"]
-
-
-def test_a_baseline_names_its_aiter_modules_for_the_ranks_it_runs_on():
-    compiler = Compiler(MI355X)
-    assert compiler.aiter_modules([baselined(OnOneRank())], ranks_of=lambda schema: 1) == ["module_single"]
-    assert compiler.aiter_modules([baselined(OnOneRank())], ranks_of=lambda schema: 8) == []
-    assert StandIn().aot_modules(None, 1) == () and StandIn().aot_commands(None, {}, 8) == ()
-
-
-def mega_moe_on(ranks):
-    """A toy MegaMoE schema on ``ranks``, at DeepSeek-V4-Pro's shape."""
-    case = OpCase.of("mega_moe@1.0")
-    axes = {"model_dim": 7168, "n_experts": 48, "topk": 6, "inter_dim": 3072}
-    attrs = case.point.attrs | {"ep_size": ranks}
-    return OpCase(case.point.model_copy(update={"attrs": attrs, "axes": case.point.axes | axes})).schema()
-
-
-def test_the_mega_moe_baseline_builds_the_aiter_modules_of_its_fused_moe_fallback_only_on_one_rank():
-    compiler = Compiler(MI355X)
-    fused_moe = ["module_moe_asm", "module_quant", "module_moe_opus", "module_moe_fmoe_asm"]
-    assert compiler.aiter_modules([OpCase.of("mega_moe@1.0").schema()]) == fused_moe
-    assert compiler.aiter_modules([mega_moe_on(8)]) == []
-
-
-def test_the_mega_moe_baseline_compiles_ahead_by_aiters_aot_at_its_point_capacity_and_quant(monkeypatch):
-    schema = mega_moe_on(8)
-    compiler = Compiler(MI355X)
-    (command,) = compiler.aot_commands(schema, schema.workloads[0].axes, 8)
-    assert command == (
-        sys.executable,
-        *("-m", "aiter.aot.flydsl.mega_moe", "--world-size", "8", "--experts-per-rank", "48", "--topk", "6"),
-        *("--model-dim", "7168", "--inter-dim", "3072", "--swiglu-limit", "10.0", "--mtpr", "8192"),
-        *("--quant", "a8w4"),
-    )
-    monkeypatch.setattr(type(schema.baseline), "max_tokens_per_rank", 4096)
-    monkeypatch.setattr(type(schema.baseline), "quant", "a4w4")
-    (command,) = compiler.aot_commands(schema, schema.workloads[0].axes, 8)
-    assert command[-4:] == ("--mtpr", "4096", "--quant", "a4w4")
-
-
-@pytest.mark.parametrize(
-    ("schema", "ranks"),
-    [(OpCase.of("gemm@1.0").schema(), 1), (mega_moe_on(1), 1), (mega_moe_on(2), 2)],
-    ids=["another baseline", "one rank", "two ranks"],
-)
-def test_only_the_mega_moe_baseline_on_8_ranks_has_an_aot_command(schema, ranks):
-    assert Compiler(MI355X).aot_commands(schema, schema.workloads[0].axes, ranks) == []
-
-
-@pytest.fixture
-def aiter_build(monkeypatch, tmp_path):
-    """aiter's jit dir a temporary directory, and its module build writing only the library. The names built."""
-    core = pytest.importorskip("aiter.jit.core")
-    built = []
-
-    def build_module(*, md_name, srcs, **_):
-        assert srcs
-        built.append(md_name)
-        (tmp_path / f"{md_name}.so").touch()
-
-    monkeypatch.setattr(core, "get_user_jit_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(core, "build_module", build_module)
-    monkeypatch.setattr(
-        core, "get_module", lambda name: SimpleNamespace(__file__=str(tmp_path / f"{name}.so"))
-    )
-    monkeypatch.setenv("GPU_ARCHS", "gfx950")
-    return built
-
-
-def test_an_aiter_module_builds_once_into_aiters_jit_dir(aiter_build, tmp_path):
-    compiler = Compiler(MI355X)
-    first = compiler.compile_aiter_module("module_moe_asm")
-    again = compiler.compile_aiter_module("module_moe_asm")
-    assert (first.backend, first.status, first.written, first.reused) == ("aiter", "compiled", 1, 0)
-    assert (again.backend, again.status, again.written, again.reused) == ("aiter", "cached", 0, 1)
-    assert (tmp_path / "module_moe_asm.so").is_file()
-    assert aiter_build == ["module_moe_asm"]
-
-
-@pytest.mark.parametrize("existing", [False, True])
-def test_aiter_rejects_an_unloadable_library(aiter_build, tmp_path, monkeypatch, existing):
-    from aiter.jit import core
-
-    def reject(name):
-        raise ImportError(f"invalid library {name}")
-
-    if existing:
-        (tmp_path / "module_moe_asm.so").write_bytes(b"broken")
-    monkeypatch.setattr(core, "get_module", reject)
-    with pytest.raises(ImportError, match="invalid library module_moe_asm"):
-        Compiler(MI355X).compile_aiter_module("module_moe_asm")
-
-
-def test_an_aiter_module_whose_build_leaves_no_library_fails(aiter_build, monkeypatch):
-    from aiter.jit import core
-
-    monkeypatch.setattr(core, "build_module", lambda **_: None)
-    with pytest.raises(RuntimeError, match=r"aiter built module_moe_asm but no .*module_moe_asm.so"):
-        Compiler(MI355X).compile_aiter_module("module_moe_asm")
-
-
-@pytest.mark.parametrize(
-    ("name", "gpu_archs", "match"),
-    [
-        (
-            "module_not_in_aiter",
-            "gfx950",
-            r"aiter's optCompilerConfig.json has no module module_not_in_aiter",
-        ),
-        ("module_moe_asm", "gfx942", r"GPU_ARCHS is gfx942, not gfx950"),
-        ("module_moe_asm", "gfx942;gfx950", r"GPU_ARCHS is gfx942;gfx950, not gfx950"),
-    ],
-    ids=["unknown module", "another arch", "more archs"],
-)
-def test_an_aiter_module_builds_only_if_aiter_knows_it_and_only_for_the_target(
-    aiter_build, monkeypatch, name, gpu_archs, match
-):
-    monkeypatch.setenv("GPU_ARCHS", gpu_archs)
-    with pytest.raises(ValueError, match=match):
-        Compiler(MI355X).compile_aiter_module(name)
-    assert aiter_build == []
-
-
-def test_an_aiter_module_for_another_gpu_archs_is_refused_before_aiter_is_imported():
-    code = (
-        "import sys\n"
-        "from aklr.core.aot import Compiler\n"
-        "from aklr.core.platform.device import DeviceTarget\n"
-        "try:\n"
-        "    Compiler(DeviceTarget.from_names('gfx950', 'MI355X')).compile_aiter_module('module_moe_asm')\n"
-        "except ValueError as error:\n"
-        "    print(error, 'aiter' in sys.modules)\n"
-    )
-    env = {**os.environ, "GPU_ARCHS": "gfx942"}
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, env=env)
-    assert result.stdout.strip() == "GPU_ARCHS is gfx942, not gfx950 False"
+    compiler = TritonBackend(MI355X)
+    vectors = [MockTensor(torch.float32, [1024]) for _ in range(3)]
+    first = compiler.compile_launch(add_kernel.fn, *vectors, 1024, 1, BLOCK=256, num_warps=4)
+    again = compiler.compile_launch(add_kernel.fn, *vectors, 1024, 1, BLOCK=256, num_warps=4)
+    assert (first.backend, first.status, first.written, first.reused) == ("triton", "compiled", 1, 0)
+    assert (again.status, again.written, again.reused) == ("cached", 0, 1)
+    assert [hit for _, hit in add_kernel.compiles] == [False, True]
 
 
 def wrote_an_artifact(compiler):
@@ -497,24 +342,24 @@ def wrote_an_artifact(compiler):
     entry = Path(os.environ["TRITON_CACHE_DIR"], "KEY")
     entry.mkdir(parents=True, exist_ok=True)
     (entry / "k.hsaco").write_bytes(b"\x7fELF")
-    return CompileResult("wrote", "triton", "compiled", written=1, calls=1)
+    return CompileOutcome("wrote", "triton", "compiled", written=1, calls=1)
 
 
 def read_an_artifact(compiler):
     """A task reporting a native cache hit."""
     Path(os.environ["TRITON_CACHE_DIR"], "KEY", "k.hsaco").read_bytes()
-    return CompileResult("read", "triton", "cached", reused=1, calls=1)
+    return CompileOutcome("read", "triton", "cached", reused=1, calls=1)
 
 
 def compiled_nothing(compiler):
     """A task returning fallback when no compiled artifact was produced."""
     Path(os.environ["OUTSIDE_THE_CACHES"]).write_text("not a compiled kernel")
-    return CompileResult("nothing", "flydsl", "fallback", reason="no compiled artifact", calls=2)
+    return CompileOutcome("nothing", "flydsl", "fallback", reason="no compiled artifact", calls=2)
 
 
 def left_to_the_gpu(compiler):
     why = "the Candidate did not build on the CPU: needs the GPU runtime"
-    return CompileResult("left", "flydsl", "fallback", reason=why, fallbacks=(why,))
+    return CompileOutcome("left", "flydsl", "fallback", reason=why, fallbacks=(why,))
 
 
 def broke(compiler):
@@ -524,7 +369,7 @@ def broke(compiler):
 def appended(compiler, name):
     with open(os.environ["ORDER_FILE"], "a") as order:
         order.write(name + "\n")
-    return CompileResult(name, "flydsl", "compiled", written=1, calls=1)
+    return CompileOutcome(name, "flydsl", "compiled", written=1, calls=1)
 
 
 @pytest.fixture
@@ -537,7 +382,7 @@ def batch(monkeypatch, tmp_path):
     monkeypatch.setenv("AITER_JIT_DIR", str(tmp_path / "aiter-jit"))
 
     def run(tasks, **options):
-        results = Compiler(MI355X).compile_batch(tasks, scratch=tmp_path / "scratch", **options)
+        results = aot.compile(tasks, target=MI355X, scratch=tmp_path / "scratch", **options)
         return {result.key: result for result in results}, results
 
     return run
@@ -586,6 +431,103 @@ def test_a_batch_past_its_budget_starts_nothing_and_says_so(batch, tmp_path):
     assert not (tmp_path / "triton" / "KEY").exists()
 
 
+def no_calls():
+    """The calls of a request no worker may make."""
+    raise AssertionError("a request the CPU cannot compile ahead started a worker")
+
+
+def schema_in(language, source=GEMM_KERNEL_SOURCE):
+    return OpCase.of("gemm@1.0").schema(source, language=language)
+
+
+def test_a_request_aot_cannot_compile_ahead_on_the_cpu_says_why_and_starts_no_worker(batch):
+    requests = [
+        aot.CompileRequest(
+            "ranks", "candidate", no_calls, schema=schema_in("flydsl"), ranks=8, covers=("r",)
+        ),
+        aot.CompileRequest("library ranks", "baseline", no_calls, ranks=2),
+        aot.CompileRequest("triton", "candidate", no_calls, schema=schema_in("triton")),
+        aot.CompileRequest("hsaco", "incumbent", no_calls, schema=schema_in("hsaco")),
+    ]
+    outcomes, results = batch(requests, workers=1)
+    assert len(results) == 4
+    assert [(o.backend, o.role, o.status, o.covers) for o in results] == [
+        ("flydsl", "candidate", "fallback", ("r",)),
+        ("unknown", "baseline", "fallback", ("library ranks",)),
+        ("triton", "candidate", "fallback", ("triton",)),
+        ("hsaco", "incumbent", "cached", ("hsaco",)),
+    ]
+    assert "8 ranks" in outcomes["ranks"].reason and "first call on the GPU" in outcomes["ranks"].reason
+    assert "2 ranks" in outcomes["library ranks"].reason
+    assert "static extraction" in outcomes["triton"].reason
+    assert "first call on the GPU" in outcomes["triton"].reason
+    assert outcomes["hsaco"].reason == "embedded HSACO"
+
+
+def test_requests_calling_one_hip_library_compile_it_once_for_all_of_them(batch):
+    source = HIP_GEMM_KERNEL_SOURCE.replace("gemm", "gemm_aot_shared")
+    requests = [
+        aot.CompileRequest(name, "candidate", no_calls, schema=schema_in("hip", source), covers=(name,))
+        for name in ("one.json", "two.json")
+    ]
+    _, results = batch(requests, workers=1, budget_secs=0)
+    (result,) = results
+    assert (result.backend, result.status) == ("hip", "not_started")
+    assert result.key == HipBackend.package(requests[0].schema)
+    assert result.covers == ("one.json", "two.json")
+
+
+def flydsl_calls():
+    """The calls of a request: two FlyDSL launches, then one whose launcher fails."""
+    calls = importlib.import_module("tests.core.aot.compile_only_calls")
+    yield "first", partial(calls.first, 8)
+    yield "second", partial(calls.second, 8)
+    yield "broken", lambda: calls.flyc.compile(calls.first, 8)(8)
+
+
+def library_calls():
+    """The calls of a Baseline in a library: one FlyDSL launch."""
+    calls = importlib.import_module("tests.core.aot.compile_only_calls")
+    yield "first", partial(calls.first, 8)
+
+
+def no_launch():
+    yield "nothing", lambda: None
+
+
+@pytest.mark.skipif(
+    any(importlib.util.find_spec(name) is None for name in ("aiter", "flydsl", "triton")),
+    reason="needs aiter's FlyDSL dry run, flydsl and triton",
+)
+def test_calls_replay_in_aiters_dry_run_and_report_what_they_left_to_the_gpu(batch, tmp_path, monkeypatch):
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
+    monkeypatch.setenv("CU_NUM", "256")
+    requests = [
+        aot.CompileRequest("kernel", "candidate", flydsl_calls, schema=schema_in("flydsl"), covers=("k",)),
+        aot.CompileRequest("library", "baseline", library_calls, covers=("k",)),
+        aot.CompileRequest("idle", "incumbent", no_launch, schema=schema_in("flydsl")),
+    ]
+    _, results = batch(requests, workers=2)
+    assert sorted(o.key for o in results) == ["aiter core", "idle", "kernel", "library"]
+    by_key = {o.key: o for o in results}
+    kernel = by_key["kernel"]
+    assert (kernel.status, kernel.reused, kernel.calls, kernel.covers) == ("fallback", 0, 2, ("k",)), kernel
+    assert len(kernel.fallbacks) == 1 and kernel.fallbacks[0].startswith("broken: ")
+    library = by_key["library"]
+    assert (library.backend, library.role, library.status, library.reused) == (
+        "flydsl",
+        "baseline",
+        "verified",
+        1,
+    )
+    assert library.fallbacks == ()
+    idle = by_key["idle"]
+    assert (idle.status, idle.reused) == ("fallback", 0)
+    assert idle.reason.startswith("the calls requested no FlyDSL kernel in AITER's dry run")
+    assert "may be compiled at its first call on the GPU" in idle.reason
+    assert len(list((tmp_path / "flydsl").rglob("*.pkl"))) == 2
+
+
 def test_compiling_ahead_leaves_dispatch_unwarmed_until_its_first_eager_call(
     batch, builder_registry, monkeypatch
 ):
@@ -612,25 +554,18 @@ def test_compiling_ahead_leaves_dispatch_unwarmed_until_its_first_eager_call(
 
 
 def noted_threads(compiler):
-    """A replay noting the CPU threads its process was given."""
+    """A task noting the CPU threads its process was given."""
     Path(os.environ["THREADS_FILE"]).write_text(os.environ["OMP_NUM_THREADS"])
-    return CompileResult("light", "flydsl", "compiled", written=1, calls=1)
+    return CompileOutcome("light", "hip", "compiled", written=1)
 
 
-# An ahead-of-time command noting when it ran and the build jobs it was given, then filing a FlyDSL kernel.
-TIMED_COMMAND = """
-import json, os, sys, time
-from pathlib import Path
-started = time.time()
-time.sleep(1.5)
-kernel = Path(os.environ["FLYDSL_RUNTIME_CACHE_DIR"], "k", "kernel.pkl")
-if "--check" in sys.argv:
-    sys.exit(0 if kernel.read_bytes() == b"kernel" else 1)
-kernel.parent.mkdir(parents=True, exist_ok=True)
-kernel.write_bytes(b"kernel")
-note = {"started": started, "ended": time.time(), "jobs": os.environ["AITER_MAX_JOBS"]}
-Path(sys.argv[1]).write_text(json.dumps(note))
-"""
+def timed_build(compiler, note):
+    """A heavy build noting when it ran and the build jobs it was given."""
+    started = time.time()
+    time.sleep(1.5)
+    record = {"started": started, "ended": time.time(), "jobs": os.environ["AITER_MAX_JOBS"]}
+    Path(note).write_text(json.dumps(record))
+    return CompileOutcome(note, "hip", "compiled", written=1)
 
 
 def most_at_once(spans):
@@ -641,40 +576,38 @@ def most_at_once(spans):
 def test_heavy_builds_share_the_cpus_two_at_a_time_and_a_light_task_gets_its_share(
     batch, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr(compiler_module, "available_resources", lambda: (112, 14 * 16 * 2**30))
+    for name in ("OMP_NUM_THREADS", "AITER_MAX_JOBS", "MAX_JOBS"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("THREADS_FILE", str(tmp_path / "threads"))
-    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
-    commands = [
+    builds = [
         CompileTask(
-            f"command {index}",
-            "flydsl",
-            partial(
-                Compiler.compile_command,
-                argv=(sys.executable, "-c", TIMED_COMMAND, str(tmp_path / f"{index}")),
-            ),
-            heavy=True,
+            f"build {index}", "hip", partial(timed_build, note=str(tmp_path / f"{index}")), heavy=True
         )
         for index in range(4)
     ]
-    Compiler(MI355X).compile_batch(
-        [*commands, CompileTask("light", "flydsl", noted_threads)],
-        scratch=tmp_path / "scratch",
-    )
+    batch([*builds, CompileTask("light", "hip", noted_threads)], workers=14, jobs_per_worker=8)
     notes = [json.loads((tmp_path / f"{index}").read_text()) for index in range(4)]
     assert {note["jobs"] for note in notes} == {"56"}
     assert most_at_once([(note["started"], note["ended"]) for note in notes]) == 2
     assert (tmp_path / "threads").read_text() == "8"
 
 
-def test_a_command_must_pass_its_own_native_check(monkeypatch, tmp_path):
-    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
-    command = (sys.executable, "-c", TIMED_COMMAND, str(tmp_path / "note"))
-    monkeypatch.setenv("AITER_MAX_JOBS", "1")
-    outcome = Compiler(MI355X).compile_command(command)
-    assert outcome.status == "verified"
-    broken = (sys.executable, "-c", "import sys; sys.exit(int('--check' in sys.argv))")
-    with pytest.raises(subprocess.CalledProcessError):
-        Compiler(MI355X).compile_command(broken)
+def test_a_request_for_a_schema_without_a_kernel_or_in_another_language_starts_no_replay(batch):
+    schema = OpCase.of("gemm@1.0").schema()
+    custom = schema.model_copy(update={"kernel": schema.kernel.model_copy(update={"language": "custom"})})
+    requests = [
+        aot.CompileRequest(
+            "kernel-less", "candidate", no_calls, schema=schema.model_copy(update={"kernel": None})
+        ),
+        aot.CompileRequest("custom", "candidate", no_calls, schema=custom),
+    ]
+    outcomes, results = batch(requests, workers=1)
+    assert len(results) == 2
+    assert (outcomes["kernel-less"].status, outcomes["kernel-less"].reason) == (
+        "skipped",
+        "the schema has no kernel",
+    )
+    assert (outcomes["custom"].backend, outcomes["custom"].status) == ("custom", "fallback")
 
 
 needs_the_dry_run = pytest.mark.skipif(
@@ -688,13 +621,15 @@ def test_official_dry_run_compiles_flydsl_and_falls_back_cleanly_on_compile_only
     batch, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "flydsl"))
+    monkeypatch.setenv("CU_NUM", "256")
     calls = importlib.import_module("tests.core.aot.compile_only_calls")
-    results = Compiler(MI355X).compile_batch(
+    results = aot.compile(
         [
             CompileTask("direct", "flydsl", calls.flydsl_direct_launch),
             CompileTask("staged", "flydsl", calls.flydsl_compile_then_call_fallback),
-            CompileTask("triton_dry_run", "triton", calls.triton_in_flydsl_dry_run),
+            CompileTask("triton_dry_run", "flydsl", calls.triton_in_flydsl_dry_run),
         ],
+        target=MI355X,
         workers=1,
         scratch=tmp_path / "scratch",
     )
@@ -707,28 +642,13 @@ def test_official_dry_run_compiles_flydsl_and_falls_back_cleanly_on_compile_only
     assert "outside the FlyDSL AOT dry run" in by_key["triton_dry_run"].reason
 
 
-@needs_the_dry_run
-def test_runtime_helpers_defer_device_only_extensions_and_compile_flush(batch, tmp_path, monkeypatch):
-    monkeypatch.setenv("TVM_FFI_CACHE_DIR", str(tmp_path / "tvm-ffi"))
-    task = CompileTask("runtime helpers", "runtime", Compiler.compile_runtime_helpers, role="runtime")
-    results = Compiler(MI355X).compile_batch([task], workers=1, scratch=tmp_path / "scratch")
-    outcome = next(outcome for outcome in results if outcome.key == "runtime helpers")
-    assert outcome.status == "compiled", outcome
-    assert any("HIPUtils" in reason for reason in outcome.fallbacks)
-    if importlib.util.find_spec("tvm_ffi") is not None:
-        assert any("tvm_ffi" in reason for reason in outcome.fallbacks)
-    assert not list((tmp_path / "triton").rglob("hip_utils*.so"))
-    assert not list((tmp_path / "tvm-ffi").glob("*-rocm.so"))
-    assert next(result for result in results if result.key == "aiter core").status == "verified"
-    assert list((tmp_path / "triton").rglob("_flush_l2_cache_kernel.hsaco"))
-
-
 def test_native_abort_always_reports_worker_failure(batch, tmp_path):
-    results = Compiler(MI355X).compile_batch(
+    results = aot.compile(
         [
             CompileTask("no_gpu_abort", "flydsl", abort_no_rocm_device, role="baseline"),
             CompileTask("other_abort", "flydsl", abort_unexpected, role="baseline"),
         ],
+        target=MI355X,
         workers=2,
         scratch=tmp_path / "scratch",
     )
@@ -763,8 +683,8 @@ def test_no_file_or_request_alone_can_verify_a_replay(batch, tmp_path, monkeypat
 
 def missing_in_new_process(compiler):
     if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
-        return CompileResult("probe", "flydsl", "fallback", reason="missing specialization")
-    return CompileResult("probe", "flydsl", "requested", calls=1)
+        return CompileOutcome("probe", "flydsl", "fallback", reason="missing specialization")
+    return CompileOutcome("probe", "flydsl", "requested", calls=1)
 
 
 def test_a_successful_worker_without_native_requests_cannot_claim_verification(batch):
@@ -773,7 +693,98 @@ def test_a_successful_worker_without_native_requests_cannot_claim_verification(b
 
 
 def no_native_launch(compiler):
-    return CompileResult("probe", "flydsl", "requested", calls=1)
+    return CompileOutcome("probe", "flydsl", "requested", calls=1)
+
+
+def partly_requested(compiler):
+    """A replay whose first calls requested two FlyDSL kernels and whose last call failed: under compile-only,
+    its launcher got the None a compile-only ``flyc.compile`` returns."""
+    compiler.extra["requests"] = ["kernel a", "kernel b"]
+    failure = "m=8: 'NoneType' object is not callable"
+    return CompileOutcome("partial", "flydsl", "requested", calls=2, reason=failure, fallbacks=(failure,))
+
+
+def failed_before_the_check(compiler):
+    """A replay whose call failed only before its run-only check."""
+    compiler.extra["requests"] = ["kernel a", "kernel b"]
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        return CompileOutcome("partial", "flydsl", "requested", calls=2)
+    return partly_requested(compiler)
+
+
+@pytest.mark.parametrize(
+    ("replay", "reused"),
+    [(partly_requested, 0), (failed_before_the_check, 2)],
+    ids=["failed in its check too", "checked without a failure"],
+)
+def test_a_replay_with_a_failed_call_is_not_verified_and_counts_hits_only_its_check_proved(
+    batch, replay, reused
+):
+    outcomes, _ = batch([CompileTask("partial", "flydsl", replay)], workers=1)
+    partial_replay = outcomes["partial"]
+    assert (partial_replay.status, partial_replay.reused, partial_replay.calls) == ("fallback", reused, 2)
+    assert partial_replay.fallbacks == ("m=8: 'NoneType' object is not callable",)
+    assert partial_replay.reason == "m=8: 'NoneType' object is not callable"
+
+
+def missed_in_the_check(compiler):
+    """A replay requesting one kernel whose run-only check requests the same key and then misses the cache."""
+    compiler.extra["requests"] = ["kernel a"]
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        miss = "first: no usable AOT cache for kernel a"
+        return CompileOutcome("miss", "flydsl", "requested", calls=1, reason=miss, fallbacks=(miss,))
+    return CompileOutcome("miss", "flydsl", "requested", calls=1)
+
+
+def test_a_check_that_misses_the_cache_proves_no_hit_even_for_the_same_key(batch):
+    outcomes, _ = batch([CompileTask("miss", "flydsl", missed_in_the_check)], workers=1)
+    missed = outcomes["miss"]
+    assert (missed.status, missed.reused, missed.calls) == ("fallback", 0, 1)
+    assert missed.fallbacks == ("first: no usable AOT cache for kernel a",)
+    assert missed.reason == "first: no usable AOT cache for kernel a"
+
+
+def reason_in_the_check(compiler):
+    """A replay requesting one kernel whose run-only check gives a reason but lists no failed call."""
+    compiler.extra["requests"] = ["kernel a"]
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        return CompileOutcome("reason", "flydsl", "requested", calls=1, reason="the check stopped early")
+    return CompileOutcome("reason", "flydsl", "requested", calls=1)
+
+
+def reason_before_the_check(compiler):
+    """A replay requesting one kernel that gives a reason, but lists no failed call, before a clean check."""
+    compiler.extra["requests"] = ["kernel a"]
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        return CompileOutcome("reason", "flydsl", "requested", calls=1)
+    return CompileOutcome("reason", "flydsl", "requested", calls=1, reason="the check stopped early")
+
+
+@pytest.mark.parametrize(
+    ("replay", "reused"),
+    [(reason_in_the_check, 0), (reason_before_the_check, 1)],
+    ids=["in its check", "before its check"],
+)
+def test_a_replay_giving_a_reason_alone_is_not_verified(batch, replay, reused):
+    outcomes, _ = batch([CompileTask("reason", "flydsl", replay)], workers=1)
+    explained = outcomes["reason"]
+    assert (explained.status, explained.reused, explained.calls) == ("fallback", reused, 1)
+    assert (explained.reason, explained.fallbacks) == ("the check stopped early", ())
+
+
+def unconfirmed_after_a_failure(compiler):
+    """A replay whose call failed and whose run-only check requested nothing."""
+    if os.environ.get("FLYDSL_RUNTIME_RUN_ONLY") == "1":
+        return CompileOutcome("partial", "flydsl", "requested", calls=2)
+    return partly_requested(compiler)
+
+
+def test_a_replay_its_check_cannot_confirm_keeps_the_failures_of_its_first_run(batch):
+    outcomes, _ = batch([CompileTask("partial", "flydsl", unconfirmed_after_a_failure)], workers=1)
+    partial_replay = outcomes["partial"]
+    assert (partial_replay.status, partial_replay.reused) == ("fallback", 0)
+    assert partial_replay.fallbacks == ("m=8: 'NoneType' object is not callable",)
+    assert partial_replay.reason.startswith("FlyDSL replay coverage changed; m=8")
 
 
 def test_a_hip_build_marker_without_the_library_cannot_count_as_a_build(monkeypatch, tmp_path):
@@ -786,4 +797,142 @@ def test_a_hip_build_marker_without_the_library_cannot_count_as_a_build(monkeypa
     monkeypatch.setattr(hip_extension, "load_library", missing)
     schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
     with pytest.raises(RuntimeError, match="missing.so"):
-        Compiler(MI355X).compile_hip(schema)
+        HipBackend(MI355X).compile(schema)
+
+
+def test_same_key_on_two_backends_has_independent_futures(batch, tmp_path, monkeypatch):
+    from aklr.core import aot
+
+    (tmp_path / "aiter.py").write_text('raise AssertionError("unrelated import")')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    order = tmp_path / "order"
+    monkeypatch.setenv("ORDER_FILE", str(order))
+    tasks = [
+        CompileTask("shared", backend, partial(appended, name=backend))
+        for backend in ("triton", "hip", "triton")
+    ]
+    results = aot.compile(tasks, target=MI355X, workers=1)
+    assert len(results) == 2
+    assert order.read_text().split() == ["triton", "hip"]
+
+
+def unsupported_replay(backend):
+    with open(os.environ["ORDER_FILE"], "a") as order:
+        order.write(backend.name + "\n")
+    return CompileOutcome("invalid", backend.name, "requested")
+
+
+def test_only_the_requesting_backend_can_schedule_a_replay(batch, tmp_path, monkeypatch):
+    order = tmp_path / "calls"
+    monkeypatch.setenv("ORDER_FILE", str(order))
+    outcomes, _ = batch([CompileTask("invalid", "hip", unsupported_replay)], workers=1)
+    assert order.read_text().splitlines() == ["hip"]
+    assert outcomes["invalid"].status == "failed"
+
+
+def test_first_submission_owns_the_work_even_when_a_duplicate_costs_more(batch, tmp_path, monkeypatch):
+    order = tmp_path / "order"
+    monkeypatch.setenv("ORDER_FILE", str(order))
+    batch(
+        [
+            CompileTask("same", "hip", partial(appended, name="first")),
+            CompileTask("same", "hip", partial(appended, name="later"), cost=5),
+        ],
+        workers=1,
+    )
+    assert order.read_text().splitlines() == ["first"]
+
+
+def test_importable_backend_registered_after_import_can_compile_and_restore(tmp_path, monkeypatch):
+    (tmp_path / "extension.py").write_text(
+        "from aklr.core.aot import AOTBackend\n"
+        "class Extension(AOTBackend, name='example'):\n"
+        "    caches = {'example': None}\n"
+        "    packages = ('example-package',)\n"
+    )
+    (tmp_path / "calls.py").write_text(
+        "from pathlib import Path\n"
+        "from aklr.core.aot import CompileOutcome\n"
+        "def build(backend):\n"
+        "    Path('cache').mkdir()\n"
+        "    Path('cache/file').write_bytes(b'example')\n"
+        "    return CompileOutcome('k', backend.name, 'compiled')\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(REPOSITORY), str(tmp_path))))
+    code = """
+from pathlib import Path
+from aklr.core import aot
+from aklr.core.platform.device import DeviceTarget
+import extension
+from calls import build
+target = DeviceTarget.from_names("gfx950", "MI355X")
+result, = aot.compile([aot.CompileTask("k", "example", build)], target=target)
+assert result.status == "compiled", result
+aot.save(Path("artifact"), {"example": Path("cache")}, target)
+manifest = aot.artifacts.read_manifest(Path("artifact"))
+assert "example-package" in manifest["binding"]["packages"]
+aot.load(Path("artifact"), {"example": Path("out")}, target)
+"""
+    subprocess.run([sys.executable, "-c", code], cwd=tmp_path, check=True)
+    assert (tmp_path / "out/file").read_bytes() == b"example"
+
+
+def test_default_target_and_language_are_not_imposed_by_the_aot_api():
+    target = DeviceTarget.from_names("gfx942", "MI300X")
+    assert aot.compile([], target=target) == ()
+    assert "runtime" not in aot.AOTBackend.names()
+
+
+def test_triton_uses_the_native_wave_size_for_each_target():
+    pytest.importorskip("triton")
+    from triton.backends.amd.compiler import HIPOptions
+
+    for arch, hardware in (("gfx950", "MI355X"), ("gfx1100", "RX7900XTX")):
+        backend = TritonBackend(DeviceTarget.from_names(arch, hardware))
+        assert backend.gpu_target().warp_size == HIPOptions(arch=arch).warp_size
+
+
+def test_flydsl_replay_honors_the_configured_compute_units(batch, monkeypatch):
+    if importlib.util.find_spec("aiter") is None:
+        pytest.skip("needs aiter")
+    monkeypatch.setenv("CU_NUM", "128")
+    target = DeviceTarget.from_names("gfx950", "MI350P")
+    task = CompileTask("device", "flydsl", inspect_replay_device)
+    results = aot.compile([task], target=target, workers=1)
+    assert results[-1].reason == "AMD Instinct MI350P 128", results
+
+
+def inspect_replay_device(backend):
+    with backend.compile_context():
+        props = torch.cuda.get_device_properties(0)
+        return CompileOutcome(
+            "device", "flydsl", "skipped", reason=f"{props.name} {props.multi_processor_count}"
+        )
+
+
+def test_native_compile_limits_reach_isolated_workers(batch, monkeypatch):
+    monkeypatch.setenv("MAX_JOBS", "2")
+    monkeypatch.setenv("AITER_MAX_JOBS", "3")
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    outcomes, _ = batch(
+        [CompileTask(name, name, native_settings) for name in ("hip", "aiter", "flydsl")],
+        workers=2,
+        jobs_per_worker=8,
+    )
+    for name in ("hip", "aiter", "flydsl"):
+        assert outcomes[name].reason == "2 3 1", outcomes[name]
+
+
+def native_settings(backend):
+    settings = " ".join(os.environ[k] for k in ("MAX_JOBS", "AITER_MAX_JOBS", "OMP_NUM_THREADS"))
+    return CompileOutcome(backend.name, backend.name, "skipped", reason=settings)
+
+
+def test_compile_status_round_trips_and_rejects_unrecognized_values():
+    from dataclasses import asdict
+
+    item = aot.CompileOutcome("one", "hip", "cached")
+    assert item.status is aot.CompileStatus.CACHED
+    assert json.loads(json.dumps(asdict(item)))["status"] == "cached"
+    with pytest.raises(ValueError):
+        aot.CompileOutcome("one", "hip", "other")

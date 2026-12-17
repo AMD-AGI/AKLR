@@ -16,7 +16,7 @@ from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.platform.toolchain import unmet_requirement
 from aklr.core.validation import traces
-from aklr.core.validation.validators.bench._plan._incumbent_pool import IncumbentPool, SchemaReads
+from aklr.core.validation.validators.bench._plan._incumbent_pool import IncumbentPool
 from aklr.core.validation.validators.bench._plan._opponent import BaselineOpponent, Opponent, Unopposed
 from aklr.core.validation.validators.bench._plan._threshold import Threshold
 from aklr.core.validation.validators.report._finding import Finding, FindingCode, FindingRaised
@@ -54,7 +54,6 @@ class SchemaPlan:
         num_trials: int = 3,
     ) -> list[SchemaPlan]:
         registry = ContractRegistry.default()
-        reads = SchemaReads(scope)
         is_released = scope.base_sha is not None and not scope.is_first_release
         plans = []
         for absolute in scope.bench_paths:
@@ -88,7 +87,7 @@ class SchemaPlan:
                     for w in schema.workloads
                 }
                 if timed:
-                    pool = IncumbentPool.read(reads, path, schema, target, min_speedup, baseline)
+                    pool = IncumbentPool.read(scope, path, schema, target, min_speedup, baseline)
                     plans.append(cls.from_schema(path, pool, is_released, calls))
                 else:
                     plans.append(cls.untimed(path, schema, calls))

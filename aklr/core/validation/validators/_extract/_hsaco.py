@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from aklr.core.contract.op import OpContract
+    from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
 __all__ = ["HsacoIsaExtractor"]
 
@@ -28,6 +29,27 @@ class HsacoIsaExtractor(IsaExtractor, name="hsaco"):
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)
         self._recorded: list[tuple[bytes, str, list[int], list[int], bytes, int, list[tuple[int, int]]]] = []
+
+        self._cpu_ranges: dict[int, int] = {}
+
+    def _invoke(self, workload: ContractWorkload, device: str, tensors: dict[str, Any]) -> None:
+        if device != "cpu":
+            return super()._invoke(workload, device, tensors)
+
+        import torch
+
+        ranges = self._cpu_ranges
+
+        class Capture(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func is torch.Tensor.data_ptr:
+                    storage = args[0].untyped_storage()
+                    start = storage.data_ptr()
+                    ranges[start] = start + storage.nbytes()
+                return func(*args, **(kwargs or {}))
+
+        with Capture():
+            super()._invoke(workload, device, tensors)
 
     def _install(self, schema: OpContract) -> None:
         from aklr.core.jit import hsaco
@@ -51,7 +73,7 @@ class HsacoIsaExtractor(IsaExtractor, name="hsaco"):
                     [*block, 1, 1][:3],
                     bytes(kernarg),
                     shared_memory,
-                    allocations(),
+                    allocations() or list(self._cpu_ranges.items()),
                 )
             )
 

@@ -39,19 +39,10 @@ def kernel_arguments(isa: str, kernel: str) -> list[tuple[int, int, str]]:
 
 
 def allocations() -> list[tuple[int, int]]:
-    import gc
-
     import torch
 
     if not torch.cuda.is_initialized():
-        storages = {
-            (tensor.untyped_storage().data_ptr(), tensor.untyped_storage().nbytes())
-            for tensor in gc.get_objects()
-            if isinstance(tensor, torch.Tensor)
-            and tensor.device.type == "cpu"
-            and tensor.layout == torch.strided
-        }
-        return [(start, start + n_bytes) for start, n_bytes in storages if n_bytes]
+        return []
     return [
         (block["address"], block["address"] + (block.get("requested_size") or block["size"]))
         for segment in torch.cuda.memory_snapshot()
