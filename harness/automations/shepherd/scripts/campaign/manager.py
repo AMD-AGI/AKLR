@@ -261,6 +261,20 @@ def campaign_timeout_minutes(config, pod_minutes):
     return min(config["campaign"]["timeout_minutes"], pod_minutes - POD_AFTER_CAMPAIGN_MINUTES)
 
 
+def shared_slot_minutes(config, pod_minutes, count):
+    return (campaign_timeout_minutes(config, pod_minutes) - SHARED_INSTALL_MINUTES) // count
+
+
+def max_targets_per_pod(config, request):
+    minutes = resolve_pod_minutes({})
+    for count in range(request.get("campaigns_per_gpu", 1), 1, -1):
+        slot = shared_slot_minutes(config, minutes, count)
+        loop, _ = loop_budget(slot, PREPARE_MINUTES * 60, request.get("loop_hours", minutes / 60))
+        if loop >= MIN_LOOP_MINUTES:
+            return count
+    return 1
+
+
 def target_branch_pattern(issue):
     return re.compile(rf"shepherd/{issue}-[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -490,8 +504,7 @@ def validate_and_write_specs(config, inputs, root, output_dir):
     ]
     slot = loops = None
     if several and pod_minutes is not None:
-        available = campaign_timeout_minutes(config, pod_minutes) - SHARED_INSTALL_MINUTES
-        slot = available // len(campaigns)
+        slot = shared_slot_minutes(config, pod_minutes, len(campaigns))
         loops = [loop_budget(slot, PREPARE_MINUTES * 60, hour) for hour in hours]
         shortest, after_loop = min(loops)
         if shortest < MIN_LOOP_MINUTES:
@@ -881,6 +894,8 @@ def build_campaign_index(config, output_dir, open_run_ids):
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
     if issue is not None:
         snapshot = progress.calculate(request_status, index, issue, now)
+        if request_status:
+            snapshot["max_targets_per_pod"] = max_targets_per_pod(config, request_status)
         (output_dir / "progress.json").write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n")
     return index
 

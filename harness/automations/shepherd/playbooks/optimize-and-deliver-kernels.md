@@ -130,9 +130,8 @@ The experiment's check reads this block.
    Try untried targets first, then the least recently tried. Exclude `active_slugs`. Wait if that
    list is null (a shared pod is still active) or a GPU-hour budget has outstanding runs.
    `remaining` limits experiments across all pods only when set.
-   Default to one target per pod. When sequential sharing is requested, pack compatible fresh
-   targets in pairs at most, even when the owner allows four. A 360-minute pod fits two
-   87-minute loops after setup and checks. Use a separate pod for each resume.
+   Use `progress.max_targets_per_pod` as the hard grouping limit. It accounts for the user's
+   ceiling and available loop time. Use a separate pod for each resume.
 2. Use the schema's backend, `claude-opus-5-5` and an allowed workspace with the shortest MI355X
    queue unless specified. Omit `timeout_minutes` and `loop_hours` by default. The platform allows
    360 minutes. Scripts cap that by the available GPU time and deadline and give KernelForge the
@@ -259,7 +258,9 @@ Optimizing Kimi-K3 MLA on MI355X. Each kernel needs ≥1.05× geometric mean ove
 **Next** — Validate Blocks 2. *Updated Dec 17, 01:30 UTC.*
 
 Include all requested latencies in the details, with units, and show missing evidence explicitly.
-Use the Actions workflow link at submission and individual run and pod links when confirmed.
+At submission link to `https://github.com/<owner>/<repo>/actions/workflows/run-on-safe.yml`.
+Use individual run and pod links when confirmed. Until the run index supplies `gpus`, omit
+the GPU count. Each target may require multiple GPUs.
 Distinguish assigned targets from kernels actually executing. Keep raw paths, internal identifiers,
 logs and scheduling fields out of visible prose. Finish with 3–5 short findings for a multi-kernel
 request, including any gap and the next decision.

@@ -46,6 +46,7 @@ def write_request(runner, request):
     ("request_file", "since"),
     [
         (REQUEST, STARTED),
+        (REQUEST | {"campaigns_per_gpu": 4}, STARTED),
         (REQUEST | {"issue": 6}, "2026-12-13T00:00:00Z"),
         (REQUEST | {"issue": "5"}, "2026-12-13T00:00:00Z"),
         ("not json", "2026-12-13T00:00:00Z"),
@@ -72,7 +73,9 @@ def test_collect_reads_only_the_request_artifact(tmp_path, monkeypatch, request_
     monkeypatch.setattr(manager, "list_campaign_runs", list_campaign_runs)
     assert manager.main(["collect-results", "--playbook", str(PLAYBOOK), "--out", str(out)]) == 0
     snapshot = json.loads((out / "progress.json").read_text())
-    assert snapshot["request"] == (REQUEST if since == STARTED else None)
+    assert snapshot["request"] == (request_file if since == STARTED else None)
+    if since == STARTED:
+        assert snapshot["max_targets_per_pod"] == (2 if "campaigns_per_gpu" in request_file else 1)
     assert queries == [{"created": f">={since}"}]
 
 

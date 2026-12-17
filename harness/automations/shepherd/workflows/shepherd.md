@@ -303,7 +303,7 @@ safe-outputs:
           let newTargets = 0;
           let allocated = 0;
           for (const { slug, targets, goal, deadline, gpu_minutes, max_rounds, roofline_target } of pods) {
-            if (!Array.isArray(targets) || !targets.length || !(targets.length <= (request.campaigns_per_gpu ?? 1)) ||
+            if (!Array.isArray(targets) || !targets.length || !(targets.length <= progress.max_targets_per_pod) ||
                 (max_rounds ?? 0) !== (request.max_rounds ?? 0) ||
                 (roofline_target ?? 0) !== (request.roofline_target ?? 0) ||
                 goal !== request.goal || (deadline ?? null) !== (request.deadline ?? null)) {
