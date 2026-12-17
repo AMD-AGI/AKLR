@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from fake_aklr import SCHEMA_NAME, install_aklr, schema_payload, write_schema
-from forge_task import cli
+from forge_task import cli, workspace
 
 WRONG_KERNEL = '"""Wrong."""\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    pass\n'
 
@@ -152,6 +152,43 @@ def test_the_agents_read_the_book_the_skill_of_the_language_and_the_kernel_rules
         str(aklr_root / "harness" / "skills" / "kernel-optimization-book" / skill),
         str(aklr_root / "harness" / "skills" / "aklr-kernel-rules"),
     ]
+
+
+@pytest.mark.parametrize("backend", ["flydsl", "triton", "gluon"])
+def test_only_a_tlx_task_looks_for_tlx(aklr_root: Path, tmp_path: Path, monkeypatch, backend):
+    monkeypatch.setattr(workspace, "has_tlx", lambda: pytest.fail("looked for TLX"))
+    assert _prepare(aklr_root, tmp_path, "--kernel-backend", backend) == 0
+
+
+def test_a_tlx_task_is_a_triton_task_that_also_reads_the_tlx_skill(
+    aklr_root: Path, tmp_path: Path, capsys, monkeypatch
+):
+    monkeypatch.setattr(workspace, "has_tlx", lambda: True)
+    assert _prepare(aklr_root, tmp_path, "--kernel-backend", "tlx") == 0
+    skills = aklr_root / "harness" / "skills"
+    start = _printed_command(capsys.readouterr().out)
+    resume = _script_command(tmp_path / "run" / "forge_loop_resume.sh")
+    assert start == _script_command(tmp_path / "run" / "forge_loop.sh")
+    assert start[start.index("--kernel-backend") + 1] == "tlx"
+    for command in (start, resume):
+        assert _skill_dirs(command) == [
+            str(skills / "kernel-optimization-book"),
+            str(skills / "kernel-optimization-book" / "triton"),
+            str(skills / "aklr-kernel-rules"),
+            str(skills / "triton-tlx"),
+        ]
+    # AKLR knows a TLX kernel as a Triton kernel.
+    assert 'LANGUAGE = "triton"' in (tmp_path / "run" / "workspace" / "driver.py").read_text()
+    assert "in triton" in (tmp_path / "run" / "workspace" / "program.md").read_text().splitlines()[0]
+
+
+def test_a_tlx_task_without_tlx_exits_two_before_it_writes_anything(
+    aklr_root: Path, tmp_path: Path, capsys, monkeypatch
+):
+    monkeypatch.setattr(workspace, "has_tlx", lambda: False)
+    assert _prepare(aklr_root, tmp_path, "--kernel-backend", "tlx") == 2
+    assert "triton.language.extra.tlx" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()
 
 
 def test_a_relative_aklr_root_reaches_the_driver_and_the_brief_absolute(

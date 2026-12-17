@@ -32,6 +32,7 @@ SKILLS = {
     "flydsl": (BOOK, BOOK / "flydsl", RULES),
     "triton": (BOOK, BOOK / "triton", RULES),
     "gluon": (BOOK, BOOK / "triton", RULES),
+    "tlx": (BOOK, BOOK / "triton", RULES, Path("harness/skills/triton-tlx")),
 }
 
 # A torch statement that computes a plain gemm-contract schema into its preallocated output, by the operand rank.
@@ -295,6 +296,13 @@ def commit(run: Run) -> None:
     subprocess.run([*git, "add", "-A"], check=True)
     identity = ["-c", "user.name=forge_task", "-c", "user.email=forge_task@local"]
     subprocess.run([*git, *identity, "commit", "-q", "-m", "forge_task: the task"], check=True)
+
+
+def has_tlx() -> bool:
+    """Whether this interpreter, which also runs the loop, imports TLX. A child process imports it: a plugin built
+    for another Triton can fail on import or end the process."""
+    probe = [sys.executable, "-c", "import triton.language.extra.tlx"]
+    return subprocess.run(probe, capture_output=True, check=False).returncode == 0
 
 
 def forge_loop_commands(

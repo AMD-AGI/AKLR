@@ -266,3 +266,26 @@ def test_a_schema_outside_aklr_ops_is_refused(aklr_root: Path, tmp_path: Path, p
     shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
     with pytest.raises(SchemaError, match="not under aklr/plugins/"):
         load(copy)
+
+
+def _package(root: Path, dotted: str, init: str = "") -> None:
+    path = root.joinpath(*dotted.split("."))
+    for parent in [path, *path.parents]:
+        if parent == root:
+            break
+        parent.mkdir(parents=True, exist_ok=True)
+        (parent / "__init__.py").touch()
+    (path / "__init__.py").write_text(init, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("init", "found"),
+    [("", True), ("raise RuntimeError('the plugin does not match this Triton')", False), (None, False)],
+)
+def test_has_tlx_is_whether_this_interpreter_imports_tlx(tmp_path: Path, monkeypatch, init, found):
+    """A TLX build that fails on import counts as no TLX: the task stays plain Triton."""
+    _package(tmp_path, "triton.language.extra")
+    if init is not None:
+        _package(tmp_path, "triton.language.extra.tlx", init)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert workspace.has_tlx() is found

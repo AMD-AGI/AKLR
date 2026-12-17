@@ -132,6 +132,15 @@ def test_a_campaign_keeps_the_faster_kernel_and_reverts_the_rest(workspace: Path
     assert "PROGRAM triton-fellow" in seen[0]
 
 
+def test_a_tlx_campaign_runs_the_triton_fellow_told_that_the_kernel_is_tlx(workspace: Path, scripted):
+    edits, seen = scripted
+    edits += [None]
+    ran = _start(workspace, "--kernel-backend", "tlx", "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    assert "PROGRAM triton-fellow" in seen[0]
+    assert "triton.language.extra.tlx" in seen[0]
+
+
 def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     edits, _ = scripted
     edits += [FASTER, WRONG]
