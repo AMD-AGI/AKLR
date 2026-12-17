@@ -1,0 +1,44 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096"
+      },
+      "replace": [
+        [
+          "\"\"\"Compute gemm_a16w16_nt_n2048_k4096",
+          "\"\"\"Compute a @ b.T"
+        ]
+      ]
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096"
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n512_k4096"
+      }
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048",
+        "anchor": [
+          "_MAX_RECORDS = 0xFFFFFFFF"
+        ]
+      }
+    },
+    "kernel_5.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096"
+      },
+      "replace": [
+        [
+          "\"\"\"Compute gemm_a16w16_nt_n1024_k4096",
+          "\"\"\"Compute a @ b.T"
+        ]
+      ]
+    }
+  }
+}

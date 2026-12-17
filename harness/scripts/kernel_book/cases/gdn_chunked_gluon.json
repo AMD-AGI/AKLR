@@ -1,0 +1,46 @@
+{
+  "contracts": [
+    "gdn_prefill_group_fp8_quant",
+    "qwen3_next_gdn_prefill_group_fp8_quant",
+    "gdn_prefill"
+  ],
+  "kernels": [
+    "gdn_prefill_group_fp8_quant_*n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+    "qwen3_next_gdn_prefill_group_fp8_quant_*n_v_heads8_key_dim128_value_dim128_conv_dim2048",
+    "gdn_prefill_*n_v_heads16_key_dim128_value_dim128_conv_dim3072"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_prefill_group_fp8_quant_max_seq_len1024_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+        "anchor": [
+          "def _convolve_four_tile("
+        ]
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_prefill_group_fp8_quant_max_seq_len1024_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+        "anchor": [
+          "def _prepare_boundaries("
+        ]
+      }
+    },
+    "kernel_3": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_prefill_group_fp8_quant_max_seq_len10000_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+        "anchor": [
+          "def _projection_channel(part, col):"
+        ]
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gdn_prefill_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim2048",
+        "anchor": [
+          "def _prepare_inputs_tiled("
+        ]
+      }
+    }
+  }
+}

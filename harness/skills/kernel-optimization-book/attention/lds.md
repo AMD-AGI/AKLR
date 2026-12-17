@@ -62,7 +62,7 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - Probe a read with an LDS image holding its own index; all-ones inputs cannot see a wrong lane map.
 
 ## 4. Transposed reads: separate rows by whole 16-element blocks
-- A swizzle phase in element bits 4–5 (`col ^ ((row & 7) << 4)` on a 128-element row) keeps transposed reads
+- A swizzle phase in element bits 4–6 (`col ^ ((row & 7) << 4)` on a 128-element row) keeps transposed reads
   conflict-free; a non-transposed read down 16 rows of one column on that image is 4-way.
 - **Element bit 3 does not separate rows for a transposed read**: it only swaps 16 B halves inside a row's 32 B bank
   window. *(field, E22)* `(row&7)<<3` was a 2-way conflict at 1.9× the time; *(field, E5)* in a kernel,
@@ -95,8 +95,8 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - **A register transpose** (`ds_bpermute`, about 8 permutes and 12 selects per operand) has paid where one transpose
   is reused across many tiles: *(field, E11)* a sparse-MLA backward whose waves each own a d-tile and transpose Q once,
   shipped with a dS/P register prefetch, gained +11.8% (kernel 1.21×, both changes together) on the one shape it was
-  first enabled for; with fewer rank tiles it lost to the tuned kernel until the transpose burst overlapped the HBM
-  loads, then won 1.04–1.35× in isolation.
+  first enabled for; with fewer rank tiles the tuned kernel stayed until the transpose burst overlapped the HBM
+  loads, then it won 1.04–1.35× in isolation.
   Per-tile transposes: *(field, E12)* a sparse-MLA forward's P·V −77%.
 - **Fewer LDS instructions is not the currency.** *(field, E14)* Collapsing transposed-read pairs into `ds_read_b128`
   ran 1.65–1.87% slower: `lgkmcnt(0)` waits 53 → 118–119. Count graded waits, not reads.

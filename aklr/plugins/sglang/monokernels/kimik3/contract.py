@@ -13,6 +13,11 @@
   (o_proj's input): the attention side's attention-residual read, the in-projections, the causal
   convolution, the gated delta rule over each request's draft chain in ReplaySSM ring mode, and the gated
   output norm (the 68 KDA layers with an MoE). One rank's own: the heads are split over the group.
+- ``kimik3_mla_front``: an MLA layer under decode context parallelism from the stream entering it to what
+  its verify reads (the 24 MLA layers): the attention side's attention-residual read, fused_qkv_a, the q_a and
+  kv_a norms, q_b and the absorb by w_kc, the query packed in float8_e4m3fn with every rank's heads, the KV
+  write's rows in float8_e4m3fn and the output gate's g_proj. It has ``ranks="tp_size"``: each rank computes its
+  own heads' query and takes the others' from the ranks that computed them.
 
 A model is a scenario: Kimi-K3 at TP8 is model_dim 7168, o_cols 1536, latent_dim 3584, n_routed 896,
 topk 16, inter_dim 384, shared_inter_dim 768 and 8 bank rows. So is a layer's place in the bank (the rows
@@ -46,19 +51,25 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.monokernels.kimik3.baseline import Kimik3KdaFrontBaseline, Kimik3PostAttnBaseline
+from aklr.plugins.sglang.monokernels.kimik3.baseline import (
+    Kimik3KdaFrontBaseline,
+    Kimik3MlaFrontBaseline,
+    Kimik3PostAttnBaseline,
+)
 from aklr.plugins.sglang.monokernels.kimik3.reference import (
     HEAD_DIM,
     Kimik3KdaFrontReference,
+    Kimik3MlaFrontReference,
     Kimik3PostAttnReference,
 )
 
-__all__ = ["CONTRACTS", "KIMIK3_KDA_FRONT", "KIMIK3_POST_ATTN"]
+__all__ = ["CONTRACTS", "KIMIK3_KDA_FRONT", "KIMIK3_MLA_FRONT", "KIMIK3_POST_ATTN"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
 _MXFP4 = DTypeSpec(any_of=(DType.FLOAT4_E2M1,))
 _E8M0 = DTypeSpec(any_of=(DType.FLOAT8_E8M0,))
+_FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _FINITE = FiniteDistribution()
 # an RMSNorm's weight: about [0.5, 1.5]
 _NORM_WEIGHT = LogUniformDistribution(log2_lo="-1", log2_hi="0.58")
@@ -503,4 +514,162 @@ KIMIK3_KDA_FRONT = OpContract(
     baseline=Kimik3KdaFrontBaseline(),
 )
 
-CONTRACTS = (KIMIK3_POST_ATTN, KIMIK3_KDA_FRONT)
+
+KIMIK3_MLA_FRONT = OpContract(
+    contract_id="kimik3_mla_front@1.0",
+    description=(
+        "A Kimi-K3 MLA layer's front under decode context parallelism over the TP group, from the stream entering "
+        "it to what its verify reads, as sglang's KimiK3 MLA attention runs it in a DSpark verify step (the query "
+        "replicated: every rank's call has every head). x: the rows bank[:, :n_blocks] and prefix, each row r "
+        "scoring (r . (res_proj_weight * res_norm_weight)) * rsqrt(mean(r**2) + eps), mixed by the softmax of the "
+        "scores, the mix normalized by rsqrt(mean(mix**2) + eps) * in_norm_weight, rounded to bf16; with "
+        "write_bank, bank[:, n_blocks] = prefix. latent = x qkv_a_weight^T rounded to bf16: q_lora_rank query "
+        "columns, kv_lora_rank KV columns, rope_dim rope columns. q_lat and k_nope: the query and KV columns "
+        "normalized by their own rsqrt(mean(.**2) + eps) * q_a_norm_weight and kv_a_norm_weight, rounded to bf16. "
+        "Rank r's heads: q = q_lat q_b_weight^T rounded to bf16, a head's nope_dim then rope_dim columns; head h's "
+        "absorbed query q_nope kc_weight[h]^T rounded to bf16. q_packed[t, j] is head j % (n_heads * tp_size) of "
+        "the group, rank q's heads from q * n_heads on, computed by rank q from its own call: its absorbed query "
+        "then its rope columns, as float8_e4m3fn (round to nearest even). k_nope8 = k_nope and k_pe8 = the rope "
+        "columns of latent as float8_e4m3fn; gate = x g_weight^T rounded to bf16, this rank's heads."
+    ),
+    op_type="kimik3",
+    axes={
+        "n_tokens": axis("Rows in this call: the step's tokens.", 1, 1024, is_var=True),
+        "model_dim": axis("Hidden size.", 256, 8192, multiple_of=256),
+        "q_lora_rank": axis("The query latent's width.", 128, 4096, multiple_of=128),
+        "kv_lora_rank": axis(
+            "The KV latent's width: a head's absorbed query, the KV cache's nope part.",
+            128,
+            1024,
+            multiple_of=128,
+        ),
+        "rope_dim": axis("A head's rotary part, the query's and the shared key's.", 16, 128, multiple_of=16),
+        "nope_dim": axis("A head's query part the absorb reads.", 16, 256, multiple_of=16),
+        "n_heads": axis("Query heads on this rank.", 1, 128),
+        "kernel_heads": axis(
+            "The packed query's heads, as the verify kernel reads them: every head of the group, then the group's "
+            "heads again from the first.",
+            1,
+            1024,
+        ),
+        "n_bank_rows": axis("Rows the bank holds per token.", 2, 16),
+        "gate_rows": axis(
+            "g_weight's rows: this rank's heads' gates, a head's value width each.", 16, 16384, multiple_of=16
+        ),
+        "qkv_a_rows": derived_axis(
+            "qkv_a_weight's rows: query, KV, then rope columns.", "q_lora_rank + kv_lora_rank + rope_dim"
+        ),
+        "q_b_rows": derived_axis(
+            "q_b_weight's rows: a head's nope then rope columns.", "n_heads * (nope_dim + rope_dim)"
+        ),
+        "packed_dim": derived_axis(
+            "A packed head: the absorbed query, then the rope.", "kv_lora_rank + rope_dim"
+        ),
+    },
+    attrs={
+        "tp_size": attr(
+            "Ranks of the TP group, which decode context parallelism spans.",
+            1,
+            2,
+            4,
+            8,
+            default=1,
+            param_name="tp_size",
+        ),
+        **_variant(
+            "write_bank",
+            "Whether the prefix also becomes bank row n_blocks: the layer starts a block.",
+            "write",
+        ),
+    },
+    constraints=(
+        "n_blocks <= n_bank_rows",
+        "(not write_bank) or n_blocks < n_bank_rows",
+        "kernel_heads >= n_heads * tp_size",
+        "gate_rows % n_heads == 0",
+    ),
+    inputs={
+        "prefix": _tensor(
+            "The stream entering the layer: this block's layer outputs so far.",
+            ("n_tokens", "model_dim"),
+            _BF16,
+        ),
+        "bank": _state(
+            "Each token's bank: the embedding, then the sum of each block of layers' outputs.",
+            ("n_tokens", "n_bank_rows", "model_dim"),
+            _BF16,
+            _EXACT,
+        ),
+        "res_proj_weight": _tensor(
+            "self_attention_res_proj's weight: the score projection.",
+            ("model_dim",),
+            _BF16,
+            LecunNormalDistribution(fan_in="model_dim"),
+            weight=True,
+        ),
+        "res_norm_weight": _tensor(
+            "self_attention_res_norm's weight.", ("model_dim",), _BF16, _NORM_WEIGHT, weight=True
+        ),
+        "in_norm_weight": _tensor(
+            "input_layernorm's weight.", ("model_dim",), _BF16, _NORM_WEIGHT, weight=True
+        ),
+        "qkv_a_weight": _bf16_linear("fused_qkv_a_proj_with_mqa's weight.", "qkv_a_rows", "model_dim"),
+        "q_a_norm_weight": _tensor(
+            "q_a_layernorm's weight.", ("q_lora_rank",), _BF16, _NORM_WEIGHT, weight=True
+        ),
+        "kv_a_norm_weight": _tensor(
+            "kv_a_layernorm's weight.", ("kv_lora_rank",), _BF16, _NORM_WEIGHT, weight=True
+        ),
+        "q_b_weight": _bf16_linear("q_b_proj's weight on this rank: its heads.", "q_b_rows", "q_lora_rank"),
+        "kc_weight": _tensor(
+            "w_kc on this rank with its last two dimensions swapped: head h's [kv_lora_rank, nope_dim].",
+            ("n_heads", "kv_lora_rank", "nope_dim"),
+            _BF16,
+            LecunNormalDistribution(fan_in="nope_dim"),
+            weight=True,
+        ),
+        "g_weight": _bf16_linear("g_proj's weight on this rank: its heads' gates.", "gate_rows", "model_dim"),
+        "eps": ScalarSpec(
+            description="Added to every mean square: the scored rows', the mix's, the q_a and kv_a norms'.",
+            dtype=DType.FLOAT32,
+            interval=(9.999999747378752e-06, 1e-5),
+            default=1e-5,
+        ),
+    },
+    outputs={
+        # a value an ulp of bf16 off before the cast lands on the other float8 neighbour next to a midpoint; the
+        # query's chain is three bf16 hand-offs long
+        "q_packed": TensorSpec(
+            description="Every head's packed query, as float8_e4m3fn.",
+            shape=("n_tokens", "kernel_heads", "packed_dim"),
+            dtype=_FP8,
+            error_bounds=SqnrBound(min_sqnr_db=40.0),
+        ),
+        "k_nope8": TensorSpec(
+            description="The normed KV latent, as float8_e4m3fn: the KV write's nope part.",
+            shape=("n_tokens", "kv_lora_rank"),
+            dtype=_FP8,
+            error_bounds=SqnrBound(min_sqnr_db=40.0),
+        ),
+        "k_pe8": TensorSpec(
+            description="The latent's rope columns, as float8_e4m3fn: the KV write's rope part.",
+            shape=("n_tokens", "rope_dim"),
+            dtype=_FP8,
+            error_bounds=SqnrBound(min_sqnr_db=40.0),
+        ),
+        "gate": TensorSpec(
+            description="The output gate's projection, this rank's heads.",
+            shape=("n_tokens", "gate_rows"),
+            dtype=DTypeSpec(same_as_tensor="prefix"),
+            error_bounds=SqnrBound(min_sqnr_db=50.0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    # Bounded, not bitwise: the projections' sums are in the kernels' order.
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    ranks="tp_size",
+    reference=Kimik3MlaFrontReference(),
+    baseline=Kimik3MlaFrontBaseline(),
+)
+
+CONTRACTS = (KIMIK3_POST_ATTN, KIMIK3_KDA_FRONT, KIMIK3_MLA_FRONT)

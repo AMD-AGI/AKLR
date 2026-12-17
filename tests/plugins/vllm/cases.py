@@ -103,6 +103,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's all-reduce shrunk, a one-rank group in the int8 and the int4 codecs (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent norm and up-projection between the tail's all-reduces shrunk: a rank's columns of the
     # shared output as vLLM hands them, a column slice
     PointSpec(
@@ -116,6 +131,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "normed": "bfloat16",
         },
         attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's MLA DCP merge shrunk, a one-rank group (the generic tests draw one rank's inputs): two sequences
+    # of 2 rows, vLLM's LSE the strided rows of its decode's buffer
+    PointSpec(
+        contract_id="kimi_k3_vllm_dcp_combine@1.0",
+        axes={"n_tokens": 4, "heads": 8, "head_dim": 128, "n_seqs": 2, "n_bounds": 3},
+        dtypes={
+            "partials": "bfloat16",
+            "lse": "float32",
+            "seq_lens": "int32",
+            "query_start_loc": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "base_e": True},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's DSA top-k merge shrunk, a one-rank group (the generic tests draw one rank's inputs): 4 rows of
+    # 8 columns, vLLM's logits the strided rows of the indexer's buffer
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_merge@1.0",
+        axes={"n_rows": 4, "width": 8, "topk": 2048},
+        dtypes={
+            "logits": "float32",
+            "topk_indices": "int32",
+            "row_starts": "int32",
+            "ids": "int32",
+            "counts": "int32",
+        },
+        attrs={"dcp_size": 1, "cp_interleave": 1},
         layout_variant_name="strided_rows",
     ),
     # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
@@ -288,6 +333,47 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same experts writing only the rank's own routes of vLLM's buffer
+    PointSpec(
+        contract_id="muse_spark_moe_owned@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 2048,
+            "topk": 2,
+            "n_experts": 2,
+            "inter_dim": 256,
+            "global_experts": 5,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "norm_weight": "bfloat16",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "routed": "bfloat16",
+            "route_slots": "int32",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # Muse Spark's MoE finalize shrunk: one rank of two, holding two of four routed experts
+    PointSpec(
+        contract_id="muse_spark_moe_finalize@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 128, "global_experts": 5},
+        dtypes={
+            "routed": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "norm_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
         contract_id="muse_spark_moe_front@1.0",
@@ -347,6 +433,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "topk": 2},
         layout_variant_name="shuffled_16x16",
     ),
+    # Muse Spark's attention tail shrunk, a one-rank group (the generic tests draw one rank's inputs); the gate's rows
+    # lie apart, as vLLM's
+    PointSpec(
+        contract_id="muse_spark_attn_tail@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 16, "hidden_size": 256},
+        dtypes={
+            "attn": "bfloat16",
+            "gate": "bfloat16",
+            "o_weight": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "norm_weight": "bfloat16",
+            "ffn_in": "bfloat16",
+            "new_stream": "float32",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(
@@ -359,6 +464,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "a_log": "float32",
             "g_bias": "float32",
             "state_cache": "float32",
+            "state_indices": "int32",
+            "num_accepted_tokens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's KDA speculative step after its projections shrunk to two heads: two sequences of three tokens, a
+    # slot's convolution state of 6 positions (3 taps of history and one a token), then its recurrent states
+    PointSpec(
+        contract_id="kimi_k3_kda_spec_fused@1.0",
+        axes={"n_seqs": 2, "n_tokens": 6, "n_slots": 9, "n_heads": 2, "head_dim": 128, "slot_rows": 548},
+        dtypes={
+            "mixed_qkv": "bfloat16",
+            "conv_weight": "float32",
+            "states": "bfloat16",
+            "raw_g": "bfloat16",
+            "raw_beta": "bfloat16",
+            "a_log": "float32",
+            "g_bias": "float32",
+            "out_gate": "bfloat16",
+            "norm_weight": "bfloat16",
             "state_indices": "int32",
             "num_accepted_tokens": "int32",
             "out": "bfloat16",
@@ -572,6 +699,33 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         axes={"n_tokens": 3, "n_heads": 12, "head_dim": 32},
         dtypes={"q": "float8_e4m3fn", "out": "float8_e4m3fn"},
         attrs={"out_heads": 16},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
+    # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_sparse_mla@1.0",
+        axes={"n_tokens": 40, "n_heads": 32, "topk": 256, "n_reqs": 3, "table_width": 4, "n_rows": 17408},
+        dtypes={
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "topk_indices": "int32",
+            "req_id": "int32",
+            "block_table": "int32",
+            "out": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={"dcp_size": 8, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's DSA top-k merge under DCP8: four rows of 8 * 2048 gathered keys
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_topk_select@1.0",
+        axes={"n_rows": 4},
+        dtypes={"gathered": "int64", "ids": "int32"},
+        attrs={"dcp_size": 8, "topk": 2048},
         layout_variant_name="row_major",
     ),
 )

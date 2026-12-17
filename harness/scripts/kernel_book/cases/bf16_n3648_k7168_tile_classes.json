@@ -1,0 +1,68 @@
+{
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168",
+        "anchor": [
+          "- m 33 to 960 (_SK_CLASSES \"splitk\"): a split-K kernel in one launch: A and B tiles stream into"
+        ]
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168",
+        "anchor": [
+          "def _make_rsrc(addr_i64, num_records_i64):"
+        ]
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168",
+        "anchor": [
+          "def _sk_shl(value, bits):"
+        ]
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k1536",
+        "anchor": [
+          "def _ptr(tensor, dtype):"
+        ]
+      }
+    },
+    "kernel_5": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k1536",
+        "anchor": [
+          "def compiled(m, n, k, *cfg):"
+        ]
+      }
+    },
+    "kernel_6": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k7168",
+        "anchor": [
+          "(256, \"s\", (128, 128, 2, 4, 4, 4, \"sc0\", 64)),"
+        ]
+      }
+    },
+    "kernel_7": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k7168",
+        "anchor": [
+          "_SC1 = 16 # sc1: agent-scope access, coherent across XCDs (matches the agent-scope arrival atomics)"
+        ]
+      }
+    },
+    "kernel_8": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168",
+        "anchor": [
+          "assert SPLIT == 1 and not PF and not XFER and not STAGGER"
+        ]
+      }
+    }
+  }
+}

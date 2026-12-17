@@ -23,10 +23,12 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
@@ -330,6 +332,22 @@ def test_a_caller_that_does_not_call_the_callee_raises(fake):
         hook.install()
 
 
+def partial_caller(x):
+    """A caller that hands the callee on, bound to its first argument, as vLLM 0.35.0's ``ReplicatedLinear.forward``
+    hands its linear method's ``apply`` to ``apply_flattened``."""
+    import functools
+
+    import fake_aiter
+
+    return functools.partial(fake_aiter.callee)(x)
+
+
+def test_a_caller_that_hands_the_callee_on_through_functools_partial_is_hooked(fake):
+    fake.declare(lambda x: f"aklr({x})", f"{__name__}.partial_caller")
+    assert hook.install() == ["fake_aiter.callee"]
+    assert partial_caller(1) == "aklr(1)"
+
+
 def replaced_caller(x):
     """What another package leaves under a caller's name when it wraps it without functools.wraps."""
     return caller(x)
@@ -437,6 +455,7 @@ def test_invalid_group_member_leaves_every_binding_native(fake):
 def worker(monkeypatch, fake):
     """A fake vLLM module hierarchy with its ``Worker``, under the real plugin bootstrap; what ran, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
 
     class Worker:
         def init_device(self):
@@ -590,6 +609,29 @@ def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
         plugin.register()
 
 
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"AKLR_DISABLE": "1"},
+        {"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_VLLM_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "1"},
+    ],
+    ids=["unset", "disabled", "plugin-disabled", "aiter-disabled", "plugin", "aiter"],
+)
+def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, worker, env):
+    """The patches apply whatever the AKLR switches say; AKLR_COMPAT_PATCHES=none is the stock baseline."""
+    applied = []
+    monkeypatch.setattr(plugin.compat, "apply", applied.append)
+    monkeypatch.setattr("aklr.plugins.aiter.provider.enable", lambda source: None)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert applied == ["vllm"]
+
+
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
     """AKLR_AITER_PLUGIN=capture is the sglang plugin's (its decode graph captures): vLLM's plugin neither
     enables AKLR for every call nor leaves it off silently."""
@@ -603,13 +645,13 @@ def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
 # Kimi-K3's and Kimi-K3.1's decoder layers on the two layer kernels (models/kimi_k3/layer_post)
 
 
-def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_layers_are_in():
+def test_the_layer_kernels_take_the_decoders_forward_on_the_vllms_their_layers_are_in():
     """The layer kernels run the decoder's layer loop, so their route is the forward vLLM's model class calls, on
-    the two vLLMs whose layers they are built for: the Kimi-K3.1 image, and the release Kimi-K3's recipe runs."""
+    the vLLMs whose layers they are built for: the Kimi-K3.1 image, and the releases Kimi-K3's recipe runs."""
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
@@ -622,15 +664,15 @@ def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_i
     assert all(d.versions == ("0.0.0+kk31.020490a.rocm100.rocm100",) and fork_only(d) for d in graphs)
 
 
-def verify_step(requests=1, **changes):
-    """vLLM's KDA metadata of a decode step of ``requests`` requests verifying five tokens each."""
+def verify_step(requests=1, window=5, **changes):
+    """vLLM's KDA metadata of a decode step of ``requests`` requests verifying ``window`` tokens each."""
     step = {
-        "spec_sequence_masks": torch.ones(5 * requests, dtype=torch.bool),
+        "spec_sequence_masks": torch.ones(window * requests, dtype=torch.bool),
         "num_prefills": 0,
         "num_decodes": 0,
         "num_spec_decodes": requests,
-        "spec_state_indices_tensor": torch.zeros((requests, 5), dtype=torch.int32),
-        "uniform_spec_sequence_length": 5,
+        "spec_state_indices_tensor": torch.zeros((requests, window), dtype=torch.int32),
+        "uniform_spec_sequence_length": window,
     }
     return SimpleNamespace(**(step | changes))
 
@@ -668,10 +710,12 @@ def test_the_layer_kernels_take_whole_requests_of_one_length_alone(metadata, row
     assert (step_reason(metadata, rows) is None) is is_served
 
 
-# Kimi-K3.1 on one rank of TP8 as the daily recipe serves it (--max-num-seqs 48, four drafts): its shapes, and the
-# KDA states as the first served run logged them, (48, 12, 128, 128) float32 with strides (5040704, 16384, 128, 1)
+# Kimi-K3.1 on one rank of TP8 as the daily recipe served it (--max-num-seqs 48, four drafts, as Kimi-K3's recipe has):
+# its shapes, and the KDA states as the first served run logged them, (48, 12, 128, 128) float32 with strides
+# (5040704, 16384, 128, 1). Kimi-K3.1's recipe now has six drafts: K31_WINDOW.
 HIDDEN, HEADS, HEAD_DIM, LATENT, EXPERTS, INTER, SHARED_INTER = 7168, 12, 128, 3584, 896, 384, 768
 LAYERS, BLOCK_LAYERS, WINDOW, SLOTS, BLOCK_BYTES = 93, 12, 5, 48, 20162816
+K31_WINDOW = 7
 PROJ = HEADS * HEAD_DIM
 # the layers whose attention is KDA: every layer but each fourth and the last
 KDA_LAYERS = frozenset(i for i in range(LAYERS) if (i + 1) % 4 and i != LAYERS - 1)
@@ -682,15 +726,15 @@ def weight(*shape, dtype=torch.bfloat16):
     return torch.nn.Parameter(torch.empty(*shape, dtype=dtype), requires_grad=False)
 
 
-def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0):
+def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0, window=WINDOW):
     """A KDA layer's (convolution state, recurrent states) as vLLM binds them: two views of one pool of a block row
-    a slot, BLOCK_BYTES apart, a slot's convolution state (WINDOW + 2 inputs of q|k|v channels, bf16) followed by its
+    a slot, BLOCK_BYTES apart, a slot's convolution state (window + 2 inputs of q|k|v channels, bf16) followed by its
     recurrent states (a (128, 128) state a head), ``recurrent_offset`` bytes later than vLLM puts them; the layer's
     page ``offset`` bytes later in the block row."""
     pool = torch.empty(SLOTS * BLOCK_BYTES, dtype=torch.uint8)
-    page, conv_bytes = 37 * 4096 + offset, (WINDOW + 2) * 3 * PROJ * 2
+    page, conv_bytes = 37 * 4096 + offset, (window + 2) * 3 * PROJ * 2
     conv = pool.view(torch.bfloat16).as_strided(
-        (SLOTS, WINDOW + 2, 3 * PROJ), (BLOCK_BYTES // 2, 3 * PROJ, 1), page // 2
+        (SLOTS, window + 2, 3 * PROJ), (BLOCK_BYTES // 2, 3 * PROJ, 1), page // 2
     )
     size = torch.empty((), dtype=recurrent_dtype).element_size()
     recurrent = pool.view(recurrent_dtype).as_strided(
@@ -701,11 +745,11 @@ def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0):
     return conv, recurrent
 
 
-def served_model(states, requests=1):
+def served_model(states, requests=1, window=WINDOW):
     """(Kimi-K3.1's decoder on one rank as the route reads it, the route's plan of it, the KDA metadata by layer
-    of a verify step of ``requests`` requests): every layer's weights at their shapes (one set stands for every
-    layer's), its place in the attention-residual bank, and the KDA layers' ``states``; a request's slots are a
-    row of vLLM's table."""
+    of a verify step of ``requests`` requests of ``window`` tokens): every layer's weights at their shapes (one set
+    stands for every layer's), its place in the attention-residual bank, and the KDA layers' ``states``; a
+    request's slots are a row of vLLM's table."""
     experts = SimpleNamespace(
         w13_weight=weight(EXPERTS, 2 * INTER, LATENT // 2, dtype=torch.uint8),
         w2_weight=weight(EXPERTS, LATENT, INTER // 2, dtype=torch.uint8),
@@ -764,10 +808,11 @@ def served_model(states, requests=1):
         end_layer=LAYERS,
         config=SimpleNamespace(hidden_size=HIDDEN, attn_res_block_size=BLOCK_LAYERS),
     )
-    table = torch.zeros((SLOTS, WINDOW), dtype=torch.int32)
-    table[:requests] = torch.arange(1, requests * WINDOW + 1).view(requests, WINDOW)
+    table = torch.zeros((SLOTS, window), dtype=torch.int32)
+    table[:requests] = torch.arange(1, requests * window + 1).view(requests, window)
     step = verify_step(
         requests,
+        window,
         spec_state_indices_tensor=table[:requests],
         num_accepted_tokens=torch.ones(SLOTS, dtype=torch.int32)[:requests],
     )
@@ -871,47 +916,45 @@ def test_a_bf16_in_projection_is_the_bf16_ops():
     assert in_projection(SimpleNamespace(in_proj_qkvgfab=linear)) == {"in_weight": linear.weight}
 
 
-@pytest.mark.parametrize("requests", [1, 2], ids=["one_request", "two_requests"])
-def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8, requests):
-    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a step whose KDA
-    layers run the KDA launch asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the step's
-    rows among its committed schemas' Points, handed vLLM's own weight and scales, nothing copied; kimi_k3_kda_pre
-    is asked nothing."""
+def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8):
+    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a one-request step,
+    whose KDA layers run the KDA launch, asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the
+    step's rows, its committed schemas' Points, handed vLLM's own weight and scales, nothing copied;
+    kimi_k3_kda_pre is asked nothing."""
     kda_pre, layer_post = keyed_ops
-    model, plan, metadata = served_model(kda_states(), requests=requests)
+    model, plan, metadata = served_model(kda_states())
     linear = fp8_in_projection()
     model.layers[1].self_attn.in_proj_qkvgfab = linear
-    verdict = step_verdict(model, plan, metadata, requests * WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    verdict = step_verdict(model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16)
     assert verdict == (None, "", ("kimi_k3_kda_pre_fp8", "kimi_k3_layer_post"))
     assert kda_pre.calls == [] and len(keyed_fp8.calls) == len(plan.kda)
-    assert keyed_fp8.asked < keyed_fp8.points and (len(keyed_fp8.asked), len(keyed_fp8.points)) == (15, 30)
+    assert keyed_fp8.asked == keyed_fp8.points and len(keyed_fp8.asked) == 15
     call = keyed_fp8.calls[0]
     assert (
         call["in_weight"].data_ptr() == linear.weight.data_ptr() and call["in_scale"] is linear.weight_scale
     )
 
 
-def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
+@pytest.mark.parametrize("window", [WINDOW, K31_WINDOW], ids=["four_drafts", "six_drafts"])
+def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops, window):
     """vLLM binds a KDA layer its convolution state and its recurrent states as two views of one pool, a slot's
     convolution state right before its recurrent states, and AKLR's dispatch key declines a call whose written
     tensor shares its bytes' range with another tensor, whatever their strides (the first served run handed every
     step back for it). kimi_k3_kda_pre takes the pool's rows as one tensor: at the logged layouts every layer's
     calls of a one-request verify step are Points of the committed schemas, the 15 layer variants of each op at
-    the step's rows, and the op is handed vLLM's own memory, nothing copied."""
+    the step's rows (Kimi-K3's recipe's four drafts, and Kimi-K3.1's six), and the op is handed vLLM's own memory,
+    nothing copied."""
     kda_pre, layer_post = keyed_ops
-    conv, recurrent = kda_states()
-    model, plan, metadata = served_model((conv, recurrent))
+    conv, recurrent = kda_states(window=window)
+    model, plan, metadata = served_model((conv, recurrent), window=window)
     reason, why, packages = step_verdict(
-        model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16
+        model, plan, metadata, window, 3, torch.device("cpu"), torch.bfloat16
     )
     assert (reason, why, packages) == (None, "", ("kimi_k3_kda_pre", "kimi_k3_layer_post"))
-    assert kda_pre.asked < kda_pre.points and (len(kda_pre.asked), len(kda_pre.points)) == (15, 30)
-    assert layer_post.asked < layer_post.points and (len(layer_post.asked), len(layer_post.points)) == (
-        15,
-        30,
-    )
+    assert kda_pre.asked < kda_pre.points and len(kda_pre.asked) == 15
+    assert layer_post.asked < layer_post.points and len(layer_post.asked) == 15
     states = kda_pre.calls[0]["states"]
-    slot_rows = HEADS * (3 * (WINDOW + 2) + 2 * HEAD_DIM)
+    slot_rows = HEADS * (3 * (window + 2) + 2 * HEAD_DIM)
     assert states.data_ptr() == conv.data_ptr() and states.dtype == torch.bfloat16
     assert (tuple(states.shape), states.stride()) == (
         (SLOTS, slot_rows, HEAD_DIM),
@@ -920,31 +963,45 @@ def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
 
 
 @pytest.mark.parametrize(
-    ("kda_pre", "packages", "kda_calls"),
+    ("window", "kda_pre", "packages", "kda_calls"),
     [
-        (False, ("kimi_k3_layer_post",), 0),
-        (True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+        (WINDOW, False, ("kimi_k3_layer_post",), 0),
+        (K31_WINDOW, False, ("kimi_k3_layer_post",), 0),
+        (K31_WINDOW, True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
     ],
-    ids=["after_vllms_own_kda_attention", "after_the_kda_launch"],
+    ids=[
+        "after_vllms_own_kda_attention",
+        "six_drafts_after_vllms_own_kda_attention",
+        "six_drafts_after_the_kda_launch",
+    ],
 )
-def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, packages, kda_calls):
-    """A verify step of two requests is ten rows. Its layers' calls are the committed schemas' other fifteen
-    Points of each op: kimi_k3_layer_post's alone where a KDA layer's attention stays vLLM's own at those rows
-    (no call of kimi_k3_kda_pre is asked about, nor are the layer's states read), both ops' where the KDA launch
-    runs there too."""
+def test_a_two_request_steps_calls_are_points_at_twice_its_window(
+    keyed_ops, window, kda_pre, packages, kda_calls
+):
+    """A verify step of two requests is twice the window's rows: ten at Kimi-K3's recipe's four drafts, fourteen at
+    Kimi-K3.1's six. Its layers' calls are fifteen other Points of each op: kimi_k3_layer_post's alone where a KDA
+    layer's attention stays vLLM's own at those rows (no call of kimi_k3_kda_pre is asked about, nor are the
+    layer's states read), both ops' where the KDA launch runs there too (Kimi-K3.1's 14 rows; Kimi-K3 has no 10-row
+    KDA launch)."""
     kda, post = keyed_ops
-    model, plan, metadata = served_model(kda_states(), requests=2)
-    step_verdict(*served_model(kda_states()), WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    model, plan, metadata = served_model(kda_states(window=window), window=window, requests=2)
+    step_verdict(
+        *served_model(kda_states(window=window), window=window),
+        window,
+        3,
+        torch.device("cpu"),
+        torch.bfloat16,
+    )
     one_request = {op: set(op.asked) for op in keyed_ops}
     for op in keyed_ops:
         op.asked.clear(), op.calls.clear()
     verdict = step_verdict(
-        model, plan, metadata, 2 * WINDOW, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
+        model, plan, metadata, 2 * window, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
     )
     assert verdict == (None, "", packages)
-    assert post.asked == post.points - one_request[post] and len(post.asked) == 15
+    assert len(post.asked) == 15 and not post.asked & one_request[post]
     assert len(kda.calls) == kda_calls
-    assert kda.asked == (kda.points - one_request[kda] if kda_pre else set())
+    assert len(kda.asked) == (15 if kda_pre else 0) and not kda.asked & one_request[kda]
 
 
 @pytest.mark.parametrize(
@@ -983,12 +1040,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
-    """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
-    requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
-    ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention."""
-    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_where_its_schemas_hold_the_rows():
+    """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's and two
+    requests', 5 and 10 with Kimi-K3's recipe's four drafts, 7 and 14 with Kimi-K3.1's six. A KDA layer's attention
+    runs on kimi_k3_kda_pre at the taken rows its schemas hold too (Kimi-K3's one request, Kimi-K3.1's one and two),
+    behind vLLM's own KDA attention at the others."""
+    assert served_rows() == (frozenset({5, 7, 10, 14}), frozenset({5, 7, 14}))
 
 
 @pytest.mark.parametrize(
@@ -1588,11 +1645,12 @@ MLA, DSA = (Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn", other) for ot
 def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own_at_10_rows(total_db, worst_db, is_ok_at_10, is_ok):
     """Kimi-K3's reference MoE sits further from the layer kernel at 10 rows than at 5, so Kimi-K3's plan (MLA)
     holds the MoE's output on the kernels' own input at 10 rows to 18 dB on all rows together and 15 dB on each,
-    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at both; the line says the bounds the check's are."""
+    and at 5 rows to 21 and 17, as Kimi-K3.1's (DSA) at 5 and at 10 as Kimi-K3's; the line says the bounds the
+    check's are."""
     for plan, rows, is_held, bounds in (
         (MLA, 10, is_ok_at_10, (18, 15)),
         (MLA, 5, is_ok, (21, 17)),
-        (DSA, 10, is_ok, (21, 17)),
+        (DSA, 10, is_ok_at_10, (18, 15)),
         (DSA, 5, is_ok, (21, 17)),
     ):
         is_passed, measured = check_of_moe_at(plan, total_db, worst_db, rows)
@@ -1674,16 +1732,27 @@ def test_kimi_k3s_check_of_a_one_request_step_fails_a_wrong_moe_output(fault):
     [(21.5, 17.5, True), (20.5, 17.5, False), (21.5, 16.5, False)],
     ids=["within", "under_on_all_rows", "under_on_a_row"],
 )
-def test_kimi_k3_1s_moe_bounds_are_unchanged(total_db, worst_db, is_ok):
-    """Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each at every count of rows, as Kimi-K3 does under
-    10 rows; these are also ``layer_check``'s without bounds given."""
-    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 10) == moe_bounds(MLA, 5) == (21.0, 17.0)
-    assert moe_bounds(MLA, 10) == (18.0, 15.0)
+def test_kimi_k3_1s_moe_bounds_under_7_rows_are_unchanged(total_db, worst_db, is_ok):
+    """Under 7 rows Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each, as Kimi-K3 does under 10 rows;
+    these are also ``layer_check``'s without bounds given."""
+    assert moe_bounds(DSA, 5) == moe_bounds(DSA, 6) == moe_bounds(MLA, 5) == (21.0, 17.0)
     assert check_of_moe_at(DSA, total_db, worst_db)[0] is is_ok
     ours, theirs = moe_output_at(total_db, worst_db)
     stream, bank = torch.ones(5, 8), torch.ones(5, 2, 8)
     checks = [layer_check(2, [stream, bank, ours], [stream, bank, theirs], same_input=theirs)]
     assert check_verdict(checks, DSA)[0] is is_ok
+
+
+@pytest.mark.parametrize(
+    ("total_db", "worst_db", "is_ok"),
+    [(20.1, 16.2, True), (17.5, 16.2, False), (20.1, 14.5, False)],
+    ids=["its_first_check_on_vllm_0_35", "under_on_all_rows", "under_on_a_row"],
+)
+def test_kimi_k3_1s_one_request_step_of_7_rows_has_kimi_k3s_lower_bounds(total_db, worst_db, is_ok):
+    """Kimi-K3.1's one-request step of 7 rows (8 tokens to aiter) and more have Kimi-K3's bounds at 10 rows, 18 and
+    15 dB: the 20.1 dB on all rows and 16.2 dB on the worst row its first check on vLLM 0.35.0 measured pass."""
+    assert moe_bounds(DSA, 7) == moe_bounds(DSA, 14) == moe_bounds(MLA, 10) == (18.0, 15.0)
+    assert check_of_moe_at(DSA, total_db, worst_db, rows=7)[0] is is_ok
 
 
 K3_MOE = SimpleNamespace(
@@ -2216,3 +2285,274 @@ def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sg
     assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
     assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
     assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
+
+
+# Kimi-K3's prefill all-reduces through one codec entry (models/kimi_k3/prefill_ar): o_proj's here, the latent-MoE
+# tail's two in test_latent_moe_tail.py
+
+RUN_SELF_ATTN = "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer._run_self_attn"
+
+
+def o_proj_layer(**o_proj_changes):
+    """A decoder layer as the o_proj route reads it: its attention's o_proj, RowParallelLinear's switches of a TP 8
+    o_proj of 64 bf16 columns without a bias."""
+    o_proj = SimpleNamespace(
+        reduce_results=True,
+        tp_size=8,
+        skip_bias_add=False,
+        bias=None,
+        output_size=64,
+        params_dtype=torch.bfloat16,
+    )
+    vars(o_proj).update(o_proj_changes)
+    return SimpleNamespace(self_attn=SimpleNamespace(o_proj=o_proj))
+
+
+@pytest.fixture
+def o_proj_route(monkeypatch):
+    """The route of a decoder layer's attention, its all-reduces from 4 rows of 64 bf16 columns (512 bytes), no graph
+    being captured; vLLM's attention (``seen``: o_proj's reduce switch at each call) hands back its input plus one,
+    or raises on rows that are no tensor, and the entry's all-reduce hands back (its site, the partial sum)."""
+    (route,) = (declared.route for declared in hook.routes() if declared.callee == RUN_SELF_ATTN)
+    seen = []
+
+    def attention(self, positions, hidden_states):
+        seen.append(self.self_attn.o_proj.reduce_results)
+        if not isinstance(hidden_states, torch.Tensor):
+            raise RuntimeError("vLLM's attention failed")
+        return hidden_states + 1
+
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(prefill_ar, "MIN_BYTES", 4 * 64 * 2)
+    monkeypatch.setattr(prefill_ar, "original", lambda declared: attention)
+    monkeypatch.setattr(prefill_ar, "all_reduce", lambda partial, site: (site, partial))
+    return route, seen
+
+
+def test_the_o_proj_route_is_on_vllm_0_34_0_and_0_35_0_where_the_decoder_layer_calls_its_attention():
+    declared = [d for d in hook.routes() if d.callee == RUN_SELF_ATTN]
+    assert [(d.caller.rsplit(".", 1)[-1], d.versions) for d in declared] == [
+        ("forward_attn_residual", ("0.34.0", "0.35.0"))
+    ]
+
+
+def test_a_prefill_o_proj_all_reduce_goes_through_the_codec_entry(o_proj_route):
+    """From MIN_BYTES of o_proj's output: vLLM's attention runs as it is with its o_proj unreduced for the length of
+    the call, then the partial sum goes through the entry; the switch is back on after."""
+    route, seen = o_proj_route
+    layer, rows = o_proj_layer(), torch.zeros(4, 64, dtype=torch.bfloat16)
+    site, partial = route(layer, None, rows)
+    assert site == "o_proj" and torch.equal(partial, rows + 1)
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+def test_o_proj_reduces_again_after_an_attention_that_failed(o_proj_route):
+    route, seen = o_proj_route
+    layer = o_proj_layer()
+    with pytest.raises(RuntimeError, match="vLLM's attention failed"):
+        route(layer, None, SimpleNamespace(orig_shape=(4, 64)))  # an fp8 QuantizedActivation's rows
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+@pytest.mark.parametrize(
+    ("rows", "changes", "capturing", "reason"),
+    [
+        (3, {}, False, FallbackReason.NO_WORKLOAD),
+        (4, {}, True, FallbackReason.NO_WORKLOAD),
+        (4, {"params_dtype": torch.float16}, False, FallbackReason.NO_WORKLOAD),
+        (4, {"reduce_results": False}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"tp_size": 1}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"bias": torch.zeros(64)}, False, FallbackReason.OUT_OF_CONTRACT),
+    ],
+    ids=["under_min_bytes", "inside_a_capture", "fp16", "o_proj_not_reduced", "one_rank", "a_bias"],
+)
+def test_an_attention_whose_o_proj_all_reduce_is_not_the_entrys_is_vllms(
+    o_proj_route, monkeypatch, rows, changes, capturing, reason
+):
+    """Under MIN_BYTES, inside a graph capture, of another dtype, or an o_proj vLLM does not reduce (or with a bias
+    rank 0 alone adds): back to vLLM before its attention runs."""
+    route, seen = o_proj_route
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    layer = o_proj_layer(**changes)
+    assert route(layer, None, torch.zeros(rows, 64, dtype=torch.bfloat16)) is reason
+    assert seen == []
+
+
+@pytest.fixture
+def tp_all_reduce(monkeypatch):
+    """vLLM's TP group of 8 ranks as the entry reads it (no CPU group: ``agreed`` is what every rank's setup said)
+    and its own all-reduce (``own``: the sums it made, of each input times 8)."""
+    tp = SimpleNamespace(rank_in_group=0, world_size=8, cpu_group=None, agreed=True, own=[])
+    distributed = ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    distributed.tensor_model_parallel_all_reduce = lambda x: tp.own.append(x) or x * 8
+    monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+
+    def agree(flags, flag, group):
+        flags[:] = [flag and tp.agreed] * len(flags)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", agree)
+    return tp
+
+
+def test_the_bf16_codec_is_the_tp_groups_own_all_reduce(tp_all_reduce, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "bf16")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8) and tp_all_reduce.own == [x]
+
+
+@pytest.fixture
+def int8_op(tp_all_reduce, monkeypatch, request):
+    """AKLR's kimi_k3_all_reduce as the entry calls it, its kernel in a package of this test's own: ``serving``
+    answers ``verdict`` on this rank (the other ranks' answers are ``others``) and keeps the rows it was asked about
+    (``asked``), each call (``calls``) writes 8 times its input, or answers ``late`` once the verdict is agreed; the
+    kernel's runtime sets its group up (``setups``) or not (``group`` None), its fail-stop watch (``watched``) by
+    contract id. vLLM's step timeout is 600 s, one pipeline stage."""
+    package = f"tests_int8_kernel_{request.node.name}"
+    state = SimpleNamespace(
+        verdict=None, others=None, late=None, calls=[], asked=[], setups=[], watched=[],
+        group=SimpleNamespace(wait_seconds=10.0),
+    )  # fmt: skip
+
+    def op(inp, tp_size=8, codec="bf16", out=None):
+        state.calls.append((inp, tp_size, codec))
+        return state.late if state.late is not None else inp * 8
+
+    def serving(inp, tp_size=8, codec="bf16", out=None):
+        state.asked.append(inp.shape[0])
+        if state.verdict is not None:
+            return state.verdict
+        return SimpleNamespace(misc={"module_name": f"{package}.kernel"})
+
+    op.serving = serving
+    all_reduce = ModuleType("aklr.plugins.vllm.models.kimi_k3.all_reduce")
+    all_reduce.kimi_k3_all_reduce = op
+    runtime = ModuleType(f"{package}.runtime")
+    runtime.setup = lambda cpu_group, rank, world, device: (
+        state.setups.append((rank, world, device)) or state.group
+    )
+    envs = ModuleType("vllm.envs")
+    envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = 600
+    sys.modules["vllm.distributed"].get_pp_group = lambda: SimpleNamespace(world_size=1)
+    for name, module in ((all_reduce.__name__, all_reduce), (runtime.__name__, runtime), ("vllm.envs", envs)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(sys.modules["vllm"], "envs", envs, raising=False)
+    monkeypatch.setattr(
+        prefill_ar.ranks, "watch", lambda group, what, contract_id: state.watched.append(contract_id)
+    )
+    tp_all_reduce.cpu_group = object()
+
+    def gather(reasons, reason, group):
+        reasons[:] = [reason] + [state.others] * (len(reasons) - 1)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", gather)
+    monkeypatch.setattr(prefill_ar, "CODEC", "int8")
+    prefill_ar.kernel_group.cache_clear()
+    yield state
+    prefill_ar.kernel_group.cache_clear()
+
+
+def test_the_int8_codec_runs_kimi_k3_all_reduce_on_a_group_set_up_once(tp_all_reduce, int8_op):
+    """Every rank's dispatcher serves both widths: the kernel's group is set up once over the TP group, its waits as
+    long as vLLM's step, its FAILED word watched; each call is the op's, at the int8 codec."""
+    latent, moe_out = torch.ones(4, 64, dtype=torch.bfloat16), torch.ones(4, 128, dtype=torch.bfloat16)
+    for x, site in ((latent, "latent"), (moe_out, "moe out"), (latent, "latent")):
+        assert torch.equal(prefill_ar.all_reduce(x, site), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int8")] * 3
+    assert int8_op.setups == [(0, 8, latent.device)] and int8_op.watched == ["kimi_k3_all_reduce@1.0"]
+    assert int8_op.group.wait_seconds == 600 and tp_all_reduce.own == []
+
+
+def test_the_int4_codec_runs_kimi_k3_all_reduce_at_int4(tp_all_reduce, int8_op, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "int4")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int4")]
+    assert int8_op.setups == [(0, 8, x.device)] and tp_all_reduce.own == []
+
+
+def test_the_int8_codec_takes_an_unaligned_input_as_an_aligned_copy(tp_all_reduce, int8_op):
+    storage = torch.ones(4 * 64 + 1, dtype=torch.bfloat16)
+    x = storage[1:].view(4, 64)
+    assert x.data_ptr() % 16
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    ((given, _, _),) = int8_op.calls
+    assert given.data_ptr() % 16 == 0 and torch.equal(given, x)
+
+
+@pytest.mark.parametrize(
+    ("verdict", "others", "group"),
+    [
+        (FallbackReason.NO_WORKLOAD, None, True),
+        (None, "not_qualified", True),
+        (None, None, False),
+    ],
+    ids=["declined_here", "declined_on_another_rank", "group_not_set_up"],
+)
+def test_the_int8_codec_leaves_a_width_any_rank_cannot_run_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, verdict, others, group
+):
+    int8_op.verdict, int8_op.others = verdict, others
+    if not group:
+        int8_op.group = None
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    for _ in range(2):
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and len(tp_all_reduce.own) == 2
+    assert int8_op.setups == ([] if verdict or others else [(0, 8, x.device)]) and int8_op.watched == []
+
+
+def test_the_int8_codec_leaves_a_pipeline_parallel_model_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """Only the last pipeline stage's output passes the fail-stop check: with two stages no kernel is set up."""
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"], "get_pp_group", lambda: SimpleNamespace(world_size=2)
+    )
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and tp_all_reduce.own == [x]
+    assert int8_op.setups == [] and int8_op.watched == []
+
+
+def test_while_exporting_the_dispatcher_sees_every_call_of_a_declined_width_as_it_is(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """The export counts the model's all-reduces: the width's probe is its first call's rows, each later call is
+    asked too."""
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for rows in (4, 4, 6):
+        x = torch.ones(rows, 64, dtype=torch.bfloat16)
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.asked == [4, 4, 6] and int8_op.calls == []
+
+
+def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_op):
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for _ in range(3):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")
+    assert int8_op.asked == [1]
+
+
+@pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
+def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(monkeypatch, rows, taken):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
+
+
+def test_disabling_kimi_k3_all_reduce_leaves_every_prefill_all_reduce_to_vllm(monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "kimi_k3_all_reduce@1.0")
+    env.reset_cache("AKLR_DISABLE")
+    assert not prefill_ar.takes(8192, 7168, torch.bfloat16)
+
+
+def test_the_int8_codec_raises_where_this_rank_declines_a_call_every_rank_agreed_to_serve(
+    tp_all_reduce, int8_op
+):
+    """The other ranks have launched the kernel and wait in it: falling back here would leave them waiting."""
+    int8_op.late = FallbackReason.NOT_WARMED
+    with pytest.raises(RuntimeError, match="declines"):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")

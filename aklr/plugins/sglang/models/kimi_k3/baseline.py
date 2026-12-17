@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 for Kimi-K3.
+"""What sglang 1.0.0 runs on gfx950 for Kimi-K3.
 
-kimi_k3_latent_moe: on aiter, KimiK3MoE._forward_fused up to its
+kimi_k3_latent_moe: on aiter, KimiK3MoE._forward_fused_hip up to its
 all-reduce, on one stream: the merged front GEMM (_k3_bf16_gemm), the shared experts'
 SituAndMul and down GEMM into their slice, then TopK (aiter's biased_grouped_topk on the bf16
 logits and the bias cast to bf16, as select_experts hands them) and FusedMoE on aiter's runner
-(fused_moe at per_1x32, Situv2 with the gate and up rows apart, the activations in MXFP8 under
-AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment).
+(fused_moe at per_1x32, Situv2 with the gate and up rows interleaved on the experts sglang shuffled
+for it and apart otherwise, the activations in MXFP8 under AITER_SITUV2_A8W4=1, sglang's Kimi-K3
+environment), on the latent input as the front's column slice (on that path sglang no longer
+copies it dense: _moe_front_needs_dense_bf16; the A8W4 grouped GEMMs of _forward_routed_a8w4 take
+only a dense one).
 
 kimi_k3_mla_vc_output_gate: rocm_absorb_v_bmm's bf16 torch.bmm into a (tokens, heads, dim)
 buffer, flattened, then the o_proj wrapper's fused mla_output_gate (x * sigmoid(gate) where it
@@ -16,15 +19,21 @@ does not cover the shapes).
 
 kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix, which casts
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
-default), then the fused output gate."""
+default), then the fused output gate.
+
+kimi_k3_dcp_verify_exchange: the asm cp round-robin verify's two masked_fill_s of the empty
+shards (_forward_verify_dcp), then dcp_a2a_lse_reduce on the DCP group (pack, the group's
+all-to-all on its pynccl communicator, LSE combine); gated, the o_proj wrapper's fused
+mla_output_gate on the merged values."""
 
 import functools
 
 import torch
 
-from aklr.core.contract.baseline import OpBaseline
+from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
 
 __all__ = [
+    "KimiK3DcpVerifyExchangeBaseline",
     "KimiK3LatentMoeBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
@@ -53,7 +62,8 @@ def _fp4x2(weight):
 
 def _experts(z, weights, ids, w1, w1_scale, w2, w2_scale, out):
     """FusedMoE with Mxfp4MoEMethod on aiter's runner (AiterRunnerCore.run) for SiTU: aiter's
-    fused_moe into ``out``, at sglang's sorting dispatch policy."""
+    fused_moe into ``out``, at sglang's sorting dispatch policy, the gate mode the experts' layout
+    gives (Mxfp4MoEMethod's situ_gate_up_interleaved: INTERLEAVE on the experts it shuffled)."""
     import os
 
     from aiter import ActivationType, QuantType
@@ -75,7 +85,9 @@ def _experts(z, weights, ids, w1, w1_scale, w2, w2_scale, out):
             quant_type=QuantType.per_1x32,
             w1_scale=w1_scale.view(torch.uint8),
             w2_scale=w2_scale.view(torch.uint8),
-            gate_mode=GateMode.SEPARATED.value,
+            gate_mode=(
+                GateMode.INTERLEAVE if getattr(w1, "is_shuffled", False) else GateMode.SEPARATED
+            ).value,
             beta=4.0,
             linear_beta=25.0,
             moe_sorting_dispatch_policy=runner._MOE_SORTING_DISPATCH_POLICY,
@@ -112,8 +124,8 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         latent=None,
         shared=None,
     ):
-        """_forward_fused's single-collective branch (no alt stream, k3_ar_fusion off) before its
-        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
+        """_forward_fused_hip's single-collective branch (k3_ar_fusion off) before its all-reduce:
+        _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
         _check_aiter_path()
         from sglang.srt.layers.activation import SituAndMul
         from sglang.srt.layers.moe.topk import biased_grouped_topk_gpu
@@ -130,7 +142,6 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         gate_up, logits, z = torch.split(front, (2 * shared_inter_dim, n_routed, latent_dim), dim=-1)
         if m > 1 and not kimi_k3._aiter_k3_opt:
             logits = logits.contiguous()
-        z = z.contiguous()
         kimi_k3._k3_bf16_gemm(SituAndMul(beta=4.0, linear_beta=25.0)(gate_up), shared_w2, out=shared)
         weights, ids = biased_grouped_topk_gpu(
             hidden_states,
@@ -219,3 +230,55 @@ class KimiK3MlaVerifyQBaseline(OpBaseline):
         if kernel_heads != heads:
             result = result.repeat(1, -(-kernel_heads // heads), 1)[:, :kernel_heads, :].contiguous()
         return {"q": result}
+
+
+class _DcpGroup:
+    """sglang's DCP group as dcp_a2a_lse_reduce reads it: its size, and GroupCoordinator's all-to-all on its
+    pynccl communicator."""
+
+    def __init__(self, world_size, comm):
+        self.world_size, self.comm = world_size, comm
+
+    def all_to_all_single(self, output, input):  # noqa: A002 (GroupCoordinator's parameter names)
+        if self.world_size == 1:
+            output.copy_(input)
+            return
+        with self.comm.change_state(enable=True):
+            self.comm.all_to_all_single(output, input)
+
+
+class KimiK3DcpVerifyExchangeBaseline(DistOpBaseline):
+    _comm = None
+
+    def setup(self):
+        """What sglang sets up for its DCP group's all-to-all: a pynccl communicator over a gloo group of the
+        ranks (GroupCoordinator's pynccl_comm), enabled at each call as sglang's decode graphs enable it."""
+        import torch.distributed as dist
+        from sglang.srt.distributed.device_communicators.pynccl import PyNcclCommunicator
+
+        if dist.get_world_size() == 1:
+            return
+        device = torch.device("cuda", torch.cuda.current_device())
+        self._comm = PyNcclCommunicator(group=dist.new_group(backend="gloo"), device=device)
+
+    def teardown(self):
+        self._comm = None
+
+    def baseline(self, *, part, lse, empty, gate=None, tp_size=1, base_e=True, out=None):
+        """sglang's masking in place, as its backend masks the verify's outputs (a masked row stays masked),
+        dcp_a2a_lse_reduce, then the gate where one is passed."""
+        from sglang.kernels.ops.elementwise import mla_output_gate
+        from sglang.srt.layers.dcp import dcp_a2a_lse_reduce
+
+        if tp_size > 1 and self._comm is None:
+            raise NotImplementedError("sglang's DCP exchange needs its group's communicator")
+        part.masked_fill_(empty[:, None, None], 0.0)
+        lse.masked_fill_(empty[:, None], -1e30)
+        group = _DcpGroup(tp_size, self._comm)
+        merged = dcp_a2a_lse_reduce(part, lse, group, is_lse_base_on_e=bool(base_e), comm_backend="a2a")
+        if gate is None:
+            return {"out": merged}
+        x, g = merged.flatten(1), gate.flatten(1)
+        if mla_output_gate.covered(x, g):
+            return {"out": mla_output_gate.kimi_k3_mla_output_gate(x, g).view(merged.shape)}
+        return {"out": (x * torch.sigmoid(g)).view(merged.shape)}

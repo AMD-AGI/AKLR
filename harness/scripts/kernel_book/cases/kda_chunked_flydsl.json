@@ -1,0 +1,45 @@
+{
+  "contracts": [
+    "kimi_k3_kda_prefill",
+    "kimi_k3_kda_prefill_checkpoint",
+    "kimi_k3_sgl_kda_prefill",
+    "kimi_k3_sgl_kda_prefill_track"
+  ],
+  "kernels": [
+    "kimi_k3_kda_prefill_strided_rows_n_heads12_head_dim128",
+    "kimi_k3_kda_prefill_checkpoint_strided_rows_n_heads12_head_dim128",
+    "kimi_k3_sgl_kda_prefill_strided_beta_n_heads12_head_dim128",
+    "kimi_k3_sgl_kda_prefill_track_strided_beta_n_heads12_head_dim128"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/vllm/models/kimi_k3/kda_prefill/impls/flydsl/kimi_k3_kda_prefill_checkpoint_strided_rows_n_heads12_head_dim128"
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/vllm/models/kimi_k3/kda_prefill/impls/flydsl/kimi_k3_kda_prefill_strided_rows_n_heads12_head_dim128",
+        "anchor": [
+          "def _seq_base(cu, n, cps):"
+        ]
+      }
+    },
+    "kernel_3": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/kda_triton/impls/flydsl/kimi_k3_sgl_kda_prefill_strided_beta_n_heads12_head_dim128",
+        "anchor": [
+          "_DIRECT_CPS_AT = {48: 5, 96: 9, 128: 12, 192: 10}"
+        ]
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/kda_triton/impls/flydsl/kimi_k3_sgl_kda_prefill_strided_beta_n_heads12_head_dim128",
+        "anchor": [
+          "_DIRECT_VCOPY_AT = {48, 96, 105}"
+        ]
+      }
+    }
+  }
+}

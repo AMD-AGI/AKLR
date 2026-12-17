@@ -1,0 +1,18 @@
+{
+  "contracts": [
+    "fused_moe"
+  ],
+  "kernels": [
+    "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256",
+        "anchor": [
+          "def _atomic_bf16_epilog("
+        ]
+      }
+    }
+  }
+}

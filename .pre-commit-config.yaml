@@ -2,7 +2,7 @@
 # See https://pre-commit.com/hooks.html for more hooks
 
 # Install
-# 1. pip install -r requirements.txt
+# 1. pip install -r requirements/lint.txt
 # 2. pre-commit install
 repos:
   - repo: local
@@ -23,33 +23,34 @@ repos:
       - id: check-ast
       - id: check-case-conflict
       - id: check-added-large-files
-        # the kernel optimization book's map of measured places: one record a line, 3 MB
-        exclude: ^harness/skills/kernel-optimization-book/analysis/points\.jsonl$
+        # the map of measured places beside the kernel optimization book: one record a line, 3 MB
+        exclude: ^harness/scripts/kernel_book/points\.jsonl$
       - id: check-merge-conflict
       - id: debug-statements
       - id: detect-private-key
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.12
     hooks:
-      # The kernel optimization book's case pages keep whole kernels as they were measured.
+      # The whole kernels behind the kernel optimization book's case pages are kept as they were measured.
       - id: ruff-check
         args: ["--fix"]
-        exclude: &book_case_kernels ^harness/skills/kernel-optimization-book/cases/sources/
+        exclude: &book_case_kernels ^harness/scripts/kernel_book/sources/
       - id: ruff-format
         exclude: *book_case_kernels
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.10.0.1
     hooks:
       - id: shellcheck
+        args: [-x, -P, SCRIPTDIR]
   - repo: local
     hooks:
       # Checks every recipe, not only the changed ones: a schema edit can break the others.
       - id: agentx-recipes
         name: check AgentX serving recipes
-        entry: env PYTHONPATH=benchmarks/perf python -m agentx check-recipes
+        entry: env PYTHONPATH=benchmarks python -m agentx check-recipes
         language: python
         additional_dependencies: [pyyaml==6.0.3, jsonschema==4.25.1]
-        files: ^benchmarks/perf/agentx/(recipes/|agentx\.yaml$)
+        files: ^benchmarks/agentx/(recipes/|agentx\.yaml$)
         pass_filenames: false
       # Checks the whole book, not only the changed pages: an edit can break another page's link or section number.
       - id: kernel-optimization-book
@@ -73,6 +74,11 @@ repos:
         entry: python3 scripts/lint/check_no_comments.py
         language: system
         files: ^(aklr/core/validation/.*|scripts/lint/check_tests_scope)\.py$
+      - id: copyright-header
+        name: SPDX and AMD copyright header on Python files
+        entry: python3 scripts/lint/check_copyright.py
+        language: system
+        files: ^(aklr|tests|scripts)/.*\.py$
       - id: env-docs
         name: docs/env.md matches aklr/core/platform/env.py
         entry: python3 scripts/lint/gen_env_docs.py --check
@@ -80,17 +86,23 @@ repos:
         pass_filenames: false
         files: ^(aklr/core/platform/env\.py|scripts/lint/gen_env_docs\.py|docs/env\.md)$
       - id: tests-layout
-        name: tests layout (tests/AGENTS.md)
+        name: tests layout (directories mirror aklr/, fixtures, no unittest.TestCase)
         entry: python3 scripts/lint/check_tests_layout.py
         language: system
         pass_filenames: false
         files: ^(tests|aklr)/
       - id: tests-scope
-        name: tests scope (tests/AGENTS.md)
+        name: tests scope (public API only, no kernel, reference, baseline or GPU tests)
         entry: python3 scripts/lint/check_tests_scope.py
         language: system
         pass_filenames: false
         files: ^tests/
+      - id: skills
+        name: every skill has its SKILL.md frontmatter, and its links lead to files
+        entry: python3 scripts/lint/check_skills.py
+        language: system
+        pass_filenames: false
+        always_run: true  # a commit that only deletes a linked file passes no file to the hook
       - id: shepherd-workflows
         name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
         entry: gh aw lint
@@ -99,3 +111,9 @@ repos:
           - secret-leak,otlp-secret-leak,job-timeout,needs-consistency,step-reference,template-injection,workflow-run-scope,permission-scope,version-check,conditional-import,private-to-public,install-scripts,allowed-labels,network-scope,push-target,tool-scope,sandbox-config,image-argument,checkout-mode,fork-association,pull-request-target-roles,safe-output-shell-expansion,firewall-ssl-bump,custom-job-detection,grader-file-io,grader-shell-file-write,pull-request-target-checkout,prompt-expression,gateway-dispatch-literals,artipacked,cache-poisoning,excessive-permissions,obfuscation,bash-case-pattern,privileged-checkout,artifact-execution
         language: system
         files: ^harness/automations/shepherd/workflows/.*\.md$
+      - id: gh-aw-compile
+        name: the shepherd's published workflows are what its sources compile to (gh extension install github/gh-aw@v1.2.2)
+        entry: scripts/lint/check_shepherd_workflows.sh
+        language: system
+        pass_filenames: false
+        files: ^(harness/automations/shepherd/(compile_workflows\.sh|workflows/.*)|\.github/(aw/.*|workflows/((shepherd|diagnose-stops|maintain-pull-requests|fortnightly-release|fortnightly-stack-upgrade|weekly-book-update)\.(md|lock\.yml)|run-on-safe\.yml|shared/.*))|\.gitattributes)$

@@ -27,10 +27,12 @@ def sglang_hooks(monkeypatch):
         register=lambda target, fn, kind: registered.setdefault(target, []).append((fn, kind))
     )
     monkeypatch.setitem(sys.modules, registry.__name__, registry)
-    # external distribution metadata and Python resolution, then AKLR's start, not the routing under test
+    # external distribution metadata and Python resolution, then AKLR's start and its compatibility patches, not the
+    # routing under test
     monkeypatch.setattr(hook, "version", lambda dist: "0.5.23.dev20261120+g28e5763574")
     monkeypatch.setattr(pkgutil, "resolve_name", lambda target: lambda *a, **k: None)
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: None)
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
     return registered
 
 

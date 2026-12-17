@@ -220,7 +220,23 @@ Convert from a signed 4-bit integer input to a single-precision float value usin
 
 Used for interpolation in shader. Lookup table on S0[3:0]:
 
-S0 binary Result 1000 -0.5000f 1001 -0.4375f 1010 -0.3750f 1011 -0.3125f 1100 -0.2500f 1101 -0.1875f 1110 -0.1250f 1111 -0.0625f 0000 +0.0000f 0001 +0.0625f 0010 +0.1250f 0011 +0.1875f 0100 +0.2500f 0101 +0.3125f 0110 +0.3750f 0111 +0.4375f
+S0 binary Result<br>
+1000 -0.5000f<br>
+1001 -0.4375f<br>
+1010 -0.3750f<br>
+1011 -0.3125f<br>
+1100 -0.2500f<br>
+1101 -0.1875f<br>
+1110 -0.1250f<br>
+1111 -0.0625f<br>
+0000 +0.0000f<br>
+0001 +0.0625f<br>
+0010 +0.1250f<br>
+0011 +0.1875f<br>
+0100 +0.2500f<br>
+0101 +0.3125f<br>
+0110 +0.3750f<br>
+0111 +0.4375f
 
 ```
 declare CVT_OFF_TABLE : 32'F[16];
@@ -539,13 +555,20 @@ D0.f32 = 1.0F / S0.f32;
 
 Can raise integer DIV_BY_ZERO exception but cannot raise floating-point exceptions. To be used in an integer reciprocal macro by the compiler with one of the sequences listed below (depending on signed or unsigned operation).
 
-Unsigned usage: CVT_F32_U32 RCP_IFLAG_F32 MUL_F32 (2**32 - 1) CVT_U32_F32
+Unsigned usage:<br>
+CVT_F32_U32<br>
+RCP_IFLAG_F32<br>
+MUL_F32 (2**32 - 1)<br>
+CVT_U32_F32
 
-Signed usage: CVT_F32_I32
+Signed usage:<br>
+CVT_F32_I32<br>
 
 <!-- page 197 -->
 
-RCP_IFLAG_F32 MUL_F32 (2**31 - 1) CVT_I32_F32
+RCP_IFLAG_F32<br>
+MUL_F32 (2**31 - 1)<br>
+CVT_I32_F32
 
 #### V_RSQ_F32
 

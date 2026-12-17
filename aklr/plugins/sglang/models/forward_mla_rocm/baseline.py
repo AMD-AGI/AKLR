@@ -6,10 +6,11 @@ not contiguous (Kimi-K3.1-Pro's): torch.bmm into the (heads, tokens, v) view of 
 buffer."""
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["MlaVAbsorbBaseline"]
+__all__ = ["MlaVAbsorbBaseline", "MlaVProjectBaseline"]
 
 
 class MlaVAbsorbBaseline(OpBaseline):
@@ -21,4 +22,23 @@ class MlaVAbsorbBaseline(OpBaseline):
         torch.bmm(
             attn_output.to(torch.bfloat16).transpose(0, 1), w_vc.transpose(1, 2), out=output.transpose(0, 1)
         )
+        return {"output": output}
+
+
+# w_vc's rows as sglang holds a DCP replica of them: (heads, 512, v) contiguous, made once per weight
+_REPLICAS = WeakTensorKeyDictionary()
+
+
+class MlaVProjectBaseline(OpBaseline):
+    def baseline(self, *, attn_output, w_vc, output=None):
+        """torch.bmm as _dcp_project_partials calls it: attn_output's (heads, tokens, 512) view times the replica
+        w_vc_qrep, a contiguous (heads, 512, v) tensor (dcp_group.all_gather's), into the transposed view of a
+        (tokens, heads, v) buffer. The contract's w_vc is that replica's rows, v first: the replica is made from
+        them once per weight, outside the timed calls after the first."""
+        replica = _REPLICAS.get(w_vc)
+        if replica is None:
+            replica = _REPLICAS[w_vc] = w_vc.transpose(1, 2).contiguous()
+        if output is None:
+            output = attn_output.new_empty((attn_output.shape[0], w_vc.shape[0], w_vc.shape[1]))
+        torch.bmm(attn_output.transpose(0, 1), replica, out=output.transpose(0, 1))
         return {"output": output}

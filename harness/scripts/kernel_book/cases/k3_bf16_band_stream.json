@@ -1,0 +1,47 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1792",
+        "anchor": [
+          "def _launch_for(shape, device):"
+        ]
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536",
+        "anchor": [
+          "_CONFIGS = types.MappingProxyType("
+        ]
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k2048",
+        "anchor": [
+          "def _ptr(tensor, dtype):"
+        ],
+        "at": {
+          "m": 1
+        }
+      }
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536",
+        "anchor": [
+          "def _launch_for(shape, device):"
+        ]
+      }
+    },
+    "kernel_5": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n20480_k7168",
+        "anchor": [
+          "_N2112_NK = (2112, 7168)"
+        ]
+      }
+    }
+  }
+}

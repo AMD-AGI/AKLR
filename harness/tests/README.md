@@ -12,6 +12,7 @@ This directory is reserved for tests of the AKLR skills, the scripts in
   ssh or GPU: `python -m pytest harness/tests/remote_gpu`.
 
 - `shepherd/`: issue requests, candidate listing, atomic state
-  snapshots and crash recovery boundaries, CPU only: `python -m pytest harness/tests/shepherd`.
+  snapshots and crash recovery boundaries, the release's timing, drafting and publishing, the stack upgrade, and what the
+  workflows compile to, CPU only: `python -m pytest harness/tests/shepherd`.
 
 No CI workflow runs these tests yet.

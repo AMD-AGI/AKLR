@@ -1,0 +1,54 @@
+{
+  "contracts": [
+    "gated_attention_decode_group_fp8_quant",
+    "gated_attention_decode",
+    "qwen3_next_gated_attention_decode_group_fp8_quant"
+  ],
+  "kernels": [
+    "gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256",
+    "gated_attention_decode_qkv_dim4608_n_kv_heads1_head_dim256",
+    "qwen3_next_gated_attention_decode_group_fp8_quant_*qkv_dim2560_n_kv_heads1_head_dim256"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256",
+        "anchor": [
+          "def _store(value, base, d):"
+        ]
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256",
+        "anchor": [
+          "def _scale(x, scale, FN: gl.constexpr):"
+        ]
+      }
+    },
+    "kernel_3": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256",
+        "anchor": [
+          "One wave owns each KV head; query waves group complete reductions."
+        ]
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gated_attention_decode_group_fp8_quant_max_context131072_qkv_dim2560_n_kv_heads1_head_dim256",
+        "anchor": [
+          "for 8 rows at a 131072-token context capacity."
+        ]
+      }
+    },
+    "kernel_5": {
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gated_attention_decode_group_fp8_quant_qkv_dim2560_n_kv_heads1_head_dim256",
+        "anchor": [
+          "def _dispatch_attention("
+        ]
+      }
+    }
+  }
+}

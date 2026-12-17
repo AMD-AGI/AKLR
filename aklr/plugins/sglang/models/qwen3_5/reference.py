@@ -21,9 +21,13 @@ __all__ = [
     "GatedAttentionReference",
     "GdnDecodeGroupFp8QuantReference",
     "GdnDecodeReference",
+    "GdnPrefillCoreReference",
     "GdnPrefillGroupFp8QuantReference",
     "GdnPrefillReference",
+    "GdnReplayCommitReference",
+    "GdnPrefillSigmoidGateReference",
     "GdnReplayVerifyTokenFp8QuantReference",
+    "GdnSigmoidNormTokenFp8QuantReference",
     "GdnVerifyGroupFp8QuantReference",
     "GdnVerifyReference",
     "GdnVerifyTokenFp8QuantReference",
@@ -51,6 +55,7 @@ def _prefill(
     *,
     scale,
     eps=1e-6,
+    gate_activation=F.silu,
     **_,
 ):
     slots, heads, value_dim, key_dim = delta_state.shape
@@ -108,9 +113,9 @@ def _prefill(
             core = ((state * q[:, None, :]).sum(dim=-1) * scale).to(torch.bfloat16).float()
             gate = projected_qkvz[token, channels:].reshape(heads, value_dim).float()
             normalized = core * torch.rsqrt(core.square().mean(-1, keepdim=True) + eps)
-            output[token] = (normalized * norm_weight.float() * F.silu(gate)).to(torch.bfloat16)
+            output[token] = (normalized * norm_weight.float() * gate_activation(gate)).to(torch.bfloat16)
         conv_result[slot] = history
-        state_result[slot] = state.float()
+        state_result[slot] = state.to(state_result.dtype)
     scales = output.float().abs().amax(dim=-1).clamp_min(1e-10) / 448.0
     values = (output.float() / scales[..., None]).clamp(-448.0, 448.0).to(torch.float8_e4m3fn)
     return output, conv_result, state_result, values.reshape(rows, -1), scales
@@ -207,6 +212,15 @@ class GdnPrefillReference(OpReference):
         return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
 
 
+class GdnPrefillSigmoidGateReference(OpReference):
+    def reference(self, **call):
+        """The recurrence (_prefill) from a BF16 state pool, carried in FP32 over a sequence and
+        rounded to BF16 where it is written back, with the sigmoid of Z as the output gate; the
+        BF16 output, then both final state pools."""
+        normalized, conv_state, delta_state, _, _ = _prefill(**call, gate_activation=torch.sigmoid)
+        return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
+
+
 class GdnDecodeGroupFp8QuantReference(OpReference):
     def reference(self, **call):
         """The decode (_decode); the FP8 values and scales, then both final state pools."""
@@ -219,6 +233,65 @@ class GdnDecodeReference(OpReference):
         """The decode (_decode); the BF16 output, then both final state pools."""
         normalized, conv_state, delta_state, _, _ = _decode(**call)
         return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
+
+
+class GdnReplayCommitReference(OpReference):
+    def reference(
+        self,
+        *,
+        checkpoint,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        state_indices,
+        replay_indices,
+        write_pos,
+        cache_base,
+        is_flush,
+        accept_lens,
+        track_indices,
+        track_steps,
+        **_,
+    ):
+        """Each request walks its records from its checkpoint in FP64, all layers and heads at once; the fold
+        and the track snapshot store the state after their record counts, rounded to BF16."""
+        ring_len = ring_g.shape[-1]
+        group = ring_d.shape[2] // ring_k.shape[2]
+        out = checkpoint.clone()
+        folded = torch.zeros(state_indices.shape, dtype=torch.int32, device=checkpoint.device)
+        for i, slot in enumerate(state_indices.tolist()):
+            if slot < 0:
+                continue
+            row = int(replay_indices[i])
+            records, base = int(write_pos[row]), int(cache_base[row])
+            stores = {}
+            if int(is_flush[row]) != 0:
+                stores.setdefault(min(records, ring_len), []).append(slot)
+                folded[i] = min(records, ring_len)
+            if int(track_steps[i]) >= 0 and int(track_indices[i]) >= 0:
+                j = min(max(records - int(accept_lens[i]) + int(track_steps[i]) + 1, 0), ring_len)
+                stores.setdefault(j, []).append(int(track_indices[i]))
+            if not stores:
+                continue
+            state = checkpoint[:, slot].double()
+            for j in range(max(stores) + 1):
+                for target in stores.get(j, ()):
+                    out[:, target] = state.to(out.dtype)
+                if j == max(stores):
+                    break
+                p = (base + j) % ring_len
+                decay = torch.exp(ring_g[:, row, :, p].double())
+                # the high and low BF16 parts summed in FP32, as the contract states
+                update = (ring_d[:, row, :, p].float() + ring_d_lo[:, row, :, p].float()).double()
+                key = (
+                    (ring_k[:, row, :, p].float() + ring_k_lo[:, row, :, p].float())
+                    .double()
+                    .repeat_interleave(group, 1)
+                )
+                state = state * decay[..., None, None] + update[..., :, None] * key[..., None, :]
+        return {"folded": folded, "checkpoint": out}
 
 
 def _verify(
@@ -351,6 +424,93 @@ class GdnVerifyReference(OpReference):
             "inter_ssm": inter_ssm,
             "inter_conv": inter_conv,
         }
+
+
+class GdnPrefillCoreReference(OpReference):
+    def reference(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        cu_seqlens,
+        has_initial_state,
+        track_chunk_idx,
+        track_state,
+        conv_weight,
+        a_log,
+        dt_bias,
+        scale,
+        **_,
+    ):
+        """Token by token in FP32 between the BF16 rounding points: the convolution's SiLU output,
+        the normalized Q and K, beta and the core output. The FP32 state before chunk
+        track_chunk_idx of a sequence (64 tokens a chunk) is its snapshot."""
+        _, heads, value_dim, key_dim = delta_state.shape
+        channels = conv_state.shape[1]
+        key_heads = (channels - heads * value_dim) // (2 * key_dim)
+        rows = projected_qkvz.shape[0]
+        starts, indices = cu_seqlens.tolist(), cache_indices.tolist()
+        initial, track = has_initial_state.tolist(), track_chunk_idx.tolist()
+        conv_result, state_result, track_result = conv_state.clone(), delta_state.clone(), track_state.clone()
+        core = torch.empty((rows, heads, value_dim), dtype=torch.bfloat16, device=projected_qkvz.device)
+        ratio, width = heads // key_heads, key_heads * key_dim
+        weight, decay_rate = conv_weight.float(), torch.exp(a_log.float())
+        for seq, slot in enumerate(indices):
+            history = (
+                conv_state[slot].float()
+                if initial[seq]
+                else conv_state.new_zeros(conv_state[slot].shape).float()
+            )
+            state = (
+                delta_state[slot].float()
+                if initial[seq]
+                else torch.zeros_like(delta_state[slot], dtype=torch.float32)
+            )
+            for token in range(starts[seq], starts[seq + 1]):
+                local = token - starts[seq]
+                if local % 64 == 0 and local // 64 == track[seq]:
+                    track_result[seq] = state
+                window = torch.cat((history, projected_qkvz[token, :channels, None].float()), dim=1)
+                activated = F.silu((window * weight).sum(dim=1)).to(torch.bfloat16).float()
+                history = window[:, 1:]
+                q = activated[:width].reshape(key_heads, key_dim)
+                k = activated[width : 2 * width].reshape(key_heads, key_dim)
+                q = (q * torch.rsqrt(q.square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16).float()
+                k = (k * torch.rsqrt(k.square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16).float()
+                q, k = q.repeat_interleave(ratio, 0), k.repeat_interleave(ratio, 0)
+                v = activated[2 * width :].reshape(heads, value_dim)
+                b, a = projected_ba[token].float().split(heads)
+                beta = b.sigmoid().to(torch.bfloat16).float()
+                state = state * torch.exp(-decay_rate * F.softplus(a + dt_bias.float()))[:, None, None]
+                update = (v - (state * k[:, None, :]).sum(dim=-1)) * beta[:, None]
+                state = state + update[:, :, None] * k[:, None, :]
+                core[token] = ((state * q[:, None, :]).sum(dim=-1) * scale).to(torch.bfloat16)
+            conv_result[slot] = history.to(conv_state.dtype)
+            state_result[slot] = state.to(delta_state.dtype)
+        return {
+            "core": core,
+            "conv_state": conv_result,
+            "delta_state": state_result,
+            "track_state": track_result,
+        }
+
+
+class GdnSigmoidNormTokenFp8QuantReference(OpReference):
+    def reference(self, *, core, gate, norm_weight, eps=1e-6, **_):
+        """Each head RMS-normalized in FP32, times norm_weight and sigmoid(gate), rounded to BF16,
+        then one E4M3FN scale per row."""
+        x = core.float()
+        normalized = (
+            x
+            * torch.rsqrt(x.square().mean(-1, keepdim=True) + eps)
+            * norm_weight.float()
+            * gate.float().sigmoid()
+        )
+        values, scales = _fp8_rows(normalized.to(torch.bfloat16), 1)
+        return {"values": values, "scales": scales}
 
 
 def _split(x, dtype):

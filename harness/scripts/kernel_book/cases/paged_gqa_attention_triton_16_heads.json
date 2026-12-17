@@ -1,0 +1,22 @@
+{
+  "contracts": [
+    "unified_attention",
+    "paged_attention_decode"
+  ],
+  "kernels": [
+    "unified_attention_max_q*_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16",
+    "paged_attention_decode_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/attention/impls/triton/unified_attention_max_q7_window2047_0_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16"
+      }
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16"
+      }
+    }
+  }
+}
