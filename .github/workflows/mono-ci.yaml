@@ -249,6 +249,8 @@ jobs:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: mono-${{ matrix.job_index }}
           SAFE_WORKSPACE_STORAGE: readonly
+          # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           # TIMEOUT_MINUTES limits the pod's sweep: the weights' read (up to a server's ready timeout) and each
           # side's point (its ready timeout, then an hour). SAFE_TIMEOUT_MINUTES limits the workload, its wait
           # for a node included.
