@@ -96,7 +96,7 @@ def host_seq_lens(meta, threshold: int | None) -> tuple[torch.Tensor, int] | Non
 @vllm_route(
     "vllm.v1.worker.utils.AttentionGroup.build_metadata",
     "vllm.v1.attention.backends.rocm_aiter_fa.AiterFlashAttentionMetadataBuilder.build",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.35.0rc1.dev928"),
 )
 def _build(self, common_prefix_len, common_attn_metadata, fast_build=False):
     if ROUTE_ID in env.disabled_contracts():

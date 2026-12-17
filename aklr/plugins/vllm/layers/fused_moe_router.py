@@ -15,7 +15,7 @@ __all__: list[str] = []
 
 # vLLM 0.35.0 also runs its own (aiter's tgemm) on gfx1250 at any token count, where its answer is yes for the bf16 gate:
 # the routes leave that call to vLLM
-_VERSIONS = ("0.35.0", "0.32.1rc1.dev276")
+_VERSIONS = ("0.35.0", "0.32.1rc1.dev276", "0.35.0rc1.dev928")
 _CALLER = "vllm.model_executor.layers.fused_moe.router.gate_linear.fp32_router_gemm_dispatch_impl"
 _ROUTER = "vllm.model_executor.layers.fused_moe.router.rocm_fp32_router_gemm"
 
