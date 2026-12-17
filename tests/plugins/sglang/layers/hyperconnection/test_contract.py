@@ -10,8 +10,8 @@ from aklr.core.contract.registry import ContractRegistry
 PREFILL = {
     "hc_mix_prefill@1.0": 2048,
     "hc_combine_norm_prefill@1.0": 257,
-    "hc_mix_inject_prefill@1.0": 257,
-    "hc_combine_norm_logits_prefill@1.0": 257,
+    "hc_mix_inject_prefill@1.0": 96,
+    "hc_combine_norm_logits_prefill@1.0": 96,
 }
 
 

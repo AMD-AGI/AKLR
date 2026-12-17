@@ -87,7 +87,7 @@ def _torch_linear(self, layer, x, bias=None):
     SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard). Not where vLLM hands the MoE each
     rank's own rows (sequence-parallel MoE). vLLM 0.35.0 gives the pooler and the unpooler this method only off
     CDNA3 and CDNA4 (on those, its default GEMM: aiter's tuned GEMM), and hands it on bound by ``functools.partial``
-    to ``apply_flattened``."""
+    to ``apply_flattened``; there the pooler's shard is the pooling's route (``_pool``)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def whole(rows):
@@ -113,6 +113,54 @@ def _torch_linear(self, layer, x, bias=None):
             skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
         )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
+
+
+@vllm_route(
+    "vllm.models.muse_spark.amd.model.MuseSparkMoE.forward",
+    "vllm.models.muse_spark.amd.model.MuseSparkMoE._pool",
+    versions=_VERSIONS,
+)
+def _pool(self, hidden_states, shard=None):
+    """vLLM 0.35.0's pooling of a layer's MoE (the pooler, then the pre-expert norm) under TP8, from SHARDED_ROWS'
+    to LAST_ROWS' rows of a step that is not token-sharded: the pooler as this rank's eighth through torch's GEMM
+    and the TP all-gather (_tp_shard), as on 0.34.0, then vLLM's own pooling of the pooled rows. vLLM 0.35.0 gives
+    the pooler its default GEMM on MI355X, so the route on its PyTorch linear method (``_torch_linear``) has
+    nothing to take there; and a token-sharded step (``shard``) hands the pooler this rank's own rows, which only
+    this call is told: that step, and any other pooler or call, is vLLM's. vLLM's decode MoE (a step of up to 2048
+    rows on a layer with MXFP4 experts) calls the pooler itself and not this function: the shard takes the layers
+    and steps it leaves, and a step AKLR's fused MoE ops run, which pool through this function."""
+    import torch.nn.functional as F
+
+    pooler = getattr(self, "pooler", None)
+    if (
+        shard is not None
+        or type(pooler).__name__ != "ReplicatedLinear"
+        # a LoRA-wrapped or quantized pooler's weight is not the matrix the rows are multiplied by
+        or type(getattr(pooler, "quant_method", None)).__name__ != "UnquantizedLinearMethod"
+        or tuple(pooler.weight.shape) not in SHARDED_ROWS
+        # vLLM handed no shard: the step is not cut by token, whatever its tokens and the switch would allow
+        or rows_by_rank(not_cut=True)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    weight = pooler.weight
+    pooled = sharded(
+        hidden_states,
+        weight,
+        pooler.bias,
+        # torch's own on this rank's rows of the weight: what the shard's times were measured with
+        lambda rows, shard, bias: F.linear(rows, shard, bias),
+        lambda rows: F.linear(rows, weight),
+    )
+    if pooled is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    # vLLM's own pooling from the pooled rows on: what it reads of a layer, with no pooler in front of the norm
+    layer = SimpleNamespace(
+        pooler=None,
+        pre_expert_norm=self.pre_expert_norm,
+        _experts_take_expanded_input=self._experts_take_expanded_input,
+        top_k=self.top_k,
+    )
+    return original(_pool)(layer, pooled)
 
 
 @vllm_route(
@@ -435,8 +483,11 @@ def _experts_apply(
             expert_tokens_meta,
             apply_router_weight_on_input,
         )
-    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone
-    self._park_route_output(route_output.view_as(output), expert_map)
+    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone. A row
+    # count of the MoE tail's is not that route's: its routes go without a mask, every one written (zeros for
+    # the other ranks' experts), for a tail that reads them all (the tail op, else vLLM's finalize without a map)
+    mask = None if n_tokens in moe_tail.committed_rows() else expert_map
+    self._park_route_output(route_output.view_as(output), mask)
     return None
 
 
