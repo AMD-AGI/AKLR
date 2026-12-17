@@ -13,6 +13,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
+from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 import aklr.plugins.sglang as plugin
@@ -58,6 +59,19 @@ def test_every_route_was_tested_on_the_installed_sglang():
         and not model_image_only(declared.versions)
     ]
     assert untested == []
+
+
+def test_every_range_ends():
+    """A range open above admits sglang's next releases and Miles's next development builds untested."""
+    importlib.import_module("aklr.plugins.sglang.aiter_capture")
+    open_above = [
+        (declared.target, v)
+        for declared in hook.routes()
+        for v in declared.versions
+        if v.startswith(("<", ">", "=", "!", "~"))
+        and not any(s.operator in ("<", "<=", "==", "===", "~=") for s in SpecifierSet(v))
+    ]
+    assert open_above == []
 
 
 # aiter's options that pick a kernel's schedule, not its result

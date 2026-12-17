@@ -76,7 +76,7 @@ def rows():
 
 def test_the_route_is_declared_for_0_5_22_to_1_0_0_and_sglang_miles():
     (declared,) = (d for d in hook.routes() if d.route is INPUT_PROJ)
-    assert declared.versions == ("0.5.22", "0.5.23", "1.0.0", hook.SGLANG_MILES)
+    assert declared.versions == ("0.5.22", "0.5.23", "1.0.0", hook.MILES_BY_RELEASE["1.0.0"])
 
 
 @pytest.mark.parametrize("case", ["plain", "side_stream_outside_capture"])

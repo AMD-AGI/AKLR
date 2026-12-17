@@ -23,7 +23,7 @@ SOURCE = "AKLR sglang plugin, AKLR_AITER_PLUGIN=capture"
 
 @sglang_route(
     "sglang.srt.model_executor.runner.decode_cuda_graph_runner.DecodeCudaGraphRunner.capture_one_shape",
-    versions=(">=0.5.23.dev20261120",),
+    versions=(">=0.5.23.dev20261120,<=1.0.0",),
     around=True,
 )
 def _capture_one_shape(capture_one_shape, self, *args, **kwargs):

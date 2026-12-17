@@ -19,7 +19,7 @@ from packaging.version import Version
 from aklr.core.runtime.dispatch import FallbackReason, trace
 
 __all__ = [
-    "SGLANG_MILES",
+    "MILES_BY_RELEASE",
     "Route",
     "install",
     "routes",
@@ -30,11 +30,15 @@ __all__ = [
 
 _LOGGER = logging.getLogger(__name__)
 
-# sglang-miles: the 1.0.1 development builds the Miles RL image serves rollouts on, from the one a route was
-# first run on there (rocm/sgl-dev:miles-rocm10-mi35x-20261214, 1.0.1.dev99+gafce681fd) up to the release. A
-# route lists it beside its releases once its target and what it reads of sglang are the same code there. An
-# exact release does not match a development build, so a route without it runs sglang's own code on that image.
-SGLANG_MILES = ">=1.0.1.dev99,<1.0.1a0"
+# sglang-miles: per sglang release, the development builds after it that the Miles RL images serve rollouts on,
+# from the one a route was first run on there up to the next release. A route lists MILES_BY_RELEASE[release]
+# beside that release once its target and what it reads of sglang are the same code there. An exact release does
+# not match a development build, so a route without it runs sglang's own code on that image. Retiring a release's
+# builds removes its entry, and a route still naming it fails at import.
+MILES_BY_RELEASE = {
+    # rocm/sgl-dev:miles-rocm10-mi35x-20261214, 1.0.1.dev99+gafce681fd
+    "1.0.0": ">=1.0.1.dev99,<1.0.1a0",
+}
 
 
 class Route(NamedTuple):

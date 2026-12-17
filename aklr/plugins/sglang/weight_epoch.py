@@ -35,13 +35,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from aklr.plugins.sglang.hook import SGLANG_MILES, sglang_route
+from aklr.plugins.sglang.hook import MILES_BY_RELEASE, sglang_route
 
 __all__ = ["on_weight_epoch_change", "weight_epoch"]
 
 _LOGGER = logging.getLogger(__name__)
 _UPDATER = "sglang.srt.model_executor.model_runner_components.weight_updater.WeightUpdater"
-_VERSIONS = ("1.0.0", SGLANG_MILES)
+_VERSIONS = ("1.0.0", MILES_BY_RELEASE["1.0.0"])
 
 _EPOCH = 0
 _CALLBACKS: list[Callable] = []

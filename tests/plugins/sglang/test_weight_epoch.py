@@ -213,9 +213,9 @@ def test_an_update_logs_the_epoch_and_the_weight_loaders_it_left(caplog):
         ("1.0.2.dev1", False),
     ],
 )
-def test_sglang_miles_is_the_1_0_1_development_builds_from_dev99(installed, admitted):
+def test_1_0_0s_miles_builds_are_the_1_0_1_development_builds_from_dev99(installed, admitted):
     """The Miles RL image's sglang (1.0.1.dev99+gafce681fd), and the builds after it up to the release."""
-    assert hook.sglang_version_matches(installed, (hook.SGLANG_MILES,)) is admitted
+    assert hook.sglang_version_matches(installed, (hook.MILES_BY_RELEASE["1.0.0"],)) is admitted
 
 
 @pytest.mark.parametrize(
