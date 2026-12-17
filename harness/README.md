@@ -83,15 +83,4 @@ there is one of each.
   prompt shows your jobs, free nodes per cluster and the tasks Claude started there.
 - `tests/`: tests of the scripts.
 
-## Deploy Shepherd
-
-Restrict the `shepherd` environment to `main`. Keep `aklr-shepherd-safe` runners isolated from
-PR code and separate from the `aklr-shepherd` agent pool. Install the GitHub App with write access
-to Actions, contents, issues and pull requests. Set `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS`,
-`SHEPHERD_LLM_MODEL` and `SHEPHERD_LLM_BASE_URL`. Configure secrets `SHEPHERD_APP_PRIVATE_KEY`,
-`SHEPHERD_LLM_API_KEY`, `SHEPHERD_SAFE_API_KEY`, `SHEPHERD_SAFE_KNOWN_HOSTS`,
-`SHEPHERD_CHECKPOINT_KEY` (32 bytes in hex) and, for a private CA, `SHEPHERD_SAFE_CA`.
-
-Edit [workflow sources](automations/shepherd/workflows) and run
-`harness/automations/shepherd/compile_workflows.sh` with gh-aw v1.2.2. Commit generated locks
-with the sources. Label an issue `shepherd` to start.
+This first version does not add or modify GitHub Actions workflows.
