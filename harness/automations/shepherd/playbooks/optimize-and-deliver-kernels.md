@@ -100,8 +100,9 @@ closure or limits stopping exploration short. Report why Maximize ended or the R
 
 ## Dashboard
 
-Keep one English Markdown snapshot by `aklr-shepherd[bot]`. Publish if missing and refresh on
-material changes including new links and pod transitions. Lead with **Kernel Optimization**,
+Keep one English snapshot by `aklr-shepherd[bot]`. Publish if missing or on material changes.
+Never make `add_comment` depend on `run_on_safe` or `dispatch_workflow`. Confirm dispatch from Actions
+on the next wake and refresh links and pod transitions. Lead with **Kernel Optimization**,
 status, workload, platform, **Goal** against the pinned baseline and any explicit limits remaining.
 
 In **Highlights**, explain gains and regressions. Count goals met, eligible targets and distinct
