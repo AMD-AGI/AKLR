@@ -55,7 +55,11 @@ def clone(tmp_path, sources=(), schema=SCHEMA):
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "base"], check=True)
-    return root, git
+    return root, git, head_sha(git)
+
+
+def head_sha(git):
+    return subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
 def commit(root, git, added=(), removed=()):
@@ -66,11 +70,11 @@ def commit(root, git, added=(), removed=()):
         (root / path).unlink()
     subprocess.run([*git, "add", "-A"], check=True)
     subprocess.run([*git, "commit", "-qm", "change"], check=True)
-    return subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    return head_sha(git)
 
 
 def test_schema_file_keeps_every_workload_and_writes_target_points(tmp_path):
-    root, _ = clone(tmp_path)
+    root, *_ = clone(tmp_path)
     points = [{"m": 1}, {"m": 2}]
     path = Path(
         run(
@@ -137,7 +141,7 @@ def test_budget_prints_the_loops_hours_and_deadline_and_the_agents_deadline(
 
 
 def test_reoptimization_starts_from_schema_kernel(tmp_path):
-    root, _ = clone(tmp_path, sources=["kernel.py"])
+    root, *_ = clone(tmp_path, sources=["kernel.py"])
     run("schema", spec(tmp_path), root, tmp_path / "new", code=2)
     path = Path(run("schema", spec(tmp_path, mode="reoptimize"), root, tmp_path / "t").strip())
     assert json.loads(path.read_text())["kernel"]["sources"] == []
@@ -167,9 +171,9 @@ def test_env_prints_spec_as_shell_assignments(tmp_path):
     assert {"GOAL=''", "DEADLINE_UNIX=0", "MAX_ROUNDS=3", "ROOFLINE_TARGET=1.0", "RESUME=1"} <= set(
         legacy.splitlines()
     )
-    assert "REACH=1" in run("env", spec(tmp_path, goal="Goal: Reach at least 1.2x over aiter")).splitlines()
     assert not any(
-        line.startswith("REACH=") for line in run("env", spec(tmp_path, goal="Reaching 1.2x")).splitlines()
+        line.startswith("REACH=")
+        for line in run("env", spec(tmp_path, goal="Goal: Reach at least 1.2x over aiter")).splitlines()
     )
 
 
@@ -192,8 +196,7 @@ def test_env_refuses_a_malformed_request_budget(tmp_path, more):
 
 
 def test_result_reports_reached_stage(tmp_path):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     (run_dir / "task/workspace/forge_experiments").mkdir(parents=True)
 
@@ -222,7 +225,7 @@ def test_result_reports_reached_stage(tmp_path):
     subprocess.run([*git, "commit", "-qm", "kernel"], check=True)
     delivered = read_result()
     assert (delivered["stage"], delivered["commits"]) == ("finalize", 1)
-    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = head_sha(git)
     assert delivered["head"] == head
     assert delivered["changed_files"] == [str(Path(SCHEMA).with_name("kernel.py"))]
     write_stages(("prepare", 0), ("agent", 0), ("export-check", 0), ("validate", 0), ("stress", 0))
@@ -242,8 +245,7 @@ def write_loop_state(run_dir, status, reason=""):
 
 
 def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     (run_dir / "task").mkdir(parents=True)
     (run_dir / "stages.jsonl").write_text(json.dumps({"stage": "prepare", "exit_code": 0}))
@@ -268,7 +270,7 @@ def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "knowledge"], check=True)
     knowledge_result = read_result()
-    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = head_sha(git)
     assert (knowledge_result["stage"], knowledge_result["knowledge_commit"]) == ("loop", head)
     assert knowledge_result["changed_files"] == ["harness/skills/kernel-optimization-book/flydsl/split_k.md"]
     assert knowledge_result["issue"] == "5"
@@ -300,8 +302,7 @@ def test_result_reports_stop_reason_and_knowledge_commit(tmp_path):
     ids=lambda value: str(value),
 )
 def test_loop_ending_is_kernelforges_terminal_state(tmp_path, state, ended):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     (run_dir / "task").mkdir(parents=True)
     (run_dir / "task/forge_loop.log").write_text("round 3\n")
@@ -313,8 +314,7 @@ def test_loop_ending_is_kernelforges_terminal_state(tmp_path, state, ended):
 
 
 def test_unreadable_loop_state_is_a_crash(tmp_path):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     state = run_dir / "task/workspace/forge_experiments/run_state.json"
     state.parent.mkdir(parents=True)
@@ -405,8 +405,7 @@ def summarize(tmp_path, root, base, head, report, code=0, **more):
 
 
 def check_validation(tmp_path, report, code=0, added=(DELIVERED,), removed=(), **more):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     head = commit(root, git, added, removed)
     return summarize(tmp_path, root, base, head, report, code, **more)
 
@@ -493,8 +492,7 @@ def test_validation_of_the_target_path_alone_misses_every_point(tmp_path):
 def test_validation_finds_a_kernel_delivered_in_another_backend(tmp_path):
     target = SCHEMA.replace("/flydsl/", "/triton/").replace("abc.json", "old.json")
     delivered = SCHEMA.replace("abc.json", "new.json")
-    root, git = clone(tmp_path, schema=target)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path, schema=target)
     head = commit(root, git, [delivered])
     report = lambda head, base: validation_report(head, base, schema=delivered)
     summary = summarize(tmp_path, root, base, head, report, target={"schema": target, "points": None})
@@ -504,8 +502,7 @@ def test_validation_finds_a_kernel_delivered_in_another_backend(tmp_path):
 
 def test_validation_of_a_continued_campaign_measures_only_its_own_delivery(tmp_path):
     first, earlier, delivered = (SCHEMA.replace("abc.json", f"v{n}.json") for n in range(3))
-    root, git = clone(tmp_path, schema=first)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path, schema=first)
     start = commit(root, git, [earlier])
     head = commit(root, git, [delivered])
     report = lambda head, base: validation_report(head, base, schema=delivered)
@@ -547,8 +544,7 @@ def test_validation_with_two_delivered_schemas_is_refused(tmp_path):
 @pytest.mark.parametrize("field", ["base", "start"])
 @pytest.mark.parametrize("sha", ["--output=pwned", "C" * 40, "main"], ids=lambda sha: repr(sha)[:12])
 def test_validation_refuses_a_revision_that_is_not_a_sha_before_git(tmp_path, field, sha):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     report_dir = tmp_path / "validation"
     report_dir.mkdir()
     more = {"start_from": {"branch": "shepherd/5-abc", "sha": sha}} if field == "start" else {}
@@ -746,8 +742,7 @@ def test_validation_times_the_original_kernel_on_the_same_driver(
     (fake / "times.json").write_text(
         json.dumps({"original_ms": readings(original), "delivered_ms": readings(delivered)})
     )
-    root, git = clone(tmp_path, sources=["kernel.py"])
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path, sources=["kernel.py"])
     head = commit(root, git, (DELIVERED,))
     report_dir = tmp_path / "validation"
     report_dir.mkdir()
@@ -770,30 +765,6 @@ def test_validation_times_the_original_kernel_on_the_same_driver(
             assert "original_ms" not in point and "delivered_ms" not in point
         else:
             assert (point["original_ms"], point["delivered_ms"]) == times
-
-
-def test_validation_keeps_a_second_aklr_report_apart(tmp_path):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    head = commit(root, git, (DELIVERED,))
-    for name, measured in (("validation", (1, 2, 512)), ("validation-repeat", (1, 2))):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / "report.json").write_text(json.dumps(validation_report(head, base, measured)))
-    summary = json.loads(
-        run(
-            "validation",
-            spec(tmp_path),
-            tmp_path / "validation",
-            root,
-            base,
-            "",
-            tmp_path / "validation-repeat",
-        )
-    )
-    assert summary["problems"] == [] and len(summary["points"]) == 3
-    assert [point["axes"] for point in summary["repeat"]["points"]] == [{"m": 1}, {"m": 2}]
-    assert summary["repeat"]["missing_points"] == [{"m": 512}]
-    assert "1 of the schema's 3 Points" in summary["repeat"]["problems"][0]
 
 
 @pytest.mark.parametrize(
@@ -860,8 +831,7 @@ def test_validation_keeps_a_second_aklr_report_apart(tmp_path):
 def test_result_names_the_first_failed_step_with_its_evidence(
     tmp_path, steps, loop_state, logs, failure, evidence
 ):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     (run_dir / "task").mkdir(parents=True)
     records = [{"stage": name} | ({} if code is None else {"exit_code": code}) for name, code in steps]
@@ -965,8 +935,7 @@ def test_entrypoint_returns_result_patch_and_log_tail(tmp_path):
     git -c user.name=t -c user.email=t@t commit -qm "feat: a kernel"
     echo "worked"
     """
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     folder = tmp_path / "campaign"
     folder.mkdir()
     for path in (ENTRY, SCRIPT):
@@ -1157,29 +1126,29 @@ def test_restore_never_reuses_an_existing_root(tmp_path):
 
 @pytest.mark.parametrize("loop_exit", [None, 1], ids=["no-loop-record", "failed-session"])
 def test_result_ignores_a_loop_state_this_session_did_not_end_cleanly(tmp_path, loop_exit):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     write_loop_state(run_dir, "paused", "budget_exhausted")
     (run_dir / "loop.json").unlink()
     if loop_exit is not None:
         (run_dir / "loop.json").write_text(json.dumps({"exit_code": loop_exit}))
     result = json.loads(run("result", spec(tmp_path), run_dir, root, base))
-    assert (result["loop"], result["ended"], result["termination_reason"]) == (None, None, None)
+    assert (result["loop"], result["ended"]) == (None, None)
     assert result["loop_exit_code"] == loop_exit
     assert result["checkpoint"] == {"available": False, "reason": "not written"}
 
 
 def test_result_reports_native_ending_and_checkpoint(tmp_path):
-    root, git = clone(tmp_path)
-    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    root, git, base = clone(tmp_path)
     run_dir = tmp_path / "run"
     write_loop_state(run_dir, "paused", "round_budget_exhausted")
     (run_dir / "checkpoint.json").write_text('{"available": true, "reason": null, "bytes": 9}')
     result = json.loads(run("result", spec(tmp_path), run_dir, root, base))
-    assert (result["termination_reason"], result["iteration"], result["loop_exit_code"]) == (
-        "round_budget_exhausted",
-        4,
-        0,
-    )
+    assert result["loop"] == {
+        "session_status": "paused",
+        "termination_reason": "round_budget_exhausted",
+        "iteration": 4,
+    }
+    assert (result["ended"], result["loop_exit_code"]) == ("round_budget_exhausted", 0)
+    assert "termination_reason" not in result and "iteration" not in result
     assert result["checkpoint"]["available"]

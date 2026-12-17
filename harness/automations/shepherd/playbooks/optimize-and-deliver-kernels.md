@@ -39,11 +39,8 @@ PRs and returned files. GitHub wins.
 | `incomplete` | Reconcile visible runs, keep recorded gains and log missing evidence. Launch nothing. Escalate if it repeats. |
 | `unconfigured` | Repair the Track table from GitHub, preserving any recorded goal and budget. For a legacy request see Goal and budget. Launch nothing until a later pass measures it. |
 
-`progress.json` also gives `goal_line`, `budget_line`, `deadline`, `remaining`, `remaining_gpu_minutes`,
-`campaigns_per_gpu`, the `loop_hours` cap, `targets` with each `slug`, `schema` and `status`, and
-`measurements` for every validated run and attempt. Judge a target met only from one measurement's direct
-speedups against the target's pinned comparator. A missing measurement never proves success, and
-measurements from different experiments or comparators never combine.
+Use `progress.json` for limits and target eligibility, `index.json` for attempts and artifacts,
+and each `result.json` for the measured outcome.
 
 **A request you cannot go on with** (unresolvable target, unfit limit, repeated failure, non-kernel
 request) goes to `diagnose-stops`, never to the owner. Log a dated `Stopping:` line and stop
@@ -187,18 +184,15 @@ The experiment's check reads this block.
 
 ## Harvest
 
-Use each Point's `direct_speedup` over the target's pinned comparator. Review every Point for delivery,
-including those outside the goal.
+Use one experiment's `validation.points` at a time. Match its issue, target, scored axes,
+`validation.head` and base to the experiment. Require passing accuracy on every Point,
+no missing Points or validation problems, and positive finite timings.
 
-For a goal against the original kernel, use the measurement's `incumbent` summary. It compares the
-original and published sources on the same driver (`original_ms / delivered_ms` per Point).
-`all_points_min` includes regression-only Points. AKLR admission can independently compare against
-aiter. If the requested comparison is missing, report the gap in evidence. Keep loop estimates
-separate from the verified result.
-
-For Reach, inspect `validation.repeat` when judging a provider comparison. Require both runs to
-meet the goal on the same Points. For the original kernel, use the paired driver measurements
-in `incumbent`. If `original_comparison.available` is false, report its reason.
+- Against the original, use `original_ms / delivered_ms` from the paired driver on each Point.
+  Check regressions across all Points. For provider comparisons use `direct_speedup` only
+  where `opponent` matches. Report missing evidence and keep loop estimates separate.
+- Compute the requested minimum or geometric mean over the scored Points of that experiment.
+  Include per-Point timings when requested. Keep AKLR admission separate.
 
 - **Verified result**: `stage: validated`, the pinned comparator, changes only under `aklr/**`,
   `tests/**` or `harness/skills/kernel-optimization-book/**` (never `aklr/core/runtime/**`), and no
@@ -274,6 +268,6 @@ mean and coverage for a geometric mean. After the table, give a stop's cause and
 
 ## Never
 
-- Dispatch a target already in flight, for a retired target, on a closed issue, or with an unsettled `Stopping:` line.
+- Dispatch an active or retired target, on a closed issue, or with an unsettled `Stopping:` line.
 - Propose optimization ideas, hypotheses or backends, or steer KernelForge (`forge-say` included).
 - Run returned code, or open a second PR, edit, rebase, ready or merge a PR, or change a workflow.

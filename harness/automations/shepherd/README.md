@@ -138,7 +138,7 @@ the campaign's runtime `scripts/campaign/runtime/`, which runs as the campaign's
 `harness/tests/shepherd/`) gets one draft pull request. The workflow sources and `compile_workflows.sh`, the
 pod's trusted supervisor and collector `scripts/campaign/pod/`, the scripts that hold credentials or decide
 wakes (`scripts/safe/`, `scripts/github/`, `scripts/http_transport.py`, `scripts/wake_preflight.py`,
-`scripts/campaign/track.py`) and
+`scripts/campaign/manager.py`) and
 anything under `.github/` are an owner's: `diagnose-stops` reports a fix there to an owner instead. A cause elsewhere gets a comment, or an
 issue titled `[shepherd-diagnose]` when no request is involved. Of a
 request's status it changes only that: to go on after `shepherd:needs-owner`, fix the cause or edit the issue,
@@ -429,21 +429,15 @@ The runner uploads encrypted checkpoints separately as `campaign-checkpoint-<att
 A resume recovers the original revision from the source run's workload metadata. The authenticated
 checkpoint binds that revision to the repository, issue, goal, target, backend, mode, round cap,
 roofline target and exact source run, attempt and index.
-On a continuation
-`manager.py collect-results` reads the bot's status via [track.py](scripts/campaign/track.py) and collects the
-current attempts since the recorded start. It writes the index and measurements under
-`/tmp/gh-aw/agent/shepherd-campaigns/` before the agent starts.
+On continuation, `manager.py collect-results` collects attempts since the recorded start under
+`/tmp/gh-aw/agent/shepherd-campaigns/`. The run index links each attempt to its results.
+[progress.py](scripts/campaign/progress.py) computes dispatch eligibility from the issue status
+and run metadata. GPU usage runs from pod readiness (provisioning if unknown) to completion,
+rounded up to minutes and capped by the allocation.
 
-[progress.py](scripts/campaign/progress.py) computes `progress.json` from validated experiments.
-It reports minimum and geometric mean direct speedups by measured comparator. For reoptimization,
-the worker also benchmarks the original and published sources with the same Forge task driver,
-including regression-only Points. The `incumbent` summary records those ratios separately from
-AKLR admission. Running pods reserve their full allocation. For completed attempts the estimate
-uses elapsed minutes from pod readiness through workflow completion, rounded up and capped by the
-allocation. When readiness is unknown the estimate starts at provisioning.
-Shepherd judges the goal against one verified experiment and compares only
-results from that comparator. It opens one PR per target with the best verified result when the target is
-retired or the campaign closes.
+Shepherd reads the validated Points directly from each result. The worker benchmarks original
+and delivered sources on the same Forge driver for reoptimization. The playbook defines the
+comparison, scored Points and delivery of one draft PR per retired target.
 
 Safe outputs enforce the deadline, GPU minutes, target status and PR capacity. Experiment counts
 limit dispatch only when requested or recorded by a legacy campaign.

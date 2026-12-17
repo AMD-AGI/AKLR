@@ -1,20 +1,12 @@
 import json
 import re
-import statistics
 import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign import track
-from campaign.runtime.campaign_io import (
-    MIN_LOOP_MINUTES,
-    SHA_PATTERN,
-    axes_key,
-    is_positive_finite,
-    read_json_file,
-)
+from campaign.runtime.campaign_io import MIN_LOOP_MINUTES
 from github.run_on_safe import CAMPAIGN_TITLE_PATTERN, campaign_count_from_title
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -36,7 +28,9 @@ LEGACY_BUDGET_PATTERN = re.compile(
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 TARGET_STATUSES = ("planned", "queued", "running", "reworking", "passed", "stopped", "skipped")
-OPPONENTS = ("baseline", "incumbent")
+TABLE_CELL_SEPARATOR_PATTERN = re.compile(r"(?<!\\)\|")
+TABLE_DELIMITER_CELL_PATTERN = re.compile(r":?-+:?")
+CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 
 
 def parse_time(value, name):
@@ -56,24 +50,44 @@ def find_line(body, prefix):
     return lines[0]
 
 
+def table_cells(line):
+    line = line.strip()
+    if len(line) < 2 or not line.startswith("|") or not line.endswith("|"):
+        return None
+    return [cell.strip() for cell in TABLE_CELL_SEPARATOR_PATTERN.split(line[1:-1])]
+
+
 def read_targets(body):
-    targets = []
-    for _, cells, _, status in track.find_track_rows(body.split("\n")):
-        codes = track.CODE_SPAN_PATTERN.findall(cells[0])
-        slugs = [code.removeprefix("target:") for code in codes if code.startswith("target:")]
-        state = None if status is None else cells[status].strip()
-        if (
-            not codes
-            or not SCHEMA_PATTERN.fullmatch(codes[0])
-            or len(slugs) != 1
-            or not SLUG_PATTERN.fullmatch(slugs[0])
-            or state not in TARGET_STATUSES
+    targets, header, columns = [], None, None
+    for line in body.split("\n"):
+        cells = table_cells(line)
+        if cells is None:
+            header = columns = None
+        elif columns is not None:
+            if "Track" in columns and len(cells) == len(columns):
+                row = dict(zip(columns, cells))
+                codes = CODE_SPAN_PATTERN.findall(cells[0])
+                slugs = [code.removeprefix("target:") for code in codes if code.startswith("target:")]
+                if (
+                    not codes
+                    or not SCHEMA_PATTERN.fullmatch(codes[0])
+                    or len(slugs) != 1
+                    or not SLUG_PATTERN.fullmatch(slugs[0])
+                    or row.get("Status") not in TARGET_STATUSES
+                ):
+                    raise ValueError(
+                        f"the row {cells[0]!r} does not start with a schema path and one `target:<slug>`"
+                        f" or has no Status of {', '.join(TARGET_STATUSES)}"
+                    )
+                targets.append({"slug": slugs[0], "schema": codes[0], "status": row["Status"]})
+        elif (
+            header is not None
+            and len(cells) == len(header)
+            and all(TABLE_DELIMITER_CELL_PATTERN.fullmatch(cell) for cell in cells)
         ):
-            raise ValueError(
-                f"the row {cells[0].strip()!r} does not start with a schema path and one `target:<slug>`"
-                f" or has no Status of {', '.join(TARGET_STATUSES)}"
-            )
-        targets.append({"slug": slugs[0], "schema": codes[0], "status": state})
+            columns = header
+        else:
+            header = cells
     slugs = [target["slug"] for target in targets]
     if not targets or len(set(slugs)) != len(slugs):
         raise ValueError("the status comment needs a Track table whose rows have distinct `target:<slug>`")
@@ -122,91 +136,7 @@ def read_status(body, limits, now):
     }
 
 
-def measure(result, targets, experiment_id, issue):
-    claimed, validation = result.get("target"), result.get("validation")
-    if not isinstance(claimed, dict) or not isinstance(validation, dict) or "start_from" not in result:
-        return None
-    start_from, points = result["start_from"], claimed.get("points")
-    if start_from is None:
-        known = claimed.get("schema") in [target["schema"] for target in targets]
-        expected_start = validation.get("base")
-    elif isinstance(start_from, dict):
-        known = start_from.get("branch") in [f"shepherd/{issue}-{target['slug']}" for target in targets]
-        expected_start = start_from.get("sha")
-    else:
-        return None
-    revisions = (result.get("head"), validation.get("base"), result.get("start"))
-    if (
-        result.get("id") != experiment_id
-        or result.get("issue") != issue
-        or result.get("stage") != "validated"
-        or not known
-        or not isinstance(claimed.get("schema"), str)
-        or not SCHEMA_PATTERN.fullmatch(claimed["schema"])
-        or not (
-            points is None
-            or isinstance(points, list)
-            and bool(points)
-            and all(isinstance(axes, dict) for axes in points)
-            and len({axes_key(axes) for axes in points}) == len(points)
-        )
-        or not all(isinstance(sha, str) and SHA_PATTERN.fullmatch(sha) for sha in revisions)
-        or validation.get("head") != result["head"]
-        or result["start"] != expected_start
-        or validation.get("problems") != []
-        or validation.get("missing_points") != []
-        or not isinstance(validation.get("points"), list)
-    ):
-        return None
-    measured = {}
-    for point in validation["points"]:
-        if (
-            not isinstance(point, dict)
-            or point.get("accuracy") != "passed"
-            or not isinstance(point.get("axes"), dict)
-        ):
-            return None
-        measured[axes_key(point["axes"])] = point
-    if len(measured) != len(validation["points"]):
-        return None
-    if points is None:
-        scoped = list(measured.values())
-    else:
-        scoped = [measured.get(axes_key(axes), {}) for axes in points]
-    if not scoped or not all(
-        point.get("opponent") in OPPONENTS and is_positive_finite(point.get("direct_speedup"))
-        for point in scoped
-    ):
-        return None
-    opponents = {point["opponent"] for point in scoped}
-    measurement = {
-        "id": experiment_id,
-        "start_from": start_from,
-        "target": {"schema": claimed["schema"], "points": points},
-        "count": len(scoped),
-    }
-    if len(opponents) == 1:
-        speedups = [float(point["direct_speedup"]) for point in scoped]
-        measurement.update(
-            opponent=opponents.pop(),
-            min_speedup=min(speedups),
-            geomean_speedup=statistics.geometric_mean(speedups),
-        )
-    if all(
-        is_positive_finite(point.get("original_ms")) and is_positive_finite(point.get("delivered_ms"))
-        for point in measured.values()
-    ):
-        ratios = {key: p["original_ms"] / p["delivered_ms"] for key, p in measured.items()}
-        selected = [ratios[axes_key(p["axes"])] for p in scoped]
-        measurement["incumbent"] = {
-            "min_speedup": min(selected),
-            "geomean_speedup": statistics.geometric_mean(selected),
-            "all_points_min": min(ratios.values()),
-        }
-    return measurement if "opponent" in measurement or "incumbent" in measurement else None
-
-
-def calculate(status, index, output_dir, issue, now):
+def calculate(status, index, issue, now):
     if status is None:
         return {
             "status": "unconfigured",
@@ -223,13 +153,11 @@ def calculate(status, index, output_dir, issue, now):
             "experiments_completed": 0,
             "active_slugs": [],
             "targets": [],
-            "measurements": [],
         }
     started = parse_time(status["started"], "the start")
     running = completed = gpu_minutes_used = 0
     active_slugs = []
     complete = index["complete"]
-    measurements = []
     for run_id in sorted(index["campaigns"], key=int):
         record = index["campaigns"][run_id]
         if record["issue"] != issue or parse_time(record["created"], "created") < started:
@@ -238,37 +166,24 @@ def calculate(status, index, output_dir, issue, now):
             complete = False
         gpu_minutes_used += record.get("gpu_minutes") or 0
         count = campaign_count_from_title({"display_title": record["title"]})
-        if record["status"] != "completed":
-            running += count
-            title = CAMPAIGN_TITLE_PATTERN.fullmatch(record["title"])
-            if (
-                active_slugs is None
-                or title is None
-                or title.group(1) != issue
-                or not SLUG_PATTERN.fullmatch(title.group(2))
-                or count != 1
-            ):
-                active_slugs = None
-            else:
-                active_slugs.append(title.group(2))
-            continue
-        completed += count
-        if record["failed"] is not None:
-            if record.get("conclusion") == "success":
+        if record["status"] == "completed":
+            completed += count
+            if record["failed"] is not None and record.get("conclusion") == "success":
                 complete = False
             continue
-        for group in range(count):
-            name = "result.json" if count == 1 else f"{group}/result.json"
-            if name not in record["returned"]:
-                continue
-            result = read_json_file(output_dir / run_id / name)
-            experiment_id = f"c{run_id}" if count == 1 else f"c{run_id}-{group}"
-            measurement = (
-                measure(result, status["targets"], experiment_id, issue) if isinstance(result, dict) else None
-            )
-            if measurement is not None:
-                measurements.append({"run_id": run_id, "attempt": record["attempt"], **measurement})
-    allowed = status["experiments"]
+        running += count
+        title = CAMPAIGN_TITLE_PATTERN.fullmatch(record["title"])
+        if (
+            active_slugs is not None
+            and title is not None
+            and title.group(1) == issue
+            and SLUG_PATTERN.fullmatch(title.group(2))
+            and count == 1
+        ):
+            active_slugs.append(title.group(2))
+        else:
+            active_slugs = None
+    remaining = None if status["experiments"] is None else status["experiments"] - running - completed
     remaining_gpu_minutes = (
         None if status["gpu_minutes"] is None else status["gpu_minutes"] - gpu_minutes_used
     )
@@ -281,23 +196,20 @@ def calculate(status, index, output_dir, issue, now):
     ):
         state = "deadline"
     elif (
-        allowed is not None
-        and running + completed >= allowed
+        remaining is not None
+        and remaining <= 0
         or remaining_gpu_minutes is not None
         and remaining_gpu_minutes < MIN_POD_MINUTES
     ):
         state = "budget"
     else:
         state = "active"
-    remaining = 0
-    if state == "active":
-        remaining = None if allowed is None else allowed - running - completed
     return {
         "status": state,
         "goal_line": status["goal_line"],
         "budget_line": status["budget_line"],
         "deadline": status["deadline"],
-        "remaining": remaining,
+        "remaining": remaining if state == "active" else 0,
         "campaigns_per_gpu": status["campaigns_per_gpu"],
         "loop_hours": status["loop_hours"],
         "gpu_minutes": status["gpu_minutes"],
@@ -307,5 +219,4 @@ def calculate(status, index, output_dir, issue, now):
         "experiments_completed": completed,
         "active_slugs": active_slugs,
         "targets": status["targets"],
-        "measurements": measurements,
     }

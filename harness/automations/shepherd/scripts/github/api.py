@@ -55,7 +55,10 @@ def fetch_paginated_items(path, key, query=None, pages=None):
     while pages is None or page <= pages:
         query_string = urllib.parse.urlencode({**(query or {}), "per_page": PER_PAGE, "page": page})
         response = client.request("GET", f"{path}?{query_string}")
-        items, total = response[key], response.get("total_count", total)
+        if key is None:
+            items = response
+        else:
+            items, total = response[key], response.get("total_count", total)
         fresh = [item for item in items if item["id"] not in seen]
         seen.update(item["id"] for item in fresh)
         found += fresh

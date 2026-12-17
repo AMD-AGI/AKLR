@@ -192,3 +192,16 @@ def test_the_pod_lists_only_outputs_reached_without_links(tmp_path, monkeypatch)
     ).stdout
     assert execute.REPORT_REPLY.fullmatch(listed)
     assert listed.decode().splitlines() == ["65534", *candidates[:2], "listed"]
+
+
+def test_result_from_another_target_is_not_harvested(tmp_path):
+    class Pod:
+        def download_file(self, remote, local):
+            local.write_text('{"id":"c42","issue":"5","target":{"schema":"wrong"}}')
+
+    expected = {"id": "c42", "issue": "5", "target": {"schema": "gemm"}}
+    output = tmp_path / "out"
+    problems = execute.download_campaign_outputs(
+        Pod(), [""], [expected], {"out/result.json"}, output, tmp_path
+    )
+    assert problems and not (output / "result.json").exists()

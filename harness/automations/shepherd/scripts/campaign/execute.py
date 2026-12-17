@@ -186,7 +186,7 @@ def wait_for_campaign(ssh_client, keep_snapshots):
         return int(status["exit_code"])
 
 
-def read_output(path, name):
+def read_output(path, name, spec):
     if path.is_symlink() or not path.is_file():
         return None, "did not come back as a regular file"
     if path.stat().st_size > OUTPUT_MAX_BYTES:
@@ -199,6 +199,8 @@ def read_output(path, name):
         return None, "is not JSON"
     if not isinstance(result, dict):
         return None, "is not a JSON object"
+    if any(result.get(key) != spec.get(key) for key in ("id", "issue", "target", "start_from")):
+        return None, "does not match the checked campaign"
     return result, None
 
 
@@ -210,9 +212,7 @@ def is_step(step):
     )
 
 
-def campaign_result_problem(result, campaign_id, label, folder):
-    if result.get("id") != campaign_id:
-        return f"{label}'s result.json is not campaign {campaign_id}'s"
+def campaign_result_problem(result, label, folder):
     steps, ended = result.get("steps"), result.get("ended")
     if not isinstance(steps, list) or not all(map(is_step, steps)):
         return f"{label}'s result.json has no well-formed steps"
@@ -229,12 +229,10 @@ def campaign_result_problem(result, campaign_id, label, folder):
     return f"{label} failed at {failure['stage']}{exit_text}: see {where} of out/{folder} in the artifact"
 
 
-def download_campaign_outputs(
-    ssh_client, campaign_subdirs, campaign_ids, available_outputs, output_dir, work_dir
-):
+def download_campaign_outputs(ssh_client, campaign_subdirs, specs, available_outputs, output_dir, work_dir):
     problems, staging = [], work_dir / "fetched"
     staging.mkdir()
-    for subdir, campaign_id in zip(campaign_subdirs, campaign_ids):
+    for subdir, spec in zip(campaign_subdirs, specs):
         missing, result = [], None
         for name in CAMPAIGN_ARTIFACT_FILES:
             relative = f"{subdir}/{name}" if subdir else name
@@ -247,7 +245,7 @@ def download_campaign_outputs(
             except client.SafeRequestError as error:
                 problems.append(f"out/{relative} could not be fetched: {error}")
                 continue
-            content, problem = read_output(local_path, name)
+            content, problem = read_output(local_path, name, spec)
             if problem:
                 problems.append(f"out/{relative} {problem}")
                 continue
@@ -258,9 +256,7 @@ def download_campaign_outputs(
         if missing:
             problems.append(f"out/{subdir or '.'} lacks {', '.join(missing)}")
         if result is not None:
-            problem = campaign_result_problem(
-                result, campaign_id, f"campaign {subdir}".strip(), subdir or "."
-            )
+            problem = campaign_result_problem(result, f"campaign {subdir}".strip(), subdir or ".")
             if problem:
                 problems.append(problem)
     return problems
@@ -333,7 +329,7 @@ def run_remote_campaigns(
     problems += download_campaign_outputs(
         ssh_client,
         campaign_subdirs,
-        [spec["id"] for spec in specs],
+        specs,
         set(available_outputs),
         campaign / "out",
         work_dir,

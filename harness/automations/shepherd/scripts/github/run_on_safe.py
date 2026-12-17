@@ -4,11 +4,8 @@ WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
 PROVISION_JOB_NAME = "provision"
 WAIT_JOB_NAME = "wait"
-EXECUTE_JOB_NAME = "execute"
 WAIT_STEP_NAME = "Wait for SaFE pod"
-CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"
 CREATE_STEP_NAME = "Create SaFE workload"
-RECORD_STEP_NAMES = (CREATE_STEP_NAME, "Upload SaFE workload metadata")
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
 STARTED_STEP_STATUSES = ("in_progress", "completed")
 STEP_STATUSES = (*WAITING_JOB_STATUSES, *STARTED_STEP_STATUSES)
@@ -85,42 +82,6 @@ def find_attempt_job(jobs, name, attempt):
             f"its job {name} is {job.get('status')!r} with steps, a state GitHub does not list"
         )
     return job
-
-
-def resolve_attempt_state(jobs, attempt):
-    provision = find_attempt_job(jobs, PROVISION_JOB_NAME, attempt)
-    wait = find_attempt_job(jobs, WAIT_JOB_NAME, attempt)
-    execute = find_attempt_job(jobs, EXECUTE_JOB_NAME, attempt)
-    if provision is None:
-        raise RunStateError(f"has 0 jobs {PROVISION_JOB_NAME}, not one")
-    recorded = all(step_succeeded(provision, name) for name in RECORD_STEP_NAMES)
-    if not recorded:
-        if wait is not None or execute is not None:
-            early = WAIT_JOB_NAME if wait is not None else EXECUTE_JOB_NAME
-            raise RunStateError(f"has {early} before its pod's record")
-        return "unrecorded"
-    if wait is None and execute is None:
-        provision_failed = provision["status"] == "completed" and provision.get("conclusion") != "success"
-        return "provision-ended" if provision_failed else "waiting"
-    if wait is None:
-        raise RunStateError(f"has {EXECUTE_JOB_NAME} without {WAIT_JOB_NAME}")
-    if wait["status"] != "completed":
-        if execute is not None:
-            raise RunStateError(f"has {EXECUTE_JOB_NAME} before {WAIT_JOB_NAME} ended")
-        return "waiting"
-    wait_ready = wait.get("conclusion") == "success" and step_succeeded(wait, WAIT_STEP_NAME)
-    if not wait_ready:
-        if execute is not None and execute["status"] == "completed":
-            return "skipped"
-        return "wait-ended"
-    if execute is None:
-        return "started"
-    if execute["status"] == "completed":
-        return "ended" if CAMPAIGN_STEP_NAME in get_started_step_names(execute) else "skipped"
-    for step in find_steps(execute, CAMPAIGN_STEP_NAME):
-        if step.get("status") == "completed":
-            return "skipped" if step.get("conclusion") == "skipped" else "ended"
-    return "started"
 
 
 def fetch_request_run(client, run_id, issue):

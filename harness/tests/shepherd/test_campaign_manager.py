@@ -51,19 +51,23 @@ class LaterTime(datetime):
 def test_collect_reads_the_request_status_comment(tmp_path, monkeypatch, body, since, status, remaining):
     (tmp_path / "shepherd-wake.json").write_text('{"running":5,"resume":null}')
     out = tmp_path / "results"
-    client, queries = object(), []
+    queries = []
+    marker = "<!-- gh-aw-workflow-call-id: org/repo/shepherd -->"
 
-    def find_progress_comment(github, issue, bot_login):
-        assert (github, issue, bot_login) == (client, "5", "aklr-shepherd[bot]")
-        return None if body is None else {"id": 1, "body": body}
+    def comments(path, key):
+        assert path == "/issues/5/comments" and key is None
+        bot = {"type": "Bot", "login": "aklr-shepherd[bot]"}
+        own = {"id": 1, "body": f"{body}\n{marker}", "user": bot}
+        other = dict(own, id=2, user={"type": "User", "login": "owner"}, body=marker)
+        return ([own, other] if body else [other]), None, True
 
     def list_campaign_runs(query):
         queries.append(query)
         return [], None
 
     monkeypatch.setattr(manager, "datetime", FrozenTime)
-    monkeypatch.setattr(manager, "GitHubClient", lambda: client)
-    monkeypatch.setattr(manager.track, "find_progress_comment", find_progress_comment)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
+    monkeypatch.setattr(manager, "fetch_paginated_items", comments)
     monkeypatch.setattr(manager, "list_campaign_runs", list_campaign_runs)
     assert manager.main(["collect-results", "--playbook", str(PLAYBOOK), "--out", str(out)]) == 0
     result = json.loads((out / "progress.json").read_text())
@@ -84,22 +88,12 @@ def test_unscoped_collect_writes_no_progress(tmp_path, monkeypatch):
 
 def test_shared_pod_must_fit_setup_and_a_full_loop_per_target(tmp_path, monkeypatch):
     config = manager.read_json_block(PLAYBOOK, "Task configuration")
-    monkeypatch.setenv("GITHUB_RUN_ID", "77")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "org/repo")
-    issue = {"state": "open", "labels": [{"name": "shepherd:running"}]}
-    monkeypatch.setattr(manager, "get_github_json", lambda path: issue)
-    monkeypatch.setattr(manager, "list_campaign_runs", lambda query: ([], None))
-    monkeypatch.setattr(manager, "campaign_validation_errors", lambda *args: ([], 1))
-    inputs = {"issue": "5", "workspace": "test", "task": "optimize-and-deliver-kernels"}
-    targets = [
-        {"schema": f"aklr/a/impls/flydsl/a/{n}.json", "mode": "new", "backend": "flydsl"} for n in range(3)
-    ]
-    payload = {"model": "claude-opus-5-5", "slug": "gemm", "targets": targets}
-    inputs["payload"] = json.dumps(payload)
+    targets = [TARGET | {"schema": f"aklr/a/impls/flydsl/a/{n}.json"} for n in range(3)]
+    inputs = check_inputs(monkeypatch, tmp_path, targets, ranks=1)
     with pytest.raises(manager.CampaignValidationError, match="40 minutes"):
         manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert not (tmp_path / "0/spec.json").exists()
-    inputs["payload"] = json.dumps(payload | {"targets": targets[:2]})
+    inputs["payload"] = json.dumps(json.loads(inputs["payload"]) | {"targets": targets[:2]})
     summary = manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
     assert [s["max_loop_minutes"] for s in summary["schedule"]] == [87, 87]
 
@@ -269,32 +263,44 @@ def test_gpu_minutes_count_each_attempts_pod_after_it_is_ready(monkeypatch):
             job("wait", 1, "2026-12-16T00:10:00Z", conclusion="failure"),
         ],
         2: [
-            job("provision", 2, "2026-12-16T01:01:00Z", [create]),
+            job(
+                "provision",
+                2,
+                "2026-12-16T01:01:00Z",
+                [create, ("Upload SaFE workload metadata", *create[1:])],
+            ),
             job(
                 "wait",
                 2,
                 "2026-12-16T01:30:00Z",
                 [("Wait for SaFE pod", "success", "x", "2026-12-15T17:30:00.000-08:00")],
             ),
-            job("execute", 2, "2026-12-16T02:40:00Z"),
+            job("execute", 2, "2026-12-16T02:40:00Z", [("Run campaigns as UID 65534", *create[1:])]),
         ],
         3: [job("check", 3, "2026-12-16T03:00:00Z", conclusion="failure")],
     }
-    monkeypatch.setattr(
-        manager,
-        "fetch_paginated_items",
-        lambda path, key: (jobs[int(path.split("/")[-2])], len(jobs), True),
-    )
-    run = {"id": 9, "run_attempt": 3, "status": "completed"}
+    run = {"id": 9, "run_attempt": 3, "status": "completed", "display_title": "campaign #5 a"}
     pods = {1: {}, 2: {"workload_id": "w", "workspace": "s", "gpus": 2, "timeout_minutes": 300}, 3: {}}
+    requests = []
 
+    def fetch(path, key):
+        if key == "artifacts":
+            return [], 0, True
+        attempt = int(path.split("/")[-2])
+        requests.append(attempt)
+        return jobs[attempt], len(jobs[attempt]), True
+
+    monkeypatch.setattr(manager, "fetch_paginated_items", fetch)
+    monkeypatch.setattr(manager, "read_workload_record", lambda run, attempt, *args: pods[attempt])
     monkeypatch.setattr(manager, "datetime", LaterTime)
-
-    assert manager.count_gpu_minutes(run, pods) == 8 * 10 + 2 * 70
-    assert (
-        manager.count_gpu_minutes(run | {"run_attempt": 2, "status": "in_progress"}, {2: pods[2]}) == 2 * 30
-    )
-    assert manager.count_gpu_minutes(run | {"status": "queued"}, {3: {}}) == 0
+    record = manager.collect_run_record(run, None, 1, 1, ["s"])
+    assert record["gpu_minutes"] == 8 * 10 + 2 * 70
+    requests.clear()
+    run.update(run_attempt=2, status="in_progress")
+    record = manager.collect_run_record(run, None, 1, 1, ["s"])
+    assert record["gpu_minutes"] == 8 * 10 + 2 * 30
+    assert record["status"] == "in_progress"
+    assert requests == [1, 2]
 
 
 def zipped(record):
@@ -390,7 +396,6 @@ def test_run_records_report_checkpoint_and_main(tmp_path, monkeypatch, expired):
     artifacts = [{"id": 1, "name": "campaign-checkpoint-1", "expired": expired}]
     monkeypatch.setattr(manager, "fetch_paginated_items", lambda path, key: (artifacts, 1, True))
     monkeypatch.setattr(manager, "read_workload_record", lambda *args: {"main_sha": "b" * 40})
-    monkeypatch.setattr(manager, "count_gpu_minutes", lambda run, pods: 0)
     run = {"id": 9, "run_attempt": 1, "status": "completed", "display_title": "campaign #5 a"}
 
     record = manager.collect_run_record(run, tmp_path, 1, 1, ["test"], harvest=False)

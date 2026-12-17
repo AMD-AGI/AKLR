@@ -525,8 +525,6 @@ def build_campaign_result(spec, run, clone, base):
         "ended": ended,
         "loop": loop_state,
         "loop_exit_code": loop_exit_code,
-        "termination_reason": (loop_state or {}).get("termination_reason"),
-        "iteration": (loop_state or {}).get("iteration"),
         "checkpoint": checkpoint,
         "failure": find_failure(steps, ended),
         "knowledge_commit": first[0]
@@ -597,19 +595,13 @@ def main(argv):
             values |= {"START_FROM": spec["start_from"]["branch"], "START_SHA": sha}
         if spec.get("resume") is not None:
             values["RESUME"] = 1
-        if is_reach(goal):
-            values["REACH"] = 1
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
     elif command == "schema":
         print(write_target_schema(spec, args[1], args[2]))
     elif command == "result":
         print(json.dumps(build_campaign_result(spec, *args[1:4])))
     elif command == "validation":
-        report_dir, clone, base, *forge_task_and_repeat = args[1:]
-        summary = summarize_validation(spec, report_dir, clone, base, *forge_task_and_repeat[:1])
-        if forge_task_and_repeat[1:]:
-            repeat = summarize_validation(spec, forge_task_and_repeat[1], clone, base)
-            summary["repeat"] = {key: repeat[key] for key in ("points", "missing_points", "problems")}
+        summary = summarize_validation(spec, *args[1:])
         print(json.dumps(summary))
         return 1 if summary["problems"] else 0
     else:

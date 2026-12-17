@@ -247,6 +247,18 @@ git clone -q "https://github.com/$REPOSITORY.git" "$RUNTIME_DIR/aklr"
 git -C "$RUNTIME_DIR/aklr" checkout -q "$MAIN_SHA"
 """
 
+RECORDING_AKLR = """import os, sys
+open(os.environ["EVENTS"], "a").write(" ".join(["aklr", *sys.argv[1:2]]) + chr(10))
+"""
+
+FAKE_AGENT = """#!/bin/sh
+echo "$FORGE_TASK $RUN" > "$AGENT"
+echo agent >> "$EVENTS"
+if [ -n "${DELIVER:-}" ]; then
+  echo kernel > delivered.txt && git add delivered.txt && git commit -qm "a kernel"
+fi
+"""
+
 
 def commit_files(repository, files, message):
     for name, text in files.items():
@@ -270,13 +282,15 @@ def run_branch_campaign(
     **more,
 ):
     schema_path = "aklr/ops/toy/impls/toy/toy.json"
+    _, fork_env = make_fork(tmp_path)
     fork = tmp_path / "github/someone/fork.git"
-    subprocess.run(["git", "init", "-q", str(fork)], check=True)
     main_sha = commit_files(
         fork,
         {
             "harness/scripts/forge_task/__main__.py": main_forge_task
             or RECORDING_FORGE_TASK.format(tree="main"),
+            "aklr/__init__.py": "",
+            "aklr/__main__.py": RECORDING_AKLR,
             schema_path: json.dumps({"kernel": {"sources": []}, "workloads": []}),
         },
         "main",
@@ -291,19 +305,14 @@ def run_branch_campaign(
     branch_sha = commit_files(fork, branch_files, "the branch's earlier rounds")
     tools = tmp_path / "tools"
     tools.mkdir()
-    (tools / "claude").write_text('#!/bin/sh\necho "$FORGE_TASK $RUN" > "$AGENT"\necho agent >> "$EVENTS"\n')
+    (tools / "claude").write_text(FAKE_AGENT)
     (tools / "claude").chmod(0o755)
     (tmp_path / "fake_loop.sh").write_text(FAKE_LOOP)
     (tmp_path / "fake_loop.sh").chmod(0o755)
-    spec = {"target": {"schema": schema_path}, "mode": "new"}
+    spec = {"target": {"schema": schema_path}, "mode": "new", "backend": "triton"}
     if branch_kernel:
         spec["start_from"] = {"branch": "shepherd/5-toy", "sha": branch_sha}
-    env = {
-        "REPOSITORY": "someone/fork",
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": f"url.{tmp_path / 'github'}/.insteadOf",
-        "GIT_CONFIG_VALUE_0": "https://github.com/",
-        "RETRY_PAUSE": "0",
+    env = fork_env | {
         "START_FROM": "shepherd/5-toy",
         "START_SHA": branch_sha,
         "MAIN_SHA": main_sha,
@@ -474,6 +483,18 @@ def test_time_paused_loop_leaves_a_checkpoint_before_the_agent(tmp_path):
     checkpoint = json.loads((tmp_path / "0/b/run/checkpoint.json").read_text())
     assert checkpoint["available"] and (tmp_path / "0/out/checkpoint.tar.gz").is_file()
     assert json.loads((tmp_path / "0/b/run/loop.json").read_text()) == {"exit_code": 0}
+
+
+def test_reach_goal_delivery_is_admitted_by_one_aklr_validate(tmp_path):
+    run_branch_campaign(tmp_path, code=1, GOAL="Goal: Reach at least 1.2x over aiter", DELIVER="1")
+    assert read_events(tmp_path) == [
+        "loop",
+        "agent",
+        "aklr export",
+        "aklr validate",
+        "driver --stress TORCH = True",
+    ]
+    assert ("validate", 1) in read_steps(tmp_path)
 
 
 @pytest.mark.parametrize(

@@ -36,7 +36,10 @@ def is_strict_integer(value):
 
 
 def read_json_block(path, section=None):
-    page = Path(path).read_text(encoding="utf-8")
+    return parse_json_block(Path(path).read_text(encoding="utf-8"), section, path)
+
+
+def parse_json_block(page, section, path="playbook"):
     if section:
         page = ("\n" + page).partition(f"\n## {section}\n")[2].split("\n## ", 1)[0]
     match = JSON_BLOCK_PATTERN.search(page)

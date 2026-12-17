@@ -7,7 +7,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import urllib.parse
 import zipfile
 import zlib
@@ -16,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parents[4] / "scripts"))
-from campaign import checkpoint, progress, track
+from campaign import checkpoint, progress
 from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES
 from campaign.runtime.campaign_io import DEADLINE_MARGIN_MINUTES, MIN_LOOP_MINUTES, SHA_PATTERN, loop_budget
 from forge_task.schema import SchemaError, Workload, scored_case_ids
@@ -35,6 +34,7 @@ from safe.config import (
     RESOURCE_FIELDS,
     WORKLOAD_ID_PATTERN,
     parse_integer,
+    parse_json_block,
     read_json_block,
     workload_name,
 )
@@ -276,10 +276,7 @@ def read_previous_pod_record(run, attempt):
 def read_original_hyperloom_sha(main_sha):
     contents_path = f"/contents/{urllib.parse.quote(PLAYBOOK_REPOSITORY_PATH)}?ref={main_sha}"
     page = GitHubClient().request("GET", contents_path, accept=RAW_ACCEPT, decode=False)
-    with tempfile.TemporaryDirectory() as folder:
-        playbook = Path(folder) / PLAYBOOK_PATH.name
-        playbook.write_bytes(page)
-        hyperloom_sha = read_json_block(playbook, TASK_CONFIG_SECTION)["runtime"]["hyperloom_sha"]
+    hyperloom_sha = parse_json_block(page.decode(), TASK_CONFIG_SECTION)["runtime"]["hyperloom_sha"]
     if not isinstance(hyperloom_sha, str) or not SHA_PATTERN.fullmatch(hyperloom_sha):
         raise ValueError(f"runtime.hyperloom_sha {hyperloom_sha!r} is not a commit")
     return hyperloom_sha
@@ -654,11 +651,12 @@ def check_workload_record(record, run, attempt, workspaces):
     }
 
 
-def count_gpu_minutes(run, pods):
+def pod_usage(run, pods):
     latest = run.get("run_attempt") or 1
     longest = read_json_block(SAFE_CONFIG_PATH, RESOURCE_SECTION)["limits"]["timeout_minutes"]["max"]
     now = datetime.now(timezone.utc)
     used = 0
+    ready = False
     for attempt, pod in pods.items():
         gpus = pod.get("gpus", UNRECORDED_POD_GPUS)
         reserved = gpus * pod.get("timeout_minutes", longest)
@@ -671,6 +669,7 @@ def count_gpu_minutes(run, pods):
         start = run_on_safe.find_steps(provision, run_on_safe.CREATE_STEP_NAME)[0]["started_at"]
         wait = run_on_safe.find_attempt_job(jobs, run_on_safe.WAIT_JOB_NAME, attempt)
         if wait is not None and run_on_safe.step_succeeded(wait, run_on_safe.WAIT_STEP_NAME):
+            ready = attempt == latest and wait.get("conclusion") == "success"
             start = run_on_safe.find_steps(wait, run_on_safe.WAIT_STEP_NAME)[0]["completed_at"]
         if attempt == latest and run.get("status") != "completed":
             end = now
@@ -682,7 +681,7 @@ def count_gpu_minutes(run, pods):
             )
         elapsed = max(end - parse_github_time(start), timedelta())
         used += min(reserved, gpus * math.ceil(elapsed.total_seconds() / 60))
-    return used
+    return used, ready
 
 
 def parse_github_time(value):
@@ -724,33 +723,18 @@ def collect_run_record(
         and not item.get("expired")
         for item in artifacts
     )
-    try:
-        if listing_error is None:
-            record["gpu_minutes"] = count_gpu_minutes(run, pods)
-    except (RunStateError, RuntimeError, OSError, ValueError, KeyError, TypeError, IndexError) as error:
-        print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
-    if record["status"] in WAITING_JOB_STATUSES:
+    ready = False
+    if listing_error is None:
+        try:
+            record["gpu_minutes"], ready = pod_usage(run, pods)
+        except (RunStateError, RuntimeError, OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            print(f"manager.py: run {run['id']}: GPU-minutes unknown: {error}", file=sys.stderr)
+    if record["status"] in WAITING_JOB_STATUSES or (record["status"] != "completed" and not ready):
         record["status"] = "queued"
-        return record
     if not harvest:
         return record
     record.update(pods[attempt])
-    if run.get("status") != "completed":
-        try:
-            jobs = fetch_paginated_items(f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")[0]
-            started = run_on_safe.resolve_attempt_state(jobs, attempt) in ("started", "ended")
-        except (
-            run_on_safe.RunStateError,
-            RuntimeError,
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-            AttributeError,
-        ):
-            started = False
-        if not started:
-            record["status"] = "queued"
+    if record["status"] != "completed":
         return record
     try:
         if listing_error:
@@ -845,14 +829,25 @@ def list_request_runs(since, issue, resume, open_run_ids):
 
 
 def read_request_status(issue, limits, now):
-    comment = track.find_progress_comment(GitHubClient(), issue, STATUS_BOT)
-    try:
-        if comment is None:
-            raise ValueError(f"issue #{issue} has no status comment of {STATUS_BOT}")
-        return progress.read_status(comment["body"], limits, now)
-    except ValueError as error:
-        print(f"manager.py: request #{issue} is unconfigured: {error}", file=sys.stderr)
-        return None
+    comments, _, complete = fetch_paginated_items(f"/issues/{issue}/comments", None)
+    if not complete:
+        raise RuntimeError(f"incomplete comments for issue #{issue}")
+    marker = f"<!-- gh-aw-workflow-call-id: {os.environ['GITHUB_REPOSITORY']}/shepherd -->"
+    for comment in reversed(comments):
+        user, body = comment.get("user") or {}, comment.get("body") or ""
+        if (
+            user.get("login") != STATUS_BOT
+            or user.get("type") != "Bot"
+            or not is_strict_integer(comment["id"])
+        ):
+            continue
+        if marker in body and "<!-- gh-aw-comment-type: reaction -->" not in body:
+            try:
+                return progress.read_status(body, limits, now)
+            except ValueError as error:
+                print(f"manager.py: request #{issue} is unconfigured: {error}", file=sys.stderr)
+                return None
+    return None
 
 
 def build_campaign_index(config, output_dir, open_run_ids):
@@ -885,7 +880,7 @@ def build_campaign_index(config, output_dir, open_run_ids):
             )
     (output_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
     if issue is not None:
-        snapshot = progress.calculate(request_status, index, output_dir, issue, now)
+        snapshot = progress.calculate(request_status, index, issue, now)
         (output_dir / "progress.json").write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n")
     return index
 
@@ -930,7 +925,6 @@ if __name__ == "__main__":
         RuntimeError,
         ImportError,
         subprocess.CalledProcessError,
-        track.TrackError,
     ) as exc:
         print(f"manager.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)
