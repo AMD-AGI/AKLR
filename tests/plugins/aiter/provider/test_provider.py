@@ -608,6 +608,36 @@ def test_an_unquantized_fused_moe_call_runs_fused_moe_bf16(monkeypatch, aklr_ser
     assert calls == [(5, {"out_dtype": BF16, "out": out})]
 
 
+def test_an_mxfp4_fused_moe_call_runs_fused_moe(monkeypatch, aklr_serves, aiter_enums):
+    """fp4 weights with a scale per 32 stay fused_moe's: fused_moe_bf16 is not asked, and run hands fused_moe
+    the caller's tensors."""
+    moe = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
+    calls = []
+    monkeypatch.setattr(moe, "fused_moe", _api(lambda *a, **k: calls.append((a, k)) or "y"))
+    monkeypatch.setattr(
+        moe.fused_moe_bf16, "serving", lambda *a, **k: pytest.fail("fused_moe_bf16 was asked")
+    )
+    monkeypatch.setitem(sys.modules, "aiter.presorted_moe", SimpleNamespace(pop_presorted_moe=lambda: None))
+    fp4 = torch.float4_e2m1fn_x2
+    scales = {
+        "w1_scale": torch.zeros(2, 256, 4, dtype=torch.uint8),
+        "w2_scale": torch.zeros(2, 128, 4, dtype=torch.uint8),
+    }
+    args = _fused_moe_args(
+        w1=torch.zeros(2, 256, 64, dtype=torch.uint8).view(fp4),
+        w2=torch.zeros(2, 128, 64, dtype=torch.uint8).view(fp4),
+        quant_type=1,
+        **scales,
+    )
+    kernel, run = provider.provider.select(SimpleNamespace(name="fused_moe"), args, {})
+    assert kernel is KERNEL
+    assert run(*args) == "y"
+    ((tensors, kwargs),) = calls
+    assert all(given is passed for given, passed in zip(tensors, args[:5], strict=True))
+    assert kwargs["w1_scale"] is scales["w1_scale"] and kwargs["w2_scale"] is scales["w2_scale"]
+    assert kwargs["act_quant"] == 4
+
+
 def test_an_unquantized_fused_moe_call_fused_moe_bf16_does_not_take_is_declined(aklr_serves, aiter_enums):
     """Routing weights applied in stage 1 are aiter's to compute: fused_moe, MXFP4's, is not asked."""
     args = _fused_moe_args(doweight_stage1=True)
