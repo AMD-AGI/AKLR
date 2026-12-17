@@ -144,8 +144,8 @@ ERGO_ROUTED_EXPERTS = OpContract(
         "expert_offset": ScalarSpec(
             description="The group id of this rank's first expert: its experts are one block of ids.",
             dtype=DType.INT32,
-            # ranks 0, 1, 4 and 7 of an EP8 group of 32 experts a rank
-            values=(0, 32, 128, 224),
+            # every rank of an EP8 group of 32 experts a rank: a call's key holds only these
+            values=(0, 32, 64, 96, 128, 160, 192, 224),
             default=0,
         ),
     },
