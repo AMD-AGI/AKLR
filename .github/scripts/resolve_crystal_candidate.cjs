@@ -79,9 +79,15 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
     ...context.repo, run_id: runs[0].id, filter: 'latest', per_page: 100,
   });
+  // Older runs had a single GPU step. A split job can succeed on CPU tests alone.
+  const prepare = 'Run CPU tests, static validation and precompile';
+  const bench = 'Restore the CPU cache and run GPU bench';
+  const split = jobs.some(job => job.steps?.some(step => step.name === prepare || step.name === bench));
   for (const name of ['aiter-test', 'sglang-test', 'vllm-test']) {
-    if (!jobs.some(j => j.name === name && j.conclusion === 'success')) {
-      throw new Error('Native GPU tests and validation must run and pass.');
+    const job = jobs.find(j => j.name === name);
+    if (job?.conclusion !== 'success' ||
+        (split && !job.steps?.some(step => step.name === bench && step.conclusion === 'success'))) {
+      throw new Error(`Native GPU tests and validation must run and pass for ${name}.`);
     }
   }
   core.setOutput('sha', sha);

@@ -413,8 +413,17 @@ jobs:
       - name: Merge coverage data and generate reports
         id: merge
         if: needs.code-lint.outputs.gpu_enabled == 'true'
+        env:
+          ALL_PASSED: ${{ needs.aiter-test.result == 'success' && needs.sglang-test.result == 'success' && needs.vllm-test.result == 'success' }}
         run: |
           trap 'echo "⏱️ Coverage merge/report finished in ${SECONDS}s (exit $?)."' EXIT
+          # Failed jobs can still contribute partial diagnostics. A green run needs all three inputs.
+          if [[ $ALL_PASSED == true ]]; then
+            for stack in aiter sglang vllm; do
+              [[ -s coverage-artifacts/coverage_data_$stack ]] ||
+                { echo "::error::Missing or empty coverage data for $stack"; exit 1; }
+            done
+          fi
           shopt -s nullglob
           data_files=(coverage-artifacts/coverage_data_*)
           if [[ ${#data_files[@]} -eq 0 ]]; then
