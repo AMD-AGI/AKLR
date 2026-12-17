@@ -101,104 +101,104 @@
         "m": 1
       },
       "accuracy": "passed",
-      "speedup": 2.571,
-      "microseconds": 7.68
+      "speedup": 2.468,
+      "microseconds": 7.84
     },
     {
       "axes": {
         "m": 2
       },
       "accuracy": "passed",
-      "speedup": 2.629,
-      "microseconds": 7.54
+      "speedup": 2.537,
+      "microseconds": 7.69
     },
     {
       "axes": {
         "m": 4
       },
       "accuracy": "passed",
-      "speedup": 2.627,
-      "microseconds": 7.5
+      "speedup": 2.52,
+      "microseconds": 7.72
     },
     {
       "axes": {
         "m": 8
       },
       "accuracy": "passed",
-      "speedup": 2.601,
-      "microseconds": 7.64
+      "speedup": 2.486,
+      "microseconds": 7.79
     },
     {
       "axes": {
         "m": 16
       },
       "accuracy": "passed",
-      "speedup": 2.374,
-      "microseconds": 8.31
+      "speedup": 2.284,
+      "microseconds": 8.48
     },
     {
       "axes": {
         "m": 32
       },
       "accuracy": "passed",
-      "speedup": 1.945,
-      "microseconds": 10.0
+      "speedup": 1.854,
+      "microseconds": 10.2
     },
     {
       "axes": {
         "m": 64
       },
       "accuracy": "passed",
-      "speedup": 1.688,
-      "microseconds": 11.4
+      "speedup": 1.622,
+      "microseconds": 11.7
     },
     {
       "axes": {
         "m": 128
       },
       "accuracy": "passed",
-      "speedup": 1.409,
-      "microseconds": 14.2
+      "speedup": 1.379,
+      "microseconds": 14.4
     },
     {
       "axes": {
         "m": 256
       },
       "accuracy": "passed",
-      "speedup": 1.467,
-      "microseconds": 18.9
+      "speedup": 1.487,
+      "microseconds": 18.7
     },
     {
       "axes": {
         "m": 512
       },
       "accuracy": "passed",
-      "speedup": 1.361,
-      "microseconds": 29.0
+      "speedup": 1.381,
+      "microseconds": 28.0
     },
     {
       "axes": {
         "m": 1024
       },
       "accuracy": "passed",
-      "speedup": 1.281,
-      "microseconds": 47.6
+      "speedup": 1.293,
+      "microseconds": 48.1
     },
     {
       "axes": {
         "m": 2048
       },
       "accuracy": "passed",
-      "speedup": 1.132,
-      "microseconds": 75.7
+      "speedup": 1.127,
+      "microseconds": 76.2
     },
     {
       "axes": {
         "m": 4096
       },
       "accuracy": "passed",
-      "speedup": 0.746,
-      "microseconds": 145.0
+      "speedup": 0.75,
+      "microseconds": 146.0
     }
   ],
   "layout_variants": {

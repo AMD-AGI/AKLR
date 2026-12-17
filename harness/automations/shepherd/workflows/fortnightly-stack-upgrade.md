@@ -56,6 +56,7 @@ network:
   allowed: [python]
 
 checkout:
+  pull-request: false
   fetch-depth: 0
   fetch: ["upgrade-stack/*"]
 
@@ -294,9 +295,6 @@ or `gh`, its answer is in a file here. Under `/tmp/gh-aw/agent/upgrade-stack/` a
 The checkout is `main` with all history, the tags and the `upgrade-stack/*` branches. You have a shell. `gh`
 has no token here: what a run needs of the pull request and its CI is in the files above. No GPU is here.
 `git push` has no credentials here: every write is a safe output, below.
-
-`git status` can show files under `harness/` whose mode alone changed: the runner restored that folder
-without its executable bits. They are not yours. Stage what you changed by path, never everything.
 
 ## How you write
 

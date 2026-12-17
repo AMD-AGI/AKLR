@@ -28,7 +28,7 @@ minutes.
    | Status | When |
    |---|---|
    | `shepherd:done` | the task is finished |
-   | `shepherd:needs-diagnose` | you cannot go on: you need an answer first, or the task is more than one pass can do. Write what is missing as a dated line under `## Log` of the request's file, and ask nothing on the issue: `diagnose-stops` starts on the label, and only it asks the owner (`shepherd:needs-owner`) |
+   | `shepherd:needs-diagnose` | you cannot go on: you need an answer first, or the task is more than one pass can do. State what is missing in the issue comment and ask nothing: `diagnose-stops` starts on the label, and only it asks the owner (`shepherd:needs-owner`) |
    | `shepherd:idle` | nothing is left to do now, and the request stands: its owner labels the issue again for more |
 
 ## Output format

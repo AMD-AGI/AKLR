@@ -221,7 +221,10 @@ HC_COMBINE_NORM_PREFILL = _prefill(HC_COMBINE_NORM, "hc_combine_norm_prefill@1.0
 
 # A prefill chunk's mix also takes the injection logits of the write-back after its sublayer: they project the same
 # normalized streams, so they ride on the mix's read of them, and the write-back reads four floats per token in place
-# of the streams (hc_combine_norm_logits_prefill). The two serve every chunk the per-M decode schemas do not.
+# of the streams (hc_combine_norm_logits_prefill). The pair starts below the prefill chunks, at verify batches: from
+# 96 rows it is faster than the decode ops across the boundary (hc_combine_norm_down, hc_mix_up), and the route takes
+# it first there.
+_LOGITS_PAIR_MIN = 96
 HC_MIX_INJECT_PREFILL = OpContract(
     contract_id="hc_mix_inject_prefill@1.0",
     description=(
@@ -229,7 +232,7 @@ HC_MIX_INJECT_PREFILL = OpContract(
         "write-back after this sublayer, whose g = 2 * sigmoid(inject_logits) (hc_combine_norm_logits_prefill)."
     ),
     op_type="hyperconnection",
-    axes={**_AXES, **_LOWRANK, **_INJECT_ROWS, **_prefill_tokens(257)},
+    axes={**_AXES, **_LOWRANK, **_INJECT_ROWS, **_prefill_tokens(_LOGITS_PAIR_MIN)},
     attrs=_HC_COUNT,
     inputs={
         "x": HC_MIX.inputs["x"],
@@ -266,7 +269,7 @@ HC_COMBINE_NORM_LOGITS_PREFILL = OpContract(
         "hidden_size columns."
     ),
     op_type="hyperconnection",
-    axes={**_AXES, **_INJECT_ROWS, **_prefill_tokens(257)},
+    axes={**_AXES, **_INJECT_ROWS, **_prefill_tokens(_LOGITS_PAIR_MIN)},
     attrs=_HC_COUNT,
     inputs={
         "residual": HC_COMBINE_NORM.inputs["residual"],

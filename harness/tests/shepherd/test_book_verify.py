@@ -114,8 +114,8 @@ def test_a_claim_passes_only_when_both_gpus_meet_every_expect(bv):
     c = claim()
     good, bad = {"gpu": 0, "values": {"ratio": 1.1}}, {"gpu": 1, "values": {"ratio": 1.0}}
     assert bv.judge(c, [good, {**good, "gpu": 1}])[0] == "PASS"
-    assert bv.judge(c, [{**bad, "gpu": 0}, bad])[0] == "FAIL"
-    assert bv.judge(c, [good, bad]) == ("NOT_RUN", "the two GPUs disagree")
+    assert bv.judge(c, [{**bad, "gpu": 0}, bad]) == ("FAIL", "both GPUs miss ratio >= 1.05: GPU 0 1, GPU 1 1")
+    assert bv.judge(c, [good, bad])[0] == "NOT_RUN"
     assert bv.judge(c, [good, {"gpu": 1, "error": "no result in 60 s"}]) == (
         "NOT_RUN",
         "GPU 1: no result in 60 s",
@@ -124,8 +124,10 @@ def test_a_claim_passes_only_when_both_gpus_meet_every_expect(bv):
     # a value the runs do not give is a test that did not measure the claim, not a claim refuted
     assert bv.judge(c, [{"gpu": 0, "values": {}}, {"gpu": 1, "values": {}}]) == (
         "NOT_RUN",
-        "GPU 0 gave no ratio",
+        "GPU 0 gave no finite value for ratio >= 1.05",
     )
+    nan = {"gpu": 0, "values": {"ratio": float("nan")}}
+    assert bv.judge(c, [nan, {**nan, "gpu": 1}])[0] == "NOT_RUN"
 
 
 def test_a_validate_run_gives_the_matching_workloads_values(bv):
@@ -363,7 +365,10 @@ def test_a_stated_range_passes_only_when_the_values_span_it(bv):
     runs = [{"gpu": 0, "values": {"speedup": T2_C1}}, {"gpu": 1, "values": {"speedup": T2_C1}}]
     assert bv.judge(range_claim([1.134, 1.351], [1.074, 1.285]), runs)[0] == "PASS"
     # a wrong new number a few percent off: the loose `within` passed it, a range does not
-    assert bv.judge(range_claim([1.20, 1.36], [1.074, 1.285]), runs)[0] == "FAIL"
+    assert bv.judge(range_claim([1.20, 1.36], [1.074, 1.285]), runs) == (
+        "FAIL",
+        "both GPUs miss speedup range [1.2, 1.36]: GPU 0 1.134 to 1.351, GPU 1 1.134 to 1.351",
+    )
     loose = claim(expect=[{"value": "speedup", "op": "within", "bound": [1.07, 1.43]}])
     assert bv.judge(loose, runs)[0] == "PASS"
 
@@ -378,7 +383,14 @@ def test_an_expect_at_one_size_is_checked_at_that_size_alone(bv):
     # a workload no run gave is not run: the check cannot say what the GPUs read there
     assert bv.judge(claim(expect=[{**at_m1[0], "at": {"m": 2}}]), runs) == (
         "NOT_RUN",
-        'GPU 0 gave no speedup at {"m": 2}',
+        'GPU 0 gave no finite value for speedup range [1.514, 1.514] at {"m": 2}',
+    )
+    # each GPU misses another size: no size is refuted on both, so the check is not run
+    other = {"speedup": [1.514, 1.7, 2.3], "workload": values["workload"]}
+    at_m64 = {"value": "speedup", "op": "range", "bound": [1.559, 1.559], "at": {"m": 64}}
+    assert bv.judge(claim(expect=[*at_m1, at_m64]), [runs[0], {"gpu": 1, "values": other}]) == (
+        "NOT_RUN",
+        'the two GPUs disagree on speedup range [1.514, 1.514] at {"m": 1}: GPU 0 1.585, GPU 1 1.514',
     )
 
 
@@ -513,3 +525,79 @@ def test_a_removed_page_may_not_leave_a_delivered_kernel_it_covered_without_a_pa
     monkeypatch.setattr(bv, "_git", git)
     # short_k's kernel moved to wide_n; narrow_n's went with its page
     assert bv.uncovered("origin/main") == ["gemm_n512_k7168: a delivered kernel no case page covers any more"]
+
+
+def test_a_measured_number_the_change_adds_is_in_a_claim(bv, tmp_path, monkeypatch):
+    """The opening run's claims are its output: a number a page gains is a claim's, or the run is refused."""
+    root = tmp_path / "repo"
+    book = root / "harness/skills/kernel-optimization-book"
+    for folder in ("cases", "gemm"):
+        (book / folder).mkdir(parents=True)
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=a", "-c", "user.email=a@b", *args], check=True
+        )
+
+    (book / "cases/a.md").write_text("- E1 [m 1, 8]: 1.20 (10.0), 1.31 (12.5)\n")
+    (book / "gemm/b.md").write_text("The fold saves 12% at m 8.\n")
+    (book / "gemm/c.md").write_text("# C\n")
+    (book / "INDEX.md").write_text("| a | 1.20 (10.0) |\n")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    # a refresh of a.md, the 12% moved from b.md to c.md with its line and once more in a line of c.md's own, the
+    # index row that repeats the refresh, and one new ratio
+    (book / "cases/a.md").write_text(
+        "- E1 [m 1, 8]: 1.20 (10.0), 1.31 (12.5)\n- E2 [m 1, 8]: 1.35 (9.1), 1.42 (11.0)\n"
+    )
+    (book / "gemm/b.md").write_text("The fold saves time at m 8.\n")
+    (book / "gemm/c.md").write_text(
+        "# C\n\nThe fold saves 12% at m 8.\nIt saves 12% with 8x8 tiles of FlyDSL 0.5.3.\n"
+        "A move of 8% or more is refreshed, a speedup of at least 1.05x counts as won.\n"
+    )
+    (book / "INDEX.md").write_text("| a | 1.35 (9.1) |\n\nThe fold is 1.4x faster at m 64.\n")
+    monkeypatch.setattr(bv, "REPO_ROOT", root)
+    refresh = {"id": "c1", "page": "cases/a.md", "new": "- E2 [m 1, 8]: 1.35 (9.1), 1.42 (11.0)"}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"claims": [refresh]}))
+    assert bv.unclaimed(manifest, "HEAD") == [
+        "INDEX.md: 1.4x in no claim's new text there: The fold is 1.4x faster at m 64.",
+        "gemm/c.md: 12% in no claim's new text there: It saves 12% with 8x8 tiles of FlyDSL 0.5.3.",
+    ]
+    # no manifest: no claim, and the refresh is refused too
+    pages = sorted(line.split(":")[0] for line in bv.unclaimed(tmp_path / "none.json", "HEAD"))
+    assert pages == ["INDEX.md", "INDEX.md", "cases/a.md", "gemm/c.md"]
+    assert bv.main(["unclaimed", "--manifest", str(manifest), "--base", "HEAD"]) == 1
+    manifest.write_text("{")
+    [line] = bv.unclaimed(manifest, "HEAD")
+    assert line.startswith(f"{manifest}: ")
+    # both ends of a range, a decimal after "speedup", an upper-case x, a time in the parentheses
+    stated = "1.07–1.35× and 10 to 20%, speedup 1.07 at m 8, 1.2X, 1.07 (48.0 µs)"
+    assert bv.measured(stated) == {"1.07–1.35×", "10to20%", "1.07", "1.2X", "1.07(48.0µs)"}
+
+
+def test_book_job_reads_only_the_returned_results_and_logs(tmp_path):
+    import io
+    import sys
+    import tarfile
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd/scripts"))
+    from safe.book import collect
+
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as archive:
+        for name in ("results.json", "test.log", "../outside.log", "manifest.json"):
+            member = tarfile.TarInfo(name)
+            member.size = 2
+            archive.addfile(member, io.BytesIO(b"{}"))
+        link = tarfile.TarInfo("escape.log")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "../outside.log"
+        archive.addfile(link)
+    (tmp_path / "outside.log").write_bytes(b"ok")
+    results = tmp_path / "reports"
+    results.mkdir()
+    collect(packed.getvalue(), results)
+    assert sorted(p.name for p in results.iterdir()) == ["results.json", "test.log"]
+    assert (tmp_path / "outside.log").read_bytes() == b"ok"

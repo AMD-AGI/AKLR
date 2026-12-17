@@ -2,19 +2,18 @@ import re
 
 WORKFLOW = "run-on-safe.yml"
 WORKFLOW_PATH = f".github/workflows/{WORKFLOW}"
-EXECUTE_JOB_NAME = "execute"
-POD_WAIT_STEP_NAME = "Wait for SaFE pod"
-CAMPAIGN_STEP_NAME = "Run campaigns as UID 65534"
+WAIT_STEP_NAME = "Wait for SaFE pod"
+CREATE_STEP_NAME = "Create SaFE workload"
+EXECUTE_STEP_NAME = "Run campaigns as UID 65534"
+DELETE_STEP_NAME = "Delete SaFE workload"
 WAITING_JOB_STATUSES = ("queued", "waiting", "pending", "requested")
-STARTED_STEP_STATUSES = ("in_progress", "completed")
-STEP_STATUSES = (*WAITING_JOB_STATUSES, *STARTED_STEP_STATUSES)
+STEP_STATUSES = (*WAITING_JOB_STATUSES, "in_progress", "completed")
 CAMPAIGN_TITLE_PATTERN = re.compile(r"campaign #([1-9][0-9]{0,9}) (\S+)(?: x([1-9]))?")
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 RUN_ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
-JOBS_PER_PAGE = 100
 
 
-class RunStateError(Exception):
+class RunStateError(RuntimeError):
     pass
 
 
@@ -37,99 +36,74 @@ def build_run_url(environ, run_id):
     return f"{server}/{environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
 
 
-def format_track_links(run_id, run_url, pod_url):
-    return f"[{run_id}]({run_url}) · [pod]({pod_url})"
-
-
 def format_track_line(run_id, run_url, pod_url):
-    return f"Track: {format_track_links(run_id, run_url, pod_url)}"
+    return f"Track: [{run_id}]({run_url}) · [pod]({pod_url})"
 
 
-def find_execute_jobs(jobs):
-    return [job for job in jobs if isinstance(job, dict) and job.get("name") == EXECUTE_JOB_NAME]
+def rejected_before_launch(jobs, attempt):
+    """A failed-jobs rerun can enter execute without repeating check."""
+    ran = {
+        job["name"]: job
+        for job in jobs
+        if job.get("run_attempt") == attempt and job.get("conclusion") != "skipped"
+    }
+    job = ran.get("execute") or ran.get("check")
+    if not job or job.get("conclusion") not in ("failure", "cancelled") or "provision" in ran:
+        return False
+    if job["name"] == "check":
+        return True
+    steps = {step["name"]: step.get("conclusion") for step in job.get("steps", [])}
+    if CREATE_STEP_NAME in steps:
+        return steps[CREATE_STEP_NAME] == "skipped"
+    return steps.get("Check the attempt's campaign") == "failure"
 
 
-def get_started_step_names(job):
-    steps = job.get("steps") or []
-    if not isinstance(steps, list) or not all(
-        isinstance(step, dict) and step.get("status") in STEP_STATUSES for step in steps
-    ):
-        return None
-    return [
-        step.get("name")
-        for step in steps
-        if step.get("status") in STARTED_STEP_STATUSES and step.get("conclusion") != "skipped"
-    ]
+def pod_steps(jobs, attempt):
+    """Collect the lifecycle steps of one pod attempt."""
+    found = {}
+    fallback = {}
+    for job in jobs:
+        for step in job.get("steps") or []:
+            name = step.get("name")
+            if name not in (CREATE_STEP_NAME, WAIT_STEP_NAME, EXECUTE_STEP_NAME, DELETE_STEP_NAME):
+                continue
+            steps = fallback if name == DELETE_STEP_NAME and job.get("name") == "cleanup" else found
+            if (
+                name in steps
+                or not is_strict_integer(job.get("run_attempt"))
+                or job["run_attempt"] != attempt
+                or job.get("status") not in STEP_STATUSES
+                or step.get("status") not in STEP_STATUSES
+            ):
+                raise RunStateError(f"invalid or ambiguous {name} for attempt {attempt}")
+            steps[name] = step
+    # A failed key revocation can trigger cleanup after the pod was already released.
+    if found.get(DELETE_STEP_NAME, {}).get("conclusion") != "success":
+        found.update(fallback)
+    return found
 
 
-def resolve_execute_state(job):
-    status, started_step_names = job.get("status"), get_started_step_names(job)
-    if started_step_names is None:
-        return None
-    if status == "completed":
-        return "ended"
-    if status in (*WAITING_JOB_STATUSES, "in_progress"):
-        return "started" if CAMPAIGN_STEP_NAME in started_step_names else "waiting"
-    return None
+def is_main_dispatch(run, repository):
+    head = run.get("head_repository")
+    return (
+        run.get("event") == "workflow_dispatch"
+        and run.get("head_branch") == "main"
+        and isinstance(head, dict)
+        and head.get("full_name") == repository
+    )
 
 
-def fetch_request_run(client, run_id, issue):
+def fetch_request_run(client, run_id, issue, *, minimum_attempt=1):
     run = client.request("GET", f"/actions/runs/{run_id}")
     run = run if isinstance(run, dict) else {}
     path = run.get("path")
     if run.get("id") != int(run_id) or not isinstance(path, str) or path.split("@", 1)[0] != WORKFLOW_PATH:
         raise RunStateError(f"run {run_id} is not a run of {WORKFLOW}")
-    head = run.get("head_repository")
-    if (
-        run.get("event") != "workflow_dispatch"
-        or run.get("head_branch") != "main"
-        or not isinstance(head, dict)
-        or head.get("full_name") != client.repository
-    ):
+    if not is_main_dispatch(run, client.repository):
         raise RunStateError(f"run {run_id} is not a dispatched run of main in {client.repository}")
-    if issue_number_from_title(run) != issue:
+    if issue is not None and issue_number_from_title(run) != issue:
         raise RunStateError(f"run {run_id} is not a campaign of issue {issue}: {run.get('display_title')!r}")
+    attempt = run.get("run_attempt")
+    if not is_strict_integer(attempt) or attempt < minimum_attempt:
+        raise RunStateError(f"run {run_id} is at attempt {attempt!r}, before {minimum_attempt}")
     return run
-
-
-def fetch_execute_job(client, run_id, attempt):
-    job_list = client.request(
-        "GET", f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page={JOBS_PER_PAGE}"
-    )
-    job_list = job_list if isinstance(job_list, dict) else {}
-    jobs, total = job_list.get("jobs"), job_list.get("total_count")
-    if not isinstance(jobs, list) or not is_strict_integer(total) or len(jobs) != total:
-        raise RunStateError(f"run {run_id} attempt {attempt}: not a whole list of jobs")
-    execute_jobs = find_execute_jobs(jobs)
-    if len(execute_jobs) != 1:
-        raise RunStateError(
-            f"run {run_id} attempt {attempt} has {len(execute_jobs)} jobs {EXECUTE_JOB_NAME}, not one"
-        )
-    return execute_jobs[0]
-
-
-def resolve_campaign_state(client, run_id, attempt, issue):
-    run = fetch_request_run(client, run_id, issue)
-    latest = run.get("run_attempt")
-    if latest != int(attempt) or not is_strict_integer(latest):
-        return None, f"run {run_id} is at attempt {latest}, not {attempt}"
-    status = run.get("status")
-    if status == "completed":
-        return None, f"run {run_id} has completed"
-    if status not in (*WAITING_JOB_STATUSES, "in_progress"):
-        raise RunStateError(f"run {run_id} is {status!r}, a status GitHub does not list")
-    job = fetch_execute_job(client, run_id, attempt)
-    job_attempt = job.get("run_attempt")
-    if job_attempt != int(attempt) or not is_strict_integer(job_attempt):
-        raise RunStateError(
-            f"run {run_id} listed its job {EXECUTE_JOB_NAME} of attempt {job_attempt}, not {attempt}"
-        )
-    state = resolve_execute_state(job)
-    if state is None:
-        raise RunStateError(
-            f"run {run_id} attempt {attempt}: its job {EXECUTE_JOB_NAME} is {job.get('status')!r}"
-            " with steps, a state GitHub does not list"
-        )
-    if state == "ended":
-        return None, f"{EXECUTE_JOB_NAME} has ended"
-    return ("queued" if state == "waiting" else "running"), None

@@ -26,9 +26,8 @@ exit_code=$?
 [[ ${1:-} == bootstrap ]] && exit "$exit_code"
 unset "${!ANTHROPIC_@}"
 
-patch_base_sha=${START_SHA:-$MAIN_SHA}
-python3 "$INPUT_DIR/campaign_io.py" result "$spec_path" "$CAMPAIGN_WORK_DIR/run" "$CAMPAIGN_WORK_DIR/clone" "$patch_base_sha" > "$OUTPUT_DIR/result.json"
-git -C "$CAMPAIGN_WORK_DIR/clone" format-patch -q --stdout "$patch_base_sha..HEAD" > "$OUTPUT_DIR/changes.patch" 2> /dev/null
+python3 "$INPUT_DIR/campaign_io.py" result "$spec_path" "$CAMPAIGN_WORK_DIR/run" "$CAMPAIGN_WORK_DIR/clone" "$MAIN_SHA" > "$OUTPUT_DIR/result.json"
+git -C "$CAMPAIGN_WORK_DIR/clone" format-patch -q --stdout "$MAIN_SHA..HEAD" > "$OUTPUT_DIR/changes.patch" 2> /dev/null
 tail -c 20000 "$CAMPAIGN_WORK_DIR/run/campaign.log" > "$OUTPUT_DIR/log_tail.txt"
 echo "campaign ended at stage $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["stage"])' "$OUTPUT_DIR/result.json" 2>&1), exit $exit_code"
 exit "$exit_code"

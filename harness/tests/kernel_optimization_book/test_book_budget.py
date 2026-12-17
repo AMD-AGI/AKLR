@@ -101,7 +101,7 @@ def check_one(monkeypatch, before, after, added, removed, exempt=None):
     )
     new_rest = page("gemm/rest.md", prose=860_000)
     return book_budget.check(
-        {after.path: before, rest.path: rest}, {after.path: after, rest.path: new_rest}, True, "main", exempt
+        {after.path: before, rest.path: rest}, {after.path: after, rest.path: new_rest}, "main", exempt
     )
 
 
@@ -144,23 +144,22 @@ def test_cutting_the_prose_of_a_page_over_its_evidence_share_is_no_growth(monkey
     assert "grows it" in line
 
 
-def test_a_page_over_its_words_loses_one_and_a_half_words_for_each_it_gains(monkeypatch):
+def test_a_page_over_its_words_may_be_edited_and_does_not_grow(monkeypatch):
     before = page("cases/c.md", prose=4000)
-    assert check_one(monkeypatch, before, page("cases/c.md", prose=3950), 100, 150) == []
-    (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=3990), 100, 110)
-    assert "remove 1.5x what you add on it" in line
+    # the two words more that git's diff sees are in its front matter, which the page's words leave out
+    assert check_one(monkeypatch, before, page("cases/c.md", prose=4000), 102, 100) == []
     (line,) = check_one(monkeypatch, before, page("cases/c.md", prose=4020), 120, 100)
     assert "grows it" in line
 
 
 def test_a_correction_may_add_words_to_a_page_over_its_words(monkeypatch):
-    before = page("cases/d.md", prose=4000)
     # git's diff sees the 60 words a correction added and 20 it took out; with it undone the page is unchanged
-    unchanged = page("cases/d.md", prose=4000)
-    assert check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (0, 0)}) == []
-    # besides the correction, 10 words added and 10 removed: the page over its words is held to the ratio
-    (line,) = check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (10, 10)})
-    assert "remove 1.5x what you add on it" in line
+    monkeypatch.setattr(book_budget, "edited", lambda rev: {"cases/d.md"})
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"cases/d.md": (60, 20)})
+    pages = {"cases/d.md": page("cases/d.md", prose=4000)}
+    assert book_budget.check(pages, pages, "main", {"cases/d.md": (0, 0)}) == []
+    (line,) = book_budget.check(pages, pages, "main")
+    assert "words added 60, removed 20" in line
 
 
 def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refused(tmp_path):
@@ -205,12 +204,14 @@ def test_a_correction_whose_new_text_the_page_had_corrects_nothing(tmp_path, mon
     assert base["gemm/x.md"].prose == book_budget.measure("gemm/x.md", before).prose + 10
 
 
-def test_a_weekly_change_leaves_the_book_smaller_by_no_set_amount(monkeypatch):
+def test_a_change_may_add_what_it_removes_and_never_grows_the_book(monkeypatch):
     monkeypatch.setattr(book_budget, "edited", lambda rev: set())
-    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"gemm/a.md": (0, 1)})
     before = {"gemm/a.md": page("gemm/a.md", prose=1000)}
-    assert book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=999)}, True, "main") == []
-    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {})
-    (line,) = book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1000)}, True, "main")
-    assert "a week's change leaves the book smaller" in line
-    assert book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1000)}, False, "main") == []
+    # as many words added as removed: the book is the size it was, and passes
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"gemm/a.md": (40, 40)})
+    assert book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1000)}, "main") == []
+    # one word more than it removes: the book grows
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"gemm/a.md": (41, 40)})
+    lines = book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1001)}, "main")
+    assert any("prose words grew: 1000 -> 1001" in line for line in lines)
+    assert any("remove 1x what you add" in line for line in lines)

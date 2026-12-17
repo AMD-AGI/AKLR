@@ -2,15 +2,18 @@ import json
 import math
 import re
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 
 JSON_BLOCK_PATTERN = re.compile(r"^```json\n(.*?)\n```$", re.M | re.S)
 SECTION = "Resource configuration"
 RESOURCE_FIELDS = ("cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi", "timeout_minutes")
-RESOURCE_CONFIG_KEYS = ("max_concurrent", "allowed_workspaces", "defaults", "limits")
+SIZE_FIELDS = ("cpu", "memory_gi", "shared_memory_gi", "ephemeral_storage_gi")
+RESOURCE_CONFIG_KEYS = ("allowed_workspaces", "timeout_minutes", "defaults_per_gpu")
 HOST_PATTERN = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*")
 URL_PATTERN = re.compile(r"[A-Za-z0-9._~:/%-]+")
 WORKLOAD_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+REPO_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 
 
 class ResourceRequestError(Exception):
@@ -19,6 +22,10 @@ class ResourceRequestError(Exception):
 
 def workload_name(run_id, attempt):
     return f"shepherd-{run_id}-{attempt}"
+
+
+def workload_id(repo_id, run_id, attempt):
+    return f"shepherd-{repo_id}-{run_id}-{attempt}"
 
 
 def build_pod_url(safe_origin, workload_id):
@@ -30,7 +37,10 @@ def is_strict_integer(value):
 
 
 def read_json_block(path, section=None):
-    page = Path(path).read_text(encoding="utf-8")
+    return parse_json_block(Path(path).read_text(encoding="utf-8"), section, path)
+
+
+def parse_json_block(page, section, path="playbook"):
     if section:
         page = ("\n" + page).partition(f"\n## {section}\n")[2].split("\n## ", 1)[0]
     match = JSON_BLOCK_PATTERN.search(page)
@@ -109,47 +119,49 @@ def read_config(path):
     extra = sorted(set(resources) - {*RESOURCE_CONFIG_KEYS, "url"})
     if extra:
         wrong.append(f"{SECTION} has keys it should not: {', '.join(extra)}")
-    max_concurrent = resources.get("max_concurrent")
-    if not is_strict_integer(max_concurrent) or max_concurrent < 1:
-        wrong.append("max_concurrent is not a whole number of at least 1")
     workspaces = resources.get("allowed_workspaces")
     if not isinstance(workspaces, list) or not workspaces:
         wrong.append("allowed_workspaces is not a list of workspaces")
     elif not all(isinstance(workspace, str) and workspace for workspace in workspaces):
         wrong.append("allowed_workspaces is not a list of workspaces")
-    defaults, limits = resources.get("defaults"), resources.get("limits")
-    if not isinstance(defaults, dict) or not isinstance(limits, dict):
-        wrong.append("defaults or limits is not an object")
-        raise ValueError(f"{path}: {'; '.join(wrong)}")
-    for section_name, section_values in (("defaults", defaults), ("limits", limits)):
-        extra = sorted(set(section_values) - set(RESOURCE_FIELDS))
-        if extra:
-            wrong.append(f"{section_name} has keys it should not: {', '.join(extra)}")
-    for field in RESOURCE_FIELDS:
-        bounds = limits.get(field)
-        low, high = (bounds.get("min"), bounds.get("max")) if isinstance(bounds, dict) else (None, None)
-        if not (is_strict_integer(low) and is_strict_integer(high)) or low > high:
-            wrong.append(f"limits.{field} is not {{min, max}} of whole numbers")
-            continue
-        value = defaults.get(field)
-        if not is_strict_integer(value) or not low <= value <= high:
-            wrong.append(f"defaults.{field} is not a whole number within limits.{field}")
+    timeout_minutes = resources.get("timeout_minutes")
+    if not is_strict_integer(timeout_minutes) or timeout_minutes < 1:
+        wrong.append("timeout_minutes is not a whole number of at least 1")
+    defaults = resources.get("defaults_per_gpu")
+    if not isinstance(defaults, dict) or set(defaults) != set(SIZE_FIELDS):
+        wrong.append(f"defaults_per_gpu does not name exactly {', '.join(SIZE_FIELDS)}")
+    elif not all(is_strict_integer(value) and value >= 1 for value in defaults.values()):
+        wrong.append("defaults_per_gpu has a size that is not a whole number of at least 1")
     if wrong:
         raise ValueError(f"{path}: {'; '.join(wrong)}")
     return resources
 
 
-def resolve_resource_sizes(given_inputs, config):
-    sizes = {}
+def parse_positive_integer(value, label):
+    number = parse_integer(value)
+    if number is None or number < 1:
+        raise ResourceRequestError(f"{label} {value!r} is not a whole number of at least 1")
+    return number
+
+
+def pod_window(environ):
+    minimum = parse_positive_integer(environ.get("MINIMUM_MINUTES") or 1, "minimum_minutes")
+    deadline = environ.get("REQUEST_DEADLINE")
+    if not deadline:
+        return None, minimum
+    cutoff = datetime.strptime(deadline, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return int(cutoff.timestamp()), minimum
+
+
+def resolve_resource_sizes(given_inputs, config, gpus):
+    sizes = {field: size * gpus for field, size in config["defaults_per_gpu"].items()}
     for field in RESOURCE_FIELDS:
         requested_size = given_inputs.get(field)
-        if requested_size is None or requested_size == "":
-            requested_size = config["defaults"][field]
-        value = parse_integer(requested_size)
-        if value is None:
-            raise ResourceRequestError(f"{field} {requested_size!r} is not a whole number")
-        low, high = config["limits"][field]["min"], config["limits"][field]["max"]
-        if not low <= value <= high:
-            raise ResourceRequestError(f"{field} {value} is outside limits.{field}, {low} to {high}")
-        sizes[field] = value
+        if requested_size not in (None, ""):
+            sizes[field] = parse_positive_integer(requested_size, field)
+    timeout_minutes = sizes.setdefault("timeout_minutes", config["timeout_minutes"])
+    if timeout_minutes > config["timeout_minutes"]:
+        raise ResourceRequestError(
+            f"timeout_minutes {timeout_minutes} is over the pod lifetime of {config['timeout_minutes']}"
+        )
     return sizes

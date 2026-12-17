@@ -11,6 +11,7 @@ in-projection and of the MoE front (kimi_k3_fp8_linear): made after the weights 
 by KimiK3MoE._fused_front."""
 
 import inspect
+import json
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -18,6 +19,7 @@ import pytest
 import torch
 
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.k3_fp8_linear import api as fp8_api
@@ -1047,6 +1049,47 @@ def test_on_sglang_1_0_a_declined_gated_op_applies_f_b_as_sglang_does(gated, mon
         return
     ((f_a, weight),) = hip.calls
     assert f_a.data_ptr() == gated.op.calls[0][1]["f_a"].data_ptr() and weight is gated.in_proj.weights[2]
+
+
+def test_kimi_k31s_chain_verify_on_sglang_1_0_names_a_committed_kernels_point():
+    """Kimi-K3.1-Pro at TP8 (12 KDA heads a rank, chains of 5 tokens): the gated op's operands as the route takes them
+    from sglang 1.0.0's merged in-projection, column slices of its 6288-wide rows, name a committed schema's Point."""
+    heads, steps, requests, slots, ring = 12, 5, 3, 4, 8
+    conv, width = 3 * heads * DIM, heads * DIM
+    rows = torch.zeros(requests * steps, 6288, dtype=torch.bfloat16)
+    bf16 = {"dtype": torch.bfloat16}
+    call = {
+        "storage": "strided_rows",
+        "mixed_qkv": rows[:, :conv].unflatten(-1, (3 * heads, DIM)),
+        "gate": rows[:, conv : conv + width].unflatten(-1, (heads, DIM)),
+        "f_a": rows[:, conv + width : conv + width + DIM].unsqueeze(1),
+        "b": rows[:, conv + width + DIM : conv + width + DIM + heads].unsqueeze(-1),
+        "conv_weight": torch.zeros(conv, 4),
+        "conv_state": torch.zeros(slots, 3, conv, **bf16),
+        "cache_indices": torch.arange(requests, dtype=torch.int32),
+        "conv_window": torch.zeros(slots, steps, 3, conv, **bf16),
+        "window_indices": torch.arange(requests, dtype=torch.int32),
+        "fb_weight": torch.zeros(width, DIM, **bf16),
+        "a_log": torch.zeros(heads),
+        "dt_bias": torch.zeros(heads, DIM),
+        "ssm_state": torch.zeros(slots, heads, DIM, DIM),
+        "ring_v": torch.zeros(slots, heads, ring, DIM, **bf16),
+        "ring_k": torch.zeros(slots, heads, ring, DIM, **bf16),
+        "ring_g": torch.zeros(slots, heads, ring, DIM),
+        "ring_beta": torch.zeros(slots, heads, ring),
+        "norm_weight": torch.ones(DIM, **bf16),
+        "scale": DIM**-0.5,
+        "lower_bound": -5.0,
+    }
+    point = GATED_CODEC.to_point(
+        GATED_FAST_KEY({p.name: call.get(p.name, p.default) for p in KIMI_K3_SGL_KDA_VERIFY_GATED.api_params})
+    )
+    assert (point.axes["n_verify_tokens"], point.axes["n_heads"]) == (steps, heads)
+    committed = {
+        json.loads(path.read_text())["name"]
+        for path in committed_schema_paths(op_dir(KIMI_K3_SGL_KDA_VERIFY_GATED.op_package))
+    }
+    assert KIMI_K3_SGL_KDA_VERIFY_GATED.name_at(point) in committed
 
 
 class OddRowsFaOp(InProjFaOp):

@@ -29,11 +29,13 @@ cd "$shepherd_dir" || die "cannot enter $shepherd_dir"
 pod_dir=$shepherd_dir/scripts/campaign/pod
 runtime_dir=$shepherd_dir/scripts/campaign/runtime
 staging_dir=$shepherd_dir/campaign
+checkpoint_dir=$staging_dir/checkpoint
 uid_file=$shepherd_dir/uid
-rm -f "$uid_file"
+campaign_dirs_file=$shepherd_dir/campaign_dirs
+rm -f "$uid_file" "$campaign_dirs_file"
 
 [[ $(id -u) == 0 ]] || die "runs as root"
-rm -rf "$staging_dir/out"
+rm -rf "$staging_dir/out" "$checkpoint_dir"
 
 setpriv_bin=$(command -v setpriv) || die "the image has no setpriv"
 bash_bin=$(command -v bash) || die "the image has no bash"
@@ -46,13 +48,23 @@ collector=$pod_dir/collect_outputs.py
 if [[ -f $staging_dir/spec.json ]]; then
   specs=("$staging_dir/spec.json")
 else
-  shopt -s nullglob
-  specs=("$staging_dir"/[0-9]/spec.json)
-  shopt -u nullglob
+  specs=()
+  while [[ -f $staging_dir/${#specs[@]}/spec.json ]]; do specs+=("$staging_dir/${#specs[@]}/spec.json"); done
   ((${#specs[@]})) || die "campaign/ has no spec.json and no <n>/spec.json"
 fi
+pod_minutes='' main_sha='' pod_gpus='' container_env=()
+while IFS= read -r line || [[ -n $line ]]; do
+  [[ $line == *=* ]] || continue
+  [[ ${line%%=*} =~ ^[A-Z][A-Z0-9_]*$ ]] || die "campaign/container.env names a variable no campaign takes"
+  [[ ${line%%=*} == TIMEOUT_MINUTES ]] && pod_minutes=${line#*=}
+  [[ ${line%%=*} == MAIN_SHA ]] && main_sha=${line#*=}
+  [[ ${line%%=*} == POD_GPUS ]] && pod_gpus=${line#*=}
+  container_env+=("$line")
+done < "$staging_dir/container.env"
+[[ $pod_minutes =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no TIMEOUT_MINUTES in whole minutes"
+[[ $pod_gpus =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no POD_GPUS in whole GPUs"
 gpu_count=$(find /dev/dri -name 'renderD*' 2> /dev/null | wc -l)
-((gpu_count == 1)) || die "the pod has $gpu_count GPUs, not one"
+((gpu_count == pod_gpus)) || die "the pod has $gpu_count GPUs, not $pod_gpus"
 
 declare -A pod_env=()
 while IFS= read -r name; do
@@ -68,17 +80,10 @@ campaign_env=()
 for name in "${!pod_env[@]}"; do
   if allowed_name "$name"; then campaign_env+=("$name=${pod_env[$name]}"); fi
 done
-pod_minutes='' main_sha=''
-while IFS= read -r line || [[ -n $line ]]; do
-  [[ $line == *=* ]] || continue
-  [[ ${line%%=*} =~ ^[A-Z][A-Z0-9_]*$ ]] || die "campaign/container.env names a variable no campaign takes"
-  [[ ${line%%=*} == TIMEOUT_MINUTES ]] && pod_minutes=${line#*=}
-  [[ ${line%%=*} == MAIN_SHA ]] && main_sha=${line#*=}
-  campaign_env+=("$line")
-done < "$staging_dir/container.env"
-[[ $pod_minutes =~ ^[1-9][0-9]*$ ]] || die "campaign/container.env gives no TIMEOUT_MINUTES in whole minutes"
+default_devices=$(seq -s, 0 $((pod_gpus - 1)))
 campaign_env+=(
-  "HIP_VISIBLE_DEVICES=${pod_env[HIP_VISIBLE_DEVICES]:-0}"
+  "${container_env[@]}"
+  "HIP_VISIBLE_DEVICES=${pod_env[HIP_VISIBLE_DEVICES]:-$default_devices}"
   "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
   "ANTHROPIC_BASE_URL=$ANTHROPIC_BASE_URL"
 )
@@ -117,16 +122,21 @@ for campaign_index in "${!specs[@]}"; do
   campaign_dir=${campaign_dirs[campaign_index]}
   if ! { mkdir -p "$campaign_dir/campaign" "$campaign_dir/pod" "$campaign_dir/out" "${artifact_dirs[campaign_index]}" &&
     cp -r "$runtime_dir/." "$campaign_dir/campaign/" &&
-    cp "$pod_dir/result.py" "$campaign_dir/pod/" &&
+    cp "$pod_dir/result.py" "$reaper" "$campaign_dir/pod/" &&
     cp "${specs[campaign_index]}" "$campaign_dir/campaign/spec.json"; }; then
     die "could not prepare campaign $campaign_index"
+  fi
+  restored=$(dirname "${specs[campaign_index]}")/checkpoint.tar.gz
+  if [[ -f $restored ]] && ! cp "$restored" "$campaign_dir/campaign/checkpoint.tar.gz"; then
+    die "could not give campaign $campaign_index its checkpoint"
   fi
 done
 chown -R "$CAMPAIGN_UID:$CAMPAIGN_UID" "$pod_work_dir" || die "could not give the campaigns their directory"
 
 prefix_campaign_logs() { if ((${#specs[@]} > 1)); then sed -u "s/^/$1 | /"; else cat; fi; }
 slot_minutes() {
-  echo $(( (started_at + pod_minutes * 60 - $(date +%s)) / 60 / $1 ))
+  local seconds=$(( (started_at + pod_minutes * 60 - $(date +%s)) / $1 ))
+  awk -v seconds="$seconds" 'BEGIN { printf "%.6f", seconds / 60 }'
 }
 run_entrypoint() {
   local campaign_dir=${campaign_dirs[$1]} minutes=$2 label=$3
@@ -140,7 +150,7 @@ run_entrypoint() {
 }
 launch() {
   local exit_code=0
-  (($2 > 0)) || { stop="the pod's time ran out"; return 1; }
+  ((${2%.*} > 0)) || { stop="the pod's time ran out"; return 1; }
   launched=1
   run_entrypoint "$@" || exit_code=$?
   if [[ ! -f $root_dir/$3.ended ]]; then
@@ -161,12 +171,14 @@ fi
 for campaign_index in "${!specs[@]}"; do
   launched=''
   if [[ -z $stop ]]; then
+    printf '%s\n' "${campaign_dirs[campaign_index]}" >> "$campaign_dirs_file" || die "cannot record campaign"
     launch "$campaign_index" "$(slot_minutes $((${#specs[@]} - campaign_index)))" "$campaign_index" \
       > >(prefix_campaign_logs "$campaign_index") 2>&1 || exit_code=$?
   fi
   if [[ -n $launched ]]; then
     "$python_bin" -I -B "$collector" collect --uid "$CAMPAIGN_UID" \
-      --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" ||
+      --from "${campaign_dirs[campaign_index]}/out" --to "${artifact_dirs[campaign_index]}" \
+      --checkpoint-to "$checkpoint_dir/$campaign_index" ||
       { ((exit_code)) || exit_code=1; }
   else
     "$python_bin" -I -B "$collector" unstarted --spec "${specs[campaign_index]}" --main-sha "$main_sha" \
