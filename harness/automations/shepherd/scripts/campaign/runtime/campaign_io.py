@@ -33,6 +33,9 @@ TASK_ROOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
 CHECKPOINT_MANIFEST = "checkpoint.json"
 CHECKPOINT_FILE_MAX_BYTES = 16 << 20
 CHECKPOINT_TASK_FILES = ("baseline.json", "schema.json")
+# A finalization resumed from a checkpoint reads the end of the loop's log for its evidence.
+CHECKPOINT_LOOP_LOG = "forge_loop.log"
+CHECKPOINT_LOOP_LOG_BYTES = 1 << 20
 # Caches, build output and KernelForge's copied Hyperloom examples are rebuilt or not needed on resume.
 CHECKPOINT_SKIPPED_DIRS = {
     ".forge_task_reference",
@@ -61,7 +64,8 @@ def format_budget(slot_minutes, elapsed_seconds, loop_hours, deadline_unix, now)
         end = min(end, deadline_unix)
     available = (end - now) // 60 - DEADLINE_MARGIN_MINUTES - AFTER_LOOP_MINUTES
     loop_minutes = min(int(float(loop_hours) * 60), available)
-    if loop_minutes < MIN_LOOP_MINUTES:
+    # No loop hours ask only for the time to finalize a search that has ended.
+    if loop_minutes < (MIN_LOOP_MINUTES if float(loop_hours) else 0):
         return "no-time"
     agent_deadline = end - (DEADLINE_MARGIN_MINUTES + FINAL_CHECK_MINUTES) * 60
     return f"{round(loop_minutes / 60, 2)} {now + loop_minutes * 60} {agent_deadline}"
@@ -133,13 +137,21 @@ def write_checkpoint(task, start, output, loop_exit_code):
 
 def search_ended(task):
     """Whether the loop ended for good: a clean ending that is not a pause for time."""
-    ending = pod_result.find_loop_ending(read_loop_state(task))
-    return ending in pod_result.COMPLETED_ENDINGS and ending not in pod_result.TIME_PAUSES
+    return pod_result.find_loop_ending(read_loop_state(task)) in pod_result.SEARCH_ENDINGS
 
 
 def remove_checkpoint(output):
     output.with_name(pod_result.CHECKPOINT_DIGEST_FILE).unlink(missing_ok=True)
     output.unlink(missing_ok=True)
+
+
+def read_loop_log_tail(task):
+    path = task / CHECKPOINT_LOOP_LOG
+    if path.is_symlink() or not path.is_file():
+        return b""
+    with path.open("rb") as log:
+        log.seek(max(log.seek(0, os.SEEK_END) - CHECKPOINT_LOOP_LOG_BYTES, 0))
+        return log.read(CHECKPOINT_LOOP_LOG_BYTES)
 
 
 def archive_task(task, start, output):
@@ -157,7 +169,8 @@ def archive_task(task, start, output):
             ):
                 return {"available": False, "reason": f"oversized required file: {name}", "bytes": None}
     secrets = [value.encode() for value in (os.environ.get("ANTHROPIC_API_KEY"),) if value]
-    if holds_secret(task, paths, secrets):
+    loop_log = read_loop_log_tail(task)
+    if holds_secret(task, paths, secrets) or any(secret in loop_log for secret in secrets):
         return {"available": False, "reason": "the workspace holds the model gateway key", "bytes": None}
     partial = output.with_name(output.name + ".part")
     digest_partial = output.with_name(pod_result.CHECKPOINT_DIGEST_FILE + ".part")
@@ -169,6 +182,9 @@ def archive_task(task, start, output):
             archive.addfile(info, io.BytesIO(manifest))
             for path in paths:
                 archive.add(path, f"task/{path.relative_to(task).as_posix()}", recursive=False)
+            info = tarfile.TarInfo(f"task/{CHECKPOINT_LOOP_LOG}")
+            info.size = len(loop_log)
+            archive.addfile(info, io.BytesIO(loop_log))
         size = partial.stat().st_size
         if size > pod_result.CHECKPOINT_MAX_BYTES:
             return {

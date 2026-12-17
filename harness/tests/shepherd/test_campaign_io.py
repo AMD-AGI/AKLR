@@ -115,6 +115,8 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
         (30, 0, 2, 0, "no-time"),
         (300, 0, 4, 200, (2.58, 155, 180)),
         (300, 0, 4, 104, "no-time"),
+        (100, 0, 0, 0, (0.0, 0, 80)),
+        (300, 0, 0, 44, "no-time"),
     ],
     ids=[
         "whole-pod",
@@ -126,6 +128,8 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
         "no-time",
         "request-deadline",
         "request-deadline-too-close",
+        "finalization-only",
+        "finalization-only-too-close",
     ],
 )
 def test_budget_prints_the_loops_hours_and_deadline_and_the_agents_deadline(
@@ -1120,7 +1124,7 @@ def make_task(parent, secret=None):
     (workspace / "forge_experiments/run_state.json").write_text(json.dumps(state))
     (task / "baseline.json").write_text('{"wall_ms": 1.0, "case_times": {}}')
     (task / "schema.json").write_text("{}")
-    (task / "forge_loop.log").write_text("not carried\n")
+    (task / "forge_loop.log").write_text("round 3 kept\n")
     return task
 
 
@@ -1151,11 +1155,11 @@ def test_time_paused_loop_checkpoint_restores_at_the_same_path(tmp_path):
         names = packed.getnames()
     assert "task/workspace/.git/HEAD" in names and "task/baseline.json" in names
     assert not [name for name in names if "__pycache__" in name or ".forge_task_reference" in name]
-    assert "task/forge_loop.log" not in names
     assert not any("aiter_cache" in name for name in names)
     shutil.move(parent / "c77", tmp_path / "old-pod")
     root = Path(run("restore", archive, parent, START, "triton", FORGE_TASK).strip())
     assert root == parent / "c77"
+    assert (root / "task/forge_loop.log").read_text() == "round 3 kept\n"
     workspace = root / "task/workspace"
     assert (workspace / "driver.py").read_text() == f"AKLR_ROOT = {str(root / 'clone')!r}\n"
     status_output = subprocess.run(
@@ -1189,6 +1193,26 @@ def test_checkpoint_is_withheld(tmp_path, code, status, reason, key, secret):
     (tmp_path / "checkpoint.sha256").write_text("0" * 64 + "\n")
     assert not checkpoint(task, archive, code, key)["available"]
     assert not archive.exists() and not (tmp_path / "checkpoint.sha256").exists()
+
+
+def test_a_checkpoint_carries_only_the_end_of_the_loop_log_and_never_the_gateway_key(tmp_path):
+    task = make_task(tmp_path / "tasks")
+    log = task / "forge_loop.log"
+    log.write_bytes(b"model-key-123\n" + b"x" * ((1 << 20) - 1) + b"\n[roofline] kept\n")
+    archive = tmp_path / "checkpoint.tar.gz"
+    assert checkpoint(task, archive, key="model-key-123")["available"]
+    with tarfile.open(archive) as packed:
+        carried = packed.extractfile("task/forge_loop.log").read()
+    assert len(carried) == 1 << 20 and carried.endswith(b"\n[roofline] kept\n")
+    log.write_bytes(b"round 1\nmodel-key-123\n")
+    assert not checkpoint(task, archive, key="model-key-123")["available"]
+    assert not archive.exists()
+    log.unlink()
+    (tmp_path / "outside.log").write_text("not the task's log\n")
+    log.symlink_to(tmp_path / "outside.log")
+    assert checkpoint(task, archive)["available"]
+    with tarfile.open(archive) as packed:
+        assert packed.extractfile("task/forge_loop.log").read() == b""
 
 
 @pytest.mark.parametrize(
@@ -1266,7 +1290,7 @@ def test_restore_never_reuses_an_existing_root(tmp_path):
     archive = tmp_path / "checkpoint.tar.gz"
     assert checkpoint(task, archive)["available"]
     run("restore", archive, parent, START, "triton", FORGE_TASK, code=2)
-    assert (task / "forge_loop.log").read_text() == "not carried\n"
+    assert (task / "forge_loop.log").read_text() == "round 3 kept\n"
 
 
 @pytest.mark.parametrize("loop_exit", [None, 1], ids=["no-loop-record", "failed-session"])

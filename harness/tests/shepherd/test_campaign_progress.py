@@ -201,6 +201,23 @@ def test_a_capped_pod_lost_with_a_checkpoint_resumes_once_then_finishes():
 
 
 @pytest.mark.parametrize(
+    ("ended", "iteration", "closed"),
+    [("round_cap_reached", 3, "finished_slugs"), ("gate_met", 2, "blocked_slugs")],
+)
+def test_an_ended_search_whose_finalization_failed_is_finalized_once_more(ended, iteration, closed):
+    # The pod ran out of time or failed while finalizing, so it kept the ended search's checkpoint.
+    failed = {"conclusion": "failure", "pod_ready": True, "workload_id": "w", "attempt": 1}
+    results = {"a": {"ended": ended, "iteration": iteration, "failure": {"stage": "end", "code": None}}}
+    first = run_record(checkpoint_indices=[0], results=results, **failed)
+    snapshot = calculate({"100": first}, {"max_rounds": 3})
+    assert snapshot["resume"]["a"] == {"run_id": 100, "attempt": 1, "index": 0}
+    # The resumed finalization keeps no checkpoint, so failing again closes or blocks the target.
+    again = run_record(results=results, created="2026-12-16T02:00:00Z", **failed)
+    done = calculate({"100": first, "101": again}, {"max_rounds": 3})
+    assert "a" not in done.get("resume", {}) and done[closed] == ["a"]
+
+
+@pytest.mark.parametrize(
     ("slugs", "fields", "active"),
     [
         (None, {}, None),

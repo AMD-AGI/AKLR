@@ -543,8 +543,11 @@ def test_each_recorded_round_leaves_a_checkpoint_the_ending_keeps_or_drops(
 def test_a_checkpoint_of_an_ended_loop_resumes_only_its_finalization(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-12-17T00:00:00Z")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-17T00:00:00Z")
+    evidence = "[roofline] round 2 reached 0.9 of the ceiling"
     monkeypatch.setattr(
-        sys.modules[__name__], "FAKE_LOOP", FAKE_LOOP.replace('exit "$', ROUND_LOOP + 'exit "$')
+        sys.modules[__name__],
+        "FAKE_LOOP",
+        FAKE_LOOP.replace('exit "$', f"{ROUND_LOOP}echo '{evidence}'\nexit \"$"),
     )
     (tmp_path / "lost").mkdir()
     (tmp_path / "resumed").mkdir()
@@ -553,18 +556,25 @@ def test_a_checkpoint_of_an_ended_loop_resumes_only_its_finalization(tmp_path, m
     run_pinned_campaign(tmp_path / "lost", code=1, fork_files=REAL_FORGE_TASK, TASK_PARENT=parent, **failed)
     archive = (tmp_path / "lost/0/out/checkpoint.tar.gz").read_bytes()
     shutil.move(tmp_path / "tasks", tmp_path / "lost-pod-tasks")
+    # 100 minutes hold no further search hour, but enough to finalize; failing again leaves no checkpoint.
     run_pinned_campaign(
         tmp_path / "resumed",
+        code=1,
         fork_files=REAL_FORGE_TASK,
         inputs={"checkpoint.tar.gz": archive},
         TASK_PARENT=parent,
         RESUME="1",
         MAX_ROUNDS="2",
+        TIMEOUT_MINUTES="100",
+        DELIVER="1",
+        STRESS_CODE="1",
     )
-    assert read_events(tmp_path / "resumed") == ["agent"]
+    assert read_events(tmp_path / "resumed")[0] == "agent" and "loop" not in read_events(tmp_path / "resumed")
     assert not (tmp_path / "resumed/loop_args").exists()
     assert (tmp_path / "tasks/c0/task/workspace/kernel.py").read_text() == "ROUND = 2\n"
+    assert evidence in (tmp_path / "tasks/c0/task/forge_loop.log").read_text()
     assert json.loads((tmp_path / "resumed/0/b/run/loop.json").read_text()) == {"exit_code": 0}
+    assert not json.loads((tmp_path / "resumed/0/b/run/checkpoint.json").read_text())["available"]
     assert not (tmp_path / "resumed/0/out/checkpoint.tar.gz").exists()
 
 

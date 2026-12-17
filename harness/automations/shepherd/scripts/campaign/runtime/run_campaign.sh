@@ -122,7 +122,7 @@ fi
 
 read_budget() {
   budget=$(python3 "$INPUT_DIR/campaign_io.py" budget "$TIMEOUT_MINUTES" "$(( $(date +%s) - started_at_s ))" \
-    "$LOOP_HOURS" "$DEADLINE_UNIX" "$(date +%s)") || end_campaign $?
+    "$1" "$DEADLINE_UNIX" "$(date +%s)") || end_campaign $?
   [[ $budget == no-time ]] || read -r loop_max_hours loop_deadline_s agent_deadline_s <<< "$budget"
 }
 run_loop() {
@@ -150,14 +150,17 @@ run_loop() {
   log "KernelForge exited $loop_exit_code"
 }
 
-read_budget
+search=open
+[[ -n ${RESUME:-} ]] && search=$(python3 "$INPUT_DIR/campaign_io.py" search-ended "$RUN")
+# A search that ended needs only the time to finalize what it kept.
+if [[ $search == ended ]]; then read_budget 0; else read_budget "$LOOP_HOURS"; fi
 if [[ $budget == no-time ]]; then
-  log "no time left for a loop"; echo '{"stage": "no-time"}' >> "$RUN_DIR/stages.jsonl"
+  log "no time left (the search is $search)"; echo '{"stage": "no-time"}' >> "$RUN_DIR/stages.jsonl"
   end_campaign 1
 fi
 loop_script=$RUN/forge_loop.sh
 [[ -n ${RESUME:-} ]] && loop_script=$RUN/forge_loop_resume.sh
-if [[ -n ${RESUME:-} && $(python3 "$INPUT_DIR/campaign_io.py" search-ended "$RUN") == ended ]]; then
+if [[ $search == ended ]]; then
   log "the checkpoint's loop had ended; finalizing what it kept without searching again"
   loop_exit_code=0
   echo '{"exit_code": 0}' > "$RUN_DIR/loop.json" || end_campaign 1
@@ -166,12 +169,18 @@ else
 fi
 if ((loop_exit_code)) && [[ $(python3 "$INPUT_DIR/campaign_io.py" loop-status "$RUN") == @(running|interrupted) ]]; then
   log "the loop did not end; resuming its workspace once"
-  read_budget
+  read_budget "$LOOP_HOURS"
   [[ $budget == no-time ]] || run_loop "$RUN/forge_loop_resume.sh"
 fi
 echo finalizing > "$OUTPUT_DIR/phase"
-python3 "$INPUT_DIR/campaign_io.py" checkpoint "$RUN" "$MAIN_SHA" "$OUTPUT_DIR/checkpoint.tar.gz" "$loop_exit_code" \
-  > "$RUN_DIR/checkpoint.json"
+if [[ $search == ended ]]; then
+  # A finalization resumed from a checkpoint runs once: lost or failed again, it leaves none to resume.
+  echo '{"available": false, "reason": "a resumed finalization keeps no checkpoint", "bytes": null}' \
+    > "$RUN_DIR/checkpoint.json"
+else
+  python3 "$INPUT_DIR/campaign_io.py" checkpoint "$RUN" "$MAIN_SHA" "$OUTPUT_DIR/checkpoint.tar.gz" "$loop_exit_code" \
+    > "$RUN_DIR/checkpoint.json"
+fi
 log "checkpoint: $(cat "$RUN_DIR/checkpoint.json")"
 
 if [[ $(python3 "$INPUT_DIR/campaign_io.py" candidate "$RUN" "$RUN_DIR/candidate" "${VALIDATED_CANDIDATE:-}") == unchanged ]]; then
