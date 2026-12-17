@@ -251,6 +251,7 @@ class Compiler:
 
         library = Path(core.get_user_jit_dir(), f"{name}{core.JIT_LIB_EXT}")
         if library.is_file():
+            _verify_aiter_module(name, library)
             return CompileResult(name, "aiter", "cached", role=role, reused=1)
         args = core.get_args_of_build(name)
         if not args["srcs"]:
@@ -273,6 +274,7 @@ class Compiler:
         )
         if not library.is_file():
             raise RuntimeError(f"aiter built {name} but no {library}")
+        _verify_aiter_module(name, library)
         return CompileResult(name, "aiter", "compiled", role=role, written=1)
 
     def compile_command(self, argv: Sequence[str], *, role: str = "baseline") -> CompileResult:
@@ -282,29 +284,16 @@ class Compiler:
         return CompileResult(" ".join(argv), "flydsl", "verified", role=role)
 
     def compile_runtime_helpers(self) -> CompileResult:
-        """Compiles shared runtime helpers: AKLR's kernel tracer, Triton's HIP utilities, tvm_ffi's ROCm
-        torch addon, and ``testing._flush_l2_cache_kernel`` via official :meth:`compile_triton`."""
+        """Compile the host tracer and Triton cache flush kernel without initializing a device."""
         written = reused = 0
-        fallbacks: list[str] = []
+        fallbacks = ["HIPUtils: Triton loads the HIP driver during initialization"]
+        if importlib.util.find_spec("tvm_ffi") is not None:
+            fallbacks.append("tvm_ffi: ROCm addon selection requires an available GPU")
 
         def build_tracer() -> tuple[int, int]:
             testing = importlib.import_module("aklr.core.utils.testing")
             path = Path(testing.kernel_tracer().__file__)
             return (1, 0) if path.is_file() else (0, 0)
-
-        def build_hip_utils() -> tuple[int, int]:
-            from triton import knobs
-            from triton.backends.amd.driver import HIPUtils
-
-            cache = Path(knobs.cache.dir)
-            before = set(cache.glob("*/hip_utils*.so"))
-            try:
-                HIPUtils()
-            except RuntimeError:
-                if not list(cache.glob("*/hip_utils*.so")):
-                    raise
-            after = set(cache.glob("*/hip_utils*.so"))
-            return (len(after - before), len(after & before))
 
         def build_flush_l2() -> tuple[int, int]:
             import torch
@@ -328,11 +317,8 @@ class Compiler:
 
         steps: dict[str, Callable[[], tuple[int, int]]] = {
             "kernel tracer": build_tracer,
-            "Triton's HIP utilities": build_hip_utils,
             "flush_l2_cache": build_flush_l2,
         }
-        if importlib.util.find_spec("tvm_ffi") is not None:
-            steps["tvm_ffi's ROCm addon"] = tvm_ffi_rocm_addon
         for name, step in steps.items():
             try:
                 w, r = step()
@@ -492,38 +478,20 @@ def _results_of(task: CompileTask, process: ProcessResult, record: Mapping[str, 
     )
 
 
-def tvm_ffi_rocm_addon() -> tuple[int, int]:
-    """Builds, unless cached, tvm_ffi's ROCm torch addon; returns ``(written, reused)``."""
-    import torch
+def _verify_aiter_module(name: str, library: Path) -> None:
+    from aiter.jit import core
 
-    major, minor = torch.__version__.split(".")[:2]
-    name = f"libtorch_c_dlpack_addon_torch{major}{minor}-rocm.so"
-    cache = Path(os.environ.get("TVM_FFI_CACHE_DIR", "~/.cache/tvm-ffi")).expanduser()
-    target = cache / name
-    if target.is_file():
-        return 0, 1
-    script = "tvm_ffi.utils._build_optional_torch_c_dlpack"
-    build = ["--output-dir", str(cache), "--libname", name, "--build-with-rocm"]
-    subprocess.run(
-        [sys.executable, "-m", script, *build],
-        env=os.environ | {"TVM_FFI_DISABLE_TORCH_C_DLPACK": "1"},
-        check=True,
-    )
-    if not target.is_file():
-        raise RuntimeError(f"tvm_ffi did not produce {target}")
-    return 1, 0
+    loaded = core.get_module(name)
+    if not library.samefile(loaded.__file__):
+        raise RuntimeError(f"aiter loaded {loaded.__file__} instead of {library}")
 
 
 def _aiter_core(compiler: Compiler) -> tuple[CompileResult, dict[str, Any]]:
     """First import of AITER (sequentially building ``module_aiter_core``) and its ``replay_env`` delta."""
-    started_ns = time.time_ns()
-    importlib.import_module("aiter")
     from aiter.jit import core
 
-    libraries = sorted(Path(core.get_user_jit_dir()).glob("module_aiter_core*.so"))
-    written = sum(1 for lib in libraries if lib.stat().st_mtime_ns >= started_ns)
-    reused = len(libraries) - written
-    status = "compiled" if written else ("cached" if reused else "fallback")
+    name = "module_aiter_core"
+    _verify_aiter_module(name, Path(core.get_user_jit_dir(), name + core.JIT_LIB_EXT))
     extra: dict[str, Any] = {}
     fallbacks: list[str] = []
     try:
@@ -540,11 +508,9 @@ def _aiter_core(compiler: Compiler) -> tuple[CompileResult, dict[str, Any]]:
     result = CompileResult(
         AITER_CORE,
         "aiter",
-        status,
+        "verified",
         role="runtime",
         reason="; ".join(fallbacks),
-        written=written,
-        reused=reused,
         fallbacks=tuple(fallbacks),
     )
     return result, extra
