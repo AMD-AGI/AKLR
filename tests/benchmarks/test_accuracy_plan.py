@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +12,6 @@ import yaml
 from accuracy import plan, runtime
 from accuracy.model_config import DEFAULT_CONFIG
 from utils.files import read_json
-from utils.gh import load_reviewers
 
 COMMIT = "c" * 40
 GLM = "glm52-fp8/mi355x/sglang"
@@ -234,11 +232,12 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow_and_never_publish
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
 
 
-def test_workflow_queue_allowlist_matches_the_allowlist_file():
+def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     concurrency = accuracy_workflow()["concurrency"]
-    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])
-    assert len(lists) == 1 and json.loads(lists[0]) == load_reviewers()
+    assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
+    assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('accuracy-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
+    assert "format('accuracy-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
