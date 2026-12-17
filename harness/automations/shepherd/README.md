@@ -388,6 +388,7 @@ for resource limits. A resume uses the original revision of main and its `stack.
 | `check` | [manager.py](scripts/campaign/manager.py) checks the open issue, running label, target schema and branch, matching GPU counts and available loop time. See `campaign-input-<attempt>`. |
 | `provision` | The shared `shepherd-safe-provision` queue serializes admission. [workload.py](scripts/safe/workload.py) counts live pods including orphans and creates `shepherd-<run id>-<attempt>`. See `safe-workload-<attempt>` for the workload ID and workspace. |
 | `wait` | [ssh.py](scripts/safe/ssh.py) checks readiness. SaFE's 21,600-second pending timeout is separate from the running timeout. A failed wait still leads to cleanup. |
+| `refresh` | When the pod is ready, request a Shepherd pass to update the issue and Track links. It runs alongside `execute` and reuses a pending pass for the same issue. |
 | `execute` | [execute.py](scripts/campaign/execute.py) copies checked specs and scripts over SSH, runs experiments and retrieves results. Look for `Run campaigns as UID 65534`. The step has 20 minutes beyond the experiment budget for transfer. |
 | `cleanup` | If execution did not confirm release, derive the workload ID from repository, run and attempt, check ownership, delete the pod and revoke the temporary SSH key. |
 

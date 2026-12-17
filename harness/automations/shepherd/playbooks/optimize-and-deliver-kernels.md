@@ -29,7 +29,8 @@ PRs and returned files. GitHub wins.
   `progress.json` and `index.json` in `/tmp/gh-aw/agent/shepherd-campaigns/` come from the status
   comment and current attempts. Reconcile each current attempt once, including failures and
   cancellations, and log the wake's run ID and attempt. A stale or duplicate wake repeats nothing.
-  Harvest, check PRs, decide, and dispatch independent targets in parallel. On a closed issue, record results and
+  On pod readiness refresh the status and Track links even when dispatch is blocked. Harvest,
+  check PRs, decide, and dispatch independent targets in parallel. On a closed issue, record results and
   dispatch or deliver nothing.
 
 | `progress.json` status | Action |
@@ -248,7 +249,10 @@ two sentences after.
 **Status** is `planned`, `queued`, `running`, `reworking`, `passed`, `stopped` or `skipped`. **Track** is
 `[<run id>](<url>)`, plus ` · [pod](https://global.primus-safe.amd.com/training/detail?id=<workload id>)`
 once matched, or `—`. On dispatch set Track to `—` for the selected row, including a resumed target.
-On the next pass, add the confirmed links from the index. Put earlier evidence below the table. The first cell
+On the next pass, add confirmed links to every row sharing a pod. Use `planned` before dispatch,
+`queued` while waiting for capacity, and `running` for a target assigned to an in-progress pod.
+For shared pods, explain which targets run sequentially. The pod status alone cannot identify the
+current inner loop. Put earlier evidence below the table. The first cell
 holds the full `schema` path in backticks, then `` `target:<slug>` ``, and `` `run:<slug>` `` with the
 run's payload slug when a path starts several rows. Give the pinned comparator and scored Points
 in that cell. Describe other correctness or regression checks separately.
