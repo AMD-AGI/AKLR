@@ -21,10 +21,14 @@ class TritonBackend(AOTBackend, name="triton"):
     prefixes = ("TRITON_", "AMDGCN_")
 
     def gpu_target(self) -> GPUTarget:
+        return self.target_for(self.target.arch)
+
+    @staticmethod
+    def target_for(arch: str) -> GPUTarget:
         from triton.backends.amd.compiler import HIPOptions
         from triton.backends.compiler import GPUTarget
 
-        options = HIPOptions(arch=self.target.arch)
+        options = HIPOptions(arch=arch)
         return GPUTarget("hip", options.arch, options.warp_size)
 
     @staticmethod
@@ -51,13 +55,19 @@ class TritonBackend(AOTBackend, name="triton"):
         return True
 
     def source(self, fn: Any, *args: Any, **kwargs: Any) -> tuple[ASTSource, dict[str, Any]]:
+        source, options, _ = self.bind(self.gpu_target(), fn, *args, **kwargs)
+        return source, options
+
+    @staticmethod
+    def bind(
+        target: GPUTarget, fn: Any, /, *args: Any, **kwargs: Any
+    ) -> tuple[ASTSource, dict[str, Any], dict[str, Any]]:
         from triton import knobs
         from triton.compiler import ASTSource, make_backend
         from triton.runtime.jit import create_function_from_signature, find_paths_if, get_iterable_path
 
         kwargs["debug"] = kwargs.get("debug", fn.debug) or knobs.runtime.debug
         kwargs["instrumentation_mode"] = knobs.compilation.instrumentation_mode
-        target = self.gpu_target()
         backend = make_backend(target)
         binder = create_function_from_signature(fn.signature, fn.params, backend)
         bound_args, specialization, _ = binder(*args, **kwargs)
@@ -81,18 +91,27 @@ class TritonBackend(AOTBackend, name="triton"):
         if fn.is_gluon():
             from triton.experimental.gluon._runtime import GluonASTSource
 
-            return GluonASTSource(fn, signature, constexprs, attrs), vars(options)
-        return ASTSource(fn, signature, constexprs, attrs), vars(options)
+            source = GluonASTSource(fn, signature, constexprs, attrs)
+        else:
+            source = ASTSource(fn, signature, constexprs, attrs)
+        return source, vars(options), bound_args
+
+    @staticmethod
+    def compile_source(
+        target: GPUTarget, source: ASTSource, options: Mapping[str, object] | None
+    ) -> CompiledKernel:
+        import triton
+
+        arch = (options or {}).get("arch") or triton.knobs.runtime.override_arch or target.arch
+        if arch != target.arch:
+            raise ValueError(f"no ahead-of-time compile for {arch}: only for {target.arch}")
+        return triton.compile(source, target=target, options=options)
 
     def compile(
         self, source: ASTSource, *, options: Mapping[str, object] | None = None
     ) -> tuple[CompiledKernel, bool]:
         import triton
 
-        arch = (options or {}).get("arch") or triton.knobs.runtime.override_arch or self.target.arch
-        if arch != self.target.arch:
-            raise ValueError(f"no ahead-of-time compile for {arch}: only for {self.target.arch}")
-        target = self.gpu_target()
         previous = triton.knobs.compilation.listener
         hits: list[bool] = []
 
@@ -103,7 +122,7 @@ class TritonBackend(AOTBackend, name="triton"):
 
         triton.knobs.compilation.listener = observe
         try:
-            kernel = triton.compile(source, target=target, options=options)
+            kernel = self.compile_source(self.gpu_target(), source, options)
         finally:
             triton.knobs.compilation.listener = previous
         return kernel, (hits[-1] if hits else False)

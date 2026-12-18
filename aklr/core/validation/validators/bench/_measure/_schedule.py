@@ -109,9 +109,10 @@ class CompileRequest:
             )
         if language == "hsaco":
             return aot.CompileOutcome(self.key, language, "cached", self.role, "embedded HSACO", covers)
-        if language == "hip" and (package := aot.AOTBackend.resolve("hip").package(self.schema)):
-            run = partial(aot.AOTBackend.resolve("hip").compile, schema=self.schema, role=self.role)
-            return aot.CompileTask(package, "hip", run, self.role, self.cost, covers=covers)
+        if language == "hip":
+            return aot.AOTBackend.resolve("hip").task(
+                self.schema, role=self.role, cost=self.cost, covers=covers
+            )
         reason = (
             f"{language} compiles at its first call on the GPU, unless static extraction compiled it already"
         )

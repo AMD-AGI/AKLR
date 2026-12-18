@@ -61,6 +61,8 @@ class Extraction(FrozenModel):
         first: int,
         count: int,
         device: str | None,
+        *,
+        replay: bool = True,
     ) -> list[Extraction]:
         workloads = schema.workloads[first : first + count]
         kernel = schema.kernel
@@ -93,13 +95,13 @@ class Extraction(FrozenModel):
                 run = f"from {extractor.__module__} import {extractor.__name__} as extractor"
                 run += (
                     f"; import sys; extractor(*sys.argv[1:]).extract_workloads(emulated={bool(runtime)},"
-                    f" indices={selected}, device_rng={bool(prefix and not runtime)})"
+                    f" indices={selected}, device_rng={bool(prefix and not runtime)}, replay={replay})"
                 )
                 argv = [*runtime, sys.executable, "-c", run, str(root / schema_path), schema_path, str(where)]
                 error = _run([*argv, str(first), str(count)], environment, where, len(selected))
                 return _records(where), error
 
-            if prefix and extractor.requires_device(schema, workloads):
+            if prefix and extractor.DEVICE_LAUNCH:
                 extractions, crash = capture(directory, indices, prefix)
             else:
                 extractions, crash = capture(directory, indices, [])
@@ -107,8 +109,14 @@ class Extraction(FrozenModel):
                 if prefix and missing:
                     selected = [i for i in indices if axes_text(schema.workloads[i].axes) in missing]
                     retried, error = capture(directory / "runtime", selected, prefix)
-                    by_axes = {axes_text(e.axes) for e in retried if e.launch}
-                    extractions = [e for e in extractions if axes_text(e.axes) not in by_axes]
+                    captured = {axes_text(e.axes) for e in retried if e.launch}
+                    compiled = {axes_text(e.axes) for e in retried if e.code_object_path}
+                    extractions = [
+                        e
+                        for e in extractions
+                        if axes_text(e.axes) not in captured
+                        and not (e.needs_runtime and not e.launch and axes_text(e.axes) in compiled)
+                    ]
                     extractions.extend(retried)
                     crash = crash or error
         extracted = {axes_text(c.axes) for c in extractions}
