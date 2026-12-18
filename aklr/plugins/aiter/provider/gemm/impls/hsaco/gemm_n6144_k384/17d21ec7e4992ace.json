@@ -1,0 +1,119 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k384",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 384,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 16
+      }
+    },
+    {
+      "axes": {
+        "m": 24
+      }
+    },
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hsaco",
+    "targets": [
+      {
+        "arch": "gfx942",
+        "hardware": "MI300X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "AITER / GEAK",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "codeobject.py",
+        "content": "# AITER 1bba3f6fa, gfx942/bf16gemm_fp32bf16_tn_32x64_pf3_splitk.co, optimized\n# Original SHA256 fa77a2cade98727442c06fb79a7e8283368afc0bbd864769bfbacd2a89f9a203\n# Input SHA256 cbe7ca86636b47c5249de6e1d95c8b9d5731e2edf485ced8aa8974343749ee21\n# Embedded SHA256 5660e17e6620d584b65494fee2218a211973378102f8ee7e3fa60979e8b6bd5b\n# Normalized target metadata and local symbols without changing the ISA.\n# Copyright © Advanced Micro Devices, Inc. All rights reserved.\n\n# MIT License\n\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n\n# The above copyright notice and this permission notice shall be included in all\n# copies or substantial portions of the Software.\n\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\nCODE = (\n    \"eNrtXQt0U8eZHklXsiwbbPOUsUFXtvwkCL8A02w2wpjEJJCQ1ymlJEK2ZcvghyoJYlIiri+2oVkO8To97Z7d7oY8S9ombbc0\"\n    \"bbatJbpJTthCi2naA3vSHtrTbXJ2m92ebjebdlvuztyHNBrfa+nqyri4V+fI/8w3d+bO459v/nlofHTbjjuMBoPHBISPCVwD\"\n    \"BpD8eES57z1B7jAjrBVY4d/FoBBYIEZhz5EybkiVVhE3iPGUPow9VYLiZDwzcpSKeF2qpC+mSjweyiv9SzHcYkiRQfHxa/mp\"\n    \"8YwZxpOkVL77/y3STal4n1Tn98F4FqD+Q0n1aQTJjGOydXmqlOo+D34rIUZDuWVn+527HgLg2Cu+ge5A2Oc+4A8N+vvDf33y\"\n    \"Bbcv1Bt+B9w1/orb1xU56Ov3+rq6/OHwF0J+X7f30VBfxA9DurtDEPOGg74u/4u9/UOdvv4X3IO+Af8z7Z93D/X0hP0R8II7\"\n    \"3PeY3/pF9yFf/0G/90DfYPfLwqPezoM9Pf7QqPSoVebRM52HvbxPAiOHg/7n+pqbyIy9xGdsaLD/8Kz52iq9rDjzfNlvQL62\"\n    \"SC+jM89X7Q3IV5v0sobM89WqJl9jwote8PUHAz4pBY+QAqUmheeCvm4pfrvG+B0a4+/IIv7znf5IogJ2aczAgxrj79YYf28W\"\n    \"8c+EI6G+bn97g5TIPo2Z6NYYP6Axfr+GSmiUEglqzEREY/xhjfGPZF8JWxOacIHRmIsLo1oTOKE1gZMaKiKhDRcmtGbj01oT\"\n    \"+ButCXwu+4rYktSI01qz8bzWBM5oTeBLGioiqRFf0ZqNs1oT+KbWBL6dfUW0JTUirjUbr2tN4C2tCVzQUBFJjbikNRtva03g\"\n    \"itYE3snGgNrZ3TeQSOGa1iz8QmsC72lN4FfZVMI9eCX8WmsWfqs1gQ+1JvCHbCrhbqwSLhqAxjxcNFCaU7BqTqEwixReDAf7\"\n    \"+yIHkokUa87GMs0p2DWnUJ5FCl/oC3uHDka8nY0bkwnRmrPi0pxCreYUblGTQnbrAM+39fnCyTemXwyQzWg2CwNnYKa8nSlv\"\n    \"92iusXbNKXRoTkHVGsFr7t7Q0MGgN+zvHfAPRrw9fcP+bi+K/320kvgqv3LnC/UmHvD19/UOUl+fgaMoFw27vuke8A17e/p9\"\n    \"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\"\n    \"8sQc2qIvLxqNrcPvglRa089in4ycr2a1xp+jfbHEGr/Cnleu1lY/tkjm7F2O9prk5nd/DntP1CKZs3j63pMqvfxaocxZPH3v\"\n    \"SZUedhYSZ/HSnVHJsc5p1bFc6RRdyOr9MMt+OF2gYnzQ+6FsP2QKMh8P9D1geT1cX5D5eKB2nTFbPczVOqKkh0prhLnSw5/a\"\n    \"9PEAuT9nY3Uuy1KHdtoyP1elc5k8l/0hP/NzVTqXyevhF/NVnKtSua+QtR7maN8goYcK+wG50sM9+fq5KuS257M6l2WpQ+et\"\n    \"mc8PdC6T57Jhq4r5gc5lsnpYY1UxP1C5h5i1HuZojzChhwp7f7nSwx/n6fMD5P50HqtzWZY6tC1PxfxA5zJZLvutRcX8QOcy\"\n    \"+d//WFTMD27QeYFcnQ9I6KHCvn/Ofv9j0ecHyF1sYXUuy1KHzplVzA90LpPlsqBZxfxA5zJZPXSYVewn36CzQrk6G5RY+1U4\"\n    \"85MrPfw+pc8PkPskxepclqUO3UapmB/oXCbLZb8yqfhdts5lsnr4d6bM5wdqzxL+uZwdvMukzw+Q22pidS7LUodeM6o4X6Rz\"\n    \"mSyXBYwqzpvqXCarhyuNKuYH+p07snr4pkGfHyD3qIHVuSxLHdpgUHFvk85lslz2C6BifqBzmawePgVUzA/0s+OyetgG9PkB\"\n    \"f1cmYGMNIwWxh2F9NI3YYpvBWIwFVpf9hOOUw2oLgA9WXTEzADg4xwn0236H1RqoBdw0vdJirIPSCWUteH+67r5TAPkroL8e\"\n    \"yko+/P3p+gdOAVTPSFfBB/1XKAAoFO6C4WuhrOKff3967UOnAPJXQ78Zyho+/P1p80eF+Hx+8412FkmTyc5Rn30cAPAwR5lr\"\n    \"OA4ADsSnwMMAtIHvXfJQJrC/7bvHN1jGYqD40LXCWopBclE9lHy/GYH4kWuFNMKPXFvkopjfcWyMEstlxsplzj8FKLFcZqxc\"\n    \"CJfSpsTymLHySPFmlEeMh/LyDnznafD0VLPDFnsD1jtjtEVLuJJxVB7UFvfCNhkFVpqzVhejn20+CazVZjB2edRqBOaa6oCd\"\n    \"c0wWo9+fVlcH2OpqF8s/28o/eww+S21uDdhHHZOO1tYA29rqAiJnADB1dSn6jX8JlBBNtA/ovwL7Gu0RpJMRZEVckJWghJcu\"\n    \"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\"\n    \"wPKOf06I8fenab/7FeL/5t3M2v//AVzSyuY=\"\n)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"gfx942 BF16 TN, one 32x64 output tile per workgroup. No bias or shuffle.\"\"\"\nimport base64\nimport struct\nimport zlib\n\nimport torch\nfrom aklr.core.jit import hsaco\nfrom .codeobject import CODE\n\n_GEMM = hsaco.Kernel(zlib.decompress(base64.b64decode(CODE)), \"_ZN5aiter37bf16gemm_fp32bf16_tn_32x64_pf3_splitkE\")\n_ARGS = struct.Struct(\"<\" + \"Q8x\" * 4 + \"f12x\" * 2 + \"I12x\" * 13 + \"Q8xI12x\")\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    if not trans_b or bias is not None or b.shape != (6144, 384) or k != 384:\n        raise NotImplementedError(\"BF16 TN without bias, fixed N and K\")\n    if not 1 <= m <= 32 or a.dtype != torch.bfloat16 or b.dtype != a.dtype or out_dtype != a.dtype:\n        raise NotImplementedError(\"BF16 single tile row only\")\n    if out is None:\n        out = torch.empty((m, n), dtype=a.dtype, device=a.device)\n    if out.shape != (m, n) or out.dtype != a.dtype:\n        raise NotImplementedError(\"Invalid output\")\n    if not all(t.device == a.device and t.is_contiguous() for t in (a, b, out)):\n        raise NotImplementedError(\"Contiguous tensors on one device required\")\n    args = _ARGS.pack(\n        out.data_ptr(), 0, a.data_ptr(), b.data_ptr(), 1.0, 0.0,\n        n * 2, 0, n * 2, 0, k * 2, 0, k * 2, 0,\n        m, n, k, 1, 1, 0, 0,\n    )\n    _GEMM.launch((n // 64, 1, 1), (256, 1, 1), args, device=a.device)\n    return out\n"
+      }
+    ]
+  }
+}
