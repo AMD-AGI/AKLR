@@ -145,6 +145,8 @@ class Progress:
 
 
 class Validator(Registrable, ABC):
+    requires_capsules = False
+
     @abstractmethod
     def run(self, scope: ValidationScope, platform: PlatformRecord) -> ValidatorReport: ...
 

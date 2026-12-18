@@ -96,6 +96,7 @@ class KernelLaunch:
         self._arrays: dict[str, dict[str, Any]] = {}
         self._extents: dict[str, int] = {}
         self._sources: dict[str, tuple[Any, int]] = {}
+        self._owners: dict[str, str] = {}
         self._fresh: set[int] = set()
         self._pointers: dict[int, str] = {}
         self._scratch: dict[str, tuple[int, int, int]] = {}
@@ -120,9 +121,14 @@ class KernelLaunch:
 
     def tensor(self, offset: int, tensor: Any) -> None:
         known = next((n for n, t in self._tensors.items() if t.data_ptr() == tensor.data_ptr()), None)
-        if known is None and tensor.data_ptr() not in self._workspaces:
-            self._fresh.add(tensor.data_ptr())
         array = known or self._unnamed_array(tensor.data_ptr(), offset)
+        owner = known or next(
+            (n for n, t in self._tensors.items() if t.untyped_storage() is tensor.untyped_storage()), None
+        )
+        if owner is not None:
+            self._owners[array] = owner
+        elif tensor.data_ptr() not in self._workspaces:
+            self._fresh.add(tensor.data_ptr())
         dtype = self._DTYPES.get(str(tensor.dtype).removeprefix("torch."))
         if dtype is None:
             raise ValueError(f"array `{array}` is {tensor.dtype}, which has no verify dtype")
@@ -140,7 +146,7 @@ class KernelLaunch:
             {
                 "name": array,
                 "kind": "out"
-                if known in self._mutable or (known or tensor.data_ptr()) in self._fresh
+                if owner in self._mutable or (owner or tensor.data_ptr()) in self._fresh
                 else "in",
                 "dtype": dtype,
                 "shape": shape,
@@ -148,7 +154,7 @@ class KernelLaunch:
         )
         words = math.prod(shape)
         self._extents[array] = words * tensor.element_size()
-        if known is not None or tensor.data_ptr() not in self._workspaces:
+        if owner is not None or tensor.data_ptr() not in self._workspaces:
             self._sources[array] = (tensor, words)
         self._pointers[offset] = array
         struct.pack_into("<Q", self.data, offset, tensor.data_ptr())
@@ -217,14 +223,15 @@ class KernelLaunch:
         self._workspaces |= self._fresh
         for name, (tensor, words) in self._sources.items():
             array = self._arrays[name]
+            owner = self._owners.get(name)
             if (
-                name in self._tensors
+                owner is not None
                 and array["kind"] == "in"
                 and array["dtype"] == "i32"
                 and words <= _CONTENTS_LIMIT
             ):
-                if name in pending:
-                    pending[name]()
+                if owner in pending:
+                    pending[owner]()
                 array["contents"] = tensor.as_strided((words,), (1,), tensor.storage_offset()).tolist()
         params: list[dict[str, Any]] = []
         offset = 0
@@ -259,22 +266,38 @@ class KernelLaunch:
         if self._expired:
             names = ", ".join(sorted(self._expired))
             return {"capsule_skip_reason": f"capsule: {names} released before the launch"}
-        sources = {
-            name: source
-            for name, source in self._sources.items()
-            if name not in (uninitialized or ())
-            and not (name in self._unnamed.values() and source[0].untyped_storage() in empty_storage)
-        }
-
+        sizes: dict[str, int] = {}
+        sources = {}
+        patches = {}
+        workspaces = {}
+        for name in self._arrays:
+            owner = self._owners.get(name, name)
+            size = self._extents[name]
+            offset = 0
+            if name in self._scratch:
+                start, end, address = self._scratch[name]
+                owner = workspaces.setdefault(start, name)
+                offset = address - start
+            elif name in self._sources:
+                tensor, _ = self._sources[name]
+                offset = tensor.storage_offset() * tensor.element_size()
+                if owner not in (uninitialized or ()) and (
+                    name in self._owners or tensor.untyped_storage() not in empty_storage
+                ):
+                    sources[owner] = tensor
+            sizes[owner] = max(sizes.get(owner, 0), offset + size)
+            patches[name] = owner, offset
         unknown = [
-            name for name, array in self._arrays.items() if array["kind"] == "in" and name not in sources
+            name
+            for name, array in self._arrays.items()
+            if array["kind"] == "in" and patches[name][0] not in sources
         ]
         if unknown:
             return {
                 "capsule_skip_reason": f"capsule: {', '.join(unknown)} holds what an earlier launch the"
                 " extraction did not run would have written"
             }
-        n_bytes = sum(self._extents[name] for name in sources)
+        n_bytes = sum(sizes[name] for name in sources)
         if n_bytes > CAPSULE_LIMIT_BYTES:
             return {
                 "capsule_skip_reason": f"capsule: {n_bytes >> 20} MiB of input arrays exceed the"
@@ -284,27 +307,18 @@ class KernelLaunch:
             return {"needs_runtime": True, "capsule_skip_reason": "capsule: the input requires device RNG"}
         directory.mkdir(parents=True, exist_ok=True)
         arrays = []
-        workspaces = {}
-        patches = {}
-        for name in self._arrays:
-            size = self._extents[name]
-            if name in self._scratch:
-                start, end, address = self._scratch[name]
-                storage = workspaces.setdefault(start, name)
-                patches[name] = storage, address - start
-                if storage != name:
-                    continue
-                size = end - start
-            else:
-                patches[name] = name, 0
+        for name, size in sizes.items():
             blob = None
             if name in sources:
                 if pending and name in pending:
                     pending[name]()
-                tensor, words = sources[name]
+                tensor = sources[name]
                 blob = directory / f"array{len(arrays)}.bin"
-                flat = tensor.detach().as_strided((words,), (1,), tensor.storage_offset())
-                blob.write_bytes(flat.cpu().contiguous().view(torch.uint8).numpy().tobytes())
+                flat = torch.empty(0, dtype=torch.uint8, device=tensor.device)
+                flat.set_(tensor.untyped_storage())
+                if size > flat.numel():
+                    raise ValueError(f"{name} needs {size} bytes but its storage holds {flat.numel()}")
+                blob.write_bytes(flat[:size].cpu().numpy().tobytes())
             arrays.append(
                 {
                     "name": name,

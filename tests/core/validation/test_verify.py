@@ -759,14 +759,8 @@ def test_a_triton_kernel_is_extracted_with_its_code_object_and_the_tensors_it_is
 
 def test_cpu_extraction_uses_the_declared_wave_size_without_a_cuda_device(tmp_path):
     pytest.importorskip("triton")
-    source = _COPY_TRITON.replace(
-        "    copy[(1,)]",
-        """    import torch
-    target = triton.runtime.driver.active.get_current_target()
-    assert target.warp_size == 32
-    if not torch.cuda.is_available():
-        assert triton.runtime.driver.active.get_active_torch_device().type == "cpu"
-    copy[(1,)]""",
+    source = _COPY_TRITON.replace("copy[(1,)]", 'copy[lambda args: (args["BLOCK"] // 32,)]').replace(
+        "BLOCK=64)", "BLOCK=64, num_warps=2)"
     )
     schema = OpCase.of("gemm@1.0").schema(source, language="triton")
     target = DeviceTarget.from_names("gfx1100", "W7900")
@@ -776,7 +770,28 @@ def test_cpu_extraction_uses_the_declared_wave_size_without_a_cuda_device(tmp_pa
     (tmp_path / path).write_text(schema.schema_text())
     (extraction,) = Extraction.of_schema(tmp_path, path, schema, tmp_path / "extracted", 0, 1, None)
     assert not extraction.failure
-    assert extraction.launch["block"] == [128, 1, 1]
+    assert extraction.launch["grid"] == [2, 1, 1]
+    assert extraction.launch["block"] == [64, 1, 1]
+
+
+def test_a_wrapper_querying_the_active_triton_driver_requires_the_runtime(tmp_path, rocjitsu):
+    pytest.importorskip("triton")
+    if pytest.importorskip("torch").cuda.is_available():
+        pytest.skip("requires a CPU host")
+    calls, _ = rocjitsu
+    source = _COPY_TRITON.replace(
+        "    copy[", "    triton.runtime.driver.active.get_current_device()\n    copy["
+    )
+    schema = _schema(source, language="triton")
+    path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(schema.schema_text())
+
+    records = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 1, None)
+
+    assert all(not record.launch for record in records)
+    assert any(record.needs_runtime for record in records)
+    assert len(calls.read_text().splitlines()) == 1
 
 
 # Two pointers and the work dimension, so its code object lists `hidden_grid_dims`.
@@ -954,6 +969,23 @@ def test_a_hip_kernel_is_extracted_on_the_gpu_rocjitsu_emulates_and_fails_withou
     assert call.split()[:4] == ["--config", str(config.resolve()), "--", sys.executable]
 
 
+@pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc")
+def test_verify_compiles_hip_before_the_device_is_available_for_launch(tmp_path, rocjitsu):
+    from aklr.core import aot
+    from tests.op_case import HIP_GEMM_KERNEL_SOURCE
+
+    calls, _ = rocjitsu
+    schema = OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip")
+    path = tmp_path / f"aklr/plugins/aiter/provider/gemm/impls/hip/{schema.name}/{0:0>16}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(schema.schema_text())
+    scope = ValidationScope(tmp_path, "1" * 40, None, (path,), (path,))
+    report = VerifyValidator(n_workers=1).run(scope, _PLATFORM)
+    assert report.path_records and calls.exists()
+    compiler = aot.AOTBackend.resolve("hip")(schema.kernel.targets[0])
+    assert compiler.compile(schema).status == "cached"
+
+
 # Record which process queries the GPU emulated by rocjitsu.
 _ONE_EMULATED_GPU = """\
 import os
@@ -1012,6 +1044,21 @@ def test_offline_triton_extracts_every_launch_without_emulating_input_generation
     assert not calls.exists()
 
 
+def test_one_triton_specialization_keeps_each_workloads_grid(tmp_path):
+    pytest.importorskip("triton")
+    source = _COPY_TRITON.replace("copy[(1,)]", "copy[(a.shape[0],)]").replace(
+        "min(a.numel(), out.numel())", "16"
+    )
+    schema = _schema(source, n=3, language="triton")
+    path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(schema.schema_text())
+    records = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 3, None, replay=False)
+    assert [record.launch["grid"] for record in records] == [[1, 1, 1], [2, 1, 1], [3, 1, 1]]
+    assert len({record.code_object_path for record in records}) == 1
+    assert all(Path(record.code_object_path).is_file() for record in records)
+
+
 def test_a_replayable_input_needs_device_rng_even_if_the_launch_can_be_captured_offline(tmp_path, rocjitsu):
     pytest.importorskip("triton")
     calls, _ = rocjitsu
@@ -1023,6 +1070,22 @@ def test_a_replayable_input_needs_device_rng_even_if_the_launch_can_be_captured_
     assert any(item.launch for item in records)
     assert not any(item.capsule_path for item in records)
     assert len(calls.read_text().splitlines()) == 1
+
+
+def test_verify_alone_does_not_generate_device_inputs_for_replay(tmp_path, rocjitsu):
+    pytest.importorskip("triton")
+    from aklr.core.validation import validate
+
+    calls, _ = rocjitsu
+    schema = _schema(_COPY_TRITON, language="triton")
+    path = tmp_path / f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(schema.schema_text())
+    scope = ValidationScope(tmp_path, "1" * 40, None, (path,), (path,))
+    report = validate(scope, [VerifyValidator(n_workers=1)])
+    (record,) = report.validators[0].path_records
+    assert record.kernel == "copy"
+    assert not calls.exists()
 
 
 def test_without_rocjitsu_a_hip_kernel_is_extracted_without_an_emulated_gpu(tmp_path, monkeypatch):
@@ -1174,6 +1237,26 @@ def test_a_narrow_view_keeps_the_input_extent_and_replay_bytes(tmp_path):
     assert Path(blob["blob_path"]).read_bytes() == expected.view(torch.uint8).numpy().tobytes()
 
 
+def test_replay_uses_one_input_for_two_views_at_different_offsets(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("triton")
+    source = _COPY_TRITON.replace("out, a, min(a.numel(), out.numel())", "a.flatten()[8:], a, a.numel() - 8")
+    schema = OpCase.of("gemm@1.0").schema(source, language="triton")
+    path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(schema.schema_text())
+    (record,) = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 1, None)
+    assert not record.failure
+    capsule = json.loads(Path(record.capsule_path).read_text())
+    (array,) = capsule["arrays"]
+    expected = _drawn_inputs(schema)["a"]
+    assert Path(array["blob_path"]).read_bytes() == expected.view(torch.uint8).numpy().tobytes()
+    assert capsule["pointer_patches"] == [
+        {"offset": 0, "array": array["name"], "byte_offset": 8 * expected.element_size()},
+        {"offset": 8, "array": array["name"], "byte_offset": 0},
+    ]
+
+
 # The launcher computes the grid and a kernel argument from its own runtime argument, as the committed
 # attention and MLA kernels do: grid (2n+1, 1, 1) and count n+1.
 _COMPUTED_LAUNCH_FLYDSL = (
@@ -1236,6 +1319,17 @@ def test_a_flydsl_launcher_compiled_on_examples_is_extracted_at_its_compile_and_
     assert (at_compile.failure, at_call.failure) == ("", "")
     assert [a["name"] for a in at_compile.launch["arrays"]] == ["workspace0", "workspace8"]
     assert at_call.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+
+
+def test_explicit_compile_only_on_live_arguments_records_only_the_subsequent_call(tmp_path):
+    pytest.importorskip("flydsl", minversion="0.5.3")
+    source = _COMPILED_ONCE_FLYDSL.replace(
+        "else None))\n    del examples", "else None), compile_only=True)\n    del examples"
+    )
+    assert "compile_only=True" in source
+    (record,) = _extracted(tmp_path, source)
+    assert not record.failure
+    assert record.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
 
 
 # A null raw pointer, as a launcher passes for an absent optional tensor.
@@ -1386,6 +1480,16 @@ torch.randn = draw
     assert not record.failure
     assert record.launch["params"][1] == {"ptr": "b"}
     assert not log.exists()
+    flat = """    raw = b.transpose(0, 1).transpose(0, 1).view(torch.uint8)
+    size = raw.untyped_storage().size()
+    b = torch.as_strided(raw, (size,), (1,), 0).view(torch.int32)
+"""
+    (record,) = _extracted(
+        tmp_path / "flat", source.replace("    launch(_pointer", flat + "    launch(_pointer")
+    )
+    assert not record.failure
+    assert record.launch["params"][1] == {"ptr": "b"}
+    assert not log.exists()
     expected = tmp_path / "weight.pt"
     torch.save(weight, expected)
     read = f"    assert torch.equal(b.view(-1).cpu(), torch.load({str(expected)!r}, weights_only=True).view(-1))\n"
@@ -1395,6 +1499,15 @@ torch.randn = draw
     assert not record.failure
     assert log.exists()
     log.unlink()
+    first_bytes = weight.view(torch.uint8).flatten()[:16].tolist()
+    for export in ("tolist()", "numpy().tolist()"):
+        compare = f"    assert b.view(torch.uint8).flatten()[:16].{export} == {first_bytes}\n"
+        (record,) = _extracted(
+            tmp_path / export, source.replace("    launch(_pointer", compare + "    launch(_pointer")
+        )
+        assert not record.failure
+        assert log.exists()
+        log.unlink()
     storage = "    first = b.untyped_storage()[0]\n"
     (record,) = _extracted(
         tmp_path / "storage", source.replace("    launch(_pointer", storage + "    launch(_pointer")
@@ -1446,6 +1559,22 @@ def _drawn_inputs(schema):
         input_set="trial 0",
         device="cpu",
     )
+
+
+def test_integer_metadata_does_not_require_an_emulated_device(tmp_path, rocjitsu):
+    pytest.importorskip("triton")
+    calls, _ = rocjitsu
+    source = _COPY_IDS_TRITON.replace("out, topk_ids, topk_ids.numel()", "out, out, topk_ids.numel()")
+    schema = OpCase.of("fused_moe@1.0").schema(source, language="triton")
+    path = f"aklr/plugins/aiter/provider/fused_moe/impls/triton/{schema.name}/{0:0>16}.json"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(schema.schema_text())
+
+    (record,) = Extraction.of_schema(tmp_path, path, schema, tmp_path / "out", 0, 1, None)
+
+    assert not record.failure
+    assert record.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "out"}]
+    assert not calls.exists()
 
 
 def test_without_rocjitsu_a_cpu_extraction_hands_the_kernel_the_index_values_the_cpu_draws(

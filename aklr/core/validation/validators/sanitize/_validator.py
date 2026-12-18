@@ -54,6 +54,7 @@ class SanitizeValidator(Validator, name="sanitize"):
         if sanitizers is None:
             sanitizers = [Sanitizer.resolve(name).configured(options) for name in Sanitizer.names()]
         self._sanitizers = tuple(sanitizers)
+        self.requires_capsules = any(tool.granularity == "launch" for tool in self._sanitizers)
         names = [sanitizer.name for sanitizer in self._sanitizers]
         if len(set(names)) != len(names):
             raise ValueError(f"two sanitizers share a name: {', '.join(names)}")
@@ -64,7 +65,10 @@ class SanitizeValidator(Validator, name="sanitize"):
         lock = threading.Lock()
         checks: dict[Hashable, Future[SanitizeCheckResult]] = {}
         emulated = set()
-        with ExtractionSession.joined() as session, ThreadPoolExecutor(self._n_workers) as checkers:
+        with (
+            ExtractionSession.joined(replay=self.requires_capsules) as session,
+            ThreadPoolExecutor(self._n_workers) as checkers,
+        ):
             directory = session.directory / self.name
             for sanitizer in self._sanitizers:
                 sanitizer.prepare(directory / sanitizer.name)

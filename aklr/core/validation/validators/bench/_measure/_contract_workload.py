@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from aklr.core.contract import semantics
@@ -106,6 +106,24 @@ class ContractWorkload:
             words = buffer[: size * value.element_size()].view(value.dtype)
             result[name] = words.as_strided(value.shape, value.stride(), value.storage_offset())
         return result
+
+    def input_views(self, device: Any) -> dict[str, torch.Tensor]:
+        metadata = {
+            name: self.meta_input(name)
+            for name in self.distributions
+            if not self.contract.inputs[name].mutable
+        }
+        stored = semantics.stored_inputs(self.schema_json, metadata, device="meta")
+        views = self.allocate_views(stored, device)
+        for fact in self.contract.layout_variants.by_name[self.point.layout_variant_name].detect_facts:
+            fact.location.set_on_tensor(views, fact.name, fact.expected_value)
+        return views
+
+    def fill_input(self, name: str, target: torch.Tensor, input_set: str) -> None:
+        one = replace(self, distributions={name: self.distributions[name]})
+        values = one.draw(input_set, target.device)
+        source = semantics.stored_inputs(self.schema_json, values, device=target.device)[name]
+        target.untyped_storage().copy_(source.untyped_storage())
 
     def draw(self, input_set: str, device: Any, rank: int = 0) -> dict[str, Any]:
         return semantics.row_major_inputs(

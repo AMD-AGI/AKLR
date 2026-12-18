@@ -23,6 +23,7 @@ __all__ = ["HsacoIsaExtractor"]
 
 class HsacoIsaExtractor(IsaExtractor, name="hsaco"):
     LANGUAGE = "hsaco"
+    CAPTURE_ONLY = True
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)

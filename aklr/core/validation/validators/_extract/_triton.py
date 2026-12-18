@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import math
 from typing import TYPE_CHECKING, Any
 
@@ -39,75 +38,46 @@ class TritonIsaExtractor(IsaExtractor, name="triton"):
         self._recorded: list[tuple[Any, list[int], tuple[Any, ...]]] = []
 
     def _install(self, schema: OpContract) -> None:
-        from triton.compiler import CompiledKernel
-
         from aklr.core import aot
 
-        target = self.target(schema.kernel)
-        if target.is_complete:
-            self._target = aot.AOTBackend.resolve("triton")(target).gpu_target()
-        else:
-            from triton.backends.amd.compiler import HIPOptions
-            from triton.backends.compiler import GPUTarget
-
-            self._target = GPUTarget("hip", self._arch, HIPOptions(arch=self._arch).warp_size)
-
-        recorded = self._recorded
-
-        def run(kernel: Any) -> Any:
-            def record(grid_x: int, grid_y: int, grid_z: int, *launcher: Any) -> None:
-                recorded.append((kernel, [grid_x, grid_y, grid_z], launcher[6:]))
-
-            return record
-
-        CompiledKernel.run = property(run)
-        CompiledKernel.launch_metadata = lambda kernel, grid, stream, *args: None
+        self._backend = aot.AOTBackend.resolve("triton")
+        self._target = self._backend.target_for(self._arch)
 
     def _built(self, runnable: Runnable) -> None:
         import torch
-        from triton.backends.amd.driver import ty_to_cpp
-        from triton.backends.driver import DriverBase
         from triton.runtime import driver
+        from triton.runtime.jit import JITFunction
 
-        if torch.cuda.is_available():
-            if driver.active.get_current_target() != self._target:
-                raise ValueError(f"the active Triton target differs from {self._target}")
-            return
+        if torch.cuda.is_available() and driver.active.get_current_target() != self._target:
+            raise ValueError(f"the active Triton target differs from {self._target}")
 
-        target = self._target
+        def record(fn, *args, grid, warmup, **kwargs):
+            for hook in fn.pre_run_hooks:
+                hook(*args, **kwargs)
+            source, options, bound = self._backend.bind(self._target, fn, *args, **kwargs)
+            kernel = self._backend.compile_source(self._target, source, options)
+            if not warmup:
+                dims = list(grid(bound) if callable(grid) else grid)
+                if not 1 <= len(dims) <= 3:
+                    raise ValueError(f"invalid Triton grid: {dims}")
+                dims.extend([1] * (3 - len(dims)))
+                self._recorded.append((kernel, dims, tuple(bound.values())))
+            return kernel
 
-        class OfflineDriver(DriverBase):
-            map_python_to_cpp_type = staticmethod(ty_to_cpp)
-
-            def is_active(self):
-                return True
-
-            def get_current_target(self):
-                return target
-
-            def get_active_torch_device(self):
-                return torch.device("cpu")
-
-            get_current_device = get_active_torch_device
-
-            def get_current_stream(self, device):
-                return None
-
-            def get_benchmarker(self):
-                raise RuntimeError("offline Triton compilation cannot benchmark kernels")
-
-        driver.set_active(OfflineDriver())
+        JITFunction.run = record
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
         launches = []
         for kernel, grid, args in self._recorded:
             isa = kernel.asm["amdgcn"]
-            self._where.mkdir(parents=True, exist_ok=True)
-            isa_path = self._where / f"{kernel.name}-{hashlib.sha256(isa.encode()).hexdigest()[:12]}.s"
-            isa_path.write_text(isa, encoding="utf-8")
-            built = kernel.asm.get("hsaco") or kernel.asm.get("cubin")
-            if isinstance(built, (bytes, bytearray)):
-                isa_path.with_suffix(".hsaco").write_bytes(built)
+            isa_path = self._directory / f"{kernel.hash}.s"
+            if not isa_path.is_file():
+                built = kernel.asm.get("hsaco") or kernel.asm.get("cubin")
+                if isinstance(built, (bytes, bytearray)):
+                    isa_path.with_suffix(".hsaco").write_bytes(built)
+                partial = isa_path.with_suffix(".tmp")
+                partial.write_text(isa, encoding="utf-8")
+                partial.replace(isa_path)
             launches.append(
                 self._launch_fields(
                     kernel.name,

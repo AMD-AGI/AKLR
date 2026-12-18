@@ -117,7 +117,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)
-        self._calls: list[list[Any]] = []
+        self._calls: list[tuple[list[Any], tuple[str, Path], list[tuple[int, int]], dict[int, int]]] = []
 
     @staticmethod
     def environment(arch: str, directory: Path) -> dict[str, str]:
@@ -130,9 +130,13 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
     def _install(self, schema: OpContract) -> None:
         from flydsl._mlir import ir
         from flydsl.compiler import jit_function
-        from flydsl.compiler.jit_function import Constexpr, JitFunction
+        from flydsl.compiler.jit_function import CompileCallable, Constexpr, JitFunction, resolve_signature
 
-        wrapped = JitFunction._compile_or_execute
+        from aklr.core.jit import flydsl_cache
+
+        flydsl_cache.install()
+        invoke = JitFunction.__call__
+        compile_function = CompileCallable.__call__
         prepare = getattr(jit_function.MlirCompiler, "prepare", None)
         launchers: list[str] = []
 
@@ -146,19 +150,20 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         else:
             jit_function.MlirCompiler.prepare = staticmethod(capture)
 
-        def bound_values(function: Any, own_args: Any, kwargs: Any) -> dict[str, Any]:
-            bound = function._sig.bind(*own_args, **kwargs)
-            bound.apply_defaults()
-            return dict(bound.arguments)
-
-        def launched(function: Any, own_args: Any, kwargs: Any) -> list[Any]:
+        def record(function: Any, args: tuple, kwargs: dict, module: tuple[str, Path], *, initial=False):
             import torch
 
-            values = bound_values(function, own_args, kwargs)
+            signature = resolve_signature(function.func)
+            if next(iter(signature.parameters), None) == "self":
+                signature = signature.replace(parameters=list(signature.parameters.values())[1:])
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            if initial and not flydsl_cache._would_launch(tuple(bound.arguments.values())):
+                return
             runtime = [
                 value
-                for name, value in values.items()
-                if not Constexpr.is_constexpr_annotation(function._sig.parameters[name].annotation)
+                for name, value in bound.arguments.items()
+                if not Constexpr.is_constexpr_annotation(signature.parameters[name].annotation)
             ]
             addresses = [
                 pointer.value
@@ -166,72 +171,63 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                 else None
                 for value in runtime
             ]
-            if not any(addresses):
-                return [runtime, None, allocations(), self._pointer_ranges.copy()]
-            live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
-            pointed = [
-                max((t for t in live if t.data_ptr() == address), key=lambda t: t.numel(), default=None)
-                if address
-                else None
-                for address in addresses
-            ]
-            return [
-                [value if tensor is None else tensor for value, tensor in zip(runtime, pointed, strict=True)],
-                None,
-                allocations(),
-                self._pointer_ranges.copy(),
-            ]
+            if any(addresses):
+                live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
+                for index, address in enumerate(addresses):
+                    if address:
+                        runtime[index] = max(
+                            (t for t in live if t.data_ptr() == address),
+                            key=lambda t: t.numel(),
+                            default=runtime[index],
+                        )
+            self._calls.append((runtime, module, allocations(), self._pointer_ranges.copy()))
 
-        def compile_launches(function: Any, own_args: Any, kwargs: Any) -> bool:
-            values = tuple(bound_values(function, own_args, kwargs).values())
-            live = any(jit_function._has_live_device_argument(value) for value in values)
-            return not any(
-                jit_function._is_compile_placeholder(value, allow_null_pointers=live) for value in values
-            )
-
-        def recording(function: Any, args: Any, kwargs: Any, **options: Any) -> Any:
-            if ir.Context.current is not None:
-                return wrapped(function, args, kwargs, **options)
-            own_args = function._split_self(args)[1]
-            record = launched(function, own_args, kwargs)
-            modules: list[tuple[str, Path]] = []
-            record[1] = modules
-            launchers.clear()
-            if prepare is None:
-                function._mem_cache.clear()
-            compiled = wrapped(function, args, kwargs, **options)
-            _, artifact = function._last_compiled
-            launcher = launchers[-1] if launchers else artifact.source_ir
+        def artifact(function: Any) -> tuple[str, Path]:
+            _, compiled = function._last_compiled
+            launcher = launchers[-1] if launchers else compiled.source_ir
             if not launcher:
                 raise ValueError("the FlyDSL artifact has no launcher IR")
-            modules.append((launcher, self._binary(artifact.ir)))
-            if not options.get("return_compiled") or compile_launches(function, own_args, kwargs):
-                self._calls.append(record)
-            if not options.get("return_compiled"):
-                return compiled
+            return launcher, self._binary(compiled.ir)
 
-            def call(*call_args: Any, **call_kwargs: Any) -> Any:
-                served = launched(function, call_args, call_kwargs)
-                served[1] = modules
-                self._calls.append(served)
-                return None if compiled is None else compiled(*call_args, **call_kwargs)
+        def launch(function, *args, **kwargs):
+            if ir.Context.current is not None:
+                return invoke(function, *args, **kwargs)
+            launchers.clear()
+            result = invoke(function, *args, **kwargs)
+            if next(iter(resolve_signature(function.func).parameters), None) == "self":
+                args = args[1:]
+            record(function, args, kwargs, artifact(function))
+            return result
+
+        def compile_call(compiler, fn, *args, **kwargs):
+            launchers.clear()
+            result = compile_function(compiler, fn, *args, **kwargs)
+            if result is fn:
+                return result
+            function = fn.func.__self__ if isinstance(fn, functools.partial) else fn
+            module = artifact(function)
+            if not kwargs.pop("compile_only", False):
+                record(function, args, kwargs, module, initial=True)
+
+            def call(*values, **options):
+                record(function, values, options, module)
 
             return call
 
-        JitFunction._compile_or_execute = recording
+        JitFunction.__call__ = launch
+        CompileCallable.__call__ = compile_call
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
         records = []
-        for runtime, modules, allocated, ranges in self._calls:
-            for module, isa_path in modules:
-                for found in _LAUNCH.finditer(_launcher_ir(module, runtime)):
-                    launch = functools.partial(
-                        self._launch, found, isa_path, runtime, allocated, ranges, tensors, mutable
-                    )
-                    record = self._launch_fields(found["kernel"], isa_path, launch)
-                    records.append(record)
-                    if record.get("failure"):
-                        self._remember_workspaces(found["args"], runtime)
+        for runtime, (module, isa_path), allocated, ranges in self._calls:
+            for found in _LAUNCH.finditer(_launcher_ir(module, runtime)):
+                launch = functools.partial(
+                    self._launch, found, isa_path, runtime, allocated, ranges, tensors, mutable
+                )
+                record = self._launch_fields(found["kernel"], isa_path, launch)
+                records.append(record)
+                if record.get("failure"):
+                    self._remember_workspaces(found["args"], runtime)
         return records
 
     def _remember_workspaces(self, operands: str, runtime: list[Any]) -> None:

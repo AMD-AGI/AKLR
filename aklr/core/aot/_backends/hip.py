@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
-from aklr.core.aot.compilation import AOTBackend, CompileOutcome
+from aklr.core.aot.compilation import AOTBackend, CompileOutcome, CompileTask
 from aklr.core.platform.device import DeviceTarget
 
 if TYPE_CHECKING:
@@ -26,6 +27,14 @@ class HipBackend(AOTBackend, name="hip"):
         if schema.kernel is None or not HipBuilder().can_build(schema):
             return None
         return f"aklr_hip_{schema.kernel.content_hash[:16]}"
+
+    @classmethod
+    def task(cls, schema: OpContract, *, role: str = "", **metadata: Any) -> CompileTask:
+        package = cls.package(schema)
+        if package is None:
+            raise ValueError(f"{schema.name} is not a hip kernel")
+        run = partial(cls.compile, schema=schema, role=role)
+        return CompileTask(package, cls.name, run, role=role, **metadata)
 
     def compile(self, schema: OpContract, *, role: str = "") -> CompileOutcome:
         from aklr.core.jit import hip_extension
