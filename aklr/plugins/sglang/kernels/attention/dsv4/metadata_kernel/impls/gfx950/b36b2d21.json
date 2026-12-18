@@ -1,0 +1,69 @@
+{
+  "operator": "sglang.init_compression_metadata@1",
+  "description": "DeepSeek-V4's compressed-cache metadata of a decode or verify step, up to 768 rows, for a page table of 4098 pages of 256 tokens, 8196 ratio-128 entries a row: a program per row and per 1024 of its page indices, where sglang's has one per row; from AKLR main's triton kernel edb76462d2fa648f",
+  "authors": [
+    "limou102"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.init_compression_metadata@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            768
+          ]
+        },
+        "writes": {
+          "range": [
+            1,
+            768
+          ]
+        },
+        "pages": {
+          "fixed": 4098
+        }
+      },
+      "inputs": {
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "raw_out_loc": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 256
+        },
+        "compute_page_indices": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/rows_1_768.jsonl"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"DeepSeek-V4 compressed-cache metadata: program (b, c) writes columns [c * BLOCK, (c + 1) * BLOCK) of row\nb's ratio-128 page indices, and the c == 0 program also the row's per-ratio slot, position and lengths, so a\nlong page table spreads over the grid instead of one program per row.\n\nThe kernel is AKLR main's edb76462d2fa648f. run is called as sglang's init_compression_metadata is: it\nmakes the tensors the function returns.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"n_write\"])\ndef _metadata_kernel(\n    seq_lens_ptr, positions_ptr, raw_out_loc_ptr, page_table_ptr,\n    c4_out_loc_ptr, c4_positions_ptr, c4_raw_ptr, c4_clamp_ptr,\n    c128_out_loc_ptr, c128_positions_ptr, c128_raw_ptr, c128_clamp_ptr, c128_pages_ptr,\n    n_write, MAX_PAGES: tl.constexpr, PAGE: tl.constexpr, BLOCK: tl.constexpr,\n):\n    b = tl.program_id(0)\n    c = tl.program_id(1)\n    seq_len = tl.load(seq_lens_ptr + b)\n    raw128 = seq_len // 128\n    if c == 0:\n        position = tl.load(positions_ptr + b)\n        writes = b < n_write\n        loc = tl.load(raw_out_loc_ptr + b, mask=writes, other=0)\n        tl.store(c4_out_loc_ptr + b, tl.where((seq_len % 4) == 0, loc // 4, 0), mask=writes)\n        tl.store(c4_positions_ptr + b, position & (~3))\n        raw4 = seq_len // 4\n        tl.store(c4_raw_ptr + b, raw4)\n        tl.store(c4_clamp_ptr + b, tl.maximum(raw4, 1))\n        tl.store(c128_out_loc_ptr + b, tl.where((seq_len % 128) == 0, loc // 128, 0), mask=writes)\n        tl.store(c128_positions_ptr + b, position & (~127))\n        tl.store(c128_raw_ptr + b, raw128)\n        tl.store(c128_clamp_ptr + b, tl.maximum(raw128, 1))\n    width: tl.constexpr = MAX_PAGES * PAGE\n    cols = c * BLOCK + tl.arange(0, BLOCK)\n    inside = cols < width\n    valid = cols < raw128\n    pages = tl.load(page_table_ptr + b * MAX_PAGES + cols // PAGE, mask=valid, other=0)\n    slots = tl.where(valid, pages * PAGE + cols % PAGE, -1)\n    tl.store(c128_pages_ptr + b * width + cols, slots, mask=inside)\n\n\ndef run(seq_lens, positions, raw_out_loc, page_table=None, page_size=0, compute_page_indices=True):\n    rows, max_pages = page_table.shape\n    n_write, page = raw_out_loc.shape[0], page_size // 128\n    width = max_pages * page\n\n    def empty(*shape, dtype=torch.int32):\n        return torch.empty(shape, dtype=dtype, device=seq_lens.device)\n\n    c4 = empty(n_write, dtype=torch.int64), empty(rows), empty(rows), empty(rows)\n    c128 = empty(n_write, dtype=torch.int64), empty(rows), empty(rows), empty(rows)\n    page_indices = empty(rows, width)\n    block = min(1024, triton.next_power_of_2(width))\n    _metadata_kernel[(rows, triton.cdiv(width, block))](\n        seq_lens, positions, raw_out_loc, page_table, *c4, *c128, page_indices,\n        n_write, MAX_PAGES=max_pages, PAGE=page, BLOCK=block, num_warps=4,\n    )\n    return *c4, *c128, page_indices\n"
+  }
+}
