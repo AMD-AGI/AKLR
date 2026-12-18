@@ -121,6 +121,31 @@ def test_report_sets_aklrs_mono_kernel_against_the_frameworks(tmp_path, planned)
     muse = (tmp_path / "site" / group_dir(MUSE) / "index.html").read_text()
     assert "Framework's mono kernel: server.log, its last 2 lines" in muse
     assert "ValueError: no mono kernel" in muse and "server.log, its last" not in page
+    # a page copies each side's launch, a button a side
+    assert page.count('class="copy" data-copy=') == 2 * len(report.LANGS)
+
+
+def test_a_copied_launch_fills_the_recipes_placeholders():
+    launch = {
+        "env": {"B": "x y", "A": "1"},
+        "command": [
+            "python3",
+            "-m",
+            "sglang.launch_server",
+            "--model-path",
+            "${AGENTX_MODEL_PATH}",
+            "--port",
+            "${AGENTX_PORT}",
+        ],
+    }
+    assert report.launch_shell(launch, "org/model").split(" \\\n") == [
+        "A=1",
+        "B='x y'",
+        "python3",
+        "-m sglang.launch_server",
+        "--model-path org/model",
+        "--port 8000",
+    ]
 
 
 def publish_run(tmp_path, built: str, run_id: str, commit: str):
