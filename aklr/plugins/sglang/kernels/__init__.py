@@ -4,6 +4,9 @@
 """sglang's kernel functions that AKLR serves. Each is a function under sglang.kernels.ops, and an operator
 serving it is that function: its inputs are the function's parameters. Which function an operator is, its
 own operator.py says, with sgl_kernel above the class; the Operator itself knows nothing of sglang.
+
+A directory here is a file of sglang's: the functions of sglang/kernels/ops/attention/dsa/triton_sparse_mla.py
+are served from attention/dsa/triton_sparse_mla/, an operator each.
 """
 
 import functools
@@ -47,12 +50,31 @@ def sgl_kernel(*, target: str, version: str) -> Callable[[T], T]:
 
 
 def declared() -> list[SglKernel]:
-    """The kernels declared in the operator.py of each directory here. One declared elsewhere is not among
-    them.
+    """The kernels declared in the operator.py of each directory here, at whatever depth. One declared
+    elsewhere is not among them. Raises ValueError for an operator whose directory is the file of none of
+    its targets.
     """
-    return declare.gather(
-        __name__, "operator", "sglang", _declared, lambda kernel: kernel.operator.__module__
+    found = declare.gather(
+        __name__, "operator", "sglang", _declared, lambda kernel: kernel.operator.__module__, nested=True
     )
+    for kernel in found:
+        operator = kernel.operator
+        # a target outside sglang.kernels.ops has no directory here: register refuses it
+        targets = [other.target for other in found if other.operator is operator]
+        homes = {_home(target) for target in targets if target.startswith(NAMESPACE)}
+        if homes and operator.__module__ not in homes:
+            raise ValueError(
+                f"{operator.name} is defined in {operator.__module__}: an operator serving {kernel.target}"
+                f" is defined in {_home(kernel.target)}"
+            )
+    return found
+
+
+def _home(target: str) -> str:
+    """The module an operator serving target is defined in: the operator.py of the directory named as the
+    file target is in.
+    """
+    return f"{__name__}.{target.removeprefix(NAMESPACE).rpartition('.')[0]}.operator"
 
 
 def register() -> None:
@@ -61,8 +83,8 @@ def register() -> None:
     one installed, or whose operator's requires the installed libraries miss, is left out. Nothing with
     AKLR_PLUGIN=0 or AKLR_PLUGIN_SGLANG=0. sglang applies the hooks once its plugins are loaded.
 
-    Raises, and no function is wrapped, for: an operator.py that does not import, a target two operators
-    name, an operator that fails _check.
+    Raises, and no function is wrapped, for: an operator.py that does not import, an operator in another
+    directory than its target's, a target two operators name, an operator that fails _check.
     """
     if not (env_flag("AKLR_PLUGIN") and env_flag("AKLR_PLUGIN_SGLANG")):
         return

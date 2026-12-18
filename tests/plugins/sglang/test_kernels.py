@@ -83,6 +83,17 @@ def test_a_function_two_hooks_name_is_refused(operator, sglang_sum, monkeypatch)
         register(monkeypatch, hook, hook)
 
 
+def test_an_operator_is_in_the_directory_named_as_a_targets_file_is(operator, monkeypatch):
+    here = SglKernel(target=TARGET, operator=operator, version=">=1")
+    moved = SglKernel(target="sglang.kernels.ops.older.made_up.sum", operator=operator, version="<1")
+    monkeypatch.setattr(kernels.declare, "gather", lambda *args, **kwargs: [here, moved])
+    monkeypatch.setattr(operator, "__module__", "aklr.plugins.sglang.kernels.made_up.operator")
+    assert kernels.declared() == [here, moved]  # the directory of one of its targets
+    monkeypatch.setattr(operator, "__module__", "aklr.plugins.sglang.kernels.sum.operator")
+    with pytest.raises(ValueError, match=r"is defined in aklr\.plugins\.sglang\.kernels\.made_up\.operator"):
+        kernels.declared()
+
+
 def test_the_decorator_declares_the_operator_and_leaves_it_as_it_is(operator, monkeypatch):
     monkeypatch.setattr(kernels, "_declared", kernels.declared())  # a copy: the hook is gone after the test
     hook = SglKernel(target=TARGET, operator=operator, version=">=0")
