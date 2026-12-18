@@ -258,7 +258,7 @@ def log_tails(lang: str, sides: dict[str, dict | None]) -> str:
         )
         title = tr(lang, f"server.log, its last {len(tail)} lines", f"server.log 最后 {len(tail)} 行")
         blocks.append(
-            f'<details class="card" open><summary>{SIDE_NAMES[side][lang]}: {title}</summary>'
+            f'<details class="card" open style="margin-top:16px"><summary>{SIDE_NAMES[side][lang]}: {title}</summary>'
             f'<pre style="margin:8px 0 0;overflow-x:auto"><code>{escape(text)}</code></pre></details>'
         )
     return "\n".join(blocks)
