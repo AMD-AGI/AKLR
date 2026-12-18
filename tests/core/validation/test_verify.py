@@ -1155,6 +1155,25 @@ def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_
     }
 
 
+def test_a_narrow_view_keeps_the_input_extent_and_replay_bytes(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("flydsl")
+    source = (
+        _RAW_POINTER_FLYDSL.replace("a: fx.Pointer", "a: fx.Tensor")
+        .replace("_rsrc(a)", "_rsrc(fx.get_iter(a))")
+        .replace("_pointer(a), fx.Stream", "torch.as_strided(a, (1,), (1,)), fx.Stream")
+    )
+    expected = _drawn_inputs(OpCase.of("gemm@1.0").schema(source))["a"]
+    (record,) = _extracted(tmp_path, source)
+    assert not record.failure, record.failure
+    array = next(a for a in record.launch["arrays"] if a["name"] == "a")
+    assert array["shape"] == [expected.numel()]
+    capsule = json.loads(Path(record.capsule_path).read_text())
+    blob = next(a for a in capsule["arrays"] if a["name"] == "a")
+    assert blob["size_bytes"] == expected.nbytes
+    assert Path(blob["blob_path"]).read_bytes() == expected.view(torch.uint8).numpy().tobytes()
+
+
 # The launcher computes the grid and a kernel argument from its own runtime argument, as the committed
 # attention and MLA kernels do: grid (2n+1, 1, 1) and count n+1.
 _COMPUTED_LAUNCH_FLYDSL = (
