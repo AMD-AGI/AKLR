@@ -6,6 +6,7 @@ stand-in driver checks and times it."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import importlib.util
 import json
@@ -130,6 +131,16 @@ def test_a_campaign_keeps_the_faster_kernel_and_reverts_the_rest(workspace: Path
     assert (workspace / "kernel.py").read_text() == FASTER
     assert git(workspace, "rev-parse", "--abbrev-ref", "HEAD") == "forge-optimize"
     assert "PROGRAM triton-fellow" in seen[0]
+
+
+def test_a_tlx_campaign_runs_the_triton_fellow_told_that_the_kernel_is_tlx(workspace: Path, scripted):
+    edits, seen = scripted
+    edits += [None]
+    ran = _start(workspace, "--kernel-backend", "tlx", "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    assert "PROGRAM triton-fellow" in seen[0]
+    assert "triton.language.extra.tlx" in seen[0]
+    assert "Use TLX for the main compute on every workload, small M included" in seen[0]
 
 
 def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
@@ -277,3 +288,101 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     ran = _start(workspace, "--gpu", "0", "--gpu-pool", "0,3")
     assert ran.exit_code == 0, ran.output
     assert seen == ["3"]
+
+
+FAKE_TRITON = {
+    "triton/__init__.py": "def jit(fn=None, **_):\n    return fn if fn is not None else (lambda f: f)\n",
+    "triton/language/__init__.py": "",
+    "triton/language/extra/__init__.py": "",
+    "triton/language/extra/tlx.py": "def local_alloc(*_):\n    return None\n",
+}
+TLX_FASTER = (
+    '"""TLX."""\nimport triton\nimport triton.language.extra.tlx as tlx\n\n\n@triton.jit\ndef _k(x):\n'
+    "    return tlx.local_alloc(x)\n\n\ndef run(*, a, out):\n    _k[(1,)](a)\n\n\n" + FASTER
+)
+TRITON_FASTER = '"""Triton."""\nimport triton\n\n\n@triton.jit\ndef _k(x):\n    return x\n\n\ndef run(*, a, out):\n    _k[(1,)](a)\n\n\n' + FASTER
+
+
+@pytest.fixture
+def tlx_task(workspace: Path, monkeypatch):
+    """The task's AKLR schema beside the workspace, and a stand-in triton package the stand-in driver imports."""
+    (workspace.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::run"}}))
+    fake = workspace.parent / "fake_triton"
+    for name, text in FAKE_TRITON.items():
+        (fake / name).parent.mkdir(parents=True, exist_ok=True)
+        (fake / name).write_text(text)
+    monkeypatch.setenv("PYTHONPATH", str(fake))
+    return workspace
+
+
+def test_a_tlx_campaign_keeps_only_a_kernel_whose_entry_reaches_tlx(tlx_task: Path, scripted):
+    edits, seen = scripted
+    edits += [TRITON_FASTER, TLX_FASTER]
+    ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    assert "[tlx-rule] active for kernel.py::run (kernel.entry_point of " in ran.output
+    rounds = [json.loads(line) for line in (tlx_task / "forge_experiments/kernelforge/rounds.jsonl").read_text().split("\n") if line]
+    assert [entry["kept"] for entry in rounds] == [False, True]
+    assert "TLX rule: kernel.py::run launches no kernel that calls a TLX op (the kernels it launches: _k)" in (
+        rounds[0]["revert_reason"]
+    )
+    assert "[GATE] TLX rule: kernel.py::run launches no kernel that calls a TLX op" in seen[-1]
+    assert "a round is kept only when" in seen[0]
+
+
+@pytest.mark.parametrize("backend", ["triton", "gluon", "flydsl"])
+def test_other_campaigns_keep_a_kernel_without_tlx(tlx_task: Path, scripted, backend: str):
+    edits, _ = scripted
+    edits += [TRITON_FASTER]
+    ran = _start(tlx_task, "--kernel-backend", backend, "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    assert "[tlx-rule]" not in ran.output
+    assert _result(ran.output)["kept"] == 1
+
+
+def test_the_tlx_rule_skips_a_measurement_without_a_candidate(tlx_task: Path, monkeypatch):
+    """The engine's no-agent path measures the starting kernel through run_one_iteration with no changed file: a
+    tlx task may start from a kernel without TLX, such as the built-in torch GEMM."""
+    from kernel_agents.loop.runner import IterationLoop
+
+    from kernelforge.utils.iteration import AklrIterationLoop
+    from kernelforge.utils.tlx_rule import TlxRule
+
+    async def measured(self, iteration):
+        return "measured"
+
+    monkeypatch.setattr(IterationLoop, "run_one_iteration", measured)
+    (tlx_task / "kernel.py").write_text(TRITON_FASTER)
+    loop = AklrIterationLoop.__new__(AklrIterationLoop)
+    loop.ic = SimpleNamespace(kernel_file=str(tlx_task / "kernel.py"))
+    loop.tlx_rule = TlxRule(tlx_task / "kernel.py")
+    loop._last_kept_commit, loop.best_wall_ms = "", None
+    loop._candidate_changed_files = set()
+    assert asyncio.run(loop.run_one_iteration(0)) == "measured"
+    loop._candidate_changed_files = {"kernel.py"}
+    assert asyncio.run(loop.run_one_iteration(1)).validation_passed is False
+
+
+def test_a_tlx_campaign_whose_schema_has_no_kernel_stops_before_the_first_round(tlx_task: Path, scripted):
+    edits, _ = scripted
+    edits += [TLX_FASTER]
+    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": None}))
+    ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "1")
+    assert ran.exit_code == 1
+    assert 'schema.json: "kernel" is null' in ran.output
+    assert edits == [TLX_FASTER]
+
+
+def test_the_tlx_rule_resolves_a_relative_kernel_file(tlx_task: Path, monkeypatch, capsys):
+    """The schema is beside the workspace, not beside the working directory."""
+    from kernel_agents.loop.runner import IterationLoop
+
+    from kernelforge.utils.iteration import AklrIterationLoop
+
+    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::go"}}))
+    monkeypatch.setattr(IterationLoop, "__init__", lambda self, ic, *_, **__: setattr(self, "ic", ic))
+    monkeypatch.chdir(tlx_task)
+    ic = SimpleNamespace(kernel_file="kernel.py", backend="tlx")
+    loop = AklrIterationLoop(ic, campaign=None, offset=0, settings=SimpleNamespace(max_hours=1.0), agent=None)
+    assert loop.tlx_rule.entry == "kernel.py::go"
+    assert "[tlx-rule] active for kernel.py::go" in capsys.readouterr().out

@@ -26,7 +26,12 @@ from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_c
 from kernelforge.utils.timing import git, load_anchor, load_presentation, run_git, tree_of
 
 ADAPTER = Path(__file__).resolve().with_name("driver_adapter.py")
-FELLOWS = {"flydsl": "flydsl-fellow", "triton": "triton-fellow", "gluon": "triton-fellow"}
+FELLOWS = {
+    "flydsl": "flydsl-fellow",
+    "triton": "triton-fellow",
+    "gluon": "triton-fellow",
+    "tlx": "triton-fellow",
+}
 # A round is the agent's turn plus the engine's checks; the time budget, not this, bounds a session.
 ROUND_SEC = 9000
 NOISE_FLOOR_PCT = 2.0
@@ -82,12 +87,16 @@ def program_addendum(record: dict, *, paired: bool) -> str:
         if paired
         else f"A candidate is kept only when it is faster than the kernel kept so far by more than {NOISE_FLOOR_PCT:g}%."
     )
-    gluon = (
-        "\n- The kernel is written in Gluon, Triton's lower-level dialect: the Triton pages apply, and Gluon's own "
-        "layout and memory APIs are in the installed triton package (triton/experimental/gluon)."
-        if record.get("kernel_backend") == "gluon"
-        else ""
-    )
+    dialect = {
+        "gluon": "\n- The kernel is written in Gluon, Triton's lower-level dialect: the Triton pages apply, and Gluon's "
+        "own layout and memory APIs are in the installed triton package (triton/experimental/gluon).",
+        "tlx": "\n- The kernel is written in TLX: Triton plus its low-level extension, triton.language.extra.tlx. The "
+        "Triton pages apply, and the TLX skill covers what the extension adds. Use TLX for the main compute on every "
+        "workload, small M included; use plain Triton only for trivial helpers. The TLX rule: a round is kept only when "
+        "the entry launches (kernel[grid](...)) a @triton.jit kernel that calls TLX ops, such as tlx.local_alloc, "
+        "tlx.async_load, tlx.local_load or tlx.warp_pipeline_stage, and calls no library compute (a torch GEMM, "
+        "convolution or attention, or an aiter op).",
+    }.get(record.get("kernel_backend"), "")
     knowledge = (
         f"""
 ## Knowledge
@@ -103,7 +112,7 @@ Read these skills before your first edit and whenever a question comes up; each 
 - You may edit only the kernel's files: {files}. Never edit driver.py, program.md or .gitignore.
 - `python driver.py` checks the kernel with AKLR on every workload and prints `allclose: True` only when all pass;
   one wrong workload rejects the candidate. `python driver.py --bench-mode` times it and prints `case_ms:` lines.
-- The score is the mean over the workloads of the anchor's time over the kernel's. {judged}{gluon}
+- The score is the mean over the workloads of the anchor's time over the kernel's. {judged}{dialect}
 {knowledge}
 ## Your round's lesson
 Each round names a lesson file under forge_experiments/lessons/. Before you end your turn, write it with a Bash
