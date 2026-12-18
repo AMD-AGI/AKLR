@@ -17,7 +17,7 @@ from kernel_agents.loop.runner import IterationLoop, IterationResult
 
 from kernelforge.utils.campaign import Campaign
 from kernelforge.utils.gpu import STOPPED_WAITING
-from kernelforge.utils.tlx_rule import tlx_rule_violation
+from kernelforge.utils.tlx_rule import TlxRule
 
 # --early-stop: the campaign ends after this many rounds in a row kept nothing.
 EARLY_STOP_ROUNDS = 8
@@ -35,11 +35,12 @@ class AklrIterationLoop(IterationLoop):
         self.agent = agent
         self.deadline = time.time() + settings.max_hours * 3600
         self.stop_reason = ""
-        self.tlx_rule = self.ic.backend == "tlx"
+        # Read once, so a tlx task that the rule cannot check stops before the agent's first round.
+        self.tlx_rule = TlxRule(Path(self.ic.kernel_file)) if self.ic.backend == "tlx" else None
         if self.tlx_rule:
             print(
-                "[tlx-rule] active: a round is kept only when the entry launches a kernel that calls a TLX op and calls "
-                "no library compute"
+                f"[tlx-rule] active for {self.tlx_rule.entry} ({self.tlx_rule.origin}): a round is kept only when "
+                "the entry launches a kernel that calls a TLX op and calls no library compute"
             )
 
     def round_number(self, local: int) -> int:
@@ -71,8 +72,7 @@ class AklrIterationLoop(IterationLoop):
         # from a kernel without TLX, such as the built-in torch GEMM, so only a candidate is checked.
         if self.tlx_rule and self._candidate_changed_files:
             # A static check: a candidate that breaks the rule is never validated or timed, so it cannot be kept.
-            kernel = Path(self.ic.kernel_file)
-            violation = tlx_rule_violation(kernel.parent, kernel.name)
+            violation = self.tlx_rule.violation()
             print(f"  [tlx-rule] {'REJECT: ' + violation if violation else 'PASS'}")
             if violation:
                 self._gate_feedback = violation

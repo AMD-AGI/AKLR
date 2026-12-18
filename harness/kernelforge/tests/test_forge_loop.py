@@ -320,7 +320,7 @@ def test_a_tlx_campaign_keeps_only_a_kernel_whose_entry_reaches_tlx(tlx_task: Pa
     edits += [TRITON_FASTER, TLX_FASTER]
     ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "2")
     assert ran.exit_code == 0, ran.output
-    assert "[tlx-rule] active" in ran.output
+    assert "[tlx-rule] active for kernel.py::run (kernel.entry_point of " in ran.output
     rounds = [json.loads(line) for line in (tlx_task / "forge_experiments/kernelforge/rounds.jsonl").read_text().split("\n") if line]
     assert [entry["kept"] for entry in rounds] == [False, True]
     assert "TLX rule: kernel.py::run launches no kernel that calls a TLX op (the kernels it launches: _k)" in (
@@ -346,6 +346,7 @@ def test_the_tlx_rule_skips_a_measurement_without_a_candidate(tlx_task: Path, mo
     from kernel_agents.loop.runner import IterationLoop
 
     from kernelforge.utils.iteration import AklrIterationLoop
+    from kernelforge.utils.tlx_rule import TlxRule
 
     async def measured(self, iteration):
         return "measured"
@@ -354,8 +355,34 @@ def test_the_tlx_rule_skips_a_measurement_without_a_candidate(tlx_task: Path, mo
     (tlx_task / "kernel.py").write_text(TRITON_FASTER)
     loop = AklrIterationLoop.__new__(AklrIterationLoop)
     loop.ic = SimpleNamespace(kernel_file=str(tlx_task / "kernel.py"))
-    loop.tlx_rule, loop._last_kept_commit, loop.best_wall_ms = True, "", None
+    loop.tlx_rule = TlxRule(tlx_task / "kernel.py")
+    loop._last_kept_commit, loop.best_wall_ms = "", None
     loop._candidate_changed_files = set()
     assert asyncio.run(loop.run_one_iteration(0)) == "measured"
     loop._candidate_changed_files = {"kernel.py"}
     assert asyncio.run(loop.run_one_iteration(1)).validation_passed is False
+
+
+def test_a_tlx_campaign_whose_schema_has_no_kernel_stops_before_the_first_round(tlx_task: Path, scripted):
+    edits, _ = scripted
+    edits += [TLX_FASTER]
+    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": None}))
+    ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "1")
+    assert ran.exit_code == 1
+    assert 'schema.json: "kernel" is null' in ran.output
+    assert edits == [TLX_FASTER]
+
+
+def test_the_tlx_rule_resolves_a_relative_kernel_file(tlx_task: Path, monkeypatch, capsys):
+    """The schema is beside the workspace, not beside the working directory."""
+    from kernel_agents.loop.runner import IterationLoop
+
+    from kernelforge.utils.iteration import AklrIterationLoop
+
+    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::go"}}))
+    monkeypatch.setattr(IterationLoop, "__init__", lambda self, ic, *_, **__: setattr(self, "ic", ic))
+    monkeypatch.chdir(tlx_task)
+    ic = SimpleNamespace(kernel_file="kernel.py", backend="tlx")
+    loop = AklrIterationLoop(ic, campaign=None, offset=0, settings=SimpleNamespace(max_hours=1.0), agent=None)
+    assert loop.tlx_rule.entry == "kernel.py::go"
+    assert "[tlx-rule] active for kernel.py::go" in capsys.readouterr().out

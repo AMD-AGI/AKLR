@@ -19,6 +19,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from kernelforge.utils.loop import CampaignError
+
 TLX_MODULE = "triton.language.extra.tlx"
 # The uTLX ops that do what plain Triton cannot write: LDS slots, async copies into them and their waits, and warp-
 # pipeline stages. Utilities (dtype_of, is_hip), layouts, hints and the barriers of other targets are not TLX work.
@@ -38,6 +40,8 @@ TLX_OPS = frozenset(
     }
 )
 _TLX_CALLS = frozenset(f"{TLX_MODULE}.{op}" for op in TLX_OPS)
+# The entry forge_task's driver calls when the schema names none.
+DEFAULT_ENTRY = "run"
 _JIT = "triton.jit"
 # GEMM and GEMV spellings that torch has as a function and as a tensor method; those that add to an input also have
 # an in-place method.
@@ -83,14 +87,25 @@ def _kernel_sources(workspace: Path, kernel: str) -> dict[str, str]:
     return sources
 
 
-def _entry_symbol(workspace: Path) -> str:
-    """The entry symbol of the AKLR schema that forge_task writes beside the workspace; "" when there is none."""
-    schema = workspace.parent / "schema.json"
+def _entry_symbol(schema: Path) -> tuple[str, str]:
+    """The entry symbol of the AKLR schema that forge_task writes beside the workspace, and where it comes from."""
     if not schema.is_file():
-        return ""
-    return str(
-        json.loads(schema.read_text(encoding="utf-8")).get("kernel", {}).get("entry_point", "")
-    ).partition("::")[2]
+        return DEFAULT_ENTRY, f"no {schema}: forge_task's driver calls {DEFAULT_ENTRY}"
+    try:
+        kernel = json.loads(schema.read_text(encoding="utf-8")).get("kernel", {})
+    except ValueError as error:
+        raise CampaignError(f"the TLX rule cannot read {schema}: {error}") from error
+    if not isinstance(kernel, dict):
+        raise CampaignError(
+            f'{schema}: "kernel" is {json.dumps(kernel)}; the TLX rule reads the entry from its "entry_point"'
+        )
+    symbol = str(kernel.get("entry_point", "")).partition("::")[2]
+    if not symbol:
+        return (
+            DEFAULT_ENTRY,
+            f"{schema} names no kernel.entry_point: forge_task's driver calls {DEFAULT_ENTRY}",
+        )
+    return symbol, f"kernel.entry_point of {schema}"
 
 
 def _kernel_sources_class():
@@ -98,7 +113,12 @@ def _kernel_sources_class():
         from aklr.core.validation.validators.audit._validator import KernelSources
     except ImportError:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-        from aklr.core.validation.validators.audit._validator import KernelSources
+        try:
+            from aklr.core.validation.validators.audit._validator import KernelSources
+        except ImportError as error:
+            raise CampaignError(
+                f"the TLX rule needs AKLR's source audit, which does not import: {error}"
+            ) from error
     return KernelSources
 
 
@@ -209,53 +229,56 @@ def _calls_tlx_op(graph, kernels: list[tuple[str, ast.AST]]) -> bool:
     return False
 
 
-def tlx_rule_violation(workspace: Path, kernel: str = "kernel.py") -> str:
-    """Why the candidate in ``workspace`` breaks the TLX rule, as the agent reads it; "" when it keeps the rule.
+class TlxRule:
+    """The TLX rule of one task. It resolves the kernel file, reads the entry from the schema and imports AKLR's
+    audit once, so a task the rule cannot check stops before its first round."""
 
-    The entry is the schema's (``<workspace>/../schema.json``); without a schema, every public function of ``kernel``
-    is an entry. A kernel source that does not parse passes here: AKLR's validation reports it.
-    """
-    sources = _kernel_sources(workspace, kernel)
-    symbol = _entry_symbol(workspace)
-    spec = SimpleNamespace(
-        sources=[SimpleNamespace(path=name, content=text) for name, text in sorted(sources.items())],
-        entry_file=kernel,
-        entry_symbol=symbol,
-    )
-    graph = _kernel_sources_class()(spec, (), (), ())
-    if graph.parse_errors:
-        return ""
-    public = (
-        []
-        if symbol
-        else [(kernel, fn) for name, fn in graph.defs.get(kernel, {}).items() if not name.startswith("_")]
-    )
-    library = [
-        f"{call} at {path}:{node.lineno}"
-        for path, fn in _host_functions(graph, [*((path, fn) for path, fn, _ in graph.reach()), *public])
-        for node in graph.parsed_sources[path].walk(fn)
-        if (call := _library_call(graph.parsed_sources[path], node)) is not None
-    ]
-    entry = [(kernel, graph.entry)] if graph.entry is not None else public
-    launched = {
-        id(target[1]): target
-        for path, fn in _host_functions(graph, entry)
-        for node in graph.parsed_sources[path].walk(fn)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Subscript)
-        for target in _launched(graph, path, fn, node.func.value, set())
-    }
-    name = f"{kernel}::{symbol}" if symbol else f"the public functions of {kernel}"
-    findings = []
-    if not _calls_tlx_op(graph, list(launched.values())):
-        names = ", ".join(sorted({fn.name for _, fn in launched.values()})) or "none"
-        findings.append(f"{name} launches no kernel that calls a TLX op (the kernels it launches: {names})")
-    if library:
-        findings.append(f"{name} calls library compute: {', '.join(sorted(library))}")
-    if not findings:
-        return ""
-    return (
-        "TLX rule: "
-        + "; ".join(findings)
-        + ". Do the work in a @triton.jit kernel that the entry launches and that calls TLX ops, such as "
-        "tlx.local_alloc, tlx.async_load and tlx.local_load; a round that breaks this rule is not kept."
-    )
+    def __init__(self, kernel_file: Path):
+        kernel_file = Path(kernel_file).resolve()
+        self.workspace, self.kernel = kernel_file.parent, kernel_file.name
+        self.symbol, self.origin = _entry_symbol(self.workspace.parent / "schema.json")
+        self.entry = f"{self.kernel}::{self.symbol}"
+        self._kernel_sources_class = _kernel_sources_class()
+
+    def violation(self) -> str:
+        """Why the candidate breaks the TLX rule, as the agent reads it; "" when it keeps the rule. A kernel source
+        that does not parse passes here: AKLR's validation reports it."""
+        sources = _kernel_sources(self.workspace, self.kernel)
+        spec = SimpleNamespace(
+            sources=[SimpleNamespace(path=name, content=text) for name, text in sorted(sources.items())],
+            entry_file=self.kernel,
+            entry_symbol=self.symbol,
+        )
+        graph = self._kernel_sources_class(spec, (), (), ())
+        if graph.parse_errors:
+            return ""
+        library = [
+            f"{call} at {path}:{node.lineno}"
+            for path, fn in _host_functions(graph, [(path, fn) for path, fn, _ in graph.reach()])
+            for node in graph.parsed_sources[path].walk(fn)
+            if (call := _library_call(graph.parsed_sources[path], node)) is not None
+        ]
+        entry = [(self.kernel, graph.entry)] if graph.entry is not None else []
+        launched = {
+            id(target[1]): target
+            for path, fn in _host_functions(graph, entry)
+            for node in graph.parsed_sources[path].walk(fn)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Subscript)
+            for target in _launched(graph, path, fn, node.func.value, set())
+        }
+        findings = []
+        if not _calls_tlx_op(graph, list(launched.values())):
+            names = ", ".join(sorted({fn.name for _, fn in launched.values()})) or "none"
+            findings.append(
+                f"{self.entry} launches no kernel that calls a TLX op (the kernels it launches: {names})"
+            )
+        if library:
+            findings.append(f"{self.entry} calls library compute: {', '.join(sorted(library))}")
+        if not findings:
+            return ""
+        return (
+            "TLX rule: "
+            + "; ".join(findings)
+            + ". Do the work in a @triton.jit kernel that the entry launches and that calls TLX ops, such as "
+            "tlx.local_alloc, tlx.async_load and tlx.local_load; a round that breaks this rule is not kept."
+        )
