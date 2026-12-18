@@ -356,6 +356,8 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
         backend=record["kernel_backend"],
         fellow=fellow,
         warm_start=False,
+        # Every correct candidate is timed: a few changed lines can be a new tile table or launch geometry.
+        small_change_escalate_after=0,
         pmc_environment={"AKLR_FORGE_PROFILE_RUN": "1"},
     )
     usage = UsageAccumulator()
