@@ -91,11 +91,7 @@ MINIMAX_M3_MXFP4_MOE = OpContract(
         "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
     },
     attrs={"topk": attr("Routed experts per token.", 4, param_name="topk")},
-    constraints=(
-        "topk <= n_routed",
-        # makes the scales' padding a no-op
-        "inter_dim % 256 == 0",
-    ),
+    constraints=("topk <= n_routed",),
     inputs={
         "hidden_states": TensorSpec(
             description="The MoE's input: post_attention_layernorm's output rows.",
@@ -170,7 +166,9 @@ MINIMAX_M3_MXFP4_MOE = OpContract(
             error_bounds=MOE_MXFP4_SNR,
         )
     },
-    # row-major, or as vLLM holds them for aiter's W4A4 MoE: shuffle_weight's 16 x 16 tiles, the scales shuffled
+    # row-major, or as vLLM holds them for aiter's W4A4 MoE: shuffle_weight's 16 x 16 tiles, the scales shuffled;
+    # e8m0_shuffle pads the experts' rows flattened, a no-op as each expert's are a multiple of 256, and w2's columns
+    # to 8, as at TP8 (inter_dim 384: 12 columns stored in 16)
     layout_variants=LayoutVariantsSpec(
         by_name={
             "row_major": LayoutVariant(layouts={}, detect_facts=_mxfp4_facts(False)),

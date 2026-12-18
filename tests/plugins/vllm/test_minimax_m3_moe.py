@@ -38,20 +38,21 @@ class FusedTopKBiasRouter(SimpleNamespace):
     """Another of vLLM's routers, by its class's name."""
 
 
-def layer(tp_size=4):
+def layer(tp_size=4, inter=INTER):
     """MiniMaxM3MoE as the route reads it on a TP rank, shrunk: the gate (float32), the layer's correction bias, the
     shared expert fused into the runner's experts by aiter's grouped top-k, aiter's W4A4 MXFP4 experts shuffled for
-    it (fp4 and e8m0 bytes), gpt-oss's SwiGLU clamped at 7, the runner's all-reduce of the rank's share."""
+    it (fp4 and e8m0 bytes, the scales' columns padded to 8 as aiter's e8m0_shuffle stores them), gpt-oss's SwiGLU
+    clamped at 7, the runner's all-reduce of the rank's share."""
     gen = torch.Generator().manual_seed(3)
     bias = torch.nn.Parameter(torch.randn(EXPERTS, generator=gen), requires_grad=False)
-    w13 = torch.zeros(EXPERTS + 1, 2 * INTER, HIDDEN // 2, dtype=torch.uint8)
-    w2 = torch.zeros(EXPERTS + 1, HIDDEN, INTER // 2, dtype=torch.uint8)
+    w13 = torch.zeros(EXPERTS + 1, 2 * inter, HIDDEN // 2, dtype=torch.uint8)
+    w2 = torch.zeros(EXPERTS + 1, HIDDEN, inter // 2, dtype=torch.uint8)
     w13.is_shuffled = w2.is_shuffled = True
     experts = SimpleNamespace(
         w13_weight=w13,
-        w13_weight_scale=torch.full((EXPERTS + 1, 2 * INTER, HIDDEN // 32), 127, dtype=torch.uint8),
+        w13_weight_scale=torch.full((EXPERTS + 1, 2 * inter, HIDDEN // 32), 127, dtype=torch.uint8),
         w2_weight=w2,
-        w2_weight_scale=torch.full((EXPERTS + 1, HIDDEN, INTER // 32), 127, dtype=torch.uint8),
+        w2_weight_scale=torch.full((EXPERTS + 1, HIDDEN, -(-inter // 256) * 8), 127, dtype=torch.uint8),
         quant_method=SimpleNamespace(
             is_monolithic=False,
             mxfp4_backend=SimpleNamespace(value="AITER_MXFP4_MXFP4"),
@@ -197,10 +198,13 @@ def test_one_rank_keeps_its_share(vllm):
     assert vllm.reduced == [] and torch.equal(out, torch.ones(4, HIDDEN, dtype=BF16))
 
 
-def test_the_routes_call_is_a_point_of_the_contract_with_minimax_m3s_constants_alone(vllm):
+# vLLM 0.35.0 at TP4 (MiniMax-M3's 768 per rank) and at TP8 (384, whose 12 down-projection scale columns aiter pads
+# to 16), shrunk
+@pytest.mark.parametrize("inter", [INTER, 384])
+def test_the_routes_call_is_a_point_of_the_contract_with_minimax_m3s_constants_alone(vllm, inter):
     """The contract's own key reads the route's call as a Point of its shuffled layout (no device check on the
     CPU); a routed scale or a SwiGLU limit other than MiniMax-M3's, which the kernels compute with, is out of it."""
-    ROUTE(layer(), rows())
+    ROUTE(layer(inter=inter), rows())
     ((args, kwargs),) = vllm.op.calls
     names = [p.name for p in MINIMAX_M3_MXFP4_MOE.api_params]
     call = dict(zip(names, args, strict=False)) | kwargs | {"out_dtype": None, "out": None}
@@ -208,7 +212,8 @@ def test_the_routes_call_is_a_point_of_the_contract_with_minimax_m3s_constants_a
     key = FastKeyFnGenerator(codec, None).generate()
     point = codec.to_point(key(call))
     assert point.layout_variant_name == "shuffled_16x16" and point.attrs == {"topk": TOPK}
-    assert point.axes == {"n_tokens": 4, "model_dim": HIDDEN, "n_routed": EXPERTS, "inter_dim": INTER}
+    assert point.axes == {"n_tokens": 4, "model_dim": HIDDEN, "n_routed": EXPERTS, "inter_dim": inter}
+    assert MINIMAX_M3_MXFP4_MOE.domain.contains(point)
     assert key(call | {"routed_scaling_factor": 2.5}) is None
     assert key(call | {"swiglu_limit": 10.0}) is None
 

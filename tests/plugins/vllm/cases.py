@@ -1054,4 +1054,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 4},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same at TP8's 384 per rank: w2's 12 scale columns, as e8m0_shuffle stores them, padded to 16
+    PointSpec(
+        contract_id="minimax_m3_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 384},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
+    ),
 )
