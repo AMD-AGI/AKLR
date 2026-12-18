@@ -54,12 +54,13 @@ class Recorder:
         return [name for name, _, _ in self.calls]
 
 
-def layer_step():
-    """A sparse layer of MiniMax-M3 at TP4 on vLLM's AITER sparse attend (fp8 KV in the shuffled page-16 layout, fp8
-    index cache) and its forward context: one rank's fused qkv projection, norms, rotary table, caches and slots."""
+def layer_step(heads=HEADS):
+    """A sparse layer of MiniMax-M3 at TP4 (``heads`` 16; 8 at TP8) on vLLM's AITER sparse attend (fp8 KV in the
+    shuffled page-16 layout, fp8 index cache) and its forward context: one rank's fused qkv projection, norms, rotary
+    table, caches and slots."""
     gen = torch.Generator().manual_seed(0)
     calls = Recorder()
-    qkv = torch.randn(TOKENS, (HEADS + 4) * DIM, generator=gen).bfloat16()
+    qkv = torch.randn(TOKENS, (heads + 4) * DIM, generator=gen).bfloat16()
     kv = torch.randn(6, 2, 128, 128, generator=gen).to(FP8)
     k_cache, v_cache = kv.view(96, 1, 8, 16, 16), kv.view(96, 1, 1, 128, 16)[8:]
     index_cache = SimpleNamespace(
@@ -75,12 +76,12 @@ def layer_step():
 
     layer = SimpleNamespace(
         layer_name=LAYER,
-        num_heads=HEADS,
+        num_heads=heads,
         num_kv_heads=1,
         num_idx_heads=1,
         head_dim=DIM,
         idx_head_dim=DIM,
-        q_size=HEADS * DIM,
+        q_size=heads * DIM,
         index_q_size=DIM,
         kv_cache_dtype="fp8",
         use_nvfp4_kv=False,
@@ -178,21 +179,25 @@ def test_a_served_step_hands_the_op_views_of_vllms_tensors(op, vllm_modules):
     assert result.projected is output
 
 
-def test_the_operands_are_a_point_of_the_contract(op, vllm_modules):
-    """vLLM's tensors as the route hands them over key a Point: their shapes, dtypes and strides are the contract's."""
-    layer, context, tensors, calls = layer_step()
+@pytest.mark.parametrize("heads", [16, 8], ids=["tp4", "tp8"])
+def test_the_operands_are_a_point_of_the_contract(op, vllm_modules, heads):
+    """vLLM's tensors as the route hands them over key a Point: their shapes, dtypes and strides are the contract's,
+    at TP4 (16 query heads a rank) and TP8 (8, the KV and index heads one a rank as at TP4)."""
+    layer, context, tensors, calls = layer_step(heads)
     vllm_modules(context, calls)
     FORWARD(layer, **tensors)
     (call,) = op.calls
+    assert call["q"].shape == (TOKENS, heads, DIM) and call["qkv"].shape == (TOKENS, (heads + 4) * DIM)
     fast_key = FastKeyFnGenerator(
         FastKeyCodec.from_contract(MINIMAX_M3_MSA_PROLOGUE), torch.device("cpu")
     ).generate()
     assert fast_key(call) is not None
 
 
-def test_a_declined_step_runs_vllms_aiter_prologue_then_the_rest(op, vllm_modules):
+@pytest.mark.parametrize("heads", [16, 8], ids=["tp4", "tp8"])
+def test_a_declined_step_runs_vllms_aiter_prologue_then_the_rest(op, vllm_modules, heads):
     """vLLM's own AITER call, with its arguments, into the same q and index_q; then the attention and o_proj."""
-    layer, context, tensors, calls = layer_step()
+    layer, context, tensors, calls = layer_step(heads)
     vllm_modules(context, calls)
     op.reason = FallbackReason.NO_WORKLOAD
     result = FORWARD(layer, **tensors)
@@ -200,9 +205,9 @@ def test_a_declined_step_runs_vllms_aiter_prologue_then_the_rest(op, vllm_module
     assert calls.names() == ["qkv_proj", "kv views", "page16", "aiter prologue", "attention", "o_proj"]
     (_, args, kwargs) = calls.calls[3]
     assert args[0] is asked["qkv"] and args[4] is tensors["positions"]
-    assert args[5:9] == (HEADS, 1, 64, 1e-6) and args[13] == "fp8"
+    assert args[5:9] == (heads, 1, 64, 1e-6) and args[13] == "fp8"
     assert args[9] is calls.page16 and args[10] is calls.views[0] and args[11] is calls.views[1]
-    assert args[12].shape == (TOKENS, HEADS * DIM) and args[12].data_ptr() == asked["q"].data_ptr()
+    assert args[12].shape == (TOKENS, heads * DIM) and args[12].data_ptr() == asked["q"].data_ptr()
     assert args[14] is calls.scales[0] and args[15] is calls.scales[1]
     assert args[18:] == (1, asked["index_k_cache"], asked["index_q"], asked["index_slot_mapping"])
     assert kwargs == {}

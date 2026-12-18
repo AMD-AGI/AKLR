@@ -933,6 +933,38 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's MSA prologue at TP8 (8 query heads, one KV and one index head, as at TP4): six rows, a 64-position
+    # rotary table, three KV-cache blocks and two index blocks
+    PointSpec(
+        contract_id="minimax_m3_msa_prologue@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_heads": 8,
+            "head_dim": 128,
+            "n_positions": 64,
+            "n_blocks": 3,
+            "n_index_blocks": 2,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "index_q_norm_weight": "bfloat16",
+            "index_k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "slot_mapping": "int64",
+            "index_slot_mapping": "int64",
+            "kv_cache": "float8_e4m3fn",
+            "index_k_cache": "float8_e4m3fn",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "q": "bfloat16",
+            "index_q": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
     # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
     PointSpec(
