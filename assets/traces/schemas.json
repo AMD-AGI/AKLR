@@ -4,5 +4,8 @@
   ],
   "ergo_routed_experts_a16w4_shuffled_topk8_model_dim8192_inter_dim4096_n_experts32": [
     "ergo/tp8ep-mi355x-daily-routes"
+  ],
+  "ergo_routed_experts_balanced_a16w4_shuffled_topk8_model_dim8192_inter_dim4096_n_experts32_n_replicas16": [
+    "ergo/tp8ep-mi355x-daily-routes"
   ]
 }
