@@ -23,6 +23,7 @@ pytest.importorskip("kernel_agents.loop.runner")
 
 from kernelforge.cli import cli  # noqa: E402
 from kernelforge.utils.campaign import Campaign  # noqa: E402
+from kernelforge.utils.iteration import window_gain  # noqa: E402
 
 FASTER = 'TIMES = {"m=8": 0.5, "m=16": 1.0}\nCORRECT = True\n'
 WRONG = 'TIMES = {"m=8": 0.1, "m=16": 0.1}\nCORRECT = False\n'
@@ -339,6 +340,8 @@ def test_a_loop_whose_timed_rounds_stop_gaining_ends_as_a_plateau(workspace: Pat
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "plateaued" and _result(ran.output)["rounds"] == 2
     assert _shepherd_ending(workspace) == "directions_exhausted"
+    # Without a starting score, a window whose first round was kept has nothing to measure its gain from.
+    assert window_gain([{"time": 7200.0, "kept": True, "mean_case_speedup": 1.5}], [0.0], None, 1.0) is None
 
 
 def test_a_gain_above_the_measured_noise_is_kept_however_small(workspace: Path, scripted):

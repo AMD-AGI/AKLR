@@ -22,7 +22,8 @@ from kernelforge.utils.tlx_rule import TlxRule
 
 def window_gain(rounds: list[dict], session_starts: list[float], start_score: float | None, hours: float):
     """What the rounds that timed a candidate raised the best score by over the latest ``hours`` of their own time,
-    as a fraction; None until they add up to that long. A round's time runs from the round before it or from its
+    as a fraction; None until they add up to that long, or with no score before them to measure the gain from (the
+    start's benchmark failed and nothing was kept before). A round's time runs from the round before it or from its
     session's start; a round that timed nothing (no candidate, an agent error, a refusal before the checks, a
     wrong kernel) adds none."""
     spans, previous = [], 0.0
@@ -39,7 +40,7 @@ def window_gain(rounds: list[dict], session_starts: list[float], start_score: fl
             kept = [entry["mean_case_speedup"] for entry in rounds if entry.get("kept")]
             before = [entry["mean_case_speedup"] for entry in rounds[:index] if entry.get("kept")]
             now, then = (kept or [start_score])[-1], (before or [start_score])[-1]
-            return now / then - 1.0 if now and then else 0.0
+            return now / then - 1.0 if now and then else None
     return None
 
 
