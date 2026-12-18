@@ -111,17 +111,20 @@ class Layer:
     """A GDN layer at TP4 whose projections are one packed GEMM's column slices, as sglang's
     BF16 in_proj hands them for decode batches of up to 64 rows."""
 
-    def __init__(self, methods):
+    def __init__(self, methods, packed=True):
         self.in_proj_qkvz, self.in_proj_ba, self.out_proj = (Linear(m) for m in methods)
         self.attn = SimpleNamespace(
             activation="silu", layer_id=3, head_k_dim=128, conv_weights=torch.zeros(3072, 4)
         )
         self.norm = SimpleNamespace(activation="swish", eps=1e-6, weight=torch.zeros(128))
         self.A_log, self.dt_bias = torch.zeros(16), torch.zeros(16)
-        packed = torch.randn(ROWS, 5120 + 32).to(torch.bfloat16)
-        self.projections = packed[:, :5120], packed[:, 5120:]
-        # sglang packs the input projections of unquantized and Quark per-token FP8 layers
-        self._fused_in_proj_weight = None if isinstance(methods[0], Fp8LinearMethod) else packed
+        output = torch.randn(ROWS, 5120 + 32).to(torch.bfloat16)
+        self.projections = output[:, :5120], output[:, 5120:]
+        # sglang packs the input projections of unquantized and Quark per-token FP8 layers; ``packed``
+        # False is such a layer whose projections sglang runs apart (as past 64 rows): contiguous outputs
+        self._fused_in_proj_weight = None if isinstance(methods[0], Fp8LinearMethod) or not packed else output
+        if not packed:
+            self.projections = tuple(projection.contiguous() for projection in self.projections)
 
     def _forward_input_proj(self, hidden_states):
         return self.projections
@@ -264,17 +267,19 @@ def test_a_block_fp8_layer_decodes_on_the_fp8_op_first(sglang, ops, fp8_declines
     assert len(sglang.tracked) == 1
 
 
-def test_an_unquantized_layer_decodes_on_the_sliced_op_first(sglang, ops, sliced_op):
-    """An unquantized layer (the MXFP4 checkpoint's, a BF16 checkpoint's): the sliced op, handed
-    the packed projections' column slices as sglang hands them, no copy; out_proj takes its BF16 output."""
+@pytest.mark.parametrize("packed", [True, False], ids=["packed_slices", "separate_projections"])
+def test_an_unquantized_layer_decodes_on_the_sliced_op_first(sglang, ops, sliced_op, packed):
+    """An unquantized layer (the MXFP4 checkpoint's, a BF16 checkpoint's): the sliced op, handed sglang's
+    projections as they are, no copy: the packed GEMM's column slices as strided_rows, and the projections
+    sglang runs apart (no packed weight, or past 64 rows) as row_major; out_proj takes its BF16 output."""
     fp8, bf16 = ops
     sliced_op.ask = None
-    layer = Layer((UnquantizedLinearMethod(),) * 3)
+    layer = Layer((UnquantizedLinearMethod(),) * 3, packed=packed)
     assert forward(layer) == "out_proj output"
     assert (fp8.asked, bf16.asked, sliced_op.asked) == (0, 0, 1) and not fp8.calls and not bf16.calls
     (call,) = sliced_op.calls
     assert call["projected_qkvz"] is layer.projections[0] and call["projected_ba"] is layer.projections[1]
-    assert call["projection_storage"] == "strided_rows"
+    assert call["projection_storage"] == ("strided_rows" if packed else "row_major")
     (projected,) = layer.out_proj.inputs
     assert projected.shape == (ROWS, 2048) and projected.dtype == torch.bfloat16
     assert len(sglang.tracked) == 1
