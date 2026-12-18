@@ -4,10 +4,11 @@
 import torch
 
 from aklr.core.operator import Reference
-from aklr.core.operator.criteria import BF16_TOLERANCE, FP16_TOLERANCE, Criterion
+from aklr.core.operator.criteria import BF16_TOLERANCE, FP16_TOLERANCE, FP32_TOLERANCE, Criterion
 
+# a float32 out is the float32 sum itself, as vLLM's gate_linear's
 CRITERIA: dict[str, dict[torch.dtype, Criterion]] = {
-    "out": {torch.bfloat16: BF16_TOLERANCE, torch.float16: FP16_TOLERANCE}
+    "out": {torch.bfloat16: BF16_TOLERANCE, torch.float16: FP16_TOLERANCE, torch.float32: FP32_TOLERANCE}
 }
 
 

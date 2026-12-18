@@ -25,8 +25,8 @@ from aklr.plugins.aiter.gemm.reference import (
 
 FP8 = (torch.float8_e4m3fn, torch.float8_e4m3fnuz)
 SCALE = (torch.float32, torch.float8_e8m0fnu)
-OUT = (torch.bfloat16, torch.float16)
-F16 = OUT  # the 16-bit dtypes: of the 16-bit GEMM's operands too
+F16 = (torch.bfloat16, torch.float16)  # of the fp8 GEMMs' out, and of the 16-bit GEMM's operands
+OUT = (*F16, torch.float32)  # of the 16-bit GEMM's out: float32 too, an MoE router's logits
 SCALED = ("scale_a", "scale_b", "scale_c")  # the 16-bit GEMM's inputs that only a scaled GEMM passes
 
 m = Axis(name="m", description="tokens")
@@ -72,7 +72,7 @@ class GemmA8W8BlockscaleBpreshuffle(Operator):
             ),
             "dtype": Scalar(
                 type=torch.dtype,
-                values=OUT,
+                values=F16,
                 description="dtype of out",
                 optional=True,
                 default=torch.bfloat16,
@@ -80,7 +80,7 @@ class GemmA8W8BlockscaleBpreshuffle(Operator):
         },
         outputs={
             "out": Tensor(
-                shape=(m, n), dtypes=OUT, description="(XQ * x_scale) @ (WQ * w_scale).T", mutable=True
+                shape=(m, n), dtypes=F16, description="(XQ * x_scale) @ (WQ * w_scale).T", mutable=True
             )
         },
     )
@@ -127,7 +127,7 @@ class GemmA8W8Blockscale(Operator):
             ),
             "dtype": Scalar(
                 type=torch.dtype,
-                values=OUT,
+                values=F16,
                 description="dtype of out",
                 optional=True,
                 default=torch.bfloat16,
@@ -148,7 +148,7 @@ class GemmA8W8Blockscale(Operator):
         },
         outputs={
             "out": Tensor(
-                shape=(m, n), dtypes=OUT, description="(XQ * x_scale) @ (WQ * w_scale).T", mutable=True
+                shape=(m, n), dtypes=F16, description="(XQ * x_scale) @ (WQ * w_scale).T", mutable=True
             )
         },
     )
@@ -164,15 +164,16 @@ class GemmA8W8Blockscale(Operator):
 
 @aiter_op(target="gemm_a16w16", op_version=1, version=">=0.1.30")
 class GemmA16W16(Operator):
-    """aiter's 16-bit GEMM, the one tgemm.mm calls, on operands of one dtype."""
+    """aiter's 16-bit GEMM, the one tgemm.mm calls, on operands of one dtype, out of theirs or float32."""
 
     name = "aiter.gemm_a16w16@1"
     requires = {"aiter": ">=0.1.30"}
     definition = Definition(
         description=(
-            "out = A @ B.T + bias, every tensor of one 16-bit dtype and contiguous. aiter's function takes"
-            " more, which is left to aiter (supports): A of more than two dimensions, a B aiter marks as"
-            " shuffled, scales, and an otype other than the operands' dtype"
+            "out = A @ B.T + bias, A, B and bias of one 16-bit dtype, out of theirs or float32, every tensor"
+            " contiguous. aiter's function takes more, which is left to aiter (supports): A of more than two"
+            " dimensions, a B aiter marks as shuffled, scales, and a 16-bit otype other than the operands'"
+            " dtype"
         ),
         inputs={
             "A": Tensor(shape=(m, k), dtypes=F16, description="activations"),
@@ -180,7 +181,7 @@ class GemmA16W16(Operator):
             "bias": Tensor(shape=(n,), dtypes=F16, description="added to every row", optional=True),
             "otype": Scalar(
                 type=torch.dtype,
-                values=F16,
+                values=OUT,
                 description="dtype of out; None is A's dtype",
                 optional=True,
                 default=None,
@@ -196,7 +197,7 @@ class GemmA16W16(Operator):
             },
             "out": Tensor(
                 shape=(m, n),
-                dtypes=F16,
+                dtypes=OUT,
                 description="where the result is written; None for a new tensor",
                 optional=True,
                 mutable=True,
@@ -205,7 +206,7 @@ class GemmA16W16(Operator):
         outputs={
             "out": Tensor(
                 shape=(m, n),
-                dtypes=F16,
+                dtypes=OUT,
                 description="A @ B.T + bias: the out given, where one is",
                 mutable=True,
             )
@@ -218,22 +219,33 @@ class GemmA16W16(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Also what the Definition cannot say: no scale, a B that aiter has not marked as shuffled, and
-        every tensor contiguous and of A's dtype, which otype is too where it is given.
+        """Also what the Definition cannot say: no scale, a B that aiter has not marked as shuffled, every
+        tensor contiguous, A, B and bias of A's dtype, and otype, where it is given, A's dtype or float32,
+        as is out, of otype's dtype.
         """
         if not super().supports(call):
             return False
         if any(call[name] is not None for name in SCALED) or getattr(call["B"], "is_shuffled", False):
             return False
         dtype = call["A"].dtype
-        tensors = [call[name] for name in ("A", "B", "bias", "out") if call[name] is not None]
-        return call["otype"] in (None, dtype) and all(t.dtype == dtype and t.is_contiguous() for t in tensors)
+        if call["otype"] not in (None, dtype, torch.float32):
+            return False
+        operands = [call[name] for name in ("A", "B", "bias") if call[name] is not None]
+        out = call["out"]
+        if out is not None and not (out.dtype == _out_dtype(call) and out.is_contiguous()):
+            return False
+        return all(t.dtype == dtype and t.is_contiguous() for t in operands)
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
-        """out on the meta device: A's rows by B's, in A's dtype."""
+        """out on the meta device: A's rows by B's, in otype, None being A's dtype."""
         a, b = call["A"], call["B"]
-        return {"out": torch.empty(a.shape[0], b.shape[0], dtype=a.dtype, device="meta")}
+        return {"out": torch.empty(a.shape[0], b.shape[0], dtype=_out_dtype(call), device="meta")}
+
+
+def _out_dtype(call: dict[str, Any]) -> torch.dtype:
+    """The dtype of the 16-bit GEMM's out: otype, None being A's dtype."""
+    return call["A"].dtype if call["otype"] is None else call["otype"]
 
 
 def _out(call: dict[str, Any]) -> dict[str, torch.Tensor]:
