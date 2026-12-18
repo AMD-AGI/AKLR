@@ -13,8 +13,11 @@ stage silently gate bench and false-reject genuine speedups.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from kernel_agents.loop.validation import ValidationReport, ValidationResult
+from kernel_agents.mcp_server.tools import bench as bench_tool
+from kernel_agents.mcp_server.tools import test as test_tool
 
 _CORRECT = [(s, True, "correctness") for s in (1, 2, 3, 4, 5)]
 
@@ -138,3 +141,43 @@ def test_shape_sweep_failure_summary_includes_driver_diagnostic(monkeypatch):
     summary = report.summary()
     assert "seq=24" in summary
     assert "quality delta vs TileLang -0.0162 dB" in summary
+
+
+def test_a_failed_validation_reports_the_drivers_findings_before_a_noisy_stderr(tmp_path: Path):
+    from kernel_agents.loop import validation
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import sys\n"
+        'print("aklr_findings: n_tokens=6 too_many_launches")\n'
+        'print("allclose: False")\n'
+        'print("queue-intercept warning " * 200, file=sys.stderr)\n'
+    )
+    report = asyncio.run(validation.run_validation_pipeline(
+        str(driver), shapes={"primary": {}, "minimal": {}}, timeout_per_stage=30, run_speed_stage=False
+    ))
+    summary = report.summary()
+    assert "Smoke test: FAIL" in summary and "aklr_findings: n_tokens=6 too_many_launches" in summary
+
+
+def test_a_failure_output_keeps_the_stdout_findings_before_a_noisy_stderr(tmp_path: Path):
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import sys\n"
+        'print("aklr_findings: n_tokens=6 too many launches")\n'
+        'print("allclose: False")\n'
+        'print("queue-intercept warning " * 200, file=sys.stderr)\n'
+    )
+    result = asyncio.run(test_tool.test_correctness(str(driver), timeout_sec=30))
+    assert "aklr_findings: n_tokens=6 too many launches" in result["output"]
+    assert "allclose: False" in result["output"]
+
+
+def test_a_bench_failure_output_keeps_the_stdout_before_a_noisy_stderr(tmp_path: Path):
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import sys\n"
+        'print("median_ms: not-a-number")\n'
+        'print("queue-intercept warning " * 200, file=sys.stderr)\n'
+    )
+    result = asyncio.run(bench_tool.bench_wallclock(str(driver), warmup_iters=1, bench_iters=1, timeout_sec=30))
+    assert result["success"] is False and "median_ms: not-a-number" in result["output"]
