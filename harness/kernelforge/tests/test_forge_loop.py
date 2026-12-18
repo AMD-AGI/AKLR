@@ -221,12 +221,20 @@ def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted)
     assert _shepherd_ending(workspace) == "force_stop"
 
 
-def test_a_loop_that_finds_nothing_more_ends_as_a_plateau(workspace: Path, scripted):
+def test_rounds_that_time_nothing_do_not_end_a_campaign(workspace: Path, scripted):
     edits, _ = scripted
-    edits += [SLOWER] * 8
-    ran = _start(workspace, "--max-rounds", "12")
+    edits += [None] * 9
+    ran = _start(workspace, "--max-rounds", "9")
     assert ran.exit_code == 0, ran.output
-    assert _result(ran.output)["termination_reason"] == "plateaued"
+    assert _result(ran.output)["termination_reason"] == "max_rounds"
+
+
+def test_a_loop_whose_timed_rounds_stop_gaining_ends_as_a_plateau(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += [FASTER, SLOWER]
+    ran = _start(workspace, "--max-rounds", "5", "--early-stop-window-hours", "0.000001")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["termination_reason"] == "plateaued" and _result(ran.output)["rounds"] == 2
     assert _shepherd_ending(workspace) == "directions_exhausted"
 
 

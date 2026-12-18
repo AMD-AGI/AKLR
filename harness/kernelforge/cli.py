@@ -107,7 +107,16 @@ def _one_lane(_context, _parameter, value):
 @click.option(
     "--paired-keep", is_flag=True, help="Time each candidate in pairs beside the kernel kept so far"
 )
-@click.option("--early-stop", is_flag=True, help="Stop after a run of rounds that kept nothing")
+@click.option(
+    "--early-stop",
+    is_flag=True,
+    help="Stop once the rounds that timed a candidate in the last --early-stop-window-hours of their time raised "
+    "the best score by less than --early-stop-min-gain",
+)
+@click.option(
+    "--early-stop-window-hours", default=3.0, show_default=True, type=click.FloatRange(min=0.0, min_open=True)
+)
+@click.option("--early-stop-min-gain", default=0.02, show_default=True, type=click.FloatRange(min=0.0))
 @click.option(
     "--skill-dir",
     "skill_dirs",
@@ -175,6 +184,8 @@ def forge_loop(**options) -> None:
         gpu_target=options["gpu_target"] or "",
         paired_keep=options["paired_keep"],
         early_stop=options["early_stop"],
+        early_stop_window_hours=options["early_stop_window_hours"],
+        early_stop_min_gain=options["early_stop_min_gain"],
         skill_dirs=tuple(options["skill_dirs"]),
         baseline_json=options["baseline_json"] or "",
         max_hours=options["max_hours"],

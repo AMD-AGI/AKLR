@@ -19,8 +19,28 @@ from kernelforge.utils.campaign import Campaign
 from kernelforge.utils.gpu import STOPPED_WAITING
 from kernelforge.utils.tlx_rule import TlxRule
 
-# --early-stop: the campaign ends after this many rounds in a row kept nothing.
-EARLY_STOP_ROUNDS = 8
+
+def window_gain(rounds: list[dict], session_starts: list[float], start_score: float | None, hours: float):
+    """What the rounds that timed a candidate raised the best score by over the latest ``hours`` of their own time,
+    as a fraction; None until they add up to that long. A round's time runs from the round before it or from its
+    session's start; a round that timed nothing (no candidate, an agent error, a refusal before the checks, a
+    wrong kernel) adds none."""
+    spans, previous = [], 0.0
+    for entry in rounds:
+        began = max([previous, *(start for start in session_starts if start <= entry["time"])])
+        spans.append(entry["time"] - began)
+        previous = entry["time"]
+    covered = 0.0
+    for index in reversed(range(len(rounds))):
+        if rounds[index].get("mean_case_speedup") is None:
+            continue
+        covered += spans[index]
+        if covered >= hours * 3600:
+            kept = [entry["mean_case_speedup"] for entry in rounds if entry.get("kept")]
+            before = [entry["mean_case_speedup"] for entry in rounds[:index] if entry.get("kept")]
+            now, then = (kept or [start_score])[-1], (before or [start_score])[-1]
+            return now / then - 1.0 if now and then else 0.0
+    return None
 
 
 class AklrIterationLoop(IterationLoop):
@@ -54,13 +74,19 @@ class AklrIterationLoop(IterationLoop):
             self.stop_reason = "max_rounds"
         elif time.time() >= self.deadline:
             self.stop_reason = "budget_exhausted"
-        elif (
-            self.settings.early_stop
-            and len(rounds) >= EARLY_STOP_ROUNDS
-            and not any(entry.get("kept") for entry in rounds[-EARLY_STOP_ROUNDS:])
-        ):
+        elif self.settings.early_stop and self._flat(rounds):
             self.stop_reason = "plateaued"
         return bool(self.stop_reason)
+
+    def _flat(self, rounds: list[dict]) -> bool:
+        record = self.campaign.load()
+        gain = window_gain(
+            rounds,
+            [session["started"] for session in record["sessions"]],
+            record.get("start_speedup"),
+            self.settings.early_stop_window_hours,
+        )
+        return gain is not None and gain < self.settings.early_stop_min_gain
 
     def _is_plateaued(self) -> bool:
         return False

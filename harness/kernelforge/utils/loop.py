@@ -66,6 +66,8 @@ class LoopSettings:
     gpu_target: str = ""
     paired_keep: bool = False
     early_stop: bool = False
+    early_stop_window_hours: float = 3.0
+    early_stop_min_gain: float = 0.02
     skill_dirs: tuple[str, ...] = ()
     baseline_json: str = ""
     max_hours: float = 1.0
