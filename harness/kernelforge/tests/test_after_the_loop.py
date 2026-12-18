@@ -53,6 +53,16 @@ def test_ablate_prices_each_kept_round(finished: Path):
     assert "| 1 |" in (finished / "forge_experiments" / "ablation.md").read_text()
 
 
+def test_ablate_prices_a_round_kept_for_one_percent_as_paying(workspace: Path, scripted):  # noqa: F811
+    edits, _ = scripted
+    edits += ['TIMES = {"m=8": 0.99, "m=16": 1.98}\nCORRECT = True\n']
+    assert _start(workspace, "--max-rounds", "1").exit_code == 0
+    ran = CliRunner().invoke(cli, ["forge-ablate", "--workspace", str(workspace), "--gpus", "0"])
+    assert ran.exit_code == 0, ran.output
+    (step,) = json.loads((workspace / "forge_experiments" / "ablation.json").read_text())["ladder"].values()
+    assert step["verdict"] == "pays" and step["source"] == "timed again"
+
+
 def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: Path, review, git):
     review.append(FASTER_DOCUMENTED)
     ran = CliRunner().invoke(

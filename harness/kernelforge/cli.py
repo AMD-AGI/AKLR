@@ -274,9 +274,10 @@ def forge_say(workspace: str, clear: bool, message: tuple[str, ...]) -> None:
 )
 @click.option(
     "--verify-below",
-    default=None,
+    default=0.02,
+    show_default=True,
     type=click.FloatRange(min=0.0),
-    help="Accepted for compatibility: this engine times every kept round",
+    help="Time again a round whose recorded paired lower bound gains less than this; others are priced from it",
 )
 @click.option(
     "--gpus",
@@ -295,7 +296,7 @@ def forge_ablate(
     pairs: int,
     null_control_pairs: int,
     max_hours: float,
-    verify_below: float | None,
+    verify_below: float,
     gpus: str,
     bench_timeout_sec: int,
 ) -> None:
@@ -313,6 +314,7 @@ def forge_ablate(
             max_hours=max_hours,
             gpus=tuple(parse_cards(gpus)),
             timeout_sec=bench_timeout_sec,
+            verify_below=verify_below,
         )
     except CampaignLockError as error:
         raise click.ClickException(f"{error}: stop forge-loop before ablating") from error
