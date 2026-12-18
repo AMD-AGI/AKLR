@@ -41,7 +41,7 @@ from kernelforge.utils.timing import (  # noqa: E402
     null_floor,
     paired_keep,
     run_driver,
-    time_once,
+    time_driver,
     tree_of,
 )
 
@@ -114,7 +114,7 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
     try:
         if args.bench_mode == "incumbent" and incumbent:
             target = checkout_tree(workspace, incumbent, state / "trees") / driver.name
-            cases = time_once(target, warmup=args.warmup, iters=args.iters, timeout=timeout)
+            cases = time_driver(target, warmup=args.warmup, iters=args.iters, timeout=timeout)
             record["timed"] = incumbent
         elif pairs > 0 and incumbent and tree_of(workspace, incumbent) != record["tree"]:
             other = checkout_tree(workspace, incumbent, state / "trees") / driver.name
@@ -129,7 +129,7 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
             cases = verdict.pop("candidate")
             record |= {"incumbent": incumbent, "incumbent_case_ms": verdict.pop("incumbent"), **verdict}
         else:
-            cases = time_once(driver, warmup=args.warmup, iters=args.iters, timeout=timeout)
+            cases = time_driver(driver, warmup=args.warmup, iters=args.iters, timeout=timeout)
         # Without an anchor (the start's benchmark failed), the kept kernel the candidate was paired with is it.
         anchor = _anchor(state, record.get("incumbent_case_ms") or cases)
         speedup = mean_case_speedup(anchor, cases)

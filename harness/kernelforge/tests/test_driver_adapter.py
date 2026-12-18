@@ -82,6 +82,18 @@ def test_a_candidate_is_timed_beside_the_incumbent_and_scaled_to_its_time(worksp
     assert record["incumbent"] == incumbent and record["speedup"] == pytest.approx(2.0)
 
 
+def test_a_bench_run_that_fails_is_timed_again_in_a_fresh_process(workspace: Path):
+    driver = workspace / "driver.py"
+    driver.write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "if '--bench-mode' in sys.argv and not Path(__file__).with_name('.failed_once').exists():\n"
+        "    Path(__file__).with_name('.failed_once').touch()\n    sys.exit(1)\n" + driver.read_text()
+    )
+    ran = _adapter(workspace, "--bench-mode")
+    assert ran.returncode == 0 and "run 1 of 3" in ran.stderr
+    assert _median(ran.stdout) == pytest.approx(3.0)
+
+
 def test_the_engines_speed_stage_is_not_timed_twice(workspace: Path):
     ran = _adapter(workspace, "--shape", "", "--bench-mode", "candidate", "--warmup", "10", "--bench-mode")
     assert ran.returncode == 0 and "median_ms" not in ran.stdout

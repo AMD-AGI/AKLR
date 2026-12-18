@@ -332,14 +332,17 @@ def bounds(scores: list[float]) -> tuple[float, float]:
     return _bound(scores, -1), _bound(scores, 1)
 
 
-def _run(driver: Path, *, warmup: int, iters: int, deadline: float, timeout: float) -> dict[str, float]:
+def time_driver(
+    driver: Path, *, warmup: int, iters: int, timeout: float | None = None, deadline: float | None = None
+) -> dict[str, float]:
     """``time_once``, in a fresh process again where it fails, ARM_RUNS runs in all; none starts past ``deadline``."""
+    failure = None
     for run in range(1, ARM_RUNS + 1):
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise TimingError(f"the paired timing ran past its deadline before timing {driver}")
+        left = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if left is not None and left <= 0:
+            raise TimingError(f"the timing ran past its deadline before timing {driver}")
         try:
-            return time_once(driver, warmup=warmup, iters=iters, timeout=min(timeout, left))
+            return time_once(driver, warmup=warmup, iters=iters, timeout=left)
         except TimingError as error:
             failure = error
             print(f"kernelforge: run {run} of {ARM_RUNS}: {error}", file=sys.stderr)
@@ -348,7 +351,7 @@ def _run(driver: Path, *, warmup: int, iters: int, deadline: float, timeout: flo
 
 def _arm(name: str, driver: Path, **run) -> dict[str, float]:
     try:
-        return _run(driver, **run)
+        return time_driver(driver, **run)
     except TimingError as error:
         raise TimingError(f"{name}: {error}") from error
 
