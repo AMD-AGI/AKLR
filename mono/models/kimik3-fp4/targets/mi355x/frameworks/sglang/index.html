@@ -133,11 +133,41 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
 <tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>1844.3</td><td>145.1</td><td>155</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open><summary>AKLR's mono kernel: server.log, its last 30 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 7: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused  …
+
+[2026-12-18 02:51:57 TP5 PID55808] Scheduler hit an exception: Traceback (most recent call last):
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
+    scheduler = Scheduler(server_args, port_args)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
+    self.init_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
+    self.init_tp_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
+    self.tp_worker = TpModelWorker(**worker_kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
+    self._init_model_runner()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
+    self._model_runner = ModelRunner(
+                         ^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 536, in __init__
+    self.initialize()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 760, in initialize
+    self.load_model()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1443, in load_model
+    install_monokernel_forward(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/amd/binding.py&quot;, line 439, in install_monokernel_forward
+    raise ValueError(f&quot;{_flag()}: &quot; + &quot;; &quot;.join(reasons))
+ValueError: --enable-amd-monokernel: rank 0: layer 1: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front …
+
+[2026-12-18 02:51:57] Received sigquit from a child process. It usually means the child failed.
+[2026-12-18 02:51:57] kill_process_tree called: parent_pid=55550, include_parent=True, pid=55550</code></pre></details>
 <h2>Server launch</h2>
 <p class="muted">− framework only · + AKLR only</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="muted">  AITER_FLYDSL_FORCE=1</span>
@@ -187,11 +217,41 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <p class="muted">2026-12-18 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-4-69b4b7bc8d-g2n7t · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
 <tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>1844.3</td><td>145.1</td><td>155</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open><summary>AKLR 的 mono kernel: server.log 最后 30 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 7: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused  …
+
+[2026-12-18 02:51:57 TP5 PID55808] Scheduler hit an exception: Traceback (most recent call last):
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
+    scheduler = Scheduler(server_args, port_args)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
+    self.init_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
+    self.init_tp_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
+    self.tp_worker = TpModelWorker(**worker_kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
+    self._init_model_runner()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
+    self._model_runner = ModelRunner(
+                         ^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 536, in __init__
+    self.initialize()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 760, in initialize
+    self.load_model()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1443, in load_model
+    install_monokernel_forward(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/amd/binding.py&quot;, line 439, in install_monokernel_forward
+    raise ValueError(f&quot;{_flag()}: &quot; + &quot;; &quot;.join(reasons))
+ValueError: --enable-amd-monokernel: rank 0: layer 1: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front …
+
+[2026-12-18 02:51:57] Received sigquit from a child process. It usually means the child failed.
+[2026-12-18 02:51:57] kill_process_tree called: parent_pid=55550, include_parent=True, pid=55550</code></pre></details>
 <h2>服务器启动</h2>
 <p class="muted">− 仅框架 · + 仅 AKLR</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="muted">  AITER_FLYDSL_FORCE=1</span>

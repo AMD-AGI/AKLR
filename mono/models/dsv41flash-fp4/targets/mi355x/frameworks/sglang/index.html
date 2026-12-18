@@ -133,11 +133,51 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
 <tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
+<details class="card" open><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
+
+[2026-12-17 16:03:05 TP1 PID4529] Scheduler hit an exception: Traceback (most recent call last):
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
+    scheduler = Scheduler(server_args, port_args)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
+    self.init_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
+    self.init_all_cuda_graphs()
+  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1199, in init_all_cuda_graphs
+    self.draft_worker.init_cuda_graphs()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/speculative/dspark_components/dspark_worker_v2.py&quot;, line 685, in init_cuda_graphs
+    self._draft_worker.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
+    self.model_runner.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
+    capture = capture_cuda_graphs(
+              ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
+    decode = capture_decode_graph(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
+    runner = GraphRunnerCls(model_runner)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 420, in __init__
+    self.attention_graph_variants = megakernel_tensor_graph_variants(
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/nvidia/binding.py&quot;, line 1401, in megakernel_tensor_graph_variants
+    entry = None if installed is None else installed.tensor_entry
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
+
+[2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
+[2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
 <h2>Server launch</h2>
 <p class="muted">− framework only · + AKLR only</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>
@@ -206,11 +246,51 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <p class="muted">2026-12-17 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-1-6d648c4846-f4wqm · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
 <tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
+<details class="card" open><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
+
+[2026-12-17 16:03:05 TP1 PID4529] Scheduler hit an exception: Traceback (most recent call last):
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
+    scheduler = Scheduler(server_args, port_args)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
+    self.init_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
+    self.init_all_cuda_graphs()
+  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1199, in init_all_cuda_graphs
+    self.draft_worker.init_cuda_graphs()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/speculative/dspark_components/dspark_worker_v2.py&quot;, line 685, in init_cuda_graphs
+    self._draft_worker.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
+    self.model_runner.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
+    capture = capture_cuda_graphs(
+              ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
+    decode = capture_decode_graph(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
+    runner = GraphRunnerCls(model_runner)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 420, in __init__
+    self.attention_graph_variants = megakernel_tensor_graph_variants(
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/nvidia/binding.py&quot;, line 1401, in megakernel_tensor_graph_variants
+    entry = None if installed is None else installed.tensor_entry
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
+
+[2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
+[2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
 <h2>服务器启动</h2>
 <p class="muted">− 仅框架 · + 仅 AKLR</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>

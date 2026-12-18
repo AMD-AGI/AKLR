@@ -133,11 +133,51 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>GLM-5.2 FP8 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
 <tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>2450.0</td><td>263.2</td><td>185</td></tr></tbody></table></div>
+<details class="card" open><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 483, in forward
+    return draft.step(ids, pos, fb)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 394, in step
+    tables.step_rows(
+  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/tables.py&quot;, line 124, in step_rows
+    _step_rows[(W,)](
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 374, in &lt;lambda&gt;
+    return lambda *args, **kwargs: self.run(grid=grid, warmup=False, *args, **kwargs)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 757, in run
+    kernel = self._do_compile(key, signature, device, constexprs, options, attrs, warmup)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 902, in _do_compile
+    kernel = self.compile(src, target=target, options=options.__dict__)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/compiler/compiler.py&quot;, line 307, in compile
+    module = src.make_ir(target, options, codegen_fns, module_map, context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/compiler/compiler.py&quot;, line 80, in make_ir
+    return ast_to_ttir(self.fn, self, context=context, options=options, codegen_fns=codegen_fns,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+triton.compiler.errors.CompilationError: at 25:8:
+    req_ids,
+    topk,
+    S,
+    max_position,
+    W: tl.constexpr,
+    K: tl.constexpr,
+    IDS: tl.constexpr,
+    SEED: tl.constexpr,
+    SEED_BY_POSITION: tl.constexpr,
+):
+    s = tl.program_id(0)
+    r = tl.arange(0, W)
+        ^
+arange&#x27;s range must be a power of 2
+
+[2026-12-17 15:38:25] Received sigquit from a child process. It usually means the child failed.
+[2026-12-17 15:38:25] kill_process_tree called: parent_pid=4275, include_parent=True, pid=4275</code></pre></details>
 <h2>Server launch</h2>
 <p class="muted">− framework only · + AKLR only</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>
@@ -184,11 +224,51 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <p class="muted">2026-12-17 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-0-847c5bbb9d-jzvn4 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>GLM-5.2 FP8 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T06:19:33Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T07:57:13Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
 <tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>2450.0</td><td>263.2</td><td>185</td></tr></tbody></table></div>
+<details class="card" open><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 483, in forward
+    return draft.step(ids, pos, fb)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 394, in step
+    tables.step_rows(
+  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/tables.py&quot;, line 124, in step_rows
+    _step_rows[(W,)](
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 374, in &lt;lambda&gt;
+    return lambda *args, **kwargs: self.run(grid=grid, warmup=False, *args, **kwargs)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 757, in run
+    kernel = self._do_compile(key, signature, device, constexprs, options, attrs, warmup)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/runtime/jit.py&quot;, line 902, in _do_compile
+    kernel = self.compile(src, target=target, options=options.__dict__)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/compiler/compiler.py&quot;, line 307, in compile
+    module = src.make_ir(target, options, codegen_fns, module_map, context)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/opt/venv/lib/python3.12/site-packages/triton/compiler/compiler.py&quot;, line 80, in make_ir
+    return ast_to_ttir(self.fn, self, context=context, options=options, codegen_fns=codegen_fns,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+triton.compiler.errors.CompilationError: at 25:8:
+    req_ids,
+    topk,
+    S,
+    max_position,
+    W: tl.constexpr,
+    K: tl.constexpr,
+    IDS: tl.constexpr,
+    SEED: tl.constexpr,
+    SEED_BY_POSITION: tl.constexpr,
+):
+    s = tl.program_id(0)
+    r = tl.arange(0, W)
+        ^
+arange&#x27;s range must be a power of 2
+
+[2026-12-17 15:38:25] Received sigquit from a child process. It usually means the child failed.
+[2026-12-17 15:38:25] kill_process_tree called: parent_pid=4275, include_parent=True, pid=4275</code></pre></details>
 <h2>服务器启动</h2>
 <p class="muted">− 仅框架 · + 仅 AKLR</p>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>
