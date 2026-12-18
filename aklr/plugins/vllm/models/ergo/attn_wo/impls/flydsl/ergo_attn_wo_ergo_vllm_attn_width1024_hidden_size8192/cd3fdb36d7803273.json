@@ -1,0 +1,113 @@
+{
+  "schema_version": 5,
+  "name": "ergo_attn_wo_ergo_vllm_attn_width1024_hidden_size8192",
+  "contract_id": "ergo_attn_wo@1.0",
+  "description": "out = x @ weight^T: bf16 inputs, an fp32 sum, one bf16 rounding.",
+  "op_type": "attn_wo",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Verify rows, up to the 512 vLLM's skinny route takes."
+    },
+    "attn_width": {
+      "type": "const",
+      "value": 1024,
+      "description": "Columns of x: the rank's query heads times the head size."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 8192,
+      "description": "Columns of out."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_rows",
+        "attn_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The attention output of the rank's heads."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size",
+        "attn_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 1024
+      },
+      "description": "wo of the rank."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The rank's partial of the projection, before the all-reduce."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 112
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 336
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "ergo_vllm": {
+        "layouts": {
+          "weight": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "ergo_vllm"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.5"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Ergo attention's wo on a TP rank: out [M, N] = x [M, K] @ W^T in bf16, every element one fp32 sum (K ascending)\nrounded once, W in vLLM's load-time packed layout (amd_kernels' pack_weight: [N / 16 row groups, K / 32, 4 lane\ngroups, 16 rows, 8 K]).\n\nAdapted from amd_kernels gemm/bf16_skinny_common (Apache-2.0; its kernel.py and host.py, with buffer_ops' buffer\nresource, load and store inlined): the original's weight-streaming mainloop at the one case its tiles here use, the\nwhole K in one workgroup (S 1) and in one wave (WK 1), so the sums and the bits are the original's. What differs is\nthe tile a row count gets. The original's table stops at 192 rows and serves more as 80-row M tiles: 336 rows as 5\nof them (400 tile rows, every weight tile streamed 5 times, 320 workgroups for 256 CUs), 112 rows as 2 (160). Here 336\nrows run as 3 M tiles of 112 rows by 128 columns (192 workgroups, one round) and 112 rows as 2 M tiles of 64 rows by\n64 columns (256), the best of a sweep of the original's tile space at those rows (1.37x and 1.14x the original's).\n\nTile: a workgroup owns WN * NG 16-row weight groups (each of its WN waves NG of them) and one M tile of 16 MT rows.\nWeights stream from HBM straight into MFMA operands (v_mfma_f32_16x16x32_bf16, A = weight group, B = activation rows):\nthe packed layout makes every 16-byte lane load one 1 KB piece of a group's K stream, DEPTH K steps ahead.\nActivations go through LDS, shared by the waves: a ring of RING blocks (128 K x 16 MT rows) filled by asynchronous\n16-byte DMAs (row pieces XOR-swizzled so the fragment reads are bank-conflict free), one barrier per block; a wave\nwaits on a DMA by counting the vector-memory operations issued after it, so the weight prefetch stays within the 63\nthe counter holds. Workgroup b takes N tile b % PER of M tile b // PER, PER a multiple of 8: the M tiles of one N\ntile run on one XCD (workgroup b runs on XCD b % 8).\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl._mlir.dialects import rocdl as _rocdl_ods\nfrom flydsl.expr import range_constexpr\nfrom flydsl.expr.typing import T\nfrom flydsl.expr.typing import Vector as Vec\n\nPRELOAD_HINTS = {\"llvm_options\": {\"amdgpu-kernarg-preload\": True, \"amdgpu-kernarg-preload-count\": 16}}\nNT = 0x2  # the weight stream's loads: nontemporal\nKB = 128\nLDS_MAX = 160 * 1024\nMAX_ROWS = 512\n# rows up to -> (MT, WN, NG, DEPTH, RING)\nTILES = ((128, (4, 4, 1, 8, 4)), (MAX_ROWS, (7, 4, 2, 4, 4)))\n# gfx9 (CDNA) buffer resource flags: DATA_FORMAT 7 (float), NUM_FORMAT 4 (32-bit)\n_RSRC_FLAGS = (7 << 12) | (4 << 15)\n\n\ndef _unwrap(v):\n    if hasattr(v, \"ir_value\") and not isinstance(v, ir.Value):\n        return v.ir_value()\n    for _ in range(10):\n        if isinstance(v, ir.Value):\n            break\n        if hasattr(v, \"_value\"):\n            v = v._value\n        elif hasattr(v, \"value\"):\n            v = v.value\n        else:\n            break\n    return v\n\n\ndef _const(width, value):\n    ty = ir.IntegerType.get_signless(width)\n    if width == 32 and value > 0x7FFFFFFF:\n        value -= 2**32\n    return _arith.ConstantOp(ty, ir.IntegerAttr.get(ty, value)).result\n\n\ndef _i32_offset(offset):\n    if isinstance(offset, int):\n        return _const(32, offset)\n    offset = _unwrap(offset)\n    ot, i32 = offset.type, ir.IntegerType.get_signless(32)\n    if isinstance(ot, ir.IntegerType):\n        if ot.width == 32:\n            return offset\n        op = _arith.TruncIOp if ot.width > 32 else _arith.ExtSIOp\n        return op(i32, offset).result\n    return _arith.IndexCastOp(i32, offset).result\n\n\ndef _rsrc_from_addr(addr_i64, *, num_records_bytes):\n    \"\"\"The buffer resource of num_records_bytes bytes at a raw device address.\"\"\"\n    base = _llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr\"), _unwrap(addr_i64)).result\n    if isinstance(num_records_bytes, int):\n        records = _const(64, max(0, min(num_records_bytes, 0xFFFFFFFF)))\n    else:\n        records, i64 = _unwrap(num_records_bytes), ir.IntegerType.get_signless(64)\n        if not (isinstance(records.type, ir.IntegerType) and records.type.width == 64):\n            op = _arith.IndexCastOp if isinstance(records.type, ir.IndexType) else _arith.ExtSIOp\n            records = op(i64, records).result\n    return _rocdl_ods.MakeBufferRsrcOp(\n        ir.Type.parse(\"!llvm.ptr<8>\"), base, _const(16, 0), records, _const(32, _RSRC_FLAGS)\n    ).result\n\n\ndef _buffer_load(rsrc, offset, soffset_bytes):\n    \"\"\"4 nontemporal dwords at a dword offset.\"\"\"\n    ty = fx.Int32.ir_type\n    off = _arith.MulIOp(_i32_offset(offset), _const(32, 4)).result\n    aux = ir.IntegerAttr.get(ir.IntegerType.get_signless(32), NT)\n    return _rocdl_ods.RawPtrBufferLoadOp(\n        ir.VectorType.get([4], ty), rsrc, off, _i32_offset(soffset_bytes), aux=aux\n    ).result\n\n\ndef _buffer_store(data, rsrc, offset, mask):\n    \"\"\"data at a dword offset; a masked-off lane writes past the buffer (dropped).\"\"\"\n    off = _arith.MulIOp(_i32_offset(offset), _const(32, 4)).result\n    off = _arith.SelectOp(_unwrap(mask), off, _const(32, 0x7FFFFFFF)).result\n    _rocdl_ods.RawPtrBufferStoreOp(_unwrap(data), _unwrap(rsrc), off, _const(32, 0))\n\n\ndef _lds_ptr(byte_addr):\n    return _llvm.inttoptr(ir.Type.parse(\"!llvm.ptr<3>\"), _unwrap(fx.Int64(byte_addr)))\n\n\ndef _barrier():\n    _llvm.inline_asm(None, [], \"s_barrier\", \"~{memory}\", has_side_effects=True)\n\n\n@functools.cache\ndef compile_wo(n: int, k: int, mt: int, nwn: int, ng: int, depth: int, ring: int):\n    assert n % 16 == 0 and k % KB == 0, (n, k)\n    NBK = k // KB\n    NSTEP = NBK * 4\n    NGT = n // 16\n    NTILES = (NGT + nwn * ng - 1) // (nwn * ng)\n    PER = ((NTILES + 7) // 8) * 8\n    R = max(2, min(ring, NBK + 1))\n    XD = 4 * mt\n    XPW = (XD + nwn - 1) // nwn\n    SLOT = 4096 * mt\n    LDS = R * SLOT\n    D = min(depth, NSTEP)\n    assert LDS + 16 <= LDS_MAX and 64 * nwn <= 1024 and (XPW * (R - 1) + D * ng) <= 63, (LDS, XPW, D, ng)\n    name = f\"ergo_attn_wo_n{n}_k{k}_mt{mt}_wn{nwn}_ng{ng}_d{D}_r{R}\"\n\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Uint8, LDS, 16]\n\n    @flyc.kernel(name=name, known_block_size=[64 * nwn, 1, 1])\n    def kernel(arg_x: fx.Int64, arg_w: fx.Int64, arg_y: fx.Int64, i32_m: fx.Int32):\n        tx, bid = fx.thread_idx.x, fx.block_idx.x\n        smem = fx.SharedAllocator().allocate(Shared).peek()\n        lane = tx % 64\n        wave = fx.Int32(fx.rocdl.readfirstlane(T.i32, tx // 64))\n        l16, g4 = lane % 16, lane // 16\n        mtile = bid // PER\n        b8 = bid % PER\n        valid = b8 < NTILES\n        ntile = valid.select(b8, fx.Int32(NTILES - 1))\n        m0 = mtile * (16 * mt)\n\n        xr = _rsrc_from_addr(arg_x, num_records_bytes=i32_m * (k * 2))\n        wr = _rsrc_from_addr(arg_w, num_records_bytes=n * k * 2)\n        lds_base = fx.Int32(fx.ptrtoint(smem.buf.ptr))\n\n        gg = [(ntile * nwn + wave) * ng + gi for gi in range_constexpr(ng)]\n        w_off = [((gg[gi] < NGT) & valid).select(gg[gi] * (k // 32) * 256 + lane * 4, fx.Int32(0x1FFFFFF0))\n                 for gi in range_constexpr(ng)]  # fmt: skip\n\n        x_src, x_dst = [], []\n        for q in range_constexpr(XPW):\n            j = wave + q * nwn\n            j = (j < XD).select(j, fx.Int32(XD - 1))\n            rl = j * 4 + lane // 16\n            row = m0 + rl\n            row = (row < i32_m).select(row, i32_m - 1)\n            x_src.append(row * (k * 2) + ((lane % 16) ^ (rl % 16)) * 16)\n            x_dst.append(j * 1024)\n\n        aux_x = ir.IntegerAttr.get(ir.IntegerType.get_signless(32), 0)\n        log = []\n\n        def _sb():\n            fx.rocdl.sched_barrier(0)\n\n        def issue_x(r):\n            for q in range_constexpr(XPW):\n                d = fx.Int32(fx.rocdl.readfirstlane(T.i32, lds_base + (r % R) * SLOT + x_dst[q]))\n                lp = fx.to_llvm_ptr(fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Shared), fx.Int64(d)))\n                _rocdl_ods.raw_ptr_buffer_load_async_lds(\n                    xr, lp, fx.Int32(16).ir_value(), fx.Int32(x_src[q]).ir_value(), fx.Int32(r * 256).ir_value(),\n                    fx.Int32(0).ir_value(), aux=aux_x)  # fmt: skip\n                log.append((\"x\", r))\n            _sb()\n\n        wregs = {}\n\n        def issue_w(t):\n            r, j = t // 4, t % 4\n            wregs[t] = [_buffer_load(wr, w_off[gi], (r * 4 + j) * 1024) for gi in range_constexpr(ng)]\n            for _ in range_constexpr(ng):\n                log.append((\"w\", t))\n            _sb()\n\n        rd_off = [[(mi * 16 + l16) * 256 + ((j * 4 + g4) ^ l16) * 16 for mi in range_constexpr(mt)]\n                  for j in range_constexpr(4)]  # fmt: skip\n\n        def read_x(r, j):\n            return [Vec(_llvm.load(T.vec(4, T.i32), _lds_ptr(lds_base + (r % R) * SLOT + rd_off[j][mi]), alignment=16))\n                    for mi in range_constexpr(mt)]  # fmt: skip\n\n        def wait_x(r):\n            last = max(i for i, e in enumerate(log) if e == (\"x\", r))\n            fx.rocdl.s_waitcnt(lgkmcnt=0, vmcnt=min(63, len(log) - 1 - last))\n\n        acc = [[Vec.filled(4, 0.0, fx.Float32) for _ in range_constexpr(mt)] for _ in range_constexpr(ng)]\n\n        for r in range_constexpr(min(R - 1, NBK)):\n            issue_x(r)\n        for t in range_constexpr(D):\n            issue_w(t)\n        for r in range_constexpr(NBK):\n            wait_x(r)\n            _barrier()\n            _sb()\n            if r + R - 1 < NBK:\n                issue_x(r + R - 1)\n            xv = read_x(r, 0)\n            _sb()\n            for j in range_constexpr(4):\n                t = r * 4 + j\n                if t + D < NSTEP:\n                    issue_w(t + D)\n                xn = read_x(r, j + 1) if j < 3 else None\n                _sb()\n                wv = wregs.pop(t)\n                for gi in range_constexpr(ng):\n                    for mi in range_constexpr(mt):\n                        acc[gi][mi] = Vec(fx.rocdl.mfma_f32_16x16x32_bf16(\n                            Vec.make_type(4, fx.Float32),\n                            [Vec(wv[gi]).bitcast(fx.BFloat16), xv[mi].bitcast(fx.BFloat16), acc[gi][mi], 0, 0, 0]))  # fmt: skip\n                _sb()\n                xv = xn\n\n        yr = _rsrc_from_addr(arg_y, num_records_bytes=i32_m * (n * 2))\n        for gi in range_constexpr(ng):\n            nn = gg[gi] * 16 + g4 * 4\n            for mi in range_constexpr(mt):\n                mm = m0 + mi * 16 + l16\n                pk = Vec(acc[gi][mi]).to(fx.BFloat16).bitcast(fx.Int32)\n                _buffer_store(pk, yr, mm * (n // 2) + nn // 2, valid & (gg[gi] < NGT) & (mm < i32_m))\n\n    @flyc.jit\n    def launch(arg_x: fx.Int64, arg_w: fx.Int64, arg_y: fx.Int64, i32_m: fx.Int32, i32_mtiles: fx.Int32,\n               stream: fx.Stream):  # fmt: skip\n        kernel(arg_x, arg_w, arg_y, i32_m).launch(grid=(PER * i32_mtiles, 1, 1), block=(64 * nwn, 1, 1), stream=stream)\n\n    launch.compile_hints = PRELOAD_HINTS\n    return launch\n\n\ndef _run(exe, *args):\n    \"\"\"The first call compiles (and launches), later ones launch the compiled function.\"\"\"\n    cf = getattr(exe, \"_cf\", None)\n    if cf is None:\n        exe._cf = flyc.compile(exe, *args)\n    else:\n        cf(*args)\n\n\ndef run(*, x, weight, storage, out):\n    # storage: vLLM's (\"ergo_vllm\"), the only one this kernel's schemas name: wo packed\n    m, k = x.shape\n    n = weight.shape[0]\n    assert x.dtype == weight.dtype == out.dtype == torch.bfloat16 and weight.shape == (n, k) and out.shape == (m, n)\n    assert x.is_contiguous() and weight.is_contiguous() and out.is_contiguous() and m <= MAX_ROWS, m\n    if m == 0:\n        return\n    mt, wn, ng, depth, ring = next(tile for rows, tile in TILES if m <= rows)\n    exe = compile_wo(n, k, mt, wn, ng, depth, ring)\n    _run(exe, x.data_ptr(), weight.data_ptr(), out.data_ptr(), m, -(-m // (16 * mt)), torch.cuda.current_stream())\n"
+      }
+    ]
+  }
+}

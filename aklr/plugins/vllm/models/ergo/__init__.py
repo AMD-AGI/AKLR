@@ -4,6 +4,7 @@
 """Ergo on ROCm (vLLM's ``models/ergo/amd``) with DSpark speculation."""
 
 from aklr.plugins.vllm.models.ergo import (
+    attn_wo,
     boundary_router,
     boundary_rows,
     draft_cache_shard,
@@ -18,6 +19,7 @@ from aklr.plugins.vllm.models.ergo import (
 )
 
 __all__ = [
+    "attn_wo",
     "boundary_router",
     "boundary_rows",
     "draft_cache_shard",

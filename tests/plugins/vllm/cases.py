@@ -855,6 +855,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"has_rope": True},
         layout_variant_name="ergo_vllm",
     ),
+    # Ergo's attention wo shrunk: fourteen rows of one 128-wide head into a 1024-wide hidden, wo packed as vLLM holds it
+    PointSpec(
+        contract_id="ergo_attn_wo@1.0",
+        axes={"n_rows": 14, "attn_width": 128, "hidden_size": 1024},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="ergo_vllm",
+    ),
     # Ergo's draft layer MLP shrunk: six rows of a 256-wide hidden, an intermediate of 64
     PointSpec(
         contract_id="ergo_draft_mlp@1.0",
