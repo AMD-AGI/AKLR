@@ -88,7 +88,8 @@ def ergo(monkeypatch):
     monkeypatch.setattr(torch.cuda, "current_stream", lambda: current[-1])
     monkeypatch.setattr(torch.cuda, "stream", stream)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    monkeypatch.setattr(torch.Tensor, "record_stream", lambda self, s: None)
+    # the route frees its blocks in stream order; a record_stream block is reused by no later block of a step
+    monkeypatch.setattr(torch.Tensor, "record_stream", lambda self, s: pytest.fail("record_stream"))
     monkeypatch.setattr(prefill_overlap, "MIN_ROWS", 8)
     monkeypatch.setattr(prefill_overlap, "FOUR_BLOCKS_ROWS", 32)
     monkeypatch.setenv("ROCPROFILER_QUEUE_INTERPOSITION", "1")

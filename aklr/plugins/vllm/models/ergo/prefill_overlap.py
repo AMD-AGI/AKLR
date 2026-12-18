@@ -168,6 +168,11 @@ def _layer(self, positions, residual, attention_input, next_norm, next_input=Non
     compute.wait_stream(main)
     boundary.wait_stream(main)
     attended = []
+    # the blocks' tensors another stream reads, freed once vLLM's stream has waited for both (below), not by
+    # record_stream: the host queues all the layers ahead of the GPU, so a record_stream block is reused by no later
+    # block of the step (12-18, s2: 3 tensors x 4 blocks x 63 layers, 85 GiB more of torch's reservation than vLLM's
+    # 15 at warm-up); freed here, the compute's stream reuses them in its own order after its wait on vLLM's stream
+    held = []
     with torch.cuda.stream(compute):
         for block in rows:
             partial = attention.akr.wo_proj(attention, core[block])
@@ -176,8 +181,8 @@ def _layer(self, positions, residual, attention_input, next_norm, next_input=Non
                 boundary.wait_event(ready)
                 comm.allreduce_residual_norm(partial, residual[block], *attn_args, residual_out=mid[block],
                                              next_input=ffn_input[block])  # fmt: skip
-                partial.record_stream(boundary)
                 attended.append(boundary.record_event())
+            held.append(partial)
         shared_scale = ffn.shared_expert_output_norm.scale
         _AUX.append(aux)
         try:
@@ -190,12 +195,12 @@ def _layer(self, positions, residual, attention_input, next_norm, next_input=Non
                     comm.allreduce_residual_norm(routed, mid[block], *ffn_args, shared=shared,
                                                  shared_scale=shared_scale, residual_out=out[block],
                                                  next_input=next_input[block])  # fmt: skip
-                    routed.record_stream(boundary)
-                    shared.record_stream(boundary)
+                held += (routed, shared)
         finally:
             _AUX.pop()
     main.wait_stream(compute)
     main.wait_stream(boundary)
+    held.clear()
     return out, next_input
 
 
