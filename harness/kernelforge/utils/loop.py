@@ -93,7 +93,8 @@ def program_addendum(record: dict, *, paired: bool) -> str:
         "tlx": "\n- The kernel is written in TLX: Triton plus its low-level extension, triton.language.extra.tlx. The "
         "Triton pages apply, and the TLX skill covers what the extension adds. Use TLX for the main compute on every "
         "workload, small M included; use plain Triton only for trivial helpers. The TLX rule: a round is kept only when "
-        "the entry reaches a @triton.jit kernel that uses tlx ops, and calls no library compute (a torch GEMM, "
+        "the entry launches (kernel[grid](...)) a @triton.jit kernel that calls TLX ops, such as tlx.local_alloc, "
+        "tlx.async_load, tlx.local_load or tlx.warp_pipeline_stage, and calls no library compute (a torch GEMM, "
         "convolution or attention, or an aiter op).",
     }.get(record.get("kernel_backend"), "")
     knowledge = (

@@ -298,9 +298,9 @@ FAKE_TRITON = {
 }
 TLX_FASTER = (
     '"""TLX."""\nimport triton\nimport triton.language.extra.tlx as tlx\n\n\n@triton.jit\ndef _k(x):\n'
-    "    return tlx.local_alloc(x)\n\n\ndef run(*, a, out):\n    _k(a)\n\n\n" + FASTER
+    "    return tlx.local_alloc(x)\n\n\ndef run(*, a, out):\n    _k[(1,)](a)\n\n\n" + FASTER
 )
-TRITON_FASTER = '"""Triton."""\nimport triton\n\n\n@triton.jit\ndef _k(x):\n    return x\n\n\ndef run(*, a, out):\n    _k(a)\n\n\n' + FASTER
+TRITON_FASTER = '"""Triton."""\nimport triton\n\n\n@triton.jit\ndef _k(x):\n    return x\n\n\ndef run(*, a, out):\n    _k[(1,)](a)\n\n\n' + FASTER
 
 
 @pytest.fixture
@@ -323,8 +323,10 @@ def test_a_tlx_campaign_keeps_only_a_kernel_whose_entry_reaches_tlx(tlx_task: Pa
     assert "[tlx-rule] active" in ran.output
     rounds = [json.loads(line) for line in (tlx_task / "forge_experiments/kernelforge/rounds.jsonl").read_text().split("\n") if line]
     assert [entry["kept"] for entry in rounds] == [False, True]
-    assert "TLX rule: kernel.py::run reaches no TLX kernel (its @triton.jit kernels: _k)" in rounds[0]["revert_reason"]
-    assert "[GATE] TLX rule: kernel.py::run reaches no TLX kernel" in seen[-1]
+    assert "TLX rule: kernel.py::run launches no kernel that calls a TLX op (the kernels it launches: _k)" in (
+        rounds[0]["revert_reason"]
+    )
+    assert "[GATE] TLX rule: kernel.py::run launches no kernel that calls a TLX op" in seen[-1]
     assert "a round is kept only when" in seen[0]
 
 

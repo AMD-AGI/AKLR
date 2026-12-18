@@ -38,7 +38,8 @@ class AklrIterationLoop(IterationLoop):
         self.tlx_rule = self.ic.backend == "tlx"
         if self.tlx_rule:
             print(
-                "[tlx-rule] active: a round is kept only when the entry reaches a TLX kernel and no library compute"
+                "[tlx-rule] active: a round is kept only when the entry launches a kernel that calls a TLX op and calls "
+                "no library compute"
             )
 
     def round_number(self, local: int) -> int:

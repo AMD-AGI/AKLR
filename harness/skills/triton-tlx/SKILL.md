@@ -21,8 +21,10 @@ The [kernel language](../aklr-kernel-rules/languages.md#triton-and-gluon) stays 
 - Tune the TLX kernel for small shapes (tile size, split-K, direct loads).
   Do not send small shapes to a plain-Triton kernel.
 - Use plain Triton only for trivial helpers: elementwise work, casts, small reductions and setup.
-- forge-loop keeps a round only when the entry reaches a `@triton.jit` kernel that uses `tlx.*`
-  and calls no library compute (a torch GEMM, convolution or attention, or an aiter op).
+- forge-loop keeps a round only when the entry launches a `@triton.jit` kernel with `kernel[grid]`
+  that calls TLX ops, such as `tlx.local_alloc`, `tlx.async_load`, `tlx.local_load` or `tlx.warp_pipeline_stage`.
+  Utilities such as `tlx.dtype_of` do not count.
+  The entry must also call no library compute (a torch GEMM, convolution or attention, or an aiter op).
 
 Use TLX when a trace or the generated code shows a schedule or layout problem.
 For a launch limit, too few programs or excess global traffic, use the
