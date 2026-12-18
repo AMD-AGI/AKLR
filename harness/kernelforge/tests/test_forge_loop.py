@@ -230,6 +230,15 @@ def test_a_loop_that_finds_nothing_more_ends_as_a_plateau(workspace: Path, scrip
     assert _shepherd_ending(workspace) == "directions_exhausted"
 
 
+def test_a_gain_above_the_measured_noise_is_kept_however_small(workspace: Path, scripted):
+    edits, seen = scripted
+    edits += ['TIMES = {"m=8": 0.985, "m=16": 1.97}\nCORRECT = True\n', None]
+    ran = _start(workspace, "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["kept"] == 1
+    assert "[TIMING] The last candidate: 3 pairs beside the kept kernel, mean 1.0152x" in seen[2]
+
+
 def test_the_run_state_reads_as_crashed_while_the_loop_runs(workspace: Path, scripted, monkeypatch):
     def crash(*args, **kwargs):
         raise RuntimeError("the engine crashed")

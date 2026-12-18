@@ -23,7 +23,15 @@ from pathlib import Path
 from kernelforge.utils.agent_session import provider_of
 from kernelforge.utils.campaign import Campaign, OperatorInbox
 from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_card
-from kernelforge.utils.timing import git, load_anchor, load_presentation, run_git, tree_of
+from kernelforge.utils.timing import (
+    MAX_PAIRS,
+    NULL_PAIRS,
+    git,
+    load_anchor,
+    load_presentation,
+    run_git,
+    tree_of,
+)
 
 ADAPTER = Path(__file__).resolve().with_name("driver_adapter.py")
 FELLOWS = {
@@ -82,8 +90,8 @@ def program_addendum(record: dict, *, paired: bool) -> str:
     files = ", ".join(record["source_files"])
     skills = "\n".join(f"- {Path(path) / 'SKILL.md'}" for path in record.get("skill_dirs") or [])
     judged = (
-        "Each candidate is timed in pairs beside the kernel kept so far and is kept only when it is faster by more "
-        f"than {NOISE_FLOOR_PCT:g}%."
+        "Each candidate is timed in pairs beside the kernel kept so far, each pair in a random order, and is kept "
+        "only when the pairs show it faster, at 95% confidence, by more than two runs of the kept kernel differ."
         if paired
         else f"A candidate is kept only when it is faster than the kernel kept so far by more than {NOISE_FLOOR_PCT:g}%."
     )
@@ -141,6 +149,7 @@ class RoundAgent:
         self.reads_this_call: list[str] = []
         self.no_candidate_status = ""
         self.last_rewrite_reason = ""
+        self.benches_seen = len(campaign.benches())
 
     async def pick_card(self) -> bool:
         """Move to a free card of the pool when the current one is taken; False when ``.stop`` came while every
@@ -170,6 +179,9 @@ class RoundAgent:
                 "operator_message_consumed", iter=number, name=message.name, text=message.text
             )
         lines = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        timed = self.campaign.benches()[self.benches_seen :]
+        self.benches_seen += len(timed)
+        lines += [f"[TIMING] The last candidate: {entry['paired']}" for entry in timed if "paired" in entry]
         lines.append(
             f"[LESSON] This is round {number}; write its lesson to {self.campaign.lesson_path(number)}"
         )
@@ -318,7 +330,9 @@ def _environment(settings: LoopSettings, campaign: Campaign, record: dict) -> No
             "AKLR_FORGE_TIMEOUT": str(settings.bench_timeout_sec),
             "AKLR_FORGE_INCUMBENT": "",
             "AKLR_FORGE_INCUMBENT_MS": "",
-            "FORGE_BENCH_TIMEOUT_SEC": str(settings.bench_timeout_sec * (2 * pairs + 1) + 120),
+            "FORGE_BENCH_TIMEOUT_SEC": str(
+                settings.bench_timeout_sec * (2 * (NULL_PAIRS + MAX_PAIRS) + 1 if pairs else 1) + 120
+            ),
         }
     )
     if settings.gpu_target:
@@ -349,7 +363,8 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
         max_iterations=10**9,
         max_time_hours=settings.max_hours,
         time_per_iteration_sec=ROUND_SEC,
-        noise_floor_pct=NOISE_FLOOR_PCT,
+        # Paired, the driver adapter judges a candidate: only one it kept reports a time under the kept kernel's.
+        noise_floor_pct=0.0 if settings.paired_keep else NOISE_FLOOR_PCT,
         git_branch=record["git_branch"],
         workspace_dir=str(workspace),
         decision_workspace=str(campaign.state),

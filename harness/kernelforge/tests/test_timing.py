@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import random
 import time
 from pathlib import Path
 
@@ -59,3 +60,42 @@ def test_paired_timing_starts_no_run_past_its_deadline(tmp_path: Path):
     driver.write_text('print("case_ms: m=16 2.0")\n')
     with pytest.raises(timing.TimingError, match="deadline"):
         timing.time_pairs(driver, driver, pairs=1, warmup=1, iters=1, deadline=time.monotonic() - 1)
+
+
+# Each run of either kernel reads 6% slow every other time: the noise a 1.5% gain is lost in.
+NOISY = """
+import sys
+from pathlib import Path
+runs = Path(sys.argv[0]).with_name("runs")
+n = int(runs.read_text()) if runs.is_file() else 0
+runs.write_text(str(n + 1))
+print(f"case_ms: m=16 {SCALE * (1.06 if n % 2 else 1.0)}")
+"""
+FAILS_ONCE = """
+import sys
+from pathlib import Path
+failed = Path(sys.argv[0]).with_name("failed")
+if not failed.is_file():
+    failed.touch()
+    sys.exit(1)
+print("case_ms: m=16 2.0")
+"""
+
+
+def _run() -> dict:
+    return {"rng": random.Random(0), "warmup": 1, "iters": 1, "deadline": time.monotonic() + 120, "timeout": 30}
+
+
+def test_a_gain_inside_the_kept_kernels_own_noise_is_not_kept(tmp_path: Path):
+    for name, scale in (("kept", 1.0), ("candidate", 0.985)):
+        (tmp_path / f"{name}.py").write_text(f"SCALE = {scale}\n" + NOISY)
+    run = _run()
+    floor = timing.null_floor(tmp_path / "kept.py", **run)
+    verdict = timing.paired_keep(tmp_path / "candidate.py", tmp_path / "kept.py", pairs=3, floor=floor, **run)
+    assert floor > 0.02 and not verdict["kept"]
+
+
+def test_a_run_that_fails_is_timed_again_in_a_fresh_process(tmp_path: Path):
+    driver = tmp_path / "driver.py"
+    driver.write_text(FAILS_ONCE)
+    assert timing.paired_keep(driver, driver, pairs=2, floor=0.0, **_run())["scores"] == [1.0, 1.0]
