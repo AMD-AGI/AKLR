@@ -19,7 +19,7 @@ from utils.gh import repo_url
 from utils.report import HOME, LANGS, commit_link, header, render_document, run_link, tr
 from utils.site import group_key
 
-from mono.config import MODES, SCHEMA, SIDES, group_path
+from mono.config import MODES, SCHEMA, SIDES, SWEEP_ERROR, group_path
 
 THROUGHPUT = "tput_per_gpu"
 INTERACTIVITY = INTERACTIVITY_METRIC
@@ -351,6 +351,8 @@ def build(plan: Path, results_dir: Path, out: Path, run_url: str | None) -> dict
             except (OSError, ValueError, KeyError, TypeError) as error:
                 item = {**item, "error": f"unreadable results: {type(error).__name__}: {error}"}
                 results = None
+        if results is None and (note := results_dir / relative / SWEEP_ERROR).is_file():
+            item = {**item, "error": item.get("error") or note.read_text().strip()}
         row = entry(item, results, run_url)
         if results is not None:
             (out / relative).mkdir(parents=True, exist_ok=True)
