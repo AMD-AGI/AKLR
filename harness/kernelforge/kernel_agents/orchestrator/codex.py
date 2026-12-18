@@ -1346,7 +1346,8 @@ _DETERMINISTIC_EXECUTABLES = {
     "rocprofv3",
 }
 _DETERMINISTIC_SCRIPT_PATTERNS = (
-    re.compile(r"(^|[/_-])bench(mark)?([_.-]|$)", re.IGNORECASE),
+    # A bench.jsonl/.json/.csv path is the loop's timing data, not a bench script.
+    re.compile(r"(^|[/_-])bench(mark)?(?!\.(jsonl?|csv)\b)([_.-]|$)", re.IGNORECASE),
     re.compile(r"(^|/)test_[^/]*\.py$", re.IGNORECASE),
     re.compile(r"(^|/)verify_[^/]*\.py$", re.IGNORECASE),
     re.compile(r"(^|/)run_in_container\.sh$", re.IGNORECASE),
