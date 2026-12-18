@@ -463,6 +463,47 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_index_heads": 4},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's block index, decode: four requests over a 4096-token table, 32 blocks a full one
+    PointSpec(
+        contract_id="minimax_decode_index_topk@1.0",
+        axes={"n_rows": 4, "head_dim": 128, "n_slots": 8192, "max_reqs": 6, "max_kv_len": 4096, "topk": 16},
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "seq_lens": "int64",
+            "slot_ids": "int64",
+            "out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # its prefill: 96 new tokens of three requests, the first a chunk of a 3000-token sequence
+    PointSpec(
+        contract_id="minimax_prefill_index_topk@1.0",
+        axes={
+            "n_tokens": 96,
+            "batch": 3,
+            "n_offsets": 4,
+            "head_dim": 128,
+            "n_slots": 8192,
+            "max_reqs": 5,
+            "max_kv_len": 3000,
+            "topk": 16,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "slot_ids": "int64",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "prefix_lens": "int32",
+            "out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent MoE shrunk: 32 routed experts of latent size 256 in their
     # gate-up-interleaved layout, as sglang holds them for aiter's a8w4 path
     PointSpec(

@@ -1,0 +1,499 @@
+{
+  "schema_version": 5,
+  "name": "minimax_decode_index_topk_head_dim128_topk16",
+  "contract_id": "minimax_decode_index_topk@1.0",
+  "description": "MiniMax-M3's sparse-attention block index for decode rows, as sglang 1.0.0's flash_decode_with_topk_idx computes it for the index head (block 128, top 16, no init block, one local block, max scores, no index value): row r is request slot_ids[r]'s next token, and sees its first seq_lens[r] keys, the slots req_to_token[slot_ids[r]] names. A row's blocks are its keys 128 at a time; block b's score is the most q . k of a key in it the row sees (bf16 q, fp8 k, the same up to a positive scale as sglang's sm_scale * log2e * max). Its last block (the one it is in) is selected first, then the highest of the others (ties: the lower block), 16 in all; a row of at most 16 blocks takes them all. out holds the blocks ascending, then -1. Where two float32 accumulations can rank two blocks either way (scores within 2 * head_dim * 2^-24 * |q| * the larger |k| of each block), the choice between them is the kernel's.",
+  "op_type": "minimax_sparse_indexer",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Decode rows: a request each."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Values of the index head."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the index-K pool."
+    },
+    "max_reqs": {
+      "type": "var",
+      "description": "Request slots of the table."
+    },
+    "topk": {
+      "type": "const",
+      "value": 16,
+      "description": "Blocks a row selects."
+    },
+    "max_kv_len": {
+      "type": "var",
+      "description": "Table width: the longest context."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        1,
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query: normed and RoPE'd, one head."
+    },
+    "k_cache": {
+      "shape": [
+        "n_slots",
+        1,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's index keys, a slot a token: fp8 e4m3, unscaled (sglang's gfx950 default, SGLANG_OPT_MINIMAX_M3_FP8_INDEX_CACHE, stored at a unit scale)."
+    },
+    "req_to_token": {
+      "shape": [
+        "max_reqs",
+        "max_kv_len"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request slot's key slot per position (sglang's page size 1: any slot)."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_kv_len",
+        "draw_lo": "max_kv_len // 2",
+        "draw_hi": "max_kv_len"
+      },
+      "description": "Each row's context length, the table's width at most; drawn as long contexts, at least half the table."
+    },
+    "slot_ids": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "max_reqs - 1",
+        "distinct": true
+      },
+      "description": "Each row's request slot, distinct."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        1,
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Each row's 16 blocks, ascending, then -1."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 1,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.443,
+      "microseconds": 7.76
+    },
+    {
+      "axes": {
+        "n_rows": 1,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.693,
+      "microseconds": 8.72
+    },
+    {
+      "axes": {
+        "n_rows": 1,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 131072
+      },
+      "accuracy": "passed",
+      "speedup": 1.062,
+      "microseconds": 14.7
+    },
+    {
+      "axes": {
+        "n_rows": 2,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.47,
+      "microseconds": 8.18
+    },
+    {
+      "axes": {
+        "n_rows": 2,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.653,
+      "microseconds": 10.1
+    },
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.07,
+      "microseconds": 4.52
+    },
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.504,
+      "microseconds": 8.96
+    },
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.865,
+      "microseconds": 13.2
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.118,
+      "microseconds": 4.53
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.101,
+      "microseconds": 10.4
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.352,
+      "microseconds": 17.5
+    },
+    {
+      "axes": {
+        "n_rows": 16,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.26,
+      "microseconds": 4.49
+    },
+    {
+      "axes": {
+        "n_rows": 16,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.196,
+      "microseconds": 13.0
+    },
+    {
+      "axes": {
+        "n_rows": 16,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.303,
+      "microseconds": 24.6
+    },
+    {
+      "axes": {
+        "n_rows": 24,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.173,
+      "microseconds": 4.48
+    },
+    {
+      "axes": {
+        "n_rows": 24,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.157,
+      "microseconds": 15.0
+    },
+    {
+      "axes": {
+        "n_rows": 24,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.2,
+      "microseconds": 34.1
+    },
+    {
+      "axes": {
+        "n_rows": 32,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.257,
+      "microseconds": 4.37
+    },
+    {
+      "axes": {
+        "n_rows": 32,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.219,
+      "microseconds": 16.8
+    },
+    {
+      "axes": {
+        "n_rows": 32,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.271,
+      "microseconds": 38.9
+    },
+    {
+      "axes": {
+        "n_rows": 64,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.251,
+      "microseconds": 4.39
+    },
+    {
+      "axes": {
+        "n_rows": 64,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.142,
+      "microseconds": 26.1
+    },
+    {
+      "axes": {
+        "n_rows": 64,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.218,
+      "microseconds": 67.1
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.214,
+      "microseconds": 4.52
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.102,
+      "microseconds": 39.1
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.126,
+      "microseconds": 117.0
+    },
+    {
+      "axes": {
+        "n_rows": 128,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.227,
+      "microseconds": 4.51
+    },
+    {
+      "axes": {
+        "n_rows": 128,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.129,
+      "microseconds": 39.9
+    },
+    {
+      "axes": {
+        "n_rows": 128,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.131,
+      "microseconds": 127.0
+    },
+    {
+      "axes": {
+        "n_rows": 256,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.198,
+      "microseconds": 4.62
+    },
+    {
+      "axes": {
+        "n_rows": 256,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.108,
+      "microseconds": 68.4
+    },
+    {
+      "axes": {
+        "n_rows": 256,
+        "n_slots": 1048576,
+        "max_reqs": 512,
+        "max_kv_len": 65536
+      },
+      "accuracy": "passed",
+      "speedup": 1.118,
+      "microseconds": 237.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MiniMax-M3's sparse-attention block index for decode rows on gfx950: each row's 128-key block\nscores over the fp8 index K, then its top 16 blocks.\n\nThe score launch splits every row's blocks past the sixteenth evenly over a fixed grid, each program\nwalking its slice of the rows' blocks and storing each block's highest q . k (the row's last block\nforced first) into a float32 scratch. The selection launch takes a row a program: a row of at most\n16 blocks takes them all; any other finds the 16th highest score, keeps the blocks above it and the\nlowest-numbered of those equal to it, and stores them ascending.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _block_scores(\n    Q,\n    K,\n    R2T,\n    SEQ,\n    SID,\n    S,\n    stride_r2t,\n    width,\n    n_rows,\n    TOPK: tl.constexpr,\n    BLOCK: tl.constexpr,\n    HEAD_DIM: tl.constexpr,\n    ROWS: tl.constexpr,\n    TILE: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    programs = tl.num_programs(0)\n    r = tl.arange(0, ROWS)\n    seqs = tl.load(SEQ + r, mask=r < n_rows, other=0).to(tl.int32)\n    blocks = (seqs + BLOCK - 1) // BLOCK\n    blocks = tl.where(blocks > TOPK, blocks, 0)\n    ends = tl.cumsum(blocks, axis=0)\n    total = tl.sum(blocks, axis=0)\n    share = tl.cdiv(total, programs)\n    g = pid * share\n    g_end = tl.minimum(g + share, total)\n    d = tl.arange(0, HEAD_DIM)\n    n = tl.arange(0, TILE)\n    PER_TILE: tl.constexpr = TILE // BLOCK\n    while g < g_end:\n        row = tl.sum((ends <= g).to(tl.int32), axis=0)\n        row_end = tl.sum(tl.where(r == row, ends, 0), axis=0)\n        row_blocks = tl.sum(tl.where(r == row, blocks, 0), axis=0)\n        row_start = row_end - row_blocks\n        seq = tl.load(SEQ + row).to(tl.int32)\n        sid = tl.load(SID + row).to(tl.int64)\n        q = tl.load(Q + row * HEAD_DIM + d).to(tl.float32)\n        j0 = g - row_start\n        j1 = tl.minimum(g_end, row_end) - row_start\n        stop = tl.minimum(seq, j1 * BLOCK)\n        next_pos = j0 * BLOCK + n\n        next_mask = next_pos < stop\n        next_slot = tl.load(R2T + sid * stride_r2t + next_pos, mask=next_mask, other=0).to(tl.int64)\n        for t in range(j0 * BLOCK, j1 * BLOCK, TILE):\n            mask = next_mask\n            slot = next_slot\n            next_pos = t + TILE + n\n            next_mask = next_pos < stop\n            next_slot = tl.load(R2T + sid * stride_r2t + next_pos, mask=next_mask, other=0).to(tl.int64)\n            k = tl.load(K + slot[:, None] * HEAD_DIM + d[None, :], mask=mask[:, None], other=0.0).to(tl.float32)\n            s = tl.sum(k * q[None, :], axis=1)\n            s = tl.where(mask, s, float(\"-inf\"))\n            best = tl.max(tl.reshape(s, (PER_TILE, BLOCK)), axis=1)\n            blk = t // BLOCK + tl.arange(0, PER_TILE)\n            best = tl.where(blk == row_blocks - 1, 1e29, best)\n            tl.store(S + row * width + blk, best, mask=blk < j1)\n        g = row_start + j1\n\n\n@triton.jit\ndef _scores_at(S, idx, n_blocks):\n    valid = idx < n_blocks\n    s = tl.load(S + idx, mask=valid, other=float(\"-inf\"))\n    s = tl.where(s != s, float(\"-inf\"), s)\n    return tl.where(valid, s, float(\"-inf\")), valid\n\n\n@triton.jit\ndef _select(S, SEQ, OUT, width, TOPK: tl.constexpr, BLOCK: tl.constexpr, CHUNK: tl.constexpr):\n    row = tl.program_id(0)\n    seq = tl.load(SEQ + row).to(tl.int32)\n    n_blocks = (seq + BLOCK - 1) // BLOCK\n    o = tl.arange(0, TOPK)\n    out = OUT + row * TOPK\n    if n_blocks <= TOPK:\n        tl.store(out + o, tl.where(o < n_blocks, o, -1))\n        return\n    scores = S + row.to(tl.int64) * width\n    i = tl.arange(0, CHUNK)\n    if n_blocks <= CHUNK:\n        s, valid = _scores_at(scores, i, n_blocks)\n        thr = tl.min(tl.topk(s, TOPK), axis=0)\n        above = s > thr\n        tie = (s == thr) & valid\n        need = TOPK - tl.sum(above.to(tl.int32), axis=0)\n        sel = above | (tie & (tl.cumsum(tie.to(tl.int32), axis=0) <= need))\n        pos = tl.cumsum(sel.to(tl.int32), axis=0) - 1\n        tl.store(out + pos, i, mask=sel)\n    else:\n        best = tl.full((TOPK,), float(\"-inf\"), tl.float32)\n        for t in range(0, n_blocks, CHUNK):\n            s, valid = _scores_at(scores, t + i, n_blocks)\n            best = tl.topk(tl.join(best, tl.topk(s, TOPK)).reshape(2 * TOPK), TOPK)\n        thr = tl.min(best, axis=0)\n        n_above = tl.zeros((), tl.int32)\n        for t in range(0, n_blocks, CHUNK):\n            s, valid = _scores_at(scores, t + i, n_blocks)\n            n_above += tl.sum((s > thr).to(tl.int32), axis=0)\n        need = TOPK - n_above\n        base = tl.zeros((), tl.int32)\n        n_tie = tl.zeros((), tl.int32)\n        for t in range(0, n_blocks, CHUNK):\n            s, valid = _scores_at(scores, t + i, n_blocks)\n            above = s > thr\n            tie = (s == thr) & valid\n            sel = above | (tie & (n_tie + tl.cumsum(tie.to(tl.int32), axis=0) <= need))\n            pos = base + tl.cumsum(sel.to(tl.int32), axis=0) - 1\n            tl.store(out + pos, t + i, mask=sel)\n            base += tl.sum(sel.to(tl.int32), axis=0)\n            n_tie += tl.sum(tie.to(tl.int32), axis=0)\n\n\ndef run(*, q, k_cache, req_to_token, seq_lens, slot_ids, out):\n    n_rows = q.shape[0]\n    head_dim = q.shape[-1]\n    topk = out.shape[-1]\n    block = 128\n    width = triton.cdiv(req_to_token.shape[1], block)\n    scores = torch.empty((n_rows, width), device=q.device, dtype=torch.float32)\n    _block_scores[(1024,)](\n        q,\n        k_cache,\n        req_to_token,\n        seq_lens,\n        slot_ids,\n        scores,\n        req_to_token.stride(0),\n        width,\n        n_rows,\n        TOPK=topk,\n        BLOCK=block,\n        HEAD_DIM=head_dim,\n        ROWS=max(16, triton.next_power_of_2(n_rows)),\n        TILE=block,\n        num_warps=4,\n    )\n    _select[(n_rows,)](scores, seq_lens, out, width, TOPK=topk, BLOCK=block, CHUNK=512, num_warps=4)\n"
+      }
+    ]
+  }
+}
