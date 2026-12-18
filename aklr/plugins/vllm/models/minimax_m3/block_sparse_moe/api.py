@@ -13,7 +13,7 @@ all-reduce over the TP group. The route hands the first three to ``minimax_m3_mx
 share, and all-reduces it as vLLM's runner does; where vLLM's layer computes anything else, or the op declines, the
 route returns a ``FallbackReason`` and vLLM's forward runs. vLLM 0.35.0's MiniMax-M3 TP4 glue paths
 (``models/minimax_m3/amd/glue``), which take a decoder layer's MoE half before it calls this forward, refuse a model
-whose shared expert is fused, so with it fused every MoE layer comes here.
+whose shared expert is fused, and TP8 has none, so with it fused every MoE layer comes here at TP4 and TP8 alike.
 
 vLLM sizes its MoE workspace by what its experts ask for before it captures the decode graphs, and locks it then: a
 call the op serves asks for nothing, so until the lock each call first asks vLLM's workspace for what vLLM's own
