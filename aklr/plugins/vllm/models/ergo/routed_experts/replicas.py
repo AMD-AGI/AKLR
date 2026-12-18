@@ -7,7 +7,8 @@ vLLM prepares a MoE layer's experts for amd_kernels.
 vLLM hands each MoE layer's loaded experts to amd_kernels once (``AkrExperts.prepare``, from
 ``ErgoMoE._prepare_amd_kernels``). The route lets amd_kernels prepare them as before; then the ranks of the EP group
 agree (an all_gather on its CPU side) and, only if every rank's experts are ready for amd_kernels and are the
-contiguous block ``balance.py`` assumes, exchange the replicated experts: each rank sends every replicated expert of
+contiguous block ``balance.py`` assumes, the block of the rank's place in torch.distributed's default group (the rank
+``ergo_routed_experts_balanced`` takes), exchange the replicated experts: each rank sends every replicated expert of
 its own to the rank that also holds it, as amd_kernels reads it (the AITER-shuffled MXFP4 rows and their e8m0 scales,
 copied as they are) with its output norm scale, and keeps what it receives, in ``balance.replicas``' order. Otherwise
 no rank holds replicas of the layer. ``replicas_of`` finds a layer's replicas from the weights amd_kernels hands its
@@ -32,7 +33,8 @@ _REPLICAS: dict[int, Replicas] = {}  # by the data pointer of the layer's w1
 class Replicas:
     """A layer's replicas on this rank, ``balance.REPLICATED`` experts in ``balance.replicas(owner)``'s order, laid
     out as amd_kernels holds the rank's own: w1 ``[n, I, H / 2]``, w1_scale ``[n * I, H / 32]``, w2 ``[n, H, I / 2]``,
-    w2_scale ``[n * H, I / 32]``, and each expert's output norm scale, norm_scale ``[n, H]``."""
+    w2_scale ``[n * H, I / 32]``; and norm_scale ``[balance.LOCAL + n, H]``, the output norm scales of the rank's own
+    experts, then of its replicas, as ``ergo_routed_experts_balanced`` reads them."""
 
     owner: int
     w1: torch.Tensor
@@ -81,7 +83,7 @@ def exchange(w, norm_scale, owner: int, group) -> Replicas:
     for req in dist.batch_isend_irecv(ops):
         req.wait()
     w1, s1, w2, s2, norm = out
-    return Replicas(owner, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), norm)
+    return Replicas(owner, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), torch.cat((norm_scale, norm)))
 
 
 def agree(ready: bool, group) -> bool:
@@ -108,7 +110,7 @@ def _prepare(cls, moe, experts, reason):
         akr is not None
         and group.world_size == b.RANKS
         and akr.weights.w1.shape[0] == b.LOCAL
-        and akr.offset % b.LOCAL == 0
+        and akr.offset == b.LOCAL * dist.get_rank()  # the balanced op's rank: its default-group rank
     )
     if agree(ready, group.cpu_group):
         _REPLICAS[akr.weights.w1.data_ptr()] = exchange(

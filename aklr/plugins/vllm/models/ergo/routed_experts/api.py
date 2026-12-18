@@ -5,9 +5,10 @@
 
 vLLM calls them once a MoE layer, with the weights amd_kernels holds as views of vLLM's AITER-shuffled experts: on the
 router's MXFP8 rows where amd_kernels' ``moe_router`` routes the step (up to 288 rows), else on the stock router's
-bf16 rows. The route takes a step of at most ``MAX_ROWS`` rows: MXFP8 rows to ``ergo_routed_experts``, bf16 rows to
-``ergo_routed_experts_bf16`` (which quantizes them as amd_kernels' routing launch does); amd_kernels' other modes stay
-amd_kernels'."""
+bf16 rows. The route takes a step of at most ``MAX_ROWS`` rows: MXFP8 rows to ``ergo_routed_experts``, or to
+``ergo_routed_experts_balanced`` where the EP group's ranks hold the layer's replicas (``replicas.py``: every rank or
+none, so the group's split is one), bf16 rows to ``ergo_routed_experts_bf16`` (which quantizes them as amd_kernels'
+routing launch does); amd_kernels' other modes stay amd_kernels'."""
 
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.ergo.routed_experts.contract import ERGO_ROUTED_EXPERTS
+from aklr.plugins.vllm.models.ergo.routed_experts.replicas import replicas_of
+from aklr.plugins.vllm.models.ergo.routed_experts_balanced.api import ergo_routed_experts_balanced
 from aklr.plugins.vllm.models.ergo.routed_experts_bf16.api import ergo_routed_experts_bf16
 
 __all__ = ["ergo_routed_experts"]
@@ -61,4 +64,10 @@ def _relu2_norm_experts(x, x_scales, w, topk_weights, topk_ids, norm_scale, eps,
     if x_scales is None:  # the stock router's bf16 rows
         return ergo_routed_experts_bf16(x, *experts, **rest)
     codes = x.view(torch.float8_e4m3fn) if x.dtype == torch.uint8 else x
+    rep = replicas_of(w)
+    if rep is not None:
+        held = (w.w1, w.w1_scale, w.w2, w.w2_scale, rep.w1, rep.w1_scale, rep.w2, rep.w2_scale)
+        return ergo_routed_experts_balanced(
+            codes, x_scales, *held, topk_weights, topk_ids, rep.norm_scale, eps=eps, out=rest["out"]
+        )
     return ergo_routed_experts(codes, x_scales, *experts, **rest)
