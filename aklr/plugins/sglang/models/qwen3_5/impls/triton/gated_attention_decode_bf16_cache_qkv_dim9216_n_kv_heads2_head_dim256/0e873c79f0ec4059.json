@@ -1,0 +1,384 @@
+{
+  "schema_version": 5,
+  "name": "gated_attention_decode_bf16_cache_qkv_dim9216_n_kv_heads2_head_dim256",
+  "contract_id": "gated_attention_decode_bf16_cache@1.0",
+  "description": "Qwen3.5 full-attention decode on one rank, between qkv_proj and o_proj, one token per row. projected_qkv holds each query head's query then its output gate, then the KV heads' keys, then their values. Q and K are RMS-normalized per head with weight 1 + norm weight and rounded to BF16; each head's first 64 channels take NeoX RoPE, rounded to BF16, whose frequency f in [0, 32) reads positions[1] when f % 3 == 1 and f < 33, positions[2] when f % 3 == 2 and f < 30, else positions[0], in cos_sin_cache's row of 32 cosines then 32 sines. Each row writes its K and V, in BF16, at its cache_locations slot of key_cache and value_cache; rows sharing a slot leave one of their values there. Query head h then attends, through KV head h // (n_heads // n_kv_heads), the written slots kv_indices[kv_indptr[r]:kv_indptr[r + 1]] with scores q . k * scale; the softmax-weighted sum of their values is rounded to BF16, multiplied by sigmoid of the gate and rounded to BF16. kv_indices may hold entries past kv_indptr's last offset, which no row attends. Unwritten slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "qkv_dim": {
+      "type": "const",
+      "value": 9216,
+      "description": "qkv_proj's output width on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "Query, key and value head width."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pools."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the cos/sin table."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets in kv_indptr: n_tokens + 1."
+    },
+    "n_kv_tokens": {
+      "type": "var",
+      "description": "Entries of kv_indices."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank."
+    },
+    "attention_width": {
+      "type": "const",
+      "value": 4096,
+      "description": "Channels of a row: n_heads * head_dim."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkv": {
+      "shape": [
+        "n_tokens",
+        "qkv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "qkv_proj's output: each query head's query then gate, then keys, then values."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Query RMSNorm weight, applied as 1 + weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Key RMSNorm weight, applied as 1 + weight."
+    },
+    "positions": {
+      "shape": [
+        3,
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 3",
+        "distinct": false
+      },
+      "description": "Each row's temporal, height and width positions."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the 32 rotary cosines then the 32 sines."
+    },
+    "cache_locations": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's KV pool slot."
+    },
+    "key_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool."
+    },
+    "value_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool."
+    },
+    "kv_indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "min(n_kv_tokens, 4096 * n_tokens)"
+      },
+      "description": "Where each row's slots start in kv_indices, then where the last row's end."
+    },
+    "kv_indices": {
+      "shape": [
+        "n_kv_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "The pool slots each row attends, row after row."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Q and K RMSNorm epsilon."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "gated": {
+      "shape": [
+        "n_tokens",
+        "attention_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each query head's gated attention, the heads side by side: o_proj's input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 2,
+        "n_positions": 262144,
+        "n_offsets": 2,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 2,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_slots": 4,
+        "n_positions": 262144,
+        "n_offsets": 3,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 3,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4,
+        "n_slots": 8,
+        "n_positions": 262144,
+        "n_offsets": 5,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 5,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_slots": 16,
+        "n_positions": 262144,
+        "n_offsets": 9,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 9,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_slots": 24,
+        "n_positions": 262144,
+        "n_offsets": 13,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 13,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_slots": 32,
+        "n_positions": 262144,
+        "n_offsets": 17,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_slots": 3914527,
+        "n_positions": 262144,
+        "n_offsets": 17,
+        "n_kv_tokens": 33554560
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "KernelForge",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated attention decode on BF16 KV pools in Gluon. Split-KV MFMA partials run on a grid sized for the rows,\neach unit finding its slots from kv_indptr on the device; a merge reduces each row's records in unit order, so\nevery sum has a fixed order. Probabilities enter the PV MFMAs as high and low BF16 parts, about 16 bits.\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\nHEADS = gl.constexpr(16)\nKV_HEADS = gl.constexpr(2)\nHEAD_DIM = gl.constexpr(256)\nROTARY_DIM = gl.constexpr(64)\nROTARY_HALF = ROTARY_DIM // 2\nGROUP = HEADS // KV_HEADS\nPAIR_HEADS = 2 * GROUP\nKV_WIDTH = KV_HEADS * HEAD_DIM\nKEY_OFFSET = 2 * HEADS * HEAD_DIM\nVALUE_OFFSET = KEY_OFFSET + KV_WIDTH\nQKV_DIM = VALUE_OFFSET + KV_WIDTH\nLOG2E = gl.constexpr(1.4426950408889634)\nCHUNK = 64\nWARPS = 4\nUNITS_PER_ROW = 64\n\n\n@gluon.jit\ndef _partner(d):\n    \"\"\"Channel d ^ ROTARY_HALF, written so the compiler sees runs of contiguous channels.\"\"\"\n    return d + ROTARY_HALF - ROTARY_DIM * ((d // ROTARY_HALF) % 2)\n\n\n@gluon.jit\ndef _rope_rows(ROPE, p0, p1, p2, d):\n    f = d % ROTARY_HALF\n    rot = d < ROTARY_DIM\n    c0 = gl.load(ROPE + p0 * ROTARY_DIM + f, mask=rot, other=0.0)\n    s0 = gl.load(ROPE + p0 * ROTARY_DIM + ROTARY_HALF + f, mask=rot, other=0.0)\n    c1 = gl.load(ROPE + p1 * ROTARY_DIM + f, mask=rot, other=0.0)\n    s1 = gl.load(ROPE + p1 * ROTARY_DIM + ROTARY_HALF + f, mask=rot, other=0.0)\n    c2 = gl.load(ROPE + p2 * ROTARY_DIM + f, mask=rot, other=0.0)\n    s2 = gl.load(ROPE + p2 * ROTARY_DIM + ROTARY_HALF + f, mask=rot, other=0.0)\n    return c0, s0, c1, s1, c2, s2\n\n\n@gluon.jit\ndef _rope_select(c0, s0, c1, s1, c2, s2, d):\n    f = d % ROTARY_HALF\n    fm = f % 3\n    ax1 = fm == 1\n    ax2 = (fm == 2) & (f < 30)\n    cosine = gl.where(ax1, c1, gl.where(ax2, c2, c0))\n    sine = gl.where(ax1, s1, gl.where(ax2, s2, s0))\n    return cosine, sine\n\n\n@gluon.jit\ndef _norm_rope_vec(x, xp, w, wp, cosine, sine, d, eps):\n    x = x.to(gl.float32)\n    xp = xp.to(gl.float32)\n    w1 = 1.0 + w.to(gl.float32)\n    wp1 = 1.0 + wp.to(gl.float32)\n    rs = gl.rsqrt(gl.sum(x * x, 0) / HEAD_DIM + eps)\n    n = (x * rs * w1).to(gl.bfloat16).to(gl.float32)\n    npart = (xp * rs * wp1).to(gl.bfloat16).to(gl.float32)\n    rotated = gl.where(d < ROTARY_HALF, n * cosine - npart * sine, n * cosine + npart * sine)\n    return gl.where(d < ROTARY_DIM, rotated, n).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _fresh_kv(QKV, KW, ROPE, row, j, p0, p1, p2, d, eps):\n    dp = _partner(d)\n    rot = d < ROTARY_DIM\n    kx = QKV + row * QKV_DIM + KEY_OFFSET + j * HEAD_DIM\n    x = gl.load(kx + d)\n    xp = gl.load(kx + dp, mask=rot, other=0.0)\n    w = gl.load(KW + d)\n    wp = gl.load(KW + dp, mask=rot, other=0.0)\n    vv = gl.load(QKV + row * QKV_DIM + VALUE_OFFSET + j * HEAD_DIM + d)\n    c0, s0, c1, s1, c2, s2 = _rope_rows(ROPE, p0, p1, p2, d)\n    cosine, sine = _rope_select(c0, s0, c1, s1, c2, s2, d)\n    return _norm_rope_vec(x, xp, w, wp, cosine, sine, d, eps), vv\n\n\n@gluon.jit\ndef _norm_rope_tile(x, xp, w, wp, cs, sn, d, eps):\n    \"\"\"xp and wp hold channel d ^ ROTARY_HALF of x and w, so the rotation partner is loaded, not exchanged.\"\"\"\n    x = x.to(gl.float32)\n    xp = xp.to(gl.float32)\n    w1 = 1.0 + w.to(gl.float32)\n    wp1 = 1.0 + wp.to(gl.float32)\n    rs = gl.rsqrt(gl.sum(x * x, 1) / HEAD_DIM + eps)\n    n = (x * rs[:, None] * w1[None, :]).to(gl.bfloat16).to(gl.float32)\n    npart = (xp * rs[:, None] * wp1[None, :]).to(gl.bfloat16).to(gl.float32)\n    rotated = gl.where((d < ROTARY_HALF)[None, :], n * cs - npart * sn, n * cs + npart * sn)\n    return gl.where((d < ROTARY_DIM)[None, :], rotated, n).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _fix_fresh(\n    sk,\n    sv,\n    slot,\n    idxh,\n    QKV,\n    KW,\n    ROPE,\n    j,\n    la,\n    lb,\n    pa0,\n    pa1,\n    pa2,\n    pb0,\n    pb1,\n    pb2,\n    d,\n    n_slots,\n    eps,\n    GL: gl.constexpr,\n    ROWS: gl.constexpr,\n):\n    \"\"\"The merge writes the pools later, so slots of this call take fresh K and V, the last row winning.\"\"\"\n    sh = gl.minimum(gl.maximum(idxh, 0), n_slots - 1).to(gl.int64)\n    hit = (sh == la).to(gl.int32)\n    if ROWS == 2:\n        hit = hit | (sh == lb).to(gl.int32)\n    if gl.max(hit, 0) > 0:\n        hm0 = (slot == la)[:, None]\n        k0, v0 = _fresh_kv(QKV, KW, ROPE, 0, j, pa0, pa1, pa2, d, eps)\n        kn = gl.where(hm0, k0[None, :], sk.load(GL))\n        vn = gl.where(hm0, v0[None, :], sv.load(GL))\n        if ROWS == 2:\n            hm1 = (slot == lb)[:, None]\n            k1, v1 = _fresh_kv(QKV, KW, ROPE, 1, j, pb0, pb1, pb2, d, eps)\n            kn = gl.where(hm1, k1[None, :], kn)\n            vn = gl.where(hm1, v1[None, :], vn)\n        sk.store(kn)\n        sv.store(vn)\n\n\n@gluon.jit\ndef _fix_fresh_mem(\n    sk,\n    sv,\n    slot,\n    idxh,\n    QKV,\n    KW,\n    POS,\n    ROPE,\n    LOC,\n    pos_stride,\n    j,\n    d,\n    n_slots,\n    eps,\n    GL: gl.constexpr,\n    ROWS: gl.constexpr,\n):\n    \"\"\"_fix_fresh loading the slots and positions itself, so a unit's tile loop keeps none of them live.\"\"\"\n    la = gl.load(LOC)\n    pa0 = gl.load(POS)\n    pa1 = gl.load(POS + pos_stride)\n    pa2 = gl.load(POS + 2 * pos_stride)\n    if ROWS == 2:\n        lb = gl.load(LOC + 1)\n        pb0 = gl.load(POS + 1)\n        pb1 = gl.load(POS + pos_stride + 1)\n        pb2 = gl.load(POS + 2 * pos_stride + 1)\n    else:\n        lb = la\n        pb0 = pa0\n        pb1 = pa1\n        pb2 = pa2\n    _fix_fresh(\n        sk, sv, slot, idxh, QKV, KW, ROPE, j, la, lb, pa0, pa1, pa2, pb0, pb1, pb2, d, n_slots, eps, GL, ROWS\n    )\n\n\n@gluon.jit\ndef _zero_tail(sv, a, t, T, C: gl.constexpr, GL: gl.constexpr):\n    \"\"\"Columns at or past T hold slots no row attends: their V is zeroed so that 0 x V stays 0.\"\"\"\n    if a + C > T:\n        vt = sv.load(GL)\n        sv.store(gl.where(((a + t) < T)[:, None], vt, gl.zeros_like(vt)))\n\n\n@gluon.jit\ndef _online_tile(\n    q, kb, vb, col, s_h, e_h, m_run, l_run, acc, scale, MMA: gl.constexpr, OA: gl.constexpr, C: gl.constexpr\n):\n    \"\"\"One tile of a unit spanning several tiles: an online softmax with the running max guarded at -inf.\"\"\"\n    sc = gl.amd.cdna4.mfma(q, kb, gl.zeros([PAIR_HEADS, C], gl.float32, MMA)) * scale\n    ok = (col[None, :] >= s_h[:, None]) & (col[None, :] < e_h[:, None])\n    sc = gl.where(ok, sc, -float(\"inf\"))\n    m_new = gl.maximum(m_run, gl.max(sc, 1))\n    safe = gl.where(m_new == -float(\"inf\"), 0.0, m_new)\n    alpha = gl.exp2((m_run - safe) * LOG2E)\n    pr = gl.exp2((sc - safe[:, None]) * LOG2E)\n    pr = gl.where(ok, pr, 0.0)\n    l_run = l_run * alpha + gl.sum(pr, 1)\n    hi = pr.to(gl.bfloat16)\n    lo = (pr - hi.to(gl.float32)).to(gl.bfloat16)\n    acc = acc * alpha[:, None]\n    acc = gl.amd.cdna4.mfma(gl.convert_layout(hi, OA), vb, acc)\n    acc = gl.amd.cdna4.mfma(gl.convert_layout(lo, OA), vb, acc)\n    return m_new, l_run, acc\n\n\n@gluon.jit(do_not_specialize=[\"scale\", \"n_kv\", \"U\", \"n_slots\", \"pos_stride\", \"eps\"])\ndef _partials_r2(\n    QKV,\n    QW,\n    KW,\n    POS,\n    ROPE,\n    LOC,\n    K,\n    V,\n    IP,\n    IX,\n    PART,\n    STATS,\n    scale,\n    n_kv,\n    U,\n    n_slots,\n    pos_stride,\n    eps,\n    C: gl.constexpr,\n    NW: gl.constexpr,\n    ROWS: gl.constexpr,\n):\n    \"\"\"At 1-2 rows, Q normalized here: MFMA rows 0-7 hold row 0's query heads, rows 8-15 the last row's.\n    Unit u gathers tile u before the offsets arrive; only the cos/sin rows take their address from loaded data\n    ahead of it, so the loads issue at once. With more tiles than units, each unit takes a run of KU tiles.\"\"\"\n    MMA: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, NW]\n    )\n    OA: gl.constexpr = gl.DotOperandLayout(0, MMA, 8)\n    OB: gl.constexpr = gl.DotOperandLayout(1, MMA, 8)\n    GL: gl.constexpr = gl.BlockedLayout([1, 8], [2, 32], [NW, 1], [1, 0])\n    RL: gl.constexpr = gl.BlockedLayout([1], [64], [NW], [0])\n    SL: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 16, [1, 0])\n\n    pid = gl.program_id(0)\n    j = pid % KV_HEADS\n    c = pid // KV_HEADS\n    a = c * C\n\n    t = gl.arange(0, C, gl.SliceLayout(1, GL))\n    d = gl.arange(0, HEAD_DIM, gl.SliceLayout(0, GL))\n    dp = _partner(d)\n    f = d % ROTARY_HALF\n    fm = f % 3\n    ax1 = (fm == 1)[None, :]\n    ax2 = ((fm == 2) & (f < 30))[None, :]\n    hg = gl.arange(0, PAIR_HEADS, gl.SliceLayout(1, GL))\n\n    # speculative: the buffer's entries, valid or not, clamped into the pool; columns past T are zeroed below\n    last = n_kv - 1\n    idx = gl.load(IX + gl.minimum(a + t, last))\n    th = gl.arange(0, C, RL)\n    idxh = gl.load(IX + gl.minimum(a + th, last))\n    qr = gl.minimum(hg // GROUP, ROWS - 1)\n    qrow = QKV + qr[:, None] * QKV_DIM + (j * GROUP + hg[:, None] % GROUP) * (2 * HEAD_DIM)\n    qx = gl.load(qrow + d[None, :])\n    qxp = gl.load(qrow + dp[None, :])\n    qw = gl.load(QW + d)\n    qwp = gl.load(QW + dp)\n    s0 = gl.load(IP)\n    e0 = gl.load(IP + 1)\n    pa0 = gl.load(POS)\n    pa1 = gl.load(POS + pos_stride)\n    pa2 = gl.load(POS + 2 * pos_stride)\n    la = gl.load(LOC)\n    if ROWS == 2:\n        e1 = gl.load(IP + 2)\n        pb0 = gl.load(POS + 1)\n        pb1 = gl.load(POS + pos_stride + 1)\n        pb2 = gl.load(POS + 2 * pos_stride + 1)\n        lb = gl.load(LOC + 1)\n        first = (hg < GROUP)[:, None]\n        p0 = gl.where(first, pa0, pb0)\n        p1 = gl.where(first, pa1, pb1)\n        p2 = gl.where(first, pa2, pb2)\n        pos = gl.where(ax1, p1, gl.where(ax2, p2, p0))\n    else:\n        pos = gl.where(ax1, pa1, gl.where(ax2, pa2, pa0))\n\n    rbase = ROPE + pos * ROTARY_DIM + f[None, :]\n    cq = gl.load(rbase)\n    sq = gl.load(rbase + ROTARY_HALF)\n    # an impure asm on the indices keeps every load above issued before the gather's address math\n    idx = gl.inline_asm_elementwise(\"\", \"=v,0\", [idx], dtype=gl.int32, is_pure=False, pack=1)\n    slot = gl.minimum(gl.maximum(idx, 0), n_slots - 1).to(gl.int64)\n    off = slot[:, None] * KV_WIDTH + (j * HEAD_DIM + d)[None, :]\n    k = gl.load(K + off)\n    v = gl.load(V + off)\n\n    # Q gets a block of its own under the gather (n_kv > 0 in every launch), its inputs pinned after the\n    # gather's issue so that neither the loads sink into the block nor its math rises above the gather\n    qx, qxp = gl.inline_asm_elementwise(\n        \"\", \"=v,=v,0,1\", [qx, qxp], dtype=[gl.bfloat16, gl.bfloat16], is_pure=False, pack=2\n    )\n    qw, qwp = gl.inline_asm_elementwise(\n        \"\", \"=v,=v,0,1\", [qw, qwp], dtype=[gl.bfloat16, gl.bfloat16], is_pure=False, pack=2\n    )\n    cq, sq = gl.inline_asm_elementwise(\n        \"\", \"=v,=v,0,1\", [cq, sq], dtype=[gl.float32, gl.float32], is_pure=False, pack=1\n    )\n    q = gl.zeros([PAIR_HEADS, HEAD_DIM], gl.bfloat16, OA)\n    if n_kv > 0:\n        q = gl.convert_layout(_norm_rope_tile(qx, qxp, qw, qwp, cq, sq, d, eps), OA)\n\n    sk = gl.allocate_shared_memory(gl.bfloat16, [C, HEAD_DIM], SL)\n    sv = gl.allocate_shared_memory(gl.bfloat16, [C, HEAD_DIM], SL)\n    sk.store(k)\n    sv.store(v)\n\n    # the slots the rows hold, read from the offsets loaded with the rest\n    if ROWS == 2:\n        T = gl.minimum(e1, n_kv)\n    else:\n        T = gl.minimum(e0, n_kv)\n        lb = la\n        pb0 = pa0\n        pb1 = pa1\n        pb2 = pa2\n    NT = gl.cdiv(T, C)\n\n    h = gl.arange(0, PAIR_HEADS, gl.SliceLayout(1, MMA))\n    do = gl.arange(0, HEAD_DIM, gl.SliceLayout(0, MMA))\n    if NT <= U:  # one tile per unit: no runtime division\n        _fix_fresh(\n            sk,\n            sv,\n            slot,\n            idxh,\n            QKV,\n            KW,\n            ROPE,\n            j,\n            la,\n            lb,\n            pa0,\n            pa1,\n            pa2,\n            pb0,\n            pb1,\n            pb2,\n            d,\n            n_slots,\n            eps,\n            GL,\n            ROWS,\n        )\n        _zero_tail(sv, a, t, T, C, GL)\n        kb = sk.permute((1, 0)).load(OB)\n        vb = sv.load(OB)\n\n        col = a + gl.arange(0, C, gl.SliceLayout(0, MMA))\n        sa = gl.maximum(gl.minimum(s0, T), a)\n        ea = gl.minimum(gl.minimum(e0, T), a + C)\n        if ROWS == 2:\n            sb = gl.maximum(gl.minimum(e0, T), a)\n            eb = gl.minimum(gl.minimum(e1, T), a + C)\n        else:\n            sb = a + C\n            eb = a\n        s_h = gl.where(h < GROUP, sa, sb)\n        e_h = gl.where(h < GROUP, ea, eb)\n        sc = gl.amd.cdna4.mfma(q, kb, gl.zeros([PAIR_HEADS, C], gl.float32, MMA)) * scale\n        ok = (col[None, :] >= s_h[:, None]) & (col[None, :] < e_h[:, None])\n        sc = gl.where(ok, sc, -float(\"inf\"))\n        m = gl.max(sc, 1)\n        pr = gl.exp2((sc - m[:, None]) * LOG2E)\n        pr = gl.where(ok, pr, 0.0)\n        total = gl.sum(pr, 1)\n        hi = pr.to(gl.bfloat16)\n        lo = (pr - hi.to(gl.float32)).to(gl.bfloat16)\n        acc = gl.amd.cdna4.mfma(\n            gl.convert_layout(hi, OA), vb, gl.zeros([PAIR_HEADS, HEAD_DIM], gl.float32, MMA)\n        )\n        acc = gl.amd.cdna4.mfma(gl.convert_layout(lo, OA), vb, acc)\n        keep = s_h < e_h\n        rec = (c + h // GROUP).to(gl.int64) * HEADS + j * GROUP + h % GROUP\n        gl.store(PART + rec[:, None] * HEAD_DIM + do[None, :], acc, mask=keep[:, None])\n        gl.store(STATS + rec * 2, m, mask=keep)\n        gl.store(STATS + rec * 2 + 1, total, mask=keep)\n    else:\n        # unit c takes tiles [c * KU, (c + 1) * KU) and leaves one record per row it overlaps\n        KU = gl.cdiv(NT, U)\n        t0 = c * KU\n        t1 = gl.minimum(t0 + KU, NT)\n        lo_s = t0 * C\n        hi_s = gl.minimum(t1 * C, T)\n        sa = gl.maximum(gl.minimum(s0, T), lo_s)\n        ea = gl.minimum(gl.minimum(e0, T), hi_s)\n        if ROWS == 2:\n            sb = gl.maximum(gl.minimum(e0, T), lo_s)\n            eb = gl.minimum(gl.minimum(e1, T), hi_s)\n        else:\n            sb = hi_s\n            eb = lo_s\n        s_h = gl.where(h < GROUP, sa, sb)\n        e_h = gl.where(h < GROUP, ea, eb)\n        m_run = gl.full([PAIR_HEADS], -float(\"inf\"), gl.float32, gl.SliceLayout(1, MMA))\n        l_run = gl.zeros([PAIR_HEADS], gl.float32, gl.SliceLayout(1, MMA))\n        acc = gl.zeros([PAIR_HEADS, HEAD_DIM], gl.float32, MMA)\n        for tile in range(t0, t1):\n            at = tile * C\n            ix = gl.load(IX + gl.minimum(at + t, T - 1))\n            ixh = gl.load(IX + gl.minimum(at + th, T - 1))\n            sl = gl.minimum(gl.maximum(ix, 0), n_slots - 1).to(gl.int64)\n            offs = sl[:, None] * KV_WIDTH + (j * HEAD_DIM + d)[None, :]\n            kt = gl.load(K + offs)\n            vt = gl.load(V + offs)\n            gl.barrier()\n            sk.store(kt)\n            sv.store(vt)\n            _fix_fresh_mem(sk, sv, sl, ixh, QKV, KW, POS, ROPE, LOC, pos_stride, j, d, n_slots, eps, GL, ROWS)\n            kb = sk.permute((1, 0)).load(OB)\n            vb = sv.load(OB)\n            col = at + gl.arange(0, C, gl.SliceLayout(0, MMA))\n            m_run, l_run, acc = _online_tile(q, kb, vb, col, s_h, e_h, m_run, l_run, acc, scale, MMA, OA, C)\n        keep = s_h < e_h\n        rec = (c + h // GROUP).to(gl.int64) * HEADS + j * GROUP + h % GROUP\n        gl.store(PART + rec[:, None] * HEAD_DIM + do[None, :], acc, mask=keep[:, None])\n        gl.store(STATS + rec * 2, m_run, mask=keep)\n        gl.store(STATS + rec * 2 + 1, l_run, mask=keep)\n\n\n@gluon.jit\ndef _norm_rope_pre(x, w, cosine, sine, eps, d):\n    x = x.to(gl.float32)\n    w = w.to(gl.float32)\n    variance = gl.sum(x * x, 0) / HEAD_DIM\n    n = (x * gl.rsqrt(variance + eps) * (1.0 + w)).to(gl.bfloat16).to(gl.float32)\n    partner = gl.gather(n, d ^ ROTARY_HALF, 0)\n    rotary = d < ROTARY_DIM\n    rotated = gl.where(d < ROTARY_HALF, n * cosine - partner * sine, n * cosine + partner * sine)\n    return gl.where(rotary, rotated, n).to(gl.bfloat16)\n\n\n@gluon.jit(do_not_specialize=[\"R\", \"pos_stride\", \"eps\"])\ndef _prologue(QKV, QW, KW, POS, ROPE, LOC, KC, VC, QS, R, pos_stride, eps, RP: gl.constexpr):\n    \"\"\"From 3 rows: each row's Q heads into a scratch, its K and V into its slot (the last row sharing a slot\n    writes it). Every independent load is issued before the first wait.\"\"\"\n    row = gl.program_id(0)\n    role = gl.program_id(1)\n    L: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    d = gl.arange(0, HEAD_DIM, L)\n    f = d % ROTARY_HALF\n    fm = f % 3\n    axis = gl.where(fm == 1, 1, gl.where((fm == 2) & (f < 30), 2, 0))\n    rotary = d < ROTARY_DIM\n    if role < HEADS:\n        x = gl.load(QKV + row * QKV_DIM + role * (2 * HEAD_DIM) + d)\n        w = gl.load(QW + d)\n        pos = gl.load(POS + axis * pos_stride + row)\n        base = pos * ROTARY_DIM + f\n        cosine = gl.load(ROPE + base, mask=rotary, other=0.0)\n        sine = gl.load(ROPE + base + ROTARY_HALF, mask=rotary, other=0.0)\n        y = _norm_rope_pre(x, w, cosine, sine, eps, d)\n        gl.store(QS + (row * HEADS + role) * HEAD_DIM + d, y)\n    else:\n        j = role - HEADS\n        x = gl.load(QKV + row * QKV_DIM + KEY_OFFSET + j * HEAD_DIM + d)\n        v = gl.load(QKV + row * QKV_DIM + VALUE_OFFSET + j * HEAD_DIM + d)\n        w = gl.load(KW + d)\n        pos = gl.load(POS + axis * pos_stride + row)\n        slot = gl.load(LOC + row).to(gl.int64)\n        ri = gl.arange(0, RP, L)\n        locs = gl.load(LOC + ri, mask=ri < R, other=-1).to(gl.int64)\n        base = pos * ROTARY_DIM + f\n        cosine = gl.load(ROPE + base, mask=rotary, other=0.0)\n        sine = gl.load(ROPE + base + ROTARY_HALF, mask=rotary, other=0.0)\n        y = _norm_rope_pre(x, w, cosine, sine, eps, d)\n        later = gl.sum(((locs == slot) & (ri > row)).to(gl.int32), 0)\n        if later == 0:\n            gl.store(KC + slot * KV_WIDTH + j * HEAD_DIM + d, y)\n            gl.store(VC + slot * KV_WIDTH + j * HEAD_DIM + d, v)\n\n\n@gluon.jit(do_not_specialize=[\"scale\", \"n_kv\", \"U\", \"n_slots\", \"R\"])\ndef _partials_qs(\n    QS,\n    K,\n    V,\n    IP,\n    IX,\n    PART,\n    STATS,\n    scale,\n    n_kv,\n    U,\n    n_slots,\n    R,\n    C: gl.constexpr,\n    NW: gl.constexpr,\n    RP: gl.constexpr,\n):\n    \"\"\"From 3 rows: the records of _partials_r2, Q from the prologue's scratch, a unit's rows taken in pairs.\n    The offsets load as vectors and the first pair's Q unmasked, so neither holds up the K/V gather: past the\n    last row Q repeats that row, and a row with no columns in the unit is never stored.\"\"\"\n    MMA: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, NW]\n    )\n    OA: gl.constexpr = gl.DotOperandLayout(0, MMA, 8)\n    OB: gl.constexpr = gl.DotOperandLayout(1, MMA, 8)\n    GL: gl.constexpr = gl.BlockedLayout([1, 8], [2, 32], [NW, 1], [1, 0])\n    QL: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, NW], [1, 0])\n    RL: gl.constexpr = gl.BlockedLayout([1], [64], [NW], [0])\n    SL: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 16, [1, 0])\n\n    pid = gl.program_id(0)\n    j = pid % KV_HEADS\n    c = pid // KV_HEADS\n    a = c * C\n\n    t = gl.arange(0, C, gl.SliceLayout(1, GL))\n    d = gl.arange(0, HEAD_DIM, gl.SliceLayout(0, GL))\n    p = a + t\n    idx = gl.load(IX + gl.minimum(p, n_kv - 1))\n    ri = gl.arange(0, RP, RL)\n    starts_raw = gl.load(IP + ri, mask=ri < R, other=0)\n    ends_raw = gl.load(IP + ri + 1, mask=ri < R, other=0)\n    T = gl.minimum(gl.sum(gl.where(ri == R - 1, ends_raw, 0), 0), n_kv)\n    starts = gl.where(ri < R, gl.minimum(starts_raw, T), T)\n    ends = gl.where(ri < R, gl.minimum(ends_raw, T), T)\n    r_first = gl.sum(((ends <= a) & (ri < R)).to(gl.int32), 0)\n    r_last = gl.sum(((starts < a + C) & (ri < R)).to(gl.int32), 0) - 1\n\n    hg = gl.arange(0, PAIR_HEADS, gl.SliceLayout(1, QL))\n    hq = hg % GROUP\n    up = hg // GROUP\n    dq = gl.arange(0, HEAD_DIM, gl.SliceLayout(0, QL))\n    rq = gl.minimum(r_first + up, R - 1)\n    q_first = gl.load(QS + (rq[:, None] * HEADS + j * GROUP + hq[:, None]) * HEAD_DIM + dq[None, :])\n\n    slot = gl.minimum(gl.maximum(idx, 0), n_slots - 1).to(gl.int64)\n    off = slot[:, None] * KV_WIDTH + (j * HEAD_DIM + d)[None, :]\n    k = gl.load(K + off)\n    v = gl.load(V + off)\n    qa = gl.convert_layout(q_first, OA)\n\n    sk = gl.allocate_shared_memory(gl.bfloat16, [C, HEAD_DIM], SL, k)\n    sv = gl.allocate_shared_memory(gl.bfloat16, [C, HEAD_DIM], SL, v)\n\n    NT = gl.cdiv(T, C)\n    h = gl.arange(0, PAIR_HEADS, gl.SliceLayout(1, MMA))\n    do = gl.arange(0, HEAD_DIM, gl.SliceLayout(0, MMA))\n    if NT <= U:  # one tile per unit: no runtime division\n        _zero_tail(sv, a, t, T, C, GL)\n        kb = sk.permute((1, 0)).load(OB)\n        vb = sv.load(OB)\n\n        col = a + gl.arange(0, C, gl.SliceLayout(0, MMA))\n        for r in range(r_first, r_last + 1, 2):\n            s0 = gl.maximum(gl.sum(gl.where(ri == r, starts, 0), 0), a)\n            e0 = gl.minimum(gl.sum(gl.where(ri == r, ends, 0), 0), a + C)\n            s1 = gl.maximum(gl.sum(gl.where(ri == r + 1, starts, 0), 0), a)\n            e1 = gl.minimum(gl.sum(gl.where(ri == r + 1, ends, 0), 0), a + C)\n            if (s0 < e0) | (s1 < e1):\n                if r == r_first:\n                    q = qa\n                else:\n                    qrow = gl.minimum(r + up, R - 1)\n                    q = gl.convert_layout(\n                        gl.load(\n                            QS + (qrow[:, None] * HEADS + j * GROUP + hq[:, None]) * HEAD_DIM + dq[None, :]\n                        ),\n                        OA,\n                    )\n                s_h = gl.where(h < GROUP, s0, s1)\n                e_h = gl.where(h < GROUP, e0, e1)\n                sc = gl.amd.cdna4.mfma(q, kb, gl.zeros([PAIR_HEADS, C], gl.float32, MMA)) * scale\n                ok = (col[None, :] >= s_h[:, None]) & (col[None, :] < e_h[:, None])\n                sc = gl.where(ok, sc, -float(\"inf\"))\n                m = gl.max(sc, 1)\n                pr = gl.exp2((sc - m[:, None]) * LOG2E)\n                pr = gl.where(ok, pr, 0.0)\n                total = gl.sum(pr, 1)\n                hi = pr.to(gl.bfloat16)\n                lo = (pr - hi.to(gl.float32)).to(gl.bfloat16)\n                acc = gl.amd.cdna4.mfma(\n                    gl.convert_layout(hi, OA), vb, gl.zeros([PAIR_HEADS, HEAD_DIM], gl.float32, MMA)\n                )\n                acc = gl.amd.cdna4.mfma(gl.convert_layout(lo, OA), vb, acc)\n                keep = s_h < e_h\n                rec = (c + r + h // GROUP).to(gl.int64) * HEADS + j * GROUP + h % GROUP\n                gl.store(PART + rec[:, None] * HEAD_DIM + do[None, :], acc, mask=keep[:, None])\n                gl.store(STATS + rec * 2, m, mask=keep)\n                gl.store(STATS + rec * 2 + 1, total, mask=keep)\n    else:\n        # unit c takes tiles [c * KU, (c + 1) * KU); each row pair it overlaps runs over its own tiles of them\n        KU = gl.cdiv(NT, U)\n        t0 = c * KU\n        t1 = gl.minimum(t0 + KU, NT)\n        lo_s = t0 * C\n        hi_s = gl.minimum(t1 * C, T)\n        rf = gl.sum(((ends <= lo_s) & (ri < R)).to(gl.int32), 0)\n        rl = gl.sum(((starts < hi_s) & (ri < R)).to(gl.int32), 0) - 1\n        for r in range(rf, rl + 1, 2):\n            s0 = gl.maximum(gl.sum(gl.where(ri == r, starts, 0), 0), lo_s)\n            e0 = gl.minimum(gl.sum(gl.where(ri == r, ends, 0), 0), hi_s)\n            s1 = gl.maximum(gl.sum(gl.where(ri == r + 1, starts, 0), 0), lo_s)\n            e1 = gl.minimum(gl.sum(gl.where(ri == r + 1, ends, 0), 0), hi_s)\n            if (s0 < e0) | (s1 < e1):\n                qrow = gl.minimum(r + up, R - 1)\n                q = gl.convert_layout(\n                    gl.load(QS + (qrow[:, None] * HEADS + j * GROUP + hq[:, None]) * HEAD_DIM + dq[None, :]),\n                    OA,\n                )\n                s_h = gl.where(h < GROUP, s0, s1)\n                e_h = gl.where(h < GROUP, e0, e1)\n                ps = gl.where(s0 < e0, s0, s1)\n                pe = gl.where(s1 < e1, e1, e0)\n                m_run = gl.full([PAIR_HEADS], -float(\"inf\"), gl.float32, gl.SliceLayout(1, MMA))\n                l_run = gl.zeros([PAIR_HEADS], gl.float32, gl.SliceLayout(1, MMA))\n                acc = gl.zeros([PAIR_HEADS, HEAD_DIM], gl.float32, MMA)\n                for tile in range(ps // C, (pe - 1) // C + 1):\n                    at = tile * C\n                    ix = gl.load(IX + gl.minimum(at + t, T - 1))\n                    sl = gl.minimum(gl.maximum(ix, 0), n_slots - 1).to(gl.int64)\n                    offs = sl[:, None] * KV_WIDTH + (j * HEAD_DIM + d)[None, :]\n                    kt = gl.load(K + offs)\n                    vt = gl.load(V + offs)\n                    gl.barrier()\n                    sk.store(kt)\n                    sv.store(vt)\n                    kb = sk.permute((1, 0)).load(OB)\n                    vb = sv.load(OB)\n                    col = at + gl.arange(0, C, gl.SliceLayout(0, MMA))\n                    m_run, l_run, acc = _online_tile(\n                        q, kb, vb, col, s_h, e_h, m_run, l_run, acc, scale, MMA, OA, C\n                    )\n                keep = s_h < e_h\n                rec = (c + r + h // GROUP).to(gl.int64) * HEADS + j * GROUP + h % GROUP\n                gl.store(PART + rec[:, None] * HEAD_DIM + do[None, :], acc, mask=keep[:, None])\n                gl.store(STATS + rec * 2, m_run, mask=keep)\n                gl.store(STATS + rec * 2 + 1, l_run, mask=keep)\n\n\n@gluon.jit(do_not_specialize=[\"n_kv\", \"U\", \"R\", \"pos_stride\", \"eps\"])\ndef _merge(\n    PART,\n    STATS,\n    IP,\n    QKV,\n    OUT,\n    KW,\n    POS,\n    ROPE,\n    LOC,\n    KC,\n    VC,\n    n_kv,\n    U,\n    R,\n    pos_stride,\n    eps,\n    C: gl.constexpr,\n    S: gl.constexpr,\n    BD: gl.constexpr,\n    MW: gl.constexpr,\n    RP: gl.constexpr,\n):\n    \"\"\"Row r's records are those of the units its slots fall in, unit u's at u + r, reduced in unit order.\"\"\"\n    NS: gl.constexpr = HEAD_DIM // BD\n    r = gl.program_id(0)\n    hh = gl.program_id(1)\n    sl = gl.program_id(2)\n    if sl < NS:\n        L: gl.constexpr = gl.BlockedLayout([1, 4], [64 // (BD // 4), BD // 4], [MW, 1], [1, 0])\n        d = sl * BD + gl.arange(0, BD, gl.SliceLayout(0, L))\n        # kv_indptr[r], [r + 1] and [R] issue together and are consumed after one wait, as uniform values\n        ip_s = gl.load(IP + r)\n        ip_e = gl.load(IP + r + 1)\n        ip_t = gl.load(IP + R)\n        gate = gl.load(QKV + r * QKV_DIM + hh * (2 * HEAD_DIM) + HEAD_DIM + d).to(gl.float32)\n        T = gl.minimum(ip_t, n_kv)\n        s = gl.minimum(ip_s, T)\n        e = gl.minimum(ip_e, T)\n        NT = gl.cdiv(T, C)\n        if NT <= U:  # one tile per unit: no runtime division\n            c0 = s // C\n            n = gl.where(e > s, (e - 1) // C - c0 + 1, 0)\n        else:  # a unit spans KU > 1 tiles\n            KU = gl.cdiv(NT, U)\n            c0 = (s // C) // KU\n            n = gl.where(e > s, ((e - 1) // C) // KU - c0 + 1, 0)\n        g0 = c0 + r\n        kk = gl.arange(0, S, gl.SliceLayout(1, L))\n        m_run = -float(\"inf\")\n        l_run = 0.0\n        acc = gl.zeros([BD], gl.float32, gl.SliceLayout(0, L))\n        for b in range(0, n, S):\n            kb = b + kk\n            valid = kb < n\n            rec = (g0 + kb).to(gl.int64) * HEADS + hh\n            m = gl.load(STATS + rec * 2, mask=valid, other=-float(\"inf\"))\n            lsum = gl.load(STATS + rec * 2 + 1, mask=valid, other=0.0)\n            o = gl.load(PART + rec[:, None] * HEAD_DIM + d[None, :], mask=valid[:, None], other=0.0)\n            m_new = gl.maximum(m_run, gl.max(m, 0))\n            alpha = gl.exp2((m_run - m_new) * LOG2E)\n            w = gl.exp2((m - m_new) * LOG2E)\n            l_run = l_run * alpha + gl.sum(lsum * w, 0)\n            acc = acc * alpha + gl.sum(o * w[:, None], 0)\n            m_run = m_new\n        att = gl.where(l_run > 0.0, acc / l_run, 0.0).to(gl.bfloat16).to(gl.float32)\n        result = att * (1.0 / (1.0 + gl.exp2(-gate * LOG2E)))\n        gl.store(OUT + r * (HEADS * HEAD_DIM) + hh * HEAD_DIM + d, result.to(gl.bfloat16))\n    elif hh < KV_HEADS:\n        # when rows share a slot the last of them writes it\n        KL: gl.constexpr = gl.BlockedLayout([4], [64], [MW], [0])\n        dk = gl.arange(0, HEAD_DIM, KL)\n        rk = gl.arange(0, RP, KL)\n        locs = gl.load(LOC + rk, mask=rk < R, other=-1)\n        loc = gl.load(LOC + r)\n        p0 = gl.load(POS + r)\n        p1 = gl.load(POS + pos_stride + r)\n        p2 = gl.load(POS + 2 * pos_stride + r)\n        kf, vv = _fresh_kv(QKV, KW, ROPE, r, hh, p0, p1, p2, dk, eps)\n        later = gl.sum(((locs == loc) & (rk > r) & (rk < R)).to(gl.int32), 0)\n        if later == 0:\n            dst = loc * KV_WIDTH + hh * HEAD_DIM + dk\n            gl.store(KC + dst, kf)\n            gl.store(VC + dst, vv)\n\n\n@functools.cache\ndef _config(rows, n_kv):\n    \"\"\"(two launches?, merge records per step S, merge channels BD, row vector RP, units per KV head). At 1-2\n    rows, where launches dominate, the partials compute Q and the merge writes the pools, saving the prologue.\n    The units follow the rows, capped at kv_indices' tiles, as its length counts entries no row attends.\"\"\"\n    rp = max(triton.next_power_of_2(rows), 2)\n    units = min(UNITS_PER_ROW * rows, triton.cdiv(n_kv, CHUNK))\n    if rows <= 1:\n        return True, 64, 32, rp, units\n    if rows <= 2:\n        return True, 128, 32, rp, units\n    if rows <= 4:\n        return False, 256, 32, rp, units\n    return False, 128, 64, rp, units\n\n\ndef run(\n    *,\n    projected_qkv,\n    q_norm_weight,\n    k_norm_weight,\n    positions,\n    cos_sin_cache,\n    cache_locations,\n    key_cache,\n    value_cache,\n    kv_indptr,\n    kv_indices,\n    eps,\n    scale,\n    gated,\n):\n    rows = projected_qkv.shape[0]\n    n_kv = kv_indices.shape[0]\n    n_slots = key_cache.shape[0]\n    fold, S, BD, RP, units = _config(rows, n_kv)\n    device = projected_qkv.device\n    records = units + rows - 1\n    part = torch.empty((records, HEADS, HEAD_DIM), dtype=torch.float32, device=device)\n    stats = torch.empty((records, HEADS, 2), dtype=torch.float32, device=device)\n    if fold:\n        _partials_r2[(KV_HEADS * units,)](\n            projected_qkv,\n            q_norm_weight,\n            k_norm_weight,\n            positions,\n            cos_sin_cache,\n            cache_locations,\n            key_cache,\n            value_cache,\n            kv_indptr,\n            kv_indices,\n            part,\n            stats,\n            float(scale),\n            n_kv,\n            units,\n            n_slots,\n            positions.stride(0),\n            float(eps),\n            C=CHUNK,\n            NW=WARPS,\n            ROWS=rows,\n            num_warps=WARPS,\n        )\n    else:\n        qs = torch.empty((rows, HEADS, HEAD_DIM), dtype=torch.bfloat16, device=device)\n        _prologue[(rows, HEADS + KV_HEADS)](\n            projected_qkv,\n            q_norm_weight,\n            k_norm_weight,\n            positions,\n            cos_sin_cache,\n            cache_locations,\n            key_cache,\n            value_cache,\n            qs,\n            rows,\n            positions.stride(0),\n            float(eps),\n            RP=RP,\n            num_warps=1,\n        )\n        _partials_qs[(KV_HEADS * units,)](\n            qs,\n            key_cache,\n            value_cache,\n            kv_indptr,\n            kv_indices,\n            part,\n            stats,\n            float(scale),\n            n_kv,\n            units,\n            n_slots,\n            rows,\n            C=CHUNK,\n            NW=WARPS,\n            RP=RP,\n            num_warps=WARPS,\n        )\n    # with fold, one more column of programs writes the pools after every read of the call\n    _merge[(rows, HEADS, HEAD_DIM // BD + (1 if fold else 0))](\n        part,\n        stats,\n        kv_indptr,\n        projected_qkv,\n        gated,\n        k_norm_weight,\n        positions,\n        cos_sin_cache,\n        cache_locations,\n        key_cache,\n        value_cache,\n        n_kv,\n        units,\n        rows,\n        positions.stride(0),\n        float(eps),\n        C=CHUNK,\n        S=S,\n        BD=BD,\n        MW=WARPS,\n        RP=RP,\n        num_warps=WARPS,\n    )\n"
+      }
+    ]
+  }
+}
