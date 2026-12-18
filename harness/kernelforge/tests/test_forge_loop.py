@@ -143,6 +143,14 @@ def test_a_tlx_campaign_runs_the_triton_fellow_told_that_the_kernel_is_tlx(works
     assert "Use TLX for the main compute on every workload, small M included" in seen[0]
 
 
+def test_a_small_edit_is_timed_after_small_edits_that_did_not_win(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += [SLOWER, SLOWER + "# a\n", SLOWER + "# b\n", FASTER]
+    ran = _start(workspace, "--max-rounds", "4")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["kept"] == 2
+
+
 def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     edits, _ = scripted
     edits += [FASTER, WRONG]
