@@ -196,14 +196,11 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # the kernel serving it or the fallback reason), "all" both, unset, empty or "0" none. CUDA graph
     # replays run no Python and log nothing.
     "AKLR_TRACE": env_choice("AKLR_TRACE", "", ("plugin", "op", "all", "0", "")),
-    # "1": log, as warnings, the arguments of each call no Point describes, the one ``[aklr op]`` names without a
-    # Point (``scenario=- point=-``), where it is seen. At the dispatch (``[aklr unkeyed op]`` lines, logger
-    # ``aklr.trace.op``): the op's api arguments, each tensor's dtype and shape and each scalar, whoever called, a
-    # route that goes on to another op and aiter's provider included. At a sglang route that returned out of
-    # contract (``[aklr unkeyed]`` lines, logger ``aklr.trace.unkeyed``): the route's own arguments, with the
-    # tensors and scalars an object holds. Each once per distinct text, at most 16 per contract or target and
-    # process. For finding which shape is not taken; it describes the arguments at each such call, so leave it off
-    # when serving.
+    # "1": log, as a warning, the arguments of each sglang route call that fell back out of contract, the call
+    # ``[aklr op]`` names without a Point (``scenario=- point=-``): each tensor's dtype and shape, each scalar, and
+    # those an object holds (``[aklr unkeyed]`` lines, logger ``aklr.trace.unkeyed``), once per distinct text and at
+    # most 16 per target and process. For finding which shape a route does not take; it describes the arguments at
+    # each such call, so leave it off when serving.
     "AKLR_TRACE_UNKEYED": env_flag("AKLR_TRACE_UNKEYED"),
     # ================== Start-up ==================
     # The launcher's name for this start of its servers, one word. The sglang plugin writes it into the lines

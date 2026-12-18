@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import os
 import threading
 import time
 from pathlib import Path
@@ -268,42 +267,6 @@ class TestKernelDispatcher:
             dispatcher.dispatch(case.call(case.inputs()))
         assert f"the kernel serving {schema.name} at m=" in caplog.text
         assert f"AKLR_DISABLE={case.contract_id} turns this op off" in caplog.text
-
-    @pytest.mark.parametrize("ask", ["dispatch", "fallback_reason", "serving"])
-    def test_a_dispatch_no_point_describes_names_its_arguments_once(
-        self,
-        builder_registry: BuilderRegistry,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-        ask: str,
-    ) -> None:
-        """``[aklr op]`` writes such a dispatch ``scenario=- point=-``: with ``AKLR_TRACE_UNKEYED=1`` the same
-        place says what came in, for a route that goes on to another op and for aiter's provider alike."""
-        monkeypatch.setenv("AKLR_TRACE_UNKEYED", "1")
-        case = OpCase.of("gemm@1.0")
-        dispatcher = self._dispatcher(builder_registry, (case.schema(GEMM_KERNEL_SOURCE),))
-        call = case.call(case.inputs())
-        unkeyed = {**call, "a": call["a"].float()}
-        for _ in range(2):
-            assert getattr(dispatcher, ask)(unkeyed) is FallbackReason.OUT_OF_CONTRACT
-        getattr(dispatcher, ask)(call)
-        lines = [r.message for r in caplog.records if r.message.startswith("[aklr unkeyed op]")]
-        a, b = (",".join(map(str, unkeyed[name].shape)) for name in ("a", "b"))
-        assert len(lines) == 1
-        assert lines[0].startswith(
-            f"[aklr unkeyed op] pid={os.getpid()} contract=gemm@1.0 args=a=float32[{a}];"
-        )
-        assert f";b={str(call['b'].dtype).removeprefix('torch.')}[{b}];" in lines[0]
-
-    def test_without_the_switch_no_dispatch_names_its_arguments(
-        self, builder_registry: BuilderRegistry, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        case = OpCase.of("gemm@1.0")
-        dispatcher = self._dispatcher(builder_registry, (case.schema(GEMM_KERNEL_SOURCE),))
-        call = case.call(case.inputs())
-        assert dispatcher.dispatch({**call, "a": call["a"].float()}) is FallbackReason.OUT_OF_CONTRACT
-        assert trace() is None
-        assert "[aklr unkeyed op]" not in caplog.text
 
     def test_a_bad_trace_value_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AKLR_TRACE", "1")

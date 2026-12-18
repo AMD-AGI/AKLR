@@ -15,11 +15,8 @@ import functools
 import logging
 import os
 import threading
-from collections.abc import Hashable, Mapping
-from enum import Enum
-from typing import TYPE_CHECKING, Any
-
-import torch
+from collections.abc import Hashable
+from typing import TYPE_CHECKING
 
 from aklr.core.contract.fastkey import FastKey, FastKeyCodec
 from aklr.core.contract.spec import axes_text
@@ -39,13 +36,11 @@ _OP_LOGGER = logging.getLogger("aklr.trace.op")
 class Trace:
     """The layers ``AKLR_TRACE`` turns on, and the calls already logged."""
 
-    __slots__ = ("_lock", "_n_unkeyed", "_seen", "is_op", "is_plugin", "is_unkeyed")
+    __slots__ = ("_lock", "_seen", "is_op", "is_plugin")
 
-    def __init__(self, mode: str, is_unkeyed: bool = False) -> None:
+    def __init__(self, mode: str) -> None:
         self.is_plugin = mode in ("plugin", "all")
         self.is_op = mode in ("op", "all")
-        self.is_unkeyed = is_unkeyed
-        self._n_unkeyed: dict[str, int] = {}
         self._seen: set[Hashable] = set()
         self._lock = threading.Lock()
 
@@ -97,33 +92,9 @@ class Trace:
             reason,
         )
 
-    def unkeyed(self, contract: OpContract, call: Mapping[str, Any]) -> None:
-        """``AKLR_TRACE_UNKEYED``: the arguments of a dispatch no Point describes (``[aklr op]`` writes it
-        ``scenario=- point=-``), each tensor as its dtype and shape and each scalar as written, once per distinct
-        text and at most 16 per contract."""
-        text = ";".join(f"{name}={_described(value)}" for name, value in call.items())
-        contract_id = contract.contract_id
-        if self._n_unkeyed.get(contract_id, 0) >= _UNKEYED_PER_CONTRACT or not self._is_new(
-            ("unkeyed", contract_id, text)
-        ):
-            return
-        self._n_unkeyed[contract_id] = self._n_unkeyed.get(contract_id, 0) + 1
-        _OP_LOGGER.warning("[aklr unkeyed op] pid=%d contract=%s args=%s", os.getpid(), contract_id, text)
-
-
-_UNKEYED_PER_CONTRACT = 16
-
-
-def _described(value: Any) -> str:
-    if torch.is_tensor(value):
-        return f"{str(value.dtype).removeprefix('torch.')}[{','.join(map(str, value.shape))}]"
-    if value is None or isinstance(value, (bool, int, float, str, Enum, torch.dtype)):
-        return "_".join(str(value).split())[:48]
-    return type(value).__name__
-
 
 @functools.cache
 def trace() -> Trace | None:
-    """The process's trace, ``None`` while ``AKLR_TRACE`` and ``AKLR_TRACE_UNKEYED`` are off; read once."""
-    mode, is_unkeyed = env.AKLR_TRACE, env.AKLR_TRACE_UNKEYED
-    return None if mode in ("", "0") and not is_unkeyed else Trace(mode, is_unkeyed)
+    """The process's trace, ``None`` while ``AKLR_TRACE`` is off; read once."""
+    mode = env.AKLR_TRACE
+    return None if mode in ("", "0") else Trace(mode)
