@@ -213,6 +213,18 @@ changes which GEMM and which of vLLM's collectives run, not what they compute, s
 - `AKLR_DISABLE=ergo_draft_fc_shard@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_draft_fc_shard.py`.
 
+## Ergo's spec-decode counts in one launch on vLLM, a route with no op behind it
+
+`vllm/models/ergo/spec_counts.py` (0.35.0rc1.dev928). After a verify step vLLM's
+`GPUModelRunner._get_num_drafted_and_verified` counts each request's drafted and verified draft tokens for the
+spec-decode statistics with seven eager launches (index, compare, cast, sum, diff, subtraction, minimum). The route
+computes both in one Triton launch, a program a request: the same int64 counts, vLLM's indexing of the draft slots by
+`idx_mapping` included. A step without a speculator or draft tokens is vLLM's own. It changes how the counts are
+computed, not what they are, so it has no contract and no `aklr validate`.
+
+- `AKLR_DISABLE=ergo_spec_counts@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_spec_counts.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
