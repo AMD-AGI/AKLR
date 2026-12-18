@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -302,16 +303,20 @@ def test_a_reverted_round_says_how_it_was_timed(workspace: Path, scripted):
 
 
 def test_no_round_starts_that_the_deadline_would_cut_off(workspace: Path, monkeypatch):
+    """Rounds of two hours, on a clock that moves only while the agent works: a fourth would end past 7.6 hours."""
+    clock = [time.time()]
+
     def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
         async def agent_fn(kernel_path: str, history: str) -> str:
-            await asyncio.sleep(2.0)
-            return "thought for two seconds"
+            clock[0] += 2 * 3600
+            return "thought for two hours"
 
         agent_fn.reads_this_call = []
         return agent_fn
 
     monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
-    ran = _start(workspace, "--max-hours", str(7.6 / 3600))
+    monkeypatch.setattr("kernelforge.utils.iteration.time", SimpleNamespace(time=lambda: clock[0]))
+    ran = _start(workspace, "--max-hours", "7.6")
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "budget_exhausted" and _result(ran.output)["rounds"] == 3
 
