@@ -22,6 +22,7 @@ from click.testing import CliRunner
 pytest.importorskip("kernel_agents.loop.runner")
 
 from kernelforge.cli import cli  # noqa: E402
+from kernelforge.utils.campaign import Campaign  # noqa: E402
 
 FASTER = 'TIMES = {"m=8": 0.5, "m=16": 1.0}\nCORRECT = True\n'
 WRONG = 'TIMES = {"m=8": 0.1, "m=16": 0.1}\nCORRECT = False\n'
@@ -208,9 +209,14 @@ def test_operator_messages_reach_the_next_round(workspace: Path, scripted):
     said = CliRunner().invoke(cli, ["forge-say", "--workspace", str(workspace), "focus on m<=64"])
     assert said.exit_code == 0 and said.output.startswith("posted ")
     assert _start(workspace, "--max-rounds", "1").exit_code == 0
-    assert "[OPERATOR] focus on m<=64" in seen[1]
+    assert "[OPERATOR] focus on m<=64" in seen[1] and "never over correctness" in seen[1]
     events = (workspace / "forge_experiments" / "events.jsonl").read_text()
     assert '"operator_message_consumed"' in events and "focus on m<=64" in events
+    assert CliRunner().invoke(cli, ["forge-say", "--workspace", str(workspace), "try LDS"]).exit_code == 0
+    Campaign(workspace).publish_dashboard()
+    dashboard = json.loads((workspace / "forge_experiments" / "dashboard.json").read_text())
+    assert dashboard["operator"] == {"waiting": ["try LDS"], "standing": ["focus on m<=64"]}
+    assert "waiting for the next round: try LDS" in (workspace / "forge_experiments" / "dashboard.html").read_text()
 
 
 def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, tmp_path: Path, monkeypatch):

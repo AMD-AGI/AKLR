@@ -242,6 +242,7 @@ class Campaign:
         record = self.load()
         rounds = self.rounds()
         best = self.best()
+        inbox = OperatorInbox(self.workspace)
         payload = {
             "kernel": record.get("kernel"),
             "kernel_backend": record.get("kernel_backend"),
@@ -251,6 +252,7 @@ class Campaign:
             "best": best,
             "rounds": rounds,
             "directions": {"ledger": []},
+            "operator": {"waiting": inbox.waiting(), "standing": list(inbox.active_guidance())},
             "updated": time.time(),
         }
         write_atomic(self.root / "dashboard.json", json.dumps(payload, indent=2) + "\n")
@@ -276,6 +278,17 @@ def _dashboard_html(payload: dict) -> str:
         )
         for entry in reversed(payload["rounds"])
     )
+    operator = payload.get("operator") or {}
+    said = [
+        f"<li>waiting for the next round: {html.escape(text)}</li>" for text in operator.get("waiting", [])
+    ]
+    said += [f"<li>{html.escape(text)}</li>" for text in operator.get("standing", [])]
+    messages = (
+        "<h2>Operator messages</h2><p>Standing guidance, newest first; withdraw it with "
+        f"<code>forge-say --clear</code>.</p><ul>{''.join(said)}</ul>"
+        if said
+        else ""
+    )
     title = html.escape(str(payload.get("kernel") or "forge-loop"))
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta http-equiv="refresh" content="60"><title>{title}</title>
@@ -286,6 +299,7 @@ table{{border-collapse:collapse}}</style></head><body>
 {f"Serving bar: {bar:.2f}x." if isinstance(bar, (int, float)) else ""}</p>
 <p>Start: {_speedup(payload["start"].get("mean_case_speedup"))}. Best: {_speedup(payload["best"].get("mean_case_speedup"))}
 (round {payload["best"].get("iter")}, {html.escape(str(payload["best"].get("commit") or "")[:12])}).</p>
+{messages}
 <table><tr><th>round</th><th>verdict</th><th>score</th><th>commit</th><th>why</th><th>account</th></tr>
 {rows}
 </table></body></html>
@@ -329,6 +343,10 @@ class OperatorInbox:
             for path in self.folder.iterdir()
             if path.is_file() and path.suffix == ".md" and path.name[0] != "."
         )
+
+    def waiting(self) -> list[str]:
+        """The messages no round has read yet, oldest first."""
+        return [path.read_text(encoding="utf-8", errors="replace").strip() for path in self.pending()]
 
     def consume(self, iteration: int) -> list[OperatorMessage]:
         """Move every pending message to the archive under this round; return them."""

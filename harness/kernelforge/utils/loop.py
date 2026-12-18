@@ -44,6 +44,10 @@ FELLOWS = {
 ROUND_SEC = 9000
 NOISE_FLOOR_PCT = 2.0
 PAIRS = 3
+OPERATOR_PRIORITY = (
+    "[OPERATOR] Messages from the person running this campaign, the latest last: follow them over your own plan, "
+    "never over correctness, the program's rules or this loop's measurements."
+)
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -214,7 +218,8 @@ class RoundAgent:
             self.campaign.event(
                 "operator_message_consumed", iter=number, name=message.name, text=message.text
             )
-        lines = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        guidance = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        lines = [OPERATOR_PRIORITY, *guidance] if guidance else []
         timed = self.campaign.benches()[self.benches_seen :]
         self.benches_seen += len(timed)
         lines += [f"[TIMING] The last candidate: {entry['paired']}" for entry in timed if "paired" in entry]
