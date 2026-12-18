@@ -77,5 +77,6 @@ class GemmA16W16Baseline(Baseline):
         m, k = inputs["A"].shape
         n = inputs["B"].shape[0]
         read = sum(inputs[name].nbytes for name in ("A", "B", "bias") if inputs[name] is not None)
-        written = m * n * inputs["A"].element_size()  # out is of A's dtype
+        otype = inputs["otype"]
+        written = m * n * (inputs["A"].element_size() if otype is None else otype.itemsize)
         return {"TFLOPS": 2 * m * n * k / ms / 1e9, "GB/s": (read + written) / ms / 1e6}
