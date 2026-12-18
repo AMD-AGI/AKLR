@@ -5,9 +5,8 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
 
 ## Scope
 
-- GPU jobs run on a PR labelled `ci:gpu` whose current head a member, collaborator or owner
-  approved (re-run the workflow after approving). Each job runs on one GPU node with the
-  corresponding `aiter_image`, `sglang_image` or `vllm_image` from the checked-out `stack.json`.
+- GPU jobs run on a PR labelled `ci:gpu`. Each job runs on one GPU node with the corresponding
+  `aiter_image`, `sglang_image` or `vllm_image` from the checked-out `stack.json`.
 - `python -m aklr validate --base <base>` with no schema paths, as CI runs it, picks:
   - **every committed schema** when the PR changes `aklr/core/` (but a `*.md` there) or
     `stack.json` (`ValidationScope.path_kind`; one such run: 88 schemas, 559 Points, 39 minutes on

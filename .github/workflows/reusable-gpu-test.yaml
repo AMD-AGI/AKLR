@@ -112,13 +112,13 @@ jobs:
           echo "🔧 GPU_ARCHS=$GPU_ARCHS"
           export GPU_ARCHS FLYDSL_RUNTIME_CACHE_DIR=$cache/flydsl-runtime FLYDSL_AUTOTUNE_CACHE_DIR=$cache/flydsl-autotune \
             TRITON_CACHE_DIR=$cache/triton XDG_CACHE_HOME=$cache/xdg AKLR_KERNEL_CACHE_DIR=$cache/aklr-kernels
+          # Unset, AITER copies the image's unreadable flydsl_cache/*.pkl when run as nonroot.
+          export AITER_JIT_DIR=$cache/aiter-jit
           # Bench task directories need a local disk (peak len(devices) × 16 GiB): flock, atomic renames, real free space.
           export TMPDIR=$state
 
           if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
             echo '::group::Install the baseline AITER'
-            # Not aiter's default, its site-packages tree.
-            export AITER_JIT_DIR=$cache/aiter-jit
             bash scripts/install_aiter.sh "$AKLR_BASELINE_AITER"
             echo '::endgroup::'
           fi
