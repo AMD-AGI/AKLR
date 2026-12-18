@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import glob
 import hashlib
 import json
@@ -118,7 +117,6 @@ PMC_HARNESS_OUTPUT_DIR_ENV = "KERNEL_FORGE_PMC_OUTPUT_DIR"
 PMC_HARNESS_COUNTERS_ENV = "KERNEL_FORGE_PMC_COUNTERS"
 PMC_HARNESS_OUTPUT_FORMAT_ENV = "KERNEL_FORGE_PMC_OUTPUT_FORMAT"
 DEFAULT_MAX_SUMMARY_KERNELS = 12
-_TERMINATE_GRACE_SEC = 15.0
 _NON_ADDITIVE_COUNTERS = frozenset(
     {"MeanOccupancyPerCU", "SIMD_UTILIZATION", "VmemLatency", "SerializedAtomicRatio"}
 )
@@ -342,6 +340,20 @@ def _merge_full_pass_kernels(pass_results: list[dict], cu_count: int) -> list[di
     return analyses
 
 
+def _rocprofv3_command() -> list[str]:
+    try:
+        from rocm_sdk import find_libraries
+    except ModuleNotFoundError as exc:
+        if exc.name == "rocm_sdk":
+            return ["rocprofv3"]
+        raise
+
+    # The wheel launcher can default to the development tree. Use the SDK
+    # torch preloads so importing torch won't initialize a second libamd_comgr.
+    (library,) = find_libraries("rocprofiler-sdk")
+    return ["rocprofv3", "--rocm-root", str(library.parent.parent)]
+
+
 async def profile_pmc(
     driver_script: str,
     driver_args: list[str] | None = None,
@@ -465,8 +477,12 @@ async def profile_pmc(
             }
         )
     else:
+        try:
+            profiler = _rocprofv3_command()
+        except (ImportError, OSError) as exc:
+            return {"success": False, "message": f"Failed to launch rocprofv3: {exc}"}
         cmd = [
-            "rocprofv3",
+            *profiler,
             "--pmc", *selected_counters,
             "-d", outdir,
             "--output-format", "csv",
@@ -474,38 +490,28 @@ async def profile_pmc(
             sys.executable, driver_script,
         ] + (driver_args or [])
 
-    with tempfile.TemporaryFile() as stderr_file:
-        try:
-            # rocprofv3 writes scratch state (``.rocprofv3/*counter_values.dat``)
-            # relative to its working directory. Inheriting the campaign's cwd put
-            # it inside the git workspace, where the patch-only clean-tree gate then
-            # rejected every agent turn after the LLM call was already paid for.
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=stderr_file,
-                env=process_env,
-                cwd=outdir,
-            )
-        except OSError as exc:
-            producer = "PMC harness" if execution_mode == "harness" else "rocprofv3"
-            return {"success": False, "message": f"Failed to launch {producer}: {exc}"}
-        try:
-            await asyncio.wait_for(proc.wait(), timeout=timeout_sec)
-        except (asyncio.TimeoutError, asyncio.CancelledError) as stop:
-            with contextlib.suppress(ProcessLookupError):
-                proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=_TERMINATE_GRACE_SEC)
-            except asyncio.TimeoutError:
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
-                await proc.wait()
-            if isinstance(stop, asyncio.CancelledError):
-                raise
-            return {"success": False, "message": f"TIMEOUT after {timeout_sec}s"}
-        stderr_file.seek(0)
-        stderr_text = stderr_file.read().decode(errors="replace")
+    try:
+        # rocprofv3 writes scratch state (``.rocprofv3/*counter_values.dat``)
+        # relative to its working directory. Inheriting the campaign's cwd put
+        # it inside the git workspace, where the patch-only clean-tree gate then
+        # rejected every agent turn after the LLM call was already paid for.
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=process_env,
+            cwd=outdir,
+        )
+    except OSError as exc:
+        producer = "PMC harness" if execution_mode == "harness" else "rocprofv3"
+        return {"success": False, "message": f"Failed to launch {producer}: {exc}"}
+    try:
+        _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return {"success": False, "message": f"TIMEOUT after {timeout_sec}s"}
+
+    stderr_text = stderr.decode(errors="replace")
 
     if proc.returncode != 0:
         producer = "PMC harness" if execution_mode == "harness" else "rocprofv3"

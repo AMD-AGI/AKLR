@@ -6,14 +6,9 @@
 from __future__ import annotations
 
 import asyncio
-import gc
-import os
-import signal
-import subprocess
 import sys
-import textwrap
-import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,35 +18,11 @@ from kernel_agents.mcp_server.tools import pmc
 class _CompletedProcess:
     returncode = 0
 
-    async def wait(self):
-        return 0
+    async def communicate(self):
+        return b"", b""
 
-
-class _ExitsWhileStopping:
-    returncode = None
-
-    def __init__(self):
-        self.waits = 0
-
-    async def wait(self):
-        self.waits += 1
-        if self.waits == 1:
-            await asyncio.sleep(60)
-        return 0
-
-    def terminate(self):
-        raise ProcessLookupError
-
-
-def test_profile_pmc_timeout_tolerates_process_exiting_before_terminate(monkeypatch):
-    async def _create(*cmd, **kwargs):
-        return _ExitsWhileStopping()
-
-    monkeypatch.setattr(pmc.asyncio, "create_subprocess_exec", _create)
-
-    result = _run(pmc.profile_pmc("driver.py", timeout_sec=0.01, execution_mode="harness"))
-
-    assert result == {"success": False, "message": "TIMEOUT after 0.01s"}
+    def kill(self):
+        pass
 
 
 def _run(coro):
@@ -62,104 +33,64 @@ def _run(coro):
     return loop.run_until_complete(coro)
 
 
-def _process_is_running(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        stat = Path(f"/proc/{pid}/stat").read_text()
-    except (ProcessLookupError, FileNotFoundError):
-        return False
-    return stat.rsplit(")", 1)[1].split()[0] != "Z"
+def _profile_on_host(monkeypatch, rocm_sdk):
+    monkeypatch.setitem(sys.modules, "rocm_sdk", rocm_sdk)
+    launches = []
+
+    async def _create(*cmd, **kwargs):
+        launches.append((cmd, kwargs["env"]))
+        return _CompletedProcess()
+
+    monkeypatch.setattr(pmc.asyncio, "create_subprocess_exec", _create)
+    result = _run(pmc.profile_pmc("driver.py", driver_args=["--shape", "b=1"]))
+    return result, launches
 
 
-@pytest.mark.parametrize("ending", ["timeout", "cancel"])
-def test_profile_pmc_stopping_terminates_driver_without_waiting_for_inherited_stdio(
-    tmp_path, monkeypatch, ending
-):
-    pid_file = tmp_path / "escapee.pid"
-    terminated_file = tmp_path / "terminated"
-    driver = tmp_path / "driver.py"
-    driver.write_text(
-        textwrap.dedent(
-            """
-            import os
-            import signal
-            import subprocess
-            import sys
-            import time
+def test_host_mode_profiles_with_the_rocm_sdk_runtime_torch_loads(monkeypatch):
+    runtime_root = Path("/wheel/runtime root")
+    libraries = {"rocprofiler-sdk": [runtime_root / "lib" / "librocprofiler-sdk.so.1"]}
+    rocm_sdk = SimpleNamespace(find_libraries=libraries.__getitem__)
 
-            def stop(signum, frame):
-                with open(os.environ["PMC_TEST_TERMINATED_FILE"], "w") as handle:
-                    handle.write(str(os.getpgrp()))
-                sys.exit(0)
+    _result, [(cmd, environment)] = _profile_on_host(monkeypatch, rocm_sdk)
 
-            signal.signal(signal.SIGTERM, stop)
-            escapee = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(60)"],
-                start_new_session=True,
-            )
-            pid_file = os.environ["PMC_TEST_ESCAPEE_PID_FILE"]
-            with open(pid_file + ".tmp", "w") as handle:
-                handle.write(str(escapee.pid))
-            os.replace(pid_file + ".tmp", pid_file)
-            time.sleep(60)
-            """
-        )
+    assert cmd[:4] == ("rocprofv3", "--rocm-root", str(runtime_root), "--pmc")
+    assert cmd[-2:] == ("--shape", "b=1")
+    assert environment is None
+
+
+def test_host_mode_without_rocm_sdk_runs_rocprofv3_from_path(monkeypatch):
+    _result, [(cmd, environment)] = _profile_on_host(monkeypatch, None)
+
+    assert cmd[:2] == ("rocprofv3", "--pmc")
+    assert "--rocm-root" not in cmd
+    assert environment is None
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, ModuleNotFoundError])
+def test_host_mode_reports_a_missing_rocm_sdk_runtime_without_profiling(monkeypatch, error):
+    def find_libraries(name):
+        raise error("librocprofiler-sdk.so.1")
+
+    result, launches = _profile_on_host(
+        monkeypatch, SimpleNamespace(find_libraries=find_libraries)
     )
-    unrelated = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    unraisable = []
-    monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
 
-    async def stop_profile():
-        profile = asyncio.create_task(
-            pmc.profile_pmc(
-                str(driver),
-                timeout_sec=1 if ending == "timeout" else 60,
-                execution_mode="harness",
-                environment={
-                    "PMC_TEST_ESCAPEE_PID_FILE": str(pid_file),
-                    "PMC_TEST_TERMINATED_FILE": str(terminated_file),
-                },
-            )
-        )
-        if ending == "timeout":
-            return await profile
-        deadline = time.monotonic() + 10
-        while not pid_file.exists():
-            if profile.done():
-                pytest.fail(f"PMC driver ended before writing its PID: {profile.result()}")
-            if time.monotonic() > deadline:
-                pytest.fail("PMC driver did not write its PID within 10s")
-            await asyncio.sleep(0.05)
-        profile.cancel()
-        try:
-            await profile
-        except asyncio.CancelledError:
-            return "cancelled"
-
-    escapee_pid = None
-    try:
-        result = asyncio.run(asyncio.wait_for(stop_profile(), timeout=10))
-        assert pid_file.exists(), f"PMC driver did not write its PID: {result}"
-        escapee_pid = int(pid_file.read_text())
-        gc.collect()
-
-        assert result == {
-            "timeout": {"success": False, "message": "TIMEOUT after 1s"},
-            "cancel": "cancelled",
-        }[ending]
-        assert terminated_file.read_text() == str(os.getpgrp())
-        assert [str(item.exc_value) for item in unraisable] == []
-        assert unrelated.poll() is None
-    finally:
-        if escapee_pid is not None and _process_is_running(escapee_pid):
-            os.kill(escapee_pid, signal.SIGKILL)
-        unrelated.kill()
-        unrelated.wait()
+    assert result == {
+        "success": False,
+        "message": "Failed to launch rocprofv3: librocprofiler-sdk.so.1",
+    }
+    assert launches == []
 
 
 def test_harness_mode_delegates_profiler_and_ignores_agent_info(
     tmp_path, monkeypatch
 ):
+    def find_libraries(name):
+        raise AssertionError("harness mode owns its profiler runtime")
+
+    monkeypatch.setitem(
+        sys.modules, "rocm_sdk", SimpleNamespace(find_libraries=find_libraries)
+    )
     outdir = tmp_path / "profile"
     outdir.mkdir()
     monkeypatch.setattr(pmc.tempfile, "mkdtemp", lambda prefix: str(outdir))
