@@ -6,6 +6,7 @@
 from aklr.plugins.vllm.models.ergo import (
     boundary_router,
     boundary_rows,
+    draft_cache_shard,
     draft_front,
     draft_layers,
     draft_mlp,
@@ -19,6 +20,7 @@ from aklr.plugins.vllm.models.ergo import (
 __all__ = [
     "boundary_router",
     "boundary_rows",
+    "draft_cache_shard",
     "draft_front",
     "draft_layers",
     "draft_mlp",

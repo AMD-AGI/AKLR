@@ -181,6 +181,23 @@ It changes which of vLLM's paths runs, not what is computed, so it has no contra
 - `AKLR_DISABLE=ergo_boundary_rows@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_boundary_rows.py`.
 
+## Ergo's FP32 draft-logits cache kept sharded on vLLM, routes with no op behind them
+
+`vllm/models/ergo/draft_cache_shard.py` (0.35.0rc1.dev928). Ergo's FP32 draft head runs its Markov steps on each
+rank's 32768 columns (`akr_markov_fp32.Fp32ShardedMarkov`), then, inside the draft step's CUDA graph, all-gathers them
+into a replicated FP32 cache of the whole 262144 columns for the verify sampler. A greedy verify step (AKLR's
+`verify_greedy`, the daily recipe's every step) reads none of it. The route group (on `_bind_fp32_markov` as
+`_bind_markov` calls it, and on the chain's all-gather as its `_steps` calls it) keeps the cache as each rank's shard,
+as vLLM's BF16 draft head does, and gathers nothing in the draft step. A verify step that reads the draft
+distribution (a sampled request, logprobs, a step the greedy verify declines) reaches vLLM's `ErgoRejectionSampler`
+with the sharded cache, which all-gathers that step's requests' rows: the replicated cache's rows bit for bit. It
+changes where vLLM gathers, not what is computed, so it has no contract and no `aklr validate`.
+
+- Saved per greedy step, each rank: the all-gather of 50 MB at concurrency 8 and 302 MB at 48 (122 and 689 us on
+  8 x MI355X), and the copy of as much into the cache.
+- `AKLR_DISABLE=ergo_draft_cache_shard@1.0` turns it off (the id names the routes for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_draft_cache_shard.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
