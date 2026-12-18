@@ -404,7 +404,7 @@ def appended(compiler, name):
 @pytest.fixture
 def batch(monkeypatch, tmp_path):
     """compile_batch with Triton's cache a temporary directory and this checkout importable by its workers."""
-    monkeypatch.setenv("PYTHONPATH", str(REPOSITORY))
+    monkeypatch.setenv("PYTHONPATH", str(REPOSITORY), prepend=os.pathsep)
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "triton"))
     monkeypatch.setenv("OUTSIDE_THE_CACHES", str(tmp_path / "outside.txt"))
     monkeypatch.setenv("GPU_ARCHS", "gfx950")
@@ -1001,7 +1001,7 @@ def test_importable_backend_registered_after_import_can_compile_and_restore(tmp_
         "    Path('cache/file').write_bytes(b'example')\n"
         "    return CompileOutcome('k', backend.name, 'compiled')\n"
     )
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(REPOSITORY), str(tmp_path))))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(REPOSITORY), str(tmp_path))), prepend=os.pathsep)
     code = """
 from pathlib import Path
 from aklr.core import aot
