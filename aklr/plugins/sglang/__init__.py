@@ -11,7 +11,7 @@ from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import register_sglang_plugin
 from aklr.plugins import compat
-from aklr.plugins.sglang import hook, monokernels
+from aklr.plugins.sglang import hook, monokernels, prewarm
 
 __all__ = ["register"]
 
@@ -59,3 +59,6 @@ def _register() -> None:
         )
     if layer_routes or capture_only:
         hook.install()
+    # an eager call reaches AKLR through a route or through aiter: its Points compile before serving
+    if (layer_routes or (aiter_plugin == "1" and not all_disabled)) and env.AKLR_PREWARM_SECONDS > 0:
+        prewarm.install()
