@@ -53,6 +53,9 @@ code { font:12px "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; c
 dl { display:grid; grid-template-columns:fit-content(32%) 1fr; gap:4px 16px; margin:0; }
 dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 @media (max-width:760px) { header, main { padding-left:16px; padding-right:16px; } header h1 { font-size:21px; } }
+
+.copy { background:none; color:var(--cyan); border:1px solid var(--edge); border-radius:999px; padding:3px 12px; font:inherit; font-size:12px; cursor:pointer; }
+.copy:hover { border-color:var(--cyan); }
 </style>
 <script>
 (function () {
@@ -129,16 +132,26 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
   window.addEventListener("scroll", hidePoint, true);
   window.addEventListener("resize", hidePoint);
 })();
+</script><script>
+document.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-copy]");
+  if (!button) { return; }
+  button.dataset.label = button.dataset.label || button.textContent;
+  navigator.clipboard.writeText(button.dataset.copy).then(function () {
+    button.textContent = button.dataset.done;
+    setTimeout(function () { button.textContent = button.dataset.label; }, 1500);
+  });
+});
 </script></head>
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T07:59:08Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
 <tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
-<details class="card" open><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
+<details class="card" open style="margin-top:16px"><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
@@ -179,7 +192,125 @@ AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&
 [2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
 [2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
 <h2>Server launch</h2>
-<p class="muted">− framework only · + AKLR only</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
+<span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
+<button type="button" class="copy" data-copy="AKLR_AITER_PLUGIN=0 \
+AKLR_DISABLE=1 \
+AKLR_SGLANG_PLUGIN=0 \
+GPU_MAX_HW_QUEUES=2 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3 \
+HSA_NO_SCRATCH_RECLAIM=0 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+ROCM_QUICK_REDUCE_QUANTIZATION=INT8 \
+SGLANG_DEFAULT_THINKING=1 \
+SGLANG_DSV41_REASONING_EFFORT=high \
+SGLANG_HIP_FP4_INDEXER_ROWGROUP=1 \
+SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH=1 \
+SGLANG_OPT_DSV41_DSPARK_MID_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_POST_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE=1 \
+SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS=1 \
+SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH=1 \
+SGLANG_OPT_HIP_FLYDSL_MXFP8=1 \
+SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL=true \
+SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED=1 \
+SGLANG_PLUGINS=sgl_amd_mono \
+SGLANG_SIMULATE_ACC_LEN=3.51 \
+SGLANG_SIMULATE_ACC_METHOD=match-expected \
+SGLANG_SIMULATE_ACC_TOKEN_MODE=real-draft-token \
+SGLANG_TIMEOUT_KEEP_ALIVE=900 \
+SGLANG_USE_AITER=1 \
+SGLANG_USE_ROCM700A=0 \
+TORCH_BLAS_PREFER_HIPBLASLT=1 \
+TRITON_HIP_USE_ASYNC_COPY=0 \
+python3 \
+-m sglang.launch_server \
+--model-path deepseek-ai/DeepSeek-V4.1-Flash \
+--served-model-name deepseek-ai/DeepSeek-V4.1-Flash \
+--host 127.0.0.1 \
+--port 8000 \
+--chunked-prefill-size 16384 \
+--cuda-graph-backend-prefill disabled \
+--cuda-graph-max-bs-decode 64 \
+--enable-decoder-swa-bounded-replay \
+--enable-metrics \
+--enforce-shared-experts-fusion \
+--engram-config &#x27;{&quot;placement&quot;: &quot;cpu&quot;}&#x27; \
+--fp8-gemm-backend aiter \
+--max-running-requests 1 \
+--mem-fraction-static 0.70 \
+--prefill-decode-interval 192 \
+--reasoning-parser auto \
+--schedule-policy lpm \
+--speculative-algorithm DSPARK \
+--speculative-dspark-block-size 5 \
+--swa-prefix-tails 128 \
+--tensor-parallel-size 4 \
+--tokenizer-backend fastokens \
+--tool-call-parser auto \
+--trust-remote-code \
+--watchdog-timeout 3600 \
+--enable-amd-monokernel" data-done="Copied">Copy the framework's command</button><button type="button" class="copy" data-copy="AKLR_AITER_PLUGIN=1 \
+AKLR_DISABLE=0 \
+AKLR_SGLANG_PLUGIN=1 \
+GPU_MAX_HW_QUEUES=2 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3 \
+HSA_NO_SCRATCH_RECLAIM=0 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+ROCM_QUICK_REDUCE_QUANTIZATION=INT8 \
+SGLANG_DEFAULT_THINKING=1 \
+SGLANG_DSV41_REASONING_EFFORT=high \
+SGLANG_HIP_FP4_INDEXER_ROWGROUP=1 \
+SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH=1 \
+SGLANG_OPT_DSV41_DSPARK_MID_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_POST_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE=1 \
+SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS=1 \
+SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH=1 \
+SGLANG_OPT_HIP_FLYDSL_MXFP8=1 \
+SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL=true \
+SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED=1 \
+SGLANG_PLUGINS=aklr \
+SGLANG_SIMULATE_ACC_LEN=3.51 \
+SGLANG_SIMULATE_ACC_METHOD=match-expected \
+SGLANG_SIMULATE_ACC_TOKEN_MODE=real-draft-token \
+SGLANG_TIMEOUT_KEEP_ALIVE=900 \
+SGLANG_USE_AITER=1 \
+SGLANG_USE_ROCM700A=0 \
+TORCH_BLAS_PREFER_HIPBLASLT=1 \
+TRITON_HIP_USE_ASYNC_COPY=0 \
+python3 \
+-m sglang.launch_server \
+--model-path deepseek-ai/DeepSeek-V4.1-Flash \
+--served-model-name deepseek-ai/DeepSeek-V4.1-Flash \
+--host 127.0.0.1 \
+--port 8000 \
+--chunked-prefill-size 16384 \
+--cuda-graph-backend-prefill disabled \
+--cuda-graph-max-bs-decode 64 \
+--enable-decoder-swa-bounded-replay \
+--enable-metrics \
+--enforce-shared-experts-fusion \
+--engram-config &#x27;{&quot;placement&quot;: &quot;cpu&quot;}&#x27; \
+--fp8-gemm-backend aiter \
+--max-running-requests 1 \
+--mem-fraction-static 0.70 \
+--prefill-decode-interval 192 \
+--reasoning-parser auto \
+--schedule-policy lpm \
+--speculative-algorithm DSPARK \
+--speculative-dspark-block-size 5 \
+--swa-prefix-tails 128 \
+--tensor-parallel-size 4 \
+--tokenizer-backend fastokens \
+--tool-call-parser auto \
+--trust-remote-code \
+--watchdog-timeout 3600 \
+--enable-amd-monokernel" data-done="Copied">Copy AKLR's command</button></div>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>
 <span class="bad">- AKLR_DISABLE=1</span>
 <span class="bad">- AKLR_SGLANG_PLUGIN=0</span>
@@ -246,12 +377,12 @@ AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&
 <p class="muted">2026-12-17 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-1-6d648c4846-f4wqm · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T07:59:08Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
 <tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
-<details class="card" open><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
+<details class="card" open style="margin-top:16px"><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
@@ -292,7 +423,125 @@ AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&
 [2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
 [2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
 <h2>服务器启动</h2>
-<p class="muted">− 仅框架 · + 仅 AKLR</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
+<span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
+<button type="button" class="copy" data-copy="AKLR_AITER_PLUGIN=0 \
+AKLR_DISABLE=1 \
+AKLR_SGLANG_PLUGIN=0 \
+GPU_MAX_HW_QUEUES=2 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3 \
+HSA_NO_SCRATCH_RECLAIM=0 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+ROCM_QUICK_REDUCE_QUANTIZATION=INT8 \
+SGLANG_DEFAULT_THINKING=1 \
+SGLANG_DSV41_REASONING_EFFORT=high \
+SGLANG_HIP_FP4_INDEXER_ROWGROUP=1 \
+SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH=1 \
+SGLANG_OPT_DSV41_DSPARK_MID_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_POST_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE=1 \
+SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS=1 \
+SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH=1 \
+SGLANG_OPT_HIP_FLYDSL_MXFP8=1 \
+SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL=true \
+SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED=1 \
+SGLANG_PLUGINS=sgl_amd_mono \
+SGLANG_SIMULATE_ACC_LEN=3.51 \
+SGLANG_SIMULATE_ACC_METHOD=match-expected \
+SGLANG_SIMULATE_ACC_TOKEN_MODE=real-draft-token \
+SGLANG_TIMEOUT_KEEP_ALIVE=900 \
+SGLANG_USE_AITER=1 \
+SGLANG_USE_ROCM700A=0 \
+TORCH_BLAS_PREFER_HIPBLASLT=1 \
+TRITON_HIP_USE_ASYNC_COPY=0 \
+python3 \
+-m sglang.launch_server \
+--model-path deepseek-ai/DeepSeek-V4.1-Flash \
+--served-model-name deepseek-ai/DeepSeek-V4.1-Flash \
+--host 127.0.0.1 \
+--port 8000 \
+--chunked-prefill-size 16384 \
+--cuda-graph-backend-prefill disabled \
+--cuda-graph-max-bs-decode 64 \
+--enable-decoder-swa-bounded-replay \
+--enable-metrics \
+--enforce-shared-experts-fusion \
+--engram-config &#x27;{&quot;placement&quot;: &quot;cpu&quot;}&#x27; \
+--fp8-gemm-backend aiter \
+--max-running-requests 1 \
+--mem-fraction-static 0.70 \
+--prefill-decode-interval 192 \
+--reasoning-parser auto \
+--schedule-policy lpm \
+--speculative-algorithm DSPARK \
+--speculative-dspark-block-size 5 \
+--swa-prefix-tails 128 \
+--tensor-parallel-size 4 \
+--tokenizer-backend fastokens \
+--tool-call-parser auto \
+--trust-remote-code \
+--watchdog-timeout 3600 \
+--enable-amd-monokernel" data-done="已复制">复制框架命令</button><button type="button" class="copy" data-copy="AKLR_AITER_PLUGIN=1 \
+AKLR_DISABLE=0 \
+AKLR_SGLANG_PLUGIN=1 \
+GPU_MAX_HW_QUEUES=2 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3 \
+HSA_NO_SCRATCH_RECLAIM=0 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+ROCM_QUICK_REDUCE_QUANTIZATION=INT8 \
+SGLANG_DEFAULT_THINKING=1 \
+SGLANG_DSV41_REASONING_EFFORT=high \
+SGLANG_HIP_FP4_INDEXER_ROWGROUP=1 \
+SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH=1 \
+SGLANG_OPT_DSV41_DSPARK_MID_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_POST_FOLD=1 \
+SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE=1 \
+SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS=1 \
+SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH=1 \
+SGLANG_OPT_HIP_FLYDSL_MXFP8=1 \
+SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL=true \
+SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED=1 \
+SGLANG_PLUGINS=aklr \
+SGLANG_SIMULATE_ACC_LEN=3.51 \
+SGLANG_SIMULATE_ACC_METHOD=match-expected \
+SGLANG_SIMULATE_ACC_TOKEN_MODE=real-draft-token \
+SGLANG_TIMEOUT_KEEP_ALIVE=900 \
+SGLANG_USE_AITER=1 \
+SGLANG_USE_ROCM700A=0 \
+TORCH_BLAS_PREFER_HIPBLASLT=1 \
+TRITON_HIP_USE_ASYNC_COPY=0 \
+python3 \
+-m sglang.launch_server \
+--model-path deepseek-ai/DeepSeek-V4.1-Flash \
+--served-model-name deepseek-ai/DeepSeek-V4.1-Flash \
+--host 127.0.0.1 \
+--port 8000 \
+--chunked-prefill-size 16384 \
+--cuda-graph-backend-prefill disabled \
+--cuda-graph-max-bs-decode 64 \
+--enable-decoder-swa-bounded-replay \
+--enable-metrics \
+--enforce-shared-experts-fusion \
+--engram-config &#x27;{&quot;placement&quot;: &quot;cpu&quot;}&#x27; \
+--fp8-gemm-backend aiter \
+--max-running-requests 1 \
+--mem-fraction-static 0.70 \
+--prefill-decode-interval 192 \
+--reasoning-parser auto \
+--schedule-policy lpm \
+--speculative-algorithm DSPARK \
+--speculative-dspark-block-size 5 \
+--swa-prefix-tails 128 \
+--tensor-parallel-size 4 \
+--tokenizer-backend fastokens \
+--tool-call-parser auto \
+--trust-remote-code \
+--watchdog-timeout 3600 \
+--enable-amd-monokernel" data-done="已复制">复制 AKLR 命令</button></div>
 <div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="bad">- AKLR_AITER_PLUGIN=0</span>
 <span class="bad">- AKLR_DISABLE=1</span>
 <span class="bad">- AKLR_SGLANG_PLUGIN=0</span>
