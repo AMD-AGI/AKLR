@@ -816,6 +816,145 @@ class VerifyBatchDistribution(Distribution):
         return ok
 
 
+_MOE_ROUTE_IDS = ("topk_ids", "sorted_ids", "sorted_expert_ids", "num_valid_ids")
+
+
+class MoeSortedRoutesDistribution(Distribution):
+    """One field of a MoE call's routes and their sorted layout (``moe_sorted_layout``: aiter's ``moe_sorting``, which
+    a framework may run apart from the two GEMM stages that read it): ``topk_ids`` and ``topk_weights`` [rows, topk],
+    ``sorted_ids``, ``sorted_weights``, ``sorted_expert_ids`` and ``num_valid_ids``. Any routes of distinct experts a
+    row and the layout of them; drawn the same for every field of a call, without the generator, so the tensors of a
+    call agree: each row's experts the first ``topk`` of a permutation seeded by the call's sizes, its weights in
+    [0.25, 0.75] from the same seed.
+
+    ``active`` (0, the default: every expert) draws the rows' experts from ``active`` of them, a subset seeded with
+    the rest: a served step's routes concentrate on a part of the experts (a MoE of 128 read 65 a layer at 64 rows,
+    where the uniform draw reads about 111), so a kernel timed on the uniform draw pays for experts serving never
+    loads. The routes read exactly ``active`` experts once rows x topk reaches it (every route a distinct expert
+    below): each expert of the subset takes a route first, a seeded order of them dealt to the rows' slots in turn,
+    and a row's other slots take distinct experts of the subset uniformly."""
+
+    kind: Literal["moe_sorted_routes"] = "moe_sorted_routes"
+    field: Literal[
+        "topk_ids", "topk_weights", "sorted_ids", "sorted_weights", "sorted_expert_ids", "num_valid_ids"
+    ]
+    rows: str | int
+    experts: str | int
+    topk: str | int
+    block_m: int = 16
+    active: str | int = 0
+    expr_fields = ("rows", "experts", "topk", "active")
+
+    def accepts_dtype(self, dtype):
+        return dtype == (DType.INT32 if self.field in _MOE_ROUTE_IDS else DType.FLOAT32)
+
+    def _routes(self):
+        import torch
+
+        # on the CPU whatever the default device (a bench draws under the GPU's): the same routes everywhere
+        cpu = torch.device("cpu")
+        seed = (self.rows * 1_000_003 + self.experts) * 1_009 + self.topk
+        if self.active:
+            if not self.topk <= self.active <= self.experts:
+                raise ValueError(
+                    f"active {self.active}: not between topk {self.topk} and experts {self.experts}"
+                )
+            seed = seed * 1_013 + self.active
+        generator = torch.Generator(device=cpu).manual_seed(seed)
+        pool = self.active or self.experts
+        subset = (
+            torch.randperm(self.experts, generator=generator, device=cpu)[:pool]
+            if self.active
+            else torch.arange(self.experts, device=cpu)
+        )
+        # with active, the subset's experts in a seeded order, a row's first slots theirs until each has a route
+        cover = torch.randperm(pool, generator=generator, device=cpu) if self.active else subset[:0]
+        picks = []
+        for row in range(self.rows):
+            first = cover[row * self.topk : (row + 1) * self.topk]
+            rest = torch.randperm(pool, generator=generator, device=cpu)
+            picks.append(torch.cat([first, rest[~torch.isin(rest, first)][: self.topk - len(first)]]))
+        ids = subset[torch.stack(picks)]
+        weights = torch.rand((self.rows, self.topk), generator=generator, device=cpu) * 0.5 + 0.25
+        return ids, weights
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        ids, weights = self._routes()
+        if self.field in ("topk_ids", "topk_weights"):
+            drawn = ids if self.field == "topk_ids" else weights
+            if tuple(shape) != tuple(drawn.shape):
+                raise ValueError(f"{self.field} of shape {tuple(shape)}: the routes are {tuple(drawn.shape)}")
+        else:
+            # aiter's moe_sorting buffers: every route an entry, each expert's padding, in whole blocks
+            entries = self.rows * self.topk + self.experts * self.block_m - self.topk
+            length = -(-entries // self.block_m) * self.block_m
+            drawn = moe_sorted_layout(ids, weights, self.experts, self.block_m, length)[self.field]
+            if tuple(shape) != tuple(drawn.shape):
+                raise ValueError(
+                    f"{self.field} of shape {tuple(shape)}: the layout's is {tuple(drawn.shape)}"
+                )
+        return drawn.to(device=torch.get_default_device(), dtype=torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if self.field in ("topk_weights", "sorted_weights"):
+            return bool(tensor.float().isfinite().all())
+        if self.field in ("topk_ids", "sorted_expert_ids"):
+            return bool(((tensor >= 0) & (tensor < self.experts)).all())
+        if self.field == "sorted_ids":
+            return bool(
+                (((tensor & 0xFFFFFF) <= self.rows) & ((tensor >> 24) <= self.topk) & (tensor >= 0)).all()
+            )
+        return bool((tensor >= 0).all())
+
+
+# MoeActiveBiasDistribution's bias outside the active experts: below any sigmoid score (0, 1) plus an active
+# expert's offset, so no row's top-k reaches past the active ones; and the offsets' half-width
+_INACTIVE_BIAS = -2.0
+_ACTIVE_OFFSET = 1 / 64
+
+
+class MoeActiveBiasDistribution(Distribution):
+    """A sigmoid MoE router's score-correction bias [experts], added to the scores for the top-k selection only:
+    any finite values. ``active`` (0, the default: every expert) keeps every row's top-k on ``active`` of the
+    experts, for an op that routes for itself: a served step's routes concentrate on a part of the experts (a MoE of
+    128 read 108 a layer at 384 rows), and a router drawn uniformly reads nearly all of them a few hundred rows on,
+    so a kernel timed on it loads expert weights serving never reads. Drawn with the generator: the subset's offsets
+    uniform in [-1/64, 1/64), the other experts' -2. A sigmoid score lies in (0, 1), so while topk <= active a row's
+    top-k by score plus bias lies in the subset, in nearly the scores' own order there; the routes read about
+    ``active`` experts once rows x topk is a few times ``active``, as moe_sorted_routes's do."""
+
+    kind: Literal["moe_active_bias"] = "moe_active_bias"
+    experts: str | int
+    active: str | int = 0
+    expr_fields = ("active", "experts")
+
+    def accepts_dtype(self, dtype):
+        traits = DTYPE_TRAITS[dtype]
+        return not traits.is_integral and traits.decoding["kind"] == "cast"
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        if tuple(shape[-1:]) != (self.experts,):
+            raise ValueError(
+                f"a bias of shape {tuple(shape)}: not one value for each of {self.experts} experts"
+            )
+        pool = self.active or self.experts
+        if not 1 <= pool <= self.experts:
+            raise ValueError(f"active {self.active}: not between 1 and experts {self.experts}")
+        offsets = (torch.rand(shape, generator=generator) * 2 - 1) * _ACTIVE_OFFSET
+        draws = torch.rand(shape, generator=generator)
+        # the subset: the experts of the ``pool`` largest draws (distinct keys: the column in their low digits)
+        keys = (draws * 2**20).long() * self.experts + torch.arange(self.experts)
+        subset = torch.zeros(shape, dtype=torch.bool).scatter_(-1, keys.topk(pool, dim=-1).indices, True)
+        bias = torch.where(subset, offsets, torch.full_like(offsets, _INACTIVE_BIAS))
+        return bias.to(torch_dtypes(dtype)[0])
+
+    contains = FiniteDistribution.contains
+
+
 # A DeepSeek-V4 fp8 kv cache token, in bytes: payload, codes, scale slot, exponents
 _PAYLOAD_BYTES, _CODES, _SCALE_BYTES, _EXPONENTS = 576, 448, 8, 7
 
@@ -965,6 +1104,51 @@ class Mxfp8NopeRowsDistribution(Distribution):
         return bool(((codes & 0x7F) != 0x7F).all() & ((exponents >= 8) & (exponents <= 246)).all())
 
 
+_MX_BLOCK = 32
+_MX_FIELD_DTYPES = {"rows": DType.BFLOAT16, "codes": DType.FLOAT8_E4M3FN, "scales": DType.FLOAT8_E8M0}
+
+
+class Mxfp8RowsDistribution(Distribution):
+    """bf16 rows and their MXFP8 copy, which a framework that rounds its activations for one consumer and hands
+    another the rows themselves keeps side by side (vLLM's MiniMax-M3 decode glue: the normed rows, and the e4m3
+    codes and e8m0 scales its shared expert reads). ``rows`` [..., cols] any finite values, drawn as
+    FiniteDistribution draws them; ``codes`` [..., cols] and ``scales`` [..., cols / 32] those rows rounded to MXFP8
+    as aiter and vLLM round activations: each 1 x 32 block's scale 2 ** ceil(log2(amax / 448)), its codes the block
+    over the scale rounded to e4m3. Drawn alike for every field of a call, from a seed of the rows' shape and not
+    the generator (as moe_sorted_routes), so the three agree."""
+
+    kind: Literal["mxfp8_rows"] = "mxfp8_rows"
+    field: Literal["rows", "codes", "scales"]
+
+    def accepts_dtype(self, dtype):
+        return dtype == _MX_FIELD_DTYPES[self.field]
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        rows_shape = (*shape[:-1], shape[-1] * (_MX_BLOCK if self.field == "scales" else 1))
+        seed = 0
+        for size in rows_shape:
+            seed = seed * 1_000_003 + size
+        cpu = torch.device("cpu")  # on the CPU whatever the default device: the same rows everywhere
+        rows = torch.randn(rows_shape, generator=torch.Generator(device=cpu).manual_seed(seed), device=cpu)
+        rows = rows.to(torch.bfloat16)
+        if self.field == "rows":
+            drawn = rows
+        else:
+            blocks = rows.float().unflatten(-1, (-1, _MX_BLOCK))
+            mantissa, exponent = torch.frexp(blocks.abs().amax(dim=-1, keepdim=True) / 448.0)
+            exponent = (exponent - 1 + (mantissa != 0.5).int()).clamp(-127, 127)  # ceil(log2(amax / 448))
+            if self.field == "codes":
+                drawn = (blocks / torch.exp2(exponent.float())).to(torch.float8_e4m3fn).flatten(-2)
+            else:
+                drawn = (exponent + 127).to(torch.uint8).squeeze(-1).view(torch.float8_e8m0fnu)
+        return drawn.to(device=torch.get_default_device())
+
+    def contains(self, tensor, dtype):
+        return bool(to_float32(tensor, dtype).isfinite().all())
+
+
 DistributionUnion = Annotated[
     FiniteDistribution
     | LogUniformDistribution
@@ -980,12 +1164,15 @@ DistributionUnion = Annotated[
     | TopkStaticPlanDistribution
     | Deepseekv4Fp8KvCacheDistribution
     | Mxfp8NopeRowsDistribution
+    | Mxfp8RowsDistribution
     | DsaIndexKCacheDistribution
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
-    | VerifyBatchDistribution,
+    | VerifyBatchDistribution
+    | MoeSortedRoutesDistribution
+    | MoeActiveBiasDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)
@@ -1009,9 +1196,10 @@ def moe_sorted_layout(
     rows, topk = topk_ids.shape
     ids, weights = topk_ids.to(torch.int64).cpu(), topk_weights.float().cpu()
     pad = (topk << 24) | rows
-    sorted_ids = torch.full((length,), pad, dtype=torch.int64)
-    sorted_weights = torch.zeros(length, dtype=torch.float32)
-    sorted_expert_ids = torch.zeros(length // block_m, dtype=torch.int64)
+    cpu = torch.device("cpu")
+    sorted_ids = torch.full((length,), pad, dtype=torch.int64, device=cpu)
+    sorted_weights = torch.zeros(length, dtype=torch.float32, device=cpu)
+    sorted_expert_ids = torch.zeros(length // block_m, dtype=torch.int64, device=cpu)
     at = 0
     for expert in range(experts):
         row, slot = (ids == expert).nonzero(as_tuple=True)  # row-major: in row order
@@ -1029,5 +1217,5 @@ def moe_sorted_layout(
         "sorted_ids": sorted_ids.to(torch.int32).to(device),
         "sorted_weights": sorted_weights.to(device),
         "sorted_expert_ids": sorted_expert_ids.to(torch.int32).to(device),
-        "num_valid_ids": torch.tensor([at, rows], dtype=torch.int32).to(device),
+        "num_valid_ids": torch.tensor([at, rows], dtype=torch.int32, device=cpu).to(device),
     }
