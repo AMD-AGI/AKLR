@@ -1,0 +1,63 @@
+{
+ "format": "fk-calls/1",
+ "function": "sglang.srt.layers.moe.topk:select_experts",
+ "calls": [
+  {
+   "rows": 64,
+   "site": [
+    "/sgl-workspace/sglang/python/sglang/srt/layers/moe/topk.py:914 forward_cuda"
+   ],
+   "args": {
+    "hidden_states": {
+     "shape": [
+      64,
+      6144
+     ],
+     "dtype": "bfloat16",
+     "stride": [
+      6144,
+      1
+     ]
+    },
+    "router_logits": {
+     "shape": [
+      64,
+      256
+     ],
+     "dtype": "bfloat16",
+     "stride": [
+      256,
+      1
+     ]
+    },
+    "topk_config.top_k": 9,
+    "topk_config.use_grouped_topk": true,
+    "topk_config.topk_group": 1,
+    "topk_config.num_expert_group": 1,
+    "topk_config.renormalize": true,
+    "topk_config.custom_routing_function": null,
+    "topk_config.correction_bias": {
+     "shape": [
+      256
+     ],
+     "dtype": "float32",
+     "stride": [
+      1
+     ]
+    },
+    "topk_config.torch_native": false,
+    "topk_config.routed_scaling_factor": 2.5,
+    "topk_config.apply_routed_scaling_factor_on_output": false,
+    "topk_config.fused_shared_experts_scaling_factor": null,
+    "topk_config.output_format": 1,
+    "topk_config.routing_method_type": 2,
+    "topk_config.sqrtsoftplus_log1p": false,
+    "topk_config.fused_gate_packed_ids": false,
+    "topk_config.allow_routed_experts_capture": true,
+    "topk_config.layer_id": 3,
+    "topk_config._correction_bias_dtype_cache": null,
+    "topk_config._correction_bias_cache_key": null
+   }
+  }
+ ]
+}
