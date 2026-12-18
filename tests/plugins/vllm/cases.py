@@ -868,6 +868,39 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's dense attention at TP4 (16 query heads, one KV head) shrunk: three requests of a speculative
+    # verify step (ten rows, at most four a request) over 30 blocks of 16 tokens, a 64-column table, the fp8 query
+    PointSpec(
+        contract_id="minimax_m3_dense_attention@1.0",
+        axes={
+            "n_rows": 10,
+            "batch": 3,
+            "n_starts": 4,
+            "n_heads": 16,
+            "block_size": 16,
+            "n_blocks": 30,
+            "max_blocks": 64,
+            "n_positions": 1024,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "kv_cache": "float8_e4m3fn",
+            "slot_mapping": "int64",
+            "query_start_loc": "int32",
+            "seq_lens": "int32",
+            "block_table": "int32",
+            "q_scale": "float32",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"max_query_len": 4, "has_q_scale": True, "backend": "rocm_aiter_unified_attn"},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
     # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
     PointSpec(
