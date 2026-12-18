@@ -59,10 +59,3 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `AKLR_TRACE` | `str` | unset | Log, as warnings, each distinct hooked call once per process: "plugin" the vLLM and sglang routes (`[aklr plugin]` lines, logger `aklr.trace.plugin`), "op" every op api dispatch, including the ones aiter makes (`[aklr op]` lines, logger `aklr.trace.op`: the Point, and the kernel serving it or the fallback reason), "all" both, unset, empty or "0" none. CUDA graph replays run no Python and log nothing. |
-| `AKLR_TRACE_UNKEYED` | `bool` | `0` | "1": log, as a warning, the arguments of each sglang route call that fell back out of contract, the call `[aklr op]` names without a Point (`scenario=- point=-`): each tensor's dtype and shape, each scalar, and those an object holds (`[aklr unkeyed]` lines, logger `aklr.trace.unkeyed`), once per distinct text and at most 16 per target and process. For finding which shape a route does not take; it describes the arguments at each such call, so leave it off when serving. |
-
-## Start-up
-
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `AKLR_BOOT_ID` | `str` | `-` | The launcher's name for this start of its servers, one word. The sglang plugin writes it into the lines that confirm a process's start (`aklr applied`, `aklr aiter_provider status`), so that a log holding several starts tells this one's processes from an earlier one's. Unset reads as "-". |

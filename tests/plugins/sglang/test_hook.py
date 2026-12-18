@@ -265,20 +265,14 @@ def applied_lines(caplog):
     return [r.message for r in caplog.records if r.message.startswith("aklr applied ")]
 
 
-@pytest.mark.parametrize(("boot_id", "logged"), [("g3-on-1", "g3-on-1"), (None, "-")])
-def test_once_sglang_applied_the_hooks_a_line_names_the_start_the_process_and_its_targets(
-    hooks, monkeypatch, caplog, boot_id, logged
-):
-    """What a runner reads to know that this process of this start serves through AKLR's routes."""
-    if boot_id is not None:
-        monkeypatch.setenv("AKLR_BOOT_ID", boot_id)
+def test_once_sglang_applied_the_hooks_a_line_names_the_process_and_its_targets(hooks, caplog):
+    """What a runner reads to know that this process serves through AKLR's routes."""
     hooks.declare(lambda x: f"aklr({x})")
     hooks.install()
     assert applied_lines(caplog) == []  # registered, not yet applied
     hooks.registry.apply_hooks()
     assert applied_lines(caplog) == [
-        f"aklr applied 1/1 sglang hooks on sglang {hooks.installed}; "
-        f"boot_id={logged} role=engine pid={os.getpid()} targets={TARGET}"
+        f"aklr applied 1/1 sglang hooks on sglang {hooks.installed}; role=engine pid={os.getpid()} targets={TARGET}"
     ]
     assert original(1) == "aklr(1)"
 
@@ -368,87 +362,6 @@ def test_the_confirmation_names_the_role_install_ran_in(hooks, caplog):
     scope["run_scheduler_process"]()
     hooks.registry.apply_hooks()
     assert " role=scheduler " in applied_lines(caplog)[0]
-
-
-class _Layer(torch.nn.Module):
-    """A sglang layer as a route takes it: a registered weight and buffer, scalars and a tensor among what it
-    holds, a submodule."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.num_v_heads = 32
-        self.activation = "silu"
-        self.weight = torch.nn.Parameter(torch.zeros(4, 8, dtype=torch.bfloat16))
-        self.register_buffer("scale", torch.ones(1))
-        self.positions = torch.zeros(3, dtype=torch.int64)
-        self.norm = torch.nn.Identity()
-        self._private = 1
-
-
-def unkeyed_lines(caplog):
-    return [r.message for r in caplog.records if r.name == "aklr.trace.unkeyed"]
-
-
-def test_a_call_out_of_contract_names_its_arguments_once(hooks, monkeypatch, caplog):
-    """The dispatch of such a call has no Point to name ([aklr op] scenario=- point=-): this names what came in."""
-    monkeypatch.setenv("AKLR_TRACE_UNKEYED", "1")
-
-    def route(self, x, scale=1.0, *, mode=None):
-        return FallbackReason.OUT_OF_CONTRACT
-
-    hooks.declare(route)
-    around = hooks.install()
-    layer = _Layer()
-    for rows in (2, 2, 3):
-        around(lambda *args, **kwargs: None, layer, torch.ones(rows, 5), mode=("extend", 7))
-    prefix = (
-        f"[aklr unkeyed] pid={os.getpid()} framework=sglang target={TARGET} "
-        f"route={route.__module__}.{route.__qualname__} reason=out_of_contract "
-        "args=self=_Layer(weight=bfloat16[4,8],scale=float32[1],training=True,num_v_heads=32,activation=silu,"
-        "positions=int64[3]);"
-    )
-    assert unkeyed_lines(caplog) == [
-        prefix + "x=float32[2,5];mode=(extend,7)",
-        prefix + "x=float32[3,5];mode=(extend,7)",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("switch", "reason"),
-    [
-        ("0", FallbackReason.OUT_OF_CONTRACT),
-        ("", FallbackReason.OUT_OF_CONTRACT),
-        ("1", FallbackReason.NOT_MEASURED),
-    ],
-)
-def test_only_a_call_out_of_contract_is_named_and_only_when_asked(hooks, monkeypatch, caplog, switch, reason):
-    monkeypatch.setenv("AKLR_TRACE_UNKEYED", switch)
-    hooks.declare(lambda x: reason)
-    assert hooks.install()(original, torch.ones(2)) == "sglang(tensor([1., 1.]))"
-    assert unkeyed_lines(caplog) == []
-
-
-class _Unreadable:
-    @property
-    def __dict__(self):
-        raise RuntimeError("no attributes to read")
-
-
-def test_arguments_that_cannot_be_described_do_not_fail_the_call(hooks, monkeypatch, caplog):
-    monkeypatch.setenv("AKLR_TRACE_UNKEYED", "1")
-    hooks.declare(lambda x: FallbackReason.OUT_OF_CONTRACT)
-    assert hooks.install()(lambda x: "sglang's", _Unreadable()) == "sglang's"
-    (line,) = unkeyed_lines(caplog)
-    assert line.endswith(" args=undescribed:RuntimeError")
-
-
-def test_a_target_names_sixteen_distinct_calls_out_of_contract_at_most(hooks, monkeypatch, caplog):
-    monkeypatch.setenv("AKLR_TRACE_UNKEYED", "1")
-    hooks.declare(lambda x: FallbackReason.OUT_OF_CONTRACT)
-    around = hooks.install()
-    for rows in range(1, 21):
-        around(lambda x: None, torch.ones(rows))
-    assert len(unkeyed_lines(caplog)) == 16
 
 
 def test_a_raising_route_raises(hooks):
@@ -616,19 +529,16 @@ def provider_lines(caplog):
         ),
     ],
 )
-def test_aiters_account_of_its_providers_is_logged_with_the_start_and_the_process(
+def test_aiters_account_of_its_providers_is_logged_with_the_process(
     monkeypatch, register_calls, aiter_plugin, caplog, switch, kill_switch, account
 ):
-    """What a launcher reads to know that aiter asks AKLR in this process of this start: a server whose scheduler
-    never got AKLR_AITER_PLUGIN logs no such line, and one behind aiter's kill switch says so and still starts."""
+    """What a launcher reads to know that aiter asks AKLR in this process: a server whose scheduler never got
+    AKLR_AITER_PLUGIN logs no such line, and one behind aiter's kill switch says so and still starts."""
     aiter_plugin.kill_switch = kill_switch
     monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE="capture"))
     monkeypatch.setenv("AKLR_AITER_PLUGIN", switch)
-    monkeypatch.setenv("AKLR_BOOT_ID", "g1-on")
     plugin.register()
-    assert provider_lines(caplog) == [
-        f"aklr aiter_provider status; boot_id=g1-on role=engine pid={os.getpid()} {account}"
-    ]
+    assert provider_lines(caplog) == [f"aklr aiter_provider status; role=engine pid={os.getpid()} {account}"]
 
 
 def test_an_aiter_without_a_plugin_interface_is_logged_as_absent(monkeypatch, register_calls, caplog):
@@ -636,7 +546,7 @@ def test_an_aiter_without_a_plugin_interface_is_logged_as_absent(monkeypatch, re
     monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
     plugin.register()
     assert provider_lines(caplog) == [
-        f"aklr aiter_provider status; boot_id=- role=engine pid={os.getpid()} "
+        f"aklr aiter_provider status; role=engine pid={os.getpid()} "
         "aiter_plugin=1 enabled=none asks_aklr=false kill_switch=- config_source=absent eligible_ops="
     ]
 

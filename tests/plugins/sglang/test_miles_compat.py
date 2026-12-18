@@ -162,7 +162,6 @@ def test_sglang_applies_the_audited_hooks_and_no_other(miles, monkeypatch, caplo
         owner, _, name = target.rpartition(".")
         owner = pkgutil.resolve_name(owner)
         monkeypatch.setattr(owner, name, inspect.getattr_static(owner, name))
-    monkeypatch.setenv("AKLR_BOOT_ID", "l0")
     try:
         register_sglang_plugin()
         hook.install((SGLANG_HOOKED_METHOD,))
@@ -170,7 +169,5 @@ def test_sglang_applies_the_audited_hooks_and_no_other(miles, monkeypatch, caplo
     finally:
         HookRegistry.reset()
     (line,) = [r.message for r in caplog.records if r.message.startswith("aklr applied ")]
-    assert line.startswith(
-        f"aklr applied {len(hooked)}/{len(hooked)} sglang hooks on sglang {miles}; boot_id=l0 "
-    )
+    assert line.startswith(f"aklr applied {len(hooked)}/{len(hooked)} sglang hooks on sglang {miles}; role=")
     assert sorted(line.rpartition(" targets=")[2].split(",")) == sorted(hooked)

@@ -393,17 +393,11 @@ A vLLM route declared for several names of one function (aiter's compatibility m
 
 A CUDA graph replay runs no Python and logs nothing: the graph replays the kernels its capture logged.
 
-A call no Point describes falls back unkeyed (`[aklr op] ... scenario=- point=- ... reason=out_of_contract`, or a route's own `out_of_contract` before any dispatch), so the line does not say which shape came in. `AKLR_TRACE_UNKEYED=1` has each sglang route log the arguments of such a call, once per distinct text and at most 16 per target and process: each tensor's dtype and shape, each scalar, and those an object holds under public names. It describes the arguments at every such call, so it is for finding the shape, not for serving. It sees what a route returns: an op's fallback that the route handles itself by going on to another op, and the routes that step around sglang's own call (`around=True`), are not described:
+A sglang server is several processes, each loading the plugin: the one that starts the others (the engine), the scheduler, which runs the model, and the detokenizer. Once sglang applied its hooks, each logs which of AKLR's it now serves through (its routes, and the hook AKLR starts its dispatch from, `ModelRunner.init_torch_distributed`), with its role, read from the sglang function its plugins load in (`run_scheduler_process` is `scheduler`); under `AKLR_AITER_PLUGIN=1` or `capture` it also logs aiter's own account of its providers (`aiter.plugin.status()`), `asks_aklr` being whether aiter will ask AKLR: AKLR among its enabled providers and its kill switch off. A launcher that needs AKLR in the model's process reads the scheduler's lines, not the detokenizer's:
 
 ```
-[aklr unkeyed] pid=<pid> framework=sglang target=<hooked function> route=<route function> reason=out_of_contract args=<name>=<dtype[shape]|scalar|Type(name=...,...)>;...
-```
-
-A sglang server is several processes, each loading the plugin: the one that starts the others (the engine), the scheduler, which runs the model, and the detokenizer. Once sglang applied its hooks, each logs which of AKLR's it now serves through (its routes, and the hook AKLR starts its dispatch from, `ModelRunner.init_torch_distributed`), with the launcher's name for this start (`AKLR_BOOT_ID`, `-` when unset) and its role, read from the sglang function its plugins load in (`run_scheduler_process` is `scheduler`); under `AKLR_AITER_PLUGIN=1` or `capture` it also logs aiter's own account of its providers (`aiter.plugin.status()`), `asks_aklr` being whether aiter will ask AKLR: AKLR among its enabled providers and its kill switch off. A launcher that needs AKLR in the model's process reads the scheduler's lines of its own start, not the detokenizer's, and not an earlier start's left in the same log:
-
-```
-aklr applied <M>/<N> sglang hooks on sglang <version>; boot_id=<AKLR_BOOT_ID|-> role=<engine|scheduler|detokenizer|...> pid=<pid> targets=<hooked function>,...
-aklr aiter_provider status; boot_id=<AKLR_BOOT_ID|-> role=<role> pid=<pid> aiter_plugin=<1|capture> enabled=<provider,...|none> asks_aklr=<true|false> kill_switch=<true|false|-> config_source=<aiter's, whitespace as _|absent> eligible_ops=<op:version>,...
+aklr applied <M>/<N> sglang hooks on sglang <version>; role=<engine|scheduler|detokenizer|...> pid=<pid> targets=<hooked function>,...
+aklr aiter_provider status; role=<role> pid=<pid> aiter_plugin=<1|capture> enabled=<provider,...|none> asks_aklr=<true|false> kill_switch=<true|false|-> config_source=<aiter's, whitespace as _|absent> eligible_ops=<op:version>,...
 ```
 
 sglang only logs a hook it cannot apply; AKLR ends the process when one of its own was not applied, since that target would serve sglang's code unnoticed. aiter's kill switch is its operator's to turn, so the process starts with it on and the line says `asks_aklr=false`; an aiter without a plugin interface logs `config_source=absent`, and a process that never got `AKLR_AITER_PLUGIN` logs no such line.

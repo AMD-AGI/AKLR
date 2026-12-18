@@ -70,12 +70,12 @@ def _register() -> None:
 
 
 def _log_aiter_provider() -> None:
-    """One line of what aiter says of its providers once this process configured them, with the start
-    (``AKLR_BOOT_ID``), the process it is of and the ``AKLR_AITER_PLUGIN`` it was started under (``1``: AKLR is meant
-    to be asked; ``capture``: only in decode graph captures). ``asks_aklr`` is whether aiter will ask AKLR for the ops it routes:
-    AKLR among its enabled providers and its kill switch off. A launcher that needs AKLR behind aiter reads the
-    line of each server's scheduler, the process that runs the model: one that never got ``AKLR_AITER_PLUGIN``
-    logs none, and aiter's kill switch is its operator's to turn, so the process starts either way."""
+    """One line of what aiter says of its providers once this process configured them, with the process it is of
+    and the ``AKLR_AITER_PLUGIN`` it was started under (``1``: AKLR is meant to be asked; ``capture``: only in decode
+    graph captures). ``asks_aklr`` is whether aiter will ask AKLR for the ops it routes: AKLR among its enabled
+    providers and its kill switch off. A launcher that needs AKLR behind aiter reads the line of each server's
+    scheduler, the process that runs the model: one that never got ``AKLR_AITER_PLUGIN`` logs none, and aiter's kill
+    switch is its operator's to turn, so the process starts either way."""
     from aklr.plugins.aiter import provider
 
     status = provider.status()
@@ -92,9 +92,8 @@ def _log_aiter_provider() -> None:
         )
     # a warning, so that the line shows at any sglang log level
     _LOGGER.warning(
-        "aklr aiter_provider status; boot_id=%s role=%s pid=%d aiter_plugin=%s enabled=%s asks_aklr=%s kill_switch=%s "
+        "aklr aiter_provider status; role=%s pid=%d aiter_plugin=%s enabled=%s asks_aklr=%s kill_switch=%s "
         "config_source=%s eligible_ops=%s",
-        env.AKLR_BOOT_ID,
         hook.process_role(),
         os.getpid(),
         env.AKLR_AITER_PLUGIN,
