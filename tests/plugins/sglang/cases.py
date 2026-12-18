@@ -24,6 +24,47 @@ def _qwen38(contract_id: str, axes: dict, attrs: dict, layout: str = "aiter_tile
     )
 
 
+def _dsv41(contract_id: str, axes: dict, attrs: dict, layout: str = "shuffled_16x16", absent=()) -> PointSpec:
+    """A DeepSeek-V4.1-Flash launch's small Point: every tensor at its contract's first dtype, ``absent`` ones
+    absent."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    contract = ContractRegistry.default().get(f"deepseek_v41_flash_{contract_id}@1.0")
+    dtypes = {name: spec.dtype.any_of[0].value for name, spec in contract.tensors().items()}
+    dtypes |= dict.fromkeys(absent)
+    return PointSpec(
+        contract_id=contract.contract_id, axes=axes, dtypes=dtypes, attrs=attrs, layout_variant_name=layout
+    )
+
+
+# DeepSeek-V4.1-Flash's launches at a step of 6 rows on one rank of four, its pools and tables shrunk, its
+# linears' widths the checkpoint's (the kernels' constants), 64 routed experts
+_DSV41_FRONT = {
+    "n_tokens": 6,
+    "n_rows": 6,
+    "n_heads": 16,
+    "n_positions": 64,
+    "n_swa_pages": 2,
+    "swa_page": 64,
+}
+_DSV41_COMP = {
+    "n_comp_positions": 64,
+    "n_ring_rows": 16,
+    "n_comp_pages": 2,
+    "comp_page": 64,
+    "n_plane_pages": 2,
+}
+_DSV41_FFN = {
+    **_DSV41_FRONT,
+    "n_comp_pages": 2,
+    "comp_page": 64,
+    "n_routed": 64,
+    "inter_dim": 640,
+    "shared_dim": 576,
+}
+_DSV41_TP4 = {"tp_size": 4}
+
+
 # Qwen3.8-Flash-Next's shapes shrunk (16-row tiles of bf16 matrices 64 columns wide; 17 expert slots), one
 # request of 4 rows over a 64-token context in a pool of one page
 _Q38_MODEL = {"model_dim": 256, "hc_lowrank": 64, "n_experts": 17, "inter_dim": 64}
@@ -2541,4 +2582,63 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    _dsv41(
+        "attn_front",
+        {**_DSV41_FRONT, "swa_width": 128, "capture_cols": 5120},
+        {"fold": True, "token_parallel": False, **_DSV41_TP4},
+    ),
+    _dsv41("index_attn_front", _DSV41_FRONT, {"fold": True, "token_parallel": False, **_DSV41_TP4}),
+    _dsv41("index_query_attn_front", _DSV41_FRONT, {"fold": True, "token_parallel": False, **_DSV41_TP4}),
+    _dsv41(
+        "compress_attn_front",
+        {**_DSV41_FRONT, **_DSV41_COMP},
+        {"fold": True, "ratio": 2, "rows_per_request": 1, "ring_size": 2, **_DSV41_TP4},
+    ),
+    _dsv41(
+        "compress_attn_front",
+        {**_DSV41_FRONT, **_DSV41_COMP},
+        {"fold": False, "ratio": 1, "rows_per_request": 1, "ring_size": 1, **_DSV41_TP4},
+    ),
+    _dsv41("attn_ffn", _DSV41_FFN, {"compressed": True, "token_parallel": False, "topk": 6, **_DSV41_TP4}),
+    _dsv41(
+        "index_attn_ffn", {**_DSV41_FFN, "swa_width": 128}, {"token_parallel": False, "topk": 6, **_DSV41_TP4}
+    ),
+    _dsv41(
+        "layer",
+        {**_DSV41_FFN, "swa_width": 128, "capture_cols": 5120},
+        {"fold": True, "compressed": True, "topk": 6, **_DSV41_TP4},
+    ),
+    _dsv41(
+        "layer",
+        {**_DSV41_FFN, "n_comp_pages": 1, "comp_page": 1, "swa_width": 192, "capture_cols": 5120},
+        {"fold": False, "compressed": False, "topk": 3, **_DSV41_TP4},
+        absent=("comp_cache",),
+    ),
+    _dsv41(
+        "index_layer",
+        {**_DSV41_FFN, "swa_width": 128, "n_plane_pages": 4, "max_pages": 4},
+        {"fold": True, "rows_per_request": 6, "page8": False, "topk": 6, **_DSV41_TP4},
+    ),
+    _dsv41(
+        "compress_index_layer",
+        {**_DSV41_FFN, **_DSV41_COMP, "swa_width": 128, "n_plane_pages": 4, "max_pages": 4},
+        {
+            "fold": True,
+            "ratio": 2,
+            "rows_per_request": 6,
+            "ring_size": 8,
+            "page8": False,
+            "topk": 6,
+            **_DSV41_TP4,
+        },
+    ),
+    _dsv41(
+        "index_logits",
+        {"n_tokens": 6, "n_plane_pages": 4, "max_pages": 4, "n_cols": 256},
+        {"rows_per_request": 1, "page8": False},
+        "row_major",
+    ),
+    _dsv41("index_walk_plan", {"n_tokens": 6}, {"rows_per_request": 1}, "row_major"),
+    _dsv41("post_combine", {"n_tokens": 6}, {}, "row_major"),
+    _dsv41("post_gate", {"n_tokens": 6}, {"image_tokens": False}, "row_major", absent=("input_ids",)),
 )
