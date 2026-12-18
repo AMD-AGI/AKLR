@@ -325,24 +325,6 @@ def _program(record: dict, settings: LoopSettings) -> str:
     return text + program_addendum(record, paired=settings.paired_keep)
 
 
-def pmc_environment() -> dict[str, str]:
-    """What the PMC profiler runs with. Under the ROCm SDK wheels, its ``rocprofv3`` console script runs the
-    expanded devel tree, while torch preloads the libraries of the package ``rocm_sdk.find_libraries`` finds: two
-    libamd_comgr in one process hang ``import torch``. The profiler comes from that package; without the wheels or
-    a ``rocm_sdk`` that has the lookup, the one on PATH."""
-    environment = {"AKLR_FORGE_PROFILE_RUN": "1"}
-    try:
-        import rocm_sdk
-
-        library = rocm_sdk.find_libraries("rocprofiler-sdk")[0]
-    except (ImportError, AttributeError, FileNotFoundError, IndexError):
-        return environment
-    profiler = library.parent.parent / "bin"
-    if (profiler / "rocprofv3").is_file():
-        environment["PATH"] = f"{profiler}{os.pathsep}{os.environ.get('PATH', '')}"
-    return environment
-
-
 async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict:
     from kernel_agents.loop.runner import IterationConfig
     from kernel_agents.orchestrator.agent import make_agent_fn
@@ -367,7 +349,7 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
         backend=record["kernel_backend"],
         fellow=fellow,
         warm_start=False,
-        pmc_environment=pmc_environment(),
+        pmc_environment={"AKLR_FORGE_PROFILE_RUN": "1"},
     )
     usage = UsageAccumulator()
     inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=usage)
