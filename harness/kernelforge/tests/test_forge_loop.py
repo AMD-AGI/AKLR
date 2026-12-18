@@ -256,6 +256,13 @@ def test_each_skill_md_is_in_every_round_s_program(workspace: Path, scripted, tm
     assert "Halve the tiles." in seen[0] and "the front matter" not in seen[0]
 
 
+def test_a_flydsl_campaign_without_a_skill_says_so(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += [None]
+    ran = _start(workspace, "--max-rounds", "1", "--kernel-backend", "flydsl")
+    assert ran.exit_code == 0 and "no --skill-dir" in ran.output
+
+
 def test_a_skill_folder_without_a_skill_md_is_refused(workspace: Path, tmp_path: Path):
     (tmp_path / "notes").mkdir()
     ran = _start(workspace, "--skill-dir", str(tmp_path / "notes"))

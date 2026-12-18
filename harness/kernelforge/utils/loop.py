@@ -477,6 +477,8 @@ def run_campaign(settings: LoopSettings) -> dict:
         record["workspace"] = str(settings.workspace)
         if settings.skill_dirs or not settings.resume:
             record["skill_dirs"] = [str(Path(path).resolve()) for path in settings.skill_dirs]
+        if record["kernel_backend"] == "flydsl" and not record.get("skill_dirs"):
+            print("  [knowledge] no --skill-dir: the agent will not see the book's FlyDSL technique")
         _anchor(settings, campaign, record)
         record["sessions"].append(
             {
