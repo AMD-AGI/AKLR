@@ -19,12 +19,22 @@ __all__ = ["ergo_verify_best"]
 _LOGGER = logging.getLogger(__name__)
 
 _RUNNER = "vllm.v1.worker.gpu.model_runner.GPUModelRunner"
+_REQUESTS = "vllm.v1.worker.gpu.states.RequestState"
+_SAMPLER = "vllm.v1.worker.gpu.sample.sampler.Sampler"
+# the logits processor vLLM adds for Ergo's tokenizer (vllm.models.ergo.strict_thinking)
+_STRICT_THINKING = "ErgoStrictThinkingLogitsProcessor"
 # the ROCm nightly 44d15cc4 with Ergo's AMD path (vllm/vllm-openai-rocm:amazon-fmr-ergo-36a9c105)
 _ERGO_NIGHTLY = "0.35.0rc1.dev928"
 
 # a runner -> verify rows -> None where the ranks agreed, at that row count's first call, that the
 # sharded verify is vLLM's, else why the row count stays vLLM's; absent until that call
 _VERDICTS: weakref.WeakKeyDictionary[object, dict[int, FallbackReason | None]] = weakref.WeakKeyDictionary()
+# a runner's request state -> slot -> (request id, its prompt's last token), as the runner admitted the
+# request
+_PROMPT_ENDS: weakref.WeakKeyDictionary[object, dict[int, tuple[str, int]]] = weakref.WeakKeyDictionary()
+# a sampler -> slot -> (request id, whether the sampler does anything to the request's logits, Ergo's
+# strict thinking counted only where the request reasons), as the sampler admitted the request
+_PROCESSED: weakref.WeakKeyDictionary[object, dict[int, tuple]] = weakref.WeakKeyDictionary()
 
 
 @api(ERGO_VERIFY_BEST)
@@ -68,17 +78,71 @@ def _sample(self, hidden_states, input_batch, grammar_output):
     return _verify(self, hidden_states, input_batch)
 
 
+@vllm_route(f"{_RUNNER}.add_requests", f"{_REQUESTS}.add_request", versions=(_ERGO_NIGHTLY,))
+def _admit(self, req_id, prompt_len, all_token_ids, num_computed_tokens, max_tokens):
+    """vLLM's, keeping on the host the last token of the admitted request's prompt (the runner hands the
+    tokens over as a list): whether Ergo's strict thinking can act on the request (``_add_request``)."""
+    original(_admit)(self, req_id, prompt_len, all_token_ids, num_computed_tokens, max_tokens)
+    slot = self.req_id_to_index[req_id]
+    _PROMPT_ENDS.setdefault(self, {})[slot] = (req_id, int(all_token_ids[prompt_len - 1]))
+    return None
+
+
+@vllm_route(f"{_RUNNER}.add_requests", f"{_SAMPLER}.add_request", versions=(_ERGO_NIGHTLY,))
+def _add_request(self, req_idx, sampling_params):
+    """vLLM's, telling Ergo's strict thinking apart. vLLM serves Ergo's tokenizer with strict thinking on
+    every request (``ErgoStrictThinkingLogitsProcessor``, which ``ErgoForCausalLMConfig`` adds), and the
+    processor's ``add_request`` answers that it processes every request's logits, so the sampler marks every
+    request as one whose logits it processes. The processor acts only on a request that reasons: one whose
+    prompt ends with ``<ctrl1>``, until its first ``<ctrl2>``; it never changes another request's logits. So
+    vLLM's add_request runs here with the other processors alone, what it marked is kept for ``_declined``
+    (a request whose prompt ends with ``<ctrl1>`` counted as processed), and the processor's answer is then
+    taken in as vLLM's add_request takes every processor's: the sampler's state is vLLM's."""
+    strict = next((p for p in self.logits_processors if type(p).__name__ == _STRICT_THINKING), None)
+    if strict is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    processors = self.logits_processors
+    self.logits_processors = [p for p in processors if p is not strict]
+    try:
+        original(_add_request)(self, req_idx, sampling_params)
+    finally:
+        self.logits_processors = processors
+    req_id = self.req_states.index_to_req_id.get(req_idx)
+    end = _PROMPT_ENDS.get(self.req_states, {}).get(req_idx)
+    # a request the runner admitted past ``_admit`` (no end kept for it) counts as one that reasons
+    reasons = end is None or end[0] != req_id or end[1] == strict.start_id
+    processed = reasons or bool(self.needs_logits_processing[req_idx])
+    _PROCESSED.setdefault(self, {})[req_idx] = (req_id, processed)
+    may_mask = strict.add_request(req_idx, sampling_params)
+    self.needs_logits_processing[req_idx] |= may_mask
+    self.may_mask_logits[req_idx] |= may_mask
+    return None
+
+
 def _tp():
     from vllm.distributed import get_tp_group
 
     return get_tp_group()
 
 
+def _processes(sampler, idx) -> bool:
+    """Whether the sampler does anything to the logits of a request in slots ``idx``: its own mark, but for
+    a request ``_add_request`` admitted, the mark with Ergo's strict thinking counted only where the request
+    reasons. A slot whose request is not the one admitted there (an admission past the route) keeps the
+    mark."""
+    marked = idx[sampler.needs_logits_processing[idx]]
+    if marked.size == 0:
+        return False
+    admitted, ids = _PROCESSED.get(sampler, {}), sampler.req_states.index_to_req_id
+    return any(admitted.get(slot) != (ids.get(slot), False) for slot in marked.tolist())
+
+
 def _declined(runner, input_batch, grammar_output) -> FallbackReason | None:
     """Why this step is vLLM's, from what every rank holds alike: a step without drafts, a request
     that is not greedy or whose logits vLLM processes or keeps (logprobs, penalties, masks, NaN
-    counts, structured output), a rejection method other than synthetic or exact acceptance, or a
-    head whose ranks' columns side by side are not the vocabulary."""
+    counts, structured output, Ergo's strict thinking while the request reasons), a rejection method
+    other than synthetic or exact acceptance, or a head whose ranks' columns side by side are not the
+    vocabulary."""
     rejection, sampler, model = runner.rejection_sampler, runner.sampler, runner.model
     if (
         rejection is None
@@ -100,7 +164,7 @@ def _declined(runner, input_batch, grammar_output) -> FallbackReason | None:
     idx = input_batch.idx_mapping_np[: input_batch.num_reqs]
     if (
         np.any(sampler.sampling_states.temperature.np[idx] != 0.0)
-        or np.any(sampler.needs_logits_processing[idx])
+        or _processes(sampler, idx)
         or sampler.get_logprobs_dims(idx) is not None
     ):
         return FallbackReason.OUT_OF_CONTRACT

@@ -4,7 +4,9 @@
 """Ergo's greedy verify on vLLM under TP (CPU): vLLM gathers every verify row's whole logits on every rank;
 the route keeps each rank on its own columns for a step whose requests are all greedy. Any other step, and
 a row count whose first call the ranks did not agree on, is vLLM's sample. The route keeps a runner's
-verdict by its row count for as long as the runner lives: every test here has a runner of its own."""
+verdict by its row count for as long as the runner lives: every test here has a runner of its own. vLLM marks
+every request of Ergo's tokenizer as one whose logits its sampler processes (Ergo's strict thinking); the
+admission routes tell apart the requests strict thinking cannot act on."""
 
 import sys
 import types
@@ -18,32 +20,72 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.ergo.verify_greedy import api
 
-CALLEE = "vllm.v1.worker.gpu.model_runner.GPUModelRunner.sample"
-(SAMPLE,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+ROUTES = {declared.callee: declared.route for declared in hook.routes()}
+SAMPLE = ROUTES["vllm.v1.worker.gpu.model_runner.GPUModelRunner.sample"]
+ADMIT = ROUTES["vllm.v1.worker.gpu.states.RequestState.add_request"]
+ADD = ROUTES["vllm.v1.worker.gpu.sample.sampler.Sampler.add_request"]
 
 TP, COLS, REQS, ROWS = 8, 16, 2, 14
+CTRL1 = 7  # the token a prompt that opens a thinking block ends with
 
 
-class Runner(SimpleNamespace):
-    """GPUModelRunner as the route reads it: its sampler, rejection sampler and head; hashed by identity, as the
-    route's verdicts key it."""
+class Keyed(SimpleNamespace):
+    """A vLLM object as the routes read it (the runner, its sampler, its request state), hashed by identity
+    and weakly referenced, as the routes' tables key it."""
 
     __hash__ = object.__hash__
 
 
+class ErgoStrictThinkingLogitsProcessor:
+    """Ergo's strict thinking as the sampler asks it: it answers that it processes every request."""
+
+    start_id = CTRL1
+
+    def add_request(self, req_idx, sampling_params):
+        return True
+
+
+class Penalties:
+    def add_request(self, req_idx, sampling_params):
+        return sampling_params.penalized
+
+
+def vllms_admit(requests, req_id, prompt_len, all_token_ids, num_computed_tokens, max_tokens):
+    """vLLM's RequestState.add_request on what the routes read."""
+    slot = requests.free_indices.pop()
+    requests.req_id_to_index[req_id] = slot
+    requests.index_to_req_id[slot] = req_id
+
+
+def vllms_add_request(sampler, req_idx, sampling_params):
+    """vLLM's Sampler.add_request on what the routes read: every processor's answer taken in."""
+    may_mask = False
+    for processor in sampler.logits_processors:
+        may_mask |= processor.add_request(req_idx, sampling_params)
+    sampler.needs_logits_processing[req_idx] = may_mask
+    sampler.may_mask_logits[req_idx] = may_mask
+
+
 def runner(temperature=0.0, logprobs=None, block_verification=False):
-    sampler = SimpleNamespace(
+    sampler = Keyed(
         compute_nans=False,
         trace_replay_state=None,
         return_sampling_mask=False,
+        logits_processors=[Penalties(), ErgoStrictThinkingLogitsProcessor()],
         needs_logits_processing=np.zeros(REQS, dtype=bool),
+        may_mask_logits=np.zeros(REQS, dtype=bool),
         sampling_states=SimpleNamespace(
             temperature=SimpleNamespace(np=np.array([0.0, temperature]), gpu=None),
             seeds=SimpleNamespace(gpu=None),
             draft_temperature=SimpleNamespace(gpu=None),
         ),
         get_logprobs_dims=lambda idx: logprobs,
-        req_states=SimpleNamespace(prefill_len=SimpleNamespace(gpu=None)),
+        req_states=Keyed(
+            prefill_len=SimpleNamespace(gpu=None),
+            req_id_to_index={},
+            index_to_req_id={},
+            free_indices=[*range(REQS)],
+        ),
     )
     rejection = SimpleNamespace(
         use_block_verification=block_verification,
@@ -64,7 +106,7 @@ def runner(temperature=0.0, logprobs=None, block_verification=False):
         compute_logits_local=lambda hidden: torch.zeros(hidden.shape[0], COLS),
         logits_processor=SimpleNamespace(head_dtype=torch.float32),
     )
-    return Runner(
+    return Keyed(
         sampler=sampler,
         rejection_sampler=rejection,
         model=model,
@@ -150,7 +192,11 @@ def ranks(monkeypatch):
         return calls.tokens[1], two.clone()
 
     monkeypatch.setattr(api, "ergo_verify_best", Best())
-    monkeypatch.setattr(api, "original", lambda route: theirs)
+    monkeypatch.setattr(
+        api,
+        "original",
+        {api._sample: theirs, api._admit: vllms_admit, api._add_request: vllms_add_request}.get,
+    )
     monkeypatch.setattr(api, "greedy_verify", ours)
     return calls
 
@@ -188,3 +234,37 @@ def test_a_row_count_a_dispatcher_declines_stays_vllms_without_launching(ranks):
     SAMPLE(r, HIDDEN, BATCH, None)
     assert SAMPLE(r, HIDDEN, BATCH, None) is FallbackReason.NO_WORKLOAD
     assert (ranks.theirs, ranks.ours) == (1, 0)
+
+
+def admit(r, prompts, penalized=False):
+    """The runner's add_requests through the admission routes, request i with prompts[i]."""
+    for i, prompt in enumerate(prompts):
+        ADMIT(r.sampler.req_states, f"req{i}", len(prompt), prompt, 0, 16)
+        ADD(r.sampler, r.sampler.req_states.req_id_to_index[f"req{i}"], SimpleNamespace(penalized=penalized))
+
+
+def test_a_greedy_step_of_requests_that_do_not_reason_is_served_under_strict_thinking(ranks):
+    r = runner()
+    admit(r, [[1, 2, 3], [4, 5, 6]])
+    # the sampler's marks are vLLM's: strict thinking processes every request
+    assert r.sampler.needs_logits_processing.all() and r.sampler.may_mask_logits.all()
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours) == (1, 1)
+
+
+@pytest.mark.parametrize("case", ["a request that reasons", "a penalty", "a slot admitted past the routes"])
+def test_a_step_strict_thinking_or_another_processor_acts_on_is_vllms(ranks, case):
+    r = runner()
+    admit(
+        r,
+        [[1, 2, 3], [4, 5, CTRL1 if case == "a request that reasons" else 6]],
+        penalized=case == "a penalty",
+    )
+    if case == "a slot admitted past the routes":
+        requests = r.sampler.req_states
+        slot = requests.req_id_to_index.pop("req1")
+        requests.free_indices.append(slot)
+        vllms_admit(requests, "req2", 3, [4, 5, CTRL1], 0, 16)
+        vllms_add_request(r.sampler, slot, SimpleNamespace(penalized=False))
+    assert SAMPLE(r, HIDDEN, BATCH, None) is FallbackReason.OUT_OF_CONTRACT
+    assert (ranks.theirs, ranks.ours) == (0, 0)
