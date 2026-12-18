@@ -1292,7 +1292,8 @@ GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
         f"{_ATTENTION_TEMPLATE.format(stored='in BF16')}. kv_indices may hold entries past kv_indptr's "
         "last offset, which no row attends. Unwritten slots and all other inputs are preserved."
     ),
-    axes=GATED_ATTENTION_DECODE.axes,
+    # the FP8-pool BF16 op bounds the cos/sin table by its kernels' 32-bit offsets into it; this op does not
+    axes={**GATED_ATTENTION_DECODE.axes, "n_positions": _FP8_ATTENTION.axes["n_positions"]},
     constraints=(
         "(qkv_dim - 2 * n_kv_heads * head_dim) % (2 * head_dim) == 0",
         "n_heads >= 1",
