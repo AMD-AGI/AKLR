@@ -18,6 +18,12 @@ values before the cast; a row of distinct slots takes a key per slot of the pool
 one the contract draws. Dispatch is left as it was: the tables sglang's start set, no Point marked as run, nothing
 counted or traced.
 
+A call AKLR serves does not enter the engine's own function, so what that function compiles at its first call
+(sglang's tilelang kernels, which without AKLR compile in the capture of its graphs) would compile at the first
+request AKLR does not serve, a row count without a Point. So the engine's own code, the contract's baseline, runs
+once too, on the same drawn call, at the largest and the smallest rows AKLR serves of each such scenario: the two
+ends of what it specializes on.
+
 Not run: an op ranks call together (``ranks``), which cannot run on one rank alone; a Point whose inputs and their
 largest draw do not fit the scratch budget, named in the log; what is left when ``AKLR_PREWARM_SECONDS`` are over (0 or less: no prewarm at all). The Points
 run from the largest rows down, so what the seconds leave are the smallest rows."""
@@ -75,12 +81,15 @@ _FREE_SLACK_BYTES = 2**26
 
 @dataclasses.dataclass
 class Report:
-    """What one ``run`` did: Points run, Points whose kernel raised, Points not run (time or scratch budget), and
-    the device's free memory before and after (``None`` on the CPU)."""
+    """What one ``run`` did: Points run, Points whose kernel raised, Points not run (time or scratch budget), the
+    Points the engine's own code ran at and those it raised at, and the device's free memory before and after
+    (``None`` on the CPU)."""
 
     warmed: int = 0
     failed: int = 0
     left: int = 0
+    engine: int = 0
+    engine_failed: int = 0
     seconds: float = 0.0
     free_before: int | None = None
     free_after: int | None = None
@@ -162,8 +171,9 @@ def run(
     ran yet, for at most ``seconds``. An input whose draw takes more than ``draw_bytes`` is drawn as rows and
     repeated. A Point whose inputs and their largest draw take more than ``scratch_bytes`` (``None``: half of the
     device's free memory, no bound on the CPU) is left and named in the log; one the device has no memory for is
-    left. The device's free memory before and after is logged, and what did not come back. Never raises for a
-    kernel: its error is logged."""
+    left. Then the engine's own code, the contract's baseline, runs once at the largest and the smallest served rows
+    of each of those scenarios, in what is left of ``seconds``. The device's free memory before and after is logged,
+    and what did not come back. Never raises for a kernel or a baseline: its error is logged."""
     observation.stop()
     report = Report()
     start = time.monotonic()
@@ -174,14 +184,24 @@ def run(
     dispatchers = observation.registry.dispatchers()
     served: dict[str, list[float]] = {}  # by contract id: Points run, their seconds
     todo = []
+    ends: dict[
+        tuple, list
+    ] = {}  # by contract id and scenario: its served Points of the largest and smallest rows
     for contract_id, asked in observation.asked.items():
         dispatcher = dispatchers[contract_id]
         table = dispatcher.table
         if asked and table is not None:
             var_axes = dispatcher.contract.var_axes
-            for schema, workload, key in _points(dispatcher, table, asked):
+            for scenario, schema, workload, key in _points(dispatcher, table, asked):
                 rows = max((workload.axes.get(name, 0) for name in var_axes), default=0)
-                todo.append((rows, contract_id, table, schema, workload, key))
+                point = (rows, contract_id, table, schema, workload, key)
+                if key not in table.warmed_keys:
+                    todo.append(point)
+                end = ends.setdefault((contract_id, scenario), [point, point])
+                if rows > end[0][0]:
+                    end[0] = point
+                if rows < end[1][0]:
+                    end[1] = point
     # the largest rows of all ops first: a prefill chunk's, which no graph of sglang's start runs, and whose
     # compilation every request waits for; what the seconds leave are the smallest
     todo.sort(key=lambda point: -point[0])
@@ -221,6 +241,40 @@ def run(
                 needed,
                 scratch_bytes,
             )
+    engine_start = time.monotonic()
+    engine_left = 0
+    for largest, smallest in ends.values():
+        for _, _contract_id, table, schema, workload, key in (largest, smallest)[
+            : 1 + (largest is not smallest)
+        ]:
+            if time.monotonic() - start >= seconds:
+                engine_left += 1
+                continue
+            try:
+                needed = _run_point(
+                    table, schema, workload, key, device, scratch_bytes, draw_bytes, engine=True
+                )
+                if is_cuda:
+                    torch.cuda.synchronize(device)
+            except (NotImplementedError, torch.cuda.OutOfMemoryError):
+                # the baseline declines the workload, or the device has no memory for it
+                engine_left += 1
+                continue
+            except Exception as e:  # noqa: BLE001 -- the engine starts as it did without this run
+                report.engine_failed += 1
+                _LOGGER.warning(
+                    "aklr prewarm: the engine's own code of %s at %s failed: %s: %s",
+                    schema.name,
+                    workload.axes,
+                    type(e).__name__,
+                    e,
+                )
+                continue
+            if needed is None:
+                report.engine += 1
+            else:
+                engine_left += 1
+    engine_seconds = time.monotonic() - engine_start
     observation.asked.clear()
     if is_cuda:
         # the scratch goes back to the device: sglang sized its pools before
@@ -229,9 +283,10 @@ def run(
     report.seconds = time.monotonic() - start
     # a warning, so that the line shows at any sglang log level
     _LOGGER.warning(
-        "aklr prewarm: ran %d served Points in %.1f s before serving (%s); %d failed, %d left%s",
+        "aklr prewarm: ran %d served Points in %.1f s before serving (%s); %d failed, %d left%s; the engine's own code"
+        " at %d Points, the largest and smallest served rows of %d scenarios, in %.1f s; %d failed, %d left",
         report.warmed,
-        report.seconds,
+        engine_start - start,
         ", ".join(f"{contract_id} {n} in {s:.0f} s" for contract_id, (n, s) in sorted(served.items()))
         or "none",
         report.failed,
@@ -239,6 +294,11 @@ def run(
         " (AKLR_PREWARM_SECONDS or the scratch budget): these compile at their first request"
         if report.left
         else "",
+        report.engine,
+        len(ends),
+        engine_seconds,
+        report.engine_failed,
+        engine_left,
     )
     if report.free_before is not None and report.free_after is not None:
         missing = report.free_before - report.free_after
@@ -260,9 +320,9 @@ def run(
 
 def _points(
     dispatcher: KernelDispatcher, table: DispatchTable, asked: set[FastKey]
-) -> list[tuple[OpContract, WorkloadSpec, FastKey]]:
-    """The schema, workload and match key of each Point ``table`` serves in a scenario of ``asked`` that no call
-    ran yet, in schema order."""
+) -> list[tuple[tuple, OpContract, WorkloadSpec, FastKey]]:
+    """The scenario, schema, workload and match key of each Point ``table`` serves in a scenario of ``asked``, in
+    schema order."""
     contract = dispatcher.contract
     codec = FastKeyCodec.from_contract(contract)
     var_axes = contract.var_axes
@@ -272,7 +332,7 @@ def _points(
         return tuple(value for i, value in enumerate(key) if i not in var)
 
     scenarios = {scenario(codec.match_key(key)) for key in asked}
-    todo = {key for key in table.runnables if key not in table.warmed_keys and scenario(key) in scenarios}
+    todo = {key for key in table.runnables if scenario(key) in scenarios}
     points = []
     if todo:
         for schema in read_schemas(contract.op_package):
@@ -283,7 +343,7 @@ def _points(
                 # the table serves a key by one schema's kernel: the best of those holding it
                 if key in todo and table.runnables[key].metadata.content_hash == schema.kernel.content_hash:
                     todo.discard(key)
-                    points.append((schema, workload, key))
+                    points.append((scenario(key), schema, workload, key))
     return points
 
 
@@ -335,8 +395,9 @@ def _run_point(
     device: torch.device,
     scratch_bytes: int | None,
     draw_bytes: int,
+    engine: bool = False,
 ) -> int | None:
-    """Run ``table``'s kernel of ``match`` once on inputs drawn from the contract's distributions, stored in the
+    """Run ``table``'s kernel of ``match`` (``engine``: the contract's baseline instead) once on inputs drawn from the contract's distributions, stored in the
     schema's layout (a validation trial's call), an input whose draw is over ``draw_bytes`` as rows of one draw
     repeated. ``None`` when it ran; not run, the bytes its inputs and their largest draw take, when they are more
     than ``scratch_bytes``."""
@@ -391,7 +452,10 @@ def _run_point(
     if key is None or table.match_key(key) != match:
         raise RuntimeError(f"the drawn call is not the Point: its key is {key}")
     table.alloc_outputs(key, call)
-    table.runnables[match](**call)
+    if engine:
+        contract.baseline.baseline(**call)
+    else:
+        table.runnables[match](**call)
     return None
 
 

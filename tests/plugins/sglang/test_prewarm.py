@@ -104,6 +104,32 @@ def test_a_call_that_fell_back_names_its_scenario_too(served):
     assert served.rows(wide) == []
 
 
+@pytest.fixture(autouse=True)
+def engine_rows(monkeypatch):
+    """The rows of each call of gemm@1.0's baseline, the engine's own code for the op, stood in: aiter's gemm, which
+    no test here runs."""
+    rows = []
+    baseline = ContractRegistry.default().get("gemm@1.0").baseline
+    monkeypatch.setattr(
+        type(baseline), "baseline", lambda self, *, a, out, **_: rows.append(a.shape[0]) or {"out": out}
+    )
+    return rows
+
+
+def test_the_engines_own_code_runs_at_the_ends_of_an_asked_scenario(served, engine_rows):
+    wide, _ = served.schemas
+    observation = prewarm.Observation(served.registry)
+    # AKLR serves the calls of sglang's start, so the engine's own function is not entered by them: what it
+    # compiles at its first call would compile at the first request AKLR does not serve
+    served.dispatcher.dispatch(call_at(wide, 4))
+    report = prewarm.run(observation, device=CPU, seconds=60)
+    # the largest and the smallest rows AKLR serves, the smallest though a call ran its kernel already; not the
+    # scenario nobody asked for
+    assert engine_rows == [32, 4]
+    assert (report.engine, report.engine_failed) == (2, 0)
+    assert (report.warmed, report.failed, report.left) == (2, 0, 0)
+
+
 def test_dispatch_is_as_it_was_afterwards(served):
     wide, _ = served.schemas
     observation = prewarm.Observation(served.registry)
