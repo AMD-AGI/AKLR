@@ -73,8 +73,9 @@ def _inside(root: Path, path: str) -> str:
     return ""
 
 
-# The lines a lesson tags for the book's maintenance tools; what the round did comes before them.
-_LESSON_TAGS = re.compile(r"^\s*(Book|KB|NEGATIVES|HELD-FIXED|DISPROOF):", re.MULTILINE)
+# The lines a lesson tags for the book's maintenance tools, bare, as a bullet or in a code span; what the round did
+# comes before them.
+_LESSON_TAGS = re.compile(r"^\s*[-*]?\s*`?(Book|KB|NEGATIVES|HELD-FIXED|DISPROOF):", re.MULTILINE)
 
 
 def lesson_summary(text: str) -> str:

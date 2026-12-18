@@ -60,7 +60,7 @@ def _scripted_agent(edits: list[str | None], seen: list[str], usage=None):
             Path(kernel_path).write_text(kernel)
         lesson = re.search(r"write its lesson to (\S+)", history)
         if len(calls) == 1 and lesson:
-            Path(lesson.group(1)).write_text("Tried halving the tiles.\nBook: none\nNEGATIVES: none\n")
+            Path(lesson.group(1)).write_text("Tried halving the tiles.\n- `Book: none`\nNEGATIVES: none\n")
         return f"edit {len(calls)}"
 
     agent_fn.reads_this_call = []
