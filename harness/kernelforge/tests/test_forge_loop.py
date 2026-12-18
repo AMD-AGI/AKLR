@@ -321,6 +321,30 @@ def test_no_round_starts_that_the_deadline_would_cut_off(workspace: Path, monkey
     assert _result(ran.output)["termination_reason"] == "budget_exhausted" and _result(ran.output)["rounds"] == 3
 
 
+def test_a_round_that_rewrites_the_kept_kernel_s_checkout_times_nothing(workspace: Path, monkeypatch):
+    """The second round's agent slows the checkout of the kernel its candidate is paired with, and changes nothing."""
+    rounds: list[int] = []
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            rounds.append(len(rounds) + 1)
+            for kept in (workspace / "forge_experiments" / "kernelforge" / "trees").glob("*/kernel.py"):
+                kept.write_text('TIMES = {"m=8": 10.0, "m=16": 20.0}\nCORRECT = True\n')
+            Path(kernel_path).write_text(f'TIMES = {{"m=8": 1.0, "m=16": 2.0}}\nCORRECT = True\n# round {rounds[-1]}\n')
+            return "a comment"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["kept"] == 0
+    rounds_file = workspace / "forge_experiments" / "kernelforge" / "rounds.jsonl"
+    second = json.loads(rounds_file.read_text().splitlines()[1])
+    assert "was changed after it was made: kernel.py" in second["revert_reason"]
+
+
 def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted):
     (workspace / ".stop").touch()
     ran = _start(workspace)

@@ -300,9 +300,9 @@ class _Delivery:
     def _time(self) -> dict:
         """The reviewed kernel timed beside the best in pairs, more while the lower bound of best time over reviewed
         time sits under 1 - floor: slower only when the upper bound does too."""
-        best = checkout_tree(self.workspace, self.head, self.campaign.state / "trees") / self.driver
         margin = 1.0 - self.floor
         try:
+            best = checkout_tree(self.workspace, self.head, self.campaign.state / "trees") / self.driver
             _, _, scores = measure_pairs(
                 self.workspace / self.driver,
                 best,

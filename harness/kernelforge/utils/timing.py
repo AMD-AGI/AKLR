@@ -13,6 +13,7 @@ Standard library only: ``driver_adapter.py`` imports it from a bare ``python``.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -206,11 +207,18 @@ def tree_of(workspace: Path, commit: str) -> str:
 
 def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     """The files of ``commit`` in a directory of their own under ``root``, with the workspace's driver: what the
-    driver times there is that commit's kernel. Reused while the commit's tree is the same."""
+    driver times there is that commit's kernel. Reused while its files are still that commit's: the directory sits
+    in the workspace a round's agent works in, so one that changed is removed and refused (TimingError)."""
     tree = tree_of(workspace, commit)
     target = root / tree
     if (target / "driver.py").is_file():
-        return target
+        changed = _changed_files(workspace, tree, target)
+        if not changed:
+            return target
+        shutil.rmtree(target, ignore_errors=True)
+        raise TimingError(
+            f"the checkout of {commit[:12]} was changed after it was made: {', '.join(changed[:5])}"
+        )
     root.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f"{tree[:12]}.", dir=root))
     archive = subprocess.run(
@@ -227,6 +235,31 @@ def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     except OSError:
         shutil.rmtree(staging, ignore_errors=True)
     return target
+
+
+def _blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _changed_files(workspace: Path, tree: str, target: Path) -> list[str]:
+    """The files under ``target`` other than ``tree``'s and the workspace's driver: changed, missing or added. Python's
+    bytecode caches are removed instead: one put there would run in place of its source."""
+    want = {}
+    for entry in filter(None, git(workspace, "ls-tree", "-r", "-z", tree, strip=False).split("\0")):
+        meta, path = entry.split("\t", 1)
+        if meta.split()[1] == "blob":
+            want[path] = meta.split()[2]
+    want["driver.py"] = _blob((workspace / "driver.py").read_bytes())
+    have = {}
+    for folder, folders, files in os.walk(target):
+        if "__pycache__" in folders:
+            folders.remove("__pycache__")
+            shutil.rmtree(Path(folder, "__pycache__"), ignore_errors=True)
+        for name in [*files, *(name for name in folders if Path(folder, name).is_symlink())]:
+            path = Path(folder, name)
+            data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+            have[path.relative_to(target).as_posix()] = _blob(data)
+    return sorted(path for path in want.keys() | have.keys() if want.get(path) != have.get(path))
 
 
 def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -> dict[str, float]:
