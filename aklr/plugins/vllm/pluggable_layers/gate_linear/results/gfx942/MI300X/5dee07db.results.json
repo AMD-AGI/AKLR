@@ -1,0 +1,54 @@
+{
+  "kernel": "5dee07db",
+  "arch": "gfx942",
+  "machine": "MI300X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "a7486cf38bb4c41e5a19ad5a40d8e093b0dc61bab5803dfdaba30d1ccf585b42",
+    "traces": {"traces/m_33_64.json": "4707b9218359d0279572a0b0f03100ab8da37e1c9fdcb755619ed34019a9d09f"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.gate_linear@1",
+        "axes": {"m": {"fixed": 64}, "n": {"fixed": 256}, "k": {"fixed": 6144}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "out_dtype": {"scalar": "float32"},
+          "return_bias": {"scalar": true}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006704, "baseline_ms": 0.007482}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.gate_linear@1",
+        "axes": {"m": {"range": [33, 64]}, "n": {"fixed": 256}, "k": {"fixed": 6144}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "out_dtype": {"scalar": "float32"},
+          "return_bias": {"scalar": true}
+        },
+        "traces": ["traces/m_33_64.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006566, "baseline_ms": 0.00745}}
+      ]
+    }
+  ]
+}

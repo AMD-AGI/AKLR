@@ -1,0 +1,31 @@
+{
+  "description": "GLM-5.3 FP8 at TP8, served by vLLM 0.35.0: the SiluAndMul of the dense MLP of layers 0 to 2, a row a token, whose gate_up is 3072 x 6144 (2 x intermediate_size 12288 / 8), so x has 3072 columns and out 1536. m fixed at every power of 2 from 1 to 16384 and in the ranges 1-16, 17-32, ..., 8193-16384, as the gemms of the same layers are (aiter/gemm): serving the model on MI300X the gate_up gemm was called with every m from 1 to 16384. The shape is read off vLLM's code (DeepseekV2MLP) and the model's config.json; SiluAndMul's own calls have not been recorded. Not here: the shared expert of the 75 MoE layers, x of 512 columns, which calls SiluAndMul only where vLLM does not fuse it into the MoE (VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=1 fuses it, and the server recorded is set so).",
+  "workloads": [
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 1}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 2}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 4}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 8}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 16}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 32}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 64}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 128}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 256}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 512}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 1024}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 2048}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 4096}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 8192}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"fixed": 16384}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [1, 16]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_1_16.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [17, 32]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_17_32.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [33, 64]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_33_64.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [65, 128]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_65_128.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [129, 256]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_129_256.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [257, 512]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_257_512.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [513, 1024]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_513_1024.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [1025, 2048]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_1025_2048.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [2049, 4096]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_2049_4096.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [4097, 8192]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_4097_8192.json"]},
+    {"operator": "vllm.silu_and_mul@1", "axes": {"m": {"range": [8193, 16384]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_8193_16384.json"]}
+  ]
+}

@@ -1,0 +1,11 @@
+{"model": "zai-org/GLM-5.3", "topk": 2048, "steps": "not recorded: the draft model's decode steps, a row a request, each row handed the top-k an indexer left; the contexts the layer meets, two that the top-k holds whole (16 and 1000 keys) and three drawn log-uniformly from 2048 to 1000000 (seed 0); a request at each context, then 2, 3, 4, 8 and 16 requests of 1 row a step, [rows, the keys its row sees], the contexts taken in turn"}
+[[1, 16]]
+[[1, 1000]]
+[[1, 27676]]
+[[1, 223470]]
+[[1, 381682]]
+[[1, 16], [1, 1000]]
+[[1, 27676], [1, 223470], [1, 381682]]
+[[1, 16], [1, 1000], [1, 27676], [1, 223470]]
+[[1, 381682], [1, 16], [1, 1000], [1, 27676], [1, 223470], [1, 381682], [1, 16], [1, 1000]]
+[[1, 27676], [1, 223470], [1, 381682], [1, 16], [1, 1000], [1, 27676], [1, 223470], [1, 381682], [1, 16], [1, 1000], [1, 27676], [1, 223470], [1, 381682], [1, 16], [1, 1000], [1, 27676]]

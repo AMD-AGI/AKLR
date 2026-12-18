@@ -1,0 +1,58 @@
+{
+  "kernel": "bd2b9d4c",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "88fd6ae6db884cbdeac38968552829bb523b4f671e338f8d8ab0c4b1d5957daa",
+    "traces": {
+      "traces/glm53.agentx.c1.mtp6.jsonl": "5ac320efc8629afdfcdbbef979e8749c8dea5a271e94a6c5b77e70d126fbfe61",
+      "traces/glm53.agentx.c12.mtp1.jsonl": "0777caa62af3e99bfe2540c376e8ee77b7ef7c35347fce687504a86b11f1d758",
+      "traces/glm53.agentx.c2.mtp6.jsonl": "3833f6ca8dbc313599b6c7f5cc037e79ed743e1ee01ea7b8578940652f9fbdc6",
+      "traces/glm53.agentx.c6.mtp1.jsonl": "20347c72416f86daa394f1f92337348013dbf12f206df299ae2e709b841ba488"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {"n_tokens": {"fixed": 6}, "heads": {"fixed": 16}, "d_qk": {"fixed": 576}, "d_v": {"fixed": 512}},
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "sm_scale": {"scalar": 0.0625}
+        },
+        "traces": ["traces/glm53.agentx.c1.mtp6.jsonl", "traces/glm53.agentx.c6.mtp1.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00941, "baseline_ms": 0.01671}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {"n_tokens": {"fixed": 12}, "heads": {"fixed": 16}, "d_qk": {"fixed": 576}, "d_v": {"fixed": 512}},
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "sm_scale": {"scalar": 0.0625}
+        },
+        "traces": ["traces/glm53.agentx.c2.mtp6.jsonl", "traces/glm53.agentx.c12.mtp1.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01062, "baseline_ms": 0.019}}
+      ]
+    }
+  ]
+}

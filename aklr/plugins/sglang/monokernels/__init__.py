@@ -1,118 +1,91 @@
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""AKLR's monokernels for SGLang's --enable-amd-monokernel, in place of sgl-amd-mono's: one package
-per model, its spec (``spec.py``) running each decoder layer as one call of a layer op (``glm53``), as a
-call or two of its layer ops (``kimik3``), the whole model as a few calls of its layer-group ops
-(``qwen38_flash_next``), as the launches vendored from sgl-amd-mono (``deepseek_v41``; ``VENDORED.md``), or as
-SGLang's forward with its small kernels fused by glue pieces
-(``deepseek_v4_pro``). A spec is registered only on the SGLang releases it was tested on, as a route is hooked."""
+"""Models AKLR serves a whole step of, through sglang's mono-kernel entry
+(sglang.kernels.plugin_kernels.amd), which a server started with --enable-amd-monokernel uses. Each model
+has a directory here: its __init__.py declares it with sgl_monokernel, and its spec.py holds SPEC, the
+MonoSpec sglang imports when a server of the model starts. A directory may declare its model's draft model
+too, which sglang loads as a model of its own: its SPEC is in another module of the directory. A spec
+picks the kernels of its model's parts with choose.py's choose_kernels.
+"""
 
-from __future__ import annotations
+from dataclasses import dataclass
+from typing import Any
 
-import logging
-import os
-from importlib.metadata import entry_points
+from aklr.core.platform.env import env_flag
+from aklr.plugins import declare
 
-from aklr.plugins.sglang import hook
-
-__all__ = ["BACKEND", "FLAG_STEPS", "register_specs"]
-
-_LOGGER = logging.getLogger(__name__)
-
-# the backend SGLang's --enable-amd-monokernel looks specs up under
-BACKEND = "amd"
-# SGLang's resolution step that reads --enable-amd-monokernel: its name from 0.5.24 (1.0.0's), and in 0.5.23
-FLAG_STEPS = ("handle_monokernel", "handle_amd_monokernel")
-# each spec by HF architecture, and the SGLang releases it was tested on; an architecture several models share
-# maps each model's config model_type to its spec (family.py)
-SPECS = {
-    "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23", "1.0.0")),
-    "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23", "1.0.0")),
-    "KimiK3ForConditionalGeneration": (
-        "aklr.plugins.sglang.monokernels.kimik3.spec:SPEC",
-        ("0.5.23", "1.0.0"),
-    ),
-    "Qwen4ExpForConditionalGeneration": (
-        "aklr.plugins.sglang.monokernels.qwen38_flash_next.spec:SPEC",
-        ("1.0.0",),
-    ),
-    "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("1.0.0",)),
-    "DeepseekV4ForCausalLM": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23", "1.0.0")),
-        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23", "1.0.0")),
-    },
-    "DeepseekV4ForCausalLMDSpark": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23", "1.0.0")),
-        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.draft:SPEC", ("0.5.23", "1.0.0")),
-    },
-}
+BACKEND = "amd"  # the backend --enable-amd-monokernel serves
 
 
-def register_specs() -> None:
-    """Register with SGLang every spec tested on the installed release; on another, none, and no spec module
-    is imported (a release before the monokernel interface lacks it). Beside sgl-amd-mono, none either: SGLang
-    takes one spec an architecture (``_ask_for_one_plugin``)."""
-    installed = hook.sglang_version()
-    tested = {}
-    for arch, entry in SPECS.items():
-        if isinstance(entry, dict):
-            # models sharing the architecture, by model_type: SGLang gets their family (family.py)
-            if any(installed in versions for _, versions in entry.values()):
-                tested[arch] = f"{__name__}.family:{arch}"
-        elif installed in entry[1]:
-            tested[arch] = entry[0]
-    if untested := [arch for arch in SPECS if arch not in tested]:
-        # a warning, as hook.install's: the line shows at any sglang log level
-        _LOGGER.warning(
-            "aklr registers no monokernel spec for %s on sglang %s, untested on it",
-            ", ".join(untested),
-            installed,
+@dataclass(frozen=True, kw_only=True)
+class SglMonokernel:
+    """A model AKLR has a mono kernel for."""
+
+    package: str  # the model's directory here, as a module
+    architecture: str  # the model's HF architecture
+    # its HF model type: sglang finds a spec registered with one before a spec for the architecture alone
+    model_type: str
+    version: str  # the sglang versions the spec is written for, as a requires has them: "==1.0.0"
+    spec: str = "spec"  # the module of the directory that holds its spec: <package>.<spec>:SPEC
+
+    @property
+    def path(self) -> str:
+        """Its spec, as sglang imports it."""
+        return f"{self.package}.{self.spec}:SPEC"
+
+
+_declared: list[SglMonokernel] = []
+
+
+def sgl_monokernel(
+    *, package: str, architecture: str, model_type: str, version: str, spec: str = "spec"
+) -> None:
+    """In a model's __init__.py, package its __name__: declares the model, or its draft model, whose spec
+    is in another module than spec.py. No decorator: a spec is an object sglang imports when it needs it,
+    not a class this could stand above.
+    """
+    _declared.append(
+        SglMonokernel(
+            package=package, architecture=architecture, model_type=model_type, version=version, spec=spec
         )
-    if not tested:
+    )
+
+
+def declared() -> list[SglMonokernel]:
+    """The models declared in the __init__.py of each directory here. One declared elsewhere is not among
+    them.
+    """
+    return declare.gather(__name__, None, "sglang", _declared, lambda model: model.package)
+
+
+def register() -> None:
+    """Registers with sglang the spec of each model declared, for the sglang installed. Nothing with
+    AKLR_PLUGIN=0 or AKLR_PLUGIN_SGLANG=0.
+    """
+    if not (env_flag("AKLR_PLUGIN") and env_flag("AKLR_PLUGIN_SGLANG")):
         return
-    if _loads_sgl_amd_mono():
-        _ask_for_one_plugin(tested)
-        return
-    from sglang.kernels.plugin_kernels.amd.spec import register
+    from sglang.kernels.plugin_kernels.amd.spec import register as register_spec
 
-    for architecture, path in tested.items():
-        register(backend=BACKEND, architecture=architecture, path=path)
-
-
-def _ask_for_one_plugin(tested: dict) -> None:
-    """Beside sgl-amd-mono: --enable-amd-monokernel on a model aklr has a spec for stops start-up and asks for
-    one plugin. SGLang's step that reads the flag is wrapped by the name the release gives it."""
-    from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
-
-    def one_plugin(server_args, previous):
-        # as SGLang's own step reads them
-        from sglang.srt.arg_groups.overrides import model_config_of, resolving_view
-
-        if resolving_view(server_args).enable_amd_monokernel:
-            architectures = model_config_of(server_args).hf_config.architectures or ()
-            if served := [arch for arch in architectures if arch in tested]:
-                raise ValueError(
-                    f"--enable-amd-monokernel: aklr (AKLR_SGLANG_PLUGIN=1, a spec for {', '.join(served)}) and "
-                    "sgl_amd_mono are both loaded, and SGLang takes one. Choose with SGLANG_PLUGINS=aklr or "
-                    "SGLANG_PLUGINS=sgl_amd_mono (or AKLR_SGLANG_PLUGIN=0)"
-                )
-        previous(server_args)
-
-    for name in FLAG_STEPS:
-        try:
-            wrap = register_resolution_hook(name)
-        except ValueError:  # this release names the step the other way
+    for model in declared():
+        if not declare.is_for_installed(model.path, {"sglang": model.version}):
             continue
-        wrap(one_plugin)
-        return
-    raise ValueError(f"sglang {hook.sglang_version()} has no --enable-amd-monokernel step among {FLAG_STEPS}")
+        register_spec(
+            backend=BACKEND, architecture=model.architecture, path=model.path, model_type=model.model_type
+        )
+        declare.log_served(model.path, f"the steps of {model.architecture}")
 
 
-def _loads_sgl_amd_mono() -> bool:
-    """Whether SGLang's load_plugins runs sgl-amd-mono's entry point: installed and not left out
-    by SGLANG_PLUGINS."""
-    allowed = {n.strip() for n in os.environ.get("SGLANG_PLUGINS", "").split(",") if n.strip()}
-    if allowed and "sgl_amd_mono" not in allowed:
-        return False
-    return any(ep.name == "sgl_amd_mono" for ep in entry_points(group="sglang.srt.plugins"))
+def conflict_reasons(hf_config: Any) -> list[str]:
+    """Why a server of the model cannot start, as a spec's config_disable_reasons gives it: another plugin
+    has a mono kernel for the model too, and the user is to choose one. Nothing where AKLR's is the only.
+    """
+    from sglang.kernels.plugin_kernels.amd.spec import spec_registered
+
+    # AKLR registers with a model type, so a spec for the architecture alone is another plugin's
+    if not spec_registered(backend=BACKEND, architectures=hf_config.architectures, model_type=None):
+        return []
+    return [
+        f"another plugin has a mono kernel for {hf_config.architectures} too: choose one with"
+        " SGLANG_PLUGINS, the plugins sglang loads; AKLR's is aklr"
+    ]

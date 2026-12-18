@@ -1,0 +1,333 @@
+{
+  "operator": "aiter.gemm_a8w8_blockscale@1",
+  "description": "GLM-5.3 gate_up of the dense MLP at TP8 (3072 x 6144) in decode, as vLLM calls it: a program owns a panel of rows and 16 output columns, its 16 waves split K; K, 48 groups of 128, is taken in three parts, each one batched MFMA whose products are scaled and added in fp32, and the waves' sums are added through LDS; 32f29bb3, the kernel of o_proj, for this weight: K in parts, one structure for every row count (row panels of 2, 4, 8, 16 and 32, one panel covering the call, so the 19 MB weight is passed over once), every operand read through its strides",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx942",
+  "workloads": [
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "fixed": 2
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      },
+      "traces": ["traces/m_1_16.json"]
+    },
+    {
+      "operator": "aiter.gemm_a8w8_blockscale@1",
+      "axes": {
+        "m": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "n": {
+          "fixed": 3072
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "XQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "WQ": {
+          "tensor": {
+            "dtype": "float8_e4m3fnuz"
+          }
+        },
+        "x_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "isBpreshuffled": {
+          "scalar": false
+        },
+        "split_k": {
+          "scalar": null
+        }
+      },
+      "traces": ["traces/m_17_32.json"]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "entry.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI as 7c41e09a's kernel; made by Claude from 32f29bb3's kernel to take a row-major 3072 x 6144 weight, K in three parts\n\"\"\"gate_up of a dense block-fp8 MLP (GLM-5.3 FP8, TP8: 6144 -> 3072) in decode on gfx942, as vLLM calls\naiter's gemm_a8w8_blockscale: fp8 activations at 1 x 128 scales times a row-major fp8 weight at\n128 x 128 scales, bf16 out. Every operand is read through its own strides: vLLM's weight is the\nfirst k columns of a wider tensor. A program owns a panel of rows and 16 output columns; its 16 waves\nsplit K. K is 48 groups of 128, no power of two, so it is taken in three parts of 16 groups: a part is\none batched MFMA, a group a wave, and its products are scaled by the groups' scales and added in fp32\nto the parts before. The waves' sums are exchanged through LDS and added. The weight is 19 MB and a\npass over it is most of the time, so a profile is chosen whose one row panel covers the call: a panel\nlonger than the call reads its last row again and stores only the call's.\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Profile(NamedTuple):\n    rows: int  # of the panel a program owns\n    ahead: bool = True  # every part's operands loaded before the first MFMA, or part by part\n    cols: int = 16  # output columns a program owns\n    waves: int = 16\n    k_part: int = 2048  # of K to one batched MFMA: 128 a wave\n    strips: int = 4  # the programs go through the columns in this many strips at once\n\n\n_PROFILES = {2: _Profile(2), 4: _Profile(4), 8: _Profile(8), 16: _Profile(16, ahead=False), 32: _Profile(32)}\n\n\n@gluon.constexpr_function\ndef _axis_layout(axis, layout):\n    for dim in range(layout.rank - 1, -1, -1):\n        if dim != axis:\n            layout = gl.SliceLayout(dim, layout)\n    return layout\n\n\n@gluon.constexpr_function\ndef _activation_layout(rows, waves):\n    \"\"\"A wave's lanes over the rows x 128 activations of its K group: a lane loads 16 bytes of a row at\n    once, fewer where the panel has under 8 rows.\"\"\"\n    run = min(16, 2 * rows)\n    lanes = 128 // run\n    return gl.BlockedLayout([1, rows * lanes // 64, run], [1, 64 // lanes, lanes], [waves, 1, 1], [2, 1, 0])\n\n\n@gluon.jit\ndef _axis(size: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    RANK: gl.constexpr = layout.rank\n    index = gl.arange(0, size, _axis_layout(axis, layout))\n    for dim in gl.static_range(0, RANK):\n        if dim != axis:\n            index = gl.expand_dims(index, dim)\n    return index\n\n\n@gluon.jit\ndef _within(row, M: gl.constexpr, C: gl.constexpr):\n    if M < C.rows:\n        return gl.minimum(row, M - 1)\n    return row\n\n\n@gluon.jit\ndef _operands(X, W, first_m, tile, M: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr, C: gl.constexpr, mma: gl.constexpr):\n    \"\"\"One part's activations and weights, X and W at the part's first K.\"\"\"\n    S: gl.constexpr = C.k_part // 128\n    al: gl.constexpr = _activation_layout(C.rows, C.waves)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 32)\n    group, row, k = (_axis(S, 0, al), _axis(C.rows, 1, al), _axis(128, 2, al))\n    a = gl.load(X + ((first_m + _within(row, M, C)) * XM + (group * 128 + k) * XK))\n    group, k, col = (_axis(S, 0, bl), _axis(128, 1, bl), _axis(C.cols, 2, bl))\n    b = gl.amd.cdna3.buffer_load(W + tile.to(gl.int64) * (C.cols * WN), col * WN + (group * 128 + k) * WK)\n    return (gl.convert_layout(a, gl.DotOperandLayout(0, mma, 32)), b)\n\n\n@gluon.jit\ndef _scaled(dot, XS, WS, first_m, tile, M: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, C: gl.constexpr):\n    \"\"\"One part's products times its groups' scales, XS and WS at the part's first group.\"\"\"\n    ul: gl.constexpr = dot.type.layout\n    group, row = (_axis(dot.shape[0], 0, ul), _axis(C.rows, 1, ul))\n    sa = gl.load(XS + (first_m + _within(row, M, C)) * XSM + group * XSK)\n    sw = gl.load(WS + tile * C.cols // 128 * WSN + group * WSK)\n    return dot * sa * sw\n\n\n@gluon.jit\ndef _readout(partial, Y, first_m, own_m, tile, M: gl.constexpr, N: gl.constexpr, C: gl.constexpr):\n    smem = gl.allocate_shared_memory(gl.float32, partial.shape, gl.SwizzledSharedLayout(1, 1, 1, (2, 0, 1)), partial)\n    reader: gl.constexpr = gl.BlockedLayout([1, 1, 1], [1, 4, 16], [1, C.waves, 1], [2, 1, 0])\n    value = gl.sum(smem.load(reader), 0)\n    ol: gl.constexpr = value.type.layout\n    row = first_m + gl.arange(0, C.rows, gl.SliceLayout(1, ol))\n    col = tile * C.cols + gl.arange(0, C.cols, gl.SliceLayout(0, ol))\n    if M < C.rows:\n        mask = (row < M)[:, None]\n    elif own_m is None:\n        mask = None\n    else:\n        mask = (row >= own_m)[:, None]\n    gl.store(Y + (row[:, None] * N + col[None, :]), value.to(gl.bfloat16), mask=mask, cache_modifier='.wt')\n\n\n@gluon.jit\ndef _decode_gemm(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, C: gl.constexpr):\n    S: gl.constexpr = C.k_part // 128\n    gl.static_assert(K == 3 * C.k_part and C.k_part == 128 * C.waves)\n    gl.static_assert(C.cols == 16 and N % C.cols == 0 and N // C.cols % C.strips == 0)\n    tile = gl.program_id(0).to(gl.uint32)\n    first_m = tile // (N // C.cols) * C.rows\n    tile = tile % (N // C.cols)\n    tile = tile % C.strips * (N // C.cols // C.strips) + tile // C.strips\n    if M % C.rows == 0 or M < C.rows:\n        own_m = None\n    else:\n        own_m = first_m\n        first_m = gl.minimum(first_m, M - C.rows)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(3, [16, 16, 32], False, [C.waves, 1, 1])\n    if C.ahead:\n        operands = [_operands(X + part * C.k_part * XK, W + part * C.k_part * WK, first_m, tile, M, XM, XK, WN, WK, C, mma) for part in [0, 1, 2]]\n    partial = None\n    for part in gl.static_range(3):\n        if C.ahead:\n            a, b = operands[part]\n        else:\n            a, b = _operands(X + part * C.k_part * XK, W + part * C.k_part * WK, first_m, tile, M, XM, XK, WN, WK, C, mma)\n        dot = gl.amd.cdna3.mfma(a, b, gl.zeros((S, C.rows, C.cols), gl.float32, mma))\n        scaled = _scaled(dot, XS + part * S * XSK, WS + part * S * WSK, first_m, tile, M, XSM, XSK, WSN, WSK, C)\n        if part == 0:\n            partial = scaled\n        else:\n            partial = partial + scaled\n    _readout(partial, Y, first_m, own_m, tile, M, N, C)\n\n\ndef _profile(m):\n    \"\"\"The profile for m rows: the one whose row panel is the shortest that covers m.\"\"\"\n    for key in (2, 4, 8, 16):\n        if m <= key:\n            return _PROFILES[key]\n    return _PROFILES[32]\n\n\ndef run(*, a, b, a_scale, b_scale, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16. Every operand is read through its own strides, so b\n    may be rows of a wider tensor, as vLLM passes it; out is contiguous.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (3072, 6144) and out.dtype == torch.bfloat16\n    profile = _profile(m)\n    grid = (n // profile.cols * -(-m // profile.rows),)\n    strides = (*a.stride(), *b.stride(), *a_scale.stride(), *b_scale.stride())\n    _decode_gemm[grid](a, a_scale, b, b_scale, out, m, n, k, *strides, profile, num_warps=profile.waves)\n",
+    "entry.py": "\"\"\"The kernel in kernel.py, called as aiter's gemm_a8w8_blockscale is: (XQ * x_scale) @ (WQ * w_scale).T in\ndtype, WQ row-major, x_scale row-major. The kernel writes into an out it is given.\"\"\"\n\nimport torch\n\nfrom .kernel import run as _run\n\n\ndef run(XQ, WQ, x_scale, w_scale, dtype=torch.bfloat16, isBpreshuffled=False, split_k=None):\n    out = torch.empty(XQ.shape[0], WQ.shape[0], dtype=dtype, device=XQ.device)\n    _run(a=XQ, b=WQ, a_scale=x_scale, b_scale=w_scale, out=out)\n    return out\n"
+  }
+}

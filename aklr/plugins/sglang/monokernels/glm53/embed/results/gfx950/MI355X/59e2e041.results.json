@@ -1,0 +1,33 @@
+{
+  "kernel": "59e2e041",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "9a5b5a8a274da0a1c1d9968835f12d4c3ad92450fc2165177e62f9650441f318",
+    "traces": {"traces/rows_1_80.json": "0c24b67735ec552c0cd4966023ca7d5ee12bdc70b300d2e6b0fd7528718afdd3"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.glm53_embed@1",
+        "axes": {
+          "rows": {"range": [1, 80]},
+          "vocab_rows": {"fixed": 19360},
+          "d_model": {"fixed": 6144},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {"input_ids": {"tensor": {"dtype": "int64"}}, "embed_weight": {"tensor": {"dtype": "bfloat16"}}},
+        "traces": ["traces/rows_1_80.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005985, "baseline_ms": 0.009363}}
+      ]
+    }
+  ]
+}

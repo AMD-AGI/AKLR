@@ -1,23 +1,21 @@
-# Agent rules
+# AGENTS.md
 
-- Do not modify anything under `aklr/core/runtime/`. If a task cannot be done without changing it,
-  stop before editing and tell a code owner (`.github/CODEOWNERS`): which files, what change, and
-  why there is no way around it. Edit only after a code owner approves, and say so in the PR
-  description.
-- Change what code under `aklr/` does test-first: write the test, run it and see it fail, then write
-  the code.
-- Declare every `AKLR_*` environment variable that AKLR reads (the `aklr` package and its plugins,
-  and code that imports it) in `aklr/core/platform/env.py`: a `TYPE_CHECKING` declaration and an
-  `environment_variables` entry with the comment that documents it. Code reads it as `env.AKLR_*`
-  (`from aklr.core.platform import env`) and writes it with `env.set_env`, never through `os.environ`
-  or `os.getenv`; tests set it with `monkeypatch.setenv` and then call `env.reset_cache()`. No hook
-  checks this. Not declared there: variables of other projects (`SGLANG_*`, `VLLM_*`, `AITER_*`, ...)
-  and of tooling that does not import `aklr` (`.github/` CI, `benchmarks/utils`).
-- Run `pre-commit run` on your change before you finish, and fix what it reports in the change; do
-  not add an ignore. Its hooks carry the repository's mechanical rules.
-- A change under `harness/kernelforge/` runs KernelForge's tests and forge_task's, which drive it, before you
-  finish: `pip install -e "harness/kernelforge[dev]"`, then
-  `python -m pytest harness/kernelforge/tests harness/tests/forge_task`. Fix what fails in the change; do not skip
-  or xfail a test. A behavior the change makes is tested in `harness/kernelforge/tests`. A few driver tests load a
-  kernel and need torch (the CPU build will do): without it they fail, not skip. CI runs the same command
-  (`.github/workflows/kernelforge-tests.yaml`).
+## 开始之前先读
+
+| 任务 | 先读的文档 |
+|---|---|
+| 编写或修改一个 kernel | [aklr/core/README.md](aklr/core/README.md) 第 3 节，[aklr/evaluation/README.md](aklr/evaluation/README.md)，以及该算子所在模块的 README |
+| 新增一个算子，或把算子接入 aiter、SGLang、vLLM | [aklr/core/README.md](aklr/core/README.md) 第 2 节，[aklr/plugins/README.md](aklr/plugins/README.md)，以及对应模块的 README |
+| 修改 Python 代码 | [docs/code_style.md](docs/code_style.md) |
+| 编写或修改测试 | [tests/README.md](tests/README.md) |
+
+模块是 `aklr/plugins/` 下的一种接管方式，例如 `sglang/kernels/`。各个模块的 README 列在 [aklr/plugins/README.md](aklr/plugins/README.md) 第 1 节。
+
+## 规则
+
+1. 不要修改 `results/` 目录下的文件，也不要往里添加文件。结果文件只能由 CI 写入。
+2. 任务是写算子或 kernel 时，只修改算子目录或模型目录里的文件，以及 `PLUGIN_LIST.md`。其他的文件都是框架。确实需要修改框架时，在 PR 里讲清楚原因，reviewer 同意才行。
+3. 不要在 `aklr/plugins/` 下新建模块目录，例如 `sglang/lora/`。新的接管方式要先提 RFC，与 code owner 讨论并约定规则。
+4. 评测或测试没有通过时，如实报告。不要为了让它通过而修改 Reference、判据、trace 或测试。
+5. 提交前运行 `pre-commit run --all-files`，全部通过后才能提交。不要用 `git commit --no-verify` 跳过检查。
+6. 不要自行合并 PR 或发布版本。所有 PR 和 release 都需要人批准。

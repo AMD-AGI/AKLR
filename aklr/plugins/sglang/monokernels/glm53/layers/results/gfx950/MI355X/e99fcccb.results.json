@@ -1,0 +1,94 @@
+{
+  "kernel": "e99fcccb",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "9111221cfb58240e59bc3fbc5217cc85945a65bea4a80026e729f50d481c8587",
+    "traces": {
+      "traces/glm53.c1.mtp4.jsonl": "3394d1960cdc1c814f09c7a2d37a08845c36acdfb0ab3767df4474105ec85b70",
+      "traces/glm53.c2.mtp4.jsonl": "7254feeaf1dc405c5ebc1250aafc189fd136a174a6dde83ad342154106ae0d5f",
+      "traces/glm53.c3.mtp4.jsonl": "332c367e6234bb6e96bcfb355783812935ed3134b526d2e839343174f05afa41",
+      "traces/glm53.c4.mtp4.jsonl": "30754a9e71d34a3ace1bf048d3623411b2cefff5442dd2b80a2ac59486b80d8b",
+      "traces/glm53.draft_decode.jsonl": "381de5b72fc1eac11829a06a22bab6849aaba563a752752403cf3cf9fe2a06ee"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_layer@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "d_model": {"fixed": 6144},
+          "d_model_blocks": {"fixed": 48},
+          "one": {"fixed": 1},
+          "d_kv": {"fixed": 576},
+          "d_rope_half": {"fixed": 32},
+          "index_topk": {"fixed": 2048},
+          "qkv_a_rows": {"fixed": 2624},
+          "qkv_a_blocks": {"fixed": 21},
+          "q_lora": {"fixed": 2048},
+          "q_lora_blocks": {"fixed": 16},
+          "kv_lora": {"fixed": 512},
+          "q_b_rows": {"fixed": 2048},
+          "q_b_blocks": {"fixed": 16},
+          "heads": {"fixed": 8},
+          "d_nope": {"fixed": 192},
+          "d_v": {"fixed": 256},
+          "o_cols": {"fixed": 2048},
+          "o_blocks": {"fixed": 16},
+          "routed": {"fixed": 256},
+          "experts": {"fixed": 257},
+          "gate_up_rows": {"fixed": 512},
+          "gate_up_blocks": {"fixed": 4},
+          "d_inter": {"fixed": 256},
+          "d_inter_blocks": {"fixed": 2},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "cos_cache": {"tensor": {"dtype": "bfloat16"}},
+          "sin_cache": {"tensor": {"dtype": "bfloat16"}},
+          "input_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "q_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "kv_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "bfloat16"}},
+          "positions": {"tensor": {"dtype": "int64"}},
+          "out_cache_loc": {"tensor": {"dtype": "int64"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "kv_cache": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "qkv_a_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "q_b_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w_kc": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w_vc": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w13_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w2_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "qkv_a_scale": {"tensor": {"dtype": "float32"}},
+          "q_b_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "o_scale": {"tensor": {"dtype": "float32"}},
+          "correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_scale": {"tensor": {"dtype": "float32"}},
+          "w2_scale": {"tensor": {"dtype": "float32"}}
+        },
+        "traces": [
+          "traces/glm53.c1.mtp4.jsonl",
+          "traces/glm53.c2.mtp4.jsonl",
+          "traces/glm53.c3.mtp4.jsonl",
+          "traces/glm53.c4.mtp4.jsonl",
+          "traces/glm53.draft_decode.jsonl"
+        ]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09446, "baseline_ms": 0.1585}}
+      ]
+    }
+  ]
+}

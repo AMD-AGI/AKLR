@@ -1,0 +1,310 @@
+{
+  "operator": "vllm.gate_linear@1",
+  "description": "GLM-5.3's MoE gate at TP8 (256 x 6144, bf16 in, float32 out) at up to 32 rows: a program owns a panel of 1 to 8 rows and 1, 2 or 4 output columns over the whole K, read straight into registers; K panels fill the 16 x 16 bf16 MFMA's spare rows and columns and the diagonal blocks are kept; K goes over the program's waves, whose partials are summed through LDS; 5290e76e, the fp8 kernel of q_b_proj, changed to this one",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx942",
+  "workloads": [
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 2
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Written by Claude from 5290e76e's kernel (the fp8 block-scale GEMM of q_b_proj): bf16 operands, no scales, float32 out\n\"\"\"The gate of GLM-5.3's MoE (vLLM's GateLinear: hidden 6144 -> 256 experts) at few rows on gfx942:\noutput = x @ weight.T in float32, x and weight bf16, no bias. Every operand is read through its own strides.\n\nA program owns a panel of rows of x and 1, 2 or 4 output columns over the whole K, straight from memory\ninto registers: what a call costs here is the number of load instructions a compute unit issues, so the\ncolumns of a program are few, which spreads the weight over many compute units, and the rows of its panel\nfew, since every program reads its rows of x whole. The MFMA is 16 by 16, so K panels fill its spare rows\nand columns (16 panels at 1 column, 8 at 2, 4 at 4) and only the blocks on the diagonal are kept. K goes\nover the program's waves, and in thirds, 6144 being 3 * 2048 and a tensor's sizes powers of 2; the waves'\npartials are summed through LDS, in a fixed order. Where the rows are no multiple of the panel, the last\npanel starts early and stores only the rows the others leave.\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Profile(NamedTuple):\n    rows: int  # rows of x in a program's panel\n    cols: int  # output columns a program owns\n    panels: int  # K panels in the MFMA tile, 16 // cols\n    waves: int  # each takes K / waves\n\n\ndef _profile(m):\n    \"\"\"The profile for m rows: the fastest of those measured at 1, 2, 4, 8, 16 and 32 rows.\"\"\"\n    if m <= 2:\n        return _Profile(1, 1, 16, 4)\n    if m <= 4:\n        return _Profile(2, 2, 8, 8)\n    if m <= 8:\n        return _Profile(4, 2, 8, 8)\n    if m <= 16:\n        return _Profile(8, 2, 8, 8)\n    return _Profile(8, 4, 4, 16)\n\n\n@gluon.constexpr_function\ndef _axis_layout(axis, layout):\n    for dim in range(layout.rank - 1, -1, -1):\n        if dim != axis:\n            layout = gl.SliceLayout(dim, layout)\n    return layout\n\n\n@gluon.jit\ndef _axis(size: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    RANK: gl.constexpr = layout.rank\n    index = gl.arange(0, size, _axis_layout(axis, layout))\n    for dim in gl.static_range(0, RANK):\n        if dim != axis:\n            index = gl.expand_dims(index, dim)\n    return index\n\n\n@gluon.jit\ndef _select_half(dot, BIT: gl.constexpr, BN: gl.constexpr):\n    \"\"\"Of each pair of rows, the one whose BIT of the panel is the column's: both are in one lane.\"\"\"\n    S: gl.constexpr = dot.shape[0]\n    R: gl.constexpr = dot.shape[1]\n    N: gl.constexpr = dot.shape[2]\n    lo, hi = gl.split(gl.permute(gl.reshape(dot, (S, R // 2, 2, N)), (0, 1, 3, 2)))\n    column = _axis(N, 2, lo.type.layout)\n    return gl.where(column // BN & BIT == 0, lo, hi)\n\n\n@gluon.jit\ndef _diagonal(dot, C: gl.constexpr):\n    \"\"\"dot[wave, row * P + row panel, column panel * cols + column] summed where the two panels are one:\n    [wave, row, column]. A lane of the MFMA's result holds 4 rows of a column, so the panel's low 2 bits\n    are picked inside the lane; of 8 or 16 panels the rest are zeroed and summed across lanes.\"\"\"\n    P: gl.constexpr = C.panels\n    S: gl.constexpr = dot.shape[0]\n    kept = dot\n    if P >= 2:\n        kept = _select_half(kept, 1, C.cols)\n    if P >= 4:\n        kept = _select_half(kept, 2, C.cols)\n    if P > 4:\n        Q: gl.constexpr = P // 4\n        quarter = _axis(C.rows * Q, 1, kept.type.layout) % Q\n        column = _axis(C.cols * P, 2, kept.type.layout)\n        kept = gl.where(quarter == column // (C.cols * 4), kept, 0.0)\n        kept = gl.sum(gl.reshape(kept, (S, C.rows, Q, C.cols * P)), 2)\n    return gl.sum(gl.reshape(kept, (S, C.rows, P, C.cols)), 2)\n\n\n@gluon.jit\ndef _gate_linear(\n    X,\n    W,\n    Y,\n    M,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    C: gl.constexpr,\n):\n    P: gl.constexpr = C.panels\n    S: gl.constexpr = C.waves\n    KT: gl.constexpr = K // 3\n    KB: gl.constexpr = KT // (S * P)\n    gl.static_assert(K == 3 * S * P * KB and KB % 32 == 0)\n    gl.static_assert(N % C.cols == 0 and C.cols * P == 16 and C.rows * P % 16 == 0)\n    tile = gl.program_id(0)\n    own_m = gl.program_id(1) * C.rows\n    first_m = gl.minimum(own_m, M - C.rows)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(3, [16, 16, 16], False, [S, 1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n\n    wave, row, k = (_axis(S, 0, al), _axis(C.rows * P, 1, al), _axis(KB, 2, al))\n    a_base = X + first_m.to(gl.int64) * XM\n    a_offset = row // P * XM + ((wave * P + row % P) * KB + k) * XK\n    a0 = gl.load(a_base + a_offset)\n    a1 = gl.load(a_base + KT * XK + a_offset)\n    a2 = gl.load(a_base + 2 * KT * XK + a_offset)\n\n    wave, k, col = (_axis(S, 0, bl), _axis(KB, 1, bl), _axis(C.cols * P, 2, bl))\n    b_base = W + tile.to(gl.int64) * (C.cols * WN)\n    b_offset = col % C.cols * WN + ((wave * P + col // C.cols) * KB + k) * WK\n    b0 = gl.load(b_base + b_offset)\n    b1 = gl.load(b_base + KT * WK + b_offset)\n    b2 = gl.load(b_base + 2 * KT * WK + b_offset)\n\n    dot = gl.amd.cdna3.mfma(a0, b0, gl.zeros((S, C.rows * P, C.cols * P), gl.float32, mma))\n    dot = gl.amd.cdna3.mfma(a1, b1, dot)\n    dot = gl.amd.cdna3.mfma(a2, b2, dot)\n    partial = _diagonal(dot, C)\n\n    shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, (0, 2, 1))\n    smem = gl.allocate_shared_memory(gl.float32, partial.shape, shared, partial)\n    reader: gl.constexpr = gl.BlockedLayout([1, 1, 1], [1, 4, 16], [1, S, 1], [2, 1, 0])\n    value = gl.sum(smem.load(reader), 0)\n    ol: gl.constexpr = value.type.layout\n    row = first_m + gl.arange(0, C.rows, gl.SliceLayout(1, ol))\n    col = tile * C.cols + gl.arange(0, C.cols, gl.SliceLayout(0, ol))\n    gl.store(Y + (row[:, None] * N + col[None, :]), value, mask=(row >= own_m)[:, None])\n\n\ndef run(x, weight, bias=None, out_dtype=torch.float32, return_bias=True):\n    \"\"\"(x @ weight.T in float32, None): what the forward of vLLM's GateLinear returns for a bf16 weight, no\n    bias, a float32 out_dtype and return_bias.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    assert (n, k) == (256, 6144) and x.dtype == weight.dtype == torch.bfloat16\n    assert bias is None and out_dtype == torch.float32 and return_bias\n    out = torch.empty(m, n, dtype=torch.float32, device=x.device)\n    if m:\n        profile = _profile(m)\n        grid = (n // profile.cols, -(-m // profile.rows))\n        strides = (*x.stride(), *weight.stride())\n        _gate_linear[grid](x, weight, out, m, n, k, *strides, profile, num_warps=profile.waves)\n    return out, None\n"
+  }
+}

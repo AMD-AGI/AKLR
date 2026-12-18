@@ -23,66 +23,60 @@ dependencies = [
     "pydantic>=2.12",
 ]
 
+# plugin entry points: aiter finds AKLR's provider here; sglang and vLLM call AKLR's register in each of
+# their processes, which enables the provider
+[project.entry-points."aiter.plugins"]
+aklr = "aklr.plugins.aiter.provider:Provider"
+
 [project.entry-points."sglang.srt.plugins"]
 aklr = "aklr.plugins.sglang:register"
 
 [project.entry-points."vllm.general_plugins"]
 aklr = "aklr.plugins.vllm:register"
 
-[project.entry-points."aiter.plugins"]
-aklr = "aklr.plugins.aiter.provider:provider"
-
 [tool.setuptools.packages.find]
 include = ["aklr", "aklr.*"]
-
-[tool.setuptools.package-data]
-"aklr.plugins" = [
-    "*/*/*/impls/*/*/*.json",
-    "*/*/*/*.hip",
-    "sglang/monokernels/*/*/*/*.hip",
-    "sglang/monokernels/deepseek_v4_pro/gfx950/*.cuh",
-    "sglang/monokernels/deepseek_v4_pro/gfx950/*.hip",
-]
 
 # The version is AKLR's commit: 0.1.devN+g<sha> before the first tag.
 [tool.setuptools_scm]
 
 [tool.ruff]
 line-length = 110
-# Vendored from sgl-amd-mono (aklr/plugins/sglang/monokernels/VENDORED.md): kept as upstream formats them,
-# so that a diff against upstream shows AKLR's changes only. force-exclude: pre-commit names files.
-extend-exclude = [
-    "aklr/plugins/sglang/monokernels/common",
-    "aklr/plugins/sglang/monokernels/deepseek_v41",
-    # KernelForge's kernel_agents engine (dev-john) and its tests, kept as upstream formats them.
-    "harness/kernelforge/kernel_agents",
-    "harness/kernelforge/tests",
-]
-force-exclude = true
 
 [tool.ruff.lint]
-select = ["B", "F", "I", "W"]
+# docs/code_style.md, section 2, tells what each group is for
+select = [
+    "E", "W", "F", "I", "B", "N", "A", "UP", "SIM", "C4", "PIE", "RET", "RUF", "BLE", "ERA", "T20", "ANN",
+    "C90", "D209", "PGH003", "PGH004",
+]
 ignore = [
-    # F403/F405: package __init__ files use intentional star-imports for API aggregation.
-    "F403",
-    "F405",
-    # B905: zip(..., strict=) requires py3.10+ everywhere; revisit as a separate sweep.
-    "B905",
+    # ANN401: an object of an engine's (sglang, vLLM, aiter) has no type to import where lint runs.
+    "ANN401",
     # B007: unused loop control variable is common and low-risk here.
     "B007",
     # B028: explicit stacklevel on every warnings.warn is noisy; skip it.
     "B028",
+    # N803: an Operator's inputs are named as the engine's function names them (XQ, WQ).
+    "N803",
+    # RUF012: an Operator declares its requires and criteria as class-level dicts, read and never changed.
+    "RUF012",
+    # SIM905: a table of expected words is easier to read as one string split.
+    "SIM905",
 ]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# a test's helpers and fakes are read with the test, not called by others
+"tests/**" = ["ANN"]
 
-[tool.pytest.ini_options]
-# The benchmark tests import their packages (agentx, e2e_perf, accuracy, kernels_report, utils)
-# from benchmarks/.
-pythonpath = ["benchmarks"]
-# A marker is registered in a conftest.py; an unregistered one is an error.
-addopts = "--strict-markers"
+[tool.mypy]
+files = ["aklr"]
+python_version = "3.11"  # the oldest Python supported, whichever Python lint runs on
+# aiter, sglang and vLLM are not installed where lint runs
+ignore_missing_imports = true
 
 [tool.coverage.run]
 branch = true
@@ -96,10 +90,6 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
-# Python line coverage does not measure JIT kernel bodies.
-omit = [
-    "aklr/plugins/aiter/provider/*/impls/*",
-]
 
 [tool.coverage.paths]
 aklr = ["aklr/", "*/aklr/"]

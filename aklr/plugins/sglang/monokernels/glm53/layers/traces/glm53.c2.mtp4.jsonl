@@ -1,0 +1,6 @@
+{"model": "zai-org/GLM-5.3", "topk": 2048, "steps": "not recorded: the contexts the layer meets, two that the top-k holds whole (16 and 1000 keys) and three drawn log-uniformly from 2048 to 1000000 (seed 0), whose top-k is chosen by score; 2 request(s) of 4 rows a step, [rows, the keys its last row sees], the contexts taken in turn"}
+[[4, 16], [4, 1000]]
+[[4, 1000], [4, 27676]]
+[[4, 27676], [4, 223470]]
+[[4, 223470], [4, 381682]]
+[[4, 381682], [4, 16]]

@@ -1,0 +1,24 @@
+{
+  "description": "GLM-5.3 FP8 at TP 8, served by sglang 1.0.0 on MI300X (gfx942) without MTP: the SiluAndMul of the dense MLP of layers 0 to 2 (first_k_dense_replace 3) on one GPU, a row a token. The MLP's gate_up is 2 x intermediate_size 12288 / 8 = 3072 rows a GPU, so x has 3072 columns and out 1536. The shape is read off sglang's code (DeepseekV2MLP.forward, which calls act_fn where the model has no swiglu_limit) and the model's config.json. The rows are a step's, those recorded of the same server's MoE on 2026-12-14 (models/glm53/layers/moe): a decode step runs a captured CUDA graph, of 1, 2, 4, 8, 12, 16, 20 rows (--cuda-graph-max-bs-decode 20), m fixed at each; a prefill's rows are its prompt's tokens, 32768 at the most (--chunked-prefill-size), m in the ranges 1-16, 17-32, ..., 16385-32768, each tested at the prefills recorded in it. Not here: the shared expert of the 75 MoE layers, which sglang computes inside aiter's fused MoE.",
+  "workloads": [
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 1}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 2}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 4}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 8}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 12}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 16}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"fixed": 20}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [1, 16]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_1_16.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [17, 32]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_17_32.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [33, 64]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_33_64.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [65, 128]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_65_128.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [129, 256]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_129_256.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [257, 512]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_257_512.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [513, 1024]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_513_1024.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [1025, 2048]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_1025_2048.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [2049, 4096]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_2049_4096.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [4097, 8192]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_4097_8192.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [8193, 16384]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_8193_16384.json"]},
+    {"operator": "sglang.silu_and_mul@1", "axes": {"m": {"range": [16385, 32768]}, "n": {"fixed": 3072}}, "inputs": {"x": {"tensor": {"dtype": "bfloat16"}}}, "traces": ["traces/m_16385_32768.json"]}
+  ]
+}

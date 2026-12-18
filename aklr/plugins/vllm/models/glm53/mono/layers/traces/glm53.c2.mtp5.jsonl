@@ -1,0 +1,6 @@
+{"model": "zai-org/GLM-5.3", "topk": 2048, "steps": "not recorded: steps that verify 5 draft tokens (speculative decoding); the contexts the layer meets, two that the top-k holds whole (16 and 1000 keys) and three drawn log-uniformly from 2048 to 1000000 (seed 0), whose top-k is chosen by score; 2 request(s) of 6 rows a step, [rows, the keys its last row sees], the contexts taken in turn"}
+[[6, 16], [6, 1000]]
+[[6, 1000], [6, 27676]]
+[[6, 27676], [6, 223470]]
+[[6, 223470], [6, 381682]]
+[[6, 381682], [6, 16]]

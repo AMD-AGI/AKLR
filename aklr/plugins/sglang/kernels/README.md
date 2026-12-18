@@ -1,0 +1,103 @@
+# SGLang plugin：`kernels/`
+
+## 1 接管什么
+
+`kernels/` 接管 SGLang 的一个 kernel 函数，也就是 `sglang.kernels.ops` 下的函数。
+
+SGLang 调用这个函数时，如果 AKLR 有合格的 kernel，就运行这个 kernel；否则运行 SGLang 原来的函数，行为与没有安装 AKLR 时相同。
+
+安装 AKLR 之后自动生效，不需要加启动参数。启动 SGLang 时加上 `AKLR_LOG_LEVEL=INFO`，每个被接管的函数在日志里有一行。没有接管的也有一行，并写明原因，例如 SGLang 的版本不符。
+
+```
+sglang.triton_sparse_mla_fwd@1 serves sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd
+```
+
+算子、kernel、合格这些概念，见 [../../../core/README.md](../../../core/README.md)。
+
+## 2 新增一个算子
+
+一个算子接管一个函数。下面以 `sparse_mla/` 为例，它接管 `triton_sparse_mla_fwd`。
+
+**第 1 步：建目录。** 目录建在 `kernels/` 下，一个算子一个目录：
+
+```
+kernels/sparse_mla/
+├── operator.py
+├── reference.py
+├── baseline.py
+├── initializer.py
+├── workloads/glm53.json     这个函数在真实服务里录到的 workload，供写 kernel 的人参考
+├── traces/                  评测用的 trace
+├── impls/gfx950/<编号>.json                   kernel
+└── results/gfx950/MI355X/<编号>.results.json  结果文件
+```
+
+这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
+
+新增算子不需要修改这个目录以外的任何文件。
+
+**第 2 步：写算子，并用 `@sgl_kernel` 声明它接管哪个函数。** 算子的输入必须与这个函数的参数完全相同，包括名字、顺序和默认值。
+
+```python
+from aklr.plugins.sglang.kernels import sgl_kernel
+
+
+@sgl_kernel(
+    target="sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd",
+    version="==1.0.0",
+)
+class SparseMlaFwd(Operator):
+    name = "sglang.triton_sparse_mla_fwd@1"
+    requires = {"sglang": "==1.0.0"}
+    definition = Definition(...)
+    reference = SparseMlaFwdReference
+    baseline = SparseMlaFwdBaseline
+    initializer = SparseMlaFwdInitializer
+```
+
+- `target`：被接管的函数的完整路径。
+- `version`：在哪些版本的 SGLang 里，这个路径指向的是这个函数。写法与 `requires` 相同。
+
+同一个函数在不同版本的 SGLang 里路径不同时，在同一个算子上写多个 `@sgl_kernel`。
+
+**第 3 步：写 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
+
+- Baseline 调用 SGLang 原来的函数。
+- `import sglang` 写在函数里面，不写在文件开头。这样没有安装 SGLang 时，AKLR 也能加载。
+- Initializer 按 trace 生成评测的输入。trace 来自真实服务的记录。文件的第一行是说明，之后每行是一个 step。例如 `sparse_mla` 的 trace，每行写的是每个请求的行数和它的 KV 长度：
+
+  ```
+  [[4, 60875], [4, 74491]]
+  ```
+
+**第 4 步：写 kernel，并评测。** kernel 文件放在 `impls/<架构>/` 下，格式见 [../../../core/README.md](../../../core/README.md) 第 3 节。评测的方法见 [../../../evaluation/README.md](../../../evaluation/README.md)。
+
+```bash
+python3 -m aklr evaluate \
+    --kernels aklr/plugins/sglang/kernels/sparse_mla/impls/gfx950/832a714f.json \
+    --repeats 3 --out <目录>
+```
+
+kernel 评测合格，并且它的结果文件在 `results/<架构>/<型号>/` 下，运行时才会在这种型号的 GPU 上使用它。合格的标准见 [../../../core/README.md](../../../core/README.md) 第 4 节。
+
+**第 5 步：在真实的服务里验证。**
+
+1. 启动日志里有这个函数的 `serves` 一行。
+2. 打开和关闭 AKLR（`AKLR_PLUGIN=0`）各启动一次服务，比较整体的速度和准确率。
+
+## 3 规则
+
+1. `target` 必须是 `sglang.kernels.ops` 下的函数，函数名不以下划线开头。
+2. 算子的输入必须与函数的参数一致，包括名字、顺序和默认值。
+3. 在同一个版本的 SGLang 下，一个函数只能由一个算子接管。
+4. `@sgl_kernel` 的 `version` 和算子的 `requires` 都与本机安装的 SGLang 相符时，这个算子才会接管。否则运行 SGLang 原来的函数。
+5. `@sgl_kernel` 只做声明，不修改算子。
+
+plugin 加载时检查第 1、2、3 条。任何一条不满足，plugin 就报错，`kernels/` 下的函数一个都不接管。
+
+SGLang 不会因为 plugin 报错而停止启动。它把错误写进启动日志（`Failed to execute general plugin: aklr`），然后继续启动。这时 `kernels/` 以及在它之后登记的 `layers/`、`models/`、`monokernels/` 都不生效，在它之前登记的 aiter plugin 仍然生效。
+
+## 4 工作方式
+
+1. plugin 加载时，找出 `kernels/` 下所有算子声明的函数，用 SGLang 的 `HookRegistry`（`HookType.AROUND`）把它们包起来。
+2. 之后 SGLang 每次调用这些函数，AKLR 先根据这次调用的输入选 kernel。选到了就运行它，选不到就运行 SGLang 原来的函数。怎么选，见 [../../../core/README.md](../../../core/README.md) 第 5 节。

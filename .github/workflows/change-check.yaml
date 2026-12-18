@@ -1,0 +1,30 @@
+name: change-check
+
+# Tells a reviewer that a pull request changes the framework or a result file. It is apart from the other
+# checks, and it does not keep a pull request from merging: docs/ci.md.
+#
+# pull_request_target runs this file and the script as the base branch has them, so a pull request cannot
+# turn the check off. The pull request's commits are fetched to list its files. Nothing of them is run.
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  changed-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the whole history: the files are those changed since the pull request left the base branch
+          fetch-depth: 0
+      - name: fetch the pull request's commits
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch origin "pull/${PR_NUMBER}/head"
+      - name: check the files the pull request changes
+        shell: bash  # with pipefail: the step fails when the script does
+        run: |
+          git -c core.quotepath=off diff --raw --no-renames HEAD...FETCH_HEAD > "$RUNNER_TEMP/changed"
+          python3 .github/scripts/check_changes.py < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_STEP_SUMMARY"

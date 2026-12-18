@@ -1,0 +1,94 @@
+{
+  "operator": "vllm.gate_linear@1",
+  "description": "GLM-5.3's MoE gate at TP8 (256 x 6144, bf16 in, float32 out) at 33 to 64 rows, in two launches: a program owns 16 rows, 32 output columns and one of 16 splits of K, read straight into registers for the bf16 MFMA, its 4 waves' partials summed through LDS and stored as a plane of a float32 scratch; a second launch adds the 16 planes in order; 205cd63a, the kernel of up to 32 rows, changed to this one",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx942",
+  "workloads": [
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      }
+    },
+    {
+      "operator": "vllm.gate_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "n": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "out_dtype": {
+          "scalar": "float32"
+        },
+        "return_bias": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/m_33_64.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Written by Claude from 205cd63a's kernel (the gate at up to 32 rows): K split over programs, the splits added by a second launch\n\"\"\"The gate of GLM-5.3's MoE (vLLM's GateLinear: hidden 6144 -> 256 experts) at 33 to 64 rows on gfx942:\noutput = x @ weight.T in float32, x and weight bf16, no bias. Every operand is read through its own strides.\n\nTwo launches. In the first a program owns a block of 16 rows, a strip of 32 columns and one of 16 splits of\nK, read straight from memory into registers and multiplied in bf16 MFMAs: what a call costs here is the\nnumber of load instructions a wave and a compute unit issue, and a split of K makes them few. A program's\n4 waves take a part of its split each, their partials are summed through LDS, and the float32 sum goes\ninto a scratch tensor, one plane a split. The second launch adds an element's 16 partials, in the order of\nthe splits, and stores the output. K goes in thirds within a split, 6144 being 3 * 2048 and a tensor's\nsizes powers of 2. Where the rows are no multiple of 16, the last block starts early and stores only the\nrows the others leave.\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Profile(NamedTuple):\n    rows: int  # rows of x in a program's block\n    cols: int  # output columns in a program's strip\n    waves: int  # each takes a split's K / waves\n    splits: int  # of K, over programs\n    fold: int  # elements a program of the second launch adds up\n\n\n_PROFILE = _Profile(rows=16, cols=32, waves=4, splits=16, fold=64)  # the fastest of those measured at 34 to 64 rows\n\n\n@gluon.constexpr_function\ndef _axis_layout(axis, layout):\n    for dim in range(layout.rank - 1, -1, -1):\n        if dim != axis:\n            layout = gl.SliceLayout(dim, layout)\n    return layout\n\n\n@gluon.jit\ndef _axis(size: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    RANK: gl.constexpr = layout.rank\n    index = gl.arange(0, size, _axis_layout(axis, layout))\n    for dim in gl.static_range(0, RANK):\n        if dim != axis:\n            index = gl.expand_dims(index, dim)\n    return index\n\n\n@gluon.jit\ndef _partials(\n    X,\n    W,\n    Z,\n    M,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    C: gl.constexpr,\n):\n    S: gl.constexpr = C.waves\n    J: gl.constexpr = C.splits\n    KT: gl.constexpr = K // 3\n    KJ: gl.constexpr = KT // J\n    KB: gl.constexpr = KJ // S\n    gl.static_assert(K == 3 * J * S * KB and KB % 32 == 0)\n    gl.static_assert(N % C.cols == 0 and C.cols % 16 == 0 and C.rows % 16 == 0)\n    split = gl.program_id(0)  # the fastest of the grid: the other orders are slower\n    strip = gl.program_id(1)\n    own_m = gl.program_id(2) * C.rows\n    first_m = gl.minimum(own_m, M - C.rows)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(3, [16, 16, 16], False, [S, 1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n\n    wave, row, k = (_axis(S, 0, al), _axis(C.rows, 1, al), _axis(KB, 2, al))\n    a_base = X + first_m.to(gl.int64) * XM + split * (KJ * XK)\n    a_offset = row * XM + (wave * KB + k) * XK\n    a0 = gl.load(a_base + a_offset)\n    a1 = gl.load(a_base + KT * XK + a_offset)\n    a2 = gl.load(a_base + 2 * KT * XK + a_offset)\n\n    wave, k, col = (_axis(S, 0, bl), _axis(KB, 1, bl), _axis(C.cols, 2, bl))\n    b_base = W + strip.to(gl.int64) * (C.cols * WN) + split * (KJ * WK)\n    b_offset = col * WN + (wave * KB + k) * WK\n    b0 = gl.load(b_base + b_offset)\n    b1 = gl.load(b_base + KT * WK + b_offset)\n    b2 = gl.load(b_base + 2 * KT * WK + b_offset)\n\n    dot = gl.amd.cdna3.mfma(a0, b0, gl.zeros((S, C.rows, C.cols), gl.float32, mma))\n    dot = gl.amd.cdna3.mfma(a1, b1, dot)\n    dot = gl.amd.cdna3.mfma(a2, b2, dot)\n\n    shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, (0, 2, 1))\n    smem = gl.allocate_shared_memory(gl.float32, dot.shape, shared, dot)\n    reader: gl.constexpr = gl.BlockedLayout([1, 1, 4], [1, 256 // C.cols, C.cols // 4], [1, S, 1], [2, 1, 0])\n    value = gl.sum(smem.load(reader), 0)\n    ol: gl.constexpr = value.type.layout\n    row = first_m + gl.arange(0, C.rows, gl.SliceLayout(1, ol))\n    col = strip * C.cols + gl.arange(0, C.cols, gl.SliceLayout(0, ol))\n    z = Z + (split * M).to(gl.int64) * N\n    gl.store(z + (row[:, None] * N + col[None, :]), value, mask=(row >= own_m)[:, None])\n\n\n@triton.jit\ndef _fold(Z, Y, total, J: tl.constexpr, BLOCK: tl.constexpr):\n    element = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    value = tl.load(Z + element)\n    for split in tl.static_range(1, J):\n        value += tl.load(Z + split * total + element)\n    tl.store(Y + element, value)\n\n\ndef run(x, weight, bias=None, out_dtype=torch.float32, return_bias=True):\n    \"\"\"(x @ weight.T in float32, None): what the forward of vLLM's GateLinear returns for a bf16 weight, no\n    bias, a float32 out_dtype and return_bias.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    assert (n, k) == (256, 6144) and x.dtype == weight.dtype == torch.bfloat16\n    assert bias is None and out_dtype == torch.float32 and return_bias\n    profile = _PROFILE\n    assert m >= profile.rows and n % profile.fold == 0\n    out = torch.empty(m, n, dtype=torch.float32, device=x.device)\n    scratch = torch.empty(profile.splits, m, n, dtype=torch.float32, device=x.device)\n    grid = (profile.splits, n // profile.cols, -(-m // profile.rows))\n    strides = (*x.stride(), *weight.stride())\n    _partials[grid](x, weight, scratch, m, n, k, *strides, profile, num_warps=profile.waves)\n    _fold[(m * n // profile.fold,)](scratch, out, m * n, profile.splits, profile.fold, num_warps=1)\n    return out, None\n"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "kernel": "54a4ef35",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "2d9005a51e6a5bea836ac40245044788fcd7e31f8160f5199ce8664b3c595a23",
+    "traces": {"traces/rows_1_16.json": "ca881adb0f43f6063c796004765d2d0800d6ee6909c1ae8bbdb0033c0df0b050"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.glm53_nextn_entry@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "vocab_rows": {"fixed": 19360},
+          "d_model": {"fixed": 6144},
+          "eh_cols": {"fixed": 12288},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "input_ids": {"tensor": {"dtype": "int64"}},
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "embed_weight": {"tensor": {"dtype": "bfloat16"}},
+          "enorm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "hnorm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eh_proj_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        },
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02484, "baseline_ms": 0.05003}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "kernel": "06434319",
+  "arch": "gfx942",
+  "machine": "MI300X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "6aa631e63e2a33ac9e9820a90ac7ae56b8db64a4eab8b22419360bd5cd12affe",
+    "traces": {
+      "traces/m_17_32.json": "97a324c57bcdc09c55a598042e813eabb6cd2fe9e3020fb89715faa4df070b85",
+      "traces/m_1_16.json": "580db34f6ff9be254aa12a584ce498cdc77f198f644f5452d1f7e37962e2a727"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"fixed": 1},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 102 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 128 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 81 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 68 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 88 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 93 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007299, "baseline_ms": 0.01012}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"fixed": 2},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 258 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 246 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 165 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 186 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 238 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 208 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007222, "baseline_ms": 0.01019}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"fixed": 4},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 483 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 479 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 372 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 407 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 417 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 410 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007461, "baseline_ms": 0.01041}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"fixed": 8},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 387 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 386 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 345 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 340 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 371 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 386 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007952, "baseline_ms": 0.01013}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"range": [1, 16]},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        },
+        "traces": ["traces/m_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 470 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 473 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 385 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 378 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 949 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 957 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 387 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 377 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 535 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 515 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 750 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 758 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 409 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 400 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 418 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 446 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 787 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 774 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008115, "baseline_ms": 0.01032}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale@1",
+        "axes": {
+          "m": {"range": [17, 32]},
+          "n": {"fixed": 3072},
+          "k": {"fixed": 6144},
+          "n_blocks": {"fixed": 24},
+          "k_blocks": {"fixed": 48}
+        },
+        "inputs": {
+          "XQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "WQ": {"tensor": {"dtype": "float8_e4m3fnuz"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "isBpreshuffled": {"scalar": false},
+          "split_k": {"scalar": null}
+        },
+        "traces": ["traces/m_17_32.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 0: the baseline's out: 2318 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2270 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2650 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2661 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 3768 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 3735 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 1993 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 2115 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 2898 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 2941 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 3317 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 3274 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 2185 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 2210 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 2683 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 2670 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 3248 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 3288 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01019, "baseline_ms": 0.0123}}
+      ]
+    }
+  ]
+}

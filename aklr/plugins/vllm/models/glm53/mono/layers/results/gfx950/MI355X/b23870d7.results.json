@@ -1,0 +1,94 @@
+{
+  "kernel": "b23870d7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "fe2e63296c25cb221bac6bee124a77dfb6ed9c7478d99ed58bf839f2759abe3c",
+    "traces": {
+      "traces/glm53.c1.mtp5.jsonl": "3e7640e02fb5b3bb32dc1c7d9fc029318c749dc5b99a9976057879cbc6502f88",
+      "traces/glm53.c2.mtp5.jsonl": "4f291e4b4277d79badf332c4974802a98be4eaade366f09b40e957b7858480a9",
+      "traces/glm53.decode.jsonl": "7a9091812ff2d42fa06856bf0a3dfa4822642e41942e3c1621f44ef0f3a40d5b",
+      "traces/glm53.padded.jsonl": "35940e84e2f5b4397dcb07d44dde4a1137510166d8b7baf30aa4f4474b679606"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.glm53_moe_layer@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "d_model": {"fixed": 6144},
+          "d_model_blocks": {"fixed": 48},
+          "blocks": {"fixed": 62589},
+          "block_slots": {"fixed": 64},
+          "kv_bytes": {"fixed": 576},
+          "max_blocks": {"fixed": 16384},
+          "n_positions": {"fixed": 1048576},
+          "d_rope": {"fixed": 64},
+          "qkv_a_rows": {"fixed": 2624},
+          "qkv_a_blocks": {"fixed": 21},
+          "q_lora": {"fixed": 2048},
+          "q_lora_blocks": {"fixed": 16},
+          "kv_lora": {"fixed": 512},
+          "heads": {"fixed": 8},
+          "q_b_rows": {"fixed": 2048},
+          "q_b_blocks": {"fixed": 16},
+          "d_nope": {"fixed": 192},
+          "d_v": {"fixed": 256},
+          "o_cols": {"fixed": 2048},
+          "o_blocks": {"fixed": 16},
+          "index_topk": {"fixed": 2048},
+          "routed": {"fixed": 256},
+          "experts": {"fixed": 257},
+          "gate_up_rows": {"fixed": 512},
+          "gate_up_blocks": {"fixed": 4},
+          "d_inter": {"fixed": 256},
+          "d_inter_blocks": {"fixed": 2},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "positions": {"tensor": {"dtype": "int64"}},
+          "slot_mapping": {"tensor": {"dtype": "int64"}},
+          "block_table": {"tensor": {"dtype": "int32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "cos_sin_cache": {"tensor": {"dtype": "bfloat16"}},
+          "input_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "qkv_a_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "qkv_a_scale": {"tensor": {"dtype": "float32"}},
+          "q_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "kv_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "q_b_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "q_b_scale": {"tensor": {"dtype": "float32"}},
+          "w_uk_t": {"tensor": {"dtype": "bfloat16"}},
+          "w_uv": {"tensor": {"dtype": "bfloat16"}},
+          "o_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o_scale": {"tensor": {"dtype": "float32"}},
+          "post_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w13_scale": {"tensor": {"dtype": "float32"}},
+          "w2_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w2_scale": {"tensor": {"dtype": "float32"}}
+        },
+        "traces": [
+          "traces/glm53.c1.mtp5.jsonl",
+          "traces/glm53.c2.mtp5.jsonl",
+          "traces/glm53.decode.jsonl",
+          "traces/glm53.padded.jsonl"
+        ]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09504, "baseline_ms": 0.2009}}
+      ]
+    }
+  ]
+}

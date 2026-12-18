@@ -1,103 +1,41 @@
-# Contributing to AKLR
+# 参与开发
 
-## Code style and linting
+这份文档是参与开发的入口。规则写在下面列出的文档里，这里只多写提交 PR 的要求。
 
-We use [Ruff](https://docs.astral.sh/ruff/) for Python linting and formatting. All checks run
-through [pre-commit](https://pre-commit.com/) and are enforced in CI.
+## 1 准备环境
 
-Set up once after cloning:
-
-```bash
-pip install -r requirements/lint.txt
-pre-commit install
-```
-
-After this, the hooks run automatically on every `git commit`. To check all files manually
-(e.g. before opening a PR):
+在 SGLang 或 vLLM 的容器镜像里，从仓库的根目录运行：
 
 ```bash
-pre-commit run --all-files
+pip3 install -r requirements.txt   # 安装开发工具：pre-commit、ruff、mypy、pytest
+pip3 install -e .                  # 安装 AKLR
+pre-commit install                 # 之后每次 git commit 自动运行检查
 ```
 
-You can also run Ruff directly without pre-commit:
+工具的版本固定在 `.pre-commit-config.yaml` 和 `requirements.txt` 里。
+
+## 2 提交之前
 
 ```bash
-ruff check --fix .   # lint + auto-fix (import sorting, unused imports, ...)
-ruff format .        # format code
+pre-commit run --all-files         # 代码检查，必须全部通过
+python3 -m pytest tests            # 框架的测试。修改了 aklr/ 或 tests/ 时运行
 ```
 
-Ruff rules live in `pyproject.toml`; tool versions are pinned in `.pre-commit-config.yaml` and
-`requirements/lint.txt`.
+新增或修改了 kernel 时，运行评测，见 [aklr/evaluation/README.md](aklr/evaluation/README.md)。
 
-Style checks do not replace operator correctness tests or performance
-qualification. Follow the workflows in [harness/README.md](harness/README.md)
-for kernel lifecycle changes.
+## 3 规则在哪里
 
-## Stale pull requests
+| 内容 | 文档 |
+|---|---|
+| 必须遵守的规则，以及做每类任务之前先读什么。对人和 agent 都适用 | [AGENTS.md](AGENTS.md) |
+| 代码规范 | [docs/code_style.md](docs/code_style.md) |
+| 测试怎么写 | [tests/README.md](tests/README.md) |
+| CI 运行什么 | [docs/ci.md](docs/ci.md) |
+| AKLR 为什么这样设计 | [docs/design.md](docs/design.md) |
 
-A PR with no update for 14 days is closed automatically by
-`.github/workflows/stale-prs.yaml`, which runs daily. After 11 quiet days it gets the `stale`
-label and a warning comment; a push, comment or review in the next 3 days removes the label and
-restarts the count. A closed PR can be reopened at any time.
+## 4 提交 PR
 
-## The AITER baseline
-
-[AITER](https://github.com/ROCm/aiter) is the baseline AKLR's kernels are timed against in
-performance tests, at the commit `aiter` in `stack.json`, which CI installs over the image's
-AITER (with the FlyDSL it pins). Install it the same way before validating locally:
-`AITER_USE_SYSTEM_TRITON=1 pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@<that commit>"`.
-To time an op against an AITER function, call it from the contract's baseline class in the op's
-`baseline.py`. To move the baseline, change that commit: the next validation re-measures every
-kernel against it.
-
-## GPU CI runners
-
-The `aiter-test`, `sglang-test` and `vllm-test` jobs use exactly one backend per workflow
-run, after the lint/audit job passes:
-
-| Trigger | Backend |
-| --- | --- |
-| PR with `ci:gpu` | `aklr-safe`: submit GPU workloads through the existing SaFE API |
-| PR with `ci:gpu-direct` | `aklr-gpu`: execute tests in Docker on the runner, without SaFE |
-| PR with both labels | `aklr-gpu` only; the direct label takes precedence |
-| PR with neither label | Skip GPU tests |
-| Push to `main` | `aklr-safe` (existing default) |
-| Manual run | Choose `aklr-safe` or `aklr-gpu` in the `gpu_runner` dropdown; defaults to SaFE |
-
-Selection is defined in `.github/workflows/ci.yaml`. Adding or removing a label restarts the PR
-workflow and cancels its previous run.
-To switch a direct PR run back to SaFE, remove `ci:gpu-direct` and keep `ci:gpu`.
-
-SaFE workloads carry a priority; `aklr-gpu` has none:
-
-| Trigger | SaFE priority |
-| --- | --- |
-| PR with `ci:gpu` | medium |
-| PR with `ci:gpu` and `ci:priority-high` | high |
-| Push to `main` | high: its run takes the published measurements |
-| Manual run | Choose in the `gpu_priority` dropdown; defaults to medium |
-
-`ci:priority-high` alone starts no GPU job. It stays on the PR, so every later push runs at high
-too: remove it once the urgent run is done.
-It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always runs on SaFE, to
-high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
-Scheduled e2e perf runs stay at medium.
-
-An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
-network access to the images in `stack.json`, and enough local disk for image pulls, source
-copies and builds. Docker must run on the runner host. Dedicate the visible GPUs to this
-runner: each test container uses its visible devices, and multiple runner services on the
-same GPU host would run competing tests. One runner service executes one job at a time.
-The three test jobs may run in parallel when multiple runners are available.
-
-The local container receives only the test environment variables and a copy of the checkout.
-Its per-stage timeout is unchanged, failing tests still upload reports, and the final cleanup
-step removes the job's container. This does not change the separate AgentX workflow.
-There is no automatic fallback between backends when the selected runners are busy or offline.
-
-For PRs changing only kernel schemas under `aklr/plugins/aiter` (optionally with Markdown case
-notes under `harness/skills/kernel-optimization-book/cases/`), AITER's GPU baseline/reference comparison
-runs every small point for the affected contract IDs. A replacement includes the IDs
-from both versions. Unrecognized changes or a contract without a small point use the
-full comparison. The other unit tests and per-image kernel validation keep their usual
-coverage. Pushes and manual runs perform the full unit suite.
+1. PR 的说明按模板填写：为什么改，范围，运行了什么，没有运行什么，风险。
+2. 所有 PR 都需要人 approve 才能合入。
+3. 只改 kernel 的 PR，reviewer 根据评测的结论决定是否批准，不逐行读 kernel 的源码。所以评测的报告要附在 PR 里。
+4. 做算子或 kernel 的 PR 不修改框架。框架的范围见 [AGENTS.md](AGENTS.md) 的规则 2。确实需要修改时，在 PR 里讲清楚原因，reviewer 同意才行。

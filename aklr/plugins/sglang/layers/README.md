@@ -1,0 +1,91 @@
+# SGLang plugin：`layers/`
+
+## 1 接管什么
+
+`layers/` 接管 SGLang 里各个模型共用的层，也就是 `sglang.srt.layers` 下的类。
+
+AKLR 为要接管的类写一个子类。plugin 加载之后，SGLang 创建这个类的对象时，创建出来的都是 AKLR 的子类。子类只重写由算子接管的方法：这个方法被调用时，如果有合格的 kernel 就运行 kernel，否则运行 SGLang 原来的方法。
+
+替换的是这个类本身，所以所有用到它的模型都受影响。安装 AKLR 之后自动生效。
+
+算子、kernel、合格这些概念，见 [../../../core/README.md](../../../core/README.md)。
+
+## 2 新增一个算子
+
+下面以 `activation/` 为例，它接管 SGLang 的 `SiluAndMul`。
+
+**第 1 步：建目录。** SGLang 的一个文件对应这里的一个目录，名字相同。这个文件里的类共用这个目录：
+
+```
+layers/activation/    对应 sglang/srt/layers/activation.py
+├── layer.py          AKLR 的子类，SGLang 的一个类对应一个子类
+├── operator.py       算子
+├── reference.py
+├── baseline.py
+├── initializer.py
+├── workloads/、traces/
+└── impls/、results/
+```
+
+这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
+
+新增算子不需要修改这个目录以外的任何文件。
+
+**第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
+
+- 算子的输入，就是要接管的那个方法的参数。
+- Baseline 调用 SGLang 原来的方法。SGLang 在 AMD GPU 上默认运行哪个实现，Baseline 就调用哪个。
+- `operator.py`、`baseline.py` 等文件不在文件开头 import `sglang`，需要时写在函数里面。这样没有安装 SGLang 时，AKLR 也能加载。
+
+**第 3 步：写子类。** 子类写在 `layer.py` 里，用 `@sgl_layer` 声明它代替 SGLang 的哪个类：
+
+```python
+@sgl_layer(target="sglang.srt.layers.activation.SiluAndMul", version="==1.0.0")
+class AklrSiluAndMul(SiluAndMul):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._dispatch = dispatcher(operator.SiluAndMul, fallback=super().forward_cuda)
+
+    def forward_cuda(self, x):
+        return self._dispatch(x)
+```
+
+- `target`：SGLang 的类，写成“定义它的 Python 模块.类名”。
+- `version`：这个子类适用于哪些版本的 SGLang。SGLang 的版本不符时不替换，日志里写明原因。
+- 子类只重写由算子接管的方法，其余的方法都用 SGLang 的。可以重写以下划线开头的内部方法。
+- 重写哪个方法，由这个算子自己决定。原则是：SGLang 在 AMD GPU 上默认运行哪个实现，就重写哪个。例如 `SiluAndMul` 默认运行 `forward_cuda`，所以重写 `forward_cuda`。
+- `__init__` 只用来创建子类自己的东西，例如 dispatcher。参数原样传给 SGLang 的构造函数。
+- 调用 SGLang 原来的方法时用 `super()`，不要写成 `SiluAndMul.forward_cuda`。因为替换之后，这个文件里 `SiluAndMul` 这个名字指的也是 AKLR 的子类。
+
+**第 4 步：写 kernel，并评测。** kernel 文件放在 `impls/<架构>/` 下，格式见 [../../../core/README.md](../../../core/README.md) 第 3 节。评测的方法见 [../../../evaluation/README.md](../../../evaluation/README.md)。
+
+```bash
+python3 -m aklr evaluate \
+    --kernels aklr/plugins/sglang/layers/activation/impls/gfx942/<编号>.json \
+    --repeats 3 --out <目录>
+```
+
+**第 5 步：在真实的服务里验证。** 打开和关闭 AKLR（`AKLR_PLUGIN=0`）各启动一次服务，比较整体的速度和准确率。
+
+## 3 规则
+
+plugin 加载时检查每个子类。下面任何一项不满足，plugin 就报错，`layers/` 下的子类一个都不登记：
+
+1. 目标是 `sglang.srt.layers` 下的一个公开的类，写成“定义它的 Python 模块.类名”。
+2. 子类只继承目标类，中间不隔别的类。
+3. 子类里定义的每个方法（`__init__` 除外），目标类里都有，并且参数相同。子类至少定义一个这样的方法。
+4. 子类里与目标类同名的东西只能是方法。例如不能写 `priority = ...`，因为它决定 SGLang 的 `forward` 按什么顺序选择实现。子类自己新起的名字可以有，例如常量。
+5. 一个目标只有一个声明。
+
+SGLang 不会因为 plugin 报错而停止启动。它把错误写进启动日志（`Failed to execute general plugin: aklr`），然后继续启动。这时 `layers/` 以及在它之后登记的 `models/`、`monokernels/` 都不生效，在它之前登记的 aiter plugin 和 `kernels/` 仍然生效。
+
+## 4 工作方式
+
+plugin 加载时，用 SGLang 的 `HookRegistry`（`HookType.REPLACE`）登记每个子类。SGLang 在所有 plugin 加载完之后，把它的类换成登记的子类。
+
+写子类时需要知道：
+
+1. `BaseFusedOp` 的 `forward` 负责按 backend 选择实现。SGLang 的源码里写明不要重写它，因为重写之后 SGLang 的 backend 开关就不起作用了。框架不拦截这种重写，但要重写它必须有理由。
+2. 替换的只是目标类本身。SGLang 里已经继承了目标类的类，仍然是 SGLang 的。例如继承 `SiluAndMul` 的 `BeamSiluAndMul`。要接管它，需要另外声明。
+3. `BaseFusedOp` 的 `forward` 按 server 的设置选择一个 `forward_<...>` 方法。如果选中的不是子类重写的那个，运行的就是 SGLang 的实现。例如 `SiluAndMul`：同时设置了 `SGLANG_USE_AITER` 和 `SGLANG_OPT_USE_AITER_SILU_MUL` 时选择 `forward_aiter`，被 `torch.compile` 编译时选择 `forward_native`。
+4. 不管安装的是哪个版本的 SGLang，`layer.py` 都会被导入。如果新版本的 SGLang 移动了它导入的模块，plugin 加载时会报错，后果见第 3 节。这时可以先用 `AKLR_PLUGIN_SGLANG=0` 关闭 SGLang plugin。
