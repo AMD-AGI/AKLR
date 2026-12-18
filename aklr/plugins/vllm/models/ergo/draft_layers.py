@@ -12,7 +12,10 @@ is not a graph replay (each CUDA graph capture included), runs it in ``DFlashSpe
 attention the front op where it serves (else vLLM's input norm and attention module), the attention
 (amd_kernels' draft block, on the cache the op wrote) and ``o_proj`` with its all-reduce, then the MLP op
 where it serves (else vLLM's post-attention norm and MLP) and the all-reduce of its partial as
-``down_proj`` does it, and the final norm. A step neither op serves runs vLLM's compiled backbone.
+``down_proj`` does it, and the final norm. A step the front op does not serve runs vLLM's compiled backbone,
+whether the MLP op serves it or not: taken over, each layer's attention front would run on vLLM's modules
+eagerly, its RoPE vLLM's native torch (on 8 x MI355X at 6 rows some 17 small kernels a layer, about 70 us,
+where the compiled backbone runs two Inductor kernels), more than the MLP op saves (about 9 us a layer).
 
 The ops are not collective and their inputs are the same on every rank but the weights' shards and the
 cache, so a step is served only from what every rank has alike (the layers' modules, the step's rows)
@@ -227,20 +230,20 @@ def _backbone(model, input_ids, positions, verdicts):
 def _run_model(
     self, num_tokens, attn_metadata, slot_mappings, num_tokens_across_dp, cudagraph_runtime_mode=None
 ):
-    """A draft step one of the ops may serve: vLLM's ``_run_model`` (the forward context, then the draft's
+    """A draft step the front op serves: vLLM's ``_run_model`` (the forward context, then the draft's
     forward on the step's input buffers) with ``_backbone`` as the forward. Returns what vLLM's does: the
     final norm's rows."""
     backbone = self.model.model
-    if not any(num_tokens in _committed_rows(name) for name in _OPS):
-        _once("a row count the committed schemas have no workload for")
+    if num_tokens not in _committed_rows("front"):
+        _once("a row count the front op's committed schemas have no workload for")
         return FallbackReason.NO_WORKLOAD
     positions = self.input_buffers.positions[:num_tokens]
     verdicts = _verdicts(backbone, num_tokens, positions)
     for name, reason in verdicts.items():
         if reason is not None:
             _once(f"{num_tokens} rows, {name}: {reason.value}")
-    if all(reason is not None for reason in verdicts.values()):
-        return next(iter(verdicts.values()))
+    if verdicts["front"] is not None:
+        return verdicts["front"]
     from vllm.config.compilation import CUDAGraphMode
     from vllm.forward_context import BatchDescriptor, set_forward_context
 
