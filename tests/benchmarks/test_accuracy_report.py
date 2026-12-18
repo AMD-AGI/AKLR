@@ -34,6 +34,7 @@ def run(
     commit=None,
     mode="auto",
     trigger=MAIN_RUN,
+    revision=None,
 ):
     """Plan, evaluate (fake) and report one run of glm52-fp8; returns its site directory."""
     root = tmp_path / name
@@ -52,6 +53,7 @@ def run(
         reference=reference if phases == 2 else None,
         daily=daily,
         finished_at=f"2026-11-{day:02d}T08:00:00Z",
+        revision=revision,
     )
     report.build(
         root / "plan/manifest.json",
@@ -92,6 +94,18 @@ def test_the_report_judges_daily_against_the_reference_it_built(tmp_path):
 def test_without_a_reference_the_verdict_is_pending(tmp_path):
     site = run(tmp_path, "1", mode="daily")
     (row,) = read_json(site / "manifest.json")["groups"]
+    assert row["status"] == "pending" and row["reference"] is None
+
+
+def test_a_reference_judges_only_runs_on_the_weights_revision_it_served(tmp_path):
+    section = tmp_path / "section"
+    first = publish_run(tmp_path, section, "1", day=1, revision="a" * 40)
+    assert first["groups"][KEY]["reference"]["weights"]["revision"] == "a" * 40
+    same = run(tmp_path, "2", day=2, latest=section / "latest.json", revision="a" * 40)
+    (row,) = read_json(same / "manifest.json")["groups"]
+    assert row["status"] == "pass" and row["reference"]["run_id"] == "1"
+    other = run(tmp_path, "3", day=3, latest=section / "latest.json", mode="daily", revision="b" * 40)
+    (row,) = read_json(other / "manifest.json")["groups"]
     assert row["status"] == "pending" and row["reference"] is None
 
 

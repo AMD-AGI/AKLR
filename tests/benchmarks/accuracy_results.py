@@ -56,8 +56,10 @@ def make_results(
     daily: tuple[float | None, list[float | None]] | None = (95.0, [99.0, 97.0, 92.0]),
     finished_at: str = "2026-12-02T08:00:00Z",
     completed: bool = True,
+    revision: str | None = None,
 ) -> dict:
-    """Results for one planned group: each run is (GSM8K score, NIAH scores by length); None fails it."""
+    """Results for one planned group: each run is (GSM8K score, NIAH scores by length); None fails it.
+    revision: the weights' revision the run loaded."""
     relative = group_path(*ids)
     planned = read_json(plan_dir / relative / "plan.json")
     run_id = read_json(plan_dir / "manifest.json")["run_id"]
@@ -79,6 +81,8 @@ def make_results(
         server_packages={"sglang": "0.5.23", "torch": "2.9"},
         client_versions={"lm_eval": "0.4.9.2", "datasets": "3.6.0", "transformers": "5.0.0"},
     )
+    if revision is not None:
+        results["run"]["weights"] = {**planned["weights"], "revision": revision}
     lengths = planned["suites"]["niah"]["lengths"]
     runs = {"reference": reference or [], "daily": [daily] if daily else []}
     for name, phase in results["phases"].items():

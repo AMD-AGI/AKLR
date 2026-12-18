@@ -150,10 +150,7 @@ def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
             tmp_path / f"plan/models/kimik31pro-fp4/targets/mi355x/frameworks/{framework}/plan.json"
         )
         assert spec["image"]["run"] == images[framework] and spec["recipe"].get("aiter", "image") == "stack"
-        assert spec["weights"] == {
-            "repo": "moonshotai/Kimi-K3.1-Pro",
-            "revision": "d9e99b0792a5e93b78ea9bea62a68167e36ddd9e",
-        }
+        assert spec["weights"] == {"repo": "moonshotai/Kimi-K3.1-Pro"}
 
 
 def test_kimi_k31_pro_recipes_pin_their_drafts():
@@ -246,10 +243,7 @@ def test_muse_spark_is_planned_on_sglang_at_tp8_and_ep8_on_the_images_aiter(tmp_
     assert group["status"] == "planned" and group["gpus"] == 8
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/sglang/plan.json")
     assert spec["image"]["run"] == ci_images()["sglang"] and spec["recipe"].get("aiter", "image") == "image"
-    assert spec["weights"] == {
-        "repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
-        "revision": "17159bf7d2e7d6c79961efe1530ff40aea608ae2",
-    }
+    assert spec["weights"] == {"repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4"}
     command = spec["recipe"]["launch"]["command"]
     assert command[command.index("--tp-size") + 1] == "8" and command[command.index("--ep-size") + 1] == "8"
 
