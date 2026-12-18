@@ -68,6 +68,6 @@ def _relu2_norm_experts(x, x_scales, w, topk_weights, topk_ids, norm_scale, eps,
     if rep is not None:
         held = (w.w1, w.w1_scale, w.w2, w.w2_scale, rep.w1, rep.w1_scale, rep.w2, rep.w2_scale)
         return ergo_routed_experts_balanced(
-            codes, x_scales, *held, topk_weights, topk_ids, rep.norm_scale, eps=eps, out=rest["out"]
+            codes, x_scales, *held, topk_weights, topk_ids, rep.rep_ids, rep.norm_scale, eps=eps, out=rest["out"]
         )
     return ergo_routed_experts(codes, x_scales, *experts, **rest)

@@ -24,6 +24,7 @@ def ergo_routed_experts_balanced(
     rep_w2_scale,
     topk_weights,
     topk_ids,
+    rep_ids,
     norm_scale,
     eps=1e-12,
     ep_size=8,

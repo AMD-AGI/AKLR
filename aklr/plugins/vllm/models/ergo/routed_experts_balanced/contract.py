@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Ergo's routed experts over an EP8 group whose ranks also hold replicas of other ranks' experts (``balance.py``'s
-static map, exchanged where vLLM prepares amd_kernels' experts: ``replicas.py``).
+"""Ergo's routed experts over an EP8 group whose ranks also hold replicas of other ranks' experts (each MoE layer's
+replica table, read as ``balance.py`` reads it, exchanged where vLLM prepares amd_kernels' experts: ``replicas.py``).
 
 Every rank calls the op once a MoE layer, on the step's rows and routes, the same on every rank. A route goes to the
 one rank ``balance.assign`` gives its expert; that rank computes it on the copy it holds: its own, or its replica. The
@@ -12,8 +12,8 @@ experts its routes activate, and the owner's count is what the split moves)."""
 from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
-from aklr.core.contract.semantics import IntRangeDistribution
-from aklr.core.contract.spec import LayoutVariant, LayoutVariantsSpec, TensorSpec, attr, axis, derived_axis
+from aklr.core.contract.semantics import DType, IntRangeDistribution
+from aklr.core.contract.spec import DTypeSpec, LayoutVariant, LayoutVariantsSpec, TensorSpec, attr, axis, derived_axis
 from aklr.plugins.vllm.models.ergo.routed_experts.contract import ERGO_ROUTED_EXPERTS
 from aklr.plugins.vllm.models.ergo.routed_experts_balanced.baseline import ErgoRoutedExpertsBalancedBaseline
 from aklr.plugins.vllm.models.ergo.routed_experts_balanced.reference import ErgoRoutedExpertsBalancedReference
@@ -32,7 +32,7 @@ def _replica(name: str) -> TensorSpec:
     spec = _BASE[name]
     return spec.model_copy(
         update={
-            "description": f"{spec.description} Of the rank's replicas, in balance.replicas' order.",
+            "description": f"{spec.description} Of the rank's replicas, in its replica slots' order (rep_ids).",
             "shape": ("n_replicas", *spec.shape[1:]),
         }
     )
@@ -43,12 +43,15 @@ ERGO_ROUTED_EXPERTS_BALANCED = OpContract(
     description=(
         "Every rank r of an EP group of ep_size ranks calls the op once, with the same x_codes, x_scales, "
         "topk_weights and topk_ids, its own experts (global ids 32 r to 32 r + 31: w1, w1_scale, w2, w2_scale) and "
-        "its replicas (rep_w1, rep_w1_scale, rep_w2, rep_w2_scale: the experts balance.replicas(r) names, in that "
-        "order); r is the caller's rank in torch.distributed's default group. balance.assign(topk_ids) gives every "
-        "expert the step's routes pick one of its holders: its owner or balance.second_holder(expert). Rank r's out "
-        "is ergo_routed_experts@1.0's out over the routes to the experts assigned to r, each on r's copy: an own "
-        "expert's weights, a replica's rep_ weights, norm_scale's row of the expert's slot (own 0 to 31, replicas 32 "
-        "on); the other routes add nothing. Over the group, every route is summed once. ergo_routed_experts@1.0: "
+        "its replicas (rep_w1, rep_w1_scale, rep_w2, rep_w2_scale: the experts rep_ids[n_replicas r : n_replicas r + "
+        "n_replicas] names, in that order); r is the caller's rank in torch.distributed's default group. rep_ids, the "
+        "layer's replica table, the same on every rank: rank r's replica slot 32 + i holds expert rep_ids[n_replicas "
+        "r + i], that rank being the expert's second holder, unless the expert is r's own (then the slot holds "
+        "nothing). balance.assign(topk_ids, rep_ids) gives every expert the step's routes pick one of its holders. "
+        "Rank r's out is ergo_routed_experts@1.0's out over the routes to the experts assigned to r, each on r's copy: "
+        "an own expert's weights, a replica's rep_ weights, norm_scale's row of the expert's slot (own 0 to 31, "
+        "replicas 32 on); the other routes add nothing. Over the group, every route is summed once. "
+        "ergo_routed_experts@1.0: "
         + ERGO_ROUTED_EXPERTS.description
     ),
     op_type="routed_experts_balanced",
@@ -58,14 +61,15 @@ ERGO_ROUTED_EXPERTS_BALANCED = OpContract(
         "n_held": derived_axis(
             "Experts this rank holds: its own, then its replicas.", "n_experts + n_replicas"
         ),
+        "n_group_replicas": derived_axis("The group's replica slots: 8 ranks' n_replicas.", "8 * n_replicas"),
     },
     attrs={
         "ep_size": attr(
             "Ranks of the expert-parallel group.", 8, default=8, param_name="ep_size", abbrev="ep"
         )
     },
-    # balance.py's map: 32 experts a rank, the first 16 of each held a second time, over 8 ranks
-    constraints=("n_experts == 32", "n_replicas == 16"),
+    # heat4.py's tables: 32 experts a rank and 4 replicas, over 8 ranks
+    constraints=("n_experts == 32", "n_replicas == 4"),
     inputs={
         "x_codes": _shared("x_codes", "The router's MXFP8 rows: e4m3 codes, the same on every rank."),
         "x_scales": _shared("x_scales", "One e8m0 per 1 x 32 block of x_codes, the same on every rank."),
@@ -87,6 +91,16 @@ ERGO_ROUTED_EXPERTS_BALANCED = OpContract(
                     (None, IntRangeDistribution(lo="0", hi="ep_size * n_experts - 1", distinct=True)),
                 )
             }
+        ),
+        "rep_ids": TensorSpec(
+            description=(
+                "The layer's replica table, the same on every rank: rank r's replica slots hold experts "
+                "rep_ids[n_replicas r : n_replicas r + n_replicas]; distinct, so an expert has at most one second holder."
+            ),
+            shape=("n_group_replicas",),
+            dtype=DTypeSpec(any_of=(DType.INT32,)),
+            distribution=IntRangeDistribution(lo="0", hi="8 * n_experts - 1", distinct=True),
+            shared=True,
         ),
         "norm_scale": _BASE["norm_scale"].model_copy(
             update={

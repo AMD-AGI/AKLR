@@ -2,7 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """ergo_routed_experts_balanced from ergo_routed_experts' reference: a rank's held experts as one block (its own, then
-its replicas), each route to an expert balance.assign gives the rank at its slot there, the others out of range."""
+its replicas), each route to an expert balance.assign gives the rank (under the call's replica table) at its slot
+there, the others out of range."""
 
 import torch
 
@@ -22,6 +23,6 @@ class ErgoRoutedExpertsBalancedReference(DistOpReference):
         return ErgoRoutedExpertsReference().reference(
             **{n: call[n] for n in ("x_codes", "x_scales", "topk_weights", "norm_scale", "eps")},
             **held,
-            topk_ids=balance.local_slots(ids.cpu(), rank).to(ids.device),
+            topk_ids=balance.local_slots(ids.cpu(), rank, call["rep_ids"].tolist()).to(ids.device),
             expert_offset=0,
         )
