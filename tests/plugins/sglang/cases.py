@@ -2122,7 +2122,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4's mHC sublayer boundary, and the same with a pending post
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary@1.0",
+        contract_id="deepseek_v41_hc_boundary@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "residual": "bfloat16",
@@ -2136,7 +2136,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary_post@1.0",
+        contract_id="deepseek_v41_hc_boundary_post@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "x": "bfloat16",
@@ -2155,7 +2155,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4's mHC mixing coefficients from the boundary's partials
     PointSpec(
-        contract_id="deepseek_v4_hc_sinkhorn@1.0",
+        contract_id="deepseek_v41_hc_sinkhorn@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "n_mix": 24, "n_slices": 4},
         dtypes={t: "float32" for t in ("part_mix", "part_sq", "hc_scale", "hc_base", "pre", "post", "comb")},
         attrs={"sinkhorn_iters": 20},
@@ -2163,7 +2163,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
-        contract_id="deepseek_v4_wo_a_mxfp8@1.0",
+        contract_id="deepseek_v41_wo_a_mxfp8@1.0",
         axes={"n_tokens": 6, "n_groups": 2, "o_lora_rank": 64, "group_dim": 512},
         dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
         attrs={},
