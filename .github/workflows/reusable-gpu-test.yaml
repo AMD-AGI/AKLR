@@ -193,7 +193,7 @@ jobs:
           name: unittest-${{ env.TEST_JOB }}-logs
           path: ${{ steps.reports.outputs.dir }}/test-reports/
           if-no-files-found: warn
-      # The PR head the reviewer signs; the checkout is the merge commit.
+      # The PR head the SaFE controller checks; the checkout is the merge commit.
       - name: Summarize
         if: always() && inputs.validate
         env:

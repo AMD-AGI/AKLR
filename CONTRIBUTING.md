@@ -57,7 +57,7 @@ run, after the lint/audit job passes. Labels follow `aklr-gpu-<gpu_type>`:
 
 | Trigger | GPU runner |
 | --- | --- |
-| PR with `ci:gpu` (and, on SaFE-backed runners, an approval of its current head) | `aklr-gpu-mi355x` |
+| PR with `ci:gpu` | `aklr-gpu-mi355x` |
 | PR without `ci:gpu` | Skip GPU tests |
 | Push to `main` | `aklr-gpu-mi355x` |
 | Manual run, on any branch | Choose the GPU machine type in the `gpu_runner` dropdown; defaults to `aklr-gpu-mi355x` |
@@ -89,10 +89,9 @@ reusable workflow as `runner` and `image`. It sets `runs-on` and `container.imag
 On SaFE-backed runners, GitHub assigns the job to a single-use CPU runner whose container hook
 starts the requested image on one SaFE GPU node. Up to two jobs can run concurrently.
 
-On SaFE-backed runners, the SaFE controller checks for approval of the current PR head by a member,
-collaborator or owner before accepting GPU jobs. Apply the GPU label after approval. If jobs are
-already queued when the review arrives, cancel that run and choose **Re-run all jobs**. Each new
-push needs a fresh approval. Only `main` publishes measurements.
+On SaFE-backed runners, the SaFE controller accepts a PR's GPU jobs only for its current head.
+Apply `ci:gpu` to start them. GitHub's Actions settings can still hold a run for approval, such as
+an external contributor's run. Only `main` publishes measurements.
 
 Any third-party or local GPU host can serve these jobs by registering a self-hosted runner with
 the same label, such as `aklr-gpu-mi355x`; it needs no separate label. The runner needs Linux,
