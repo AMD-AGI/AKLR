@@ -13,7 +13,8 @@ FP8 decode op adds the AITER quantization its output projection would run.
 The gated attention decode replays what Qwen3_5AttentionDecoderLayer.self_attention runs
 between qkv_proj and o_proj on HIP with an FP8 KV cache on the aiter backend; the FP8 op
 adds the AITER quantization of the block-FP8 o_proj, the BF16 op ends at o_proj's BF16
-input.
+input. On BF16 pools (--kv-cache-dtype auto on an unquantized checkpoint) it replays the
+backend's other branch: the pool's own row store and paged_attention_ragged on "auto".
 """
 
 import functools
@@ -584,6 +585,43 @@ class GdnDecodeBaseline(OpBaseline):
         }
 
 
+class GdnDecodeSlicedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        projection_storage="row_major",
+        normalized=None,
+    ):
+        """SGLang 1.0.0's ROCm decode up to the BF16 input of its output projection, on the
+        projections as they are handed: its unpack reads rows that lie apart."""
+        return {
+            "normalized": _decode_normalized(
+                projected_qkvz,
+                projected_ba,
+                conv_state,
+                delta_state,
+                cache_indices,
+                conv_weight,
+                a_log,
+                dt_bias,
+                norm_weight,
+                scale,
+                eps,
+            )
+        }
+
+
 def _verify_core(
     projected_qkvz,
     projected_ba,
@@ -1034,8 +1072,9 @@ def _prepare(
     eps,
 ):
     """forward_prepare_fused_gate's fused Gemma QK norm and gate split, the rotary module's
-    Triton mRoPE, and the aiter backend's fused FP8 KV write at unit KV scales: the query,
-    key, value and gate rows the attention reads."""
+    Triton mRoPE, and the aiter backend's KV write: the query, key, value and gate rows the
+    attention reads. The write is the backend's for the pools' dtype: its fused FP8 cast and
+    write at unit KV scales, else (BF16 pools) the pool's own store (_store_rows)."""
     from sglang.kernels.ops.attention.rotary_triton import triton_mrope_fused
     from sglang.kernels.ops.kvcache.cache_ops import launch_reshape_and_cache_flash
     from sglang.srt.models.utils import fused_qk_gemma_rmsnorm_with_gate
@@ -1062,6 +1101,9 @@ def _prepare(
         True,
         None,
     )
+    if key_cache.dtype != torch.float8_e4m3fn:
+        _store_rows(key, value, cache_locations, key_cache, value_cache)
+        return query, key, value, gate
     unit = _unit_scale(device)
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
@@ -1075,6 +1117,33 @@ def _prepare(
         v_scale=unit,
     )
     return query, key, value, gate
+
+
+def _store_rows(key, value, cache_locations, key_cache, value_cache):
+    """The aiter backend's KV write where the pools are not FP8: it hands K and V, as
+    RadixAttention shapes them, to the layer's pool with no KV scales, and MHATokenToKVPool's
+    set_kv_buffer, which neither scales nor casts rows of the pools' own dtype, stores them by
+    _set_kv_buffer_impl with the pool's row width, dtype and row count. On HIP that is sglang's
+    JIT store_cache, which leaves slot 0 unwritten (sglang's padding slot, which no request
+    attends): a row there is where this Baseline's pools differ from the Reference's. The
+    pool's second stream, which only the indexed write of a platform without store_cache takes
+    in a graph capture, is left out."""
+    from sglang.srt.mem_cache.memory_pool import _set_kv_buffer_impl
+
+    slots, kv_heads, head_dim = key_cache.shape
+    _set_kv_buffer_impl(
+        key.view(-1, kv_heads, head_dim),
+        value.view(-1, kv_heads, head_dim),
+        key_cache,
+        value_cache,
+        cache_locations,
+        row_dim=kv_heads * head_dim,
+        store_dtype=key_cache.dtype,
+        device_module=torch.cuda,
+        size_limit=slots,
+        alt_stream=None,
+        v_row_dim=kv_heads * head_dim,
+    )
 
 
 def _gated_attention(
@@ -1092,7 +1161,9 @@ def _gated_attention(
     scale,
 ):
     """_prepare, the aiter backend's forward_decode (paged_attention_ragged over one-token
-    pages at unit KV scales) and fused_sigmoid_mul: the BF16 rows sglang hands o_proj."""
+    pages at unit KV scales, told "fp8_e4m3" for FP8 pools and "auto" for any other, as
+    _get_aiter_paged_ragged_kv_cache_dtype) and fused_sigmoid_mul: the BF16 rows sglang hands
+    o_proj."""
     import aiter
     from sglang.kernels.ops.elementwise.elementwise import fused_sigmoid_mul
 
@@ -1114,7 +1185,13 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    partitions = _decode_partitions(kv_indices.shape[0])
+    kv_tokens = kv_indices.shape[0]
+    if key_cache.dtype == torch.bfloat16:
+        # a decode graph's kv_indices is its whole buffer, whatever the requests hold; sglang reads the
+        # longest request off its host lengths. The BF16-pool op's rows are a rollout's (8K tokens at
+        # most, 4096 a row on average in a buffer that large): the bucket of 32768 at most
+        kv_tokens = min(kv_tokens, _DECODE_PARTITION_BUCKETS[-1][0])
+    partitions = _decode_partitions(kv_tokens)
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -1131,7 +1208,7 @@ def _gated_attention(
         1,
         partitions,
         None,
-        "fp8_e4m3",
+        "fp8_e4m3" if key_cache.dtype == torch.float8_e4m3fn else "auto",
         "NHD",
         0.0,
         unit,
@@ -1203,7 +1280,8 @@ class GatedAttentionDecodeBaseline(OpBaseline):
         scale=256**-0.5,
         gated=None,
     ):
-        """The gated attention above: sglang's BF16 input to an o_proj that takes BF16."""
+        """The gated attention above, on FP8 or on BF16 pools: sglang's BF16 input to an o_proj
+        that takes BF16."""
         return {
             "gated": _gated_attention(
                 projected_qkv,
