@@ -49,6 +49,11 @@ def measure(planned: Path, out: Path, tput: dict[str, dict[str, float | None]], 
                     "tput_per_gpu": value,
                     "p90_full_response_intvty": value / 2,
                 }
+            if value is None:
+                point["server_log_tail"] = [
+                    "Traceback (most recent call last):",
+                    "ValueError: no mono kernel",
+                ]
             point["measurement"] = {"launch": runtime.side_point(group, side)["launch"]}
             results["sides"][side]["point"] = point
         results["run"]["completed"] = completed
@@ -112,6 +117,10 @@ def test_report_sets_aklrs_mono_kernel_against_the_frameworks(tmp_path, planned)
     # the page shows how the sides' servers differ: their plugins, and nothing they share
     assert "- SGLANG_PLUGINS=sgl_amd_mono" in page and "+ SGLANG_PLUGINS=aklr" in page
     assert "  --tensor-parallel-size 8" in page and "+ --tensor-parallel-size 8" not in page
+    # a failed side's page shows its server log's last lines, where the cause is
+    muse = (tmp_path / "site" / group_dir(MUSE) / "index.html").read_text()
+    assert "Framework's mono kernel: server.log, its last 2 lines" in muse
+    assert "ValueError: no mono kernel" in muse and "server.log, its last" not in page
 
 
 def publish_run(tmp_path, built: str, run_id: str, commit: str):
