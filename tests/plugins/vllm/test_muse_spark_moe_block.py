@@ -5,6 +5,7 @@
 body; and the scope's own path for whatever ``block`` declines."""
 
 import itertools
+import logging
 import sys
 import types
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ import torch
 import aklr.plugins.vllm as plugin
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.muse_spark import api as muse_spark
 from aklr.plugins.vllm.models.muse_spark.moe_block import api
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
 from aklr.plugins.vllm.models.muse_spark.moe_tail import api as tail_api
@@ -22,23 +24,31 @@ from tests.op_case import OpCase
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 SCOPE = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkMoE.forward"]
+LOADED = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkForCausalLM.process_weights_after_loading"]
 
 TP, HIDDEN, POOLED, EXPERTS, LOCAL, TOPK = 8, 8192, 4096, 256, 32, 8
 BF16 = torch.bfloat16
 SERIAL = itertools.count(1)
 
 
+def replicated(args):
+    """Whether a call's operands hold the experts' weights with the next rank's experts beside them."""
+    return any(isinstance(a, torch.Tensor) and muse_spark.expert_replicas(a) is not None for a in args)
+
+
 class Op:
-    """The op as ``block`` sees it: its calls, what its dispatcher answers, its out; served by a kernel in a package
-    of its own."""
+    """The op as ``block`` sees it: its calls, what its dispatcher answers, its out (``alone``: another out where
+    the experts' weights come without the next rank's beside them); served by a kernel in a package of its own."""
 
     def __init__(self):
         self.calls, self.asked, self.reason = [], [], None
         self.package = f"tests_muse_spark_moe_block_kernel_{next(SERIAL)}"
-        self.out = None
+        self.out = self.alone = None
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
+        if self.alone is not None and not replicated(args):
+            return self.alone
         return torch.ones(args[0].shape[0], HIDDEN, dtype=BF16) if self.out is None else self.out
 
     def serving(self, *args, **kwargs):
@@ -456,6 +466,100 @@ def test_warm_up_rows_of_zeros_are_checked_on_rows_of_the_checks_own(op):
     # checked once
     api.block(layer, zeros)
     assert len(op.calls) == 3 and len(layer.pooled) == 1
+
+
+@pytest.fixture
+def held(op, monkeypatch):
+    """A layer whose experts have the next rank's beside them, as Muse Spark's post-load hook leaves them where
+    every rank can hold them: this rank is rank 0 of eight that own 32 experts each, in order, every rank's weights
+    as this one's."""
+    owner = torch.arange(EXPERTS) // LOCAL
+
+    def all_gather(x, dim=0):
+        # the ranks' flags of the experts they own; a tensor every rank holds alike
+        if x.dtype == torch.int32:
+            return torch.cat([(owner == rank).to(torch.int32) for rank in range(TP)])
+        return torch.cat([x] * TP, dim)
+
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, all_gather=all_gather)
+    monkeypatch.setattr(sys.modules["vllm.distributed"], "get_tp_group", lambda: tp)
+    monkeypatch.setattr(
+        torch.distributed,
+        "all_gather_object",
+        lambda out, value, group=None: out.__setitem__(slice(None), [value] * len(out)),
+    )
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda device=None: (100 << 30, 200 << 30))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    config = types.ModuleType("vllm.config")
+    config.get_current_vllm_config_or_none = lambda: None
+    model = types.ModuleType("vllm.models.muse_spark.amd.model")
+    # no token-sharded steps: the attention's route beside this one (the same post-load hook) takes nothing
+    model.MuseSparkModel = type("MuseSparkModel", (SimpleNamespace,), {"token_shard_min_tokens": 0})
+    monkeypatch.setitem(sys.modules, "vllm.config", config)
+    monkeypatch.setitem(sys.modules, "vllm.models.muse_spark.amd.model", model)
+    # vLLM's own post-load hook, which the route runs first
+    monkeypatch.setattr(muse_spark, "original", {LOADED: lambda causal_lm: None}.get)
+    # the block's kernel reads the replicas, on every rank
+    monkeypatch.setattr(muse_spark, "expert_replica_ops", lambda: (MUSE_SPARK_MOE_BLOCK.contract_id,))
+    monkeypatch.delenv("AKLR_DISABLE", raising=False)
+    layer = moe()
+    layer.experts.routed_experts.expert_mask[:LOCAL] = 1
+    text = model.MuseSparkModel(layers=[SimpleNamespace(feed_forward=layer)], start_layer=0, end_layer=1)
+    LOADED(SimpleNamespace(model=text))
+    assert muse_spark.expert_replicas(layer.experts.routed_experts.w13_weight) is not None
+    return layer
+
+
+def test_with_the_next_ranks_experts_the_first_call_is_checked_against_each_ranks_own_too(op, held):
+    """The kernel shares a step's experts out between the ranks: at a row count's first call it is launched once
+    more with the layer's weights alone, each rank computing its own experts, and the two outs agree. A later step
+    is one launch, with the replicas."""
+    x = rows()
+    assert api.block(held, x).shape == (8, HIDDEN)
+    assert [replicated(args) for args, _ in op.calls] == [True, False]
+    assert held.ran == ["router", "pool", "experts", "unpooler"]
+    api.block(held, x)
+    assert [replicated(args) for args, _ in op.calls] == [True, False, True]
+
+
+def test_experts_shared_out_that_differ_from_each_ranks_own_keep_the_rows_with_vllm(op, held):
+    """The kernel's out with each rank's own experts is not vLLM's either: the row count is declined."""
+    op.alone = torch.full((8, HIDDEN), 3.0, dtype=BF16)
+    out = api.block(held, rows())
+    assert torch.equal(out, torch.ones(8, HIDDEN, dtype=BF16))
+    assert api.block(held, rows()) is FallbackReason.INACCURATE and len(op.calls) == 2
+
+
+def test_a_kernel_that_is_vllms_without_the_replicas_alone_serves_the_row_count_without_them(
+    op, held, caplog
+):
+    """The kernel's out with the next rank's experts differs from its out with each rank's own, which is vLLM's:
+    the first call returns vLLM's out, and no rank hands the kernel the replicas at that row count again. Every
+    later step is the kernel's, with the layer's weights alone."""
+    op.out, op.alone = torch.full((8, HIDDEN), 3.0, dtype=BF16), torch.ones(8, HIDDEN, dtype=BF16)
+    with caplog.at_level(logging.WARNING):
+        out = api.block(held, rows())
+    assert torch.equal(out, torch.ones(8, HIDDEN, dtype=BF16)) and out is not op.alone
+    assert (
+        "differs from its out without" in caplog.text and "each rank's own experts from now on" in caplog.text
+    )
+    assert api.block(held, rows()) is op.alone
+    assert [replicated(args) for args, _ in op.calls] == [True, False, False]
+    w13 = held.experts.routed_experts.w13_weight
+    assert op.calls[-1][0][6].data_ptr() == w13.data_ptr() and op.calls[-1][0][6].shape == w13.shape
+    # another row count is checked on its own
+    op.out = op.alone = None
+    assert api.block(held, rows(16)).shape == (16, HIDDEN)
+    assert [replicated(args) for args, _ in op.calls[3:]] == [True, False]
+
+
+def test_a_rank_whose_first_call_differs_from_vllm_launches_the_replicas_check_as_the_others_do(op, held):
+    """The kernel's launches pair up across the ranks by their count: a rank whose out differs from vLLM's launches
+    the kernel for the check against the ranks' own experts as the ranks whose out does not."""
+    op.out = torch.full((8, HIDDEN), 3.0, dtype=BF16)
+    out = api.block(held, rows())
+    assert torch.equal(out, torch.ones(8, HIDDEN, dtype=BF16))
+    assert [replicated(args) for args, _ in op.calls] == [True, False]
 
 
 @pytest.fixture

@@ -10,7 +10,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark import _row_stream, _shard_attention
+from aklr.plugins.vllm.models.muse_spark import _expert_replicas, _row_stream, _shard_attention
 from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS, ROW_WEIGHTS_ROWS
 from aklr.plugins.vllm.models.muse_spark._shard_attention import SHARD_ATTENTION_ROWS
 from aklr.plugins.vllm.models.muse_spark._tp_shard import (
@@ -35,6 +35,9 @@ __all__ = [
     "SHARD_ATTENTION_ROWS",
     "SHARDED_ROWS",
     "SKINNY_ROWS",
+    "expert_replica_ops",
+    "expert_replicas",
+    "forget",
     "muse_spark_moe",
     "owned_routes",
 ]
@@ -383,11 +386,13 @@ def _weights_loaded(self):
     (``finalize_model_weights``, from the loader's ``process_weights_after_loading`` and from the reload and
     weight-transfer paths) and in which it builds its own Ulysses copies: after it, the attention layers gather
     every rank's projection weights for the token-sharded steps, or refill the ones they hold
-    (``_shard_attention``). ``finalize_model_weights`` fetches the hook with ``getattr`` and calls it under another
+    (``_shard_attention``), and the ranks then take the next rank's routed experts beside their own, or refill them
+    (``_expert_replicas``). ``finalize_model_weights`` fetches the hook with ``getattr`` and calls it under another
     name, which the install's check of a caller (a call by the callee's name) does not find: the caller declared is
     the loader's function, which reaches it."""
     original(_weights_loaded)(self)
     _shard_attention.hold(self.model)
+    _expert_replicas.hold(self.model, expert_replica_ops)
 
 
 @vllm_route(
@@ -489,6 +494,12 @@ def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
         return False
     topk, ids_dtype, expert_map, w1, w1_scale, w2, w2_scale, owned = experts
     n_tokens = x.shape[0]
+    if _expert_replicas.shares(w1, n_tokens):
+        # with the next rank's experts beside the rank's own the ranks decide a call together, in _experts_apply
+        # (_expert_replicas.shared): a rank that kept the norm here on its own dispatcher's word would not get
+        # there, and the others would wait for it. _experts_apply remembers a verdict of the ranks that stays.
+        # (A step muse_spark_moe_owned is asked at is left to _experts_apply below, with or without replicas.)
+        return None
     spec = (x.device, ids_dtype, topk)
     ids = _TOPK_IDS.get(spec)
     if ids is None or ids.shape[0] < n_tokens:
@@ -498,7 +509,8 @@ def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
         weight,
         ids[:n_tokens],
         expert_map,
-        w1,
+        # as _experts_apply calls the op where the ranks do not decide together
+        _expert_replicas.alone(w1),
         w1_scale,
         w2,
         w2_scale,
@@ -544,7 +556,15 @@ def _experts_apply(
     (_owned_asked) and serves, else muse_spark_moe. Without a norm left it is vLLM's apply, and where both ops
     fall back, vLLM's norm, then its apply. Rows that arrive as MXFP4 (_pool_quantized) are
     muse_spark_moe_owned's alone to take, as its ``a1`` and ``a1_scale``, and where it falls back vLLM's apply
-    takes them as it does its Ulysses step's."""
+    takes them as it does its Ulysses step's.
+
+    Where the ranks hold the next rank's experts beside the layer's weights (_expert_replicas), a kernel may
+    share the step's experts out between the ranks: the ranks then decide the op's call together and check a row
+    count's first one (_expert_replicas.shared), for muse_spark_moe_owned and, at the row counts its kernel
+    shares at, for muse_spark_moe; any other call of muse_spark_moe gets the layer's weights alone. What an op
+    wrote is then not the mask's experts: for muse_spark_moe_owned the mask parked for the finalize is made from
+    the slots it returns (_expert_replicas.computed), and muse_spark_moe's routes, all written, are parked without
+    one."""
     deferred = getattr(hidden_states, _DEFERRED_NORM, None)
     if deferred is None:
         if _PENDING:
@@ -558,6 +578,7 @@ def _experts_apply(
     _PENDING.discard(layer)
     moe, quant = self.moe_config, self.quant_config
     route_output = FallbackReason.OUT_OF_CONTRACT
+    route_mask = expert_map
     owned_reason = None
     n_tokens, topk = topk_ids.shape
     # the rows' values are these, not hidden_states': muse_spark_moe would read the latter
@@ -586,8 +607,7 @@ def _experts_apply(
         _EXPERTS[layer] = (topk, topk_ids.dtype, expert_map, w1, quant.w1_scale, w2, quant.w2_scale, owned)
         if _owned_asked(owned, n_tokens, mxfp4 is not None):
             routed = output.view(n_tokens, topk, -1)
-            arriving = {} if mxfp4 is None else {"rows": "mxfp4", "a1": mxfp4[0], "a1_scale": mxfp4[1]}
-            slots = muse_spark_moe_owned(
+            operands = (
                 hidden_states,
                 weight,
                 topk_ids,
@@ -597,10 +617,14 @@ def _experts_apply(
                 w2,
                 quant.w2_scale,
                 routed,
-                eps=float(eps),
-                gain_center=float(gain_center),
-                **arriving,
             )
+            scalars = {"eps": float(eps), "gain_center": float(gain_center)}
+            if mxfp4 is not None:
+                scalars |= {"rows": "mxfp4", "a1": mxfp4[0], "a1_scale": mxfp4[1]}
+            if _expert_replicas.of(w1) is None:
+                slots = muse_spark_moe_owned(*operands, **scalars)
+            else:
+                slots = _expert_replicas.shared(muse_spark_moe_owned, operands, scalars, n_tokens, owned=True)
             if not isinstance(slots, FallbackReason):
                 if mxfp4 is None:
                     # the op's own verdict on the pooled rows, which _would_serve cannot ask for
@@ -611,24 +635,30 @@ def _experts_apply(
                     delattr(hidden_states, _MXFP4_ROWS)
                 parked = routed.view_as(output)
                 setattr(parked, _OWNED_ROUTES, True)
-                self._park_route_output(parked, expert_map)
+                mask = expert_map
+                if _expert_replicas.of(w1) is not None:
+                    # the ranks may have shared the step's routes out: the experts whose routes this rank wrote
+                    # (its own with routes where the step's check left each rank its own)
+                    mask = _expert_replicas.computed(expert_map, topk_ids, slots)
+                # with the experts' mask on either vLLM: the reducer's route (_finalize_impl) makes vLLM's expert
+                # map of it, so that a finalize of vLLM's masks the routes left unwritten
+                self._park_route_output(parked, mask)
                 return None
             owned_reason = slots
         if mxfp4 is None:
             _OWNED_SERVES.discard((layer, n_tokens))
-            route_output = muse_spark_moe(
-                hidden_states,
-                weight,
-                topk_ids,
-                expert_map,
-                w1,
-                quant.w1_scale,
-                w2,
-                quant.w2_scale,
-                eps=float(eps),
-                gain_center=float(gain_center),
-                out=output,
-            )
+            operands = (hidden_states, weight, topk_ids, expert_map, w1, quant.w1_scale, w2, quant.w2_scale)
+            scalars = {"eps": float(eps), "gain_center": float(gain_center), "out": output}
+            if _expert_replicas.shares(w1, n_tokens):
+                route_output = _expert_replicas.shared(muse_spark_moe, operands, scalars, n_tokens)
+                # the kernel may have shared the step's experts out: what this rank wrote is not the mask's
+                # experts. Every route is written (zeros where another rank computes it), so they are parked
+                # alone, as vLLM's own experts park theirs, for a finalize that reads them all
+                route_mask = None
+            else:
+                # no replicas, or a step of more rows than the kernels share at: the rank's own experts
+                operands = (*operands[:4], _expert_replicas.alone(w1), *operands[5:])
+                route_output = muse_spark_moe(*operands, **scalars)
     if mxfp4 is not None:
         # muse_spark_moe_owned did not take the MXFP4 rows (it returned above if it did): vLLM's apply does, as
         # the rows and scales its own Ulysses step attaches, each tensor on its own
@@ -679,10 +709,35 @@ def _experts_apply(
         )
     # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone. A row
     # count of the MoE tail's is not that route's: its routes go without a mask, every one written (zeros for
-    # the other ranks' experts), for a tail that reads them all (the tail op, else vLLM's finalize without a map)
-    mask = None if n_tokens in moe_tail.committed_rows() else expert_map
-    self._park_route_output(route_output.view_as(output), mask)
+    # the other ranks' experts), for a tail that reads them all (the tail op, else vLLM's finalize without a map);
+    # as the routes of a step the kernel may have shared out do (``route_mask``, above)
+    if n_tokens in moe_tail.committed_rows():
+        route_mask = None
+    self._park_route_output(route_output.view_as(output), route_mask)
     return None
+
+
+def forget() -> None:
+    """Forget what the routes remember of each layer (its experts' tensors, with the replicas beside them, and
+    which steps the ops serve) and the verdicts the ranks agreed on for the experts' calls with replicas: the next
+    call asks and agrees anew, and nothing kept here holds a model's memory. For tests and a model reloaded in the
+    process, on every rank alike and never under a running step."""
+    for state in (_EXPERTS, _SERVES, _TOPK_IDS, _PENDING, _OWNED_SERVES):
+        state.clear()
+    _expert_replicas.forget()
+
+
+def expert_replicas(w1):
+    """The next rank's experts held beside a layer's ``w13_weight`` (``_expert_replicas``), None where the rank
+    holds none: what the experts' kernels read there."""
+    return _expert_replicas.of(w1)
+
+
+def expert_replica_ops() -> tuple[str, ...]:
+    """The experts' ops (their contract ids) whose dispatcher on this rank serves some Point with a kernel that
+    reads the next rank's experts beside ``w13_weight``: the ranks hold them only where one of these is every
+    rank's (``_expert_replicas``)."""
+    return _expert_replicas.readers()
 
 
 def owned_routes(routed) -> bool:
