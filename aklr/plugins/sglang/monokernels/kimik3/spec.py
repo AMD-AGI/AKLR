@@ -78,10 +78,106 @@ def _covered(backbone) -> dict:
     return {i: layer for i, layer in enumerate(backbone.layers) if hasattr(layer.mlp, "experts")}
 
 
+# SGLang 1.0.0 on gfx950 with AITER emits the MoE's merged front in fp32 (``_front_fp32``: the router reads exact logits and
+# the correction bias is not rounded). The launch does not read SGLang's front: it computes its own from the layer's weights,
+# the router's logits in fp32 and the correction bias added in fp32 (kimik3_post_attn's contract), as 1.0.0's fp32 front gives
+# them; so the clause, which the shared kimi_k3_latent_moe route needs of the front it takes, does not gate the launch. It is
+# named by ``moe_unmet`` all the same. Where the two differ: 1.0.0 takes the shared experts' gate and up into SiTU in fp32,
+# the launch rounds them to bf16 first: one bf16 rounding, well inside the bound on layer.out that ``NUMERICS`` above states.
+FRONT_FP32 = "a bf16 front (_front_fp32 is set)"
+
+
+A8W4 = "a8w4's gate-up-interleaved weights"
+TOPK = "sigmoid routing with a bias over one group"
+EXPERTS = "SiTU experts on aiter's fused_moe over MXFP4"
+
+
+def route_clauses() -> dict:
+    """The MoE's clauses the shared K3 route's module decides, by name: each a check of the MoE that says the clause
+    does not hold. Public as the seam the tests stand in for: the route's helpers it calls are private to that module,
+    and a test may not name them (the tests-scope hook)."""
+    from aklr.plugins.sglang.models.kimi_k3 import api
+
+    return {
+        A8W4: lambda moe: not api._a8w4(),
+        TOPK: lambda moe: bool(api._topk_falls_back(moe.topk)),
+        EXPERTS: lambda moe: bool(api._experts_fall_back(moe.experts)),
+    }
+
+
+def moe_unmet(moe) -> list[str]:
+    """Which clauses of the MoE the launch needs do not hold on ``moe``, each named by what it needs (the clauses of
+    ``latent_moe_falls_back``, SGLang 1.0.0's fp32 front included: ``layer_reasons`` lets that one through). A clause that
+    cannot be read (a field SGLang's MoE layer lacks, a module this SGLang does not have) is named too, with the error.
+    """
+
+    def ar_fusion():
+        from sglang.srt.layers.communication import k3_ar_fusion
+
+        return bool(k3_ar_fusion.enabled())
+
+    def ep_size():
+        from sglang.srt.runtime_context import get_parallel
+
+        return get_parallel().moe_ep_size
+
+    clauses = (
+        ("the fused front eligible", lambda: not moe._eligible_for_fused_front),
+        (FRONT_FP32, lambda: bool(moe._front_fp32)),
+        ("the merged front weight", lambda: moe._front_w is None),
+        (
+            "the front's sizes (shared gate-up, experts, latent)",
+            lambda: (
+                tuple(moe._front_sizes)
+                != (
+                    2 * moe.shared_experts.down_proj.weight.shape[1],
+                    moe.experts.num_experts,
+                    moe.moe_hidden_size,
+                )
+            ),
+        ),
+        ("no K3 all-reduce fusion", ar_fusion),
+        (A8W4, lambda: route_clauses()[A8W4](moe)),
+        ("expert parallelism of 1", lambda: ep_size() != 1),
+        ("shared experts", lambda: moe.num_shared_experts is None),
+        (
+            "SituAndMul on the shared experts",
+            lambda: type(moe.shared_experts.act_fn).__name__ != "SituAndMul",
+        ),
+        (
+            "SiTU 4 / 25 on the shared experts",
+            lambda: (moe.shared_experts.act_fn.beta, moe.shared_experts.act_fn.linear_beta) != (4.0, 25.0),
+        ),
+        (
+            "the shared down projection in the front's dtype",
+            lambda: (
+                moe._front_w is not None and moe.shared_experts.down_proj.weight.dtype != moe._front_w.dtype
+            ),
+        ),
+        (TOPK, lambda: route_clauses()[TOPK](moe)),
+        (EXPERTS, lambda: route_clauses()[EXPERTS](moe)),
+        ("a routed expert norm", lambda: moe.routed_expert_norm is None),
+        ("a latent up projection", lambda: moe.routed_expert_up_proj is None),
+        (
+            "an unquantized latent up projection",
+            lambda: (
+                moe.routed_expert_up_proj is not None
+                and type(moe.routed_expert_up_proj.quant_method).__name__ != "UnquantizedLinearMethod"
+            ),
+        ),
+    )
+    unmet = []
+    for name, holds in clauses:
+        try:
+            if holds():
+                unmet.append(name)
+        except Exception as e:  # a field this SGLang's layer lacks: named, with what was raised
+            unmet.append(f"{name} (not readable: {e!r})")
+    return unmet
+
+
 def layer_reasons(i: int, layer) -> list[str]:
     """Why layer i does not run from o_proj on as kimik3_post_attn does."""
-    from aklr.plugins.sglang.models.kimi_k3.api import latent_moe_falls_back
-
     reasons = []
     o_proj = layer.self_attn.o_proj
     hidden = HF_CONFIG["hidden_size"]
@@ -100,10 +196,11 @@ def layer_reasons(i: int, layer) -> list[str]:
         reasons.append(f"layer {i}: needs the attention-residual bank and a latent MoE writing the stream")
     if layer.all_reduce_fusion or layer._sp_moe:
         reasons.append(f"layer {i}: needs the attention's sum on its own, over the whole TP group")
-    if latent_moe_falls_back(layer.mlp):
+    if unmet := [clause for clause in moe_unmet(layer.mlp) if clause != FRONT_FP32]:
         reasons.append(
-            f"layer {i}: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of "
-            "MXFP4 weights in aiter's gate-up-interleaved layout: AITER_SITUV2_A8W4=1)"
+            f"layer {i}: needs the MoE as kimik3_post_attn takes it (the fused front, SiTU experts of "
+            "MXFP4 weights in aiter's gate-up-interleaved layout: AITER_SITUV2_A8W4=1); it does not hold: "
+            + ", ".join(unmet)
         )
     return reasons
 

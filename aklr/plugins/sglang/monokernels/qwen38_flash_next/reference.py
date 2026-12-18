@@ -867,9 +867,6 @@ N_ROUTED = 512
 MOE_INTER = 640
 
 
-INTER_PAD = 768
-
-
 def _mxfp4(weight, scale):
     """An MXFP4 weight in float32, dequantized by its e8m0 scale per 32 values (exact in bf16 too)."""
     return to_float32(weight, "float4_e2m1") * to_float32(scale, "float8_e8m0").repeat_interleave(32, dim=-1)
@@ -880,10 +877,12 @@ def moe(x, router, w13, w13_scale, w2, w2_scale):
 
     logits = x router^T in float32 (bf16 x, bf16 rows: the 512 routed experts', then the shared expert's gate);
     each row's top-10 logits (ties: the lower expert id), weighed by the softmax over those 10 (norm_topk_prob);
-    the shared expert (slot 512) weighed by sigmoid(logits[:, 512]). An expert e on x: g = x W13_e[0:640]^T,
-    u = x W13_e[768:1408]^T (MXFP4 weights dequantized, bf16 x, float32 sums), mid = silu(g) * u rounded to bf16,
+    the shared expert (slot 512) weighed by sigmoid(logits[:, 512]). An expert e on x, its intermediate size stored
+    as P (w13's rows / 2: 768, or 640 unpadded): g = x W13_e[0:640]^T, u = x W13_e[P:P + 640]^T (MXFP4 weights
+    dequantized, bf16 x, float32 sums), mid = silu(g) * u rounded to bf16,
     y_e = mid W2_e[:, 0:640]^T in float32; out = sum_e weight_e * y_e in float32. Rounding points: mid only."""
     xf = x.float()
+    pad = w13.shape[1] // 2
     logits = xf @ router.float()[: N_ROUTED + 1].T
     routed = logits[:, :N_ROUTED]
     # ties to the lower id: a stable sort of the negated logits
@@ -898,7 +897,7 @@ def moe(x, router, w13, w13_scale, w2, w2_scale):
         rows, slots = (ids == e).nonzero(as_tuple=True)
         w13e = _mxfp4(w13[e], w13_scale[e])
         g = xf[rows] @ w13e[:MOE_INTER].T
-        u = xf[rows] @ w13e[INTER_PAD : INTER_PAD + MOE_INTER].T
+        u = xf[rows] @ w13e[pad : pad + MOE_INTER].T
         mid = (torch.nn.functional.silu(g) * u).to(torch.bfloat16).float()
         y = mid @ _mxfp4(w2[e], w2_scale[e])[:, :MOE_INTER].T
         out.index_add_(0, rows, ws[rows, slots, None] * y)
@@ -1056,8 +1055,13 @@ SENSITIVITY_TRIALS = 4
 SENSITIVITY_FACTOR = 3.0
 SENSITIVITY_FRACTION = 0.01
 # however chaotic the draw, the kernel's output stays this close: an all-zero output, or one as far as an unrelated
-# tensor of the same norm (0 and -3 dB), fails; the kernels' least at the bench's inputs is 4.2 dB
+# tensor of the same norm (0 and -3 dB), fails
 SENSITIVITY_MIN_SQNR_DB = 2.0
+# the reference itself goes below 2 dB (on the 640 experts' last-layers draw at 1 request and a 2K context its own hidden
+# moves to 1.94 dB under 16 nudges): down to this floor an output passes when its norm is also within
+# SENSITIVITY_NORM_RATIO of the reference's, as a chaotic move keeps it; a scaled-down output (0.15x: 1.4 dB) fails
+SENSITIVITY_CHAOS_SQNR_DB = 1.0
+SENSITIVITY_NORM_RATIO = 1.25
 
 
 def _nudge(seed):
@@ -1129,16 +1133,23 @@ class _LayersReference(OpReference):
             sensitivity = expected.get("sensitivity_" + name)
             if not is_passed and sensitivity is not None and actual.is_floating_point():
                 noise, signal = _noise(actual, wanted), float(wanted.float().norm())
-                allowance = min(
-                    SENSITIVITY_FACTOR * float(sensitivity), signal * 10 ** (-SENSITIVITY_MIN_SQNR_DB / 20)
+                # the norms over the entries both hold finite
+                finite = actual.isfinite() & wanted.isfinite()
+                ratio = float(actual.float()[finite].norm()) / max(
+                    float(wanted.float()[finite].norm()), 1e-30
                 )
+                same_norm = 1 / SENSITIVITY_NORM_RATIO <= ratio <= SENSITIVITY_NORM_RATIO
+                floor = SENSITIVITY_CHAOS_SQNR_DB if same_norm else SENSITIVITY_MIN_SQNR_DB
+                allowance = min(SENSITIVITY_FACTOR * float(sensitivity), signal * 10 ** (-floor / 20))
                 # a value non-finite where the reference's is finite (or the reverse) fails outright
                 same_finite = bool((actual.isfinite() == wanted.isfinite()).all())
                 if same_finite and math.isfinite(float(sensitivity)) and noise <= allowance:
                     continue
                 why = (
                     f"{why}; error norm {noise:.4g} over {SENSITIVITY_FACTOR:g} x the sensitivity "
-                    f"{float(sensitivity):.4g} (at most {SENSITIVITY_MIN_SQNR_DB:g} dB below the signal)"
+                    f"{float(sensitivity):.4g} (at most {SENSITIVITY_MIN_SQNR_DB:g} dB below the signal, "
+                    f"{SENSITIVITY_CHAOS_SQNR_DB:g} dB at a norm within {SENSITIVITY_NORM_RATIO:g}x; norm ratio "
+                    f"{ratio:.3g})"
                 )
             if not is_passed:
                 failures[name] = why

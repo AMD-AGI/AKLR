@@ -246,7 +246,7 @@ Every prefill kernel runs, in launch order (with no atomics, stream order is the
 Race designs at your (tokens, sequences, `max_seq_len`). Labels: D, the ≤ 1024-token source; CKPT, the checkpoint scan; SEQ32L, SEQ32G and SEQ16, one program per (sequence,
 head, value strip) over 32-token sequence-local, 32-token global and 16-token global chunks; MAP and RSUM, summaries of
 runs of chunks (SEQ16 and RSUM each have two sources, a and b). The last column times another design's kernel at the
-row's size *(field, E19)*.
+row's size (`../cases/gdn_chunked_gluon.md` E9).
 
 - **Short scans**: D and CKPT store chunk incoming states and reconstruct outputs in parallel; at 512–1025 tokens in
   1–2 sequences both beat RSUM and MAP under eager single-call timing, and CKPT beat D at all five sizes tried
@@ -254,7 +254,7 @@ row's size *(field, E19)*.
 - **More tokens with `max_seq_len` 2048 (2–8 sequences)**: one program per (sequence, head, value strip) walks all
   chunks; choose BV so sequences × 16 heads × 128/BV = 256, one program per CU: SEQ32L at 2 sequences (BV 16), SEQ32G at
   3–4 (BV 32), SEQ16 at 5–8 (BV 64). Sizes that fill 256 programs measure 1.374–1.475; at 160 and 192 programs 0.997
-  and 1.029, no win; about half the work took 0.97× and 0.85–0.86× the full size's time *(field, E19)*.
+  and 1.029, no win; about half the work took 0.97× and 0.85–0.86× the full size's time (`../cases/gdn_chunked_gluon.md` E9).
 - **Long sequences, `max_seq_len` 4096 (Qwen3-Next) or 5000 (Qwen3.5) and above, 1–4 sequences**: a per-sequence walk
   is a long serial chain with too few programs. Build each run of chunks' affine map in parallel, from an identity
   seed (MAP) or composed right to left (RSUM); chain the maps in a short serial pass; then replay all chunks in
@@ -263,7 +263,7 @@ row's size *(field, E19)*.
 - **Keep the serial chain overlapped**: in CKPT at 2048/1, unroll 1 for `loop_unroll_factor=8` cost 6.3–7.0%, no
   `amdgpu-sched-strategy` `iterative-ilp` 11.8–13.3% ([tuning.md](tuning.md) §10), one 128-deep MFMA chain for two
   64-deep ones 3.1–4.6%; in SEQ16 b, loading the next chunk's operands after the current chunk's math 2.0–2.4%
-  *(field, E19)* ([gluon/memory.md](gluon/memory.md) §12).
+  (`../cases/gdn_chunked_gluon.md` E9) ([gluon/memory.md](gluon/memory.md) §12).
 
 Qwen3.5, one run of the ruler per size *(field, E11)*:
 
@@ -291,7 +291,7 @@ Qwen3.5, one run of the ruler per size *(field, E11)*:
 | 16384 / 2 | 8192 | RSUM b | 32 / 1024 | 256 | 1.339 | — |
 | 16384 / 2 | 10000 | RSUM b | 32 / 1024 | 256 | 1.444 | — |
 
-One source's code moves across sizes (D 2.65 at 512 × 1, 1.91 at 1024 × 2 *(field, E19)*): re-measure per size.
+One source's code moves across sizes (D 2.65 at 512 × 1, 1.91 at 1024 × 2 (`../cases/gdn_chunked_gluon.md` E9)): re-measure per size.
 
 Qwen3-Next, one run, constexpr kernel / runtime-count twin *(field, E11)*; every sequence at `max_seq_len` 1024 is
 1024 tokens long:
@@ -317,7 +317,7 @@ SEQ32G's path up to 4096 tokens and CKPT's up to 1024 are untested.
 - Put the Gram products K Kᵀ and Q Kᵀ on the BF16 MFMA ([gluon/mfma.md](gluon/mfma.md) §5): the references round q and
   k to BF16, and a product of two BF16 values is exact in fp32 within its normal range *(field, E17)*.
 - Share the Gram products among the value heads of a key head: only β and the decays differ per value head. In SEQ32L
-  at 4096/2 sharing saved 1–2% of the call and 84 VGPRs *(field, E19)*.
+  at 4096/2 sharing saved 1–2% of the call and 84 VGPRs (`../cases/gdn_chunked_gluon.md` E9).
 - State algebra, solves and tables run on the fp32 MFMA (`v_mfma_f32_16x16x4_f32`, some `32x32x2`) *(field, E2)*,
   16× fewer MACs per cycle than the BF16 16x16x32 (S37; 15.7–15.8× measured *(field, E13)*): keep the serial pass to
   few fp32 products per chunk (CKPT: two per 64 tokens).
@@ -327,7 +327,7 @@ SEQ32G's path up to 4096 tokens and CKPT's up to 1024 are untested.
   ([cases/gdn_chunked_gluon](../cases/gdn_chunked_gluon.md) §2). Keep each small solve in one wave: `gl.gather` lowers
   to lane shuffles only when the gathered axis stays in a warp, else through LDS (S38).
 - Skipping zero halves of triangular operands (`gl.amd.slice`, S39) cut SEQ32L's MFMAs 184 to 136, not its time
-  *(field, E19)*.
+  (`../cases/gdn_chunked_gluon.md` E9).
 - Store each factor in its consumer's MFMA operand order, so the consumer loads 16-byte vectors; convert with
   `assert_trivial=True`, which fails the compile if data would cross lanes or waves (S42).
 
@@ -380,11 +380,11 @@ GDN kernel was timed either way ([gluon/layouts.md](gluon/layouts.md) §8; the D
   `gl.amd.slice(raw, [BT, 128], [j, 0])`; with rows on lanes the compile fails ("No source register holds the element
   for destination index [1, 0]", S39). Or stage the window in LDS and `.gather` the shifted rows. Prove a tile interior (all
   taps in one sequence) at run time and take a mask-free branch for it: in CKPT at 2048/1 the masked branch cost
-  0.9–2.4% *(field, E19)*. [gluon/memory.md](gluon/memory.md) covers both.
+  0.9–2.4% (`../cases/gdn_chunked_gluon.md` E9). [gluon/memory.md](gluon/memory.md) covers both.
 - Avoid runtime masks: one on a pointer `gl.load` puts a branch around every access (S45); at the ragged M = 4097
   SEQ32G's table builder spills 64 under `waves_per_eu=2` *(field, E2)* ([tuning.md](tuning.md) §8). Have the
   producer write zeros into the tail rows of the chunk-padded scratch and load without a mask: in SEQ32G at 4097/3
-  the call took 10% less *(field, E19)*.
+  the call took 10% less (`../cases/gdn_chunked_gluon.md` E9).
 
 ## 13. What the measurements say
 
@@ -414,7 +414,6 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0); "the ruler" and its 
 - E16 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 (the prefill graph capture N=3), the ruler (Kineto) and its accuracy check with poisoned scratch, on the kernels named and on all 26 GDN prefill kernels; JIT binaries counted around a CUDA-graph capture (relaxed mode)] a copy of the 8-row kernel that skips the `scales` store of odd rows: a numeric mismatch at the first captured call, 64 non-finite mismatches in `scales`; the unmodified kernel: no finding; the 16-row kernel with the pool size as a `gl.constexpr`: 1, 2, 3, 4 binaries after pool sizes 33, 34, 35 and, under capture, 36; with a runtime pool size 1, 1, 1, 1; no capture error; the 26 prefill kernels, each with the fresh-state zeroing kernel of §7: all timed (capture under `capture_error_mode='global'`, replay with new inputs), no capture, accuracy or mutation finding, exit 0
 - E17 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, kernels compiled for gfx950, VGPRs, waves per SIMD and instructions read from the `.amdgcn`; probes and the kernels run on the GPU against fp64, torch or the op's reference; one A/B on the ruler (Kineto) of 4 rounds] the Qwen3-Next template, state load early against late: +7 VGPRs at 1 row (65 as built), 0 at 32 (160), +77 at 128, +12 at 256, no spills; accumulate against recompute form in its fused-heads path: 138 against 134 VGPRs at 16 rows, 131 against 132 at 64, 3 waves per SIMD, no spills; at 32 rows the late state load 10.28 µs against 8.39 µs early, 160 VGPRs each (speedup 3.18 → 2.58; the other 8 sizes 0.997–1.006); 64 × 64 tiles, 4 waves: only (transposed, `[4, 1]`, A) and (not transposed, `[1, 4]`, B) at `k_width = 4` pass `assert_trivial`; SEQ16's 64 × 128 `[4, 1]` state: direct 8 `ds_write_b128` + 8 `ds_read_b128`, 16384 B, relabeled no LDS, 32 `v_mfma_f32_16x16x4_f32`; 2^20 random BF16 pairs with exponents within ±63: every fp32 product equals the fp64 one; 16×32 @ 32×16 tiles (4194304 elements), the fp32 operand split into BF16 terms: equal to the correctly rounded BF16 in 58.2% (high term), 99.76% (two RNE terms), 100% (RTZ, RTZ, RNE); 10000 chunks of 64 tokens, log-decays uniform in [−6, 0]: the prefix ratio NaN at 4,242,274 and 0 at 4,179,454 of 14,078,262 entries whose fp64 value is a normal fp32, a masked add-scan and one exponential within 3.76e-6 relative; padded rows of the 2-row and 8-row kernels: codes zero-valued, about half of the bytes 0x80, every scale 0x2a7b5124 = 2.23214296e-13; one recurrence step on a random 128 × 128 fp32 state with decay 1 and β 0: no bit changed, v NaN at rows 3 and 17 made those rows NaN; fp32 `.to(float8e4nv)`, `.to(float8e5)` and an fp32 store into an e4m3 pointer: one MODE bit-23 write (value 1) at instruction 6, before the first VALU; the 2-row kernel's norm and quant kernel: bit 23 set at instruction 6, before its first `v_cvt_pk_bf16_f32` (instruction 173); with the bit set fp32 → BF16 of finite overflowing values 0x7F7F/0xFF7F and of Inf 0x7F80/0xFF80, with it clear 0x7F80/0xFF80; the Qwen3-Next 1-row kernel's IEEE BF16 rounding next to a Triton fp8 store: no bit mismatch against torch on 60416 values; the template's config rows: IEEE fix-up at 1 row, native convert at 2, 4, 8 and 32, neither at 16, 64, 128 and 256; 16 re-splits of `cu_seqlens` at the 8 multi-sequence prefill sizes with unequal lengths changed no grid; 12000 random ragged batches: chunk slots distinct and below `cdiv(m, BT) + batch`; fp32 `torch.empty` scratch per call at the 8–16K-token summary sizes 173.1 (RSUM a, 15000/3) to 294.0 MB (MAP, 10000/1), MAP's factors there 246.2 MB and maps 35.7 MB (Qwen3.5 and Qwen3-Next GDN kernels; probe kernels)
 - E18 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler (Kineto), 4 alternated rounds per arm on one GPU, A = the Qwen3-Next template, B = a copy whose 16- and 64-row configs get `waves_per_eu=4`] B takes 1.598 and 1.603× (16 rows) and 1.595 and 1.629× (64 rows) as long as A (speedup ratio 0.62 and 0.62 at 16 rows, 0.63 and 0.61 at 64), both B kernels at 128 VGPRs with 9 and 20 spilled, 2.6% and 5.3% more instructions
-- E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler (Kineto) with its accuracy check, on the Qwen3.5 prefill kernels, modified copies and kernels run at another kernel's size, 4 rounds per arm alternated, time = the median kernel-side call time; compiles for gfx950 read from the `.amdgcn`; values given first run / second] 2048/1: CKPT 107.3 / 106.9 µs, RSUM b run at that size 214.2 / 212.9 µs; SEQ16 b over MAP at 8192/1 2.712 / 2.708×, over RSUM b at 16384/1 3.977 / 3.968×; mean call time, the size's own kernel against another design's kernel run there (the transplanted kernels' accuracy not checked): 1024/1 D 67.4 / 67.2 against CKPT 68.3 / 67.9 µs, 4096/2 SEQ32L 193.7 / 192.9 against SEQ16 b 374.5 / 375.5 µs, 8192/1 MAP 495.3 / 497.2 against RSUM b 363.9 / 366.0 µs, 16384/8 SEQ16 b 507.4 / 507.1 against RSUM 651.1 / 652.3 µs; t(4097/3)/t(8192/4) 0.974 / 0.974 (SEQ32G), t(8193/5)/t(15360/8) 0.855 / 0.856 (SEQ16 a), work ratios 0.50 and 0.53; the other value strip, BV 16 at 4097/3 1.317 / 1.317× and BV 32 at 8193/5 1.153 / 1.153× the kernel's own time; SEQ16 b at 16384/8, B/A per pair: next chunk's loads after the math (218 against 222 VGPRs) 1.0196, 1.0211, 1.0199, 1.0233 / 1.0223, 1.0242, 1.0224, 1.0231; CKPT at 2048/1, B/A call time per pair: one 128-deep chain (576 MFMAs, 108 against 114 VGPRs) 1.0453, 1.0405, 1.0313, 1.0459 / 1.0386, 1.0426, 1.0426, 1.0421; unroll 1 (64 MFMAs against 576) 1.0675–1.0694 / 1.0629–1.0701; `iterative-ilp` (present in A's LLVM IR) removed 1.1183–1.1334 / 1.1224–1.1294; masked branch forced 1.0237, 1.0166, 1.0124, 1.0202 / 1.0087, 1.0158, 1.0144, 1.0113 (9 dwordx4 and 27 ushort loads, 58 VGPRs in both arms); speedups D 2.646 / 2.654 at 512/1 and 1.913 / 1.906 at 1024/2; SEQ32L at 4096/2: K Kᵀ and Q Kᵀ in each value head (the chunk-factor kernel 160 against 136 MFMAs, 254 against 170 VGPRs), accuracy passed, B/A 0.9777, 1.0235, 1.0225, 1.0221 / 1.0173, 1.0236, 1.0233, 1.0210 (means 1.011 / 1.021); the zero blocks multiplied too (184 against 136 MFMAs, 182 against 170 VGPRs) 0.9655, 1.0063, 1.0060, 1.0077 / 1.0005, 1.0059, 1.0062, 1.0017; SEQ32G at 4097/3 with zeros stored into the packed q/k scratch's tail rows and unmasked loads: builder 24 `global_load_dwordx4` and 3 ushort loads, 190 VGPRs, no spill, against 0, 195 and 256 + 64 spilled, `waves_per_eu` 2 in both, accuracy passed in every B run, B/A 0.8957, 0.8965, 0.9024, 0.8965 / 0.8966, 0.8957, 0.8983, 0.8950 (Qwen3.5 GDN prefill kernels)
 - E20 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, compiled without a GPU: 38 fp8 cast variants and 7 controls, MODE writes read from the `.amdgcn`] each of the 38 E4M3FN/E5M2 casts from fp32, fp16 and bf16 (default and rtne `.to`, E5M2 rtz from fp32 and fp16, an implicit cast in `gl.store`, an explicit cast then `buffer_store`, a runtime branch) wrote MODE.FP16_OVFL = 1 once, before the first VALU of the function holding the cast: the kernel when inlined, the callee in the six noinline variants; no later setreg; a direct wider-value `buffer_store` and E4M3FN rtz did not compile; the seven controls (upcast, bitcast, MFMA, asm, BF16) wrote no MODE (toy Gluon kernels)
 - E21 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 study of 5 sizes, 16 adjacent pairs (8 AB, 8 BA) per comparison, eager single calls timed by device events (host enqueue and allocation gaps included), 99.5% bootstrap intervals per comparison with A/A guards] sizes (tokens, sequences, max_seq_len) (512, 1, 512), (1024, 2, 512), (512, 2, 256), (1024, 1, 1024), (1025, 1, 1025); D, CKPT, RSUM b, MAP, SEQ32L, each on its own host branch without tuning: all 25 size-arms passed the accuracy bounds against an fp64 sequential reference on every full mutable tensor (2 seeds or state modes × 2 scratch and output poisons, 500 comparisons), unindexed pool slots untouched, outputs independent of the poison; two-sequence inputs of equal length only; of 35 A/B comparisons, D and CKPT each faster than RSUM and MAP at all five sizes, CKPT faster than D at all five, CKPT against SEQ32L unresolved at the second and third (Qwen3.5 GDN prefill kernels)
 - E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, compiled without a GPU: 7 four-wave builds; an earlier sweep of 432 builds, compiled twice] the `16x16x4` accumulator as the A operand at `k_width = 1`: two transpositions and 16 KiB of LDS at 128 × 32, transposed or not; the transposed `32x32x2` accumulator at 256 × 64: one, no LDS, 32 permlane32 instructions; untransposed: four, 64 KiB of LDS; in the sweep, conversions stayed in-wave whenever fewer than two transpositions were needed and the warps did not change (toy Gluon kernels)

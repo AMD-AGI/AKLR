@@ -19,7 +19,7 @@ from utils.gh import repo_url
 from utils.report import HOME, LANGS, commit_link, header, render_document, run_link, tr
 from utils.site import group_key
 
-from mono.config import MODES, SCHEMA, SIDES, group_path
+from mono.config import MODES, SCHEMA, SIDES, SWEEP_ERROR, group_path
 
 THROUGHPUT = "tput_per_gpu"
 INTERACTIVITY = INTERACTIVITY_METRIC
@@ -44,6 +44,30 @@ SIDE_NAMES = {
 }
 # A side in a row's error, which the data keeps in English as the errors it quotes.
 SIDE_ERROR_NAMES = {"baseline": "framework side", "aklr": "AKLR side"}
+# A failed side's server log on its page: its last lines, which hold the cause (a traceback's end), each cut short.
+LOG_LINES_SHOWN = 40
+LOG_LINE_CHARS = 1000
+COPY_LABELS = {
+    "baseline": {"en": "Copy the framework's command", "zh": "复制框架命令"},
+    "aklr": {"en": "Copy AKLR's command", "zh": "复制 AKLR 命令"},
+}
+# The port a copied launch serves on, in place of the recipe's placeholder.
+PORT = "8000"
+COPY_STYLE = """
+.copy { background:none; color:var(--cyan); border:1px solid var(--edge); border-radius:999px; padding:3px 12px; font:inherit; font-size:12px; cursor:pointer; }
+.copy:hover { border-color:var(--cyan); }
+"""
+COPY_SCRIPT = """<script>
+document.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-copy]");
+  if (!button) { return; }
+  button.dataset.label = button.dataset.label || button.textContent;
+  navigator.clipboard.writeText(button.dataset.copy).then(function () {
+    button.textContent = button.dataset.done;
+    setTimeout(function () { button.textContent = button.dataset.label; }, 1500);
+  });
+});
+</script>"""
 
 
 def ratio(aklr, baseline) -> float | None:
@@ -216,6 +240,24 @@ def launch_lines(launch: dict) -> list[str]:
     return env + [shlex.join(part) for part in command]
 
 
+def launch_shell(launch: dict, repo: str | None) -> str:
+    """A server launch as a command to paste into a shell: the recipe's placeholders filled with the weights'
+    repository and a port, a variable or an option a line."""
+    filled = {"${AGENTX_PORT}": PORT} | ({"${AGENTX_MODEL_PATH}": repo} if repo else {})
+    command = [filled.get(arg, arg) for arg in launch["command"]]
+    return " \\\n".join(launch_lines({**launch, "command": command}))
+
+
+def copy_buttons(lang: str, sides: dict[str, dict | None], repo: str | None) -> str:
+    """A button per side that ran a server, copying its launch."""
+    return "".join(
+        f'<button type="button" class="copy" data-copy="{escape(launch_shell(launch, repo))}" '
+        f'data-done="{tr(lang, "Copied", "已复制")}">{COPY_LABELS[side][lang]}</button>'
+        for side, point in sides.items()
+        if (launch := ((point or {}).get("measurement") or {}).get("launch"))
+    )
+
+
 def launch_diff(sides: dict[str, dict | None]) -> str:
     """The sides' server launches: the baseline's turned into AKLR's, or the one side's that ran."""
     launches = {
@@ -241,6 +283,24 @@ def launch_diff(sides: dict[str, dict | None]) -> str:
         for mark, line in lines
     )
     return f'<pre style="margin:0;overflow-x:auto"><code>{body}</code></pre>'
+
+
+def log_tails(lang: str, sides: dict[str, dict | None]) -> str:
+    """The last lines of each failed side's server log, as the sweep saved them."""
+    blocks = []
+    for side, point in sides.items():
+        tail = ((point or {}).get("server_log_tail") or [])[-LOG_LINES_SHOWN:]
+        if not tail:
+            continue
+        text = "\n".join(
+            line if len(line) <= LOG_LINE_CHARS else line[:LOG_LINE_CHARS] + " …" for line in tail
+        )
+        title = tr(lang, f"server.log, its last {len(tail)} lines", f"server.log 最后 {len(tail)} 行")
+        blocks.append(
+            f'<details class="card" open style="margin-top:16px"><summary>{SIDE_NAMES[side][lang]}: {title}</summary>'
+            f'<pre style="margin:8px 0 0;overflow-x:auto"><code>{escape(text)}</code></pre></details>'
+        )
+    return "\n".join(blocks)
 
 
 def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: str) -> str:
@@ -301,8 +361,11 @@ def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: st
 <p class="card">{summary}</p>
 <div class="card" style="overflow-x:auto"><table><thead><tr>{"".join(f"<th>{h}</th>" for h in headers)}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
+{log_tails(lang, comparison["sides"])}
 <h2>{tr(lang, "Server launch", "服务器启动")}</h2>
-<p class="muted">{tr(lang, "− framework only · + AKLR only", "− 仅框架 · + 仅 AKLR")}</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
+<span class="muted" style="margin-right:8px">{tr(lang, "− framework only · + AKLR only", "− 仅框架 · + 仅 AKLR")}</span>
+{copy_buttons(lang, comparison["sides"], (run.get("weights") or {}).get("repo"))}</div>
 <div class="card">{launch_diff(comparison["sides"])}</div>
 <p class="muted">{footer}</p></main></div>"""
 
@@ -314,7 +377,10 @@ def render_group(results: dict, row: dict, repo_url: str) -> str:
         for lang in LANGS
     }
     return render_document(
-        titles, "\n".join(group_page(results, row, lang, repo_url, generated) for lang in LANGS)
+        titles,
+        "\n".join(group_page(results, row, lang, repo_url, generated) for lang in LANGS),
+        style=COPY_STYLE,
+        head=COPY_SCRIPT,
     )
 
 
@@ -351,6 +417,8 @@ def build(plan: Path, results_dir: Path, out: Path, run_url: str | None) -> dict
             except (OSError, ValueError, KeyError, TypeError) as error:
                 item = {**item, "error": f"unreadable results: {type(error).__name__}: {error}"}
                 results = None
+        if results is None and (note := results_dir / relative / SWEEP_ERROR).is_file():
+            item = {**item, "error": item.get("error") or note.read_text().strip()}
         row = entry(item, results, run_url)
         if results is not None:
             (out / relative).mkdir(parents=True, exist_ok=True)

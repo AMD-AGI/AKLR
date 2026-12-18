@@ -100,7 +100,7 @@ site-data/accuracy/
 
 | 阶段 | AKLR | 重复次数 | 何时运行 |
 | --- | --- | --- | --- |
-| `reference` | 关 | 3（`reference.repeats`） | `reference` 模式；或 `auto` 模式下 site-data 中没有该组参考 key 的完整参考运行时 |
+| `reference` | 关 | 3（`reference.repeats`） | `reference` 模式；或 `auto` 模式下 site-data 中没有该组参考 key 的完整参考运行，或参考运行所用的权重 revision 与 hub 缓存当前的不同时 |
 | `daily` | 开 | 1 | 每个被评测的组，若有参考阶段则在其之后 |
 
 两个阶段都打兼容补丁（`AKLR_COMPAT_PATCHES`，默认 `all`），区别只在于是否启用 AKLR。
@@ -268,7 +268,7 @@ python3 -m accuracy report \
 | `suites.<suite>.dataset.repo` / `revision` | 数据集及其固定的 40 位十六进制 revision，评测前预先下载；GSM8K 的任务和 NIAH 的 essay haystack 离线按该 revision 读取，缓存目录只存这组固定版本的数据 |
 | `models.<id>` | 模型标识：1–64 个小写字母、数字、`_` 或 `-`，以字母或数字开头 |
 | `display_name` / `family` | 报告中显示的名称；模型系列，其 recipe 放在 `recipes/<family>/` |
-| `weights.repo` / `weights.revision` | Hugging Face 仓库和固定的 commit SHA；服务从 hub 加载该 snapshot |
+| `weights.repo` | Hugging Face 仓库 |
 | `concurrency` | GSM8K 并发，正整数 |
 | `targets.<target-id>.hardware` | `gpu_name_pattern`、`gpu_arch`、`gpu_count`：所有可见 GPU 都须匹配，数量须等于 `gpu_count` |
 | `targets.<target-id>.frameworks` | `sglang` 和/或 `vllm` 的列表；每个框架是一个组，各有 recipe |
@@ -294,7 +294,6 @@ python3 -m accuracy report \
 
 | 仓库变量 | 是否需要 | 值与用途 |
 | --- | --- | --- |
-| `AKLR_SHARED_HF_HUB_DIR` | 必填 | `/shared_nfs` 下 HF hub 缓存的绝对路径，每组的 SaFE pod 以只读方式挂载并从中读取权重；未设置时 sweep 失败 |
 | `AKLR_ACCURACY_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发 |
 | `AKLR_ACCURACY_SCHEDULE_CRON` | 可选 | 五段 cron，UTC，例如 `47 4 * * *`。未设置时为每天 UTC 04:47 |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | 隐藏精度栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含精度栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。 |

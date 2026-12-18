@@ -450,6 +450,96 @@ def test_reverted_candidate_retains_compact_pmc(monkeypatch, tmp_path):
     assert result.pmc_diagnosis == "MEMORY-BOUND"
 
 
+def test_a_failed_baseline_profile_turns_the_profiler_off_for_the_campaign(monkeypatch, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    kernel = repo / "kernel.py"
+    driver = repo / "driver.py"
+    kernel.write_text("value = 0\n")
+    driver.write_text("print('driver')\n")
+    for args in (["init"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"], ["add", "."]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "base"], cwd=repo, check=True, capture_output=True)
+    profiles = []
+
+    async def hung_profile(**kwargs):
+        profiles.append(kwargs)
+        return {"success": False, "message": "TIMEOUT after 300s"}
+
+    async def no_cu_probe(self):
+        self._cu_count = 256
+
+    async def no_change(kernel_path, history):
+        return "no change"
+
+    from kernel_agents.loop import runner
+
+    monkeypatch.setattr(runner, "profile_pmc", hung_profile)
+    monkeypatch.setattr(runner.IterationLoop, "_resolve_cu_count", no_cu_probe)
+    loop = IterationLoop(
+        IterationConfig(
+            kernel_file=str(kernel),
+            driver_script=str(driver),
+            baseline_wall_ms=10.0,
+            max_iterations=1,
+            git_branch="test-pmc-off",
+            workspace_dir=str(repo),
+            warm_start=False,
+        ),
+        tracker=ExperimentTracker(tmp_path / "experiments"),
+        config=SimpleNamespace(gpu_target="gfx950"),
+        evolver=SimpleNamespace(on_experiment_complete=lambda experiment: {}),
+    )
+
+    asyncio.run(loop.run(agent_fn=no_change))
+
+    assert len(profiles) == 1
+    assert loop._pmc_off == "TIMEOUT after 300s"
+
+
+def test_a_candidate_is_not_profiled_once_the_profiler_is_off(monkeypatch, tmp_path):
+    async def fake_validation_pipeline(**kwargs):
+        report = ValidationReport()
+        report.results.append(
+            ValidationResult(stage=1, stage_name="Correctness", passed=True, details="ok", snr_db=40.0)
+        )
+        return report
+
+    async def fake_bench_wallclock(**kwargs):
+        return {"success": True, "median_ms": 8.0}
+
+    profiles = []
+
+    async def forbidden_profile(**kwargs):
+        profiles.append(kwargs)
+        return {"success": False, "message": "TIMEOUT after 300s"}
+
+    from kernel_agents.loop import runner
+
+    monkeypatch.setattr(runner, "run_validation_pipeline", fake_validation_pipeline)
+    monkeypatch.setattr(runner, "bench_wallclock", fake_bench_wallclock)
+    monkeypatch.setattr(runner, "profile_pmc", forbidden_profile)
+    loop = IterationLoop(
+        IterationConfig(
+            kernel_file=str(tmp_path / "kernel.py"),
+            driver_script=str(tmp_path / "driver.py"),
+            shapes={"primary": {"seq": 6}},
+            workspace_dir=str(tmp_path),
+        ),
+        tracker=SimpleNamespace(),
+        config=SimpleNamespace(gpu_target="gfx950"),
+        evolver=SimpleNamespace(),
+    )
+    loop.best_wall_ms = 9.0
+    loop._pmc_off = "TIMEOUT after 300s"
+
+    result = asyncio.run(loop.run_one_iteration(1))
+
+    assert profiles == []
+    assert result.validation_passed is True
+    assert result.kept is True and result.wall_ms == 8.0
+
+
 def test_required_baseline_pmc_stops_before_agent_and_persists_effort(
     monkeypatch,
     tmp_path,

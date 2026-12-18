@@ -92,11 +92,19 @@ RATIO = 4  # QSA's compress ratio: SGLang's pending ring is RATIO slots a reques
 COMPRESSED_PAGE = 16  # compressed keys a page: SGLang's 64-token KV pages
 BLOCK_TOPK = 512
 TOKEN_TOPK = 2048
-EXPERT_PAD = 128  # QuarkW4A4MXFp4MoE: the experts' 640 stored as 768
+MOE_INTER = 640  # the experts' intermediate size: QuarkW4A4MXFp4MoE stores it as 768, or as is (SGLANG_AITER_K3_OPT=1)
 TOPK = 10
 PLE_DILATION = 3  # the n-gram size
 NGRAM_HEADS = 16
 DRAFT_STEPS = 3  # NEXTN's speculative_num_steps
+
+
+def _shuffled(weight):
+    """A layer's expert weight as SGLang's FusedMoE holds it: in aiter's (16, 16) shuffle, flagged ``is_shuffled``
+    (the contract's layout; a call carries the flag on its first layer's w13 only), so aiter's fused_moe reads it so."""
+    view = weight.view(weight.dtype)
+    view.is_shuffled = True
+    return view
 
 
 def _unshuffle(stored: torch.Tensor, tile: tuple[int, int]) -> torch.Tensor:
@@ -518,12 +526,12 @@ class _LaunchBaseline(OpBaseline):
             hidden_states=x,
             router_weight=router[: call[p + "w13"].shape[0] - 1],
             shared_gate_weight=router[call[p + "w13"].shape[0] - 1 :][:1],
-            w1=call[p + "w13"],
+            w1=_shuffled(call[p + "w13"]),
             w1_scale=call[p + "w13_scale"],
-            w2=call[p + "w2"],
+            w2=_shuffled(call[p + "w2"]),
             w2_scale=call[p + "w2_scale"],
             topk=TOPK,
-            intermediate_pad=EXPERT_PAD,
+            intermediate_pad=call[p + "w13"].shape[1] // 2 - MOE_INTER,
         )["out"]
 
     def layer(self, call, p, kind, h, mode=1):

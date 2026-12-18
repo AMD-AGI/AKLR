@@ -46,7 +46,6 @@ models:
     family: GLM
     weights:
       repo: amd/GLM-5.2-MXFP4
-      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     concurrency: 48 # GSM8K
     targets:
       mi355x:
@@ -60,7 +59,6 @@ models:
     family: GLM
     weights:
       repo: zai-org/GLM-5.2-FP8
-      revision: f33c6dc501ee5a2c7e35155653b1b1abbc320951
     concurrency: 48
     targets:
       mi355x:

@@ -10,7 +10,29 @@ import torch
 from aklr.core.contract.reference import OpReference
 from aklr.plugins.aiter.provider.fused_moe.reference import FusedMoeReference
 
-__all__ = ["MuseSparkMoeReference"]
+__all__ = ["MuseSparkMoeReference", "route_outputs"]
+
+
+def route_outputs(normalized, *, topk_ids, expert_mask, w1, w1_scale, w2, w2_scale):
+    """Each route of ``normalized`` (the rows after the pre-expert norm, [n_tokens, model_dim]) through its expert,
+    unweighted: [n_tokens, topk, model_dim], zeros off this rank."""
+    n_tokens, topk = topk_ids.shape
+    ids = topk_ids.reshape(n_tokens * topk, 1)
+    out = FusedMoeReference().reference(
+        hidden_states=normalized.repeat_interleave(topk, dim=0),
+        topk_ids=ids,
+        topk_weights=torch.ones(ids.shape, dtype=torch.float32, device=ids.device),
+        expert_mask=expert_mask,
+        w1=w1,
+        w1_scale=w1_scale,
+        w2=w2,
+        w2_scale=w2_scale,
+        activation="silu",
+        doweight_stage1=False,
+        gate_mode="separated",
+        act_quant=4,
+    )["out"]
+    return out.view(n_tokens, topk, -1)
 
 
 class MuseSparkMoeReference(OpReference):
@@ -34,20 +56,13 @@ class MuseSparkMoeReference(OpReference):
         gain = norm_weight.float() + gain_center
         rstd = torch.rsqrt(x.square().mean(dim=-1, keepdim=True) + eps)
         normalized = (x * rstd * gain).to(hidden_states.dtype)
-        n_tokens, topk = topk_ids.shape
-        ids = topk_ids.reshape(n_tokens * topk, 1)
-        out = FusedMoeReference().reference(
-            hidden_states=normalized.repeat_interleave(topk, dim=0),
-            topk_ids=ids,
-            topk_weights=torch.ones(ids.shape, dtype=torch.float32, device=ids.device),
+        out = route_outputs(
+            normalized,
+            topk_ids=topk_ids,
             expert_mask=expert_mask,
             w1=w1,
             w1_scale=w1_scale,
             w2=w2,
             w2_scale=w2_scale,
-            activation="silu",
-            doweight_stage1=False,
-            gate_mode="separated",
-            act_quant=4,
-        )["out"]
-        return {"out": out.view(n_tokens, topk, -1)}
+        )
+        return {"out": out}
