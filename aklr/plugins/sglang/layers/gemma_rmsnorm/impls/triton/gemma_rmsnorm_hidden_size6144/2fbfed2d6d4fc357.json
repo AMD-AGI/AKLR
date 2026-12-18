@@ -1,0 +1,98 @@
+{
+  "schema_version": 5,
+  "name": "gemma_rmsnorm_hidden_size6144",
+  "contract_id": "gemma_rmsnorm@1.0",
+  "description": "sglang's Gemma RMSNorm: out = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), the mean over the hidden axis, computed in float32 and rounded once.",
+  "op_type": "gemma_rmsnorm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The scale of each column less 1: the rows are scaled by 1 + weight."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by 1 + weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 338
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon Gemma RMSNorm for contiguous bf16 rows of 6144 on gfx950:\nout = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), in float32 and rounded once.\nTuned for 338 rows (prefill).\n\nsource: artemis src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep1/gemma_rmsnorm_bf16/prefill_m338_res0.py\nsource_revision: ba9406591891172718623d9737770b1dfc93e0c7\n\"\"\"\n\nimport torch\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _load_weights(weight, cols, BUFFER: gl.constexpr):\n    if BUFFER:\n        w0 = buffer_load(weight, cols)\n        w1 = buffer_load(weight, cols + 2048)\n        w2 = buffer_load(weight, cols + 4096)\n    else:\n        w0 = gl.load(weight + cols)\n        w1 = gl.load(weight + cols + 2048)\n        w2 = gl.load(weight + cols + 4096)\n    return w0, w1, w2\n\n\n@gluon.jit\ndef _store_normalized(\n    x, weight, inverse_rms, output, offsets,\n    BUFFER: gl.constexpr, CACHE: gl.constexpr, FMA: gl.constexpr,\n):\n    normalized = x * inverse_rms\n    if FMA:\n        value = gl.fma(normalized, weight, normalized)\n    else:\n        value = normalized * weight\n    if BUFFER:\n        buffer_store(value.to(output.dtype.element_ty), output, offsets, cache=CACHE)\n    else:\n        gl.store(output + offsets, value, cache_modifier=CACHE)\n\n\n@gluon.jit\ndef _gemma_norm(\n    hidden, residual, weight, output, residual_output, eps,\n    ROWS: gl.constexpr, HAS_RESIDUAL: gl.constexpr,\n    WARPS: gl.constexpr, GROUP: gl.constexpr, TRANSPOSE: gl.constexpr,\n    INPUT_MODE: gl.constexpr, OUTPUT_MODE: gl.constexpr,\n    BUFFER_WEIGHT: gl.constexpr, WEIGHT_STAGE: gl.constexpr,\n    UNSIGNED: gl.constexpr, FMA_OUTPUT: gl.constexpr,\n    UNSIGNED_PID: gl.constexpr, INDEX_BOUNDS: gl.constexpr,\n):\n    pid = gl.program_id(0)\n    if UNSIGNED_PID:\n        pid = pid.to(gl.uint32)\n    if INDEX_BOUNDS == 3:\n        gl.assume(pid >= 0)\n        gl.assume(pid < (ROWS if TRANSPOSE else (ROWS + GROUP - 1) // GROUP * GROUP))\n    if TRANSPOSE:\n        if ROWS % GROUP == 0:\n            row = (pid % GROUP) * (ROWS // GROUP) + pid // GROUP\n        else:\n            full: gl.constexpr = ROWS // GROUP * GROUP\n            if pid < full:\n                row = (pid % GROUP) * (ROWS // GROUP) + pid // GROUP\n            else:\n                row = pid\n    else:\n        groups: gl.constexpr = (ROWS + GROUP - 1) // GROUP\n        row = (pid % groups) * GROUP + pid // groups\n        if ROWS % GROUP != 0:\n            if row >= ROWS:\n                return\n\n    if INDEX_BOUNDS:\n        # All surviving programs own exactly one valid row. Expose these\n        # shape-derived bounds before the compiler widens pointer offsets.\n        gl.assume(row >= 0)\n        gl.assume(row < ROWS)\n\n    cols = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [WARPS], [0]))\n    if UNSIGNED:\n        cols = cols.to(gl.uint32)\n        row = row.to(gl.uint32)\n    offsets = row * 6144 + cols\n    cache: gl.constexpr = \".cs\" if HAS_RESIDUAL else \".wt\"\n\n    if INPUT_MODE == 2:\n        hidden += row * 6144\n        in_offsets = cols\n    else:\n        in_offsets = offsets\n    if OUTPUT_MODE == 2:\n        output += row * 6144\n        out_offsets = cols\n    else:\n        out_offsets = offsets\n\n    if WEIGHT_STAGE == 1 or WEIGHT_STAGE == 2:\n        w0, w1, w2 = _load_weights(weight, cols, BUFFER_WEIGHT)\n        if WEIGHT_STAGE == 2:\n            w0 = w0.to(gl.float32)\n            w1 = w1.to(gl.float32)\n            w2 = w2.to(gl.float32)\n            if not FMA_OUTPUT:\n                w0 += 1.0\n                w1 += 1.0\n                w2 += 1.0\n\n    if INPUT_MODE:\n        x0 = buffer_load(hidden, in_offsets).to(gl.float32)\n        x1 = buffer_load(hidden, in_offsets + 2048).to(gl.float32)\n        x2 = buffer_load(hidden, in_offsets + 4096).to(gl.float32)\n    else:\n        x0 = gl.load(hidden + in_offsets).to(gl.float32)\n        x1 = gl.load(hidden + in_offsets + 2048).to(gl.float32)\n        x2 = gl.load(hidden + in_offsets + 4096).to(gl.float32)\n    if HAS_RESIDUAL:\n        if INPUT_MODE:\n            x0 += buffer_load(residual, offsets).to(gl.float32)\n            x1 += buffer_load(residual, offsets + 2048).to(gl.float32)\n            x2 += buffer_load(residual, offsets + 4096).to(gl.float32)\n        else:\n            x0 += gl.load(residual + offsets).to(gl.float32)\n            x1 += gl.load(residual + offsets + 2048).to(gl.float32)\n            x2 += gl.load(residual + offsets + 4096).to(gl.float32)\n        gl.store(residual_output + offsets, x0, cache_modifier=cache)\n        gl.store(residual_output + offsets + 2048, x1, cache_modifier=cache)\n        gl.store(residual_output + offsets + 4096, x2, cache_modifier=cache)\n\n    if WEIGHT_STAGE == 3:\n        w0, w1, w2 = _load_weights(weight, cols, BUFFER_WEIGHT)\n\n    sum_squares = gl.sum(x0 * x0 + x1 * x1 + x2 * x2, 0)\n    inverse_rms = 1.0 / gl.sqrt(sum_squares / 6144 + eps)\n    if WEIGHT_STAGE == 0:\n        w0, w1, w2 = _load_weights(weight, cols, BUFFER_WEIGHT)\n    if WEIGHT_STAGE != 2:\n        w0 = w0.to(gl.float32)\n        w1 = w1.to(gl.float32)\n        w2 = w2.to(gl.float32)\n        if not FMA_OUTPUT:\n            w0 += 1.0\n            w1 += 1.0\n            w2 += 1.0\n\n    _store_normalized(x0, w0, inverse_rms, output, out_offsets, OUTPUT_MODE, cache, FMA_OUTPUT)\n    _store_normalized(x1, w1, inverse_rms, output, out_offsets + 2048, OUTPUT_MODE, cache, FMA_OUTPUT)\n    _store_normalized(x2, w2, inverse_rms, output, out_offsets + 4096, OUTPUT_MODE, cache, FMA_OUTPUT)\n\n\ndef gemma_rmsnorm_bf16_gluon(\n    hidden: torch.Tensor,\n    norm_weight: torch.Tensor,\n    residual: torch.Tensor | None = None,\n    *,\n    eps: float = 1.0e-6,\n    output: torch.Tensor,\n    summed: torch.Tensor | None = None,\n) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:\n    \"\"\"Return fresh normalized values and optional unnormalized residual sums.\"\"\"\n    rows, width = hidden.shape\n    assert width == 6144\n    has_residual = residual is not None\n\n    residual_output = summed\n\n    if has_residual:\n        small = rows <= 512\n        medium = rows <= 768\n        warps = 4 if medium else 2\n        group = 2 if small else (16 if medium else 8)\n        transpose = not small\n        input_mode = 0 if not small and medium else 1\n        output_mode = 1 if medium else 0\n        buffer_weight = medium\n        weight_stage = 0\n        unsigned = False\n        fma_output = small or not medium\n    else:\n        small = rows <= 512\n        medium = rows <= 768\n        warps = 4 if medium else 2\n        group = 16 if small else 4\n        transpose = not small and medium\n        input_mode = (1 if small else 0) if medium else 2\n        output_mode = 1 if small else 2\n        buffer_weight = medium\n        weight_stage = 3 if small else (1 if medium else 2)\n        unsigned = not medium\n        fma_output = small\n\n    unsigned_pid = rows <= 768\n    index_bounds = (2 if rows <= 512 else 3) if rows <= 768 else 0\n    if has_residual and rows <= 768 and rows > 512:\n        unsigned = True\n\n    grid = (rows if transpose else (rows + group - 1) // group * group,)\n    _gemma_norm[grid](\n        hidden, residual, norm_weight, output, residual_output, eps,\n        ROWS=rows, HAS_RESIDUAL=has_residual,\n        WARPS=warps, GROUP=group, TRANSPOSE=transpose,\n        INPUT_MODE=input_mode, OUTPUT_MODE=output_mode,\n        BUFFER_WEIGHT=buffer_weight, WEIGHT_STAGE=weight_stage,\n        UNSIGNED=unsigned, FMA_OUTPUT=fma_output,\n        UNSIGNED_PID=unsigned_pid, INDEX_BOUNDS=index_bounds,\n        num_warps=warps,\n    )\n    return output if residual is None else (output, residual_output)\n\n\ndef run(*, x, weight, epsilon, out):\n    gemma_rmsnorm_bf16_gluon(x, weight, eps=epsilon, output=out)\n"
+      }
+    ]
+  }
+}

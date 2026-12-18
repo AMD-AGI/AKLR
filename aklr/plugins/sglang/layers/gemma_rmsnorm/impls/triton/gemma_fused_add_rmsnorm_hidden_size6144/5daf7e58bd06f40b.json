@@ -1,0 +1,117 @@
+{
+  "schema_version": 5,
+  "name": "gemma_fused_add_rmsnorm_hidden_size6144",
+  "contract_id": "gemma_fused_add_rmsnorm@1.0",
+  "description": "sglang's Gemma RMSNorm after the residual add: s = x + residual in float32; residual_out = s rounded; normalized = s * rsqrt(mean(s**2) + epsilon) * (1 + weight), of s before its rounding.",
+  "op_type": "gemma_rmsnorm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's output."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual stream."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The scale of each column less 1: the rows are scaled by 1 + weight."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized sum, scaled by 1 + weight."
+    },
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "x + residual: the next residual stream."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon Gemma RMSNorm after the residual add, for contiguous bf16 rows of 6144 on gfx950:\ns = x + residual in float32, residual_out = bf16(s), and\nnormalized = s * rsqrt(mean(s**2) + epsilon) * (1 + weight) of the unrounded s.\nTuned for 16 rows (decode).\n\nsource: artemis src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep8/gemma_rmsnorm_bf16/decode_m16_res1.py\nsource_revision: ba9406591891172718623d9737770b1dfc93e0c7\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import slice as reg_slice\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_store\n\n\n@gluon.jit\ndef _load_packet(ptr, packets, elements):\n    byte_ptr = ptr.to(gl.pointer_type(gl.uint8)) + packets * 16\n    start = byte_ptr.to(gl.pointer_type(gl.bfloat16))\n    return gl.load(start[:, None] + elements[None, :]).to(gl.float32)\n\n\n@gluon.jit\ndef _squares(value, accum):\n    for k in gl.static_range(4):\n        part = reg_slice(value, (256, 2), (0, k * 2))\n        accum = gl.fma(part, part, accum)\n    return accum\n\n\n@gluon.jit\ndef _decode(h, r, w, out, summed, ROWS: gl.constexpr, EPS):\n    if ROWS == 24:\n        # Consecutive groups visit all three stripes of one row.\n        stripe = gl.program_id(0).to(gl.uint32)\n        row = gl.program_id(1).to(gl.uint32)\n    else:\n        group = gl.program_id(0).to(gl.uint32)\n        stripe = gl.program_id(1).to(gl.uint32)\n        row = gl.program_id(2).to(gl.uint32) + group * (ROWS // 2)\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [64, 1], [4, 1], [1, 0])\n    packet = gl.arange(0, 256, layout=gl.constexpr(gl.SliceLayout(1, layout))).to(gl.uint32)\n    element = gl.arange(0, 8, layout=gl.constexpr(gl.SliceLayout(0, layout))).to(gl.uint32)\n\n    # A group of eight adjacent lanes still accesses two complete cache\n    # lines. Stagger those groups across the four wave-sized regions.\n    if ROWS == 8:\n        packet = packet ^ ((packet << 3) & 192)\n    # Each writer owns one 2048-element stripe but computes the full row RMS.\n    owned = stripe * 256 + packet\n    base = row * 768\n    dest = base + owned\n    x = _load_packet(h, dest, element) + _load_packet(r, dest, element)\n    weight = _load_packet(w, owned, element)\n    accum = _squares(x, 0.)\n    for i in gl.static_range(1, 3):\n        # Swap the owned stripe with stripe zero when visiting the peers.\n        peer = base + (i & ~stripe) * 256 + packet\n        value = _load_packet(h, peer, element) + _load_packet(r, peer, element)\n        accum = _squares(value, accum)\n\n    offsets = dest[:, None] * 8 + element[None, :]\n    buffer_store(x.to(gl.bfloat16), summed, offsets, cache=\".wt\")\n    count: gl.constexpr = 16 if ROWS == 8 or ROWS == 24 else 32\n    partial = gl.sum(gl.reshape(accum, (count, 512 // count)), 1)\n    merge: gl.constexpr = gl.BlockedLayout([4], [64], [4], [0])\n    total = gl.sum(gl.convert_layout(partial, merge), 0)\n    inv = gl.rsqrt(total * (1. / 6144) + EPS)\n    normalized = x * inv\n    y = gl.fma(normalized, weight, normalized)\n    buffer_store(y.to(gl.bfloat16), out, offsets, cache=\".wt\")\n\n\n@gluon.jit\ndef _row(h, r, w, out, summed, WIDTH: gl.constexpr, BLOCK: gl.constexpr, EPS):\n    row = gl.program_id(0).to(gl.int64)\n    idx = gl.arange(0, BLOCK, layout=gl.constexpr(gl.BlockedLayout([8], [64], [4], [0])))\n    dst = row * WIDTH + idx\n    x = gl.load(h + dst, idx < WIDTH, other=0.).to(gl.float32)\n    if r is not None:\n        x += gl.load(r + dst, idx < WIDTH, other=0.).to(gl.float32)\n        gl.store(summed + dst, x.to(gl.bfloat16), idx < WIDTH)\n    weight = gl.load(w + idx, idx < WIDTH, other=0.).to(gl.float32)\n    inv = gl.rsqrt(gl.sum(x * x, 0) * (1.0 / WIDTH) + EPS)\n    gl.store(out + dst, (x * inv) * (1. + weight), idx < WIDTH)\n\n\ndef gemma_rmsnorm_bf16_gluon(\n    hidden: torch.Tensor,\n    norm_weight: torch.Tensor,\n    residual: torch.Tensor | None = None,\n    *,\n    eps: float = 1.0e-6,\n    output: torch.Tensor,\n    summed: torch.Tensor | None = None,\n) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:\n    assert hidden.ndim == 2\n    rows, width = hidden.shape\n    assert rows > 0 and width > 0 and eps > 0\n    assert norm_weight.shape == (width,)\n    assert residual is None or residual.shape == hidden.shape\n    for tensor in (hidden, norm_weight, residual):\n        if tensor is not None:\n            assert tensor.is_cuda and tensor.device == hidden.device\n            assert tensor.is_contiguous() and tensor.dtype == torch.bfloat16\n    out = output\n\n    if width == 6144 and rows % 2 == 0 and rows <= 32 and residual is not None:\n        grid = (3, rows) if rows == 24 else (2, 3, rows // 2)\n        _decode[grid](\n            hidden, residual, norm_weight, out, summed, rows, eps, num_warps=4,\n            llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n        )\n    else:\n        _row[(rows,)](hidden, residual, norm_weight, out, summed, width,\n                      triton.next_power_of_2(width), eps, num_warps=4)\n    return out if summed is None else (out, summed)\n\n\ndef run(*, x, residual, weight, epsilon, normalized, residual_out):\n    gemma_rmsnorm_bf16_gluon(x, weight, residual, eps=epsilon, output=normalized, summed=residual_out)\n"
+      }
+    ]
+  }
+}

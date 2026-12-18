@@ -1,0 +1,98 @@
+{
+  "schema_version": 5,
+  "name": "gemma_rmsnorm_hidden_size6144",
+  "contract_id": "gemma_rmsnorm@1.0",
+  "description": "sglang's Gemma RMSNorm: out = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), the mean over the hidden axis, computed in float32 and rounded once.",
+  "op_type": "gemma_rmsnorm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The scale of each column less 1: the rows are scaled by 1 + weight."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by 1 + weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8131
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon Gemma RMSNorm for contiguous bf16 rows of 6144 on gfx950:\nout = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), in float32 and rounded once.\nTuned for 8131 rows (prefill).\n\nsource: artemis src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep8/gemma_rmsnorm_bf16/prefill_m8131_res0.py\nsource_revision: ba9406591891172718623d9737770b1dfc93e0c7\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language._layouts import BlockedLayout\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _lane_squares(packets):\n    # Each packet holds eight BF16s in four lane-local registers. Express the\n    # inner product on just these registers (there is no matrix reshuffle).\n    layout: gl.constexpr = BlockedLayout([1, 1, 1], [64, 1, 1], [4, 1, 1], [2, 1, 0])\n    acc = gl.full((256, 1, 1), 0., gl.float32, layout=layout)\n    for j in gl.static_range(len(packets)):\n        a = gl.reshape(packets[j], (256, 1, 8))\n        b = gl.permute(a, (0, 2, 1))\n        a = gl.convert_layout(a, gl.constexpr(gl.DotOperandLayout(0, layout, 0)))\n        b = gl.convert_layout(b, gl.constexpr(gl.DotOperandLayout(1, layout, 0)))\n        acc = gl.dot_fma(a, b, acc)\n    return gl.reshape(acc, (256,))\n\n\n@gluon.jit\ndef _band(pid, GROUPS: gl.constexpr, BAND: gl.constexpr):\n    slab = pid // (BAND * 8) * (BAND * 8)\n    chip = pid % 8\n    if GROUPS % (8 * BAND) == 0:\n        return slab + chip * BAND + pid % (8 * BAND) // 8\n    count = gl.minimum(GROUPS - slab, BAND * 8)\n    return slab + chip * (count // 8) + gl.minimum(chip, count % 8) + pid % (BAND * 8) // 8\n\n\n@gluon.jit\ndef _sector(k, S: gl.constexpr):\n    return ((k // S % (512 // S)) * 4 + k // 512) * S + k % S\n\n\n@gluon.jit\ndef _edge(X, W, Y, row, col, EPS):\n    values = ()\n    for j in gl.static_range(3):\n        values += (buffer_load(X, row * 6144 + col + j * 2048),)\n    inv = gl.rsqrt(gl.sum(_lane_squares(values), 0) * (1. / 6144) + EPS)\n    for j in gl.static_range(3):\n        weight = buffer_load(W, col + j * 2048)\n        out = values[j].to(gl.float32) * inv * (1. + weight.to(gl.float32))\n        buffer_store(out.to(gl.bfloat16), Y, row * 6144 + col + j * 2048, cache=\".wt\")\n\n\n@gluon.jit\ndef _eight_scales(partials, EPS):\n    even = gl.join(gl.join(partials[0], partials[4]), gl.join(partials[2], partials[6]))\n    odd = gl.join(gl.join(partials[1], partials[5]), gl.join(partials[3], partials[7]))\n    lanes = gl.reshape(gl.join(even, odd), (4, 64, 8))\n    local = gl.sum(lanes, 1)\n    # Read all four wave contributions for a row into one lane.\n    layout: gl.constexpr = BlockedLayout([1, 4], [64, 1], [4, 1], [1, 0])\n    total = gl.sum(gl.convert_layout(gl.permute(local, (1, 0)), layout), 1)\n    # Keep one inverse RMS per lane instead of collecting eight per lane:\n    # each wave can read its own copy of any row scale.\n    return gl.rsqrt(total * (1. / 6144) + EPS)\n\n\n@gluon.jit\ndef _batch_scales(rows, EPS, SUB: gl.constexpr):\n    # Exchange two rows' partials per LDS write. The final short reductions\n    # run entirely within waves, and each wave has all the scales it needs.\n    depth: gl.constexpr = len(rows)\n    parts: gl.constexpr = 256 // SUB\n    sm = gl.allocate_shared_memory(gl.float32, (parts * triton.next_power_of_2(depth),),\n                                   gl.constexpr(gl.SwizzledSharedLayout(1, 1, 1, [0])))\n    for j in gl.static_range(0, depth, 2):\n        a = _lane_squares(rows[j])\n        b = _lane_squares(rows[j + 1]) if j + 1 < depth else a\n        pair = gl.reshape(gl.join(a, b), (parts, SUB, 2))\n        sm.slice(parts * j, 2 * parts).store(gl.reshape(gl.sum(pair, 1), (2 * parts,)))\n\n    span: gl.constexpr = max(64, triton.next_power_of_2(depth) * parts)\n    i = gl.arange(0, 4 * span, layout=gl.BlockedLayout([span // 64], [64], [4], [0]))\n    row = gl.minimum(i % span // parts, depth - 1)\n    addr = row // 2 * (2 * parts) + (i % parts) * 2 + row % 2\n    partials = sm.gather(addr, 0)\n    total = gl.sum(gl.reshape(partials, (4 * span // parts, parts)), 1)\n    return gl.reshape(gl.rsqrt(total * (1. / 6144) + EPS), (4, span // parts))\n\n\n@gluon.jit\ndef _get_scale(table, J: gl.constexpr):\n    index = gl.full((4, 1), J, gl.int32, layout=gl.constexpr(table.type.layout))\n    return gl.reshape(gl.gather(table, index, 1), (4,))\n\n\n@gluon.jit\ndef _apply(x, gain, scale):\n    values = gl.reshape(x, (4, 512))\n    s = gl.convert_layout(scale, gl.constexpr(gl.SliceLayout(1, values.type.layout)))\n    normalized = gl.reshape(values.to(gl.float32) * s[:, None], (2048,))\n    return (gl.convert_layout(normalized, gl.constexpr(x.type.layout)) * gain).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _short(X, W, Y, M: gl.constexpr, EPS):\n    groups: gl.constexpr = M // 8\n    pid = gl.program_id(0).to(gl.uint32)\n    i = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    if M % 8 and pid >= groups:\n        _edge(X, W, Y, groups * 8 + pid - groups, i, EPS)\n        return\n\n    col = gl.max_contiguous(gl.multiple_of(i // 512 * 1536 + i % 512, 8), 8)\n    worker = _band(pid, groups, 64)\n    slab = worker // 64 * 64\n    first = slab * 8 + worker % 64\n    if groups % 64 == 0:\n        stride = 64 * 6144\n    else:\n        stride = gl.minimum(groups - slab, 64) * 6144\n    X += first * 6144\n    Y += first * 6144\n    gains = ()\n    for p in gl.static_range(3):\n        gains += (1. + buffer_load(W, col + p * 512).to(gl.float32),)\n\n    # Keep the leading packet and the final eight packets cacheable.\n    tile = ()\n    for r in gl.static_range(8):\n        row = ()\n        for p in gl.static_range(3):\n            row += (buffer_load(X, col + r * stride + p * 512,\n                                cache=\"\" if (r == 0 and p == 0) or 3 * r + p >= 16 else \".cg\"),)\n        tile += (row,)\n\n    dots = ()\n    for j in gl.static_range(8):\n        dots += (_lane_squares(tile[j]),)\n    scales = _eight_scales(dots, EPS)\n    invs = ()\n    for j in gl.static_range(8):\n        index = gl.full((1,), j, gl.int32, layout=gl.constexpr(scales.type.layout))\n        invs += (gl.sum(gl.gather(scales, index, 0), 0),)\n    # Drain in load order so the late, cacheable packets are written last.\n    for j in gl.static_range(8):\n        for p in gl.static_range(3):\n            y = tile[j][p].to(gl.float32) * invs[j] * gains[p]\n            buffer_store(y.to(gl.bfloat16), Y, col + j * stride + p * 512, cache=\".wt\")\n\n\n@gluon.jit\ndef _tile18(X, W, Y, M: gl.constexpr, EPS):\n    groups: gl.constexpr = M // 18\n    pid = gl.program_id(0).to(gl.uint32)\n    i = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    if M % 18 and pid >= groups:\n        _edge(X, W, Y, groups * 18 + pid - groups, i, EPS)\n        return\n    worker = _band(pid, groups, 32)\n    slab = worker // 128 * 128\n    first = slab * 18 + worker % 128\n    if groups % 128 == 0:\n        stride = 128 * 6144\n    else:\n        stride = gl.minimum(groups - slab, 128) * 6144\n    col = i // 512 * 1536 + i % 512\n    X += first * 6144\n    Y += first * 6144\n    gains = ()\n    for p in gl.static_range(3):\n        gains += (1. + buffer_load(W, col + p * 512).to(gl.float32),)\n    tile = ()\n    for r in gl.static_range(18):\n        row = ()\n        for p in gl.static_range(3):\n            row += (buffer_load(X, col + r * stride + p * 512,\n                                cache=\"\" if (r % 8) * 3 + p < 7 else \".cg\"),)\n        tile += (row,)\n    bounds: gl.constexpr = (0, 5, 11, 18)\n    for b in gl.static_range(3):\n        batch = ()\n        for r in gl.static_range(bounds[b], bounds[b + 1]):\n            batch += (tile[r],)\n        table = _batch_scales(batch, EPS, 64)\n        for j in gl.static_range(len(batch)):\n            scale = _get_scale(table, j)\n            for p in gl.static_range(3):\n                y = _apply(batch[j][p], gains[p], scale)\n                buffer_store(y, Y, col + (bounds[b] + j) * stride + p * 512, cache=\".wt\")\n\n\n@gluon.jit\ndef _balanced32(X, W, Y, M: gl.constexpr, EPS):\n    slabs: gl.constexpr = triton.cdiv(M, 1024)\n    groups: gl.constexpr = slabs * 32\n    pid = gl.program_id(0).to(gl.uint32)\n    worker = _band(pid, groups, 32)\n    sid = worker // 32\n    rank = worker % 32\n    lo = sid * (M // slabs) + gl.minimum(sid, M % slabs)\n    count = M // slabs + (sid < M % slabs).to(gl.uint32)\n\n    # A slab has 32 workers and at most 32 row planes. Alternate between two\n    # permutations of the workers every four planes. Each plane is covered\n    # exactly once, without a separate dispatch or workgroup for its tail.\n    ranks = (rank, rank ^ 7)\n    xb = (X + (lo + ranks[0]) * 6144, X + (lo + ranks[1]) * 6144)\n    yb = (Y + (lo + ranks[0]) * 6144, Y + (lo + ranks[1]) * 6144)\n    stride: gl.constexpr = 32 * 6144\n\n    i = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    k = _sector(i, 64)\n    col = gl.max_contiguous(gl.multiple_of(k // 512 * 1536 + k % 512, 8), 8)\n    gains = ()\n    for p in gl.static_range(3):\n        gains += (1. + buffer_load(W, col + p * 512).to(gl.float32),)\n\n    tile = ()\n    for r in gl.static_range(32):\n        base = xb[r // 4 % 2]\n        row = ()\n        for p in gl.static_range(3):\n            off = col + r * stride + p * 512\n            if (r + 1) * 32 > M // slabs:\n                row += (buffer_load(base, off, mask=ranks[r // 4 % 2] + r * 32 < count,\n                                    other=0., cache=\".cg\"),)\n            else:\n                # Admit the first packet and the late section of the tile;\n                # other packets stream through without the same cache priority.\n                row += (buffer_load(base, off, cache=\"\" if r * 3 + p == 0 or r * 3 + p >= 77 else \".cg\"),)\n        tile += (row,)\n\n    for b in gl.static_range(0, 32, 16):\n        batch = ()\n        for j in gl.static_range(16):\n            batch += (tile[b + j],)\n        table = _batch_scales(batch, EPS, 32)\n        for j in gl.static_range(16):\n            base = yb[(b + j) // 4 % 2]\n            scale = _get_scale(table, j)\n            for p in gl.static_range(3):\n                y = _apply(batch[j][p], gains[p], scale)\n                dst = col + (b + j) * stride + p * 512\n                if (b + j + 1) * 32 > M // slabs:\n                    buffer_store(y, base, dst, mask=ranks[(b + j) // 4 % 2] + (b + j) * 32 < count,\n                                 cache=\".wt\")\n                else:\n                    buffer_store(y, base, dst, cache=\".wt\")\n\n\n@gluon.jit\ndef _pack_stream(v):\n    bits = v.to(gl.bfloat16).to(gl.uint16, bitcast=True)\n    lo, hi = gl.split(gl.reshape(bits, (1024, 2)))\n    word = lo.to(gl.uint32) | (hi.to(gl.uint32) << 16)\n    lo, hi = gl.split(gl.reshape(word, (512, 2)))\n    pair = lo.to(gl.uint64) | (hi.to(gl.uint64) << 32)\n    return gl.split(gl.reshape(pair, (256, 2)))\n\n\n@gluon.jit\ndef _write_line(Y, byte, a, b, c):\n    # Bias the scalar base to the middle strip. All three NT stores then\n    # share one vector address and use signed instruction displacements.\n    a0, a1 = _pack_stream(a)\n    b0, b1 = _pack_stream(b)\n    c0, c1 = _pack_stream(c)\n    addr = gl.convert_layout(byte, gl.constexpr(a0.type.layout))\n    gl.inline_asm_elementwise(\n        \"s_waitcnt vmcnt(0)\\n\"\n        \"global_store_dwordx4 $1, v[4:7], $2 offset:-1024 sc1 nt\\n\"\n        \"global_store_dwordx4 $1, v[8:11], $2 sc1 nt\\n\"\n        \"global_store_dwordx4 $1, v[12:15], $2 offset:1024 sc1 nt\\n\"\n        \"s_waitcnt vmcnt(0)\",\n        \"=v,v,s,{v[4:5]},{v[6:7]},{v[8:9]},{v[10:11]},{v[12:13]},{v[14:15]},~{memory}\",\n        [addr, (Y + 512).to(gl.uint64), a0, a1, b0, b1, c0, c1],\n        dtype=gl.uint32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _stream_row(X, W, Y, M: gl.constexpr, EPS):\n    row = _band(gl.program_id(0).to(gl.uint32), M, 64)\n    X += row * 6144\n    Y += row * 6144\n    # XOR permutes packets within a row; successive rows begin on\n    # different cache sectors without changing lane vectorization.\n    phase = (row % 8) * 64\n    i = gl.arange(0, 2048, layout=BlockedLayout([8], [64], [4], [0]))\n    k = _sector(i, 64) ^ phase\n    col = gl.max_contiguous(gl.multiple_of(k // 512 * 1536 + k % 512, 8), 8)\n    xs = ()\n    gains = ()\n    partials = ()\n    for p in gl.static_range(3):\n        x = buffer_load(X, col + p * 512)\n        xs += (x,)\n        gains += (1. + buffer_load(W, col + p * 512).to(gl.float32),)\n        partials += (_lane_squares((x,)),)\n    inv = gl.rsqrt(gl.sum(partials[0] + partials[1] + partials[2], 0) * (1. / 6144) + EPS)\n    out = ()\n    for p in gl.static_range(3):\n        out += (xs[p].to(gl.float32) * inv * gains[p],)\n    lane = gl.arange(0, 256, layout=BlockedLayout([1], [64], [4], [0]))\n    slot = _sector(lane * 8, 64) ^ phase\n    byte = (slot // 512 * 1536 + slot % 512) * 2\n    _write_line(Y, byte, out[0], out[1], out[2])\n\n\n@gluon.jit\ndef _generic(X, W, R, Y, S, WIDTH: gl.constexpr, EPS,\n             RESIDUAL: gl.constexpr, BLOCK: gl.constexpr):\n    row = gl.program_id(0).to(gl.int64)\n    cols = gl.arange(0, BLOCK, layout=gl.BlockedLayout([1], [64], [16], [0]))\n    off = row * WIDTH + cols\n    valid = cols < WIDTH\n    x = gl.load(X + off, valid, other=0).to(gl.float32)\n    if RESIDUAL:\n        x += gl.load(R + off, valid, other=0).to(gl.float32)\n        gl.store(S + off, x, valid)\n    inv = 1. / gl.sqrt(gl.sum(x * x, 0) / WIDTH + EPS)\n    w = gl.load(W + cols, valid, other=0).to(gl.float32)\n    gl.store(Y + off, x * inv * (1. + w), valid)\n\n\ndef gemma_rmsnorm_bf16_gluon(hidden: torch.Tensor, norm_weight: torch.Tensor,\n                             residual: torch.Tensor | None = None, *, eps: float = 1e-6, output, summed=None\n                             ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:\n    assert hidden.ndim == 2\n    m, n = hidden.shape\n    assert m > 0 and n > 0 and eps > 0 and norm_weight.shape == (n,)\n    assert residual is None or residual.shape == hidden.shape\n    inputs = (hidden, norm_weight) if residual is None else (hidden, norm_weight, residual)\n    assert all(t.is_cuda and t.device == hidden.device and t.dtype == torch.bfloat16\n               and t.is_contiguous() for t in inputs)\n    aligned = all(t.storage_offset() % 8 == 0 for t in inputs)\n    if n != 6144 or residual is not None or not aligned or m * n >= (1 << 30):\n        y = output\n        total = summed\n        _generic[(m,)](hidden, norm_weight, residual, y, total, n, eps, residual is not None,\n                       triton.next_power_of_2(n), num_warps=16)\n        return y if total is None else (y, total)\n\n    if 3840 <= m <= 4800:\n        y = output\n        if m < 4352:\n            _short[(m // 8 + m % 8,)](hidden, norm_weight, y, m, eps, num_warps=4)\n        else:\n            _tile18[(m // 18 + m % 18,)](\n                hidden, norm_weight, y, m, eps, num_warps=4,\n                llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n            )\n    elif 4800 < m <= 9000:\n        y = output\n        _balanced32[(triton.cdiv(m, 1024) * 32,)](hidden, norm_weight, y, m, eps, num_warps=4)\n    else:\n        y = output\n        _stream_row[(m,)](hidden, norm_weight, y, m, eps, num_warps=4, waves_per_eu=3)\n    return y\n\n\ndef run(*, x, weight, epsilon, out):\n    gemma_rmsnorm_bf16_gluon(x, weight, eps=epsilon, output=out)\n"
+      }
+    ]
+  }
+}
