@@ -399,6 +399,66 @@ stay bf16 and each product is the projection's own GEMM, so it has no contract a
 - `AKLR_DISABLE=muse_spark_shard_attention@1.0` turns it off (the id names the route for that alone; it has no
   contract): the weights are then not gathered.
 
+## Muse Spark's routed experts with the next rank's beside each rank's own on vLLM, a route with no op behind it
+
+`vllm/models/muse_spark/_expert_replicas.py`, behind the route on Muse Spark's post-load hook
+(`MuseSparkForCausalLM.process_weights_after_loading`, vLLM 0.35.0, TP with expert parallelism). Under expert
+parallelism a rank holds its own experts (32 of a layer's 256 under TP8) and computes the step's routes to them;
+its time in a layer's experts is the weights it reads, about 4 us for each of its experts that some row routes to.
+A step's routes fall unevenly on the ranks (over a layer the busiest rank reads 1.7 times the mean's experts at 8
+rows, 1.3 times at 64), and every layer's all-reduce waits for the busiest. With this route every rank also holds
+the routed experts of the next rank of the ring (rank r those of rank r + 1: `w13`, `w2` and their scales, as its
+own are laid out, with a plan of every expert's owner and slot), and a kernel that finds them beside a layer's
+`w13_weight` shares the step's routed experts out between each rank and the rank before it, from the routes
+alone, which every rank has alike: each routed expert is still computed by exactly one rank, with its owner's
+weights. It changes which rank computes a route, not what is computed, so it has no contract and no
+`aklr validate`.
+
+- Three ops' kernels read the replicas: `muse_spark_moe_block` (8 and 16 rows), `muse_spark_moe` (up to 512
+  rows; a larger step is handed the layer's weights alone) and `muse_spark_moe_owned` (8192 rows, which shares
+  the step's routes out by whole experts). The rule is the block's `layout.share`, repeated on each kernel's
+  values (`_flows`); a test runs the copies from the committed schema files against each other.
+- The cost is memory: as much again as a rank's routed experts, 0.86 GB a layer on Muse Spark, 47.8 GiB a rank
+  over its 60 MXFP4 layers, gathered in the post-load hook before vLLM sizes the KV cache. In a server on
+  MI355X x8 the KV cache went from 182.2 to 134.4 GiB a rank (7.57M to 5.41M tokens).
+- They are held only where a kernel will read them: where one of the three ops is served, on every rank, by a
+  kernel whose module names the replicas (`REPLICAS`). An op whose schema files are not measured to
+  `AKLR_MIN_SPEEDUP`, or that is in `AKLR_DISABLE`, serves nothing, and a rank's dispatcher may serve
+  `muse_spark_moe` with a schema file that has no code for them; with none of the three, nothing is held and the
+  log says so. Also only where, on every rank, they are at most a third of what vLLM's memory budget leaves for
+  the KV cache, the ranks found the same layers and bytes, their expert masks split the experts between them,
+  the same number each, and the weights are contiguous and on the dispatcher's alignment. The ranks exchange
+  what each found in one verdict over the TP group before any gather, and the log names the ops.
+- Each replica is checked against its owner's weights where it is gathered: the sum of its int32 words and
+  their sum weighted by place, which the ranks exchange.
+- No contract states what a kernel does with the replicas, and validation runs the kernels without them, so
+  the first eager call of every row count is checked in the server, on every rank, the verdict agreed over the
+  TP group. The block: its out with the replicas against vLLM's forward of the layer and against its out with
+  each rank's own experts (35 dB a row). `muse_spark_moe`: on rows and routes of the check's own (a capture's
+  warm-up rows are zeros or unwritten memory; the check's routes leave the ranks uneven counts, so that the
+  ring has experts to share out), the ranks' sum of each route with the replicas against the sum with each
+  rank's own experts alone, 35 dB a route; the two are the same bits where the share-out is right.
+  `muse_spark_moe_owned`: on the step's own rows, every route is written by exactly one rank, and up to eight
+  of the routes each rank wrote for the next rank's experts hold what their owner writes for them (35 dB a
+  route; the step is computed a second time for that, each rank with its own experts, and that is the step's
+  answer). A step that shares nothing out, or whose routes are zeros or not finite (a warm-up's rows), leaves
+  the row count to be checked at its next step. A row count first reached
+  inside a graph capture is vLLM's in that graph. Where a check fails, that row count is served with each
+  rank's own experts from then on (every rank calls the op with the layer's weights alone); the memory stays
+  held for the others. A check sees its own rows on one layer's weights: the other layers' replicas are covered
+  by their checksums.
+- vLLM runs the hook again after a reload or a weight update: the replicas are refilled in place and checked
+  again. Where they cannot be (a layer with another weight tensor, masks that no longer split, a checksum),
+  they are dropped if no kernel was launched with them yet; after that a captured graph may replay a launch
+  with their addresses, so they stay and the update stops with an error on every rank instead. vLLM answers
+  a failed update and serves on, so every step raises from then on, before its output leaves the worker: a
+  later update that refills them lets the steps run again, a restart otherwise.
+- Tests: `tests/plugins/vllm/test_muse_spark_expert_replicas.py` (eight ranks in threads with collectives
+  that do what a TP group's do, the ops as stand-ins that compute what a kernel would write) and the
+  block's part in `tests/plugins/vllm/test_muse_spark_moe_block.py`.
+- `AKLR_DISABLE=muse_spark_expert_replicas@1.0` turns it off (the id names the route for that alone; it has no
+  contract): nothing is held, no collective is made, and every op gets the layer's weights as vLLM holds them.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with four validators, each run on its own:

@@ -11,8 +11,15 @@ as the buffer holds them. A finalize that takes the experts' mask reads the rank
 Triton experts, which leave those routes unwritten too).
 
 ``route_slots``, each route's local expert slot (-1 for another rank's expert), tells a caller of the op and its
-validation which routes were written. The vLLM route does not read it: what it hands the finalize is the experts'
-mask itself, the one source both ops and vLLM's expert map are made from.
+validation which routes were written. Without replicas the vLLM route does not read it: what it hands the finalize
+is the experts' mask itself, the one source both ops and vLLM's expert map are made from.
+
+The contract states the op as validation runs it, each rank with its own experts alone. Where the ranks hold the
+next rank's experts beside ``w1`` (``muse_spark._expert_replicas``, a route with no contract), the committed kernel
+shares a step's routes out by whole experts between a rank and the rank before it: a rank then leaves some routes
+to its own experts unwritten (-1) and writes some to the next rank's, whose slots are past the rank's own (32 and
+up). The vLLM route reads ``route_slots`` there, for the mask of the experts the rank wrote, which it hands the
+finalize; and at a row count's first step the ranks check that every route is written by exactly one of them.
 
 With ``rows`` 'mxfp4' the rows arrive already normalized and rounded to MXFP4, ``a1`` and ``a1_scale``:
 ``muse_spark_row_quant``'s packed rows, which a token-sharded step gathers in place of the pooled rows themselves,

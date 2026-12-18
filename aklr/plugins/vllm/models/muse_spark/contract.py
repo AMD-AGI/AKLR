@@ -47,6 +47,13 @@ def _mxfp4_facts(shuffled: bool) -> tuple[LayoutFact, ...]:
     return tuple(LayoutFact(location="tensor_attr", name=n, expected_value=v) for n, v in facts.items())
 
 
+# The contract states the op as validation runs it: each rank computes the routes to its own experts and writes
+# zeros for the others. Where the ranks hold the next rank's experts beside w1 (_expert_replicas, a route with no
+# contract), a committed kernel shares a step's routed experts out along the ring at up to 512 rows: a rank then
+# writes zeros for some routes to its own experts and values for some to the next rank's, and the ranks' sum over
+# a route is what the contract's is. The vLLM route checks that at a row count's first call
+# (_expert_replicas.shared). The description and the outputs' text below are the schema files' text too, and
+# stay as they are until the replicas are an op's operands.
 MUSE_SPARK_MOE = OpContract(
     contract_id="muse_spark_moe@1.0",
     description=(

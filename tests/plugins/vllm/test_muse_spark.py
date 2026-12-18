@@ -420,7 +420,8 @@ def test_the_owned_experts_kernel_sizes_its_launches_for_every_route(path):
     """Its layout module (integer arithmetic only), read from the committed schema's own sources (the schema of
     rows that arrive pooled and the one of rows that arrive as MXFP4 each carry their kernel), at the row counts
     the schema declares: the routing kernel's grid takes every route pair once; the row tiles hold the rank's
-    routes however they fall on its experts; and the scratch regions are apart, each as large as what is indexed."""
+    routes however they fall on its experts; and the scratch regions are apart, each as large as what is indexed.
+    With the next rank's experts beside the rank's own the kernel has as many slots again."""
     schema = json.loads(path.read_text(encoding="utf-8"))
     sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
     rows = sorted(w["axes"]["n_tokens"] for w in schema["workloads"])
@@ -435,26 +436,32 @@ def test_the_owned_experts_kernel_sizes_its_launches_for_every_route(path):
         assert (
             (layout.route_grid(routes) - 1) * per_group < 2 * routes <= layout.route_grid(routes) * per_group
         )
-        tiles = layout.max_tiles(routes, experts)
-        # every route on one expert, spread evenly, and one route on all experts but the last
-        for counts in (
-            [routes] + [0] * (experts - 1),
-            [routes // experts] * experts,
-            [1] * (experts - 1) + [routes - experts + 1],
-        ):
-            assert sum(-(-count // layout.BM) for count in counts) <= tiles
-        offsets, total = layout.scratch(routes, pooled, inter, experts)
-        sizes = [
-            experts * 4,
-            experts * 2 * routes * 4,
-            tiles * 4,
-            tiles * 4,
-            4,
-            tiles * layout.BM * pooled // 2,
-            tiles * layout.BM * pooled // 32,
-            tiles * layout.BM * inter // 2,
-            tiles * layout.BM * inter // 32,
-        ]
-        ends = [offset + size for offset, size in zip(offsets, sizes, strict=True)]
-        assert offsets[0] == 0 and all(offset % 256 == 0 for offset in offsets)
-        assert all(end <= start for end, start in zip(ends, offsets[1:], strict=False)) and ends[-1] <= total
+        for slots in (experts, 2 * experts):
+            tiles = layout.max_tiles(routes, slots)
+            # every route on one expert, spread evenly, and one route on all experts but the last
+            for counts in (
+                [routes] + [0] * (slots - 1),
+                [routes // slots] * slots,
+                [1] * (slots - 1) + [routes - slots + 1],
+            ):
+                assert sum(-(-count // layout.BM) for count in counts) <= tiles
+            offsets, total = layout.scratch(routes, pooled, inter, slots)
+            sizes = [
+                slots * 4,
+                slots * 2 * routes * 4,
+                tiles * 4,
+                tiles * 4,
+                4,
+                tiles * layout.BM * pooled // 2,
+                tiles * layout.BM * pooled // 32,
+                tiles * layout.BM * inter // 2,
+                tiles * layout.BM * inter // 32,
+                layout.SLOT_MAP * 4,
+            ]
+            ends = [offset + size for offset, size in zip(offsets, sizes, strict=True)]
+            assert offsets[0] == 0 and all(offset % 256 == 0 for offset in offsets)
+            assert (
+                all(end <= start for end, start in zip(ends, offsets[1:], strict=False)) and ends[-1] <= total
+            )
+        # a step's slot of every expert of the group and of the always-masked entry
+        assert layout.SLOT_MAP >= 8 * experts + 1
