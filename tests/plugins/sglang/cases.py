@@ -670,6 +670,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3 sparse prefill: two requests of 300 rows, the second after a 78-token prefix, three blocks a row
+    PointSpec(
+        contract_id="minimax_sparse_prefill@1.0",
+        axes={
+            "n_rows": 600,
+            "batch": 2,
+            "n_offsets": 3,
+            "n_q_heads": 2,
+            "n_kv_heads": 1,
+            "head_dim": 16,
+            "topk": 3,
+            "n_slots": 1024,
+            "n_reqs": 3,
+            "max_context": 512,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "v_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "slot_ids": "int64",
+            "topk_idx": "int32",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "prefix_lens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"fresh": False},
+        layout_variant_name="row_major",
+    ),
     # QSA sparse decode: four rows over compressed blocks of four tokens, two query heads a KV head
     PointSpec(
         contract_id="qsa_sparse_decode@1.0",
