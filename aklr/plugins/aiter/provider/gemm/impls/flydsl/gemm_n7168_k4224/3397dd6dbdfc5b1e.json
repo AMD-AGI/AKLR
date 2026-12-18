@@ -64,16 +64,16 @@
         "m": 8
       },
       "accuracy": "passed",
-      "speedup": 1.12,
-      "microseconds": 10.5
+      "speedup": 1.112,
+      "microseconds": 10.7
     },
     {
       "axes": {
         "m": 12
       },
       "accuracy": "passed",
-      "speedup": 1.13,
-      "microseconds": 10.8
+      "speedup": 1.121,
+      "microseconds": 10.9
     },
     {
       "axes": {
@@ -81,7 +81,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.112,
-      "microseconds": 11.1
+      "microseconds": 11.2
     },
     {
       "axes": {
@@ -89,14 +89,14 @@
       },
       "accuracy": "passed",
       "speedup": 1.124,
-      "microseconds": 11.9
+      "microseconds": 12.0
     },
     {
       "axes": {
         "m": 32
       },
       "accuracy": "passed",
-      "speedup": 1.094,
+      "speedup": 1.101,
       "microseconds": 12.6
     },
     {
@@ -104,15 +104,15 @@
         "m": 40
       },
       "accuracy": "passed",
-      "speedup": 1.079,
-      "microseconds": 13.3
+      "speedup": 1.056,
+      "microseconds": 13.5
     },
     {
       "axes": {
         "m": 48
       },
       "accuracy": "passed",
-      "speedup": 1.069,
+      "speedup": 1.052,
       "microseconds": 14.0
     },
     {
@@ -120,32 +120,32 @@
         "m": 893
       },
       "accuracy": "passed",
-      "speedup": 1.144,
-      "microseconds": 54.2
+      "speedup": 1.121,
+      "microseconds": 55.3
     },
     {
       "axes": {
         "m": 2732
       },
       "accuracy": "passed",
-      "speedup": 1.189,
-      "microseconds": 136.0
+      "speedup": 1.178,
+      "microseconds": 139.0
     },
     {
       "axes": {
         "m": 9397
       },
       "accuracy": "passed",
-      "speedup": 1.05,
-      "microseconds": 414.0
+      "speedup": 1.047,
+      "microseconds": 420.0
     },
     {
       "axes": {
         "m": 16384
       },
       "accuracy": "passed",
-      "speedup": 0.955,
-      "microseconds": 688.0
+      "speedup": 0.961,
+      "microseconds": 691.0
     }
   ],
   "layout_variants": {

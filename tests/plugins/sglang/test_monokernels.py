@@ -408,3 +408,240 @@ def test_kimi_k3_s_kda_launch_takes_a_verify_step_of_whole_chains_on_sglang_1_0_
     layer = SimpleNamespace(self_attn=SimpleNamespace(attn=SimpleNamespace(layer_id=3)))
     step = SimpleNamespace(spec_info=SimpleNamespace(draft_token_num=8), ragged_verify_layout=ragged)
     assert kimik3_spec.front_step_reason(layer, step, 16) == reason
+
+
+def kimi_k3_moe(**changes):
+    """A Kimi-K3 MoE layer stand-in that meets every clause of ``latent_moe_falls_back``, with ``changes`` set over it:
+    a dotted name ("shared_experts.act_fn.beta") sets a field of a field."""
+    import torch
+
+    moe = SimpleNamespace(
+        _eligible_for_fused_front=True,
+        _front_fp32=False,
+        _front_w=torch.zeros(1, dtype=torch.bfloat16),
+        _front_sizes=(8, 4, 3),
+        experts=SimpleNamespace(num_experts=4),
+        shared_experts=SimpleNamespace(
+            down_proj=SimpleNamespace(weight=torch.zeros(2, 4, dtype=torch.bfloat16)),
+            act_fn=type("SituAndMul", (), {})(),
+        ),
+        moe_hidden_size=3,
+        num_shared_experts=2,
+        topk=object(),
+        routed_expert_norm=object(),
+        routed_expert_up_proj=SimpleNamespace(quant_method=type("UnquantizedLinearMethod", (), {})()),
+    )
+    moe.shared_experts.act_fn.beta, moe.shared_experts.act_fn.linear_beta = 4.0, 25.0
+    for name, value in changes.items():
+        *path, leaf = name.split(".")
+        target = moe
+        for part in path:
+            target = getattr(target, part)
+        setattr(target, leaf, value)
+    return moe
+
+
+@pytest.fixture
+def moe_stand_ins(monkeypatch, kimik3_spec):
+    """What ``moe_unmet`` reads from SGLang and from the K3 route, stood in for: the all-reduce fusion and the EP size;
+    a8w4's layout, the top-k's and the experts' clauses (``route_clauses``: their own tests are the route's). The
+    route's module stands in too, its latent_moe_falls_back set by a test."""
+    state = SimpleNamespace(
+        ar_fusion=False, ep_size=1, a8w4=True, topk_falls_back=False, experts_fall_back=False
+    )
+    monkeypatch.setattr(
+        kimik3_spec,
+        "route_clauses",
+        lambda: {
+            kimik3_spec.A8W4: lambda moe: not state.a8w4,
+            kimik3_spec.TOPK: lambda moe: state.topk_falls_back,
+            kimik3_spec.EXPERTS: lambda moe: state.experts_fall_back,
+        },
+    )
+    fusion = ModuleType("sglang.srt.layers.communication.k3_ar_fusion")
+    fusion.enabled = lambda: state.ar_fusion
+    communication = ModuleType("sglang.srt.layers.communication")
+    communication.k3_ar_fusion = fusion
+    runtime_context = ModuleType("sglang.srt.runtime_context")
+    runtime_context.get_parallel = lambda: SimpleNamespace(moe_ep_size=state.ep_size)
+    route = ModuleType("aklr.plugins.sglang.models.kimi_k3.api")
+    route.latent_moe_falls_back = lambda moe: False
+    for name, module in (
+        ("sglang.srt.layers.communication.k3_ar_fusion", fusion),
+        ("sglang.srt.layers.communication", communication),
+        ("sglang.srt.runtime_context", runtime_context),
+        ("aklr.plugins.sglang.models.kimi_k3.api", route),
+    ):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr("aklr.plugins.sglang.models.kimi_k3.api", route, raising=False)
+    state.route = route
+    return state
+
+
+_UNMET = [
+    ({"_eligible_for_fused_front": False}, "the fused front eligible"),
+    ({"_front_fp32": True}, "a bf16 front (_front_fp32 is set)"),
+    ({"_front_w": None}, "the merged front weight"),
+    ({"_front_sizes": (8, 4, 4)}, "the front's sizes (shared gate-up, experts, latent)"),
+    ({"num_shared_experts": None}, "shared experts"),
+    (
+        {"shared_experts.act_fn": type("GeluAndMul", (), {"beta": 4.0, "linear_beta": 25.0})()},
+        "SituAndMul on the shared experts",
+    ),
+    ({"shared_experts.act_fn.beta": 1.0}, "SiTU 4 / 25 on the shared experts"),
+    (
+        {"shared_experts.down_proj.weight": SimpleNamespace(shape=(2, 4), dtype="float16")},
+        "the shared down projection in the front's dtype",
+    ),
+    ({"routed_expert_norm": None}, "a routed expert norm"),
+    ({"routed_expert_up_proj": None}, "a latent up projection"),
+    (
+        {"routed_expert_up_proj": SimpleNamespace(quant_method=type("Fp8LinearMethod", (), {})())},
+        "an unquantized latent up projection",
+    ),
+]
+
+
+def test_kimi_k3_s_route_clauses_are_the_three_the_route_s_module_decides(kimik3_spec):
+    """The real seam, unpatched: the three clauses by name, each a check of the MoE (the route's own tests cover what
+    its helpers decide)."""
+    clauses = kimik3_spec.route_clauses()
+    assert set(clauses) == {kimik3_spec.A8W4, kimik3_spec.TOPK, kimik3_spec.EXPERTS}
+    assert all(callable(check) for check in clauses.values())
+
+
+def test_kimi_k3_s_moe_clause_check_names_nothing_for_a_moe_meeting_every_clause(kimik3_spec, moe_stand_ins):
+    assert kimik3_spec.moe_unmet(kimi_k3_moe()) == []
+
+
+@pytest.mark.parametrize("changes, named", _UNMET, ids=[named for _, named in _UNMET])
+def test_kimi_k3_s_moe_clause_check_names_the_clause_a_moe_does_not_meet(
+    kimik3_spec, moe_stand_ins, changes, named
+):
+    """SGLang 1.0.0's MoE on gfx950 has _front_fp32 set where 0.5.22's had not: the clause that stopped
+    --enable-amd-monokernel there is named in the error, and nothing else is."""
+    assert kimik3_spec.moe_unmet(kimi_k3_moe(**changes)) == [named]
+
+
+@pytest.mark.parametrize(
+    "field, value, named",
+    [
+        ("ar_fusion", True, "no K3 all-reduce fusion"),
+        ("ep_size", 2, "expert parallelism of 1"),
+        ("a8w4", False, "a8w4's gate-up-interleaved weights"),
+        ("topk_falls_back", True, "sigmoid routing with a bias over one group"),
+        ("experts_fall_back", True, "SiTU experts on aiter's fused_moe over MXFP4"),
+    ],
+)
+def test_kimi_k3_s_moe_clause_check_names_the_clauses_that_read_sglang_or_the_route(
+    kimik3_spec, moe_stand_ins, field, value, named
+):
+    setattr(moe_stand_ins, field, value)
+    assert kimik3_spec.moe_unmet(kimi_k3_moe()) == [named]
+
+
+def test_kimi_k3_s_moe_clause_check_names_the_clauses_a_layer_without_shared_experts_cannot_answer(
+    kimik3_spec, moe_stand_ins
+):
+    moe = kimi_k3_moe()
+    del moe.shared_experts
+    unmet = kimik3_spec.moe_unmet(moe)
+    assert [clause.split(" (not readable: AttributeError(")[0] for clause in unmet] == [
+        "the front's sizes (shared gate-up, experts, latent)",
+        "SituAndMul on the shared experts",
+        "SiTU 4 / 25 on the shared experts",
+        "the shared down projection in the front's dtype",
+    ]
+    assert all(" (not readable: AttributeError(" in clause for clause in unmet)
+
+
+def test_kimi_k3_s_moe_clause_check_names_a_clause_whose_sglang_module_is_missing(
+    monkeypatch, kimik3_spec, moe_stand_ins
+):
+    """An SGLang without the module a clause reads: the clause is named, the check does not raise."""
+    monkeypatch.setitem(sys.modules, "sglang.srt.runtime_context", None)
+    (unmet,) = kimik3_spec.moe_unmet(kimi_k3_moe())
+    assert unmet.startswith("expert parallelism of 1 (not readable: ModuleNotFoundError(")
+    (reason,) = kimik3_spec.layer_reasons(3, kimi_k3_moe_layer(kimi_k3_moe()))
+    assert reason.endswith(unmet)
+
+
+def test_kimi_k3_s_moe_clause_check_names_a_field_sglang_s_layer_lacks(kimik3_spec, moe_stand_ins):
+    moe = kimi_k3_moe()
+    del moe.moe_hidden_size
+    (unmet,) = kimik3_spec.moe_unmet(moe)
+    assert unmet.startswith(
+        "the front's sizes (shared gate-up, experts, latent) (not readable: AttributeError("
+    )
+
+
+def kimi_k3_moe_layer(moe):
+    """A Kimi-K3 layer stand-in that meets everything ``layer_reasons`` asks of the layer but its MoE."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels import kimik3
+
+    hidden, core = (
+        kimik3.HF_CONFIG["hidden_size"],
+        kimik3.HF_CONFIG["num_attention_heads"] * kimik3.HF_CONFIG["v_head_dim"] // 8,
+    )
+    o_proj = SimpleNamespace(
+        quant_method=type("UnquantizedLinearMethod", (), {})(),
+        weight=torch.zeros(hidden, core, dtype=torch.bfloat16),
+        bias=None,
+        reduce_results=False,
+    )
+    return SimpleNamespace(
+        self_attn=SimpleNamespace(o_proj=o_proj),
+        use_attn_residuals=True,
+        _ffn_writes_stream=True,
+        all_reduce_fusion=False,
+        _sp_moe=False,
+        mlp=moe,
+    )
+
+
+def test_kimi_k3_s_layer_takes_the_moe_front_sglang_1_0_0_runs_in_fp32(kimik3_spec, moe_stand_ins):
+    """On gfx950 with AITER SGLang 1.0.0 sets ``_front_fp32``: the launch computes its own front (the router's logits
+    in fp32, as that front gives them), so the layer is let through, and the shared route's own check
+    (api.latent_moe_falls_back, which says no to it) is not asked."""
+
+    def not_asked(moe):
+        raise AssertionError("the spec's gate is its own clauses")
+
+    moe_stand_ins.route.latent_moe_falls_back = not_asked
+    assert kimik3_spec.layer_reasons(3, kimi_k3_moe_layer(kimi_k3_moe(_front_fp32=True))) == []
+    assert kimik3_spec.moe_unmet(kimi_k3_moe(_front_fp32=True)) == [kimik3_spec.FRONT_FP32]
+
+
+_GATING = [(changes, named) for changes, named in _UNMET if named != "a bf16 front (_front_fp32 is set)"]
+
+
+@pytest.mark.parametrize("fp32_front", [False, True], ids=["bf16 front", "fp32 front"])
+@pytest.mark.parametrize("changes, named", _GATING, ids=[named for _, named in _GATING])
+def test_kimi_k3_s_layer_still_says_no_to_every_other_clause_of_the_moe(
+    kimik3_spec, moe_stand_ins, changes, named, fp32_front
+):
+    moe = kimi_k3_moe(_front_fp32=fp32_front, **changes)
+    (reason,) = kimik3_spec.layer_reasons(3, kimi_k3_moe_layer(moe))
+    assert reason.startswith("layer 3: needs the MoE as kimik3_post_attn takes it (the fused front, ")
+    assert reason.endswith(f"it does not hold: {named}")
+
+
+def test_kimi_k3_s_layer_reasons_name_every_clause_that_does_not_hold_but_the_fp32_front(
+    kimik3_spec, moe_stand_ins
+):
+    moe = kimi_k3_moe(_front_fp32=True, num_shared_experts=None, routed_expert_norm=None)
+    moe_stand_ins.ep_size = 2
+    (reason,) = kimik3_spec.layer_reasons(3, kimi_k3_moe_layer(moe))
+    assert reason.endswith("it does not hold: expert parallelism of 1, shared experts, a routed expert norm")
+    assert "_front_fp32" not in reason
+
+
+@pytest.mark.parametrize(
+    "states", [{"ar_fusion": True}, {"a8w4": False}, {"topk_falls_back": True}, {"experts_fall_back": True}]
+)
+def test_kimi_k3_s_layer_still_says_no_where_the_route_or_sglang_do(kimik3_spec, moe_stand_ins, states):
+    for field, value in states.items():
+        setattr(moe_stand_ins, field, value)
+    assert kimik3_spec.layer_reasons(3, kimi_k3_moe_layer(kimi_k3_moe(_front_fp32=True)))

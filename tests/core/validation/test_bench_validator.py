@@ -341,10 +341,10 @@ class TestPlan:
         assert plan.findings == ()
         assert plan.workloads[0].opponent.label == "baseline"
 
-    def test_a_kernel_for_other_hardware_is_the_platforms(self, repo: _Repo) -> None:
+    def test_a_kernel_for_other_hardware_is_skipped(self, repo: _Repo) -> None:
         (plan,) = repo.plans(None, repo.write(_schema(arch="gfx942"), "2"))
-        assert plan.workloads == ()
-        assert _codes(plan.findings) == ["platform_fault"]
+        assert (plan.workloads, plan.findings) == ((), ())
+        assert plan.skipped == "the kernel targets gfx942/MI300X, not this gfx950/MI355X"
 
     def test_a_kernel_whose_requires_this_environment_misses_is_skipped(self, repo: _Repo) -> None:
         (plan,) = repo.plans(None, repo.write(_schema(requires=">=99"), "2"))
@@ -648,7 +648,7 @@ class TestVerdict:
         ((path, why),) = report.skipped_schemas.items()
         assert path.endswith("0000000000000002.json")
         assert why.startswith("triton ")
-        assert "1 schemas skipped: kernel.requires" in report.console_lines()
+        assert "1 schemas skipped: kernel.requires or kernel.targets" in report.console_lines()
 
     @pytest.mark.parametrize(
         ("outcome", "codes", "status"),

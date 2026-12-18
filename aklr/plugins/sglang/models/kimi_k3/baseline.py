@@ -21,6 +21,18 @@ kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
 default), then the fused output gate.
 
+kimi_k3_moe_front_gemm: sglang 1.0.0's _k3_bf16_gemm on the fp32 MoE front: its ROCm routing
+(k3_bf16_gemm_hip: aiter's FlyDSL tile where aiter's bf16 GEMM table tunes the shape, which for Kimi-K3.1's
+6016 x 7168 front aiter's own table does; none at 129 to 512 rows), else torch.mm into the fp32 output it
+allocates (hipBLASLt on ROCm).
+
+kimi_k3_moe_fused_front: what sglang 1.0.0's ROCm decode path runs for the step: its fp32 front GEMM
+(kimi_k3_moe_front_gemm's baseline), then situ_and_mul, route_radix4 and the shared down GEMM
+(kimi_k3_moe_front_shared's).
+
+kimi_k3_moe_fused_front_sorted: that front, then the sort of the routes aiter's fused_moe makes for its BM = 16
+experts (moe_sorting, which also zeroes the experts' output).
+
 kimi_k3_dcp_verify_exchange: the asm cp round-robin verify's two masked_fill_s of the empty
 shards (_forward_verify_dcp), then dcp_a2a_lse_reduce on the DCP group (pack, the group's
 all-to-all on its pynccl communicator, LSE combine); gated, the o_proj wrapper's fused
@@ -32,12 +44,19 @@ import torch
 
 from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
 
+# the block of the sort aiter's fused_moe makes for its BM = 16 experts
+_AITER_SORT_BLOCK = 16
+
 __all__ = [
     "KimiK3DcpVerifyExchangeBaseline",
     "KimiK3LatentMoeBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
+    "KimiK3MoeFrontGemmBaseline",
+    "KimiK3MoeFrontSharedBaseline",
+    "KimiK3MoeFusedFrontBaseline",
+    "KimiK3MoeFusedFrontSortedBaseline",
 ]
 
 
@@ -230,6 +249,169 @@ class KimiK3MlaVerifyQBaseline(OpBaseline):
         if kernel_heads != heads:
             result = result.repeat(1, -(-kernel_heads // heads), 1)[:, :kernel_heads, :].contiguous()
         return {"q": result}
+
+
+class KimiK3MoeFrontGemmBaseline(OpBaseline):
+    def baseline(self, *, x, weight, out_dtype=None, out=None):
+        """_k3_bf16_gemm off an fp32 front, into the fp32 output it allocates: k3_bf16_gemm_hip (aiter's FlyDSL
+        tile for the shape, by aiter's bf16 GEMM table), and where that declines
+        torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)."""
+        from sglang.srt.models import kimi_k3
+
+        if out is None:
+            out = torch.empty((x.shape[0], weight.shape[0]), dtype=torch.float32, device=x.device)
+        if not kimi_k3._is_gfx95 or kimi_k3.k3_bf16_gemm_hip(x, weight, out) is None:
+            torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)
+        return {"out": out}
+
+
+class KimiK3MoeFrontSharedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_w2,
+        shared_out,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+    ):
+        """What sglang 1.0.0's _forward_fused_hip runs on its fp32 front output in decode: situ_and_mul on the
+        gate and up columns with the latent's bf16 cast riding it (_forward_shared_casting_routed), route_radix4's
+        kernel on the router columns (biased_grouped_topk_gpu), then the shared experts' down projection, the
+        _k3_bf16_gemm of the SiTU product; here writing the caller's outputs."""
+        from sglang.kernels.ops.activation import situ_and_mul
+        from sglang.kernels.ops.moe import moe_route_radix4
+        from sglang.srt.models import kimi_k3
+
+        si, latent_dim = shared_w2.shape[1], routed_input.shape[-1]
+        shared_act = shared_w2.new_empty((front.shape[0], si))
+        gate_up, logits, latent = front.split((2 * si, correction_bias.shape[0], latent_dim), dim=-1)
+        situ_and_mul(gate_up, shared_act, float(beta), float(linear_beta), (latent, routed_input))
+        moe_route_radix4.build().run(
+            logits,
+            correction_bias,
+            topk_weights,
+            topk_ids,
+            topk_ids.shape[-1],
+            float(routed_scaling_factor),
+            bool(renormalize),
+        )
+        down = kimi_k3._k3_bf16_gemm(shared_act, shared_w2, out=shared_out)
+        return {
+            "shared_out": down if shared_out is None else shared_out,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+        }
+
+
+class KimiK3MoeFusedFrontBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+    ):
+        """What sglang 1.0.0's _forward_fused_hip runs for the step on its ROCm decode path: the fp32 front GEMM
+        (_k3_bf16_gemm of the merged front weight), then situ_and_mul, route_radix4 and the shared down GEMM on
+        that front; here writing the caller's outputs."""
+        front = KimiK3MoeFrontGemmBaseline().baseline(x=x, weight=front_weight)["out"]
+        if shared_out is None:
+            shared_out = x.new_empty((x.shape[0], shared_w2.shape[0]))
+        return KimiK3MoeFrontSharedBaseline().baseline(
+            front=front,
+            correction_bias=correction_bias,
+            shared_w2=shared_w2,
+            shared_out=shared_out,
+            routed_input=routed_input,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+        )
+
+
+class KimiK3MoeFusedFrontSortedBaseline(KimiK3MoeFusedFrontBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        moe_out,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+        **_,
+    ):
+        """sglang 1.0.0's front for the step (KimiK3MoeFusedFrontBaseline), then the sort aiter's fused_moe makes
+        of that routing before its first stage where its BM = 16 kernels run the experts, by fused_moe's own call
+        (moe_sorting with the aux arrays, accumulating into the output it is handed: one launch below 75 rows,
+        two from 75, which also zero that output)."""
+        from aiter import fused_moe
+
+        outputs = super().baseline(
+            x=x,
+            front_weight=front_weight,
+            correction_bias=correction_bias,
+            shared_w2=shared_w2,
+            routed_input=routed_input,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+            shared_out=shared_out,
+        )
+        sort = fused_moe.moe_sorting(
+            outputs["topk_ids"],
+            outputs["topk_weights"],
+            correction_bias.shape[0],
+            moe_out.shape[1],
+            moe_out.dtype,
+            _AITER_SORT_BLOCK,
+            accumulate=True,
+            output_aux=fused_moe.AUX_SORT_OPUS,
+            output=moe_out,
+        )
+        sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids, moe_buf, m_indices, reverse_sorted = (
+            sort[:7]
+        )
+        return {
+            **outputs,
+            "moe_out": moe_buf,
+            "sorted_token_ids": sorted_ids,
+            "sorted_weights": sorted_weights,
+            "sorted_expert_ids": sorted_expert_ids,
+            "num_valid_ids": num_valid_ids,
+            "m_indices": m_indices,
+            "reverse_sorted": reverse_sorted,
+        }
 
 
 class _DcpGroup:

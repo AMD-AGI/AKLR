@@ -305,6 +305,8 @@ Keep `gl.exp` where a subnormal result is itself an output, or is divided by (x 
 - `v_exp_f32`: squaring `v_exp_f32(x · log2(e) / 2)` restores gradual underflow without a branch.
 - `v_log_f32` for `gl.log`'s 13 instructions: differs from `gl.log` in 27% of results *(field, E8)*; the Qwen3-Next GDN decode
   softplus uses it, its argument at least 1.
+- Softplus `log(1 + e^x)` is 0 in fp32 below x ≈ −16.6, where it is about e^x (a decay gate then stays 1): write
+  `log(u) · e^x / (u − 1)`, u = 1 + e^x, or e^x where u rounds to 1.
 
 Single-instruction asm `v_exp_f32`/`v_rcp_f32` took 1.045× the intrinsic's time (99% interval 1.018–1.072)
 *(field, E16)*, so a slowdown of 3% or more is not established; outputs matched.
@@ -349,11 +351,9 @@ before changing it for speed. Other options: [tuning.md](tuning.md) §9.
 - A run-time code-path switch (a DS512 kernel picking its MFMA shape from live rows) changed no bit in the tested
   calls *(field, E20)*; a switch between bodies across runs is untested.
 
-What a new kernel should do: under `bitwise`, no atomic split-K: fp32 partials to scratch, reduced in a fixed order, or
-one program per output ([../gemm/correctness.md](../gemm/correctness.md) §8). Under `bounded`, let atomics place work,
-keep float sums ordered anyway. A new tile or split count changes bits and stays correct: judge by the bound, and repeat
-a kernel with atomics or cross-wave races many more times yourself ([../gemm/correctness.md](../gemm/correctness.md)
-§8, §3).
+Under `bounded`, let atomics place work and keep float sums ordered. A new tile or split count changes bits and stays
+correct: judge by the bound, and repeat a kernel with atomics or cross-wave races many times
+([../gemm/correctness.md](../gemm/correctness.md) §8, §3).
 
 ## 9. Matching the reference beyond rounding points
 
@@ -372,8 +372,6 @@ a kernel with atomics or cross-wave races many more times yourself ([../gemm/cor
 - **Repeated selections must agree.** Where several programs recompute one routing choice, every copy must use the same
   rounding and tie rule: changing one side only made producer and consumer slots disagree on 12 of 13 inputs, and one
   wrong expert, on four near-tie inputs, moved the output 6–112 times as far as a missing rounding *(field, E21)*.
-- **Dead fp8 variants.** 12 kernels keep a 224 (240) group-maximum branch for FNUZ fp8; no op takes FNUZ: do not copy
-  them.
 
 ## 10. Pitfalls
 

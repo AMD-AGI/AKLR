@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from mono import plan, publish, report, runtime
+from mono import plan, publish, report, runtime, sweep
 from mono.config import DEFAULT_CONFIG
 
 PRO, ONLY, MUSE = "dsv4pro-fp4/mi355x/sglang", "dsv41flash-fp4/mi355x/sglang", "musespark-fp4/mi355x/vllm"
@@ -49,6 +49,11 @@ def measure(planned: Path, out: Path, tput: dict[str, dict[str, float | None]], 
                     "tput_per_gpu": value,
                     "p90_full_response_intvty": value / 2,
                 }
+            if value is None:
+                point["server_log_tail"] = [
+                    "Traceback (most recent call last):",
+                    "ValueError: no mono kernel",
+                ]
             point["measurement"] = {"launch": runtime.side_point(group, side)["launch"]}
             results["sides"][side]["point"] = point
         results["run"]["completed"] = completed
@@ -112,6 +117,35 @@ def test_report_sets_aklrs_mono_kernel_against_the_frameworks(tmp_path, planned)
     # the page shows how the sides' servers differ: their plugins, and nothing they share
     assert "- SGLANG_PLUGINS=sgl_amd_mono" in page and "+ SGLANG_PLUGINS=aklr" in page
     assert "  --tensor-parallel-size 8" in page and "+ --tensor-parallel-size 8" not in page
+    # a failed side's page shows its server log's last lines, where the cause is
+    muse = (tmp_path / "site" / group_dir(MUSE) / "index.html").read_text()
+    assert "Framework's mono kernel: server.log, its last 2 lines" in muse
+    assert "ValueError: no mono kernel" in muse and "server.log, its last" not in page
+    # a page copies each side's launch, a button a side
+    assert page.count('class="copy" data-copy=') == 2 * len(report.LANGS)
+
+
+def test_a_copied_launch_fills_the_recipes_placeholders():
+    launch = {
+        "env": {"B": "x y", "A": "1"},
+        "command": [
+            "python3",
+            "-m",
+            "sglang.launch_server",
+            "--model-path",
+            "${AGENTX_MODEL_PATH}",
+            "--port",
+            "${AGENTX_PORT}",
+        ],
+    }
+    assert report.launch_shell(launch, "org/model").split(" \\\n") == [
+        "A=1",
+        "B='x y'",
+        "python3",
+        "-m sglang.launch_server",
+        "--model-path org/model",
+        "--port 8000",
+    ]
 
 
 def publish_run(tmp_path, built: str, run_id: str, commit: str):
@@ -172,3 +206,18 @@ def test_publish_keeps_the_previous_state_in_history(tmp_path, planned):
     (past / "index.html").write_text("stale")
     assert publish.rerender_main([str(tmp_path / "section")]) == 0
     assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()
+
+
+def test_a_group_without_results_shows_why_its_job_saved_none(tmp_path, planned):
+    results = tmp_path / "results"
+    measure(planned, results, {PRO: {"baseline": 100.0, "aklr": 120.0}})
+    reports = tmp_path / "gpu-reports"
+    reports.mkdir()
+    (reports / "FAILED").write_text("The GPU pod p-1 was replaced during the tests\n")
+    assert sweep.summarize(results / group_dir(MUSE), 1, reports) == 1
+    built = rows(report.build(planned / "manifest.json", results, tmp_path / "site", "https://run"))
+    assert (built[MUSE]["status"], built[MUSE]["error"]) == (
+        "failed",
+        "The GPU pod p-1 was replaced during the tests",
+    )
+    assert built[GLM]["error"] == "the sweep saved no results"

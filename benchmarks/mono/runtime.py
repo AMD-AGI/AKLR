@@ -121,8 +121,10 @@ def main(argv: list[str] | None = None) -> int:
         execution, image_env = execution_identity(plan["serving"]["aklr"])
         hardware = observed_hardware()
         validate_hardware(hardware, plan["hardware"])
-        # The server and the client's tokenizer both read the pinned snapshot, whatever the hub's refs/main.
+        # The server and the client's tokenizer both read the one snapshot; the results record its revision.
         model_path = snapshot(plan["weights"], Path(args.hub))
+        weights = {**plan["weights"], "revision": model_path.name}
+        run["weights"] = weights
         host = host_settings(
             argparse.Namespace(work=work, model_path=str(model_path), duration=None), plan["serving"]["aklr"]
         )
@@ -166,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         measurement = {
             "environment_policy": ENVIRONMENT_POLICY,
             "server_image_env_sha256": execution["server_environment"]["defaults_sha256"],
-            "weights": plan["weights"],
+            "weights": weights,
             "model_path": str(model_path),
             "launch": point["launch"],
             "client_env": {**point["client_env"], **host["client_env_overrides"]},

@@ -21,6 +21,10 @@ SCHEMA = 1
 # The framework's own mono kernel with AKLR off, then AKLR's with AKLR on.
 SIDES = ("baseline", "aklr")
 MODES = {"baseline": "disabled", "aklr": "enabled"}
+# Why a group's sweep saved no results, where they would be: the SaFE job's own failure, which safe_gpu_job.py
+# leaves in FAILED (the pod replaced, the reports cut short) or NOT_RUN (no node took the pod).
+SWEEP_ERROR = "sweep_error.txt"
+JOB_REASONS = ("FAILED", "NOT_RUN")
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
@@ -39,8 +43,9 @@ def group_path(model: str, target: str, framework: str) -> Path:
 
 
 def group_config(config: dict, model_id: str, target_id: str, framework_id: str) -> dict:
-    """A group as AgentX defines it, with its known_failing side and reason when mono.yaml names one."""
-    group = model_config(config, model_id, target_id, framework_id)
+    """A group as AgentX defines it, with its known_failing side and reason when mono.yaml names one. Its weights
+    pin no revision: the pod loads the one copy the shared HF hub cache holds."""
+    group = model_config(config, model_id, target_id, framework_id, pinned=False)
     known = config["models"][model_id]["targets"][target_id]["frameworks"][framework_id].get("known_failing")
     if known is not None:
         valid = (

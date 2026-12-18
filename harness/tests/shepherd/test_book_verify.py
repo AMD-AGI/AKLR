@@ -575,3 +575,29 @@ def test_a_measured_number_the_change_adds_is_in_a_claim(bv, tmp_path, monkeypat
     # both ends of a range, a decimal after "speedup", an upper-case x, a time in the parentheses
     stated = "1.07–1.35× and 10 to 20%, speedup 1.07 at m 8, 1.2X, 1.07 (48.0 µs)"
     assert bv.measured(stated) == {"1.07–1.35×", "10to20%", "1.07", "1.2X", "1.07(48.0µs)"}
+
+
+def test_book_job_reads_only_the_returned_results_and_logs(tmp_path):
+    import io
+    import sys
+    import tarfile
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd/scripts"))
+    from safe.book import collect
+
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as archive:
+        for name in ("results.json", "test.log", "../outside.log", "manifest.json"):
+            member = tarfile.TarInfo(name)
+            member.size = 2
+            archive.addfile(member, io.BytesIO(b"{}"))
+        link = tarfile.TarInfo("escape.log")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "../outside.log"
+        archive.addfile(link)
+    (tmp_path / "outside.log").write_bytes(b"ok")
+    results = tmp_path / "reports"
+    results.mkdir()
+    collect(packed.getvalue(), results)
+    assert sorted(p.name for p in results.iterdir()) == ["results.json", "test.log"]
+    assert (tmp_path / "outside.log").read_bytes() == b"ok"

@@ -10,8 +10,11 @@ from pathlib import Path
 
 import pytest
 
-# harness/tests/forge_task/conftest.py -> harness/scripts
+# harness/tests/forge_task/conftest.py -> harness/scripts; harness, for the kernelforge package, and
+# harness/kernelforge, for kernel_agents
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+KERNELFORGE = Path(__file__).resolve().parents[2] / "kernelforge"
+sys.path += [str(KERNELFORGE.parent), str(KERNELFORGE)]
 
 from fake_aklr import install_aklr, schema_payload, write_schema
 

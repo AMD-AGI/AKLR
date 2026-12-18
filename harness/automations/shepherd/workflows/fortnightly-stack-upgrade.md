@@ -56,6 +56,7 @@ network:
   allowed: [python]
 
 checkout:
+  pull-request: false
   fetch-depth: 0
   fetch: ["upgrade-stack/*"]
 
