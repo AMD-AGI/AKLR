@@ -11,6 +11,7 @@ import fcntl
 import html
 import json
 import os
+import re
 import time
 import uuid
 from collections.abc import Iterator
@@ -55,16 +56,34 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(staging, path)
 
 
+# A relative path with a folder in it, not the tail of a longer path.
+_RELATIVE_FILE = re.compile(r"(?<![\w./+-])[\w.+-]+(?:/[\w.+-]+)+\.\w+")
+
+
+def _inside(root: Path, path: str) -> str:
+    """``path``, relative, as a file of the skill at ``root`` (from inside its folder, or from its repository as
+    ``.../<skill folder>/<path>``); empty when it names none."""
+    marker = f"{root.name}/"
+    for candidate in (path, path.rsplit(marker, 1)[1] if marker in path else ""):
+        if candidate and (root / candidate).is_file() and (root / candidate).resolve().is_relative_to(root):
+            return candidate
+    return ""
+
+
 def skill_reads(reads: list[str], skill_dirs: list[str]) -> list[str]:
-    """The files of the given skills among ``reads``, as ``<skill folder>/<path inside it>``."""
+    """The files of the given skills that a round's tool calls named (``reads``: paths, Bash commands), as
+    ``<skill folder>/<path inside it>``: an absolute path inside a skill, or a relative path with a folder in it that
+    is a file of a skill, as an agent reads from inside the skill's folder or from its repository."""
     found = set()
-    for read in reads:
-        path = Path(read).resolve()
-        for skill in skill_dirs:
-            root = Path(skill).resolve()
-            if root in path.parents:
-                found.add(f"{root.name}/{path.relative_to(root).as_posix()}")
-                break
+    roots = [Path(skill).resolve() for skill in skill_dirs]
+    for text in reads:
+        for root in roots:
+            for match in re.finditer(re.escape(str(root)) + r"/([\w./+-]*\w\.\w+)", text):
+                found.add(f"{root.name}/{match.group(1)}")
+            for match in _RELATIVE_FILE.finditer(text):
+                inside = _inside(root, match.group(0))
+                if inside:
+                    found.add(f"{root.name}/{inside}")
     return sorted(found)
 
 

@@ -212,6 +212,33 @@ def test_operator_messages_reach_the_next_round(workspace: Path, scripted):
     assert '"operator_message_consumed"' in events and "focus on m<=64" in events
 
 
+def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, tmp_path: Path, monkeypatch):
+    skill = tmp_path / "book"
+    (skill / "gemm").mkdir(parents=True)
+    for page in ("SKILL.md", "cases.md", "gemm/small_m.md"):
+        (skill / page).write_text("# page\n")
+    calls = [
+        ("Bash", {"command": f"cd {skill} && sed -n 1,40p gemm/small_m.md"}),
+        ("Read", {"file_path": str(skill / "cases.md")}),
+        ("Read", {"file_path": str(workspace / "kernel.py")}),
+    ]
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            for name, given in calls:
+                usage.add_from_message(SimpleNamespace(content=[SimpleNamespace(name=name, input=given)]))
+            return "read the book"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    assert _start(workspace, "--max-rounds", "1", "--skill-dir", str(skill)).exit_code == 0
+    events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
+    reads = next(event["skill_reads"] for event in events if event["type"] == "iteration_result")
+    assert reads == ["book/cases.md", "book/gemm/small_m.md"]
+
+
 def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted):
     (workspace / ".stop").touch()
     ran = _start(workspace)

@@ -138,12 +138,30 @@ Write no recommendation for later rounds; the loop appends what it measured.
 """
 
 
+class ToolInputs:
+    """What the agent's tool calls were given (a Bash command, a Read's path), noted as the SDK's messages pass on to
+    the run's usage: the engine's agent keeps only the paths of Read, Grep and Glob."""
+
+    def __init__(self, usage):
+        self.usage = usage
+        self.texts: list[str] = []
+
+    def add_from_message(self, message) -> bool:
+        content = getattr(message, "content", None)
+        for block in content if isinstance(content, list) else []:
+            given = getattr(block, "input", None)
+            if getattr(block, "name", None) and isinstance(given, dict):
+                self.texts.extend(value for value in given.values() if isinstance(value, str))
+        return self.usage.add_from_message(message)
+
+
 class RoundAgent:
     """The engine's flat agent, given the round's card, the operator's messages and its lesson file first; what it
     leaves outside the kernel's files is undone before the engine commits and checks the round."""
 
-    def __init__(self, inner, campaign: Campaign, choice: GpuChoice):
+    def __init__(self, inner, campaign: Campaign, choice: GpuChoice, tools: ToolInputs | None = None):
         self.inner = inner
+        self.tools = tools
         self.campaign = campaign
         self.choice = choice
         self.inbox = OperatorInbox(campaign.workspace)
@@ -173,6 +191,8 @@ class RoundAgent:
     async def __call__(self, kernel_path: str, history: str) -> str:
         number = self.loop.round_number(len(self.loop.results) + 1) if self.loop else 1
         self.reads_this_call, self.no_candidate_status, self.last_rewrite_reason = [], "", ""
+        if self.tools:
+            self.tools.texts.clear()
         if not await self.pick_card():
             self.no_candidate_status = STOPPED_WAITING
             return "stopped while every card of the pool was taken"
@@ -193,7 +213,10 @@ class RoundAgent:
         try:
             rationale = await self.inner(kernel_path, "\n".join([*lines, history]))
         finally:
-            self.reads_this_call = list(getattr(self.inner, "reads_this_call", []) or [])
+            self.reads_this_call = [
+                *(getattr(self.inner, "reads_this_call", []) or []),
+                *(self.tools.texts if self.tools else []),
+            ]
             self.no_candidate_status = str(getattr(self.inner, "no_candidate_status", "") or "")
             self.last_rewrite_reason = str(getattr(self.inner, "last_rewrite_reason", "") or "")
         undone = confine_edits(self.campaign, head, anchor)
@@ -378,8 +401,9 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
         pmc_environment={"AKLR_FORGE_PROFILE_RUN": "1"},
     )
     usage = UsageAccumulator()
-    inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=usage)
-    agent = RoundAgent(inner, campaign, settings.gpu)
+    tools = ToolInputs(usage)
+    inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=tools)
+    agent = RoundAgent(inner, campaign, settings.gpu, tools)
     loop = AklrIterationLoop(
         iter_config,
         ExperimentTracker(config.experiments_dir),
