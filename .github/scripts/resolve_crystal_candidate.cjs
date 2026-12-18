@@ -33,20 +33,16 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
 
   let sha;
   let number;
-  let hasGpuLabel = false;
   if (prInput) {
     number = Number(prInput);
     if (!/^[1-9][0-9]*$/.test(prInput) || !Number.isSafeInteger(number) || number > 2**31 - 1) {
       throw new Error('Invalid PR number.');
     }
     const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
-    hasGpuLabel = pr.labels.some(l => l.name === 'ci:gpu');
-    // Historical PRs labeled ci:gpu-direct qualify only through the classic GPU jobs checked below.
-    const hasLegacyGpuLabel = pr.labels.some(l => l.name === 'ci:gpu-direct');
     if (pr.state !== 'open' || pr.head.repo?.full_name !== repository ||
         pr.base.ref !== defaultBranch || !/^[0-9a-f]{40}$/.test(pr.head.sha) ||
-        !(hasGpuLabel || hasLegacyGpuLabel)) {
-      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu or ci:gpu-direct.');
+        !pr.labels.some(l => l.name === 'ci:gpu')) {
+      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu.');
     }
     sha = pr.head.sha;
   } else {
@@ -88,9 +84,6 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
     const gpuJobs = jobs.filter(j => j.name === caller || j.name === `${caller} / test`);
     if (!gpuJobs.length || gpuJobs.some(j => j.conclusion !== 'success')) {
       throw new Error('Native GPU tests and validation must run and pass.');
-    }
-    if (number && !hasGpuLabel && gpuJobs.some(j => j.name !== caller)) {
-      throw new Error('Reusable GPU test jobs require ci:gpu on the PR.');
     }
   }
   core.setOutput('sha', sha);
