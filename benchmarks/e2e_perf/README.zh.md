@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。workflow 包含 job 如下：
+[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。每个组按本次检出的 `stack.json` 选择对应框架的镜像，与其他 SaFE CI 任务共用两个 GPU 节点。workflow 包含 job 如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -26,16 +26,15 @@ flowchart TD
 
 ### 1.1 手动触发
 
-打开 [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main`。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
+打开 [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，可选择任意分支；只有 `main` 上的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
-| Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
+| Branch / Use workflow from | 默认分支 `main` | 要运行的分支；只有 `main` 会发布 |
 | `models` | `all` | `e2e.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `force` | `true`，勾选 | 测量所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
-| `gpu_priority` | `medium` | SaFE workload 优先级，`medium` 或 `high` |
 
 ### 1.2 通过 PR 标签触发
 
@@ -46,10 +45,11 @@ flowchart TD
 | PR 标签 `ci:e2e-perf-mi355x` | 白名单 reviewer 的 `/e2e-perf-mi355x` 评论所列模型的全部 target 与框架 | 否 | 否 |
 
 注意：
-- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 或 `ci:priority-high` 才会启动运行；后者会以 high 优先级重启运行。
+- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 e2e run，并启动新的 run。
 - 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/e2e-perf-mi355x` 开头，后面跟 `e2e.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`；只写 `/e2e-perf-mi355x all`（`all` 是唯一的名字）则选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。
+- 仅当仓库的 member、collaborator 或 owner 批准（approve）了 PR 当前的 head 提交后，sweep 才会运行；推送新提交后需要重新批准。批准本身不会触发运行：批准后需要 Re-run all jobs。
 
 ### 1.3 定时运行
 
@@ -145,7 +145,7 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | 自定义 YAML 路径；默认使用本目录的 `e2e.yaml` |
 | `plan` | `--models` / `--frameworks` | 逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填，要测量的 AKLR commit；计入 run key |
-| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 的 SaFE pod），负责测量的后端；计入 run key |
+| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 在 `aklr-gpu-<target>` runner 上的 sweep，如 `aklr-gpu-mi355x`），负责测量的后端；计入 run key |
 | `plan` | `--latest` | `site-data` 的 `e2e/latest.json`；文件不存在或为空视为尚无已发布结果 |
 | `plan` | `--force` | 测量所有选中的组，不跳过任何组 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |

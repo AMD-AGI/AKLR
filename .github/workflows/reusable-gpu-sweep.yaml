@@ -1,0 +1,349 @@
+name: '[Reusable] GPU Sweep'
+
+# The jobs of the daily GPU benchmarks e2e-perf-ci.yaml, accuracy-ci.yaml and mono-ci.yaml share: a scheduled run's
+# gate, the plan of the groups to sweep, one sweep job per group (reusable-gpu-benchmark.yaml) in its framework's
+# stack.json image on aklr-gpu-<target> (aklr-gpu-mi355x for mi355x), the report and its publication to site-data.
+# The caller keeps its name, triggers, concurrency and the PR label and schedule switch that start this; github is the
+# caller's context, so github.event.inputs holds a manual run's inputs.
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: The benchmarks package, e2e_perf, accuracy or mono
+        type: string
+        required: true
+      schedule-cron:
+        description: The repository variable with the cron a scheduled tick asks; empty for schedule-default
+        type: string
+        default: ''
+      schedule-default:
+        description: The cron a scheduled tick asks without schedule-cron
+        type: string
+        required: true
+      schedule-tick-minute:
+        description: The minute of the caller's hourly schedule tick
+        type: string
+        required: true
+      max-parallel:
+        description: How many groups sweep at a time, each on its own 8-GPU SaFE node
+        type: number
+        required: true
+      sweep-timeout-minutes:
+        description: The sweep job's timeout
+        type: number
+        required: true
+      sweep-minutes:
+        description: The sweep's own limit, below the job's, which leaves time to summarize and upload what it saved
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PACKAGE: ${{ inputs.package }}
+  # The package's site-data section, which also names its artifacts: e2e_perf's is e2e.
+  SECTION: ${{ inputs.package == 'e2e_perf' && 'e2e' || inputs.package }}
+
+jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ inputs.schedule-cron }}
+          SCHEDULE_DEFAULT: ${{ inputs.schedule-default }}
+          SCHEDULE_TICK_MINUTE: ${{ inputs.schedule-tick-minute }}
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
+  plan:
+    needs: schedule-gate
+    # A PR or manual run skips schedule-gate: a status function keeps that skip from skipping this.
+    if: >-
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' || needs.schedule-gate.outputs.due == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      count: ${{ steps.resolve.outputs.count }}
+      skipped: ${{ steps.resolve.outputs.skipped }}
+      images: ${{ steps.stack.outputs.images }}
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Check the caller's inputs
+        env:
+          MAX_PARALLEL: ${{ inputs.max-parallel }}
+          SWEEP_TIMEOUT: ${{ inputs.sweep-timeout-minutes }}
+          SWEEP_MINUTES: ${{ inputs.sweep-minutes }}
+        working-directory: .
+        run: |
+          if ! [[ $PACKAGE =~ ^(e2e_perf|accuracy|mono)$ && $MAX_PARALLEL =~ ^[1-9][0-9]*$ &&
+                  $SWEEP_MINUTES =~ ^[1-9][0-9]*$ && $SWEEP_TIMEOUT =~ ^[1-9][0-9]*$ ]] ||
+             (( SWEEP_MINUTES >= SWEEP_TIMEOUT )); then
+            echo "::error::Bad inputs: package $PACKAGE, max-parallel $MAX_PARALLEL," \
+              "sweep-minutes $SWEEP_MINUTES, which must be below sweep-timeout-minutes $SWEEP_TIMEOUT"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Read stack.json's images
+        # The sweep jobs' containers.
+        id: stack
+        run: |
+          images=$(python3 -c 'import json; from utils import image; print(json.dumps(image.ci_images()))')
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+      - name: Read main's allowlist
+        # Authorize against main, not the checked-out copy a PR or an older commit can carry.
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+      - name: Read the PR comments that may authorize the run
+        # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq '.[] | {user: .user.login, body: (.body // ""), url: .html_url}' | jq -s . > "$RUNNER_TEMP/pr-comments.json"
+      - name: Read the published run keys
+        # A missing file or branch means nothing is published yet; any other error fails the plan.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/$SECTION/latest.json?ref=site-data" \
+            > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            : > "$RUNNER_TEMP/latest.json"
+          fi
+      - name: Plan the changed groups
+        id: resolve
+        env:
+          # A manual run's inputs, as the caller declares them; other runs plan every group.
+          MODELS: ${{ github.event.inputs.models || 'all' }}
+          FRAMEWORKS: ${{ github.event.inputs.frameworks || 'all' }}
+          # Accuracy's manual mode; other runs, scheduled and PR ones too, take the plan's default, auto.
+          MODE: ${{ github.event.inputs.mode }}
+          # The plan's SaFE backend key; mono's plan has no such option.
+          GPU_RUNNER: ${{ env.PACKAGE != 'mono' && 'aklr-safe' || '' }}
+          # A PR run measures every requested group; it never publishes, so nothing to skip against.
+          FORCE: ${{ (github.event_name == 'pull_request' || github.event.inputs.force == 'true') && 'true' || '' }}
+          PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
+          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and a branch.
+          MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
+          ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
+        run: |
+          python3 -m "$PACKAGE" plan --models "$MODELS" --frameworks "$FRAMEWORKS" ${MODE:+--mode "$MODE"} \
+            --commit "$GITHUB_SHA" ${GPU_RUNNER:+--gpu-runner "$GPU_RUNNER"} \
+            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
+            ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
+            ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
+            ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
+            --out "$RUNNER_TEMP/plan"
+      - name: Read the planned images from their registry for SaFE
+        # A SaFE pod runs the pinned image itself and has no Docker to inspect it with.
+        if: steps.resolve.outputs.count != '0'
+        run: python3 -m "$PACKAGE" inspect-images --plan "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@v4
+        if: steps.resolve.outputs.skipped != 'true'
+        with:
+          name: ${{ env.SECTION }}-plan
+          path: ${{ runner.temp }}/plan/
+
+  sweep:
+    name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
+    needs: plan
+    # A status function, as plan's and report's: a PR or manual run skips schedule-gate, and that skip would skip this.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max-parallel }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/reusable-gpu-benchmark.yaml
+    with:
+      package: ${{ inputs.package }}
+      model: ${{ matrix.model }}
+      target: ${{ matrix.target }}
+      job-index: ${{ matrix.job_index }}
+      runner: aklr-gpu-${{ matrix.target }}
+      role: ${{ matrix.framework }}
+      image: ${{ fromJSON(needs.plan.outputs.images)[matrix.framework] }}
+      timeout-minutes: ${{ inputs.sweep-timeout-minutes }}
+      minutes: ${{ inputs.sweep-minutes }}
+
+  report:
+    needs: [plan, sweep]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    outputs:
+      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.SECTION }}-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.count != '0'
+        # No matching artifact is not an error; a failed download must not publish its groups as failed.
+        with:
+          pattern: ${{ env.SECTION }}-results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Render the swept groups and the index
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Accuracy judges each group against its reference, and its page names the run's event and ref.
+          EVENT_REF: ${{ env.PACKAGE == 'accuracy' && 'true' || '' }}
+        run: |
+          python3 -m "$PACKAGE" report --plan "$RUNNER_TEMP/plan/manifest.json" \
+            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL" \
+            ${EVENT_REF:+--event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF"}
+      - uses: actions/upload-artifact@v4
+        id: site_artifact
+        with:
+          name: ${{ env.SECTION }}-site
+          path: ${{ runner.temp }}/site/
+      - name: Check the planned groups
+        # The site is uploaded above, so publish still runs when this step fails.
+        # e2e: a PR run needs every group's every point measured with AKLR on and off; a scheduled or manual run
+        # passes unless no group has a matched pair, and its other groups only get a warning.
+        # accuracy: a fail verdict or a group whose run failed fails the run; a pending reference does not.
+        # mono: a PR run needs every planned side of every group measured (an AKLR-only group's status is partial:
+        # no comparison); a scheduled or manual run passes unless no group measured a side, and its other groups
+        # only get a warning.
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          manifest=$RUNNER_TEMP/site/manifest.json
+          case $PACKAGE in
+            e2e_perf)
+              jq -r '.groups[] | "\(.key): \(.status), \(.matched)/\(.expected // "—") matched"' "$manifest"
+              jq -r '.groups[] | select(.status != "ok")
+                | "::warning::\(.key): \(.status), \(.matched)/\(.expected // "—") matched"' "$manifest"
+              if [[ $EVENT == pull_request ]]; then
+                jq -e 'all(.groups[]; .report and .status == "ok")' "$manifest" > /dev/null
+              else
+                jq -e '(.groups | length) == 0 or any(.groups[]; .report and .matched > 0)' "$manifest" > /dev/null
+              fi
+              ;;
+            accuracy)
+              jq -r '.groups[] | "\(.key): \(.status)"' "$manifest"
+              jq -e 'all(.groups[]; .report and (.status | IN("error", "fail") | not))' "$manifest"
+              ;;
+            mono)
+              jq -r '.groups[] | "\(.key): \(.status)"' "$manifest"
+              jq -r '.groups[] | select(.complete | not) | "::warning::\(.key): \(.status)"' "$manifest"
+              if [[ $EVENT == pull_request ]]; then
+                jq -e 'all(.groups[]; .report and .complete)' "$manifest" > /dev/null
+              else
+                jq -e '(.groups | length) == 0 or any(.groups[]; .report and .status != "failed")' "$manifest" > /dev/null
+              fi
+              ;;
+          esac
+
+  # Every result on the site comes from main: a PR run only uploads its site artifact. The bot's environment,
+  # e2e-perf-bot (e2e and mono) or accuracy-bot, holds its App key and deploys only from main; site.yaml then
+  # deploys site-data to Pages after the caller completes.
+  publish:
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' ||
+           github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true') }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.package == 'accuracy' && 'accuracy' || 'e2e-perf' }}-bot
+    timeout-minutes: 15
+    # Writes use the App token, not GITHUB_TOKEN. No concurrency group: a group keeps one pending job and
+    # would cancel a queued publish; commit_site_data.sh rebuilds on the new tip when its push is rejected.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that this run measured a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.SECTION }}-site
+          path: ${{ runner.temp }}/site
+      # The environment's secrets: a called workflow's job reads them from its own environment.
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: >-
+            ${{ env.PACKAGE == 'accuracy' && secrets.AKLR_ACCURACY_BOT_APP_ID ||
+                env.PACKAGE != 'accuracy' && secrets.AKLR_E2E_PERF_BOT_APP_ID || '' }}
+          private-key: >-
+            ${{ env.PACKAGE == 'accuracy' && secrets.AKLR_ACCURACY_BOT_PRIVATE_KEY ||
+                env.PACKAGE != 'accuracy' && secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY || '' }}
+          permission-contents: write
+      - name: Replace this run's groups in site-data
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: >-
+            ${{ env.PACKAGE == 'accuracy' && vars.AKLR_ACCURACY_BOT_LOGIN ||
+                env.PACKAGE != 'accuracy' && vars.AKLR_E2E_PERF_BOT_LOGIN || '' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash ../.github/scripts/commit_site_data.sh "$SECTION" \
+            "$SECTION: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
+            python3 -m "$PACKAGE" publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
+            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

@@ -1,0 +1,150 @@
+name: '[Reusable] GPU Benchmark'
+
+# One group's sweep for reusable-gpu-sweep.yaml, in a job container of the image on a runner labelled <runner>:
+# an 8-GPU machine of the group's target, e.g. aklr-gpu-mi355x.
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: The benchmarks package, e2e_perf, accuracy or mono
+        type: string
+        required: true
+      model:
+        description: The group's model id
+        type: string
+        required: true
+      target:
+        description: The group's target id
+        type: string
+        required: true
+      job-index:
+        description: The group's index in the plan, which names its results artifact
+        type: number
+        required: true
+      runner:
+        description: The runner's label
+        type: string
+        required: true
+      role:
+        description: The group's framework, sglang or vllm
+        type: string
+        required: true
+      image:
+        description: The <role>_image stack.json pins, which the plan must run
+        type: string
+        required: true
+      timeout-minutes:
+        description: The job's timeout
+        type: number
+        required: true
+      minutes:
+        description: The sweep's own limit, below the job's, which leaves time to summarize and upload what it saved
+        type: number
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PACKAGE: ${{ inputs.package }}
+  # The package's site-data section, which also names its artifacts: e2e_perf's is e2e.
+  SECTION: ${{ inputs.package == 'e2e_perf' && 'e2e' || inputs.package }}
+
+jobs:
+  benchmark:
+    # The image on one 8-GPU node, with the node's HF hub cache.
+    runs-on: ${{ inputs.runner }}
+    container:
+      image: ${{ inputs.image }}
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      volumes:
+        - /mnt/hf_cache:/mnt/hf_cache:ro
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    env:
+      GROUP: models/${{ inputs.model }}/targets/${{ inputs.target }}/frameworks/${{ inputs.role }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Find the temporary directory
+        # In a job container runner.temp is the host's path; the step's RUNNER_TEMP is the container's.
+        id: temp
+        run: echo "dir=$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.SECTION }}-plan
+          path: ${{ steps.temp.outputs.dir }}/plan
+      # Weights come from Crusoe's shared HF hub cache (`module load hfc`), read-only on every node.
+      - name: Install AKLR and sweep the group
+        id: sweep
+        # The checkout's root: scripts/install_aklr.sh installs it.
+        working-directory: .
+        env:
+          FRAMEWORK_ID: ${{ inputs.role }}
+          IMAGE: ${{ inputs.image }}
+          MINUTES: ${{ inputs.minutes }}
+          # e2e_perf and accuracy measure in this container; mono's sweep has no such option.
+          IN_CONTAINER: ${{ env.PACKAGE != 'mono' && '--in-container' || '' }}
+          HF_HUB_CACHE: /mnt/hf_cache
+          HF_HUB_OFFLINE: '1'
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          export TMPDIR=$state
+          plan=$RUNNER_TEMP/plan/$GROUP
+          out=$RUNNER_TEMP/results/$GROUP
+          mkdir -p "$out"
+          # The planned image and the AITER to install: e2e's and accuracy's recipe, or mono's framework, names it.
+          planned=$(python3 -c 'import json, sys; plan = json.load(sys.stdin)
+          print(plan["image"]["run"], (plan.get("recipe") or plan["framework"]).get("aiter") or "image")' < "$plan/plan.json")
+          read -r image aiter <<< "$planned"
+          # The planned image is the job container's.
+          if [[ $image != "$IMAGE" ]]; then
+            echo "::error::The planned image $image is not $IMAGE"
+            exit 1
+          fi
+          # The checkout of the measured commit, before the install adds its files.
+          dirty=false
+          [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
+          export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$plan/execution.json
+          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$aiter" 2>&1 | tee "$out/install.log"
+          set -a; . "$state/cache/aklr.env"; set +a
+          cd benchmarks
+          timeout --kill-after=60s "${MINUTES}m" python3 -m "$PACKAGE" sweep ${IN_CONTAINER:+"$IN_CONTAINER"} \
+            --plan "$plan/plan.json" --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID"
+      - name: Summarize the SaFE sweep
+        # Also after the sweep's timeout or a cancellation: its partial results are summarized and uploaded too.
+        if: always() && steps.sweep.outcome != 'skipped'
+        env:
+          CODE: ${{ steps.sweep.outcome == 'success' && '0' || '1' }}
+          OUTCOME: ${{ steps.sweep.outcome }}
+        run: |
+          out=$RUNNER_TEMP/results/$GROUP
+          if [[ $PACKAGE != mono ]]; then
+            exec python3 -m "$PACKAGE" sweep --summarize "$CODE" --out "$out"
+          fi
+          # AIPerf's per-request and time-series exports stay behind (its server metrics alone run to 500 MB at
+          # 1800 s); its summaries, the point's results and the logs are uploaded.
+          find "$RUNNER_TEMP/results" -path '*/aiperf_artifacts/*' \( -name 'profile_export.jsonl' \
+            -o -name '*_timeslices.*' -o -name 'server_metrics_export.*' \) -delete
+          # Why a failed group has no results, which the summary and the group's page show only when it has none.
+          if [[ $OUTCOME != success ]]; then
+            last=$(tail -n 1 "$out/install.log" 2> /dev/null) || last='none, the step stopped before the install'
+            mkdir -p "$RUNNER_TEMP/gpu-reports"
+            echo "The sweep step ended in $OUTCOME before it saved results.json; install.log's last line: $last" \
+              > "$RUNNER_TEMP/gpu-reports/FAILED"
+          fi
+          python3 -m mono sweep --summarize "$CODE" --reports "$RUNNER_TEMP/gpu-reports" --out "$out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.SECTION }}-results-${{ inputs.job-index }}
+          path: ${{ steps.temp.outputs.dir }}/results/
+          if-no-files-found: ignore

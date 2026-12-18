@@ -52,48 +52,40 @@ kernel against it.
 
 ## GPU CI runners
 
-The `aiter-test`, `sglang-test` and `vllm-test` jobs use exactly one backend per workflow
-run, after the lint/audit job passes:
+The `aiter-test`, `sglang-test` and `vllm-test` jobs run on one GPU runner label per workflow
+run, after the lint/audit job passes. Labels follow `aklr-gpu-<gpu_type>`:
 
-| Trigger | Backend |
+| Trigger | GPU runner |
 | --- | --- |
-| PR with `ci:gpu` | `aklr-safe`: submit GPU workloads through the existing SaFE API |
-| PR with `ci:gpu-direct` | `aklr-gpu`: execute tests in Docker on the runner, without SaFE |
-| PR with both labels | `aklr-gpu` only; the direct label takes precedence |
-| PR with neither label | Skip GPU tests |
-| Push to `main` | `aklr-safe` (existing default) |
-| Manual run | Choose `aklr-safe` or `aklr-gpu` in the `gpu_runner` dropdown; defaults to SaFE |
+| PR with `ci:gpu` (and, on SaFE-backed runners, an approval of its current head) | `aklr-gpu-mi355x` |
+| PR without `ci:gpu` | Skip GPU tests |
+| Push to `main` | `aklr-gpu-mi355x` |
+| Manual run, on any branch | Choose the GPU machine type in the `gpu_runner` dropdown; defaults to `aklr-gpu-mi355x` |
 
 Selection is defined in `.github/workflows/ci.yaml`. Adding or removing a label restarts the PR
 workflow and cancels its previous run.
-To switch a direct PR run back to SaFE, remove `ci:gpu-direct` and keep `ci:gpu`.
 
-SaFE workloads carry a priority; `aklr-gpu` has none:
+GPU jobs pass the runner label and the image pinned in the checkout's `stack.json` to a
+reusable workflow as `runner` and `image`. It sets `runs-on` and `container.image` for each job.
+On SaFE-backed runners, GitHub assigns the job to a single-use CPU runner whose container hook
+starts the requested image on one SaFE GPU node. Up to two jobs can run concurrently.
 
-| Trigger | SaFE priority |
-| --- | --- |
-| PR with `ci:gpu` | medium |
-| PR with `ci:gpu` and `ci:priority-high` | high |
-| Push to `main` | high: its run takes the published measurements |
-| Manual run | Choose in the `gpu_priority` dropdown; defaults to medium |
+On SaFE-backed runners, the SaFE controller checks for approval of the current PR head by a member,
+collaborator or owner before accepting GPU jobs. Apply the GPU label after approval. If jobs are
+already queued when the review arrives, cancel that run and choose **Re-run all jobs**. Each new
+push needs a fresh approval. Only `main` publishes measurements.
 
-`ci:priority-high` alone starts no GPU job. It stays on the PR, so every later push runs at high
-too: remove it once the urgent run is done.
-It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always runs on SaFE, to
-high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
-Scheduled e2e perf runs stay at medium.
+Any third-party or local GPU host can serve these jobs by registering a self-hosted runner with
+the same label, such as `aklr-gpu-mi355x`; it needs no separate label. The runner needs Linux,
+Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`), network access to the images in
+`stack.json`, and enough local disk for image pulls, source copies and builds. Docker must run on
+the runner host. Dedicate the visible GPUs to this runner: each test container uses its visible
+devices, and multiple runner services on the same GPU host would run competing tests. One runner
+service executes one job at a time. The three test jobs may run in parallel when multiple runners
+are available.
 
-An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
-network access to the images in `stack.json`, and enough local disk for image pulls, source
-copies and builds. Docker must run on the runner host. Dedicate the visible GPUs to this
-runner: each test container uses its visible devices, and multiple runner services on the
-same GPU host would run competing tests. One runner service executes one job at a time.
-The three test jobs may run in parallel when multiple runners are available.
-
-The local container receives only the test environment variables and a copy of the checkout.
-Its per-stage timeout is unchanged, failing tests still upload reports, and the final cleanup
-step removes the job's container. This does not change the separate AgentX workflow.
-There is no automatic fallback between backends when the selected runners are busy or offline.
+GitHub Actions manages the local job container and its checkout. Failing tests still upload reports.
+There is no automatic fallback between runner labels when the selected runners are busy or offline.
 
 For PRs changing only kernel schemas under `aklr/plugins/aiter` (optionally with Markdown case
 notes under `harness/skills/kernel-optimization-book/cases/`), AITER's GPU baseline/reference comparison

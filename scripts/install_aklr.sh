@@ -30,29 +30,7 @@ export AKLR_COMPAT_PATCHES_STRICT=1
 # AKLR alone.
 if [[ $aiter == stack ]]; then
   export AITER_JIT_DIR="$cache/aiter-jit"
-  stack_aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
-  image_triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
-  # pip keeps an installed amd-aiter of stack.json's version, whatever it was built from (vLLM 0.35.0's wheel is
-  # 0.1.30.post2, as stack.json's commit): the image's goes first.
-  python3 -m pip uninstall -y amd-aiter
-  AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$stack_aiter"
-  triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
-  [[ $triton == "$image_triton" ]] || { echo "The image's Triton $image_triton became $triton" >&2; exit 1; }
-  STACK_AITER=$stack_aiter python3 - <<'PY'
-import json
-import os
-from importlib.metadata import distribution, version
-from pathlib import Path
-
-import aiter
-
-dist = distribution("amd-aiter")
-installed = Path(dist.locate_file("aiter/__init__.py")).resolve()
-assert Path(aiter.__file__).resolve() == installed, aiter.__file__
-commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-assert commit == os.environ["STACK_AITER"], commit
-print("amd-aiter", version("amd-aiter"), "at", installed, "; flydsl", version("flydsl"))
-PY
+  bash "$root/scripts/install_aiter.sh" "$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')"
   # stack.json's AITER comes without built modules and builds each at its first call, on as many jobs as the
   # cgroup's free memory holds. A server builds most while it loads; module_deepgemm_opus it first calls at
   # concurrency 8, when Kimi-K3 on vLLM has pinned the pod's memory: one job, 1,207 s inside a step, past vLLM's

@@ -192,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     if (args.manual_actor is None) != (args.manual_ref is None):
         parser.error("--manual-actor and --manual-ref go together")
     try:
-        check_manual_trigger(args, NAME)
+        check_manual_trigger(args, NAME, branches=True)
         if args.pr_comments is not None:
             note, skip = apply_pr_scope(args, COMMAND, "accuracy", list(load_config(args.config)["models"]))
             summarize(note)

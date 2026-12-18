@@ -347,12 +347,21 @@ def test_the_read_of_a_snapshot_stops_at_its_budget(tmp_path):
         mapping.close()
 
 
-def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):
+@pytest.mark.parametrize(
+    ("actor", "ref", "code"),
+    [
+        ("mallory", "refs/heads/main", 1),
+        ("alice", "refs/heads/main", 0),
+        # A branch other than main is planned too; it never publishes. A tag is not a branch.
+        ("alice", "refs/heads/feature", 0),
+        ("alice", "refs/tags/v1", 1),
+    ],
+)
+def test_manual_runs_need_an_allowlisted_reviewer(tmp_path, actor, ref, code):
     allowlist = tmp_path / "allowlist.yaml"
     allowlist.write_text("reviewers: [alice]\n")
     argv = ["--commit", COMMIT, "--out", str(tmp_path / "plan"), "--allowlist", str(allowlist)]
-    assert plan.main([*argv, "--manual-actor", "mallory", "--manual-ref", "refs/heads/main"]) == 1
-    assert plan.main([*argv, "--manual-actor", "alice", "--manual-ref", "refs/heads/main"]) == 0
+    assert plan.main([*argv, "--manual-actor", actor, "--manual-ref", ref]) == code
 
 
 @pytest.mark.parametrize(
@@ -466,38 +475,78 @@ def e2e_workflow():
     )
 
 
+def sweep_workflow():
+    """The jobs every GPU sweep CI calls: github and its event inputs are the caller's."""
+    return yaml.safe_load(
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/reusable-gpu-sweep.yaml").read_text()
+    )
+
+
+def benchmark_workflow():
+    """One group's sweep, which reusable-gpu-sweep.yaml calls per group."""
+    return yaml.safe_load(
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/reusable-gpu-benchmark.yaml").read_text()
+    )
+
+
 def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     workflow = e2e_workflow()
     assert workflow[True]["pull_request"] == {
         "branches": ["main"],
         "types": ["opened", "synchronize", "reopened", "labeled"],
     }
-    gate = workflow["jobs"]["plan"]["if"]
+    job = workflow["jobs"]["e2e-perf"]
+    gate = job["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("'ci:e2e-perf-mi355x'") == 2
-    # Adding ci:priority-high restarts the run at high.
-    priority = "github.event.label.name == 'ci:priority-high')"
-    assert priority in " ".join(gate.split())
-    assert priority in " ".join(workflow["concurrency"]["group"].split())
-    assert "'ci:priority-high') && 'high'" in workflow["env"]["AKLR_GPU_PRIORITY"]
-    assert workflow["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
-    steps = workflow["jobs"]["plan"]["steps"]
+    assert "vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true'" in gate
+    assert job["uses"] == "./.github/workflows/reusable-gpu-sweep.yaml" and "secrets" not in job
+    assert job["with"]["package"] == "e2e_perf"
+    assert (job["with"]["max-parallel"], job["with"]["sweep-minutes"]) == (4, 960)
+    shared = sweep_workflow()
+    # The scale sets have no priority: ci:priority-high neither starts nor restarts the run.
+    assert "ci:priority-high" not in gate and "ci:priority-high" not in workflow["concurrency"]["group"]
+    assert "AKLR_GPU_PRIORITY" not in str(workflow) + str(shared)
+    assert job["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
+    assert shared["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
+    steps = shared["jobs"]["plan"]["steps"]
     comments = next(
-        step for step in steps if step.get("name") == "Read the PR comments that may authorize e2e perf"
+        step for step in steps if step.get("name") == "Read the PR comments that may authorize the run"
     )
+    assert comments["if"] == "github.event_name == 'pull_request'"
     assert "issues/$PR_NUMBER/comments" in comments["run"] and "--paginate" in comments["run"]
     allowlist = next(step for step in steps if step.get("name") == "Read main's allowlist")
     assert allowlist["if"] == "github.event_name != 'schedule'"
     resolve = next(step for step in steps if step.get("id") == "resolve")
     assert '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
-    publish = workflow["jobs"]["publish"]["if"]
+    publish = shared["jobs"]["publish"]["if"]
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
+    sweep = shared["jobs"]["sweep"]
+    assert sweep["uses"] == "./.github/workflows/reusable-gpu-benchmark.yaml"
+    # aklr-gpu-<target> (aklr-gpu-mi355x for mi355x) runs each group in its framework's stack.json image.
+    assert (sweep["with"]["runner"], sweep["with"]["role"]) == (
+        "aklr-gpu-${{ matrix.target }}",
+        "${{ matrix.framework }}",
+    )
+    assert sweep["with"]["image"] == "${{ fromJSON(needs.plan.outputs.images)[matrix.framework] }}"
+    stack = next(step for step in shared["jobs"]["plan"]["steps"] if step.get("id") == "stack")
+    assert "image.ci_images()" in stack["run"]
+    # No runner setup secret reaches the GPU job.
+    assert "secrets" not in sweep and "secrets." not in str(benchmark_workflow())
+    benchmark = benchmark_workflow()["jobs"]["benchmark"]
+    assert benchmark["runs-on"] == "${{ inputs.runner }}"
+    assert benchmark["container"]["image"] == "${{ inputs.image }}"
+    assert benchmark["container"]["volumes"] == ["/mnt/hf_cache:/mnt/hf_cache:ro"]
+    # Artifact actions run in the job container: its RUNNER_TEMP, not runner.temp, the host's.
+    assert "runner.temp" not in str(benchmark)
+    run = next(step for step in benchmark["steps"] if step.get("id") == "sweep")
+    assert run["env"]["IMAGE"] == "${{ inputs.image }}" and '$image != "$IMAGE"' in run["run"]
 
 
 def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
     """A PR or manual run skips schedule-gate; without a status function the sweep inherits that skip."""
-    sweep = " ".join(e2e_workflow()["jobs"]["sweep"]["if"].split())
+    sweep = " ".join(sweep_workflow()["jobs"]["sweep"]["if"].split())
     assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
@@ -506,5 +555,5 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
     assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
-    assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
+    assert "format('e2e-perf-branch-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

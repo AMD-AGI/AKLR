@@ -6,7 +6,7 @@ This guide covers the AKLR daily end-to-end performance pipeline, GitHub trigger
 
 ## 1. GitHub Runner Pipeline
 
-[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
+[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. Each group runs in the framework image pinned by the checked-out `stack.json`. The SaFE runners share two GPU nodes. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -26,16 +26,15 @@ flowchart TD
 
 ### 1.1 Manual Trigger
 
-Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main`. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
+Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, from any branch; only a run from `main` publishes. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
 
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
-| Branch / Use workflow from | Default branch, `main` | Must be `main`; other branches fail the plan |
+| Branch / Use workflow from | Default branch, `main` | The branch to run; only `main` publishes |
 | `models` | `all` | Model IDs in `e2e.yaml`, comma-separated, such as `glm52-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
 | `force` | `true`, checked | Measure every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the measured groups on the site with this run's results (section 1.4) |
-| `gpu_priority` | `medium` | SaFE workload priority, `medium` or `high` |
 
 ### 1.2 Trigger with a PR Label
 
@@ -47,10 +46,11 @@ For a PR from a branch in this repository targeting `main`, add **`ci:e2e-perf-m
 
 Notes:
 
-- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x` or `ci:priority-high`; the latter restarts the run at high priority.
+- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x`.
 - Pushing new commits while keeping the label cancels that PR's running or queued e2e run and starts a new one.
 - A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf-mi355x` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`; `/e2e-perf-mi355x all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`, so a PR that edits the list takes effect only after it merges.
+- The sweep runs only once a member, collaborator or owner of the repository has approved the PR's current head commit; a new push needs a new approval. An approval does not start a run: re-run all jobs after approving.
 
 ### 1.3 Scheduled Runs
 
@@ -146,7 +146,7 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
 | `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to measure; part of the run key |
-| `plan` | `--gpu-runner` | `aklr-gpu` (default, the Docker sweep) or `aklr-safe` (CI's SaFE pods): the backend that measures; part of the run key |
+| `plan` | `--gpu-runner` | `aklr-gpu` (default, the Docker sweep) or `aklr-safe` (CI's sweep on `aklr-gpu-<target>` runners, e.g. `aklr-gpu-mi355x`): the backend that measures; part of the run key |
 | `plan` | `--latest` | `site-data` `e2e/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Measure every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |

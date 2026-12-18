@@ -56,7 +56,7 @@ Select **Actions → Crystal Correctness Qualification → Run workflow** using
 - Leave `pull_request` and `commit_sha` empty to test the merged `main` commit
   captured at dispatch.
 - Enter an open same-repository PR number for an optional pre-merge test. The PR
-  must carry `ci:gpu` or `ci:gpu-direct` and have successful native GPU CI for
+  must carry `ci:gpu` and have successful native GPU CI for
   its exact head. The workflow rechecks the PR head before submission.
 - Enter a full commit SHA to recheck a release candidate already on `main`.
   The workflow verifies that it is an ancestor of the captured main head and
