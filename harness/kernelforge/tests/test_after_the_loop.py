@@ -86,6 +86,15 @@ def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: 
     assert git(finished, "rev-parse", "--verify", "forge-history")
 
 
+def test_finalize_hands_what_breaks_the_style_rules_to_the_next_review(finished: Path, review, git):
+    review += ["# Tiles halved:\n# m=8 went\n# from 1.0 ms\n# to 0.5 ms.\n" + FASTER, FASTER_DOCUMENTED]
+    ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])
+    assert ran.exit_code == 0, ran.output
+    rounds = json.loads((finished / "forge_experiments" / "finalize.json").read_text())["review"]["rounds"]
+    assert "[block] a comment block of 4 lines" in " ".join(rounds[0]["style"]) and rounds[1]["style"] == []
+    assert "Style: clean." in git(finished, "log", "-1", "--format=%B")
+
+
 def test_finalize_discards_a_review_that_breaks_the_kernel(finished: Path, review):
     review.append(BROKEN)
     ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])

@@ -24,6 +24,7 @@ from pathlib import Path
 from kernelforge.utils.ablation import MIN_FLOOR, load_ablation, pricing_text
 from kernelforge.utils.agent_session import AgentRuntime, run_session
 from kernelforge.utils.campaign import Campaign, read_json, write_atomic
+from kernelforge.utils.style_gate import MAX_COMMENT_SHARE, style_findings
 from kernelforge.utils.timing import (
     MAX_PAIRS,
     MIN_MARGIN,
@@ -54,12 +55,13 @@ DELIVERY_RULES = """Delivery rules (a reviewer rejects the change if any one is 
    arm, alternative path kept for later, commented-out code or probe. In traced kernel code (FlyDSL, Triton) a name
    only the traced body reads is used: search the file before deleting an "unused" name, and run the driver after.
 2. Reuse. No private copy of a helper the kernel's library or repository already has.
-3. Comments. English; why, not what; at most 3 lines per block, docstrings included; no measured numbers, dates,
-   iteration numbers or change logs (they go in your report, which becomes the commit message).
+3. Comments. English; why, not what; at most 3 lines per block, docstrings included; at most {share:.0%} of the lines
+   the change adds; no measured numbers, dates, iteration numbers or change logs (they go in your report, which
+   becomes the commit message).
 4. No debug traces: no print, debug or tmp names, TODO without an issue, breakpoint.
 5. Names follow the file's existing style; no magic number where the value derives from the shape or a named
    constant.
-6. The lint commands below pass on the files you edit."""
+6. The lint commands below pass on the files you edit.""".format(share=MAX_COMMENT_SHARE)
 
 
 class FinalizeError(RuntimeError):
@@ -226,10 +228,13 @@ class _Delivery:
         failing = lint_failures(self.workspace, self.options.lint_commands, self.files)
         return {command: output for command, output in failing.items() if command not in self.lint_at_base}
 
+    def _style(self) -> list[str]:
+        return style_findings(self.workspace, self.base, self.files)
+
     async def _review(self) -> None:
-        lint = self._findings()
-        self.report["before_review"] = {"lint": lint, "lint_at_base": self.lint_at_base}
-        rounds, findings = [], tuple(f"`{c}` fails: {o}" for c, o in lint.items())
+        style, lint = self._style(), self._findings()
+        self.report["before_review"] = {"style": style, "lint": lint, "lint_at_base": self.lint_at_base}
+        rounds, findings = [], (*style, *(f"`{c}` fails: {o}" for c, o in lint.items()))
         for number in range(1, self.options.review_rounds + 1):
             prompt = review_prompt(
                 base=self.base,
@@ -256,17 +261,18 @@ class _Delivery:
             )
             stray = [path for path in self._changed() if path not in self.files]
             self._restore(stray)
-            lint = self._findings()
+            style, lint = self._style(), self._findings()
             rounds.append(
                 {
                     "round": number,
                     "failed": reply is None,
                     "report": report_of(reply) if reply is not None else "",
                     "stray": stray,
+                    "style": style,
                     "lint": lint,
                 }
             )
-            findings = tuple(f"`{c}` fails: {o}" for c, o in lint.items())
+            findings = (*style, *(f"`{c}` fails: {o}" for c, o in lint.items()))
             if reply is None or not findings:
                 break
         self.report["review"] = {"rounds": rounds, "changed": self._changed()}
@@ -377,6 +383,10 @@ class _Delivery:
                 f"Timed beside the best in {timing['pairs']} pairs: reviewed/best score {timing['ratio']:.4f} "
                 f"[{timing['lower']:.4f}, {timing['upper']:.4f}], noise floor {timing['floor']:.2%}."
             )
+        style = self.report["style_left"]
+        lines.append(
+            f"Style: {len(style)} finding(s) left, listed in finalize.md." if style else "Style: clean."
+        )
         left = (self.report["review"]["rounds"] or [{}])[-1].get("lint") or {}
         lines += [f"Lint: {len(left)} command(s) failing." if left else "Lint: clean.", ""]
         lines.append(f"Files: {', '.join(paths)}. Per-round history: {HISTORY_BRANCH} ({self.head[:12]}).")
@@ -417,6 +427,7 @@ class _Delivery:
         if left:
             self.report["gates"]["lint_left"] = left
             self._abandon(f"the kernel to deliver still fails {', '.join(f'`{c}`' for c in left)}")
+        self.report["style_left"] = self._style()
         self._save()
         self._squash()
         self._save()
@@ -455,6 +466,12 @@ def render_finalize_md(report: dict) -> str:
             ]
     if report.get("abandoned"):
         lines += [f"Not delivered: {report['abandoned']}; the review's edits are undone.", ""]
+    if report.get("style_left"):
+        lines += [
+            "Style findings in the delivered change:",
+            *(f"- {item}" for item in report["style_left"]),
+            "",
+        ]
     if gates:
         lines += [f"Review {'kept' if gates.get('kept') else 'not kept: ' + str(gates.get('reason'))}.", ""]
     timing = gates.get("timing") or {}
@@ -469,11 +486,11 @@ def render_finalize_md(report: dict) -> str:
         lines += [entry.get("report") or "(no report)", ""]
         if entry.get("stray"):
             lines += [f"Edits outside the kernel's sources, undone: {', '.join(entry['stray'])}", ""]
-        left = [f"{command} fails" for command in entry.get("lint", {})]
+        left = [*entry.get("style", []), *(f"{command} fails" for command in entry.get("lint", {}))]
         lines += [
             ("Left after this round:\n" + "\n".join(f"- {item}" for item in left))
             if left
-            else "Lint: clean.",
+            else "Style and lint: clean.",
             "",
         ]
     if report.get("diff_stat"):
