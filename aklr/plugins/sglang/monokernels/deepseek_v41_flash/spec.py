@@ -166,7 +166,7 @@ SGLANG_READS = {
         "rocm_router_gemv_split_k(w)",
     ),
     "srt/layers/attention/dsv4/unified_kv_gate.py": ("is_unified_kv_triton",),
-    "kernels/ops/layernorm/mhc.py": ("hc_broadcast", "mhc_combine"),
+    "kernels/ops/layernorm/mhc.py": ("hc_broadcast", "mhc_combine", "_hc_broadcast_kernel"),
     "kernels/ops/layernorm/mhc_boundary_hip.py": ("tensors",),
     "srt/arg_groups/fields/*.py": (
         "speculative_num_draft_tokens",
@@ -314,8 +314,23 @@ SGLANG_READS = {
         "rows",
         "tp_size",
         "dim",
+        # ``_verify_head``: EngramHasher's buffers and a table's place, the hash the verify head reproduces
+        "history",
+        "token_map",
+        "multipliers",
+        "primes",
+        "offsets",
+        "pad_id",
+        "mxfp4",
+        "weight",
+        "scale",
+        "draft_token_num",
+        "ragged_verify_layout",
+        "MODE_VERIFY",
     ),
-    "kernels/ops/embeddings/engram_gather.py": ("engram_gather",),
+    "kernels/ops/embeddings/engram_gather.py": ("engram_gather", "_E8M0_ZERO"),
+    "kernels/ops/embeddings/engram_hash.py": ("_engram_hash_kernel", "MODE_VERIFY"),
+    "srt/managers/req_types.py": ("MM_PAD_SHIFT_VALUE",),
     "kernels/ops/quantization/fp4_fake_quant.py": ("FP8_BLOCK_SIZE",),
     "srt/models/deepseek_common/amd/deepseek_v4_hip.py": ("hc_boundary_fused",),
     "srt/models/deepseek_v2.py": (
@@ -404,7 +419,12 @@ SGLANG_READS = {
     "kernels/ops/attention/dsv4/kv_layout.py": ("KVLayout", '"v4"'),
     "srt/speculative/ragged_verify.py": ("COMPACT",),
     "srt/mem_cache/deepseek_v4_compress_state.py": ("kv_score_buffer", "kv_score"),
-    "srt/model_executor/forward_batch_info.py": ("encoder_swa_replay",),
+    "srt/model_executor/forward_batch_info.py": (
+        "encoder_swa_replay",
+        "req_pool_indices",
+        "positions",
+        "spec_info",
+    ),
 }
 
 # SGLang reads the kind alone, and wants a bound with it. The contracts bound each launch against its
@@ -2242,22 +2262,28 @@ class _Built:
 
         m = self.model
         self._warm_normal_moe()
-        x = input_embeds if input_embeds is not None else embed(m.embed_tokens, input_ids)
+        # a verify step's embeddings and Engram rows in one launch where AKLR serves it
+        head = None if input_embeds is not None else self._verify_head(input_ids, forward_batch)
+        x = None
+        if head is None:
+            x = input_embeds if input_embeds is not None else embed(m.embed_tokens, input_ids)
         # the compressor caches each step's rotary tables on the batch
         for attr in ("freqs_cis_c4", "freqs_cis_c128"):
             if hasattr(forward_batch, attr):
                 delattr(forward_batch, attr)
         hash_ids = None
         engram_rows = {}
-        if m.engram_hasher is not None:
+        if head is not None:
+            engram_rows = self._engram_rows(None, staged=head[1])
+        if not engram_rows and m.engram_hasher is not None:
             hash_ids = m.engram_hasher(input_ids, forward_batch)
             engram_rows = self._engram_rows(hash_ids)
         engram_kv = self._engram_kv(engram_rows)
         aux = None if m.dspark_layers_to_capture is None else []
         plan.state["dspark_aux"] = aux
-        pending = (None, hc_broadcast(x, m.hc_mult), None, None)
+        pending = (None, hc_broadcast(x, m.hc_mult) if head is None else head[0], None, None)
         pre = None
-        plan.state["tok_par"] = self.launches.tok_par(x.shape[0])
+        plan.state["tok_par"] = self.launches.tok_par(pending[1].shape[0])
         tok_par = plan.state["tok_par"]
         self.launches.left = (False, False)
         for i in range(m.start_layer, m.end_layer):
@@ -2359,7 +2385,9 @@ class _Built:
         one GEMM takes every layer's rows against every layer's slice (the blocks across
         layers go unused: the weight bytes are the cost); past it a GEMM a layer. The
         same GEMM on column slices: bitwise. Empty (SGLang's wkv in ``_engram``) past
-        ``ENGRAM_SPLIT_ROWS`` rows, where the slices stop paying for the gather."""
+        ``ENGRAM_SPLIT_ROWS`` rows, where the slices stop paying for the gather. The GEMMs,
+        the all-gather and the copy into columns are one launch where AKLR serves the step
+        (``deepseek_v41_flash_engram_kv``)."""
         if not engram_rows:
             return {}
         r = self.launches
@@ -2371,6 +2399,9 @@ class _Built:
             return {}
         L, T = stack.shape[:2]
         n = slices[keys[0]][0].shape[0]
+        kv = self._engram_kv_op(stack, slices, keys)
+        if kv is not None:
+            return {k: kv[j] for j, k in enumerate(keys)}
         from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import (
             aiter_mxfp8_blockscaled_linear,
         )
@@ -2454,13 +2485,15 @@ class _Built:
             m.layers[i].engram for i in range(m.start_layer, m.end_layer) if m.layers[i].engram is not None
         ]
 
-    def _engram_rows(self, hash_ids) -> dict:
+    def _engram_rows(self, hash_ids, staged=None) -> dict:
         """Every Engram layer's rows of the step by hash layer, staged ahead of the
         layers.
 
         Each rank gathers its shards' rows (zeros for the rest) and one all-reduce
         reassembles them all, in place of SGLang's all-reduce per Engram layer. Empty
-        where SGLang's lookup stays (one rank, a shared host table)."""
+        where SGLang's lookup stays (one rank, a shared host table). ``staged``: this
+        rank's rows [layers, T, cols, dim] the verify head gathered (``_verify_head``),
+        which only the all-reduce is left to."""
         from sglang.kernels.ops.embeddings.engram_gather import engram_gather
         from sglang.kernels.ops.quantization.fp4_fake_quant import FP8_BLOCK_SIZE
         from sglang.srt.distributed.parallel_state import (
@@ -2471,37 +2504,39 @@ class _Built:
 
         engrams = self._engram_layers()
         embeds = [e.embed for e in engrams]
-        if not embeds or hash_ids.shape[0] == 0:
+        if not embeds or (staged.shape[1] if staged is not None else hash_ids.shape[0]) == 0:
             return {}
         # aklr: SGLang 1.0.0's peer / group shards (``e.peer``) hold rows other than this
         # TP rank's slice, so the TP all-reduce below would not reassemble them
-        if any(e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None for e in embeds):
+        if not _engram_sharded(embeds):
             return {}
         dim = embeds[0].dim
-        out = torch.empty(
-            (len(engrams), *hash_ids.shape[:1], hash_ids.shape[-1], dim),
-            dtype=torch.bfloat16,
-            device=hash_ids.device,
-        )
-        # every layer's ids contiguous in one copy: each layer's rows are a view
-        by_layer = hash_ids.transpose(0, 1).contiguous()
-        for k, (engram, embed) in enumerate(zip(engrams, embeds)):
-            rows = out[k].view(-1, dim)
-            if embed.rows == 0:
-                rows.zero_()
-                continue
-            ids = by_layer[engram.layer_hash_index].view(-1)
-            engram_gather(
-                *embed._table_ptrs(),
-                ids,
-                rows,
-                dim,
-                FP8_BLOCK_SIZE,
-                row_lo=embed.row_start,
-                row_hi=embed.row_start + embed.rows,
-                # aklr: SGLang 1.0.0's MXFP4 tables (0.5.23's gather has no such argument)
-                **({"mxfp4": True} if getattr(embed, "mxfp4", False) else {}),
+        out = staged
+        if out is None:
+            out = torch.empty(
+                (len(engrams), *hash_ids.shape[:1], hash_ids.shape[-1], dim),
+                dtype=torch.bfloat16,
+                device=hash_ids.device,
             )
+            # every layer's ids contiguous in one copy: each layer's rows are a view
+            by_layer = hash_ids.transpose(0, 1).contiguous()
+            for k, (engram, embed) in enumerate(zip(engrams, embeds)):
+                rows = out[k].view(-1, dim)
+                if embed.rows == 0:
+                    rows.zero_()
+                    continue
+                ids = by_layer[engram.layer_hash_index].view(-1)
+                engram_gather(
+                    *embed._table_ptrs(),
+                    ids,
+                    rows,
+                    dim,
+                    FP8_BLOCK_SIZE,
+                    row_lo=embed.row_start,
+                    row_hi=embed.row_start + embed.rows,
+                    # aklr: SGLang 1.0.0's MXFP4 tables (0.5.23's gather has no such argument)
+                    **({"mxfp4": True} if getattr(embed, "mxfp4", False) else {}),
+                )
         group = get_parallel().tp_group
         ca = getattr(group, "ca_comm", None)
         if ca is not None and not ca.disabled and ca.should_custom_ar(out):
@@ -2514,6 +2549,99 @@ class _Built:
         # every layer's rows in one [layers, T, cols, dim] buffer (``_engram_kv``)
         self._engram_stack = (out, [e.layer_hash_index for e in engrams])
         return {e.layer_hash_index: out[k] for k, e in enumerate(engrams)}
+
+    def _verify_head(self, input_ids, forward_batch):
+        """A DSpark verify step's head in one launch (``deepseek_v41_flash_verify_head``): (the tokens' embeddings
+        broadcast to the streams, this rank's rows of every Engram layer [layers, T, cols, dim] for
+        ``_engram_rows`` to reassemble), each as the embedding, EngramHasher's MODE_VERIFY hash and the gathers
+        write it; None where AKLR does not serve the step, whose embedding, hash and gathers then run apart."""
+        from sglang.srt.managers.req_types import MM_PAD_SHIFT_VALUE
+
+        m = self.model
+        hasher, full = m.engram_hasher, m.embed_tokens.__dict__.get(FULL_EMBEDDING)
+        spec_info = getattr(forward_batch, "spec_info", None)
+        engrams = self._engram_layers()
+        if (
+            hasher is None
+            or full is None
+            or spec_info is None
+            or hasher.history is None
+            or not forward_batch.forward_mode.is_target_verify()
+            # a packed verify hashes each row with its layout's request (MODE_EXTEND)
+            or getattr(forward_batch, "ragged_verify_layout", None) is not None
+            # hash layer k reads table k
+            or [e.layer_hash_index for e in engrams] != [0, 1]
+            or not _engram_sharded([e.embed for e in engrams])
+            or any(getattr(e.embed, "mxfp4", False) for e in engrams)
+        ):
+            return None
+        tables = self._engram_tables(engrams)
+        if tables is None:
+            return None
+        t, image = input_ids.shape[0], hasher.image_token_id is not None
+        cols, dim = hasher.offsets.shape[1], engrams[0].embed.dim
+        call = {
+            "input_ids": input_ids, "positions": forward_batch.positions,
+            "req_slots": forward_batch.req_pool_indices, "history": hasher.history, "token_map": hasher.token_map,
+            "multipliers": hasher.multipliers, "primes": hasher.primes, "offsets": hasher.offsets,
+            "embedding": full, **tables, "rows_per_request": int(spec_info.draft_token_num), "image_tokens": image,
+            "pad_id": int(hasher.pad_id), "image_token_id": hasher.image_token_id if image else 0,
+            "mm_pad_shift": MM_PAD_SHIFT_VALUE, "streams": full.new_empty(t, m.hc_mult, full.shape[1]),
+            "rows": full.new_empty(len(engrams), t, cols, dim),
+        }  # fmt: skip
+        if unserved("deepseek_v41_flash_verify_head", api_of("deepseek_v41_flash_verify_head")(**call), call):
+            return None
+        return call["streams"], call["rows"]
+
+    def _engram_tables(self, engrams) -> dict | None:
+        """Each Engram layer's table and scales as device tensors (``table{k}``, ``table{k}_scale``,
+        ``row_start{k}``), made once: a table in host memory (SGLang's host placement) as a view of its device
+        mapping (``_table_ptrs``); None where torch does not take the mapping as the device's memory."""
+        if hasattr(self, "_engram_table_views"):
+            return self._engram_table_views
+        out, device = {}, self.launches.device
+        for k, e in enumerate(engrams):
+            emb = e.embed
+            w, s = emb.weight, emb.scale
+            if not w.is_cuda:
+                w_ptr, s_ptr = emb._table_ptrs()
+                w, s = _device_view(w_ptr, w, device), _device_view(s_ptr, s, device)
+                if w is None or s is None:
+                    out = None
+                    break
+            out |= {
+                f"table{k}": w,
+                f"table{k}_scale": s.view(torch.uint8),
+                f"row_start{k}": int(emb.row_start),
+            }
+        self._engram_table_views = out
+        return out
+
+    def _engram_kv_op(self, stack, slices, keys):
+        """``deepseek_v41_flash_engram_kv`` on the staged rows ``stack`` against every layer's slice
+        (``slices["all"]``): [layers, T, tp n], or None where AKLR does not serve the step. Its peer
+        buffer spans torch.distributed's default group: that group must be the TP group."""
+        import torch.distributed as dist
+
+        r = self.launches
+        if (
+            "all" not in slices
+            or stack.shape[1] > ENGRAM_KV_ROWS
+            or list(keys) != sorted(keys)  # the slices' layer order
+            or not dist.is_initialized()
+            or (dist.get_world_size(), dist.get_rank()) != (r.tp, r.rank)
+        ):
+            return None
+        w, sc, shuffled = slices["all"]
+        L, T = stack.shape[:2]
+        call = {
+            "x": stack.view(L, T, -1), "w": w, "w_scale": sc.view(torch.uint8), "tp_size": r.tp,
+            "layout": "shuffled_16x16" if shuffled else "row_major",
+            "out": stack.new_empty(L, T, r.tp * w.shape[0] // L),
+        }  # fmt: skip
+        if unserved("deepseek_v41_flash_engram_kv", api_of("deepseek_v41_flash_engram_kv")(**call), call):
+            return None
+        return call["out"]
 
     def _layer(self, L, plan, positions, forward_batch, pending_post, prev_pre, defer_post, hand=None):
         """One layer: the previous layer's pending post (x, residual, post, comb)
@@ -2609,6 +2737,8 @@ class _Built:
 ENGRAM_SPLIT_ROWS = {4: 24}
 # ... and the widest (rows, all Engram layers) it takes in one GEMM, a TP size
 ENGRAM_ONE_GEMM_ROWS = {4: 12}
+# the rows deepseek_v41_flash_engram_kv takes at most (a token a column of its 16 x 16 MFMA)
+ENGRAM_KV_ROWS = 16
 
 
 def _longest_context(hf_config) -> int:
@@ -2721,3 +2851,31 @@ SPEC = MonoSpec(
     # a routed step scores every index source with K2i (_select)
     unread_metadata=frozenset({StepMetadata.LOW_RATIO_DECODE_SCHEDULE}),
 )
+
+
+# ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
+def _engram_sharded(embeds) -> bool:
+    """Whether every Engram table is this TP rank's own shard of rows, which one all-reduce reassembles: not one
+    rank's, not a shared host table, not SGLang 1.0.0's peer / group shards (``e.peer``), which hold other rows."""
+    return not any(e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None for e in embeds)
+
+
+class _DeviceBytes:
+    """``nbytes`` at a device address, as torch takes memory it does not own."""
+
+    def __init__(self, address: int, nbytes: int) -> None:
+        self.__cuda_array_interface__ = {
+            "shape": (nbytes,),
+            "typestr": "|u1",
+            "data": (address, False),
+            "version": 3,
+        }
+
+
+def _device_view(address: int, like: torch.Tensor, device: torch.device) -> torch.Tensor | None:
+    """A tensor of ``like``'s shape and dtype over the device address ``address`` (a host table's mapping), or
+    None where torch places the address on another device than ``device`` (no copy is ever made)."""
+    view = torch.as_tensor(_DeviceBytes(address, like.numel() * like.element_size()))
+    if view.device != torch.device(device) or view.data_ptr() != address:
+        return None
+    return view.view(like.dtype).view(like.shape)

@@ -1,0 +1,450 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_flash_verify_head_image_tokens",
+  "contract_id": "deepseek_v41_flash_verify_head@1.0",
+  "description": "A DSpark verify step's head on one rank of the TP group: each token's embedding row broadcast to the 4 mHC streams (embed, then hc_broadcast), and each Engram hash layer's rows of the token's 24 hash columns, SGLang's EngramHasher hash ids in MODE_VERIFY (rows_per_request rows a request, req_slots its history row, nothing committed), each id's table row where this rank's rows of the table hold it, dequantized to bf16 (engram_gather), else zeros. Hash layer k reads table k.",
+  "op_type": "deepseek_v41_flash",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call: the step's tokens."
+    },
+    "n_requests": {
+      "type": "var",
+      "description": "Requests in the step."
+    },
+    "vocab": {
+      "type": "var",
+      "description": "Rows of the embedding table and entries of the token map: the vocabulary."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the hash history: the request slots."
+    },
+    "table_rows0": {
+      "type": "var",
+      "description": "Rows of table0."
+    },
+    "table_rows1": {
+      "type": "var",
+      "description": "Rows of table1."
+    }
+  },
+  "attrs": {
+    "rows_per_request": 6,
+    "image_tokens": true
+  },
+  "inputs": {
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "vocab - 1",
+        "distinct": false
+      },
+      "description": "Each row's token id."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "request_block_positions",
+        "lo": 0,
+        "hi": 2147483647,
+        "group": 6
+      },
+      "description": "Each row's position: a request's rows at consecutive positions; a look-back past position 0 is blocked."
+    },
+    "req_slots": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's slot: its row of the history (req_pool_indices)."
+    },
+    "history": {
+      "shape": [
+        "n_slots",
+        3
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "vocab - 1",
+        "distinct": false
+      },
+      "description": "EngramHasher.history: each slot's 3 token ids before the step, oldest first."
+    },
+    "token_map": {
+      "shape": [
+        "vocab"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 99091,
+        "distinct": false
+      },
+      "description": "EngramHasher.token_map: each token id's id in the compressed vocabulary."
+    },
+    "multipliers": {
+      "shape": [2, 4],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 93078876567783,
+        "distinct": false
+      },
+      "description": "EngramHasher.multipliers: each hash layer's multiplier a shift."
+    },
+    "primes": {
+      "shape": [2, 3, 8],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 1,
+        "hi": 1099511627776,
+        "draw_lo": 1,
+        "draw_hi": "min(table_rows0, table_rows1)"
+      },
+      "description": "EngramHasher.primes: each hash layer's bucket count an n-gram size (2 .. n) and head."
+    },
+    "offsets": {
+      "shape": [2, 24],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 1099511627776,
+        "draw_lo": 0,
+        "draw_hi": "min(table_rows0, table_rows1)"
+      },
+      "description": "EngramHasher.offsets: each hash layer's first row a hash column."
+    },
+    "embedding": {
+      "shape": [
+        "vocab",
+        5120
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The whole embedding table."
+    },
+    "table0": {
+      "shape": [
+        "table_rows0",
+        256
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's rows of hash layer 0's Engram table, global rows row_start0 on: a hash id's row, E4M3. Its address may be host memory mapped for the device (SGLang's host-placed tables)."
+    },
+    "table0_scale": {
+      "shape": [
+        "table_rows0",
+        8
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 120,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "table0's E8M0 scale codes, a code per 32 values of a row (0: 2^-127)."
+    },
+    "row_start0": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The global row of table0's first row."
+    },
+    "table1": {
+      "shape": [
+        "table_rows1",
+        256
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's rows of hash layer 1's Engram table, global rows row_start1 on: a hash id's row, E4M3. Its address may be host memory mapped for the device (SGLang's host-placed tables)."
+    },
+    "table1_scale": {
+      "shape": [
+        "table_rows1",
+        8
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 120,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "table1's E8M0 scale codes, a code per 32 values of a row (0: 2^-127)."
+    },
+    "row_start1": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The global row of table1's first row."
+    },
+    "pad_id": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "EngramHasher.pad_id: a blocked shift's compressed id."
+    },
+    "image_token_id": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The image token's id, below vocab (read when image_tokens)."
+    },
+    "mm_pad_shift": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "An id at or past it is a multimodal pad, read as the image token (MM_PAD_SHIFT_VALUE; read when image_tokens)."
+    }
+  },
+  "outputs": {
+    "streams": {
+      "shape": [
+        "n_tokens",
+        4,
+        5120
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's embedding row in each stream."
+    },
+    "rows": {
+      "shape": [
+        2,
+        "n_tokens",
+        24,
+        256
+      ],
+      "dtype": "bfloat16",
+      "description": "Each hash layer's rows of the tokens' hash columns this rank holds, zeros elsewhere."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_requests": 1,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_requests": 2,
+        "vocab": 64,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 5,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_requests": 2,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18,
+        "n_requests": 3,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_requests": 4,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_requests": 5,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_requests": 6,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_requests": 7,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_requests": 8,
+        "vocab": 64,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 5,
+        "mm_pad_shift": 1000000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_requests": 8,
+        "vocab": 129280,
+        "n_slots": 64,
+        "table_rows0": 262144,
+        "table_rows1": 262144
+      },
+      "scalars": {
+        "row_start0": 0,
+        "row_start1": 0,
+        "pad_id": 2,
+        "image_token_id": 129264,
+        "mm_pad_shift": 1000000
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"deepseek_v41_flash_verify_head (``run``): a DSpark verify step's head in one launch, each value as SGLang's\nkernels write it: the tokens' embeddings broadcast to the mHC streams (the embedding, then ``hc_broadcast``), and\nevery Engram hash layer's rows of this rank's shard (``_engram_hash_kernel``'s MODE_VERIFY hash ids, then\n``engram_gather``). The hash ids themselves are not kept: nothing reads them once the rows are gathered.\n\nA program a (hash layer, token, hash column) hashes its column's n-gram as ``_engram_hash_kernel`` does and\ngathers its row; a program a (token, block of the hidden width) copies the embedding row to each stream. The\ntables' addresses come as integers, so a table in host memory mapped for the device is read where it is.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n# e8m0 has no zero: the exponent byte 0 is 2**-127 (engram_gather's _E8M0_ZERO)\n_E8M0_ZERO = 2.0**-127\n_BLOCK = 32  # a table row's values an E8M0 scale\n_EMBED_BLOCK = 1024\n\n\n@triton.jit\ndef _hash_col(ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr, t, c, j,\n              pad_id, image_token_id, mm_pad_shift, BLOCK: tl.constexpr, HAS_IMAGE: tl.constexpr, N: tl.constexpr,\n              H: tl.constexpr):  # fmt: skip\n    \"\"\"``_engram_hash_kernel``'s MODE_VERIFY hash id of token ``t``, hash layer ``c``, column ``j``.\"\"\"\n    COLS: tl.constexpr = (N - 1) * H\n    r = t // BLOCK\n    off = t - r * BLOCK\n    hrow = tl.load(slots_ptr + r).to(tl.int64)\n    pos = tl.load(pos_ptr + t).to(tl.int32)\n    s = tl.arange(0, N)\n    # predecessor at shift s: an earlier token of the request's rows when s <= off, else its history's\n    # [N - 2 - (s - off - 1)], oldest first\n    from_batch = tl.load(ids_ptr + tl.maximum(t - s, 0)).to(tl.int64)\n    hcol = tl.minimum(tl.maximum(N - 2 - (s - off - 1), 0), N - 2)\n    from_hist = tl.load(hist_ptr + hrow * (N - 1) + hcol).to(tl.int64)\n    tok = tl.where(s <= off, from_batch, from_hist)\n    blk = pos < s\n    if HAS_IMAGE:\n        tok = tl.where(tok >= mm_pad_shift, image_token_id, tok)\n        blk = blk | (tok == image_token_id)\n    # once a shift is blocked every older shift is too\n    blocked = tl.cumsum(blk.to(tl.int32), axis=0) > 0\n    mapped = tl.load(token_map_ptr + tok, mask=~blocked, other=0).to(tl.int64)\n    comp = tl.where(blocked, pad_id, mapped)\n    i = j // H + 1\n    prod = comp * tl.load(mult_ptr + c * N + s)\n    # the (i + 1)-gram hash: XOR of the first i + 1 shifts' products\n    rolling = tl.xor_sum(tl.where(s <= i, prod, 0), axis=0)\n    return rolling % tl.load(primes_ptr + c * COLS + j) + tl.load(offsets_ptr + c * COLS + j)\n\n\n@triton.jit\ndef _row(ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr, t, j, pad_id,\n         image_token_id, mm_pad_shift, c, W, S, LO, HI, ROWS, row, BLOCK: tl.constexpr, HAS_IMAGE: tl.constexpr,\n         N: tl.constexpr, H: tl.constexpr, DIM: tl.constexpr, BLK: tl.constexpr, E8M0_ZERO: tl.constexpr):  # fmt: skip\n    \"\"\"``engram_gather``'s row of hash column ``j`` of token ``t``, hash layer ``c``: the table row where this\n    rank's rows [LO, HI) hold it, each e4m3 value times its block's 2^(e - 127) in f32, rounded once to bf16; else\n    zeros.\"\"\"\n    idx = _hash_col(ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr, t, c, j,\n                    pad_id, image_token_id, mm_pad_shift, BLOCK, HAS_IMAGE, N, H)  # fmt: skip\n    owned = (idx >= LO) & (idx < HI)\n    local = tl.where(owned, idx - LO, 0)\n    offs = tl.arange(0, DIM)\n    w = W.to(tl.int64).to(tl.pointer_type(tl.float8e4nv))\n    s = S.to(tl.int64).to(tl.pointer_type(tl.uint8))\n    vals = tl.load(w + local * DIM + offs, mask=owned, other=0.0).to(tl.float32)\n    exps = tl.load(s + local * (DIM // BLK) + offs // BLK, mask=owned, other=0).to(tl.int32)\n    # 2**(e - 127) from the exponent bits: exact\n    scale = (exps << 23).to(tl.float32, bitcast=True)\n    scale = tl.where(exps == 0, E8M0_ZERO, scale)\n    tl.store(ROWS + row * DIM + offs, tl.where(owned, vals * scale, 0.0).to(tl.bfloat16))\n\n\n@triton.jit(do_not_specialize=[\"pad_id\", \"image_token_id\", \"mm_pad_shift\", \"T\", \"LO0\", \"HI0\", \"LO1\", \"HI1\",\n                               \"n_rows\"])  # fmt: skip\ndef _verify_head_kernel(\n    ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr,\n    pad_id, image_token_id, mm_pad_shift, T,\n    W0, S0, LO0, HI0, W1, S1, LO1, HI1, ROWS,\n    EMB, Y, n_rows,\n    BLOCK: tl.constexpr, HAS_IMAGE: tl.constexpr, N: tl.constexpr, H: tl.constexpr,\n    DIM: tl.constexpr, BLK: tl.constexpr, E8M0_ZERO: tl.constexpr,\n    HIDDEN: tl.constexpr, HC: tl.constexpr, BLOCK_E: tl.constexpr, NB_E: tl.constexpr,\n):  # fmt: skip\n    COLS: tl.constexpr = (N - 1) * H\n    pid = tl.program_id(0).to(tl.int64)\n    if pid < n_rows:\n        per = T * COLS\n        k = pid // per\n        rem = pid % per\n        t = rem // COLS\n        j = (rem % COLS).to(tl.int32)\n        if k == 0:\n            _row(ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr, t, j,\n                 pad_id, image_token_id, mm_pad_shift, 0, W0, S0, LO0, HI0, ROWS, pid, BLOCK, HAS_IMAGE, N, H, DIM,\n                 BLK, E8M0_ZERO)  # fmt: skip\n        else:\n            _row(ids_ptr, pos_ptr, slots_ptr, hist_ptr, token_map_ptr, mult_ptr, primes_ptr, offsets_ptr, t, j,\n                 pad_id, image_token_id, mm_pad_shift, 1, W1, S1, LO1, HI1, ROWS, pid, BLOCK, HAS_IMAGE, N, H, DIM,\n                 BLK, E8M0_ZERO)  # fmt: skip\n    else:\n        e = pid - n_rows\n        te = e // NB_E\n        offs = (e % NB_E) * BLOCK_E + tl.arange(0, BLOCK_E)\n        mask = offs < HIDDEN\n        tok = tl.load(ids_ptr + te).to(tl.int64)\n        x = tl.load(EMB + tok * HIDDEN + offs, mask=mask)\n        for h in tl.static_range(HC):\n            tl.store(Y + (te * HC + h) * HIDDEN + offs, x, mask=mask)\n\n\ndef run(*, input_ids, positions, req_slots, history, token_map, multipliers, primes, offsets, embedding, table0,\n        table0_scale, table1, table1_scale, rows_per_request, image_tokens, row_start0, row_start1, pad_id,\n        image_token_id, mm_pad_shift, streams, rows):  # fmt: skip\n    \"\"\"deepseek_v41_flash_verify_head into streams and rows.\"\"\"\n    t = input_ids.shape[0]\n    layers, _, cols, dim = rows.shape\n    n, h = multipliers.shape[1], primes.shape[2]\n    hidden, hc = embedding.shape[1], streams.shape[1]\n    n_rows = layers * t * cols\n    nb = triton.cdiv(hidden, _EMBED_BLOCK)\n    _verify_head_kernel[(n_rows + t * nb,)](\n        input_ids, positions, req_slots, history, token_map, multipliers, primes, offsets,\n        pad_id, image_token_id, mm_pad_shift, t,\n        table0.data_ptr(), table0_scale.data_ptr(), row_start0, row_start0 + table0.shape[0],\n        table1.data_ptr(), table1_scale.data_ptr(), row_start1, row_start1 + table1.shape[0], rows,\n        embedding, streams, n_rows,\n        BLOCK=rows_per_request, HAS_IMAGE=bool(image_tokens), N=n, H=h, DIM=dim, BLK=_BLOCK, E8M0_ZERO=_E8M0_ZERO,\n        HIDDEN=hidden, HC=hc, BLOCK_E=_EMBED_BLOCK, NB_E=nb, num_warps=4,\n    )  # fmt: skip\n"
+      }
+    ]
+  }
+}

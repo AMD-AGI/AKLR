@@ -1728,3 +1728,254 @@ DEEPSEEK_V41_FLASH_MARKOV_BLOCK = OpContract(
 )
 
 CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_MARKOV_BLOCK)
+
+# ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import (  # noqa: E402
+    EngramKvBaseline,
+    VerifyHeadBaseline,
+)
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import (  # noqa: E402
+    ENGRAM_BLOCK,
+    ENGRAM_COLS,
+    ENGRAM_DIM,
+    ENGRAM_HEADS,
+    ENGRAM_K,
+    ENGRAM_LAYERS,
+    ENGRAM_N,
+    ENGRAM_NGRAM,
+    EngramKvReference,
+    VerifyHeadReference,
+)
+
+__all__ += ["DEEPSEEK_V41_FLASH_ENGRAM_KV", "DEEPSEEK_V41_FLASH_VERIFY_HEAD"]
+
+# the checkpoint's engram_compressed_vocab_size: EngramHasher's token map's ids are below it, and a multiplier at
+# most (2**63 - 1) // it, so a compressed id times a multiplier fits int64 (compute_hash_multipliers bounds them so)
+_COMPRESSED_VOCAB = 99092
+_MULTIPLIER = (2**63 - 1) // _COMPRESSED_VOCAB
+# the hash ids a benchmark draws: primes and offsets up to either shard's rows, two tables' worth of ids, so about
+# half of a call's ids fall outside this rank's rows
+_TABLE_IDS = "min(table_rows0, table_rows1)"
+
+
+def _engram_table(k):
+    return {
+        f"table{k}": _weight(
+            f"This rank's rows of hash layer {k}'s Engram table, global rows row_start{k} on: a hash id's row, E4M3. "
+            "Its address may be host memory mapped for the device (SGLang's host-placed tables).",
+            (f"table_rows{k}", ENGRAM_DIM),
+            _FP8,
+        ),
+        f"table{k}_scale": _weight(
+            f"table{k}'s E8M0 scale codes, a code per {ENGRAM_BLOCK} values of a row (0: 2^-127).",
+            (f"table_rows{k}", ENGRAM_DIM // ENGRAM_BLOCK),
+            _U8,
+            _E8M0,
+        ),
+        f"row_start{k}": ScalarSpec(
+            description=f"The global row of table{k}'s first row.",
+            dtype=DType.INT64,
+            interval=(0, 2**40),
+            default=0,
+        ),
+    }
+
+
+DEEPSEEK_V41_FLASH_VERIFY_HEAD = OpContract(
+    contract_id="deepseek_v41_flash_verify_head@1.0",
+    description=(
+        "A DSpark verify step's head on one rank of the TP group: each token's embedding row broadcast to the "
+        f"{HC} mHC streams (embed, then hc_broadcast), and each Engram hash layer's rows of the token's "
+        f"{ENGRAM_COLS} hash columns, SGLang's EngramHasher hash ids in MODE_VERIFY (rows_per_request rows a "
+        "request, req_slots its history row, nothing committed), each id's table row where this rank's rows of the "
+        "table hold it, dequantized to bf16 (engram_gather), else zeros. Hash layer k reads table k."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        "n_tokens": _ROW_AXES["n_tokens"],
+        "n_requests": axis("Requests in the step.", 1, MAX_ROWS, is_var=True),
+        "vocab": axis(
+            "Rows of the embedding table and entries of the token map: the vocabulary.",
+            1,
+            2**20,
+            is_var=True,
+            any_size=True,
+        ),
+        "n_slots": axis("Rows of the hash history: the request slots.", 1, 2**16, is_var=True, any_size=True),
+        "table_rows0": axis("Rows of table0.", 1, 2**31, is_var=True, any_size=True),
+        "table_rows1": axis("Rows of table1.", 1, 2**31, is_var=True, any_size=True),
+    },
+    attrs={
+        "rows_per_request": attr(
+            "A request's rows: DSpark's draft tokens a request (spec_info.draft_token_num).",
+            6,
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8,
+            default=6,
+            param_name="rows_per_request",
+        ),  # fmt: skip
+        "image_tokens": attr(
+            "Whether the model has an image token (EngramHasher.image_token_id), which blocks the hash's look-back.",
+            False,
+            True,
+            default=False,
+            param_name="image_tokens",
+        ),  # fmt: skip
+    },
+    constraints=("n_tokens == n_requests * rows_per_request", "n_slots >= n_requests"),
+    inputs={
+        "input_ids": _tensor(
+            "Each row's token id.", ("n_tokens",), _I64, IntRangeDistribution(lo=0, hi="vocab - 1")
+        ),
+        "positions": _tensor(
+            "Each row's position: a request's rows at consecutive positions; a look-back past position 0 is blocked.",
+            ("n_tokens",),
+            _I64,
+            RequestBlockPositionsDistribution(lo=0, hi=2**31 - 1, group="rows_per_request"),
+        ),
+        "req_slots": _tensor(
+            "Each request's slot: its row of the history (req_pool_indices).",
+            ("n_requests",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True),
+        ),
+        "history": _tensor(
+            f"EngramHasher.history: each slot's {ENGRAM_NGRAM - 1} token ids before the step, oldest first.",
+            ("n_slots", ENGRAM_NGRAM - 1),
+            _I32,
+            IntRangeDistribution(lo=0, hi="vocab - 1"),
+        ),
+        "token_map": _weight(
+            "EngramHasher.token_map: each token id's id in the compressed vocabulary.",
+            ("vocab",),
+            _I64,
+            IntRangeDistribution(lo=0, hi=_COMPRESSED_VOCAB - 1),
+        ),
+        "multipliers": _weight(
+            "EngramHasher.multipliers: each hash layer's multiplier a shift.",
+            (ENGRAM_LAYERS, ENGRAM_NGRAM),
+            _I64,
+            IntRangeDistribution(lo=1, hi=_MULTIPLIER),
+        ),
+        "primes": _weight(
+            "EngramHasher.primes: each hash layer's bucket count an n-gram size (2 .. n) and head.",
+            (ENGRAM_LAYERS, ENGRAM_NGRAM - 1, ENGRAM_HEADS),
+            _I64,
+            DrawnIntRangeDistribution(lo=1, hi=2**40, draw_lo=1, draw_hi=_TABLE_IDS),
+        ),
+        "offsets": _weight(
+            "EngramHasher.offsets: each hash layer's first row a hash column.",
+            (ENGRAM_LAYERS, ENGRAM_COLS),
+            _I64,
+            DrawnIntRangeDistribution(lo=0, hi=2**40, draw_lo=0, draw_hi=_TABLE_IDS),
+        ),
+        "embedding": _weight("The whole embedding table.", ("vocab", HIDDEN), _BF16),
+        **_engram_table(0),
+        **_engram_table(1),
+        "pad_id": ScalarSpec(
+            description="EngramHasher.pad_id: a blocked shift's compressed id.",
+            dtype=DType.INT64,
+            interval=(0, _COMPRESSED_VOCAB - 1),
+            default=0,
+        ),
+        "image_token_id": ScalarSpec(
+            description="The image token's id, below vocab (read when image_tokens).",
+            dtype=DType.INT64,
+            interval=(0, 2**31),
+            default=0,
+        ),
+        "mm_pad_shift": ScalarSpec(
+            description="An id at or past it is a multimodal pad, read as the image token (MM_PAD_SHIFT_VALUE; read "
+            "when image_tokens).",
+            dtype=DType.INT64,
+            interval=(1, 2**31),
+            default=1_000_000,
+        ),
+    },
+    outputs={
+        "streams": TensorSpec(
+            description="Each token's embedding row in each stream.",
+            shape=("n_tokens", HC, HIDDEN),
+            dtype=_BF16,
+            error_bounds=_EXACT,
+        ),
+        "rows": TensorSpec(
+            description="Each hash layer's rows of the tokens' hash columns this rank holds, zeros elsewhere.",
+            shape=(ENGRAM_LAYERS, "n_tokens", ENGRAM_COLS, ENGRAM_DIM),
+            dtype=_BF16,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=VerifyHeadReference(),
+    baseline=VerifyHeadBaseline(),
+)
+
+DEEPSEEK_V41_FLASH_ENGRAM_KV = OpContract(
+    contract_id="deepseek_v41_flash_engram_kv@1.0",
+    description=(
+        "Every Engram layer's wkv projection of a step's staged rows over the TP group: each rank its rows of each "
+        f"layer's wkv (w: layer 0's n_local, then layer 1's), the {ENGRAM_N} output columns of a layer rank r's "
+        "n_local from r * n_local; out on every rank every layer's x times its whole wkv, the E4M3 weight at its "
+        "32 x 32 block's E8M0 scale, in f32, rounded to bf16. x as it is: the staged rows are dequantized table rows, "
+        "which SGLang's MXFP8 quantization of the GEMM's input keeps exactly."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        "n_tokens": axis("Rows of the step: its tokens.", 1, 16, is_var=True),
+        "n_local": derived_axis("A layer's output columns on a rank.", f"{ENGRAM_N} // tp_size"),
+        "w_rows": derived_axis(
+            "This rank's rows of the layers' wkv.", f"{ENGRAM_LAYERS * ENGRAM_N} // tp_size"
+        ),
+        "w_row_blocks": derived_axis(
+            "32-blocks of w's rows.", f"{ENGRAM_LAYERS * ENGRAM_N} // tp_size // 32"
+        ),
+    },
+    attrs={"tp_size": _TP_SIZE},
+    constraints=(f"{ENGRAM_N} % (64 * tp_size) == 0",),
+    inputs={
+        "x": _tensor(
+            "Each Engram layer's staged rows of the step: a token's hash columns' table rows, flat.",
+            (ENGRAM_LAYERS, "n_tokens", ENGRAM_K),
+            _BF16,
+            shared=True,
+        ),
+        **_mxfp8_linear(
+            "w",
+            "This rank's rows of each Engram layer's wkv",
+            "w_rows",
+            ENGRAM_K,
+            "w_row_blocks",
+            ENGRAM_K // 32,
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="Each layer's projection: a key per stream, then the value.",
+            shape=(ENGRAM_LAYERS, "n_tokens", ENGRAM_N),
+            dtype=_BF16,
+            # the K sums in another order
+            error_bounds=tolerance(DType.BFLOAT16),
+        )
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_layout_facts("row_major")),
+            "shuffled_16x16": LayoutVariant(
+                layouts={"w": Preshuffle(tile=(16, 16))}, detect_facts=_layout_facts("shuffled_16x16")
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=EngramKvReference(),
+    baseline=EngramKvBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_VERIFY_HEAD, DEEPSEEK_V41_FLASH_ENGRAM_KV)

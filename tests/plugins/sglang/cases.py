@@ -2652,3 +2652,14 @@ SMALL_POINTS += (
         "row_major",
     ),
 )
+
+# DeepSeek-V4.1-Flash's verify step head (a request of 6 rows, its tables shrunk) and Engram wkv projection
+SMALL_POINTS += (
+    _dsv41(
+        "verify_head",
+        {"n_tokens": 6, "n_requests": 1, "vocab": 64, "n_slots": 4, "table_rows0": 64, "table_rows1": 64},
+        {"rows_per_request": 6, "image_tokens": True},
+        "row_major",
+    ),
+    _dsv41("engram_kv", {"n_tokens": 6}, _DSV41_TP4),
+)

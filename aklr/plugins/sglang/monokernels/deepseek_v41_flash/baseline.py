@@ -639,3 +639,83 @@ class MarkovBlockBaseline(_GroupBaseline):
         else:
             tokens.copy_(draft)
         return {"tokens": tokens, "step_logits": logits, "noise_offset": noise_offset}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
+# spec.py's ENGRAM_ONE_GEMM_ROWS at TP4: rows of both layers that one GEMM over both layers' slices takes
+_ENGRAM_ONE_GEMM_ROWS = 12
+
+__all__ += ["EngramKvBaseline", "VerifyHeadBaseline"]
+
+
+class VerifyHeadBaseline(OpBaseline):
+    def baseline(self, **call):
+        """streams and rows: the mono spec's head of a verify step, SGLang's kernels in its order: the embedding
+        (F.embedding on the whole table), EngramHasher's engram_hash_ids (MODE_VERIFY), the hash ids by layer
+        (one contiguous copy), engram_gather a layer, then hc_broadcast."""
+        from sglang.kernels.ops.embeddings.engram_gather import engram_gather
+        from sglang.kernels.ops.embeddings.engram_hash import MODE_VERIFY, engram_hash_ids
+        from sglang.kernels.ops.layernorm.mhc import hc_broadcast
+
+        x = torch.nn.functional.embedding(call["input_ids"], call["embedding"])
+        image = call["image_tokens"]
+        hash_ids, _ = engram_hash_ids(
+            call["input_ids"], call["positions"], mode=MODE_VERIFY, history=call["history"],
+            token_map=call["token_map"], multipliers=call["multipliers"], primes=call["primes"],
+            offsets=call["offsets"], pad_id=call["pad_id"], req_slots=call["req_slots"],
+            block=call["rows_per_request"], image_token_id=call["image_token_id"] if image else None,
+            mm_pad_shift=call["mm_pad_shift"] if image else 0,
+        )  # fmt: skip
+        tokens, layers, cols = hash_ids.shape
+        dim = call["table0"].shape[1]
+        rows = torch.empty((layers, tokens, cols, dim), dtype=torch.bfloat16, device=hash_ids.device)
+        by_layer = hash_ids.transpose(0, 1).contiguous()
+        for k in range(layers):
+            table, start = call[f"table{k}"], call[f"row_start{k}"]
+            engram_gather(
+                table.data_ptr(), call[f"table{k}_scale"].data_ptr(), by_layer[k].view(-1), rows[k].view(-1, dim),
+                dim, 32, row_lo=start, row_hi=start + table.shape[0],
+            )  # fmt: skip
+        return {"streams": hc_broadcast(x, 4), "rows": rows}
+
+
+class EngramKvBaseline(_GroupBaseline):
+    def baseline(self, *, x, w, w_scale, tp_size, layout="row_major", out=None):
+        """out: the mono spec's _engram_kv: aiter's MXFP8 GEMM of the rows against this rank's slices (up to 12
+        rows of both layers one GEMM over both layers' slices, the blocks across layers unused; else a GEMM a
+        layer), SGLang's all-gather on aiter's custom all-gather, then each layer's columns in rank order."""
+        from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import aiter_mxfp8_blockscaled_linear
+
+        layers, tokens, _ = x.shape
+        n = w.shape[0] // layers
+        shuffled = layout == "shuffled_16x16"
+        rows = x.view(layers * tokens, -1)
+        one = layers * tokens <= _ENGRAM_ONE_GEMM_ROWS
+        if one:
+            local = aiter_mxfp8_blockscaled_linear(rows, w, w_scale, weight_preshuffled=shuffled)
+        else:
+            local = torch.cat(
+                [
+                    aiter_mxfp8_blockscaled_linear(
+                        rows[j * tokens : (j + 1) * tokens], w[j * n : (j + 1) * n],
+                        w_scale[j * n // 32 : (j + 1) * n // 32], weight_preshuffled=shuffled,
+                    )
+                    for j in range(layers)
+                ],
+                1,
+            )  # fmt: skip
+        if tp_size > 1:
+            if self._comm is None or not self._comm.should_custom_ag(local):
+                raise NotImplementedError("sglang gathers the projection on RCCL here")
+            gathered = torch.empty(
+                (tp_size * local.shape[0], local.shape[1]), dtype=local.dtype, device=local.device
+            )
+            self._comm.all_gather_unreg(local, out=gathered, dim=0)
+            local = gathered
+        if one:
+            kv = torch.diagonal(local.view(tp_size, layers, tokens, layers, n), dim1=1, dim2=3).permute(
+                3, 1, 0, 2
+            )
+        else:
+            kv = local.view(tp_size, tokens, layers, n).permute(2, 1, 0, 3)
+        return {"out": kv.contiguous().view(layers, tokens, tp_size * n)}

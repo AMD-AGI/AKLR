@@ -1341,3 +1341,93 @@ class MarkovBlockReference(DistOpReference):
             tokens[:, step] = _pick(torch.cat(keys, 1), torch.cat(ids))
             prev = [tokens[:, step]] * len(calls)
         return {"tokens": tokens, "step_logits": step_logits, "noise_offset": own["noise_offset"] + 1}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
+ENGRAM_LAYERS = 2  # the checkpoint's engram_layer_ids
+ENGRAM_NGRAM = 4  # max_ngram_size: a token and its 3 predecessors
+ENGRAM_HEADS = 8
+ENGRAM_DIM = 256  # a hash column's table row
+ENGRAM_COLS = (ENGRAM_NGRAM - 1) * ENGRAM_HEADS  # a token's hash columns a layer
+ENGRAM_K = ENGRAM_COLS * ENGRAM_DIM  # wkv's input: a token's rows, flat
+ENGRAM_N = (HC + 1) * HIDDEN  # wkv's output: a key per stream, then the value
+ENGRAM_BLOCK = 32  # a table row's values an E8M0 scale (FP8_BLOCK_SIZE)
+
+__all__ += [
+    "ENGRAM_BLOCK",
+    "ENGRAM_COLS",
+    "ENGRAM_DIM",
+    "ENGRAM_HEADS",
+    "ENGRAM_K",
+    "ENGRAM_LAYERS",
+    "ENGRAM_N",
+    "ENGRAM_NGRAM",
+    "EngramKvReference",
+    "VerifyHeadReference",
+]
+
+
+def _verify_hash_ids(call):
+    """SGLang's MODE_VERIFY Engram hash ids [T, layers, (n - 1) * heads] (EngramHasher._torch_hash_ids, then
+    compute_engram_hash_ids): row t is request t // rows_per_request's row t % rows_per_request, its predecessor at
+    shift s the request's row s back where there is one, else its history row's (req_slots), oldest first; a shift
+    past the row's position blocked, with image_tokens an id at or past mm_pad_shift the image token, and from an
+    image token on every older shift blocked too; a blocked shift's id pad_id, else token_map's; then the rolling
+    XOR of the ids times the layer's multipliers, bucketed by each n-gram size's primes, plus the offsets."""
+    ids = call["input_ids"].long()
+    hist = call["history"].long()
+    n = hist.shape[1] + 1
+    t = torch.arange(ids.shape[0], device=ids.device)
+    shifts = torch.arange(n, device=ids.device)
+    row = t // call["rows_per_request"]
+    offset = t - row * call["rows_per_request"]
+    in_batch = ids[(t[:, None] - shifts).clamp_min(0)]
+    hist_col = (n - 2 - (shifts[None] - offset[:, None] - 1)).clamp(0, n - 2)
+    from_hist = hist[call["req_slots"].long()[row]].gather(1, hist_col)
+    tokens = torch.where(shifts[None] <= offset[:, None], in_batch, from_hist)
+    blocked = call["positions"].long()[:, None] < shifts
+    if call["image_tokens"]:
+        tokens = tokens.masked_fill(tokens >= call["mm_pad_shift"], call["image_token_id"])
+        blocked = (blocked | (tokens == call["image_token_id"])).int().cummax(-1).values.bool()
+    mapped = call["token_map"].long()[torch.where(blocked, 0, tokens)]
+    products = torch.where(blocked, call["pad_id"], mapped)[:, None] * call["multipliers"].long()
+    rolling, hashes = products[..., 0], []
+    for i in range(1, n):
+        rolling = torch.bitwise_xor(rolling, products[..., i])
+        hashes.append(rolling[..., None] % call["primes"].long()[:, i - 1])
+    return torch.cat(hashes, -1) + call["offsets"].long()
+
+
+class VerifyHeadReference(OpReference):
+    def reference(self, **call):
+        """streams: each token's embedding row in each stream; rows: each hash layer's table row of each of the
+        token's hash columns where this rank's rows of the table hold it, its E4M3 values times their 32-block's
+        E8M0 scale (2^(code - 127)), else zeros."""
+        emb = call["embedding"][call["input_ids"].long()]
+        hashes = _verify_hash_ids(call)
+        rows = []
+        for k in range(ENGRAM_LAYERS):
+            table, codes = call[f"table{k}"], call[f"table{k}_scale"]
+            local = hashes[:, k] - call[f"row_start{k}"]
+            owned = (local >= 0) & (local < table.shape[0])
+            local = torch.where(owned, local, 0)
+            values = table.view(torch.uint8)[local].view(torch.float8_e4m3fn).float()
+            scale = _pow2(codes[local]).repeat_interleave(ENGRAM_BLOCK, -1)
+            rows.append(torch.where(owned[..., None], values * scale, 0.0))
+        return {
+            "streams": emb[:, None].expand(-1, HC, -1).contiguous(),
+            "rows": _bf(torch.stack(rows)),
+        }
+
+
+class EngramKvReference(DistOpReference):
+    def reference(self, calls, rank):
+        """out: each Engram layer's rows times every rank's rows of the layer's wkv in f32, each E4M3 weight times
+        its 32 x 32 block's E8M0 scale, rank r's n columns from r * n, rounded to bf16."""
+        x = calls[rank]["x"].float()
+        layers = x.shape[0]
+        cols = [
+            torch.bmm(x, _mx_weight(c["w"], c["w_scale"]).unflatten(0, (layers, -1)).transpose(1, 2))
+            for c in calls
+        ]
+        return {"out": _bf(torch.cat(cols, -1))}

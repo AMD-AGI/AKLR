@@ -605,3 +605,50 @@ def deepseek_v41_flash_markov_block(
     tokens=None,
     step_logits=None,
 ): ...
+
+
+# ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import (  # noqa: E402
+    DEEPSEEK_V41_FLASH_ENGRAM_KV,
+    DEEPSEEK_V41_FLASH_VERIFY_HEAD,
+)
+
+__all__ += ["deepseek_v41_flash_engram_kv", "deepseek_v41_flash_verify_head"]
+
+
+@api(DEEPSEEK_V41_FLASH_VERIFY_HEAD)
+def deepseek_v41_flash_verify_head(
+    input_ids,
+    positions,
+    req_slots,
+    history,
+    token_map,
+    multipliers,
+    primes,
+    offsets,
+    embedding,
+    table0,
+    table0_scale,
+    table1,
+    table1_scale,
+    rows_per_request=6,
+    image_tokens=False,
+    row_start0=0,
+    row_start1=0,
+    pad_id=0,
+    image_token_id=0,
+    mm_pad_shift=1000000,
+    streams=None,
+    rows=None,
+): ...
+
+
+@api(DEEPSEEK_V41_FLASH_ENGRAM_KV)
+def deepseek_v41_flash_engram_kv(
+    x,
+    w,
+    w_scale,
+    tp_size=4,
+    layout="row_major",
+    out=None,
+): ...
