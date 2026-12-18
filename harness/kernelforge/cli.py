@@ -77,6 +77,13 @@ def _only_off(name: str):
     return check
 
 
+def _skill_folders(_context, _parameter, value):
+    missing = [folder for folder in value if not (Path(folder) / "SKILL.md").is_file()]
+    if missing:
+        raise click.BadParameter(f"no SKILL.md in {', '.join(missing)}")
+    return value
+
+
 def _one_lane(_context, _parameter, value):
     if value != 1:
         raise click.BadParameter("this engine runs one agent a round: give --lanes 1")
@@ -122,7 +129,8 @@ def _one_lane(_context, _parameter, value):
     "skill_dirs",
     multiple=True,
     type=click.Path(exists=True, file_okay=False, resolve_path=True),
-    help="A folder holding a SKILL.md the agents read. Repeatable",
+    callback=_skill_folders,
+    help="A folder holding a SKILL.md, inlined in every round's program. Repeatable",
 )
 @click.option(
     "--baseline-json",

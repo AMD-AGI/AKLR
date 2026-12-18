@@ -239,6 +239,22 @@ def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, t
     assert reads == ["book/cases.md", "book/gemm/small_m.md"]
 
 
+def test_each_skill_md_is_in_every_round_s_program(workspace: Path, scripted, tmp_path: Path):
+    edits, seen = scripted
+    edits += [None]
+    skill = tmp_path / "book"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: book\ndescription: the front matter\n---\n# Book\nHalve the tiles.\n")
+    assert _start(workspace, "--max-rounds", "1", "--skill-dir", str(skill)).exit_code == 0
+    assert "Halve the tiles." in seen[0] and "the front matter" not in seen[0]
+
+
+def test_a_skill_folder_without_a_skill_md_is_refused(workspace: Path, tmp_path: Path):
+    (tmp_path / "notes").mkdir()
+    ran = _start(workspace, "--skill-dir", str(tmp_path / "notes"))
+    assert ran.exit_code != 0 and "no SKILL.md" in ran.output
+
+
 def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted):
     (workspace / ".stop").touch()
     ran = _start(workspace)

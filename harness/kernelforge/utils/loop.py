@@ -87,10 +87,22 @@ def _relative(workspace: Path, path: str) -> str:
         raise CampaignError(f"{path} is not inside the workspace {workspace}") from error
 
 
+def _skill_section(folder: str) -> str:
+    """A skill's SKILL.md, its front matter left out, under the folders its relative paths resolve against."""
+    root = Path(folder)
+    text = (root / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        text = text[end + 4 :] if end != -1 else text
+    repository = next((parent for parent in root.parents if (parent / ".git").exists()), None)
+    where = f"base: `{root}`" + (f"; a path relative to its repository: `{repository}`" if repository else "")
+    return f"### {root.name}/SKILL.md ({where})\n\n{text.strip()}\n"
+
+
 def program_addendum(record: dict, *, paired: bool) -> str:
     """What every round's agent is told about this campaign, after the task's own program.md."""
     files = ", ".join(record["source_files"])
-    skills = "\n".join(f"- {Path(path) / 'SKILL.md'}" for path in record.get("skill_dirs") or [])
+    skills = "\n".join(_skill_section(path) for path in record.get("skill_dirs") or [])
     judged = (
         "Each candidate is timed in pairs beside the kernel kept so far, each pair in a random order, and is kept "
         "only when the pairs show it faster, at 95% confidence, by more than two runs of the kept kernel differ."
@@ -110,9 +122,11 @@ def program_addendum(record: dict, *, paired: bool) -> str:
     knowledge = (
         f"""
 ## Knowledge
-Read these skills before your first edit and whenever a question comes up; each SKILL.md routes to its pages:
-{skills}
-"""
+Each skill's SKILL.md is below and applies to every round: follow it, and before you edit, read the pages it routes
+to for the direction you take; the pages are not inlined. A path it gives relative to its own folder resolves against
+its base, and a sibling skill it links as `../<name>/SKILL.md` is in the same parent folder.
+
+{skills}"""
         if skills
         else ""
     )
