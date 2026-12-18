@@ -18,7 +18,7 @@ import statistics
 import time
 from pathlib import Path
 
-from kernelforge.utils.campaign import Campaign, read_json, write_atomic
+from kernelforge.utils.campaign import Campaign, read_json, write_report
 from kernelforge.utils.gpu import GpuChoice
 from kernelforge.utils.timing import (
     MIN_MARGIN,
@@ -159,8 +159,8 @@ def ablate(
             "verify_below": verify_below,
             "ladder": ladder,
         }
-        write_atomic(campaign.root / ABLATION_JSON, json.dumps(report, indent=2) + "\n")
-        write_atomic(campaign.root / ABLATION_MD, render_ablation_md(report))
+        write_report(campaign.root / ABLATION_JSON, json.dumps(report, indent=2) + "\n")
+        write_report(campaign.root / ABLATION_MD, render_ablation_md(report))
         campaign.publish_dashboard()
         return report
 

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: 
     )
     assert ran.exit_code == 0, ran.output
     assert "review kept" in ran.output and "finalize: " in ran.output
+    assert (finished / "forge_experiments" / "finalize.json").stat().st_mode & 0o044 == 0o044
     assert git(finished, "log", "-1", "--format=%an <%ae>") == "Ada <ada@example.com>"
     assert git(finished, "rev-list", "--count", "HEAD") == "2"
     assert (finished / "kernel.py").read_text() == FASTER_DOCUMENTED
@@ -93,6 +95,17 @@ def test_finalize_hands_what_breaks_the_style_rules_to_the_next_review(finished:
     rounds = json.loads((finished / "forge_experiments" / "finalize.json").read_text())["review"]["rounds"]
     assert "[block] a comment block of 4 lines" in " ".join(rounds[0]["style"]) and rounds[1]["style"] == []
     assert "Style: clean." in git(finished, "log", "-1", "--format=%B")
+
+
+def test_a_report_is_written_readable_by_every_user_whatever_the_umask(tmp_path: Path):
+    from kernelforge.utils.campaign import write_report
+
+    before = os.umask(0o077)
+    try:
+        write_report(tmp_path / "report.md", "# report\n")
+    finally:
+        os.umask(before)
+    assert (tmp_path / "report.md").stat().st_mode & 0o777 == 0o644
 
 
 def test_finalize_discards_a_review_that_breaks_the_kernel(finished: Path, review):

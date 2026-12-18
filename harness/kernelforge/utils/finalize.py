@@ -23,7 +23,7 @@ from pathlib import Path
 
 from kernelforge.utils.ablation import MIN_FLOOR, load_ablation, pricing_text
 from kernelforge.utils.agent_session import AgentRuntime, run_session
-from kernelforge.utils.campaign import Campaign, read_json, write_atomic
+from kernelforge.utils.campaign import Campaign, read_json, write_report
 from kernelforge.utils.style_gate import MAX_COMMENT_SHARE, style_findings
 from kernelforge.utils.timing import (
     MAX_PAIRS,
@@ -206,8 +206,8 @@ class _Delivery:
         }
 
     def _save(self) -> None:
-        write_atomic(self.campaign.root / FINALIZE_JSON, json.dumps(self.report, indent=2) + "\n")
-        write_atomic(self.campaign.root / FINALIZE_MD, render_finalize_md(self.report))
+        write_report(self.campaign.root / FINALIZE_JSON, json.dumps(self.report, indent=2) + "\n")
+        write_report(self.campaign.root / FINALIZE_MD, render_finalize_md(self.report))
 
     def _changed(self) -> list[str]:
         tracked = _paths(git(self.workspace, "diff", "-z", "--name-only", "HEAD", strip=False))
@@ -255,7 +255,7 @@ class _Delivery:
                 add_dirs=sorted({str(Path(guide).parent) for guide in self.options.guides}),
             )
             outcome = "## Failed\n" if reply is None else f"## Reply\n\n{reply}\n"
-            write_atomic(
+            write_report(
                 self.campaign.root / "finalize" / f"review_{number}.md",
                 f"# Delivery review, round {number}\n\n## Task\n\n{prompt}\n\n{outcome}",
             )

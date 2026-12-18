@@ -59,6 +59,13 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(staging, path)
 
 
+def write_report(path: Path, text: str) -> None:
+    """``write_atomic`` for a report people read (finalize, ablation, distill, dashboard): readable by every user, as
+    Hyperloom's KernelForge did (23bbaa09), whatever the process's umask."""
+    write_atomic(path, text)
+    os.chmod(path, 0o644)
+
+
 # A relative path with a folder in it, not the tail of a longer path.
 _RELATIVE_FILE = re.compile(r"(?<![\w./+-])[\w.+-]+(?:/[\w.+-]+)+\.\w+")
 
@@ -310,8 +317,8 @@ class Campaign:
             "operator": {"waiting": inbox.waiting(), "standing": list(inbox.active_guidance())},
             "updated": time.time(),
         }
-        write_atomic(self.root / "dashboard.json", json.dumps(payload, indent=2) + "\n")
-        write_atomic(self.root / "dashboard.html", _dashboard_html(payload))
+        write_report(self.root / "dashboard.json", json.dumps(payload, indent=2) + "\n")
+        write_report(self.root / "dashboard.html", _dashboard_html(payload))
         return self.root / "dashboard.html"
 
 
