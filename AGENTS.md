@@ -1,5 +1,7 @@
 # Agent rules
 
+- Inspect only the current branch and its current worktree. Do not list, read, search, or compare
+  other branches or worktrees, whether local or remote. This rule also applies to subagents.
 - Do not modify anything under `aklr/core/runtime/`. If a task cannot be done without changing it,
   stop before editing and tell a code owner (`.github/CODEOWNERS`): which files, what change, and
   why there is no way around it. Edit only after a code owner approves, and say so in the PR
