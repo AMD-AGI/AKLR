@@ -53,6 +53,7 @@ def _register() -> None:
         importlib.import_module(f"{__name__}.aiter_gemm")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         from aklr.plugins.sglang.speculative import (  # noqa: F401
+            dsa_replay_width,
             dspark_verify_logits,
             dsv41_glue,
         )
