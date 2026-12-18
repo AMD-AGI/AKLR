@@ -546,6 +546,25 @@ def test_flat_factory_routes_context_usage_and_grounding(monkeypatch, tmp_path):
     assert agent_fn.reads_this_call == ["knowledge_base/triton/pitfalls.md"]
 
 
+def test_flat_factory_forwards_the_campaign_reasoning_effort(monkeypatch, tmp_path):
+    kernel = tmp_path / "kernel.py"
+    kernel.write_text("x = 1\n")
+    efforts = []
+
+    async def fake_exec(prompt, **kwargs):
+        efforts.append(kwargs.get("reasoning_effort"))
+        kernel.write_text(f"x = {len(efforts) + 1}\n")
+        return codex.CodexExecResult(final_text="Changed the tile size.")
+
+    monkeypatch.setattr(codex, "_single_fellow_context", lambda *args: "")
+    monkeypatch.setattr(codex, "run_codex_exec", fake_exec)
+    for effort in ("high", "low"):
+        config = Config(provider="codex", workspace=str(tmp_path), lean_effort=effort)
+        asyncio.run(codex.make_codex_agent_fn(config, "program")(str(kernel), "history"))
+
+    assert efforts == ["high", "low"]
+
+
 def test_fellow_context_failure_degrades_to_generic_prompt(monkeypatch, capsys):
     from kernel_agents.fellows import base
 
