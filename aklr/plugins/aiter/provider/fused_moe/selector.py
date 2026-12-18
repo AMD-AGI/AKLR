@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""aiter's fused MoE, ``fused_moe``, served by AKLR's ``fused_moe``, and SiTUv2 on MXFP4 activations
-(vLLM's Kimi-K3) by ``situv2_a4w4_moe``. aiter routes the layer beneath its public ``fused_moe``: the
+"""aiter's fused MoE, ``fused_moe``, served by AKLR's ``fused_moe``, SiTUv2 on MXFP4 activations
+(vLLM's Kimi-K3) by ``situv2_a4w4_moe``, and unquantized bf16 experts under SiLU (sglang's Qwen3.5-35B-A3B)
+by ``fused_moe_bf16``. aiter routes the layer beneath its public ``fused_moe``: the
 call arrives with aiter's enums as ints and expert parallelism's stage-2 scatter as the ``ep_*`` fields,
 and AKLR takes of it what :func:`op_kwargs` maps."""
 
@@ -11,11 +12,14 @@ from __future__ import annotations
 import functools
 import inspect
 
+import torch
+
 from aklr.core.contract.spec import attr_value
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter.provider._base import offer, selector, served
 from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
 from aklr.plugins.aiter.provider.fused_moe.reference import SWIGLU_BF16_ROWS
+from aklr.plugins.aiter.provider.fused_moe_bf16.api import fused_moe_bf16
 from aklr.plugins.aiter.provider.situv2_a4w4_moe.api import situv2_a4w4_moe
 
 
@@ -117,6 +121,29 @@ def _select_fused_moe(args, kwargs):
     if a4w4 is not None:
         return offer(
             situv2_a4w4_moe.serving(hidden_states, w1, w2, topk_weight, topk_ids, **a4w4), _run_fused_moe
+        )
+    bf16 = _bf16_kwargs(
+        hidden_states,
+        w1,
+        expert_mask,
+        activation,
+        quant_type,
+        doweight_stage1,
+        w1_scale,
+        w2_scale,
+        num_local_tokens,
+        dtype,
+        swiglu_limit,
+        beta,
+        linear_beta,
+        gate_mode,
+        output,
+    )
+    if isinstance(bf16, FallbackReason):
+        return None
+    if bf16 is not None:
+        return offer(
+            fused_moe_bf16.serving(hidden_states, w1, w2, topk_weight, topk_ids, **bf16), _run_fused_moe
         )
     call = _op_kwargs(
         hidden_states,
@@ -236,6 +263,90 @@ def _op_kwargs(
     )
 
 
+def _bf16_kwargs(
+    hidden_states,
+    w1,
+    expert_mask,
+    activation,
+    quant_type,
+    doweight_stage1,
+    w1_scale,
+    w2_scale,
+    num_local_tokens,
+    dtype,
+    swiglu_limit,
+    beta,
+    linear_beta,
+    gate_mode,
+    output,
+):
+    """``bf16_kwargs`` of the call: aiter's custom-op schema carries its enums as their values."""
+    from aiter import ActivationType, QuantType
+
+    return bf16_kwargs(
+        hidden_states,
+        w1,
+        expert_mask=expert_mask,
+        activation=ActivationType(activation),
+        quant_type=QuantType(quant_type),
+        doweight_stage1=doweight_stage1,
+        w1_scale=w1_scale,
+        w2_scale=w2_scale,
+        num_local_tokens=num_local_tokens,
+        dtype=dtype,
+        swiglu_limit=swiglu_limit,
+        beta=beta,
+        linear_beta=linear_beta,
+        gate_mode=gate_mode,
+        output=output,
+    )
+
+
+def bf16_kwargs(
+    hidden_states,
+    w1,
+    *,
+    expert_mask,
+    activation,
+    quant_type,
+    doweight_stage1,
+    w1_scale,
+    w2_scale,
+    num_local_tokens,
+    dtype,
+    swiglu_limit,
+    beta,
+    linear_beta,
+    gate_mode,
+    output,
+):
+    """``fused_moe_bf16``'s keyword arguments, after its five tensors, for a call aiter computes on
+    unquantized bf16 experts under SiLU, as sglang runs Qwen3.5-35B-A3B's; why AKLR declines such a call;
+    or ``None`` for any other call. ``activation`` and ``quant_type`` are aiter's enums."""
+    if (
+        attr_value(activation) != "silu"
+        or attr_value(quant_type) != "no"
+        or hidden_states.dtype != torch.bfloat16
+        or w1.dtype != torch.bfloat16
+    ):
+        return None
+    # every expert on this rank, weighted after stage 2, nothing quantized, gate rows before up rows, no clamp
+    # (vLLM's 0.0 is no limit)
+    if (
+        expert_mask is not None
+        or doweight_stage1
+        or w1_scale is not None
+        or w2_scale is not None
+        or num_local_tokens is not None
+        or swiglu_limit
+        or beta is not None
+        or linear_beta is not None
+        or attr_value(gate_mode) != "separated"
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    return {"out_dtype": dtype, "out": output}
+
+
 def _drop_presort():
     """aiter's own fused MoE consumes, beneath its route, the sort a caller registered for the next call
     (``register_presorted_moe``). AKLR sorts by itself and drops it, or it would apply to the next call aiter
@@ -310,6 +421,25 @@ def _run_fused_moe(
     )
     if a4w4 is not None:
         return served(situv2_a4w4_moe(hidden_states, w1, w2, topk_weight, topk_ids, **served(a4w4)))
+    bf16 = _bf16_kwargs(
+        hidden_states,
+        w1,
+        expert_mask,
+        activation,
+        quant_type,
+        doweight_stage1,
+        w1_scale,
+        w2_scale,
+        num_local_tokens,
+        dtype,
+        swiglu_limit,
+        beta,
+        linear_beta,
+        gate_mode,
+        output,
+    )
+    if bf16 is not None:
+        return served(fused_moe_bf16(hidden_states, w1, w2, topk_weight, topk_ids, **served(bf16)))
     call = _op_kwargs(
         hidden_states,
         w1,
