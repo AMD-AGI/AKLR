@@ -165,6 +165,7 @@ def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     assert (root / "lessons" / "iter_002.md").read_text().startswith("(no agent summary)")
     dashboard = json.loads((root / "dashboard.json").read_text())
     assert [entry["kept"] for entry in dashboard["rounds"]] == [True, False]
+    assert dashboard["rounds"][0]["account"] == "Tried halving the tiles."
     assert dashboard["directions"]["ledger"] == []
     assert (root / "dashboard.html").is_file()
     script = SHEPHERD_RESULT.parents[1] / "runtime" / "campaign_io.py"

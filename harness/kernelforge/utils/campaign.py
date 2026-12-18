@@ -70,6 +70,15 @@ def _inside(root: Path, path: str) -> str:
     return ""
 
 
+# The lines a lesson tags for the book's maintenance tools; what the round did comes before them.
+_LESSON_TAGS = re.compile(r"^\s*(Book|KB|NEGATIVES|HELD-FIXED|DISPROOF):", re.MULTILINE)
+
+
+def lesson_summary(text: str) -> str:
+    """What a round's lesson says it did, on one line: its text before the first tagged line."""
+    return " ".join(_LESSON_TAGS.split(text, maxsplit=1)[0].split())
+
+
 def skill_reads(reads: list[str], skill_dirs: list[str]) -> list[str]:
     """The files of the given skills that a round's tool calls named (``reads``: paths, Bash commands), as
     ``<skill folder>/<path inside it>``: an absolute path inside a skill, or a relative path with a folder in it that
@@ -195,9 +204,12 @@ class Campaign:
             self.save(record)
         speedup = self.speedup_of(result.commit_hash) if result.commit_hash else None
         reason = "" if result.kept else (result.revert_reason or result.validation_summary or "")[-300:]
+        lesson = self.lesson_path(number)
+        written = lesson.read_text(encoding="utf-8") if lesson.is_file() else ""
         entry = {
             "iter": number,
-            "account": (result.agent_rationale or "")[:200],
+            # The round's own lesson record tells what it did; the opening of the agent's reply stands in without one.
+            "account": (lesson_summary(written) or result.agent_rationale or "")[:300],
             "kept": bool(result.kept),
             "wall_ms": result.wall_ms,
             "mean_case_speedup": speedup,
@@ -216,13 +228,8 @@ class Campaign:
             status=entry["status"],
             skill_reads=skill_reads(reads, record.get("skill_dirs") or []),
         )
-        lesson = self.lesson_path(number)
         lesson.parent.mkdir(parents=True, exist_ok=True)
-        text = (
-            lesson.read_text(encoding="utf-8")
-            if lesson.is_file()
-            else f"(no agent summary)\n\n{entry['account']}\n"
-        )
+        text = written or f"(no agent summary)\n\n{entry['account']}\n"
         verdict = "kept" if entry["kept"] else f"not kept: {reason or entry['status']}"
         score = f"{speedup:.4f}x" if speedup else "not measured"
         lesson.write_text(
