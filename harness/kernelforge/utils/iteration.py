@@ -54,6 +54,7 @@ class AklrIterationLoop(IterationLoop):
         self.settings = settings
         self.agent = agent
         self.deadline = time.time() + settings.max_hours * 3600
+        self.round_ends: list[float] = []
         self.stop_reason = ""
         # Read once, so a tlx task that the rule cannot check stops before the agent's first round.
         self.tlx_rule = TlxRule(Path(self.ic.kernel_file)) if self.ic.backend == "tlx" else None
@@ -72,11 +73,17 @@ class AklrIterationLoop(IterationLoop):
             self.stop_reason = "stopped"
         elif self.settings.max_rounds and len(rounds) >= self.settings.max_rounds:
             self.stop_reason = "max_rounds"
-        elif time.time() >= self.deadline:
+        elif time.time() >= self.deadline or self._next_round_ends_late():
             self.stop_reason = "budget_exhausted"
         elif self.settings.early_stop and self._flat(rounds):
             self.stop_reason = "plateaued"
         return bool(self.stop_reason)
+
+    def _next_round_ends_late(self) -> bool:
+        """Whether a round started now would end past the deadline, judged by this session's median round: a round
+        is not started that the deadline would cut off."""
+        spans = sorted(end - start for start, end in zip(self.round_ends, self.round_ends[1:]))
+        return bool(spans) and time.time() + spans[len(spans) // 2] > self.deadline
 
     def _flat(self, rounds: list[dict]) -> bool:
         record = self.campaign.load()
@@ -90,6 +97,15 @@ class AklrIterationLoop(IterationLoop):
 
     def _is_plateaued(self) -> bool:
         return False
+
+    def _timing_verdict(self, commit: str) -> str:
+        """What the driver adapter said of a candidate it timed: its paired verdict, or why its timing failed."""
+        for record in reversed(self.campaign.benches()):
+            if record.get("head") == commit:
+                if "error" in record:
+                    return f"the timing failed: {record['error']}"
+                return record.get("paired", "")
+        return ""
 
     async def run_one_iteration(self, iteration: int):
         os.environ["AKLR_FORGE_INCUMBENT"] = self._last_kept_commit or ""
@@ -113,5 +129,8 @@ class AklrIterationLoop(IterationLoop):
     def _append_result(self, result) -> None:
         if result.admission_status == STOPPED_WAITING:
             return
+        self.round_ends.append(time.time())
+        if result.commit_hash and result.validation_passed and not result.kept:
+            result.revert_reason = self._timing_verdict(result.commit_hash) or result.revert_reason
         super()._append_result(result)
         self.campaign.record_round(self.round_number(result.iteration), result, self.agent.reads_this_call)

@@ -308,15 +308,22 @@ def _run(driver: Path, *, warmup: int, iters: int, deadline: float, timeout: flo
     raise TimingError(f"{failure}\n(failed in each of {ARM_RUNS} fresh processes)")
 
 
-def _pair(first: Path, second: Path, rng, **run) -> tuple[dict[str, float], dict[str, float], float]:
+def _arm(name: str, driver: Path, **run) -> dict[str, float]:
+    try:
+        return _run(driver, **run)
+    except TimingError as error:
+        raise TimingError(f"{name}: {error}") from error
+
+
+def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kernel"), **run):
     """A run of each, in an order ``rng`` draws, and the pair's score: the mean over the workloads of ``second``'s
-    time over ``first``'s, above 1 where ``first`` is faster."""
+    time over ``first``'s, above 1 where ``first`` is faster. A failure names the arm."""
     if rng.random() < 0.5:
-        a = _run(first, **run)
-        b = _run(second, **run)
+        a = _arm(names[0], first, **run)
+        b = _arm(names[1], second, **run)
     else:
-        b = _run(second, **run)
-        a = _run(first, **run)
+        b = _arm(names[1], second, **run)
+        a = _arm(names[0], first, **run)
     if set(a) != set(b):
         raise TimingError(f"the two kernels timed different workloads: {sorted(set(a) ^ set(b))}")
     return a, b, statistics.fmean(b[case] / a[case] for case in a)
@@ -324,7 +331,11 @@ def _pair(first: Path, second: Path, rng, **run) -> tuple[dict[str, float], dict
 
 def null_floor(driver: Path, *, rng, **run) -> float:
     """How far apart two runs of one kernel read: the upper bound of NULL_PAIRS pairs of it beside itself, less 1."""
-    return max(0.0, _bound([_pair(driver, driver, rng, **run)[2] for _ in range(NULL_PAIRS)], 1) - 1.0)
+    pairs = [
+        _pair(driver, driver, rng, ("the kept kernel", "the kept kernel"), **run)[2]
+        for _ in range(NULL_PAIRS)
+    ]
+    return max(0.0, _bound(pairs, 1) - 1.0)
 
 
 def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, rng, **run) -> dict:

@@ -255,6 +255,30 @@ def test_a_skill_folder_without_a_skill_md_is_refused(workspace: Path, tmp_path:
     assert ran.exit_code != 0 and "no SKILL.md" in ran.output
 
 
+def test_a_reverted_round_says_how_it_was_timed(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += ['TIMES = {}\nCORRECT = True\n', 'TIMES = {"m=8": 1.0, "m=16": 2.0}\nCORRECT = True\n# same\n']
+    assert _start(workspace, "--max-rounds", "2").exit_code == 0
+    rounds = [json.loads(line) for line in (workspace / "forge_experiments" / "kernelforge" / "rounds.jsonl").read_text().splitlines()]
+    assert rounds[0]["revert_reason"].startswith("the timing failed: the candidate:")
+    assert rounds[1]["revert_reason"].startswith("3 pairs beside the kept kernel, mean 1.0000x")
+
+
+def test_no_round_starts_that_the_deadline_would_cut_off(workspace: Path, monkeypatch):
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            await asyncio.sleep(2.0)
+            return "thought for two seconds"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-hours", str(7.6 / 3600))
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["termination_reason"] == "budget_exhausted" and _result(ran.output)["rounds"] == 3
+
+
 def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted):
     (workspace / ".stop").touch()
     ran = _start(workspace)

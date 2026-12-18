@@ -133,6 +133,11 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
         speedup = mean_case_speedup(anchor, cases)
     except (TimingError, ValueError) as error:
         print(f"kernelforge: {error}", file=sys.stderr)
+        why, _, tail = str(error).partition("\n")
+        # Short enough that a round's record, which keeps a reason's last 300 characters, keeps which arm and why.
+        record["error"] = why[:160] + (" | " + " ".join(tail.split())[-110:] if tail.strip() else "")
+        with (state / "bench.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
         return 1
     if "kept" in record:
         # The engine keeps a time under the kept kernel's: only a candidate the pairs kept reports one.
