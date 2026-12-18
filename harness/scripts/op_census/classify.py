@@ -6,8 +6,8 @@
 The first matching rule wins, so the order matters: ``gemm1_a4w4`` is a MoE kernel, not a dense GEMM; a Gemma
 RMSNorm (``grouped_gemma_rmsnorm``) is a norm although its name contains ``grouped_gemm``; an attention residual
 kernel is not attention; quick-reduce and cross-device reduce are communication. Patterns match whole name parts
-where a substring would mislead (``prefill`` contains ``fill``). A name no rule matches is ``other`` and keeps its
-full name in every table, so a new kernel is never folded into a wrong class silently.
+where a substring would mislead (``prefill`` contains ``fill``). A name no rule matches is ``other`` under its own
+name, so a new kernel is never folded into a wrong class silently.
 """
 
 from __future__ import annotations
@@ -25,8 +25,6 @@ RULES: list[tuple[str, str]] = [
         r"two_?shot|one_?shot|deepep|mooncake|lamport|dcp_pack_a2a|pull_collectives|slots\d+_shared_stage",
     ),
     # A whole decoder layer (attention, MoE, GEMMs) in one launch: priced by the weights it reads, not split here.
-    # A fused KDA layer kernel runs the model's KDA layers whole: where it runs, the router, attention-residual and
-    # allreduce launches of those layers disappear from the step.
     (
         "fused_decoder_layers",
         r"_layers_s\d+_r\d+|monokernel|mono_k\d|k3_mono|megakernel|latency_specialized|"
@@ -45,7 +43,6 @@ RULES: list[tuple[str, str]] = [
         r"topk_softmax|topkGating|topk_gating|grouped_topk|biased_grouped_topk|topk_sigmoid|topk_reg|"
         r"router|gating|route_radix|route_kernel",
     ),
-    # K3's a8w4 MoE (gate-up, down, its work items and its reduce) lives in sglang::k3_a8w4.
     (
         "moe",
         r"fused_moe|fmoe|moe_|_moe|moe::|MoeSorting|mfma_moe|opus_moe|flydsl_moe|ck_moe|gemm1_a|gemm2_a|"
@@ -61,9 +58,9 @@ RULES: list[tuple[str, str]] = [
     # The indexer scores and selects keys; the sparse attention over the selected keys is attention (with DCP, its
     # per-rank partial outputs are merged by LSE: also attention).
     ("attention", r"sparse_mla|sparse_gqa|dcp_lse_combine|^_merge_kernel$"),
-    # Kimi-K3's fused latent-MoE tail (RMSNorm, the 3584->7168 up-projection, add3): a skinny GEMM streaming its weight.
+    # A fused latent-MoE tail (RMSNorm, the up-projection, an add): a skinny GEMM streaming its weight.
     ("gemm", r"latent_tail"),
-    # Kimi-K3's attention residuals ("k3_ag_attn_res") are not attention, though their names contain "_attn_".
+    # Attention residuals are not attention, though their names contain "_attn_".
     ("attention_residual", r"attn_res|_agg_kernel|add3_kernel"),
     (
         "sparse_attention_indexer",
@@ -114,39 +111,6 @@ RULES: list[tuple[str, str]] = [
     ),
 ]
 _COMPILED = [(name, re.compile(pattern)) for name, pattern in RULES]
-
-
-# A kernel whose name is only a DSL's default (TileLang names a prim_func ``kernel`` -> ``kernel_kernel``) says nothing
-# by itself; where the image's source shows what it is for one deployment, it is attributed there and only there:
-# (regex on the point id, regex on the kernel name, class, where it comes from).
-ATTRIBUTED: list[tuple[str, str, str, str]] = [
-    (
-        r"^qwen3\.8next-",
-        r"^kernel_kernel$",
-        "sparse_attention_indexer",
-        "QSA indexer key scoring: TileLang prim_funcs named `kernel` in sglang srt/layers/attention/qsa/mqa.py "
-        "(qsa_mqa_decode, qsa_mqa_prefill[_relative], the logits mask), image sglang-rocm v0.5.23-rocm10-mi35x-20261031",
-    ),
-    # torch.compile's names for the hyper-connection mix (GatedResidual._mix_compute in sglang
-    # srt/layers/hyperconnection.py), the path taken at the batch sizes the split-K, FlyDSL and fused hc_mix kernels
-    # do not cover: they trade places with _hc_mix_persistent_kernel by batch size.
-    (
-        r"^qwen3\.8next-",
-        r"^triton_tem_fused_div_mm_silu_t_\d+$|^triton_poi_fused_mean_mul_sigmoid_view_\d+$",
-        "hyper_connection",
-        "GatedResidual._mix_compute (torch.compile), sglang srt/layers/hyperconnection.py",
-    ),
-]
-_ATTRIBUTED = [(re.compile(p), re.compile(n), cls) for p, n, cls, _ in ATTRIBUTED]
-
-
-@functools.lru_cache(maxsize=None)
-def op_class_at(point_id: str, kind: str, name: str) -> str:
-    """``op_class``, with the attributions of the point ``point_id`` applied first."""
-    for p, n, cls in _ATTRIBUTED:
-        if p.search(point_id or "") and n.search(name):
-            return cls
-    return op_class(kind, name)
 
 
 @functools.lru_cache(maxsize=None)

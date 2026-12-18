@@ -3,9 +3,9 @@
 
 """op_census problems on a sample of a served point, against an AKLR stand-in, CPU only.
 
-glm53_c16/ is cut from GLM-5.3 FP8 served by SGLang 1.0.0 (daily 8k1k recipe, concurrency 16, 8 GPUs, AKLR off): its
-timing census cut to seven decode kernels; one VERIFY step of rank 0 of a shape pass (record_shapes, with_stack),
-each kernel's first launch in it with its runtime call, op and Python frames; one select_experts call of fk_calls.
+glm53_c16/ is cut from GLM-5.3 FP8 on SGLang 1.0.0 at concurrency 16: seven decode kernels of its census; one VERIFY
+step of rank 0 of a shape pass, each kernel's first launch in it with its runtime call, op and Python frames; one
+select_experts call.
 """
 
 from __future__ import annotations

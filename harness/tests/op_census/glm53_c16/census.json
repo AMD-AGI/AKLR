@@ -1,33 +1,10 @@
 {
- "point": {
-  "id": "glm53-fp8-daily-c16",
-  "model": "zai-org/GLM-5.3@ba32f8c19c8738e2c57c71798c601d477a7bf844",
-  "framework": "sglang",
-  "conc": 16,
-  "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
-  "acceptance_length": 2.94
- },
- "phases": {
-  "decode": {
-   "steps": 499,
-   "stages": {
-    "VERIFY": 499
-   },
-   "us_per_rank": 15751001.291128749,
-   "share_of_all": 0.5481067612988583,
-   "us_per_step": 31565.132847953406,
-   "tokens": 0,
-   "bs_median": 16,
-   "bs_max": 16
-  }
- },
  "kernels": [
   {
    "phase": "decode",
    "op_class": "moe",
    "name": "aiter::fmoe_bf16_blockscaleFp8_g1u1_novs_silu_1tg_32x256",
    "calls_per_step": 75.84769539078157,
-   "p50_us": 136.36,
    "share_of_phase": 0.32986122198471085,
    "share_of_all": 0.18079916606012358
   },
@@ -36,7 +13,6 @@
    "op_class": "communication",
    "name": "ncclDevKernel_Generic_1(ncclDevKernelArgsStorage<4096ul>)",
    "calls_per_step": 83.98396793587175,
-   "p50_us": 25.799,
    "share_of_phase": 0.06665668729366062,
    "share_of_all": 0.03653498099143908
   },
@@ -45,7 +21,6 @@
    "op_class": "attention",
    "name": "_sparse_mla_split_k_kernel",
    "calls_per_step": 80.98396793587175,
-   "p50_us": 16.0,
    "share_of_phase": 0.04078555128026684,
    "share_of_all": 0.02235483642001556
   },
@@ -54,7 +29,6 @@
    "op_class": "gemm",
    "name": "void ck::kernel_gemm_xdl_cshuffle_v3_multi_d_blockscale_b_preshuffle<ck::GridwiseGemmMultiD_blockscale_xdl_cshuffle_v3_b_preshuffle<ck::tensor_layout::gemm::RowMajor, ck::tensor_layout::gemm::ColumnMajor, ck::Tuple<>, ck::tensor_layout::gemm::RowMajor, ck::f8_fnuz_t, ck::f8_fnuz_t, float, float, ck::Tuple<>, std::bfloat16_t, ck::tensor_operation::element_wise::PassThrough, ck::tensor_operation::element_wise::PassThrough, ck::tensor_operation::element_wise::PassThrough, (ck::tensor_operation::device::GemmSpecialization)0, 256, 1, 128, 128, 16, 64, 256, 16, 16, 16, 16, 1, 1, ck::Sequence<16, 16, 1>, ck::Sequence<1, 0, 2>, ck::Sequence<1, 0, 2>, 2, 16, 16, false, 0, ck::Sequence<16, 16, 1>, ck::Sequence<1, 0, 2>, ck::Sequence<1, 0, 2>, 2, 16, 16, false, 0, 1, 1, ck::Sequence<1, 16, 1, 16>, ck::Sequence<4>, (ck::BlockGemmPipelineScheduler)0, (ck::BlockGemmPipelineVersion)0, ck::f8_fnuz_t, ck::f8_fnuz_t, ck::f8_fnuz_t, ck::f8_fnuz_t>, true, (ck::InMemoryDataOperationEnum)0, 2, (ck::TailNumber)1>(ck::GridwiseGemmMultiD_blockscale_xdl_cshuffle_v3_b_preshuffle<ck::tensor_layout::gemm::RowMajor, ck::tensor_layout::gemm::ColumnMajor, ck::Tuple<>, ck::tensor_layout::gemm::RowMajor, ck::f8_fnuz_t, ck::f8_fnuz_t, float, float, ck::Tuple<>, std::bfloat16_t, ck::tensor_operation::element_wise::PassThrough, ck::tensor_operation::element_wise::PassThrough, ck::tensor_operation::element_wise::PassThrough, (ck::tensor_operation::device::GemmSpecialization)0, 256, 1, 128, 128, 16, 64, 256, 16, 16, 16, 16, 1, 1, ck::Sequence<16, 16, 1>, ck::Sequence<1, 0, 2>, ck::Sequence<1, 0, 2>, 2, 16, 16, false, 0, ck::Sequence<16, 16, 1>, ck::Sequence<1, 0, 2>, ck::Sequence<1, 0, 2>, 2, 16, 16, false, 0, 1, 1, ck::Sequence<1, 16, 1, 16>, ck::Sequence<4>, (ck::BlockGemmPipelineScheduler)0, (ck::BlockGemmPipelineVersion)0, ck::f8_fnuz_t, ck::f8_fnuz_t, ck::f8_fnuz_t, ck::f8_fnuz_t>::Argument)",
    "calls_per_step": 129.7074148296593,
-   "p50_us": 6.439,
    "share_of_phase": 0.03186893677246096,
    "share_of_all": 0.017467579720391663
   },
@@ -63,7 +37,6 @@
    "op_class": "elementwise_copy",
    "name": "void at::native::vectorized_templated_elementwise_kernel<4, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<2>, at::native::memory::StoreWithCast<1>, float, c10::BFloat16, float>(int, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<2>, at::native::memory::StoreWithCast<1>)",
    "calls_per_step": 21.95791583166333,
-   "p50_us": 37.279,
    "share_of_phase": 0.025234489559014736,
    "share_of_all": 0.01383119434522142
   },
@@ -72,7 +45,6 @@
    "op_class": "gemm",
    "name": "_gemm_a8w8_blockscale_preshuffle_kernel_GROUP_K_128_GROUP_N_128_BLOCK_SIZE_M_64_BLOCK_SIZE_N_32_BLOCK_SIZE_K_128_GROUP_SIZE_M_1_NUM_KSPLIT_4_SPLITK_BLOCK_SIZE_1536_EVEN_K_1_EVEN_SPLITK_1_cache_modifier_CG",
    "calls_per_step": 78.84168336673346,
-   "p50_us": 7.999,
    "share_of_phase": 0.02003715866481771,
    "share_of_all": 0.010982502141404591
   },
@@ -81,7 +53,6 @@
    "op_class": "gemm",
    "name": "hgemm_bf16_t16x32x128x6_kst4_w1x2x1_gm0_bias0_lnt_pft_0",
    "calls_per_step": 77.82765531062124,
-   "p50_us": 5.839,
    "share_of_phase": 0.014504566330569908,
    "share_of_all": 0.007950050875493136
   }

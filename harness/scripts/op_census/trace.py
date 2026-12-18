@@ -49,22 +49,14 @@ def load_events(path: str) -> list[dict]:
 @dataclass
 class Step:
     index: int
-    name: str
     framework: str
     stage: str  # EXTEND / DECODE / VERIFY / DRAFT / ... for SGLang; CONTEXT / GENERATION / MIXED for vLLM
     phase: str = ""  # prefill / decode / mixed / idle / unknown
     shape: str = ""  # SGLang detailed annotations: context (c_) or generation (g_)
     bs: int = 0
     tokens: int = 0
-    context_requests: int = 0
-    context_tokens: int = 0
-    generation_requests: int = 0
-    generation_tokens: int = 0
     cpu_start: float = 0.0
-    cpu_end: float = 0.0
-    # (kind, name, gpu_ts, dur_us, how, stream) how = in / tail; stream the GPU queue it ran on (args.stream, else the
-    # event's tid): a fork onto a side stream and its join show only as kernels of two streams side by side
-    activities: list = field(default_factory=list)
+    activities: list = field(default_factory=list)  # (kind, name, gpu_ts, dur_us, how): how = in / tail
 
 
 def parse_step(name: str) -> dict | None:
@@ -83,16 +75,17 @@ def parse_step(name: str) -> dict | None:
     if m:
         cr, ct, gr, gt = int(m["cr"]), int(m["ct"]), int(m["gr"]), int(m["gt"])
         stage = "MIXED" if cr and gr else "CONTEXT" if cr else "GENERATION" if gr else "EMPTY"
-        return {
-            "framework": "vllm",
-            "stage": stage,
-            "bs": cr + gr,
-            "tokens": ct + gt,
-            "context_requests": cr,
-            "context_tokens": ct,
-            "generation_requests": gr,
-            "generation_tokens": gt,
-        }
+        return {"framework": "vllm", "stage": stage, "bs": cr + gr, "tokens": ct + gt}
+    return None
+
+
+def step_of(e: dict) -> dict | None:
+    """The step a CPU span names, or None."""
+    name = e.get("name", "")
+    if e.get("cat", "") in ("user_annotation", "cpu_op", "python_function", "") and name.startswith(
+        ("step[", "execute_context_")
+    ):
+        return parse_step(name)
     return None
 
 
@@ -100,12 +93,10 @@ SGLANG_PHASE = {
     "EXTEND": "prefill",
     "DECODE": "decode",
     "VERIFY": "decode",
-    "TARGET_VERIFY": "decode",
     "DRAFT_LOOP": "decode",
     "MIXED": "mixed",
     "IDLE": "idle",
     "SPLIT_PREFILL": "prefill",
-    "DRAFT_EXTEND": "prefill",
     "DLLM_EXTEND": "prefill",
 }
 VLLM_PHASE = {"CONTEXT": "prefill", "GENERATION": "decode", "MIXED": "mixed", "EMPTY": "idle"}
@@ -144,13 +135,11 @@ def assign_phases(steps: list[Step]) -> None:
 
 @dataclass
 class RankTrace:
-    path: str
     steps: list[Step]
     no_step: list  # activities launched outside every step
     unmatched: list  # activities whose correlation has no runtime call in the trace
     window_us: float  # first activity start to last activity end
     busy_us: float  # union of activity intervals
-    threads_with_steps: int
     graph_launches: int = 0
     graph_launches_empty: int = 0  # graph launches none of whose kernels the profiler recorded
     # Steps begun after the last launch the profiler recorded GPU work of: its GPU buffer filled (about 880 k
@@ -158,7 +147,7 @@ class RankTrace:
     steps_after_last_record: int = 0
 
 
-def analyse(events: list[dict], path: str = "") -> RankTrace:
+def analyse(events: list[dict]) -> RankTrace:
     spans = defaultdict(list)  # (pid, tid) -> [(ts, end, name)]
     runtime = {}  # correlation -> (pid, tid, ts)
     graph_corrs = set()
@@ -175,10 +164,8 @@ def analyse(events: list[dict], path: str = "") -> RankTrace:
                 runtime[corr] = (e.get("pid"), e.get("tid"), e["ts"])
                 if e.get("name", "").startswith(("hipGraphLaunch", "cudaGraphLaunch")):
                     graph_corrs.add(corr)
-        elif cat in ("user_annotation", "cpu_op", "python_function") or not cat:
-            name = e.get("name", "")
-            if name.startswith(("step[", "execute_context_")) and parse_step(name):
-                spans[(e.get("pid"), e.get("tid"))].append((e["ts"], e["ts"] + e.get("dur", 0), name))
+        elif step_of(e):
+            spans[(e.get("pid"), e.get("tid"))].append((e["ts"], e["ts"] + e.get("dur", 0), e["name"]))
     steps: list[Step] = []
     index = {}  # (thread, i) -> Step
     starts = {}
@@ -187,9 +174,8 @@ def analyse(events: list[dict], path: str = "") -> RankTrace:
         spans[key].sort()
         starts[key] = [s[0] for s in spans[key]]
     for _, key, i in order:
-        ts, end, name = spans[key][i]
-        info = parse_step(name)
-        step = Step(index=len(steps), name=name, cpu_start=ts, cpu_end=end, **info)
+        ts, _, name = spans[key][i]
+        step = Step(index=len(steps), cpu_start=ts, **parse_step(name))
         steps.append(step)
         index[(key, i)] = step
     assign_phases(steps)
@@ -210,9 +196,8 @@ def analyse(events: list[dict], path: str = "") -> RankTrace:
         if i < 0:
             no_step.append(act)
             continue
-        ts, end, _ = spans[key][i]
-        stream = (e.get("args") or {}).get("stream", e.get("tid"))
-        index[(key, i)].activities.append((*act, "in" if r[2] <= end else "tail", stream))
+        end = spans[key][i][1]
+        index[(key, i)].activities.append((*act, "in" if r[2] <= end else "tail"))
     intervals.sort()
     busy, cur_s, cur_e = 0.0, None, None
     for s, e in intervals:
@@ -230,13 +215,11 @@ def analyse(events: list[dict], path: str = "") -> RankTrace:
     replayed = {(e.get("args") or {}).get("correlation") for e in gpu} & graph_corrs
     kept = [s for s in steps if last_launch is None or s.cpu_start <= last_launch]
     return RankTrace(
-        path=path,
         steps=kept,
         no_step=no_step,
         unmatched=unmatched,
         window_us=window,
         busy_us=busy,
-        threads_with_steps=len(spans),
         graph_launches=len(graph_corrs),
         graph_launches_empty=len(graph_corrs - replayed),
         steps_after_last_record=len(steps) - len(kept),

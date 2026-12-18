@@ -20,7 +20,6 @@ from collections import Counter, defaultdict
 
 from . import trace as census_trace
 
-GPU_CATS = ("kernel", "gpu_memcpy", "gpu_memset")
 FRAME_KEEP = re.compile(r"(sglang|aiter|triton_kernels|vllm)/")  # call-site frames worth naming
 FRAME_SKIP = re.compile(r"(torch/|triton/runtime|threading\.py|contextlib\.py|<built-in|\bjit\.py)")
 OWN_FRAME = re.compile(
@@ -57,7 +56,9 @@ def launches(events: list[dict]) -> dict[str, list[dict]]:
         cat, args, key = e.get("cat", ""), e.get("args") or {}, (e.get("pid"), e.get("tid"))
         ts = float(e.get("ts", 0))
         end = ts + float(e.get("dur", 0))
-        if cat == "cuda_runtime" and "correlation" in args:
+        if info := census_trace.step_of(e):
+            spans[key].append((ts, info))
+        elif cat in census_trace.RUNTIME_CATS and "correlation" in args:
             runtime[args["correlation"]] = (*key, ts, args.get("External id"))
         elif cat == "cpu_op":
             ext = args.get("External id")
@@ -66,9 +67,7 @@ def launches(events: list[dict]) -> dict[str, list[dict]]:
             ops[key].append((ts, end, e))
         elif cat == "python_function":
             frames[key].append((ts, end, e.get("name", "")))
-        elif cat == "user_annotation" and (info := census_trace.parse_step(e.get("name", ""))):
-            spans[key].append((ts, end, e.get("name", ""), info))
-        elif cat in GPU_CATS:
+        elif cat in census_trace.GPU_CATS:
             gpu.append(e)
     for d in (frames, ops, spans):
         for v in d.values():
@@ -77,8 +76,7 @@ def launches(events: list[dict]) -> dict[str, list[dict]]:
     order = sorted((s[0], key, i) for key, v in spans.items() for i, s in enumerate(v))
     made = []
     for ts, key, i in order:
-        _, end, name, info = spans[key][i]
-        made.append(census_trace.Step(index=len(made), name=name, cpu_start=ts, cpu_end=end, **info))
+        made.append(census_trace.Step(index=len(made), cpu_start=ts, **spans[key][i][1]))
     census_trace.assign_phases(made)
     steps = {k: [None] * len(v) for k, v in spans.items()}
     for (_, key, i), step in zip(order, made):

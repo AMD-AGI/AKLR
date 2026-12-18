@@ -90,6 +90,18 @@ def rows_hidden_facts(g: dict, calls: dict) -> dict | None:
     return {"rows": d[0][0], "hidden_size": d[0][1]} if d and len(d[0]) == 2 else None
 
 
+def group_quant_facts(g: dict, calls: dict) -> dict | None:
+    """A per-group quant (out [rows, hidden], x viewed as [rows * hidden / group, group], ...). The same op on x
+    unviewed is a per-token quant, which no rule reads."""
+    d = g["dims"]
+    if not d or len(d) < 2 or len(d[0]) != 2 or len(d[1]) != 2:
+        return None
+    (rows, hidden), (groups, group) = d[0], d[1]
+    return (
+        {"rows": rows, "hidden_size": hidden} if group < hidden and groups * group == rows * hidden else None
+    )
+
+
 def topk_facts(g: dict, calls: dict) -> dict | None:
     d = g["dims"]
     return {"rows": d[0][0], "topk": d[2][1]} if d and len(d) > 2 and len(d[2]) == 2 else None
@@ -107,13 +119,13 @@ RULES = [
     (r"^aiter::gemm_a8w8_blockscale", "gemm", gemm_facts, ("gemm_a8w8_blockwise_scaled@1.0",), ("n", "k")),
     (r"^aiter::gemm_a16w16", "gemm", gemm_facts, ("gemm@1.0",), ("n", "k")),
     (
-        r"^aiter::dynamic_per_token_scaled_quant",
+        r"^aiter::dynamic_per_token_scaled_quant$",
         "quant",
-        rows_hidden_facts,
+        group_quant_facts,
         ("per_group_quant_fp8@1.0",),
         ("hidden_size",),
     ),
-    (r"^aiter::add_rmsnorm", "norm", rows_hidden_facts, ("rmsnorm_with_add@1.0",), ("hidden_size",)),
+    (r"^aiter::add_rmsnorm$", "norm", rows_hidden_facts, ("rmsnorm_with_add@1.0",), ("hidden_size",)),
     (r"^sgl_kernel::fast_topk_transform_fused", "topk", topk_facts, ("dsa_topk_transform@1.0",), ("topk",)),
 ]
 COMM = re.compile(
@@ -126,14 +138,15 @@ MOE_PATH = re.compile(
 
 
 def match(cover: list[dict], contracts: tuple, facts: dict, keys: tuple) -> tuple[list[dict], list[dict]]:
-    """The schemas of `contracts` whose constant axes equal `facts` at `keys` and whose input dtypes and attrs agree,
-    and all of the contracts' schemas."""
+    """The schemas of `contracts` whose constant axes equal `facts` at `keys` (those a schema fixes: fused_moe takes
+    the router's output, not the router, so it fixes no n_routed) and whose input dtypes and attrs agree, and all of
+    the contracts' schemas."""
     pool = [r for r in cover if r["contract"] in contracts]
     hits = []
     for r in pool:
-        if any(facts.get(k) is not None and r["const"].get(k) != facts[k] for k in keys):
+        if any(k in r["const"] and facts.get(k) is not None and r["const"][k] != facts[k] for k in keys):
             continue
-        if facts.get("b_shuffled") and "b_shuffled" not in (r["name"] or ""):
+        if "b_shuffled" in facts and facts["b_shuffled"] != ("b_shuffled" in (r["name"] or "")):
             continue
         typed = {k.split(":", 1)[1]: v for k, v in facts.items() if k.startswith("dtype:") and v}
         attrs = {k.split(":", 1)[1]: v for k, v in facts.items() if k.startswith("attr:") and v is not None}
@@ -442,10 +455,7 @@ def run(
     schemas = coverage.schemas(aklr)
     plist = problems(hot, load_calls(calls_dirs), schemas)
     (out / "hot.json").write_text(json.dumps(hot, indent=1))
-    (out / "coverage.json").write_text(json.dumps(schemas, indent=1))
-    (out / "problems.json").write_text(
-        json.dumps({"notes": notes, "census": str(census), "problems": plist}, indent=1)
-    )
+    (out / "problems.json").write_text(json.dumps({"notes": notes, "problems": plist}, indent=1))
     (out / "problems.md").write_text(render(notes, plist))
     counts = defaultdict(int)
     for p in plist:

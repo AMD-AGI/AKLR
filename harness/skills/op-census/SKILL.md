@@ -12,19 +12,19 @@ It reads traces; it serves, captures and measures nothing.
 
 - **The timing point**: a directory with `point.json` and `traces/w<N>/`, one torch-profiler trace (`.json` or
   `.json.gz`) a rank for each window, of the server on its own recipe and load with its CUDA graphs. `point.json`
-  holds `id` and `row` (`image`, `model`, `framework`, `conc`, `exp-name`), and may hold `acceptance_length`, `gpus`,
-  `config_key` and `variant`; a `deviations.json` (`[{"env", "reason"}]`) and an `events.jsonl` (`window_start` and
-  `window_stop` with the server's load) beside it go into the report. Steps are the servers' own spans (SGLang
-  `step[<STAGE> bs= toks=]`, vLLM `execute_context_<n>(<t>)_generation_<m>(<u>)`), so any profile of them will do.
+  names the point: its `id` and what the report should say of it (model, framework, image, concurrency, ...).
+  Steps are the servers' own spans (SGLang `step[<STAGE> bs= toks=]`, vLLM
+  `execute_context_<n>(<t>)_generation_<m>(<u>)`), so any profile of them will do.
 - **A shape pass**: the same recipe at the same concurrency without CUDA graphs (a replayed graph records no op),
   its profiler recording shapes (`record_shapes`) and, in one window at least, the Python stack (`with_stack`): the
   stack names the call site of a kernel launched outside any op. Its times are no number. Rank 0's trace of each
   window will do where the ranks run one shape (tensor parallel).
-- **fk_calls** (optional): `fk-calls/1` documents (`{"format": "fk-calls/1", "function": "<module>:<name>",
-  "calls": [{"rows", "site", "args"}]}`, a tensor argument as `{"shape", "dtype", "stride"}`) of a framework function
-  whose arguments the op's dims do not show. The MoE rule reads `select_experts`: the router's bias dtype and its
-  expert groups, which the MoE contracts' variants differ by. Without it those are not matched, and a variant of
-  another bias dtype can be taken for the point's.
+- **fk_calls** (optional): `fk-calls/1` documents of a framework function whose arguments the op's dims do not
+  show, `{"format": "fk-calls/1", "function": "<module>:<name>", "calls": [{"rows", "site", "args"}]}` with a tensor
+  argument as `{"shape", "dtype", "stride"}`, written by whatever records the calls (this repository has no
+  recorder). The MoE rule reads `select_experts`: the router's bias dtype and its expert groups, which the MoE
+  contracts' variants differ by. Without it those are not matched, and a variant of another bias dtype can be taken
+  for the point's.
 - **An AKLR checkout**: its schemas under `aklr/plugins/**/impls/` are the coverage.
 
 ## Run
@@ -38,8 +38,8 @@ python3 -m op_census problems --point <point> --shape-trace <window 0 rank 0> --
 
 Trust a census only when its checks hold: activity outside every step and without a launch record near 0, no
 decode step without GPU work (a profiler that does not record a replayed graph's kernels gives such steps), a small
-rank spread. `problems` writes `hot.json` (the hot kernels with their launch groups), `coverage.json` (the schemas
-read), `problems.json` and `problems.md`; the notes head the table, so name there what the data was taken on.
+rank spread. `problems` writes `hot.json` (the hot kernels with their launch groups), `problems.json` and
+`problems.md`; the notes head the table, so name there what the data was taken on.
 
 ## How a problem is set
 
@@ -50,16 +50,17 @@ read), `problems.json` and `problems.md`; the notes head the table, so name ther
    innermost op around it, to the Python frames around it (the framework's own frame first) and to its step. The
    launches are grouped by stage, batch, op, dims, types and grid.
 3. **Rules** (`RULES` in `problems.py`) read a group by its op: the facts its dims give and the contracts to search.
-   A schema matches where its constant axes equal the facts the rule names, its inputs' dtypes and its attrs agree
-   with the facts that name them, and B's layout is the schema's (`b_shuffled` in its name for a preshuffled B).
+   A schema matches where the constant axes it fixes equal the facts the rule names, its inputs' dtypes and its
+   attrs agree with the facts that name them, and B's layout is the schema's (`b_shuffled` in its name for a
+   preshuffled B).
 
    | op | facts | contracts | constants matched |
    |---|---|---|---|
    | `aiter::fmoe*` | rows, model dim, experts, w1 rows, intermediate dim, dtypes; router from fk_calls | `deepseek_v2_fp8_moe`, `deepseek_v2_mxfp4_moe`, `fused_moe` | model_dim, n_routed, inter_dim, n_experts, gate_up_rows |
    | `aiter::gemm_a8w8_blockscale*` | rows, N, K, dtypes, B preshuffled | `gemm_a8w8_blockwise_scaled` | n, k |
    | `aiter::gemm_a16w16` | rows, N, K, dtypes | `gemm` | n, k |
-   | `aiter::dynamic_per_token_scaled_quant` | rows, hidden size | `per_group_quant_fp8` | hidden_size |
-   | `aiter::add_rmsnorm` | rows, hidden size | `rmsnorm_with_add` | hidden_size |
+   | `aiter::dynamic_per_token_scaled_quant` on x viewed per group | rows, hidden size | `per_group_quant_fp8` | hidden_size |
+   | `aiter::add_rmsnorm` (not its fused quant) | rows, hidden size | `rmsnorm_with_add` | hidden_size |
    | `sgl_kernel::fast_topk_transform_fused` | rows, top-k | `dsa_topk_transform` | topk |
 
 4. **Problems**: the groups that land on one variant make one problem, its rows gathered.
