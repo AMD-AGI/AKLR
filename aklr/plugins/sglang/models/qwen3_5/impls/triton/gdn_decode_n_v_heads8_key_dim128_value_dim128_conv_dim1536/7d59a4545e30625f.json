@@ -1,0 +1,239 @@
+{
+  "schema_version": 5,
+  "name": "gdn_decode_n_v_heads8_key_dim128_value_dim128_conv_dim1536",
+  "contract_id": "gdn_decode@1.0",
+  "description": "Qwen3.5 GDN decode, one token per row, from contiguous Q/K/V/Z and B/A projections. A row whose cache index is -1 is padding: it reads and changes no state, and its core output is zero. Every other row uses its distinct slot: the causal width-four convolution of the slot's three-token history and the row's Q/K/V channels rounds each tap's product to BF16 and sums the four in FP32, oldest first; its SiLU is rounded to BF16, and the history shifts the row in. Q and K are L2-normalized in FP32 and Q is multiplied by scale; the gated delta rule with BF16 beta updates the slot's FP32 delta_state in [value,key] order, and the core output is rounded to BF16. The core is gated RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 1536,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 1024,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 16,
+      "description": "B/A projection width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's distinct state slot, or -1 for a padding row."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Gated normalized BF16 values."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 32,
+        "n_slots": 63
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_slots": 127
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 GDN decode with BF16 output for MI355X (gfx950), on one TP8 shard of Qwen3.5-397B-A17B: 8\nvalue heads and 2 key heads of width 128, 1536 convolution channels, Q/K/V/Z rows 2560 wide and B/A\nrows 16 wide, scheduled for 32 and 64 rows: run picks the schedule by the row count.\n\nEach live row convolves its slot's three-token history and its own Q/K/V channels with the four\ncausal taps and SiLU, L2-normalizes Q and K (Q scaled), applies the gated delta rule with BF16 beta\nto the slot's FP32 [value, key] state, and shifts the row into the history. The BF16 core is\nRMS-normalized with norm_weight, gated by the SiLU of Z and rounded to BF16. A row whose cache index\nis -1 writes a zero core and changes no state.\n\nTwo launches each. The first, one program per (row, channel block), convolves Q/K/V, shifts the\nhistory and stages normalized Q/K and each head's decay and beta in an FP32 workspace and V in the\noutput. The second, one program per (row, value head), updates the head's 128 x 128 FP32 state,\ntakes the core and normalizes and gates it in place.\n\"\"\"\n\nfrom .shared import _silu_gate\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _parameters(ba, a_log, dt_bias, token, head):\n    b = tl.load(ba + token * 16 + head).to(tl.float32)\n    a = tl.load(ba + token * 16 + 8 + head).to(tl.float32)\n    softplus_input = a + tl.load(dt_bias + head).to(tl.float32)\n    softplus = tl.where(\n        softplus_input <= 20.0, tl.log(1.0 + tl.exp(softplus_input)), softplus_input\n    )\n    decay = tl.exp(-tl.exp(tl.load(a_log + head)) * softplus)\n    beta = tl.sigmoid(b).to(tl.bfloat16).to(tl.float32)\n    return (decay, beta)\n\n\n@triton.jit\ndef _store_parameters(\n    ba, a_log, dt_bias, workspace, token, offset: tl.constexpr, stride: tl.constexpr\n):\n    heads = tl.arange(0, 8)\n    decay, beta = _parameters(ba, a_log, dt_bias, token, heads)\n    base = workspace + token * stride + offset\n    tl.store(base + heads, decay)\n    tl.store(base + 8 + heads, beta)\n\n\n@triton.jit\ndef _conv_stage_kernel_m32(\n    qkvz,\n    conv_state,\n    cache_indices,\n    conv_weight,\n    workspace,\n    values,\n    ba,\n    a_log,\n    dt_bias,\n    norm_weight,\n    scale: tl.constexpr,\n    tokens: tl.constexpr,\n    state_slots: tl.constexpr,\n):\n    physical_token = tl.program_id(0)\n    tl.assume(physical_token >= 0)\n    tl.assume(physical_token < tokens)\n    if tokens == 64:\n        token = (physical_token & 7) * 8 + (physical_token >> 3)\n    else:\n        token = physical_token\n    block = tl.program_id(1)\n    if (tokens == 32 or tokens == 64 or tokens == 96) and block == 0:\n        offset: tl.constexpr = 1536 if tokens == 32 else 512\n        stride: tl.constexpr = 1568 if tokens == 32 else 528\n        _store_parameters(ba, a_log, dt_bias, workspace, token, offset, stride)\n        return\n    if tokens == 32 or tokens == 64 or tokens == 96:\n        block -= 1\n    elif tokens == 16 and block == 12:\n        _store_parameters(ba, a_log, dt_bias, workspace, token, 1536, 1568)\n        return\n    tl.assume(block >= 0)\n    tl.assume(block < 12)\n    offsets = block * 128 + tl.arange(0, 128)\n    slot = tl.load(cache_indices + token)\n    if slot < 0:\n        return\n    tl.assume(slot >= 0)\n    tl.assume(slot < state_slots)\n    state_ptrs = conv_state + (slot * 1536 + offsets) * 3\n    pair = tl.arange(0, 2)\n    if tokens != 32:\n        h0, h1 = tl.split(tl.load(state_ptrs[:, None] + pair[None, :]))\n    else:\n        h0 = tl.load(state_ptrs)\n        h1 = tl.load(state_ptrs + 1)\n    h2 = tl.load(state_ptrs + 2)\n    x = tl.load(qkvz + token * 2560 + offsets)\n    weight_ptrs = conv_weight + offsets[:, None] * 4 + pair[None, :]\n    w0, w1 = tl.split(tl.load(weight_ptrs))\n    w2, w3 = tl.split(tl.load(weight_ptrs + 2))\n    acc = tl.zeros((128,), tl.float32)\n    acc += h0 * w0\n    acc += h1 * w1\n    acc += h2 * w2\n    acc += x * w3\n    if tokens == 16:\n        tl.store(state_ptrs[:, None] + pair[None, :], tl.join(h1, h2))\n        tl.store(state_ptrs + 2, x)\n    y = (acc / (1.0 + tl.exp(-acc))).to(tl.bfloat16).to(tl.float32)\n    workspace_base = workspace + token * (1568 if tokens <= 32 else 528)\n    if block < 4:\n        grouped = tl.reshape(y, (1, 128))\n        grouped /= tl.sqrt(tl.sum(grouped * grouped, axis=1)[:, None] + 1e-06)\n        if block < 2:\n            grouped *= scale\n        tl.store(workspace_base + offsets, tl.reshape(grouped, (128,)))\n    else:\n        value_offsets = offsets - 512\n        tl.store(values + token * 1024 + value_offsets, y)\n        if tokens <= 32:\n            z = tl.load(qkvz + token * 2560 + 1536 + value_offsets).to(tl.float32)\n            gate = _silu_gate(z)\n            gate *= tl.load(norm_weight + (value_offsets & 127)).to(tl.float32)\n            tl.store(workspace_base + 512 + value_offsets, gate)\n    if tokens == 96:\n        tl.store(state_ptrs[:, None] + pair[None, :], tl.join(h1, h2))\n    elif tokens != 16:\n        tl.store(state_ptrs, h1)\n        tl.store(state_ptrs + 1, h2)\n    if tokens != 16:\n        tl.store(state_ptrs + 2, x)\n\n\n@triton.jit\ndef _decode_kernel(\n    workspace,\n    qkvz,\n    delta_state,\n    cache_indices,\n    norm_weight,\n    output,\n    eps: tl.constexpr,\n    tokens: tl.constexpr,\n    state_slots: tl.constexpr,\n):\n    physical_token = tl.program_id(0)\n    tl.assume(physical_token >= 0)\n    tl.assume(physical_token < tokens)\n    if tokens == 16:\n        token = physical_token\n        low = token & 7\n        phase = (low & 1) << 2 | low & 2 | low >> 2\n        slot = tl.load(cache_indices + token)\n        head = tl.program_id(1) + phase & 7\n    elif tokens == 32:\n        token = physical_token * 9 & 31\n        slot = tl.load(cache_indices + token)\n        head = tl.program_id(1) ^ token & 7\n    elif tokens == 64:\n        token = (physical_token & 7) * 8 + (physical_token >> 3)\n        slot = tl.load(cache_indices + token)\n        head = tl.program_id(1) + slot * 2 & 7\n    else:\n        token = physical_token\n        slot = tl.load(cache_indices + token)\n        head = tl.program_id(1) - token * 4 & 7\n    head &= 7\n    rows = tl.arange(0, 128)\n    output_offsets = (token * 8 + head) * 128 + rows\n    if slot < 0:\n        tl.store(output + output_offsets, 0.0)\n        return\n    tl.assume(slot >= 0)\n    tl.assume(slot < state_slots)\n    if tokens <= 32:\n        columns = tl.arange(0, 32)\n        parts = tl.arange(0, 4)\n        parts = (parts & 1) << 1 | parts >> 1\n        state_offsets = (\n            slot * 131072\n            + head * 16384\n            + rows[None, :, None] * 128\n            + parts[:, None, None] * 32\n            + columns[None, None, :]\n        )\n        state_ptrs = tl.multiple_of(delta_state + state_offsets, (1, 1, 16))\n        state = tl.load(state_ptrs, cache_modifier=\".cg\")\n        workspace_base = workspace + token * 1568\n        q_base = workspace_base + head // 4 * 128\n        k_base = q_base + 256\n        vector_offsets = parts[:, None] * 32 + columns[None, :]\n        q = tl.load(tl.multiple_of(q_base + vector_offsets, (1, 16)))\n        k = tl.load(tl.multiple_of(k_base + vector_offsets, (1, 16)))\n        v = tl.load(output + output_offsets).to(tl.float32)\n        decay = tl.load(workspace_base + 1536 + head)\n        beta = tl.load(workspace_base + 1544 + head)\n        state *= decay\n        residual = tl.sum(state * k[:, None, :], axis=0)\n        v -= tl.sum(residual, axis=1)\n        v *= beta\n        state += v[None, :, None] * k[:, None, :]\n        projected = tl.sum(state * q[:, None, :], axis=0)\n        core = tl.sum(projected, axis=1).to(tl.bfloat16).to(tl.float32)\n        gate = tl.load(workspace_base + 512 + head * 128 + rows)\n        tl.store(state_ptrs, state, cache_modifier=\".cs\")\n        reciprocal_rms = tl.rsqrt(tl.sum(core * core, axis=0) / 128.0 + eps)\n        tl.store(output + output_offsets, core * reciprocal_rms * gate)\n    else:\n        columns = tl.arange(0, 64)\n        state_offsets_0 = slot * 131072 + head * 16384 + rows[:, None] * 128 + columns[None, :]\n        state_offsets_1 = state_offsets_0 + 64\n        state_ptrs_0 = tl.multiple_of(delta_state + state_offsets_0, (1, 16))\n        state_ptrs_1 = tl.multiple_of(delta_state + state_offsets_1, (1, 16))\n        state_0 = tl.load(state_ptrs_0, cache_modifier=\".cg\")\n        state_1 = tl.load(state_ptrs_1, cache_modifier=\".cg\")\n        workspace_base = workspace + token * 528\n        q_base = workspace_base + head // 4 * 128\n        k_base = q_base + 256\n        q_0 = tl.load(q_base + columns)\n        q_1 = tl.load(q_base + columns + 64)\n        k_0 = tl.load(k_base + columns)\n        k_1 = tl.load(k_base + columns + 64)\n        v = tl.load(output + output_offsets).to(tl.float32)\n        if tokens == 64:\n            z = tl.load(qkvz + token * 2560 + 1536 + head * 128 + rows).to(tl.float32)\n            gate = _silu_gate(z)\n        parameter_base = workspace_base + 512\n        decay = tl.load(parameter_base + head)\n        beta = tl.load(parameter_base + 8 + head)\n        state_0 *= decay\n        state_1 *= decay\n        v -= tl.sum(state_0 * k_0[None, :] + state_1 * k_1[None, :], axis=1)\n        v *= beta\n        state_0 += v[:, None] * k_0[None, :]\n        state_1 += v[:, None] * k_1[None, :]\n        core = tl.sum(state_0 * q_0[None, :] + state_1 * q_1[None, :], axis=1)\n        core = core.to(tl.bfloat16).to(tl.float32)\n        if tokens == 96:\n            z = tl.load(qkvz + token * 2560 + 1536 + head * 128 + rows).to(tl.float32)\n            gate = _silu_gate(z)\n        reciprocal_rms = tl.rsqrt(tl.sum(core * core, axis=0) / 128.0 + eps)\n        result = core * reciprocal_rms\n        result *= tl.load(norm_weight + rows).to(tl.float32)\n        tl.store(output + output_offsets, result * gate)\n        tl.store(state_ptrs_0, state_0, cache_modifier=\".cs\")\n        tl.store(state_ptrs_1, state_1, cache_modifier=\".cs\")\n\n\ndef gdn_fused_decode_m32(\n    projected_qkvz: torch.Tensor,\n    projected_ba: torch.Tensor,\n    conv_state: torch.Tensor,\n    delta_state: torch.Tensor,\n    cache_indices: torch.Tensor,\n    conv_weight: torch.Tensor,\n    a_log: torch.Tensor,\n    dt_bias: torch.Tensor,\n    norm_weight: torch.Tensor,\n    *,\n    scale: float,\n    eps: float,\n    output: torch.Tensor,\n) -> None:\n    tokens = projected_qkvz.shape[0]\n    state_slots = delta_state.shape[0]\n    v_heads = delta_state.shape[1]\n    head_dim = delta_state.shape[2]\n    workspace_stride = 1568\n    workspace = torch.empty(\n        (tokens * workspace_stride,), device=projected_qkvz.device, dtype=torch.float32\n    )\n    producer_norm = norm_weight\n    _conv_stage_kernel_m32[tokens, 13](\n        projected_qkvz,\n        conv_state,\n        cache_indices,\n        conv_weight,\n        workspace,\n        output,\n        projected_ba,\n        a_log,\n        dt_bias,\n        producer_norm,\n        scale,\n        tokens=tokens,\n        state_slots=state_slots,\n        num_warps=2,\n        num_stages=2,\n    )\n    consumer_qkvz = None\n    consumer_norm = None\n    _decode_kernel[tokens, v_heads](\n        workspace,\n        consumer_qkvz,\n        delta_state,\n        cache_indices,\n        consumer_norm,\n        output,\n        eps,\n        tokens=tokens,\n        state_slots=state_slots,\n        num_warps=4,\n        num_stages=1,\n        waves_per_eu=0,\n        llvm_fn_attrs=\"\",\n    )\n\n\n@triton.jit\ndef _stage_parameters(\n    ba,\n    a_log,\n    dt_bias,\n    workspace,\n    token,\n    parameter_offset: tl.constexpr,\n    workspace_stride: tl.constexpr,\n    v_heads: tl.constexpr,\n):\n    heads = tl.arange(0, v_heads)\n    b = tl.load(ba + token * (2 * v_heads) + heads).to(tl.float32)\n    a = tl.load(ba + token * (2 * v_heads) + v_heads + heads).to(tl.float32)\n    softplus_input = a + tl.load(dt_bias + heads).to(tl.float32)\n    softplus = tl.where(\n        softplus_input <= 20.0, tl.log(1.0 + tl.exp(softplus_input)), softplus_input\n    )\n    decay = tl.exp(-tl.exp(tl.load(a_log + heads)) * softplus)\n    beta = tl.sigmoid(b).to(tl.bfloat16).to(tl.float32)\n    parameter_base = workspace + token * workspace_stride + parameter_offset\n    tl.store(parameter_base + heads, decay)\n    tl.store(parameter_base + v_heads + heads, beta)\n\n\n@triton.jit\ndef _conv_stage_kernel_m64(\n    qkvz,\n    conv_state,\n    cache_indices,\n    conv_weight,\n    workspace,\n    values,\n    ba,\n    a_log,\n    dt_bias,\n    scale: tl.constexpr,\n    channels: tl.constexpr,\n    qk_channels: tl.constexpr,\n    value_channels: tl.constexpr,\n    v_heads: tl.constexpr,\n    head_dim: tl.constexpr,\n    workspace_stride: tl.constexpr,\n    parameter_offset: tl.constexpr,\n    block: tl.constexpr,\n    stage_gate: tl.constexpr,\n    prescale_q: tl.constexpr,\n    pair_load: tl.constexpr,\n    pair_store: tl.constexpr,\n    transpose_tokens: tl.constexpr,\n):\n    physical_token = tl.program_id(0)\n    if transpose_tokens:\n        token = (physical_token & 7) * 8 + (physical_token >> 3)\n    else:\n        token = physical_token\n    block_id = tl.program_id(1)\n    if block_id == channels // block:\n        _stage_parameters(\n            ba, a_log, dt_bias, workspace, token, parameter_offset, workspace_stride, v_heads\n        )\n        return\n    offsets = block_id * block + tl.arange(0, block)\n    slot = tl.load(cache_indices + token).to(tl.int32)\n    if slot < 0:\n        return\n    state_ptrs = conv_state + (slot * channels + offsets) * 3\n    pair = tl.arange(0, 2)\n    if pair_load:\n        h0, h1 = tl.split(tl.load(state_ptrs[:, None] + pair[None, :]))\n    else:\n        h0 = tl.load(state_ptrs)\n        h1 = tl.load(state_ptrs + 1)\n    h2 = tl.load(state_ptrs + 2)\n    x = tl.load(qkvz + token * (channels + value_channels) + offsets)\n    weight_ptrs = conv_weight + offsets[:, None] * 4 + pair[None, :]\n    w0, w1 = tl.split(tl.load(weight_ptrs))\n    w2, w3 = tl.split(tl.load(weight_ptrs + 2))\n    acc = tl.zeros((block,), tl.float32)\n    acc += h0 * w0\n    acc += h1 * w1\n    acc += h2 * w2\n    acc += x * w3\n    y = (acc / (1.0 + tl.exp(-acc))).to(tl.bfloat16).to(tl.float32)\n    workspace_base = workspace + token * workspace_stride\n    if block_id < qk_channels // block:\n        grouped = tl.reshape(y, (block // head_dim, head_dim))\n        grouped /= tl.sqrt(tl.sum(grouped * grouped, axis=1)[:, None] + 1e-06)\n        if prescale_q and block_id < qk_channels // (2 * block):\n            grouped *= scale\n        tl.store(workspace_base + offsets, tl.reshape(grouped, (block,)))\n    else:\n        value_offsets = offsets - qk_channels\n        tl.store(values + token * value_channels + value_offsets, y)\n        if stage_gate:\n            z = tl.load(qkvz + token * (channels + value_channels) + channels + value_offsets).to(\n                tl.float32\n            )\n            tl.store(workspace_base + qk_channels + value_offsets, z * tl.sigmoid(z))\n    if pair_store:\n        tl.store(state_ptrs[:, None] + pair[None, :], tl.join(h1, h2))\n    else:\n        tl.store(state_ptrs, h1)\n        tl.store(state_ptrs + 1, h2)\n    tl.store(state_ptrs + 2, x)\n\n\n@triton.jit\ndef _delta_norm_kernel(\n    workspace,\n    qkvz,\n    delta_state,\n    cache_indices,\n    norm_weight,\n    output,\n    scale: tl.constexpr,\n    eps: tl.constexpr,\n    channels: tl.constexpr,\n    qk_channels: tl.constexpr,\n    value_channels: tl.constexpr,\n    k_heads: tl.constexpr,\n    v_heads: tl.constexpr,\n    head_dim: tl.constexpr,\n    ratio: tl.constexpr,\n    workspace_stride: tl.constexpr,\n    parameter_offset: tl.constexpr,\n    stage_gate: tl.constexpr,\n    early_store: tl.constexpr,\n    parts: tl.constexpr,\n    scale_q: tl.constexpr,\n    late_gate: tl.constexpr,\n    head_step: tl.constexpr,\n    gate_before_norm: tl.constexpr,\n    transpose_tokens: tl.constexpr,\n    gray_swizzle: tl.constexpr,\n):\n    physical_token = tl.program_id(0)\n    if transpose_tokens:\n        token = (physical_token & 7) * 8 + (physical_token >> 3)\n    else:\n        token = physical_token\n    if head_step:\n        v_head = tl.program_id(1) - token * head_step & v_heads - 1\n    elif gray_swizzle:\n        head_shift = (token ^ token >> 1 ^ (physical_token & 7) >> 1) & v_heads - 1\n        v_head = tl.program_id(1) ^ head_shift\n    else:\n        v_head = tl.program_id(1) ^ token & v_heads - 1\n    slot = tl.load(cache_indices + token).to(tl.int32)\n    if slot < 0:\n        tl.store(output + (token * v_heads + v_head) * head_dim + tl.arange(0, head_dim), 0.0)\n        return\n    v_offsets = tl.arange(0, head_dim)\n    part_dim: tl.constexpr = head_dim // parts\n    k_offsets = tl.arange(0, part_dim)\n    state_offsets_0 = (\n        slot * v_heads * head_dim * head_dim\n        + v_head * head_dim * head_dim\n        + v_offsets[:, None] * head_dim\n        + k_offsets[None, :]\n    )\n    state_offsets_1 = state_offsets_0 + part_dim\n    if parts == 4:\n        state_ptrs_0 = delta_state + state_offsets_0\n        state_ptrs_1 = delta_state + state_offsets_1\n    else:\n        state_ptrs_0 = tl.multiple_of(delta_state + state_offsets_0, (1, 16))\n        state_ptrs_1 = tl.multiple_of(delta_state + state_offsets_1, (1, 16))\n    state_0 = tl.load(state_ptrs_0, cache_modifier=\".cg\").to(tl.float32)\n    state_1 = tl.load(state_ptrs_1, cache_modifier=\".cg\").to(tl.float32)\n    if parts == 4:\n        state_offsets_2 = state_offsets_1 + part_dim\n        state_offsets_3 = state_offsets_2 + part_dim\n        state_ptrs_2 = delta_state + state_offsets_2\n        state_ptrs_3 = delta_state + state_offsets_3\n        state_2 = tl.load(state_ptrs_2, cache_modifier=\".cg\").to(tl.float32)\n        state_3 = tl.load(state_ptrs_3, cache_modifier=\".cg\").to(tl.float32)\n    workspace_base = workspace + token * workspace_stride\n    k_head = v_head // ratio\n    q_base = workspace_base + k_head * head_dim\n    k_base = q_base + k_heads * head_dim\n    q_0 = tl.load(q_base + k_offsets)\n    q_1 = tl.load(q_base + k_offsets + part_dim)\n    if scale_q:\n        q_0 *= scale\n        q_1 *= scale\n    if parts == 4:\n        q_2 = tl.load(q_base + k_offsets + 2 * part_dim)\n        q_3 = tl.load(q_base + k_offsets + 3 * part_dim)\n        if scale_q:\n            q_2 *= scale\n            q_3 *= scale\n    k_0 = tl.load(k_base + k_offsets)\n    k_1 = tl.load(k_base + k_offsets + part_dim)\n    if parts == 4:\n        k_2 = tl.load(k_base + k_offsets + 2 * part_dim)\n        k_3 = tl.load(k_base + k_offsets + 3 * part_dim)\n    output_offsets = (token * v_heads + v_head) * head_dim + v_offsets\n    v = tl.load(output + output_offsets).to(tl.float32)\n    if not late_gate:\n        if stage_gate:\n            gate = tl.load(workspace_base + qk_channels + v_head * head_dim + v_offsets)\n        else:\n            z = tl.load(\n                qkvz\n                + token * (channels + value_channels)\n                + channels\n                + v_head * head_dim\n                + v_offsets\n            ).to(tl.float32)\n            gate = z * tl.sigmoid(z)\n    parameter_base = workspace_base + parameter_offset\n    decay = tl.load(parameter_base + v_head)\n    beta = tl.load(parameter_base + v_heads + v_head)\n    state_0 *= decay\n    state_1 *= decay\n    if parts == 4:\n        state_2 *= decay\n        state_3 *= decay\n        residual_02 = state_0 * k_0[None, :] + state_2 * k_2[None, :]\n        residual_13 = state_1 * k_1[None, :] + state_3 * k_3[None, :]\n        v -= tl.sum(residual_02 + residual_13, axis=1)\n        v *= beta\n        state_0 += v[:, None] * k_0[None, :]\n        state_1 += v[:, None] * k_1[None, :]\n        state_2 += v[:, None] * k_2[None, :]\n        state_3 += v[:, None] * k_3[None, :]\n        core_02 = state_0 * q_0[None, :] + state_2 * q_2[None, :]\n        core_13 = state_1 * q_1[None, :] + state_3 * q_3[None, :]\n        core = tl.sum(core_02 + core_13, axis=1)\n    else:\n        v -= tl.sum(state_0 * k_0[None, :] + state_1 * k_1[None, :], axis=1)\n        v *= beta\n        state_0 += v[:, None] * k_0[None, :]\n        state_1 += v[:, None] * k_1[None, :]\n        core = tl.sum(state_0 * q_0[None, :] + state_1 * q_1[None, :], axis=1)\n    core = core.to(tl.bfloat16).to(tl.float32)\n    if early_store:\n        tl.store(state_ptrs_0, state_0, cache_modifier=\".cs\")\n        tl.store(state_ptrs_1, state_1, cache_modifier=\".cs\")\n        if parts == 4:\n            tl.store(state_ptrs_2, state_2, cache_modifier=\".cs\")\n            tl.store(state_ptrs_3, state_3, cache_modifier=\".cs\")\n    if late_gate and gate_before_norm:\n        if stage_gate:\n            gate = tl.load(workspace_base + qk_channels + v_head * head_dim + v_offsets)\n        else:\n            z = tl.load(\n                qkvz\n                + token * (channels + value_channels)\n                + channels\n                + v_head * head_dim\n                + v_offsets\n            ).to(tl.float32)\n            gate = z * tl.sigmoid(z)\n    reciprocal_rms = tl.rsqrt(tl.sum(core * core, axis=0) / head_dim + eps)\n    result = core * reciprocal_rms\n    result *= tl.load(norm_weight + v_offsets).to(tl.float32)\n    if late_gate and (not gate_before_norm):\n        if stage_gate:\n            gate = tl.load(workspace_base + qk_channels + v_head * head_dim + v_offsets)\n        else:\n            z = tl.load(\n                qkvz\n                + token * (channels + value_channels)\n                + channels\n                + v_head * head_dim\n                + v_offsets\n            ).to(tl.float32)\n            gate = z * tl.sigmoid(z)\n    tl.store(output + output_offsets, result * gate)\n    if not early_store:\n        tl.store(state_ptrs_0, state_0, cache_modifier=\".cs\")\n        tl.store(state_ptrs_1, state_1, cache_modifier=\".cs\")\n        if parts == 4:\n            tl.store(state_ptrs_2, state_2, cache_modifier=\".cs\")\n            tl.store(state_ptrs_3, state_3, cache_modifier=\".cs\")\n\n\ndef gdn_fused_decode_m64(\n    projected_qkvz: torch.Tensor,\n    projected_ba: torch.Tensor,\n    conv_state: torch.Tensor,\n    delta_state: torch.Tensor,\n    cache_indices: torch.Tensor,\n    conv_weight: torch.Tensor,\n    a_log: torch.Tensor,\n    dt_bias: torch.Tensor,\n    norm_weight: torch.Tensor,\n    *,\n    scale: float,\n    eps: float,\n    output: torch.Tensor,\n) -> None:\n    tokens = projected_qkvz.shape[0]\n    channels = conv_state.shape[1]\n    v_heads = delta_state.shape[1]\n    head_dim = delta_state.shape[2]\n    value_channels = v_heads * head_dim\n    k_heads = (channels - value_channels) // (2 * head_dim)\n    qk_channels = 2 * k_heads * head_dim\n    stage_gate = tokens <= 32\n    workspace_stride = 528\n    parameter_offset = qk_channels + 0\n    workspace = torch.empty(\n        (tokens * workspace_stride,), device=projected_qkvz.device, dtype=torch.float32\n    )\n    producer_rows = channels // 128 + 1\n    _conv_stage_kernel_m64[tokens, producer_rows](\n        projected_qkvz,\n        conv_state,\n        cache_indices,\n        conv_weight,\n        workspace,\n        output,\n        projected_ba,\n        a_log,\n        dt_bias,\n        scale,\n        channels=channels,\n        qk_channels=qk_channels,\n        value_channels=value_channels,\n        v_heads=v_heads,\n        head_dim=head_dim,\n        workspace_stride=workspace_stride,\n        parameter_offset=parameter_offset,\n        block=128,\n        stage_gate=stage_gate,\n        prescale_q=tokens != 32,\n        pair_load=tokens == 32 or tokens == 64 or tokens == 96,\n        pair_store=tokens == 32 or tokens == 96,\n        transpose_tokens=tokens == 64,\n        num_warps=2,\n    )\n    parts, launch_warps, launch_waves = (2, 8, 1)\n    _delta_norm_kernel[tokens, v_heads](\n        workspace,\n        projected_qkvz,\n        delta_state,\n        cache_indices,\n        norm_weight,\n        output,\n        scale,\n        eps,\n        channels=channels,\n        qk_channels=qk_channels,\n        value_channels=value_channels,\n        k_heads=k_heads,\n        v_heads=v_heads,\n        head_dim=head_dim,\n        ratio=v_heads // k_heads,\n        workspace_stride=workspace_stride,\n        parameter_offset=parameter_offset,\n        stage_gate=stage_gate,\n        early_store=tokens <= 32,\n        parts=parts,\n        scale_q=tokens == 32,\n        late_gate=tokens == 32 or tokens == 96,\n        head_step=0,\n        gate_before_norm=tokens == 96,\n        transpose_tokens=tokens == 64,\n        gray_swizzle=tokens == 64,\n        num_warps=launch_warps,\n        waves_per_eu=launch_waves,\n        num_stages=1,\n    )\n\n\n_SCHEDULES = {\n    32: gdn_fused_decode_m32,\n    64: gdn_fused_decode_m64,\n}\n\n\ndef run(\n    *,\n    projected_qkvz,\n    projected_ba,\n    conv_state,\n    delta_state,\n    cache_indices,\n    conv_weight,\n    a_log,\n    dt_bias,\n    norm_weight,\n    scale,\n    eps,\n    normalized,\n):\n    _SCHEDULES[projected_qkvz.shape[0]](\n        projected_qkvz,\n        projected_ba,\n        conv_state,\n        delta_state,\n        cache_indices,\n        conv_weight,\n        a_log,\n        dt_bias,\n        norm_weight,\n        scale=scale,\n        eps=eps,\n        output=normalized,\n    )\n"
+      },
+      {
+        "path": "shared.py",
+        "content": "# Created by OpenAI\n\"\"\"Shapes, the convolution producer and the head normalization shared by the Qwen3.5 TP8 GDN\ndecode kernels with BF16 output.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\nCONV_ROWS = tl.constexpr(12)\n\n\nCONV_WIDTH = tl.constexpr(1536)\n\n\nHEAD_DIM = tl.constexpr(128)\n\n\nK_HEADS = tl.constexpr(2)\n\n\nLARGE_PARAMETER_OFFSET = tl.constexpr(512)\n\n\nLARGE_WORKSPACE_STRIDE = tl.constexpr(528)\n\n\nPROJECTED_WIDTH = tl.constexpr(2560)\n\n\nQK_WIDTH = tl.constexpr(512)\n\n\nSMALL_PARAMETER_OFFSET = tl.constexpr(1536)\n\n\nSMALL_WORKSPACE_STRIDE = tl.constexpr(1568)\n\n\nVALUE_WIDTH = tl.constexpr(1024)\n\n\n@triton.jit\ndef _silu_gate(x):\n    return x * tl.sigmoid(x)\n\n\nV_HEADS = tl.constexpr(8)\n\n\n@triton.jit\ndef _recurrent_parameters(ba, a_log, dt_bias, token, head):\n    b = tl.load(ba + token * 16 + head).to(tl.float32)\n    a = tl.load(ba + token * 16 + V_HEADS + head).to(tl.float32)\n    softplus_input = a + tl.load(dt_bias + head).to(tl.float32)\n    softplus = tl.where(\n        softplus_input <= 20.0, tl.log(1.0 + tl.exp(softplus_input)), softplus_input\n    )\n    decay = tl.exp(-tl.exp(tl.load(a_log + head)) * softplus)\n    beta = tl.sigmoid(b).to(tl.bfloat16).to(tl.float32)\n    return (decay, beta)\n\n\n@triton.jit\ndef _stage_parameters(\n    ba,\n    a_log,\n    dt_bias,\n    workspace,\n    token,\n    parameter_offset: tl.constexpr,\n    workspace_stride: tl.constexpr,\n):\n    heads = tl.arange(0, V_HEADS)\n    decay, beta = _recurrent_parameters(ba, a_log, dt_bias, token, heads)\n    parameter_base = workspace + token * workspace_stride + parameter_offset\n    tl.store(parameter_base + heads, decay)\n    tl.store(parameter_base + V_HEADS + heads, beta)\n\n\n@triton.jit\ndef _conv(\n    qkvz,\n    conv_state,\n    cache_indices,\n    conv_weight,\n    workspace,\n    values,\n    ba,\n    a_log,\n    dt_bias,\n    norm_weight,\n    scale: tl.constexpr,\n    tokens: tl.constexpr,\n):\n    \"\"\"Convolution producer with compile-time bucket scheduling.\"\"\"\n    physical_token = tl.program_id(0)\n    if tokens == 64:\n        token = (physical_token & 7) * 8 + (physical_token >> 3)\n    else:\n        token = physical_token\n    block_id = tl.program_id(1)\n    stage_parameters: tl.constexpr = tokens != 96\n    parameter_row: tl.constexpr = CONV_ROWS if tokens == 16 else 0\n    workspace_stride: tl.constexpr = (\n        SMALL_WORKSPACE_STRIDE if tokens <= 32 else LARGE_WORKSPACE_STRIDE\n    )\n    parameter_offset: tl.constexpr = (\n        SMALL_PARAMETER_OFFSET if tokens <= 32 else LARGE_PARAMETER_OFFSET\n    )\n    if stage_parameters and block_id == parameter_row:\n        _stage_parameters(ba, a_log, dt_bias, workspace, token, parameter_offset, workspace_stride)\n        return\n    if stage_parameters and parameter_row == 0:\n        block_id -= 1\n    if tokens >= 64:\n        tl.assume(physical_token >= 0)\n        tl.assume(physical_token < 96)\n        tl.assume(token >= 0)\n        tl.assume(token < 96)\n        tl.assume(block_id >= 0)\n        tl.assume(block_id < CONV_ROWS)\n    offsets = block_id * HEAD_DIM + tl.arange(0, HEAD_DIM)\n    slot = tl.load(cache_indices + token)\n    if slot < 0:\n        return\n    if tokens >= 64:\n        tl.assume(slot >= 0)\n        tl.assume(slot < 2981)\n    state_offsets = (slot * CONV_WIDTH + offsets) * 3\n    state_ptrs = conv_state + state_offsets\n    pair = tl.arange(0, 2)\n    if tokens == 32:\n        h0 = tl.load(state_ptrs)\n        h1 = tl.load(state_ptrs + 1)\n    else:\n        h0, h1 = tl.split(tl.load(state_ptrs[:, None] + pair[None, :]))\n    h2 = tl.load(state_ptrs + 2)\n    x = tl.load(qkvz + token * PROJECTED_WIDTH + offsets)\n    weight_offsets = offsets[:, None] * 4 + pair[None, :]\n    w0, w1 = tl.split(tl.load(conv_weight + weight_offsets))\n    w2, w3 = tl.split(tl.load(conv_weight + weight_offsets + 2))\n    acc = tl.zeros((HEAD_DIM,), tl.float32)\n    acc += h0 * w0\n    acc += h1 * w1\n    acc += h2 * w2\n    acc += x * w3\n    if tokens == 16:\n        tl.store(state_ptrs[:, None] + pair[None, :], tl.join(h1, h2))\n        tl.store(state_ptrs + 2, x)\n    y = (acc / (1.0 + tl.exp(-acc))).to(tl.bfloat16).to(tl.float32)\n    workspace_base = workspace + token * workspace_stride\n    if block_id < 4:\n        grouped = tl.reshape(y, (1, HEAD_DIM))\n        grouped /= tl.sqrt(tl.sum(grouped * grouped, axis=1)[:, None] + 1e-06)\n        if block_id < K_HEADS:\n            grouped *= scale\n        tl.store(workspace_base + offsets, tl.reshape(grouped, (HEAD_DIM,)))\n    else:\n        value_offsets = offsets - QK_WIDTH\n        tl.store(values + token * VALUE_WIDTH + value_offsets, y)\n        if tokens <= 32:\n            z = tl.load(qkvz + token * PROJECTED_WIDTH + CONV_WIDTH + value_offsets).to(tl.float32)\n            gate = _silu_gate(z)\n            gate *= tl.load(norm_weight + (value_offsets & 127)).to(tl.float32)\n            tl.store(workspace_base + QK_WIDTH + value_offsets, gate)\n    if tokens != 16:\n        if tokens == 96:\n            tl.store(state_ptrs[:, None] + pair[None, :], tl.join(h1, h2))\n        else:\n            tl.store(state_ptrs, h1)\n            tl.store(state_ptrs + 1, h2)\n        tl.store(state_ptrs + 2, x)\n\n\nSTATE_HEAD_STRIDE = tl.constexpr(16384)\n\n\nSTATE_SLOT_STRIDE = tl.constexpr(131072)\n\n\n@triton.jit\ndef _normalize_head(core, eps):\n    reciprocal_rms = tl.rsqrt(tl.sum(core * core, axis=0) / HEAD_DIM + eps)\n    return core * reciprocal_rms\n"
+      }
+    ]
+  }
+}

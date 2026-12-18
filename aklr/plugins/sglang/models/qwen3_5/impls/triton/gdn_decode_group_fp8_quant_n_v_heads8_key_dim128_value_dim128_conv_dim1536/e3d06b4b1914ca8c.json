@@ -1,0 +1,242 @@
+{
+  "schema_version": 5,
+  "name": "gdn_decode_group_fp8_quant_n_v_heads8_key_dim128_value_dim128_conv_dim1536",
+  "contract_id": "gdn_decode_group_fp8_quant@1.0",
+  "description": "Qwen3.5 GDN decode, one token per row, from contiguous Q/K/V/Z and B/A projections. A row whose cache index is -1 is padding: it reads and changes no state, and its core output is zero. Every other row uses its distinct slot: the causal width-four convolution of the slot's three-token history and the row's Q/K/V channels rounds each tap's product to BF16 and sums the four in FP32, oldest first; its SiLU is rounded to BF16, and the history shifts the row in. Q and K are L2-normalized in FP32 and Q is multiplied by scale; the gated delta rule with BF16 beta updates the slot's FP32 delta_state in [value,key] order, and the core output is rounded to BF16. The core is gated RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16 and quantized per value head to E4M3FN, with scale=max(amax,1e-10)/448. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 1536,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 1024,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 16,
+      "description": "B/A projection width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's distinct state slot, or -1 for a padding row."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "values": {
+      "shape": [
+        "n_tokens",
+        "value_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Grouped E4M3FN values."
+    },
+    "scales": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "description": "One FP32 scale per token and value head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 128,
+        "n_slots": 255
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "n_slots": 511
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 GDN decode with grouped E4M3FN output for MI355X (gfx950), on one TP8 shard of\nQwen3.5-397B-A17B: 8 value heads and 2 key heads of width 128, 1536 convolution channels, Q/K/V/Z\nrows 2560 wide and B/A rows 16 wide, scheduled for 128 and 256 rows: run picks the schedule by the\nrow count.\n\nEach live row convolves its slot's three-token history and its own Q/K/V channels with the four\ncausal taps and SiLU, L2-normalizes Q and K (Q scaled), applies the gated delta rule with BF16 beta\nto the slot's FP32 [value, key] state, and shifts the row into the history. The BF16 core is\nRMS-normalized with norm_weight, gated by the SiLU of Z and rounded to BF16, then quantized per\nvalue head to E4M3FN with scale max(amax, 1e-10) / 448 into values and scales; the BF16 rows are\nper-call scratch. A row whose cache index is -1 writes a zero core and changes no state.\n\nThree launches each. The first, 12 programs a row, convolves packed BF16 channel pairs, shifts the\nhistory, writes V to BF16 scratch and prepares normalized Q/K with each head's decay and beta in an\nFP32 row. The second updates the state in programs of one row, two value heads and eight value rows\neach, the value tiles permuted across rows to spread the state traffic. The third normalizes, gates\nand quantizes each head.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_PREPARED_WIDTH = tl.constexpr(592)\n\n\n@triton.jit\ndef _exp(value):\n    return tl.exp2(value * 1.44269504)\n\n\n@triton.jit\ndef _pack_bf16x2(low, high):\n    low_bits = low.to(tl.uint16, bitcast=True).to(tl.uint32)\n    high_bits = high.to(tl.uint16, bitcast=True).to(tl.uint32)\n    return low_bits | high_bits << 16\n\n\n@triton.jit\ndef _sigmoid(value):\n    return 1.0 / (1.0 + _exp(-value))\n\n\n@triton.jit\ndef _unpack_bf16x2(word):\n    low = word.to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    high = (word >> 16).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    return (low, high)\n\n\n@triton.jit\ndef _causal_conv_packed(\n    projected_qkvz,\n    conv_state,\n    cache_indices,\n    conv_weight,\n    projected_ba,\n    a_log,\n    dt_bias,\n    conv_out,\n    prepared_qk,\n    scale: tl.constexpr,\n):\n    token = tl.program_id(0).to(tl.uint32)\n    channel_block = tl.program_id(1).to(tl.uint32)\n    cache_index = tl.load(cache_indices + token)\n    if cache_index < 0:\n        return\n    pair = tl.arange(0, 64)\n    prepared_row = prepared_qk + token * _PREPARED_WIDTH\n    input_words = projected_qkvz.to(tl.pointer_type(tl.uint32))\n    x_word = tl.load(input_words + token * 1280 + channel_block * 64 + pair)\n    x_even, x_odd = _unpack_bf16x2(x_word)\n    state_words = conv_state.to(tl.pointer_type(tl.uint32))\n    state_words += cache_index * 2304 + channel_block * 192 + pair * 3\n    state_word_0 = tl.load(state_words)\n    state_word_1 = tl.load(state_words + 1)\n    state_word_2 = tl.load(state_words + 2)\n    history_0_even, history_1_even = _unpack_bf16x2(state_word_0)\n    history_2_even, history_0_odd = _unpack_bf16x2(state_word_1)\n    history_1_odd, history_2_odd = _unpack_bf16x2(state_word_2)\n    updated_word_0 = state_word_0 >> 16 | (state_word_1 & 65535) << 16\n    updated_word_1 = x_word.to(tl.uint16).to(tl.uint32) | (state_word_2 & 65535) << 16\n    updated_word_2 = state_word_2 >> 16 | x_word >> 16 << 16\n    weight_words = conv_weight.to(tl.pointer_type(tl.uint32))\n    weight_words += channel_block * 256 + pair * 4\n    weight_word_0 = tl.load(weight_words)\n    weight_word_1 = tl.load(weight_words + 1)\n    weight_word_2 = tl.load(weight_words + 2)\n    weight_word_3 = tl.load(weight_words + 3)\n    weight_0_even, weight_1_even = _unpack_bf16x2(weight_word_0)\n    weight_2_even, weight_3_even = _unpack_bf16x2(weight_word_1)\n    weight_0_odd, weight_1_odd = _unpack_bf16x2(weight_word_2)\n    weight_2_odd, weight_3_odd = _unpack_bf16x2(weight_word_3)\n    accumulator_even = tl.zeros((64,), tl.float32)\n    accumulator_even += (\n        (history_0_even.to(tl.float32) * weight_0_even.to(tl.float32))\n        .to(tl.bfloat16)\n        .to(tl.float32)\n    )\n    accumulator_even += (\n        (history_1_even.to(tl.float32) * weight_1_even.to(tl.float32))\n        .to(tl.bfloat16)\n        .to(tl.float32)\n    )\n    accumulator_even += (\n        (history_2_even.to(tl.float32) * weight_2_even.to(tl.float32))\n        .to(tl.bfloat16)\n        .to(tl.float32)\n    )\n    accumulator_even += (\n        (x_even.to(tl.float32) * weight_3_even.to(tl.float32)).to(tl.bfloat16).to(tl.float32)\n    )\n    accumulator_odd = tl.zeros((64,), tl.float32)\n    accumulator_odd += (\n        (history_0_odd.to(tl.float32) * weight_0_odd.to(tl.float32)).to(tl.bfloat16).to(tl.float32)\n    )\n    accumulator_odd += (\n        (history_1_odd.to(tl.float32) * weight_1_odd.to(tl.float32)).to(tl.bfloat16).to(tl.float32)\n    )\n    accumulator_odd += (\n        (history_2_odd.to(tl.float32) * weight_2_odd.to(tl.float32)).to(tl.bfloat16).to(tl.float32)\n    )\n    accumulator_odd += (\n        (x_odd.to(tl.float32) * weight_3_odd.to(tl.float32)).to(tl.bfloat16).to(tl.float32)\n    )\n    activated_even = accumulator_even / (1.0 + _exp(-accumulator_even))\n    activated_odd = accumulator_odd / (1.0 + _exp(-accumulator_odd))\n    if channel_block < 4:\n        rounded_even = activated_even.to(tl.bfloat16).to(tl.float32)\n        rounded_odd = activated_odd.to(tl.bfloat16).to(tl.float32)\n        denominator = tl.sqrt(\n            tl.sum(rounded_even * rounded_even + rounded_odd * rounded_odd) + 1e-06\n        )\n        reciprocal = 1.0 / denominator\n        normalized_even = rounded_even * reciprocal\n        normalized_odd = rounded_odd * reciprocal\n        if channel_block < 2:\n            normalized_even *= scale\n            normalized_odd *= scale\n        pair_offsets = channel_block * 128 + pair * 2\n        tl.store(prepared_row + pair_offsets, normalized_even)\n        tl.store(prepared_row + pair_offsets + 1, normalized_odd)\n        if channel_block == 0:\n            heads = tl.arange(0, 8)\n            ba_base = projected_ba + token * 16\n            beta_input = tl.load(ba_base + heads).to(tl.float32)\n            step_input = tl.load(ba_base + 8 + heads).to(tl.float32)\n            step_input += tl.load(dt_bias + heads).to(tl.float32)\n            step = tl.where(step_input <= 20.0, tl.log(1.0 + _exp(step_input)), step_input)\n            decay = _exp(-_exp(tl.load(a_log + heads)) * step)\n            beta = _sigmoid(beta_input).to(projected_ba.dtype.element_ty).to(tl.float32)\n            tl.store(prepared_row + 512 + heads, decay)\n            tl.store(prepared_row + 520 + heads, beta)\n    else:\n        output_words = conv_out.to(tl.pointer_type(tl.uint32))\n        output_pair = token * 512 + (channel_block * 128 - 512) // 2 + pair\n        tl.store(\n            output_words + output_pair,\n            _pack_bf16x2(activated_even.to(tl.bfloat16), activated_odd.to(tl.bfloat16)),\n        )\n    tl.store(state_words, updated_word_0, mask=updated_word_0 != state_word_0)\n    tl.store(state_words + 1, updated_word_1, mask=updated_word_1 != state_word_1)\n    tl.store(state_words + 2, updated_word_2, mask=updated_word_2 != state_word_2)\n\n\n@triton.jit\ndef _gated_delta_b256_vh(conv_out, prepared_qk, core, delta_state, cache_indices):\n    token_lane = tl.program_id(0).to(tl.uint32) & 7\n    head_group = tl.program_id(1).to(tl.uint32) & 3\n    tile_group = tl.program_id(2).to(tl.uint32) & 511\n    tile_v = tile_group & 15\n    token_block = tile_group >> 4\n    token = token_block * 8 + token_lane\n    k_head = head_group >> 1\n    phase = (token_lane << 2) + head_group\n    phase ^= (token_lane >> 2) * 13\n    tile_v ^= phase & 15\n    h_offsets = head_group * 2 + tl.arange(0, 2)\n    v_offsets = tile_v * 8 + tl.arange(0, 8)\n    k_offsets = tl.arange(0, 64)\n    sector_shape: tl.constexpr = (8, 2, 4, 16)\n    output_ptr = core + token * 1024 + v_offsets[:, None] + h_offsets[None, :] * 128\n    state_index = tl.load(cache_indices + token)\n    if state_index < 0:\n        tl.store(output_ptr, 0.0)\n        return\n    state_base = delta_state + state_index * 131072\n    state_offsets = (\n        h_offsets[None, :, None] * 16384 + v_offsets[:, None, None] * 128 + k_offsets[None, None, :]\n    )\n    state1_base = state_base + 64\n    state0 = tl.load(state_base + state_offsets, cache_modifier=\".cg\").to(tl.float32)\n    state1 = tl.load(state1_base + state_offsets, cache_modifier=\".cg\").to(tl.float32)\n    old_state0_bits = state0.to(tl.uint32, bitcast=True)\n    old_state1_bits = state1.to(tl.uint32, bitcast=True)\n    qk_base = prepared_qk + token * _PREPARED_WIDTH\n    q_base = qk_base + k_head * 128\n    k_base = qk_base + 256 + k_head * 128\n    q0 = tl.load(q_base + k_offsets)\n    q1 = tl.load(q_base + 64 + k_offsets)\n    k0 = tl.load(k_base + k_offsets)\n    k1 = tl.load(k_base + 64 + k_offsets)\n    v = tl.load(conv_out + token * 1024 + h_offsets[None, :] * 128 + v_offsets[:, None]).to(\n        tl.float32\n    )\n    parameter_base = qk_base + 512\n    decay = tl.load(parameter_base + h_offsets)\n    beta = tl.load(parameter_base + 8 + h_offsets)\n    state0 *= decay[None, :, None]\n    state1 *= decay[None, :, None]\n    v -= tl.sum(state0 * k0[None, None, :] + state1 * k1[None, None, :], axis=2)\n    v *= beta[None, :]\n    state0 += v[:, :, None] * k0[None, None, :]\n    state1 += v[:, :, None] * k1[None, None, :]\n    result = tl.sum(state0 * q0[None, None, :] + state1 * q1[None, None, :], axis=2)\n    new_state0_bits = state0.to(tl.uint32, bitcast=True)\n    new_state1_bits = state1.to(tl.uint32, bitcast=True)\n    changed0 = tl.reshape(new_state0_bits != old_state0_bits, sector_shape)\n    changed1 = tl.reshape(new_state1_bits != old_state1_bits, sector_shape)\n    write0 = tl.sum(changed0.to(tl.int32), axis=3) != 0\n    write1 = tl.sum(changed1.to(tl.int32), axis=3) != 0\n    mask0 = tl.reshape(write0[:, :, :, None].broadcast_to(sector_shape), (8, 2, 64))\n    mask1 = tl.reshape(write1[:, :, :, None].broadcast_to(sector_shape), (8, 2, 64))\n    tl.store(state_base + state_offsets, state0, mask=mask0, cache_modifier=\".cs\")\n    tl.store(state1_base + state_offsets, state1, mask=mask1, cache_modifier=\".cs\")\n    tl.store(output_ptr, result)\n\n\n@triton.jit\ndef _norm_quant_b256(\n    core, projected_qkvz, norm_weight, quantized_out, scales_out, eps: tl.constexpr\n):\n    pid = tl.program_id(0).to(tl.uint32)\n    token = (pid >> 4) * 8 + (pid & 7)\n    heads = (pid >> 3 & 1) * 4 + tl.arange(0, 4)\n    rows = token * 8 + heads\n    columns = tl.arange(0, 128)\n    offsets = rows[:, None] * 128 + columns[None, :]\n    core_value = tl.load(core + offsets).to(tl.float32)\n    reciprocal_rms = tl.rsqrt(tl.sum(core_value * core_value, axis=1) / 128 + eps)\n    normalized = core_value * reciprocal_rms[:, None]\n    normalized *= tl.load(norm_weight + columns)[None, :].to(tl.float32)\n    gate = tl.load(projected_qkvz + offsets + (token + 1) * 1536).to(tl.float32)\n    normalized *= gate * _sigmoid(gate)\n    rounded = normalized.to(tl.bfloat16)\n    tl.store(core + offsets, rounded)\n    quant_value = rounded.to(tl.float32)\n    maximum = tl.max(tl.abs(quant_value), axis=1)\n    quant_scale = tl.maximum(maximum, 1e-10) * (1.0 / 448.0)\n    quant_value = tl.clamp(quant_value * tl.div_rn(1.0, quant_scale[:, None]), -448.0, 448.0)\n    tl.store(quantized_out + offsets, quant_value)\n    tl.store(\n        scales_out + rows[:, None] + columns[None, :],\n        quant_scale[:, None],\n        mask=columns[None, :] == 0,\n    )\n\n\ndef gdn_fused_decode_group_fp8_quant_m256(\n    projected_qkvz: torch.Tensor,\n    projected_ba: torch.Tensor,\n    conv_state: torch.Tensor,\n    delta_state: torch.Tensor,\n    cache_indices: torch.Tensor,\n    conv_weight: torch.Tensor,\n    a_log: torch.Tensor,\n    dt_bias: torch.Tensor,\n    norm_weight: torch.Tensor,\n    *,\n    scale: float,\n    eps: float,\n    quantized: torch.Tensor,\n    scales: torch.Tensor,\n) -> None:\n    tokens = projected_qkvz.shape[0]\n    prepared_width = 592\n    conv_out = torch.empty((tokens, 8, 128), device=projected_qkvz.device, dtype=torch.bfloat16)\n    prepared_qk = torch.empty(\n        (tokens, prepared_width), device=projected_qkvz.device, dtype=torch.float32\n    )\n    core = conv_out\n    _causal_conv_packed[tokens, 12](\n        projected_qkvz,\n        conv_state,\n        cache_indices,\n        conv_weight,\n        projected_ba,\n        a_log,\n        dt_bias,\n        conv_out,\n        prepared_qk,\n        scale,\n        num_warps=1,\n    )\n    _gated_delta_b256_vh[8, 4, tokens * 2](\n        conv_out,\n        prepared_qk,\n        core,\n        delta_state,\n        cache_indices,\n        num_warps=2,\n        waves_per_eu=3,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-ilp\",\n    )\n    _norm_quant_b256[tokens * 2,](\n        core,\n        projected_qkvz,\n        norm_weight,\n        quantized,\n        scales,\n        eps,\n        num_warps=4,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-ilp\",\n    )\n\n\n_PREPARED_B128 = tl.constexpr(608)\n\n\n@triton.jit\ndef _prepare_parameters(projected_ba, a_log, dt_bias, prepared_row, token):\n    heads = tl.arange(0, 8)\n    ba_base = projected_ba + token * 16\n    beta_input = tl.load(ba_base + heads).to(tl.float32)\n    step_input = tl.load(ba_base + 8 + heads).to(tl.float32)\n    step_input += tl.load(dt_bias + heads).to(tl.float32)\n    step = tl.where(step_input <= 20.0, tl.log(1.0 + tl.exp(step_input)), step_input)\n    decay = tl.exp(-tl.exp(tl.load(a_log + heads)) * step)\n    beta = tl.sigmoid(beta_input).to(projected_ba.dtype.element_ty).to(tl.float32)\n    tl.store(prepared_row + 512 + heads, decay)\n    tl.store(prepared_row + 520 + heads, beta)\n\n\n@triton.jit\ndef _store_conv_state(state_ptr, history_0, history_1, history_2, x):\n    bits_0 = history_0.to(tl.uint16, bitcast=True)\n    bits_1 = history_1.to(tl.uint16, bitcast=True)\n    bits_2 = history_2.to(tl.uint16, bitcast=True)\n    bits_x = x.to(tl.uint16, bitcast=True)\n    tl.store(state_ptr, history_1, mask=bits_1 != bits_0)\n    tl.store(state_ptr + 1, history_2, mask=bits_2 != bits_1)\n    tl.store(state_ptr + 2, x, mask=bits_x != bits_2)\n\n\n@triton.jit\ndef _causal_conv_b128(\n    projected_qkvz,\n    conv_state,\n    cache_indices,\n    conv_weight,\n    projected_ba,\n    a_log,\n    dt_bias,\n    conv_out,\n    prepared_qk,\n    scale: tl.constexpr,\n):\n    token = tl.program_id(0).to(tl.uint32)\n    channel_block = tl.program_id(1)\n    cache_index = tl.load(cache_indices + token).to(tl.int32)\n    if cache_index < 0:\n        return\n    offsets = channel_block * 128 + tl.arange(0, 128)\n    prepared_row = prepared_qk + token * _PREPARED_B128\n    state_ptr = conv_state + (cache_index * 1536 + offsets) * 3\n    x = tl.load(projected_qkvz + token * 2560 + offsets)\n    history_0 = tl.load(state_ptr)\n    history_1 = tl.load(state_ptr + 1)\n    history_2 = tl.load(state_ptr + 2)\n    pair = tl.arange(0, 2)\n    weight_offsets = offsets[:, None] * 4 + pair[None, :]\n    weight_0, weight_1 = tl.split(tl.load(conv_weight + weight_offsets))\n    weight_2, weight_3 = tl.split(tl.load(conv_weight + weight_offsets + 2))\n    accumulator = tl.zeros((128,), tl.float32)\n    accumulator += history_0 * weight_0\n    accumulator += history_1 * weight_1\n    accumulator += history_2 * weight_2\n    accumulator += x * weight_3\n    _store_conv_state(state_ptr, history_0, history_1, history_2, x)\n    activated = accumulator / (1.0 + tl.exp(-accumulator))\n    if channel_block < 4:\n        rounded = activated.to(tl.bfloat16).to(tl.float32)\n        normalized = rounded / tl.sqrt(tl.sum(rounded * rounded) + 1e-06)\n        normalized *= tl.where(channel_block < 2, scale, 1.0)\n        tl.store(prepared_row + offsets, normalized)\n        if channel_block == 0:\n            _prepare_parameters(projected_ba, a_log, dt_bias, prepared_row, token)\n    else:\n        tl.store(conv_out + token * 1024 + offsets - 512, activated)\n\n\n@triton.jit\ndef _or_combine(left, right):\n    return left | right\n\n\n@triton.jit\ndef _gated_delta_b128(conv_out, prepared_qk, core, delta_state, cache_indices):\n    pid = tl.program_id(0).to(tl.uint32)\n    tile_group = pid >> 5\n    token_lane = pid & 7\n    head_group = pid >> 3 & 3\n    tile_v = tile_group & 15\n    token = (tile_group >> 4) * 8 + token_lane\n    k_head = head_group >> 1\n    phase = (token_lane << 2) + head_group\n    tile_v ^= phase & 15\n    h_offsets = head_group * 2 + tl.arange(0, 2)\n    v_offsets = tile_v * 8 + tl.arange(0, 8)\n    k_offsets = tl.arange(0, 64)\n    output_ptr = core + token * 1024 + v_offsets[:, None] + h_offsets[None, :] * 128\n    state_index = tl.load(cache_indices + token).to(tl.int32)\n    if state_index < 0:\n        tl.store(output_ptr, 0.0)\n        return\n    state_base = delta_state + state_index * 131072\n    state_offsets = (\n        h_offsets[None, :, None] * 16384 + v_offsets[:, None, None] * 128 + k_offsets[None, None, :]\n    )\n    state1_base = state_base + 64\n    state0 = tl.load(state_base + state_offsets, cache_modifier=\".cg\")\n    state1 = tl.load(state1_base + state_offsets, cache_modifier=\".cg\")\n    previous_state0 = state0\n    previous_state1 = state1\n    qk_base = prepared_qk + token * _PREPARED_B128\n    q_base = qk_base + k_head * 128\n    k_base = qk_base + 256 + k_head * 128\n    q0 = tl.load(q_base + k_offsets)\n    q1 = tl.load(q_base + 64 + k_offsets)\n    k0 = tl.load(k_base + k_offsets)\n    k1 = tl.load(k_base + 64 + k_offsets)\n    v = tl.load(conv_out + token * 1024 + h_offsets[None, :] * 128 + v_offsets[:, None]).to(\n        tl.float32\n    )\n    parameter_base = qk_base + 512\n    decay = tl.load(parameter_base + h_offsets)\n    beta = tl.load(parameter_base + 8 + h_offsets)\n    state0 *= decay[None, :, None]\n    state1 *= decay[None, :, None]\n    v -= tl.sum(state0 * k0[None, None, :] + state1 * k1[None, None, :], axis=2)\n    v *= beta[None, :]\n    state0 += v[:, :, None] * k0[None, None, :]\n    state1 += v[:, :, None] * k1[None, None, :]\n    result = tl.sum(state0 * q0[None, None, :] + state1 * q1[None, None, :], axis=2)\n    difference0 = state0.to(tl.uint32, bitcast=True) ^ previous_state0.to(tl.uint32, bitcast=True)\n    difference1 = state1.to(tl.uint32, bitcast=True) ^ previous_state1.to(tl.uint32, bitcast=True)\n    difference0 = tl.reshape(difference0, (8, 2, 4, 16))\n    difference1 = tl.reshape(difference1, (8, 2, 4, 16))\n    changed0 = tl.reduce(difference0, 3, _or_combine) != 0\n    changed1 = tl.reduce(difference1, 3, _or_combine) != 0\n    changed0 = tl.reshape(tl.broadcast_to(changed0[:, :, :, None], (8, 2, 4, 16)), (8, 2, 64))\n    changed1 = tl.reshape(tl.broadcast_to(changed1[:, :, :, None], (8, 2, 4, 16)), (8, 2, 64))\n    tl.store(state_base + state_offsets, state0, mask=changed0, cache_modifier=\".cs\")\n    tl.store(state1_base + state_offsets, state1, mask=changed1, cache_modifier=\".cs\")\n    tl.store(output_ptr, result)\n\n\n@triton.jit\ndef _norm_quant_b128(\n    core, projected_qkvz, norm_weight, quantized_out, scales_out, eps: tl.constexpr\n):\n    pid = tl.program_id(0).to(tl.uint32)\n    token = pid\n    heads = tl.arange(0, 8)\n    rows = token * 8 + heads\n    columns = tl.arange(0, 64)\n    offsets0 = rows[:, None] * 128 + columns[None, :]\n    offsets1 = offsets0 + 64\n    core0 = tl.load(core + offsets0).to(tl.float32)\n    core1 = tl.load(core + offsets1).to(tl.float32)\n    reciprocal_rms = tl.rsqrt(tl.sum(core0 * core0 + core1 * core1, axis=1) / 128 + eps)\n    normalized0 = core0 * reciprocal_rms[:, None]\n    normalized1 = core1 * reciprocal_rms[:, None]\n    normalized0 *= tl.load(norm_weight + columns)[None, :].to(tl.float32)\n    normalized1 *= tl.load(norm_weight + columns + 64)[None, :].to(tl.float32)\n    gate_base = (token + 1) * 1536\n    gate0 = tl.load(projected_qkvz + offsets0 + gate_base).to(tl.float32)\n    gate1 = tl.load(projected_qkvz + offsets1 + gate_base).to(tl.float32)\n    normalized0 *= gate0 * tl.sigmoid(gate0)\n    normalized1 *= gate1 * tl.sigmoid(gate1)\n    rounded_join = tl.join(normalized0, normalized1).to(tl.bfloat16)\n    rounded0, rounded1 = tl.split(rounded_join)\n    tl.store(core + offsets0, rounded0)\n    tl.store(core + offsets1, rounded1)\n    quant_join = rounded_join.to(tl.float32)\n    maximum = tl.max(tl.max(tl.abs(quant_join), axis=2), axis=1)\n    quant_scale = tl.maximum(maximum, 1e-10) * (1.0 / 448.0)\n    quant_join = tl.clamp(quant_join * tl.div_rn(1.0, quant_scale[:, None, None]), -448.0, 448.0)\n    fp8_join = quant_join.to(tl.float8e4nv)\n    fp8_0, fp8_1 = tl.split(fp8_join)\n    tl.store(quantized_out + offsets0, fp8_0)\n    tl.store(quantized_out + offsets1, fp8_1)\n    tl.store(\n        scales_out + rows[:, None] + columns[None, :],\n        quant_scale[:, None],\n        mask=columns[None, :] == 0,\n    )\n\n\ndef gdn_fused_decode_group_fp8_quant_m128(\n    projected_qkvz: torch.Tensor,\n    projected_ba: torch.Tensor,\n    conv_state: torch.Tensor,\n    delta_state: torch.Tensor,\n    cache_indices: torch.Tensor,\n    conv_weight: torch.Tensor,\n    a_log: torch.Tensor,\n    dt_bias: torch.Tensor,\n    norm_weight: torch.Tensor,\n    *,\n    scale: float,\n    eps: float,\n    quantized: torch.Tensor,\n    scales: torch.Tensor,\n) -> None:\n    tokens = projected_qkvz.shape[0]\n    prepared_qk = torch.empty((tokens, 608), device=projected_qkvz.device, dtype=torch.float32)\n    conv_out = torch.empty((tokens, 8, 128), device=projected_qkvz.device, dtype=torch.bfloat16)\n    core = conv_out\n    _causal_conv_b128[tokens, 12](\n        projected_qkvz,\n        conv_state,\n        cache_indices,\n        conv_weight,\n        projected_ba,\n        a_log,\n        dt_bias,\n        conv_out,\n        prepared_qk,\n        scale,\n        num_warps=2,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-ilp\",\n    )\n    _gated_delta_b128[8192,](\n        conv_out,\n        prepared_qk,\n        core,\n        delta_state,\n        cache_indices,\n        num_warps=4,\n        waves_per_eu=0,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-ilp\",\n    )\n    _norm_quant_b128[tokens,](\n        core, projected_qkvz, norm_weight, quantized, scales, eps, num_warps=4\n    )\n\n\n_SCHEDULES = {\n    128: gdn_fused_decode_group_fp8_quant_m128,\n    256: gdn_fused_decode_group_fp8_quant_m256,\n}\n\n\ndef run(\n    *,\n    projected_qkvz,\n    projected_ba,\n    conv_state,\n    delta_state,\n    cache_indices,\n    conv_weight,\n    a_log,\n    dt_bias,\n    norm_weight,\n    scale,\n    eps,\n    values,\n    scales,\n):\n    _SCHEDULES[projected_qkvz.shape[0]](\n        projected_qkvz,\n        projected_ba,\n        conv_state,\n        delta_state,\n        cache_indices,\n        conv_weight,\n        a_log,\n        dt_bias,\n        norm_weight,\n        scale=scale,\n        eps=eps,\n        quantized=values,\n        scales=scales,\n    )\n"
+      }
+    ]
+  }
+}
