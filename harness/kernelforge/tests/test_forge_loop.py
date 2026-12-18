@@ -531,6 +531,23 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     assert seen == ["3"]
 
 
+def test_a_wait_for_a_card_and_a_move_to_another_card_are_recorded(workspace: Path, scripted, monkeypatch):
+    edits, _ = scripted
+    edits += [None]
+
+    async def free_card(choice, current, **kwargs):
+        kwargs["on_wait"](["0", "3"])
+        return "3"
+
+    monkeypatch.setattr("kernelforge.utils.loop.free_card", free_card)
+    ran = _start(workspace, "--gpu", "0", "--gpu-pool", "0,3", "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
+    wait = next(event for event in events if event["type"] == "gpu_wait")
+    switch = next(event for event in events if event["type"] == "gpu_switch")
+    assert wait["taken"] == ["0", "3"] and switch["previous"] == "0" and switch["card"] == "3"
+
+
 FAKE_TRITON = {
     "triton/__init__.py": "def jit(fn=None, **_):\n    return fn if fn is not None else (lambda f: f)\n",
     "triton/language/__init__.py": "",

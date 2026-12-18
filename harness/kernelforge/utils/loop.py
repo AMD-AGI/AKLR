@@ -201,20 +201,26 @@ class RoundAgent:
         self.last_rewrite_reason = ""
         self.benches_seen = len(campaign.benches())
 
-    async def pick_card(self) -> bool:
+    async def pick_card(self, number: int = 0) -> bool:
         """Move to a free card of the pool when the current one is taken; False when ``.stop`` came while every
-        card was taken."""
+        card was taken. A wait for the pool and a move to another card are each recorded as an event."""
         current = os.environ.get(DEVICE_ENV, self.choice.gpu)
+
+        def waiting(taken: list[str]) -> None:
+            print(f"  [gpu] every card of the pool is taken: {taken}")
+            self.campaign.event("gpu_wait", iter=number, taken=taken)
+
         card = await free_card(
             self.choice,
             current,
-            on_wait=lambda taken: print(f"  [gpu] every card of the pool is taken: {taken}"),
+            on_wait=waiting,
             should_stop=lambda: (self.campaign.workspace / ".stop").exists(),
         )
         if card is None:
             return False
         if card and card != current:
             print(f"  [gpu] card {current} is taken; moving to card {card}")
+            self.campaign.event("gpu_switch", iter=number, previous=current, card=card)
             os.environ[DEVICE_ENV] = card
         return True
 
@@ -223,7 +229,7 @@ class RoundAgent:
         self.reads_this_call, self.no_candidate_status, self.last_rewrite_reason = [], "", ""
         if self.tools:
             self.tools.texts.clear()
-        if not await self.pick_card():
+        if not await self.pick_card(number):
             self.no_candidate_status = STOPPED_WAITING
             return "stopped while every card of the pool was taken"
         for message in self.inbox.consume(number):
