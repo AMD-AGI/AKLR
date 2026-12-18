@@ -39,8 +39,9 @@ def group_path(model: str, target: str, framework: str) -> Path:
 
 
 def group_config(config: dict, model_id: str, target_id: str, framework_id: str) -> dict:
-    """A group as AgentX defines it, with its known_failing side and reason when mono.yaml names one."""
-    group = model_config(config, model_id, target_id, framework_id)
+    """A group as AgentX defines it, with its known_failing side and reason when mono.yaml names one. Its weights
+    pin no revision: the pod loads the one copy the shared HF hub cache holds."""
+    group = model_config(config, model_id, target_id, framework_id, pinned=False)
     known = config["models"][model_id]["targets"][target_id]["frameworks"][framework_id].get("known_failing")
     if known is not None:
         valid = (

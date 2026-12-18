@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from accuracy import judge
 from accuracy.model_config import group_path
-from accuracy.runtime import pending_results, switches
+from accuracy.runtime import pending_results, rebuild_stale_reference, switches
 from accuracy.sweep import summarize
 from utils.files import read_json
 
@@ -96,6 +96,29 @@ def test_phases_switch_aklr_off_for_the_reference_and_on_for_daily(planned):
         "AKLR_AITER_PLUGIN": "0",
     }
     assert results["phases"]["daily"]["repeats"] == 1 and results["phases"]["reference"]["repeats"] == 3
+
+
+@pytest.mark.parametrize(
+    ("mode", "reference", "rebuilt"),
+    [
+        ("auto", {"weights": {"repo": "r", "revision": "a" * 40}}, False),
+        ("auto", {"weights": {"repo": "r", "revision": "b" * 40}}, True),
+        ("auto", {"key": "published before revisions were recorded"}, True),
+        ("daily", {"weights": {"repo": "r", "revision": "b" * 40}}, False),
+    ],
+    ids=["same-revision", "other-revision", "unrecorded", "daily-never-builds"],
+)
+def test_mode_auto_rebuilds_a_reference_served_on_other_weights(planned, mode, reference, rebuilt):
+    """The hub cache holds one unpinned copy of the weights; a reference on another copy judges nothing."""
+    group = read_json(planned / "plan" / group_path(*GROUP) / "plan.json")
+    group.update(mode=mode, reference=reference, phases=[{"name": "daily", "mode": "enabled", "repeats": 1}])
+    results = pending_results(group, {"id": "7"})
+    rebuild_stale_reference(group, results, "a" * 40)
+    expected = ["reference", "daily"] if rebuilt else ["daily"]
+    assert [phase["name"] for phase in group["phases"]] == expected and list(results["phases"]) == expected
+    if rebuilt:
+        assert results["phases"]["reference"]["repeats"] == 3
+        assert results["phases"]["reference"]["switches"] == switches("sglang", "disabled")
 
 
 def test_sweep_summary_counts_each_phase(planned, capsys):

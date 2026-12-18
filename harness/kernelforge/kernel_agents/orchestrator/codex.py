@@ -1346,7 +1346,8 @@ _DETERMINISTIC_EXECUTABLES = {
     "rocprofv3",
 }
 _DETERMINISTIC_SCRIPT_PATTERNS = (
-    re.compile(r"(^|[/_-])bench(mark)?([_.-]|$)", re.IGNORECASE),
+    # A bench.jsonl/.json/.csv path is the loop's timing data, not a bench script.
+    re.compile(r"(^|[/_-])bench(mark)?(?!\.(jsonl?|csv)\b)([_.-]|$)", re.IGNORECASE),
     re.compile(r"(^|/)test_[^/]*\.py$", re.IGNORECASE),
     re.compile(r"(^|/)verify_[^/]*\.py$", re.IGNORECASE),
     re.compile(r"(^|/)run_in_container\.sh$", re.IGNORECASE),
@@ -2373,6 +2374,7 @@ Inspect the current kernel and make one change now.
                 prompt,
                 cwd=_workspace_root(kernel_path, config.workspace),
                 model=config.codex_model,
+                reasoning_effort=config.lean_effort,
                 cli_path=config.codex_cli,
                 timeout_sec=config.codex_timeout_sec,
                 sandbox="workspace-write",

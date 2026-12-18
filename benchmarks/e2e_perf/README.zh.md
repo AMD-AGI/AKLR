@@ -211,7 +211,6 @@ models:
     family: GLM
     weights:
       repo: amd/GLM-5.2-MXFP4
-      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
@@ -237,7 +236,7 @@ models:
 | `models.<id>` | 模型标识，用于 CLI 选择、目录与结果；1–64 位小写字母、数字、`_`、`-`，首位须为字母或数字 |
 | `display_name` | 必填，报告展示名 |
 | `family` | 必填，模型系列，其 recipe 存放在 `recipes/<family>/` 下 |
-| `weights.repo` / `weights.revision` | Hugging Face 仓库与固定 commit SHA；服务从 hub 中该 snapshot 加载 |
+| `weights.repo`| Hugging Face 仓库 |
 | `concurrency` | 非空、互不相同的正整数列表；每个 workload 在每个并发数上各跑一次 |
 | `targets.<target-id>` | 硬件目标，ID 规则相同，例如 `mi355x` |
 | `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count`（target 内） | 每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count` |
@@ -269,7 +268,6 @@ recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变�
 
 | 仓库变量 | 是否需要 | 值与用途 |
 | --- | --- | --- |
-| `AKLR_SHARED_HF_HUB_DIR` | 必填 | `/shared_nfs` 下 HF hub 缓存的绝对路径，每组的 SaFE pod 以只读方式挂载并从中读取权重；未设置时 sweep 失败 |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
 | `AKLR_E2E_PERF_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `23 2 */2 * *`。未设置时每天 UTC 02:23 |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | 隐藏 e2e 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 e2e 栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。|

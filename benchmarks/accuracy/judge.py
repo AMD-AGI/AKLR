@@ -90,6 +90,7 @@ def build_reference(results: dict, run_url: str | None = None) -> dict | None:
     )
     return {
         "key": run.get("reference_key"),
+        "weights": run.get("weights"),
         "complete": complete,
         "run_id": run.get("id"),
         "run_url": run_url,

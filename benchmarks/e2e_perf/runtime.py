@@ -228,8 +228,10 @@ def main(argv: list[str] | None = None) -> int:
         execution, image_env = execution_identity(plan)
         hardware = observed_hardware()
         validate_hardware(hardware, plan["hardware"])
+        model_path = snapshot(plan["weights"], Path(args.hub))
+        run["weights"] = {**plan["weights"], "revision": model_path.name}
         host = {
-            "model_path": str(snapshot(plan["weights"], Path(args.hub))),
+            "model_path": str(model_path),
             "inferencex": fetch(
                 plan["client"]["repo"],
                 plan["client"]["sha"],

@@ -207,6 +207,8 @@ jobs:
     timeout-minutes: 1080
     env:
       MONO_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
+      # Crusoe's shared HF hub cache (`module load hfc`), read-only on every node; `hfc <repo>` requests a model.
+      SAFE_HF_HUB: /mnt/hf_cache
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -223,21 +225,18 @@ jobs:
           path: ${{ runner.temp }}/plan
       - name: Hand the group to its SaFE workload
         env:
-          HF_HUB_DIR: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
           FRAMEWORK_ID: ${{ matrix.framework }}
         run: |
-          : "${HF_HUB_DIR:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
           plan=$RUNNER_TEMP/plan/$MONO_GROUP
           {
             echo "IMAGE=$(jq -er '.image.run' "$plan/plan.json")"
             echo "MONO_FRAMEWORK=$FRAMEWORK_ID"
             echo "MONO_AITER=$(jq -er '.framework.aiter // "image"' "$plan/plan.json")"
-            echo "MONO_HF_HUB=$HF_HUB_DIR"
             echo "MONO_PLAN=$(base64 -w0 "$plan/plan.json")"
             echo "MONO_EXECUTION=$(base64 -w0 "$plan/execution.json")"
           } >> "$GITHUB_ENV"
       # The pod checks out this commit, installs AKLR into the image as it ships and measures each side, reading
-      # the weights from the workspace storage, mounted read-only.
+      # the weights from the node's HF hub cache, mounted as a host path.
       - name: Measure one group on SaFE, the framework's mono kernel then AKLR's
         id: safe
         working-directory: .
@@ -245,7 +244,7 @@ jobs:
         env:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: mono-${{ matrix.job_index }}
-          SAFE_WORKSPACE_STORAGE: readonly
+          SAFE_HOSTPATH: ${{ env.SAFE_HF_HUB }}
           # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
           SAFE_WORKSPACE: crusoe-hyperloom-cicd
           # TIMEOUT_MINUTES limits the pod's sweep: the weights' read (up to a server's ready timeout) and each
@@ -256,7 +255,7 @@ jobs:
           # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node.
           SAFE_MEMORY: 1900Gi
           PASS_ENV: >-
-            GITHUB_RUN_ID GITHUB_SHA MONO_GROUP MONO_FRAMEWORK MONO_AITER MONO_HF_HUB MONO_PLAN MONO_EXECUTION
+            GITHUB_RUN_ID GITHUB_SHA MONO_GROUP MONO_FRAMEWORK MONO_AITER SAFE_HF_HUB MONO_PLAN MONO_EXECUTION
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -276,7 +275,7 @@ jobs:
           dirty=false
           [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
           export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
-            HF_HUB_CACHE=$MONO_HF_HUB HF_HUB_OFFLINE=1
+            HF_HUB_CACHE=$SAFE_HF_HUB HF_HUB_OFFLINE=1
           scripts/install_aklr.sh "$state/cache" "$MONO_FRAMEWORK" "$MONO_AITER" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
