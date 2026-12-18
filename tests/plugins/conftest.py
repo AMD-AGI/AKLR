@@ -8,14 +8,26 @@ import pytest
 
 
 class AiterPlugin:
-    """aiter's plugin interface as AKLR's provider uses it: the providers aiter asks, in order."""
+    """aiter's plugin interface as AKLR uses it: the providers aiter asks, in order, and its account of them
+    (``status()``: its kill switch, where its configuration came from, and per routed op the providers eligible)."""
 
     def __init__(self) -> None:
         self.enabled: tuple[str, ...] = ()
         self.sources: list[str] = []
+        self.kill_switch = False
+        self.routed_ops = {"rmsnorm": 2, "gemm_a16w16": 1}
 
     def status(self) -> dict:
-        return {"enabled": self.enabled}
+        eligible = () if self.kill_switch else self.enabled
+        return {
+            "enabled": self.enabled,
+            "kill_switch": self.kill_switch,
+            "config_source": self.sources[-1] if self.sources else "default-deny",
+            "routed_ops": {
+                op: {"version": version, "eligible": eligible, "ineligible": {}}
+                for op, version in self.routed_ops.items()
+            },
+        }
 
     def configure(self, *, source: str, enable) -> None:
         self.enabled = tuple(enable)

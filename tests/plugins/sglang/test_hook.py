@@ -7,6 +7,7 @@ import importlib
 import importlib.metadata
 import inspect
 import itertools
+import os
 import pkgutil
 import sys
 from types import ModuleType, SimpleNamespace
@@ -154,7 +155,9 @@ def test_deepseek_moe_hook_from_minimum_version(monkeypatch, installed, supporte
     registered = []
     registry = ModuleType("sglang.srt.plugins.hook_registry")
     registry.HookType = SimpleNamespace(AROUND="around")
-    registry.HookRegistry = SimpleNamespace(register=lambda *args: registered.append(args))
+    registry.HookRegistry = SimpleNamespace(
+        register=lambda *args: registered.append(args), apply_hooks=lambda: None
+    )
     monkeypatch.setitem(sys.modules, registry.__name__, registry)
     # External distribution metadata and Python resolution, not AKLR routing internals.
     monkeypatch.setattr(hook, "version", lambda dist: installed)
@@ -189,9 +192,13 @@ class _Hooks:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.installed = f"0.0.{next(_VERSIONS)}"
         self.registered: list[tuple] = []
+        self.unapplied: set[str] = set()
+        self.monkeypatch = monkeypatch
         registry = ModuleType("sglang.srt.plugins.hook_registry")
         registry.HookType = SimpleNamespace(AROUND="around")
-        registry.HookRegistry = SimpleNamespace(register=lambda *args: self.registered.append(args))
+        self.registry = registry.HookRegistry = SimpleNamespace(
+            register=lambda *args: self.registered.append(args), apply_hooks=self.apply
+        )
         monkeypatch.setitem(sys.modules, registry.__name__, registry)
         monkeypatch.setattr(hook, "version", lambda dist: self.installed)
 
@@ -203,6 +210,20 @@ class _Hooks:
         hook.install()
         (around,) = [w for t, w, kind in self.registered if t == TARGET and kind == "around"]
         return around
+
+    def apply(self) -> None:
+        """sglang's apply_hooks: each registered target becomes its wrapper, all but those in ``unapplied``, whose
+        failure sglang only logs."""
+        for target, around, _ in self.registered:
+            if target in self.unapplied:
+                continue
+            module, _, name = target.rpartition(".")
+            sglangs = pkgutil.resolve_name(target)
+            self.monkeypatch.setattr(
+                sys.modules[module],
+                name,
+                lambda *args, _a=around, _s=sglangs, **kwargs: _a(_s, *args, **kwargs),
+            )
 
 
 @pytest.fixture
@@ -238,6 +259,109 @@ def test_trace_names_the_route_and_its_result_once(hooks, monkeypatch, caplog, m
         f"{prefix} result=fallback reason=not_measured",
     ]
     assert all(line.startswith("[aklr plugin] pid=") for line in lines)
+
+
+def applied_lines(caplog):
+    return [r.message for r in caplog.records if r.message.startswith("aklr applied ")]
+
+
+def test_once_sglang_applied_the_hooks_a_line_names_the_process_and_its_targets(hooks, caplog):
+    """What a runner reads to know that this process serves through AKLR's routes."""
+    hooks.declare(lambda x: f"aklr({x})")
+    hooks.install()
+    assert applied_lines(caplog) == []  # registered, not yet applied
+    hooks.registry.apply_hooks()
+    assert applied_lines(caplog) == [
+        f"aklr applied 1/1 sglang hooks on sglang {hooks.installed}; role=engine pid={os.getpid()} targets={TARGET}"
+    ]
+    assert original(1) == "aklr(1)"
+
+
+def test_a_hook_sglang_did_not_apply_ends_the_process(hooks, caplog):
+    """sglang only logs a hook it cannot apply, and the process would serve that target with sglang's own code."""
+    hooks.declare(lambda x: f"aklr({x})")
+    hooks.unapplied.add(TARGET)
+    hooks.install()
+    with pytest.raises(SystemExit, match=f"applied 0 of the 1 hooks AKLR registered, not {TARGET}"):
+        hooks.registry.apply_hooks()
+    assert applied_lines(caplog) == []
+
+
+def started(x):
+    return f"started({x})"
+
+
+STARTED = f"{__name__}.started"
+
+
+@pytest.mark.parametrize("is_applied", [True, False])
+def test_the_hook_aklr_starts_from_is_confirmed_with_the_routes(hooks, caplog, is_applied):
+    """sglang applying every route and not the hook AKLR's dispatch starts from leaves each route to fall back."""
+    hooks.declare(lambda x: f"aklr({x})")
+    hooks.registered.append((STARTED, lambda sglangs, x: sglangs(x), "after"))
+    if not is_applied:
+        hooks.unapplied.add(STARTED)
+    hook.install((STARTED,))
+    if not is_applied:
+        with pytest.raises(SystemExit, match=f"applied 1 of the 2 hooks AKLR registered, not {STARTED}"):
+            hooks.registry.apply_hooks()
+        return
+    hooks.registry.apply_hooks()
+    (line,) = applied_lines(caplog)
+    assert line.startswith("aklr applied 2/2 sglang hooks ")
+    assert sorted(line.rpartition(" targets=")[2].split(",")) == sorted([TARGET, STARTED])
+
+
+def test_register_has_the_hook_aklr_starts_from_confirmed(monkeypatch, register_calls):
+    monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
+    monkeypatch.setattr(hook, "install", lambda also=(): register_calls.append(("install", tuple(also))))
+    plugin.register()
+    started_from = "sglang.srt.model_executor.model_runner.ModelRunner.init_torch_distributed"
+    assert register_calls[-1] == ("install", (started_from,))
+
+
+def test_a_process_that_hooks_nothing_confirms_nothing_applied(hooks, caplog):
+    hook.install()
+    hooks.registry.apply_hooks()
+    (line,) = applied_lines(caplog)
+    assert line.startswith(f"aklr applied 0/0 sglang hooks on sglang {hooks.installed}; ")
+    assert line.endswith(" targets=")
+
+
+def entry_point(name: str, module: str):
+    """A function of this name in a module of this name that asks, as install() does, which process it is in."""
+    scope = {"__name__": module, "process_role": hook.process_role}
+    exec(f"def {name}():\n    return process_role()", scope)
+    return scope[name]
+
+
+@pytest.mark.parametrize(
+    ("name", "module", "role"),
+    [
+        ("run_scheduler_process", "sglang.srt.managers.scheduler", "scheduler"),
+        ("run_detokenizer_process", "sglang.srt.managers.detokenizer_manager", "detokenizer"),
+        (
+            "run_data_parallel_controller_process",
+            "sglang.srt.managers.data_parallel_controller",
+            "data_parallel_controller",
+        ),
+        ("launch_server", "sglang.srt.entrypoints.http_server", "engine"),
+        ("run_scheduler_process", "another_package.scheduler", "engine"),
+    ],
+)
+def test_the_role_is_the_sglang_entry_point_the_plugins_load_in(name, module, role):
+    """A server is three processes, each loading the plugins: the one that starts the others (the engine), the
+    scheduler, which runs the model, and the detokenizer."""
+    assert entry_point(name, module)() == role
+
+
+def test_the_confirmation_names_the_role_install_ran_in(hooks, caplog):
+    hooks.declare(lambda x: f"aklr({x})")
+    scope = {"__name__": "sglang.srt.managers.scheduler", "install": hook.install}
+    exec("def run_scheduler_process():\n    install()", scope)
+    scope["run_scheduler_process"]()
+    hooks.registry.apply_hooks()
+    assert " role=scheduler " in applied_lines(caplog)[0]
 
 
 def test_a_raising_route_raises(hooks):
@@ -326,7 +450,7 @@ def register_calls(monkeypatch):
         plugin, "op_packages", lambda: ("aklr.plugins.aiter.provider.gemm", "aklr.plugins.sglang.x.y")
     )
     monkeypatch.setattr(plugin.importlib, "import_module", calls.append)
-    monkeypatch.setattr(hook, "install", lambda: calls.append("install"))
+    monkeypatch.setattr(hook, "install", lambda also=(): calls.append("install"))
     return calls
 
 
@@ -371,11 +495,73 @@ def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, register_call
     """The patches apply whatever the AKLR switches say; AKLR_COMPAT_PATCHES=none is the stock baseline."""
     monkeypatch.setattr(provider, "enable", lambda source: None)
     monkeypatch.setattr(provider, "disable", lambda source: None)
+    monkeypatch.setattr(provider, "status", lambda: None)
     monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE=name))
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
     assert register_calls[0] == "compat sglang"
+
+
+def provider_lines(caplog):
+    return [r.message for r in caplog.records if r.message.startswith("aklr aiter_provider status")]
+
+
+@pytest.mark.parametrize(
+    ("switch", "kill_switch", "account"),
+    [
+        (
+            "1",
+            False,
+            "aiter_plugin=1 enabled=aklr asks_aklr=true kill_switch=false "
+            "config_source=AKLR_sglang_plugin,_AKLR_AITER_PLUGIN=1 eligible_ops=gemm_a16w16:1,rmsnorm:2",
+        ),
+        (
+            "1",
+            True,
+            "aiter_plugin=1 enabled=aklr asks_aklr=false kill_switch=true "
+            "config_source=AKLR_sglang_plugin,_AKLR_AITER_PLUGIN=1 eligible_ops=",
+        ),
+        (
+            "capture",
+            False,
+            "aiter_plugin=capture enabled=none asks_aklr=false kill_switch=false config_source=capture eligible_ops=",
+        ),
+    ],
+)
+def test_aiters_account_of_its_providers_is_logged_with_the_process(
+    monkeypatch, register_calls, aiter_plugin, caplog, switch, kill_switch, account
+):
+    """What a launcher reads to know that aiter asks AKLR in this process: a server whose scheduler never got
+    AKLR_AITER_PLUGIN logs no such line, and one behind aiter's kill switch says so and still starts."""
+    aiter_plugin.kill_switch = kill_switch
+    monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE="capture"))
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", switch)
+    plugin.register()
+    assert provider_lines(caplog) == [f"aklr aiter_provider status; role=engine pid={os.getpid()} {account}"]
+
+
+def test_an_aiter_without_a_plugin_interface_is_logged_as_absent(monkeypatch, register_calls, caplog):
+    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
+    plugin.register()
+    assert provider_lines(caplog) == [
+        f"aklr aiter_provider status; role=engine pid={os.getpid()} "
+        "aiter_plugin=1 enabled=none asks_aklr=false kill_switch=- config_source=absent eligible_ops="
+    ]
+
+
+@pytest.mark.parametrize(
+    "env", [{}, {"AKLR_SGLANG_PLUGIN": "1"}, {"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"}]
+)
+def test_a_plugin_that_leaves_aiters_providers_alone_logs_no_account_of_them(
+    monkeypatch, register_calls, aiter_plugin, caplog, env
+):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert provider_lines(caplog) == []
+    assert aiter_plugin.sources == []
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):
@@ -388,7 +574,7 @@ def test_a_plugin_that_cannot_start_ends_the_process(monkeypatch, register_calls
     """sglang only logs an exception from a plugin."""
     monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "1")
 
-    def install():
+    def install(also=()):
         raise ValueError("broken declaration")
 
     monkeypatch.setattr(hook, "install", install)
