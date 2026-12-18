@@ -198,6 +198,21 @@ changes where vLLM gathers, not what is computed, so it has no contract and no `
 - `AKLR_DISABLE=ergo_draft_cache_shard@1.0` turns it off (the id names the routes for that alone). Tests:
   `tests/plugins/vllm/test_ergo_draft_cache_shard.py`.
 
+## Ergo's DSpark draft fc sharded on vLLM, a route with no op behind it
+
+`vllm/models/ergo/draft_fc_shard.py` (0.35.0rc1.dev928). The draft's fc (40960 -> 8192, a `ReplicatedLinear`, once
+a draft step on the target's concatenated hidden states) has every rank read the whole 640 MiB weight for the same
+rows. On the draft step's context rows (`combine_hidden_states` as `DFlashSpeculator._prepare_graph_forward` calls
+it), at the row counts of `SHARDED_ROWS`, the route has rank r multiply rows `1024 r` to `1024 r + 1023` of the weight
+(a view) with vLLM's own unquantized GEMM, and the TP group's all-gather along the columns hands every rank the whole
+output: the same dot products, bf16 values moved and not summed, an eighth of the weight read. A row count's first
+call, eager, compares the shard with the whole fc on every rank, and it is sharded only where all ranks agreed. It
+changes which GEMM and which of vLLM's collectives run, not what they compute, so it has no contract and no
+`aklr validate`.
+
+- `AKLR_DISABLE=ergo_draft_fc_shard@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_draft_fc_shard.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch

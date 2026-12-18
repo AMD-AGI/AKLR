@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Ergo's DSpark draft fc under TP8 (CPU): at a sharded row count each rank multiplies its eighth of the output
+columns and the TP group's all-gather is the whole fc; where any rank disagreed at the row count's first call, and
+for any call outside the route's contract, every rank runs vLLM's whole fc."""
+
+import sys
+import types
+from types import SimpleNamespace
+
+import pytest
+import torch
+import torch.nn.functional as F
+
+from aklr.core.platform import env
+from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.ergo import draft_fc_shard
+
+(ROUTE,) = (
+    declared.route for declared in hook.routes() if declared.route.__module__ == draft_fc_shard.__name__
+)
+TP, OUT, IN, ROWS = 8, 64, 320, 7
+WIDTH = OUT // TP
+
+
+class ReplicatedLinear:  # vLLM's class, by name
+    def __init__(self, weight, bias=None):
+        self.weight, self.bias, self.quant_method = weight, bias, UnquantizedLinearMethod()
+
+
+class UnquantizedLinearMethod:  # vLLM's, by name: keeps the weight of each call
+    def __init__(self):
+        self.weights = []
+
+    def apply(self, layer, x, bias=None):
+        self.weights.append(layer.weight)
+        return F.linear(x, layer.weight)
+
+
+@pytest.fixture
+def tp(monkeypatch):
+    """vLLM's TP group of 8 as the route reads it, this rank's index settable. Its all-gather puts the shard it is
+    handed among the other ranks' columns of the whole fc (``whole``, which a test sets; ``wrong``: another rank's
+    rows instead); the agreement exchange hands back this rank's verdict and the others' (``others_agree``)."""
+    tp = SimpleNamespace(
+        rank_in_group=3, world_size=TP, cpu_group="cpu", whole=None, wrong=False, others_agree=True
+    )
+
+    def all_gather(x, dim):
+        out = tp.whole.clone() + (1.0 if tp.wrong else 0.0)
+        out[:, tp.rank_in_group * WIDTH : (tp.rank_in_group + 1) * WIDTH] = x
+        return out
+
+    def all_gather_object(flags, ok, group):
+        flags[:] = [ok] + [tp.others_agree] * (len(flags) - 1)
+
+    tp.all_gather = all_gather
+    distributed = types.ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+    monkeypatch.setattr(draft_fc_shard, "_SHAPE", (OUT, IN))
+    monkeypatch.setattr(draft_fc_shard.dist, "get_world_size", lambda group: TP)
+    monkeypatch.setattr(draft_fc_shard.dist, "all_gather_object", all_gather_object)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    yield tp
+    env.reset_cache("AKLR_DISABLE")
+
+
+def drafter(rows=ROWS, bias=None):
+    """A draft model of its own (the route keeps its verdicts on the fc's weight) and context rows for it."""
+    weight = torch.randn(OUT, IN).bfloat16()
+    model = SimpleNamespace(fc=ReplicatedLinear(weight, bias), use_aux_hidden_state=True)
+    return SimpleNamespace(model=model), torch.randn(rows, IN).bfloat16()
+
+
+def test_each_rank_multiplies_its_eighth_and_the_gather_is_the_whole_fc(tp):
+    self, x = drafter()
+    tp.whole = F.linear(x, self.model.fc.weight)
+    assert torch.equal(ROUTE(self, x), tp.whole)
+    assert torch.equal(ROUTE(self, x), tp.whole)
+    # the first call's check and its rows, then the second call's: each this rank's rows of the weight alone
+    own = self.model.fc.weight[tp.rank_in_group * WIDTH : (tp.rank_in_group + 1) * WIDTH]
+    assert len(self.model.fc.quant_method.weights) == 3
+    assert all(torch.equal(w, own) for w in self.model.fc.quant_method.weights)
+
+
+@pytest.mark.parametrize("case", ["this rank", "another rank"])
+def test_where_any_rank_disagrees_at_the_first_call_every_later_call_is_the_whole_fc(tp, case):
+    self, x = drafter()
+    tp.whole = F.linear(x, self.model.fc.weight)
+    tp.wrong, tp.others_agree = case == "this rank", case != "another rank"
+    assert ROUTE(self, x) is FallbackReason.INACCURATE
+    tp.wrong = False
+    assert ROUTE(self, x) is FallbackReason.INACCURATE
+    assert len(self.model.fc.quant_method.weights) == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("turned off", FallbackReason.DISABLED),
+        ("a row count not sharded", FallbackReason.NO_WORKLOAD),
+        ("a first call inside a capture", FallbackReason.NOT_WARMED),
+        ("an fc with a bias", FallbackReason.OUT_OF_CONTRACT),
+        ("TP4", FallbackReason.OUT_OF_CONTRACT),
+    ],
+)
+def test_otherwise_every_rank_runs_vllms_whole_fc(tp, monkeypatch, case, reason):
+    self, x = drafter(
+        rows=8 if case == "a row count not sharded" else ROWS,
+        bias=torch.zeros(OUT) if "bias" in case else None,
+    )
+    if case == "turned off":
+        monkeypatch.setenv("AKLR_DISABLE", draft_fc_shard.ROUTE_ID)
+        env.reset_cache("AKLR_DISABLE")
+    monkeypatch.setattr(
+        torch.cuda, "is_current_stream_capturing", lambda: case == "a first call inside a capture"
+    )
+    tp.world_size = 4 if case == "TP4" else TP
+    assert ROUTE(self, x) is reason
+    assert not self.model.fc.quant_method.weights
