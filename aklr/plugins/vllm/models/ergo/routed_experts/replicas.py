@@ -9,8 +9,9 @@ vLLM hands each MoE layer's loaded experts to amd_kernels once (``AkrExperts.pre
 agree (an all_gather on its CPU side) and, only if every rank's experts are ready for amd_kernels and are the
 contiguous block ``balance.py`` assumes, exchange the replicated experts: each rank sends every replicated expert of
 its own to the rank that also holds it, as amd_kernels reads it (the AITER-shuffled MXFP4 rows and their e8m0 scales,
-copied as they are), and keeps what it receives, in ``balance.replicas``' order. Otherwise no rank holds replicas of
-the layer. ``replicas_of`` finds a layer's replicas from the weights amd_kernels hands its experts' call."""
+copied as they are) with its output norm scale, and keeps what it receives, in ``balance.replicas``' order. Otherwise
+no rank holds replicas of the layer. ``replicas_of`` finds a layer's replicas from the weights amd_kernels hands its
+experts' call."""
 
 from __future__ import annotations
 
@@ -31,13 +32,14 @@ _REPLICAS: dict[int, Replicas] = {}  # by the data pointer of the layer's w1
 class Replicas:
     """A layer's replicas on this rank, ``balance.REPLICATED`` experts in ``balance.replicas(owner)``'s order, laid
     out as amd_kernels holds the rank's own: w1 ``[n, I, H / 2]``, w1_scale ``[n * I, H / 32]``, w2 ``[n, H, I / 2]``,
-    w2_scale ``[n * H, I / 32]``."""
+    w2_scale ``[n * H, I / 32]``, and each expert's output norm scale, norm_scale ``[n, H]``."""
 
     owner: int
     w1: torch.Tensor
     w1_scale: torch.Tensor
     w2: torch.Tensor
     w2_scale: torch.Tensor
+    norm_scale: torch.Tensor
 
 
 def replicas_of(w) -> Replicas | None:
@@ -45,25 +47,26 @@ def replicas_of(w) -> Replicas | None:
     return _REPLICAS.get(w.w1.data_ptr())
 
 
-def _per_expert(w) -> tuple[torch.Tensor, ...]:
-    """w's four tensors with the expert first: ``[experts, ...]``."""
+def _per_expert(w, norm_scale) -> tuple[torch.Tensor, ...]:
+    """w's four tensors and the norm scales, the expert first: ``[experts, ...]``."""
     n = w.w1.shape[0]
     return (
         w.w1,
         w.w1_scale.view(n, -1, w.w1_scale.shape[-1]),
         w.w2,
         w.w2_scale.view(n, -1, w.w2_scale.shape[-1]),
+        norm_scale,
     )
 
 
-def exchange(w, owner: int, group) -> Replicas:
+def exchange(w, norm_scale, owner: int, group) -> Replicas:
     """Every rank of ``group`` at once: send this rank's replicated experts (it owns experts ``[32 * owner, 32 * owner
     + 32)``) to the ranks that also hold them, and return the replicas it receives. The group's ranks own the blocks
     their offsets name; ``group`` ranks ``r`` and owners are matched by an all_gather of ``owner``."""
     owners = [None] * dist.get_world_size(group)
     dist.all_gather_object(owners, owner, group=group)
     peer = {o: dist.get_global_rank(group, r) for r, o in enumerate(owners)}
-    mine = _per_expert(w)
+    mine = _per_expert(w, norm_scale)
     held = b.replicas(owner)
     out = [torch.empty((len(held), *t.shape[1:]), dtype=t.dtype, device=t.device) for t in mine]
     ops = []
@@ -77,8 +80,8 @@ def exchange(w, owner: int, group) -> Replicas:
             ops.append(dist.P2POp(dist.irecv, o[got[0] : got[-1] + 1], peer[q], group))
     for req in dist.batch_isend_irecv(ops):
         req.wait()
-    w1, s1, w2, s2 = out
-    return Replicas(owner, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1))
+    w1, s1, w2, s2, norm = out
+    return Replicas(owner, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), norm)
 
 
 def agree(ready: bool, group) -> bool:
@@ -109,6 +112,6 @@ def _prepare(cls, moe, experts, reason):
     )
     if agree(ready, group.cpu_group):
         _REPLICAS[akr.weights.w1.data_ptr()] = exchange(
-            akr.weights, akr.offset // b.LOCAL, group.device_group
+            akr.weights, akr.norm_scale, akr.offset // b.LOCAL, group.device_group
         )
     return akr
