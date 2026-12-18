@@ -199,6 +199,23 @@ def test_a_resume_numbers_rounds_on_and_refuses_the_task_options(workspace: Path
     assert (workspace / "forge_experiments" / "lessons" / "iter_002.md").is_file()
 
 
+def test_a_resume_keeps_the_edits_of_a_round_that_was_never_judged(workspace: Path, scripted):
+    edits, seen = scripted
+    edits += [FASTER, None]
+    assert _start(workspace, "--max-rounds", "1").exit_code == 0
+    (workspace / "kernel.py").write_text('TIMES = {"m=8": 0.5, "m=16": 1.0}\nCORRECT = True\n# interrupted\n')
+    resumed = CliRunner().invoke(
+        cli, ["forge-loop", "--workspace", str(workspace), "--resume", "--paired-keep", "--max-rounds", "2"]
+    )
+    assert resumed.exit_code == 0, resumed.output
+    saved = workspace / "forge_experiments" / "kernelforge" / "interrupted_iter_002.diff"
+    assert saved.is_file() and "# interrupted" in saved.read_text()
+    events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
+    assert any(event["type"] == "interrupted_round_set_aside" and event["iter"] == 2 for event in events)
+    assert any("[RESUME]" in text and "interrupted_iter_002.diff" in text for text in seen)
+    assert _result(resumed.output)["rounds"] == 2
+
+
 def test_a_second_start_on_a_campaign_is_refused(workspace: Path, scripted):
     edits, _ = scripted
     edits += [None]

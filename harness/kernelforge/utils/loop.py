@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from kernelforge.utils.agent_session import provider_of
-from kernelforge.utils.campaign import Campaign, OperatorInbox
+from kernelforge.utils.campaign import Campaign, OperatorInbox, write_atomic
 from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_card
 from kernelforge.utils.timing import (
     MAX_PAIRS,
@@ -242,6 +242,12 @@ class RoundAgent:
                     "[SKILLS] Skill files the recent rounds opened: "
                     + "; ".join(f"iteration {it}: {', '.join(reads) or 'none'}" for it, reads in recent)
                 )
+        interrupted = self.campaign.state / f"interrupted_iter_{number:03d}.diff"
+        if interrupted.is_file():
+            lines.append(
+                f"[RESUME] This round was interrupted once before it was judged; the changes it had made are saved "
+                f"in {interrupted}: reapply them if they still serve."
+            )
         lines.append(
             f"[LESSON] This is round {number}; write its lesson to {self.campaign.lesson_path(number)}"
         )
@@ -340,10 +346,29 @@ def _anchor(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
     }
 
 
+def _set_aside_interrupted(campaign: Campaign, best: str) -> None:
+    """Save the unjudged edits a lost session left (in the tree or in a candidate commit) beside the round that runs
+    again, as Hyperloom's KernelForge did (465168ca); the workspace goes back to ``best`` after."""
+    workspace = campaign.workspace
+    dirty = bool(git(workspace, "status", "--porcelain", "--untracked-files=no"))
+    if not dirty and tree_of(workspace, "HEAD") == tree_of(workspace, best):
+        return
+    patch = git(workspace, "diff", best, strip=False)
+    if not patch.strip():
+        return
+    number = len(campaign.rounds()) + 1
+    path = campaign.state / f"interrupted_iter_{number:03d}.diff"
+    write_atomic(path, patch)
+    files = [line for line in git(workspace, "diff", "--name-only", best).splitlines() if line]
+    campaign.event("interrupted_round_set_aside", iter=number, diff=str(path), files=files)
+    print(f"  [resume] round {number} was interrupted before it was judged; its changes are in {path}")
+
+
 def _back_to_best(campaign: Campaign) -> None:
     """A session that died mid-round left a candidate: put the workspace back at the kernel last kept."""
     workspace = campaign.workspace
     best = campaign.best().get("commit") or campaign.load()["base_commit"]
+    _set_aside_interrupted(campaign, best)
     run_git(workspace, "reset", "-q", "--hard", check=True)
     run_git(workspace, "clean", "-q", "-fd", check=True)
     if tree_of(workspace, "HEAD") != tree_of(workspace, best):
