@@ -13,6 +13,7 @@ Standard library only: ``driver_adapter.py`` imports it from a bare ``python``.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -206,11 +207,18 @@ def tree_of(workspace: Path, commit: str) -> str:
 
 def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     """The files of ``commit`` in a directory of their own under ``root``, with the workspace's driver: what the
-    driver times there is that commit's kernel. Reused while the commit's tree is the same."""
+    driver times there is that commit's kernel. Reused while its files are still that commit's: the directory sits
+    in the workspace a round's agent works in, so one that changed is removed and refused (TimingError)."""
     tree = tree_of(workspace, commit)
     target = root / tree
     if (target / "driver.py").is_file():
-        return target
+        changed = _changed_files(workspace, tree, target)
+        if not changed:
+            return target
+        shutil.rmtree(target, ignore_errors=True)
+        raise TimingError(
+            f"the checkout of {commit[:12]} was changed after it was made: {', '.join(changed[:5])}"
+        )
     root.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f"{tree[:12]}.", dir=root))
     archive = subprocess.run(
@@ -227,6 +235,31 @@ def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     except OSError:
         shutil.rmtree(staging, ignore_errors=True)
     return target
+
+
+def _blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _changed_files(workspace: Path, tree: str, target: Path) -> list[str]:
+    """The files under ``target`` other than ``tree``'s and the workspace's driver: changed, missing or added. Python's
+    bytecode caches are removed instead: one put there would run in place of its source."""
+    want = {}
+    for entry in filter(None, git(workspace, "ls-tree", "-r", "-z", tree, strip=False).split("\0")):
+        meta, path = entry.split("\t", 1)
+        if meta.split()[1] == "blob":
+            want[path] = meta.split()[2]
+    want["driver.py"] = _blob((workspace / "driver.py").read_bytes())
+    have = {}
+    for folder, folders, files in os.walk(target):
+        if "__pycache__" in folders:
+            folders.remove("__pycache__")
+            shutil.rmtree(Path(folder, "__pycache__"), ignore_errors=True)
+        for name in [*files, *(name for name in folders if Path(folder, name).is_symlink())]:
+            path = Path(folder, name)
+            data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+            have[path.relative_to(target).as_posix()] = _blob(data)
+    return sorted(path for path in want.keys() | have.keys() if want.get(path) != have.get(path))
 
 
 def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -> dict[str, float]:
@@ -275,3 +308,107 @@ def time_pairs(
                 left = remaining if left is None else min(left, remaining)
             runs.append(time_once(driver, warmup=warmup, iters=iters, timeout=left))
     return median_cases(runs_a), median_cases(runs_b)
+
+
+# A paired KEEP: it adds a pair at a time, up to MAX_PAIRS, while its verdict is open; NULL_PAIRS pairs of the kept
+# kernel beside itself measure the noise, and the margin is never under MIN_MARGIN; a run that fails is run again in
+# a fresh process, ARM_RUNS runs in all.
+MAX_PAIRS = 5
+NULL_PAIRS = 5
+MIN_MARGIN = 0.001
+ARM_RUNS = 3
+# One-sided 95% Student-t critical values by degrees of freedom: 2 to 5 pairs.
+_T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132}
+
+
+def _bound(scores: list[float], sign: int) -> float:
+    """The one-sided 95% bound on the mean of ``scores``: the upper one with ``sign`` 1, the lower one with -1."""
+    spread = _T95[min(len(scores) - 1, 4)] * statistics.stdev(scores) / math.sqrt(len(scores))
+    return statistics.fmean(scores) + sign * spread
+
+
+def bounds(scores: list[float]) -> tuple[float, float]:
+    """The one-sided 95% lower and upper bounds on the mean of two or more pairs' scores."""
+    return _bound(scores, -1), _bound(scores, 1)
+
+
+def time_driver(
+    driver: Path, *, warmup: int, iters: int, timeout: float | None = None, deadline: float | None = None
+) -> dict[str, float]:
+    """``time_once``, in a fresh process again where it fails, ARM_RUNS runs in all; none starts past ``deadline``."""
+    failure = None
+    for run in range(1, ARM_RUNS + 1):
+        left = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if left is not None and left <= 0:
+            raise TimingError(f"the timing ran past its deadline before timing {driver}")
+        try:
+            return time_once(driver, warmup=warmup, iters=iters, timeout=left)
+        except TimingError as error:
+            failure = error
+            print(f"kernelforge: run {run} of {ARM_RUNS}: {error}", file=sys.stderr)
+    raise TimingError(f"{failure}\n(failed in each of {ARM_RUNS} fresh processes)")
+
+
+def _arm(name: str, driver: Path, **run) -> dict[str, float]:
+    try:
+        return time_driver(driver, **run)
+    except TimingError as error:
+        raise TimingError(f"{name}: {error}") from error
+
+
+def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kernel"), **run):
+    """A run of each, in an order ``rng`` draws, and the pair's score: the mean over the workloads of ``second``'s
+    time over ``first``'s, above 1 where ``first`` is faster. A failure names the arm."""
+    if rng.random() < 0.5:
+        a = _arm(names[0], first, **run)
+        b = _arm(names[1], second, **run)
+    else:
+        b = _arm(names[1], second, **run)
+        a = _arm(names[0], first, **run)
+    if set(a) != set(b):
+        raise TimingError(f"the two kernels timed different workloads: {sorted(set(a) ^ set(b))}")
+    return a, b, statistics.fmean(b[case] / a[case] for case in a)
+
+
+def null_floor(driver: Path, *, rng, **run) -> float:
+    """How far apart two runs of one kernel read: the upper bound of NULL_PAIRS pairs of it beside itself, less 1."""
+    pairs = [
+        _pair(driver, driver, rng, ("the kept kernel", "the kept kernel"), **run)[2]
+        for _ in range(NULL_PAIRS)
+    ]
+    return max(0.0, _bound(pairs, 1) - 1.0)
+
+
+def measure_pairs(first: Path, second: Path, *, pairs: int, more, rng, **run):
+    """``first`` timed beside ``second``: ``pairs`` pairs (at least 2), then one at a time, up to MAX_PAIRS, while
+    ``more(scores)``. Each kernel's runs and each pair's score, as ``_pair`` gives them."""
+    runs_a, runs_b, scores = [], [], []
+    while len(scores) < max(pairs, 2) or (len(scores) < MAX_PAIRS and more(scores)):
+        a, b, score = _pair(first, second, rng, **run)
+        runs_a.append(a)
+        runs_b.append(b)
+        scores.append(score)
+    return runs_a, runs_b, scores
+
+
+def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, rng, **run) -> dict:
+    """``candidate`` timed beside ``incumbent``, ``pairs`` pairs (at least 2) and more while the mean clears the
+    margin, 1 + max(``floor``, MIN_MARGIN), and the lower bound does not: kept where the lower bound clears it."""
+    margin = 1.0 + max(floor, MIN_MARGIN)
+    runs_c, runs_i, scores = measure_pairs(
+        candidate,
+        incumbent,
+        pairs=pairs,
+        more=lambda scores: statistics.fmean(scores) >= margin > _bound(scores, -1),
+        rng=rng,
+        **run,
+    )
+    lower = _bound(scores, -1)
+    return {
+        "candidate": median_cases(runs_c),
+        "incumbent": median_cases(runs_i),
+        "scores": scores,
+        "lower": lower,
+        "required": margin,
+        "kept": lower >= margin,
+    }

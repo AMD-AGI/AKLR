@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -53,6 +54,16 @@ def test_ablate_prices_each_kept_round(finished: Path):
     assert "| 1 |" in (finished / "forge_experiments" / "ablation.md").read_text()
 
 
+def test_ablate_prices_a_round_kept_for_one_percent_as_paying(workspace: Path, scripted):  # noqa: F811
+    edits, _ = scripted
+    edits += ['TIMES = {"m=8": 0.99, "m=16": 1.98}\nCORRECT = True\n']
+    assert _start(workspace, "--max-rounds", "1").exit_code == 0
+    ran = CliRunner().invoke(cli, ["forge-ablate", "--workspace", str(workspace), "--gpus", "0"])
+    assert ran.exit_code == 0, ran.output
+    (step,) = json.loads((workspace / "forge_experiments" / "ablation.json").read_text())["ladder"].values()
+    assert step["verdict"] == "pays" and step["source"] == "timed again"
+
+
 def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: Path, review, git):
     review.append(FASTER_DOCUMENTED)
     ran = CliRunner().invoke(
@@ -69,6 +80,7 @@ def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: 
     )
     assert ran.exit_code == 0, ran.output
     assert "review kept" in ran.output and "finalize: " in ran.output
+    assert (finished / "forge_experiments" / "finalize.json").stat().st_mode & 0o044 == 0o044
     assert git(finished, "log", "-1", "--format=%an <%ae>") == "Ada <ada@example.com>"
     assert git(finished, "rev-list", "--count", "HEAD") == "2"
     assert (finished / "kernel.py").read_text() == FASTER_DOCUMENTED
@@ -76,11 +88,39 @@ def test_finalize_keeps_a_review_that_changes_only_words_and_squashes(finished: 
     assert git(finished, "rev-parse", "--verify", "forge-history")
 
 
+def test_finalize_hands_what_breaks_the_style_rules_to_the_next_review(finished: Path, review, git):
+    review += ["# Tiles halved:\n# m=8 went\n# from 1.0 ms\n# to 0.5 ms.\n" + FASTER, FASTER_DOCUMENTED]
+    ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])
+    assert ran.exit_code == 0, ran.output
+    rounds = json.loads((finished / "forge_experiments" / "finalize.json").read_text())["review"]["rounds"]
+    assert "[block] a comment block of 4 lines" in " ".join(rounds[0]["style"]) and rounds[1]["style"] == []
+    assert "Style: clean." in git(finished, "log", "-1", "--format=%B")
+
+
+def test_a_report_is_written_readable_by_every_user_whatever_the_umask(tmp_path: Path):
+    from kernelforge.utils.campaign import write_report
+
+    before = os.umask(0o077)
+    try:
+        write_report(tmp_path / "report.md", "# report\n")
+    finally:
+        os.umask(before)
+    assert (tmp_path / "report.md").stat().st_mode & 0o777 == 0o644
+
+
 def test_finalize_discards_a_review_that_breaks_the_kernel(finished: Path, review):
     review.append(BROKEN)
     ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])
     assert ran.exit_code == 0, ran.output
     assert "not kept: the reviewed kernel fails correctness" in ran.output
+    assert (finished / "kernel.py").read_text() == FASTER
+
+
+def test_finalize_discards_a_review_one_percent_slower_than_the_best(finished: Path, review):
+    review.append('TIMES = {"m=8": 0.505, "m=16": 1.01}\nCORRECT = True\n')
+    ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])
+    assert ran.exit_code == 0, ran.output
+    assert "not kept: the reviewed kernel is slower than the best" in ran.output
     assert (finished / "kernel.py").read_text() == FASTER
 
 
