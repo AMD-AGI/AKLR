@@ -46,7 +46,7 @@ MINIMAX_M3_POST_MOE_NORM = OpContract(
     ),
     op_type="post_moe",
     axes={
-        "n_tokens": axis("Rows of the step, the same on every rank.", 1, 256, is_var=True),
+        "n_tokens": axis("Rows of the step, the same on every rank.", 1, 512, is_var=True),
         "hidden_size": axis("Width of the model's hidden rows.", 64, 8192, multiple_of=64),
         "scale_columns": derived_axis("The MXFP8 scales a row: one a 32 values.", "hidden_size // 32"),
     },
