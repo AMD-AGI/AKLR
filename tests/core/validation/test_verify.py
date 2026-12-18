@@ -980,7 +980,7 @@ def test_only_the_workload_queries_the_emulated_gpu_in_a_process_that_may_use_it
     site = tmp_path / "emulated"
     site.mkdir()
     (site / "sitecustomize.py").write_text(_ONE_EMULATED_GPU.format(events=str(events)), encoding="utf-8")
-    monkeypatch.setenv("PYTHONPATH", str(site))
+    monkeypatch.setenv("PYTHONPATH", str(site), prepend=os.pathsep)
     schema = OpCase.of("gemm@1.0").schema("this is no HIP\n", language="hip")
     schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hip/{schema.name}/{0:0>16}.json"
     (tmp_path / schema_path).parent.mkdir(parents=True)
@@ -1001,7 +1001,7 @@ def test_offline_triton_extracts_every_launch_without_emulating_input_generation
     (tmp_path / "sitecustomize.py").write_text(
         "from aklr.core.validation.validators._extract import _launch\n_launch.CAPSULE_LIMIT_BYTES = 1\n"
     )
-    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path), prepend=os.pathsep)
     schema = _schema(_COPY_TRITON, n=3, language="triton")
     path = f"aklr/plugins/aiter/provider/gemm/impls/triton/{schema.name}/{0:0>16}.json"
     (tmp_path / path).parent.mkdir(parents=True)
@@ -1371,7 +1371,7 @@ def draw(shape, **kwargs):
 torch.randn = draw
 """
     )
-    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path), prepend=os.pathsep)
     source = _RAW_POINTER_FLYDSL.replace("a, out, **_", "a, b, out, **_").replace(
         "_pointer(a), fx.Stream", "_pointer(b), fx.Stream"
     )

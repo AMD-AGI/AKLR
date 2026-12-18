@@ -136,7 +136,7 @@ def test_call_discovery_releases_the_baseline_before_reusing_a_worker(tmp_path, 
     assert events == ["setup", "teardown"]
 
 
-def test_a_scope_without_schemas_compiles_nothing_without_loading_any_op_or_aiter(tmp_path):
+def test_a_scope_without_schemas_compiles_nothing_without_loading_any_op_or_aiter(tmp_path, monkeypatch):
     (tmp_path / "aklr/plugins").mkdir(parents=True)
     code = (
         "import json, sys\n"
@@ -148,9 +148,10 @@ def test_a_scope_without_schemas_compiles_nothing_without_loading_any_op_or_aite
         "print(json.dumps([stats['schema_paths'], stats['outcomes'], 'aiter' in sys.modules]))\n"
     )
     committed(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(REPOSITORY), prepend=os.pathsep)
     run = subprocess.run(
         [sys.executable, "-c", code],
-        env=os.environ | {"PYTHONPATH": str(REPOSITORY), "GPU_ARCHS": "gfx950"},
+        env=os.environ | {"GPU_ARCHS": "gfx950"},
         cwd=tmp_path, capture_output=True, text=True, check=False,
     )  # fmt: skip
     assert run.returncode == 0, run.stdout[-1500:] + run.stderr[-1500:]
