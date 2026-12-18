@@ -588,6 +588,37 @@ class LeadingFiniteDistribution(Distribution):
         return bool(decoded.isfinite().all() & (padding == 0).all())
 
 
+class HalfRunSlotsDistribution(Distribution):
+    """Distinct integers in [0, hi], each in the first ``run`` of its ``2 * run``: the slots of
+    a cache whose blocks hold one side's ``run`` tokens and then the other's (a page-16 slot
+    mapping of a KV cache with keys and values in one block). Drawn as distinct slots of the
+    first halves, uniformly."""
+
+    kind: Literal["half_run_slots"] = "half_run_slots"
+    hi: str | int
+    run: int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=0, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        span = (self.hi + 1) // (2 * self.run) * self.run + min((self.hi + 1) % (2 * self.run), self.run)
+        if math.prod(shape) > span:
+            raise ValueError(f"{math.prod(shape)} distinct slots of {span}")
+        drawn = IntRangeDistribution(lo=0, hi=span - 1, distinct=True).sample(
+            (math.prod(shape),), DType.INT64, generator
+        )
+        slots = drawn // self.run * (2 * self.run) + drawn % self.run
+        return slots.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        flat = tensor.reshape(-1)
+        if not bool(((flat >= 0) & (flat <= self.hi) & (flat % (2 * self.run) < self.run)).all()):
+            return False
+        return flat.unique().numel() == flat.numel()
+
+
 class DrawnIntRangeDistribution(Distribution):
     """Integers in [lo, hi]; drawn uniformly in [draw_lo, draw_hi], the part of the range a
     benchmark times (a context's long rows, where every length up to the table's is valid)."""
@@ -1069,6 +1100,7 @@ DistributionUnion = Annotated[
     | DsaIndexKCacheDistribution
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
+    | HalfRunSlotsDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
     | VerifyBatchDistribution
