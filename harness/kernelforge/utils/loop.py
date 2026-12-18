@@ -238,6 +238,8 @@ class RoundAgent:
             ]
             self.no_candidate_status = str(getattr(self.inner, "no_candidate_status", "") or "")
             self.last_rewrite_reason = str(getattr(self.inner, "last_rewrite_reason", "") or "")
+            if self.tools:
+                self.campaign.note_spend(self.tools.usage.totals())
         undone = confine_edits(self.campaign, head, anchor)
         if undone:
             print(f"  [scope] undid the edits outside the kernel's files: {', '.join(undone)}")
@@ -440,6 +442,7 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
     # The baseline is timed and profiled before the first round: on a free card of the pool too.
     await agent.pick_card()
     await loop.run(agent, usage=usage)
+    campaign.note_spend(usage.totals())
     reason = loop.stop_reason or loop.termination_reason or "ended"
     campaign.write_run_state(reason)
     best = campaign.best()

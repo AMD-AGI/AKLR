@@ -168,7 +168,9 @@ def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     assert [entry["kept"] for entry in dashboard["rounds"]] == [True, False]
     assert dashboard["rounds"][0]["account"] == "Tried halving the tiles."
     assert dashboard["directions"]["ledger"] == []
-    assert (root / "dashboard.html").is_file()
+    assert dashboard["status"]["session"] == "paused" and dashboard["spend"]["calls"] == 2
+    assert [(entry["case"], entry["speedup"]) for entry in dashboard["cases"]] == [("m=16", 2.0), ("m=8", 2.0)]
+    assert "Status: paused (max_rounds)." in (root / "dashboard.html").read_text()
     script = SHEPHERD_RESULT.parents[1] / "runtime" / "campaign_io.py"
     candidate = workspace.parent / "candidate"
     command = [sys.executable, script, "candidate", workspace.parent, candidate]

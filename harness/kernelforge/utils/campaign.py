@@ -19,7 +19,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from kernelforge.utils.timing import load_anchor
+
 EXPERIMENTS = "forge_experiments"
+SPEND_KEYS = ("total_cost_usd", "input_tokens", "output_tokens", "calls")
 CLEAR = "/clear"
 # Guidance rides in every round's prompt; past this many characters the oldest messages drop out.
 GUIDANCE_CHAR_LIMIT = 4000
@@ -172,6 +175,35 @@ class Campaign:
     def benches(self) -> list[dict]:
         return _json_lines(self.bench_file)
 
+    def note_spend(self, totals: dict) -> None:
+        """This session's LLM spend so far, on its entry in ``run.json``; the dashboard adds up the sessions."""
+        record = self.load()
+        spend = {key: totals.get(key, 0) for key in SPEND_KEYS}
+        record["sessions"][-1]["spend"] = spend | {"priced": totals.get("cost_available", True)}
+        self.save(record)
+
+    def cases(self, commit: str) -> list[dict]:
+        """Each scored workload's time for ``commit``, from its last benchmark as the candidate, beside the anchor's."""
+        if not self.anchor_file.is_file():
+            return []
+        measured = next(
+            (
+                record["case_ms"]
+                for record in reversed(self.benches())
+                if record.get("head") == commit and not record.get("timed") and record.get("case_ms")
+            ),
+            {},
+        )
+        return [
+            {
+                "case": case,
+                "anchor_ms": ms,
+                "ms": measured.get(case),
+                "speedup": ms / measured[case] if measured.get(case) else None,
+            }
+            for case, ms in sorted(load_anchor(self.anchor_file)[1].items())
+        ]
+
     def speedup_of(self, commit: str, *, since: float = 0.0) -> float | None:
         """The last score measured for ``commit``, as the candidate of a benchmark run after ``since``."""
         for record in reversed(self.benches()):
@@ -243,7 +275,17 @@ class Campaign:
         rounds = self.rounds()
         best = self.best()
         inbox = OperatorInbox(self.workspace)
+        state, sessions = read_json(self.run_state), record.get("sessions") or [{}]
+        spent = [session.get("spend") or {} for session in sessions]
         payload = {
+            "status": {
+                "session": state.get("session_status"),
+                "reason": state.get("reason"),
+                "ends_by": sessions[-1].get("started", 0) + sessions[-1].get("max_hours", 0) * 3600,
+            },
+            "spend": {key: sum(entry.get(key, 0) for entry in spent) for key in SPEND_KEYS}
+            | {"priced": all(entry.get("priced", True) for entry in spent)},
+            "cases": self.cases(best.get("commit") or ""),
             "kernel": record.get("kernel"),
             "kernel_backend": record.get("kernel_backend"),
             "engine": "kernelforge",
@@ -289,17 +331,42 @@ def _dashboard_html(payload: dict) -> str:
         if said
         else ""
     )
+    status = payload.get("status") or {}
+    running = status.get("session") == "running"
+    ends = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(status.get("ends_by") or 0))
+    spend = payload.get("spend") or {}
+    dollars = f"${spend.get('total_cost_usd', 0):.2f}, " if spend.get("priced", True) else ""
+    cases = "\n".join(
+        "<tr><td>{}</td><td>{:.4f}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            html.escape(str(entry["case"])),
+            entry["anchor_ms"],
+            f"{entry['ms']:.4f}" if entry.get("ms") else "-",
+            _speedup(entry.get("speedup")),
+            ("met" if entry["speedup"] >= bar else "below")
+            if isinstance(bar, (int, float)) and entry.get("speedup")
+            else "-",
+        )
+        for entry in payload.get("cases") or []
+    )
     title = html.escape(str(payload.get("kernel") or "forge-loop"))
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta http-equiv="refresh" content="60"><title>{title}</title>
 <style>body{{font-family:sans-serif;margin:2em}}td,th{{border:1px solid #ccc;padding:4px 8px;text-align:left}}
 table{{border-collapse:collapse}}</style></head><body>
 <h1>{title}</h1>
+<p>Status: {html.escape(str(status.get("session") or "not started"))}{f", ends by {ends}" if running else ""}\
+{f" ({html.escape(str(status['reason']))})" if status.get("reason") else ""}. LLM spend: {dollars}{spend.get("calls", 0)} \
+calls, {spend.get("input_tokens", 0):,} input and {spend.get("output_tokens", 0):,} output tokens.</p>
 <p>Score: mean over the workloads of {html.escape(str(anchor.get("label") or "the anchor"))}'s time over the kernel's.
 {f"Serving bar: {bar:.2f}x." if isinstance(bar, (int, float)) else ""}</p>
 <p>Start: {_speedup(payload["start"].get("mean_case_speedup"))}. Best: {_speedup(payload["best"].get("mean_case_speedup"))}
 (round {payload["best"].get("iter")}, {html.escape(str(payload["best"].get("commit") or "")[:12])}).</p>
 {messages}
+<h2>The best kernel by workload</h2>
+<table><tr><th>workload</th><th>anchor ms</th><th>best ms</th><th>speedup</th><th>serving bar</th></tr>
+{cases}
+</table>
+<h2>Rounds</h2>
 <table><tr><th>round</th><th>verdict</th><th>score</th><th>commit</th><th>why</th><th>account</th></tr>
 {rows}
 </table></body></html>
