@@ -54,12 +54,18 @@
     {
       "axes": {
         "n_rows": 329
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 5.477,
+      "microseconds": 32.5
     },
     {
       "axes": {
         "n_rows": 6144
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 5.099,
+      "microseconds": 319.0
     }
   ],
   "layout_variants": {

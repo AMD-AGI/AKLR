@@ -318,8 +318,8 @@
         "eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 2.009,
-      "microseconds": 85.3
+      "speedup": 1.923,
+      "microseconds": 84.8
     },
     {
       "axes": {
@@ -329,7 +329,7 @@
         "eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.71,
+      "speedup": 1.645,
       "microseconds": 125.0
     }
   ],
