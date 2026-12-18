@@ -270,6 +270,38 @@ def test_a_codex_round_adds_its_turns_to_the_spend(workspace: Path, monkeypatch)
     assert _result(ran.output)["kept"] == 1 and _result(ran.output)["llm_usage"]["input_tokens"] == 100
 
 
+def test_each_round_is_told_the_skill_files_the_recent_rounds_opened(workspace: Path, tmp_path: Path, monkeypatch):
+    skill = tmp_path / "book"
+    (skill / "gemm").mkdir(parents=True)
+    for page in ("SKILL.md", "gemm/small_m.md"):
+        (skill / page).write_text("# page\n")
+    seen: list[str] = []
+    edits = [FASTER, None]
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            seen.append(history)
+            if len(seen) == 1:
+                usage.add_from_message(
+                    SimpleNamespace(
+                        content=[SimpleNamespace(name="Read", input={"file_path": str(skill / "gemm" / "small_m.md")})]
+                    )
+                )
+            edit = edits.pop(0)
+            if edit is not None:
+                Path(kernel_path).write_text(edit)
+            return f"round {len(seen)}"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-rounds", "2", "--skill-dir", str(skill))
+    assert ran.exit_code == 0, ran.output
+    assert "[SKILLS]" not in seen[0]
+    assert "iteration 1: book/gemm/small_m.md" in seen[1]
+
+
 def test_each_skill_md_is_in_every_round_s_program(workspace: Path, scripted, tmp_path: Path):
     edits, seen = scripted
     edits += [None]

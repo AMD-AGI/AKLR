@@ -183,6 +183,11 @@ class Campaign:
     def benches(self) -> list[dict]:
         return _json_lines(self.bench_file)
 
+    def recent_skill_reads(self, rounds: int = 5) -> list[tuple[int, list[str]]]:
+        """Each of the last ``rounds`` rounds' skill reads, as its number and the files, oldest first."""
+        events = [event for event in _json_lines(self.events) if event.get("type") == "iteration_result"]
+        return [(event.get("iter"), event.get("skill_reads") or []) for event in events[-rounds:]]
+
     def note_spend(self, totals: dict) -> None:
         """This session's LLM spend so far, on its entry in ``run.json``; the dashboard adds up the sessions."""
         record = self.load()

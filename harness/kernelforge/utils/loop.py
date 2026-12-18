@@ -235,6 +235,13 @@ class RoundAgent:
         timed = self.campaign.benches()[self.benches_seen :]
         self.benches_seen += len(timed)
         lines += [f"[TIMING] The last candidate: {entry['paired']}" for entry in timed if "paired" in entry]
+        if self.campaign.load().get("skill_dirs"):
+            recent = self.campaign.recent_skill_reads()
+            if recent:
+                lines.append(
+                    "[SKILLS] Skill files the recent rounds opened: "
+                    + "; ".join(f"iteration {it}: {', '.join(reads) or 'none'}" for it, reads in recent)
+                )
         lines.append(
             f"[LESSON] This is round {number}; write its lesson to {self.campaign.lesson_path(number)}"
         )
