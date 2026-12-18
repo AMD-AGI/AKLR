@@ -44,6 +44,9 @@ SIDE_NAMES = {
 }
 # A side in a row's error, which the data keeps in English as the errors it quotes.
 SIDE_ERROR_NAMES = {"baseline": "framework side", "aklr": "AKLR side"}
+# A failed side's server log on its page: its last lines, which hold the cause (a traceback's end), each cut short.
+LOG_LINES_SHOWN = 40
+LOG_LINE_CHARS = 1000
 
 
 def ratio(aklr, baseline) -> float | None:
@@ -243,6 +246,24 @@ def launch_diff(sides: dict[str, dict | None]) -> str:
     return f'<pre style="margin:0;overflow-x:auto"><code>{body}</code></pre>'
 
 
+def log_tails(lang: str, sides: dict[str, dict | None]) -> str:
+    """The last lines of each failed side's server log, as the sweep saved them."""
+    blocks = []
+    for side, point in sides.items():
+        tail = ((point or {}).get("server_log_tail") or [])[-LOG_LINES_SHOWN:]
+        if not tail:
+            continue
+        text = "\n".join(
+            line if len(line) <= LOG_LINE_CHARS else line[:LOG_LINE_CHARS] + " …" for line in tail
+        )
+        title = tr(lang, f"server.log, its last {len(tail)} lines", f"server.log 最后 {len(tail)} 行")
+        blocks.append(
+            f'<details class="card" open><summary>{SIDE_NAMES[side][lang]}: {title}</summary>'
+            f'<pre style="margin:8px 0 0;overflow-x:auto"><code>{escape(text)}</code></pre></details>'
+        )
+    return "\n".join(blocks)
+
+
 def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: str) -> str:
     run = results["run"]
     comparison = pair(results)
@@ -301,6 +322,7 @@ def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: st
 <p class="card">{summary}</p>
 <div class="card" style="overflow-x:auto"><table><thead><tr>{"".join(f"<th>{h}</th>" for h in headers)}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
+{log_tails(lang, comparison["sides"])}
 <h2>{tr(lang, "Server launch", "服务器启动")}</h2>
 <p class="muted">{tr(lang, "− framework only · + AKLR only", "− 仅框架 · + 仅 AKLR")}</p>
 <div class="card">{launch_diff(comparison["sides"])}</div>
