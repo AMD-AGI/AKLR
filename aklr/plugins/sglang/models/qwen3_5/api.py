@@ -13,6 +13,7 @@ from aklr.plugins.sglang.models.qwen3_5.contract import (
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,
     GDN_DECODE,
     GDN_DECODE_GROUP_FP8_QUANT,
+    GDN_DECODE_SLICED,
     GDN_PREFILL,
     GDN_PREFILL_CORE,
     GDN_PREFILL_GROUP_FP8_QUANT,
@@ -118,6 +119,23 @@ def gdn_decode(
     norm_weight,
     scale=128**-0.5,
     eps=1e-6,
+): ...
+
+
+@api(GDN_DECODE_SLICED)
+def gdn_decode_sliced(
+    projected_qkvz,
+    projected_ba,
+    conv_state,
+    delta_state,
+    cache_indices,
+    conv_weight,
+    a_log,
+    dt_bias,
+    norm_weight,
+    scale=128**-0.5,
+    eps=1e-6,
+    projection_storage="row_major",
 ): ...
 
 
@@ -726,8 +744,9 @@ def _decode_unquantized(layer, hidden_states, hidden, forward_batch, backend):
 
 
 def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=True):
-    """Graph capture too: sglang's projections, the FP8 op or else the BF16 op (the BF16 op
-    alone without ``fp8_groups``), then sglang's state tracking and out_proj."""
+    """Graph capture too: sglang's projections, the FP8 op or else the BF16 op (without
+    ``fp8_groups`` the sliced BF16 op or else the BF16 op), then sglang's state tracking
+    and out_proj."""
     metadata = backend.forward_metadata
     cache = backend.state_layer_cache(layer.attn.layer_id)
     # ReplaySSM keeps per-slot ring buffers that the ops do not update
@@ -736,20 +755,26 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=
         return FallbackReason.OUT_OF_CONTRACT
     # padded graph rows hold sglang's -1 slot, whose state the ops leave alone
     arguments = _layer_inputs(layer, cache) | {"cache_indices": metadata.mamba_cache_indices}
-    reasons, projected = [], None
-    for op in (gdn_decode_group_fp8_quant, gdn_decode) if fp8_groups else (gdn_decode,):
-        reason = op.fallback_reason(**_projection_stand_ins(arguments, hidden), **arguments)
+    reasons, projections = [], None
+    ops = (gdn_decode_group_fp8_quant, gdn_decode) if fp8_groups else (gdn_decode_sliced, gdn_decode)
+    for op in ops:
+        storage = {}
+        if op is gdn_decode_sliced:
+            # up to 64 rows, sglang runs both BF16 projections as one GEMM and hands on column
+            # slices of its output: this op reads them as they are
+            packed = _packed_projections(layer, hidden.shape[0])
+            storage["projection_storage"] = "strided_rows" if packed else "row_major"
+        reason = op.fallback_reason(**_projection_stand_ins(arguments, hidden), **arguments, **storage)
         if reason is not None:
             reasons.append(reason)
             continue
-        if projected is None:
-            qkvz, ba = layer._forward_input_proj(hidden_states)
-            if not fp8_groups:
-                # up to 64 rows, sglang runs both BF16 projections as one GEMM and hands on
-                # column slices of its output; the ops read them row-major
-                qkvz, ba = qkvz.contiguous(), ba.contiguous()
-            projected = {"projected_qkvz": qkvz, "projected_ba": ba}
-        result = op(**projected, **arguments)
+        if projections is None:
+            projections = layer._forward_input_proj(hidden_states)
+        qkvz, ba = projections
+        if op is gdn_decode and not fp8_groups:
+            # the BF16 op reads those slices row-major
+            qkvz, ba = qkvz.contiguous(), ba.contiguous()
+        result = op(projected_qkvz=qkvz, projected_ba=ba, **arguments, **storage)
         if not isinstance(result, FallbackReason):
             break
         reasons.append(result)
@@ -762,7 +787,7 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=
         arguments["cache_indices"],
         layer.attn.layer_id,
     )
-    if op is gdn_decode:
+    if op is not gdn_decode_group_fp8_quant:
         result = result.reshape(hidden.shape[0], -1)
     return layer.out_proj(result)[0]
 
