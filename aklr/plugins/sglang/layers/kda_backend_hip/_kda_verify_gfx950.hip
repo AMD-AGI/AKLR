@@ -3,7 +3,8 @@
 // python/sglang/kernels/jit/csrc/attention/kda_verify_gfx950.cuh): the kernel sglang 0.5.24.dev809 runs on
 // gfx950 for Kimi-K3.1's KDA chain verify, the baseline of kda_chain_verify_ring. The device code is as there;
 // the host entry takes at::Tensor (tvm-ffi's TensorView there), checks with TORCH_CHECK and launches on the
-// current stream; its template arguments (BV, T, the gate) are run's arguments here, the ring variant only.
+// current stream; its template arguments (BV, T, the gate) are run's arguments here, the snapshot variant
+// where run is given the snapshot buffer.
 // KDA chain spec-verify for gfx950 with the ReplaySSM ring: causal conv1d (width 4) on the packed
 // q|k|v input, the gated delta-rule recurrence over the T verify tokens and the ring / conv-window
 // writes, in one wave per (V tile, request, head). Same contract as the Triton
@@ -22,6 +23,7 @@
 #include <torch/library.h>
 
 #include <cstdint>
+#include <optional>
 
 // as sglang's sgl_kernel/utils.cuh defines them
 #define SGL_DEVICE __forceinline__ __device__
@@ -405,8 +407,13 @@ using namespace sglang::kda_verify_detail;
 template <int kBV, int kT, bool kLowerBound>
 void launch(const KdaVerifyParams& params, int64_t batch, int64_t num_heads, hipStream_t stream) {
   const dim3 grid(kKdaV / (kWaves * kBV), static_cast<uint32_t>(batch * num_heads));
-  hipLaunchKernelGGL((sglang::kda_verify_detail::kda_verify_gfx950_kernel<kBV, kT, kLowerBound, false>), grid,
-                     dim3(kBlock), 0, stream, params);
+  if (params.snap != nullptr) {
+    hipLaunchKernelGGL((sglang::kda_verify_detail::kda_verify_gfx950_kernel<kBV, kT, kLowerBound, true>), grid,
+                       dim3(kBlock), 0, stream, params);
+  } else {
+    hipLaunchKernelGGL((sglang::kda_verify_detail::kda_verify_gfx950_kernel<kBV, kT, kLowerBound, false>), grid,
+                       dim3(kBlock), 0, stream, params);
+  }
   const hipError_t error = hipGetLastError();
   TORCH_CHECK(error == hipSuccess, "kda_verify_gfx950 launch: ", hipGetErrorString(error));
 }
@@ -425,13 +432,13 @@ void launch_t(int64_t t, const KdaVerifyParams& params, int64_t batch, int64_t n
   }
 }
 
-// KdaVerifyGfx950Kernel<bv, t, lower_bound_gate, false>::run of sglang
+// KdaVerifyGfx950Kernel<bv, t, lower_bound_gate, snap given>::run of sglang
 void run(const at::Tensor& x, const at::Tensor& conv_w, const at::Tensor& conv_state, const at::Tensor& cache_indices,
          const at::Tensor& window, const at::Tensor& window_indices, const at::Tensor& a, const at::Tensor& b,
          const at::Tensor& A_log, const at::Tensor& dt_bias, const at::Tensor& state, const at::Tensor& rawv,
          const at::Tensor& rawk, const at::Tensor& ring_g, const at::Tensor& ring_beta, const at::Tensor& o,
          int64_t num_heads, int64_t bv, int64_t t, bool lower_bound_gate, double scale, double lower_bound,
-         double softplus_beta, double softplus_threshold) {
+         double softplus_beta, double softplus_threshold, const std::optional<at::Tensor>& snap) {
   const int64_t seq_len = x.size(0);
   const int64_t batch = seq_len / t;
   TORCH_CHECK(batch * t == seq_len, "seq_len must be a multiple of T");
@@ -447,6 +454,13 @@ void run(const at::Tensor& x, const at::Tensor& conv_w, const at::Tensor& conv_s
               "state must be [slots, HV, V, K] with contiguous heads");
   TORCH_CHECK(rawv.stride(2) == kKdaV && rawk.stride(2) == kKdaK && ring_g.stride(2) == kKdaK,
               "ring rows must be contiguous");
+  if (snap.has_value()) {
+    const at::Tensor& sv = *snap;
+    TORCH_CHECK(sv.dim() == 5 && sv.size(1) >= t && sv.stride(4) == 1 && sv.stride(3) == kKdaK &&
+                    sv.stride(2) == kKdaK * kKdaV,
+                "snapshots must be [rows, steps >= T, HV, V, K] with contiguous heads");
+    TORCH_CHECK(rawv.size(2) == 0, "the snapshot variant writes no ring");
+  }
   if (batch == 0) return;
   const KdaVerifyParams params{
       .x = static_cast<const uint16_t*>(x.data_ptr()),
@@ -464,7 +478,7 @@ void run(const at::Tensor& x, const at::Tensor& conv_w, const at::Tensor& conv_s
       .rawk = static_cast<uint16_t*>(rawk.data_ptr()),
       .ring_g = static_cast<float*>(ring_g.data_ptr()),
       .ring_beta = static_cast<float*>(ring_beta.data_ptr()),
-      .snap = nullptr,
+      .snap = snap.has_value() ? static_cast<float*>(snap->data_ptr()) : nullptr,
       .o = static_cast<uint16_t*>(o.data_ptr()),
       .stride_x_tok = x.stride(0),
       .stride_cs_line = conv_state.stride(0),
@@ -479,8 +493,8 @@ void run(const at::Tensor& x, const at::Tensor& conv_w, const at::Tensor& conv_s
       .stride_rawk_slot = rawk.stride(0),
       .stride_g_slot = ring_g.stride(0),
       .stride_beta_slot = ring_beta.stride(0),
-      .stride_snap_row = 0,
-      .stride_snap_step = 0,
+      .stride_snap_row = snap.has_value() ? snap->stride(0) : 0,
+      .stride_snap_step = snap.has_value() ? snap->stride(1) : 0,
       .scale = static_cast<float>(scale),
       .lower_bound = static_cast<float>(lower_bound),
       .softplus_beta = static_cast<float>(softplus_beta),
@@ -504,6 +518,7 @@ TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {
   m.def("run(Tensor x, Tensor conv_w, Tensor conv_state, Tensor cache_indices, Tensor(a!) window, "
         "Tensor window_indices, Tensor a, Tensor b, Tensor A_log, Tensor dt_bias, Tensor state, Tensor(a!) rawv, "
         "Tensor(a!) rawk, Tensor(a!) ring_g, Tensor(a!) ring_beta, Tensor(a!) o, int num_heads, int bv, int t, "
-        "bool lower_bound_gate, float scale, float lower_bound, float softplus_beta, float softplus_threshold) -> ()",
+        "bool lower_bound_gate, float scale, float lower_bound, float softplus_beta, float softplus_threshold, "
+        "Tensor(a!)? snap=None) -> ()",
         &run);
 }
