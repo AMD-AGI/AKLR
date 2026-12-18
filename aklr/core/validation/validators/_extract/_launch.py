@@ -131,6 +131,11 @@ class KernelLaunch:
             if tensor.is_contiguous()
             else [1 + sum((n - 1) * step for n, step in zip(tensor.shape, tensor.stride(), strict=True))]
         )
+        if known is not None and tensor.nbytes < self._tensors[known].nbytes:
+            storage = tensor.untyped_storage()
+            available = storage.nbytes() // tensor.element_size() - tensor.storage_offset()
+            if available > math.prod(shape):
+                shape = [available]
         self._add_array(
             {
                 "name": array,

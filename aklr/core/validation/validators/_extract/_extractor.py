@@ -157,13 +157,9 @@ class IsaExtractor(Registrable):
 
         contract, point = workload.contract, workload.point
         metadata = {}
-        for name, distribution in workload.distributions.items():
+        for name in workload.distributions:
             dtype = semantics.torch_dtypes(point.dtypes[name])[0]
-            if (
-                distribution["kind"] in ("finite", "log_uniform")
-                and dtype.is_floating_point
-                and not contract.inputs[name].mutable
-            ):
+            if dtype.is_floating_point and not contract.inputs[name].mutable:
                 metadata[name] = workload.meta_input(name)
         if not metadata:
             return self._call(workload, device, tensors)
@@ -196,6 +192,10 @@ class IsaExtractor(Registrable):
 
         class DrawOnRead(torch.overrides.TorchFunctionMode):
             def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func in (torch.as_strided, torch.Tensor.as_strided):
+                    offset = args[3] if len(args) > 3 else (kwargs or {}).get("storage_offset")
+                    if offset is None:
+                        return func(*args, **(kwargs or {}))
                 if func is torch.Tensor.contiguous and args[0].is_contiguous(**(kwargs or {})):
                     return func(*args, **(kwargs or {}))
                 if pending and func not in (
