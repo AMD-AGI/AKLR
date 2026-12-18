@@ -278,6 +278,35 @@ def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, mode
     assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
 
 
+def test_minimax_m31_flash_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path):
+    """The row serves on stack.json's AITER, installed over the image's as install_aklr.sh's stack path does (the
+    image's own amd-aiter wheel is that commit, uninstalled first), as the other MiniMax-M3 rows."""
+    manifest = run_plan(tmp_path, "--models", "minimaxm31flash-fp4")
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned"
+    assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
+    spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
+    assert spec["recipe"]["aiter"] == "stack"
+    assert spec["weights"] == {
+        "repo": "amd/MiniMax-M3.1-Flash-Quark-MXFP4",
+        "revision": "1442d09d4926cb286fa2dc6646c83c4af2b3898c",
+    }
+
+
+def test_a_minimax_m31_flash_recipe_runs_the_lanes_dspark_at_its_golden_acceptance():
+    """InferenceX's throughput points replace the DSpark draft's block rejection with the golden acceptance
+    length of its 7 tokens (4.04); one server serves every concurrency, so admission is 2x the highest."""
+    config = load_config()
+    (group,) = groups(config, models="minimaxm31flash-fp4", frameworks="vllm")
+    command = load_recipe(group)["launch"]["command"]
+    spec = json.loads(command[command.index("--speculative-config") + 1])
+    assert spec["method"] == "dspark" and spec["num_speculative_tokens"] == 7
+    assert spec["rejection_sample_method"] == "synthetic" and spec["synthetic_acceptance_length"] == 4.04
+    admission = 2 * max(config["models"]["minimaxm31flash-fp4"]["concurrency"])
+    assert command[command.index("--max-num-seqs") + 1] == str(admission)
+    assert "--no-enable-prefix-caching" in command and "--monokernel" not in command
+
+
 def test_a_minimax_m3_fp8_index_cache_on_gfx950_has_the_aiter_sparse_attend():
     """vLLM 0.34.0 serves an fp8 MiniMax-M3 index cache on gfx950 only through the MSA indexer, which
     needs AITER and the shuffled KV layout; without them the server stops before it is ready."""
