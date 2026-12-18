@@ -33,6 +33,7 @@ SPECS = {
         "aklr.plugins.sglang.monokernels.kimik3.spec:SPEC",
         ("0.5.23", "1.0.0"),
     ),
+    "KimiK31ForConditionalGeneration": ("aklr.plugins.sglang.monokernels.kimik3.spec:SPEC_K31", ("1.0.0",)),
     "Qwen4ExpForConditionalGeneration": (
         "aklr.plugins.sglang.monokernels.qwen38_flash_next.spec:SPEC",
         ("1.0.0",),
