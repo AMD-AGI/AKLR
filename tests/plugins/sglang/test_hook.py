@@ -26,7 +26,7 @@ from aklr.plugins.sglang import hook
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
-for step in ("speculative.dspark_verify_logits", "models.deepseek_v41.glue"):
+for step in ("speculative.dsa_replay_width", "speculative.dspark_verify_logits", "models.deepseek_v41.glue"):
     importlib.import_module(f"aklr.plugins.sglang.{step}")
 DECLARED = hook.routes()  # before any test declares its own
 

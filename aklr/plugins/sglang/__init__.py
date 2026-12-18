@@ -55,6 +55,7 @@ def _register() -> None:
         # DeepSeek-V4.1-Flash's glue on SGLang's own forward, installed when SGLang builds the model
         from aklr.plugins.sglang.models.deepseek_v41 import glue  # noqa: F401
         from aklr.plugins.sglang.speculative import (  # noqa: F401
+            dsa_replay_width,
             dspark_verify_logits,
             step_boundary,
             verify_tail,

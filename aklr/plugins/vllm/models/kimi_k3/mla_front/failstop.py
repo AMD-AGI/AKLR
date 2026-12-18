@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The MLA front's fail-stop in vLLM, as the latent-MoE tail's (``latent_moe/failstop.py``): after every step's
+"""The MLA and DSA fronts' fail-stop in vLLM, as the latent-MoE tail's (``latent_moe/failstop.py``): after every step's
 launches, the words a failed wait of the launch leaves on this rank (its guard's error words, and the flags every
 rank's failed wait sets in this rank's peer buffer: the kernel's ``failed_words``) are copied to the host, and the
 step's output leaves the worker only through a check of the copy, which raises once any is set (the vLLM plugin's
@@ -20,12 +20,12 @@ __all__ = ["after_step", "watch"]
 _WATCHES: list[_FailStop] = []
 
 
-def watch(words: list[torch.Tensor]) -> None:
-    """Check ``words`` (int32 device tensors, 0 while no wait failed) after every step from now on (``after_step``
-    among the plugin's step watches)."""
+def watch(words: list[torch.Tensor], op: str = "kimi_k3_mla_front@1.0") -> None:
+    """Check ``words`` (int32 device tensors, 0 while no wait failed) of ``op``'s runtime after every step from now on
+    (``after_step`` among the plugin's step watches)."""
     from aklr.plugins import vllm as plugin
 
-    _WATCHES.append(_FailStop(words))
+    _WATCHES.append(_FailStop(words, op))
     if after_step not in plugin.AFTER_STEP:
         plugin.AFTER_STEP.append(after_step)
 
@@ -53,8 +53,8 @@ class _FailStop:
 
     RING = 64
 
-    def __init__(self, words: list[torch.Tensor]) -> None:
-        self.words = words
+    def __init__(self, words: list[torch.Tensor], op: str) -> None:
+        self.words, self.op = words, op
         self.width = sum(w.numel() for w in words)
         device = words[0].device
         cuda = device.type == "cuda"
@@ -96,8 +96,8 @@ class _FailStop:
                 copied.synchronize()
             if bool(host.any()):
                 raise RuntimeError(
-                    "Kimi-K3 MLA front: a TP rank gave up an in-kernel wait in this step or before (its guard words "
-                    f"{host.tolist()}); stopping (AKLR_DISABLE=kimi_k3_mla_front@1.0 runs vLLM's front)"
+                    f"{self.op}: a TP rank gave up an in-kernel wait in this step or before (its guard words "
+                    f"{host.tolist()}); stopping (AKLR_DISABLE={self.op} runs vLLM's front)"
                 )
 
         return check

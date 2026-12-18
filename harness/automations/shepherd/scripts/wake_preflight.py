@@ -12,8 +12,8 @@ from github import run_on_safe
 
 RUNNING_LABEL = "shepherd:running"
 ALLOWED_REPOSITORY_PERMISSIONS = ("admin", "write")
-WAKE_WORKFLOW_FILE = "shepherd-wake.yml"
-RESUMED_AGENT_JOB_NAME = "resume / agent"
+SHEPHERD_WORKFLOW_FILE = "shepherd.lock.yml"
+RESUMED_AGENT_JOB_NAME = "agent"
 DEDUPLICATION_WINDOW = timedelta(days=7)
 
 
@@ -70,7 +70,7 @@ def validate_wake_request(wake):
         raise StaleWakeError(f"#{issue} is a pull request")
     if RUNNING_LABEL not in [label.get("name") for label in request.get("labels", [])]:
         raise StaleWakeError(f"#{issue} does not have the label {RUNNING_LABEL}")
-    check_not_resumed(wake)
+    check_not_resumed(issue, wake)
     return issue
 
 
@@ -90,32 +90,33 @@ def validate_source_run(wake):
     return run
 
 
-def build_wake_title(wake):
-    return f"shepherd-wake {wake['run_id']}-{wake['attempt']} completed"
+def build_resume_title(issue, wake):
+    return f"shepherd {issue} wake {wake['run_id']}-{wake['attempt']}"
 
 
-def check_not_resumed(wake):
+def check_not_resumed(issue, wake):
     runs = github_api.fetch_items_created(
-        f"/actions/workflows/{WAKE_WORKFLOW_FILE}/runs",
+        f"/actions/workflows/{SHEPHERD_WORKFLOW_FILE}/runs",
         "workflow_runs",
         datetime.now(timezone.utc) - DEDUPLICATION_WINDOW,
     )
-    this = (os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"]))
     for earlier in runs:
-        if earlier.get("display_title") != build_wake_title(wake):
+        if earlier.get("display_title") != build_resume_title(issue, wake):
             continue
         run_id = str(earlier["id"])
+        if earlier.get("status") != "completed":
+            raise StaleWakeError(f"run {run_id} of {SHEPHERD_WORKFLOW_FILE} is resuming the shepherd")
         jobs = github_api.fetch_paginated_items(f"/actions/runs/{run_id}/jobs", "jobs", {"filter": "all"})[0]
         resumed = {
             job.get("run_attempt")
             for job in jobs
             if job.get("name") == RESUMED_AGENT_JOB_NAME and job.get("conclusion") == "success"
         }
-        for attempt in sorted(number for number in resumed if (run_id, number) != this):
+        for attempt in sorted(resumed):
             attempt_run = github_api.get_github_json(f"/actions/runs/{run_id}/attempts/{int(attempt)}")
             if attempt_run.get("conclusion") == "success":
                 raise StaleWakeError(
-                    f"run {run_id} attempt {attempt} of {WAKE_WORKFLOW_FILE} already resumed the shepherd"
+                    f"run {run_id} attempt {attempt} of {SHEPHERD_WORKFLOW_FILE} already resumed the shepherd"
                 )
 
 

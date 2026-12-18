@@ -46,6 +46,7 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     step_verdict,
 )
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
+from tests.op_case import OpCase
 
 # at collection, as the plugin does in each worker: importing them declares the routes
 importlib.import_module("aklr.plugins.vllm.layers")
@@ -2285,6 +2286,114 @@ def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sg
     assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
     assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
     assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
+
+
+# A Kimi-K3.1 DSA layer's front in the layer route on kimi_k3_dsa_front (models/kimi_k3/dsa_front)
+
+
+def test_the_dsa_front_hands_on_what_vllms_sparse_attention_and_its_indexer_read():
+    """vLLM 0.35.0's DSA layer reads its front beside the KV write's rows and the gate as three things: the query of
+    every rank's heads in bf16 (ROCM_AITER_MLA_SPARSE's, gathered over the DCP group, which is the TP group), and its
+    indexer's two inputs, the normed q latent and the layer's mixed rows. The op writes the stream and the bank in
+    place as vLLM's attention residual does, and every rank of the TP group calls it."""
+    from aklr.plugins.vllm.models.kimi_k3.dsa_front.contract import KIMI_K3_DSA_FRONT
+
+    assert KIMI_K3_DSA_FRONT.mutable_inputs == ("prefix", "bank")
+    assert KIMI_K3_DSA_FRONT.ranks == "tp_size"
+    assert set(KIMI_K3_DSA_FRONT.outputs) == {"q", "q_c", "x", "k_nope", "k_pe", "gate"}
+    assert KIMI_K3_DSA_FRONT.outputs["q"].shape == ("n_tokens", "group_heads", "packed_dim")
+    point = OpCase.of(KIMI_K3_DSA_FRONT.contract_id).point
+    assert KIMI_K3_DSA_FRONT.domain.contains(point)
+    heads = point.axes["n_heads"] * point.attrs["tp_size"]
+    for group_heads in (heads - 1, heads + 1):
+        other = point.model_copy(update={"axes": point.axes | {"group_heads": group_heads}})
+        assert not KIMI_K3_DSA_FRONT.domain.contains(other)
+
+
+def test_a_layer_without_dsa_attention_or_first_reached_inside_a_capture_keeps_vllms_dsa_front(monkeypatch):
+    """A layer whose attention is not vLLM's DSA attention (its MLA wrapper with an indexer) is never the op's; a DSA
+    layer first reached inside a graph capture is not set up there (its peer memory and its check are an eager
+    call's), and stays vLLM's."""
+    from aklr.plugins.vllm.models.kimi_k3.dsa_front.api import front
+
+    kda = SimpleNamespace(self_attn=SimpleNamespace())
+    mla = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=SimpleNamespace(indexer=None)))
+    dsa = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=SimpleNamespace(indexer=object())))
+    model = SimpleNamespace(layers=[kda, mla, dsa])
+    rows = torch.zeros(7, 8)
+    assert front(model, 0, None, rows, rows, rows) is None
+    assert front(model, 1, None, rows, rows, rows) is None
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert front(model, 2, None, rows, rows, rows) is None
+
+
+def test_the_dsa_fronts_schemas_serve_kimi_k3_1s_verify_steps_on_one_kernel():
+    """Kimi-K3.1's daily recipe verifies 7 tokens a request: the op's committed schemas serve one request's 7 rows
+    and two requests' 14, on one kernel (one content hash, one runtime a TP group), with the layer's weights as vLLM
+    0.35.0 holds them (fused_qkv_a's query, KV and rope rows, the gate's own projection) and W_UK_T made dense with
+    its last two dimensions swapped. Kimi-K3's 5 rows are no Point of them."""
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.plugins.vllm.models.kimi_k3.dsa_front.contract import KIMI_K3_DSA_FRONT
+
+    schemas, errors = ContractRegistry.default().read_schemas(KIMI_K3_DSA_FRONT.op_package)
+    assert len(schemas) > 1 and not errors
+    assert len({schema.kernel.content_hash for _, schema in schemas}) == 1
+    op = KeyedOp(KIMI_K3_DSA_FRONT, "kimi_k3_dsa_front")
+    bf16 = {"dtype": torch.bfloat16}
+    weights = {
+        "res_proj_weight": torch.empty(7168, **bf16),
+        "res_norm_weight": torch.empty(7168, **bf16),
+        "in_norm_weight": torch.empty(7168, **bf16),
+        "qkv_a_weight": torch.empty(2112, 7168, **bf16),
+        "q_a_norm_weight": torch.empty(1536, **bf16),
+        "kv_a_norm_weight": torch.empty(512, **bf16),
+        "q_b_weight": torch.empty(2304, 1536, **bf16),
+        "kc_weight": torch.empty(12, 128, 512, **bf16).transpose(1, 2).contiguous(),
+        "g_weight": torch.empty(1536, 7168, **bf16),
+    }
+
+    def call(rows):
+        return {
+            "prefix": torch.empty(rows, 7168, **bf16),
+            "delta": torch.empty(rows, 7168, **bf16),
+            "bank": torch.empty(rows, 8, 7168, **bf16),
+            **weights,
+            "eps": 1e-5,
+            "tp_size": 8,
+            "n_blocks": 3,
+            "write_bank": False,
+            "q": torch.empty(rows, 96, 576, **bf16),
+            "q_c": torch.empty(rows, 1536, **bf16),
+            "x": torch.empty(rows, 7168, **bf16),
+            "k_nope": torch.empty(rows, 512, **bf16),
+            "k_pe": torch.empty(rows, 64, **bf16),
+            "gate": torch.empty(rows, 1536, **bf16),
+        }
+
+    for rows in (7, 14):
+        assert not isinstance(op.serving(**call(rows)), FallbackReason)
+    assert op.serving(**call(5)) is FallbackReason.NO_WORKLOAD
+
+
+def test_a_failed_wait_of_the_dsa_fronts_runtime_stops_the_step_naming_its_op(monkeypatch):
+    """The DSA front's runtime is watched as the MLA front's: a wait that gave up stops the step, and the stop says
+    which op's switch hands the layers back to vLLM."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
+
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    words = [torch.zeros(3, dtype=torch.int32), torch.zeros(8, dtype=torch.int32)]
+    try:
+        failstop.watch(words, "kimi_k3_dsa_front@1.0")
+        failstop.after_step()()
+        words[1][2] = 1
+        with pytest.raises(
+            RuntimeError, match=r"gave up an in-kernel wait.*AKLR_DISABLE=kimi_k3_dsa_front@1\.0"
+        ):
+            failstop.after_step()()
+    finally:
+        for word in words:
+            word.zero_()
 
 
 # Kimi-K3's prefill all-reduces through one codec entry (models/kimi_k3/prefill_ar): o_proj's here, the latent-MoE
