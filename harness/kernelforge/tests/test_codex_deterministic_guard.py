@@ -42,6 +42,28 @@ def test_deterministic_guard_blocks_python_pytest_but_allows_readonly_rg():
     assert codex._first_forbidden_deterministic_command(["rg -n pytest tests"]) is None
 
 
+def test_deterministic_guard_allows_python_that_only_reads_bench_jsonl():
+    # A Codex edit turn read the loop's timing records with this heredoc. Reading
+    # a bench.jsonl data file does not run a benchmark.
+    heredoc = (
+        "/usr/bin/bash -lc \"python - <<'PY'\n"
+        "import json\n"
+        "for line in open('forge_experiments/kernelforge/bench.jsonl'):\n"
+        " x=json.loads(line)\n"
+        " print({k:v for k,v in x.items() if k.endswith('case_ms')})\n"
+        "PY\""
+    )
+    inline = "python -c \"print(open('forge_experiments/kernelforge/bench.jsonl').read())\""
+
+    assert codex._first_forbidden_deterministic_command([heredoc]) is None
+    assert codex._first_forbidden_deterministic_command([inline]) is None
+
+
+def test_deterministic_guard_still_blocks_python_bench_scripts():
+    assert codex._first_forbidden_deterministic_command(["python bench.py --shape 32"]) is not None
+    assert codex._first_forbidden_deterministic_command(["bash -lc 'python bench_gemm.py'"]) is not None
+
+
 def test_guard_is_enabled_by_lean_mode():
     cfg = Config(provider="codex", lean_mode=True)
     result = codex.CodexExecResult(commands=["python bench/verify_decode_prod_sizes.py"])

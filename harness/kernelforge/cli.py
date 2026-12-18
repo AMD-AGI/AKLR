@@ -99,7 +99,7 @@ def _one_lane(_context, _parameter, value):
     help="The task's brief",
 )
 @click.option("--source-files", default="", help="Comma-separated files of the kernel, the kernel among them")
-@click.option("--kernel-backend", default=None, help="flydsl, triton or gluon")
+@click.option("--kernel-backend", default=None, help="flydsl, triton, gluon or tlx")
 @click.option("--git-branch", default=None, help="Branch to optimize on (default: forge-optimize)")
 @click.option(
     "--gpu-target", default=None, help="ROCm architecture, e.g. gfx950 (also exported as GPU_TARGET)"

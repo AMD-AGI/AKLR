@@ -61,7 +61,7 @@ class BenchReport(ValidatorReport, name="bench"):
         if self.status != "skipped":
             lines.append(f"workloads: {len(self.records)}, demoted: {len(self.demotions)}")
         if self.skipped_schemas:
-            lines.append(f"{len(self.skipped_schemas)} schemas skipped: kernel.requires")
+            lines.append(f"{len(self.skipped_schemas)} schemas skipped: kernel.requires or kernel.targets")
         if self.soft_admissions:
             lines.append(
                 f"{len(self.soft_admissions)} schemas admitted at Soft Entry only:"
@@ -115,7 +115,7 @@ class BenchReport(ValidatorReport, name="bench"):
             blocks += [Heading(4, "Demotions"), BulletList(tuple(f.markdown_item() for f in self.demotions))]
         if self.skipped_schemas:
             skipped = tuple(f"`{path}`: {escape(why)}" for path, why in self.skipped_schemas.items())
-            blocks += [Heading(4, "Skipped (kernel.requires)"), BulletList(skipped)]
+            blocks += [Heading(4, "Skipped (kernel.requires or kernel.targets)"), BulletList(skipped)]
         if self.soft_admissions:
             admitted = tuple(f"`{path}`" for path in self.soft_admissions)
             blocks += [Heading(4, "Admitted at Soft Entry only"), BulletList(admitted)]

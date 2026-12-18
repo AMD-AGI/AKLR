@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 (and
-of 0.5.22's forward context, for a route that declares both)."""
+"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 (and of 0.5.22's
+forward context, for a route that declares both) and, for Kimi-K3.1, 1.0.0. And Kimi-K3.1's MoE front as one op
+inside the route on its fused forward: what it takes, what it leaves, the routing it stages for sglang's top-k,
+and the sort of the routes it registers with aiter for the experts' call and for no other."""
 
 import contextlib
 import sys
@@ -11,13 +13,16 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.moe_fp8_experts import api as moe_fp8_experts
+from aklr.plugins.sglang.layers.moe_topk import api as moe_topk
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.forward_mla_rocm import api as forward_mla_rocm
 from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
 from aklr.plugins.sglang.models.kimi_k3 import failstop
+from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MOE_FUSED_FRONT_SORTED
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -37,6 +42,9 @@ GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
 }
+K31_MOE_FRONT = ROUTES["sglang.srt.models.kimi_k3_amd.moe.KimiK3MoEHipMixin._forward_shared_casting_routed"]
+K31_FRONT_GEMM = ROUTES["sglang.srt.models.kimi_k3._k3_bf16_gemm"]
+ROUTE_RADIX4 = ROUTES["sglang.kernels.ops.moe.moe_route_radix4.route_radix4"]
 
 
 @pytest.fixture
@@ -414,6 +422,146 @@ def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch,
     assert call["intermediate_pad"] == pad and call["topk"] == 10
 
 
+K31_SHARED_INTER, K31_EXPERTS, K31_LATENT, K31_TOPK = 4, 6, 5, 16
+
+
+@pytest.fixture
+def k31_moe(monkeypatch):
+    """sglang 1.0.0's modules Kimi-K3.1's MoE front and route_radix4 routes read, route_radix4 covering the
+    call, and the front op recording its calls in ``asked``; ``declines`` names the ops that decline, ``covered``
+    and ``runtime`` are what route_radix4.covered() and moe_blocks.runtime_falls_back() answer."""
+    state = SimpleNamespace(asked=[], declines=set(), covered=True, runtime=False)
+    radix4 = ModuleType("sglang.kernels.ops.moe.moe_route_radix4")
+    radix4.available = lambda: True
+    radix4.covered = lambda *args: state.covered
+    moe_ops = ModuleType("sglang.kernels.ops.moe")
+    moe_ops.moe_route_radix4 = radix4
+    topk = ModuleType("sglang.srt.layers.moe.topk")
+    topk.envs = SimpleNamespace(
+        SGLANG_K3_RADIX4_TOPK=SimpleNamespace(get=lambda: True),
+        SGLANG_OPT_USE_JIT_KERNEL_GROUPED_TOPK=SimpleNamespace(get=lambda: False),
+    )
+    moe_layers = ModuleType("sglang.srt.layers.moe")
+    moe_layers.topk = topk
+    for module in (radix4, moe_ops, topk, moe_layers):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    sglang = SimpleNamespace(topk_uses_aiter=True)
+    monkeypatch.setattr(kimi_k3, "sglang_kimi_k3", lambda: sglang)
+    monkeypatch.setattr(kimi_k3, "moe_layer", lambda moe: moe.routes_read)
+    monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: state.runtime)
+
+    def op(name, first):
+        def call(**arguments):
+            state.asked.append(name)
+            if name in state.declines:
+                return FallbackReason.NO_WORKLOAD
+            return (
+                arguments[first],
+                arguments["routed_input"],
+                arguments["topk_weights"],
+                arguments["topk_ids"],
+            )
+
+        return call
+
+    monkeypatch.setattr(kimi_k3, "kimi_k3_moe_front_shared", op("front_shared", "shared_out"))
+    return state
+
+
+def k31_moe_call(rows, **changes):
+    """Kimi-K3.1's MoE and what sglang hands _forward_shared_casting_routed: the SiTU's and the routed input's
+    columns of one fp32 front output, and the shared output; ``changes`` replace what the route reads."""
+    front = torch.zeros(rows, 2 * K31_SHARED_INTER + K31_EXPERTS + K31_LATENT)
+    gate_up, router, routed_input = front.split([2 * K31_SHARED_INTER, K31_EXPERTS, K31_LATENT], dim=1)
+    config = SimpleNamespace(
+        use_grouped_topk=True,
+        num_expert_group=1,
+        topk_group=1,
+        custom_routing_function=None,
+        scoring_func="sigmoid",
+        correction_bias=changes.pop("bias", torch.zeros(K31_EXPERTS)),
+        renormalize=True,
+        num_fused_shared_experts=0,
+        routed_scaling_factor=None,
+        apply_routed_scaling_factor_on_output=False,
+        top_k=K31_TOPK,
+    )
+    activation = type(changes.pop("activation", "SituAndMul"), (), {"beta": 4.0, "linear_beta": 25.0})()
+    moe = SimpleNamespace(
+        shared_experts=SimpleNamespace(act_fn=activation, down_proj=SimpleNamespace(weight=torch.zeros(1))),
+        topk=SimpleNamespace(topk_config=config, waterfill_balancer=None, enable_waterfill=False),
+        experts=SimpleNamespace(num_experts=K31_EXPERTS),
+        # what the route reads of the layer through kimi_k3.moe_layer
+        routes_read=SimpleNamespace(route_quant_fuse_eligible=False),
+    )
+    views = {"gate_up": gate_up, "routed_input": routed_input, **changes}
+    shared_output = torch.zeros(rows, 7, dtype=torch.bfloat16)
+    return moe, router, (views["gate_up"], shared_output, views["routed_input"])
+
+
+def test_a_kimi_k31_moe_front_is_one_op_whose_routing_goes_to_route_radix4_once(k31_moe):
+    """Up to 256 tokens the SiTU, the cast, the routing and the shared down projection are one op, whose
+    routing goes to the route_radix4 call sglang makes next on the router columns, once: a later call is
+    sglang's."""
+    rows = 240  # Kimi-K3.1's largest decode batch
+    moe, router, call = k31_moe_call(rows)
+    routed = K31_MOE_FRONT(moe, *call)
+    assert routed.shape == (rows, K31_LATENT) and routed.dtype == torch.bfloat16
+    assert k31_moe.asked == ["front_shared"]
+    bias = moe.topk.topk_config.correction_bias
+    weights, ids = ROUTE_RADIX4(router, bias, K31_TOPK, True, 1.0)
+    assert weights.shape == ids.shape == (rows, K31_TOPK) and moe_topk.staged_routing_taken()
+    assert ROUTE_RADIX4(router, bias, K31_TOPK, True, 1.0) is FallbackReason.OUT_OF_CONTRACT
+    assert k31_moe.asked == ["front_shared"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "declines", "asked", "reason"),
+    [
+        (8, {"front_shared"}, ["front_shared"], FallbackReason.NO_WORKLOAD),
+        (260, set(), [], FallbackReason.OUT_OF_CONTRACT),
+    ],
+    ids=["the_op_declines", "past_256_tokens"],
+)
+def test_a_kimi_k31_moe_front_the_op_does_not_take_stays_on_sglang_and_stages_no_routing(
+    k31_moe, rows, declines, asked, reason
+):
+    """Where the op declines, or past the 256 tokens it is asked for, the call is sglang's and no routing waits
+    for route_radix4, whose call is then sglang's too."""
+    k31_moe.declines = declines
+    moe, router, call = k31_moe_call(rows)
+    assert K31_MOE_FRONT(moe, *call) is reason
+    bias = moe.topk.topk_config.correction_bias
+    assert ROUTE_RADIX4(router, bias, K31_TOPK, True, 1.0) is FallbackReason.OUT_OF_CONTRACT
+    assert k31_moe.asked == asked
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"runtime": True},
+        {"covered": False},
+        {"activation": "SiluAndMul"},
+        {"bias": torch.zeros(K31_EXPERTS, dtype=torch.bfloat16)},
+        {"routed_input": torch.zeros(8, K31_LATENT)},
+        {"gate_up": torch.zeros(8, 2 * K31_SHARED_INTER, dtype=torch.bfloat16)},
+        {"gate_up": torch.zeros(8, 2 * K31_SHARED_INTER + 1)[:, 1:]},
+    ],
+    ids=[
+        *("sglangs_graph_mode_or_config", "route_radix4_not_covering", "not_situ"),
+        *("bf16_bias", "routed_input_of_another_tensor", "bf16_front", "gate_up_of_another_tensor"),
+    ],
+)
+def test_a_kimi_k31_moe_front_sglang_runs_another_way_stays_on_sglang(k31_moe, changes):
+    """The route serves the layer sglang routes through route_radix4 off one fp32 front output; a graph mode
+    or config that keeps MoE calls on sglang, another router or activation, and views that are not one front
+    output's columns stay on sglang, no op asked."""
+    k31_moe.runtime, k31_moe.covered = changes.pop("runtime", False), changes.pop("covered", True)
+    moe, _, call = k31_moe_call(8, **changes)
+    assert K31_MOE_FRONT(moe, *call) is FallbackReason.OUT_OF_CONTRACT
+    assert k31_moe.asked == []
+
+
 class MlaAttention:
     """A Kimi-K3 MLA attention stand-in: the gate input and gate stream sglang's forward sets on it."""
 
@@ -611,6 +759,8 @@ KIMI_K3_MOES = {
     target: ROUTES[f"sglang.srt.models.kimi_k3.KimiK3MoE.{target}"]
     for target in ("_forward_fused", "_forward_fused_hip")
 }
+# a block of the fp32 front (its SiTU launch casts the routed input), which the HIP route hands its fused front
+K3_FUSED_FORWARD = KIMI_K3_MOES["_forward_fused_hip"]
 # shrunk: the latent and hidden widths, and the rows from which the tail runs on a rank's eighth of them
 LATENT, HIDDEN, ROWS_MIN, ROWS_MAX = 4, 6, 8, 32
 
@@ -715,11 +865,12 @@ def k3_moe_route(request):
     return request.param
 
 
-def k3_moe(ops, row_stream=False):
+def k3_moe(ops, row_stream=False, a8w4_from=None):
     """Kimi-K3's MoE block as the route reads it: the latent norm the identity, the up projection a sum over the
     latent width into every hidden column; sglang's all-reduce recorded. On gfx950, sglang's row-sharded tail (from
     blocks of ROWS_MIN rows that hold a residual) records its calls, ``row_stream`` whether it leaves the stream on a
-    rank's rows; no column-split tail, no next attention's read, no fused latent tail."""
+    rank's rows; no column-split tail, no next attention's read, no fused latent tail. ``a8w4_from``: a block of
+    the fp32 front whose experts are sglang's own A8W4 from that many rows."""
 
     class UnquantizedLinearMethod:
         pass
@@ -749,6 +900,9 @@ def k3_moe(ops, row_stream=False):
         _prefill_up_proj_cols=None,
         next_attn_read=None,
         _fused_latent_tail_eligible=False,
+        # the bf16 front's (sglang's class default; the fp32 front sets it in post-load)
+        _defer_routed_cast_eligible=a8w4_from is not None,
+        _a8w4_moe_min_tokens=a8w4_from,
     )
 
 
@@ -775,6 +929,393 @@ def test_kimi_k3_s_moe_under_sglang_s_runtime_guard_stays_on_sglang(k3_tail, k3_
     block = torch.zeros(16, HIDDEN, dtype=torch.bfloat16)
     assert k3_moe_route(k3_moe(k3_tail), block, prefix_sum=None) is FallbackReason.OUT_OF_CONTRACT
     assert k3_tail.rs.asked == 0
+
+
+def test_kimi_k3_s_fp32_front_block_the_fused_front_hands_back_takes_the_tail_on_rows(k3_tail):
+    """A block of the fp32 front that the fused front does not take (here rows sglang's own A8W4 experts take)
+    still runs the tail on this rank's rows."""
+    moe = k3_moe(k3_tail, a8w4_from=ROWS_MIN)
+    out = K3_FUSED_FORWARD(moe, torch.zeros(13, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
+    (rs,) = k3_tail.rs.calls
+    assert rs["latent"].shape == (16, LATENT) and rs["latent"][:13].eq(1).all()
+    assert out.shape == (13, HIDDEN) and out.eq(LATENT + 2).all() and k3_tail.all_reduced == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "asks"),
+    [
+        ({}, True),
+        ({"out": torch.zeros(4, 8)}, False),
+        ({"out_dtype": torch.bfloat16}, False),
+        ({"x": torch.zeros(4, 16)}, False),
+        ({"cutedsl": True}, False),
+        ({"runtime_guard": True}, False),
+    ],
+    ids=[
+        "fp32_front",
+        "output_given",
+        "bf16_output",
+        "fp32_input",
+        "cutedsl_backend",
+        "runtime_guard",
+    ],
+)
+def test_a_kimi_k31_front_gemm_other_than_bf16_to_a_new_fp32_output_stays_on_sglang(
+    monkeypatch, changes, asks
+):
+    """The op is Kimi-K3.1's MoE front, bf16 operands to an fp32 output the GEMM allocates; a bf16 output, an
+    output given (the shared experts' down projection), the cutedsl backend and sglang's MoE runtime guard
+    (deterministic inference among it) are sglang's."""
+    unquant = ModuleType("sglang.srt.layers.quantization.unquant")
+    backend = SimpleNamespace(is_cutedsl=lambda: changes.get("cutedsl", False))
+    unquant.get_bf16_gemm_backend = lambda: backend
+    monkeypatch.setitem(sys.modules, unquant.__name__, unquant)
+    monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: changes.get("runtime_guard", False))
+    asked = []
+    monkeypatch.setattr(kimi_k3, "kimi_k3_moe_front_gemm", lambda **call: asked.append(call) or "front")
+    call = {
+        "x": torch.zeros(4, 16, dtype=torch.bfloat16),
+        "weight": torch.zeros(8, 16, dtype=torch.bfloat16),
+        "out": None,
+        "out_dtype": torch.float32,
+        **{name: value for name, value in changes.items() if name not in ("cutedsl", "runtime_guard")},
+    }
+    out = K31_FRONT_GEMM(**call)
+    if asks:
+        assert out == "front" and asked == [
+            {"x": call["x"], "weight": call["weight"], "out_dtype": torch.float32}
+        ]
+    else:
+        assert out is FallbackReason.OUT_OF_CONTRACT and asked == []
+
+
+# ------------------------------------------------------- kimi_k3_moe_fused_front: Kimi-K3.1's MoE front as one op
+
+FRONT_HIDDEN, FRONT_LATENT, EXPERTS, SHARED = 7168, 3584, 896, 768
+BF16 = torch.bfloat16
+
+
+class FrontOp:
+    """kimi_k3_moe_fused_front's stand-in: its dispatcher takes 15 to 105 rows in steps of 5 and 110 and 120, and
+    a call writes a routing the caller can tell; ``asked`` are the rows its dispatcher was asked for."""
+
+    def __init__(self):
+        self.asked, self.calls = [], []
+
+    def fallback_reason(self, **operands):
+        rows = operands["x"].shape[0]
+        self.asked.append(rows)
+        return None if rows in (*range(15, 106, 5), 110, 120) else FallbackReason.NO_WORKLOAD
+
+    def __call__(self, **call):
+        self.calls.append(call)
+        call["topk_ids"].copy_(torch.arange(16, dtype=torch.int32).expand_as(call["topk_ids"]))
+        call["topk_weights"].fill_(1 / 16)
+
+
+class UpProjection:
+    """The routed experts' up projection: a linear that returns (its output, None)."""
+
+    def __call__(self, latent):
+        return "up", None
+
+
+def k31_front_moe(experts_raise=False, **changed):
+    """sglang's KimiK3MoE on its ROCm decode path as the route reads it, and what its own steps were handed:
+    (the layer, the record); ``changed`` replace what the route reads of the layer or of its top-k's config."""
+    seen = SimpleNamespace(routed=None, routing=None, presort=None)
+    bias = torch.zeros(EXPERTS)
+    config = SimpleNamespace(
+        use_grouped_topk=True,
+        num_expert_group=1,
+        topk_group=1,
+        custom_routing_function=None,
+        scoring_func="sigmoid",
+        correction_bias=bias,
+        renormalize=True,
+        num_fused_shared_experts=0,
+        routed_scaling_factor=None,
+        apply_routed_scaling_factor_on_output=False,
+        top_k=16,
+    )
+    situ = type("SituAndMul", (), {"beta": 4.0, "linear_beta": 25.0})()
+
+    def forward_routed(hidden_states, router_logits, routed_input, latent):
+        """sglang's _forward_routed: its top-k asks route_radix4 for the routing of the logits, then the experts,
+        whose aiter call takes off whatever sort was registered for it."""
+        seen.routed = (hidden_states, router_logits, routed_input, latent)
+        seen.routing = ROUTE_RADIX4(router_logits, bias, 16, True, 1.0)
+        if experts_raise:
+            raise RuntimeError("the experts failed")
+        presorted = sys.modules.get("aiter.presorted_moe")
+        if presorted is not None:
+            seen.presort = presorted.pop_presorted_moe()
+
+    # what the route reads of the layer through kimi_k3.moe_layer
+    routes_read = {
+        "a8w4_moe_min_tokens": None,
+        "prefill_up_proj_cols": None,
+        "row_sharded_tail_eligible": lambda rows, has_prefix: False,
+        "defer_routed_cast_eligible": True,
+        "route_quant_fuse_eligible": False,
+        "front_weight": torch.empty(2 * SHARED + EXPERTS + FRONT_LATENT, FRONT_HIDDEN, dtype=BF16),
+        "front_sizes": (2 * SHARED, EXPERTS, FRONT_LATENT),
+        "forward_routed": forward_routed,
+        "reduce_latent_and_shared": lambda buf: buf,
+        "fused_latent_tail_eligible": False,
+        "latent_norm": lambda latent: latent,
+    }
+    layer = {
+        "moe_hidden_size": FRONT_LATENT,
+        "next_attn_read": None,
+        "experts": SimpleNamespace(num_experts=EXPERTS),
+        "shared_experts": SimpleNamespace(
+            act_fn=situ, down_proj=SimpleNamespace(weight=torch.empty(FRONT_HIDDEN, SHARED, dtype=BF16))
+        ),
+        "topk": SimpleNamespace(topk_config=config, waterfill_balancer=None, enable_waterfill=False),
+        "routed_expert_up_proj": UpProjection(),
+    }
+    for name, value in changed.items():
+        if name in vars(config):
+            vars(config)[name] = value
+        elif name in routes_read:
+            routes_read[name] = value
+        else:
+            layer[name] = value
+    return SimpleNamespace(**layer, routes_read=SimpleNamespace(**routes_read)), seen
+
+
+@pytest.fixture
+def k3_rocm(monkeypatch):
+    """sglang 1.0.0's modules the route on Kimi-K3's fused forward reads, as stand-ins, and the front op's; and
+    an aiter before its presort API, whatever aiter is installed, so that the routes' sort stays aiter's."""
+
+    def module(name, **members):
+        made = ModuleType(name)
+        vars(made).update(members)
+        monkeypatch.setitem(sys.modules, name, made)
+        return made
+
+    module(
+        "sglang.srt.models.kimi_k3",
+        use_symmetric_memory=lambda group, disabled: contextlib.nullcontext(),
+        get_parallel=lambda: SimpleNamespace(tp_group=None),
+        is_allocation_symmetric=lambda: False,
+    )
+    radix4 = module(
+        "sglang.kernels.ops.moe.moe_route_radix4",
+        available=lambda: True,
+        covered=lambda scores, bias, topk, groups, topk_group: True,
+    )
+    radix4_on = SimpleNamespace(
+        SGLANG_K3_RADIX4_TOPK=SimpleNamespace(get=lambda: True),
+        SGLANG_OPT_USE_JIT_KERNEL_GROUPED_TOPK=SimpleNamespace(get=lambda: False),
+    )
+    module("sglang.srt.layers.moe.topk", envs=radix4_on)
+    for package, member in (
+        ("sglang.srt.models", "kimi_k3"),
+        ("sglang.kernels.ops.moe", "moe_route_radix4"),
+        ("sglang.srt.layers.moe", "topk"),
+    ):
+        module(package, **{member: sys.modules[f"{package}.{member}"]})
+    sglang = SimpleNamespace(
+        topk_uses_aiter=True,
+        up_proj_column_split_min_tokens=4096,
+        add3=lambda up, shared, prefix, prefetch_bc: (up, shared, prefix),
+    )
+    state = SimpleNamespace(op=FrontOp(), radix4=radix4, envs=radix4_on, sglang=sglang, runtime=False)
+    monkeypatch.setattr(kimi_k3, "sglang_kimi_k3", lambda: sglang)
+    monkeypatch.setattr(kimi_k3, "moe_layer", lambda moe: moe.routes_read)
+    monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: state.runtime)
+    monkeypatch.setattr(kimi_k3, "kimi_k3_moe_fused_front", state.op)
+    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
+    monkeypatch.delitem(sys.modules, "aiter.presorted_moe", raising=False)
+    return state
+
+
+def test_the_fused_front_takes_a_decode_batch_and_hands_sglangs_experts_its_rows_and_routing(
+    k3_rocm, monkeypatch
+):
+    """One op for sglang's front GEMM and kimi_k3_moe_front_shared: the shared output into the buffer sglang
+    all-reduces, the routed input and the routing to sglang's own _forward_routed, whose top-k gets the op's
+    routing from route_radix4; then sglang's all-reduce and tail. kimi_k3_latent_moe, which does not take the
+    fp32 front, is not asked."""
+    monkeypatch.setattr(kimi_k3, "kimi_k3_latent_moe", lambda **_: pytest.fail("the latent MoE was asked"))
+    rows = 40
+    layer, seen = k31_front_moe()
+    hidden = torch.zeros(rows, FRONT_HIDDEN, dtype=BF16)
+    up, shared, prefix = K3_FUSED_FORWARD(layer, hidden, prefix_sum="prefix")
+    (call,) = k3_rocm.op.calls
+    assert call["x"] is hidden and call["front_weight"] is layer.routes_read.front_weight
+    assert call["shared_w2"] is layer.shared_experts.down_proj.weight
+    assert (call["renormalize"], call["beta"], call["linear_beta"], call["routed_scaling_factor"]) == (
+        True,
+        4.0,
+        25.0,
+        1.0,
+    )
+    hidden_states, logits, routed, latent = seen.routed
+    assert hidden_states is hidden and routed is call["routed_input"]
+    assert tuple(logits.shape) == (rows, EXPERTS) and logits.dtype == torch.float32
+    assert tuple(routed.shape) == (rows, FRONT_LATENT) and routed.dtype == BF16
+    # the experts' output rows and the op's shared rows are the two halves of the one buffer
+    assert latent.data_ptr() + rows * FRONT_LATENT * 2 == call["shared_out"].data_ptr() == shared.data_ptr()
+    assert seen.routing[0] is call["topk_weights"] and seen.routing[1] is call["topk_ids"]
+    assert (up, prefix) == ("up", "prefix")
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        dict(a8w4_moe_min_tokens=20),
+        dict(prefill_up_proj_cols=4, column_split_from=20),
+        dict(row_sharded_tail_eligible=lambda rows, has_prefix: True),
+        dict(runtime=True),
+        dict(scoring_func="softmax"),
+        dict(route_quant_fuse_eligible=True),
+        dict(front_sizes=(2 * SHARED, EXPERTS, FRONT_LATENT // 2)),
+        dict(radix4_off=True),
+        dict(jit_grouped_topk=True),
+    ],
+    ids=lambda changed: next(iter(changed)),
+)
+def test_a_batch_that_is_not_the_fused_fronts_is_sglangs_with_no_op_asked(k3_rocm, changed):
+    """A batch sglang's own forward takes another way (its A8W4 experts, its column-split or row-sharded tail,
+    a graph mode or config that keeps MoE calls on sglang), a top-k that is not Kimi-K3's renormalized sigmoid
+    ranking, a front other than [shared gate | up, router, latent], a top-k sglang would not send through
+    route_radix4 (its JIT grouped router opted in among them): sglang's own forward, with no op asked and
+    nothing allocated or staged."""
+    k3_rocm.runtime = changed.pop("runtime", False)
+    if changed.pop("radix4_off", False):
+        k3_rocm.radix4.available = lambda: False
+    if changed.pop("jit_grouped_topk", False):
+        k3_rocm.envs.SGLANG_OPT_USE_JIT_KERNEL_GROUPED_TOPK = SimpleNamespace(get=lambda: True)
+    if "column_split_from" in changed:
+        k3_rocm.sglang.up_proj_column_split_min_tokens = changed.pop("column_split_from")
+    layer, seen = k31_front_moe(**changed)
+    assert K3_FUSED_FORWARD(layer, torch.zeros(25, FRONT_HIDDEN, dtype=BF16), prefix_sum=None) is (
+        FallbackReason.OUT_OF_CONTRACT
+    )
+    assert seen.routed is None and (k3_rocm.op.asked, k3_rocm.op.calls) == ([], [])
+
+
+def test_rows_the_fused_front_has_no_workload_for_are_sglangs_before_anything_runs(k3_rocm):
+    """The op is asked before anything is allocated, staged or run: rows it declines are sglang's own forward,
+    with the op's reason."""
+    layer, seen = k31_front_moe()
+    out = K3_FUSED_FORWARD(layer, torch.zeros(10, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert out is FallbackReason.NO_WORKLOAD
+    assert seen.routed is None and (k3_rocm.op.asked, k3_rocm.op.calls) == ([10], [])
+    # nothing was staged: the next route_radix4 call is sglang's
+    assert not moe_topk.staged_routing_taken()
+
+
+class SortedFrontOp(FrontOp):
+    """kimi_k3_moe_fused_front_sorted's stand-in: its dispatcher takes a call of the op's contract (the
+    contract's own key of it: dtypes, shapes, the sort's sizes, no two written tensors sharing a byte) at the
+    rows at which aiter's BM = 16 kernels run the experts, 15 and 70 to 120 in steps of 10."""
+
+    contract_key = staticmethod(
+        FastKeyFnGenerator(
+            FastKeyCodec.from_contract(KIMI_K3_MOE_FUSED_FRONT_SORTED), torch.device("cpu")
+        ).generate()
+    )
+
+    def fallback_reason(self, **operands):
+        call = {param.name: param.default for param in KIMI_K3_MOE_FUSED_FRONT_SORTED.api_params} | operands
+        if self.contract_key(call) is None:
+            return FallbackReason.OUT_OF_CONTRACT
+        return None if operands["x"].shape[0] in (15, *range(70, 121, 10)) else FallbackReason.NO_WORKLOAD
+
+    def __call__(self, **call):
+        assert self.fallback_reason(**call) is None
+        super().__call__(**call)
+
+
+@pytest.fixture
+def k3_presort(monkeypatch, k3_rocm):
+    """aiter's presort module as a stand-in (one registration, taken off by whoever pops it; a check of it against
+    a routing's pointers and sizes) and the sorted front op's, beside ``k3_rocm``'s."""
+    held = []
+
+    def match(aux, topk_ids, topk_weight, *, block_m, num_experts, topk):
+        keys = (topk_ids.data_ptr(), topk_weight.data_ptr(), topk_ids.shape[0], block_m, num_experts, topk)
+        names = ("topk_ids_ptr", "topk_weights_ptr", "M", "block_m", "num_experts", "topk")
+        return aux if tuple(aux[name] for name in names) == keys else None
+
+    presorted = ModuleType("aiter.presorted_moe")
+    vars(presorted).update(
+        PRESORTED_MOE_BLOCK_M=16,
+        aux_sort_capacity=lambda rows, topk, experts, block: (
+            (rows * topk + min(experts, rows * topk) * (block - 1) + block - 1) // block * block
+        ),
+        match_presorted_moe=match,
+        register_presorted_moe=lambda aux: held.__setitem__(slice(None), [] if aux is None else [aux]),
+        pop_presorted_moe=lambda: held.pop() if held else None,
+    )
+    aiter = ModuleType("aiter")
+    aiter.presorted_moe = presorted
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+    monkeypatch.setitem(sys.modules, "aiter.presorted_moe", presorted)
+    op = SortedFrontOp()
+    monkeypatch.setattr(kimi_k3, "kimi_k3_moe_fused_front_sorted", op)
+    return SimpleNamespace(op=op, plain=k3_rocm.op, registered=presorted.pop_presorted_moe)
+
+
+def test_the_fused_front_sorts_the_routes_for_aiters_experts_and_registers_the_sort_for_their_call(
+    k3_presort,
+):
+    """Where the sorted front op takes the rows, its launch also writes aiter's BM = 16 sort of the routes and
+    zeroes the experts' output rows: the experts' call finds the six arrays registered with the routing they
+    are of and the zeroed output, and nothing is registered once it returned."""
+    rows = 80
+    layer, seen = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(rows, FRONT_HIDDEN, dtype=BF16), prefix_sum="prefix")
+    (call,) = k3_presort.op.calls
+    assert k3_presort.plain.calls == []
+    latent = seen.routed[3]
+    assert call["moe_out"] is latent and call["routed_input"] is seen.routed[2]
+    sort_rows = (rows * 16 + min(EXPERTS, rows * 16) * 15 + 15) // 16 * 16
+    sizes = {
+        "sorted_token_ids": sort_rows,
+        "sorted_weights": sort_rows,
+        "sorted_expert_ids": sort_rows // 16,
+        "num_valid_ids": 2,
+        "m_indices": sort_rows,
+        "reverse_sorted": rows * 16,
+    }
+    for name, size in sizes.items():
+        assert seen.presort[name] is call[name] and tuple(call[name].shape) == (size,)
+        assert call[name].dtype == (torch.float32 if name == "sorted_weights" else torch.int32)
+    assert seen.routing[0] is call["topk_weights"] and seen.routing[1] is call["topk_ids"]
+    assert (seen.presort["topk_ids_ptr"], seen.presort["topk_weights_ptr"]) == (
+        call["topk_ids"].data_ptr(),
+        call["topk_weights"].data_ptr(),
+    )
+    assert [seen.presort[name] for name in ("M", "block_m", "num_experts", "topk")] == [rows, 16, EXPERTS, 16]
+    assert seen.presort["moe_buf_zeroed"] is True and seen.presort["moe_buf_ptr"] == latent.data_ptr()
+    assert k3_presort.registered() is None
+
+
+def test_rows_the_sorted_front_does_not_take_get_the_front_alone_and_no_sort_is_registered(k3_presort):
+    """At rows where aiter's experts sort inside their own first stage the sorted op has no workload: the front
+    is kimi_k3_moe_fused_front's launch, and the experts' call finds nothing registered."""
+    layer, seen = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(40, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert k3_presort.op.calls == [] and len(k3_presort.plain.calls) == 1
+    assert seen.routed is not None and seen.presort is None and k3_presort.registered() is None
+
+
+def test_no_sort_stays_registered_when_the_experts_raise(k3_presort):
+    """A registration is for the experts' call it was made before: when that call raises before aiter took it
+    off, it is taken off on the way out, so that no later call finds a sort of other routes."""
+    layer, seen = k31_front_moe(experts_raise=True)
+    with pytest.raises(RuntimeError, match="the experts failed"):
+        K3_FUSED_FORWARD(layer, torch.zeros(80, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert len(k3_presort.op.calls) == 1 and seen.presort is None
+    assert k3_presort.registered() is None
+    # the experts' top-k got the routing before they raised
+    assert moe_topk.staged_routing_taken()
 
 
 @pytest.mark.parametrize(

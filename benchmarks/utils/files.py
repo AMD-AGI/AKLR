@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""JSON files, hashes and timestamps, a run's results before setup, and the pinned weight snapshot."""
+"""JSON files, hashes and timestamps, a run's results before setup, and the weight snapshot."""
 
 from __future__ import annotations
 
@@ -45,8 +45,22 @@ def begin_attempt(out: Path, results: dict) -> str:
 
 
 def snapshot(weights: dict, hub: Path) -> Path:
-    """The snapshot directory of the pinned revision; the server loads it and the client tokenizes with it."""
-    path = hub / ("models--" + weights["repo"].replace("/", "--")) / "snapshots" / weights["revision"]
+    """The snapshot directory the server loads and the client tokenizes with: the pinned revision's, or without
+    one, the one the hub's refs/main names, else the repository's only snapshot."""
+    repo = hub / ("models--" + weights["repo"].replace("/", "--"))
+    revision = weights.get("revision")
+    if revision is None:
+        main = repo / "refs" / "main"
+        found = sorted(path.name for path in (repo / "snapshots").glob("*") if path.is_dir())
+        if main.is_file():
+            revision = main.read_text().strip()
+        elif len(found) == 1:
+            revision = found[0]
+        else:
+            raise RuntimeError(
+                f"{repo} holds {len(found)} snapshots and no refs/main; prefill the HF hub cache with one"
+            )
+    path = repo / "snapshots" / revision
     if not path.is_dir():
         raise RuntimeError(f"model snapshot {path} not found; prefill the HF hub cache")
     return path

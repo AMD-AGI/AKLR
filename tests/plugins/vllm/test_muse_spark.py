@@ -406,11 +406,21 @@ def test_the_owned_ops_schemas_serve_8192_rows_and_none_of_the_moe_tails():
     assert api.moe_owned.committed_rows().isdisjoint(api.moe_tail.committed_rows())
 
 
-def test_the_owned_experts_kernel_sizes_its_launches_for_every_route():
-    """Its layout module (integer arithmetic only), read from the committed schema's own sources, at the row counts
+def test_the_rows_gathered_as_mxfp4_are_a_step_the_owned_op_serves_on_pooled_rows_too():
+    """A token-sharded step's first run of a size is on the pooled rows, and tells whether the owned experts serve
+    it: the schemas of MXFP4 rows serve no step those of pooled rows do not, 1024 rows a rank of TP8."""
+    assert api.moe_owned.committed_mxfp4_rows() == {8192} <= api.moe_owned.committed_rows()
+    assert api.row_quant.committed_rows() == {8192 // 8}
+
+
+@pytest.mark.parametrize(
+    "path", committed_schema_paths(op_dir(MUSE_SPARK_MOE_OWNED.op_package)), ids=lambda path: path.parent.name
+)
+def test_the_owned_experts_kernel_sizes_its_launches_for_every_route(path):
+    """Its layout module (integer arithmetic only), read from the committed schema's own sources (the schema of
+    rows that arrive pooled and the one of rows that arrive as MXFP4 each carry their kernel), at the row counts
     the schema declares: the routing kernel's grid takes every route pair once; the row tiles hold the rank's
     routes however they fall on its experts; and the scratch regions are apart, each as large as what is indexed."""
-    (path,) = committed_schema_paths(op_dir(MUSE_SPARK_MOE_OWNED.op_package))
     schema = json.loads(path.read_text(encoding="utf-8"))
     sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
     rows = sorted(w["axes"]["n_tokens"] for w in schema["workloads"])

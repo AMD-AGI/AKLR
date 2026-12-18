@@ -50,7 +50,6 @@ def switches(framework: str, mode: str) -> dict[str, str]:
 
 def pending_results(plan: dict, run_fields: dict) -> dict:
     """Results with the plan's identity and no scores, so a failure before evaluating still names its group."""
-    framework = plan["framework"]["id"]
     return {
         "schema": SCHEMA,
         "model": plan["model"],
@@ -76,21 +75,36 @@ def pending_results(plan: dict, run_fields: dict) -> dict:
             "gpus": plan["recipe"]["gpus"],
             **run_fields,
         },
-        "phases": {
-            phase["name"]: {
-                "mode": phase["mode"],
-                "repeats": phase["repeats"],
-                "switches": switches(framework, phase["mode"]),
-                "kv_tokens": None,
-                "niah_concurrency": {},
-                "runs": [],
-                "error": None,
-                "started_at": None,
-                "finished_at": None,
-            }
-            for phase in plan["phases"]
-        },
+        "phases": {phase["name"]: phase_record(plan, phase) for phase in plan["phases"]},
     }
+
+
+def phase_record(plan: dict, phase: dict) -> dict:
+    return {
+        "mode": phase["mode"],
+        "repeats": phase["repeats"],
+        "switches": switches(plan["framework"]["id"], phase["mode"]),
+        "kv_tokens": None,
+        "niah_concurrency": {},
+        "runs": [],
+        "error": None,
+        "started_at": None,
+        "finished_at": None,
+    }
+
+
+def rebuild_stale_reference(plan: dict, results: dict, revision: str) -> None:
+    """Mode auto builds the reference again when the one the plan reuses was evaluated on other weights: the
+    hub cache holds one copy of a repository, unpinned, and the plan cannot see which."""
+    reference = plan.get("reference")
+    if plan.get("mode", "auto") != "auto" or reference is None or "reference" in results["phases"]:
+        return
+    if (reference.get("weights") or {}).get("revision") == revision:
+        return
+    print(f"  the reference served other weights than {revision}; building it again", flush=True)
+    phase = {"name": "reference", "mode": "disabled", "repeats": plan["reference_config"]["repeats"]}
+    plan["phases"] = [phase, *plan["phases"]]
+    results["phases"] = {"reference": phase_record(plan, phase), **results["phases"]}
 
 
 def evaluate(argv: list[str], env: dict[str, str], cwd: Path, log: Path, timeout: float) -> None:
@@ -303,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
         execution, image_env = execution_identity(plan)
         hardware = observed_hardware()
         validate_hardware(hardware, plan["hardware"])
+        # The server and the client's tokenizer both read the one snapshot; the results record its revision.
+        model_path = snapshot(plan["weights"], Path(args.hub))
+        run["weights"] = {**plan["weights"], "revision": model_path.name}
+        rebuild_stale_reference(plan, results, model_path.name)
         client = plan["client"]["inferencex"]
         inferencex = (
             fetch(
@@ -318,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{utc_now()}] preparing lm-eval and the datasets", flush=True)
         prepared = prefetch.prepare(work, plan["client"], plan["suites"], out / "prefetch.log")
         host = {
-            "model_path": str(snapshot(plan["weights"], Path(args.hub))),
+            "model_path": str(model_path),
             "inferencex": inferencex,
             "patch": patch,
             "python": prepared["python"],

@@ -6,6 +6,11 @@ full CUDA graphs."""
 
 from aklr.plugins.vllm.models.kimi_k3 import (
     attn_res,
+    dsa_attention,
+    dsa_combine,
+    dsa_dcp_select,
+    dsa_front,
+    dsa_indexer_kv,
     dsa_sparse_mla,
     dsa_topk_merge,
     dsa_topk_select,
@@ -27,6 +32,11 @@ from aklr.plugins.vllm.models.kimi_k3 import (
 
 __all__ = [
     "attn_res",
+    "dsa_attention",
+    "dsa_combine",
+    "dsa_dcp_select",
+    "dsa_front",
+    "dsa_indexer_kv",
     "dsa_sparse_mla",
     "dsa_topk_merge",
     "dsa_topk_select",

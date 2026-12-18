@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's fused MoE with an expert mask, one run", value: "1.299, 1.21, 1.075, 1.054, 1.114 at 8, 16, 32, 64, 128 tokens; 1.047–1.072 at the 5 sizes from 192 to 448; 1.031–1.07 at the 13 from 512 to 1280; 1.022–1.232 at the 28 from 1344 to 4096; 1.048–1.14 at the 6 from 8192 to 13528; 1.029, 1.02, 1.014 at 16384, 16432, 20480; 1.124–1.317 at the 21 from 24576 to 65536; 16 of 81 sizes less than 5% faster, none slower", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with an expert mask, one run", value: "1.184, 1.149, 1.05, 1.015, 1.098 at 8, 16, 32, 64, 128 tokens; 1.036–1.055 at the 5 sizes from 192 to 448; 1.029–1.058 at the 13 from 512 to 1280; 1.032–1.23 at the 28 from 1344 to 4096; 1.063–1.169 at the 6 from 8192 to 13528; 1.028, 1.025, 1.015 at 16384, 16432, 20480; 1.129–1.313 at the 21 from 24576 to 65536; 21 of 81 sizes less than 5% faster, none slower", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE under an expert mask (32 of 257 experts on the rank, top-2, hidden 4096, inter 4096)
@@ -37,20 +37,20 @@ stores a token's output directly when it has exactly one local route; three plan
 
 ## Counter-signals
 
-- **16 of 81 sizes less than 5% faster than the baseline, none slower:** 448 tokens 1.047; 896 and 1024–1280 (six sizes) 1.031–1.049;
-  1792–1984 (four) 1.022–1.034; 2688 1.043; 8208 1.048; 16384, 16432, 20480 1.029, 1.02, 1.014 *(field, E1)*. 1728
-  measured 1.05, 320 and 1664 1.051. Gains of 1–5% may differ by
-  GPU (one run, one GPU; `../moe/few_tokens.md` §2).
+- **21 of 81 sizes less than 5% faster than the baseline, none slower:** 64 tokens 1.015; 192 and 320–448 (four sizes)
+  1.036–1.049; 640, 704 and 896–1280 (nine) 1.029–1.048; 2688–2944 (three) 1.032–1.047; 3200 1.049; 16384, 16432,
+  20480 1.028, 1.025, 1.015 *(field, E2)*. 32 measured 1.05, 576 and 2176 1.051. Gains of 1–5% may differ by
+  GPU: nine sizes near 1.05 fell on both sides of it on two GPUs *(field, E2)*; `../moe/few_tokens.md` §2.
 - **16384–20480 tokens: an expert's rows pass one 128-row tile; try a tail body for the partial tile
   (`../moe/grouped_tile_pricing.md` §5) or a 64-row tile (`../moe/grouped_sorted_tokens.md` §5), neither timed.**
   Above 4096 tokens a tile with any live row runs all 128 MFMA rows in stage 1 and whole 64-row halves in stage 2.
   An expert holds 2 · tokens / 257 rows on average (estimated): 105 at 13528, 127.5 at 16384, 159 at 20480, 191 at
-  24576 tokens. Kernel 247.0, 309.0, 360.0, 364.0 µs, baseline about 282, 318, 365, 418 (computed): the kernel
-  steps when the second tile starts, stays within 360.0–371.0 µs to 28672 tokens (223 rows, 1.275) while the
-  baseline rises to about 473, and steps again at 32768 (255 rows, 441.0 µs) *(field, E1)*.
-- **896–1280 tokens: six of the last seven sizes of the 16-row plan (not 960, 1.064).** At 1344
-  the plan moves to 32-row tiles whose waves no longer split K and measured 1.098 (149.0 µs after 156.0 at 1280)
-  *(field, E1)*; where the switch pays best was not timed, and `_config` gives no reason for 1344.
+  24576 tokens. Kernel 239.0, 300.0, 353.0, 358.0 µs, baseline about 279, 308, 358, 412 (computed): the kernel
+  steps when the second tile starts, stays within 356.0–367.0 µs to 28672 tokens (223 rows, 1.268) while the
+  baseline rises to about 465, and steps again at 32768 (255 rows, 435.0 µs) *(field, E2)*.
+- **640–1280 tokens: nine of the last eleven sizes of the 16-row plan (not 768, 832).** At 1344
+  the plan moves to 32-row tiles whose waves no longer split K and measured 1.069 (151.0 µs after 157.0 at 1280)
+  *(field, E2)*; where the switch pays best was not timed, and `_config` gives no reason for 1344.
 - **192–4096 tokens: route-and-gather reads every id in every workgroup** (8 routes a workgroup, routes / 256 ids
   a thread: 1024 workgroups × 32 loads at 4096 tokens); above 4096 a launch of its own sorts.
 - **The workspace is sized as if every route were local:** one `torch.empty` a call for (32 + (routes − 32) // tile
@@ -209,24 +209,24 @@ tall switches from it.
 
 ## Result
 
-Per size in E1.
+Per size in E2, read after aiter and the timer changed: a move from earlier readings is theirs as much as the kernel's.
 
 | Tokens | Sizes | Plan | Speedup | Less than 5% faster | Kernel, µs |
 |---|---|---|---|---|---|
-| 8–128 | 5 | 3 launches, routing in the gather, 16-row tiles | 1.054–1.299 | none | 24.5–96.7 |
-| 192–448 | 5 | 3 launches, route and gather, 16-row tiles | 1.047–1.072 | 448 | 121.0–145.0 |
-| 512–1280 | 13 | the same, 256-thread stage 2 | 1.031–1.07 | 896 and the 5 from 1024 | 145.0–156.0 |
-| 1344–4096 | 28 | the same, 32-row tiles | 1.022–1.232 | 1792–1984, 2688 | 149.0–184.0 |
-| 8192–13528 | 6 | 5 launches, 128-row tiles | 1.048–1.14 | 8208 | 225.0–247.0 |
-| 16384–20480 | 3 | the same, `out` zeroed in stage 1 | 1.014–1.029 | all 3 | 306.0–360.0 |
-| 24576–65536 | 21 | the same | 1.124–1.317 | none | 360.0–721.0 |
+| 8–128 | 5 | 3 launches, routing in the gather, 16-row tiles | 1.015–1.184 | 64 | 24.8–95.6 |
+| 192–448 | 5 | 3 launches, route and gather, 16-row tiles | 1.036–1.055 | all but 256 | 121.0–145.0 |
+| 512–1280 | 13 | the same, 256-thread stage 2 | 1.029–1.058 | 640, 704, 896–1280 | 145.0–157.0 |
+| 1344–4096 | 28 | the same, 32-row tiles | 1.032–1.23 | 2688–2944, 3200 | 149.0–182.0 |
+| 8192–13528 | 6 | 5 launches, 128-row tiles | 1.063–1.169 | none | 220.0–239.0 |
+| 16384–20480 | 3 | the same, `out` zeroed in stage 1 | 1.015–1.028 | all 3 | 297.0–353.0 |
+| 24576–65536 | 21 | the same | 1.129–1.313 | none | 356.0–709.0 |
 
-On 32-row tiles the value rises with the tile's fill: 1.022–1.098 at 1344–2944 tokens, 1.071–1.122 at 3072–3584,
-1.161–1.232 at 3712–4096, where an expert holds about 29 to 32 rows (estimated).
+On 32-row tiles the value rises with the tile's fill: 1.032–1.082 at 1344–2944 tokens, 1.049–1.107 at 3072–3584,
+1.148–1.23 at 3712–4096, where an expert holds about 29 to 32 rows (estimated).
 
 Not timed: any launch alone; the plans at each other's sizes; a tile height other than `_config`'s; the baseline's
 own launches; a token with two local routes against one; any port; a second GPU.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] hidden 4096, inter 4096, top-2, 32 of 257 experts on the rank behind a mask, baseline aiter's fused MoE with SiLU on MXFP4 activations and the mask; tokens: speedup (µs), 8: 1.299 (24.5); 16: 1.21 (31.5); 32: 1.075 (44.3); 64: 1.054 (72.7); 128: 1.114 (96.7); 192: 1.072 (121.0); 256: 1.069 (122.0); 320: 1.051 (138.0); 384: 1.054 (145.0); 448: 1.047 (141.0); 512: 1.052 (146.0); 576: 1.058 (145.0); 640: 1.056 (145.0); 704: 1.052 (147.0); 768: 1.07 (147.0); 832: 1.055 (148.0); 896: 1.036 (149.0); 960: 1.064 (149.0); 1024: 1.041 (152.0); 1088: 1.031 (155.0); 1152: 1.049 (153.0); 1216: 1.048 (154.0); 1280: 1.044 (156.0); 1344: 1.098 (149.0); 1408: 1.091 (150.0); 1472: 1.072 (152.0); 1536: 1.072 (153.0); 1600: 1.068 (153.0); 1664: 1.051 (154.0); 1728: 1.05 (157.0); 1792: 1.03 (159.0); 1856: 1.034 (158.0); 1920: 1.033 (158.0); 1984: 1.022 (161.0); 2048: 1.068 (162.0); 2176: 1.073 (164.0); 2304: 1.057 (164.0); 2432: 1.069 (164.0); 2560: 1.054 (167.0); 2688: 1.043 (168.0); 2816: 1.061 (171.0); 2944: 1.052 (172.0); 3072: 1.103 (171.0); 3200: 1.071 (173.0); 3328: 1.1 (173.0); 3456: 1.118 (177.0); 3584: 1.122 (175.0); 3712: 1.161 (177.0); 3840: 1.185 (181.0); 3968: 1.188 (181.0); 4096: 1.232 (184.0); 8192: 1.109 (225.0); 8208: 1.048 (230.0); 8640: 1.075 (232.0); 9152: 1.111 (230.0); 12288: 1.134 (243.0); 13528: 1.14 (247.0); 16384: 1.029 (309.0); 16432: 1.02 (306.0); 20480: 1.014 (360.0); 24576: 1.149 (364.0); 24584: 1.157 (360.0); 26984: 1.227 (370.0); 28672: 1.275 (371.0); 32768: 1.159 (441.0); 36864: 1.124 (505.0); 40960: 1.144 (540.0); 41064: 1.163 (541.0); 41280: 1.169 (535.0); 45056: 1.189 (561.0); 49152: 1.198 (601.0); 49232: 1.21 (599.0); 53248: 1.203 (644.0); 57344: 1.243 (654.0); 57368: 1.254 (653.0); 57672: 1.26 (653.0); 58184: 1.276 (652.0); 59144: 1.283 (656.0); 61440: 1.317 (672.0); 65032: 1.282 (715.0); 65536: 1.266 (721.0); accuracy passed at every size (MXFP4 fused MoE under an expert mask)
+- E2 [2026-12, gfx950 (MI355X), FlyDSL version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after aiter moved to 1bba3f6f; a kernel tracer that signals only the timed kernels, its other settings not recorded] hidden 4096, inter 4096, top-2, 32 of 257 experts on the rank behind a mask, baseline aiter's fused MoE with SiLU on MXFP4 activations and the mask; tokens: speedup (µs), 8: 1.184 (24.8); 16: 1.149 (31.1); 32: 1.05 (44.1); 64: 1.015 (72.1); 128: 1.098 (95.6); 192: 1.049 (121.0); 256: 1.055 (121.0); 320: 1.042 (137.0); 384: 1.036 (145.0); 448: 1.041 (141.0); 512: 1.056 (145.0); 576: 1.051 (146.0); 640: 1.048 (147.0); 704: 1.048 (149.0); 768: 1.058 (149.0); 832: 1.052 (150.0); 896: 1.043 (150.0); 960: 1.046 (151.0); 1024: 1.039 (153.0); 1088: 1.037 (155.0); 1152: 1.033 (155.0); 1216: 1.035 (155.0); 1280: 1.029 (157.0); 1344: 1.069 (151.0); 1408: 1.074 (151.0); 1472: 1.071 (153.0); 1536: 1.07 (153.0); 1600: 1.072 (150.0); 1664: 1.082 (149.0); 1728: 1.062 (152.0); 1792: 1.056 (154.0); 1856: 1.064 (153.0); 1920: 1.058 (153.0); 1984: 1.053 (154.0); 2048: 1.074 (156.0); 2176: 1.051 (159.0); 2304: 1.059 (158.0); 2432: 1.071 (159.0); 2560: 1.064 (161.0); 2688: 1.047 (161.0); 2816: 1.036 (171.0); 2944: 1.032 (172.0); 3072: 1.081 (169.0); 3200: 1.049 (172.0); 3328: 1.083 (172.0); 3456: 1.102 (174.0); 3584: 1.107 (174.0); 3712: 1.148 (175.0); 3840: 1.18 (178.0); 3968: 1.178 (179.0); 4096: 1.23 (182.0); 8192: 1.114 (221.0); 8208: 1.063 (220.0); 8640: 1.092 (225.0); 9152: 1.096 (223.0); 12288: 1.121 (235.0); 13528: 1.169 (239.0); 16384: 1.028 (300.0); 16432: 1.025 (297.0); 20480: 1.015 (353.0); 24576: 1.152 (358.0); 24584: 1.151 (356.0); 26984: 1.23 (360.0); 28672: 1.268 (367.0); 32768: 1.163 (435.0); 36864: 1.129 (498.0); 40960: 1.151 (533.0); 41064: 1.151 (536.0); 41280: 1.159 (532.0); 45056: 1.174 (561.0); 49152: 1.184 (594.0); 49232: 1.203 (594.0); 53248: 1.184 (642.0); 57344: 1.232 (652.0); 57368: 1.246 (650.0); 57672: 1.259 (647.0); 58184: 1.277 (647.0); 59144: 1.274 (652.0); 61440: 1.313 (668.0); 65032: 1.3 (708.0); 65536: 1.276 (709.0); accuracy passed at every size; confirmed on two GPUs (2026-12, MI355X, FlyDSL 0.5.3, aiter 0.1.30.post2) at 8 tokens; at 192, 576, 896, 1856, 2048, 2176, 2432, 2688 and 2816 tokens the two GPUs fell on both sides of 1.05, a tie

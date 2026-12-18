@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.machinery
+import importlib.util
 from pathlib import Path
 
 from kernel_agents.mcp_server.tools import pmc
@@ -124,6 +126,75 @@ def test_profile_pmc_returns_compact_hot_kernel_summary(tmp_path, monkeypatch):
     assert hot["avg_duration_ns"] == 1500
     assert hot["name"].endswith("#" + hot["name_hash"][:10])
     assert len(hot["name"]) < len(long_name)
+
+
+def _host_profile_env(tmp_path, monkeypatch, rocm_sdk_core):
+    """Run a host-mode profile and return the profiler's environment.
+
+    ``rocm_sdk_core`` is the package dir that ``_rocm_sdk_core`` resolves to,
+    or None when the package is not importable.
+    """
+    outdir = tmp_path / "profile"
+    outdir.mkdir(parents=True)
+    monkeypatch.setattr(pmc.tempfile, "mkdtemp", lambda prefix: str(outdir))
+    find_spec = importlib.util.find_spec
+
+    def _find_spec(name, *args, **kwargs):
+        if name != "_rocm_sdk_core":
+            return find_spec(name, *args, **kwargs)
+        if rocm_sdk_core is None:
+            return None
+        spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
+        spec.submodule_search_locations = [str(rocm_sdk_core)]
+        return spec
+
+    monkeypatch.setattr(importlib.util, "find_spec", _find_spec)
+    captured = {}
+
+    async def _create(*cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["env"] = kwargs["env"]
+        (outdir / "counter_collection.csv").write_text(
+            "KernelName,Grid_Size,Workgroup_Size,SQ_WAVES\nkernel,256,256,1\n"
+        )
+        return _CompletedProcess()
+
+    monkeypatch.setattr(pmc.asyncio, "create_subprocess_exec", _create)
+    result = _run(pmc.profile_pmc("driver.py", counters=["SQ_WAVES"]))
+    assert result["success"] is True
+    assert captured["cmd"][0] == "rocprofv3"
+    return captured["env"]
+
+
+def test_host_profiler_uses_the_pip_rocm_that_torch_loads(tmp_path, monkeypatch):
+    # torch from the pip ROCm SDK loads _rocm_sdk_core libraries by full path.
+    # A rocprofv3 from another ROCm copy loads a second LLVM into the profiled
+    # process, which aborts and then hangs. The profiler must come from the
+    # same copy as torch.
+    core = tmp_path / "site-packages" / "_rocm_sdk_core"
+    (core / "bin").mkdir(parents=True)
+    (core / "bin" / "rocprofv3").write_text("#!/bin/sh\n")
+    (core / "bin" / "rocprofv3").chmod(0o755)
+    monkeypatch.setenv("PATH", "/opt/venv/bin:/usr/bin")
+
+    environment = _host_profile_env(tmp_path, monkeypatch, core)
+
+    assert environment is not None
+    assert environment["PATH"] == pmc.os.pathsep.join(
+        [str(core / "bin"), "/opt/venv/bin", "/usr/bin"]
+    )
+
+
+def test_host_profiler_keeps_the_path_without_a_pip_rocm_profiler(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PATH", "/opt/venv/bin:/usr/bin")
+    assert _host_profile_env(tmp_path / "absent", monkeypatch, None) is None
+
+    # The package without its own rocprofv3 changes nothing either.
+    core = tmp_path / "site-packages" / "_rocm_sdk_core"
+    core.mkdir(parents=True)
+    assert _host_profile_env(tmp_path / "no-tool", monkeypatch, core) is None
 
 
 def test_unknown_harness_execution_mode_fails_before_launch():

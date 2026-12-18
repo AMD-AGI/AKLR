@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4096_k1024",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4096,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4097
+      }
+    },
+    {
+      "axes": {
+        "m": 6144
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "_shared_attention_output.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 TP8 BF16 matrix multiplication on gfx950. Attention output.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _store_extra_row(\n    x,\n    weight,\n    out,\n    pid_m,\n    pid_n,\n    ROWS: tl.constexpr,\n    ROW_OFFSET: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n):\n    offs_n = pid_n * BLOCK_N + pid_m * 16 + tl.arange(0, 16)\n    offs_k = tl.arange(0, 256)\n    x_ptrs = x + (ROW_OFFSET + ROWS) * 1024 + offs_k\n    w_ptrs = weight + offs_n[None, :] * 1024 + offs_k[:, None]\n    acc = tl.zeros((16,), tl.float32)\n    for _ in range(4):\n        x_tile = tl.load(x_ptrs)\n        w_tile = tl.load(w_ptrs)\n        acc += tl.sum(x_tile[:, None].to(tl.float32) * w_tile.to(tl.float32), axis=0)\n        x_ptrs += 256\n        w_ptrs += 256\n    tl.store(out + (ROW_OFFSET + ROWS) * 4096 + offs_n, acc.to(tl.bfloat16))\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 4096, K = 1024 (b row-major as (n, k)) on gfx950, in Triton:\nQwen3.5's attention o_proj and gated delta-net out_proj, eight shards.\n\nAt M = 4097: one launch of 256 programs of 8 waves. Rows 0..4095 are cut into 256 x 256 tiles,\none per program; ids are spread by pid mod 8 and then grouped 4 row tiles at a time across the\n16 column tiles. K is walked in 32 steps of 32 with tl.dot on 16x16 MFMA (loads pipelined,\nnum_stages = 3); the FP32 accumulator is split into four 64-row slices, each stored as BF16 with\n\".wt\". The same programs then compute row 4096: each takes 16 of its columns (column tile start\n+ 16 * row tile index), multiplies x and weight elementwise in FP32 over 4 chunks of 256 K\nvalues, reduces over K with tl.sum, and stores the 16 BF16 results.\nAt M = 6144: one launch of 256 programs of 8 waves, each computing two tiles in turn. First a\n256 x 128 tile of rows 4096..6143 (K in 16 steps of 64), then a 256 x 256 tile of rows 0..4095\n(K in 32 steps of 32), both with tl.dot on 16x16 MFMA and the same id spreading, each stored as\nfour 64-row slices with \".wt\". Each kind of tile covers its rows and all 4096 columns once.\nNeither M splits K or uses atomics.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 4097, 6144).\n\"\"\"\n\nfrom ._shared_attention_output import (\n    _store_extra_row,\n)\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _store_slice(\n    out_ptrs,\n    values,\n    store_m,\n    ROWS: tl.constexpr,\n    ROW_DELTA: tl.constexpr,\n    MASK_M: tl.constexpr,\n    STORE_CACHE: tl.constexpr,\n):\n    out_ptrs += ROW_DELTA * 4096\n    if MASK_M:\n        tl.store(\n            out_ptrs,\n            values.to(tl.bfloat16),\n            mask=store_m[:, None] + ROW_DELTA < ROWS,\n            cache_modifier=STORE_CACHE,\n        )\n    else:\n        tl.store(out_ptrs, values.to(tl.bfloat16), cache_modifier=STORE_CACHE)\n\n\n@triton.jit\ndef _store_accumulator_m6144(\n    out,\n    acc,\n    pid_m,\n    offs_n,\n    ROWS: tl.constexpr,\n    ROW_OFFSET: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    STORE_SPLITS: tl.constexpr,\n    MASK_M: tl.constexpr,\n    STORE_CACHE: tl.constexpr,\n):\n    MASK_EARLY: tl.constexpr = MASK_M and (not (ROWS == 4095 and BLOCK_M == 256))\n    acc = tl.reshape(acc, (2, BLOCK_M // 2, BLOCK_N))\n    acc = tl.permute(acc, (1, 2, 0))\n    half0, half1 = tl.split(acc)\n    if STORE_SPLITS == 4:\n        half0 = tl.reshape(half0, (2, BLOCK_M // 4, BLOCK_N))\n        half0 = tl.permute(half0, (1, 2, 0))\n        acc0, acc1 = tl.split(half0)\n        store_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 4)\n        out_ptrs = out + (ROW_OFFSET + store_m)[:, None] * 4096 + offs_n[None, :]\n        _store_slice(out_ptrs, acc0, store_m, ROWS, 0, MASK_EARLY, STORE_CACHE)\n        _store_slice(out_ptrs, acc1, store_m, ROWS, BLOCK_M // 4, MASK_EARLY, STORE_CACHE)\n        half1 = tl.reshape(half1, (2, BLOCK_M // 4, BLOCK_N))\n        half1 = tl.permute(half1, (1, 2, 0))\n        acc2, acc3 = tl.split(half1)\n        _store_slice(out_ptrs, acc2, store_m, ROWS, BLOCK_M // 2, MASK_EARLY, STORE_CACHE)\n        _store_slice(out_ptrs, acc3, store_m, ROWS, 3 * BLOCK_M // 4, MASK_M, STORE_CACHE)\n    else:\n        store_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 2)\n        out_ptrs = out + (ROW_OFFSET + store_m)[:, None] * 4096 + offs_n[None, :]\n        _store_slice(out_ptrs, half0, store_m, ROWS, 0, MASK_EARLY, STORE_CACHE)\n        _store_slice(out_ptrs, half1, store_m, ROWS, BLOCK_M // 2, MASK_M, STORE_CACHE)\n\n\n@triton.jit\ndef _gemm_composite_tile(\n    x,\n    weight,\n    out,\n    pid_m,\n    pid_n,\n    ROW_OFFSET: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    ROW_LIMIT: tl.constexpr,\n):\n    BOUNDED: tl.constexpr = ROW_LIMIT > 0\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    if BOUNDED:\n        load_m = tl.where(offs_m < ROW_LIMIT, offs_m, 0)\n    else:\n        load_m = offs_m\n    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    offs_k = tl.arange(0, BLOCK_K)\n    offs_n = tl.max_contiguous(tl.multiple_of(offs_n, BLOCK_N), BLOCK_N)\n    x_ptrs = x + (ROW_OFFSET + load_m)[:, None] * 1024 + offs_k[None, :]\n    w_ptrs = weight + offs_n[None, :] * 1024 + offs_k[:, None]\n    acc = tl.zeros((BLOCK_M, BLOCK_N), tl.float32)\n    for _ in range(0, 1024, BLOCK_K):\n        acc = tl.dot(tl.load(x_ptrs), tl.load(w_ptrs), acc)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    _store_accumulator_m6144(\n        out, acc, pid_m, offs_n, ROW_LIMIT, ROW_OFFSET, BLOCK_M, BLOCK_N, 4, BOUNDED, \".wt\"\n    )\n\n\n@triton.jit\ndef _gemm_composite_kernel(x, weight, out, EXTRA_ROWS: tl.constexpr):\n    raw_pid = tl.program_id(0)\n    if EXTRA_ROWS == 3072 or EXTRA_ROWS == 4095 or EXTRA_ROWS == 4096:\n        lane = raw_pid & 7\n        quotient = raw_pid >> 3\n        main_m = (lane >> 1) * 4 + (quotient & 3)\n        main_n = (lane & 1) * 8 + (quotient >> 2)\n        extra_m = main_m & 7\n        extra_n = main_n * 2 + (main_m >> 3)\n    else:\n        pid = raw_pid % 8 * 32 + raw_pid // 8\n        group_id = pid // 64\n        pid_in_group = pid % 64\n        main_m = group_id * 4 + pid_in_group % 4\n        main_n = pid_in_group // 4\n        extra_m = main_m % 8\n        extra_n = main_n * 2 + main_m // 8\n    if EXTRA_ROWS == 1024:\n        _gemm_composite_tile(x, weight, out, extra_m, extra_n, 4096, 128, 128, 64, 0)\n    elif EXTRA_ROWS == 2048:\n        _gemm_composite_tile(x, weight, out, extra_m, extra_n, 4096, 256, 128, 64, 0)\n    _gemm_composite_tile(x, weight, out, main_m, main_n, 0, 256, 256, 32, 0)\n    if EXTRA_ROWS == 4096:\n        _gemm_composite_tile(x, weight, out, main_m, main_n, 4096, 256, 256, 32, 0)\n    elif EXTRA_ROWS == 4095:\n        _gemm_composite_tile(x, weight, out, main_m, main_n, 4096, 256, 256, 32, 4095)\n    elif EXTRA_ROWS == 3072:\n        _gemm_composite_tile(x, weight, out, extra_m, extra_n, 4096, 256, 128, 64, 0)\n        _gemm_composite_tile(x, weight, out, extra_m, extra_n, 6144, 128, 128, 64, 0)\n    elif EXTRA_ROWS != 1024 and EXTRA_ROWS != 2048:\n        _gemm_composite_tile(x, weight, out, extra_m, extra_n, 4096, EXTRA_ROWS // 8, 128, 64, 0)\n\n\ndef _launch_composite(x, weight, out, extra_rows):\n    _gemm_composite_kernel[256,](\n        x,\n        weight,\n        out,\n        EXTRA_ROWS=extra_rows,\n        num_warps=8,\n        num_stages=3,\n        waves_per_eu=1 if extra_rows in (2048, 4095, 4096) else 0,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=((\"amdgpu-sched-strategy\", \"iterative-ilp\"), (\"amdgpu-agpr-alloc\", \"0,0\")),\n    )\n\n\ndef project_m6144(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and (n, k, weight_k) == (4096, 1024, 1024)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert x.device == weight.device\n    assert (block_m, block_n, block_k) == (64, 128, 32)\n    _launch_composite(x, weight, out, m - 4096)\n\n\n_WAVE_4096 = dict(\n    block_m=256,\n    block_n=256,\n    block_k=32,\n    num_stages=3,\n    use_ilp=True,\n    use_agpr=True,\n    store_cache=\".wt\",\n    store_splits=4,\n)\n\n\n@triton.jit\ndef _store_accumulator_m4097(\n    out,\n    acc,\n    pid_m,\n    offs_n,\n    ROWS: tl.constexpr,\n    ROW_OFFSET: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    STORE_SPLITS: tl.constexpr,\n    MASK_M: tl.constexpr,\n    STORE_CACHE: tl.constexpr,\n):\n    FIRST_MASK: tl.constexpr = MASK_M and (not (ROWS == 4095 and BLOCK_M == 256))\n    acc = tl.reshape(acc, (2, BLOCK_M // 2, BLOCK_N))\n    acc = tl.permute(acc, (1, 2, 0))\n    half0, half1 = tl.split(acc)\n    if STORE_SPLITS == 8:\n        half0 = tl.reshape(half0, (2, BLOCK_M // 4, BLOCK_N))\n        half0 = tl.permute(half0, (1, 2, 0))\n        quarter0, quarter1 = tl.split(half0)\n        half1 = tl.reshape(half1, (2, BLOCK_M // 4, BLOCK_N))\n        half1 = tl.permute(half1, (1, 2, 0))\n        quarter2, quarter3 = tl.split(half1)\n        quarter0 = tl.reshape(quarter0, (2, BLOCK_M // 8, BLOCK_N))\n        quarter0 = tl.permute(quarter0, (1, 2, 0))\n        acc0, acc1 = tl.split(quarter0)\n        store_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 8)\n        out_ptrs = out + (ROW_OFFSET + store_m)[:, None] * 4096 + offs_n[None, :]\n        _store_slice(out_ptrs, acc0, store_m, ROWS, 0, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc1, store_m, ROWS, BLOCK_M // 8, FIRST_MASK, STORE_CACHE)\n        quarter1 = tl.reshape(quarter1, (2, BLOCK_M // 8, BLOCK_N))\n        quarter1 = tl.permute(quarter1, (1, 2, 0))\n        acc2, acc3 = tl.split(quarter1)\n        _store_slice(out_ptrs, acc2, store_m, ROWS, BLOCK_M // 4, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc3, store_m, ROWS, 3 * BLOCK_M // 8, FIRST_MASK, STORE_CACHE)\n        quarter2 = tl.reshape(quarter2, (2, BLOCK_M // 8, BLOCK_N))\n        quarter2 = tl.permute(quarter2, (1, 2, 0))\n        acc4, acc5 = tl.split(quarter2)\n        _store_slice(out_ptrs, acc4, store_m, ROWS, BLOCK_M // 2, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc5, store_m, ROWS, 5 * BLOCK_M // 8, FIRST_MASK, STORE_CACHE)\n        quarter3 = tl.reshape(quarter3, (2, BLOCK_M // 8, BLOCK_N))\n        quarter3 = tl.permute(quarter3, (1, 2, 0))\n        acc6, acc7 = tl.split(quarter3)\n        _store_slice(out_ptrs, acc6, store_m, ROWS, 3 * BLOCK_M // 4, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc7, store_m, ROWS, 7 * BLOCK_M // 8, MASK_M, STORE_CACHE)\n    elif STORE_SPLITS == 4:\n        half0 = tl.reshape(half0, (2, BLOCK_M // 4, BLOCK_N))\n        half0 = tl.permute(half0, (1, 2, 0))\n        acc0, acc1 = tl.split(half0)\n        store_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 4)\n        out_ptrs = out + (ROW_OFFSET + store_m)[:, None] * 4096 + offs_n[None, :]\n        _store_slice(out_ptrs, acc0, store_m, ROWS, 0, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc1, store_m, ROWS, BLOCK_M // 4, FIRST_MASK, STORE_CACHE)\n        half1 = tl.reshape(half1, (2, BLOCK_M // 4, BLOCK_N))\n        half1 = tl.permute(half1, (1, 2, 0))\n        acc2, acc3 = tl.split(half1)\n        _store_slice(out_ptrs, acc2, store_m, ROWS, BLOCK_M // 2, FIRST_MASK, STORE_CACHE)\n        _store_slice(out_ptrs, acc3, store_m, ROWS, 3 * BLOCK_M // 4, MASK_M, STORE_CACHE)\n    else:\n        store_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M // 2)\n        out_ptrs = out + (ROW_OFFSET + store_m)[:, None] * 4096 + offs_n[None, :]\n        _store_slice(out_ptrs, half0, store_m, ROWS, 0, MASK_M, STORE_CACHE)\n        _store_slice(out_ptrs, half1, store_m, ROWS, BLOCK_M // 2, MASK_M, STORE_CACHE)\n\n\n@triton.jit\ndef _gemm_kernel(\n    x,\n    weight,\n    out,\n    ROWS: tl.constexpr,\n    ROW_OFFSET: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    GRID_M: tl.constexpr,\n    GROUP_M: tl.constexpr,\n    UNSIGNED_PID: tl.constexpr,\n    BITWISE_PID: tl.constexpr,\n    ADD_ONE_ROW: tl.constexpr,\n    STORE_SPLITS: tl.constexpr,\n    STORE_CACHE: tl.constexpr,\n):\n    EVEN_M: tl.constexpr = ROWS % BLOCK_M == 0\n    REMAP_M: tl.constexpr = ROWS % BLOCK_M >= BLOCK_M // 2\n    FULL_GROUPS: tl.constexpr = GRID_M % GROUP_M == 0\n    grid_n: tl.constexpr = 4096 // BLOCK_N\n    raw_pid = tl.program_id(0)\n    if BITWISE_PID:\n        lane = raw_pid.to(tl.uint32) & 7\n        quotient = raw_pid.to(tl.uint32) >> 3\n        pid_m = quotient & 7\n        pid_n = lane * 4 + (quotient >> 3)\n    else:\n        pid = raw_pid\n        if UNSIGNED_PID:\n            pid = pid.to(tl.uint32)\n        programs_per_xcd: tl.constexpr = GRID_M * grid_n // 8\n        pid = pid % 8 * programs_per_xcd + pid // 8\n        group_width: tl.constexpr = GROUP_M * grid_n\n        group_id = pid // group_width\n        first_m = group_id * GROUP_M\n        pid_in_group = pid % group_width\n        if FULL_GROUPS:\n            pid_m = first_m + pid_in_group % GROUP_M\n            pid_n = pid_in_group // GROUP_M\n        else:\n            group_m = tl.minimum(GRID_M - first_m, GROUP_M)\n            pid_m = first_m + pid_in_group % group_m\n            pid_n = pid_in_group // group_m\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    offs_k = tl.arange(0, BLOCK_K)\n    offs_n = tl.max_contiguous(tl.multiple_of(offs_n, BLOCK_N), BLOCK_N)\n    if EVEN_M or not REMAP_M:\n        load_m = offs_m\n    else:\n        load_m = tl.where(offs_m < ROWS, offs_m, 0)\n    x_ptrs = x + (ROW_OFFSET + load_m)[:, None] * 1024 + offs_k[None, :]\n    w_ptrs = weight + offs_n[None, :] * 1024 + offs_k[:, None]\n    acc = tl.zeros((BLOCK_M, BLOCK_N), tl.float32)\n    for _ in range(0, 1024, BLOCK_K):\n        if EVEN_M or REMAP_M:\n            x_tile = tl.load(x_ptrs)\n        else:\n            x_tile = tl.load(x_ptrs, mask=offs_m[:, None] < ROWS, other=0.0)\n        acc = tl.dot(x_tile, tl.load(w_ptrs), acc)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    _store_accumulator_m4097(\n        out,\n        acc,\n        pid_m,\n        offs_n,\n        ROWS,\n        ROW_OFFSET,\n        BLOCK_M,\n        BLOCK_N,\n        STORE_SPLITS,\n        not EVEN_M,\n        STORE_CACHE,\n    )\n    if ADD_ONE_ROW:\n        _store_extra_row(x, weight, out, pid_m, pid_n, ROWS, ROW_OFFSET, BLOCK_N)\n\n\ndef _launch_segment(\n    x,\n    weight,\n    out,\n    rows,\n    *,\n    block_m,\n    block_n,\n    block_k=64,\n    num_warps=8,\n    group_m=4,\n    num_stages=2,\n    waves_per_eu=0,\n    use_ilp=False,\n    use_agpr=False,\n    unsigned_pid=False,\n    bitwise_pid=False,\n    add_one_row=False,\n    store_cache=\".cs\",\n    store_splits=2,\n):\n    grid_m = triton.cdiv(rows, block_m)\n    attrs = ()\n    if use_ilp:\n        attrs += ((\"amdgpu-sched-strategy\", \"iterative-ilp\"),)\n    if use_agpr:\n        attrs += ((\"amdgpu-agpr-alloc\", \"0,0\"),)\n    _gemm_kernel[grid_m * (4096 // block_n),](\n        x,\n        weight,\n        out,\n        ROWS=rows,\n        ROW_OFFSET=0,\n        BLOCK_M=block_m,\n        BLOCK_N=block_n,\n        BLOCK_K=block_k,\n        GRID_M=grid_m,\n        GROUP_M=group_m,\n        UNSIGNED_PID=unsigned_pid,\n        BITWISE_PID=bitwise_pid,\n        ADD_ONE_ROW=add_one_row,\n        STORE_SPLITS=store_splits,\n        STORE_CACHE=store_cache,\n        num_warps=num_warps,\n        num_stages=num_stages,\n        waves_per_eu=waves_per_eu,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=attrs,\n    )\n\n\ndef _launch_4096_wave(x, weight, out, *, add_one_row=False):\n    _launch_segment(x, weight, out, 4096, add_one_row=add_one_row, waves_per_eu=1, **_WAVE_4096)\n\n\ndef project_m4097(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and (n, k, weight_k) == (4096, 1024, 1024)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert x.device == weight.device\n    assert (block_m, block_n, block_k) == (64, 128, 32)\n    _launch_4096_wave(x, weight, out, add_one_row=m == 4097)\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    4097: project_m4097,\n    6144: project_m6144,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}

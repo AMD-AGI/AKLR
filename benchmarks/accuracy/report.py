@@ -299,13 +299,17 @@ def entry(item: dict, results: dict | None, run_url: str | None, reference: dict
         return row
     run = results["run"]
     built = judge.build_reference(results, run_url)
-    # A reference judges only the run whose reference key it was built for: a failed rebuild leaves the
-    # previous key's reference published, and a re-render passes it here.
+    # A reference judges only the run whose reference key it was built for, on the weights' revision it
+    # served: a failed rebuild leaves the previous key's reference published, and a re-render passes it here.
+    revision = (run.get("weights") or {}).get("revision")
     used = next(
         (
             candidate
             for candidate in (built, reference)
-            if candidate and candidate.get("complete") and candidate.get("key") == run.get("reference_key")
+            if candidate
+            and candidate.get("complete")
+            and candidate.get("key") == run.get("reference_key")
+            and (candidate.get("weights") or {}).get("revision") == revision
         ),
         None,
     )

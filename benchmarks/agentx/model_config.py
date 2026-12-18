@@ -167,9 +167,13 @@ def _only(selected: list[str], kind: str, flag: str, scope: str) -> str:
 
 
 def model_config(
-    config: dict, model_id: str | None = None, target_id: str | None = None, framework_id: str | None = None
+    config: dict,
+    model_id: str | None = None,
+    target_id: str | None = None,
+    framework_id: str | None = None,
+    pinned: bool = True,
 ) -> dict:
-    """Merge model settings with one target and one serving framework."""
+    """Merge model settings with one target and one serving framework; ``pinned``: the weights need a revision."""
     selected = select_models(config, model_id if model_id is not None else "all")
     if len(selected) != 1:
         raise ConfigError("select exactly one model with --model")
@@ -198,7 +202,7 @@ def model_config(
             raise ConfigError(
                 f"models.{model_id}.family must name its recipes/ directory: 1–64 letters, digits, '_' or '-'"
             )
-        for field in ("repo", "revision"):
+        for field in ("repo", "revision") if pinned else ("repo",):
             if not entry["weights"].get(field):
                 raise ConfigError(f"models.{model_id}.weights.{field} is required")
         aiter = serving.get("aiter", "image")

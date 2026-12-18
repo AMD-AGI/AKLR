@@ -25,7 +25,7 @@ from .contract import (
     HC_LOWRANK,
     HIDDEN,
     INDEX_ROWS,
-    INTER,
+    INTERS,
     NGRAM_DIM,
     QKV_ROWS,
 )
@@ -220,7 +220,12 @@ def moe_reasons(experts) -> list[str]:
     if activation not in (None, "silu"):
         # SiTU reorders w13 into AITER's gate / up interleaved layout
         reasons.append(f"expert activation {activation!r}, the kernel runs silu")
-    E, IP = N_EXPERTS + 1, INTER
+    # the intermediate size as SGLang stores it (w2's K): padded to aiter's 768, or 640 (SGLANG_AITER_K3_OPT=1)
+    w2 = _get(experts, "w2_weight")
+    IP = w2.shape[-1] * 2 if isinstance(w2, torch.Tensor) and w2.dim() == 3 else INTERS[0]
+    if IP not in INTERS:
+        IP = INTERS[0]
+    E = N_EXPERTS + 1
     for name, shape in (
         ("w13_weight", (E, 2 * IP, HIDDEN // 2)),
         ("w2_weight", (E, HIDDEN, IP // 2)),

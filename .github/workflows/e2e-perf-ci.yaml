@@ -213,6 +213,8 @@ jobs:
       TARGET_ID: ${{ matrix.target }}
       FRAMEWORK_ID: ${{ matrix.framework }}
       E2E_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
+      # Crusoe's shared HF hub cache (`module load hfc`), read-only on every node; `hfc <repo>` requests a model.
+      SAFE_HF_HUB: /mnt/hf_cache
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -228,20 +230,16 @@ jobs:
           name: e2e-plan
           path: ${{ runner.temp }}/plan
       - name: Hand the group to its SaFE workload
-        env:
-          HF_HUB_DIR: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
         run: |
-          : "${HF_HUB_DIR:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
           plan=$RUNNER_TEMP/plan/$E2E_GROUP
           {
             echo "IMAGE=$(jq -er '.image.run' "$plan/plan.json")"
             echo "E2E_AITER=$(jq -er '.recipe.aiter // "image"' "$plan/plan.json")"
-            echo "E2E_HF_HUB=$HF_HUB_DIR"
             echo "E2E_PLAN=$(base64 -w0 "$plan/plan.json")"
             echo "E2E_EXECUTION=$(base64 -w0 "$plan/execution.json")"
           } >> "$GITHUB_ENV"
       # The pod checks out this commit, installs AKLR into the image as it ships and measures as the Docker
-      # launcher's container does, reading the weights from the workspace storage, mounted read-only.
+      # launcher's container does, reading the weights from the node's HF hub cache, mounted as a host path.
       - name: Measure one group on SaFE, AKLR off then on
         id: safe
         working-directory: .
@@ -249,7 +247,7 @@ jobs:
         env:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: sweep-${{ matrix.job_index }}
-          SAFE_WORKSPACE_STORAGE: readonly
+          SAFE_HOSTPATH: ${{ env.SAFE_HF_HUB }}
           # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
           SAFE_WORKSPACE: crusoe-hyperloom-cicd
           # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
@@ -258,7 +256,7 @@ jobs:
           # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node.
           SAFE_MEMORY: 1900Gi
           PASS_ENV: >-
-            GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_AITER E2E_HF_HUB E2E_PLAN E2E_EXECUTION
+            GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_AITER SAFE_HF_HUB E2E_PLAN E2E_EXECUTION
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -278,7 +276,7 @@ jobs:
           dirty=false
           [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
           export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
-            HF_HUB_CACHE=$E2E_HF_HUB HF_HUB_OFFLINE=1
+            HF_HUB_CACHE=$SAFE_HF_HUB HF_HUB_OFFLINE=1
           scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
