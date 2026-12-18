@@ -248,6 +248,22 @@ def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, t
     assert reads == ["book/cases.md", "book/gemm/small_m.md"]
 
 
+def test_a_codex_round_adds_its_turns_to_the_spend(workspace: Path, monkeypatch):
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            Path(kernel_path).write_text(FASTER)
+            usage.add_usage({"input_tokens": 100, "output_tokens": 10}, label="codex")
+            return "halved the tiles"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["kept"] == 1 and _result(ran.output)["llm_usage"]["input_tokens"] == 100
+
+
 def test_each_skill_md_is_in_every_round_s_program(workspace: Path, scripted, tmp_path: Path):
     edits, seen = scripted
     edits += [None]

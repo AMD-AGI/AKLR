@@ -172,6 +172,10 @@ class ToolInputs:
                 self.texts.extend(value for value in given.values() if isinstance(value, str))
         return self.usage.add_from_message(message)
 
+    def __getattr__(self, name: str):
+        """The rest of the run's usage as it is: Codex adds each turn with ``add_usage``."""
+        return getattr(self.usage, name)
+
 
 class RoundAgent:
     """The engine's flat agent, given the round's card, the operator's messages and its lesson file first; what it
