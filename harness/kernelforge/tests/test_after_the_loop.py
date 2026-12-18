@@ -84,6 +84,14 @@ def test_finalize_discards_a_review_that_breaks_the_kernel(finished: Path, revie
     assert (finished / "kernel.py").read_text() == FASTER
 
 
+def test_finalize_discards_a_review_one_percent_slower_than_the_best(finished: Path, review):
+    review.append('TIMES = {"m=8": 0.505, "m=16": 1.01}\nCORRECT = True\n')
+    ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(finished)])
+    assert ran.exit_code == 0, ran.output
+    assert "not kept: the reviewed kernel is slower than the best" in ran.output
+    assert (finished / "kernel.py").read_text() == FASTER
+
+
 def test_finalize_refuses_a_campaign_that_kept_nothing(workspace: Path, scripted):  # noqa: F811
     edits, _ = scripted
     edits += [SLOWER_THAN_START]

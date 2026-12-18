@@ -294,6 +294,11 @@ def _bound(scores: list[float], sign: int) -> float:
     return statistics.fmean(scores) + sign * spread
 
 
+def bounds(scores: list[float]) -> tuple[float, float]:
+    """The one-sided 95% lower and upper bounds on the mean of two or more pairs' scores."""
+    return _bound(scores, -1), _bound(scores, 1)
+
+
 def _run(driver: Path, *, warmup: int, iters: int, deadline: float, timeout: float) -> dict[str, float]:
     """``time_once``, in a fresh process again where it fails, ARM_RUNS runs in all; none starts past ``deadline``."""
     for run in range(1, ARM_RUNS + 1):
@@ -338,18 +343,30 @@ def null_floor(driver: Path, *, rng, **run) -> float:
     return max(0.0, _bound(pairs, 1) - 1.0)
 
 
+def measure_pairs(first: Path, second: Path, *, pairs: int, more, rng, **run):
+    """``first`` timed beside ``second``: ``pairs`` pairs (at least 2), then one at a time, up to MAX_PAIRS, while
+    ``more(scores)``. Each kernel's runs and each pair's score, as ``_pair`` gives them."""
+    runs_a, runs_b, scores = [], [], []
+    while len(scores) < max(pairs, 2) or (len(scores) < MAX_PAIRS and more(scores)):
+        a, b, score = _pair(first, second, rng, **run)
+        runs_a.append(a)
+        runs_b.append(b)
+        scores.append(score)
+    return runs_a, runs_b, scores
+
+
 def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, rng, **run) -> dict:
     """``candidate`` timed beside ``incumbent``, ``pairs`` pairs (at least 2) and more while the mean clears the
     margin, 1 + max(``floor``, MIN_MARGIN), and the lower bound does not: kept where the lower bound clears it."""
     margin = 1.0 + max(floor, MIN_MARGIN)
-    runs_c, runs_i, scores = [], [], []
-    while len(scores) < max(pairs, 2) or (
-        len(scores) < MAX_PAIRS and statistics.fmean(scores) >= margin > _bound(scores, -1)
-    ):
-        c, i, score = _pair(candidate, incumbent, rng, **run)
-        runs_c.append(c)
-        runs_i.append(i)
-        scores.append(score)
+    runs_c, runs_i, scores = measure_pairs(
+        candidate,
+        incumbent,
+        pairs=pairs,
+        more=lambda scores: statistics.fmean(scores) >= margin > _bound(scores, -1),
+        rng=rng,
+        **run,
+    )
     lower = _bound(scores, -1)
     return {
         "candidate": median_cases(runs_c),

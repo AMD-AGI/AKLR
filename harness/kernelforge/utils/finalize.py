@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import ast
 import json
+import random
 import re
 import shlex
+import statistics
 import subprocess
 import time
 from dataclasses import dataclass
@@ -23,14 +25,15 @@ from kernelforge.utils.ablation import MIN_FLOOR, load_ablation, pricing_text
 from kernelforge.utils.agent_session import AgentRuntime, run_session
 from kernelforge.utils.campaign import Campaign, read_json, write_atomic
 from kernelforge.utils.timing import (
+    MAX_PAIRS,
+    MIN_MARGIN,
     TimingError,
+    bounds,
     checkout_tree,
     git,
-    load_anchor,
-    mean_case_speedup,
+    measure_pairs,
     run_driver,
     run_git,
-    time_pairs,
     tree_of,
 )
 
@@ -186,7 +189,13 @@ class _Delivery:
         self.driver = self.record["driver"]
         self.files = tuple(self.record["source_files"])
         self.ablation = load_ablation(campaign.root, self.best_kept)
-        self.floor = float(self.ablation.get("noise_floor") or MIN_FLOOR)
+        # The campaign's own A-vs-A noise when its candidates were timed in pairs, else the ablation's.
+        measured = read_json(campaign.state / "noise_floor.json").get("floor")
+        self.floor = (
+            max(float(measured), MIN_MARGIN)
+            if measured is not None
+            else float(self.ablation.get("noise_floor") or MIN_FLOOR)
+        )
         self.report: dict = {
             "base": self.base,
             "best": self.head,
@@ -283,27 +292,33 @@ class _Delivery:
         return passed, summary
 
     def _time(self) -> dict:
-        anchor = load_anchor(self.campaign.anchor_file)[1]
+        """The reviewed kernel timed beside the best in pairs, more while the lower bound of best time over reviewed
+        time sits under 1 - floor: slower only when the upper bound does too."""
         best = checkout_tree(self.workspace, self.head, self.campaign.state / "trees") / self.driver
-        deadline = time.monotonic() + self.options.timeout_sec * 2 * self.options.pairs
+        margin = 1.0 - self.floor
         try:
-            reviewed, kept = time_pairs(
+            _, _, scores = measure_pairs(
                 self.workspace / self.driver,
                 best,
                 pairs=self.options.pairs,
+                more=lambda scores: bounds(scores)[0] < margin,
+                rng=random.Random(f"{self.head}:review"),
+                names=("the reviewed kernel", "the best kernel"),
                 warmup=10,
                 iters=30,
-                deadline=deadline,
+                deadline=time.monotonic() + self.options.timeout_sec * 2 * MAX_PAIRS,
                 timeout=self.options.timeout_sec,
             )
-            ratio = mean_case_speedup(anchor, reviewed) / mean_case_speedup(anchor, kept)
         except (TimingError, ValueError) as error:
             return {"pairs": self.options.pairs, "failure": str(error)[-500:], "slower": None}
+        lower, upper = bounds(scores)
         return {
-            "pairs": self.options.pairs,
-            "ratio": ratio,
+            "pairs": len(scores),
+            "ratio": statistics.fmean(scores),
+            "lower": lower,
+            "upper": upper,
             "floor": self.floor,
-            "slower": ratio < 1.0 - self.floor,
+            "slower": upper < margin,
         }
 
     def _gate(self) -> None:
@@ -359,8 +374,8 @@ class _Delivery:
         timing = gates.get("timing") or {}
         if "ratio" in timing:
             lines.append(
-                f"Timed beside the best in {timing['pairs']} pairs: reviewed/best score {timing['ratio']:.4f}, "
-                f"noise floor {timing['floor']:.2%}."
+                f"Timed beside the best in {timing['pairs']} pairs: reviewed/best score {timing['ratio']:.4f} "
+                f"[{timing['lower']:.4f}, {timing['upper']:.4f}], noise floor {timing['floor']:.2%}."
             )
         left = (self.report["review"]["rounds"] or [{}])[-1].get("lint") or {}
         lines += [f"Lint: {len(left)} command(s) failing." if left else "Lint: clean.", ""]
@@ -445,8 +460,8 @@ def render_finalize_md(report: dict) -> str:
     timing = gates.get("timing") or {}
     if "ratio" in timing:
         lines += [
-            f"Timed beside the best in {timing['pairs']} pairs: reviewed/best score {timing['ratio']:.4f}, "
-            f"noise floor {timing['floor']:.2%}.",
+            f"Timed beside the best in {timing['pairs']} pairs: reviewed/best score {timing['ratio']:.4f} "
+            f"[{timing['lower']:.4f}, {timing['upper']:.4f}], noise floor {timing['floor']:.2%}.",
             "",
         ]
     for entry in (report.get("review") or {}).get("rounds", []):
