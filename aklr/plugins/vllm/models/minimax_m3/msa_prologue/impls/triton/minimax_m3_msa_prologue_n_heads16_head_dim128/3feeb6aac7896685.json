@@ -1,0 +1,289 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_msa_prologue_n_heads16_head_dim128",
+  "contract_id": "minimax_m3_msa_prologue@1.0",
+  "description": "MiniMax-M3's MSA prologue (MiniMaxM3SparseAttention.forward's AITER path): row r of qkv holds n_heads query heads, then the key, the value, the index query and the index key, head_dim wide each. Each query head, the key, the index query and the index key is Gemma RMS-normed in float32 (x * rsqrt(mean(x^2) + eps) * (1 + weight), its own weight), then its first 64 features NeoX-rotated by the row's position p = positions[r]: features i and i + 32 (i < 32) by cos = cos_sin_cache[p, i] and sin = cos_sin_cache[p, 32 + i], the rest unrotated; each is rounded once to bf16. q and index_q take the queries; index_q is the bf16 index query in e4m3 at unit scale. The key and the value (qkv's, unnormed) go to the KV cache in e4m3, each its bf16 divided by its scale (k_scale, v_scale): slot s = slot_mapping[r] (vLLM's page-16 slot) is token t = s % 256 of block b = s // 256, t < 128; the key goes to kv_cache[b, 0], its bytes as [page, head_dim // 16, 16, 16], at [t // 16, d // 16, t % 16, d % 16], the value to kv_cache[b, 1], its bytes as [page, head_dim, 16], at [t // 16, d, t % 16]. The index key goes to index_k_cache[j // 128, j % 128] in e4m3 at unit scale, j = index_slot_mapping[r]. A negative slot writes nothing. An e4m3 conversion rounds to nearest even, and a magnitude above 464 becomes NaN (AITER's conversion does not saturate). Every other cache entry keeps its value.",
+  "op_type": "msa_prologue",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, padding rows included."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank: MiniMax-M3's 64 over the TP size."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Width of a query, key, value and index head."
+    },
+    "qkv_width": {
+      "type": "const",
+      "value": 2560,
+      "description": "A row of the fused projection: the query heads, the key, the value, the index query and the index key."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary table: positions it covers."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "128-token blocks of the KV cache, each a block of keys and one of values."
+    },
+    "n_index_blocks": {
+      "type": "var",
+      "description": "128-token blocks of the index cache."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "qkv": {
+      "shape": [
+        "n_tokens",
+        "qkv_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's fused projection: the query heads, the key, the value, the index query and key."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The query heads' norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The key's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "index_q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index query's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "index_k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index key's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary table: a position's 32 cosines, then its sines."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each row's position."
+    },
+    "slot_mapping": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "half_run_slots",
+        "hi": "n_blocks * 256 - 1",
+        "run": 128
+      },
+      "description": "Each row's KV-cache slot in 16-token pages (vLLM's page-16 slot mapping: a block's keys, then its values, are its pages); negative: none. Drawn distinct, among the key pages, as vLLM's are."
+    },
+    "index_slot_mapping": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_index_blocks * 128 - 1",
+        "distinct": true
+      },
+      "description": "Each row's index-cache slot (vLLM's index cache group); negative: none. Drawn distinct."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_blocks",
+        2,
+        128,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The KV cache (vLLM's, its blocks' keys then values, AITER's shuffled page-16 layout): a block's keys 16 tokens a page, 16 features at a time; its values 16 tokens a page, a feature's together."
+    },
+    "index_k_cache": {
+      "shape": [
+        "n_index_blocks",
+        128,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index keys, 128 tokens a block."
+    },
+    "k_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The key's quantization scale: the cache holds key / k_scale."
+    },
+    "v_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The value's quantization scale: the cache holds value / v_scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The RMSNorms' epsilon (MiniMax-M3's rms_norm_eps)."
+    }
+  },
+  "outputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's query heads, normed and RoPE'd."
+    },
+    "index_q": {
+      "shape": [
+        "n_tokens",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each row's index query, normed and RoPE'd, in the index cache's e4m3."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MiniMax-M3's MSA prologue at 1, 2, 4 and 8 decode rows.\nOne TP4 rank of MiniMax-M3 (16 query heads, one KV head and one index head, 128 wide) on vLLM's AITER sparse\nattend: each query head, the key, the index query and the index key Gemma RMS-normed and NeoX-rotated (64 features),\nrounded to bf16; the key and the value written to the fp8 KV cache in AITER's shuffled page-16 layout at their static\nscales, the index key to the fp8 index cache and the index query to an fp8 buffer, both at unit scale (vLLM's\nindexer_kv_dtype fp8). An e4m3 conversion turns a magnitude above 464 into NaN, as AITER's does.\n\nPorted from artemis src/kernel_packs/gfx950/minimax_m3/tp4/sparse_attention_prologue/sparse_norm_rope_cache_decode_m1_m2_m4_m8.py (origin/main ba940659), its index cache and index query bf16 there.\n\nKernel notes: Single-launch MI355 sparse prologue, with shape tuning separate from math.\n\nEach wave owns a query group or one auxiliary role (K, V, index-Q, index-K).\nThe four schedules below also describe physical kernel-argument order: this\nmatters at decode latency, but must not change the numerical implementation.\nAll positions, slots, scales, and other tensor contents remain replay-live.\n\"\"\"\nimport math\nfrom collections import namedtuple\nfrom typing import NamedTuple\n\nimport torch\nfrom triton import constexpr_function\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _unit_fp8(value):\n    \"\"\"An index query or key in vLLM's fp8 index cache: its bf16 value in e4m3 at unit scale, a magnitude above 464\n    NaN (e4m3fn does not saturate, as AITER's conversion).\"\"\"\n    value = value.to(gl.float32)\n    return gl.where(gl.abs(value) > 464.0, float(\"nan\"), value)\n\n\nclass _Memory(NamedTuple):\n    cache: str\n    rope_buffer: bool = False\n    weight_buffer: bool = False\n\n\nclass _Schedule(NamedTuple):\n    group: int\n    pairs: int  # leading two-head query waves; remaining heads are singletons\n    grid: int  # 0: role/token; 1: token/role; 2: flattened role/token\n    aux_first: bool\n    aux_order: tuple[int, int, int, int]  # positions of K, V, index-Q, index-K\n    memory: _Memory\n    abi: str\n    rotation: int = 0\n\n\n# This is the only shape-specific policy table. The ABI names become fields\n# of a pointer-only namedtuple, so host packing and device unpacking cannot drift.\n_SCHEDULES = {\n    1: _Schedule(1, 0, 0, True, (2, 0, 3, 1),\n                 _Memory(\"\", rope_buffer=True),\n                 \"QW TABLE POS KW KC VC IC IQ IQW IKW SLOTS ISLOTS KS VS QKV Q\",\n                 rotation=3),\n    2: _Schedule(1, 0, 1, True, (1, 0, 2, 3), _Memory(\".cg\"),\n                 \"KW KS KC SLOTS QW Q QKV POS TABLE VS VC IQW IKW IQ IC ISLOTS\"),\n    4: _Schedule(1, 1, 2, True, (0, 2, 3, 1),\n                 _Memory(\"\", rope_buffer=True, weight_buffer=True),\n                 \"VS VC KW KS KC SLOTS QKV POS TABLE QW Q IQW IKW IQ IC ISLOTS\"),\n    8: _Schedule(4, 0, 0, False, (0, 2, 1, 3), _Memory(\".ca\"),\n                 \"POS TABLE QW KW IQW IKW SLOTS ISLOTS KS VS Q KC VC IC IQ QKV\"),\n}\n_ARGUMENTS = {m: namedtuple(f\"_Arguments{m}\", s.abi) for m, s in _SCHEDULES.items()}\n\n\n@constexpr_function\ndef _head_layout(group):\n    \"\"\"Keep the NeoX pair (column bit 5) in registers at every group size.\"\"\"\n    if group == 1:\n        regs = [[0, 32]]\n        lanes = [[0, c] for c in (1, 2, 4, 8, 16, 64)]\n    elif group == 2:\n        regs = [[0, 32], [0, 64]]\n        lanes = [[0, c] for c in (1, 2, 4, 8, 16)] + [[1, 0]]\n    else:\n        regs = [[0, 1], [0, 32], [0, 64]]\n        lanes = [[0, c] for c in (2, 4, 8, 16)] + [[1, 0], [2, 0]]\n    return gl.DistributedLinearLayout(regs, lanes, [], [], [group, 128])\n\n\n@gluon.jit\ndef _read(ptr, off, USE_BUFFER: gl.constexpr, CACHE: gl.constexpr):\n    if USE_BUFFER:\n        return buffer_load(ptr, off.to(gl.int32), cache=CACHE)\n    else:\n        return gl.load(ptr + off, cache_modifier=CACHE)\n\n\n@gluon.jit\ndef _norm_rope(A, WEIGHT, token, first_head,\n               EPS: gl.constexpr, GROUP: gl.constexpr, LAYOUT: gl.constexpr,\n               NARROW_POS: gl.constexpr, P: gl.constexpr):\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, LAYOUT))\n    head = first_head + gl.arange(0, GROUP, layout=gl.SliceLayout(1, LAYOUT))\n    position64 = gl.load(A.POS + token, cache_modifier=P.cache)\n    position = position64.to(gl.uint32) if NARROW_POS else position64\n    value = _read(A.QKV, token * 2560 + head[:, None] * 128 + col[None, :],\n                  False, \".cg\").to(gl.float32)\n    # M4 benefits from bounded addressing for these small, reusable vectors.\n    weight = _read(WEIGHT, col, P.weight_buffer, P.cache).to(gl.float32)\n    cosine = _read(A.TABLE, position * 64 + col % 32, P.rope_buffer and NARROW_POS, P.cache).to(gl.float32)\n    sine = _read(A.TABLE, position * 64 + 32 + col % 32, P.rope_buffer and NARROW_POS, P.cache).to(gl.float32)\n    inv = gl.rsqrt(gl.sum(value * value, 1) / 128.0 + EPS)\n    norm = value * inv[:, None] * (1.0 + weight[None, :])\n    left, right = gl.split(norm.reshape((GROUP, 2, 2, 32)).permute((0, 1, 3, 2)))\n    # Layout bit 5 is register-local: exchanging NeoX partners needs no shuffle.\n    partner = gl.join(right, left).permute((0, 1, 3, 2)).reshape((GROUP, 128))\n    rotated = gl.where(col[None, :] < 32,\n                       norm * cosine[None, :] - partner * sine[None, :],\n                       norm * cosine[None, :] + partner * sine[None, :])\n    return gl.where(col[None, :] < 64, rotated, norm).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _store(dest, offset, result, valid, BUFFER: gl.constexpr):\n    result = gl.convert_layout(result, offset.type.layout).to(dest.dtype.element_ty)\n    valid = gl.full(offset.shape, True, gl.int1, offset.type.layout) & valid\n    if BUFFER:\n        buffer_store(result, dest, offset.to(gl.int32), mask=valid, cache=\".wt\")\n    else:\n        gl.store(dest + offset, result, valid, cache_modifier=\".wt\")\n\n\n@gluon.jit\ndef _cache_fp8(result, scale):\n    # The caller has already rounded to BF16. E4M3FN overflows, not saturates.\n    if scale == 1.0:\n        quantized = result.to(gl.float32)\n    else:\n        quantized = gl.div_rn(result.to(gl.float32), scale)\n    return gl.where(gl.abs(quantized) > 464.0, float(\"nan\"), quantized)\n\n\n@gluon.jit\ndef _query(A, token, first_head,\n           EPS: gl.constexpr, GROUP: gl.constexpr, NARROW_POS: gl.constexpr,\n           P: gl.constexpr):\n    LAYOUT: gl.constexpr = _head_layout(GROUP)\n    result = _norm_rope(A, A.QW, token, first_head,\n                        EPS, GROUP, LAYOUT, NARROW_POS, P)\n    qcol = gl.arange(0, 128, layout=gl.SliceLayout(0, LAYOUT))\n    head = first_head + gl.arange(0, GROUP, layout=gl.SliceLayout(1, LAYOUT))\n    offset = token * 2048 + head[:, None] * 128 + qcol[None, :]\n    _store(A.Q, offset, result, True, True)\n\n\n@gluon.jit\ndef _sparse(A, INDEX: gl.constexpr, EPS: gl.constexpr,\n            NARROW_SLOTS: gl.constexpr, NARROW_POS: gl.constexpr,\n            M: gl.constexpr, S: gl.constexpr):\n    P: gl.constexpr = S.memory\n    AUX_LAYOUT: gl.constexpr = _head_layout(1)\n    if S.grid == 2:\n        linear = gl.program_id(0).to(gl.uint32)\n        token = linear % M\n        pid = linear // M\n    elif S.grid == 0:\n        token = 0 if M == 1 else gl.program_id(1).to(gl.uint32)\n        pid = gl.program_id(0)\n    else:\n        token = 0 if M == 1 else gl.program_id(0).to(gl.uint32)\n        pid = gl.program_id(1)\n    base: gl.constexpr = 16 - S.pairs if S.pairs else 16 // S.group\n    query_offset: gl.constexpr = (4 if INDEX else 2) if S.aux_first else 0\n    aux_base: gl.constexpr = 0 if S.aux_first else base\n    if S.aux_first:\n        gl.assume(pid >= 0)\n        gl.assume(pid < base + (4 if INDEX else 2))\n    query = pid >= query_offset if S.aux_first else pid < base\n    if query:\n        block = pid - query_offset\n        if S.pairs:\n            if block < S.pairs:\n                _query(A, token, block * 2,\n                       EPS, 2, NARROW_POS, P)\n            else:\n                _query(A, token, block + S.pairs,\n                       EPS, 1, NARROW_POS, P)\n        else:\n            _query(A, token, block * S.group,\n                   EPS, S.group, NARROW_POS, P)\n        return\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, AUX_LAYOUT))\n    if pid == aux_base + S.aux_order[0]:\n        slot64 = gl.load(A.SLOTS + token, cache_modifier=P.cache)\n        slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n        scale = gl.load(A.KS, cache_modifier=P.cache)\n        result = _norm_rope(A, A.KW, token, 16,\n                            EPS, 1, AUX_LAYOUT, NARROW_POS, P)\n        quantized = _cache_fp8(result.reshape((128,)), scale)\n        offset = (slot // 16) * 2048 + col // 16 * 256 + (slot % 16) * 16 + col % 16\n        _store(A.KC, offset, quantized, slot64 >= 0, NARROW_SLOTS)\n        return\n    if pid == aux_base + S.aux_order[1]:\n        slot64 = gl.load(A.SLOTS + token, cache_modifier=P.cache)\n        slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n        scale = gl.load(A.VS, cache_modifier=P.cache)\n        value = _read(A.QKV, token * 2560 + 2176 + col, False, \".cg\")\n        quantized = _cache_fp8(value, scale)\n        offset = (slot // 16) * 2048 + col * 16 + slot % 16\n        _store(A.VC, offset, quantized, slot64 >= 0, NARROW_SLOTS)\n        return\n    if INDEX:\n        if pid == aux_base + S.aux_order[2]:\n            result = _norm_rope(A, A.IQW, token, 18,\n                                EPS, 1, AUX_LAYOUT, NARROW_POS, P)\n            _store(A.IQ, token * 128 + col, _unit_fp8(result.reshape((128,))), True, True)\n            return\n        if pid == aux_base + S.aux_order[3]:\n            slot64 = gl.load(A.ISLOTS + token, cache_modifier=P.cache)\n            slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n            result = _norm_rope(A, A.IKW, token, 19,\n                                EPS, 1, AUX_LAYOUT, NARROW_POS, P)\n            _store(A.IC, slot * 128 + col, _unit_fp8(result.reshape((128,))), slot64 >= 0, NARROW_SLOTS)\n            return\n\n\n@gluon.jit\ndef _single(A, INDEX: gl.constexpr, EPS: gl.constexpr,\n            NARROW_SLOTS: gl.constexpr, NARROW_POS: gl.constexpr,\n            M: gl.constexpr, S: gl.constexpr):\n    \"\"\"M1 uses a uniform branch chain and a rotated, single-axis role grid.\"\"\"\n    P: gl.constexpr = S.memory\n    LAYOUT: gl.constexpr = _head_layout(1)\n    extra: gl.constexpr = 4 if INDEX else 2\n    count: gl.constexpr = 16 + extra\n    pid = gl.program_id(0) + S.rotation\n    pid = gl.where(pid >= count, pid - count, pid)\n    gl.assume(pid >= 0)\n    gl.assume(pid < count)\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, LAYOUT))\n    if pid >= extra:\n        _query(A, 0, pid - extra, EPS, 1, NARROW_POS, P)\n    elif pid == S.aux_order[0]:\n        slot64 = gl.load(A.SLOTS, cache_modifier=P.cache)\n        slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n        scale = gl.load(A.KS, cache_modifier=P.cache)\n        result = _norm_rope(A, A.KW, 0, 16, EPS, 1, LAYOUT, NARROW_POS, P)\n        quantized = _cache_fp8(result.reshape((128,)), scale)\n        offset = (slot // 16) * 2048 + col // 16 * 256 + (slot % 16) * 16 + col % 16\n        _store(A.KC, offset, quantized, slot64 >= 0, NARROW_SLOTS)\n    elif pid == S.aux_order[1]:\n        slot64 = gl.load(A.SLOTS, cache_modifier=P.cache)\n        slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n        scale = gl.load(A.VS, cache_modifier=P.cache)\n        value = _read(A.QKV, 2176 + col, False, \".cg\")\n        quantized = _cache_fp8(value, scale)\n        offset = (slot // 16) * 2048 + col * 16 + slot % 16\n        _store(A.VC, offset, quantized, slot64 >= 0, NARROW_SLOTS)\n    elif INDEX:\n        if pid == S.aux_order[2]:\n            result = _norm_rope(A, A.IQW, 0, 18, EPS, 1, LAYOUT, NARROW_POS, P)\n            _store(A.IQ, col, _unit_fp8(result.reshape((128,))), True, True)\n        else:\n            slot64 = gl.load(A.ISLOTS, cache_modifier=P.cache)\n            slot = slot64.to(gl.uint32) if NARROW_SLOTS else slot64.to(gl.uint64)\n            result = _norm_rope(A, A.IKW, 0, 19, EPS, 1, LAYOUT, NARROW_POS, P)\n            _store(A.IC, slot * 128 + col, _unit_fp8(result.reshape((128,))), slot64 >= 0, NARROW_SLOTS)\n\n\ndef _check_common(qkv, qw, kw, table, positions, num_heads, num_kv_heads, rotary_dim, eps, width):\n    assert qkv.ndim == 2 and qkv.shape[1] == width and qkv.is_contiguous()\n    m = qkv.shape[0]\n    assert m in (1, 2, 4, 8, 16, 32, 64, 128, 256) or 1024 <= m <= 32768\n    assert qkv.dtype is torch.bfloat16\n    assert (num_heads, num_kv_heads, rotary_dim) == (16, 1, 64)\n    assert math.isfinite(eps) and eps > 0\n    for weight in (qw, kw):\n        assert weight.shape == (128,) and weight.is_contiguous() and weight.dtype is qkv.dtype\n    assert positions.ndim == 1 and positions.numel() >= m and positions.is_contiguous()\n    assert positions.dtype is torch.int64\n    assert table.ndim == 2 and table.shape[1] == 64 and table.is_contiguous()\n    assert table.dtype is qkv.dtype\n    assert all(t.device == qkv.device for t in (qw, kw, table, positions))\n\n\ndef sparse_attention_prologue(\n    qkv: torch.Tensor,\n    q_norm_weight: torch.Tensor,\n    k_norm_weight: torch.Tensor,\n    cos_sin_cache: torch.Tensor,\n    positions: torch.Tensor,\n    num_heads: int,\n    num_kv_heads: int,\n    rotary_dim: int,\n    eps: float,\n    slot_mapping: torch.Tensor,\n    kv_cache_k: torch.Tensor,\n    kv_cache_v: torch.Tensor,\n    q_out: torch.Tensor,\n    kv_cache_dtype: str,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    index_q_norm_weight: torch.Tensor | None = None,\n    index_k_norm_weight: torch.Tensor | None = None,\n    num_index_heads: int = 0,\n    index_cache: torch.Tensor | None = None,\n    index_q_out: torch.Tensor | None = None,\n    index_slot_mapping: torch.Tensor | None = None,\n    skip_index_branch: bool = False,\n) -> None:\n    _check_common(qkv, q_norm_weight, k_norm_weight, cos_sin_cache, positions,\n                  num_heads, num_kv_heads, rotary_dim, eps, 2560)\n    m = qkv.shape[0]\n    assert num_index_heads == 1 and kv_cache_dtype in (\"fp8\", \"fp8_e4m3\")\n    assert kv_cache_k.ndim == kv_cache_v.ndim == 5\n    assert kv_cache_k.shape[1:] == (1, 8, 16, 16)\n    assert kv_cache_v.shape[1:] == (1, 1, 128, 16)\n    assert kv_cache_k.dtype is kv_cache_v.dtype is torch.float8_e4m3fn\n    assert kv_cache_k.is_contiguous() and kv_cache_v.is_contiguous()\n    assert q_out.shape in ((m, 2048), (m, 16, 128))\n    assert q_out.dtype is qkv.dtype and q_out.is_contiguous()\n    assert slot_mapping.ndim == 1 and slot_mapping.numel() >= m\n    assert slot_mapping.dtype is torch.int64 and slot_mapping.is_contiguous()\n    for scale in (k_scale, v_scale):\n        assert scale is not None and scale.numel() == 1 and scale.dtype is torch.float32\n    if not skip_index_branch:\n        for weight in (index_q_norm_weight, index_k_norm_weight):\n            assert weight is not None and weight.shape == (128,)\n            assert weight.dtype is qkv.dtype and weight.is_contiguous()\n        assert index_cache is not None and index_cache.shape[1:] == (128, 128)\n        assert index_cache.dtype is torch.float8_e4m3fn and index_cache.is_contiguous()\n        assert index_q_out is not None and index_q_out.shape in ((m, 128), (m, 1, 128))\n        assert index_q_out.dtype is torch.float8_e4m3fn and index_q_out.is_contiguous()\n        if index_slot_mapping is None:\n            index_slot_mapping = slot_mapping\n        assert index_slot_mapping.ndim == 1 and index_slot_mapping.numel() >= m\n        assert index_slot_mapping.dtype is torch.int64 and index_slot_mapping.is_contiguous()\n    assert all(t is None or t.device == qkv.device for t in (\n        slot_mapping, kv_cache_k, kv_cache_v, q_out, k_scale, v_scale,\n        index_q_norm_weight, index_k_norm_weight, index_cache, index_q_out, index_slot_mapping))\n    # Buffer offsets are signed 32-bit byte ranges; retain full-width fallbacks.\n    narrow_slots = max(kv_cache_k.numel(), kv_cache_v.numel()) <= 0x7FFFFFFF\n    if not skip_index_branch:\n        narrow_slots = narrow_slots and index_cache.numel() <= 0x7FFFFFFF\n    key = m if m in (1, 2, 4) else 8\n    schedule = _SCHEDULES[key]\n    if skip_index_branch:\n        schedule = schedule._replace(aux_order=(0, 1, 2, 3))\n    blocks = (16 - schedule.pairs if schedule.pairs else 16 // schedule.group)\n    blocks += 2 if skip_index_branch else 4\n    grid = ((blocks * m,) if schedule.grid == 2 else\n            (blocks, m) if schedule.grid == 0 else (m, blocks))\n    buffers = dict(\n        QKV=qkv, QW=q_norm_weight, KW=k_norm_weight, TABLE=cos_sin_cache,\n        POS=positions, SLOTS=slot_mapping, ISLOTS=index_slot_mapping,\n        KC=kv_cache_k, VC=kv_cache_v, IC=index_cache, Q=q_out, IQ=index_q_out,\n        IQW=index_q_norm_weight, IKW=index_k_norm_weight, KS=k_scale, VS=v_scale,\n    )\n    argument_type = _ARGUMENTS[key]\n    args = argument_type(*(buffers[name] for name in argument_type._fields))\n    kernel = _single if m == 1 else _sparse\n    kernel[grid](\n        args, INDEX=not skip_index_branch, EPS=eps,\n        NARROW_SLOTS=narrow_slots, NARROW_POS=cos_sin_cache.numel() * 2 <= 0x7FFFFFFF,\n        M=m, S=schedule,\n        num_warps=1, enable_fp_fusion=True,\n        llvm_fn_attrs=[[\"target-features\", \"-kernarg-preload\"]],\n    )\n\n\ndef run(*, qkv, q_norm_weight, k_norm_weight, index_q_norm_weight, index_k_norm_weight, cos_sin_cache, positions,\n        slot_mapping, index_slot_mapping, kv_cache, index_k_cache, k_scale, v_scale, q, eps, index_q):\n    \"\"\"minimax_m3_msa_prologue's call: AITER's key and value views of kv_cache (16-token pages, a block's 8 value\n    pages after its 8 key pages); q and index_q are the caller's.\"\"\"\n    pages = kv_cache.shape[0] * 16\n    key_view = kv_cache.view(pages, 1, 8, 16, 16)\n    value_view = kv_cache.view(pages, 1, 1, 128, 16)[8:]\n    sparse_attention_prologue(\n        qkv, q_norm_weight, k_norm_weight, cos_sin_cache, positions, q.shape[1], 1, 64, eps, slot_mapping,\n        key_view, value_view, q, \"fp8\", k_scale, v_scale, index_q_norm_weight, index_k_norm_weight, 1,\n        index_k_cache, index_q, index_slot_mapping,\n    )\n"
+      }
+    ]
+  }
+}
