@@ -4,6 +4,7 @@
 # Applies to BoundedCuSeqlensDistribution export additions.
 
 from ._distributions import (
+    BlockTopkDistribution,
     BoundedCuSeqlensDistribution,
     CausalTopkDistribution,
     CuSeqlensDistribution,
@@ -72,6 +73,7 @@ from ._workloads import (
 
 __all__ = [
     "DTYPE_TRAITS",
+    "BlockTopkDistribution",
     "BoundedCuSeqlensDistribution",
     "CausalTopkDistribution",
     "ColumnMajor",

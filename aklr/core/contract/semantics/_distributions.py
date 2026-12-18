@@ -319,6 +319,62 @@ class SparseTopkDistribution(Distribution):
         return bool(((tensor >= -1) & (tensor <= self.hi)).all())
 
 
+class BlockTopkDistribution(Distribution):
+    """Each decode row's selected KV blocks of a context of at most ``hi + 1`` blocks, as a radix
+    top-k leaves them: distinct blocks of [0, hi] in any order, then -1 for none. Drawn as long
+    contexts' rows: distinct blocks of the lower half of [0, hi], which any visible length of the
+    upper half makes valid, as many as the row holds, but every fourth row from row 1 fewer of
+    them (a context of fewer blocks); every 64th row (63, 127, ...), a short context's
+    (VisibleLengthDistribution draws it 0, 1, ..., 7 positions in turn), selects block 0 where
+    that length is not 0, else none. Bit-exact per seed (distinct keys)."""
+
+    kind: Literal["block_topk"] = "block_topk"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        return SparseTopkDistribution(hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        *batch, rows, k = shape
+        half = max(1, (self.hi + 1) // 2)
+        span = min(half, max(2 * k, _SPARSE_TOPK_SPAN))
+        width = min(k, span)
+        base = int(torch.randint(half - span + 1, (), generator=generator))
+        out = torch.full((math.prod(batch), rows, k), -1, dtype=torch.int64)
+        column = torch.arange(span)
+        for start in range(0, rows, _SPARSE_TOPK_ROWS):
+            stop = min(rows, start + _SPARSE_TOPK_ROWS)
+            # float draws tie, and a GPU topk orders tied draws differently call to call:
+            # the column in a key's low digits leaves no two keys of a row equal
+            draws = torch.randint(0, 2**62 // span, (out.shape[0], stop - start, span), generator=generator)
+            keys = draws.mul_(span).add_(column)
+            out[:, start:stop, :width] = keys.topk(width, dim=-1).indices + base
+        row = torch.arange(rows)
+        held = torch.full((out.shape[0], rows), width)
+        if width > 1:
+            fewer = torch.randint(1, width, (out.shape[0], rows), generator=generator)
+            held = torch.where(row % 4 == 1, fewer, held)
+        is_short = row % _SHORT_ROW_PERIOD == _SHORT_ROW_PERIOD - 1
+        short = (row // _SHORT_ROW_PERIOD % _SHORT_LENGTHS > 0).long()
+        held = torch.where(is_short, short, held)
+        out[..., 0] = torch.where(is_short, 0, out[..., 0])
+        out = torch.where(torch.arange(k) < held[..., None], out, -1)
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if not bool(((tensor >= -1) & (tensor <= self.hi)).all()):
+            return False
+        selected = tensor >= 0
+        # no block after a -1: a row's selected blocks come first
+        if bool((selected[..., 1:] & ~selected[..., :-1]).any()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
+
+
 class VisibleLengthDistribution(Distribution):
     """Each row's visible length of a context of at most ``hi`` positions: any of [0, hi]. Drawn as
     long contexts', uniform in the upper half [hi - hi // 2, hi], but every 64th row (63, 127, ...)
@@ -971,6 +1027,7 @@ DistributionUnion = Annotated[
     | IntRangeDistribution
     | CausalTopkDistribution
     | SparseTopkDistribution
+    | BlockTopkDistribution
     | VisibleLengthDistribution
     | ExpertMaskDistribution
     | CuSeqlensDistribution
