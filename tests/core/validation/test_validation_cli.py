@@ -94,3 +94,17 @@ def test_sanitize_and_verify_run_without_a_device(empty_repo, monkeypatch, names
     output = empty_repo / "report"
     assert main(["--validators", names, "--out", str(output)]) == 0
     assert _statuses(output) == [(name, "skipped") for name in names.split(",")]
+
+
+def test_sanitize_and_verify_take_a_worker_limit(empty_repo, monkeypatch):
+    monkeypatch.setattr("torch.cuda.device_count", lambda: 0)
+    output = empty_repo / "report"
+    assert main(["--validators", "sanitize,verify", "--workers", "8", "--out", str(output)]) == 0
+    assert _statuses(output) == [("sanitize", "skipped"), ("verify", "skipped")]
+
+
+def test_a_worker_limit_below_one_is_a_usage_error(empty_repo, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--validators", "sanitize", "--workers", "0", "--out", str(empty_repo / "report")])
+    assert exit_info.value.code == 2
+    assert "--workers must be at least 1" in capsys.readouterr().err

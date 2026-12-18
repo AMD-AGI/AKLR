@@ -56,6 +56,7 @@ class SanitizeRecord:
 @frozen_dataclass
 class SanitizeReport(ValidatorReport, name="sanitize"):
     records: tuple[SanitizeRecord, ...] = ()
+    emulated_workloads: int = 0
     tools: dict[str, str] = Field(default_factory=dict)
     granularities: dict[str, str] = Field(default_factory=dict)
 
@@ -64,6 +65,7 @@ class SanitizeReport(ValidatorReport, name="sanitize"):
         counts = Counter(record.status for record in self.records)
         if counts:
             lines.insert(1, "  " + ", ".join(f"{s} {counts[s]}" for s in get_args(SanitizeStatus)))
+            lines.append(f"  extraction used rocJITsu for {self.emulated_workloads} workloads")
         return lines
 
     def record_blocks(self) -> list[Block]:

@@ -42,3 +42,20 @@ def test_rejects_an_impossible_maximum():
     distribution = BoundedCuSeqlensDistribution(total=4, max_seqlen=4)
     with pytest.raises(ValueError):
         distribution.sample((3,), "int32", torch.Generator())
+
+
+@pytest.mark.parametrize(
+    "total,parts,maximum,seed,offsets,next_draw",
+    [
+        (9, 3, 6, 0, [0, 2, 3, 9], 963),
+        (60, 16, 8, 7, [0, 2, 10, 11, 16, 24, 25, 29, 34, 35, 43, 45, 49, 51, 52, 53, 60], 451),
+        (8193, 5, 2048, 3, [0, 2048, 3947, 4903, 6848, 8193], 981),
+    ],
+)
+def test_a_seed_draws_the_same_partition_and_leaves_the_generator_where_it_did(
+    total, parts, maximum, seed, offsets, next_draw
+):
+    generator = torch.Generator().manual_seed(seed)
+    distribution = BoundedCuSeqlensDistribution(total=total, max_seqlen=maximum)
+    assert distribution.sample((parts + 1,), "int32", generator).tolist() == offsets
+    assert int(torch.randint(0, 1000, (), generator=generator)) == next_draw

@@ -54,6 +54,7 @@ class SanitizeValidator(Validator, name="sanitize"):
         if sanitizers is None:
             sanitizers = [Sanitizer.resolve(name).configured(options) for name in Sanitizer.names()]
         self._sanitizers = tuple(sanitizers)
+        self.requires_capsules = any(tool.granularity == "launch" for tool in self._sanitizers)
         names = [sanitizer.name for sanitizer in self._sanitizers]
         if len(set(names)) != len(names):
             raise ValueError(f"two sanitizers share a name: {', '.join(names)}")
@@ -63,7 +64,11 @@ class SanitizeValidator(Validator, name="sanitize"):
         ordinals = itertools.count()
         lock = threading.Lock()
         checks: dict[Hashable, Future[SanitizeCheckResult]] = {}
-        with ExtractionSession.joined() as session, ThreadPoolExecutor(self._n_workers) as checkers:
+        emulated = set()
+        with (
+            ExtractionSession.joined(replay=self.requires_capsules) as session,
+            ThreadPoolExecutor(self._n_workers) as checkers,
+        ):
             directory = session.directory / self.name
             for sanitizer in self._sanitizers:
                 sanitizer.prepare(directory / sanitizer.name)
@@ -74,6 +79,9 @@ class SanitizeValidator(Validator, name="sanitize"):
             )
 
             def planned(extraction: Extraction) -> list[tuple[Hashable, SanitizeRecord]]:
+                if extraction.emulated:
+                    with lock:
+                        emulated.add((extraction.schema_path, axes_text(extraction.axes)))
                 ordinal = next(ordinals)
                 where = (
                     session.schema_directory(extraction.schema_path)
@@ -91,14 +99,17 @@ class SanitizeValidator(Validator, name="sanitize"):
                         kernel=extraction.kernel,
                         status="unchecked",
                     )
-                    if extraction.failure:
+                    has_object = (
+                        sanitizer.granularity == "code_object" and extraction.code_object_path is not None
+                    )
+                    if extraction.failure and not has_object:
                         future: Future[SanitizeCheckResult] = Future()
                         future.set_result(SanitizeCheckResult(status="unchecked", detail=extraction.failure))
                         with lock:
                             checks[key] = future
                         plan.append((key, record))
                         continue
-                    if sanitizer.granularity == "code_object" and extraction.code_object_path is not None:
+                    if has_object:
                         try:
                             digest = file_digest(extraction.code_object_path)
                         except OSError:
@@ -157,6 +168,7 @@ class SanitizeValidator(Validator, name="sanitize"):
         return SanitizeReport.from_findings(
             findings,
             records=tuple(records),
+            emulated_workloads=len(emulated),
             tools={sanitizer.name: sanitizer.description for sanitizer in self._sanitizers},
             granularities={sanitizer.name: sanitizer.granularity for sanitizer in self._sanitizers},
         )

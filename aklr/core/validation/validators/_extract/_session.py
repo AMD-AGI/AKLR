@@ -15,33 +15,37 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, TypeVar
 
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform.device import physical_device
+from aklr.core.validation.validators._extract._extraction import Extraction
+from aklr.core.validation.validators._extract._hip import HipIsaExtractor
 from aklr.core.validation.validators.report._finding import Finding, FindingCode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
 
     from aklr.core.contract.op import OpContract
-    from aklr.core.validation.validators._extract._extraction import Extraction
     from aklr.core.validation.validators.validation_scope import ValidationScope
 
 __all__ = ["WORKLOADS_PER_EXTRACTOR", "ExtractionSession"]
 
 WORKLOADS_PER_EXTRACTOR: Final = 4
+_CPU_WORKLOADS_PER_EXTRACTOR: Final = 16
 _Judged = TypeVar("_Judged")
 
 
 class ExtractionSession:
     _current: ClassVar[ContextVar[ExtractionSession | None]] = ContextVar("extraction_session", default=None)
 
-    def __init__(self) -> None:
+    def __init__(self, *, replay: bool = True) -> None:
+        self._replay = replay
+        self._build_failures: dict[str, str] = {}
         self._lock = threading.Lock()
         self._directory: Path | None = None
         self._extracted: dict[tuple[Any, ...], Future[list[Extraction]]] = {}
 
     @classmethod
     @contextlib.contextmanager
-    def shared(cls) -> Iterator[ExtractionSession]:
-        session = cls()
+    def shared(cls, *, replay: bool = True) -> Iterator[ExtractionSession]:
+        session = cls(replay=replay)
         token = cls._current.set(session)
         try:
             yield session
@@ -51,12 +55,12 @@ class ExtractionSession:
 
     @classmethod
     @contextlib.contextmanager
-    def joined(cls) -> Iterator[ExtractionSession]:
+    def joined(cls, *, replay: bool = False) -> Iterator[ExtractionSession]:
         session = cls._current.get()
         if session is not None:
             yield session
             return
-        with cls.shared() as own:
+        with cls.shared(replay=replay) as own:
             yield own
 
     @property
@@ -70,6 +74,7 @@ class ExtractionSession:
         with self._lock:
             directory, self._directory = self._directory, None
             self._extracted.clear()
+            self._build_failures.clear()
         if directory is not None:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -108,7 +113,8 @@ class ExtractionSession:
         first: int,
         device: str | None,
     ) -> list[Extraction]:
-        key = (extractor, schema_path, first)
+        count = _CPU_WORKLOADS_PER_EXTRACTOR if device is None else WORKLOADS_PER_EXTRACTOR
+        key = (extractor, schema_path, first, count, device)
         with self._lock:
             future = self._extracted.get(key)
             owner = future is None
@@ -117,9 +123,26 @@ class ExtractionSession:
         if owner:
             directory = self.directory / "extract" / self.schema_directory(schema_path) / str(first)
             try:
-                future.set_result(
-                    extractor(root, schema_path, schema, directory, first, WORKLOADS_PER_EXTRACTOR, device)
-                )
+                args = (root, schema_path, schema, directory, first, count, device)
+                if (
+                    device is None
+                    and extractor == Extraction.of_schema
+                    and schema_path in self._build_failures
+                ):
+                    future.set_result(
+                        [
+                            Extraction(
+                                schema_path=schema_path,
+                                axes=w.axes,
+                                failure=self._build_failures[schema_path],
+                            )
+                            for w in schema.workloads[first : first + count]
+                        ]
+                    )
+                elif extractor == Extraction.of_schema:
+                    future.set_result(extractor(*args, replay=self._replay))
+                else:
+                    future.set_result(extractor(*args))
             except BaseException as error:
                 with self._lock:
                     self._extracted.pop(key, None)
@@ -136,12 +159,20 @@ class ExtractionSession:
         n_workers: int,
         judge: Callable[[Extraction], _Judged],
     ) -> tuple[_Judged, ...]:
+        count = WORKLOADS_PER_EXTRACTOR if devices else _CPU_WORKLOADS_PER_EXTRACTOR
+        if not devices and extractor == Extraction.of_schema:
+            pending = {
+                path: schema
+                for path, schema in schemas.items()
+                if (extractor, path, 0, count, None) not in self._extracted
+            }
+            self._build_failures.update(HipIsaExtractor.precompile(pending, n_workers))
         parts = [
             (ordinal, schema_path, first)
             for ordinal, (schema_path, first) in enumerate(
                 (schema_path, first)
                 for schema_path, schema in schemas.items()
-                for first in range(0, len(schema.workloads), WORKLOADS_PER_EXTRACTOR)
+                for first in range(0, len(schema.workloads), count)
             )
         ]
 

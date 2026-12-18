@@ -11,6 +11,7 @@ import struct
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
 __all__ = ["CAPSULE_LIMIT_BYTES", "KernelLaunch", "allocations", "kernel_arguments"]
@@ -95,8 +96,11 @@ class KernelLaunch:
         self._arrays: dict[str, dict[str, Any]] = {}
         self._extents: dict[str, int] = {}
         self._sources: dict[str, tuple[Any, int]] = {}
+        self._owners: dict[str, str] = {}
         self._fresh: set[int] = set()
         self._pointers: dict[int, str] = {}
+        self._scratch: dict[str, tuple[int, int, int]] = {}
+        self._expired: set[str] = set()
         self._unnamed: dict[int, str] = {}
         self._live: list[Any] | None = None
         self._blocks = allocated
@@ -117,9 +121,14 @@ class KernelLaunch:
 
     def tensor(self, offset: int, tensor: Any) -> None:
         known = next((n for n, t in self._tensors.items() if t.data_ptr() == tensor.data_ptr()), None)
-        if known is None and tensor.data_ptr() not in self._workspaces:
-            self._fresh.add(tensor.data_ptr())
         array = known or self._unnamed_array(tensor.data_ptr(), offset)
+        owner = known or next(
+            (n for n, t in self._tensors.items() if t.untyped_storage() is tensor.untyped_storage()), None
+        )
+        if owner is not None:
+            self._owners[array] = owner
+        elif tensor.data_ptr() not in self._workspaces:
+            self._fresh.add(tensor.data_ptr())
         dtype = self._DTYPES.get(str(tensor.dtype).removeprefix("torch."))
         if dtype is None:
             raise ValueError(f"array `{array}` is {tensor.dtype}, which has no verify dtype")
@@ -128,11 +137,16 @@ class KernelLaunch:
             if tensor.is_contiguous()
             else [1 + sum((n - 1) * step for n, step in zip(tensor.shape, tensor.stride(), strict=True))]
         )
+        if known is not None and tensor.nbytes < self._tensors[known].nbytes:
+            storage = tensor.untyped_storage()
+            available = storage.nbytes() // tensor.element_size() - tensor.storage_offset()
+            if available > math.prod(shape):
+                shape = [available]
         self._add_array(
             {
                 "name": array,
                 "kind": "out"
-                if known in self._mutable or (known or tensor.data_ptr()) in self._fresh
+                if owner in self._mutable or (owner or tensor.data_ptr()) in self._fresh
                 else "in",
                 "dtype": dtype,
                 "shape": shape,
@@ -140,21 +154,23 @@ class KernelLaunch:
         )
         words = math.prod(shape)
         self._extents[array] = words * tensor.element_size()
-        if known is not None or tensor.data_ptr() not in self._workspaces:
+        if owner is not None or tensor.data_ptr() not in self._workspaces:
             self._sources[array] = (tensor, words)
-        if (
-            known is not None
-            and self._arrays[array]["kind"] == "in"
-            and dtype == "i32"
-            and words <= _CONTENTS_LIMIT
-        ):
-            self._arrays[array]["contents"] = tensor.as_strided(
-                (words,), (1,), tensor.storage_offset()
-            ).tolist()
         self._pointers[offset] = array
         struct.pack_into("<Q", self.data, offset, tensor.data_ptr())
 
-    def address(self, offset: int, address: int) -> bool:
+    def bind_addresses(self, n_bytes: int) -> None:
+        for offset, width, kind in self.explicit:
+            if kind == "global_buffer":
+                address = struct.unpack_from("<Q", self.data, offset)[0]
+                if address and not self.address(offset, address):
+                    raise ValueError(f"the pointer at kernel argument offset {offset} is in no tensor")
+            elif kind == "by_value":
+                for at in range(-(-offset // 8) * 8, min(offset + width, n_bytes) - 7, 8):
+                    if address := struct.unpack_from("<Q", self.data, at)[0]:
+                        self.address(at, address)
+
+    def address(self, offset: int, address: int, ranges: dict[int, int] | None = None) -> bool:
         tensor = next((t for t in self._tensors.values() if t.data_ptr() == address), None)
         if tensor is None:
             if self._live is None:
@@ -171,13 +187,19 @@ class KernelLaunch:
         if tensor is not None:
             self.tensor(offset, tensor)
             return True
-        end = next((end for start, end in self._allocations() if start <= address < end), None)
-        if end is None:
+        block = next((b for b in self._allocations() if b[0] <= address < b[1]), None)
+        if block is None and ranges:
+            block = next((b for b in ranges.items() if b[0] <= address < b[1]), None)
+            if block is not None:
+                self._expired.add(self._unnamed_array(address, offset))
+        if block is None:
             return False
-        if address not in self._workspaces:
-            self._fresh.add(address)
+        start, end = block
+        if start not in self._workspaces:
+            self._fresh.add(start)
         name = self._unnamed_array(address, offset)
-        kind = "out" if address in self._fresh else "in"
+        self._scratch[name] = (start, end, address)
+        kind = "out" if start in self._fresh else "in"
         self._add_array({"name": name, "kind": kind, "dtype": "i32", "shape": [(end - address) // 4]})
         self._extents[name] = end - address
         self._pointers[offset] = name
@@ -197,8 +219,20 @@ class KernelLaunch:
         else:
             raise ValueError(f"a {width}-byte kernel argument for {type(value).__name__}")
 
-    def fields(self) -> dict[str, Any]:
+    def fields(self, pending: dict[str, Callable[[], None]]) -> dict[str, Any]:
         self._workspaces |= self._fresh
+        for name, (tensor, words) in self._sources.items():
+            array = self._arrays[name]
+            owner = self._owners.get(name)
+            if (
+                owner is not None
+                and array["kind"] == "in"
+                and array["dtype"] == "i32"
+                and words <= _CONTENTS_LIMIT
+            ):
+                if owner in pending:
+                    pending[owner]()
+                array["contents"] = tensor.as_strided((words,), (1,), tensor.storage_offset()).tolist()
         params: list[dict[str, Any]] = []
         offset = 0
         while offset < len(self.data):
@@ -218,41 +252,77 @@ class KernelLaunch:
         }
 
     def capsule(
-        self, directory: Path, code_object: Path, arch: str, uninitialized: set[str] | None = None
+        self,
+        directory: Path,
+        code_object: Path,
+        arch: str,
+        uninitialized: set[str] | None = None,
+        pending: dict[str, Callable[[], None]] | None = None,
+        device_inputs: set[str] | None = None,
+        empty_storage: Collection[Any] = (),
     ) -> dict[str, Any]:
         import torch
 
-        sources = {
-            name: source for name, source in self._sources.items() if name not in (uninitialized or ())
-        }
-
+        if self._expired:
+            names = ", ".join(sorted(self._expired))
+            return {"capsule_skip_reason": f"capsule: {names} released before the launch"}
+        sizes: dict[str, int] = {}
+        sources = {}
+        patches = {}
+        workspaces = {}
+        for name in self._arrays:
+            owner = self._owners.get(name, name)
+            size = self._extents[name]
+            offset = 0
+            if name in self._scratch:
+                start, end, address = self._scratch[name]
+                owner = workspaces.setdefault(start, name)
+                offset = address - start
+            elif name in self._sources:
+                tensor, _ = self._sources[name]
+                offset = tensor.storage_offset() * tensor.element_size()
+                if owner not in (uninitialized or ()) and (
+                    name in self._owners or tensor.untyped_storage() not in empty_storage
+                ):
+                    sources[owner] = tensor
+            sizes[owner] = max(sizes.get(owner, 0), offset + size)
+            patches[name] = owner, offset
         unknown = [
-            name for name, array in self._arrays.items() if array["kind"] == "in" and name not in sources
+            name
+            for name, array in self._arrays.items()
+            if array["kind"] == "in" and patches[name][0] not in sources
         ]
         if unknown:
             return {
                 "capsule_skip_reason": f"capsule: {', '.join(unknown)} holds what an earlier launch the"
                 " extraction did not run would have written"
             }
-        n_bytes = sum(self._extents[name] for name in sources)
+        n_bytes = sum(sizes[name] for name in sources)
         if n_bytes > CAPSULE_LIMIT_BYTES:
             return {
                 "capsule_skip_reason": f"capsule: {n_bytes >> 20} MiB of input arrays exceed the"
                 f" {CAPSULE_LIMIT_BYTES >> 20} MiB a capsule holds"
             }
+        if device_inputs and device_inputs.intersection(sources):
+            return {"needs_runtime": True, "capsule_skip_reason": "capsule: the input requires device RNG"}
         directory.mkdir(parents=True, exist_ok=True)
         arrays = []
-        for name in self._arrays:
+        for name, size in sizes.items():
             blob = None
             if name in sources:
-                tensor, words = sources[name]
+                if pending and name in pending:
+                    pending[name]()
+                tensor = sources[name]
                 blob = directory / f"array{len(arrays)}.bin"
-                flat = tensor.detach().as_strided((words,), (1,), tensor.storage_offset())
-                blob.write_bytes(flat.cpu().contiguous().view(torch.uint8).numpy().tobytes())
+                flat = torch.empty(0, dtype=torch.uint8, device=tensor.device)
+                flat.set_(tensor.untyped_storage())
+                if size > flat.numel():
+                    raise ValueError(f"{name} needs {size} bytes but its storage holds {flat.numel()}")
+                blob.write_bytes(flat[:size].cpu().numpy().tobytes())
             arrays.append(
                 {
                     "name": name,
-                    "size_bytes": self._extents[name],
+                    "size_bytes": size,
                     "blob_path": None if blob is None else str(blob),
                 }
             )
@@ -266,7 +336,7 @@ class KernelLaunch:
             "dynamic_shared_bytes": self._dynamic_shared_bytes,
             "kernarg_hex": bytes(self.data[:explicit_bytes]).hex(),
             "pointer_patches": [
-                {"offset": offset, "array": name, "byte_offset": 0}
+                {"offset": offset, "array": patches[name][0], "byte_offset": patches[name][1]}
                 for offset, name in sorted(self._pointers.items())
             ],
             "arrays": arrays,

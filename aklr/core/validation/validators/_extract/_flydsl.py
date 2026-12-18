@@ -5,17 +5,18 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import gc
 import hashlib
 import math
 import operator
+import os
 import re
-import shutil
 import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from aklr.core.validation.validators._extract._disassembly import assembled
+from aklr.core.validation.validators._extract._disassembly import assembly
 from aklr.core.validation.validators._extract._extractor import IsaExtractor
 from aklr.core.validation.validators._extract._launch import KernelLaunch, allocations
 
@@ -89,13 +90,34 @@ def _launcher_values(launcher: str, runtime: list[Any]) -> dict[str, int]:
     return values
 
 
+def _launcher_ir(module: str, runtime: list[Any]) -> str:
+    if "scf." not in module[module.rfind("func.func @") :]:
+        return module
+
+    from flydsl._mlir import ir
+    from flydsl._mlir.dialects import arith
+    from flydsl._mlir.passmanager import PassManager
+
+    with ir.Context() as context, ir.Location.unknown():
+        context.enable_multithreading(False)
+        context.load_all_available_dialects()
+        parsed = ir.Module.parse(module)
+        (launcher,) = [op for op in parsed.body.operations if op.operation.name == "func.func"]
+        with ir.InsertionPoint.at_block_begin(launcher.entry_block):
+            for arg, value in zip(launcher.arguments, runtime, strict=False):
+                if isinstance(value, int) and isinstance(arg.type, ir.IntegerType):
+                    arg.replace_all_uses_with(arith.ConstantOp(arg.type, value).result)
+        PassManager.parse("builtin.module(func.func(canonicalize))").run(parsed.operation)
+        return str(launcher)
+
+
 class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
     LANGUAGE = "FlyDSL"
+    CAPTURE_ONLY = True
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)
-        self._calls: list[list[Any]] = []
-        self._dump = Path(self.environment("", self._directory)["FLYDSL_DUMP_DIR"])
+        self._calls: list[tuple[list[Any], tuple[str, Path], list[tuple[int, int]], dict[int, int]]] = []
 
     @staticmethod
     def environment(arch: str, directory: Path) -> dict[str, str]:
@@ -103,32 +125,45 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             "COMPILE_ONLY": "1",
             "ARCH": arch,
             "FLYDSL_GPU_ARCH": arch,
-            "FLYDSL_DUMP_IR": "1",
-            "FLYDSL_DUMP_DIR": str(directory / "flydsl_dump"),
-            "FLYDSL_RUNTIME_ENABLE_CACHE": "0",
         }
 
     def _install(self, schema: OpContract) -> None:
         from flydsl._mlir import ir
         from flydsl.compiler import jit_function
-        from flydsl.compiler.jit_function import Constexpr, JitFunction
+        from flydsl.compiler.jit_function import CompileCallable, Constexpr, JitFunction, resolve_signature
 
-        wrapped = JitFunction._compile_or_execute
-        dump = self._dump
+        from aklr.core.jit import flydsl_cache
 
-        def bound_values(function: Any, own_args: Any, kwargs: Any) -> dict[str, Any]:
-            bound = function._sig.bind(*own_args, **kwargs)
-            bound.apply_defaults()
-            return dict(bound.arguments)
+        flydsl_cache.install()
+        invoke = JitFunction.__call__
+        compile_function = CompileCallable.__call__
+        prepare = getattr(jit_function.MlirCompiler, "prepare", None)
+        launchers: list[str] = []
 
-        def launched(function: Any, own_args: Any, kwargs: Any) -> list[Any]:
+        def capture(module: Any, **kwargs: Any) -> Any:
+            launcher, config = prepare(module, **kwargs)
+            launchers.append(launcher)
+            return launcher, config
+
+        if prepare is None:
+            os.environ["FLYDSL_RUNTIME_ENABLE_CACHE"] = "0"
+        else:
+            jit_function.MlirCompiler.prepare = staticmethod(capture)
+
+        def record(function: Any, args: tuple, kwargs: dict, module: tuple[str, Path], *, initial=False):
             import torch
 
-            values = bound_values(function, own_args, kwargs)
+            signature = resolve_signature(function.func)
+            if next(iter(signature.parameters), None) == "self":
+                signature = signature.replace(parameters=list(signature.parameters.values())[1:])
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            if initial and not flydsl_cache._would_launch(tuple(bound.arguments.values())):
+                return
             runtime = [
                 value
-                for name, value in values.items()
-                if not Constexpr.is_constexpr_annotation(function._sig.parameters[name].annotation)
+                for name, value in bound.arguments.items()
+                if not Constexpr.is_constexpr_annotation(signature.parameters[name].annotation)
             ]
             addresses = [
                 pointer.value
@@ -136,84 +171,89 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                 else None
                 for value in runtime
             ]
-            if not any(addresses):
-                return [runtime, None, allocations()]
-            live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
-            pointed = [
-                max((t for t in live if t.data_ptr() == address), key=lambda t: t.numel(), default=None)
-                if address
-                else None
-                for address in addresses
-            ]
-            return [
-                [value if tensor is None else tensor for value, tensor in zip(runtime, pointed, strict=True)],
-                None,
-                allocations(),
-            ]
+            if any(addresses):
+                live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
+                for index, address in enumerate(addresses):
+                    if address:
+                        runtime[index] = max(
+                            (t for t in live if t.data_ptr() == address),
+                            key=lambda t: t.numel(),
+                            default=runtime[index],
+                        )
+            self._calls.append((runtime, module, allocations(), self._pointer_ranges.copy()))
 
-        def compile_launches(function: Any, own_args: Any, kwargs: Any) -> bool:
-            values = tuple(bound_values(function, own_args, kwargs).values())
-            live = any(jit_function._has_live_device_argument(value) for value in values)
-            return not any(
-                jit_function._is_compile_placeholder(value, allow_null_pointers=live) for value in values
-            )
+        def artifact(function: Any) -> tuple[str, Path]:
+            _, compiled = function._last_compiled
+            launcher = launchers[-1] if launchers else compiled.source_ir
+            if not launcher:
+                raise ValueError("the FlyDSL artifact has no launcher IR")
+            return launcher, self._binary(compiled.ir)
 
-        def recording(function: Any, args: Any, kwargs: Any, **options: Any) -> Any:
+        def launch(function, *args, **kwargs):
             if ir.Context.current is not None:
-                return wrapped(function, args, kwargs, **options)
-            own_args = function._split_self(args)[1]
-            record = launched(function, own_args, kwargs)
-            modules: list[tuple[str, Path]] = []
-            record[1] = modules
-            function._mem_cache.clear()
-            shutil.rmtree(dump, ignore_errors=True)
-            try:
-                compiled = wrapped(function, args, kwargs, **options)
-                if not options.get("return_compiled"):
-                    return compiled
+                return invoke(function, *args, **kwargs)
+            launchers.clear()
+            result = invoke(function, *args, **kwargs)
+            if next(iter(resolve_signature(function.func).parameters), None) == "self":
+                args = args[1:]
+            record(function, args, kwargs, artifact(function))
+            return result
 
-                def call(*call_args: Any, **call_kwargs: Any) -> Any:
-                    served = launched(function, call_args, call_kwargs)
-                    served[1] = modules
-                    self._calls.append(served)
-                    return None if compiled is None else compiled(*call_args, **call_kwargs)
+        def compile_call(compiler, fn, *args, **kwargs):
+            launchers.clear()
+            result = compile_function(compiler, fn, *args, **kwargs)
+            if result is fn:
+                return result
+            function = fn.func.__self__ if isinstance(fn, functools.partial) else fn
+            module = artifact(function)
+            if not kwargs.pop("compile_only", False):
+                record(function, args, kwargs, module, initial=True)
 
-                return call
-            finally:
-                for module_directory in sorted(dump.glob("*")):
-                    stage_zero = sorted(module_directory.glob("00_*.mlir"))
-                    isa_files = sorted(module_directory.glob("*_final_isa.s"))
-                    if stage_zero and isa_files:
-                        isa = isa_files[-1].read_bytes()
-                        name = f"{module_directory.name}-{hashlib.sha256(isa).hexdigest()[:12]}.s"
-                        self._where.mkdir(parents=True, exist_ok=True)
-                        (self._where / name).write_bytes(isa)
-                        built = sorted(module_directory.glob("*.hsaco"))
-                        elf = built[-1].read_bytes() if built else assembled(isa, self._arch)
-                        if elf is not None:
-                            (self._where / name).with_suffix(".hsaco").write_bytes(elf)
-                        modules.append((stage_zero[0].read_text(encoding="utf-8"), self._where / name))
-                if not options.get("return_compiled") or compile_launches(function, own_args, kwargs):
-                    self._calls.append(record)
+            def call(*values, **options):
+                record(function, values, options, module)
 
-        JitFunction._compile_or_execute = recording
+            return call
+
+        JitFunction.__call__ = launch
+        CompileCallable.__call__ = compile_call
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
-        return [
-            self._launch_fields(
-                found["kernel"],
-                isa_path,
-                lambda found=found, isa_path=isa_path, runtime=runtime, allocated=allocated: self._launch(
-                    found, isa_path, runtime, allocated, tensors, mutable
-                ),
-            )
-            for runtime, modules, allocated in self._calls
-            for module, isa_path in modules
-            for found in _LAUNCH.finditer(module)
-        ]
+        records = []
+        for runtime, (module, isa_path), allocated, ranges in self._calls:
+            for found in _LAUNCH.finditer(_launcher_ir(module, runtime)):
+                launch = functools.partial(
+                    self._launch, found, isa_path, runtime, allocated, ranges, tensors, mutable
+                )
+                record = self._launch_fields(found["kernel"], isa_path, launch)
+                records.append(record)
+                if record.get("failure"):
+                    self._remember_workspaces(found["args"], runtime)
+        return records
 
-    def _finish(self) -> None:
-        shutil.rmtree(self._dump, ignore_errors=True)
+    def _remember_workspaces(self, operands: str, runtime: list[Any]) -> None:
+        for index in map(int, re.findall(r"%arg(\d+)\s*:", operands)):
+            if index < len(runtime):
+                value = runtime[index]
+                if hasattr(value, "data_ptr"):
+                    self._workspaces.add(value.data_ptr())
+                elif isinstance(value, int):
+                    self._workspaces.add(value)
+
+    def _binary(self, compiled: str) -> Path:
+        from flydsl._mlir import ir
+        from flydsl._mlir.dialects import gpu
+
+        with ir.Context():
+            module = ir.Module.parse(compiled)
+            (binary,) = [op for op in module.body.operations if op.operation.name == "gpu.binary"]
+            elf = gpu.ObjectAttr(ir.ArrayAttr(binary.attributes["objects"])[0]).object
+        self._directory.mkdir(parents=True, exist_ok=True)
+        path = self._directory / f"{hashlib.sha256(elf).hexdigest()}.s"
+        if not path.is_file():
+            isa = assembly(elf)
+            path.with_suffix(".hsaco").write_bytes(elf)
+            path.write_text(isa, encoding="utf-8")
+        return path
 
     def _launch(
         self,
@@ -221,10 +261,13 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         isa_path: Path,
         runtime: list[Any],
         allocated: list[tuple[int, int]],
+        ranges: dict[int, int],
         tensors: dict[str, Any],
         mutable: set[str],
     ) -> KernelLaunch:
         launcher = found.string[found.string.rfind("func.func @", 0, found.start()) : found.start()]
+        if "scf." in launcher:
+            raise ValueError("the launcher's control flow is unresolved")
         values = _launcher_values(launcher, runtime)
         grid, block = ([values.get(c.strip()) for c in found[g].split(",")] for g in ("grid", "block"))
         if None in grid or None in block:
@@ -241,7 +284,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             tensors,
             mutable,
             self._workspaces,
-            allocated,
+            allocated or list(ranges.items()),
         )
         explicit = list(launch.explicit)
         for operand in re.split(r",\s*(?=%)", found["args"]):
@@ -256,6 +299,8 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             if kind_text.startswith(("!fly.ptr", "!fly.memref")):
                 tensor = getattr(value, "torch_tensor", value)
                 pointer = getattr(value, "pointer", None)
+                if isinstance(pointer, ctypes.c_void_p) and pointer.value:
+                    tensor = next((t for t in tensors.values() if t.data_ptr() == pointer.value), tensor)
                 if kind != "global_buffer" or not (
                     hasattr(tensor, "data_ptr") or isinstance(pointer, ctypes.c_void_p)
                 ):
@@ -285,6 +330,9 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                             )
                         struct.pack_into(f"<{len(packed)}I", launch.data, layout_offset, *packed)
             elif kind == "by_value" and isinstance(value, (int, float)) and width in (4, 8):
+                if width == 8 and isinstance(value, int) and value > 0:
+                    if launch.address(offset, value, ranges):
+                        continue
                 launch.value(offset, width, value)
             else:
                 raise ValueError(f"{name}: a {width}-byte {kind} kernel argument for {type(value).__name__}")

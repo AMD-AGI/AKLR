@@ -69,7 +69,8 @@ def hip_compiler(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     built: list[str] = []
     libraries: dict[str, torch.library.Library] = {}
 
-    def load(*, name: str, sources: list[str], **_: object) -> None:
+    def load(*, name: str, sources: list[str], build_directory: str, **_: object) -> None:
+        Path(build_directory, f"{name}.so").touch()
         built.append(name)
         libraries.pop(name, None)  # a rebuild replaces the library
         library = libraries[name] = torch.library.Library(name, "FRAGMENT")

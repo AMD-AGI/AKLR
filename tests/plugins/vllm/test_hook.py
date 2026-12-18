@@ -97,10 +97,13 @@ def parameters(fn):
 
 
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.callee for declared in DECLARED])
-def test_every_route_takes_its_callees_parameters(declared):
+def test_every_route_takes_its_callees_parameters(monkeypatch, declared):
     installed = installed_vllm()
     if fork_only(declared) and installed not in declared.versions:
         pytest.skip(f"{declared.callee} is in the image of {', '.join(declared.versions)} only")
+    # vLLM's ROCm modules read the GPU's architecture when imported: the image's MI355X (tests/AGENTS.md: no GPU)
+    mi355x = SimpleNamespace(name="AMD Instinct MI355X", gcnArchName="gfx950:sramecc+:xnack-")
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda *device: mi355x)
     assert parameters(declared.route) == parameters(pkgutil.resolve_name(declared.callee))
 
 
@@ -2648,6 +2651,7 @@ def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_o
 
 @pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
 def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(monkeypatch, rows, taken):
+    # outside a graph capture, as between the GPU's captures (tests/AGENTS.md: no GPU)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
 

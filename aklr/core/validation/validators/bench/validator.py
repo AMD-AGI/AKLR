@@ -8,10 +8,14 @@
 from __future__ import annotations
 
 import os
+import time
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from concurrent.futures import as_completed
-from typing import TYPE_CHECKING
+from dataclasses import asdict
+from typing import TYPE_CHECKING, Any
 
+from aklr.core import aot
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
@@ -49,6 +53,52 @@ class BenchValidator(Validator, name="bench"):
 
     def plan(self, scope: ValidationScope, target: DeviceTarget) -> list[SchemaPlan]:
         return SchemaPlan.for_scope(scope, target, env.AKLR_MIN_SPEEDUP, self.timed, self.profile.num_trials)
+
+    def precompile(
+        self,
+        scope: ValidationScope,
+        target: DeviceTarget,
+        *,
+        workers: int = 1,
+        timeout_secs: float = 1800.0,
+        budget_secs: float = 2700.0,
+    ) -> dict[str, Any]:
+        aot.AOTBackend.check_target(target)
+        arch = os.environ.get("GPU_ARCHS")
+        if arch != target.arch:
+            raise ValueError(f"GPU_ARCHS is {arch}, not {target.arch}")
+        start = time.monotonic()
+        plans = self.plan(scope, target) if scope.bench_paths else []
+        requests, outcomes = self.schedule.compile_requests(plans, self.profile)
+        outcomes.extend(
+            aot.compile(
+                requests, target=target, workers=workers, timeout_secs=timeout_secs, budget_secs=budget_secs
+            )
+        )
+        counts = Counter(item.status for item in outcomes)
+        by_backend: dict[str, Counter] = {}
+        by_role: dict[str, Counter] = {}
+        for item in outcomes:
+            by_backend.setdefault(item.backend, Counter())[item.status] += 1
+            by_role.setdefault(item.role or "helper", Counter())[item.status] += 1
+
+        return {
+            "schema_paths": sorted(map(scope.relative_path, scope.bench_paths)),
+            "base": scope.base_sha,
+            "timed": self.timed,
+            "num_trials": self.profile.num_trials,
+            "target": {"arch": target.arch, "hardware": target.hardware},
+            "workers": workers,
+            "elapsed_secs": round(time.monotonic() - start, 1),
+            "statuses": {
+                status: counts[status]
+                for status in aot.CompileStatus
+                if status != aot.CompileStatus.REQUESTED
+            },
+            "by_backend": by_backend,
+            "by_role": by_role,
+            "outcomes": [asdict(item) for item in sorted(outcomes, key=lambda item: (item.key, item.role))],
+        }
 
     @staticmethod
     def _join_process_group() -> None:

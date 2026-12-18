@@ -565,6 +565,30 @@ def test_a_launch_too_large_to_capture_is_unchecked_for_that_reason(tmp_path, to
     assert _details(report)["rocjitsu"] == skipped
 
 
+def test_an_unrepresentable_launch_still_checks_its_code_object(tmp_path, tools):
+    def extract(*args):
+        records = _Extractor()(*args)
+        return [
+            item.model_copy(
+                update={
+                    "failure": "launch: unavailable",
+                    "launch": None,
+                    "capsule_path": None,
+                    "emulated": True,
+                }
+            )
+            for item in records
+        ]
+
+    report = _sanitize(tmp_path, extract, _schema(n=2))
+    assert [(r.tool, r.status) for r in report.records] == [
+        ("rj_waitcheck", "clean"),
+        ("rocjitsu", "unchecked"),
+        ("rocjitsu", "unchecked"),
+    ]
+    assert report.emulated_workloads == 2
+
+
 def test_without_rocjitsu_a_launch_too_large_to_capture_says_rocjitsu_is_missing(tmp_path, tools):
     (tools / "rocjitsu").unlink()
     skipped = "capsule: 300 MiB of inputs exceed the 256 MiB a capsule holds"
@@ -741,17 +765,18 @@ def test_a_sanitize_run_removes_what_it_extracted(tmp_path, tools):
 
 def test_sanitize_and_verify_run_together_extract_each_workload_once(tmp_path, tools):
     extractor = _Extractor(distinct=True)
-    scope = _scope(tmp_path, _schema(n=5))
+    scope = _scope(tmp_path, _schema(n=17))
 
     report = validate(scope, [VerifyValidator(extractor=extractor), SanitizeValidator(extractor=extractor)])
 
     verify, sanitize = report.validators
     assert (verify.name, sanitize.name) == ("verify", "sanitize")
-    assert len(extractor.directories) == 2  # workloads 1-4 and 5, once for both validators
+    assert len(extractor.directories) == 2  # workloads 1-16 and 17, once for both validators
     # verify ran first and sanitize still replayed what it extracted, removed only after both
     replays = [record for record in sanitize.records if record.tool == "rocjitsu"]
     assert {record.status for record in sanitize.records} == {"clean"}
-    assert len(replays) == len(verify.path_records) == 5
+    assert len(replays) == len(verify.path_records) == 17
+    assert sanitize.emulated_workloads == 0
     assert not any(directory.exists() for directory in extractor.directories)
 
 

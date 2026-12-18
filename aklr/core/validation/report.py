@@ -172,7 +172,7 @@ def validate(scope: ValidationScope, validators: Sequence[Validator]) -> Validat
         f" {platform.hardware} {platform.arch} x{platform.n_visible_devices}"
     )
     reports: list[ValidatorReport] = []
-    with ExtractionSession.shared():
+    with ExtractionSession.shared(replay=any(v.requires_capsules for v in validators)):
         for validator in validators:
             if not scope.schema_paths:
                 report = validator.report_type.skipped("no schema to validate")

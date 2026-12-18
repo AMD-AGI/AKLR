@@ -62,6 +62,7 @@ class _Symbol(ctypes.Structure):
 
 
 class HipIsaExtractor(IsaExtractor, name="hip"):
+    DEVICE_LAUNCH = True
     LANGUAGE = "HIP"
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
@@ -95,11 +96,27 @@ class HipIsaExtractor(IsaExtractor, name="hip"):
                 environment["LD_PRELOAD"] = " ".join(filter(None, [str(library), preloaded]))
         return environment
 
-    def _install(self, schema: OpContract) -> None:
-        from aklr.core.platform.device import DeviceTarget
+    @classmethod
+    def precompile(cls, schemas: dict[str, OpContract], workers: int) -> dict[str, str]:
+        from aklr.core import aot
+        from aklr.core.platform.toolchain import unmet_requirement
 
-        target = self.target(schema.kernel)
-        DeviceTarget.current = classmethod(lambda cls, device=None: target)
+        backend = aot.AOTBackend.resolve(cls.name)
+        tasks = {}
+        for path, schema in schemas.items():
+            kernel = schema.kernel
+            if kernel.language != cls.name or unmet_requirement(kernel.requires):
+                continue
+            target = cls.target(kernel)
+            if target is not None and target.is_complete:
+                tasks.setdefault(target, []).append(backend.task(schema, covers=(path,)))
+        failures = {}
+        for target, group in tasks.items():
+            for outcome in aot.compile(group, target=target, workers=workers):
+                if outcome.status not in ("compiled", "cached"):
+                    for path in outcome.covers:
+                        failures[path] = f"compile: {outcome.status}: {outcome.reason}"
+        return failures
 
     def _built(self, runnable: Runnable) -> None:
         set_recorder = getattr(ctypes.CDLL(None), "aklr_verify_set_recorder", None)
@@ -196,9 +213,7 @@ class HipIsaExtractor(IsaExtractor, name="hip"):
         launch = KernelLaunch(
             self._isa, kernel, grid, block, shared, tensors, mutable, self._workspaces, allocated
         )
-        for (offset, width, kind), value in zip(launch.explicit, values, strict=True):
+        for (offset, width, _), value in zip(launch.explicit, values, strict=True):
             launch.data[offset : offset + width] = value
-            address = int.from_bytes(value, "little")
-            if kind == "global_buffer" and address and not launch.address(offset, address):
-                raise ValueError(f"the pointer at kernel argument offset {offset} is in no tensor")
+        launch.bind_addresses(len(launch.data))
         return launch

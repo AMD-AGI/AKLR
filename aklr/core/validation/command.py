@@ -38,6 +38,7 @@ def main(argv: Sequence[str]) -> int:
         help=f"which of {','.join(Validator.names())} to run, comma-separated, each on its own (default: all)",
     )
     parser.add_argument("--devices", help="0-7 or 0,2,5")
+    parser.add_argument("--workers", type=int, help="parallel workers for sanitize and verify")
     parser.add_argument(
         "--under", metavar="DIR", help="only the schemas under DIR, such as aklr/plugins/aiter"
     )
@@ -62,6 +63,8 @@ def main(argv: Sequence[str]) -> int:
         help="skip the PERF_EDITED rule (CI: the bot's measurement PR only)",
     )
     args = parser.parse_args(argv)
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be at least 1")
     names = args.validators
     try:
         validator_types = []
@@ -90,7 +93,7 @@ def main(argv: Sequence[str]) -> int:
                     for index in range(int(first), int(last or first) + 1)
                 ]
             if validator_type in (SanitizeValidator, VerifyValidator):
-                validators.append(validator_type(indices))
+                validators.append(validator_type(indices, n_workers=args.workers))
                 continue
             if not indices:
                 raise ValueError("no visible device and no --devices")
