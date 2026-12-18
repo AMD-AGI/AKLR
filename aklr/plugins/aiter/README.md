@@ -435,7 +435,9 @@ through dispatch.
 ## Inputs and workloads
 
 Each present tensor input carries its `distribution` (a `kind` and its parameters, an expression where it reads a
-var axis): the values a kernel may assume, and how bench draws them. It is the contract's at the Point, written
+var axis): the values a kernel may assume, and how bench draws them. A kind may name other inputs declared before
+it (`paged_slots`: a step's block table, context lengths and row offsets): bench then draws it against their
+values, so that inputs an engine fills together stay consistent. It is the contract's at the Point, written
 once per file; changing it is rejected, not a way to change the inputs.
 
 `workloads` is a list (model `WorkloadSpec`): `{"axes": {<var axis>: int}, "scalars": {...}, "accuracy": "passed" | "failed", "speedup": float, "microseconds": float}`,

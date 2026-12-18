@@ -58,7 +58,8 @@ def row_major_inputs(
     device: str,
     rank: int = 0,
 ) -> dict[str, Any]:
-    """Every present input of ``workload`` row-major, drawn on ``device``, in schema order;
+    """Every present input of ``workload`` row-major, drawn on ``device``, in schema order (a
+    distribution that names other inputs is drawn against their values);
     ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. A ranks
     contract's ``shared`` inputs are drawn from rank 0's seed whatever ``rank``: every rank
     gets the same values. The values depend on the device's generator: a GPU's differ from
@@ -88,10 +89,13 @@ def row_major_inputs(
                 group_seed if declaration.get("shared") else input_set_seed, "initialize", name
             )
             generator = torch.Generator(device).manual_seed(seed)
+            distribution = _DISTRIBUTION_ADAPTER.validate_python(distributions[name])
+            # the inputs this one is drawn against: drawn before it, as the contract declares them
+            given = {field: inputs[getattr(distribution, field)] for field in type(distribution).input_fields}
             try:
                 with torch.device(device):
-                    inputs[name] = _DISTRIBUTION_ADAPTER.validate_python(distributions[name]).sample(
-                        dtype_storage_shape(dtype, dims), dtype, generator
+                    inputs[name] = distribution.sample(
+                        dtype_storage_shape(dtype, dims), dtype, generator, **given
                     )
             except ValueError as e:
                 raise ValueError(f"{name}: {e}") from None

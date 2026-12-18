@@ -1,0 +1,1344 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_attn_core_max_q8_no_rope_qkv_width2304_n_kv_heads2_kv_dim128_block_size32",
+  "contract_id": "muse_spark_attn_core@1.0",
+  "description": "A batch of requests' new tokens, on one tensor-parallel rank. A row of qkv holds a token's n_heads query heads, then its n_kv_heads key heads, then its value heads, then the output gate's n_heads heads (not read), head_dim values each. Each query and key head h is normalized, n = h * rsqrt(mean(h**2) + eps), and with rope rotated: its pair (n[2p], n[2p + 1]) by the angle whose cos is cos_sin[position, p] and sin cos_sin[position, head_dim / 2 + p], position the token's; then rounded once to bf16. Each new token's keys and its values are written into kv_cache at its slot of slot_mapping: block slot // block_size, token slot % block_size, a KV head's key in the first head_dim values of its row and its value in the last; a negative slot is a padded row and is not written. Then the attention over the cache: request i owns query rows cu_seqlens_q[i] to cu_seqlens_q[i + 1] and the first seqused_k[i] tokens its block_table row names, block_size tokens a block, its new tokens last. Query j of a request of L new tokens sits at position seqused_k - L + j and reads the tokens at or before it; with window_size[0] >= 0 only those at most window_size[0] before it (causal: window_size[1] is not read). Query head h reads KV head h // (n_heads / n_kv_heads); logits are q . k * softmax_scale. A block_table row names a slot the call writes at no position but that of the new token written there (vLLM's own: a new token's slot is its position's, and requests share no block): no token before a request's new ones is read from a slot the call writes.",
+  "op_type": "attn_core",
+  "axes": {
+    "total_q": {
+      "type": "var",
+      "description": "Rows of qkv: the new tokens of every request."
+    },
+    "batch": {
+      "type": "var",
+      "description": "Requests."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets in cu_seqlens_q: batch + 1."
+    },
+    "qkv_width": {
+      "type": "const",
+      "value": 2304,
+      "description": "Values of a qkv row: q | k | v | o-gate."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "KV heads on this rank."
+    },
+    "kv_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Values of a cached token's KV head: its key, then its value."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 64,
+      "description": "Values per head."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "Blocks of the KV cache."
+    },
+    "block_size": {
+      "type": "const",
+      "value": 32,
+      "description": "Tokens per block."
+    },
+    "max_blocks": {
+      "type": "var",
+      "description": "Blocks per request in the block table."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary table."
+    }
+  },
+  "attrs": {
+    "max_seqlen_q": 8,
+    "window_size": [-1, -1],
+    "rope": false
+  },
+  "inputs": {
+    "qkv": {
+      "shape": [
+        "total_q",
+        "qkv_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The new tokens' QKV projection on this rank, request after request."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_blocks",
+        "n_kv_heads",
+        "block_size",
+        "kv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "vLLM's paged cache of the layer on this rank: a block's tokens, KV head by KV head; the new tokens' rows written in place."
+    },
+    "cu_seqlens_q": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "total_q",
+        "max_seqlen": 8
+      },
+      "description": "Where each request's query rows start, then total_q."
+    },
+    "seqused_k": {
+      "shape": [
+        "batch"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 8,
+        "hi": "max_blocks * block_size",
+        "distinct": false
+      },
+      "description": "Tokens of each request's context, its new tokens included."
+    },
+    "block_table": {
+      "shape": [
+        "batch",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "paged_blocks",
+        "hi": "n_blocks - 1"
+      },
+      "description": "The blocks of each request, in context order."
+    },
+    "slot_mapping": {
+      "shape": [
+        "total_q"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "paged_slots",
+        "block_table": "block_table",
+        "seqused": "seqused_k",
+        "cu_seqlens": "cu_seqlens_q",
+        "block_size": 32,
+        "hi": "n_blocks * block_size - 1"
+      },
+      "description": "Each new token's slot in kv_cache; negative on a padded row."
+    },
+    "positions": {
+      "shape": [
+        "total_q"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each new token's position: its row of cos_sin."
+    },
+    "cos_sin": {
+      "shape": [
+        "n_positions",
+        "head_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "cos, then sin, of each position's head_dim / 2 rotation angles; read with rope."
+    },
+    "softmax_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every logit."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of each normalized head."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "total_q",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Softmax-weighted sum of the read values, per query row and head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "total_q": 8,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 16,
+        "batch": 2,
+        "n_offsets": 3,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 24,
+        "batch": 3,
+        "n_offsets": 4,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 32,
+        "batch": 4,
+        "n_offsets": 5,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 40,
+        "batch": 5,
+        "n_offsets": 6,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 48,
+        "batch": 6,
+        "n_offsets": 7,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 56,
+        "batch": 7,
+        "n_offsets": 8,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 64,
+        "batch": 8,
+        "n_offsets": 9,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 72,
+        "batch": 9,
+        "n_offsets": 10,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 80,
+        "batch": 10,
+        "n_offsets": 11,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 88,
+        "batch": 11,
+        "n_offsets": 12,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 96,
+        "batch": 12,
+        "n_offsets": 13,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 104,
+        "batch": 13,
+        "n_offsets": 14,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 112,
+        "batch": 14,
+        "n_offsets": 15,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 120,
+        "batch": 15,
+        "n_offsets": 16,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 128,
+        "batch": 16,
+        "n_offsets": 17,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 136,
+        "batch": 17,
+        "n_offsets": 18,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 144,
+        "batch": 18,
+        "n_offsets": 19,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 152,
+        "batch": 19,
+        "n_offsets": 20,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 160,
+        "batch": 20,
+        "n_offsets": 21,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 168,
+        "batch": 21,
+        "n_offsets": 22,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 176,
+        "batch": 22,
+        "n_offsets": 23,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 184,
+        "batch": 23,
+        "n_offsets": 24,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 192,
+        "batch": 24,
+        "n_offsets": 25,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 200,
+        "batch": 25,
+        "n_offsets": 26,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 208,
+        "batch": 26,
+        "n_offsets": 27,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 216,
+        "batch": 27,
+        "n_offsets": 28,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 224,
+        "batch": 28,
+        "n_offsets": 29,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 232,
+        "batch": 29,
+        "n_offsets": 30,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 240,
+        "batch": 30,
+        "n_offsets": 31,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 248,
+        "batch": 31,
+        "n_offsets": 32,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 256,
+        "batch": 32,
+        "n_offsets": 33,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 272,
+        "batch": 34,
+        "n_offsets": 35,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 288,
+        "batch": 36,
+        "n_offsets": 37,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 304,
+        "batch": 38,
+        "n_offsets": 39,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 320,
+        "batch": 40,
+        "n_offsets": 41,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 336,
+        "batch": 42,
+        "n_offsets": 43,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 352,
+        "batch": 44,
+        "n_offsets": 45,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 368,
+        "batch": 46,
+        "n_offsets": 47,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 384,
+        "batch": 48,
+        "n_offsets": 49,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 400,
+        "batch": 50,
+        "n_offsets": 51,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 416,
+        "batch": 52,
+        "n_offsets": 53,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 432,
+        "batch": 54,
+        "n_offsets": 55,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 448,
+        "batch": 56,
+        "n_offsets": 57,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 464,
+        "batch": 58,
+        "n_offsets": 59,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 480,
+        "batch": 60,
+        "n_offsets": 61,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 496,
+        "batch": 62,
+        "n_offsets": 63,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 512,
+        "batch": 64,
+        "n_offsets": 65,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 528,
+        "batch": 66,
+        "n_offsets": 67,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 544,
+        "batch": 68,
+        "n_offsets": 69,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 560,
+        "batch": 70,
+        "n_offsets": 71,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 576,
+        "batch": 72,
+        "n_offsets": 73,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 592,
+        "batch": 74,
+        "n_offsets": 75,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 608,
+        "batch": 76,
+        "n_offsets": 77,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 624,
+        "batch": 78,
+        "n_offsets": 79,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 640,
+        "batch": 80,
+        "n_offsets": 81,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 656,
+        "batch": 82,
+        "n_offsets": 83,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 672,
+        "batch": 84,
+        "n_offsets": 85,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 688,
+        "batch": 86,
+        "n_offsets": 87,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 704,
+        "batch": 88,
+        "n_offsets": 89,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 720,
+        "batch": 90,
+        "n_offsets": 91,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 736,
+        "batch": 92,
+        "n_offsets": 93,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 752,
+        "batch": 94,
+        "n_offsets": 95,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 768,
+        "batch": 96,
+        "n_offsets": 97,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 784,
+        "batch": 98,
+        "n_offsets": 99,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 800,
+        "batch": 100,
+        "n_offsets": 101,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 816,
+        "batch": 102,
+        "n_offsets": 103,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 832,
+        "batch": 104,
+        "n_offsets": 105,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 848,
+        "batch": 106,
+        "n_offsets": 107,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 864,
+        "batch": 108,
+        "n_offsets": 109,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 880,
+        "batch": 110,
+        "n_offsets": 111,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 896,
+        "batch": 112,
+        "n_offsets": 113,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 912,
+        "batch": 114,
+        "n_offsets": 115,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 928,
+        "batch": 116,
+        "n_offsets": 117,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 944,
+        "batch": 118,
+        "n_offsets": 119,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 960,
+        "batch": 120,
+        "n_offsets": 121,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 976,
+        "batch": 122,
+        "n_offsets": 123,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 992,
+        "batch": 124,
+        "n_offsets": 125,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 1008,
+        "batch": 126,
+        "n_offsets": 127,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "total_q": 1024,
+        "batch": 128,
+        "n_offsets": 129,
+        "n_blocks": 65536,
+        "max_blocks": 288,
+        "n_positions": 1
+      },
+      "scalars": {
+        "softmax_scale": 0.6841257810592651,
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "fanxingran",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Muse Spark's attention core on gfx950 for vLLM's multi-token (speculative verify) decode: the weightless\nQK-norm, RoPE and KV-cache insert of the new tokens, and their attention over the paged cache, in one\nsplit launch and a merge launch.\n\nOne 4-wave program per (request, kv head, KV split) covers all of the request's query tokens and the\nn_heads / n_kv_heads query heads sharing that kv head: BLOCK_Q * GROUP rows, 16 to a wave, so every\nsoftmax reduction stays inside one wave. Every program normalizes and rotates its query rows from the raw\nprojection output (vLLM's fused_muse_spark_qknorm_rope_kv_insert: RMS norm over a head in fp32, GPT-J\nRoPE with the fp32 table, one rounding to bf16), a bf16 pair as one int32 so that the loads take 16 bytes a\nlane. The walk covers the keys the cache held before the call: a split walks tiles of T keys, a tile's K\nand V rows copied straight into LDS, 16 bytes a lane, into one of two or three slots, so the copies of the\nnext tiles are in flight while the current tile is read and multiplied. The last split of a (request, kv\nhead) also normalizes and rotates the new tokens' keys, stores them and the values into the cache at\nslot_mapping (a negative slot is a padded row), and attends over the new tokens causally: from its own copy\nwhere the block table names, at the token's position, the slot the token was stored to (vLLM's calls), from\nthe cache where it names another slot. Nothing in the launch reads what the launch writes. A split writes\nfp32 partials (numerator, running max of the raw scores, denominator), an empty split a neutral one; a second\nlaunch merges them. With one split the first launch writes the output itself.\n\nSplits are cut evenly (to a tile) over each request's own tiles, counted on the device, so the launch\ndepends only on the batch size (graph-safe, no host sync). A sliding window restricts the walk to the\ntiles from (L - qlen - window_size[0]) // T on, and no key outside [first visible key, last cached key] is\nread. The online softmax is aiter's: per tile, P = exp2(s - running max) truncated to bf16 before P.V.\nsoftmax_scale and log2(e) multiply a score's distance from the running max, which is never positive, one\nafter the other: no product is 0 * inf or inf - inf at any finite scale. Every request has max_seqlen_q new\ntokens (the step vLLM captures); a ragged step is not this kernel's.\nThe split count, the tile and the merge's shape come from a table by batch size and window (`plan`).\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n@gluon.jit\ndef _tile_rows(bt_row, tile, lo, last, rows, S0: gl.constexpr, S1: gl.constexpr, BS: gl.constexpr, T: gl.constexpr):\n    \"\"\"Offset of every key row of a tile in the cache, less the head's and the column's. A key past the\n    request's last is read as its last key, one before the first visible key as that key: memory the\n    request holds, masked in the scores.\"\"\"\n    pos = gl.maximum(gl.minimum(tile * T + rows, last), lo)\n    blk = gl.load(bt_row + pos // BS)\n    return blk.to(gl.uint64) * S0 + ((pos % BS) * S1).to(gl.uint64)\n\n\n@gluon.jit\ndef _copy_tile(smem, base, row_off, head_off, cols, CACHE: gl.constexpr):\n    raw = smem._reinterpret(layout=gl.SwizzledSharedLayout(8, 1, 1, [1, 0]))\n    gl.amd.cdna4.async_copy.global_load_to_shared(raw, base + ((row_off + head_off)[:, None] + cols),\n                                                  cache_modifier=CACHE)\n\n\n@gluon.jit\ndef _wait_vmem(OUTSTANDING: gl.constexpr):\n    # wait until at most OUTSTANDING vector-memory instructions of this wave are in flight\n    gl.inline_asm_elementwise(\n        f\"s_waitcnt vmcnt({OUTSTANDING}); s_mov_b32 $0, 0;\",\n        constraints=\"=s,~{memory}\",\n        args=[],\n        dtype=gl.int32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _keep_branch():\n    # an instruction the compiler may not run speculatively: the block that holds it stays a branch\n    gl.inline_asm_elementwise(\n        \"s_mov_b32 $0, 0;\",\n        constraints=\"=s,~{memory}\",\n        args=[],\n        dtype=gl.int32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _tile_step(q, key, value, m_i, l_i, acc, start, at, upper, full_lo, full_hi, scale, mk,\n               WINDOW: gl.constexpr, M: gl.constexpr, T: gl.constexpr, mma: gl.constexpr, p_lay: gl.constexpr):\n    # a row sees the keys at positions [at - WINDOW, upper]; m_i is the running max of its raw scores\n    sc = gl.amd.cdna4.mfma(q, key, gl.zeros([M, T], gl.float32, mma))\n    if (start < full_lo) | (start + T > full_hi):\n        # only a tile at an edge of some row's view is masked: the walk's other tiles skip this block\n        _keep_branch()\n        kpos = start + mk\n        vis = kpos[None, :] <= upper[:, None]\n        if WINDOW >= 0:\n            vis = vis & (kpos[None, :] >= at[:, None] - WINDOW)\n        sc = gl.where(vis, sc, float(\"-inf\"))\n    m_new = gl.maximum(m_i, gl.max(sc, 1))\n    m_safe = gl.where(m_new > float(\"-inf\"), m_new, 0.0)\n    p = gl.exp2((sc - m_safe[:, None]) * scale * 1.4426950408889634)\n    alpha = gl.exp2((m_i - m_safe) * scale * 1.4426950408889634)\n    l_i = l_i * alpha + gl.sum(p, 1)\n    p16 = gl.convert_layout(p.to(gl.bfloat16, fp_downcast_rounding=\"rtz\"), p_lay)\n    acc = gl.amd.cdna4.mfma(p16, value, acc * alpha[:, None])\n    return m_new, l_i, acc\n\n\n@gluon.jit\ndef _bf16_bits(x):\n    \"\"\"fp32 to bf16, round to nearest even, as the low 16 bits of an int32.\"\"\"\n    bits = x.to(gl.uint32, bitcast=True)\n    return (bits + 0x7FFF + ((bits >> 16) & 1)) >> 16\n\n\n@gluon.jit\ndef _norm_rope_pairs(w, cos, sin, eps, D: gl.constexpr, ROPE: gl.constexpr):\n    \"\"\"vLLM's fused_muse_spark_qknorm_rope_kv_insert on heads held as [heads, D / 2] int32, one bf16 pair\n    (2p, 2p + 1) an element: weightless RMS norm in fp32, GPT-J RoPE with the fp32 table, one rounding to\n    bf16; the pairs come back packed the same way.\"\"\"\n    u = w.to(gl.uint32, bitcast=True)\n    x0 = (u << 16).to(gl.float32, bitcast=True)\n    x1 = (u & 0xFFFF0000).to(gl.float32, bitcast=True)\n    rs = gl.rsqrt(gl.sum(x0 * x0 + x1 * x1, 1) * (1.0 / D) + eps)\n    n0 = x0 * rs[:, None]\n    n1 = x1 * rs[:, None]\n    if ROPE:\n        r0 = n0 * cos - n1 * sin\n        r1 = n0 * sin + n1 * cos\n    else:\n        r0 = n0\n        r1 = n1\n    return (_bf16_bits(r0) | (_bf16_bits(r1) << 16)).to(gl.int32, bitcast=True)\n\n\n@gluon.jit\ndef _query_rows(qw, q_cos, q_sin, eps, M: gl.constexpr, D: gl.constexpr, ROPE: gl.constexpr, q_lay: gl.constexpr):\n    \"\"\"The query rows as the MFMA takes them, from the raw pairs: through LDS, which changes the element\n    from a pair to a bf16.\"\"\"\n    flat: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    smq = gl.allocate_shared_memory(gl.int32, [M, D // 2], flat)\n    smq.store(_norm_rope_pairs(qw, q_cos, q_sin, eps, D, ROPE))\n    return smq._reinterpret(gl.bfloat16, [M, D], flat).load(q_lay)\n\n\n@gluon.jit\ndef _new_keys(q, kw, vw, k_cos, k_sin, slot, home, nk, pp, K, V, qlen, h, eps, m_i, l_i, acc, first, at, scale,\n              KS0: gl.constexpr, KS1: gl.constexpr, KS2: gl.constexpr,\n              VS0: gl.constexpr, VS1: gl.constexpr, VS2: gl.constexpr,\n              BS: gl.constexpr, D: gl.constexpr, ROPE: gl.constexpr, WINDOW: gl.constexpr, M: gl.constexpr,\n              TN: gl.constexpr, mma: gl.constexpr, p_lay: gl.constexpr, k_lay: gl.constexpr, v_lay: gl.constexpr):\n    \"\"\"The new tokens of a request as keys (TN slots, the first qlen real; kw / vw their raw K / V pairs):\n    normalized and rotated, stored into the cache at slot (a negative one is a padded row), and attended\n    over, causally among themselves. home is the slot the block table names at a token's position: where it is\n    the token's own slot the attention reads what was just stored, from this program's copy; elsewhere it\n    reads the cache at home, which this call does not write.\"\"\"\n    PW: gl.constexpr = D // 2\n    flat: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    real = nk < qlen\n    kw = gl.where(real[:, None], _norm_rope_pairs(kw, k_cos, k_sin, eps, D, ROPE), 0)\n    vw = gl.where(real[:, None], vw, 0)\n    ok = real & (slot >= 0)\n    sl = gl.maximum(slot, 0)\n    gl.store(K.to(gl.pointer_type(gl.int32)) + (((sl // BS) * KS0 + (sl % BS) * KS1 + h * KS2) // 2)[:, None]\n             + pp[None, :], kw, mask=ok[:, None])\n    gl.store(V.to(gl.pointer_type(gl.int32)) + (((sl // BS) * VS0 + (sl % BS) * VS1 + h * VS2) // 2)[:, None]\n             + pp[None, :], vw, mask=ok[:, None])\n    away = real & (home != slot)\n    there = (((home // BS) * KS0 + (home % BS) * KS1 + h * KS2) // 2)[:, None] + pp[None, :]\n    kw = gl.where(away[:, None], gl.load(K.to(gl.pointer_type(gl.int32)) + there, mask=away[:, None], other=0), kw)\n    there = (((home // BS) * VS0 + (home % BS) * VS1 + h * VS2) // 2)[:, None] + pp[None, :]\n    vw = gl.where(away[:, None], gl.load(V.to(gl.pointer_type(gl.int32)) + there, mask=away[:, None], other=0), vw)\n    smn = gl.allocate_shared_memory(gl.int32, [2, TN, PW], flat)\n    smn.index(0).store(kw)\n    smn.index(1).store(vw)\n    kv16 = smn._reinterpret(gl.bfloat16, [2, TN, D], flat)\n    key = kv16.index(0).permute((1, 0)).load(k_lay)\n    value = kv16.index(1).load(v_lay)\n    mn = gl.arange(0, TN, layout=gl.SliceLayout(0, mma))\n    return _tile_step(q, key, value, m_i, l_i, acc, first, at, at, first, first, scale, mn,\n                      WINDOW, M, TN, mma, p_lay)\n\n\n@gluon.jit\ndef _attn_split(\n    Q, KN, VN, K, V, OUT, PART, STAT, LENS, BT, POS, CS, SLOT, scale, eps, qs0, kns0, vns0, bts,\n    QS1: gl.constexpr,\n    KS0: gl.constexpr, KS1: gl.constexpr, KS2: gl.constexpr,\n    VS0: gl.constexpr, VS1: gl.constexpr, VS2: gl.constexpr,\n    OS0: gl.constexpr, OS1: gl.constexpr,\n    WINDOW: gl.constexpr, BLOCK_Q: gl.constexpr, GROUP: gl.constexpr, D: gl.constexpr,\n    BS: gl.constexpr, T: gl.constexpr, S: gl.constexpr, NH: gl.constexpr, CACHE: gl.constexpr,\n    SLOTS: gl.constexpr, QLEN: gl.constexpr, ROPE: gl.constexpr, TN: gl.constexpr,\n):\n    # Q, KN, VN: the new tokens' raw query, key and value heads (rows qs0, kns0, vns0 apart)\n    b = gl.program_id(0)\n    h = gl.program_id(1)\n    part = gl.program_id(2)\n    M: gl.constexpr = BLOCK_Q * GROUP\n    # every request has QLEN query rows (the caller checks the shapes): no offset is read\n    q_start = b * QLEN\n    qlen = QLEN\n    L = gl.load(LENS + b)\n    first = L - qlen  # position of query 0\n    L = gl.maximum(first, 0)  # the walk covers the keys the cache holds: those before the new tokens\n    n_tiles = (L + T - 1) // T\n    lo = 0  # the first key any row sees\n    if WINDOW >= 0:\n        lo = gl.maximum(first - WINDOW, 0)\n    tile_lo = lo // T\n    n_all = n_tiles - tile_lo\n    t_lo = tile_lo + (part * n_all) // S\n    t_hi = tile_lo + ((part + 1) * n_all) // S\n\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                             warps_per_cta=[4, 1])\n    q_lay: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    k_lay: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    p_lay: gl.constexpr = gl.DotOperandLayout(0, mma, 4)\n    v_lay: gl.constexpr = gl.DotOperandLayout(1, mma, 4)\n    copy: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])  # 16 B a lane, 8 lanes a row\n    lds: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 8, [1, 0])\n\n    # rows: query token major, the kv head's query heads minor\n    mr = gl.arange(0, M, layout=gl.SliceLayout(1, mma))\n    md = gl.arange(0, D, layout=gl.SliceLayout(0, mma))\n    mk = gl.arange(0, T, layout=gl.SliceLayout(0, mma))\n    qi = mr // GROUP\n    head = h * GROUP + mr % GROUP\n    row_ok = qi < qlen\n    tok = q_start + qi\n    at = first + qi  # each row's own position\n\n    PW: gl.constexpr = D // 2\n    # rows as in the MFMA layout (16 to a wave), a head's 32 pairs four to a lane: 16 bytes a lane\n    qp_lay: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [4, 1], [1, 0])\n    pr = gl.arange(0, M, layout=gl.SliceLayout(1, qp_lay))\n    pp = gl.arange(0, PW, layout=gl.SliceLayout(0, qp_lay))\n    p_tok = q_start + gl.minimum(pr // GROUP, qlen - 1)\n    qw = gl.load(Q.to(gl.pointer_type(gl.int32))\n                 + ((p_tok.to(gl.int64) * qs0 + (h * GROUP + pr % GROUP) * QS1) // 2)[:, None] + pp[None, :])\n    if ROPE:\n        q_pos = gl.load(POS + p_tok).to(gl.int32)\n        q_cos = gl.load(CS + (q_pos * D)[:, None] + pp[None, :])\n        q_sin = gl.load(CS + (q_pos * D + PW)[:, None] + pp[None, :])\n    else:\n        q_cos = gl.full([M, PW], 1.0, gl.float32, qp_lay)\n        q_sin = gl.zeros([M, PW], gl.float32, qp_lay)\n    # the new tokens as keys, for the last split of the (request, kv head): TN key slots, the first qlen\n    # real. Loaded here, with the query's, so that they have landed when the first tile has.\n    is_last = part == S - 1\n    kp_lay: gl.constexpr = gl.BlockedLayout([1, 4], [8, 8], [4, 1], [1, 0])  # [keys, pairs]\n    nk = gl.arange(0, TN, layout=gl.SliceLayout(1, kp_lay))\n    np_ = gl.arange(0, PW, layout=gl.SliceLayout(0, kp_lay))\n    k_tok = q_start + gl.minimum(nk, qlen - 1)\n    kw = gl.zeros([TN, PW], gl.int32, kp_lay)\n    vw = gl.zeros([TN, PW], gl.int32, kp_lay)\n    k_slot = gl.full([TN], -1, gl.int64, gl.SliceLayout(1, kp_lay))\n    k_home = gl.full([TN], 0, gl.int64, gl.SliceLayout(1, kp_lay))\n    k_cos = gl.full([TN, PW], 1.0, gl.float32, kp_lay)\n    k_sin = gl.zeros([TN, PW], gl.float32, kp_lay)\n    if is_last:\n        kw = gl.load(KN.to(gl.pointer_type(gl.int32)) + ((k_tok.to(gl.int64) * kns0 + h * D) // 2)[:, None]\n                     + np_[None, :])\n        vw = gl.load(VN.to(gl.pointer_type(gl.int32)) + ((k_tok.to(gl.int64) * vns0 + h * D) // 2)[:, None]\n                     + np_[None, :])\n        k_slot = gl.load(SLOT + k_tok)\n        # the slot the block table names at each new token's position\n        k_at = gl.maximum(first + gl.minimum(nk, qlen - 1), 0)\n        k_home = gl.load(BT + b.to(gl.int64) * bts + k_at // BS).to(gl.int64) * BS + k_at % BS\n        if ROPE:\n            k_pos = gl.load(POS + k_tok).to(gl.int32)\n            k_cos = gl.load(CS + (k_pos * D)[:, None] + np_[None, :])\n            k_sin = gl.load(CS + (k_pos * D + PW)[:, None] + np_[None, :])\n\n    m_i = gl.full([M], float(\"-inf\"), gl.float32, gl.SliceLayout(1, mma))\n    l_i = gl.zeros([M], gl.float32, gl.SliceLayout(1, mma))\n    acc = gl.zeros([M, D], gl.float32, mma)\n\n    n = t_hi - t_lo\n    if n > 0:\n        rows = gl.arange(0, T, layout=gl.SliceLayout(1, copy))\n        cd = gl.arange(0, D, layout=gl.SliceLayout(0, copy))\n        # the LDS column a lane fills takes the global column the swizzle maps onto it\n        cols = ((cd[None, :] // 8) ^ (rows[:, None] % 8)) * 8 + cd[None, :] % 8\n        smk = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, T, D], lds)\n        smv = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, T, D], lds)\n        bt_row = BT + b.to(gl.int64) * bts\n        last = L - 1\n        full_hi = first  # the cached keys are visible to every row from above; the window cuts from below\n        full_lo = 0\n        if WINDOW >= 0:\n            full_lo = first + qlen - 1 - WINDOW\n        upper = gl.full([M], 0, gl.int32, gl.SliceLayout(1, mma)) + last\n        # A key past this split's last is read as that key, so a copy issued past the split's end\n        # costs no traffic and every step of the walk is the same: tile t is read from slot\n        # (t - t_lo) % SLOTS while the copies of tiles t + 1 and t + 2 are in flight. The rows of a\n        # tile are looked up one copy before the copy that uses them, so that no copy in flight has\n        # to retire for the next one's addresses (vector-memory results come back in issue order).\n        # K and V share the lookup: their strides are equal.\n        end = gl.minimum(last, t_hi * T - 1)\n        rows_0 = _tile_rows(bt_row, t_lo, lo, end, rows, KS0, KS1, BS, T)\n        rows_1 = _tile_rows(bt_row, t_lo + 1, lo, end, rows, KS0, KS1, BS, T)\n        rows_2 = _tile_rows(bt_row, t_lo + 2, lo, end, rows, KS0, KS1, BS, T)\n        _copy_tile(smk.index(0), K, rows_0, h * KS2, cols, CACHE)\n        _copy_tile(smv.index(0), V, rows_0, h * VS2, cols, CACHE)\n        _copy_tile(smk.index(1), K, rows_1, h * KS2, cols, CACHE)\n        _copy_tile(smv.index(1), V, rows_1, h * VS2, cols, CACHE)\n        # while the first tiles are in flight\n        q = _query_rows(qw, q_cos, q_sin, eps, M, D, ROPE, q_lay)\n        if is_last:\n            m_i, l_i, acc = _new_keys(q, kw, vw, k_cos, k_sin, k_slot, k_home, nk, np_, K, V, qlen, h, eps, m_i, l_i, acc,\n                                      first, at, scale, KS0, KS1, KS2, VS0, VS1, VS2,\n                                      BS, D, ROPE, WINDOW, M, TN, mma, p_lay, k_lay, v_lay)\n        for t0 in range(t_lo, t_hi, SLOTS):\n            for i in gl.static_range(SLOTS):\n                if t0 + i < t_hi:\n                    rows_3 = _tile_rows(bt_row, t0 + i + 3, lo, end, rows, KS0, KS1, BS, T)\n                    # the tile has landed once at most the copy of the next one (T // 32 instructions\n                    # each for K and V: 16 bytes a lane, 256 lanes) and the lookup just issued\n                    # (T // 32 loads: a lane holds a row of each 32) are outstanding\n                    _wait_vmem(T // 16 + T // 32)\n                    gl.barrier()\n                    if SLOTS == 3:\n                        # every wave is past its reads of the tile before: its slot takes the tile after next\n                        _copy_tile(smk.index((i + 2) % 3), K, rows_2, h * KS2, cols, CACHE)\n                        _copy_tile(smv.index((i + 2) % 3), V, rows_2, h * VS2, cols, CACHE)\n                    key = gl.amd.cdna4.async_copy.load_shared_relaxed(smk.index(i).permute((1, 0)), k_lay)\n                    value = gl.amd.cdna4.async_copy.load_shared_relaxed(smv.index(i), v_lay)\n                    if SLOTS == 2:\n                        gl.barrier()  # every wave has read the slot before any refills it\n                        _copy_tile(smk.index(i), K, rows_2, h * KS2, cols, CACHE)\n                        _copy_tile(smv.index(i), V, rows_2, h * VS2, cols, CACHE)\n                    m_i, l_i, acc = _tile_step(q, key, value, m_i, l_i, acc, (t0 + i) * T, at, upper, full_lo,\n                                               full_hi, scale, mk, WINDOW, M, T, mma, p_lay)\n                    rows_2 = rows_3\n        _wait_vmem(0)  # the copies issued past the end\n    else:\n        if is_last:\n            # a request with nothing cached in this split's range\n            q = _query_rows(qw, q_cos, q_sin, eps, M, D, ROPE, q_lay)\n            m_i, l_i, acc = _new_keys(q, kw, vw, k_cos, k_sin, k_slot, k_home, nk, np_, K, V, qlen, h, eps, m_i, l_i, acc,\n                                      first, at, scale, KS0, KS1, KS2, VS0, VS1, VS2,\n                                      BS, D, ROPE, WINDOW, M, TN, mma, p_lay, k_lay, v_lay)\n\n    if S == 1:\n        o = acc * (1.0 / gl.where(l_i == 0.0, 1.0, l_i))[:, None]\n        gl.store(OUT + (tok * OS0 + head * OS1)[:, None] + md[None, :], o.to(gl.bfloat16), mask=row_ok[:, None])\n    else:\n        idx = (tok * NH + head) * S + part\n        # a split that saw no key keeps -inf: the merge weighs it by 0\n        m_out = gl.where(l_i > 0.0, m_i, float(\"-inf\"))\n        gl.store(PART + idx[:, None] * D + md[None, :], acc, mask=row_ok[:, None])\n        gl.store(STAT + idx * 2, m_out, mask=row_ok)\n        gl.store(STAT + idx * 2 + 1, l_i, mask=row_ok)\n\n\n@triton.jit\ndef _merge_splits(\n    out_ptr, part_ptr, stat_ptr, scale, so0, so1,\n    S: tl.constexpr, S_P2: tl.constexpr, NH: tl.constexpr, D: tl.constexpr, HB: tl.constexpr,\n    QLEN: tl.constexpr,\n):\n    # every split wrote its record (the running max of its raw scores, its denominator, its numerator):\n    # nothing here depends on the context lengths\n    b = tl.program_id(0)\n    qi = tl.program_id(1)\n    if qi >= QLEN:\n        return\n    tok = (b * QLEN + qi).to(tl.int64)\n    heads = tl.program_id(2) * HB + tl.arange(0, HB)\n    segs = tl.arange(0, S_P2)\n    idx = (tok * NH + heads[:, None]) * S + segs[None, :]\n    d = tl.arange(0, D)\n    if S_P2 == S:\n        m = tl.load(stat_ptr + idx * 2)\n        l = tl.load(stat_ptr + idx * 2 + 1)\n        acc = tl.load(part_ptr + idx[:, :, None] * D + d[None, None, :])\n    else:\n        seg_ok = segs < S\n        m = tl.load(stat_ptr + idx * 2, mask=seg_ok[None, :], other=float(\"-inf\"))\n        l = tl.load(stat_ptr + idx * 2 + 1, mask=seg_ok[None, :], other=0.0)\n        acc = tl.load(part_ptr + idx[:, :, None] * D + d[None, None, :], mask=seg_ok[None, :, None], other=0.0)\n    mx = tl.max(m, 1)\n    mx = tl.where(mx == float(\"-inf\"), 0.0, mx)\n    w = tl.math.exp2((m - mx[:, None]) * scale * 1.4426950408889634)\n    denom = tl.sum(l * w, 1)\n    o = tl.sum(acc * w[:, :, None], 1) / tl.where(denom == 0.0, 1.0, denom)[:, None]\n    tl.store(out_ptr + (tok * so0 + heads * so1)[:, None] + d[None, :], o.to(out_ptr.dtype.element_ty))\n\n\n# (last batch, splits, tile, cache modifier of the K/V copies, heads per merge program, merge waves, LDS\n# slots): a batch takes the first row whose last batch >= it, a larger one the last row. Tuned on MI355X\n# (256 CUs) for 16 Q / 2 KV heads, head_dim 64, at contexts of 8 to 9 thousand tokens.\n_PLAN_GLOBAL = (\n    (1, 48, 64, \".cg\", 1, 1, 3), (2, 32, 64, \".cg\", 1, 1, 3), (4, 24, 64, \".cg\", 1, 1, 3),\n    (6, 20, 64, \".cg\", 1, 1, 3), (8, 16, 64, \".cg\", 1, 1, 3), (10, 12, 64, \".cg\", 4, 1, 3),\n    (12, 10, 64, \".cg\", 4, 1, 3), (16, 8, 64, \".cg\", 4, 1, 3), (21, 6, 64, \".cg\", 4, 1, 3),\n    (25, 5, 64, \".cg\", 4, 1, 3), (32, 4, 128, \".cg\", 4, 1, 3), (42, 3, 128, \".cg\", 16, 4, 3),\n    (48, 5, 64, \".cg\", 16, 4, 3), (62, 2, 128, \".cg\", 16, 4, 3), (64, 2, 64, \".cg\", 16, 4, 3),\n    (80, 3, 64, \".cg\", 16, 4, 3), (120, 1, 128, \".cg\", 1, 1, 3), (128, 2, 64, \".cg\", 16, 4, 3),\n)\n_PLAN_WINDOW = (\n    (1, 48, 64, \"\", 1, 1, 3), (3, 20, 64, \"\", 1, 1, 3), (4, 20, 64, \".cg\", 1, 1, 3),\n    (8, 12, 64, \".cg\", 1, 1, 3), (10, 12, 64, \".cg\", 4, 1, 3), (16, 8, 64, \".cg\", 4, 1, 3),\n    (21, 6, 64, \".cg\", 4, 1, 3), (25, 5, 64, \".cg\", 4, 1, 3), (32, 4, 64, \".cg\", 4, 1, 3),\n    (42, 3, 64, \".cg\", 16, 4, 3), (48, 5, 64, \".cg\", 16, 4, 3), (64, 2, 64, \".cg\", 16, 4, 3),\n    (80, 3, 64, \".cg\", 16, 4, 3), (120, 1, 128, \".cg\", 1, 1, 3), (128, 1, 64, \".cg\", 1, 1, 3),\n)\n\n\ndef plan(batch, window_left):\n    \"\"\"(splits, tile, cache, merge heads, merge waves, LDS slots) for a launch: a pure function of its shape.\"\"\"\n    rows = _PLAN_WINDOW if window_left >= 0 else _PLAN_GLOBAL\n    for row in rows:\n        if batch <= row[0]:\n            return row[1:]\n    return rows[-1][1:]\n\n\ndef _check(qkv, kv_cache, cu_seqlens_q, seqused_k, block_table, slot_mapping, positions, cos_sin, max_seqlen_q, out):\n    if qkv.dtype != torch.bfloat16 or kv_cache.dtype != qkv.dtype or out.dtype != qkv.dtype:\n        raise ValueError(\"expected bf16 qkv, kv_cache and out\")\n    if qkv.ndim != 2 or kv_cache.ndim != 4 or out.ndim != 3 or out.shape[0] != qkv.shape[0]:\n        raise ValueError(\"expected qkv (tokens, width), kv_cache (blocks, kv_heads, block_size, 2 * dim), out (tokens, heads, dim)\")\n    if not (qkv.is_contiguous() and kv_cache.is_contiguous() and out.is_contiguous()):\n        raise ValueError(\"expected row-major qkv, kv_cache and out\")\n    if cu_seqlens_q.dtype != torch.int32 or seqused_k.dtype != torch.int32 or block_table.dtype != torch.int32:\n        raise ValueError(\"expected int32 cu_seqlens_q, seqused_k and block_table\")\n    if slot_mapping.dtype != torch.int64 or positions.dtype != torch.int64 or cos_sin.dtype != torch.float32:\n        raise ValueError(\"expected int64 slot_mapping and positions, float32 cos_sin\")\n    if block_table.stride(1) != 1 or cos_sin.stride(1) != 1 or cos_sin.stride(0) != cos_sin.shape[1]:\n        raise ValueError(\"expected a row-major block_table and cos_sin\")\n    n_kv, block_size, head = kv_cache.shape[1], kv_cache.shape[2], kv_cache.shape[3] // 2\n    if head != 64 or out.shape[2] != head or out.shape[1] != 8 * n_kv or block_size not in (16, 32, 64):\n        raise ValueError(\"unsupported head layout\")\n    if qkv.shape[1] != (2 * out.shape[1] + 2 * n_kv) * head or triton.next_power_of_2(max_seqlen_q) != 8:\n        raise ValueError(\"unsupported query layout\")\n    if qkv.shape[0] != seqused_k.shape[0] * max_seqlen_q or cu_seqlens_q.shape[0] != seqused_k.shape[0] + 1:\n        raise ValueError(\"expected max_seqlen_q new tokens for every request\")\n    # the loads of the pairs and the copies into LDS take 16 bytes a lane\n    if qkv.data_ptr() % 16 or kv_cache.data_ptr() % 16:\n        raise ValueError(\"expected 16-byte aligned qkv and kv_cache\")\n\n\ndef run(*, qkv, kv_cache, cu_seqlens_q, seqused_k, block_table, slot_mapping, positions, cos_sin, softmax_scale,\n        max_seqlen_q, window_size, rope, eps, out_dtype, out):\n    # out_dtype is fixed by the schema's Point; causal masking leaves window_size[1] unread; without rope\n    # positions and cos_sin are not read; cu_seqlens_q is not read: every request has max_seqlen_q rows\n    _check(qkv, kv_cache, cu_seqlens_q, seqused_k, block_table, slot_mapping, positions, cos_sin, max_seqlen_q, out)\n    total_q, n_heads, head = out.shape\n    batch = seqused_k.shape[0]\n    n_kv, block_size = kv_cache.shape[1], kv_cache.shape[2]\n    block_q = triton.next_power_of_2(max_seqlen_q)\n    # a row of qkv: the query heads, the key heads, the value heads (then the output gate's)\n    k_new = qkv[:, n_heads * head:]\n    v_new = qkv[:, (n_heads + n_kv) * head:]\n    # the cache a side: blocks, block_size, kv heads, head_dim, K the first half of a token's row\n    sides = kv_cache.transpose(1, 2)\n    k, v = sides[..., :head], sides[..., head:]\n    splits, tile, cache, merge_heads, merge_warps, slots = plan(batch, window_size[0])\n    if splits > 1:\n        part_acc = torch.empty(total_q * n_heads * splits * head, dtype=torch.float32, device=qkv.device)\n        part_ml = torch.empty(total_q * n_heads * splits * 2, dtype=torch.float32, device=qkv.device)\n    else:\n        part_acc = part_ml = out\n    _attn_split[(batch, n_kv, splits)](\n        qkv, k_new, v_new, k, v, out, part_acc, part_ml, seqused_k, block_table,\n        positions, cos_sin, slot_mapping, softmax_scale, eps,\n        qkv.stride(0), qkv.stride(0), qkv.stride(0), block_table.stride(0),\n        head, k.stride(0), k.stride(1), k.stride(2), v.stride(0), v.stride(1), v.stride(2),\n        out.stride(0), out.stride(1),\n        window_size[0], block_q, n_heads // n_kv, head, block_size, tile, splits, n_heads, cache, slots,\n        max_seqlen_q,\n        int(bool(rope)), 32,\n        num_warps=4,\n    )\n    if splits > 1:\n        _merge_splits[(batch, block_q, n_heads // merge_heads)](\n            out, part_acc, part_ml, softmax_scale, out.stride(0), out.stride(1),\n            S=splits, S_P2=triton.next_power_of_2(splits), NH=n_heads, D=head, HB=merge_heads, QLEN=max_seqlen_q,\n            num_warps=merge_warps,\n        )\n"
+      }
+    ]
+  }
+}
