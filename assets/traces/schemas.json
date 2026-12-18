@@ -1,3 +1,8 @@
 {
-  "dsa_topk_transform_topk2048": ["glm52-fp8/tp8-mi355x-agentx-c10"]
+  "dsa_topk_transform_topk2048": [
+    "glm52-fp8/tp8-mi355x-agentx-c10"
+  ],
+  "ergo_routed_experts_a16w4_shuffled_topk8_model_dim8192_inter_dim4096_n_experts32": [
+    "ergo/tp8ep-mi355x-daily-routes"
+  ]
 }
