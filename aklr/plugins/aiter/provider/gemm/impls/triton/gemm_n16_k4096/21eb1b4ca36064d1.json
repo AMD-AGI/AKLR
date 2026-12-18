@@ -1,0 +1,120 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    },
+    {
+      "axes": {
+        "m": 64
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 32: 256 single-wave programs; id mod 16 picks a pair of adjacent rows and id / 16 a\ncolumn. K is walked in 8 steps of 512 (loop unrolled by 2); the weight slice is loaded once per\nstep and shared by both rows, two batched tl.dots over 64 slices of 8 accumulate fp32 partials,\nand after the loop tl.sum reduces them; two bf16 values are stored.\nAt M = 64: a 16 x 8 x 4 grid of single-wave programs, each owning one row and two adjacent\ncolumns; the third grid index picks the row inside a group of four in the order 0, 1, 3, 2.\nPer 512-wide K step the x slice is shared by both columns (two batched tl.dots over 64 slices\nof 8); the two sums are written by one 2-element bf16 store.\nAt M = 128: a 32 x 8 grid of 2-wave programs, each owning 4 rows x 2 columns (row base\n64 * (id0 mod 2) + 4 * (id0 / 2)); wave w takes rows base + 2w and base + 2w + 1. K is walked\nin 8 steps of 512; each wave splits its step into 64 slices of 8 and accumulates a batched\n2 x 8 by 8 x 2 tl.dot (two x rows by two weight rows) into fp32 partials. After the loop\ntl.sum over the slices leaves 4 values per wave, written by a masked bf16 store.\nAt M = 256: a 64 x 4 grid of 4-wave programs, each owning 4 rows x 4 columns (row base\n32 * (id0 mod 8) + 4 * (id0 / 8)). K is walked in 2 steps of 2048 split into 256 slices of 8;\nfour batched 2 x 8 by 8 x 2 tl.dots (row pair x column pair) accumulate fp32 partials, which a\nfour-stage butterfly add (reshape, flip, where) and tl.sum combine into the 16 outputs; a\nmasked store writes them as bf16.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 32, 64, 128, 256).\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_K = tl.constexpr(4096)\n_N_MXFP4_GDN_GATE_M64 = tl.constexpr(16)\n\n\n_LLVM_ATTRS = ((\"amdgpu-sched-strategy\", \"max-ilp\"), (\"target-features\", \"-packed-fp32-ops\"))\n\n\n@triton.jit\ndef _butterfly(\n    values,\n    lane,\n    groups: tl.constexpr,\n    lanes: tl.constexpr,\n    width: tl.constexpr,\n    output_bit: tl.constexpr,\n):\n    values = tl.permute(tl.reshape(values, (groups, lanes, 2, width)), 0, 1, 3, 2)\n    lane = lane[:, :, None]\n    low, high = tl.split(values)\n    own = tl.where(lane & output_bit != 0, high, low)\n    peer = tl.where(lane & output_bit != 0, low, high)\n    peer = tl.reshape(peer, (groups, lanes // (2 * output_bit), 2, output_bit, width))\n    peer = tl.flip(peer, 2)\n    return own + tl.reshape(peer, (groups, lanes, width))\n\n\n@triton.jit\ndef _dot_operand(lo, hi, partials: tl.constexpr, left: tl.constexpr):\n    operand = tl.reshape(tl.join(lo, hi), (partials, 8, 2))\n    if left:\n        operand = tl.permute(operand, 0, 2, 1)\n    return operand\n\n\n@triton.jit\ndef _swizzled_row(pid, group_bits: tl.constexpr, band_shift: tl.constexpr):\n    group_mask: tl.constexpr = (1 << group_bits) - 1\n    return (pid & group_mask) << band_shift | pid >> group_bits << 2\n\n\n@triton.jit\ndef _gemm_m128(x, weight, out):\n    pid = tl.program_id(0)\n    row = _swizzled_row(pid, 1, 6)\n    col = 2 * tl.program_id(1)\n    linear = tl.arange(0, 1024)\n    wave = linear // 512\n    offsets = linear % 512\n    acc = tl.zeros((128, 2, 2), tl.float32)\n    for k in range(0, _K, 512):\n        x0 = tl.load(x + (row + 2 * wave) * _K + k + offsets)\n        w0 = tl.load(weight + col * _K + k + offsets)\n        w1 = tl.load(weight + (col + 1) * _K + k + offsets)\n        x1 = tl.load(x + (row + 2 * wave + 1) * _K + k + offsets)\n        a = _dot_operand(x0, x1, 128, True)\n        b = _dot_operand(w0, w1, 128, False)\n        acc = tl.dot(a, b, acc)\n    partial = tl.sum(tl.reshape(acc, (2, 16, 4, 2, 2)), axis=2)\n    col0, col1 = tl.split(partial)\n    p00, p10 = tl.split(col0)\n    p01, p11 = tl.split(col1)\n    logical = tl.reshape(tl.arange(0, 128), (2, 16, 4))\n    output_id = logical % 4\n    top = tl.where(output_id & 1 != 0, p01[:, :, None], p00[:, :, None])\n    bottom = tl.where(output_id & 1 != 0, p11[:, :, None], p10[:, :, None])\n    selected = tl.where(output_id & 2 != 0, bottom, top)\n    quarter = tl.sum(tl.reshape(selected, (2, 4, 4, 4)), axis=1)\n    outputs = tl.sum(quarter, axis=1)\n    values = tl.broadcast_to(outputs[:, None, :], (2, 16, 4))\n    wave_id = logical // 64\n    lane_group = logical % 64 // 4\n    tl.store(\n        out + (row + 2 * wave_id + output_id // 2) * _N_MXFP4_GDN_GATE_M64 + col + output_id % 2,\n        values.to(tl.bfloat16),\n        mask=lane_group == 0,\n    )\n\n\n@triton.jit\ndef _reduce_m256(acc00, acc01, acc10, acc11):\n    values = tl.join(tl.join(acc00, acc01), tl.join(acc10, acc11))\n    values = tl.reshape(tl.permute(values, 0, 4, 1, 3, 2), (16, 16, 16))\n    values = tl.reshape(values, (16, 16, 2, 2, 2, 2))\n    values = tl.reshape(tl.permute(values, 0, 1, 5, 2, 4, 3), (16, 16, 16))\n    lane = tl.reshape(tl.arange(0, 256), (16, 16)) % 16\n    values = _butterfly(values, lane, 16, 16, 8, 1)\n    values = _butterfly(values, lane, 16, 16, 4, 8)\n    values = _butterfly(values, lane, 16, 16, 2, 2)\n    values = _butterfly(values, lane, 16, 16, 1, 4)\n    return tl.reshape(values, (16, 16))\n\n\n@triton.jit\ndef _gemm_m256(x, weight, out):\n    pid = tl.program_id(0)\n    row = _swizzled_row(pid, 3, 5)\n    col = 4 * tl.program_id(1)\n    offsets = tl.arange(0, 2048)\n    acc00 = tl.zeros((256, 2, 2), tl.float32)\n    acc01 = tl.zeros((256, 2, 2), tl.float32)\n    acc10 = tl.zeros((256, 2, 2), tl.float32)\n    acc11 = tl.zeros((256, 2, 2), tl.float32)\n    for k in range(0, _K, 2048):\n        w0 = tl.load(weight + col * _K + k + offsets)\n        w1 = tl.load(weight + (col + 1) * _K + k + offsets)\n        w2 = tl.load(weight + (col + 2) * _K + k + offsets)\n        w3 = tl.load(weight + (col + 3) * _K + k + offsets)\n        b01 = _dot_operand(w0, w1, 256, False)\n        b23 = _dot_operand(w2, w3, 256, False)\n        x0 = tl.load(x + row * _K + k + offsets)\n        x1 = tl.load(x + (row + 1) * _K + k + offsets)\n        a01 = _dot_operand(x0, x1, 256, True)\n        acc00 = tl.dot(a01, b01, acc00)\n        acc01 = tl.dot(a01, b23, acc01)\n        x2 = tl.load(x + (row + 2) * _K + k + offsets)\n        x3 = tl.load(x + (row + 3) * _K + k + offsets)\n        a23 = _dot_operand(x2, x3, 256, True)\n        acc10 = tl.dot(a23, b01, acc10)\n        acc11 = tl.dot(a23, b23, acc11)\n    selected = _reduce_m256(acc00, acc01, acc10, acc11)\n    values = tl.sum(selected, axis=0)\n    values = tl.broadcast_to(values[None, :], (16, 16))\n    logical = tl.reshape(tl.arange(0, 256), (16, 16))\n    lane_group = logical // 16\n    output_id = logical % 16\n    tl.store(\n        out + (row + output_id // 4) * _N_MXFP4_GDN_GATE_M64 + col + output_id % 4,\n        values.to(tl.bfloat16),\n        mask=lane_group == 0,\n    )\n\n\ndef project_m128_m256(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    if m == 128:\n        _gemm_m128[32, 8](\n            x, weight, out, num_warps=2, num_stages=1, waves_per_eu=6, llvm_fn_attrs=_LLVM_ATTRS\n        )\n    else:\n        _gemm_m256[64, 4](\n            x, weight, out, num_warps=4, num_stages=2, waves_per_eu=5, llvm_fn_attrs=_LLVM_ATTRS\n        )\n\n\n@triton.jit\ndef _gemm_m32(x_ptr, weight_ptr, out_ptr):\n    pid = tl.program_id(0)\n    row0 = 2 * (pid & 15)\n    row1 = row0 + 1\n    col = pid >> 4\n    offsets = tl.arange(0, 512)\n    acc0 = tl.zeros((64, 1, 1), dtype=tl.float32)\n    acc1 = tl.zeros((64, 1, 1), dtype=tl.float32)\n    for start in tl.range(0, 4096, 512, loop_unroll_factor=2):\n        weight = tl.reshape(tl.load(weight_ptr + col * 4096 + start + offsets), (64, 8, 1))\n        x0 = tl.load(x_ptr + row0 * 4096 + start + offsets)\n        x1 = tl.load(x_ptr + row1 * 4096 + start + offsets)\n        acc0 = tl.dot(tl.reshape(x0, (64, 1, 8)), weight, acc0)\n        acc1 = tl.dot(tl.reshape(x1, (64, 1, 8)), weight, acc1)\n    result0 = tl.sum(tl.reshape(acc0, (64,)), axis=0)\n    result1 = tl.sum(tl.reshape(acc1, (64,)), axis=0)\n    tl.store(out_ptr + row0 * 16 + col, result0.to(tl.bfloat16))\n    tl.store(out_ptr + row1 * 16 + col, result1.to(tl.bfloat16))\n\n\ndef project_m32(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, _ = x.shape\n    _gemm_m32[256,](x, weight, out, num_warps=1, num_stages=1, waves_per_eu=6)\n\n\n@triton.jit\ndef _gemm_m64(x_ptr, weight_ptr, out_ptr):\n    phase = tl.program_id(2)\n    row = 4 * tl.program_id(0) + (phase ^ phase >> 1)\n    col0 = 2 * tl.program_id(1)\n    offsets = tl.arange(0, 512)\n    partial0 = tl.zeros((64, 1, 1), dtype=tl.float32)\n    partial1 = tl.zeros((64, 1, 1), dtype=tl.float32)\n    for k_start in range(0, 4096, 512):\n        x = tl.reshape(tl.load(x_ptr + row * 4096 + k_start + offsets), (64, 1, 8))\n        weight0 = tl.load(weight_ptr + col0 * 4096 + k_start + offsets)\n        weight1 = tl.load(weight_ptr + (col0 + 1) * 4096 + k_start + offsets)\n        partial0 = tl.dot(x, tl.reshape(weight0, (64, 8, 1)), partial0)\n        partial1 = tl.dot(x, tl.reshape(weight1, (64, 8, 1)), partial1)\n    partials = tl.join(tl.reshape(partial0, (64,)), tl.reshape(partial1, (64,)))\n    results = tl.sum(partials, axis=0)\n    tl.store(out_ptr + row * 16 + col0 + tl.arange(0, 2), results.to(tl.bfloat16))\n\n\ndef project_m64(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, _ = x.shape\n    _gemm_m64[16, 8, 4](x, weight, out, num_warps=1, num_stages=1)\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    32: project_m32,\n    64: project_m64,\n    128: project_m128_m256,\n    256: project_m128_m256,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}

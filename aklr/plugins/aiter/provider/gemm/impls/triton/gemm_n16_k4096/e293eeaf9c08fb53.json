@@ -1,0 +1,145 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      }
+    },
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 3072
+      }
+    },
+    {
+      "axes": {
+        "m": 4096
+      }
+    },
+    {
+      "axes": {
+        "m": 5000
+      }
+    },
+    {
+      "axes": {
+        "m": 5120
+      }
+    },
+    {
+      "axes": {
+        "m": 6144
+      }
+    },
+    {
+      "axes": {
+        "m": 7168
+      }
+    },
+    {
+      "axes": {
+        "m": 8192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 1024, 2048, 3072, 4096 and 5120 each 2-wave program owns one 16-row tile and all 16\ncolumns. Launch ids are spread over G groups (tile = (T / G) * (id mod G) + id / G for T tiles)\nand then rotated: G = 16, 16, 12, 32 and rotation 1, 8, 1, 0 at M = 1024, 2048, 3072, 4096;\nM = 5120 takes the fallback plan (tiles in launch order). K is walked in 16 steps of 256, in\norder (x loaded with .cg at 1024 and 2048), except at 4096, where the blocks go in stride-5\norder from block id / 32. tl.dot of the 16 x 256 x tile and the 256 x 16 weight tile runs on\n16 x 16 MFMA with fp32 accumulation; the tile is stored unmasked as bf16.\nAt M = 6144: 384 single-wave programs, tile = (125 * id + 149) mod 384. Each computes the\ntransposed tile (weight 16 x 256 times x^T 256 x 16) on 16 x 16 MFMA, K blocks in stride-5\norder from block id mod 8, x loaded with .cv, and stores it transposed with .wt.\nAt M = 5000: 313 single-wave programs, tile = (125 * id + 286) mod 313, the same transposed\nproduct with K in order; rows >= 5000 of the last tile are zero-filled on load and not stored.\nAt M = 7168 and 8192: 256 programs of 2 and 4 waves; id maps to tile 32 * (id mod 8) + id / 8.\nAt 7168 a tile is 28 rows padded to a 32-row block (lanes 28..31 masked on load and store) and\nK takes 8 steps of 512; at 8192 a tile is 32 rows and K takes 16 steps of 256. Both start K at\n512 * (id mod 8) and wrap around, load x with .cg and use 16 x 16 MFMA via tl.dot.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 1024, 2048, 3072, 4096, 5000, 5120, 6144, 7168, 8192).\n\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_ITERATIVE_ILP = \"amdgpu-sched-strategy=iterative-ilp\"\n_MAX_ILP = \"amdgpu-sched-strategy=max-ilp\"\n\n\n@triton.jit\ndef _gemm32_phased_m8192(\n    x,\n    weight,\n    out,\n    ROW_STEP: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    K_PHASE_STEP: tl.constexpr,\n    PHASE_FROM_LAUNCH: tl.constexpr,\n    EVICT_LOADS: tl.constexpr,\n):\n    launch_pid = tl.program_id(0)\n    group = launch_pid % 8\n    local = launch_pid // 8\n    pid = group * 32 + local\n    lanes = tl.arange(0, 32)\n    rows = pid * ROW_STEP + lanes\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, BLOCK_K)\n    valid = lanes < ROW_STEP\n    if PHASE_FROM_LAUNCH:\n        phase_id = launch_pid\n    else:\n        phase_id = group + local * 24\n    phase_offset = phase_id * K_PHASE_STEP * BLOCK_K\n    acc = tl.zeros((32, 16), tl.float32)\n    for k_start in range(0, 4096, BLOCK_K):\n        k_offset = (phase_offset + k_start) % 4096\n        x_ptrs = x + rows[:, None] * 4096 + k_offset + offs_k[None, :]\n        w_ptrs = weight + k_offset + offs_k[:, None] + cols[None, :] * 4096\n        tl.multiple_of(x_ptrs, [16, 16])\n        tl.multiple_of(w_ptrs, [16, 16])\n        if ROW_STEP == 32:\n            if EVICT_LOADS:\n                x_tile = tl.load(\n                    x_ptrs,\n                    mask=valid[:, None],\n                    other=0.0,\n                    cache_modifier=\".cg\",\n                    eviction_policy=\"evict_first\",\n                )\n            else:\n                x_tile = tl.load(x_ptrs, cache_modifier=\".cg\")\n        elif EVICT_LOADS:\n            x_tile = tl.load(\n                x_ptrs,\n                mask=valid[:, None],\n                other=0.0,\n                cache_modifier=\".cg\",\n                eviction_policy=\"evict_first\",\n            )\n        else:\n            x_tile = tl.load(x_ptrs, cache_modifier=\".cg\")\n        if EVICT_LOADS:\n            w_tile = tl.load(w_ptrs, cache_modifier=\".ca\", eviction_policy=\"evict_last\")\n        else:\n            w_tile = tl.load(w_ptrs)\n        acc = tl.dot(x_tile, w_tile, acc)\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if ROW_STEP == 32:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), cache_modifier=\".wt\")\n    else:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), mask=valid[:, None], cache_modifier=\".wt\")\n\n\ndef project_m8192(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n == 16 and (k == 4096) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    _gemm32_phased_m8192[256,](\n        x,\n        weight,\n        out,\n        ROW_STEP=32,\n        BLOCK_K=256,\n        K_PHASE_STEP=2,\n        PHASE_FROM_LAUNCH=False,\n        EVICT_LOADS=False,\n        num_warps=4,\n        num_stages=3,\n        waves_per_eu=0,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n    )\n\n\nclass _TilePlan(NamedTuple):\n    stages: int = 3\n    warps: int = 2\n    waves: int = 1\n    groups: int = 1\n    offset: int = 0\n    multiplier: int = 1\n    cache_x: str = \"\"\n    scheduler: str = _MAX_ILP\n    k_step: int = 1\n    phase_groups: int = 1\n    phase_from_local: bool = False\n\n\n_FALLBACK_PLAN = _TilePlan()\n\n\nclass _LargePlan(NamedTuple):\n    row_step: int\n    block_k: int\n    phase_step: int\n    warps: int\n    waves: int = 0\n\n\n_LARGE_PLANS = {7168: _LargePlan(28, 512, 1, 2), 8192: _LargePlan(32, 256, 2, 4)}\n\n\n_TILE_PLANS = {\n    1024: _TilePlan(waves=0, groups=16, offset=1, cache_x=\".cg\"),\n    2048: _TilePlan(groups=16, offset=8, cache_x=\".cg\"),\n    2232: _TilePlan(groups=4, offset=1),\n    3072: _TilePlan(waves=2, groups=12, offset=1),\n    3616: _TilePlan(stages=4, multiplier=17),\n    4096: _TilePlan(stages=4, groups=32, k_step=5, phase_groups=16, phase_from_local=True),\n    5000: _TilePlan(\n        warps=1, offset=286, multiplier=125, scheduler=_ITERATIVE_ILP, k_step=3, phase_groups=8\n    ),\n}\n\n\n@triton.jit\ndef _gemm16(\n    x,\n    weight,\n    out,\n    M: tl.constexpr,\n    EVEN_M: tl.constexpr,\n    GROUPS: tl.constexpr,\n    PID_OFFSET: tl.constexpr,\n    PID_MULTIPLIER: tl.constexpr,\n    CACHE_X: tl.constexpr,\n    K_STEP: tl.constexpr,\n    PHASE_GROUPS: tl.constexpr,\n    PHASE_FROM_LOCAL: tl.constexpr,\n):\n    launch_pid = tl.program_id(0)\n    pid = launch_pid\n    num_tiles: tl.constexpr = tl.cdiv(M, 16)\n    if GROUPS > 1:\n        pid = pid % GROUPS * (num_tiles // GROUPS) + pid // GROUPS\n    if PID_MULTIPLIER > 1:\n        pid = pid * PID_MULTIPLIER % num_tiles\n    if PID_OFFSET > 0:\n        pid = (pid + PID_OFFSET) % num_tiles\n    rows = pid * 16 + tl.arange(0, 16)\n    load_rows = rows if EVEN_M else tl.minimum(rows, M - 1)\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, 256)\n    acc = tl.zeros((16, 16), tl.float32)\n    if K_STEP == 1 and PHASE_GROUPS == 1:\n        x_ptrs = x + load_rows[:, None] * 4096 + offs_k[None, :]\n        w_ptrs = weight + offs_k[:, None] + cols[None, :] * 4096\n        for _ in range(0, 16):\n            tl.multiple_of(x_ptrs, [16, 16])\n            tl.multiple_of(w_ptrs, [16, 16])\n            acc = tl.dot(tl.load(x_ptrs, cache_modifier=CACHE_X), tl.load(w_ptrs), acc)\n            x_ptrs += 256\n            w_ptrs += 256\n    else:\n        if PHASE_FROM_LOCAL:\n            phase = launch_pid // GROUPS\n        else:\n            phase = launch_pid % PHASE_GROUPS\n        for iteration in range(0, 16):\n            k_block = iteration * K_STEP + phase & 15\n            x_ptrs = x + load_rows[:, None] * 4096 + k_block * 256 + offs_k[None, :]\n            w_ptrs = weight + k_block * 256 + offs_k[:, None] + cols[None, :] * 4096\n            tl.multiple_of(x_ptrs, [16, 16])\n            tl.multiple_of(w_ptrs, [16, 16])\n            acc = tl.dot(tl.load(x_ptrs, cache_modifier=CACHE_X), tl.load(w_ptrs), acc)\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if EVEN_M:\n        tl.store(out_ptrs, acc.to(tl.bfloat16))\n    else:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), mask=rows[:, None] < M)\n\n\n@triton.jit\ndef _gemm32(\n    x, weight, out, ROW_STEP: tl.constexpr, BLOCK_K: tl.constexpr, PHASE_STEP: tl.constexpr\n):\n    launch_pid = tl.program_id(0)\n    group = launch_pid % 8\n    pid = group * 32 + launch_pid // 8\n    lanes = tl.arange(0, 32)\n    rows = pid * ROW_STEP + lanes\n    valid = lanes < ROW_STEP\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, BLOCK_K)\n    phase = group * PHASE_STEP * BLOCK_K\n    acc = tl.zeros((32, 16), tl.float32)\n    for k_start in range(0, 4096, BLOCK_K):\n        k_offset = (k_start + phase) % 4096\n        x_ptrs = x + rows[:, None] * 4096 + k_offset + offs_k[None, :]\n        w_ptrs = weight + k_offset + offs_k[:, None] + cols[None, :] * 4096\n        tl.multiple_of(x_ptrs, [16, 16])\n        tl.multiple_of(w_ptrs, [16, 16])\n        if ROW_STEP == 32:\n            x_tile = tl.load(x_ptrs, cache_modifier=\".cg\")\n        else:\n            x_tile = tl.load(x_ptrs, mask=valid[:, None], other=0.0, cache_modifier=\".cg\")\n        acc = tl.dot(x_tile, tl.load(w_ptrs), acc)\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if ROW_STEP == 32:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), cache_modifier=\".wt\")\n    else:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), mask=valid[:, None], cache_modifier=\".wt\")\n\n\n@triton.jit\ndef _gemm6144(x, weight, out):\n    launch_pid = tl.program_id(0)\n    pid = (launch_pid * 125 % 384 + 149) % 384\n    rows = pid * 16 + tl.arange(0, 16)\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, 256)\n    acc = tl.zeros((16, 16), tl.float32)\n    for iteration in range(0, 16):\n        k_block = iteration * 5 + launch_pid % 8 & 15\n        k_offset = k_block * 256\n        w_ptrs = weight + cols[:, None] * 4096 + k_offset + offs_k[None, :]\n        x_ptrs = x + k_offset + offs_k[:, None] + rows[None, :] * 4096\n        tl.multiple_of(w_ptrs, [16, 16])\n        tl.multiple_of(x_ptrs, [16, 16])\n        acc = tl.dot(tl.load(w_ptrs), tl.load(x_ptrs, cache_modifier=\".cv\"), acc)\n    out_ptrs = out + rows[None, :] * 16 + cols[:, None]\n    tl.store(out_ptrs, acc.to(tl.bfloat16), cache_modifier=\".wt\")\n\n\ndef project_m1024_to_8192(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n == 16 and (k == 4096) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == (4096, 1) and weight.stride() == (4096, 1)\n    if m == 6144:\n        _gemm6144[384,](\n            x,\n            weight,\n            out,\n            num_warps=1,\n            num_stages=3,\n            waves_per_eu=1,\n            matrix_instr_nonkdim=16,\n            kpack=1,\n            llvm_fn_attrs=_ITERATIVE_ILP,\n            allow_flush_denorm=True,\n        )\n        return\n    large_plan = _LARGE_PLANS.get(m)\n    if large_plan is not None:\n        _gemm32[256,](\n            x,\n            weight,\n            out,\n            ROW_STEP=large_plan.row_step,\n            BLOCK_K=large_plan.block_k,\n            PHASE_STEP=large_plan.phase_step,\n            num_warps=large_plan.warps,\n            num_stages=3,\n            waves_per_eu=large_plan.waves,\n            matrix_instr_nonkdim=16,\n            kpack=1,\n            llvm_fn_attrs=_ITERATIVE_ILP,\n            allow_flush_denorm=True,\n        )\n        return\n    plan = _TILE_PLANS.get(m, _FALLBACK_PLAN)\n    _gemm16[triton.cdiv(m, 16),](\n        x,\n        weight,\n        out,\n        M=m,\n        EVEN_M=m % 16 == 0,\n        GROUPS=plan.groups,\n        PID_OFFSET=plan.offset,\n        PID_MULTIPLIER=plan.multiplier,\n        CACHE_X=plan.cache_x,\n        K_STEP=plan.k_step,\n        PHASE_GROUPS=plan.phase_groups,\n        PHASE_FROM_LOCAL=plan.phase_from_local,\n        num_warps=plan.warps,\n        num_stages=plan.stages,\n        waves_per_eu=plan.waves,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=plan.scheduler,\n        allow_flush_denorm=True,\n    )\n\n\n@triton.jit\ndef _gemm32_phased_m7168(\n    x, weight, out, ROW_STEP: tl.constexpr, BLOCK_K: tl.constexpr, K_PHASE_STEP: tl.constexpr\n):\n    launch_pid = tl.program_id(0)\n    group = launch_pid % 8\n    local = launch_pid // 8\n    pid = group * 32 + local\n    lanes = tl.arange(0, 32)\n    rows = pid * ROW_STEP + lanes\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, BLOCK_K)\n    valid = lanes < ROW_STEP\n    phase_offset = group * K_PHASE_STEP * BLOCK_K\n    acc = tl.zeros((32, 16), tl.float32)\n    for k_start in range(0, 4096, BLOCK_K):\n        k_offset = (k_start + phase_offset) % 4096\n        x_ptrs = x + rows[:, None] * 4096 + k_offset + offs_k[None, :]\n        w_ptrs = weight + k_offset + offs_k[:, None] + cols[None, :] * 4096\n        tl.multiple_of(x_ptrs, [16, 16])\n        tl.multiple_of(w_ptrs, [16, 16])\n        if ROW_STEP == 32:\n            x_tile = tl.load(x_ptrs, cache_modifier=\".cg\")\n        else:\n            x_tile = tl.load(x_ptrs, mask=valid[:, None], other=0.0, cache_modifier=\".cg\")\n        w_tile = tl.load(w_ptrs)\n        acc = tl.dot(x_tile, w_tile, acc)\n    out_ptrs = out + rows[:, None] * 16 + cols[None, :]\n    if ROW_STEP == 32:\n        tl.store(out_ptrs, acc.to(tl.bfloat16))\n    else:\n        tl.store(out_ptrs, acc.to(tl.bfloat16), mask=valid[:, None])\n\n\ndef project_m7168(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n == 16 and (k == 4096) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    _gemm32_phased_m7168[256,](\n        x,\n        weight,\n        out,\n        ROW_STEP=28,\n        BLOCK_K=512,\n        K_PHASE_STEP=1,\n        num_warps=2,\n        num_stages=3,\n        waves_per_eu=0,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n    )\n\n\n@triton.jit\ndef _gemm16_transposed_5000(x, weight, out):\n    launch_pid = tl.program_id(0)\n    pid = (launch_pid * 125 + 286) % 313\n    rows = pid * 16 + tl.arange(0, 16)\n    cols = tl.arange(0, 16)\n    offs_k = tl.arange(0, 256)\n    acc = tl.zeros((16, 16), tl.float32)\n    for k_start in range(0, 4096, 256):\n        w_ptrs = weight + cols[:, None] * 4096 + k_start + offs_k[None, :]\n        x_ptrs = x + k_start + offs_k[:, None] + rows[None, :] * 4096\n        tl.multiple_of(w_ptrs, [16, 16])\n        tl.multiple_of(x_ptrs, [16, 16])\n        acc = tl.dot(\n            tl.load(w_ptrs),\n            tl.load(x_ptrs, mask=rows[None, :] < 5000, other=0.0, cache_modifier=\".cv\"),\n            acc,\n        )\n    tl.store(\n        out + rows[None, :] * 16 + cols[:, None], acc.to(tl.bfloat16), mask=rows[None, :] < 5000\n    )\n\n\ndef project_m5000(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n == 16 and (k == 4096) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    _gemm16_transposed_5000[313,](\n        x,\n        weight,\n        out,\n        num_warps=1,\n        num_stages=3,\n        waves_per_eu=1,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n        allow_flush_denorm=True,\n    )\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    1024: project_m1024_to_8192,\n    2048: project_m1024_to_8192,\n    3072: project_m1024_to_8192,\n    4096: project_m1024_to_8192,\n    5000: project_m5000,\n    5120: project_m1024_to_8192,\n    6144: project_m1024_to_8192,\n    7168: project_m7168,\n    8192: project_m8192,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}
