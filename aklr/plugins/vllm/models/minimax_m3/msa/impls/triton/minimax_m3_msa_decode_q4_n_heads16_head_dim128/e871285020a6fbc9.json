@@ -1,0 +1,256 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_msa_decode_q4_n_heads16_head_dim128",
+  "contract_id": "minimax_m3_msa_decode@1.0",
+  "description": "MiniMax-M3's MSA attention for vLLM's decode rows (MiniMaxM3SparseAttention._run_attention's decode segment: a step's decodes, or its speculative verify rows): request b = r // query_len holds rows b * query_len .. b * query_len + query_len - 1, its new tokens, row r at position p = seq_lens[b] - query_len + r % query_len (seq_lens 0: vLLM's padding request, whose rows sit at p < 0). Block c of a row (tokens 128 c .. 128 c + 127 of its request) scores the largest index_q[r] . index_k over the block's tokens, its index keys index_k_cache[index_block_table[b, c]]; the row keeps its own block p // 128 and the highest scoring of the blocks before it, 16 in all (all of them where it has fewer), and attends their tokens up to p: softmax over q . k * k_scale * sm_scale, weights applied to v * v_scale, query head h on the one KV head. Token t of block c is token t % 16 of the 16-token page 16 e + (t % 128) // 16, e = block_table[b, c]: its key k_cache[page, 0, d // 16, t % 16, d % 16], its value v_cache[page, 0, 0, d, t % 16]. topk_ids holds the kept blocks, the row's own first, then -1; a row at p < 0 keeps none and outputs zeros. Where two float32 accumulations of two blocks' scores can rank them either way (within 2 * (head_dim + 1) * 2^-24 * |index_q[r]| * the larger key norm of each block), the choice between them is the kernel's.",
+  "op_type": "msa",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows of the segment."
+    },
+    "batch": {
+      "type": "var",
+      "description": "Requests of the segment (padding requests included)."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank: MiniMax-M3's 64 over the TP size."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Width of a query, key, value and index head."
+    },
+    "max_blocks": {
+      "type": "var",
+      "description": "Columns of the block tables: vLLM's max_model_len in blocks of 128 tokens."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "16-token pages of the key view: 16 a cache block."
+    },
+    "v_pages": {
+      "type": "var",
+      "description": "16-token pages of the value view: the key view's but the first 8."
+    },
+    "n_index_blocks": {
+      "type": "var",
+      "description": "128-token blocks of the index cache."
+    }
+  },
+  "attrs": {
+    "query_len": 4
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's query per head, normed and RoPE'd."
+    },
+    "index_q": {
+      "shape": [
+        "n_rows",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query, normed and RoPE'd, in the index cache's e4m3."
+    },
+    "index_k_cache": {
+      "shape": [
+        "n_index_blocks",
+        128,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index keys, 128 tokens a block."
+    },
+    "k_cache": {
+      "shape": [
+        "n_pages",
+        1,
+        8,
+        16,
+        16
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The key view of the KV cache: 16 tokens a page, a page's keys 16 features at a time."
+    },
+    "v_cache": {
+      "shape": [
+        "v_pages",
+        1,
+        1,
+        "head_dim",
+        16
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The value view of the KV cache: 16 tokens a page, each feature's 16 values together."
+    },
+    "index_block_table": {
+      "shape": [
+        "batch",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_index_blocks - 1",
+        "distinct": false
+      },
+      "description": "Each request's index-cache block of each context block (vLLM's index cache group)."
+    },
+    "block_table": {
+      "shape": [
+        "batch",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pages // 16 - 1",
+        "distinct": false
+      },
+      "description": "Each request's KV-cache block of each context block (vLLM's main cache group)."
+    },
+    "k_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The keys' dequantization scale."
+    },
+    "v_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The values' dequantization scale."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score; vLLM passes head_dim ** -0.5."
+    },
+    "seq_lens": {
+      "shape": [
+        "batch"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_blocks * 128",
+        "draw_lo": "max(query_len, min(max_blocks, n_index_blocks // batch) * 128 - 1023)",
+        "draw_hi": "max(query_len, min(max_blocks, n_index_blocks // batch) * 128)"
+      },
+      "description": "Each request's tokens, its new ones included; 0 for a padding request. Drawn as the 8K/1K serving's contexts: within the last 1024 tokens of the context blocks the index cache holds a request."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's attention output per query head; zeros for a row at p < 0."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_rows",
+        16
+      ],
+      "dtype": "int32",
+      "description": "Each row's kept blocks, its own first, in any order after it, then -1 (16 a row)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 4,
+        "batch": 1,
+        "max_blocks": 8192,
+        "n_pages": 1152,
+        "v_pages": 1144,
+        "n_index_blocks": 72
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "batch": 2,
+        "max_blocks": 8192,
+        "n_pages": 2304,
+        "v_pages": 2296,
+        "n_index_blocks": 144
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MiniMax-M3's MSA attention at four speculative decode rows a request (EAGLE's three draft tokens), one or two\nrequests. One TP4 rank of MiniMax-M3: 16 query heads, one KV head and one index head, all 128 wide.\n\nRow r belongs to request r // 4, at position seq_lens[request] - 4 + r % 4. Each row's index query scores every\n128-token block before the row's own block by the largest dot product with the block's index keys (vLLM's fp8 e4m3\nindex query and keys, widened exactly to bf16 at the load, float32 sums); the row keeps its own block and the 15\nhighest scoring others, a tie going to the lower block, and writes them to topk_ids, its own first. The 16 query\nheads then attend the kept blocks' tokens up to the row, read from the fp8 KV cache in AITER's shuffled page-16\nlayout: scores scaled by k_scale * sm_scale, a float32 softmax, values scaled by v_scale, eight partitions merged\ninto the bf16 output.\n\nPorted from artemis src/kernel_packs/gfx950/minimax_m3/tp4/indexed_sparse_attention_fp8_kv_cache/decode_m4.py\n(origin/main ba940659): four requests of one row there, bf16 index scores and tables of at most 1024 blocks.\n\nKernel notes: Replay-local M4 indexed sparse attention for AMD MI355, Gluon only.\n\nThree launches: BF16 index scoring + FP8 query packing, routed attention,\nthen an FP32 merge of eight independently BF16-rounded partitions.\n\nThe mechanisms are deliberately separate:\n* _Router selects logical IDs and builds full-block-first physical routes.\n* _Attention.load/visit implements one shared window pipeline.\n* _Attention.span/pair chooses geometry and applies the preload policy below.\n* _frame_subtotals preserves full-frame arithmetic for compact physical windows.\n* _partial_offset defines the interleaved producer/merge storage once.\n\nAll scores, routes, packed queries and partials are rebuilt on every replay.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n_INDEX_WORKERS = 128\n_ATTENTION_FEATURES = 32\n_ATTENTION_MIN_WAVES = 5\n_QUERY_GROUP = gl.constexpr(4)\n# Overlap policy: rows are first-window widths; columns are second widths.\n# Both axes are (64, 128, 256). Width // 128 is the corresponding table index.\n_PREFETCH = gl.constexpr(((False, True, True),\n                         (True, True, True),\n                         (True, False, False)))\n_RANK_BOUNDS = gl.constexpr((-1, 16, 48, 80, 96, 128))\n_INDEX_WARPS = 4\n_PARTITIONS = 8\n_ROUTE_LAYOUT = gl.constexpr(gl.BlockedLayout([1], [64], [4], [0]))\n_LOG2E = gl.constexpr(1.4426950408889634)\n_LOCAL_PRIORITY = gl.constexpr(1.0e29)\n\n\n@gluon.jit\ndef _uniform(value):\n    return gl.inline_asm_elementwise(\n        \"v_readfirstlane_b32 $0, $1\", constraints=\"=s,v\", args=[value],\n        dtype=gl.int32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _row_position(lengths_ptr, row, QUERY_LEN: gl.constexpr):\n    \"\"\"Row r's request r // QUERY_LEN and position, the request's last QUERY_LEN tokens; a padding request's\n    (seq_lens 0) rows all at -1, which keep no block.\"\"\"\n    request = row // QUERY_LEN\n    position = gl.load(lengths_ptr + request) - QUERY_LEN + row % QUERY_LEN\n    return request, gl.maximum(position, -1)\n\n\n@gluon.jit\ndef _index_score(iq_ptr, ik_ptr, row, page, iq_stride: gl.constexpr,\n                 ik_page_stride: gl.constexpr, ik_token_stride: gl.constexpr):\n    layout: gl.constexpr = gl.BlockedLayout([2, 1, 1], [64, 1, 1], [4, 1, 1], [0, 1, 2])\n    lhs: gl.constexpr = gl.DotOperandLayout(0, layout, 0)\n    rhs: gl.constexpr = gl.DotOperandLayout(1, layout, 0)\n    x = gl.arange(0, 16384, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    offsets = page * ik_page_stride + x // 128 * ik_token_stride + x % 128\n    keys = gl.amd.cdna3.buffer_load(ik_ptr, offsets).to(gl.float32).to(gl.bfloat16)\n    query = gl.load(iq_ptr + row * iq_stride + x % 128).to(gl.float32).to(gl.bfloat16)\n    keys = gl.convert_layout(gl.reshape(keys, (4096, 1, 4)), lhs)\n    query = gl.convert_layout(gl.reshape(query, (4096, 4, 1)), rhs)\n    products = gl.dot_fma(keys, query, gl.full((4096, 1, 1), 0.0, gl.float32, layout))\n    return gl.max(gl.sum(gl.reshape(products, (128, 32)), 1), 0)\n\n\n@gluon.jit\ndef _index_and_pack(\n    iq_ptr, ik_ptr, table_ptr, lengths_ptr, scores_ptr,\n    q_ptr, packed_q_ptr, q_stride_n: gl.constexpr, q_stride_h: gl.constexpr,\n    iq_stride: gl.constexpr, ik_page_stride: gl.constexpr,\n    ik_token_stride: gl.constexpr, table_stride: gl.constexpr,\n    blocks: gl.constexpr, WORKERS: gl.constexpr, QUERY_LEN: gl.constexpr,\n):\n    row = gl.program_id(0)\n    worker = gl.program_id(1)\n    request, position = _row_position(lengths_ptr, row, QUERY_LEN)\n    local = gl.where(position >= 0, (position.to(gl.uint32) >> 7).to(gl.int32), -1)\n    if worker == WORKERS - 1:\n        i = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n        head = i // _QUERY_GROUP % 16\n        feature = i // (16 * _QUERY_GROUP) * _QUERY_GROUP + i % _QUERY_GROUP\n        query = gl.load(q_ptr + row * q_stride_n + head * q_stride_h + feature)\n        gl.store(packed_q_ptr + row * 2048 + i, query.to(gl.float8e4nv))\n        ids = gl.arange(0, triton.next_power_of_2(blocks), layout=_ROUTE_LAYOUT)\n        sentinel = gl.where(ids == local, _LOCAL_PRIORITY, -float(\"inf\"))\n        gl.store(scores_ptr + row * blocks + ids, sentinel,\n                 (ids < blocks) & (ids >= local))\n    # the blocks before the row's own, however wide the table\n    for block in range(worker, local, WORKERS):\n        page = gl.load(table_ptr + request * table_stride + block)\n        score = _index_score(iq_ptr, ik_ptr, row, page, iq_stride,\n                             ik_page_stride, ik_token_stride)\n        gl.store(scores_ptr + row * blocks + block, score)\n\n\n@gluon.jit\ndef _higher_priority(left_value, left_id, right_value, right_id):\n    return (left_value > right_value) | ((left_value == right_value) & (left_id < right_id))\n\n\n@gluon.jit\ndef _argmax_pair(left_value, left_id, right_value, right_id):\n    take_left = _higher_priority(left_value, left_id, right_value, right_id)\n    return gl.where(take_left, left_value, right_value), gl.where(take_left, left_id, right_id)\n\n\n@gluon.aggregate\nclass _Routes:\n    \"\"\"Private byte offsets, with the local partial block placed last.\"\"\"\n    offsets: gl.shared_memory_descriptor\n    context: gl.tensor\n\n    @gluon.jit\n    def base(self, slot):\n        index = gl.full((1,), slot, gl.int32, _ROUTE_LAYOUT)\n        return gl.sum(self.offsets.gather(index, 0), 0)\n\n    @gluon.jit\n    def window_bases(self, start, TOKENS: gl.constexpr, OFFSET: gl.constexpr):\n        first = self.base(start // 128 + OFFSET // 128)\n        second = first\n        if TOKENS == 256:\n            second = self.base(gl.minimum(start // 128 + 1, gl.cdiv(self.context, 128) - 1))\n        return first, second\n\n\n@gluon.aggregate\nclass _Router:\n    \"\"\"Finite bounded prefixes use ranks; exceptional/long inputs use a tournament.\"\"\"\n    scores_ptr: gl.tensor\n    selected_ptr: gl.tensor\n    table_ptr: gl.tensor\n    position: gl.tensor\n    local: gl.tensor\n    write_ids: gl.tensor\n    blocks: gl.constexpr\n    block_bytes: gl.constexpr\n\n    @gluon.jit\n    def scores(self, ids):\n        return gl.load(self.scores_ptr + ids, ids < self.blocks, -float(\"inf\"))\n\n    @gluon.jit(noinline=True)\n    def tournament(self, routes, prefix: gl.constexpr):\n        ids = gl.arange(0, triton.next_power_of_2(prefix), layout=_ROUTE_LAYOUT)\n        scores = self.scores(ids)\n        slots = gl.arange(0, routes.type.shape[0], layout=_ROUTE_LAYOUT)\n        compact = gl.full(slots.type.shape, 0, gl.int32, _ROUTE_LAYOUT)\n        full_count = 0\n        has_tail = False\n        for slot in range(16):\n            best_score, best_id = gl.reduce((scores, ids), 0, _argmax_pair)\n            block = gl.where(best_score != -float(\"inf\"), best_id, -1)\n            if self.write_ids:\n                gl.store(self.selected_ptr + slot, block)\n            # Publish the winner to all waves, but eliminate each replica's own\n            # best_id. This distinction preserves exceptional (NaN) selection.\n            routes.store(gl.where(slots == 0, block, 0))\n            block = gl.sum(routes.load(_ROUTE_LAYOUT), 0)\n            full = (block >= 0) & (block.to(gl.int64) * 128 + 128 <= self.position)\n            compact = gl.where((slots == full_count) & full, block, compact)\n            full_count += full.to(gl.int32)\n            has_tail = has_tail | ((block >= 0) & (block == self.local))\n            scores = gl.where(ids == best_id, -float(\"inf\"), scores)\n        compact = gl.where((slots == full_count) & has_tail, self.local, compact)\n        # Page translation is batched after the serial selection/compaction.\n        physical = gl.load(self.table_ptr + compact,\n                           slots < full_count + has_tail.to(gl.int32), 0)\n        routes.store(physical * self.block_bytes)\n        return full_count * 128 + gl.where(has_tail, (self.position & 127) + 1, 0)\n\n    @gluon.jit\n    def rank(self, routes, prefix: gl.constexpr):\n        layout: gl.constexpr = gl.BlockedLayout([1, 1], [4, 16], [4, 1], [1, 0])\n        width: gl.constexpr = triton.next_power_of_2(prefix)\n        candidate = gl.arange(0, width, layout=gl.SliceLayout(1, layout))\n        rival = gl.arange(0, width, layout=gl.SliceLayout(0, layout))\n        physical = gl.load(self.table_ptr + candidate,\n                           (candidate <= self.local) & (candidate < self.blocks), 0)\n        score = self.scores(candidate)\n        rival_score = self.scores(rival)\n        regular = (rival_score > -float(\"inf\")) & (rival_score < _LOCAL_PRIORITY)\n        fallback = gl.sum(((rival < self.local) & ~regular).to(gl.int32), 0) != 0\n        rank = gl.sum(((rival < prefix)[None, :] & _higher_priority(\n            rival_score[None, :], rival[None, :], score[:, None], candidate[:, None])).to(gl.int32), 1)\n        # Padded lanes retain unique scatter destinations.\n        rank = gl.where(candidate < prefix, rank, candidate)\n        context = 0\n        if not fallback:\n            full_count = gl.minimum(self.local, 15)\n            compact = gl.where(candidate == self.local, full_count, rank - 1)\n            context = full_count * 128 + (self.position & 127) + 1\n            chosen = (rank < 16) & (candidate <= self.local) & (candidate < self.blocks)\n            if self.write_ids:\n                gl.store(self.selected_ptr + rank, gl.where(chosen, candidate, -1), rank < 16)\n            routes.scatter(gl.where(chosen, physical * self.block_bytes, 0),\n                           gl.where(chosen, compact, rank), axis=0)\n        return context, fallback\n\n    @gluon.jit\n    def build(self):\n        bounds: gl.constexpr = (-1, 16, 48, 80, 96) if self.blocks <= 256 else _RANK_BOUNDS\n        routes = gl.allocate_shared_memory(gl.int32, [triton.next_power_of_2(bounds[-1])],\n                                           gl.SwizzledSharedLayout(1, 1, 1, [0]))\n        context = 0\n        fallback = self.local >= bounds[-1]\n        for tier in gl.static_range(len(bounds) - 2, -1, -1):\n            if (self.blocks > bounds[tier]) and (self.local >= bounds[tier]) & (self.local < bounds[tier + 1]):\n                context, fallback = self.rank(routes, bounds[tier + 1])\n        if fallback:\n            if self.blocks <= 256 or self.local < 256:\n                context = self.tournament(routes, min(self.blocks, 256))\n            elif self.blocks <= 512 or self.local < 512:\n                context = self.tournament(routes, min(self.blocks, 512))\n            else:\n                context = self.tournament(routes, self.blocks)\n        return _Routes(routes, _uniform(context).to(gl.uint32))\n\n\n@gluon.jit\ndef _fp8_dot(a, b):\n    mma: gl.constexpr = a.type.layout.parent\n    if a.type.shape[1] == 64:\n        small: gl.constexpr = gl.amd.AMDMFMALayout(\n            version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 4])\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, small, 16))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, small, 16))\n        acc = gl.full((a.type.shape[0], b.type.shape[1]), 0.0, gl.float32, small)\n        return gl.convert_layout(gl.amd.cdna3.mfma(a, b, acc), mma)\n    else:\n        acc = gl.full((a.type.shape[0], b.type.shape[1]), 0.0, gl.float32, mma)\n        return gl.amd.cdna4.mfma_scaled(a, None, \"e4m3\", b, None, \"e4m3\", acc)\n\n\n@gluon.aggregate\nclass _Softmax:\n    maximum: gl.tensor\n    denominator: gl.tensor\n    numerator: gl.tensor\n\n    @gluon.jit\n    def normalized(self):\n        inverse = 1.0 / gl.where(self.denominator > 0, self.denominator, 1.0)\n        return self.numerator * inverse[:, None]\n\n\n@gluon.jit\ndef _frame_subtotals(probabilities, maximum):\n    \"\"\"Keep the 256-column exponential/reduction dataflow for 64/128-wide tiles.\n\n    Only the denominator needs the omitted columns. Their scores are -inf;\n    leave QK and the FP8 probability operand in their compact physical shape.\n    Omitted 64-column groups are uniform, so their placement is immaterial.\n    \"\"\"\n    mma: gl.constexpr = probabilities.type.layout\n    frame_probabilities = probabilities\n    for HALF in gl.static_range(64, 129, 64):\n        if frame_probabilities.type.shape[1] == HALF:\n            empty = gl.exp2((-float(\"inf\") - maximum) * _LOG2E)\n            padding = gl.broadcast(empty[:, None], frame_probabilities)[0]\n            pair = gl.join(frame_probabilities, padding)\n            frame_probabilities = gl.convert_layout(\n                gl.reshape(gl.permute(pair, (0, 2, 1)), (16, 2 * HALF)), mma)\n    pieces = gl.reshape(frame_probabilities, (16, 4, 4, 16))\n    return gl.sum(gl.sum(pieces, 1), 2)\n\n\n@gluon.jit\ndef _softmax_update(scores, values, value_scale, visible, state):\n    mma: gl.constexpr = scores.type.layout\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    probability_mask = gl.convert_layout(visible, gl.SliceLayout(0, mma))\n    scores = gl.where(probability_mask[None, :], scores, -float(\"inf\"))\n    next_maximum = gl.max(scores, 1)\n    if state is not None:\n        next_maximum = gl.maximum(state.maximum, next_maximum)\n    probabilities = gl.exp2((scores - next_maximum[:, None]) * _LOG2E)\n    subtotals = _frame_subtotals(probabilities, next_maximum)\n    probability_store = gl.allocate_shared_memory(\n        gl.float8e4nv, [16, values.type.shape[0]],\n        gl.SwizzledSharedLayout(16, 1, 8, [1, 0]))\n    subtotal_store = gl.allocate_shared_memory(\n        gl.float32, [16, 4], gl.SwizzledSharedLayout(1, 1, 1, [0, 1]))\n    probabilities = gl.where(probability_mask[None, :], probabilities, 0.0)\n    probabilities = probabilities.to(gl.float8e4nv)\n    probability_store.store(probabilities)\n    subtotal_store.store(subtotals)\n    # Explicit staging bounds live ranges and preserves the four-subtotal tree.\n    probabilities = probability_store.load(lhs)\n    reduction: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [4, 1], [0, 1])\n    subtotals = subtotal_store.load(reduction)\n    tile_sum = gl.convert_layout(gl.sum(subtotals, 1), gl.SliceLayout(1, mma))\n    pv = _fp8_dot(probabilities, values)\n    if state is None:\n        return _Softmax(next_maximum, tile_sum, value_scale * pv)\n    else:\n        rescale = gl.exp2((state.maximum - next_maximum) * _LOG2E)\n        return _Softmax(next_maximum, state.denominator * rescale + tile_sum,\n                        state.numerator * rescale[:, None] + value_scale * pv)\n\n\n@gluon.jit\ndef _cache_tile(ptr, first, second, token, KEY: gl.constexpr,\n                FEATURES: gl.constexpr, feature_base):\n    rhs: gl.constexpr = token.type.layout.parent\n    page = gl.where(token < 128, first, second) + token % 128 // 16 * 2048\n    page = gl.max_constancy(gl.multiple_of(page, 2048), 16)\n    if KEY:\n        d = gl.arange(0, 128, layout=gl.SliceLayout(1, rhs))\n        offsets = (page[None, :] + d[:, None] // 16 * 256\n                   + token[None, :] % 16 * 16 + d[:, None] % 16)\n    else:\n        d = feature_base + gl.arange(0, FEATURES, layout=gl.SliceLayout(0, rhs))\n        offsets = page[:, None] + d[None, :] * 16 + token[:, None] % 16\n    offsets = gl.max_contiguous(gl.multiple_of(offsets, (16, 1)), (16, 1))\n    return gl.amd.cdna3.buffer_load(ptr, offsets)\n\n\n@gluon.aggregate\nclass _Attention:\n    query: gl.tensor\n    keys: gl.tensor\n    values: gl.tensor\n    routes: _Routes\n    feature_base: gl.tensor\n    key_scale: gl.tensor\n    value_scale: gl.tensor\n    scale: gl.constexpr\n    features: gl.constexpr\n\n    @gluon.jit\n    def load(self, start, TOKENS: gl.constexpr, OFFSET: gl.constexpr):\n        \"\"\"Load one aligned physical window from the native FP8 cache.\"\"\"\n        gl.static_assert(TOKENS == 64 or TOKENS == 128 or TOKENS == 256)\n        gl.static_assert(OFFSET % TOKENS == 0 and OFFSET + TOKENS <= 256)\n        rhs: gl.constexpr = gl.DotOperandLayout(1, self.query.type.layout.parent, 16)\n        kn = gl.arange(0, TOKENS, layout=gl.SliceLayout(0, rhs)) + OFFSET % 128\n        vn = gl.arange(0, TOKENS, layout=gl.SliceLayout(1, rhs)) + OFFSET % 128\n        first, second = self.routes.window_bases(start, TOKENS, OFFSET)\n        keys = _cache_tile(self.keys, first, second, kn, True, self.features, self.feature_base)\n        values = _cache_tile(self.values, first, second, vn, False, self.features, self.feature_base)\n        return keys, values\n\n    @gluon.jit\n    def visit(self, start, begin, end, WIDTHS: gl.constexpr, state):\n        \"\"\"Load and score one window or a preloaded pair, then update in order.\"\"\"\n        offsets: gl.constexpr = (256 - WIDTHS[0] if state is None else 0, 0)\n        tiles = ()\n        for frame in gl.static_range(len(WIDTHS)):\n            tiles += (self.load(start + 256 * frame, WIDTHS[frame], offsets[frame]),)\n        scores = ()\n        for frame in gl.static_range(len(WIDTHS)):\n            scores += (_fp8_dot(self.query, tiles[frame][0]) * (self.scale * self.key_scale),)\n        for frame in gl.static_range(len(WIDTHS)):\n            n = offsets[frame] + gl.arange(0, WIDTHS[frame],\n                                          layout=gl.SliceLayout(0, self.query.type.layout.parent))\n            visible = n >= begin if frame == 0 else n < end - 256\n            if len(WIDTHS) == 1:\n                visible = visible & (n < end)\n            state = _softmax_update(scores[frame], tiles[frame][1], self.value_scale,\n                                    visible, state)\n        return state\n\n    @gluon.jit\n    def pair(self, start, begin, end, FIRST: gl.constexpr, SECOND: gl.constexpr):\n        prefetch: gl.constexpr = _PREFETCH[FIRST // 128][SECOND // 128]\n        if prefetch:\n            return self.visit(start, begin, end, (FIRST, SECOND), None)\n        else:\n            state = self.visit(start, begin, end, (FIRST,), None)\n            return self.visit(start + 256, 0, end - 256, (SECOND,), state)\n\n    @gluon.jit\n    def span(self, start, begin, end, FIRST: gl.constexpr):\n        \"\"\"Geometry chooses widths; pair() independently chooses overlap.\"\"\"\n        if end <= 256:\n            state = self.visit(start, begin, end, (FIRST,), None)\n        elif end <= 320:\n            state = self.pair(start, begin, end, FIRST, 64)\n        elif end <= 384:\n            state = self.pair(start, begin, end, FIRST, 128)\n        else:\n            state = self.pair(start, begin, end, FIRST, 256)\n        return state\n\n    @gluon.jit\n    def partition(self, partition, partitions: gl.constexpr):\n        context = self.routes.context\n        mma: gl.constexpr = self.query.type.layout.parent\n        part_size = gl.cdiv(context, partitions)\n        lo = partition * part_size\n        hi = gl.minimum(context, lo + part_size)\n        state = _Softmax(\n            gl.full((16,), -float(\"inf\"), gl.float32, gl.SliceLayout(1, mma)),\n            gl.full((16,), 0.0, gl.float32, gl.SliceLayout(1, mma)),\n            gl.full((16, self.features), 0.0, gl.float32, mma),\n        )\n        if context >= 2041:\n            # ceil(context / 8) == 256: retain cheap literal bounds for full frames.\n            start = partition * 256\n            if (partition < 7) | (context == 2048):\n                state = self.visit(start, 0, 256, (256,), None)\n            elif context == 2047:\n                state = self.visit(start, 0, 255, (256,), None)\n            else:\n                state = self.visit(start, 0, context - start, (256,), None)\n        elif lo < hi:\n            start = lo // 256 * 256\n            begin = lo - start\n            end = hi - start\n            if begin >= 192:\n                state = self.span(start, begin, end, 64)\n            elif begin >= 128:\n                state = self.span(start, begin, end, 128)\n            else:\n                state = self.span(start, begin, end, 256)\n        return state\n\n\n@gluon.jit\ndef _partial_offset(row, head, group, partition, feature,\n                    FEATURES: gl.constexpr, PARTITIONS: gl.constexpr):\n    \"\"\"[row, head, feature group, partition, feature]: contiguous merge tiles.\"\"\"\n    return ((((row * 16 + head) * (128 // FEATURES) + group)\n             * PARTITIONS + partition) * FEATURES + feature)\n\n\n@gluon.jit\ndef _attention_partitions(\n    lengths_ptr, k_scale_ptr, v_scale_ptr, scores_ptr, table_ptr, q_ptr, k_ptr,\n    v_ptr, partial_ptr, stats_ptr, selected_ptr,\n    scale: gl.constexpr, block_bytes: gl.constexpr,\n    partitions: gl.constexpr, FEATURES: gl.constexpr,\n    table_stride: gl.constexpr, blocks: gl.constexpr, QUERY_LEN: gl.constexpr,\n):\n    gl.static_assert(partitions == 8 and gl.num_warps() == 4)\n    row = gl.program_id(0)\n    feature_group = gl.program_id(1)\n    partition = gl.program_id(2)\n    feature_base = feature_group * FEATURES\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, gl.num_warps()])\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    h = gl.arange(0, 16, layout=gl.SliceLayout(1, lhs))\n    d = gl.arange(0, 128, layout=gl.SliceLayout(0, lhs))\n    q = gl.amd.cdna3.buffer_load(\n        q_ptr, row * 2048 + d[None, :] // _QUERY_GROUP * (16 * _QUERY_GROUP)\n        + h[:, None] * _QUERY_GROUP + d[None, :] % _QUERY_GROUP)\n    key_scale = gl.load(k_scale_ptr)\n    value_scale = gl.load(v_scale_ptr)\n    request, position = _row_position(lengths_ptr, row, QUERY_LEN)\n    local = gl.where(position >= 0, (position.to(gl.uint32) >> 7).to(gl.int32), -1)\n    router = _Router(scores_ptr + row * blocks, selected_ptr + row * 16,\n                     table_ptr + request * table_stride, position, local,\n                     (partition == 0) & (feature_group == 0), blocks, block_bytes)\n    routes = router.build()\n    attention = _Attention(q, k_ptr, v_ptr, routes, feature_base,\n                           key_scale, value_scale, scale, FEATURES)\n    state = attention.partition(partition, partitions)\n    partial = state.normalized()\n    h = gl.arange(0, 16, layout=gl.SliceLayout(1, mma))\n    part_base = (row * partitions + partition) * 16\n    di = gl.arange(0, FEATURES, layout=gl.SliceLayout(0, mma))\n    partial_offset = _partial_offset(row, h[:, None], feature_group, partition,\n                                     di[None, :], FEATURES, partitions)\n    gl.store(partial_ptr + partial_offset, partial.to(gl.bfloat16))\n    if feature_group == 0:\n        stat_layout: gl.constexpr = gl.BlockedLayout([1, 2], [16, 4], [4, 1], [0, 1])\n        stat_h = gl.arange(0, 16, layout=gl.SliceLayout(1, stat_layout))\n        component = gl.arange(0, 2, layout=gl.SliceLayout(0, stat_layout))\n        maximum = gl.convert_layout(state.maximum, gl.SliceLayout(1, stat_layout))\n        denominator = gl.convert_layout(state.denominator, gl.SliceLayout(1, stat_layout))\n        gl.store(stats_ptr + (part_base + stat_h[:, None]) * 2 + component[None, :],\n                 gl.join(maximum, denominator))\n\n\n@gluon.jit\ndef _merge_partitions(partial_ptr, stats_ptr, output_ptr,\n                      partitions: gl.constexpr, FEATURES: gl.constexpr):\n    row = gl.program_id(0)\n    head = gl.program_id(2)\n    layout: gl.constexpr = gl.BlockedLayout([1, 2], [4, 16], [1, 1], [1, 0])\n    p = gl.arange(0, partitions, layout=gl.SliceLayout(1, layout))\n    group = gl.program_id(1)\n    feature = gl.arange(0, FEATURES, layout=gl.SliceLayout(0, layout))\n    d = group * FEATURES + feature\n    offset = (row * partitions + p) * 16 + head\n    component = gl.arange(0, 2, layout=gl.SliceLayout(0, layout))\n    statistics = gl.load(stats_ptr + offset[:, None] * 2 + component[None, :])\n    maxima, sums = gl.split(statistics)\n    maximum = gl.max(maxima, 0)\n    maximum = gl.where(maximum == -float(\"inf\"), 0.0, maximum)\n    weights = gl.exp2((maxima - maximum) * _LOG2E) * sums\n    denom = gl.sum(weights, 0)\n    partial_offset = _partial_offset(row, head, group, p[:, None],\n                                     feature[None, :], FEATURES, partitions)\n    partials = gl.load(partial_ptr + partial_offset).to(gl.float32)\n    inverse = 1.0 / gl.where(denom > 0, denom, 1.0)\n    output = gl.sum(partials * weights[:, None], 0) * inverse\n    gl.store(output_ptr + (row * 16 + head) * 128 + d, output.to(gl.bfloat16))\n\n\ndef indexed_sparse_attention(\n    q: torch.Tensor, index_q: torch.Tensor, index_k_cache: torch.Tensor,\n    k_cache: torch.Tensor, v_cache: torch.Tensor,\n    index_block_table: torch.Tensor, block_table: torch.Tensor, seq_lens: torch.Tensor,\n    output: torch.Tensor, selected_ids: torch.Tensor, *,\n    k_scale: torch.Tensor, v_scale: torch.Tensor,\n    sm_scale: float = 128 ** (-0.5),\n    decode_query_len: int = 1,\n    query_req_id: torch.Tensor | None = None,\n    query_abs_pos: torch.Tensor | None = None,\n) -> tuple[torch.Tensor, torch.Tensor]:\n    assert decode_query_len == 4 and q.shape[1:] == (16, 128) and q.shape[0] in (4, 8)\n    assert q.shape[0] == seq_lens.numel() * decode_query_len\n    assert query_req_id is None and query_abs_pos is None\n    assert index_q.dtype == index_k_cache.dtype == torch.float8_e4m3fn\n    assert q.stride(-1) == index_q.stride(-1) == index_k_cache.stride(-1) == 1\n    assert k_cache.is_contiguous() and v_cache.is_contiguous()\n    assert output.is_contiguous() and selected_ids.is_contiguous()\n    assert block_table.stride(-1) == index_block_table.stride(-1) == 1\n    assert block_table.shape == index_block_table.shape\n    rows = q.shape[0]\n    blocks = block_table.shape[1]\n    assert block_table.shape[0] == seq_lens.numel() and 0 < blocks <= 8192\n    packed = k_cache.shape[0] != v_cache.shape[0]\n    scores = torch.empty((rows, blocks), device=q.device, dtype=torch.float32)\n    packed_q = torch.empty((rows, 16, 128), device=q.device, dtype=torch.float8_e4m3fn)\n    groups = 128 // _ATTENTION_FEATURES\n    partials = torch.empty((rows, 16, groups, _PARTITIONS, _ATTENTION_FEATURES),\n                           device=q.device, dtype=torch.bfloat16)\n    stats = torch.empty((rows, _PARTITIONS, 16, 2), device=q.device, dtype=torch.float32)\n    index_bytes = ((index_k_cache.shape[0] - 1) * index_k_cache.stride(0)\n                   + 127 * index_k_cache.stride(1) + 128) * index_k_cache.element_size()\n    assert index_bytes < 2**31 and max(k_cache.numel(), v_cache.numel()) < 2**31\n    workers = min(blocks, _INDEX_WORKERS)\n    _index_and_pack[rows, workers](\n        index_q, index_k_cache, index_block_table, seq_lens, scores,\n        q, packed_q, q.stride(0), q.stride(1),\n        iq_stride=index_q.stride(0), ik_page_stride=index_k_cache.stride(0),\n        ik_token_stride=index_k_cache.stride(1), table_stride=index_block_table.stride(0),\n        blocks=blocks, WORKERS=workers, QUERY_LEN=decode_query_len, num_warps=_INDEX_WARPS)\n    _attention_partitions[rows, groups, _PARTITIONS](\n        seq_lens, k_scale, v_scale, scores, block_table, packed_q, k_cache,\n        v_cache, partials, stats, selected_ids,\n        scale=sm_scale, block_bytes=32768 if packed else 16384,\n        partitions=_PARTITIONS, FEATURES=_ATTENTION_FEATURES,\n        table_stride=block_table.stride(0), blocks=blocks, QUERY_LEN=decode_query_len,\n        num_warps=4, waves_per_eu=_ATTENTION_MIN_WAVES)\n    _merge_partitions[rows, groups, 16](\n        partials, stats, output, partitions=_PARTITIONS, FEATURES=_ATTENTION_FEATURES,\n        num_warps=1)\n    return output, selected_ids\n\n\ndef run(*, q, index_q, index_k_cache, k_cache, v_cache, index_block_table, block_table, k_scale, v_scale, seq_lens,\n        query_len, sm_scale, out, topk_ids):\n    \"\"\"minimax_m3_msa_decode's call: request r // query_len holds row r, the last query_len of its seq_lens tokens;\n    out and topk_ids are the caller's.\"\"\"\n    indexed_sparse_attention(\n        q, index_q, index_k_cache, k_cache, v_cache, index_block_table, block_table, seq_lens, out, topk_ids,\n        k_scale=k_scale, v_scale=v_scale, sm_scale=sm_scale, decode_query_len=query_len,\n    )\n"
+      }
+    ]
+  }
+}
