@@ -224,12 +224,15 @@ def test_operator_messages_reach_the_next_round(workspace: Path, scripted):
 def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, tmp_path: Path, monkeypatch):
     skill = tmp_path / "book"
     (skill / "gemm").mkdir(parents=True)
-    for page in ("SKILL.md", "cases.md", "gemm/small_m.md"):
+    for page in ("SKILL.md", "cases.md", "gemm/SKILL.md", "gemm/small_m.md", "gemm/large_m.md"):
         (skill / page).write_text("# page\n")
+    lesson = workspace / "forge_experiments" / "lessons" / "iter_001.md"
     calls = [
         ("Bash", {"command": f"cd {skill} && sed -n 1,40p gemm/small_m.md"}),
         ("Read", {"file_path": str(skill / "cases.md")}),
         ("Read", {"file_path": str(workspace / "kernel.py")}),
+        ("Write", {"file_path": str(workspace / "notes.md"), "content": f"see {skill}/gemm/large_m.md"}),
+        ("Bash", {"command": f"cat > {lesson} <<'EOF'\nBook: matched gemm/large_m.md §2\nEOF"}),
     ]
 
     def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
@@ -242,10 +245,11 @@ def test_a_round_records_the_skill_files_its_tool_calls_named(workspace: Path, t
         return agent_fn
 
     monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
-    assert _start(workspace, "--max-rounds", "1", "--skill-dir", str(skill)).exit_code == 0
+    ran = _start(workspace, "--max-rounds", "1", "--skill-dir", str(skill), "--skill-dir", str(skill / "gemm"))
+    assert ran.exit_code == 0, ran.output
     events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
     reads = next(event["skill_reads"] for event in events if event["type"] == "iteration_result")
-    assert reads == ["book/cases.md", "book/gemm/small_m.md"]
+    assert reads == ["book/cases.md", "gemm/small_m.md"]
 
 
 def test_a_codex_round_adds_its_turns_to_the_spend(workspace: Path, monkeypatch):

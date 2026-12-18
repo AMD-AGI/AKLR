@@ -85,17 +85,24 @@ def lesson_summary(text: str) -> str:
 def skill_reads(reads: list[str], skill_dirs: list[str]) -> list[str]:
     """The files of the given skills that a round's tool calls named (``reads``: paths, Bash commands), as
     ``<skill folder>/<path inside it>``: an absolute path inside a skill, or a relative path with a folder in it that
-    is a file of a skill, as an agent reads from inside the skill's folder or from its repository."""
-    found = set()
-    roots = [Path(skill).resolve() for skill in skill_dirs]
+    is a file of a skill, as an agent reads from inside the skill's folder or from its repository. A file of nested
+    skills (the book and its folder for the language) is the innermost one's."""
+    roots = sorted(
+        {Path(skill).resolve() for skill in skill_dirs}, key=lambda root: len(root.parts), reverse=True
+    )
+    named: set[Path] = set()
     for text in reads:
         for root in roots:
             for match in re.finditer(re.escape(str(root)) + r"/([\w./+-]*\w\.\w+)", text):
-                found.add(f"{root.name}/{match.group(1)}")
+                named.add(root / match.group(1))
             for match in _RELATIVE_FILE.finditer(text):
                 inside = _inside(root, match.group(0))
                 if inside:
-                    found.add(f"{root.name}/{inside}")
+                    named.add(root / inside)
+    found = set()
+    for path in named:
+        root = next(root for root in roots if path.is_relative_to(root))
+        found.add(f"{root.name}/{path.relative_to(root).as_posix()}")
     return sorted(found)
 
 

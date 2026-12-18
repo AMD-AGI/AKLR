@@ -156,6 +156,11 @@ Write no recommendation for later rounds; the loop appends what it measured.
 """
 
 
+# What a tool call writes is no read: a Write's or an Edit's text, and the command that writes a round's lesson, whose
+# `Book: matched` lines name the pages the round says it used.
+WRITTEN = {"content", "new_string", "old_string", "new_source"}
+
+
 class ToolInputs:
     """What the agent's tool calls were given (a Bash command, a Read's path), noted as the SDK's messages pass on to
     the run's usage: the engine's agent keeps only the paths of Read, Grep and Glob."""
@@ -169,7 +174,10 @@ class ToolInputs:
         for block in content if isinstance(content, list) else []:
             given = getattr(block, "input", None)
             if getattr(block, "name", None) and isinstance(given, dict):
-                self.texts.extend(value for value in given.values() if isinstance(value, str))
+                texts = [
+                    value for key, value in given.items() if isinstance(value, str) and key not in WRITTEN
+                ]
+                self.texts.extend(text for text in texts if "/lessons/iter_" not in text)
         return self.usage.add_from_message(message)
 
     def __getattr__(self, name: str):
