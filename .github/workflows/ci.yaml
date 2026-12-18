@@ -207,9 +207,10 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
-    timeout-minutes: 480
+    timeout-minutes: 720
     env:
       TIMEOUT_MINUTES: 180
+      SAFE_TIMEOUT_MINUTES: 720
       IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
       TESTS: tests/core tests/plugins/aiter tests/benchmarks
       AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
