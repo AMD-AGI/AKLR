@@ -218,6 +218,7 @@ def _build(model, hf_config, ctx) -> _Draft:
     last = model.stages[-1]
     for rows in ctx.widths:
         target.warm_posts(last, last.norm.weight, model.hc_mult, rows=rows)
+    install_markov_block(model)
     return _Draft(model, launches, stages)
 
 
@@ -241,3 +242,210 @@ SPEC = MonoSpec(
     load_tensor=_load_tensor,
     tokens_per_request=_tokens_per_request,
 )
+
+
+# ---------------------------------------------------------------- the sampled draft's Markov block
+import functools
+import logging
+
+logger = logging.getLogger(__name__)
+
+# by file under sglang/, as SGLANG_READS: what the Markov block's wiring reads
+MARKOV_SGLANG_READS = {
+    "srt/kernel_plugins/nvidia/binding.py": (
+        "megakernel_draft_sampler",
+        "built_megakernel",
+        '"_megakernel"',
+        # _InstalledMegakernel's fields and the built entries SGLang reads, which MarkovEntries stands in for
+        "binding",
+        "tensor_entry",
+        "prepare",
+        "widths",
+        "graph_variants",
+        "draft_loop",
+        "draft_extend",
+        "begin_draft_round",
+    ),
+    "srt/kernel_plugins/nvidia/dspark_binding.py": (
+        "factory(gamma)",
+        "factory(max_bs)",
+        "factory(greedy_draft)",
+        "factory(noise)",
+        "factory(draft_tokens)",
+        "factory(step_logits)",
+        "factory(step_temperatures)",
+        "step(model_hidden, anchor_tokens)",
+    ),
+    "srt/models/deepseek_v4_dspark.py": (
+        "DSparkV4MarkovHead",
+        "compute_base_logits",
+        "_use_fp32_lm_head",
+        "_opt_markov_w2_tp_shard",
+        "sample_from_anchor",
+        "markov_head",
+        "markov_w1",
+        "markov_w2",
+        "_tp_shard",
+        "_shard_group",
+        "org_vocab_start",
+        "org_vocab_end",
+        "lm_head",
+        "num_embeddings_per_partition",
+    ),
+    "srt/models/dspark.py": ("vocab_shard", "vocab_size"),
+    "srt/speculative/dspark_components/dspark_draft.py": ("DraftNoise", "key", "offset"),
+    "srt/speculative/dspark_components/dspark_draft_sampler.py": (
+        "input_ids.view(bs, self.query_token_num)[:, 0]",
+    ),
+}
+
+_MARKOV = "deepseek_v41_flash_markov_block"
+# the op's sequences a call at most (its contract's n_seqs)
+_MARKOV_MAX_SEQS = 64
+
+
+class MarkovEntries:
+    """What SGLang reads of a built draft through built_megakernel (``model.__dict__["_megakernel"]``): the draft
+    sampler alone; no covered step, no graph variants, no EAGLE entries."""
+
+    widths = ()
+    draft_loop = draft_extend = begin_draft_round = graph_variants = None
+    prepare = tensor_entry = binding = None
+
+    def __init__(self, draft_sampler):
+        self.draft_sampler = draft_sampler
+
+    @property
+    def built(self):
+        return self
+
+    def summary(self) -> str:
+        return "the sampled DSpark draft's Markov block"
+
+
+def install_markov_block(model) -> None:
+    """Offer ``deepseek_v41_flash_markov_block`` to the DSpark draft ``model``'s sampler, through SGLang's draft
+    sampler entry, unless something else holds the entry."""
+    if "_megakernel" not in model.__dict__:
+        model.__dict__["_megakernel"] = MarkovEntries(functools.partial(_markov_sampler, model))
+
+
+def _markov_refusal(model, step_logits, greedy_draft: bool) -> str | None:
+    """Why the op cannot take this draft's Markov block, else None: it takes a sampled block on bf16 base logits
+    and weights, markov_w2 sharded with the vocabulary over torch.distributed's default group (its peer memory's),
+    unpadded, and the sharded accept's f32 step logits."""
+    import torch.distributed as dist
+
+    if greedy_draft:
+        return "a greedy draft"
+    head = getattr(model, "markov_head", None)
+    if type(head).__name__ != "DSparkV4MarkovHead":
+        return f"a {type(head).__name__}"
+    shard, group = getattr(head, "_tp_shard", None), getattr(head, "_shard_group", None)
+    if shard is None or group is None or head.vocab_shard is None:
+        return "markov_w2 is not TP-sharded"
+    if getattr(model, "_use_fp32_lm_head", False) or not getattr(model, "_opt_markov_w2_tp_shard", False):
+        return "base logits in f32 or gathered whole"
+    if model.lm_head.weight.dtype != torch.bfloat16:
+        return f"an lm_head of {model.lm_head.weight.dtype}"
+    tp, rank = group.world_size, group.rank_in_group
+    if not dist.is_initialized() or (dist.get_world_size(), dist.get_rank()) != (tp, rank):
+        return "the shard group is not torch.distributed's default group"
+    part = int(model.lm_head.num_embeddings_per_partition)
+    start = rank * part
+    if part * tp != head.vocab_size or (shard.org_vocab_start, shard.org_vocab_end) != (start, start + part):
+        return "a padded vocabulary"
+    if step_logits is None or step_logits.dtype != torch.float32 or step_logits.shape[-1] != part:
+        return "no sharded accept"
+    w1, w2 = head.markov_w1.weight, head.markov_w2.weight
+    if w1.dtype != torch.bfloat16 or w2.dtype != torch.bfloat16:
+        return f"markov weights of {w1.dtype} and {w2.dtype}"
+    return None
+
+
+def _block_ids(anchor, q: int):
+    """The draft block's ids, [bs, q], column 0 ``anchor``: the block itself where ``anchor`` is its view, as
+    SGLang's sampler takes it (``input_ids.view(bs, q)[:, 0]``), else the anchors copied into column 0."""
+    bs = anchor.shape[0]
+    end = (anchor.storage_offset() + bs * q) * anchor.element_size()
+    if anchor.dtype == torch.int64 and anchor.stride(0) == q and end <= anchor.untyped_storage().nbytes():
+        return anchor.as_strided((bs, q), (q, 1))
+    ids = torch.zeros(bs, q, dtype=torch.int64, device=anchor.device)
+    ids[:, 0] = anchor
+    return ids
+
+
+def _markov_sampler(
+    model, *, gamma, max_bs, greedy_draft, noise, draft_tokens, step_logits, step_temperatures
+):
+    """SGLang's draft sampler factory: bs -> the op's step, or None where SGLang's Markov block runs. Every rank
+    of the draft's group builds it together, before the draft's graphs are captured: the ranks agree on the batch
+    sizes the op serves (``fallback_reason``), then each is called once on scratch buffers (where the kernels
+    load and their peer memory is made)."""
+    import torch.distributed as dist
+
+    from aklr.plugins.sglang.monokernels.deepseek_v41_flash import spec as target
+
+    why = _markov_refusal(model, step_logits, greedy_draft)
+    head = getattr(model, "markov_head", None)
+    group = getattr(head, "_shard_group", None)
+    top = min(max_bs, _MARKOV_MAX_SEQS)
+    served = [False] * top
+    if why is None:
+        api_fn = target.api_of(_MARKOV)
+        shard = head._tp_shard
+        q = gamma if model.sample_from_anchor else gamma + 1
+        weights = {
+            "markov_w1": head.markov_w1.weight,
+            "markov_w2": head.markov_w2.weight[shard.org_vocab_start : shard.org_vocab_end],
+            "tp_size": group.world_size,
+            "noise_key": int(noise.key),
+        }
+        device, part = step_logits.device, step_logits.shape[-1]
+        scratch = {
+            "base_logits": torch.zeros(top, gamma, part, dtype=torch.bfloat16, device=device),
+            "draft_block_ids": torch.zeros(top, q, dtype=torch.int64, device=device),
+            "temperatures": torch.zeros(top, dtype=torch.float32, device=device),
+            "noise_offset": torch.zeros(1, dtype=torch.int64, device=device),
+            "tokens": torch.zeros(top, gamma, dtype=torch.int64, device=device),
+            "step_logits": torch.zeros(top, gamma, part, dtype=torch.float32, device=device),
+        }
+
+        def scratch_call(bs):
+            return weights | {k: v if k == "noise_offset" else v[:bs] for k, v in scratch.items()}
+
+        served = [api_fn.fallback_reason(**scratch_call(bs)) is None for bs in range(1, top + 1)]
+    if group is not None and dist.is_initialized():
+        # every rank of the group alike: a rank whose op serves a size its peers' does not would wait for them
+        agreed = torch.tensor(served, dtype=torch.int32)
+        dist.all_reduce(agreed, op=dist.ReduceOp.MIN, group=group.cpu_group)
+        served = [bool(s) for s in agreed.tolist()]
+    sizes = frozenset(bs for bs, ok in enumerate(served, 1) if ok)
+    if not sizes:
+        logger.info("DSpark draft: SGLang's Markov block runs (%s)", why or f"AKLR serves no {_MARKOV}")
+        return lambda bs: None
+    for bs in sorted(sizes):
+        target._fell_back(_MARKOV, api_fn(**scratch_call(bs)))
+    if group.rank_in_group == 0:
+        logger.info(
+            "DSpark draft: %s runs the sampled Markov block at batch sizes %s", _MARKOV, sorted(sizes)
+        )
+
+    def step(model_hidden, anchor_tokens):
+        """SGLang's base logits, then the op's Markov block of a bs-sequence block: its tokens in
+        ``draft_tokens``, its step logits in ``step_logits``, the noise counter advanced."""
+        base_logits, features = model.compute_base_logits(model_hidden)
+        bs = anchor_tokens.shape[0]
+        tokens = draft_tokens[: bs * gamma].view(bs, gamma)
+        call = weights | {
+            "base_logits": base_logits.view(bs, gamma, -1),
+            "draft_block_ids": _block_ids(anchor_tokens, q),
+            "temperatures": step_temperatures[:bs],
+            "noise_offset": noise.offset,
+            "tokens": tokens,
+            "step_logits": step_logits[:bs],
+        }
+        target._fell_back(_MARKOV, api_fn(**call), call)
+        return tokens, features
+
+    return lambda bs: step if bs in sizes else None

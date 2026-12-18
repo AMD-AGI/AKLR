@@ -539,3 +539,103 @@ class PostGateBaseline(OpBaseline):
             call["input_ids"] if image else None, call["image_token_id"] if image else None,
         )  # fmt: skip
         return {"out": out}
+
+
+# ---------------------------------------------------------------- the DSpark draft's Markov block
+__all__ += ["MarkovBlockBaseline"]
+
+
+class _MarkovGroup:
+    """SGLang's TP GroupCoordinator as the draft's Markov block reaches it on ROCm: all_gather on aiter's custom
+    all-gather (RCCL where it declines the tensor), broadcast (SpecTpSync's, off at its default sites)."""
+
+    def __init__(self, comm):
+        import torch.distributed as dist
+
+        self._comm, self._dist = comm, dist
+        self.world_size, self.rank_in_group = dist.get_world_size(), dist.get_rank()
+
+    def all_gather(self, local, dim=-1):
+        size = self.world_size
+        if size == 1:
+            return local
+        dim %= local.dim()
+        out = torch.empty((size * local.shape[0], *local.shape[1:]), dtype=local.dtype, device=local.device)
+        if self._comm is not None and local.is_contiguous() and self._comm.should_custom_ag(local):
+            self._comm.all_gather_unreg(local, out=out, dim=0)
+        else:
+            self._dist.all_gather_into_tensor(out, local)
+        out = out.reshape(size, *local.shape).movedim(0, dim)
+        return out.reshape(*local.shape[:dim], size * local.shape[dim], *local.shape[dim + 1 :])
+
+    def broadcast(self, values, src=0):
+        self._dist.broadcast(values, src=src)
+        return values
+
+
+def _markov_head(call, group):
+    """SGLang's DSparkV4MarkovHead as a TP4 Flash server holds it (SGLANG_DSPARK_OPT_MARKOV_W2_BF16 and _TP_SHARD,
+    SGLang's defaults): its methods on the call's weights, markov_w2 this rank's rows (the shard from
+    rank * shard), the step's candidates gathered by NcclVocabGather (make_vocab_gather's on ROCm)."""
+    import functools
+    import types
+
+    import torch.nn.functional as F
+    from sglang.srt.distributed.device_communicators.vocab_gather import NcclVocabGather
+    from sglang.srt.models.deepseek_v4_dspark import DSparkV4MarkovHead, MarkovW2ShardGeometry
+    from sglang.srt.models.dspark import VocabShard
+
+    w1, w2 = call["markov_w1"], call["markov_w2"]
+    width, tp = w2.shape[0], group.world_size
+    head = DSparkV4MarkovHead.__new__(DSparkV4MarkovHead)
+    torch.nn.Module.__init__(head)
+    head.vocab_size, head.markov_rank = w1.shape
+    head._is_dsv41, head._opt_markov_w2_bf16, head._opt_markov_w2_tp_shard = True, True, True
+    head.markov_w1 = functools.partial(F.embedding, weight=w1)
+    head.markov_w2 = types.SimpleNamespace(weight=w2)
+    # the call holds this rank's rows: its shard is rows [0, width) of them
+    head._tp_shard = MarkovW2ShardGeometry(
+        tp_size=tp,
+        org_vocab_start=0,
+        org_vocab_end=width,
+        num_embeddings_per_partition=width,
+        num_embeddings_padded=width * tp,
+    )
+    head._shard_group = group
+    head.vocab_shard = VocabShard(
+        start=group.rank_in_group * width, width=width, gather=NcclVocabGather(group)
+    )
+    return head
+
+
+class MarkovBlockBaseline(_GroupBaseline):
+    def baseline(
+        self, *, base_logits, markov_w1, markov_w2, draft_block_ids, temperatures, noise_offset, noise_key,
+        tp_size, tokens=None, step_logits=None,
+    ):  # fmt: skip
+        """tokens, step_logits and noise_offset: SGLang's draft_markov_block with the sharded accept as its DSpark
+        proposer calls it (sample_draft_block): the head (``_markov_head``), the TP group's SpecTpSync, the block's
+        anchors, this rank's step logits kept; its tokens copied into ``tokens``."""
+        from sglang.srt.speculative.dspark_components.dspark_draft import DraftNoise, draft_markov_block
+        from sglang.srt.speculative.spec_tp_sync import SpecTpSync
+
+        group = _MarkovGroup(self._comm)
+        if group.world_size != tp_size:
+            raise NotImplementedError(f"a group of {group.world_size} ranks, not {tp_size}")
+        draft, logits = draft_markov_block(
+            markov_head=_markov_head({"markov_w1": markov_w1, "markov_w2": markov_w2}, group),
+            base_logits=base_logits,
+            anchor_tokens=draft_block_ids[:, 0],
+            draft_hidden=None,
+            step_temperatures=temperatures,
+            noise=DraftNoise(key=noise_key, offset=noise_offset),
+            tp_sync=SpecTpSync(group),
+            logits_out=step_logits,
+            greedy_draft=False,
+            sharded_accept=True,
+        )
+        if tokens is None:
+            tokens = draft
+        else:
+            tokens.copy_(draft)
+        return {"tokens": tokens, "step_logits": logits, "noise_offset": noise_offset}

@@ -2642,3 +2642,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     _dsv41("post_combine", {"n_tokens": 6}, {}, "row_major"),
     _dsv41("post_gate", {"n_tokens": 6}, {"image_tokens": False}, "row_major", absent=("input_ids",)),
 )
+
+# the sampled DSpark draft's Markov block on one rank of four, its vocabulary shrunk
+SMALL_POINTS += (
+    _dsv41(
+        "markov_block",
+        {"n_seqs": 2, "gamma": 5, "block": 5, "vocab": 256, "shard": 64, "dim": 256},
+        {"tp_size": 4},
+        "row_major",
+    ),
+)

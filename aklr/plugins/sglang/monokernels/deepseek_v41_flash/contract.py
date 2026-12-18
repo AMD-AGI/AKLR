@@ -1618,3 +1618,113 @@ CONTRACTS = (
     DEEPSEEK_V41_FLASH_POST_COMBINE,
     DEEPSEEK_V41_FLASH_POST_GATE,
 )
+
+# ---------------------------------------------------------------- the DSpark draft's Markov block
+from aklr.core.contract.semantics import LeadingFiniteDistribution
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import MarkovBlockBaseline
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import MarkovBlockReference
+
+__all__ += ["DEEPSEEK_V41_FLASH_MARKOV_BLOCK"]
+
+# DSpark's draft noise key (draft_noise_key of the server's seed 0)
+_NOISE_KEY = 0x2D2A9C317E44B1F3
+
+DEEPSEEK_V41_FLASH_MARKOV_BLOCK = OpContract(
+    contract_id="deepseek_v41_flash_markov_block@1.0",
+    description=(
+        "A sampled DSpark draft's Markov block on this rank's shard of the vocabulary (SGLang's draft_markov_block "
+        "with the sharded accept), every step of the block in turn. Rank r's columns are the global ids r * shard "
+        "on. At step j, sequence s: the bias is this rank's markov_w2 rows times markov_w1's row of the token before "
+        "(the anchor, draft_block_ids[s, 0], at step 0), a sum in f32 rounded to bf16 (SGLang's bf16 GEMV); the step "
+        "logits are base_logits[s, j] plus it, in f32. A column's key is its step logit where the sequence's "
+        "temperature t is 0, else logit / t - log(-log1p(-u)), u = (w + 0.5) * 2^-32 in f32 of the Philox4x32-10 word "
+        "w of its global id g: key noise_key (low word first), counter (g // 4, s, j, noise_offset mod 2^32), word "
+        "g mod 4. The step's token is the global id of the largest key over every rank's columns (a NaN first, the "
+        "lowest id among equals), the same on every rank. noise_offset advances by one a block."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        "n_seqs": axis("Sequences in the draft block.", 1, 64, is_var=True),
+        "gamma": axis("The block's draft steps.", 1, 16),
+        "block": axis(
+            "The draft block's ids a sequence: gamma, or gamma + 1 where it does not sample from the anchor.",
+            1,
+            17,
+        ),
+        "vocab": axis("The vocabulary: markov_w1's rows.", 4, 2**20),
+        "shard": axis("This rank's columns of the vocabulary: vocab / tp_size.", 4, 2**20, multiple_of=4),
+        "dim": axis("The Markov rank.", 1, 1024),
+    },
+    attrs={"tp_size": _TP_SIZE},
+    constraints=("block == gamma or block == gamma + 1", "shard * tp_size == vocab"),
+    inputs={
+        "base_logits": _tensor(
+            "The block's base logits on this rank's columns.", ("n_seqs", "gamma", "shard"), _BF16
+        ),
+        "markov_w1": _weight(
+            "The Markov head's embedding of the token before.",
+            ("vocab", "dim"),
+            _BF16,
+            LecunNormalDistribution(fan_in="dim"),
+            shared=True,
+        ),
+        "markov_w2": _weight(
+            "This rank's rows of the Markov head's projection: its columns' (markov_w2[rank * shard:][:shard]).",
+            ("shard", "dim"),
+            _BF16,
+            LecunNormalDistribution(fan_in="dim"),
+        ),
+        "draft_block_ids": _tensor(
+            "The draft block's ids: each sequence's anchor (the token step 0 follows) at column 0.",
+            ("n_seqs", "block"),
+            _I64,
+            IntRangeDistribution(lo=0, hi="vocab - 1"),
+            shared=True,
+        ),
+        "temperatures": _tensor(
+            "Each sequence's sampling temperature; 0 takes the largest step logit.",
+            ("n_seqs",),
+            _FP32,
+            # sampled and greedy sequences both
+            LeadingFiniteDistribution(filled="n_seqs - n_seqs // 2", dim=0),
+            shared=True,
+        ),
+        "noise_offset": _tensor(
+            "The draft noise's counter: its low word is the block's; advanced by one.",
+            (1,),
+            _I64,
+            IntRangeDistribution(lo=0, hi=2**40),
+            shared=True,
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+        "noise_key": ScalarSpec(
+            description="The draft noise's Philox key (DSpark's draft_noise_key).",
+            dtype=DType.INT64,
+            interval=(0, 2**63 - 1),
+            default=_NOISE_KEY,
+        ),
+    },
+    outputs={
+        "tokens": TensorSpec(
+            description="Each sequence's draft token a step, every rank's alike.",
+            shape=("n_seqs", "gamma"),
+            dtype=_I64,
+            error_bounds=_EXACT,
+        ),
+        "step_logits": TensorSpec(
+            description="The step logits on this rank's columns, f32.",
+            shape=("n_seqs", "gamma", "shard"),
+            dtype=_FP32,
+            # the bias's f32 sum in another order: a bf16 rounding of it apart now and then
+            error_bounds=ToleranceBound(absolute_tolerance=2**-8, relative_tolerance=0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=MarkovBlockReference(),
+    baseline=MarkovBlockBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_MARKOV_BLOCK)

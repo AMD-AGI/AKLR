@@ -1257,3 +1257,87 @@ class PostGateReference(OpReference):
         if call.get("image_tokens"):
             out = torch.where((call["input_ids"] == call["image_token_id"])[:, None, None], h, out)
         return {"out": _bf(out)}
+
+
+# ---------------------------------------------------------------- the DSpark draft's Markov block
+
+__all__ += ["MarkovBlockReference"]
+
+_WORD = 0xFFFFFFFF
+# Philox4x32-10: the multipliers of counter words 0 and 2, and the key's increments a round
+_PHILOX_MULTIPLIERS = (0xD2511F53, 0xCD9E8D57)
+_PHILOX_KEY_STEPS = (0x9E3779B9, 0xBB67AE85)
+_NO_ID = 2**62
+
+
+def _wide_product(a, m):
+    """(high, low) 32-bit words of a * m, a holding 32-bit words in int64: m in two 16-bit halves, so that no
+    partial product leaves int64."""
+    low_half, high_half = a * (m & 0xFFFF), a * (m >> 16)
+    return (high_half + (low_half >> 16)) >> 16, (((high_half & 0xFFFF) << 16) + low_half) & _WORD
+
+
+def _philox(key, c0, c1, c2, c3):
+    """Philox4x32-10's four words of the counter (c0, c1, c2, c3) under the 64-bit key."""
+    k0, k1 = key & _WORD, (key >> 32) & _WORD
+    for _ in range(10):
+        high0, low0 = _wide_product(c0, _PHILOX_MULTIPLIERS[0])
+        high2, low2 = _wide_product(c2, _PHILOX_MULTIPLIERS[1])
+        c0, c1, c2, c3 = high2 ^ c1 ^ k0, low2, high0 ^ c3 ^ k1, low0
+        k0, k1 = (k0 + _PHILOX_KEY_STEPS[0]) & _WORD, (k1 + _PHILOX_KEY_STEPS[1]) & _WORD
+    return c0, c1, c2, c3
+
+
+def _markov_keys(call, values, step, start):
+    """Each column's key at ``step``: its step logit (``values``, [sequences, columns]) where the sequence's
+    temperature t is 0, else logit / t - log(-log1p(-u)), u = (w + 0.5) / 2^32 in f32 of the Philox word w of the
+    column's global id g, ``start`` on (key noise_key, counter (g // 4, the sequence, step, noise_offset mod 2^32),
+    word g mod 4)."""
+    n, width = values.shape
+    device = values.device
+    ids = start + torch.arange(width, device=device)
+    sequences = torch.arange(n, device=device)[:, None]
+    words = _philox(call["noise_key"], (ids >> 2)[None], sequences, step, call["noise_offset"] & _WORD)
+    words = torch.stack(torch.broadcast_tensors(*words))
+    bits = words.gather(0, (ids & 3).expand(1, n, width))[0]
+    uniform = (bits.float() + 0.5) * 2.0**-32
+    t = call["temperatures"].float()[:, None]
+    sampled = values / torch.where(t != 0, t, 1.0) - torch.log(-torch.log1p(-uniform))
+    return torch.where(t != 0, sampled, values), ids
+
+
+def _pick(keys, ids):
+    """Each row's id: the lowest of its NaN keys' if it has one, else of its largest keys'."""
+    nan = keys.isnan()
+    top = keys.masked_fill(nan, -torch.inf).amax(1, keepdim=True)
+    wins = torch.where(nan.any(1, keepdim=True), nan, keys == top)
+    return ids.expand_as(keys).masked_fill(~wins, _NO_ID).amin(1)
+
+
+class MarkovBlockReference(DistOpReference):
+    def reference(self, calls, rank):
+        """tokens, step_logits and noise_offset: SGLang's draft_markov_block with the sharded accept, every
+        rank's columns in turn. A step's bias is each rank's markov_w2 rows times markov_w1's row of the token
+        before, in f32, rounded to bf16 (SGLang's bf16 GEMV); its step logits the base logits plus it, in f32;
+        its token the pick over every rank's keys (``_pick``; rank r's columns global ids r * shard on), the token
+        before of the next step."""
+        own = calls[rank]
+        n, gamma, width = own["base_logits"].shape
+        device = own["base_logits"].device
+        prev = [call["draft_block_ids"][:, 0] for call in calls]
+        tokens = torch.empty(n, gamma, dtype=torch.int64, device=device)
+        step_logits = torch.empty(n, gamma, width, dtype=torch.float32, device=device)
+        for step in range(gamma):
+            keys, ids = [], []
+            for r, call in enumerate(calls):
+                latent = call["markov_w1"][prev[r]].float()
+                bias = _bf(latent @ call["markov_w2"].float().T)
+                values = call["base_logits"][:, step].float() + bias
+                if r == rank:
+                    step_logits[:, step] = values
+                key, id_ = _markov_keys(call, values, step, r * width)
+                keys.append(key)
+                ids.append(id_)
+            tokens[:, step] = _pick(torch.cat(keys, 1), torch.cat(ids))
+            prev = [tokens[:, step]] * len(calls)
+        return {"tokens": tokens, "step_logits": step_logits, "noise_offset": own["noise_offset"] + 1}

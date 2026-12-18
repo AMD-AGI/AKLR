@@ -584,3 +584,24 @@ def deepseek_v41_flash_post_gate(
     clamp_value=1e-06,
     out=None,
 ): ...
+
+
+# ---------------------------------------------------------------- the DSpark draft's Markov block
+from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import DEEPSEEK_V41_FLASH_MARKOV_BLOCK
+
+__all__ += ["deepseek_v41_flash_markov_block"]
+
+
+@api(DEEPSEEK_V41_FLASH_MARKOV_BLOCK)
+def deepseek_v41_flash_markov_block(
+    base_logits,
+    markov_w1,
+    markov_w2,
+    draft_block_ids,
+    temperatures,
+    noise_offset,
+    tp_size=4,
+    noise_key=0x2D2A9C317E44B1F3,
+    tokens=None,
+    step_logits=None,
+): ...
