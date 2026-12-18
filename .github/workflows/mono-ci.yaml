@@ -31,6 +31,13 @@ on:
         description: Publish the measured groups to the site (scheduled runs always do)
         type: boolean
         default: false
+      gpu_priority:
+        description: GPU workload priority
+        type: choice
+        options:
+          - medium
+          - high
+        default: medium
 
 permissions:
   contents: read
@@ -44,15 +51,16 @@ concurrency:
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:mono-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x' ||
+         github.event.label.name == 'ci:priority-high') &&
         format('mono-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('mono-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
         format('mono-branch-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'mono-schedule' ||
         'mono' }}
-  # A new commit on a labeled PR supersedes its running mono run; ignored PR events have a group of their own,
-  # and scheduled and manual runs still queue.
+  # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running mono run; ignored PR
+  # events have a group of their own, and scheduled and manual runs still queue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -63,7 +71,8 @@ jobs:
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:mono-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x')))
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x' ||
+         github.event.label.name == 'ci:priority-high')))
     # The schedule gate reads this run and the plan reads PR comments.
     permissions:
       actions: read

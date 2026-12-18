@@ -35,6 +35,7 @@ flowchart TD
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `force` | `true`，勾选 | 测量所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
+| `gpu_priority` | `medium` | GPU workload 优先级，`medium` 或 `high` |
 
 ### 1.2 通过 PR 标签触发
 
@@ -45,7 +46,7 @@ flowchart TD
 | PR 标签 `ci:e2e-perf-mi355x` | 白名单 reviewer 的 `/e2e-perf-mi355x` 评论所列模型的全部 target 与框架 | 否 | 否 |
 
 注意：
-- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 才会启动运行。
+- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 或 `ci:priority-high` 才会启动运行；后者会以 high 优先级重启运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 e2e run，并启动新的 run。
 - 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/e2e-perf-mi355x` 开头，后面跟 `e2e.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`；只写 `/e2e-perf-mi355x all`（`all` 是唯一的名字）则选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。

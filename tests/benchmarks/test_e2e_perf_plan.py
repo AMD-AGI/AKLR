@@ -504,9 +504,6 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     assert job["with"]["package"] == "e2e_perf"
     assert (job["with"]["max-parallel"], job["with"]["sweep-minutes"]) == (4, 960)
     shared = sweep_workflow()
-    # The scale sets have no priority: ci:priority-high neither starts nor restarts the run.
-    assert "ci:priority-high" not in gate and "ci:priority-high" not in workflow["concurrency"]["group"]
-    assert "AKLR_GPU_PRIORITY" not in str(workflow) + str(shared)
     assert job["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
     assert shared["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     steps = shared["jobs"]["plan"]["steps"]

@@ -65,6 +65,25 @@ run, after the lint/audit job passes. Labels follow `aklr-gpu-<gpu_type>`:
 Selection is defined in `.github/workflows/ci.yaml`. Adding or removing a label restarts the PR
 workflow and cancels its previous run.
 
+GPU jobs carry a priority as `AKLR_GPU_PRIORITY` in their `container.env`. The SaFE controller
+reads it and applies it to workloads in the dedicated CI workspace. Workloads in the dev workspace
+always run at ordinary priority. On other runners it is an ordinary environment variable.
+GitHub Actions dispatches queued jobs to runners in its own order, which the priority leaves
+unchanged.
+
+| Trigger | GPU workload priority |
+| --- | --- |
+| PR with `ci:gpu` | medium |
+| PR with `ci:gpu` and `ci:priority-high` | high |
+| Push to `main` | high: its run takes the published measurements |
+| Manual run | Choose in the `gpu_priority` dropdown; defaults to medium |
+
+`ci:priority-high` alone starts no GPU job. It stays on the PR, so every later push runs at high
+too: remove it once the urgent run is done.
+It also raises the e2e perf, accuracy and mono runs of a PR with `ci:e2e-perf-mi355x`,
+`ci:accuracy-mi355x` or `ci:mono-mi355x` to high: adding it to such a PR cancels the running run
+and starts it again at high. Scheduled runs stay at medium.
+
 GPU jobs pass the runner label and the image pinned in the checkout's `stack.json` to a
 reusable workflow as `runner` and `image`. It sets `runs-on` and `container.image` for each job.
 On SaFE-backed runners, GitHub assigns the job to a single-use CPU runner whose container hook

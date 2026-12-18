@@ -63,6 +63,14 @@ jobs:
     container:
       image: ${{ inputs.image }}
       options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      # The SaFE controller reads this priority; on other runners it is an ordinary environment variable.
+      # github is the caller's: a manual run's input, high for main's push or a PR with ci:priority-high, else medium.
+      env:
+        AKLR_GPU_PRIORITY: >-
+          ${{ github.event.inputs.gpu_priority ||
+              ((github.event_name == 'push' ||
+                contains(github.event.pull_request.labels.*.name, 'ci:priority-high')) && 'high') ||
+              'medium' }}
       volumes:
         - /mnt/hf_cache:/mnt/hf_cache:ro
     timeout-minutes: ${{ inputs.timeout-minutes }}

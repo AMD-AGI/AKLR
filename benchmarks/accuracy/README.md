@@ -36,6 +36,7 @@ Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/wor
 | `mode` | `auto` | `auto` builds a reference only where none holds for the group's reference key; `reference` always rebuilds it; `daily` never builds one (section 2.2) |
 | `force` | `true`, checked | Evaluate every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the evaluated groups on the site with this run's results (section 1.4) |
+| `gpu_priority` | `medium` | GPU workload priority, `medium` or `high` |
 
 ### 1.2 Trigger with a PR Label
 
@@ -47,7 +48,7 @@ For a PR from a branch in this repository targeting `main`, add **`ci:accuracy-m
 
 Notes:
 
-- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:accuracy-mi355x`.
+- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:accuracy-mi355x` or `ci:priority-high`; the latter restarts the run at high priority.
 - Pushing new commits while keeping the label cancels that PR's running or queued accuracy run and starts a new one.
 - A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/accuracy-mi355x` followed by model IDs in `accuracy.yaml`, ignoring case, separated by commas or spaces, such as `/accuracy-mi355x glm52-fp4, glm52-fp8`; `/accuracy-mi355x all` selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`.

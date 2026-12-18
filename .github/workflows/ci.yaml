@@ -29,6 +29,13 @@ on:
         options:
           - aklr-gpu-mi355x
         default: aklr-gpu-mi355x
+      gpu_priority:
+        description: GPU workload priority
+        type: choice
+        options:
+          - medium
+          - high
+        default: medium
       full_lint:
         description: Check all files, including inherited formatting debt
         type: boolean
