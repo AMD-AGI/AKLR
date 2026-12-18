@@ -433,22 +433,48 @@ def _load_candidate():
     return importlib.import_module(f"{package_name}.{KERNEL.stem}")
 
 
+def _roctx():
+    """The roctx library the process loaded, whose ``roctxProfilerResume(0)`` and ``roctxProfilerPause(0)`` bound
+    what rocprofv3 collects under ``ROCPROF_SELECTED_REGIONS``; None where none loads."""
+    import ctypes
+
+    try:
+        return ctypes.CDLL("librocprofiler-sdk-roctx.so.1")
+    except OSError:
+        return None
+
+
 def _run_profile() -> int:
-    """Dispatch only the candidate on the largest workload, so a profiler sees its kernels."""
+    """Dispatch only the candidate on the largest workload, so a profiler sees its kernels. Where roctx loads, the
+    profiler collects only those runs: input generation and the candidate's load dispatch hundreds of kernels more.
+    It reads ``ROCPROF_SELECTED_REGIONS`` when the process starts, so under ``rocprofv3 --pmc``, which sets
+    ``ROCPROF_COUNTER_COLLECTION``, the driver starts itself again with it set."""
     if _schema_ranks() > 1:
         outcomes = _outcomes(_validate(VALIDATE_DIR / f"{_kernel_digest()}-profile"))
         return 1 if any(outcome["incorrect"] for outcome in outcomes.values()) else 0
     import torch
 
+    roctx = _roctx()
+    counting = os.environ.get("ROCPROF_COUNTER_COLLECTION") == "1"
+    if roctx is not None and counting and os.environ.get("ROCPROF_SELECTED_REGIONS") != "1":
+        os.execve(
+            sys.executable,
+            [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]],
+            {**os.environ, "ROCPROF_SELECTED_REGIONS": "1"},
+        )
     calls = _calls("cuda")
     largest = max(
         calls,
         key=lambda case_id: sum(int(part.split("=")[1]) for part in case_id.split(",")),
     )
     candidate = _load_candidate()
+    if roctx is not None:
+        roctx.roctxProfilerResume(0)
     for _ in range(6):
         candidate.run(**calls[largest])
     torch.cuda.synchronize()
+    if roctx is not None:
+        roctx.roctxProfilerPause(0)
     return 0
 
 

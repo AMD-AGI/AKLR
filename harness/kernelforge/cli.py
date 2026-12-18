@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import shlex
 from pathlib import Path
 
 import click
@@ -141,6 +142,18 @@ def _one_lane(_context, _parameter, value):
 @click.option("--gpu-free-vram-mb", default=1024, show_default=True, type=click.IntRange(min=0))
 @click.option("--gpu-poll-sec", default=60, show_default=True, type=click.IntRange(min=1))
 @click.option("--bench-timeout-sec", default=900, show_default=True, type=click.IntRange(min=1))
+@click.option(
+    "--after-round",
+    default="",
+    help="Command, split as a shell would but run without one, that the loop waits for after each recorded round",
+)
+@click.option(
+    "--after-round-timeout-sec",
+    default=600,
+    show_default=True,
+    type=click.IntRange(min=1),
+    help="How long the loop waits for --after-round before it stops the command and goes on",
+)
 @click.option("--lanes", default=1, show_default=True, type=int, callback=_one_lane, help="Only 1")
 @click.option("--experience-kb/--no-experience-kb", default=False, callback=_only_off("experience-kb"))
 @click.option("--kb-warmstart/--no-kb-warmstart", default=False, callback=_only_off("kb-warmstart"))
@@ -189,6 +202,8 @@ def forge_loop(**options) -> None:
             poll_sec=options["gpu_poll_sec"],
         ),
         bench_timeout_sec=options["bench_timeout_sec"],
+        after_round=tuple(shlex.split(options["after_round"])),
+        after_round_timeout_sec=options["after_round_timeout_sec"],
     )
     if not Path(options["workspace"]).is_dir():
         raise click.BadParameter(f"{options['workspace']} is not a directory", param_hint="--workspace")

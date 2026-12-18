@@ -34,6 +34,16 @@ AKLR delivers for the op's other shapes. The first candidate is the nearest whol
 these workloads before any kernel of your own; one in another language is read for its structure. The book's entry
 page says how to go on from there: `@AKLR_ROOT@/harness/skills/kernel-optimization-book/SKILL.md` § The book over a
 run.
+Even a port must work when only some of its workgroups can run at once. Within one launch, polling another
+workgroup's flag can hang or give a wrong result on a stream limited to a few CUs. When you split work across
+workgroups of one launch, fold it wait-free (see
+`@AKLR_ROOT@/harness/skills/kernel-optimization-book/gemm/wait_free_fold.md` § How to write it). A separate reduce
+launch or a split kept inside one workgroup waits on no other workgroup and remains an option. When you introduce or
+change a handoff between workgroups of one launch, run `python driver.py --stress` and check that it prints
+`stress: PASS` before you time the kernel with `python driver.py --bench-mode`. If AKLR benchmarks the op on more
+than one rank, `--stress` only reruns validate and never limits CUs or adds a second call, so its `stress: PASS`
+does not cover the handoff. There, keep such a handoff only with comparable evidence from each rank under the same
+contention, and otherwise choose a structure without one.
 A round that is reverted keeps an unfinished structure under `forge_experiments/wip/<name>/`, which the revert does
 not touch.
 

@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -32,6 +33,9 @@ TASK_ROOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
 CHECKPOINT_MANIFEST = "checkpoint.json"
 CHECKPOINT_FILE_MAX_BYTES = 16 << 20
 CHECKPOINT_TASK_FILES = ("baseline.json", "schema.json")
+# A finalization resumed from a checkpoint reads the end of the loop's log for its evidence.
+CHECKPOINT_LOOP_LOG = "forge_loop.log"
+CHECKPOINT_LOOP_LOG_BYTES = 1 << 20
 # Caches, build output and KernelForge's copied Hyperloom examples are rebuilt or not needed on resume.
 CHECKPOINT_SKIPPED_DIRS = {
     ".forge_task_reference",
@@ -60,7 +64,8 @@ def format_budget(slot_minutes, elapsed_seconds, loop_hours, deadline_unix, now)
         end = min(end, deadline_unix)
     available = (end - now) // 60 - DEADLINE_MARGIN_MINUTES - AFTER_LOOP_MINUTES
     loop_minutes = min(int(float(loop_hours) * 60), available)
-    if loop_minutes < MIN_LOOP_MINUTES:
+    # No loop hours ask only for the time to finalize a search that has ended.
+    if loop_minutes < (MIN_LOOP_MINUTES if float(loop_hours) else 0):
         return "no-time"
     agent_deadline = end - (DEADLINE_MARGIN_MINUTES + FINAL_CHECK_MINUTES) * 60
     return f"{round(loop_minutes / 60, 2)} {now + loop_minutes * 60} {agent_deadline}"
@@ -115,15 +120,43 @@ def holds_secret(task, paths, secrets):
 
 
 def write_checkpoint(task, start, output, loop_exit_code):
+    """Replace the last round's checkpoint once the loop exits. A pause for time resumes the loop; any other
+    clean ending resumes only the finalization of what it kept. A failed session leaves none."""
     task, output = Path(task), Path(output)
+    ending = pod_result.find_loop_ending(read_loop_state(task))
     if int(loop_exit_code):
-        return {"available": False, "reason": f"KernelForge exited {loop_exit_code}", "bytes": None}
+        status = {"available": False, "reason": f"KernelForge exited {loop_exit_code}", "bytes": None}
+    elif ending not in pod_result.COMPLETED_ENDINGS:
+        status = {"available": False, "reason": f"the loop did not end cleanly: {ending!r}", "bytes": None}
+    else:
+        status = archive_task(task, start, output) | {"finalize_only": search_ended(task)}
+    if not status["available"]:
+        remove_checkpoint(output)
+    return status
+
+
+def search_ended(task):
+    """Whether the loop ended for good: a clean ending that is not a pause for time."""
+    return pod_result.find_loop_ending(read_loop_state(task)) in pod_result.SEARCH_ENDINGS
+
+
+def remove_checkpoint(output):
+    output.with_name(pod_result.CHECKPOINT_DIGEST_FILE).unlink(missing_ok=True)
+    output.unlink(missing_ok=True)
+
+
+def read_loop_log_tail(task):
+    path = task / CHECKPOINT_LOOP_LOG
+    if path.is_symlink() or not path.is_file():
+        return b""
+    with path.open("rb") as log:
+        log.seek(max(log.seek(0, os.SEEK_END) - CHECKPOINT_LOOP_LOG_BYTES, 0))
+        return log.read(CHECKPOINT_LOOP_LOG_BYTES)
+
+
+def archive_task(task, start, output):
     if task.name != "task" or not TASK_ROOT_NAME.fullmatch(task.parent.name):
         raise ValueError(f"{task} is not a task under a stable root")
-    state = read_loop_state(task) or {}
-    reason = state.get("termination_reason")
-    if state.get("session_status") != "paused" or reason not in pod_result.TIME_PAUSES:
-        return {"available": False, "reason": f"the loop did not pause for time: {reason!r}", "bytes": None}
     paths, skipped = checkpoint_paths(task)
     if skipped:
         tracked = set(read_git(task / "workspace", "ls-files", "-z").split("\0"))
@@ -136,9 +169,11 @@ def write_checkpoint(task, start, output, loop_exit_code):
             ):
                 return {"available": False, "reason": f"oversized required file: {name}", "bytes": None}
     secrets = [value.encode() for value in (os.environ.get("ANTHROPIC_API_KEY"),) if value]
-    if holds_secret(task, paths, secrets):
+    loop_log = read_loop_log_tail(task)
+    if holds_secret(task, paths, secrets) or any(secret in loop_log for secret in secrets):
         return {"available": False, "reason": "the workspace holds the model gateway key", "bytes": None}
     partial = output.with_name(output.name + ".part")
+    digest_partial = output.with_name(pod_result.CHECKPOINT_DIGEST_FILE + ".part")
     manifest = json.dumps({"root": str(task.parent), "start": start}).encode()
     try:
         with tarfile.open(partial, "w:gz", format=tarfile.PAX_FORMAT) as archive:
@@ -147,6 +182,9 @@ def write_checkpoint(task, start, output, loop_exit_code):
             archive.addfile(info, io.BytesIO(manifest))
             for path in paths:
                 archive.add(path, f"task/{path.relative_to(task).as_posix()}", recursive=False)
+            info = tarfile.TarInfo(f"task/{CHECKPOINT_LOOP_LOG}")
+            info.size = len(loop_log)
+            archive.addfile(info, io.BytesIO(loop_log))
         size = partial.stat().st_size
         if size > pod_result.CHECKPOINT_MAX_BYTES:
             return {
@@ -154,9 +192,13 @@ def write_checkpoint(task, start, output, loop_exit_code):
                 "reason": f"the checkpoint is over {pod_result.CHECKPOINT_MAX_BYTES} bytes",
                 "bytes": size,
             }
+        digest = hashlib.sha256(partial.read_bytes()).hexdigest()
         partial.replace(output)
+        digest_partial.write_text(digest + "\n")
+        digest_partial.replace(output.with_name(pod_result.CHECKPOINT_DIGEST_FILE))
     finally:
         partial.unlink(missing_ok=True)
+        digest_partial.unlink(missing_ok=True)
     return {"available": True, "reason": None, "bytes": size, "skipped": skipped[:MAX_SKIPPED_FILES]}
 
 
@@ -655,6 +697,17 @@ def main(argv):
         return 0
     if command == "checkpoint":
         print(json.dumps(write_checkpoint(*args)))
+        return 0
+    if command == "round-checkpoint":
+        print(json.dumps(archive_task(Path(args[0]), args[1], Path(args[2]))))
+        return 0
+    if command == "search-ended":
+        print("ended" if search_ended(args[0]) else "open")
+        return 0
+    if command == "finalized":
+        # A finalized campaign no longer needs the checkpoint kept only to redo its finalization.
+        if search_ended(args[0]):
+            remove_checkpoint(Path(args[1]))
         return 0
     if command == "restore":
         print(restore_checkpoint(*args))

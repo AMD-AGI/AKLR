@@ -1022,9 +1022,7 @@ def check_plan():
     temp = Path(os.environ["RUNNER_TEMP"])
     now = datetime.now(timezone.utc)
     proposal = temp / "proposed/request.json"
-    request = progress.read_status(json.loads(proposal.read_text()), now)
-    if request["issue"] != int(os.environ["ISSUE"]):
-        raise ValueError("Wrong request")
+    request = read_proposal(proposal, int(os.environ["ISSUE"]), now)
     if not os.environ.get("CAMPAIGN"):
         source = os.environ["SOURCE_SHA256"]
         if os.environ.get("REQUEST_RUN"):
@@ -1038,14 +1036,7 @@ def check_plan():
                 previous.setdefault("source_sha256", source)
                 proposal.write_text(json.dumps(previous) + "\n")
                 return
-        if (
-            "experiments" in request
-            or "baseline_sha" not in request
-            or any("gpus" not in row for row in request["targets"])
-        ):
-            raise ValueError("Record baseline and ranks for all targets, with only user limits")
-        if any(row["mode"] not in ("new", "reoptimize") for row in request["targets"]):
-            raise ValueError("Use new or reoptimize for each target")
+        check_new_request(request)
         proposal.write_text(json.dumps(request | {"source_sha256": source}) + "\n")
         return
     snapshot = json.loads((temp / "campaign-progress/progress.json").read_text())
@@ -1069,6 +1060,24 @@ def check_plan():
         output.write_text(json.dumps(document | {"items": items}))
 
 
+def read_proposal(path, issue, now):
+    request = progress.read_status(json.loads(path.read_text()), now)
+    if request["issue"] != issue:
+        raise ValueError("Wrong request")
+    return request
+
+
+def check_new_request(request):
+    if (
+        "experiments" in request
+        or "baseline_sha" not in request
+        or any("gpus" not in row for row in request["targets"])
+    ):
+        raise ValueError("Record baseline and ranks for all targets, with only user limits")
+    if any(row["mode"] not in ("new", "reoptimize") for row in request["targets"]):
+        raise ValueError("Use new or reoptimize for each target")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description="Check a run's campaigns or collect what campaign runs returned."
@@ -1081,9 +1090,16 @@ def main(argv):
         if name == "collect-results":
             command.add_argument("--open-runs", default="[]")
     commands.add_parser("check-plan")
+    check_request = commands.add_parser("check-request")
+    check_request.add_argument("request", type=Path)
+    check_request.add_argument("--issue", type=int, required=True)
     args = parser.parse_args(argv)
     if args.command == "check-plan":
         check_plan()
+        return 0
+    if args.command == "check-request":
+        check_new_request(read_proposal(args.request, args.issue, datetime.now(timezone.utc)))
+        print(f"{args.request} passes the new request gate")
         return 0
     config = read_json_block(args.playbook, TASK_CONFIG_SECTION)
     if args.command in ("collect-results", "results"):

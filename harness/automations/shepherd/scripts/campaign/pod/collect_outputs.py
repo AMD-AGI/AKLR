@@ -1,5 +1,6 @@
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from result import (
     CAMPAIGN_ARTIFACT_FILES,
+    CHECKPOINT_DIGEST_FILE,
     CHECKPOINT_FILE,
     CHECKPOINT_MAX_BYTES,
     LIVE_PHASES,
@@ -44,14 +46,36 @@ def copy_as_user(uid, source, target, max_bytes):
     return True
 
 
-def snapshot_checkpoint(uid, source, checkpoint_dir):
+def is_removed(path):
+    """Whether ``path`` is confirmed gone. Root reads only whether it exists; an error is no confirmation."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def snapshot_checkpoint(uid, source, checkpoint_dir, final=False):
+    """Keep a copy of the campaign's current checkpoint and return its digest, or None without one. While the
+    campaign runs, a read that fails keeps the last copy. Once it ended, the copy is read again, and dropped
+    only when the campaign removed its checkpoint: a read that fails still keeps the last copy."""
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    target = checkpoint_dir / CHECKPOINT_FILE
+    target, kept_digest = checkpoint_dir / CHECKPOINT_FILE, checkpoint_dir / CHECKPOINT_DIGEST_FILE
+    source_digest = checkpoint_dir / f"source-{CHECKPOINT_DIGEST_FILE}"
     with (checkpoint_dir / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return target.is_file() or copy_as_user(
-            uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES
-        )
+        if copy_as_user(uid, f"{source}/{CHECKPOINT_DIGEST_FILE}", source_digest, 65):
+            changed = not kept_digest.is_file() or source_digest.read_bytes() != kept_digest.read_bytes()
+            # A campaign stopped between writing its checkpoint and its digest leaves the older digest.
+            if (final or changed) and copy_as_user(
+                uid, f"{source}/{CHECKPOINT_FILE}", target, CHECKPOINT_MAX_BYTES
+            ):
+                # The copy may be newer than the digest read before it: keep the copy's own digest.
+                kept_digest.write_text(hashlib.sha256(target.read_bytes()).hexdigest() + "\n")
+        elif final and is_removed(f"{source}/{CHECKPOINT_DIGEST_FILE}"):
+            kept_digest.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+        return kept_digest.read_text().strip() if kept_digest.is_file() else None
 
 
 def collect_campaign_outputs(uid, source, artifact_dir, checkpoint_dir):
@@ -61,7 +85,7 @@ def collect_campaign_outputs(uid, source, artifact_dir, checkpoint_dir):
         for name in CAMPAIGN_ARTIFACT_FILES
         if copy_as_user(uid, f"{source}/{name}", artifact_dir / name, OUTPUT_MAX_BYTES)
     ]
-    if snapshot_checkpoint(uid, source, checkpoint_dir):
+    if snapshot_checkpoint(uid, source, checkpoint_dir, final=True):
         returned.append(CHECKPOINT_FILE)
     return returned
 
@@ -86,7 +110,7 @@ def main(argv):
     collect.add_argument("--from", dest="source", required=True)
     collect.add_argument("--to", required=True)
     collect.add_argument("--checkpoint-to", required=True)
-    snapshot = commands.add_parser("snapshot", help="keep each running campaign's first paused checkpoint")
+    snapshot = commands.add_parser("snapshot", help="keep each running campaign's current checkpoint")
     snapshot.add_argument("--uid", type=int, required=True)
     snapshot.add_argument("--dirs", required=True, help="a file naming each campaign's directory, in order")
     snapshot.add_argument("--to", required=True)
@@ -102,8 +126,9 @@ def main(argv):
     if args.command == "snapshot":
         campaign_dirs = Path(args.dirs).read_text().splitlines()
         for index, campaign_dir in enumerate(campaign_dirs):
-            if snapshot_checkpoint(args.uid, f"{campaign_dir}/out", Path(args.to) / str(index)):
-                print(index)
+            digest = snapshot_checkpoint(args.uid, f"{campaign_dir}/out", Path(args.to) / str(index))
+            if digest:
+                print(index, digest)
         phase = Path(args.to) / "phase"
         if campaign_dirs and copy_as_user(args.uid, f"{campaign_dirs[-1]}/out/phase", phase, 32):
             value = phase.read_text(errors="replace").strip()

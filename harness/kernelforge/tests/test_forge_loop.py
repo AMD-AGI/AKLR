@@ -10,8 +10,10 @@ import contextlib
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -182,6 +184,66 @@ def test_a_second_start_on_a_campaign_is_refused(workspace: Path, scripted):
     assert again.exit_code != 0 and "--resume" in again.output
 
 
+AFTER_ROUND = """import json, shutil, subprocess, sys
+from pathlib import Path
+workspace, saved = Path(sys.argv[1]), Path(sys.argv[2])
+git = ["git", "-C", str(workspace)]
+rounds = (workspace / "forge_experiments/kernelforge/rounds.jsonl").read_text().splitlines()
+seen = {
+    "rounds": len(rounds),
+    "dirty": subprocess.check_output([*git, "status", "--porcelain"], text=True),
+    "tree": subprocess.check_output([*git, "rev-parse", "HEAD^{tree}"], text=True),
+}
+best = [json.loads(line)["commit"] for line in rounds if json.loads(line)["kept"]][-1]
+seen["best_tree"] = subprocess.check_output([*git, "rev-parse", best + "^{tree}"], text=True)
+with (saved / "seen.jsonl").open("a") as lines:
+    lines.write(json.dumps(seen) + "\\n")
+shutil.copytree(workspace, saved / f"round-{len(rounds)}")
+"""
+
+
+def test_after_round_sees_each_recorded_round_once_and_its_copy_resumes_capped(workspace: Path, scripted, tmp_path):
+    edits, _ = scripted
+    # Round 2 proposes no change and round 3's agent fails: the engine records both and goes straight on.
+    edits += [FASTER, None]
+    saved = tmp_path / "saved"
+    saved.mkdir()
+    (tmp_path / "after_round.py").write_text(AFTER_ROUND)
+    hook = f"{sys.executable} {tmp_path / 'after_round.py'} {workspace} {saved}"
+    ran = _start(workspace, "--max-rounds", "3", "--after-round", hook)
+    assert ran.exit_code == 0, ran.output
+    seen = [json.loads(line) for line in (saved / "seen.jsonl").read_text().splitlines()]
+    assert [entry["rounds"] for entry in seen] == [1, 2, 3]
+    assert all(entry["dirty"] == "" and entry["tree"] == entry["best_tree"] for entry in seen)
+    # The pod is lost while round 3 edits the kernel: the copy after round 2 comes back with that edit.
+    shutil.rmtree(workspace)
+    shutil.copytree(saved / "round-2", workspace)
+    (workspace / "kernel.py").write_text(WRONG)
+    (workspace / "half_written.py").write_text("partial\n")
+    edits += [SLOWER]
+    resume = ["forge-loop", "--workspace", str(workspace), "--resume", "--paired-keep", "--max-rounds", "3"]
+    resumed = CliRunner().invoke(cli, resume)
+    assert resumed.exit_code == 0, resumed.output
+    assert _result(resumed.output)["rounds"] == 3 and _result(resumed.output)["rounds_this_session"] == 1
+    assert (workspace / "kernel.py").read_text() == FASTER and not (workspace / "half_written.py").exists()
+    again = CliRunner().invoke(cli, resume)
+    assert again.exit_code == 0, again.output
+    assert _result(again.output)["rounds_this_session"] == 0 and _shepherd_ending(workspace) == "round_cap_reached"
+
+
+def test_a_stalled_after_round_is_stopped_and_the_campaign_goes_on(workspace: Path, scripted, tmp_path):
+    edits, _ = scripted
+    edits += [FASTER, SLOWER]
+    (tmp_path / "stall.py").write_text("import time\ntime.sleep(60)\n")
+    hook = f"{sys.executable} {tmp_path / 'stall.py'}"
+    started = time.monotonic()
+    ran = _start(workspace, "--max-rounds", "2", "--after-round", hook, "--after-round-timeout-sec", "1")
+    assert ran.exit_code == 0, ran.output
+    assert time.monotonic() - started < 30
+    assert _result(ran.output)["rounds"] == 2
+    assert ran.output.count("[after-round]") == 2 and "timed out after 1 s" in ran.output
+
+
 def test_operator_messages_reach_the_next_round(workspace: Path, scripted):
     edits, seen = scripted
     edits += [None]
@@ -264,7 +326,7 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     async def free_card(choice, current, **kwargs):
         return "3"
 
-    def run(self, agent, usage=None):
+    def run(self, agent, usage=None, on_iteration=None):
         seen.append(os.environ.get("HIP_VISIBLE_DEVICES", ""))
 
         async def ran():
@@ -277,3 +339,55 @@ def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scrip
     ran = _start(workspace, "--gpu", "0", "--gpu-pool", "0,3")
     assert ran.exit_code == 0, ran.output
     assert seen == ["3"]
+
+
+def _profiler_environment(workspace: Path, monkeypatch) -> dict[str, str]:
+    """The environment the loop hands its PMC profiler."""
+    seen: list[dict[str, str]] = []
+
+    def run(self, agent, usage=None):
+        seen.append(self.ic.pmc_environment)
+
+        async def ran():
+            return None
+
+        return ran()
+
+    monkeypatch.setattr("kernelforge.utils.iteration.AklrIterationLoop.run", run)
+    ran = _start(workspace)
+    assert ran.exit_code == 0, ran.output
+    return seen[0]
+
+
+def test_pmc_runs_the_profiler_of_the_rocm_sdk_package_torch_loads(workspace: Path, scripted, monkeypatch, tmp_path):
+    """The rocprofv3 console script runs the expanded devel tree while torch preloads the core one: a second
+    libamd_comgr in the profiled process hangs ``import torch``. The profiler comes from the package torch's own
+    lookup finds."""
+    import os
+    import types
+
+    edits, _ = scripted
+    edits += [None]
+    package = tmp_path / "_rocm_sdk_core"
+    (package / "lib").mkdir(parents=True)
+    (package / "bin").mkdir()
+    (package / "bin" / "rocprofv3").write_text("#!/bin/sh\n")
+    looked_up: list[tuple[str, ...]] = []
+
+    def find_libraries(*names: str) -> list[Path]:
+        looked_up.append(names)
+        return [package / "lib" / "librocprofiler-sdk.so.1"]
+
+    monkeypatch.setitem(sys.modules, "rocm_sdk", types.SimpleNamespace(find_libraries=find_libraries))
+    monkeypatch.setenv("PATH", "/usr/bin")
+    environment = _profiler_environment(workspace, monkeypatch)
+    assert looked_up == [("rocprofiler-sdk",)]
+    assert environment == {"AKLR_FORGE_PROFILE_RUN": "1", "PATH": f"{package / 'bin'}{os.pathsep}/usr/bin"}
+
+
+@pytest.mark.parametrize("rocm_sdk", [None, SimpleNamespace()], ids=["no wheels", "no find_libraries"])
+def test_pmc_keeps_the_profiler_on_path_without_rocm_sdk_wheels(workspace: Path, scripted, monkeypatch, rocm_sdk):
+    edits, _ = scripted
+    edits += [None]
+    monkeypatch.setitem(sys.modules, "rocm_sdk", rocm_sdk)
+    assert _profiler_environment(workspace, monkeypatch) == {"AKLR_FORGE_PROFILE_RUN": "1"}
