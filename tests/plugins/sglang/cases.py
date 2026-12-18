@@ -696,6 +696,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"compress_ratio": 4},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's sparse decode attention: four rows over blocks of 16 positions, four query heads a KV head
+    PointSpec(
+        contract_id="minimax_sparse_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_q_heads": 8,
+            "n_kv_heads": 2,
+            "head_dim": 16,
+            "topk": 4,
+            "n_slots": 256,
+            "n_reqs": 3,
+            "max_context": 200,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "v_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "req_pool_indices": "int64",
+            "topk_indices": "int32",
+            "seq_lens": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"block_size": 16},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="kimi_k3_mla_vc_output_gate@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
