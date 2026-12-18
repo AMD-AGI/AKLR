@@ -6,8 +6,11 @@
 from __future__ import annotations
 
 import re
+import runpy
 import shutil
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -15,6 +18,7 @@ from fake_aklr import CASES, SCHEMA_NAME, install_aklr, schema_payload, write_sc
 from forge_task import workspace
 from forge_task.schema import SchemaError, find, load, scored_case_ids
 
+SEED = Path(__file__).resolve().parents[2] / "skills" / "triton-tlx" / "seeds" / "gemm_bf16_warp_pipeline.py"
 KERNEL = '"""Start."""\n\nimport torch\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    torch.matmul(a, b.t(), out=out)\n'
 
 
@@ -266,3 +270,59 @@ def test_a_schema_outside_aklr_ops_is_refused(aklr_root: Path, tmp_path: Path, p
     shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
     with pytest.raises(SchemaError, match="not under aklr/plugins/"):
         load(copy)
+
+
+def _package(root: Path, dotted: str, init: str = "") -> None:
+    path = root.joinpath(*dotted.split("."))
+    for parent in [path, *path.parents]:
+        if parent == root:
+            break
+        parent.mkdir(parents=True, exist_ok=True)
+        (parent / "__init__.py").touch()
+    (path / "__init__.py").write_text(init, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("init", "found"),
+    [("", True), ("raise RuntimeError('the plugin does not match this Triton')", False), (None, False)],
+)
+def test_has_tlx_is_whether_this_interpreter_imports_tlx(tmp_path: Path, monkeypatch, init, found):
+    """A TLX build that fails on import counts as no TLX: the task stays plain Triton."""
+    _package(tmp_path, "triton.language.extra")
+    if init is not None:
+        _package(tmp_path, "triton.language.extra.tlx", init)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert workspace.has_tlx() is found
+
+
+@pytest.mark.parametrize("k", [64, 128, 192, 4096])
+def test_the_warp_pipelined_seed_refuses_a_k_shorter_than_its_ring(monkeypatch, k: int):
+    """The seed's prologue fills its three LDS slots with three K tiles of 64: a shorter K would read past each row."""
+    launches = []
+
+    class Kernel:
+        def __getitem__(self, grid):
+            return lambda *args, **meta: launches.append(meta)
+
+    triton = types.ModuleType("triton")
+    triton.cdiv = lambda a, b: -(-a // b)
+    triton.jit = lambda *_, **__: lambda fn: Kernel()
+    language = types.ModuleType("triton.language")
+    language.constexpr = int
+    for name, module in [
+        ("triton", triton),
+        ("triton.language", language),
+        ("triton.language.extra", types.ModuleType("triton.language.extra")),
+        ("triton.language.extra.tlx", types.ModuleType("triton.language.extra.tlx")),
+    ]:
+        monkeypatch.setitem(sys.modules, name, module)
+    run = runpy.run_path(str(SEED))["run"]
+    a, b = types.SimpleNamespace(shape=(16, k)), types.SimpleNamespace(shape=(256, k))
+    if k < 192:
+        with pytest.raises(
+            AssertionError, match=f"K={k}: this kernel needs K a multiple of 64 and at least 192"
+        ):
+            run(a=a, b=b, trans_b=True, bias=None, out_dtype=None, out=None)
+    else:
+        run(a=a, b=b, trans_b=True, bias=None, out_dtype=None, out=None)
+        assert launches[0]["K"] == k

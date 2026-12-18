@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import sys
@@ -127,6 +128,24 @@ def _max_summary_kernels() -> int:
         return max(1, int(os.environ.get("KERNEL_FORGE_PMC_MAX_KERNELS", "")))
     except ValueError:
         return DEFAULT_MAX_SUMMARY_KERNELS
+
+
+def _framework_rocm_bin() -> str | None:
+    """Return the bin dir of the pip ROCm SDK copy if it has a rocprofv3.
+
+    torch built against the pip ROCm SDK loads the ``_rocm_sdk_core`` libraries
+    by full path. A rocprofv3 from another ROCm copy (for example /opt/rocm)
+    loads a second LLVM into the profiled process, which aborts and then
+    hangs. rocprofv3 takes its ROCm root from its own location, so a rocprofv3
+    from ``_rocm_sdk_core/bin`` loads the same libraries as torch.
+    find_spec locates the package without an import of it or of torch.
+    """
+    spec = importlib.util.find_spec("_rocm_sdk_core")
+    for location in (spec.submodule_search_locations or []) if spec else []:
+        bin_dir = os.path.join(location, "bin")
+        if os.access(os.path.join(bin_dir, "rocprofv3"), os.X_OK):
+            return bin_dir
+    return None
 
 
 def _short_name(name: str, limit: int = 240) -> str:
@@ -463,6 +482,12 @@ async def profile_pmc(
             }
         )
     else:
+        rocm_bin = _framework_rocm_bin()
+        if rocm_bin is not None:
+            process_env = process_env or dict(os.environ)
+            process_env["PATH"] = os.pathsep.join(
+                filter(None, [rocm_bin, process_env.get("PATH")])
+            )
         cmd = [
             "rocprofv3",
             "--pmc", *selected_counters,

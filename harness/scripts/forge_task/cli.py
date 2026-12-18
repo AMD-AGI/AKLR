@@ -48,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
         help="kernel.py to start from, or a directory whose *.py files, kernel.py among them, are the kernel's "
         "modules; a plain gemm schema defaults to torch, any other needs one",
     )
-    prepare.add_argument("--kernel-backend", choices=("flydsl", "triton", "gluon"), default="flydsl")
+    prepare.add_argument("--kernel-backend", choices=("flydsl", "triton", "gluon", "tlx"), default="flydsl")
     prepare.add_argument("--gpu-target", default="gfx950")
     prepare.add_argument(
         "--anchor",
@@ -77,6 +77,14 @@ def _read_points(path: Path) -> object:
 
 def _prepare(args: argparse.Namespace) -> int:
     aklr_root = args.aklr_root.resolve()
+    if args.kernel_backend == "tlx" and not workspace.has_tlx():
+        print(
+            "error: --kernel-backend tlx needs TLX: `import triton.language.extra.tlx` fails here",
+            file=sys.stderr,
+        )
+        return 2
+    # A TLX kernel is a Triton kernel to AKLR.
+    language = "triton" if args.kernel_backend == "tlx" else args.kernel_backend
     try:
         schema = load(args.schema_file or find(aklr_root, args.schema))
         scored = scored_case_ids(schema.workloads, _read_points(args.points)) if args.points else ()
@@ -90,7 +98,7 @@ def _prepare(args: argparse.Namespace) -> int:
             schema,
             args.run_dir or Path.cwd() / "aklr-runs" / f"{schema.name}-{stamp}",
             aklr_root=aklr_root,
-            language=args.kernel_backend,
+            language=language,
             starting_kernel=starting_kernel,
             anchor=args.anchor,
             scored=scored,

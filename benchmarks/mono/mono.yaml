@@ -19,7 +19,6 @@ models:
     precision: fp8
     weights:
       repo: zai-org/GLM-5.2-FP8
-      revision: f33c6dc501ee5a2c7e35155653b1b1abbc320951
     targets:
       mi355x:
         hardware:
@@ -51,7 +50,6 @@ models:
     precision: fp4
     weights:
       repo: deepseek-ai/DeepSeek-V4.1-Flash
-      revision: dba1be0a40aa45a94ad051997016db3960a90277
     targets:
       mi355x:
         hardware:
@@ -83,7 +81,6 @@ models:
     precision: fp4
     weights:
       repo: deepseek-ai/DeepSeek-V4-Pro-0813
-      revision: 72e1d3230f6c080a530b0a1d46f8eb4602340597
     targets:
       mi355x:
         hardware:
@@ -117,7 +114,6 @@ models:
     precision: mxfp4
     weights:
       repo: moonshotai/Kimi-K3
-      revision: f831ab66814297da540d832a5235f8e904f29d06
     targets:
       mi355x:
         hardware:
@@ -161,7 +157,6 @@ models:
     precision: mxfp4
     weights:
       repo: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
-      revision: 17159bf7d2e7d6c79961efe1530ff40aea608ae2
     targets:
       mi355x:
         hardware:

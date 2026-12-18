@@ -1,0 +1,120 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 4
+      }
+    },
+    {
+      "axes": {
+        "m": 8
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 1, 2, 4 and 8 each active program is one wave (64 lanes) that computes one out[row, col]\nover the full K = 4096. The grid is wider than the work: only programs whose first id matches a\nfixed slot pattern run, the others exit at once. K is walked in 8 chunks of 512; each chunk of\nthe x row and of the weight row is viewed as 64 groups of 8 consecutive K values, each group is\nsplit into two halves of 4, and two 64-way batched (1x4) x (4x1) tl.dot calls give FP32\nproducts, so a program holds 16 partial vectors of 64 values.\nAt M = 1: grid 8 * 16, the programs with id & 7 == 7 are active, one per column; all 16\npartial vectors are joined into 1024 values, summed by one tl.sum and stored as BF16 to\nout[0, col].\nAt M = 2: grid (8, 2, 16), program_id(0) == 1 is active; ids 1 and 2 are row and column.\nAt M = 4: grid (8, 64), program_id(0) == 2 is active; id 1 encodes row and column.\nAt M = 8: grid (8, 32), program_id(0) in {2, 3, 6, 7} is active; its bits pick the row half\nand column half, id 1 the row and column inside them.\nAt M = 2, 4 and 8 the 16 partial vectors are added elementwise into 64 values that a cross-lane\ntl.sum reduces; the scalar is stored as BF16 at out[row * 16 + col].\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 1, 2, 4, 8).\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _dot4_pair(x, weight, BASE: tl.constexpr, WEIGHT_CG: tl.constexpr):\n    offsets = BASE + tl.arange(0, 512)\n    lhs = tl.load(x + offsets, cache_modifier=\".cg\")\n    if WEIGHT_CG:\n        rhs = tl.load(weight + offsets, cache_modifier=\".cg\")\n    else:\n        rhs = tl.load(weight + offsets)\n    lhs = tl.permute(tl.reshape(lhs, (64, 2, 4)), (0, 2, 1))\n    rhs = tl.permute(tl.reshape(rhs, (64, 2, 4)), (0, 2, 1))\n    lhs0, lhs1 = tl.split(lhs)\n    rhs0, rhs1 = tl.split(rhs)\n    dot0 = tl.dot(\n        tl.reshape(lhs0, (64, 1, 4)), tl.reshape(rhs0, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    dot1 = tl.dot(\n        tl.reshape(lhs1, (64, 1, 4)), tl.reshape(rhs1, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    return (dot0, dot1)\n\n\n@triton.jit\ndef _dot4_banks(x, weight, WEIGHT_CG: tl.constexpr):\n    return tl.tuple(\n        [\n            _dot4_pair(x, weight, BASE=chunk * 512, WEIGHT_CG=WEIGHT_CG)\n            for chunk in (0, 1, 2, 3, 4, 5, 6, 7)\n        ]\n    )\n\n\n@triton.jit\ndef _fold_banks(banks, BALANCED: tl.constexpr):\n    d0, d1, d2, d3, d4, d5, d6, d7 = banks\n    if BALANCED:\n        acc0 = d0[0] + d0[1] + (d4[0] + d4[1])\n        acc1 = d1[0] + d1[1] + (d5[0] + d5[1])\n        acc2 = d2[0] + d2[1] + (d6[0] + d6[1])\n        acc3 = d3[0] + d3[1] + (d7[0] + d7[1])\n    else:\n        acc0 = d0[0] + d0[1] + d4[0] + d4[1]\n        acc1 = d1[0] + d1[1] + d5[0] + d5[1]\n        acc2 = d2[0] + d2[1] + d6[0] + d6[1]\n        acc3 = d3[0] + d3[1] + d7[0] + d7[1]\n    return acc0 + acc1 + (acc2 + acc3)\n\n\n@triton.jit\ndef _joined_sum(banks):\n    d0, d1, d2, d3, d4, d5, d6, d7 = banks\n    j0 = tl.join(d0[0], d0[1])\n    j1 = tl.join(d1[0], d1[1])\n    j2 = tl.join(d2[0], d2[1])\n    j3 = tl.join(d3[0], d3[1])\n    j4 = tl.join(d4[0], d4[1])\n    j5 = tl.join(d5[0], d5[1])\n    j6 = tl.join(d6[0], d6[1])\n    j7 = tl.join(d7[0], d7[1])\n    q0 = tl.join(j0, j1)\n    q1 = tl.join(j2, j3)\n    q2 = tl.join(j4, j5)\n    q3 = tl.join(j6, j7)\n    partials = tl.join(tl.join(q0, q1), tl.join(q2, q3))\n    return tl.sum(tl.reshape(partials, (1024,)), axis=0)\n\n\n@triton.jit\ndef _gemv(\n    x,\n    weight,\n    out,\n    stride_x: tl.constexpr,\n    stride_w: tl.constexpr,\n    ROWS: tl.constexpr,\n    SLOT: tl.constexpr,\n):\n    slot = tl.program_id(0)\n    if ROWS == 1:\n        active = slot & 7 == SLOT\n    elif ROWS == 2:\n        active = slot == SLOT\n    elif ROWS == 4:\n        active = slot == SLOT\n    else:\n        active = slot & 2 != 0\n    if active:\n        if ROWS == 1:\n            column = slot >> 3\n        elif ROWS == 2:\n            row = tl.program_id(1)\n            column = tl.program_id(2)\n        elif ROWS == 4:\n            task = tl.program_id(1)\n            local = task & 31\n            row = (local & 1) + (task >> 5) * 2\n            column = local >> 1\n        else:\n            task = tl.program_id(1)\n            row = (slot & 1) * 4 + (task & 3)\n            column = (slot >> 2) * 8 + (task >> 2)\n        if ROWS != 1:\n            x += row * stride_x\n        weight += column * stride_w\n        if ROWS == 1:\n            banks = _dot4_banks(x, weight, WEIGHT_CG=True)\n            result = _joined_sum(banks)\n            tl.store(out + column, result)\n        else:\n            banks = _dot4_banks(x, weight, WEIGHT_CG=ROWS != 4)\n            lanes = _fold_banks(banks, BALANCED=ROWS != 2)\n            result = tl.sum(tl.reshape(lanes, (64,)), axis=0)\n            tl.store(out + row * 16 + column, result)\n\n\ndef project_m2(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    del block_m, block_n, block_k\n    rows = x.shape[0]\n    columns = weight.shape[0]\n    _gemv[8, 2, columns](\n        x,\n        weight,\n        out,\n        x.stride(0),\n        weight.stride(0),\n        num_warps=1,\n        num_stages=2,\n        waves_per_eu=1,\n        ROWS=2,\n        SLOT=1,\n    )\n\n\n@triton.jit\ndef _dot4_pair_64_m1(x_base, weight_base, BASE: tl.constexpr, X_NON_TEMPORAL: tl.constexpr):\n    offsets = BASE + tl.arange(0, 512)\n    if X_NON_TEMPORAL:\n        lhs = tl.load(x_base + offsets, cache_modifier=\".cg\")\n    else:\n        lhs = tl.load(x_base + offsets)\n    rhs = tl.load(weight_base + offsets, cache_modifier=\".cg\")\n    lhs = tl.permute(tl.reshape(lhs, (64, 2, 4)), (0, 2, 1))\n    rhs = tl.permute(tl.reshape(rhs, (64, 2, 4)), (0, 2, 1))\n    lhs0, lhs1 = tl.split(lhs)\n    rhs0, rhs1 = tl.split(rhs)\n    dot0 = tl.dot(\n        tl.reshape(lhs0, (64, 1, 4)), tl.reshape(rhs0, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    dot1 = tl.dot(\n        tl.reshape(lhs1, (64, 1, 4)), tl.reshape(rhs1, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    return (dot0, dot1)\n\n\n@triton.jit\ndef _batched_dot_one_xcd(x, weight, out, weight_row_stride: tl.constexpr, ACTIVE_XCD: tl.constexpr):\n    pid = tl.program_id(0)\n    if pid & 7 == ACTIVE_XCD:\n        column = pid >> 3\n        weight_base = weight + column * weight_row_stride\n        d00, d01 = _dot4_pair_64_m1(x, weight_base, BASE=0, X_NON_TEMPORAL=True)\n        d10, d11 = _dot4_pair_64_m1(x, weight_base, BASE=512, X_NON_TEMPORAL=True)\n        d20, d21 = _dot4_pair_64_m1(x, weight_base, BASE=1024, X_NON_TEMPORAL=True)\n        d30, d31 = _dot4_pair_64_m1(x, weight_base, BASE=1536, X_NON_TEMPORAL=True)\n        d40, d41 = _dot4_pair_64_m1(x, weight_base, BASE=2048, X_NON_TEMPORAL=True)\n        d50, d51 = _dot4_pair_64_m1(x, weight_base, BASE=2560, X_NON_TEMPORAL=True)\n        d60, d61 = _dot4_pair_64_m1(x, weight_base, BASE=3072, X_NON_TEMPORAL=True)\n        d70, d71 = _dot4_pair_64_m1(x, weight_base, BASE=3584, X_NON_TEMPORAL=True)\n        j0 = tl.join(d00, d01)\n        j1 = tl.join(d10, d11)\n        j2 = tl.join(d20, d21)\n        j3 = tl.join(d30, d31)\n        j4 = tl.join(d40, d41)\n        j5 = tl.join(d50, d51)\n        j6 = tl.join(d60, d61)\n        j7 = tl.join(d70, d71)\n        q0 = tl.join(j0, j1)\n        q1 = tl.join(j2, j3)\n        q2 = tl.join(j4, j5)\n        q3 = tl.join(j6, j7)\n        partial = tl.join(tl.join(q0, q1), tl.join(q2, q3))\n        tl.store(out + column, tl.sum(tl.reshape(partial, (1024,)), axis=0))\n\n\ndef project_m1(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    del block_m, block_n, block_k\n    rows, k = x.shape\n    columns = weight.shape[0]\n    _batched_dot_one_xcd[8 * columns,](\n        x, weight, out, weight.stride(0), ACTIVE_XCD=7, num_warps=1, num_stages=2, waves_per_eu=1\n    )\n\n\n@triton.jit\ndef _dot4_pair_64_m4_m8(x, weight, BASE: tl.constexpr):\n    offsets = BASE + tl.arange(0, 512)\n    lhs = tl.load(x + offsets, cache_modifier=\".cg\")\n    rhs = tl.load(weight + offsets, cache_modifier=\".cg\")\n    lhs = tl.permute(tl.reshape(lhs, (64, 2, 4)), (0, 2, 1))\n    rhs = tl.permute(tl.reshape(rhs, (64, 2, 4)), (0, 2, 1))\n    lhs0, lhs1 = tl.split(lhs)\n    rhs0, rhs1 = tl.split(rhs)\n    dot0 = tl.dot(\n        tl.reshape(lhs0, (64, 1, 4)), tl.reshape(rhs0, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    dot1 = tl.dot(\n        tl.reshape(lhs1, (64, 1, 4)), tl.reshape(rhs1, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    return (dot0, dot1)\n\n\n@triton.jit\ndef _dot4_pair_64_weight_cached(x, weight, BASE: tl.constexpr):\n    offsets = BASE + tl.arange(0, 512)\n    lhs = tl.load(x + offsets, cache_modifier=\".cg\")\n    rhs = tl.load(weight + offsets)\n    lhs = tl.permute(tl.reshape(lhs, (64, 2, 4)), (0, 2, 1))\n    rhs = tl.permute(tl.reshape(rhs, (64, 2, 4)), (0, 2, 1))\n    lhs0, lhs1 = tl.split(lhs)\n    rhs0, rhs1 = tl.split(rhs)\n    dot0 = tl.dot(\n        tl.reshape(lhs0, (64, 1, 4)), tl.reshape(rhs0, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    dot1 = tl.dot(\n        tl.reshape(lhs1, (64, 1, 4)), tl.reshape(rhs1, (64, 4, 1)), input_precision=\"ieee\"\n    )\n    return (dot0, dot1)\n\n\n@triton.jit\ndef _gemv_m4_folded(x, weight, out, stride_x: tl.constexpr, stride_w: tl.constexpr):\n    slot = tl.program_id(0)\n    if slot == 2:\n        task = tl.program_id(1)\n        local = task & 31\n        row = (local & 1) + (task >> 5) * 2\n        column = local >> 1\n        x += row * stride_x\n        weight += column * stride_w\n        d00, d01 = _dot4_pair_64_weight_cached(x, weight, BASE=0)\n        d10, d11 = _dot4_pair_64_weight_cached(x, weight, BASE=512)\n        d20, d21 = _dot4_pair_64_weight_cached(x, weight, BASE=1024)\n        d30, d31 = _dot4_pair_64_weight_cached(x, weight, BASE=1536)\n        d40, d41 = _dot4_pair_64_weight_cached(x, weight, BASE=2048)\n        d50, d51 = _dot4_pair_64_weight_cached(x, weight, BASE=2560)\n        d60, d61 = _dot4_pair_64_weight_cached(x, weight, BASE=3072)\n        d70, d71 = _dot4_pair_64_weight_cached(x, weight, BASE=3584)\n        acc0 = d00 + d01 + (d40 + d41)\n        acc1 = d10 + d11 + (d50 + d51)\n        acc2 = d20 + d21 + (d60 + d61)\n        acc3 = d30 + d31 + (d70 + d71)\n        result = tl.sum(tl.reshape(acc0 + acc1 + (acc2 + acc3), (64,)), axis=0)\n        tl.store(out + row * 16 + column, result)\n\n\n@triton.jit\ndef _gemv_m8_folded(x, weight, out, stride_x: tl.constexpr, stride_w: tl.constexpr):\n    slot = tl.program_id(0)\n    if slot & 2 != 0:\n        task = tl.program_id(1)\n        row = (slot & 1) * 4 + (task & 3)\n        column = (slot >> 2) * 8 + (task >> 2)\n        x += row * stride_x\n        weight += column * stride_w\n        d00, d01 = _dot4_pair_64_m4_m8(x, weight, BASE=0)\n        d10, d11 = _dot4_pair_64_m4_m8(x, weight, BASE=512)\n        d20, d21 = _dot4_pair_64_m4_m8(x, weight, BASE=1024)\n        d30, d31 = _dot4_pair_64_m4_m8(x, weight, BASE=1536)\n        d40, d41 = _dot4_pair_64_m4_m8(x, weight, BASE=2048)\n        d50, d51 = _dot4_pair_64_m4_m8(x, weight, BASE=2560)\n        d60, d61 = _dot4_pair_64_m4_m8(x, weight, BASE=3072)\n        d70, d71 = _dot4_pair_64_m4_m8(x, weight, BASE=3584)\n        acc0 = d00 + d01 + (d40 + d41)\n        acc1 = d10 + d11 + (d50 + d51)\n        acc2 = d20 + d21 + (d60 + d61)\n        acc3 = d30 + d31 + (d70 + d71)\n        result = tl.sum(tl.reshape(acc0 + acc1 + (acc2 + acc3), (64,)), axis=0)\n        tl.store(out + row * 16 + column, result)\n\n\ndef project_m4_m8(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    del block_m, block_n, block_k\n    rows = x.shape[0]\n    columns = weight.shape[0]\n    if rows == 4:\n        _gemv_m4_folded[8, 64](\n            x, weight, out, x.stride(0), weight.stride(0), num_warps=1, num_stages=2, waves_per_eu=1\n        )\n        return\n    _gemv_m8_folded[8, 32](\n        x,\n        weight,\n        out,\n        x.stride(0),\n        weight.stride(0),\n        num_warps=1,\n        num_stages=2,\n        waves_per_eu=1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\",\n    )\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    1: project_m1,\n    2: project_m2,\n    4: project_m4_m8,\n    8: project_m4_m8,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}

@@ -76,9 +76,9 @@ class SchemaPlan:
             try:
                 if not DeviceTarget.matches_target(target, schema.kernel.targets):
                     targets = ", ".join(map(str, schema.kernel.targets))
-                    raise FindingRaised(
-                        FindingCode.PLATFORM_FAULT, f"the kernel targets {targets}, not this {target}"
-                    )
+                    skipped = f"the kernel targets {targets}, not this {target}"
+                    plans.append(cls(path=path, schema=schema, skipped=skipped))
+                    continue
                 contract = registry.get(schema.contract_id)
                 calls = {
                     str(WorkloadKey.from_workload(w)): traces.workload_calls(

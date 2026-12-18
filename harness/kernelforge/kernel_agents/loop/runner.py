@@ -275,6 +275,9 @@ class IterationLoop:
         # ``--profile`` mode (which container harnesses generally do not expose).
         self._pmc_evidence: str = ""
         self._pmc_preflight_failure: str = ""
+        # Why the profiler is off for the rest of the campaign: the baseline profile failed, so each candidate's
+        # would too, and a hung profiler costs a full PMC timeout every round. Empty while it is on.
+        self._pmc_off: str = ""
         # Plateau-diversify state: lever families / microarch levers seen so far
         # across all proposed candidates, plus a one-shot directive injected on a plateau.
         self._tried_families: set[str] = set()
@@ -1045,14 +1048,18 @@ class IterationLoop:
         pmc_summary: dict = {}
         pmc_kernel: dict | None = None
         try:
-            pmc_result = await profile_pmc(
-                driver_script=self.ic.driver_script,
-                driver_args=["--shape", _shape_str(self.ic.shapes.get("primary", {}))],
-                cu_count=self._cu_count,
-                execution_mode=self.ic.pmc_execution_mode,
-                counter_set=self.ic.pmc_counter_set,
-                kernel_filter=self.ic.pmc_kernel_filter,
-                environment=self.ic.pmc_environment,
+            pmc_result = (
+                {"success": False, "message": f"profiler off for this campaign ({self._pmc_off})"}
+                if self._pmc_off
+                else await profile_pmc(
+                    driver_script=self.ic.driver_script,
+                    driver_args=["--shape", _shape_str(self.ic.shapes.get("primary", {}))],
+                    cu_count=self._cu_count,
+                    execution_mode=self.ic.pmc_execution_mode,
+                    counter_set=self.ic.pmc_counter_set,
+                    kernel_filter=self.ic.pmc_kernel_filter,
+                    environment=self.ic.pmc_environment,
+                )
             )
             pmc_kernels = (
                 pmc_result.get("analysis_kernels")
@@ -1515,6 +1522,9 @@ class IterationLoop:
             else:
                 message = str(base_pmc.get("message") or "no target-kernel counters")
                 print(f"  [pmc] baseline unavailable: {message}")
+                if not base_pmc.get("success") and not self.ic.pmc_required:
+                    self._pmc_off = message
+                    print(f"  [pmc] off for this campaign: the baseline profile failed ({message})")
                 if self.ic.pmc_required:
                     self._pmc_preflight_failure = (
                         "required baseline PMC did not capture the target kernel: "

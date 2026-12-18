@@ -53,7 +53,7 @@ of several files: every `*.py` in the directory, `kernel.py` among them.
 Which kernel to start from: ask the book. `python harness/scripts/kernel_book/advise.py <the
 schema's json>` lists, in its part 2, the case pages written for the op with the whole kernels behind them
 (`harness/scripts/kernel_book/sources/<page>/`), and in part 3 the kernels delivered for the op's other shapes. Pass the nearest as
-`--starting-kernel`, with `--kernel-backend` set to its language (`flydsl`, `triton` or `gluon`): the loop then starts
+`--starting-kernel`, with `--kernel-backend` set to its language (`flydsl`, `triton`, `gluon` or `tlx`): the loop then starts
 from a kernel that already ran on this GPU. The starting kernel has to pass AKLR on every workload, so one written for
 another shape may need the sizes written into it changed first; its case page lists them. A HIP kernel cannot be a
 starting kernel: read it for its structure.
@@ -156,10 +156,15 @@ $RUN/
 ```
 
 Options: `--schema-file <file>` instead of `--schema <name>`; `--starting-kernel <kernel.py|dir>`; `--kernel-backend
-flydsl|triton|gluon` (default `flydsl`); `--anchor start` to score against the starting kernel instead of AKLR's
+flydsl|triton|gluon|tlx` (default `flydsl`); `--anchor start` to score against the starting kernel instead of AKLR's
 baseline; `--points <file>`, a JSON list of Points' axes as the schema's `workloads[].axes` write them, to score
 only those workloads (the others are timed as `unscored`, KernelForge's tag, and still checked, anchored,
 stressed and published); `--run-dir` (default `./aklr-runs/<schema>-<time>`).
+
+`--kernel-backend tlx` is Triton with TLX (Triton Low-level Extensions, `triton.language.extra.tlx`): explicit LDS
+buffers, async copies and pipeline stages in a `@triton.jit` kernel. The agents read the Triton pages and the TLX
+skill (`harness/skills/triton-tlx`), and AKLR keeps the kernel as a Triton kernel. `prepare` stops when the Python
+that runs it cannot import `triton.language.extra.tlx`.
 
 ## How a candidate is judged
 

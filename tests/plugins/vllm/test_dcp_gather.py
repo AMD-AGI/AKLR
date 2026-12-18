@@ -98,12 +98,12 @@ def test_what_it_does_not_take_goes_back_to_vllm(monkeypatch):
     xs = inputs_of(torch.bfloat16)
     group, tp = groups_of(monkeypatch, xs)
     assert GATHER(group, xs[0], dim=0) is FallbackReason.OUT_OF_CONTRACT
-    assert GATHER(group, xs[0][0], dim=1) is FallbackReason.OUT_OF_CONTRACT
+    assert GATHER(group, xs[0][0, 0], dim=1) is FallbackReason.OUT_OF_CONTRACT
     other = types.SimpleNamespace(world_size=W, ranks=list(range(W)))
     assert GATHER(other, xs[0], dim=1) is FallbackReason.OUT_OF_CONTRACT
     odd = torch.zeros(M, H, D - 1, dtype=torch.float8_e4m3fn)
     assert GATHER(group, odd, dim=1) is FallbackReason.OUT_OF_CONTRACT
-    assert GATHER(group, xs[0].to(torch.int32), dim=1) is FallbackReason.OUT_OF_CONTRACT
+    assert GATHER(group, torch.zeros(M, 3, dtype=torch.int8), dim=1) is FallbackReason.OUT_OF_CONTRACT
     # the TP group's own call of all_gather, which the hook wraps too
     assert GATHER(tp, xs[0], dim=1) is FallbackReason.OUT_OF_CONTRACT
     assert tp.gather.calls == 0
@@ -370,3 +370,77 @@ def test_a_micro_batched_step_is_vllms(group_of_8, monkeypatch):
     monkeypatch.setitem(sys.modules, "vllm.forward_context", forward_context)
     assert MERGE(**merge_args()) is FallbackReason.OUT_OF_CONTRACT
     assert not group_of_8
+
+
+def test_the_indexers_candidates_go_to_the_tp_groups_gather_as_their_bytes(monkeypatch):
+    """The DSA indexer's merge of every rank's top-k candidates (Kimi-K3.1 on vLLM 0.35's ROCm path): a 2-D int64
+    [rows, topk] gathered along its last dim. The TP group's gather takes it as bf16 words of the same bytes and
+    lays every rank's candidates out as the DCP group's own all_gather(dim=1) does."""
+    torch.manual_seed(1)
+    xs = [torch.randint(-(2**62), 2**62, (M, 2048), dtype=torch.int64) for _ in range(W)]
+    group, tp = groups_of(monkeypatch, xs)
+    out = GATHER(group, xs[5], dim=1)
+    assert out.dtype == torch.int64 and out.shape == (M, W * 2048)
+    assert torch.equal(out, torch.cat(xs, dim=1)) and tp.gather.calls == 1
+
+
+class AiterGather:
+    """aiter's custom all-gather as vLLM's TP communicator holds it (``aiter_ar_comm``, vLLM's wrapper of aiter's
+    CustomAllreduce): it takes a rank's input up to ``cap`` bytes; aiter's own (``aiter_ca``) unregistered gather
+    along the last dim writes every rank's rows into the output it is handed, rank-major within a row (vLLM's
+    wrapper of that gather takes no output). ``calls``: (first row, rows, the output's storage) of each gather."""
+
+    def __init__(self, ranks_inputs, me, cap):
+        self.rows = [x.contiguous().view(torch.bfloat16).view(x.shape[0], -1) for x in ranks_inputs]
+        self.base, self.cap, self.calls = ranks_inputs[me].data_ptr(), cap, []
+        self.aiter_ca = types.SimpleNamespace(all_gather_unreg=self.aiters_gather)
+
+    def should_custom_ag(self, inp):
+        return inp.numel() * inp.element_size() <= self.cap
+
+    def all_gather_unreg(self, inp, dim=0):
+        raise AssertionError("vLLM's wrapper of the gather allocates its own output")
+
+    def aiters_gather(self, inp, out=None, dim=0):
+        assert dim == -1 and self.should_custom_ag(inp) and out is not None
+        first = (inp.data_ptr() - self.base) // (inp.shape[1] * inp.element_size())
+        out.copy_(torch.cat([r[first : first + inp.shape[0]] for r in self.rows], dim=1))
+        self.calls.append((first, inp.shape[0], out.untyped_storage().data_ptr()))
+        return out
+
+
+def test_a_gather_past_aiters_size_goes_in_row_chunks_straight_into_its_output(monkeypatch):
+    """A prefill step's query (each rank's [tokens, 12, 576] bf16, ~90 MB at 6K tokens) is past what aiter's custom
+    all-gather takes at once, so vLLM's TP gather would run it on RCCL along dim 0 and copy the result into the head
+    order. Outside a capture the route gathers it in chunks of rows aiter takes, each written by aiter's last-dim
+    gather into its rows of one output: the DCP group's layout, no reordering copy, vLLM's gather not called."""
+    xs = inputs_of(torch.bfloat16)
+    group, tp = groups_of(monkeypatch, xs)
+    aiter = AiterGather(xs, me=3, cap=3 * H * D * 2)
+    tp.device_communicator.aiter_ar_comm = aiter
+    out = GATHER(group, xs[3], dim=1)
+    assert torch.equal(out, torch.cat(xs, dim=1)) and tp.gather.calls == 0
+    firsts = [first for first, _, _ in aiter.calls]
+    assert firsts == sorted(firsts) and sum(rows for _, rows, _ in aiter.calls) == M
+    assert {storage for _, _, storage in aiter.calls} == {out.untyped_storage().data_ptr()}
+
+
+def test_a_gather_past_aiters_size_of_rows_not_whole_16_byte_packs_stays_the_tp_groups(monkeypatch):
+    """AITER's last-dim gather counts a row in 16-byte packs, rounding down: rows of 24 bytes (bf16 [rows, 12]) are
+    not gathered in chunks, the TP group's own gather takes them."""
+    torch.manual_seed(2)
+    xs = [torch.randn(M, 12).to(torch.bfloat16) for _ in range(W)]
+    group, tp = groups_of(monkeypatch, xs)
+    aiter = AiterGather(xs, me=1, cap=2 * 12 * 2)
+    tp.device_communicator.aiter_ar_comm = aiter
+    assert torch.equal(GATHER(group, xs[1], dim=1), torch.cat(xs, dim=1))
+    assert tp.gather.calls == 1 and aiter.calls == []
+
+
+def test_inside_a_capture_a_gather_past_aiters_size_stays_the_tp_groups(monkeypatch):
+    xs = inputs_of(torch.bfloat16)
+    group, tp = groups_of(monkeypatch, xs, capturing=True)
+    aiter = AiterGather(xs, me=0, cap=3 * H * D * 2)
+    tp.device_communicator.aiter_ar_comm = aiter
+    assert torch.equal(GATHER(group, xs[0], dim=1), torch.cat(xs, dim=1))
+    assert tp.gather.calls == 1 and aiter.calls == []
