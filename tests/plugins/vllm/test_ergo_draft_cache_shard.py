@@ -29,7 +29,6 @@ def spec(monkeypatch):
     spec = SimpleNamespace(draft_logits=SimpleNamespace(values=torch.zeros(4, 6, V)), akr_sharded_markov=None)
     chain = SimpleNamespace(vocab=V, vocab_local=VS)
     akr_spec = ModuleType("vllm.models.ergo.amd.akr_spec")
-    akr_spec._SPECULATOR = spec
     akr_spec.draft_cache_sharded = lambda s: setattr(
         s, "draft_logits", SimpleNamespace(values=torch.zeros(4, 6, VS))
     )

@@ -19,9 +19,10 @@ request sampled at a temperature above 0, logprobs, a step the greedy verify dec
 Whether a step gathers is thus decided where the step is verified, eagerly and alike on every rank, by the samplers
 that decide it now; the draft step's graph is the same at every step.
 
-Both routes read the cache's width, so they agree: where the binding left the cache replicated (the route turned off,
-or vLLM's chain not bound), the chain gathers as vLLM's does. The chain's all-gather is never in a compiled region
-nor in a stretch the routes stand aside for, so the second route is asked at every call (and capture) of it.
+The binding records the shard it left the cache as, and the chain's all-gather keeps its shards only after that: where
+the binding left the cache replicated (the route turned off, or vLLM's chain not bound), the chain gathers as vLLM's
+does. The chain's all-gather is never in a compiled region nor in a stretch the routes stand aside for, so the second
+route is asked at every call (and capture) of it.
 ``AKLR_DISABLE=ergo_draft_cache_shard@1.0`` turns the routes off (they have no contract: the id names them for that
 alone)."""
 
@@ -40,6 +41,9 @@ _SPEC = "vllm.models.ergo.amd.akr_spec"
 _MARKOV = "vllm.models.ergo.amd.akr_markov_fp32"
 # the ROCm nightly 44d15cc4 with Ergo's AMD path (vllm/vllm-openai-rocm:amazon-fmr-ergo-36a9c105)
 _ERGO_NIGHTLY = "0.35.0rc1.dev928"
+# the columns of this process's draft-logits cache where its latest binding made it a shard; empty where it is vLLM's
+# replicated one
+_SHARD: list[int] = []
 
 
 @vllm_route(f"{_SPEC}._bind_markov", f"{_SPEC}._bind_fp32_markov", versions=(_ERGO_NIGHTLY,), group=ROUTE_ID)
@@ -47,6 +51,7 @@ def _bind_fp32_markov(spec, model, sharded):
     """vLLM's binding (load time, every rank); where it bound the FP32 chain, the draft-logits cache becomes this
     rank's shard, and the chain's ``vocab``, which its steps read only as the cache copy's column count, the
     shard's."""
+    _SHARD.clear()
     if ROUTE_ID in env.disabled_contracts():
         return FallbackReason.DISABLED
     original(_bind_fp32_markov)(spec, model, sharded)
@@ -56,6 +61,7 @@ def _bind_fp32_markov(spec, model, sharded):
 
         draft_cache_sharded(spec)
         chain.vocab = chain.vocab_local
+        _SHARD[:] = [chain.vocab_local]
     return None
 
 
@@ -66,11 +72,8 @@ def _bind_fp32_markov(spec, model, sharded):
     group=ROUTE_ID,
 )
 def _all_gather(input_, dim=-1):
-    """The chain's all-gather of the steps' shards: none where the draft-logits cache is as wide as a shard, whose
-    rows the shards are."""
-    from vllm.models.ergo.amd import akr_spec
-
-    cache = getattr(akr_spec._SPECULATOR, "draft_logits", None)
-    if cache is None or cache.values.shape[-1] != input_.shape[-1]:
+    """The chain's all-gather of the steps' shards: none where the binding made the draft-logits cache a shard as wide
+    as they are, whose rows they are."""
+    if _SHARD != [input_.shape[-1]]:
         return FallbackReason.OUT_OF_CONTRACT
     return input_
