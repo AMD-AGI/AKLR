@@ -733,6 +733,52 @@ class PackedRequestRowsDistribution(Distribution):
         return bool(((tensor >= 0) & (tensor <= self._hi())).all())
 
 
+class PrefillBatchDistribution(Distribution):
+    """One field of a prefill batch of requests over a KV cache: ``cu_seqlens`` where each
+    request's new tokens start, then ``tokens``; ``prefix_lens`` its tokens cached before them;
+    ``seq_lens`` the two summed. Any batch whose sequences hold at most ``context`` tokens, each
+    request one new token or more. Drawn the same for every field of a shape, without the
+    generator, so the tensors of a call agree: the tokens split evenly among the requests (the
+    first ones a token more), the first request a chunk of a ``context``-token sequence (its
+    prefix cached), the others new prompts."""
+
+    kind: Literal["prefill_batch"] = "prefill_batch"
+    field: Literal["cu_seqlens", "seq_lens", "prefix_lens"]
+    tokens: str | int
+    context: str | int
+    expr_fields = ("tokens", "context")
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        batch = shape[-1] - 1 if self.field == "cu_seqlens" else shape[-1]
+        tokens, context = self.tokens, self.context
+        if not 1 <= batch <= tokens or -(-tokens // batch) > context:
+            raise ValueError(f"a {context}-token context cannot hold {tokens} new tokens of {batch} requests")
+        new = torch.full((batch,), tokens // batch)
+        new[: tokens % batch] += 1
+        prefix = torch.zeros(batch, dtype=torch.int64)
+        prefix[0] = context - new[0]
+        values = {
+            "cu_seqlens": torch.cat((new.new_zeros(1), new.cumsum(0))),
+            "seq_lens": prefix + new,
+            "prefix_lens": prefix,
+        }[self.field]
+        return values.expand(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if self.field == "cu_seqlens":
+            steps = tensor.diff(dim=-1)
+            return bool(
+                (tensor[..., 0] == 0).all() & (tensor[..., -1] == self.tokens).all() & (steps >= 1).all()
+            )
+        lo, hi = (1, self.context) if self.field == "seq_lens" else (0, self.context - 1)
+        return bool(((tensor >= lo) & (tensor <= hi)).all())
+
+
 _PAGE = 64  # KV slots a page (SGLang's --page-size)
 
 
@@ -1179,6 +1225,7 @@ DistributionUnion = Annotated[
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
+    | PrefillBatchDistribution
     | VerifyBatchDistribution
     | SparsePrefillBatchDistribution,
     Field(discriminator="kind"),
