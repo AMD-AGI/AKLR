@@ -1,0 +1,267 @@
+{
+ "schema": 1,
+ "updated_at": "2026-12-16T21:18:36Z",
+ "groups": {
+  "glm52-fp8/mi355x/sglang": {
+   "key": "glm52-fp8/mi355x/sglang",
+   "model": {
+    "id": "glm52-fp8",
+    "display_name": "GLM-5.2 FP8",
+    "precision": "fp8"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "63ef5abe3e1b9c04356fa3c1cd1aa67fca0cf0ad6f0665d6ab388f1a4412721b",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "dsv41flash-fp4/mi355x/sglang": {
+   "key": "dsv41flash-fp4/mi355x/sglang",
+   "model": {
+    "id": "dsv41flash-fp4",
+    "display_name": "DeepSeek-V4.1-Flash MXFP4",
+    "precision": "fp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "49b1916dcf64225355fc6aaaaf45927af7640a6bb7801c9fbb3aeb1da97e2c5e",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 4,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "dsv4pro-fp4/mi355x/sglang": {
+   "key": "dsv4pro-fp4/mi355x/sglang",
+   "model": {
+    "id": "dsv4pro-fp4",
+    "display_name": "DeepSeek-V4-Pro",
+    "precision": "fp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "311930ceb630c1ad229edc5cff225a6e3177af41ceaa19a0857a824624b066e8",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/vllm": {
+   "key": "kimik3-fp4/mi355x/vllm",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "vllm",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "be29747406b774d39e2b0886b5c2b2e3bb0cca9905874edb07c1c6613e208842",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/sglang": {
+   "key": "kimik3-fp4/mi355x/sglang",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "3a027de41a85db211ea63f9de0e38e6c8375536ebf323885b8a3b828b8641757",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "musespark-fp4/mi355x/vllm": {
+   "key": "musespark-fp4/mi355x/vllm",
+   "model": {
+    "id": "musespark-fp4",
+    "display_name": "Muse Spark Open MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "vllm"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "0e6b1acf2854e49fa55e3b752488efe434ed2a92dc2f316019316924353371cb",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "49823413430",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49823413430",
+    "commit": "fa4c9e0879e37e9515a5d0e900989f6626381318",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  }
+ }
+}
