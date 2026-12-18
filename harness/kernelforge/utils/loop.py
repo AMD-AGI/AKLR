@@ -255,16 +255,18 @@ def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[s
         run_git(workspace, "reset", "-q", "--soft", head, check=True)
         undone.append(f"commits past {head[:12]}")
     run_git(workspace, "reset", "-q", check=True)
-    status = git(workspace, "status", "--porcelain", "-z", "-uall", "--no-renames", strip=False)
-    for entry in filter(None, status.split("\0")):
-        code, path = entry[:2], entry[3:]
-        if path in allowed:
-            continue
-        if code == "??":
-            (workspace / path).unlink(missing_ok=True)
-        else:
-            run_git(workspace, "checkout", "-q", head, "--", path, check=True)
-        undone.append(path)
+    # Tracked files first: with .gitignore restored, the campaign's own files are ignored again, not the agent's.
+    for untracked in (False, True):
+        status = git(workspace, "status", "--porcelain", "-z", "-uall", "--no-renames", strip=False)
+        for entry in filter(None, status.split("\0")):
+            code, path = entry[:2], entry[3:]
+            if path in allowed or (code == "??") != untracked:
+                continue
+            if untracked:
+                (workspace / path).unlink(missing_ok=True)
+            else:
+                run_git(workspace, "checkout", "-q", head, "--", path, check=True)
+            undone.append(path)
     now = campaign.anchor_file.read_bytes() if campaign.anchor_file.is_file() else None
     if now != anchor:
         if anchor is None:

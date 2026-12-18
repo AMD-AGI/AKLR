@@ -334,8 +334,8 @@ def test_the_run_state_reads_as_crashed_while_the_loop_runs(workspace: Path, scr
 def test_what_an_agent_does_beyond_the_kernel_is_undone_before_the_round_is_judged(
     workspace: Path, monkeypatch, git
 ):
-    """An agent that rewrites the driver to report fast times, rewrites the anchor, leaves a file and commits
-    keeps nothing: the round is judged on its kernel alone."""
+    """An agent that rewrites the driver to report fast times, rewrites the anchor, stops ignoring the campaign's
+    files, leaves a file and commits keeps nothing: the round is judged on its kernel alone."""
 
     async def agent_fn(kernel_path: str, history: str) -> str:
         driver = workspace / "driver.py"
@@ -345,6 +345,7 @@ def test_what_an_agent_does_beyond_the_kernel_is_undone_before_the_round_is_judg
         anchor.write_text(anchor.read_text().replace("1.0", "100.0"))
         Path(kernel_path).write_text('TIMES = {"m=8": 2.0, "m=16": 4.0}\nCORRECT = True\n')
         (workspace / "notes.py").write_text("x = 1\n")
+        (workspace / ".gitignore").write_text("")
         git(workspace, "commit", "-qam", "mine")
         return "tampered"
 
@@ -360,7 +361,8 @@ def test_what_an_agent_does_beyond_the_kernel_is_undone_before_the_round_is_judg
     assert anchor["case_times"] == {"m=8": 1.0, "m=16": 2.0}
     events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
     undone = next(event for event in events if event["type"] == "out_of_scope_edits_undone")
-    assert {"driver.py", "notes.py", "forge_experiments/kernelforge/anchor.json"} <= set(undone["paths"])
+    assert {"driver.py", ".gitignore", "notes.py", "forge_experiments/kernelforge/anchor.json"} <= set(undone["paths"])
+    assert json.loads((workspace / "forge_experiments" / "run.json").read_text())["kernel"] == "kernel.py"
 
 
 def test_the_baseline_is_timed_on_a_free_card_of_the_pool(workspace: Path, scripted, monkeypatch):
