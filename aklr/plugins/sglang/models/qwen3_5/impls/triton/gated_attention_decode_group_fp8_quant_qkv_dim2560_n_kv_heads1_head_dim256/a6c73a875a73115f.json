@@ -1,0 +1,288 @@
+{
+  "schema_version": 5,
+  "name": "gated_attention_decode_group_fp8_quant_qkv_dim2560_n_kv_heads1_head_dim256",
+  "contract_id": "gated_attention_decode_group_fp8_quant@1.0",
+  "description": "Qwen3.5 full-attention decode on one rank, between qkv_proj and o_proj, one token per row. projected_qkv holds each query head's query then its output gate, then the KV heads' keys, then their values. Q and K are RMS-normalized per head with weight 1 + norm weight and rounded to BF16; each head's first 64 channels take NeoX RoPE, rounded to BF16, whose frequency f in [0, 32) reads positions[1] when f % 3 == 1 and f < 33, positions[2] when f % 3 == 2 and f < 30, else positions[0], in cos_sin_cache's row of 32 cosines then 32 sines. Each row writes its K and V, cast to E4M3FN, at its cache_locations slot of key_cache and value_cache; rows sharing a slot leave one of their values there. Query head h then attends, through KV head h // (n_heads // n_kv_heads), the written slots kv_indices[kv_indptr[r]:kv_indptr[r + 1]] with scores q . k * scale; the softmax-weighted sum of their values is rounded to BF16, multiplied by sigmoid of the gate and rounded to BF16, then quantized in groups of 128 channels to E4M3FN with scale=max(amax,1e-10)/448. Unwritten slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "qkv_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "qkv_proj's output width on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "Query, key and value head width."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pools."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the cos/sin table."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets in kv_indptr: n_tokens + 1."
+    },
+    "n_kv_tokens": {
+      "type": "var",
+      "description": "Entries of kv_indices."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 4,
+      "description": "Query heads on this rank."
+    },
+    "n_groups": {
+      "type": "const",
+      "value": 8,
+      "description": "FP8 groups of 128 channels in a row."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkv": {
+      "shape": [
+        "n_tokens",
+        "qkv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "qkv_proj's output: each query head's query then gate, then keys, then values."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Query RMSNorm weight, applied as 1 + weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Key RMSNorm weight, applied as 1 + weight."
+    },
+    "positions": {
+      "shape": [
+        3,
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 3",
+        "distinct": false
+      },
+      "description": "Each row's temporal, height and width positions."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the 32 rotary cosines then the 32 sines."
+    },
+    "cache_locations": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's KV pool slot."
+    },
+    "key_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool."
+    },
+    "value_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool."
+    },
+    "kv_indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_kv_tokens"
+      },
+      "description": "Where each row's slots start in kv_indices, then where the last row's end."
+    },
+    "kv_indices": {
+      "shape": [
+        "n_kv_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "The pool slots each row attends, row after row."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Q and K RMSNorm epsilon."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "values": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each query head's gated attention, grouped E4M3FN values."
+    },
+    "scales": {
+      "shape": [
+        "n_tokens",
+        "n_groups"
+      ],
+      "dtype": "float32",
+      "description": "One FP32 scale per row and group of 128 channels."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 4097,
+        "n_positions": 262144,
+        "n_offsets": 2,
+        "n_kv_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 32769,
+        "n_positions": 262144,
+        "n_offsets": 2,
+        "n_kv_tokens": 32768
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 131073,
+        "n_positions": 262144,
+        "n_offsets": 2,
+        "n_kv_tokens": 131072
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "attention.py",
+        "content": "# Created by OpenAI\nimport torch\nimport triton\nimport triton.language as tl\nfrom .merge import _merge_gate_and_quantize_kernel\n\n\nFP8_MAX = 224.0\nGROUP_SIZE = 128\nHEAD_DIM = 256\n\n\n@triton.jit\ndef _paged_attention_mfma_kernel(\n    query_ptr,\n    key_cache_ptr,\n    value_cache_ptr,\n    kv_indptr_ptr,\n    kv_indices_ptr,\n    partial_acc_ptr,\n    partial_max_ptr,\n    partial_sum_ptr,\n    k_scale_ptr,\n    v_scale_ptr,\n    scale,\n    query_heads: tl.constexpr,\n    head_dim: tl.constexpr,\n    query_stride_token: tl.constexpr,\n    query_stride_head: tl.constexpr,\n    key_stride_token: tl.constexpr,\n    value_stride_token: tl.constexpr,\n    num_splits: tl.constexpr,\n    block_tokens: tl.constexpr,\n    block_heads: tl.constexpr,\n    use_kv_scale: tl.constexpr,\n) -> None:\n    token = tl.program_id(0)\n    split = tl.program_id(1)\n    dims = tl.arange(0, head_dim)\n    heads = tl.arange(0, block_heads)\n\n    query_offsets = (\n        token * query_stride_token\n        + heads[None, :] * query_stride_head\n        + dims[:, None]\n    )\n    query = tl.load(\n        query_ptr + query_offsets,\n        mask=heads[None, :] < query_heads,\n        other=0.0,\n    ).to(tl.bfloat16)\n\n    sequence_start = tl.load(kv_indptr_ptr + token)\n    sequence_end = tl.load(kv_indptr_ptr + token + 1)\n    sequence_length = sequence_end - sequence_start\n    split_capacity = tl.cdiv(sequence_length, num_splits)\n    split_start = split * split_capacity\n    split_length = tl.maximum(\n        0, tl.minimum(split_capacity, sequence_length - split_start)\n    )\n\n    if use_kv_scale:\n        key_scale = tl.load(k_scale_ptr).to(tl.float32)\n        value_scale = tl.load(v_scale_ptr).to(tl.float32)\n    else:\n        key_scale = 1.0\n        value_scale = 1.0\n\n    running_max = tl.full((block_heads,), -float(\"inf\"), dtype=tl.float32)\n    running_sum = tl.zeros((block_heads,), dtype=tl.float32)\n    accumulator = tl.zeros((block_heads, head_dim), dtype=tl.float32)\n\n    for block in range(tl.cdiv(split_length, block_tokens)):\n        local_positions = block * block_tokens + tl.arange(0, block_tokens)\n        valid = local_positions < split_length\n        positions = split_start + local_positions\n        slot = tl.load(\n            kv_indices_ptr + sequence_start + positions,\n            mask=valid,\n            other=0,\n        ).to(tl.int64)\n\n        cache_offsets = slot[:, None] * key_stride_token + dims[None, :]\n        key = tl.load(\n            key_cache_ptr + cache_offsets,\n            mask=valid[:, None],\n            other=0.0,\n        ).to(tl.bfloat16)\n        scores = (\n            tl.dot(key, query, input_precision=\"ieee\", out_dtype=tl.float32)\n            * key_scale\n            * scale\n        )\n        masked_scores = tl.where(valid[:, None], scores, -float(\"inf\"))\n        next_max = tl.maximum(running_max, tl.max(masked_scores, axis=0))\n        alpha = tl.exp(running_max - next_max)\n        probabilities = tl.where(\n            valid[:, None],\n            tl.exp(scores - next_max[None, :]),\n            0.0,\n        )\n\n        value_offsets = slot[:, None] * value_stride_token + dims[None, :]\n        value = tl.load(\n            value_cache_ptr + value_offsets,\n            mask=valid[:, None],\n            other=0.0,\n        ).to(tl.bfloat16)\n        accumulator = accumulator * alpha[:, None] + tl.dot(\n            probabilities.to(tl.bfloat16).T,\n            value,\n            input_precision=\"ieee\",\n            out_dtype=tl.float32,\n        ) * value_scale\n        running_sum = running_sum * alpha + tl.sum(probabilities, axis=0)\n        running_max = next_max\n\n    partial_offsets = (\n        ((token * query_heads + heads[:, None]) * num_splits + split) * head_dim\n        + dims[None, :]\n    )\n    head_mask = heads < query_heads\n    tl.store(\n        partial_acc_ptr + partial_offsets,\n        accumulator,\n        mask=head_mask[:, None],\n    )\n    stat_offsets = (token * query_heads + heads) * num_splits + split\n    tl.store(partial_max_ptr + stat_offsets, running_max, mask=head_mask)\n    tl.store(partial_sum_ptr + stat_offsets, running_sum, mask=head_mask)\n\n\ndef paged_attention_output_gate_group_fp8_quant(\n    query: torch.Tensor,\n    key_cache: torch.Tensor,\n    value_cache: torch.Tensor,\n    kv_indptr: torch.Tensor,\n    kv_indices: torch.Tensor,\n    gate: torch.Tensor,\n    *,\n    scale: float,\n    max_context: int,\n    fp8_dtype: torch.dtype = torch.float8_e4m3fnuz,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    quantized: torch.Tensor,\n    scales: torch.Tensor,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:\n    \"\"\"Compute split-KV decode attention, gated BF16, and group-128 FP8.\"\"\"\n    assert query.ndim == 3\n    assert query.shape[1] in (4, 8) and query.shape[2] == HEAD_DIM\n    rows = query.shape[0]\n    query_heads = query.shape[1]\n    width = query_heads * HEAD_DIM\n    assert rows in (1, 2, 4, 8)\n    assert gate.shape == (rows, width)\n    assert key_cache.shape == value_cache.shape\n    assert key_cache.shape[1:] == (1, HEAD_DIM)\n    assert kv_indptr.shape == (rows + 1,)\n    assert kv_indptr.dtype is torch.int32\n    assert kv_indices.dtype in (torch.int32, torch.int64)\n    assert query.dtype is torch.bfloat16 and gate.dtype is torch.bfloat16\n    assert key_cache.dtype is value_cache.dtype\n    assert key_cache.dtype in (\n        torch.bfloat16,\n        torch.float8_e4m3fnuz,\n        torch.float8_e4m3fn,\n    )\n    assert (k_scale is None) == (v_scale is None)\n    if k_scale is not None:\n        assert k_scale.dtype is torch.float32 and k_scale.numel() == 1\n        assert v_scale is not None\n        assert v_scale.dtype is torch.float32 and v_scale.numel() == 1\n\n    # The scored row counts all produce 256 attention workgroups. This fills\n    # the MI355 while keeping the implementation identical for every runtime\n    # data variant sharing a serialized key.\n    num_splits = 256 // rows\n    partial_acc = torch.empty(\n        (rows, query_heads, num_splits, HEAD_DIM),\n        dtype=torch.float32,\n        device=query.device,\n    )\n    partial_max = torch.empty(\n        (rows, query_heads, num_splits),\n        dtype=torch.float32,\n        device=query.device,\n    )\n    partial_sum = torch.empty_like(partial_max)\n    _paged_attention_mfma_kernel[rows, num_splits](\n        query,\n        key_cache,\n        value_cache,\n        kv_indptr,\n        kv_indices,\n        partial_acc,\n        partial_max,\n        partial_sum,\n        query if k_scale is None else k_scale,\n        query if v_scale is None else v_scale,\n        scale,\n        query_heads=query_heads,\n        head_dim=HEAD_DIM,\n        query_stride_token=query.stride(0),\n        query_stride_head=query.stride(1),\n        key_stride_token=key_cache.stride(0),\n        value_stride_token=value_cache.stride(0),\n        num_splits=num_splits,\n        block_tokens=16,\n        block_heads=16,\n        use_kv_scale=k_scale is not None,\n        num_warps=4,\n    )\n\n    gated = torch.empty(\n        (rows, width), dtype=torch.bfloat16, device=query.device\n    )\n    _merge_gate_and_quantize_kernel[rows, width // GROUP_SIZE](\n        partial_acc,\n        partial_max,\n        partial_sum,\n        gate,\n        gated,\n        quantized,\n        scales,\n        query_heads=query_heads,\n        value_dim=HEAD_DIM,\n        num_splits=num_splits,\n        group_size=GROUP_SIZE,\n        fp8_max=FP8_MAX if fp8_dtype is torch.float8_e4m3fnuz else 448.0,\n        num_warps=4,\n    )\n    return gated, quantized, scales\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 gated attention decode with grouped E4M3FN output for MI355X (gfx950) at four query\nheads and one KV head of 256 per rank (tensor parallel 8), scheduled for 1 row.\n\nprologue.py RMS-normalizes Q and K, applies the interleaved mRoPE and writes each row's FP8 key\nand value slots; attention.py then attends the four query heads over the paged FP8 cache in\nsplit partitions, merges them with the output gate into BF16 rows and quantizes those in groups\nof 128 channels to E4M3FN. Both read unit KV scales.\n\"\"\"\n\nimport functools\n\nimport torch\n\nfrom .attention import paged_attention_output_gate_group_fp8_quant\nfrom .prologue import fused_attention_qk_norm_rope_kv_cache_m1_m4_m8\n\n\n@functools.cache\ndef _unit_scale(device):\n    \"\"\"The FP32 KV scale both kernels read: the pools hold unscaled values.\"\"\"\n    return torch.ones(1, dtype=torch.float32, device=device)\n\n\ndef run(\n    *,\n    projected_qkv,\n    q_norm_weight,\n    k_norm_weight,\n    positions,\n    cos_sin_cache,\n    cache_locations,\n    key_cache,\n    value_cache,\n    kv_indptr,\n    kv_indices,\n    eps,\n    scale,\n    values,\n    scales,\n):\n    unit = _unit_scale(projected_qkv.device)\n    query, gate, _, _, _, _ = fused_attention_qk_norm_rope_kv_cache_m1_m4_m8(\n        projected_qkv,\n        q_norm_weight,\n        k_norm_weight,\n        positions,\n        cos_sin_cache,\n        cache_locations,\n        key_cache,\n        value_cache,\n        eps=eps,\n        rotary_dim=64,\n        k_scale=unit,\n        v_scale=unit,\n        mrope_section=(11, 11, 10),\n    )\n    # the attention reads query and gate as dense rows; some prologues hand strided views\n    paged_attention_output_gate_group_fp8_quant(\n        query.contiguous(),\n        key_cache,\n        value_cache,\n        kv_indptr,\n        kv_indices,\n        gate.contiguous(),\n        scale=scale,\n        max_context=key_cache.shape[0],\n        fp8_dtype=torch.float8_e4m3fn,\n        k_scale=unit,\n        v_scale=unit,\n        quantized=values,\n        scales=scales,\n    )\n"
+      },
+      {
+        "path": "merge.py",
+        "content": "# Created by OpenAI\n\"\"\"Merge split attention states, apply the gate and quantize the FP8 projection input.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _merge_gate_and_quantize_kernel(\n    partial_acc_ptr,\n    partial_max_ptr,\n    partial_sum_ptr,\n    gate_ptr,\n    gated_ptr,\n    quantized_ptr,\n    scales_ptr,\n    query_heads: tl.constexpr,\n    value_dim: tl.constexpr,\n    num_splits: tl.constexpr,\n    group_size: tl.constexpr,\n    fp8_max: tl.constexpr,\n) -> None:\n    row = tl.program_id(0)\n    group = tl.program_id(1)\n    groups_per_head: tl.constexpr = value_dim // group_size\n    width: tl.constexpr = query_heads * value_dim\n    query_head = group // groups_per_head\n    value_offsets = (\n        (group % groups_per_head) * group_size + tl.arange(0, group_size)\n    )\n    split_offsets = tl.arange(0, num_splits)\n\n    partial_base = (row * query_heads + query_head) * num_splits\n    maxima = tl.load(partial_max_ptr + partial_base + split_offsets)\n    global_max = tl.max(maxima, axis=0)\n    merge_weights = tl.exp(maxima - global_max)\n    denominator = tl.sum(\n        tl.load(partial_sum_ptr + partial_base + split_offsets) * merge_weights,\n        axis=0,\n    )\n    partial_offsets = (\n        (partial_base + split_offsets[:, None]) * value_dim\n        + value_offsets[None, :]\n    )\n    partial_values = tl.load(partial_acc_ptr + partial_offsets)\n    attention = tl.sum(\n        partial_values * merge_weights[:, None], axis=0\n    ) / denominator\n    # Preserve the BF16 boundary of the materialized attention output.\n    attention = attention.to(tl.bfloat16).to(tl.float32)\n\n    flat_offsets = group * group_size + tl.arange(0, group_size)\n    gate = tl.load(gate_ptr + row * width + flat_offsets).to(tl.float32)\n    sigmoid = tl.sigmoid(gate).to(tl.bfloat16).to(tl.float32)\n    gated = (attention * sigmoid).to(tl.bfloat16)\n    tl.store(gated_ptr + row * width + flat_offsets, gated)\n\n    values = gated.to(tl.float32)\n    maximum = tl.max(tl.abs(values), axis=0)\n    if quantized_ptr.dtype.element_ty == tl.float8e4nv:\n        quant_scale = tl.maximum(maximum, 1e-10) * (1.0 / 448.0)\n        rounded = tl.clamp(\n            tl.div_rn(values, quant_scale), -fp8_max, fp8_max\n        )\n    else:\n        quant_scale = tl.maximum(maximum / fp8_max, 1e-10)\n        rounded = tl.clamp(values / quant_scale, -fp8_max, fp8_max)\n    tl.store(quantized_ptr + row * width + flat_offsets, rounded)\n    tl.store(scales_ptr + row * (width // group_size) + group, quant_scale)\n"
+      },
+      {
+        "path": "prologue.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 TP8 fused attention qk norm rope kv cache on gfx950 (decode small).\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n# The op hands positions row-major as (3, n_tokens): their row stride is the row count.\nPOSITION_STRIDE = 1\nPOSITION_STRIDE_TL = tl.constexpr(POSITION_STRIDE)\n\n\n@triton.jit\ndef _split40_kernel(\n    packed_ptr,\n    q_weight_ptr,\n    k_weight_ptr,\n    positions_ptr,\n    cos_sin_ptr,\n    locations_ptr,\n    output_ptr,\n    key_cache_ptr,\n    value_cache_ptr,\n    k_scale_ptr,\n    v_scale_ptr,\n    eps: tl.constexpr,\n    rows: tl.constexpr,\n    key_first: tl.constexpr,\n) -> None:\n    token = tl.program_id(0)\n    role = tl.program_id(1)\n    lane = tl.arange(0, 64)\n    all_offsets = tl.arange(0, 256)\n    if role < 16:\n        head = role >> 2\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + head * 512\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(q_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int64), bitcast=True\n            )\n            position = tl.load(position_ptr).to(tl.int32)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        query_base = (token * 4 + head) * 256\n        if key_first:\n            query_base += rows * 256\n        tl.store(output_ptr + query_base + offsets, result)\n        return\n    if role < 20:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + 2048\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(k_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int64), bitcast=True\n            )\n            position = tl.load(position_ptr).to(tl.int32)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        key_base = rows * 2048 + token * 256\n        if key_first:\n            key_base = token * 256\n        tl.store(output_ptr + key_base + offsets, result)\n        slot = tl.load(locations_ptr + token).to(tl.int64).to(tl.int64)\n        key_scale = tl.load(k_scale_ptr).to(tl.float32)\n        scaled_key = tl.div_rn(result.to(tl.float32), key_scale).to(tl.bfloat16)\n        tl.store(key_cache_ptr + slot * 256 + offsets, scaled_key)\n        return\n    if role < 24:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        value = tl.load(packed_ptr + token * 2560 + 2304 + offsets).to(tl.bfloat16)\n        slot = tl.load(locations_ptr + token).to(tl.int64).to(tl.int64)\n        value_scale = tl.load(v_scale_ptr).to(tl.float32)\n        scaled_value = tl.div_rn(value.to(tl.float32), value_scale).to(tl.bfloat16)\n        tl.store(value_cache_ptr + slot * 256 + offsets, scaled_value)\n        return\n    gate_role = role - 24\n    head = gate_role >> 2\n    offsets = (gate_role & 3) * 64 + lane\n    gate = tl.load(packed_ptr + token * 2560 + head * 512 + 256 + offsets)\n    gate_base = rows * 1024 + (token * 4 + head) * 256\n    if key_first:\n        gate_base += rows * 256\n    tl.store(output_ptr + gate_base + offsets, gate)\n\n\ndef fused_attention_qk_norm_rope_kv_cache_m2(\n    projected_qkv_gate: torch.Tensor,\n    q_norm_weight: torch.Tensor,\n    k_norm_weight: torch.Tensor,\n    positions: torch.Tensor,\n    cos_sin_cache: torch.Tensor,\n    cache_locations: torch.Tensor,\n    key_cache: torch.Tensor,\n    value_cache: torch.Tensor,\n    *,\n    eps: float = 1e-06,\n    rotary_dim: int = 64,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    mrope_section: tuple[int, int, int] | None = None,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:\n    rows = projected_qkv_gate.shape[0]\n    output = torch.empty((rows * 2304,), dtype=torch.bfloat16, device=projected_qkv_gate.device)\n    key = output[: rows * 256].view(rows, 1, 256)\n    query = output[rows * 256 : rows * 1280].view(rows, 4, 256)\n    gate = output[rows * 1280 :].view(rows, 1024)\n    value = projected_qkv_gate[:, 2304:].view(rows, 1, 256)\n    _split40_kernel[2, 40](\n        projected_qkv_gate,\n        q_norm_weight,\n        k_norm_weight,\n        positions,\n        cos_sin_cache,\n        cache_locations,\n        output,\n        key_cache,\n        value_cache,\n        k_scale,\n        v_scale,\n        eps=eps,\n        rows=2,\n        key_first=True,\n        num_warps=1,\n        waves_per_eu=2,\n    )\n    return (query, gate, key, value, key_cache, value_cache)\n\n\n@triton.jit\ndef _m1_split20_kernel(\n    packed_ptr,\n    q_weight_ptr,\n    k_weight_ptr,\n    positions_ptr,\n    cos_sin_ptr,\n    locations_ptr,\n    key_cache_ptr,\n    value_cache_ptr,\n    output_ptr,\n    k_scale_ptr,\n    v_scale_ptr,\n    eps: tl.constexpr,\n) -> None:\n    role = tl.program_id(1)\n    lane = tl.arange(0, 64)\n    all_offsets = tl.arange(0, 256)\n    chunk = role & 3\n    offsets = chunk * 64 + lane\n    if role < 16:\n        head = role >> 2\n        packed_base = head * 512\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(q_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = (axis * (8 * POSITION_STRIDE_TL)).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int64), bitcast=True\n            )\n            position = tl.load(position_ptr).to(tl.int32)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        tl.store(output_ptr + head * 256 + offsets, result)\n        if chunk == 1:\n            packed_u64 = packed_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n            output_u64 = output_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n            gate_word = tl.load(packed_u64 + head * 128 + 64 + lane)\n            tl.store(output_u64 + 256 + head * 64 + lane, gate_word)\n        if chunk == 2:\n            value_offsets = head * 64 + lane\n            slot = tl.load(locations_ptr).to(tl.int64).to(tl.int64)\n            value_scale = tl.load(v_scale_ptr).to(tl.float32)\n            value = tl.load(packed_ptr + 2304 + value_offsets).to(tl.bfloat16)\n            scaled_value = tl.div_rn(value.to(tl.float32), value_scale).to(tl.bfloat16)\n            tl.store(value_cache_ptr + slot * 256 + value_offsets, scaled_value)\n        return\n    packed_base = 2048\n    source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n    source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n    weight = tl.load(k_weight_ptr + offsets).to(tl.float32)\n    variance = tl.sum(source_all * source_all, axis=0) / 256.0\n    base = source * tl.rsqrt(variance + eps)\n    normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n    result = normalized\n    if chunk == 0:\n        frequency = lane & 31\n        axis = frequency * 43 >> 5 & 3\n        positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n        byte_offset = (axis * (8 * POSITION_STRIDE_TL)).to(tl.uint32)\n        position_ptr = (positions_bytes + byte_offset).to(tl.pointer_type(tl.int64), bitcast=True)\n        position = tl.load(position_ptr).to(tl.int32)\n        cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n        sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n        normalized_float = normalized.to(tl.float32)\n        partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n        result = tl.where(\n            lane < 32,\n            normalized_float * cosine - partner * sine,\n            normalized_float * cosine + partner * sine,\n        ).to(tl.bfloat16)\n    slot = tl.load(locations_ptr).to(tl.int64).to(tl.int64)\n    key_scale = tl.load(k_scale_ptr).to(tl.float32)\n    tl.store(output_ptr + 2048 + offsets, result)\n    scaled_key = tl.div_rn(result.to(tl.float32), key_scale).to(tl.bfloat16)\n    tl.store(key_cache_ptr + slot * 256 + offsets, scaled_key)\n\n\n@triton.jit\ndef _m4_split24_kernel(\n    packed_ptr,\n    q_weight_ptr,\n    k_weight_ptr,\n    positions_ptr,\n    cos_sin_ptr,\n    locations_ptr,\n    key_cache_ptr,\n    value_cache_ptr,\n    output_ptr,\n    k_scale_ptr,\n    v_scale_ptr,\n    eps: tl.constexpr,\n) -> None:\n    token = tl.program_id(0)\n    role = tl.program_id(1)\n    lane = tl.arange(0, 64)\n    all_offsets = tl.arange(0, 256)\n    if role < 16:\n        head = role >> 2\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + head * 512\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(q_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int32), bitcast=True\n            )\n            position = tl.load(position_ptr)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        out_base = (token * 4 + head) * 256\n        tl.store(output_ptr + out_base + offsets, result)\n        return\n    if role < 20:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + 2048\n        m4_locations_i32 = locations_ptr.to(tl.pointer_type(tl.int32), bitcast=True)\n        slot = tl.load(m4_locations_i32 + token * 2).to(tl.int64)\n        key_scale = tl.load(k_scale_ptr).to(tl.float32)\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(k_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int32), bitcast=True\n            )\n            position = tl.load(position_ptr)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        tl.store(output_ptr + 8192 + token * 256 + offsets, result)\n        scaled_key = tl.div_rn(result.to(tl.float32), key_scale).to(tl.bfloat16)\n        tl.store(key_cache_ptr + slot * 256 + offsets, scaled_key)\n        return\n    if role < 24:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        m4_locations_i32 = locations_ptr.to(tl.pointer_type(tl.int32), bitcast=True)\n        slot = tl.load(m4_locations_i32 + token * 2).to(tl.int64)\n        value_scale = tl.load(v_scale_ptr).to(tl.float32)\n        value = tl.load(packed_ptr + token * 2560 + 2304 + offsets).to(tl.bfloat16)\n        scaled_value = tl.div_rn(value.to(tl.float32), value_scale).to(tl.bfloat16)\n        tl.store(value_cache_ptr + slot * 256 + offsets, scaled_value)\n        packed_u64 = packed_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n        output_u64 = output_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n        gate_word = tl.load(packed_u64 + token * 640 + chunk * 128 + 64 + lane)\n        tl.store(output_u64 + 1024 + token * 256 + chunk * 64 + lane, gate_word)\n        return\n\n\n@triton.jit\ndef _m8_split24_kernel(\n    packed_ptr,\n    q_weight_ptr,\n    k_weight_ptr,\n    positions_ptr,\n    cos_sin_ptr,\n    locations_ptr,\n    key_cache_ptr,\n    value_cache_ptr,\n    output_ptr,\n    k_scale_ptr,\n    v_scale_ptr,\n    eps: tl.constexpr,\n) -> None:\n    token = tl.program_id(0)\n    role = tl.program_id(1)\n    lane = tl.arange(0, 64)\n    all_offsets = tl.arange(0, 256)\n    if role < 16:\n        head = role >> 2\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + head * 512\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(q_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int64), bitcast=True\n            )\n            position = tl.load(position_ptr).to(tl.int32)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        out_base = (token * 4 + head) * 256\n        tl.store(output_ptr + out_base + offsets, result)\n        return\n    if role < 20:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        packed_base = token * 2560 + 2048\n        slot = tl.load(locations_ptr + token).to(tl.int64).to(tl.int64)\n        key_scale = tl.load(k_scale_ptr).to(tl.float32)\n        source_all = tl.load(packed_ptr + packed_base + all_offsets).to(tl.float32)\n        source = tl.load(packed_ptr + packed_base + offsets).to(tl.float32)\n        weight = tl.load(k_weight_ptr + offsets).to(tl.float32)\n        variance = tl.sum(source_all * source_all, axis=0) / 256.0\n        base = source * tl.rsqrt(variance + eps)\n        normalized = tl.fma(base, weight, base).to(tl.bfloat16)\n        result = normalized\n        if chunk == 0:\n            frequency = lane & 31\n            axis = frequency * 43 >> 5 & 3\n            positions_bytes = positions_ptr.to(tl.pointer_type(tl.uint8), bitcast=True)\n            byte_offset = ((axis * POSITION_STRIDE_TL + token) * 8).to(tl.uint32)\n            position_ptr = (positions_bytes + byte_offset).to(\n                tl.pointer_type(tl.int64), bitcast=True\n            )\n            position = tl.load(position_ptr).to(tl.int32)\n            cosine = tl.load(cos_sin_ptr + position * 64 + frequency).to(tl.float32)\n            sine = tl.load(cos_sin_ptr + position * 64 + 32 + frequency).to(tl.float32)\n            normalized_float = normalized.to(tl.float32)\n            partner = tl.flip(normalized_float.reshape(2, 32), dim=0).reshape(64)\n            result = tl.where(\n                lane < 32,\n                normalized_float * cosine - partner * sine,\n                normalized_float * cosine + partner * sine,\n            ).to(tl.bfloat16)\n        tl.store(output_ptr + 16384 + token * 256 + offsets, result)\n        scaled_key = tl.div_rn(result.to(tl.float32), key_scale).to(tl.bfloat16)\n        tl.store(key_cache_ptr + slot * 256 + offsets, scaled_key)\n        return\n    if role < 24:\n        chunk = role & 3\n        offsets = chunk * 64 + lane\n        slot = tl.load(locations_ptr + token).to(tl.int64).to(tl.int64)\n        value_scale = tl.load(v_scale_ptr).to(tl.float32)\n        value = tl.load(packed_ptr + token * 2560 + 2304 + offsets).to(tl.bfloat16)\n        scaled_value = tl.div_rn(value.to(tl.float32), value_scale).to(tl.bfloat16)\n        tl.store(value_cache_ptr + slot * 256 + offsets, scaled_value)\n        packed_u64 = packed_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n        output_u64 = output_ptr.to(tl.pointer_type(tl.uint64), bitcast=True)\n        gate_word = tl.load(packed_u64 + token * 640 + chunk * 128 + 64 + lane)\n        tl.store(output_u64 + 2048 + token * 256 + chunk * 64 + lane, gate_word)\n        return\n\n\ndef fused_attention_qk_norm_rope_kv_cache_m1_m4_m8(\n    projected_qkv_gate: torch.Tensor,\n    q_norm_weight: torch.Tensor,\n    k_norm_weight: torch.Tensor,\n    positions: torch.Tensor,\n    cos_sin_cache: torch.Tensor,\n    cache_locations: torch.Tensor,\n    key_cache: torch.Tensor,\n    value_cache: torch.Tensor,\n    *,\n    eps: float = 1e-06,\n    rotary_dim: int = 64,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    mrope_section: tuple[int, int, int] | None = None,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:\n    rows = projected_qkv_gate.shape[0]\n    output = torch.empty((rows * 2304,), dtype=torch.bfloat16, device=projected_qkv_gate.device)\n    query = output[: rows * 1024].view(rows, 4, 256)\n    gate = output[rows * 1024 : rows * 2048].view(rows, 1024)\n    key = output[rows * 2048 :].view(rows, 1, 256)\n    value = projected_qkv_gate[:, 2304:].view(rows, 1, 256)\n    if rows == 1:\n        _m1_split20_kernel[1, 20](\n            projected_qkv_gate,\n            q_norm_weight,\n            k_norm_weight,\n            positions,\n            cos_sin_cache,\n            cache_locations,\n            key_cache,\n            value_cache,\n            output,\n            k_scale,\n            v_scale,\n            eps=eps,\n            num_warps=1,\n            waves_per_eu=2,\n        )\n    elif rows == 4:\n        _m4_split24_kernel[4, 24](\n            projected_qkv_gate,\n            q_norm_weight,\n            k_norm_weight,\n            positions,\n            cos_sin_cache,\n            cache_locations,\n            key_cache,\n            value_cache,\n            output,\n            k_scale,\n            v_scale,\n            eps=eps,\n            num_warps=1,\n            waves_per_eu=2,\n        )\n    else:\n        _m8_split24_kernel[8, 24](\n            projected_qkv_gate,\n            q_norm_weight,\n            k_norm_weight,\n            positions,\n            cos_sin_cache,\n            cache_locations,\n            key_cache,\n            value_cache,\n            output,\n            k_scale,\n            v_scale,\n            eps=eps,\n            num_warps=1,\n            waves_per_eu=2,\n        )\n    return (query, gate, key, value, key_cache, value_cache)\n"
+      }
+    ]
+  }
+}

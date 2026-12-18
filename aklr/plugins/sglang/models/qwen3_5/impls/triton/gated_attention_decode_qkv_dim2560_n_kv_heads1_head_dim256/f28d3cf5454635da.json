@@ -1,0 +1,266 @@
+{
+  "schema_version": 5,
+  "name": "gated_attention_decode_qkv_dim2560_n_kv_heads1_head_dim256",
+  "contract_id": "gated_attention_decode@1.0",
+  "description": "Qwen3.5 full-attention decode on one rank, between qkv_proj and o_proj, one token per row. projected_qkv holds each query head's query then its output gate, then the KV heads' keys, then their values. Q and K are RMS-normalized per head with weight 1 + norm weight and rounded to BF16; each head's first 64 channels take NeoX RoPE, rounded to BF16, whose frequency f in [0, 32) reads positions[1] when f % 3 == 1 and f < 33, positions[2] when f % 3 == 2 and f < 30, else positions[0], in cos_sin_cache's row of 32 cosines then 32 sines. Each row writes its K and V, cast to E4M3FN, at its cache_locations slot of key_cache and value_cache; rows sharing a slot leave one of their values there. Query head h then attends, through KV head h // (n_heads // n_kv_heads), the written slots kv_indices[kv_indptr[r]:kv_indptr[r + 1]] with scores q . k * scale; the softmax-weighted sum of their values is rounded to BF16, multiplied by sigmoid of the gate and rounded to BF16. Unwritten slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "qkv_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "qkv_proj's output width on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "Query, key and value head width."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pools."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the cos/sin table."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets in kv_indptr: n_tokens + 1."
+    },
+    "n_kv_tokens": {
+      "type": "var",
+      "description": "Entries of kv_indices."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 4,
+      "description": "Query heads on this rank."
+    },
+    "attention_width": {
+      "type": "const",
+      "value": 1024,
+      "description": "Channels of a row: n_heads * head_dim."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkv": {
+      "shape": [
+        "n_tokens",
+        "qkv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "qkv_proj's output: each query head's query then gate, then keys, then values."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Query RMSNorm weight, applied as 1 + weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Key RMSNorm weight, applied as 1 + weight."
+    },
+    "positions": {
+      "shape": [
+        3,
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 3",
+        "distinct": false
+      },
+      "description": "Each row's temporal, height and width positions."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the 32 rotary cosines then the 32 sines."
+    },
+    "cache_locations": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's KV pool slot."
+    },
+    "key_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool."
+    },
+    "value_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool."
+    },
+    "kv_indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_kv_tokens"
+      },
+      "description": "Where each row's slots start in kv_indices, then where the last row's end."
+    },
+    "kv_indices": {
+      "shape": [
+        "n_kv_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "The pool slots each row attends, row after row."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Q and K RMSNorm epsilon."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "gated": {
+      "shape": [
+        "n_tokens",
+        "attention_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each query head's gated attention, the heads side by side: o_proj's input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_slots": 262208,
+        "n_positions": 262144,
+        "n_offsets": 65,
+        "n_kv_tokens": 262144
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_slots": 1048640,
+        "n_positions": 262144,
+        "n_offsets": 65,
+        "n_kv_tokens": 1048576
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "scale": 0.0625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "attention.py",
+        "content": "# Created by OpenAI\nimport torch\nimport triton\nimport triton.language as tl\n\n\nQUERY_HEADS = 4\nHEAD_DIM = 256\nGROUP_SIZE = 128\nGROUPS_PER_HEAD = HEAD_DIM // GROUP_SIZE\nTOKEN_TILE = 32\nOUTPUT_WIDTH = QUERY_HEADS * HEAD_DIM\nSCALE_WIDTH = QUERY_HEADS * GROUPS_PER_HEAD\nPRODUCER_PROGRAMS = 1024\nPARTIAL_RECORDS = PRODUCER_PROGRAMS * QUERY_HEADS\nMEMORY_SCHEDULER = \"amdgpu-sched-strategy=max-memory-clause\"\nCAPPED_MEMORY_SCHEDULER = (\n    MEMORY_SCHEDULER + \",amdgpu-max-memory-cluster-dwords=20\"\n)\nROW64_MEMORY_SCHEDULER = (\n    MEMORY_SCHEDULER + \",amdgpu-max-memory-cluster-dwords=16\"\n)\n\n# Row-mode and cache-policy knobs shared by the producer and reducer.\nROW16_MODE = tl.constexpr(0)\nROW32_MODE = tl.constexpr(1)\nROW64_MODE = tl.constexpr(2)\nROW16_CACHED_KEY_TILES = tl.constexpr(28)\nROW32_CACHED_KEY_TILES = tl.constexpr(24)\nROW64_CACHED_KEY_TILES = tl.constexpr(16)\nROW16_STREAM_THRESHOLD = tl.constexpr(65536)\nOTHER_STREAM_THRESHOLD = tl.constexpr(32768)\nROW64_LATE_STREAM_LOWER = tl.constexpr(1408)\nROW64_LATE_STREAM_UPPER = tl.constexpr(2048)\nROW64_LATE_STREAM_START_SPLIT = tl.constexpr(10)\n\n\nQUERY_HEADS_TL = tl.constexpr(QUERY_HEADS)\nHEAD_DIM_TL = tl.constexpr(HEAD_DIM)\nGROUP_SIZE_TL = tl.constexpr(GROUP_SIZE)\nGROUPS_PER_HEAD_TL = tl.constexpr(GROUPS_PER_HEAD)\nTOKEN_TILE_TL = tl.constexpr(TOKEN_TILE)\nPARTIAL_RECORDS_TL = tl.constexpr(PARTIAL_RECORDS)\n\n\n@triton.jit\ndef _fast_exp(x):\n    return tl.exp2(x * 1.4426950408889634)\n\n\n@triton.jit\ndef _partial_stat_offsets(partial, PLANAR_STATS: tl.constexpr):\n    if PLANAR_STATS:\n        return partial, PARTIAL_RECORDS_TL + partial\n    return partial * 2, partial * 2 + 1\n\n\n@triton.jit\ndef _split_segment(sequence_length, split, SPLITS: tl.constexpr, BALANCED: tl.constexpr):\n    \"\"\"Return a whole-token-tile segment, with no overlap between producers.\"\"\"\n    if BALANCED:\n        sequence_length_u = sequence_length.to(tl.uint32)\n        split_u = split.to(tl.uint32)\n        sequence_tiles = tl.cdiv(sequence_length_u, TOKEN_TILE_TL)\n        base_tiles = sequence_tiles // SPLITS\n        extra_tiles = sequence_tiles % SPLITS\n        split_tiles = base_tiles + (split_u < extra_tiles)\n        segment_begin = (\n            split_u * base_tiles + tl.minimum(split_u, extra_tiles)\n        ) * TOKEN_TILE_TL\n        segment_size = split_tiles * TOKEN_TILE_TL\n        remaining = sequence_length_u - segment_begin\n        segment_length = tl.minimum(segment_size, remaining)\n        return (\n            segment_begin.to(tl.int32, bitcast=True),\n            segment_length,\n        )\n    else:\n        segment_size = (\n            tl.cdiv(sequence_length, SPLITS * TOKEN_TILE_TL) * TOKEN_TILE_TL\n        )\n        segment_begin = split * segment_size\n        segment_length = tl.maximum(\n            0, tl.minimum(segment_size, sequence_length - segment_begin)\n        )\n        return segment_begin, segment_length.to(tl.uint32)\n\n\n@triton.jit\ndef _accumulate_tile(\n    key_cache,\n    value_cache,\n    q,\n    numerator,\n    denominator,\n    maximum,\n    slot,\n    index_base,\n    segment_length,\n    attention_scale,\n    tile,\n    USE_SCALED_KEY: tl.constexpr,\n    STREAM_KEY: tl.constexpr,\n):\n    d = tl.arange(0, HEAD_DIM_TL)\n    tile_lane = tl.arange(0, TOKEN_TILE_TL)\n    n = tile * TOKEN_TILE_TL + tile_lane\n    valid = n < segment_length\n    # kv_indices is capacity-padded, including this final one-tile lookahead.\n    next_slot = tl.load(\n        index_base + (tile + 1) * TOKEN_TILE_TL + tile_lane,\n        mask=(tile + 1) * TOKEN_TILE_TL + tile_lane < segment_length, other=0,\n    ).to(tl.uint32)\n    key_offsets = slot[None, :] * HEAD_DIM_TL + d[:, None]\n    value_offsets = slot[:, None] * HEAD_DIM_TL + d[None, :]\n\n    if STREAM_KEY:\n        k = tl.load(key_cache + key_offsets, mask=valid[None, :], other=0.0, cache_modifier=\".cg\")\n    else:\n        k = tl.load(key_cache + key_offsets, mask=valid[None, :], other=0.0)\n    v = tl.load(value_cache + value_offsets, mask=valid[:, None], other=0.0, cache_modifier=\".cg\")\n\n    if USE_SCALED_KEY:\n        logits = (\n            tl.dot_scaled(q, None, \"bf16\", k, None, \"e4m3\", fast_math=True)\n            * attention_scale\n        )\n    else:\n        k = k.to(tl.bfloat16)\n        logits = tl.dot(q, k) * attention_scale\n\n    # Whole-tile segmentation makes every tile except the scalar tail valid.\n    # Keeping predicates off the common path materially shortens the two- and\n    # three-tile row-64 producer loops.\n    if (tile + 1) * TOKEN_TILE_TL > segment_length:\n        masked_logits = tl.where(valid[None, :], logits, -float(\"inf\"))\n    else:\n        masked_logits = logits\n    next_maximum = tl.maximum(maximum, tl.max(masked_logits, axis=1))\n    rescale = _fast_exp(maximum - next_maximum)\n    weights = tl.where(valid[None, :], _fast_exp(masked_logits - next_maximum[:, None]), 0.0)\n    numerator *= rescale[:, None]\n    denominator *= rescale\n    maximum = next_maximum\n    if USE_SCALED_KEY:\n        numerator = tl.dot_scaled(\n            weights.to(tl.bfloat16),\n            None,\n            \"bf16\",\n            v,\n            None,\n            \"e4m3\",\n            numerator,\n            fast_math=True,\n        )\n    else:\n        numerator = tl.dot(weights.to(tl.bfloat16), v.to(tl.bfloat16), numerator)\n    denominator += tl.sum(weights, axis=1)\n    return numerator, denominator, maximum, next_slot\n\n\n@triton.jit\ndef _compute_segment(\n    query,\n    key_cache,\n    value_cache,\n    index_base,\n    k_scale_ptr,\n    output_head,\n    segment_length,\n    softmax_scale: tl.constexpr,\n    USE_SCALED_KEY: tl.constexpr,\n    STREAM_KEY: tl.constexpr,\n    CACHED_KEY_TILES: tl.constexpr,\n):\n    d = tl.arange(0, HEAD_DIM_TL)\n    q = tl.load(query + output_head[:, None] * HEAD_DIM_TL + d[None, :])\n    attention_scale = softmax_scale * tl.load(k_scale_ptr).to(tl.float32)\n\n    maximum = tl.full((QUERY_HEADS_TL,), -float(\"inf\"), tl.float32)\n    denominator = tl.zeros((QUERY_HEADS_TL,), tl.float32)\n    numerator = tl.zeros((QUERY_HEADS_TL, HEAD_DIM_TL), tl.float32)\n    tiles = tl.cdiv(segment_length, TOKEN_TILE_TL)\n    slot = tl.load(index_base + tl.arange(0, TOKEN_TILE_TL), mask=tl.arange(0, TOKEN_TILE_TL) < segment_length, other=0).to(tl.uint32)\n\n    # Express cached and streaming work as one pair of loops. Runtime dispatch\n    # still selects one producer path, but the generated loops stay identical\n    # across row modes and avoid an additional nested specialization.\n    for tile in range(tl.minimum(tiles, CACHED_KEY_TILES)):\n        numerator, denominator, maximum, slot = _accumulate_tile(\n            key_cache, value_cache, q, numerator, denominator, maximum,\n            slot, index_base, segment_length, attention_scale, tile,\n            USE_SCALED_KEY, False,\n        )\n    for tile in range(CACHED_KEY_TILES, tiles):\n        numerator, denominator, maximum, slot = _accumulate_tile(\n            key_cache, value_cache, q, numerator, denominator, maximum,\n            slot, index_base, segment_length, attention_scale, tile,\n            USE_SCALED_KEY, STREAM_KEY,\n        )\n    return numerator, denominator, maximum\n\n\n@triton.jit\ndef _attention_partials(\n    query,\n    key_cache,\n    value_cache,\n    indptr,\n    indices,\n    partial_numerators,\n    partial_stats,\n    k_scale_ptr,\n    softmax_scale: tl.constexpr,\n    SPLITS: tl.constexpr,\n    ROW_MODE: tl.constexpr,\n):\n    row = tl.program_id(0)\n    # gfx950 emits shorter address generation for these two row modes.\n    if ROW_MODE != ROW64_MODE:\n        row = row.to(tl.uint32)\n    split = tl.program_id(1)\n    head = tl.arange(0, QUERY_HEADS_TL)\n    d = tl.arange(0, HEAD_DIM_TL)\n\n    sequence_begin = tl.load(indptr + row)\n    sequence_end = tl.load(indptr + row + 1)\n    if ROW_MODE == ROW32_MODE:\n        sequence_begin = sequence_begin.to(tl.uint32)\n        sequence_end = sequence_end.to(tl.uint32)\n    sequence_length = sequence_end - sequence_begin\n    segment_begin, segment_length = _split_segment(\n        sequence_length, split, SPLITS, ROW_MODE != ROW16_MODE\n    )\n    index_base = indices + sequence_begin + segment_begin\n\n    output_head = row * QUERY_HEADS_TL + head\n    partial = output_head * SPLITS + split\n    denominator_offset, maximum_offset = _partial_stat_offsets(\n        partial, ROW_MODE != ROW16_MODE\n    )\n    if segment_length == 0:\n        tl.store(\n            partial_numerators + partial[:, None] * HEAD_DIM_TL + d[None, :],\n            0.0,\n        )\n        tl.store(partial_stats + denominator_offset, 0.0)\n        tl.store(partial_stats + maximum_offset, -float(\"inf\"))\n        return\n\n    cached_key_tiles: tl.constexpr = (\n        ROW64_CACHED_KEY_TILES\n        if ROW_MODE == ROW64_MODE\n        else (\n            ROW32_CACHED_KEY_TILES\n            if ROW_MODE == ROW32_MODE\n            else ROW16_CACHED_KEY_TILES\n        )\n    )\n    long_sequence = sequence_length >= (\n        ROW16_STREAM_THRESHOLD\n        if ROW_MODE == ROW16_MODE\n        else OTHER_STREAM_THRESHOLD\n    )\n    if ROW_MODE == ROW16_MODE:\n        stream_keys = long_sequence\n        stream_prefix: tl.constexpr = cached_key_tiles\n    else:\n        stream_begin = SPLITS * cached_key_tiles * TOKEN_TILE_TL\n        stream_keys = long_sequence & (segment_begin >= stream_begin)\n        stream_prefix: tl.constexpr = 0\n        if ROW_MODE == ROW64_MODE:\n            stream_keys |= (\n                (sequence_length > ROW64_LATE_STREAM_LOWER)\n                & (sequence_length <= ROW64_LATE_STREAM_UPPER)\n                & (split >= ROW64_LATE_STREAM_START_SPLIT)\n            )\n\n    if stream_keys:\n        numerator, denominator, maximum = _compute_segment(\n            query, key_cache, value_cache, index_base, k_scale_ptr,\n            output_head, segment_length, softmax_scale,\n            ROW_MODE == ROW16_MODE, True, stream_prefix,\n        )\n    else:\n        numerator, denominator, maximum = _compute_segment(\n            query, key_cache, value_cache, index_base, k_scale_ptr,\n            output_head, segment_length, softmax_scale,\n            ROW_MODE == ROW16_MODE, False, 0,\n        )\n\n    tl.store(\n        partial_numerators + partial[:, None] * HEAD_DIM_TL + d[None, :],\n        numerator,\n    )\n    tl.store(partial_stats + denominator_offset, denominator)\n    tl.store(partial_stats + maximum_offset, maximum)\n\n\n@triton.jit\ndef _merge_gate_quantize(\n    gate,\n    partial_numerators,\n    partial_stats,\n    gated_out,\n    quant_out,\n    scales_out,\n    v_scale_ptr,\n    SPLITS: tl.constexpr,\n    ROW_MODE: tl.constexpr,\n):\n    # All launch coordinates are nonnegative. Keeping address generation\n    # unsigned avoids unnecessary signed-extension instructions on gfx950.\n    row = tl.program_id(0).to(tl.uint32)\n    head = tl.program_id(1).to(tl.uint32)\n    group = tl.program_id(2).to(tl.uint32)\n    d = group * GROUP_SIZE_TL + tl.reshape(tl.arange(0, GROUP_SIZE_TL), (64, 2))\n\n    output_head = row * QUERY_HEADS_TL + head\n    split = tl.arange(0, SPLITS)\n    partial = output_head * SPLITS + split\n    denominator_offset, maximum_offset = _partial_stat_offsets(\n        partial, ROW_MODE != ROW16_MODE\n    )\n    partial_maximum = tl.load(partial_stats + maximum_offset)\n    maximum = tl.max(partial_maximum, axis=0)\n    split_scale = _fast_exp(partial_maximum - maximum)\n    denominator = tl.sum(tl.load(partial_stats + denominator_offset) * split_scale, axis=0)\n    partial_ptrs = (\n        partial_numerators\n        + partial[:, None, None] * HEAD_DIM_TL\n        + d[None, :, :]\n    )\n    values = tl.load(partial_ptrs)\n    numerator = tl.sum(values.to(tl.float32) * split_scale[:, None, None], axis=0)\n\n    flat = output_head * HEAD_DIM_TL + d\n    value_scale = tl.load(v_scale_ptr).to(tl.float32)\n    normalizer = value_scale / denominator\n    attention = (numerator * normalizer).to(tl.bfloat16).to(tl.float32)\n    gate_value = tl.sigmoid(tl.load(gate + flat).to(tl.float32))\n    gated = (attention * gate_value).to(tl.bfloat16)\n    tl.store(gated_out + flat, gated)\n\n    values = gated.to(tl.float32)\n    group_max = tl.max(tl.max(tl.abs(values), axis=1), axis=0)\n    group_scale = tl.maximum(group_max, 1.0e-10) * (1.0 / 448.0)\n    inv_scale = tl.div_rn(1.0, group_scale)\n    quantized = tl.clamp(values * inv_scale, -448.0, 448.0)\n    tl.store(quant_out + flat, quantized)\n    tl.store(scales_out + output_head * GROUPS_PER_HEAD_TL + group, group_scale)\n\n\ndef _select_row_policy(rows: int) -> tuple[int, str, int]:\n    \"\"\"Return the mode, memory scheduler, and reducer waves.\"\"\"\n    if rows == 16:\n        return (\n            ROW16_MODE.value,\n            CAPPED_MEMORY_SCHEDULER,\n            1,\n        )\n    if rows == 64:\n        return (\n            ROW64_MODE.value,\n            ROW64_MEMORY_SCHEDULER,\n            2,\n        )\n    return (\n        ROW32_MODE.value,\n        CAPPED_MEMORY_SCHEDULER,\n        1,\n    )\n\n\ndef paged_attention_output_gate_group_fp8_quant(\n    query: torch.Tensor,\n    key_cache: torch.Tensor,\n    value_cache: torch.Tensor,\n    kv_indptr: torch.Tensor,\n    kv_indices: torch.Tensor,\n    gate: torch.Tensor,\n    *,\n    scale: float,\n    max_context: int,\n    max_splits: int = 64,\n    fp8_dtype: torch.dtype = torch.float8_e4m3fnuz,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    gated: torch.Tensor | None = None,\n    quantized: torch.Tensor | None = None,\n    scales: torch.Tensor | None = None,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:\n    \"\"\"Compute four-head paged attention, gate it, and group-quantize it.\"\"\"\n\n    del max_context\n    rows = query.shape[0]\n    row_mode, kernel_attrs, merge_waves = _select_row_policy(rows)\n    splits = min(max_splits, PRODUCER_PROGRAMS // rows)\n\n    if gated is None:\n        gated = torch.empty(\n            (rows, OUTPUT_WIDTH), dtype=torch.bfloat16, device=query.device\n        )\n    if quantized is None:\n        quantized = torch.empty_like(gated, dtype=fp8_dtype)\n    if scales is None:\n        scales = torch.empty(\n            (rows, SCALE_WIDTH), dtype=torch.float32, device=query.device\n        )\n    partial_numerators = torch.empty(\n        (PARTIAL_RECORDS, HEAD_DIM), dtype=torch.float32, device=query.device\n    )\n    partial_stats = torch.empty(\n        (2 * PARTIAL_RECORDS,), dtype=torch.float32, device=query.device\n    )\n\n    _attention_partials[(rows, splits)](\n        query, key_cache, value_cache, kv_indptr, kv_indices,\n        partial_numerators, partial_stats, k_scale,\n        softmax_scale=scale,\n        SPLITS=splits,\n        ROW_MODE=row_mode,\n        num_warps=1,\n        num_stages=2,\n        waves_per_eu=1,\n        matrix_instr_nonkdim=16,\n        allow_flush_denorm=True,\n        llvm_fn_attrs=kernel_attrs,\n    )\n    _merge_gate_quantize[(rows, QUERY_HEADS, GROUPS_PER_HEAD)](\n        gate, partial_numerators, partial_stats, gated, quantized, scales,\n        v_scale,\n        SPLITS=splits,\n        ROW_MODE=row_mode,\n        num_warps=1,\n        num_stages=1,\n        waves_per_eu=merge_waves,\n        allow_flush_denorm=True,\n        llvm_fn_attrs=kernel_attrs,\n    )\n    return gated, quantized, scales\n\n\ndef paged_attention_output_gate(\n    query, key_cache, value_cache, kv_indptr, kv_indices, gate, *,\n    scale, max_context, k_scale=None, v_scale=None, output=None,\n):\n    return paged_attention_output_gate_group_fp8_quant(\n        query, key_cache, value_cache, kv_indptr, kv_indices, gate,\n        scale=scale, max_context=max_context, fp8_dtype=torch.float8_e4m3fn,\n        k_scale=k_scale, v_scale=v_scale, gated=output,\n    )[0]\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 gated attention decode with a BF16 output for MI355X (gfx950) at four query heads and\none KV head of 256 per rank (tensor parallel 8), scheduled for 64 rows.\n\nprologue.py RMS-normalizes Q and K, applies the interleaved mRoPE and writes each row's FP8 key\nand value slots; attention.py then attends the four query heads over the paged FP8 cache in\nsplit partitions and merges them with the output gate into the BF16 rows o_proj takes (it also\nquantizes them in groups of 128 channels into scratch, unused here). Both read unit KV scales.\n\"\"\"\n\nimport functools\n\nimport torch\n\nfrom .attention import paged_attention_output_gate\nfrom .prologue import fused_attention_qk_norm_rope_kv_cache\n\n\n@functools.cache\ndef _unit_scale(device):\n    \"\"\"The FP32 KV scale both kernels read: the pools hold unscaled values.\"\"\"\n    return torch.ones(1, dtype=torch.float32, device=device)\n\n\ndef run(\n    *,\n    projected_qkv,\n    q_norm_weight,\n    k_norm_weight,\n    positions,\n    cos_sin_cache,\n    cache_locations,\n    key_cache,\n    value_cache,\n    kv_indptr,\n    kv_indices,\n    eps,\n    scale,\n    gated,\n):\n    unit = _unit_scale(projected_qkv.device)\n    query, gate, _, _, _, _ = fused_attention_qk_norm_rope_kv_cache(\n        projected_qkv,\n        q_norm_weight,\n        k_norm_weight,\n        positions,\n        cos_sin_cache,\n        cache_locations,\n        key_cache,\n        value_cache,\n        eps=eps,\n        rotary_dim=64,\n        k_scale=unit,\n        v_scale=unit,\n        mrope_section=(11, 11, 10),\n    )\n    # the attention reads query and gate as dense rows; some prologues hand strided views\n    paged_attention_output_gate(\n        query.contiguous(),\n        key_cache,\n        value_cache,\n        kv_indptr,\n        kv_indices,\n        gate.contiguous(),\n        scale=scale,\n        max_context=key_cache.shape[0],\n        k_scale=unit,\n        v_scale=unit,\n        output=gated,\n    )\n"
+      },
+      {
+        "path": "prologue.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 TP8 fused attention qk norm rope kv cache on gfx950 (decode).\"\"\"\n\nfrom .shared import (\n    _packed_norm_rope,\n    _pack_scaled_fp8x4,\n    _copy_gate,\n)\nfrom .shared import (\n    _pack_joined_fp8x2,\n)\nfrom .shared import (\n    _reciprocal,\n)\nfrom .shared import (\n    _store_joined_bf16_pair,\n)\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _global_store_short_pair(base, byte_offset_0, value_0, byte_offset_1, value_1):\n    tl.inline_asm_elementwise(\n        \"global_store_short $1, $2, $5 sc0 sc1\\nglobal_store_short $3, $4, $5 sc0 sc1\",\n        \"=v,v,v,v,v,s\",\n        [byte_offset_0, value_0, byte_offset_1, value_1, base],\n        dtype=tl.int32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _load_cache_byte_offset(locations, token):\n    locations_u32 = locations.to(tl.pointer_type(tl.uint32))\n    return tl.load(locations_u32 + token * 2) << 8\n\n\n@triton.jit\ndef _write_packed_key(\n    packed,\n    k_weight,\n    positions,\n    cos_sin,\n    locations,\n    key_cache,\n    outputs,\n    k_scale,\n    token,\n    eps: tl.constexpr,\n    ROWS: tl.constexpr,\n):\n    if ROWS == 16 or ROWS == 64:\n        cache_offset = _load_cache_byte_offset(locations, token)\n    result_low, result_high, word_low, word_high = _packed_norm_rope(\n        packed, k_weight, positions, cos_sin, token, 4, eps\n    )\n    if ROWS == 32 or ROWS == 96:\n        cache_offset = _load_cache_byte_offset(locations, token)\n    inverse_scale = _reciprocal(tl.load(k_scale).to(tl.float32))\n    if ROWS < 64:\n        key_stride: tl.constexpr = 256\n    elif ROWS == 64:\n        key_stride: tl.constexpr = 512\n    else:\n        key_stride: tl.constexpr = 1024\n    key = outputs + ROWS * 2048\n    key_words = (key + token * key_stride).to(tl.pointer_type(tl.uint32))\n    _store_joined_bf16_pair(key_words, word_low, word_high, result_low, result_high)\n    cache_low = _pack_joined_fp8x2(result_low, inverse_scale)\n    cache_high = _pack_joined_fp8x2(result_high, inverse_scale)\n    if ROWS == 32:\n        cache_words = (key_cache + cache_offset).to(tl.pointer_type(tl.uint16))\n        tl.store(cache_words + word_low, cache_low, cache_modifier=\".wt\")\n        tl.store(cache_words + word_high, cache_high, cache_modifier=\".wt\")\n    else:\n        _global_store_short_pair(\n            key_cache,\n            cache_offset + word_low * 2,\n            cache_low,\n            cache_offset + word_high * 2,\n            cache_high,\n        )\n\n\n@triton.jit\ndef _load_aux_words(packed, packed_base):\n    words = tl.arange(0, 64)\n    return tl.load(\n        (packed + packed_base + 256).to(tl.pointer_type(tl.uint64)) + words, cache_modifier=\".ca\"\n    )\n\n\n@triton.jit\ndef _write_packed_query(\n    packed,\n    q_weight,\n    positions,\n    cos_sin,\n    outputs,\n    token,\n    head,\n    eps: tl.constexpr,\n    ROWS: tl.constexpr,\n):\n    if ROWS == 96:\n        words = tl.arange(0, 64)\n        gate = outputs + ROWS * 1024\n        packed_base = token * 2560 + head * 512\n    result_low, result_high, word_low, word_high = _packed_norm_rope(\n        packed, q_weight, positions, cos_sin, token, head, eps\n    )\n    if ROWS == 96:\n        gate_words = _load_aux_words(packed, packed_base)\n    output_base = (token * 4 + head) * 256\n    output_words = (outputs + output_base).to(tl.pointer_type(tl.uint32))\n    _store_joined_bf16_pair(output_words, word_low, word_high, result_low, result_high)\n    if ROWS == 96:\n        tl.store(\n            (gate + output_base).to(tl.pointer_type(tl.uint64)) + words,\n            gate_words,\n            cache_modifier=\".wt\",\n        )\n\n\n@triton.jit\ndef _global_store_dword(base, byte_offset, value):\n    tl.inline_asm_elementwise(\n        \"global_store_dword $1, $2, $3 sc0 sc1\",\n        \"=v,v,v,s\",\n        [byte_offset, value, base],\n        dtype=tl.int32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _write_packed_value(packed, locations, value_cache, v_scale, token, ROWS: tl.constexpr):\n    words = tl.arange(0, 64)\n    cache_offset = _load_cache_byte_offset(locations, token)\n    if ROWS == 64:\n        value_words = tl.load((packed + token * 2560 + 2304).to(tl.pointer_type(tl.uint64)) + words)\n    else:\n        value_words = _load_aux_words(packed, token * 2560 + 2048)\n    inverse_scale = _reciprocal(tl.load(v_scale).to(tl.float32))\n    converted = _pack_scaled_fp8x4(value_words, inverse_scale)\n    _global_store_dword(value_cache, cache_offset + words * 4, converted)\n\n\n@triton.jit\ndef _packed_prologue(\n    packed,\n    q_weight,\n    k_weight,\n    positions,\n    cos_sin,\n    locations,\n    key_cache,\n    value_cache,\n    outputs,\n    k_scale,\n    v_scale,\n    eps: tl.constexpr,\n    ROWS: tl.constexpr,\n):\n    token = tl.program_id(0) & (63 if ROWS == 64 else 127)\n    task = tl.program_id(1) & 7\n    if task == 0:\n        _write_packed_key(\n            packed,\n            k_weight,\n            positions,\n            cos_sin,\n            locations,\n            key_cache,\n            outputs,\n            k_scale,\n            token,\n            eps,\n            ROWS=ROWS,\n        )\n    elif task < 5:\n        head = task - 1 ^ 2 if ROWS == 96 else 4 - task\n        _write_packed_query(\n            packed, q_weight, positions, cos_sin, outputs, token, head, eps, ROWS=ROWS\n        )\n    elif ROWS == 96 or task == 5:\n        _write_packed_value(packed, locations, value_cache, v_scale, token, ROWS=ROWS)\n    else:\n        _copy_gate(packed, outputs + ROWS * 1024, token, task - 6)\n\n\ndef fused_attention_qk_norm_rope_kv_cache(\n    projected_qkv_gate: torch.Tensor,\n    q_norm_weight: torch.Tensor,\n    k_norm_weight: torch.Tensor,\n    positions: torch.Tensor,\n    cos_sin_cache: torch.Tensor,\n    cache_locations: torch.Tensor,\n    key_cache: torch.Tensor,\n    value_cache: torch.Tensor,\n    *,\n    eps: float = 1e-06,\n    rotary_dim: int = 64,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    mrope_section: tuple[int, int, int] | None = None,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:\n    rows = projected_qkv_gate.shape[0]\n    key_offset = rows * 2048\n    key_stride = 512\n    workspace_elements = key_offset + (rows - 1) * key_stride + 256\n    outputs = torch.empty(\n        (workspace_elements,), dtype=torch.bfloat16, device=projected_qkv_gate.device\n    )\n    query = outputs[: rows * 1024].view(rows, 4, 256)\n    gate = outputs[rows * 1024 : key_offset].view(rows, 1024)\n    key = outputs[key_offset:].as_strided((rows, 1, 256), (key_stride, 256, 1))\n    value = projected_qkv_gate[:, 2304:].view(rows, 1, 256)\n    kernel_args = (\n        projected_qkv_gate,\n        q_norm_weight,\n        k_norm_weight,\n        positions,\n        cos_sin_cache,\n        cache_locations,\n        key_cache,\n        value_cache,\n        outputs,\n        k_scale,\n        v_scale,\n    )\n    _packed_prologue[rows, 8](\n        *kernel_args,\n        eps=eps,\n        ROWS=rows,\n        num_warps=1,\n        waves_per_eu=1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-memory-clause\",\n        allow_flush_denorm=True,\n    )\n    return (query, gate, key, value, key_cache, value_cache)\n"
+      },
+      {
+        "path": "shared.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 TP8 fused attention qk norm rope kv cache on gfx950 (shared).\"\"\"\n\nimport triton\nimport triton.language as tl\n\n# The op hands positions row-major as (3, n_tokens): their row stride is the row count.\nPOSITION_STRIDE = 64\nPOSITION_STRIDE_TL = tl.constexpr(POSITION_STRIDE)\n\n\n@triton.jit\ndef _normalize(x, weight, eps: tl.constexpr, AXIS: tl.constexpr):\n    variance = tl.sum(x * x, axis=AXIS) / 256.0\n    if AXIS == 1:\n        inverse_rms = tl.rsqrt(variance[:, None] + eps)\n    else:\n        inverse_rms = tl.rsqrt(variance + eps)\n    return (x * inverse_rms * (1.0 + weight)).to(tl.bfloat16)\n\n\n@triton.jit\ndef _paired_reciprocals(key_scale, value_scale):\n    lanes = tl.arange(0, 64)\n    values = tl.div_rn(1.0, tl.where(lanes == 0, key_scale, value_scale))\n    key_inverse = tl.gather(values, tl.full((64,), 0, tl.int32), axis=0)\n    value_inverse = tl.gather(values, tl.full((64,), 1, tl.int32), axis=0)\n    return (key_inverse, value_inverse)\n\n\n@triton.jit\ndef _rope_rows(token, positions, rope, position_stride: tl.constexpr):\n    offsets = tl.arange(0, 64)\n    axis = offsets % 32 % 3\n    p0 = tl.load(positions + token).to(tl.int32)\n    p1 = tl.load(positions + position_stride + token).to(tl.int32)\n    p2 = tl.load(positions + 2 * position_stride + token).to(tl.int32)\n    row0 = tl.load(rope + p0 * 64 + offsets)\n    row1 = tl.load(rope + p1 * 64 + offsets)\n    row2 = tl.load(rope + p2 * 64 + offsets)\n    coefficients = tl.where(axis == 1, row1, tl.where(axis == 2, row2, row0))\n    coefficients = coefficients.to(tl.float32)\n    return tl.split(tl.permute(tl.reshape(coefficients, (2, 32)), (1, 0)))\n\n\n@triton.jit\ndef _rotate_key(x, cosine32, sine32, offsets):\n    frequency = offsets % 32\n    cosine = tl.gather(cosine32, frequency, axis=0)\n    sine = tl.gather(sine32, frequency, axis=0)\n    active = offsets < 64\n    partners = tl.where(offsets < 32, offsets + 32, tl.where(active, offsets - 32, offsets))\n    x_float = x.to(tl.float32)\n    partner = tl.gather(x_float, partners, axis=0)\n    rotated = tl.where(\n        offsets < 32, x_float * cosine - partner * sine, x_float * cosine + partner * sine\n    )\n    return tl.where(active, rotated, x_float).to(tl.bfloat16)\n\n\n@triton.jit\ndef _rotate_query4(x, cosine, sine):\n    halves = tl.permute(tl.reshape(x, (4, 2, 128)), (0, 2, 1))\n    low128, _ = tl.split(halves)\n    quarters = tl.permute(tl.reshape(low128, (4, 2, 64)), (0, 2, 1))\n    low64, _ = tl.split(quarters)\n    pairs = tl.permute(tl.reshape(low64, (4, 2, 32)), (0, 2, 1))\n    left, right = tl.split(pairs)\n    left = left.to(tl.float32)\n    right = right.to(tl.float32)\n    return (\n        (left * cosine[None, :] - right * sine[None, :]).to(tl.bfloat16),\n        (right * cosine[None, :] + left * sine[None, :]).to(tl.bfloat16),\n    )\n\n\n@triton.jit\ndef _scale_key(value, inverse):\n    return (\n        (value.to(tl.float32).reshape((4, 64)) * inverse[None, :]).to(tl.bfloat16).reshape((256,))\n    )\n\n\n@triton.jit\ndef _scale_value(value, inverse):\n    return (\n        (value.to(tl.float32).reshape((64, 4)) * inverse[:, None]).to(tl.bfloat16).reshape((256,))\n    )\n\n\n@triton.jit\ndef _xcc_token(linear, tokens_per_xcc: tl.constexpr):\n    return (linear & 7) * tokens_per_xcc + (linear >> 3)\n\n\n@triton.jit\ndef _middle_gate(\n    packed,\n    output,\n    first_token,\n    GATE_BASE: tl.constexpr,\n    GATE_PITCH: tl.constexpr,\n    GROUP_SIZE: tl.constexpr,\n    PACK_U64: tl.constexpr,\n):\n    tokens = first_token + tl.arange(0, GROUP_SIZE)[:, None, None]\n    heads = tl.arange(0, 4)[None, :, None]\n    if PACK_U64:\n        offsets = tl.arange(0, 64)[None, None, :]\n        sources = (packed + tokens * 2560 + heads * 512 + 256).to(tl.pointer_type(tl.uint64))\n        destinations = (output + GATE_BASE + tokens * GATE_PITCH + heads * 256).to(\n            tl.pointer_type(tl.uint64)\n        )\n    else:\n        offsets = tl.arange(0, 256)[None, None, :]\n        sources = packed + tokens * 2560 + heads * 512 + 256\n        destinations = output + GATE_BASE + tokens * GATE_PITCH + heads * 256\n    tl.store(destinations + offsets, tl.load(sources + offsets), cache_modifier=\".cs\")\n\n\n@triton.jit\ndef _middle_key(\n    packed,\n    k_weight,\n    positions,\n    rope,\n    locations,\n    key_cache,\n    value_cache,\n    output,\n    key_scale_ptr,\n    value_scale_ptr,\n    token,\n    eps: tl.constexpr,\n    position_stride: tl.constexpr,\n    KEY_BASE: tl.constexpr,\n    KEY_PITCH: tl.constexpr,\n):\n    offsets = tl.arange(0, 256)\n    source_offsets = token * 2560 + 2048 + offsets\n    source = tl.load(packed + source_offsets).to(tl.float32)\n    slot = tl.load(locations + token).to(tl.uint32)\n    key_scale = tl.load(key_scale_ptr).to(tl.float32)\n    value_scale = tl.load(value_scale_ptr).to(tl.float32)\n    weights = tl.load(k_weight + offsets).to(tl.float32)\n    cosine, sine = _rope_rows(token, positions, rope, position_stride)\n    normalized = _normalize(source, weights, eps, AXIS=0)\n    value = tl.load(packed + source_offsets + 256).to(tl.bfloat16)\n    result = _rotate_key(normalized, cosine, sine, offsets)\n    tl.store(output + KEY_BASE + token * KEY_PITCH + offsets, result, cache_modifier=\".cs\")\n    key_inverse, value_inverse = _paired_reciprocals(key_scale, value_scale)\n    cache_offsets = slot * 256 + offsets\n    tl.store(key_cache + cache_offsets, _scale_key(result, key_inverse), cache_modifier=\".cs\")\n    tl.store(value_cache + cache_offsets, _scale_value(value, value_inverse), cache_modifier=\".cs\")\n\n\n@triton.jit\ndef _middle_query(\n    packed,\n    q_weight,\n    positions,\n    rope,\n    output,\n    token,\n    eps: tl.constexpr,\n    position_stride: tl.constexpr,\n    OUTPUT_PITCH: tl.constexpr,\n):\n    offsets = tl.arange(0, 256)\n    heads = tl.arange(0, 4)\n    source_offsets = token * 2560 + heads[:, None] * 512 + offsets[None, :]\n    source = tl.load(packed + source_offsets).to(tl.float32)\n    weights = tl.load(q_weight + tl.broadcast_to(offsets[None, :], (4, 256))).to(tl.float32)\n    cosine, sine = _rope_rows(token, positions, rope, position_stride)\n    normalized = _normalize(source, weights, eps, AXIS=1)\n    destinations = token * OUTPUT_PITCH + heads[:, None] * 256 + offsets[None, :]\n    tl.store(output + destinations, normalized, mask=offsets[None, :] >= 64, cache_modifier=\".cs\")\n    left, right = _rotate_query4(normalized, cosine, sine)\n    rotary_destinations = token * OUTPUT_PITCH + heads[:, None] * 256 + tl.arange(0, 32)[None, :]\n    tl.store(output + rotary_destinations, left, cache_modifier=\".cs\")\n    tl.store(output + rotary_destinations + 32, right, cache_modifier=\".cs\")\n\n\n@triton.jit\ndef _middle_grouped(\n    packed,\n    q_weight,\n    k_weight,\n    positions,\n    rope,\n    locations,\n    key_cache,\n    value_cache,\n    output,\n    key_scale_ptr,\n    value_scale_ptr,\n    eps: tl.constexpr,\n    position_stride: tl.constexpr,\n    ROWS: tl.constexpr,\n    GROUP_SIZE: tl.constexpr,\n    QUERY_PITCH: tl.constexpr,\n    GATE_BASE: tl.constexpr,\n    GATE_PITCH: tl.constexpr,\n    KEY_BASE: tl.constexpr,\n    KEY_PITCH: tl.constexpr,\n    GATE_FIRST: tl.constexpr,\n):\n    group = tl.program_id(2) * 128 + tl.program_id(0)\n    role = tl.program_id(1)\n    first_token = (group & 7) * (ROWS // 8) + (group >> 3) * GROUP_SIZE\n    if GATE_FIRST:\n        if role == 0:\n            _middle_gate(\n                packed, output, first_token, GATE_BASE, GATE_PITCH, GROUP_SIZE, PACK_U64=True\n            )\n        else:\n            work_role = role - 1\n            token = first_token + (work_role >> 1)\n            if work_role & 1 == 0:\n                _middle_query(\n                    packed,\n                    q_weight,\n                    positions,\n                    rope,\n                    output,\n                    token,\n                    eps,\n                    position_stride,\n                    QUERY_PITCH,\n                )\n            else:\n                _middle_key(\n                    packed,\n                    k_weight,\n                    positions,\n                    rope,\n                    locations,\n                    key_cache,\n                    value_cache,\n                    output,\n                    key_scale_ptr,\n                    value_scale_ptr,\n                    token,\n                    eps,\n                    position_stride,\n                    KEY_BASE,\n                    KEY_PITCH,\n                )\n    elif role < GROUP_SIZE:\n        _middle_query(\n            packed,\n            q_weight,\n            positions,\n            rope,\n            output,\n            first_token + role,\n            eps,\n            position_stride,\n            QUERY_PITCH,\n        )\n    elif role < 2 * GROUP_SIZE:\n        _middle_key(\n            packed,\n            k_weight,\n            positions,\n            rope,\n            locations,\n            key_cache,\n            value_cache,\n            output,\n            key_scale_ptr,\n            value_scale_ptr,\n            first_token + role - GROUP_SIZE,\n            eps,\n            position_stride,\n            KEY_BASE,\n            KEY_PITCH,\n        )\n    else:\n        _middle_gate(packed, output, first_token, GATE_BASE, GATE_PITCH, GROUP_SIZE, PACK_U64=False)\n\n\n@triton.jit\ndef _copy_gate(packed, gate, token, pair):\n    word = tl.arange(0, 128)\n    source_word = word + tl.where(word < 64, 64, 128)\n    value = tl.load(\n        (packed + token * 2560 + pair * 1024).to(tl.pointer_type(tl.uint64)) + source_word\n    )\n    tl.store(\n        (gate + token * 1024 + pair * 512).to(tl.pointer_type(tl.uint64)) + word,\n        value,\n        cache_modifier=\".wt\",\n    )\n\n\n@triton.jit\ndef _scale_to_bf16(value, inverse_scale):\n    return (value.to(tl.float32) * inverse_scale).to(tl.bfloat16)\n\n\n@triton.jit\ndef _pack_joined_fp8x2(values, inverse_scale):\n    low, high = tl.split(values)\n    low = _scale_to_bf16(low, inverse_scale)\n    high = _scale_to_bf16(high, inverse_scale)\n    fp8 = tl.join(low, high).to(tl.float8e4nv)\n    low, high = tl.split(fp8)\n    low = low.to(tl.uint8, bitcast=True).to(tl.uint16)\n    high = high.to(tl.uint8, bitcast=True).to(tl.uint16)\n    return low | high << 8\n\n\n@triton.jit\ndef _unpack_bf16x2(words):\n    low = (words & 65535).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    high = (words >> 16).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    return (low.to(tl.float32), high.to(tl.float32))\n\n\n@triton.jit\ndef _reciprocal(value):\n    return tl.div_rn(1.0, value)\n\n\n@triton.jit\ndef _pack_joined_bf16x2(values):\n    low, high = tl.split(values)\n    low = low.to(tl.uint16, bitcast=True).to(tl.uint32)\n    high = high.to(tl.uint16, bitcast=True).to(tl.uint32)\n    return low | high << 16\n\n\n@triton.jit\ndef _store_joined_bf16_pair(pointer, low_offset, high_offset, low, high):\n    tl.store(pointer + low_offset, _pack_joined_bf16x2(low), cache_modifier=\".wt\")\n    tl.store(pointer + high_offset, _pack_joined_bf16x2(high), cache_modifier=\".wt\")\n\n\n@triton.jit\ndef _packed_norm_rope(packed, weight, positions, cos_sin, token, head, eps: tl.constexpr):\n    lane = tl.arange(0, 64)\n    rotary_lane = lane < 16\n    word_low = tl.where(rotary_lane, lane, lane + 16)\n    word_high = tl.where(rotary_lane, lane + 16, lane + 64)\n    packed_base = token * 2560 + head * 512\n    source_words = (packed + packed_base).to(tl.pointer_type(tl.uint32))\n    source_low_0, source_low_1 = _unpack_bf16x2(tl.load(source_words + word_low))\n    source_high_0, source_high_1 = _unpack_bf16x2(tl.load(source_words + word_high))\n    source_low = tl.join(source_low_0, source_low_1)\n    source_high = tl.join(source_high_0, source_high_1)\n    weight_words = weight.to(tl.pointer_type(tl.uint32))\n    weight_low_0, weight_low_1 = _unpack_bf16x2(tl.load(weight_words + word_low))\n    weight_high_0, weight_high_1 = _unpack_bf16x2(tl.load(weight_words + word_high))\n    weight_low = tl.join(weight_low_0, weight_low_1)\n    weight_high = tl.join(weight_high_0, weight_high_1)\n    squared = tl.fma(source_low, source_low, source_high * source_high)\n    squared = tl.reshape(squared, (128,), can_reorder=True)\n    inverse_rms = tl.rsqrt(tl.sum(squared, axis=0) / 256.0 + eps)\n    low = source_low * inverse_rms\n    high = source_high * inverse_rms\n    normalized_low = tl.fma(low, weight_low, low).to(tl.bfloat16)\n    normalized_high = tl.fma(high, weight_high, high).to(tl.bfloat16)\n    positions_i32 = positions.to(tl.pointer_type(tl.int32))\n    position_0 = tl.load(positions_i32 + token * 2)\n    position_1 = tl.load(positions_i32 + 2 * POSITION_STRIDE_TL + token * 2)\n    position_2 = tl.load(positions_i32 + 4 * POSITION_STRIDE_TL + token * 2)\n    frequency_0 = lane * 2\n    frequency_1 = frequency_0 + 1\n    uses_axis_1_0 = 18724 >> lane & 1 != 0\n    uses_axis_2_0 = 9362 >> lane & 1 != 0\n    selected_0 = tl.where(\n        uses_axis_1_0, position_1, tl.where(uses_axis_2_0, position_2, position_0)\n    )\n    selected_1 = tl.where(\n        uses_axis_1_0, position_2, tl.where(uses_axis_2_0, position_0, position_1)\n    )\n    cosine_0 = tl.load(cos_sin + selected_0 * 64 + frequency_0, mask=rotary_lane, other=1.0).to(\n        tl.float32\n    )\n    cosine_1 = tl.load(cos_sin + selected_1 * 64 + frequency_1, mask=rotary_lane, other=1.0).to(\n        tl.float32\n    )\n    sine_0 = tl.load(cos_sin + selected_0 * 64 + 32 + frequency_0, mask=rotary_lane, other=0.0).to(\n        tl.float32\n    )\n    sine_1 = tl.load(cos_sin + selected_1 * 64 + 32 + frequency_1, mask=rotary_lane, other=0.0).to(\n        tl.float32\n    )\n    cosine = tl.join(cosine_0, cosine_1)\n    sine = tl.join(sine_0, sine_1)\n    low = normalized_low.to(tl.float32)\n    high = normalized_high.to(tl.float32)\n    result_low = tl.fma(-high, sine, low * cosine).to(tl.bfloat16)\n    result_high = tl.fma(low, sine, high * cosine).to(tl.bfloat16)\n    return (result_low, result_high, word_low, word_high)\n\n\n@triton.jit\ndef _pack_scaled_fp8x4(value_words, inverse_scale):\n    value_0 = (value_words & 65535).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    value_1 = (value_words >> 16 & 65535).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    value_2 = (value_words >> 32 & 65535).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    value_3 = (value_words >> 48).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    scaled_0 = _scale_to_bf16(value_0, inverse_scale)\n    scaled_1 = _scale_to_bf16(value_1, inverse_scale)\n    scaled_2 = _scale_to_bf16(value_2, inverse_scale)\n    scaled_3 = _scale_to_bf16(value_3, inverse_scale)\n    pair_0 = tl.join(scaled_0, scaled_2)\n    pair_1 = tl.join(scaled_1, scaled_3)\n    fp8 = tl.join(pair_0, pair_1).to(tl.float8e4nv)\n    pair_0, pair_1 = tl.split(fp8)\n    fp8_0, fp8_2 = tl.split(pair_0)\n    fp8_1, fp8_3 = tl.split(pair_1)\n    byte_0 = fp8_0.to(tl.uint8, bitcast=True).to(tl.uint32)\n    byte_1 = fp8_1.to(tl.uint8, bitcast=True).to(tl.uint32)\n    byte_2 = fp8_2.to(tl.uint8, bitcast=True).to(tl.uint32)\n    byte_3 = fp8_3.to(tl.uint8, bitcast=True).to(tl.uint32)\n    return byte_0 | byte_1 << 8 | byte_2 << 16 | byte_3 << 24\n"
+      }
+    ]
+  }
+}
