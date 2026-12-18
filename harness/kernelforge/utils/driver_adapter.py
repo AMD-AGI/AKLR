@@ -8,7 +8,8 @@ benchmark, and reads ``allclose:`` and ``median_ms:``. Correctness runs go to th
 scores the kernel as AKLR does, the mean over the workloads of the anchor's time over the kernel's, and reports it as
 ``median_ms = sum(anchor) / score``. With ``AKLR_FORGE_PAIRS`` set, the candidate is timed in pairs beside the kernel
 kept so far and judged by them (``timing.paired_keep``, against the noise ``noise_floor.json`` holds): a candidate
-kept reports the kept kernel's ``median_ms`` over the pairs' mean score, any other no less than that ``median_ms``.
+kept reports the kept kernel's ``median_ms`` over the pairs' mean score, any other no less than that ``median_ms``;
+when the loop has no time for the kept kernel (the start's benchmark failed), a candidate not kept reports none.
 
 Environment, set by ``kernelforge.utils.loop``: ``AKLR_FORGE_DRIVER`` (the AKLR driver), ``AKLR_FORGE_STATE`` (the folder of
 ``anchor.json``, ``bench.jsonl`` and the incumbent's checkouts), ``AKLR_FORGE_PAIRS``, ``AKLR_FORGE_TIMEOUT`` (seconds
@@ -115,7 +116,7 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
             target = checkout_tree(workspace, incumbent, state / "trees") / driver.name
             cases = time_once(target, warmup=args.warmup, iters=args.iters, timeout=timeout)
             record["timed"] = incumbent
-        elif pairs > 0 and incumbent and incumbent_ms > 0 and tree_of(workspace, incumbent) != record["tree"]:
+        elif pairs > 0 and incumbent and tree_of(workspace, incumbent) != record["tree"]:
             other = checkout_tree(workspace, incumbent, state / "trees") / driver.name
             run = {
                 "warmup": args.warmup,
@@ -129,7 +130,8 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
             record |= {"incumbent": incumbent, "incumbent_case_ms": verdict.pop("incumbent"), **verdict}
         else:
             cases = time_once(driver, warmup=args.warmup, iters=args.iters, timeout=timeout)
-        anchor = _anchor(state, cases)
+        # Without an anchor (the start's benchmark failed), the kept kernel the candidate was paired with is it.
+        anchor = _anchor(state, record.get("incumbent_case_ms") or cases)
         speedup = mean_case_speedup(anchor, cases)
     except (TimingError, ValueError) as error:
         print(f"kernelforge: {error}", file=sys.stderr)
@@ -139,10 +141,15 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
         with (state / "bench.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
         return 1
+    reported = None
     if "kept" in record:
-        # The engine keeps a time under the kept kernel's: only a candidate the pairs kept reports one.
+        # The engine keeps a time under the kept kernel's: only a candidate the pairs kept reports one. With no time for
+        # the kept kernel (the start's benchmark failed) the engine keeps any time, so a candidate not kept reports none.
         mean = statistics.fmean(record["scores"])
-        reported = incumbent_ms / (mean if record["kept"] else min(mean, 1.0))
+        if incumbent_ms > 0:
+            reported = incumbent_ms / (mean if record["kept"] else min(mean, 1.0))
+        elif record["kept"]:
+            reported = sum(record["incumbent_case_ms"].values()) / mean
         record["paired"] = (
             f"{len(record['scores'])} pairs beside the kept kernel, mean {mean:.4f}x, 95% lower bound "
             f"{record['lower']:.4f}x, needed {record['required']:.4f}x: {'kept' if record['kept'] else 'not kept'}"
@@ -157,6 +164,8 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
     if "paired" in record:
         print(f"paired: {record['paired']}")
     print(f"mean_case_speedup: {speedup:.6f}")
+    if reported is None:
+        return 1
     print(f"median_ms: {reported:.6f}")
     return 0
 

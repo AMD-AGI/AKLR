@@ -345,6 +345,36 @@ def test_a_round_that_rewrites_the_kept_kernel_s_checkout_times_nothing(workspac
     assert "was changed after it was made: kernel.py" in second["revert_reason"]
 
 
+def test_a_start_that_could_not_be_timed_keeps_only_what_the_pairs_keep(workspace: Path, monkeypatch, git, tmp_path):
+    """The start's benchmark fails before the first round and works after it: a slower candidate is not kept, and a
+    faster one is scored against the start."""
+    flag = tmp_path / "the_start_cannot_be_timed"
+    flag.touch()
+    (workspace / "kernel.py").write_text(
+        "import os, sys\n"
+        f"if '--bench-mode' in sys.argv and os.path.exists({str(flag)!r}):\n"
+        "    raise SystemExit('the start cannot be timed')\n"
+        'TIMES = {"m=8": 1.0, "m=16": 2.0}\nCORRECT = True\n'
+    )
+    git(workspace, "commit", "-qam", "a start timed only once the flag is gone")
+    kernels = ['TIMES = {"m=8": 1.2, "m=16": 2.4}\nCORRECT = True\n', FASTER]
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            flag.unlink(missing_ok=True)
+            Path(kernel_path).write_text(kernels.pop(0))
+            return "an edit"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    result = _result(ran.output)
+    assert result["kept"] == 1 and result["best"]["mean_case_speedup"] == pytest.approx(2.0)
+
+
 def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted):
     (workspace / ".stop").touch()
     ran = _start(workspace)
