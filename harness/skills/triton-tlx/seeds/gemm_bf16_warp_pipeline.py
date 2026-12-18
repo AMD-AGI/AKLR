@@ -2,9 +2,9 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """bf16 GEMM out = a @ b.T in TLX for every M: A and B tiles go into an LDS ring by async copies, and the K loop
-runs as an "mfma" and a "mem" warp-pipeline stage. A forge_task starting kernel for a plain gemm schema whose N and K
-are multiples of 64 (for example gemm_n256_k4096). Rows past M are masked, so small M runs the same TLX kernel with a
-smaller tile."""
+runs as an "mfma" and a "mem" warp-pipeline stage. A forge_task starting kernel for a plain gemm schema whose N is a
+multiple of 64 and whose K is a multiple of 64 and at least 192 (for example gemm_n256_k4096). Rows past M are
+masked, so small M runs the same TLX kernel with a smaller tile."""
 
 import triton
 import triton.language as tl
@@ -74,6 +74,11 @@ def _gemm(
 def run(*, a, b, trans_b, bias, out_dtype, out):
     m, k = a.shape
     n = b.shape[0]
+    num_buffers = 3
+    # The prologue fills every slot with its own K tile.
+    assert k % 64 == 0 and k // 64 >= num_buffers, (
+        f"K={k}: this kernel needs K a multiple of 64 and at least {64 * num_buffers}"
+    )
     block_m = 16 if m <= 16 else 64 if m <= 64 else 128
     # num_stages=1 keeps Triton's own pipeliner off: the explicit stages pipeline the loop. Eight warps form the two
     # wave groups that the warp-pipeline pass staggers.
@@ -87,7 +92,7 @@ def run(*, a, b, trans_b, bias, out_dtype, out):
         BLOCK_M=block_m,
         BLOCK_N=64,
         BLOCK_K=64,
-        NUM_BUFFERS=3,
+        NUM_BUFFERS=num_buffers,
         num_warps=8,
         num_stages=1,
     )
