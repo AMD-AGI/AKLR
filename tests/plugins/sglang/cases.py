@@ -2412,4 +2412,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's Gemma RMSNorm shrunk: 4 rows of 256, alone and after the residual add
+    PointSpec(
+        contract_id="gemma_rmsnorm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="gemma_fused_add_rmsnorm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={
+            "x": "bfloat16",
+            "residual": "bfloat16",
+            "weight": "bfloat16",
+            "normalized": "bfloat16",
+            "residual_out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
