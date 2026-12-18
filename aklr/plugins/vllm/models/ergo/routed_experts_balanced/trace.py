@@ -3,8 +3,8 @@
 
 """How a serving trace's captured routes become ``ergo_routed_experts_balanced`` calls (``aklr.core.validation.
 traces``): the header's ``routes`` (``ergo_routed_experts``' trace.py), each captured call one call of the group, its
-``topk_ids`` the group's ids as every rank gets them, its replica table one of ``heat4.py``'s, the captured calls of a
-row count taking the layers' tables in turn (the trace keeps no call's layer)."""
+``topk_ids`` the group's ids as every rank gets them, its replica table its layer's (the header's ``layers``:
+``heat4.py``'s table of that decoder layer)."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ class ErgoRoutedExpertsBalancedTrace(TraceOp, name="ergo_routed_experts_balanced
 
     def calls(self, header, steps) -> Iterator[dict[str, Any]]:
         for rows, captured in header["routes"].items():
-            for k, ids in enumerate(captured):
-                rep_ids = heat4.REP_IDS[k % len(heat4.REP_IDS)]
+            for ids, layer in zip(captured, header["layers"][rows], strict=True):
+                rep_ids = heat4.REP_IDS[layer - 1]
                 yield {"axes": {"n_tokens": int(rows)}, "topk": header["topk"], "ids": ids, "rep_ids": rep_ids}
 
     def work(self, call) -> int:
