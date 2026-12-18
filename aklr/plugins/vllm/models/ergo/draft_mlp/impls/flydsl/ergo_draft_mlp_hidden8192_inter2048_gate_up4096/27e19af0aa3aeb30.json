@@ -112,6 +112,22 @@
   "workloads": [
     {
       "axes": {
+        "n_rows": 6
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 12
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
         "n_rows": 24
       },
       "scalars": {
