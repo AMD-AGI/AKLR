@@ -6,6 +6,7 @@ before sglang serves, so that no kernel compiles at a request; on toy gemm kerne
 hook registry and the schema files stood in."""
 
 import logging
+import math
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -144,14 +145,124 @@ def test_the_largest_rows_of_all_ops_run_first(served, monkeypatch):
     assert (report.warmed, report.left) == (3, 2)
 
 
-def test_a_point_larger_than_the_scratch_budget_is_left(served):
+def test_a_point_larger_than_the_scratch_budget_is_left_and_named(served, caplog):
     wide, _ = served.schemas
     observation = prewarm.Observation(served.registry)
     served.dispatcher.dispatch(call_at(wide, 4))
-    # a 32-row call's inputs: a 32 x 128 and b 16 x 128 in bf16
-    report = prewarm.run(observation, device=CPU, seconds=60, scratch_bytes=(32 * 128 + 16 * 128) * 2 - 1)
+    # a 32-row call's inputs, a 32 x 128 and b 16 x 128 in bf16, and the draw of a, 8 bytes a value
+    budget = (32 * 128 + 16 * 128) * 2 + 32 * 128 * 8
+    with caplog.at_level(logging.WARNING, logger=prewarm.__name__):
+        report = prewarm.run(observation, device=CPU, seconds=60, scratch_bytes=budget - 1)
     assert served.rows(wide) == [4, 8]
     assert (report.warmed, report.left) == (1, 1)
+    # named, with what it takes and what it may take
+    (line,) = [r.getMessage() for r in caplog.records if "over the scratch budget" in r.getMessage()]
+    assert wide.name in line
+    assert "'m': 32" in line
+    assert f"{budget} bytes" in line
+    assert f"{budget - 1} bytes" in line
+
+
+# sparse MLA's verify step, the inputs of each call listed
+SPARSE_KERNEL = (
+    "CALLS = []\n\n\ndef run(*, q, kv_cache, topk_indices, output, **_):\n"
+    "    CALLS.append((q, kv_cache, topk_indices))\n    output.zero_()\n"
+)
+
+
+@pytest.fixture
+def sparse(default_dispatchers, builder_registry, monkeypatch):
+    """sparse_mla_verify@1.0 serving 4 and 32 tokens on a 512-row pool (8 heads, 576 bytes a row, top-128), asked
+    for at 5 tokens. ``calls``: the inputs its kernel got; ``draws``: the bytes of each of torch's random draws, at
+    the 8 bytes a value the bound counts."""
+    case = OpCase.of("sparse_mla_verify@1.0")
+    contract, point = case.contract, case.point
+    points = [point.model_copy(update={"axes": {**point.axes, "n_tokens": n}}) for n in (4, 32)]
+    schema = contract.narrow(
+        point,
+        workloads=[contract.workload_for(p, {}) for p in points],
+        kernel={
+            "language": "triton",
+            "targets": [KERNEL_TARGET],
+            "entry_point": "kernel.py::run",
+            "sources": [{"path": "kernel.py", "content": SPARSE_KERNEL}],
+        },
+    )
+    dispatcher = default_dispatchers.dispatcher(contract)
+    runnable = builder_registry.build(schema)
+    dispatcher.set_table(
+        DispatchTable.from_schemas(contract, CPU, [(schema, runnable, schema.workloads)], min_speedup=0)
+    )
+    monkeypatch.setattr(prewarm, "read_schemas", lambda op_package: (schema,))
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    draws = []
+    for name, shape_at in (("randint", 2), ("randn", 0)):
+        draw = getattr(torch, name)
+
+        def recorded(*args, _draw=draw, _shape_at=shape_at, **kwargs):
+            draws.append(math.prod(args[_shape_at]) * 8)
+            return _draw(*args, **kwargs)
+
+        monkeypatch.setattr(torch, name, recorded)
+    observation = prewarm.Observation(default_dispatchers)
+    asked = OpCase(point.model_copy(update={"axes": {**point.axes, "n_tokens": 5}}))
+    assert dispatcher.fallback_reason(asked.call(asked.inputs())) is FallbackReason.NO_WORKLOAD
+    draws.clear()
+    calls = sys.modules[runnable.metadata.misc["module_name"]].CALLS
+    return SimpleNamespace(observation=observation, schema=schema, calls=calls, draws=draws)
+
+
+def test_no_draw_takes_more_than_the_draw_bound(sparse):
+    # the contract's own draws at 32 tokens: 32 x 512 int64 keys for the top-k (131072 bytes), 512 x 576 and
+    # 32 x 8 x 576 f32 for the pool and the queries
+    report = prewarm.run(sparse.observation, device=CPU, seconds=60, draw_bytes=65536)
+    assert (report.warmed, report.failed, report.left) == (2, 0, 0)
+    assert max(sparse.draws) <= 65536
+    # the 32-token call: the Point's shapes and dtypes, every index a slot of the pool or -1, a row's distinct
+    q, kv_cache, topk_indices = next(call for call in sparse.calls if call[0].shape[0] == 32)
+    assert (q.shape, q.dtype) == ((32, 8, 576), torch.float8_e4m3fn)
+    assert (kv_cache.shape, kv_cache.dtype) == ((512, 576), torch.float8_e4m3fn)
+    assert (topk_indices.shape, topk_indices.dtype) == ((32, 128), torch.int32)
+    assert -1 <= int(topk_indices.min()) and int(topk_indices.max()) <= 511
+    ordered = topk_indices.sort(dim=-1).values
+    assert bool((ordered[:, 1:] != ordered[:, :-1]).all())
+
+
+def test_a_point_whose_smallest_draw_is_over_the_scratch_budget_is_left_and_named(sparse, caplog):
+    # a query row is 8 x 576 values: its draw alone is 36864 bytes, and no smaller draw makes a row
+    with caplog.at_level(logging.WARNING, logger=prewarm.__name__):
+        report = prewarm.run(sparse.observation, device=CPU, seconds=60, scratch_bytes=30000, draw_bytes=4096)
+    assert (report.warmed, report.failed, report.left) == (0, 0, 2)
+    assert sparse.calls == []
+    assert sparse.draws == []
+    named = [r.getMessage() for r in caplog.records if "over the scratch budget" in r.getMessage()]
+    assert len(named) == 2
+    assert all(sparse.schema.name in line for line in named)
+    assert sorted(line.split(" at ")[1].split(" is left")[0] for line in named) == [
+        "{'n_tokens': 32, 'n_slots': 512}",
+        "{'n_tokens': 4, 'n_slots': 512}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("after", "said"),
+    [
+        (40 * 2**30, "free device memory 40.00 GiB before and after"),
+        (25 * 2**30, "15.00 GiB of the device's memory did not come back"),
+    ],
+)
+def test_the_free_device_memory_before_and_after_is_logged(served, monkeypatch, caplog, after, said):
+    wide, _ = served.schemas
+    free = iter((40 * 2**30, after))
+    monkeypatch.setattr(prewarm, "free_bytes", lambda device: next(free))
+    observation = prewarm.Observation(served.registry)
+    served.dispatcher.dispatch(call_at(wide, 4))
+    with caplog.at_level(logging.WARNING, logger=prewarm.__name__):
+        report = prewarm.run(observation, device=CPU, seconds=60)
+    assert (report.free_before, report.free_after) == (40 * 2**30, after)
+    assert said in caplog.text
+    # half of what was free is the scratch budget: both Points fit it
+    assert report.warmed == 2
 
 
 def test_a_kernel_that_fails_is_logged_and_the_rest_still_runs(

@@ -12,11 +12,14 @@ Between AKLR's start and the end of sglang's engine init (``ENGINE_INIT``) each 
 is asked for, served or not (``Observation``). A scenario, a Point without its var axes, that was asked for is one
 the loaded model reaches; the other schemas are other models'. At the end of engine init, on every rank, each served
 Point of such a scenario that no call ran yet runs once on inputs drawn from its contract (``run``): the kernel
-alone, outputs dropped. Dispatch is left as it was: the tables sglang's start set, no Point marked as run, nothing
+alone, outputs dropped. The contract's own draw of an input can take many times the input (int64 keys or f32
+values before the cast; a row of distinct slots takes a key per slot of the pool), so an input whose draw is over
+``DRAW_BYTES`` is drawn as a few rows and repeated: a kernel compiles for shapes and dtypes, and every row stays
+one the contract draws. Dispatch is left as it was: the tables sglang's start set, no Point marked as run, nothing
 counted or traced.
 
-Not run: an op ranks call together (``ranks``), which cannot run on one rank alone; a Point whose inputs do not fit
-the scratch budget; what is left when ``AKLR_PREWARM_SECONDS`` are over (0 or less: no prewarm at all). The Points
+Not run: an op ranks call together (``ranks``), which cannot run on one rank alone; a Point whose inputs and their
+largest draw do not fit the scratch budget, named in the log; what is left when ``AKLR_PREWARM_SECONDS`` are over (0 or less: no prewarm at all). The Points
 run from the largest rows down, so what the seconds leave are the smallest rows."""
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ import dataclasses
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import torch
@@ -41,7 +44,17 @@ if TYPE_CHECKING:
     from aklr.core.contract.spec import WorkloadSpec
     from aklr.core.runtime.dispatch import DispatchTable, KernelDispatcher
 
-__all__ = ["ENGINE_INIT", "Observation", "Report", "current_device", "install", "read_schemas", "run"]
+__all__ = [
+    "DRAW_BYTES",
+    "ENGINE_INIT",
+    "Observation",
+    "Report",
+    "current_device",
+    "free_bytes",
+    "install",
+    "read_schemas",
+    "run",
+]
 
 _LOGGER = logging.getLogger(__name__)
 # a rank's scheduler builds its models, captures their graphs and runs sglang's own warm-ups in it, and tells the
@@ -49,16 +62,28 @@ _LOGGER = logging.getLogger(__name__)
 ENGINE_INIT = "sglang.srt.managers.scheduler.Scheduler.__init__"
 # of the device memory free at the end of engine init, the share one Point's scratch inputs may take
 _SCRATCH_SHARE = 0.5
+# the device memory one input's draw may take; above it the input is drawn as rows and repeated
+DRAW_BYTES = 2**28
+# the distributions that draw each row along the first dim by itself: rows of one draw repeated are rows of the
+# contract still
+_ROW_DRAWN = frozenset({"finite", "int_range", "log_uniform", "lecun_normal"})
+# torch draws int64 or f32 and the distribution casts: at most this many bytes a drawn value
+_DRAWN_VALUE_BYTES = 8
+# free device memory within this of what it was is the same (the allocator's own blocks)
+_FREE_SLACK_BYTES = 2**26
 
 
 @dataclasses.dataclass
 class Report:
-    """What one ``run`` did: Points run, Points whose kernel raised, Points not run (time or scratch budget)."""
+    """What one ``run`` did: Points run, Points whose kernel raised, Points not run (time or scratch budget), and
+    the device's free memory before and after (``None`` on the CPU)."""
 
     warmed: int = 0
     failed: int = 0
     left: int = 0
     seconds: float = 0.0
+    free_before: int | None = None
+    free_after: int | None = None
 
 
 class Observation:
@@ -118,18 +143,34 @@ def current_device() -> torch.device:
     return torch.device("cuda", torch.cuda.current_device())
 
 
+def free_bytes(device: torch.device) -> int | None:
+    """The free memory of ``device``, as its driver counts it; ``None`` on the CPU."""
+    if device.type != "cuda":
+        return None
+    return torch.cuda.mem_get_info(device)[0]
+
+
 def run(
-    observation: Observation, *, device: torch.device, seconds: float, scratch_bytes: int | None = None
+    observation: Observation,
+    *,
+    device: torch.device,
+    seconds: float,
+    scratch_bytes: int | None = None,
+    draw_bytes: int = DRAW_BYTES,
 ) -> Report:
     """Stop ``observation`` and run, once each, the served Points of the scenarios it saw asked for that no call
-    ran yet, for at most ``seconds``; a Point whose inputs take more than ``scratch_bytes`` (``None``: half of the
-    device's free memory, no bound on the CPU), or that the device has no memory for, is left. Never raises for a kernel: its error is logged."""
+    ran yet, for at most ``seconds``. An input whose draw takes more than ``draw_bytes`` is drawn as rows and
+    repeated. A Point whose inputs and their largest draw take more than ``scratch_bytes`` (``None``: half of the
+    device's free memory, no bound on the CPU) is left and named in the log; one the device has no memory for is
+    left. The device's free memory before and after is logged, and what did not come back. Never raises for a
+    kernel: its error is logged."""
     observation.stop()
     report = Report()
     start = time.monotonic()
     is_cuda = device.type == "cuda"
-    if scratch_bytes is None and is_cuda:
-        scratch_bytes = int(torch.cuda.mem_get_info(device)[0] * _SCRATCH_SHARE)
+    report.free_before = free_bytes(device)
+    if scratch_bytes is None and report.free_before is not None:
+        scratch_bytes = int(report.free_before * _SCRATCH_SHARE)
     dispatchers = observation.registry.dispatchers()
     served: dict[str, list[float]] = {}  # by contract id: Points run, their seconds
     todo = []
@@ -150,7 +191,7 @@ def run(
             continue
         point_start = time.monotonic()
         try:
-            ran = _run_point(table, schema, workload, key, device, scratch_bytes)
+            needed = _run_point(table, schema, workload, key, device, scratch_bytes, draw_bytes)
             if is_cuda:
                 # a launch's fault shows here, at its Point, and the next Point's scratch is not this one's
                 torch.cuda.synchronize(device)
@@ -165,17 +206,26 @@ def run(
                 "aklr prewarm: %s at %s failed: %s: %s", schema.name, workload.axes, type(e).__name__, e
             )
             continue
-        if ran:
+        if needed is None:
             report.warmed += 1
             count = served.setdefault(contract_id, [0, 0.0])
             count[0] += 1
             count[1] += time.monotonic() - point_start
         else:
             report.left += 1
+            _LOGGER.warning(
+                "aklr prewarm: %s at %s is left, over the scratch budget: its inputs and their largest draw take"
+                " %d bytes of the %d bytes a Point may take",
+                schema.name,
+                workload.axes,
+                needed,
+                scratch_bytes,
+            )
     observation.asked.clear()
     if is_cuda:
         # the scratch goes back to the device: sglang sized its pools before
         torch.cuda.empty_cache()
+    report.free_after = free_bytes(device)
     report.seconds = time.monotonic() - start
     # a warning, so that the line shows at any sglang log level
     _LOGGER.warning(
@@ -190,6 +240,21 @@ def run(
         if report.left
         else "",
     )
+    if report.free_before is not None and report.free_after is not None:
+        missing = report.free_before - report.free_after
+        if missing > _FREE_SLACK_BYTES:
+            # sglang sized its pools on what was free before: what the prewarm keeps, a request finds taken
+            _LOGGER.warning(
+                "aklr prewarm: %.2f GiB of the device's memory did not come back: %.2f GiB free before,"
+                " %.2f GiB after",
+                missing / 2**30,
+                report.free_before / 2**30,
+                report.free_after / 2**30,
+            )
+        else:
+            _LOGGER.warning(
+                "aklr prewarm: free device memory %.2f GiB before and after", report.free_before / 2**30
+            )
     return report
 
 
@@ -222,6 +287,46 @@ def _points(
     return points
 
 
+def _draw_bytes(distribution: Mapping[str, Any], dims: Sequence[int]) -> int:
+    """The device memory the contract's own draw of an input of ``dims`` takes: a drawn value's bytes each, and
+    for a row of distinct integers a key for each integer of the range."""
+    values = math.prod(dims)
+    if distribution.get("kind") == "int_range" and distribution.get("distinct") and dims:
+        values = max(values, values // dims[-1] * (distribution["hi"] - distribution["lo"] + 1))
+    return values * _DRAWN_VALUE_BYTES
+
+
+def _draw_plan(
+    schema_json: Mapping[str, Any],
+    workload_json: Mapping[str, Any],
+    distributions: Mapping[str, Mapping[str, Any]],
+    draw_bytes: int,
+) -> tuple[dict[str, tuple[int, int]], int]:
+    """How each drawn input of the Point is drawn within ``draw_bytes``: by input drawn as rows, (its rows, the
+    rows of one draw), and the bytes the largest draw takes. An input drawn whole is not in the plan; one whose
+    distribution does not draw row by row, or whose single row is over ``draw_bytes``, keeps what it takes."""
+    axes = schema_json["axes"]
+    symbols = {
+        name: axis["expr"] if axis["kind"] == "derived" else axis["lo"]
+        for name, axis in axes.items()
+        if axis["kind"] == "derived" or not axis["is_var"]
+    }
+    symbols.update(workload_json["axes"])
+    rows_drawn: dict[str, tuple[int, int]] = {}
+    largest = 0
+    for name, distribution in distributions.items():
+        dims = [d if isinstance(d, int) else symbols[d] for d in schema_json["inputs"][name]["shape"]]
+        taken = _draw_bytes(distribution, dims)
+        if taken > draw_bytes and distribution.get("kind") in _ROW_DRAWN and dims and dims[0] > 1:
+            a_row = _draw_bytes(distribution, [1, *dims[1:]])
+            rows = min(dims[0], max(1, draw_bytes // a_row))
+            if rows < dims[0]:
+                rows_drawn[name] = (dims[0], rows)
+                taken = rows * a_row
+        largest = max(largest, taken)
+    return rows_drawn, largest
+
+
 def _run_point(
     table: DispatchTable,
     schema: OpContract,
@@ -229,9 +334,12 @@ def _run_point(
     match: FastKey,
     device: torch.device,
     scratch_bytes: int | None,
-) -> bool:
+    draw_bytes: int,
+) -> int | None:
     """Run ``table``'s kernel of ``match`` once on inputs drawn from the contract's distributions, stored in the
-    schema's layout (a validation trial's call); False if they take more than ``scratch_bytes``."""
+    schema's layout (a validation trial's call), an input whose draw is over ``draw_bytes`` as rows of one draw
+    repeated. ``None`` when it ran; not run, the bytes its inputs and their largest draw take, when they are more
+    than ``scratch_bytes``."""
     contract = ContractRegistry.default().get(schema.contract_id)
     point = schema.point_with_contract_id(workload.axes, contract.contract_id)
     distributions = schema.distributions_at(point)
@@ -242,13 +350,27 @@ def _run_point(
         // 8
         for name in distributions
     )
-    if scratch_bytes is not None and input_bytes > scratch_bytes:
-        return False
     schema_json = schema.model_dump(mode="json", exclude={"kernel", "workloads"})
     workload_json = workload.model_dump(mode="json")
+    rows_drawn, largest_draw = _draw_plan(schema_json, workload_json, distributions, draw_bytes)
+    if scratch_bytes is not None and input_bytes + largest_draw > scratch_bytes:
+        return input_bytes + largest_draw
+    if rows_drawn:
+        # the same inputs at the rows one draw makes: a shape's literal dims stand as they are
+        inputs_json = dict(schema_json["inputs"])
+        for name, (_, rows) in rows_drawn.items():
+            inputs_json[name] = {**inputs_json[name], "shape": [rows, *inputs_json[name]["shape"][1:]]}
+        schema_drawn = {**schema_json, "inputs": inputs_json}
+    else:
+        schema_drawn = schema_json
     drawn = semantics.row_major_inputs(
-        schema_json, workload_json, distributions, input_set="prewarm", device=str(device)
+        schema_drawn, workload_json, distributions, input_set="prewarm", device=str(device)
     )
+    for name, (full, rows) in rows_drawn.items():
+        one = drawn[name]
+        if one.shape[0] != rows:
+            raise RuntimeError(f"{name} drawn at {rows} rows is stored as {tuple(one.shape)}")
+        drawn[name] = one.repeat(-(-full // rows), *([1] * (one.ndim - 1)))[:full]
     call = {param.name: param.default for param in contract.api_params}
     call.update(semantics.stored_inputs(schema_json, drawn, device=str(device)))
     call.update(workload_json.get("scalars", {}))
@@ -270,7 +392,7 @@ def _run_point(
         raise RuntimeError(f"the drawn call is not the Point: its key is {key}")
     table.alloc_outputs(key, call)
     table.runnables[match](**call)
-    return True
+    return None
 
 
 def install() -> None:
