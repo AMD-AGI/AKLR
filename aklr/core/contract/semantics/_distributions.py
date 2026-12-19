@@ -616,6 +616,67 @@ class DrawnIntRangeDistribution(Distribution):
         return bool(((tensor >= self.lo) & (tensor <= self.hi)).all())
 
 
+class PaddedTopkDistribution(Distribution):
+    """Integers in [lo, hi], each row along the last dim either distinct or all ``pad``: the
+    routes of a batch padded to a captured size, whose padding rows an engine fills with one id
+    (sglang: expert 0 in every slot). Drawn as IntRangeDistribution's distinct rows, the last
+    quarter of the rows padded."""
+
+    kind: Literal["padded_topk"] = "padded_topk"
+    lo: str | int
+    hi: str | int
+    pad: str | int
+    expr_fields = ("lo", "hi", "pad")
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=self.lo, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        rows = IntRangeDistribution(lo=self.lo, hi=self.hi, distinct=True)
+        ids = rows.sample(shape, dtype, generator).reshape(-1, shape[-1])
+        if padded := ids.shape[0] // 4:
+            ids[-padded:] = self.pad
+        return ids.reshape(shape)
+
+    def contains(self, tensor, dtype):
+        if not self.lo <= self.pad <= self.hi:
+            return False
+        if not bool(((tensor >= self.lo) & (tensor <= self.hi)).all()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        distinct = (ordered[..., 1:] != ordered[..., :-1]).all(dim=-1)
+        return bool((distinct | (tensor == self.pad).all(dim=-1)).all())
+
+
+class PaddedLogUniformDistribution(Distribution):
+    """Finite positive values, each row along the last dim either all positive or all 0: the
+    weights of the routes PaddedTopkDistribution describes, 0 on a padding row. Drawn as
+    LogUniformDistribution, the last quarter of the rows zeroed: the rows PaddedTopkDistribution
+    pads."""
+
+    kind: Literal["padded_log_uniform"] = "padded_log_uniform"
+    log2_lo: str | int | float
+    log2_hi: str | int | float
+    expr_fields = ("log2_lo", "log2_hi")
+
+    def accepts_dtype(self, dtype):
+        if DTYPE_TRAITS[dtype].decoding["kind"] != "cast":
+            return False
+        return LogUniformDistribution(log2_lo=self.log2_lo, log2_hi=self.log2_hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        rows = LogUniformDistribution(log2_lo=self.log2_lo, log2_hi=self.log2_hi)
+        weights = rows.sample(shape, dtype, generator).reshape(-1, shape[-1])
+        if padded := weights.shape[0] // 4:
+            weights[-padded:] = 0
+        return weights.reshape(shape)
+
+    def contains(self, tensor, dtype):
+        decoded = to_float32(tensor, dtype)
+        positive = (decoded.isfinite() & (decoded > 0)).all(dim=-1)
+        return bool((positive | (decoded == 0).all(dim=-1)).all())
+
+
 class PackedRequestRowsDistribution(Distribution):
     """One field of a packed prefill batch's rows, the new tokens of requests whose
     compressed keys (one per ``ratio`` tokens) lie packed in request order among ``keys``:
@@ -984,6 +1045,8 @@ DistributionUnion = Annotated[
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
+    | PaddedTopkDistribution
+    | PaddedLogUniformDistribution
     | PackedRequestRowsDistribution
     | VerifyBatchDistribution,
     Field(discriminator="kind"),

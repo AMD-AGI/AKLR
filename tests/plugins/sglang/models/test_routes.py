@@ -16,6 +16,7 @@ import torch
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.layers.moe_fp8_experts import api as moe_fp8_experts
 from aklr.plugins.sglang.layers.moe_topk import api as moe_topk
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.forward_mla_rocm import api as forward_mla_rocm
@@ -88,6 +89,173 @@ def test_a_deepseek_v2_moe_whose_output_sum_is_left_stays_on_sglang(moe_checks):
         is FallbackReason.OUT_OF_CONTRACT
     )
     assert moe_checks == []
+
+
+class Fp8MoEMethod:
+    """sglang's fp8 MoE method, by its name: experts at a scale per 128 x 128 block on ``backend``'s runner."""
+
+    block_quant, use_mxfp8, is_fp4_expert, weight_block_size = True, False, False, [128, 128]
+
+    def __init__(self, backend="aiter"):
+        self.runner = SimpleNamespace(runner_backend=SimpleNamespace(is_aiter=lambda: backend == "aiter"))
+
+
+def fp8_linear(rows, columns, **fields):
+    """An fp8 linear of sglang's with a scale per 128 x 128 block, as a shared expert holds its two."""
+    weight = torch.zeros(rows, columns, dtype=torch.float8_e4m3fn)
+    return SimpleNamespace(weight=weight, weight_scale_inv=torch.ones(1, 1), bias=None, **fields)
+
+
+# an experts' call as the runner's route asks whether a shard is offered it (tensors left out)
+EXPERTS_CALL = dict.fromkeys(
+    ("hidden_states", "topk_weights", "topk_ids", "w1", "w1_scale", "w2", "w2_scale"), "experts"
+) | {"swiglu_limit": 10.0}
+
+
+class FlashMoe:
+    """DeepseekV2MoE as GLM-5.3-Flash holds it at TP4 + EP4 (sizes shrunk): the shared expert apart
+    from the routed ones, a shard of it on each rank. ``adds_shard``: the experts' call adds the
+    shard a block offers it, as the runner's route does where its op serves the call."""
+
+    def __init__(self, adds_shard):
+        self.adds_shard, self.calls, self.shared_runs = adds_shard, [], 0
+        self.shared_experts = SimpleNamespace(
+            gate_up_proj=fp8_linear(4, 8),
+            down_proj=fp8_linear(8, 2, reduce_results=False),
+            swiglu_limit=10.0,
+            is_replicated=False,
+        )
+        self.experts = SimpleNamespace(quant_method=Fp8MoEMethod())
+        self.num_fused_shared_experts = 0
+        self._fuse_shared_experts_inside_sbo = False
+        self._shared_expert_tp1 = False
+        self.routed_scaling_factor_fused_in_topk = True
+        self.reduce_results = True
+
+        self.quantizes_once = False
+
+    def _moe_quant_once_enabled(self):
+        return self.quantizes_once
+
+    def run_shared_expert(self, how):
+        """Another way sglang runs a block's shared expert: inside the experts' dispatch, replicated
+        on every rank; or an sglang that has no replicated shared expert."""
+        if how == "inside_dispatch":
+            self._fuse_shared_experts_inside_sbo = True
+        elif how == "replicated":
+            self._shared_expert_tp1 = True
+        else:
+            del self._shared_expert_tp1
+
+    def forward_normal(self, hidden_states, *args, **kwargs):
+        """sglang's own, entered again by the route: the router, the top-k and the experts' call."""
+        self.calls.append((args, kwargs))
+        offered = moe_fp8_experts.shared_expert_arguments(EXPERTS_CALL)
+        self.offered = offered and offered[1]
+        if offered is not None and self.adds_shard:
+            offered[0].taken = True
+        return SimpleNamespace(routed=torch.ones_like(hidden_states), shared=None)
+
+    def _forward_shared_experts(self, hidden_states, allocator=None):
+        self.shared_runs += 1
+        return torch.full_like(hidden_states, 2.0)
+
+
+@pytest.fixture
+def flash_block(monkeypatch):
+    """sglang around GLM-5.3-Flash's MoE block in a padded decode batch: the forward context's
+    padding bound, and an all-reduce over four ranks holding the same."""
+    forward_context(monkeypatch, padding_bound(torch.tensor([3])))
+    moe = ModuleType("sglang.srt.layers.moe")
+    moe.post_experts_all_reduce = lambda out: out * 4
+    monkeypatch.setitem(sys.modules, moe.__name__, moe)
+
+
+@pytest.mark.parametrize(
+    ("adds_shard", "summed"), [(True, 4.0), (False, 12.0)], ids=["the_call_adds_it", "the_call_declines"]
+)
+def test_a_deepseek_v2_moe_offers_its_shared_expert_s_shard_to_its_experts_call(
+    flash_block, adds_shard, summed
+):
+    """sglang's own forward runs the router, the top-k and the experts without the shared expert;
+    a shard the experts' call did not add is run and added as sglang does, before the all-reduce."""
+    block, rows, allocator = FlashMoe(adds_shard), torch.zeros(4, 8), object()
+
+    out = DEEPSEEK_V2_MOE(block, rows, allocator, None, "global ids")
+
+    assert block.calls == [
+        ((allocator, None, "global ids"), {"skip_shared_experts": True, "return_moe_output": True})
+    ]
+    assert block.offered == EXPERTS_CALL | {
+        "shared_w1": block.shared_experts.gate_up_proj.weight,
+        "shared_w1_scale": block.shared_experts.gate_up_proj.weight_scale_inv,
+        "shared_w2": block.shared_experts.down_proj.weight,
+        "shared_w2_scale": block.shared_experts.down_proj.weight_scale_inv,
+    }
+    assert torch.equal(out, torch.full((4, 8), summed))
+    assert block.shared_runs == (0 if adds_shard else 1)
+    assert moe_fp8_experts.shared_expert_arguments(EXPERTS_CALL) is None
+
+
+def test_a_deepseek_v2_moe_whose_ranks_a_later_step_sums_returns_its_share(flash_block):
+    block = FlashMoe(adds_shard=True)
+    block.reduce_results = False
+
+    assert torch.equal(DEEPSEEK_V2_MOE(block, torch.zeros(4, 8)), torch.ones(4, 8))
+
+
+def bf16_shard(block):
+    block.shared_experts.gate_up_proj.weight = torch.zeros(4, 8, dtype=torch.bfloat16)
+
+
+NO_SHARD = {
+    "no_shared_expert": lambda b: setattr(b, "shared_experts", None),
+    "a_fused_shared_expert": lambda b: setattr(b, "num_fused_shared_experts", 1),
+    "a_shared_expert_run_inside_the_dispatch": lambda b: b.run_shared_expert("inside_dispatch"),
+    "a_replicated_shared_expert": lambda b: b.run_shared_expert("replicated"),
+    "a_routed_scale_applied_after_the_experts": lambda b: setattr(
+        b, "routed_scaling_factor_fused_in_topk", False
+    ),
+    "rows_quantized_once_for_both": lambda b: setattr(b, "quantizes_once", True),
+    "an_sglang_without_the_replicated_shared_expert": lambda b: b.run_shared_expert("as_an_older_sglang"),
+    # a runner told to compute in place writes the rows the shared expert has yet to read
+    "experts_on_another_runner": lambda b: setattr(b.experts, "quant_method", Fp8MoEMethod("triton")),
+    "experts_of_another_format": lambda b: setattr(b.experts, "quant_method", object()),
+    "no_clamp": lambda b: setattr(b.shared_experts, "swiglu_limit", None),
+    "a_bf16_shard": bf16_shard,
+    "no_block_scale": lambda b: delattr(b.shared_experts.down_proj, "weight_scale_inv"),
+    "a_bias": lambda b: setattr(b.shared_experts.down_proj, "bias", torch.zeros(8)),
+    "a_down_projection_that_sums_the_ranks": lambda b: setattr(
+        b.shared_experts.down_proj, "reduce_results", True
+    ),
+}
+
+
+@pytest.mark.parametrize("change", NO_SHARD.values(), ids=NO_SHARD.keys())
+def test_a_deepseek_v2_moe_without_a_shard_the_experts_call_could_add_stays_on_sglang(flash_block, change):
+    block = FlashMoe(adds_shard=True)
+    change(block)
+
+    assert DEEPSEEK_V2_MOE(block, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
+    assert block.calls == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "asked"),
+    [
+        (4, {"skip_shared_experts": True}),
+        (4, {"use_vision_topk": True}),
+        (4, {"return_moe_output": True}),
+        (4, {"leave_output_sum": True}),
+        (0, {}),
+    ],
+    ids=["no_shared_expert_asked", "vision_topk", "moe_output_asked", "output_sum_left", "no_rows"],
+)
+def test_a_deepseek_v2_moe_asked_for_another_forward_offers_no_shard(flash_block, rows, asked):
+    block = FlashMoe(adds_shard=True)
+
+    assert DEEPSEEK_V2_MOE(block, torch.zeros(rows, 8), **asked) is FallbackReason.OUT_OF_CONTRACT
+    assert block.calls == []
 
 
 @pytest.mark.parametrize(

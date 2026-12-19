@@ -9,13 +9,18 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version
 from aklr.plugins.sglang.layers.dsa_backend.api import dcp_size, dsa_sparse_mla_decode, dsa_sparse_mla_prefill
 from aklr.plugins.sglang.layers.sparse_mla import dsv4_decode_route  # noqa: F401
-from aklr.plugins.sglang.layers.sparse_mla.contract import DSV4_SPARSE_DECODE, ROPE_DIM, SPARSE_MLA_VERIFY
+from aklr.plugins.sglang.layers.sparse_mla.contract import (
+    DSV4_SPARSE_DECODE,
+    ROPE_DIM,
+    ROPE_DIMS,
+    SPARSE_MLA_VERIFY,
+)
 
 __all__ = ["dsv4_sparse_decode", "sparse_mla_verify", "triton_sparse_mla_verify"]
 
 
 @api(SPARSE_MLA_VERIFY)
-def sparse_mla_verify(q, kv_cache, topk_indices, sm_scale, native="tilelang"): ...
+def sparse_mla_verify(q, kv_cache, topk_indices, sm_scale, native="tilelang", rope_dim=ROPE_DIM): ...
 
 
 @api(DSV4_SPARSE_DECODE)
@@ -43,7 +48,8 @@ _PREFILL_POINT_STEP = 1024
 # The DSA backend's tilelang sparse MLA (dsa_decode_impl / dsa_prefill_impl "tilelang"): without
 # speculative decoding a decode goes to dsa_sparse_mla_decode and an extend (new sequences, or onto
 # a prefix) to dsa_sparse_mla_prefill, each against tilelang; speculative decoding's steps
-# (target_verify, draft_extend, the draft decodes) to sparse_mla_verify
+# (target_verify, draft_extend, the draft decodes) to sparse_mla_verify, which also takes rows with
+# no RoPE part (GLM-5.3-Flash: v_head_dim is the row's width)
 @sglang_route(
     "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang",
     # from the image's daily build of 0.5.23 on; 1.0.0's is 0.5.23's
@@ -52,22 +58,27 @@ _PREFILL_POINT_STEP = 1024
 def _forward_tilelang(self, q_all, kv_cache, v_head_dim, page_table_1, sm_scale):
     """tilelang_sparse_fwd's attention as one op call, returned as _forward_tilelang returns it,
     [1, tokens, heads, v_head_dim] on 0.5.22, [tokens, heads, v_head_dim] on 0.5.23; a bf16 q
-    becomes the pool's fp8 first, as tilelang does."""
+    becomes the pool's fp8 first, as tilelang does. What follows a row's v_head_dim latent values is
+    its RoPE part."""
     import torch
 
     width = kv_cache.shape[-1]
+    rope_dim = width - v_head_dim
     # a decode context parallel rank holds every dcp_size-th slot under global indices
     if (
         dcp_size(self) > 1
         or kv_cache.dtype != torch.float8_e4m3fn
         or q_all.dim() != 3
         or q_all.shape[-1] != width
-        or v_head_dim != width - ROPE_DIM
+        or rope_dim not in ROPE_DIMS
         or not q_all.is_contiguous()
     ):
         return FallbackReason.OUT_OF_CONTRACT
     tokens = q_all.shape[0]
     phase = _tilelang_phase(tokens)
+    # the decode's and the prefill's rows end in ROPE_DIM RoPE values
+    if phase is not None and rope_dim != ROPE_DIM:
+        return FallbackReason.OUT_OF_CONTRACT
     q, table = q_all.to(kv_cache.dtype), page_table_1
     if phase == "prefill" and tokens % _PREFILL_POINT_STEP:
         q, table = _padded_to_a_point(q, table)
@@ -78,6 +89,7 @@ def _forward_tilelang(self, q_all, kv_cache, v_head_dim, page_table_1, sm_scale)
         topk_indices=table,
         sm_scale=sm_scale,
         native="tilelang",
+        **({"rope_dim": rope_dim} if phase is None else {}),
     )
     if isinstance(output, FallbackReason):
         return output

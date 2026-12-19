@@ -1,0 +1,515 @@
+{
+  "schema_version": 5,
+  "name": "sparse_mla_verify_rope_dim0_n_heads16_kv_dim512_topk2051",
+  "contract_id": "sparse_mla_verify@1.0",
+  "description": "sglang's DSA sparse MLA on one rank, kv_b_proj absorbed, as its speculative decoding's target_verify, draft_extend and draft decode steps run it through tilelang_sparse_fwd or triton_sparse_mla_fwd: each head of each token attends the KV pool rows its top-k slots name (-1: none) with scores q . row * sm_scale, q and the rows the fp8 values sglang holds, unscaled; the output is the softmax-weighted sum of the rows' latent parts, 0 for a token that reads no row.",
+  "op_type": "sparse_mla",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, one query each."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank."
+    },
+    "kv_dim": {
+      "type": "const",
+      "value": 512,
+      "description": "A query head and a KV row: the latent, then 64 RoPE values."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2051,
+      "description": "Top-k entries per token."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pool."
+    },
+    "kv_lora_rank": {
+      "type": "const",
+      "value": 512,
+      "description": "The latent's width: a row's first part, and the output's."
+    }
+  },
+  "attrs": {
+    "native": "tilelang",
+    "rope_dim": 0
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "kv_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query per head: q_nope times W_UK (the latent's basis), then the RoPE'd q_pe."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_slots",
+        "kv_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's KV pool: a row per slot, the latent then the RoPE part."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "The slots each token attends; -1: none."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each head's output in the latent's basis: the rows' latent parts weighed by the softmax of their scores."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8256,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8448,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8768,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8960,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9088,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9152,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9344,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9664,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9856,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9984,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10112,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10240,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10496,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10688,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10944,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11008,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12672,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12800,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12864,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12992,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13056,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13120,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13952,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14016,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14144,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14208,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14912,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15168,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15296,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15488,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15552,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15680,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15744,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15808,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15936,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16000,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16064,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16128,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16192,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16256,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16320,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_slots": 1048576
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "_split.py",
+        "content": "\"\"\"Few tokens: a token's keys split over several programs, everything fp8 until the accumulators.\n\nq . row and P . V both run on the fp8 scaled MFMA (16x16x128), P as an fp8 value plus an fp8 residual\nscaled by 2**-13. Each program takes 128-key tiles of one token's top-k and leaves fp32 numerators and\nits maximum and denominator; a second launch merges a token's partial sums in a fixed order.\n\nPorted from the 16-head split-and-merge decode kernel of dsa_sparse_mla_decode (rows of 512 + 64 with\na RoPE MFMA, top-k 2048, 8 splits, 32 and 64 tokens).\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n\n\n@gluon.jit\ndef _online_softmax(scores, valid, maximum, denom):\n    live = gl.convert_layout(valid, gl.SliceLayout(0, scores.type.layout))\n    scores = gl.where(live[None, :], scores, -float(\"inf\"))\n    next_max = gl.maximum(maximum, gl.max(scores, 1))\n    safe_max = gl.where(next_max == -float(\"inf\"), 0.0, next_max)\n    alpha = gl.exp2((maximum - safe_max) * 1.4426950408889634)\n    p = gl.where(live[None, :], gl.exp2((scores - safe_max[:, None]) * 1.4426950408889634), 0.0)\n    return (p, next_max, denom * alpha + gl.sum(p, 1), alpha)\n\n\n@gluon.jit\ndef _produce(\n    Q,\n    KV,\n    Slots,\n    Part,\n    Stats,\n    Out,\n    scale,\n    Q0: gl.constexpr,\n    Q1: gl.constexpr,\n    K0: gl.constexpr,\n    S0: gl.constexpr,\n    TOPK: gl.constexpr,\n    SPLITS: gl.constexpr,\n    BLOCK: gl.constexpr,\n):\n    # the indexer's 2048 entries are TILES tiles of BLOCK keys, SPLITS programs a token; the tail\n    # entries after them are one more tile: the token's last program's, or with TILES + 1 programs a\n    # program of its own. SPLITS need not divide TILES\n    TILES: gl.constexpr = 2048 // BLOCK\n    gl.static_assert(TILES * BLOCK == 2048 and SPLITS <= TILES + 1)\n    gl.static_assert(2048 < TOPK and TOPK <= 2048 + BLOCK)\n    pid = gl.program_id(0)\n    row = pid // SPLITS\n    split = pid % SPLITS\n    if SPLITS == TILES + 1:\n        first_tile = split\n        end_tile = split + 1\n    else:\n        # where SPLITS leaves a remainder the first programs take the longer shares: the last one has the tail tile\n        first_tile = TILES - (SPLITS - split) * TILES // SPLITS\n        end_tile = TILES - (SPLITS - split - 1) * TILES // SPLITS + (split == SPLITS - 1).to(gl.int32)\n    mat: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, gl.num_warps()], tiles_per_warp=[1, 1]\n    )\n    sa: gl.constexpr = gl.DotOperandLayout(0, mat, 16)\n    sb: gl.constexpr = gl.DotOperandLayout(1, mat, 16)\n    fp8: gl.constexpr = KV.dtype.element_ty\n    maximum = gl.full((16,), -float(\"inf\"), gl.float32, gl.SliceLayout(1, mat))\n    denom = gl.zeros((16,), gl.float32, gl.SliceLayout(1, mat))\n    acc0 = gl.zeros((16, 64), gl.float32, mat)\n    acc1 = gl.zeros((16, 64), gl.float32, mat)\n    acc2 = gl.zeros((16, 64), gl.float32, mat)\n    acc3 = gl.zeros((16, 64), gl.float32, mat)\n    acc4 = gl.zeros((16, 64), gl.float32, mat)\n    acc5 = gl.zeros((16, 64), gl.float32, mat)\n    acc6 = gl.zeros((16, 64), gl.float32, mat)\n    acc7 = gl.zeros((16, 64), gl.float32, mat)\n    # the query stays in registers as the fp8 MFMA reads it, 128 channels a call: LDS holds the key tile\n    # only, so that two programs fit a compute unit's 160 KiB\n    hq = gl.arange(0, 16, gl.SliceLayout(1, sa))\n    dq = gl.arange(0, 128, gl.SliceLayout(0, sa))\n    q_at = hq[:, None] * Q1 + dq[None, :]\n    query0 = gl.amd.cdna4.buffer_load(Q + row * Q0, q_at)\n    query1 = gl.amd.cdna4.buffer_load(Q + row * Q0, q_at + 128)\n    query2 = gl.amd.cdna4.buffer_load(Q + row * Q0, q_at + 256)\n    query3 = gl.amd.cdna4.buffer_load(Q + row * Q0, q_at + 384)\n    value_shared: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        sb, [BLOCK, 512], fp8, is_k_contig=False\n    )\n    latent = gl.allocate_shared_memory(fp8, [BLOCK, 512], value_shared)\n    i = gl.arange(0, BLOCK, gl.SliceLayout(0, sb))\n    dk = gl.arange(0, 128, gl.SliceLayout(1, sb))\n    for tile in range(first_tile, end_tile):\n        index = tile * BLOCK + i\n        slot = gl.load(Slots + row * S0 + index, index < TOPK, -1)\n        valid = (slot >= 0) & (index < TOPK)\n        # a row's address: its int32 slot times the row stride, in 64 bits\n        base = gl.maximum(slot, 0).to(gl.int64) * K0\n        scores = gl.zeros((16, BLOCK), gl.float32, mat)\n        # a lane's 16 channels of a row are one 16-byte load\n        byte = gl.max_contiguous(gl.multiple_of(base[None, :] + dk[:, None], [16, 1]), [16, 1])\n        key = gl.load(KV + byte, valid[None, :], 0.0)\n        latent.slice(0, 128, 1).store(key.permute((1, 0)))\n        scores = gl.amd.cdna4.mfma_scaled(query0, None, \"e4m3\", key, None, \"e4m3\", scores)\n        key = gl.load(KV + byte + 128, valid[None, :], 0.0)\n        latent.slice(128, 128, 1).store(key.permute((1, 0)))\n        scores = gl.amd.cdna4.mfma_scaled(query1, None, \"e4m3\", key, None, \"e4m3\", scores)\n        key = gl.load(KV + byte + 256, valid[None, :], 0.0)\n        latent.slice(256, 128, 1).store(key.permute((1, 0)))\n        scores = gl.amd.cdna4.mfma_scaled(query2, None, \"e4m3\", key, None, \"e4m3\", scores)\n        key = gl.load(KV + byte + 384, valid[None, :], 0.0)\n        latent.slice(384, 128, 1).store(key.permute((1, 0)))\n        scores = gl.amd.cdna4.mfma_scaled(query3, None, \"e4m3\", key, None, \"e4m3\", scores)\n        p, next_max, denom, alpha = _online_softmax(scores * scale, valid, maximum, denom)\n        # P as fp8 plus the fp8 residual times 2**13, which the second call scales back (code 114)\n        high = p.to(fp8)\n        low = ((p - high.to(gl.float32)) * 8192.0).to(fp8)\n        prob_hi = gl.convert_layout(high, sa)\n        prob_lo = gl.convert_layout(low, sa)\n        values = latent.slice(0, 64, 1).load(sb)\n        acc0 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc0 * alpha[:, None])\n        acc0 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc0)\n        values = latent.slice(64, 64, 1).load(sb)\n        acc1 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc1 * alpha[:, None])\n        acc1 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc1)\n        values = latent.slice(128, 64, 1).load(sb)\n        acc2 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc2 * alpha[:, None])\n        acc2 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc2)\n        values = latent.slice(192, 64, 1).load(sb)\n        acc3 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc3 * alpha[:, None])\n        acc3 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc3)\n        values = latent.slice(256, 64, 1).load(sb)\n        acc4 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc4 * alpha[:, None])\n        acc4 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc4)\n        values = latent.slice(320, 64, 1).load(sb)\n        acc5 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc5 * alpha[:, None])\n        acc5 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc5)\n        values = latent.slice(384, 64, 1).load(sb)\n        acc6 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc6 * alpha[:, None])\n        acc6 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc6)\n        values = latent.slice(448, 64, 1).load(sb)\n        acc7 = gl.amd.cdna4.mfma_scaled(prob_hi, None, \"e4m3\", values, None, \"e4m3\", acc7 * alpha[:, None])\n        acc7 = gl.amd.cdna4.mfma_scaled(prob_lo, 114, \"e4m3\", values, None, \"e4m3\", acc7)\n        maximum = next_max\n    ho = gl.arange(0, 16, gl.SliceLayout(1, mat))\n    do = gl.arange(0, 64, gl.SliceLayout(0, mat))\n    if SPLITS == 1:\n        # the token's only program: its output\n        reciprocal = 1.0 / gl.where(denom > 0.0, denom, 1.0)\n        target = Out + row * 8192\n        offsets = ho[:, None] * 512 + do[None, :]\n        gl.amd.cdna4.buffer_store((acc0 * reciprocal[:, None]).to(gl.bfloat16), target, offsets)\n        gl.amd.cdna4.buffer_store((acc1 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 64)\n        gl.amd.cdna4.buffer_store((acc2 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 128)\n        gl.amd.cdna4.buffer_store((acc3 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 192)\n        gl.amd.cdna4.buffer_store((acc4 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 256)\n        gl.amd.cdna4.buffer_store((acc5 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 320)\n        gl.amd.cdna4.buffer_store((acc6 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 384)\n        gl.amd.cdna4.buffer_store((acc7 * reciprocal[:, None]).to(gl.bfloat16), target, offsets + 448)\n    else:\n        # a record per (token, split): the 16 heads' numerators in fp32, then each head's maximum and denominator\n        target = Part + pid * 8192\n        offsets = ho[:, None] * 512 + do[None, :]\n        gl.amd.cdna4.buffer_store(acc0, target, offsets)\n        gl.amd.cdna4.buffer_store(acc1, target, offsets + 64)\n        gl.amd.cdna4.buffer_store(acc2, target, offsets + 128)\n        gl.amd.cdna4.buffer_store(acc3, target, offsets + 192)\n        gl.amd.cdna4.buffer_store(acc4, target, offsets + 256)\n        gl.amd.cdna4.buffer_store(acc5, target, offsets + 320)\n        gl.amd.cdna4.buffer_store(acc6, target, offsets + 384)\n        gl.amd.cdna4.buffer_store(acc7, target, offsets + 448)\n        gl.store(Stats + pid * 32 + ho * 2, maximum)\n        gl.store(Stats + pid * 32 + ho * 2 + 1, denom)\n\n\n@triton.jit\ndef _merge(Part, Stats, Out, SPLITS: tl.constexpr, POW2: tl.constexpr, WIDTH: tl.constexpr):\n    # one (token, head, WIDTH channels) a program: the splits' numerators and denominators, each brought\n    # to the largest of their maxima, summed in split order\n    pid = tl.program_id(0)\n    row = pid // (16 * (512 // WIDTH))\n    head = pid // (512 // WIDTH) % 16\n    d = pid % (512 // WIDTH) * WIDTH + tl.arange(0, WIDTH)\n    splits = tl.arange(0, POW2)\n    records = (row * SPLITS + splits) * 16 + head\n    maxima = tl.load(Stats + records * 2, mask=splits < SPLITS, other=-float(\"inf\"))\n    top = tl.max(maxima, 0)\n    top = tl.where(top == -float(\"inf\"), 0.0, top)\n    weights = tl.exp2((maxima - top) * 1.4426950408889634)\n    denominator = tl.sum(weights * tl.load(Stats + records * 2 + 1, mask=splits < SPLITS, other=0.0), 0)\n    numerator = tl.zeros([WIDTH], tl.float32)\n    for s in range(SPLITS):\n        record = (row * SPLITS + s) * 16 + head\n        weight = tl.exp2((tl.load(Stats + record * 2) - top) * 1.4426950408889634)\n        numerator += weight * tl.load(Part + record * 512 + d)\n    result = numerator / tl.where(denominator > 0.0, denominator, 1.0)\n    tl.store(Out + (row * 16 + head) * 512 + d, result.to(tl.bfloat16))\n\n\ndef _splits(m: int) -> int:\n    \"\"\"Programs a token: the launch takes as long as its longest program and steps up each time the\n    programs pass a multiple of 256 (the compute units), so the fewest programs of a given longest share.\n\n    A program's share of the 16 tiles and the tail tile is 1 with 17 programs, which 30 tokens keep\n    within 512, at most 2 with 9 and at most 3 with 6; past 85 tokens as many programs as keep the\n    launch within 512. From 9 to 16 tokens 16 programs, the last with the tail tile: with the KV rows\n    already in the cache they finish before 17 do.\n    \"\"\"\n    if 9 <= m <= 16:\n        return 16\n    if m <= 30:\n        return 17\n    if m <= 56:\n        return 9\n    if m <= 85:\n        return 6\n    return max(2, 512 // m)\n\n\ndef sparse_paged_mla(\n    query: torch.Tensor,\n    kv_cache: torch.Tensor,\n    selected_slots: torch.Tensor,\n    *,\n    softmax_scale: float = 0.0625,\n    output: torch.Tensor,\n    splits: int | None = None,\n):\n    m, h, d = query.shape\n    topk = selected_slots.shape[1]\n    assert m > 0 and h == 16 and d == 512 and query.dtype == torch.float8_e4m3fn\n    assert kv_cache.ndim == 2 and kv_cache.shape[1] == 512 and kv_cache.dtype == torch.float8_e4m3fn\n    # 16 tiles of 128 entries, then one tile of tail entries\n    assert selected_slots.shape == (m, topk) and 2048 < topk <= 2176 and selected_slots.dtype == torch.int32\n    assert query.stride(-1) == kv_cache.stride(-1) == selected_slots.stride(-1) == 1\n    assert query.device == kv_cache.device == selected_slots.device == output.device\n    assert output.shape == (m, 16, 512) and output.dtype == torch.bfloat16 and output.is_contiguous()\n    assert softmax_scale > 0\n    q0, q1 = query.stride(0), query.stride(1)\n    k0, s0 = kv_cache.stride(0), selected_slots.stride(0)\n    # a row's address is its int32 slot times the stride in 64 bits: any pool an int32 slot names\n    assert 0 < k0 < 2**24 and kv_cache.shape[0] <= 2**31 - 1\n    # the loads move 16 bytes at a time\n    assert k0 % 16 == 0 and kv_cache.storage_offset() % 16 == 0\n    assert 15 * q1 + 511 < 2**31 - 2\n    assert (m - 1) * q0 < 2**31 and (m - 1) * s0 + 2048 + 127 < 2**31\n    splits = _splits(m) if splits is None else splits\n    assert m * splits * 8192 < 2**31\n    if splits == 1:\n        part = stats = output\n    else:\n        part = torch.empty((m * splits, 16, 512), dtype=torch.float32, device=query.device)\n        stats = torch.empty((m * splits, 16, 2), dtype=torch.float32, device=query.device)\n    _produce[m * splits,](\n        query, kv_cache, selected_slots, part, stats, output, softmax_scale,\n        q0, q1, k0, s0, topk, splits, 128,\n        num_warps=4,\n    )\n    if splits > 1:\n        _merge[m * 32,](part, stats, output, splits, triton.next_power_of_2(splits), 256, num_warps=1)\n"
+      },
+      {
+        "path": "_wide.py",
+        "content": "\"\"\"Many tokens: one program a token over 32 tiles of 64 keys, then one tile of the tail entries.\n\nThe fp8 query and keys are converted to bf16 as they are read and both products run on the bf16 MFMA;\nthe next tile's keys are copied to LDS while a tile is used.\n\nPorted from the 16-head many-token kernel of dsa_sparse_mla_prefill (rows of 512 + 64, top-k 2048).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\n\n\n@gluon.constexpr_function\ndef _offset_layout():\n    return gl.SharedLinearLayout([[4], [8], [16], [32], [1], [2], [64], [128], [256], [512], [1024]])\n\n\n@gluon.jit\ndef _tile_bounds(bitmap, incomplete, limit: gl.constexpr):\n    first, prefix_end, last = gl.inline_asm_elementwise(\n        \"v_readfirstlane_b32 $2, $3;\\nv_readfirstlane_b32 $1, $4;\\ns_ff1_i32_b32 $0, $2;\\ns_min_u32 $0, $0, $5;\\ns_lshr_b32 $1, $1, $0;\\ns_ff1_i32_b32 $1, $1;\\ns_min_u32 $1, $1, $5;\\ns_add_u32 $1, $1, $0;\\ns_flbit_i32_b32 $2, $2;\\ns_min_u32 $2, $2, 32;\\ns_sub_u32 $2, 32, $2;\\ns_min_u32 $1, $1, $2;\\ns_max_u32 $1, $1, $0;\",\n        constraints=\"=s,=s,=s,v,v,n,~{scc}\",\n        args=[bitmap, incomplete, limit],\n        dtype=(gl.int32, gl.int32, gl.int32),\n        is_pure=True,\n        pack=1,\n    )\n    return (first, prefix_end, last)\n\n\n@gluon.jit\ndef _stage_panel(KV, offsets_shared, kv_shared, tile, copy_j, copy_d, K0: gl.constexpr):\n    # the offsets are rows, read through 64-bit addresses, a missing row zero\n    row_offsets = offsets_shared.gather(tile * 64 + copy_j, 0)\n    byte = gl.maximum(row_offsets, 0).to(gl.int64) * K0\n    pointers = KV + gl.max_contiguous(gl.multiple_of(byte[:, None] + copy_d[None, :], [1, 16]), [1, 16])\n    gl.amd.cdna4.async_copy.global_load_to_shared(kv_shared, pointers, (row_offsets >= 0)[:, None], 0.0)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _stage_offsets(KV, kv_shared, row_offsets, copy_d, PRIORITY: gl.constexpr, K0: gl.constexpr):\n    gl.inline_asm_elementwise(\n        \"s_setprio $1;\", constraints=\"=s,n\", args=[PRIORITY], dtype=gl.int32, is_pure=False, pack=1\n    )\n    byte = gl.maximum(row_offsets, 0).to(gl.int64) * K0\n    pointers = KV + gl.max_contiguous(gl.multiple_of(byte[:, None] + copy_d[None, :], [1, 16]), [1, 16])\n    gl.amd.cdna4.async_copy.global_load_to_shared(kv_shared, pointers, (row_offsets >= 0)[:, None], 0.0)\n    gl.amd.cdna4.async_copy.commit_group()\n    gl.inline_asm_elementwise(\"s_setprio 0;\", constraints=\"=s\", args=[], dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _mla(\n    Q,\n    KV,\n    S,\n    O,\n    scale,\n    M: gl.constexpr,\n    Q0: gl.constexpr,\n    Q1: gl.constexpr,\n    K0: gl.constexpr,\n    S0: gl.constexpr,\n    TAIL: gl.constexpr,\n    Q_CACHE: gl.constexpr = \"\",\n):\n    # TAIL: the top-k entries after the 2048 the tile maps hold, 1 to 64 (KPool's tail tokens)\n    row = M - 1 - gl.program_id(0)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 4])\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    q_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    kv_layout: gl.constexpr = gl.BlockedLayout([4, 16], [4, 16], [4, 1], [1, 0])\n    scan_layout: gl.constexpr = gl.BlockedLayout([8], [64], [4], [0])\n    scan_tiles: gl.constexpr = 32\n    scan_pos = gl.arange(0, scan_tiles * 64, layout=scan_layout)\n    scan_ids = gl.amd.cdna4.buffer_load(S + row * S0, scan_pos)\n    tile_bit = gl.full([scan_tiles * 64], 1, gl.uint32, scan_layout) << scan_pos // 64\n    bitmap = gl.reduce_or(gl.where(scan_ids >= 0, tile_bit, 0), 0)\n    incomplete = gl.reduce_or(gl.where(scan_ids < 0, tile_bit, 0), 0)\n    first, prefix_end, last = _tile_bounds(bitmap, incomplete, scan_tiles)\n    bitmap = gl.inline_asm_elementwise(\n        \"v_readfirstlane_b32 $0, $1;\", constraints=\"=s,v\", args=[bitmap], dtype=gl.uint32, is_pure=True, pack=1\n    )\n    offsets_shared = gl.allocate_shared_memory(gl.int32, [scan_tiles * 64], _offset_layout())\n    offsets_shared.store(gl.where(scan_ids >= 0, scan_ids, -1))\n    qh = gl.arange(0, 16, layout=gl.SliceLayout(1, q_layout))\n    qd = gl.arange(0, 128, layout=gl.SliceLayout(0, q_layout))\n    q_latent0 = gl.amd.cdna4.buffer_load(Q + row * Q0, qh[:, None] * Q1 + qd[None, :], cache=Q_CACHE).to(gl.bfloat16)\n    q_latent1 = gl.amd.cdna4.buffer_load(Q + row * Q0, qh[:, None] * Q1 + 128 + qd[None, :], cache=Q_CACHE).to(gl.bfloat16)\n    q_latent2 = gl.amd.cdna4.buffer_load(Q + row * Q0, qh[:, None] * Q1 + 256 + qd[None, :], cache=Q_CACHE).to(gl.bfloat16)\n    q_latent3 = gl.amd.cdna4.buffer_load(Q + row * Q0, qh[:, None] * Q1 + 384 + qd[None, :], cache=Q_CACHE).to(gl.bfloat16)\n    q_latent0 = gl.convert_layout(q_latent0, dot_a)\n    q_latent1 = gl.convert_layout(q_latent1, dot_a)\n    q_latent2 = gl.convert_layout(q_latent2, dot_a)\n    q_latent3 = gl.convert_layout(q_latent3, dot_a)\n    kv_shared_layout: gl.constexpr = gl.PaddedSharedLayout(\n        [[1024, 32]],\n        [\n            [0, 1],\n            [0, 2],\n            [0, 4],\n            [0, 8],\n            [0, 16],\n            [0, 32],\n            [0, 64],\n            [0, 128],\n            [16, 0],\n            [32, 0],\n            [1, 0],\n            [2, 0],\n            [4, 0],\n            [8, 0],\n        ],\n        [],\n        [64, 256],\n    )\n    copy_layout: gl.constexpr = gl.DistributedLinearLayout(\n        reg_bases=[[0, 1], [0, 2], [0, 4], [0, 8], [4, 0], [8, 0]],\n        lane_bases=[[0, 16], [0, 32], [0, 64], [0, 128], [16, 0], [32, 0]],\n        warp_bases=[[1, 0], [2, 0]],\n        block_bases=[],\n        shape=[64, 256],\n    )\n    copy_j = gl.arange(0, 64, layout=gl.SliceLayout(1, copy_layout))\n    copy_d = gl.arange(0, 256, layout=gl.SliceLayout(0, copy_layout))\n    kv0_shared = gl.allocate_shared_memory(KV.dtype.element_ty, [64, 256], kv_shared_layout)\n    kv1_shared = gl.allocate_shared_memory(KV.dtype.element_ty, [64, 256], kv_shared_layout)\n    kj = gl.arange(0, 64, layout=gl.SliceLayout(1, kv_layout))\n    kd = gl.arange(0, 256, layout=gl.SliceLayout(0, kv_layout))\n    # the tail tile's rows, held in registers: -1 past the tail\n    tail_ids = gl.amd.cdna4.buffer_load(S + row * S0, 2048 + kj, kj < TAIL, -1)\n    tail_end = 32 + (gl.max(tail_ids, 0) >= 0).to(gl.int32)\n    probability_shared = gl.allocate_shared_memory(gl.bfloat16, [16, 64], gl.SwizzledSharedLayout(8, 2, 8, [1, 0]))\n    max_shared = gl.allocate_shared_memory(gl.float32, [16, 4], gl.SwizzledSharedLayout(1, 1, 1, [1, 0]))\n    maximum = gl.full([16], -float(\"inf\"), gl.float32, gl.SliceLayout(1, mma))\n    denom_layout: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [1, 4], [0, 1])\n    denominator = gl.full([16, 16], 0.0, gl.float32, denom_layout)\n    accumulator0 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator1 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator2 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator3 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator4 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator5 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator6 = gl.full([16, 64], 0.0, gl.float32, mma)\n    accumulator7 = gl.full([16, 64], 0.0, gl.float32, mma)\n    if first < prefix_end:\n        _stage_panel(KV, offsets_shared, kv0_shared, first, copy_j, copy_d, K0)\n        _stage_panel(KV, offsets_shared, kv1_shared, first, copy_j, copy_d + 256, K0)\n    # phase 0: the prefix of full tiles, by async copies; 1: the tiles after it, masked; 2: the tail tile\n    for phase in gl.static_range(3):\n        if phase == 0:\n            begin = first\n            end = prefix_end\n        elif phase == 1:\n            begin = prefix_end\n            end = last\n        else:\n            begin = 32\n            end = tail_end\n        for tile in loop_range(begin, end, loop_unroll_factor=1):\n            if phase == 1:\n                occupied = bitmap >> tile & 1 != 0\n            else:\n                occupied = True\n            if occupied:\n                gl.inline_asm_elementwise(\n                    \"s_setprio 3;\", constraints=\"=s\", args=[], dtype=gl.int32, is_pure=False, pack=1\n                )\n                if phase == 0:\n                    valid = gl.full([64], True, gl.int1, gl.SliceLayout(0, mma))\n                    gl.amd.cdna4.async_copy.wait_group(1)\n                else:\n                    if phase == 1:\n                        latent_offset = offsets_shared.gather(tile * 64 + kj, 0)\n                    else:\n                        latent_offset = tail_ids\n                    active = latent_offset >= 0\n                    valid = gl.convert_layout(active.to(gl.int32), gl.SliceLayout(0, mma)) != 0\n                    latent_byte = gl.maximum(latent_offset, 0).to(gl.int64) * K0\n                    latent0 = gl.load(KV + latent_byte[:, None] + kd[None, :], active[:, None], 0.0)\n                    kv0_shared.store(latent0)\n                    latent1 = gl.load(KV + latent_byte[:, None] + 256 + kd[None, :], active[:, None], 0.0)\n                    kv1_shared.store(latent1)\n                gl.inline_asm_elementwise(\n                    \"s_setprio 0;\", constraints=\"=s\", args=[], dtype=gl.int32, is_pure=False, pack=1\n                )\n                key0 = kv0_shared.slice(0, 128, 1).permute([1, 0]).load(dot_b).to(gl.bfloat16)\n                score = gl.amd.cdna4.mfma(q_latent0, key0, gl.full([16, 64], 0.0, gl.float32, mma))\n                key1 = kv0_shared.slice(128, 128, 1).permute([1, 0]).load(dot_b).to(gl.bfloat16)\n                score = gl.amd.cdna4.mfma(q_latent1, key1, score)\n                if phase == 0:\n                    gl.amd.cdna4.async_copy.wait_group(0)\n                key2 = kv1_shared.slice(0, 128, 1).permute([1, 0]).load(dot_b).to(gl.bfloat16)\n                score = gl.amd.cdna4.mfma(q_latent2, key2, score)\n                key3 = kv1_shared.slice(128, 128, 1).permute([1, 0]).load(dot_b).to(gl.bfloat16)\n                score = gl.amd.cdna4.mfma(q_latent3, key3, score)\n                score = gl.where(valid[None, :], score * scale, -float(\"inf\"))\n                wave_max = gl.max(score.reshape([16, 4, 16]), 2)\n                max_shared.store(wave_max)\n                raw_value0 = kv0_shared.slice(0, 64, 1).load(dot_b)\n                raw_value1 = kv0_shared.slice(64, 64, 1).load(dot_b)\n                maxima = max_shared.load(gl.BlockedLayout([1, 4], [16, 4], [1, 4], [0, 1]))\n                tile_max = gl.convert_layout(gl.max(maxima, 1), gl.SliceLayout(1, mma))\n                next_max = gl.maximum(maximum, tile_max)\n                safe_max = next_max\n                alpha = gl.exp2((maximum - safe_max) * 1.4426950408889634)\n                probability = gl.where(valid[None, :], gl.exp2((score - safe_max[:, None]) * 1.4426950408889634), 0.0)\n                local_sum = gl.convert_layout(gl.sum(probability.reshape([16, 16, 4]), 2), denom_layout)\n                denom_alpha = gl.convert_layout(alpha, gl.SliceLayout(1, denom_layout))\n                denominator = denominator * denom_alpha[:, None] + local_sum\n                probability_shared.store(probability.to(gl.bfloat16))\n                if phase == 0:\n                    next_offsets = offsets_shared.gather((tile + 1 & 31) * 64 + copy_j, 0)\n                accumulator0 = accumulator0 * alpha[:, None]\n                accumulator1 = accumulator1 * alpha[:, None]\n                accumulator2 = accumulator2 * alpha[:, None]\n                accumulator3 = accumulator3 * alpha[:, None]\n                accumulator4 = accumulator4 * alpha[:, None]\n                accumulator5 = accumulator5 * alpha[:, None]\n                accumulator6 = accumulator6 * alpha[:, None]\n                accumulator7 = accumulator7 * alpha[:, None]\n                p = probability_shared.load(dot_a)\n                accumulator0 = gl.amd.cdna4.mfma(p, raw_value0.to(gl.bfloat16), accumulator0)\n                raw_value2 = kv0_shared.slice(128, 64, 1).load(dot_b)\n                accumulator1 = gl.amd.cdna4.mfma(p, raw_value1.to(gl.bfloat16), accumulator1)\n                raw_value3 = kv0_shared.slice(192, 64, 1).load(dot_b)\n                if phase == 0:\n                    if tile + 1 < end:\n                        _stage_offsets(KV, kv0_shared, next_offsets, copy_d, PRIORITY=1, K0=K0)\n                accumulator2 = gl.amd.cdna4.mfma(p, raw_value2.to(gl.bfloat16), accumulator2)\n                raw_value4 = kv1_shared.slice(0, 64, 1).load(dot_b)\n                accumulator3 = gl.amd.cdna4.mfma(p, raw_value3.to(gl.bfloat16), accumulator3)\n                raw_value5 = kv1_shared.slice(64, 64, 1).load(dot_b)\n                if phase != 0:\n                    accumulator4 = gl.amd.cdna4.mfma(p, raw_value4.to(gl.bfloat16), accumulator4)\n                raw_value6 = kv1_shared.slice(128, 64, 1).load(dot_b)\n                if phase != 0:\n                    accumulator5 = gl.amd.cdna4.mfma(p, raw_value5.to(gl.bfloat16), accumulator5)\n                raw_value7 = kv1_shared.slice(192, 64, 1).load(dot_b)\n                if phase != 0:\n                    accumulator6 = gl.amd.cdna4.mfma(p, raw_value6.to(gl.bfloat16), accumulator6)\n                if phase != 0:\n                    accumulator7 = gl.amd.cdna4.mfma(p, raw_value7.to(gl.bfloat16), accumulator7)\n                if phase == 0:\n                    if tile + 1 < end:\n                        _stage_offsets(KV, kv1_shared, next_offsets, copy_d + 256, PRIORITY=1, K0=K0)\n                    accumulator4 = gl.amd.cdna4.mfma(p, raw_value4.to(gl.bfloat16), accumulator4)\n                    accumulator5 = gl.amd.cdna4.mfma(p, raw_value5.to(gl.bfloat16), accumulator5)\n                    accumulator6 = gl.amd.cdna4.mfma(p, raw_value6.to(gl.bfloat16), accumulator6)\n                    accumulator7 = gl.amd.cdna4.mfma(p, raw_value7.to(gl.bfloat16), accumulator7)\n                maximum = next_max\n    total = gl.convert_layout(gl.sum(denominator, 1), gl.SliceLayout(1, mma))\n    reciprocal = 1.0 / gl.where(total > 0, total, 1.0)\n    result0 = accumulator0 * reciprocal[:, None]\n    result1 = accumulator1 * reciprocal[:, None]\n    result2 = accumulator2 * reciprocal[:, None]\n    result3 = accumulator3 * reciprocal[:, None]\n    result4 = accumulator4 * reciprocal[:, None]\n    result5 = accumulator5 * reciprocal[:, None]\n    result6 = accumulator6 * reciprocal[:, None]\n    result7 = accumulator7 * reciprocal[:, None]\n    offsets_shared._keep_alive()\n    kv0_shared._keep_alive()\n    kv1_shared._keep_alive()\n    probability_shared._keep_alive()\n    max_shared._keep_alive()\n    output_shared = gl.allocate_shared_memory(\n        gl.bfloat16, [16, 512], gl.PaddedSharedLayout.with_identity_for([[512, 8]], [16, 512], [1, 0])\n    )\n    output_shared.slice(0, 64, 1).store(result0.to(gl.bfloat16))\n    output_shared.slice(64, 64, 1).store(result1.to(gl.bfloat16))\n    output_shared.slice(128, 64, 1).store(result2.to(gl.bfloat16))\n    output_shared.slice(192, 64, 1).store(result3.to(gl.bfloat16))\n    output_shared.slice(256, 64, 1).store(result4.to(gl.bfloat16))\n    output_shared.slice(320, 64, 1).store(result5.to(gl.bfloat16))\n    output_shared.slice(384, 64, 1).store(result6.to(gl.bfloat16))\n    output_shared.slice(448, 64, 1).store(result7.to(gl.bfloat16))\n    output_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    output_values = output_shared.load(output_layout)\n    oh = gl.arange(0, 16, gl.SliceLayout(1, output_layout))\n    od = gl.arange(0, 512, gl.SliceLayout(0, output_layout))\n    gl.amd.cdna4.buffer_store(output_values, O + row * 16 * 512, oh[:, None] * 512 + od[None, :], cache=\".cs\")\n\n\n\n\ndef sparse_paged_mla(\n    query: torch.Tensor, kv_cache: torch.Tensor, selected_slots: torch.Tensor, *, softmax_scale: float = 0.0625, output: torch.Tensor\n):\n    m, h, d = query.shape\n    topk = selected_slots.shape[1]\n    assert m > 0 and h == 16 and d == 512 and query.dtype == torch.float8_e4m3fn\n    assert kv_cache.ndim == 2 and kv_cache.shape[1] == 512\n    assert kv_cache.dtype == torch.float8_e4m3fn\n    # 32 tiles of 64 entries in the tile maps, then one tile of tail entries\n    assert selected_slots.shape == (m, topk) and 2048 < topk <= 2112 and selected_slots.dtype == torch.int32\n    assert query.stride(-1) == kv_cache.stride(-1) == selected_slots.stride(-1) == 1\n    assert query.device == kv_cache.device == selected_slots.device\n    assert softmax_scale > 0\n    q0, q1 = (query.stride(0), query.stride(1))\n    k0, s0 = (kv_cache.stride(0), selected_slots.stride(0))\n    cache_bytes = (kv_cache.shape[0] - 1) * k0 + 512\n    # a row's address is its int32 slot times the stride in 64 bits: any pool an int32 slot names\n    assert 0 < k0 < 2**24 and kv_cache.shape[0] <= 2**31 - 1\n    # the copies move 16 bytes at a time\n    assert k0 % 16 == 0 and kv_cache.storage_offset() % 16 == 0\n    assert 15 * q1 + 511 < 2**31 - 2\n    assert (m - 1) * q0 < 2**31 and (m - 1) * s0 + topk - 1 < 2**31\n    _mla[m,](\n        query,\n        kv_cache,\n        selected_slots,\n        output,\n        softmax_scale,\n        m,\n        q0,\n        q1,\n        k0,\n        s0,\n        topk - 2048,\n        Q_CACHE=\".cg\" if cache_bytes >= 8 * 1024 * 1024 else \"\",\n        num_warps=4,\n        waves_per_eu=3,\n        enable_fp_fusion=False,\n    )\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Sparse MLA of GLM-5.3-Flash's speculative steps on gfx950: TP4, 16 heads per rank, rows with no RoPE part.\n\nEach head of each token attends the fp8 KV rows (512 latent values, nothing after them) its top-k\nslots name (-1: none) with scores q . row * softmax_scale on the fp8 query as sglang holds it; the\noutput is the softmax-weighted sum of the rows, in bf16, zero for a head with no slot. The top-k is the\nindexer's 2048 entries and KPool's tail entries after them (3 on GLM-5.3-Flash).\n\nUp to 256 tokens a token's keys are split over 16 to 2 programs and merged (_split.py): two programs\nfit a compute unit, and one program a token leaves most of the 512 places idle. Past that one program\ntakes a whole token (_wide.py). Both read the pool through 64-bit addresses whatever its size: a serving\npool is past 4 GiB (21,358,848 rows, 10.9 GB), where 32-bit buffer offsets do not reach.\n\"\"\"\n\nfrom . import _split, _wide\n\nSPLIT_TOKENS = 256\n\n\ndef sparse_paged_mla(query, kv_cache, selected_slots, *, softmax_scale=0.0625, output, splits=None):\n    \"\"\"``splits``: programs a token; None picks by token count, 0 is one program a token.\"\"\"\n    if splits is None:\n        splits = _split._splits(query.shape[0]) if query.shape[0] <= SPLIT_TOKENS else 0\n    if splits:\n        _split.sparse_paged_mla(query, kv_cache, selected_slots, softmax_scale=softmax_scale, output=output, splits=splits)\n    else:\n        _wide.sparse_paged_mla(query, kv_cache, selected_slots, softmax_scale=softmax_scale, output=output)\n\n\ndef run(*, q, kv_cache, topk_indices, native, rope_dim, sm_scale, output):  # noqa: ARG001\n    \"\"\"Writes ``output``: sparse_paged_mla on sglang's fp8 ``q``.\"\"\"\n    assert rope_dim == 0\n    sparse_paged_mla(q, kv_cache, topk_indices, softmax_scale=sm_scale, output=output)\n"
+      }
+    ]
+  }
+}
