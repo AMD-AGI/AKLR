@@ -920,4 +920,34 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Ergo's draft context K / V shrunk: seven rows of a 256-wide hidden into the five layers' caches, one KV head of
+    # 64 a layer, one page of 16 tokens
+    PointSpec(
+        contract_id="ergo_draft_context_kv@1.0",
+        axes={
+            "n_rows": 7,
+            "hidden": 256,
+            "layers": 5,
+            "kv_heads": 1,
+            "head_dim": 64,
+            "kv_cols": 640,
+            "kv_width": 128,
+            "n_blocks": 1,
+            "block_size": 16,
+            "max_pos": 64,
+        },
+        dtypes={
+            "states": "bfloat16",
+            "norm_weight": "bfloat16",
+            "kv_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "slot_mapping": "int64",
+            **{f"kv_cache{layer}": "bfloat16" for layer in range(5)},
+            "kv": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
