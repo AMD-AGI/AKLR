@@ -20,6 +20,21 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
 }
 ```
 
+When this pass writes a new request (no accepted request run, or changed text the owner relabeled),
+run the gate's new-request check from the checkout root before any safe output. Replace 123
+with the issue number from the workflow input.
+
+```bash
+python3 -I harness/automations/shepherd/scripts/campaign/manager.py check-request \
+  /tmp/gh-aw/cache-memory/request.json --issue 123
+```
+
+If it fails, correct the fields its error names and rerun it until it passes. State the comparator
+and statistic in `goal`, and record per-target attempt limits such as one attempt per target in the
+working notes. Never remove, raise or replace an explicit limit to pass. If the check refuses a
+requested limit, explain in `add_comment` which limit Shepherd cannot honor and set `shepherd:idle`.
+Plan-only passes and reroutes of an unchanged accepted request skip this check.
+
 - Record the UTC start and full baseline SHA. Resolve every schema there, its backend and op
   benchmark ranks. Empty `kernel.sources` means `new`, otherwise `reoptimize`. Explain exclusions
   such as kernel-less non-GEMMs that forge_task cannot seed.
@@ -65,7 +80,7 @@ affects new pods only. On closure harvest without dispatch.
 
 Backfill `launchable` targets every pass, untried first. Maximize independent pods within runner,
 workspace and GPU capacity. Share sequentially only with owner permission, scarce capacity, equal
-ranks and enough time. Resume time pauses alone even at zero KEEP. Missing checkpoints or uncertain
+ranks and enough time. Resume time pauses and pods lost mid-loop or mid-finalization alone even at zero KEEP. Missing checkpoints or uncertain
 rounds block only affected targets. Resolve contention or orchestration failures before one safe retry.
 
 Send one `run_on_safe` per pod with task `optimize-and-deliver-kernels`, issue, request_run_id,
@@ -98,6 +113,14 @@ for closure or limits cutting search short. Explain the stop or Reach gap.
 
 On first publication or material change, use `add_comment` with the issue's `item_number` and
 English `body`. Omit `comment_id`: gh-aw replaces the existing `aklr-shepherd[bot]` dashboard.
+Before deciding, read the last published dashboard on the issue and compare the facts it reports
+with those you would post now. Ignore the whole **Snapshot** line, differences of wording or
+format, and GPU minutes that grew only because live pods ran longer. Refresh them when you post for
+another change. Any other changed fact is material, including one target's phase (Preparing →
+Running) with unchanged counts, a pod's GPU status, a new link, a speedup, a PR, a blocker, a new
+or full-window charge, or an explicit limit or budget threshold reached or changed. With no
+material change, skip `add_comment` and still emit this pass's other outputs. Use `noop` only when
+none remain.
 Never make `add_comment` depend on `run_on_safe` or `dispatch_workflow`. Confirm dispatch from Actions
 on the next wake and refresh links and pod transitions. Lead with **Kernel Optimization**,
 status, workload, platform, **Goal** against the pinned baseline and any explicit limits remaining.

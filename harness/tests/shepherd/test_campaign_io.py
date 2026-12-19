@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -114,6 +115,8 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
         (30, 0, 2, 0, "no-time"),
         (300, 0, 4, 200, (2.58, 155, 180)),
         (300, 0, 4, 104, "no-time"),
+        (100, 0, 0, 0, (0.0, 0, 80)),
+        (300, 0, 0, 44, "no-time"),
     ],
     ids=[
         "whole-pod",
@@ -125,6 +128,8 @@ def test_schema_file_keeps_the_plugin_path_of_any_plugin(tmp_path):
         "no-time",
         "request-deadline",
         "request-deadline-too-close",
+        "finalization-only",
+        "finalization-only-too-close",
     ],
 )
 def test_budget_prints_the_loops_hours_and_deadline_and_the_agents_deadline(
@@ -1119,7 +1124,7 @@ def make_task(parent, secret=None):
     (workspace / "forge_experiments/run_state.json").write_text(json.dumps(state))
     (task / "baseline.json").write_text('{"wall_ms": 1.0, "case_times": {}}')
     (task / "schema.json").write_text("{}")
-    (task / "forge_loop.log").write_text("not carried\n")
+    (task / "forge_loop.log").write_text("round 3 kept\n")
     return task
 
 
@@ -1150,11 +1155,11 @@ def test_time_paused_loop_checkpoint_restores_at_the_same_path(tmp_path):
         names = packed.getnames()
     assert "task/workspace/.git/HEAD" in names and "task/baseline.json" in names
     assert not [name for name in names if "__pycache__" in name or ".forge_task_reference" in name]
-    assert "task/forge_loop.log" not in names
     assert not any("aiter_cache" in name for name in names)
     shutil.move(parent / "c77", tmp_path / "old-pod")
     root = Path(run("restore", archive, parent, START, "triton", FORGE_TASK).strip())
     assert root == parent / "c77"
+    assert (root / "task/forge_loop.log").read_text() == "round 3 kept\n"
     workspace = root / "task/workspace"
     assert (workspace / "driver.py").read_text() == f"AKLR_ROOT = {str(root / 'clone')!r}\n"
     status_output = subprocess.run(
@@ -1170,21 +1175,70 @@ def test_time_paused_loop_checkpoint_restores_at_the_same_path(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("code", "reason", "key", "secret"),
+    ("code", "status", "reason", "key", "secret"),
     [
-        (2, "budget_exhausted", None, None),
-        (0, "directions_exhausted", None, None),
-        (0, "budget_exhausted", "model-key-123", "model-key-123"),
+        (2, "paused", "budget_exhausted", None, None),
+        (0, "failed", "orchestration_failed", None, None),
+        (0, "paused", "budget_exhausted", "model-key-123", "model-key-123"),
     ],
-    ids=["failed-session", "not-a-time-pause", "gateway-key-in-git-history"],
+    ids=["failed-session", "failed-loop", "gateway-key-in-git-history"],
 )
-def test_checkpoint_is_withheld(tmp_path, code, reason, key, secret):
+def test_checkpoint_is_withheld(tmp_path, code, status, reason, key, secret):
     task = make_task(tmp_path / "tasks", secret=secret)
     state = task / "workspace/forge_experiments/run_state.json"
-    state.write_text(json.dumps({"session_status": "paused", "termination_reason": reason, "iteration": 3}))
+    state.write_text(json.dumps({"session_status": status, "termination_reason": reason, "iteration": 3}))
     archive = tmp_path / "checkpoint.tar.gz"
-    status = checkpoint(task, archive, code, key)
-    assert not status["available"] and not archive.exists()
+    # The checkpoint the last round left must not outlive an ending that keeps none.
+    archive.write_bytes(b"round checkpoint")
+    (tmp_path / "checkpoint.sha256").write_text("0" * 64 + "\n")
+    assert not checkpoint(task, archive, code, key)["available"]
+    assert not archive.exists() and not (tmp_path / "checkpoint.sha256").exists()
+
+
+def test_a_checkpoint_carries_only_the_end_of_the_loop_log_and_never_the_gateway_key(tmp_path):
+    task = make_task(tmp_path / "tasks")
+    log = task / "forge_loop.log"
+    log.write_bytes(b"model-key-123\n" + b"x" * ((1 << 20) - 1) + b"\n[roofline] kept\n")
+    archive = tmp_path / "checkpoint.tar.gz"
+    assert checkpoint(task, archive, key="model-key-123")["available"]
+    with tarfile.open(archive) as packed:
+        carried = packed.extractfile("task/forge_loop.log").read()
+    assert len(carried) == 1 << 20 and carried.endswith(b"\n[roofline] kept\n")
+    log.write_bytes(b"round 1\nmodel-key-123\n")
+    assert not checkpoint(task, archive, key="model-key-123")["available"]
+    assert not archive.exists()
+    log.unlink()
+    (tmp_path / "outside.log").write_text("not the task's log\n")
+    log.symlink_to(tmp_path / "outside.log")
+    assert checkpoint(task, archive)["available"]
+    with tarfile.open(archive) as packed:
+        assert packed.extractfile("task/forge_loop.log").read() == b""
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "finalize_only"),
+    [
+        ("running", None, None),
+        ("paused", "budget_exhausted", False),
+        ("paused", "round_cap_reached", True),
+        ("completed", "gate_met", True),
+    ],
+)
+def test_a_checkpoint_resumes_the_search_only_while_it_is_open(tmp_path, status, reason, finalize_only):
+    task = make_task(tmp_path / "tasks")
+    state = task / "workspace/forge_experiments/run_state.json"
+    state.write_text(json.dumps({"session_status": status, "termination_reason": reason, "iteration": 2}))
+    archive = tmp_path / "out/checkpoint.tar.gz"
+    archive.parent.mkdir()
+    if status == "running":
+        assert json.loads(run("round-checkpoint", task, START, archive))["available"]
+    else:
+        assert checkpoint(task, archive)["finalize_only"] is finalize_only
+    digest = archive.with_name("checkpoint.sha256").read_text()
+    assert digest == hashlib.sha256(archive.read_bytes()).hexdigest() + "\n"
+    assert run("search-ended", task).strip() == ("ended" if finalize_only else "open")
+    run("finalized", task, archive)
+    assert archive.exists() != bool(finalize_only)
 
 
 def write_archive(path, root, members, start=START):
@@ -1236,7 +1290,7 @@ def test_restore_never_reuses_an_existing_root(tmp_path):
     archive = tmp_path / "checkpoint.tar.gz"
     assert checkpoint(task, archive)["available"]
     run("restore", archive, parent, START, "triton", FORGE_TASK, code=2)
-    assert (task / "forge_loop.log").read_text() == "not carried\n"
+    assert (task / "forge_loop.log").read_text() == "round 3 kept\n"
 
 
 @pytest.mark.parametrize("loop_exit", [None, 1], ids=["no-loop-record", "failed-session"])

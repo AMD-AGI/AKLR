@@ -181,6 +181,42 @@ def test_time_pause_at_the_round_limit_needs_no_new_pod():
     assert exhausted["finished_slugs"] == ["a"] and not progress.launchable(exhausted)
 
 
+def test_a_capped_pod_lost_with_a_checkpoint_resumes_once_then_finishes():
+    lost = run_record(
+        workload_id="w", checkpoint_indices=[0], attempt=1, conclusion="failure", pod_ready=True
+    )
+    snapshot = calculate({"100": lost}, {"max_rounds": 3})
+    assert snapshot["resume"]["a"] == {"run_id": 100, "attempt": 1, "index": 0}
+    # The resumed pod only finalizes what the capped search kept and returns its native ending.
+    finalized = run_record(
+        workload_id="w",
+        attempt=1,
+        conclusion="success",
+        results={"a": {"ended": "round_cap_reached", "iteration": 3}},
+        created="2026-12-16T02:00:00Z",
+    )
+    done = calculate({"100": lost, "101": finalized}, {"max_rounds": 3})
+    assert done["finished_slugs"] == ["a"] and "a" not in done.get("resume", {})
+    assert not progress.launchable(done)
+
+
+@pytest.mark.parametrize(
+    ("ended", "iteration", "closed"),
+    [("round_cap_reached", 3, "finished_slugs"), ("gate_met", 2, "blocked_slugs")],
+)
+def test_an_ended_search_whose_finalization_failed_is_finalized_once_more(ended, iteration, closed):
+    # The pod ran out of time or failed while finalizing, so it kept the ended search's checkpoint.
+    failed = {"conclusion": "failure", "pod_ready": True, "workload_id": "w", "attempt": 1}
+    results = {"a": {"ended": ended, "iteration": iteration, "failure": {"stage": "end", "code": None}}}
+    first = run_record(checkpoint_indices=[0], results=results, **failed)
+    snapshot = calculate({"100": first}, {"max_rounds": 3})
+    assert snapshot["resume"]["a"] == {"run_id": 100, "attempt": 1, "index": 0}
+    # The resumed finalization keeps no checkpoint, so failing again closes or blocks the target.
+    again = run_record(results=results, created="2026-12-16T02:00:00Z", **failed)
+    done = calculate({"100": first, "101": again}, {"max_rounds": 3})
+    assert "a" not in done.get("resume", {}) and done[closed] == ["a"]
+
+
 @pytest.mark.parametrize(
     ("slugs", "fields", "active"),
     [

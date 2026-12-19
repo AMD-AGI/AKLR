@@ -1,6 +1,7 @@
 CAMPAIGN_ARTIFACT_FILES = ("result.json", "changes.patch", "log_tail.txt")
 OUTPUT_MAX_BYTES = 16 << 20
 CHECKPOINT_FILE = "checkpoint.tar.gz"
+CHECKPOINT_DIGEST_FILE = "checkpoint.sha256"
 CHECKPOINT_MAX_BYTES = 256 << 20
 CHECKS = ("export-check", "validate", "stress")
 LIVE_PHASES = ("preparing", "running", "finalizing", "validating")
@@ -9,6 +10,8 @@ SUCCESS_PATH = ("prepare", "agent", END_STAGE)
 TIME_PAUSES = ("budget_exhausted", "round_budget_exhausted")
 HARD_STOPS = ("directions_exhausted", "round_cap_reached", "force_stop")
 COMPLETED_ENDINGS = {"gate_met", "roofline_target_met", *TIME_PAUSES, *HARD_STOPS}
+# A search that ended this way never runs again: what it kept only needs finalizing.
+SEARCH_ENDINGS = {"gate_met", "roofline_target_met", *HARD_STOPS}
 TERMINAL_LOOP_STATUSES = ("paused", "completed")
 LOOP_FAILURES = ("device_contended", "orchestration_failed")
 STEP_NAMES = (

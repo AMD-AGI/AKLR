@@ -67,6 +67,8 @@ class LoopSettings:
     effort: str = ""
     gpu: GpuChoice = field(default_factory=GpuChoice)
     bench_timeout_sec: int = 900
+    after_round: tuple[str, ...] = ()
+    after_round_timeout_sec: int = 600
 
 
 def _relative(workspace: Path, path: str) -> str:
@@ -373,6 +375,7 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
     agent.loop = loop
     started = len(campaign.rounds())
     campaign.write_run_state(None)
+
     # The baseline is timed and profiled before the first round: on a free card of the pool too.
     await agent.pick_card()
     await loop.run(agent, usage=usage)

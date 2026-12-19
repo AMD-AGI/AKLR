@@ -1007,3 +1007,63 @@ def test_dispatch_reserves_the_whole_batch_once(batch, error):
             manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))
     else:
         manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))
+
+
+NEW_REQUEST = REQUEST | {"baseline_sha": "a" * 40, "targets": [REQUEST["targets"][0] | {"gpus": 1}]}
+
+
+@pytest.mark.parametrize(
+    ("request_file", "error"),
+    [
+        (NEW_REQUEST, None),
+        (NEW_REQUEST | {"comparator": "aiter", "statistic": "geomean", "attempts_per_target": 1}, "may add"),
+        (NEW_REQUEST | {"issue": 6}, "Wrong request"),
+        (NEW_REQUEST | {"loop_hours": 0.5}, "loop_hours"),
+        (NEW_REQUEST | {"experiments": 2}, "only user limits"),
+        ({k: v for k, v in NEW_REQUEST.items() if k != "baseline_sha"}, "only user limits"),
+        (REQUEST, "only user limits"),
+        (NEW_REQUEST | {"targets": [NEW_REQUEST["targets"][0] | {"mode": "port"}]}, "new or reoptimize"),
+    ],
+)
+def test_check_request_applies_the_new_request_gate(tmp_path, monkeypatch, request_file, error):
+    path = tmp_path / "request.json"
+    path.write_text(json.dumps(request_file))
+    monkeypatch.setattr(manager, "datetime", FrozenTime)
+    arguments = ["check-request", str(path), "--issue", "5"]
+    if error:
+        with pytest.raises(ValueError, match=error):
+            manager.main(arguments)
+    else:
+        assert manager.main(arguments) == 0
+
+
+def run_check_plan(tmp_path, monkeypatch, proposal, previous=None, relabeled="false"):
+    (tmp_path / "proposed").mkdir()
+    (tmp_path / "proposed/request.json").write_text(json.dumps(proposal))
+    if previous is not None:
+        (tmp_path / "campaign-progress").mkdir()
+        (tmp_path / "campaign-progress/request.json").write_text(json.dumps(previous))
+    monkeypatch.setattr(manager, "datetime", FrozenTime)
+    for name, value in {
+        "RUNNER_TEMP": str(tmp_path),
+        "ISSUE": "5",
+        "CAMPAIGN": "",
+        "SOURCE_SHA256": "b" * 64,
+        "REQUEST_RUN": "7" if previous is not None else "",
+        "RELABELED": relabeled,
+    }.items():
+        monkeypatch.setenv(name, value)
+    manager.check_plan()
+    return json.loads((tmp_path / "proposed/request.json").read_text())
+
+
+def test_check_plan_refuses_a_new_request_the_route_check_refuses(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="only user limits"):
+        run_check_plan(tmp_path, monkeypatch, NEW_REQUEST | {"experiments": 2})
+
+
+def test_check_plan_keeps_an_accepted_legacy_request(tmp_path, monkeypatch):
+    legacy = REQUEST | {"experiments": 2}
+    assert run_check_plan(tmp_path, monkeypatch, NEW_REQUEST, previous=legacy) == legacy | {
+        "source_sha256": "b" * 64
+    }

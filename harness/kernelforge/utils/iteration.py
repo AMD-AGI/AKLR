@@ -10,6 +10,7 @@ it is imported.
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -25,7 +26,8 @@ EARLY_STOP_ROUNDS = 8
 
 class AklrIterationLoop(IterationLoop):
     """Stops at ``.stop``, the deadline, ``--max-rounds`` or, with ``--early-stop``, a run of rounds that kept
-    nothing; numbers rounds across sessions; tells the driver adapter the kernel kept so far; records each round."""
+    nothing; numbers rounds across sessions; tells the driver adapter the kernel kept so far; records each round
+    and then waits for ``--after-round``."""
 
     def __init__(self, *args, campaign: Campaign, offset: int, settings, agent, **kwargs):
         super().__init__(*args, **kwargs)
@@ -89,3 +91,16 @@ class AklrIterationLoop(IterationLoop):
             return
         super()._append_result(result)
         self.campaign.record_round(self.round_number(result.iteration), result, self.agent.reads_this_call)
+        if self.settings.after_round:
+            # Every recorded round, an early one the engine goes straight on from too, reaches the command once.
+            timeout = self.settings.after_round_timeout_sec
+            try:
+                outcome = subprocess.run(self.settings.after_round, check=False, timeout=timeout).returncode
+            except subprocess.TimeoutExpired:
+                outcome = f"timed out after {timeout} s"
+            except OSError as error:
+                outcome = error.strerror
+            if outcome:
+                print(
+                    f"  [after-round] {self.settings.after_round[0]} failed ({outcome}); the campaign goes on"
+                )
