@@ -1,0 +1,186 @@
+{
+  "schema_version": 5,
+  "name": "mhc_pre_has_norm_weight_hidden_size4096",
+  "contract_id": "mhc_pre@1.0",
+  "description": "Mix four residual streams into an optionally rms-normed layer input; derive the post mixes.",
+  "op_type": "mhc",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 4096,
+      "description": "Hidden size of one stream."
+    },
+    "projection_size": {
+      "type": "const",
+      "value": 16384,
+      "description": "Projection input: four streams."
+    }
+  },
+  "attrs": {
+    "has_norm_weight": true
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four residual streams."
+    },
+    "proj_weight": {
+      "shape": [
+        24,
+        "projection_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 16384
+      },
+      "description": "Projects the flattened streams to 24 mix logits."
+    },
+    "mix_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 0,
+        "log2_hi": 0
+      },
+      "description": "Scale of the pre, post and combination logits."
+    },
+    "mix_bias": {
+      "shape": [24],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Bias of the 24 mix logits."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of the streams."
+    },
+    "pre_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each pre mix after its sigmoid."
+    },
+    "sinkhorn_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added in each Sinkhorn normalization."
+    },
+    "post_multiplier": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies each post mix after its sigmoid."
+    },
+    "sinkhorn_iters": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Sinkhorn normalizations of the combination mix."
+    },
+    "norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "Weight of the rms norm of layer_input."
+    },
+    "norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of layer_input."
+    }
+  },
+  "outputs": {
+    "post_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        1
+      ],
+      "dtype": "float32",
+      "description": "Post mix of the next mHC post."
+    },
+    "comb_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "description": "Combination mix of the next mHC post."
+    },
+    "layer_input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams summed under the pre mix."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "rms_eps": 9.999999747378752e-06,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"mHC pre at 4 streams x hidden 4096 (GLM-5.3-Flash), with or without the norm weight: two launches, three\nabove 6144 rows.\n\nThe partials launch. A program owns BLOCK_M tokens and one SLICE of the K = 4 * hidden stream values of a token,\nand adds the slice's part of the 24 mix logits, streams . proj_weight, and of the streams' sum of squares. The\nstreams are bf16, so the fp32 projection is two bf16 MFMAs: proj_weight = w_hi + w_lo, w_hi its upper 16 bits and\nw_lo the upper 16 bits of the rest, and the product of a bf16 stream value and a bf16 term is exact in the fp32\naccumulator. Up to about a hundred rows a program is one chunk, so every load is issued before the first wait and\nthe launch is as deep as one MFMA; with more rows a program takes more of K, to keep the program count down,\nbut no more than leaves a few hundred programs: the launch takes as long as its longest program.\n\nAbove 6144 rows a terms launch runs first and writes w_hi and w_lo once, [K, 32] bf16 each, so that a partials\nprogram reads two contiguous bf16 tiles instead of gathering and splitting the fp32 weight for every block of tokens.\n\nThe finish launch is two kinds of program in one grid, since the layer input needs only the pre gates and the post\nand combination mixes need no stream. The Sinkhorn programs come first in the grid: they are the longer ones.\n\n- A Sinkhorn program owns R tokens, one thread a token. It sums the partials over the slices and round-trips the\n  sums through a scratch row, so that each thread holds its token's 20 logits; the post gates and the 4 x 4 Sinkhorn\n  then run in registers with no cross-lane reduction. The Sinkhorn keeps the softmax matrix K fixed and iterates the\n  row and column scalings u and v of comb = diag(u) K diag(v): normalising row i by its sum plus eps is\n  1 / u_i <- sum_j K_ij v_j + eps / u_i, a chain of four fma, and the reciprocal is the square of rsqrt, so that\n  an iteration is 36 instructions and has no division.\n- A mix program owns one token: it sums the token's four pre logits and its squares over the slices, takes the pre\n  gates, mixes the token's four streams over the whole hidden size, takes the rms of the mix, applies the norm\n  weight and stores the layer input.\n\nEvery scratch buffer is allocated in the call and written by an earlier launch, or earlier in the same program,\nbefore it is read.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _upper(v):\n    # v's sign, exponent and upper 7 mantissa bits: a bf16 value, and v - _upper(v) is exact\n    return (v.to(tl.uint32, bitcast=True) & 0xFFFF0000).to(tl.float32, bitcast=True)\n\n\n@triton.jit\ndef _terms_kernel(w_ptr, hi_ptr, lo_ptr, K: tl.constexpr, BLOCK_K: tl.constexpr):\n    # proj_weight [24, K] fp32 -> its two bf16 terms, [K, 32] each, columns 24 and up zero\n    offs_k = tl.program_id(0) * BLOCK_K + tl.arange(0, BLOCK_K)\n    offs_n = tl.arange(0, 32)\n    w = tl.load(w_ptr + offs_n[None, :] * K + offs_k[:, None], mask=(offs_n < 24)[None, :], other=0.0)\n    w_hi = _upper(w)\n    dst = offs_k[:, None] * 32 + offs_n[None, :]\n    tl.store(hi_ptr + dst, w_hi.to(tl.bfloat16))\n    tl.store(lo_ptr + dst, _upper(w - w_hi).to(tl.bfloat16))\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _partials_kernel(\n    res_ptr, w_ptr, hi_ptr, lo_ptr, part_mix_ptr, part_sq_ptr, M,\n    K: tl.constexpr, BLOCK_M: tl.constexpr, SLICE: tl.constexpr, STREAMS: tl.constexpr, CHUNK: tl.constexpr,\n    SPLIT: tl.constexpr,\n):\n    pid_m = tl.program_id(0)\n    pid_s = tl.program_id(1)\n    offs_m = (pid_m * BLOCK_M + tl.arange(0, BLOCK_M)).to(tl.int64)\n    mask_m = offs_m < M\n    m2 = mask_m[:, None]\n    offs_n = tl.arange(0, 32)\n    mask_n = offs_n < 24\n    acc = tl.zeros([BLOCK_M, 32], dtype=tl.float32)\n    sqa = tl.zeros([BLOCK_M, CHUNK], dtype=tl.float32)\n    for c in range(SLICE // CHUNK):\n        # unrolled over the streams, so that a chunk's loads of every stream are issued together\n        for k in tl.static_range(STREAMS):\n            offs_k = k * (K // 4) + pid_s * SLICE + c * CHUNK + tl.arange(0, CHUNK)\n            vb = tl.load(res_ptr + offs_m[:, None] * K + offs_k[None, :], mask=m2, other=0.0)\n            xt = vb.to(tl.float32)\n            if SPLIT:\n                src = offs_k[:, None] * 32 + offs_n[None, :]\n                acc = tl.dot(vb, tl.load(hi_ptr + src), acc)\n                acc = tl.dot(vb, tl.load(lo_ptr + src), acc)\n            else:\n                w = tl.load(w_ptr + offs_n[None, :] * K + offs_k[:, None], mask=mask_n[None, :], other=0.0)\n                w_hi = _upper(w)\n                acc = tl.dot(vb, w_hi.to(tl.bfloat16), acc)\n                acc = tl.dot(vb, _upper(w - w_hi).to(tl.bfloat16), acc)\n            sqa += xt * xt\n    tl.store(part_mix_ptr + ((pid_s * M + offs_m) * 32)[:, None] + offs_n[None, :], acc, mask=m2)\n    tl.store(part_sq_ptr + pid_s * M + offs_m, tl.sum(sqa, axis=1), mask=mask_m)\n\n\n@triton.jit\ndef _recip(v):\n    # 1 / v for v > 0, from the reciprocal square root: no division\n    t = tl.rsqrt(v)\n    return t * t\n\n\n@triton.jit\ndef _sigmoid(v):\n    return _recip(1.0 + tl.exp2(v * -1.4426950408889634))\n\n\n@triton.jit(do_not_specialize=[\"m\"])\ndef _finish_kernel(\n    res_ptr, part_mix_ptr, part_sq_ptr, scratch_ptr, scale_ptr, base_ptr, nw_ptr, post_ptr, comb_ptr, li_ptr, m, n_sink,\n    inv_k, rms_eps, pre_eps, hc_eps, post_mult, inv_h, norm_eps,\n    H: tl.constexpr, NS: tl.constexpr, R: tl.constexpr, ITERS: tl.constexpr, HAS_NORM: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    if pid >= n_sink:\n        # a mix program: the token's pre gates, then its layer input\n        row = (pid - n_sink).to(tl.int64)\n        offs_h = tl.arange(0, H)\n        rp = res_ptr + row * (4 * H) + offs_h\n        r0 = tl.load(rp)\n        r1 = tl.load(rp + H)\n        r2 = tl.load(rp + 2 * H)\n        r3 = tl.load(rp + 3 * H)\n        sl = tl.arange(0, NS).to(tl.int64)\n        pm = part_mix_ptr + (sl * m + row) * 32\n        tsq = tl.sum(tl.load(part_sq_ptr + sl * m + row), axis=0)\n        s0 = tl.load(scale_ptr + 0) * tl.rsqrt(tsq * inv_k + rms_eps)\n        p0 = _sigmoid(tl.sum(tl.load(pm + 0), axis=0) * s0 + tl.load(base_ptr + 0)) + pre_eps\n        p1 = _sigmoid(tl.sum(tl.load(pm + 1), axis=0) * s0 + tl.load(base_ptr + 1)) + pre_eps\n        p2 = _sigmoid(tl.sum(tl.load(pm + 2), axis=0) * s0 + tl.load(base_ptr + 2)) + pre_eps\n        p3 = _sigmoid(tl.sum(tl.load(pm + 3), axis=0) * s0 + tl.load(base_ptr + 3)) + pre_eps\n        li = r0.to(tl.float32) * p0\n        li += r1.to(tl.float32) * p1\n        li += r2.to(tl.float32) * p2\n        li += r3.to(tl.float32) * p3\n        if HAS_NORM:\n            ssq = tl.sum(li * li, axis=0)\n            li = li * tl.rsqrt(ssq * inv_h + norm_eps) * tl.load(nw_ptr + offs_h).to(tl.float32)\n        tl.store(li_ptr + row * H + offs_h, li.to(tl.bfloat16))\n    else:\n        # a Sinkhorn program: R tokens, one thread a token\n        rows = (pid * R + tl.arange(0, R)).to(tl.int64)\n        rmask = rows < m\n        s = tl.arange(0, NS).to(tl.int64)\n        base = (s[:, None] * m + rows[None, :]) * 32\n        m3 = rmask[None, :, None]\n        comb = tl.load((part_mix_ptr + 8 + base)[:, :, None] + tl.arange(0, 16)[None, None, :], mask=m3, other=0.0)\n        post = tl.load((part_mix_ptr + 4 + base)[:, :, None] + tl.arange(0, 4)[None, None, :], mask=m3, other=0.0)\n        sq = tl.load(part_sq_ptr + s[:, None] * m + rows[None, :], mask=rmask[None, :], other=0.0)\n        sp = scratch_ptr + rows * 32\n        tl.store((sp + 8)[:, None] + tl.arange(0, 16)[None, :], tl.sum(comb, axis=0), mask=rmask[:, None])\n        tl.store((sp + 4)[:, None] + tl.arange(0, 4)[None, :], tl.sum(post, axis=0), mask=rmask[:, None])\n        tl.store(sp, tl.sum(sq, axis=0), mask=rmask)\n        tl.debug_barrier()\n        rms = tl.rsqrt(tl.load(sp, mask=rmask, other=1.0) * inv_k + rms_eps)\n        s1 = tl.load(scale_ptr + 1) * rms\n        s2 = tl.load(scale_ptr + 2) * rms\n        q0 = tl.load(sp + 4, mask=rmask, other=0.0) * s1 + tl.load(base_ptr + 4)\n        q1 = tl.load(sp + 5, mask=rmask, other=0.0) * s1 + tl.load(base_ptr + 5)\n        q2 = tl.load(sp + 6, mask=rmask, other=0.0) * s1 + tl.load(base_ptr + 6)\n        q3 = tl.load(sp + 7, mask=rmask, other=0.0) * s1 + tl.load(base_ptr + 7)\n        k00 = tl.load(sp + 8, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 8)\n        k01 = tl.load(sp + 9, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 9)\n        k02 = tl.load(sp + 10, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 10)\n        k03 = tl.load(sp + 11, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 11)\n        k10 = tl.load(sp + 12, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 12)\n        k11 = tl.load(sp + 13, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 13)\n        k12 = tl.load(sp + 14, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 14)\n        k13 = tl.load(sp + 15, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 15)\n        k20 = tl.load(sp + 16, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 16)\n        k21 = tl.load(sp + 17, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 17)\n        k22 = tl.load(sp + 18, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 18)\n        k23 = tl.load(sp + 19, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 19)\n        k30 = tl.load(sp + 20, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 20)\n        k31 = tl.load(sp + 21, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 21)\n        k32 = tl.load(sp + 22, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 22)\n        k33 = tl.load(sp + 23, mask=rmask, other=0.0) * s2 + tl.load(base_ptr + 23)\n        q0 = post_mult * _sigmoid(q0)\n        q1 = post_mult * _sigmoid(q1)\n        q2 = post_mult * _sigmoid(q2)\n        q3 = post_mult * _sigmoid(q3)\n        # K: the softmax over each row, plus eps\n        mx = tl.maximum(tl.maximum(k00, k01), tl.maximum(k02, k03))\n        k00 = tl.exp2((k00 - mx) * 1.4426950408889634)\n        k01 = tl.exp2((k01 - mx) * 1.4426950408889634)\n        k02 = tl.exp2((k02 - mx) * 1.4426950408889634)\n        k03 = tl.exp2((k03 - mx) * 1.4426950408889634)\n        t = _recip(k00 + k01 + k02 + k03)\n        k00 = k00 * t + hc_eps\n        k01 = k01 * t + hc_eps\n        k02 = k02 * t + hc_eps\n        k03 = k03 * t + hc_eps\n        mx = tl.maximum(tl.maximum(k10, k11), tl.maximum(k12, k13))\n        k10 = tl.exp2((k10 - mx) * 1.4426950408889634)\n        k11 = tl.exp2((k11 - mx) * 1.4426950408889634)\n        k12 = tl.exp2((k12 - mx) * 1.4426950408889634)\n        k13 = tl.exp2((k13 - mx) * 1.4426950408889634)\n        t = _recip(k10 + k11 + k12 + k13)\n        k10 = k10 * t + hc_eps\n        k11 = k11 * t + hc_eps\n        k12 = k12 * t + hc_eps\n        k13 = k13 * t + hc_eps\n        mx = tl.maximum(tl.maximum(k20, k21), tl.maximum(k22, k23))\n        k20 = tl.exp2((k20 - mx) * 1.4426950408889634)\n        k21 = tl.exp2((k21 - mx) * 1.4426950408889634)\n        k22 = tl.exp2((k22 - mx) * 1.4426950408889634)\n        k23 = tl.exp2((k23 - mx) * 1.4426950408889634)\n        t = _recip(k20 + k21 + k22 + k23)\n        k20 = k20 * t + hc_eps\n        k21 = k21 * t + hc_eps\n        k22 = k22 * t + hc_eps\n        k23 = k23 * t + hc_eps\n        mx = tl.maximum(tl.maximum(k30, k31), tl.maximum(k32, k33))\n        k30 = tl.exp2((k30 - mx) * 1.4426950408889634)\n        k31 = tl.exp2((k31 - mx) * 1.4426950408889634)\n        k32 = tl.exp2((k32 - mx) * 1.4426950408889634)\n        k33 = tl.exp2((k33 - mx) * 1.4426950408889634)\n        t = _recip(k30 + k31 + k32 + k33)\n        k30 = k30 * t + hc_eps\n        k31 = k31 * t + hc_eps\n        k32 = k32 * t + hc_eps\n        k33 = k33 * t + hc_eps\n        # comb = diag(u) K diag(v), du = 1 / u and dv = 1 / v; the column normalisation that closes the first\n        # iteration starts from u = 1\n        dv0 = k00 + k10 + k20 + k30 + hc_eps\n        dv1 = k01 + k11 + k21 + k31 + hc_eps\n        dv2 = k02 + k12 + k22 + k32 + hc_eps\n        dv3 = k03 + k13 + k23 + k33 + hc_eps\n        v0 = _recip(dv0)\n        v1 = _recip(dv1)\n        v2 = _recip(dv2)\n        v3 = _recip(dv3)\n        du0 = tl.full([R], 1.0, dtype=tl.float32)\n        u0 = du0\n        du1 = tl.full([R], 1.0, dtype=tl.float32)\n        u1 = du1\n        du2 = tl.full([R], 1.0, dtype=tl.float32)\n        u2 = du2\n        du3 = tl.full([R], 1.0, dtype=tl.float32)\n        u3 = du3\n        for _ in tl.static_range(ITERS - 1):\n            du0 = tl.fma(k00, v0, tl.fma(k01, v1, tl.fma(k02, v2, tl.fma(k03, v3, hc_eps * du0))))\n            du1 = tl.fma(k10, v0, tl.fma(k11, v1, tl.fma(k12, v2, tl.fma(k13, v3, hc_eps * du1))))\n            du2 = tl.fma(k20, v0, tl.fma(k21, v1, tl.fma(k22, v2, tl.fma(k23, v3, hc_eps * du2))))\n            du3 = tl.fma(k30, v0, tl.fma(k31, v1, tl.fma(k32, v2, tl.fma(k33, v3, hc_eps * du3))))\n            u0 = _recip(du0)\n            u1 = _recip(du1)\n            u2 = _recip(du2)\n            u3 = _recip(du3)\n            dv0 = tl.fma(k00, u0, tl.fma(k10, u1, tl.fma(k20, u2, tl.fma(k30, u3, hc_eps * dv0))))\n            dv1 = tl.fma(k01, u0, tl.fma(k11, u1, tl.fma(k21, u2, tl.fma(k31, u3, hc_eps * dv1))))\n            dv2 = tl.fma(k02, u0, tl.fma(k12, u1, tl.fma(k22, u2, tl.fma(k32, u3, hc_eps * dv2))))\n            dv3 = tl.fma(k03, u0, tl.fma(k13, u1, tl.fma(k23, u2, tl.fma(k33, u3, hc_eps * dv3))))\n            v0 = _recip(dv0)\n            v1 = _recip(dv1)\n            v2 = _recip(dv2)\n            v3 = _recip(dv3)\n        tl.store(comb_ptr + rows * 16 + 0, k00 * u0 * v0, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 1, k01 * u0 * v1, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 2, k02 * u0 * v2, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 3, k03 * u0 * v3, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 4, k10 * u1 * v0, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 5, k11 * u1 * v1, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 6, k12 * u1 * v2, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 7, k13 * u1 * v3, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 8, k20 * u2 * v0, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 9, k21 * u2 * v1, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 10, k22 * u2 * v2, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 11, k23 * u2 * v3, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 12, k30 * u3 * v0, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 13, k31 * u3 * v1, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 14, k32 * u3 * v2, mask=rmask)\n        tl.store(comb_ptr + rows * 16 + 15, k33 * u3 * v3, mask=rmask)\n        tl.store(post_ptr + rows * 4 + 0, q0, mask=rmask)\n        tl.store(post_ptr + rows * 4 + 1, q1, mask=rmask)\n        tl.store(post_ptr + rows * 4 + 2, q2, mask=rmask)\n        tl.store(post_ptr + rows * 4 + 3, q3, mask=rmask)\n\n\n# rows up to -> (BLOCK_M, SLICE, STREAMS, CHUNK, partials' num_warps, finish's num_warps, R, the terms launch's\n# BLOCK_K or 0): a partials program owns SLICE values of each of STREAMS streams\n_CONFIGS = (\n    (32, (16, 64, 1, 64, 2, 1, 1, 0)),\n    (64, (16, 128, 1, 128, 2, 1, 1, 0)),\n    (128, (64, 128, 1, 128, 4, 1, 1, 0)),\n    (256, (64, 256, 1, 64, 4, 1, 2, 0)),\n    (1024, (128, 256, 1, 64, 4, 1, 2, 0)),\n    (2816, (128, 512, 1, 64, 4, 4, 16, 0)),\n    (4224, (128, 1024, 1, 64, 4, 4, 32, 0)),\n    (6144, (128, 1024, 1, 64, 4, 4, 64, 0)),\n    (1 << 30, (128, 1024, 4, 64, 4, 4, 64, 128)),\n)\n\n\ndef _config(m):\n    return next(config for limit, config in _CONFIGS if m <= limit)\n\n\ndef run(\n    *, residual, proj_weight, mix_scale, mix_bias, rms_eps, pre_eps, sinkhorn_eps, post_multiplier, sinkhorn_iters,\n    norm_weight, norm_eps, post_mix, comb_mix, layer_input,\n):\n    m, _, h = residual.shape\n    bm, slice_w, streams, chunk, warps, finish_warps, r, split = _config(m)\n    ns = 4 * h // (slice_w * streams)\n    device = residual.device\n    part_mix = torch.empty((ns, m, 32), dtype=torch.float32, device=device)\n    part_sq = torch.empty((ns, m), dtype=torch.float32, device=device)\n    scratch = torch.empty((m, 32), dtype=torch.float32, device=device)\n    w_hi = w_lo = proj_weight\n    if split:\n        w_hi = torch.empty((4 * h, 32), dtype=torch.bfloat16, device=device)\n        w_lo = torch.empty((4 * h, 32), dtype=torch.bfloat16, device=device)\n        _terms_kernel[(4 * h // split,)](proj_weight, w_hi, w_lo, K=4 * h, BLOCK_K=split, num_warps=4)\n    _partials_kernel[(triton.cdiv(m, bm), ns)](\n        residual, proj_weight, w_hi, w_lo, part_mix, part_sq, m,\n        K=4 * h, BLOCK_M=bm, SLICE=slice_w, STREAMS=streams, CHUNK=chunk, SPLIT=split > 0, num_warps=warps,\n    )\n    has_norm = norm_weight is not None\n    n_sink = triton.cdiv(m, r)\n    _finish_kernel[(n_sink + m,)](\n        residual, part_mix, part_sq, scratch, mix_scale, mix_bias, norm_weight if has_norm else residual,\n        post_mix, comb_mix, layer_input, m, n_sink,\n        1.0 / (4 * h), rms_eps, pre_eps, sinkhorn_eps, post_multiplier, 1.0 / h, norm_eps,\n        H=h, NS=ns, R=r, ITERS=int(sinkhorn_iters), HAS_NORM=has_norm,\n        num_warps=finish_warps,\n    )\n"
+      }
+    ]
+  }
+}
