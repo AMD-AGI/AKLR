@@ -664,6 +664,17 @@ def test_enable_asks_aklr_first_and_keeps_the_providers_enabled(aiter_plugin):
     assert aiter_plugin.status()["enabled"] == ("aklr", "other")
 
 
+def test_status_is_aiters_own_account_of_its_plugin_interface(aiter_plugin):
+    provider.enable("framework")
+    assert provider.status() == aiter_plugin.status()
+    assert provider.status()["enabled"] == ("aklr",)
+
+
+def test_status_is_none_without_a_plugin_interface(monkeypatch):
+    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
+    assert provider.status() is None
+
+
 def test_disable_leaves_aklr_out_and_keeps_the_others_in_order(aiter_plugin):
     aiter_plugin.configure(source="framework", enable=["aklr", "other"])
     assert provider.disable("test") is True
