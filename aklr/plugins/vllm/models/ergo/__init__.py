@@ -5,6 +5,7 @@
 
 from aklr.plugins.vllm.models.ergo import (
     attn_wo,
+    aux_once,
     boundary_router,
     boundary_rows,
     context_kv,
@@ -28,6 +29,7 @@ from aklr.plugins.vllm.models.ergo import (
 
 __all__ = [
     "attn_wo",
+    "aux_once",
     "boundary_router",
     "boundary_rows",
     "context_kv",
