@@ -449,6 +449,137 @@ def _load_ptr(ptr_to_ptr, elem_dtype):
 
 
 @triton.jit
+def _request(
+    pid, words_ptr, R, pos_ptr, seq_lens_ptr, num_computed_ptr, input_ids_ptr, last_sampled_ptr, prefill_len_ptr,
+    draft_tokens_ptr, draft_tokens_stride, logits_indices_ptr, expanded_idx_ptr, expanded_pos_ptr, src_tables_ptr,
+    dst_tables_ptr, table_strides_ptr, num_blocks_ptr, num_blocks_stride, gather_computed_ptr, reach_ptr,
+    block_sizes_ptr, mapping_enabled_ptr, slot_ptr, slot_stride,
+    GROUPS: tl.constexpr, NUM_NEW: tl.constexpr, COMBINE_BLOCK: tl.constexpr, EXPAND_BLOCK: tl.constexpr,
+    MASK_SLIDING_WINDOW: tl.constexpr, PAD_ID: tl.constexpr, BLOCK: tl.constexpr,
+):  # fmt: skip
+    """Request ``pid``: its expand_idx_mapping, prepare_pos_seq_lens, combine_sampled_and_draft_tokens, and its
+    block-table row and slot mappings in every group."""
+    req_state_idx = tl.load(words_ptr + pid)
+    cu_start = tl.load(words_ptr + R + pid).to(tl.int32)
+    cu_end = tl.load(words_ptr + R + pid + 1).to(tl.int32)
+    start = tl.load(words_ptr + 2 * R + 1 + pid).to(tl.int32)
+    end = tl.load(words_ptr + 2 * R + 1 + pid + 1).to(tl.int32)
+
+    # _expand_idx_mapping_kernel
+    eblock = tl.arange(0, EXPAND_BLOCK)
+    emask = eblock < cu_end - cu_start
+    tl.store(expanded_idx_ptr + cu_start + eblock, req_state_idx, mask=emask)
+    tl.store(expanded_pos_ptr + cu_start + eblock, eblock, mask=emask)
+
+    # _prepare_pos_seq_lens_kernel
+    num_computed = tl.load(num_computed_ptr + req_state_idx)
+    query_len = end - start
+    seq_len = num_computed + query_len
+    tl.store(seq_lens_ptr + pid, seq_len)
+    for i in tl.range(0, query_len, BLOCK):
+        block = i + tl.arange(0, BLOCK)
+        tl.store(pos_ptr + start + block, num_computed + block, mask=block < query_len)
+
+    # _combine_sampled_and_draft_tokens_kernel (seq_len as stored above)
+    num_logits = cu_end - cu_start
+    num_draft_tokens = num_logits - NUM_NEW
+    cblock = tl.arange(0, COMBINE_BLOCK)
+    logits_start = end - num_logits
+    tl.store(logits_indices_ptr + cu_start + cblock, logits_start + cblock, mask=cblock < num_logits)
+    prefill_len = tl.load(prefill_len_ptr + req_state_idx)
+    if seq_len > prefill_len:
+        first_logit_seq_pos = seq_len - num_logits
+        if NUM_NEW > 0 and first_logit_seq_pos >= prefill_len:
+            last_token_id = tl.load(last_sampled_ptr + req_state_idx)
+            tl.store(input_ids_ptr + logits_start, last_token_id)
+        if num_draft_tokens > 0:
+            dmask = cblock < num_draft_tokens
+            draft = tl.load(draft_tokens_ptr + req_state_idx * draft_tokens_stride + cblock, mask=dmask)
+            tl.store(input_ids_ptr + end - num_draft_tokens + cblock, draft, mask=dmask)
+
+    for g in tl.static_range(GROUPS):
+        stride = tl.load(table_strides_ptr + g)
+        src_table = _load_ptr(src_tables_ptr + g, tl.int32)
+        # _gather_block_tables_kernel, row pid
+        dst_row = _load_ptr(dst_tables_ptr + g, tl.int32) + pid * stride
+        num_blocks = tl.load(num_blocks_ptr + g * num_blocks_stride + req_state_idx)
+        src_row = src_table + req_state_idx * stride
+        num_null = 0
+        if MASK_SLIDING_WINDOW:
+            reach = tl.load(reach_ptr + g)
+            first_pos = tl.load(gather_computed_ptr + req_state_idx)
+            gblock_size = tl.load(block_sizes_ptr + g)
+            num_null = tl.where(reach > 0, tl.maximum(first_pos - reach, 0) // gblock_size, 0)
+        for i in tl.range(0, num_blocks, BLOCK):
+            offset = i + tl.arange(0, BLOCK)
+            block_ids = tl.load(src_row + offset, mask=(offset >= num_null) & (offset < num_blocks), other=0)
+            tl.store(dst_row + offset, block_ids, mask=offset < num_blocks)
+        # _compute_slot_mappings_kernel, request pid, no context parallelism (positions as stored above)
+        kv_block_size = tl.load(block_sizes_ptr + g)
+        mapping_enabled = tl.load(mapping_enabled_ptr + g)
+        is_real_req = req_state_idx >= 0
+        for i in range(start, end, BLOCK):
+            offset = i + tl.arange(0, BLOCK)
+            positions = tl.where(offset < end, (num_computed + (offset - start)).to(tl.int64), 0)
+            block_indices = tl.where(mapping_enabled, positions // kv_block_size, 0)
+            block_offsets = positions % kv_block_size
+            block_numbers = tl.load(
+                src_table + req_state_idx * stride + block_indices, mask=is_real_req, other=0
+            )
+            slot_ids = block_numbers * kv_block_size + block_offsets
+            slot_ids = tl.where(mapping_enabled & is_real_req, slot_ids, PAD_ID)
+            tl.store(slot_ptr + g * slot_stride + offset, slot_ids, mask=offset < end)
+
+
+@triton.jit
+def _tail(words_ptr, R, idx_ptr, cu_ptr, qsl_ptr, Q, seq_lens_ptr, max_num_reqs, BLOCK: tl.constexpr):
+    """prepare_pos_seq_lens' padding, and the copies into vLLM's three tensors."""
+    # _prepare_pos_seq_lens_kernel's padding
+    for i in tl.range(R, max_num_reqs, BLOCK):
+        block = i + tl.arange(0, BLOCK)
+        tl.store(seq_lens_ptr + block, 0, mask=block < max_num_reqs)
+    # the three copies' destinations
+    for i in tl.range(0, R, BLOCK):
+        block = i + tl.arange(0, BLOCK)
+        tl.store(idx_ptr + block, tl.load(words_ptr + block, mask=block < R), mask=block < R)
+    for i in tl.range(0, R + 1, BLOCK):
+        block = i + tl.arange(0, BLOCK)
+        tl.store(
+            cu_ptr + block,
+            tl.load(words_ptr + R + block, mask=block < R + 1).to(tl.int32),
+            mask=block < R + 1,
+        )
+    for i in tl.range(0, Q, BLOCK):
+        block = i + tl.arange(0, BLOCK)
+        tl.store(
+            qsl_ptr + block,
+            tl.load(words_ptr + 2 * R + 1 + block, mask=block < Q).to(tl.int32),
+            mask=block < Q,
+        )
+
+
+@triton.jit
+def _slot_padding(
+    g, words_ptr, R, slot_ptr, slot_stride, max_num_tokens, PAD_ID: tl.constexpr, BLOCK: tl.constexpr
+):
+    """compute_slot_mappings' padding of group ``g``: past the batch's tokens."""
+    actual_num_tokens = tl.load(words_ptr + 2 * R + 1 + R).to(tl.int32)
+    for i in range(actual_num_tokens, max_num_tokens, BLOCK):
+        offset = i + tl.arange(0, BLOCK)
+        tl.store(slot_ptr + g * slot_stride + offset, PAD_ID, mask=offset < max_num_tokens)
+
+
+@triton.jit
+def _cleared_row(g, row, dst_tables_ptr, table_strides_ptr, BLOCK: tl.constexpr):
+    """A row past the batch that gather_block_tables clears, in group ``g``."""
+    stride = tl.load(table_strides_ptr + g)
+    dst_row = _load_ptr(dst_tables_ptr + g, tl.int32) + row * stride
+    for i in tl.range(0, stride, BLOCK):
+        offset = i + tl.arange(0, BLOCK)
+        tl.store(dst_row + offset, 0, mask=offset < stride)
+
+
+@triton.jit
 def _prep_kernel(
     words_ptr,  # int64 [R | R + 1 | Q]: the step's idx_mapping, cu_num_logits and query_start_loc, as copied
     idx_ptr,  # int64 [R]: vLLM's idx_mapping
@@ -495,115 +626,17 @@ def _prep_kernel(
     gather_block_tables clears."""
     pid = tl.program_id(0)
     if pid < R:
-        req_state_idx = tl.load(words_ptr + pid)
-        cu_start = tl.load(words_ptr + R + pid).to(tl.int32)
-        cu_end = tl.load(words_ptr + R + pid + 1).to(tl.int32)
-        start = tl.load(words_ptr + 2 * R + 1 + pid).to(tl.int32)
-        end = tl.load(words_ptr + 2 * R + 1 + pid + 1).to(tl.int32)
-
-        # _expand_idx_mapping_kernel
-        eblock = tl.arange(0, EXPAND_BLOCK)
-        emask = eblock < cu_end - cu_start
-        tl.store(expanded_idx_ptr + cu_start + eblock, req_state_idx, mask=emask)
-        tl.store(expanded_pos_ptr + cu_start + eblock, eblock, mask=emask)
-
-        # _prepare_pos_seq_lens_kernel
-        num_computed = tl.load(num_computed_ptr + req_state_idx)
-        query_len = end - start
-        seq_len = num_computed + query_len
-        tl.store(seq_lens_ptr + pid, seq_len)
-        for i in tl.range(0, query_len, BLOCK):
-            block = i + tl.arange(0, BLOCK)
-            tl.store(pos_ptr + start + block, num_computed + block, mask=block < query_len)
-
-        # _combine_sampled_and_draft_tokens_kernel (seq_len as stored above)
-        num_logits = cu_end - cu_start
-        num_draft_tokens = num_logits - NUM_NEW
-        cblock = tl.arange(0, COMBINE_BLOCK)
-        logits_start = end - num_logits
-        tl.store(logits_indices_ptr + cu_start + cblock, logits_start + cblock, mask=cblock < num_logits)
-        prefill_len = tl.load(prefill_len_ptr + req_state_idx)
-        if seq_len > prefill_len:
-            first_logit_seq_pos = seq_len - num_logits
-            if NUM_NEW > 0 and first_logit_seq_pos >= prefill_len:
-                last_token_id = tl.load(last_sampled_ptr + req_state_idx)
-                tl.store(input_ids_ptr + logits_start, last_token_id)
-            if num_draft_tokens > 0:
-                dmask = cblock < num_draft_tokens
-                draft = tl.load(draft_tokens_ptr + req_state_idx * draft_tokens_stride + cblock, mask=dmask)
-                tl.store(input_ids_ptr + end - num_draft_tokens + cblock, draft, mask=dmask)
-
-        for g in tl.static_range(GROUPS):
-            stride = tl.load(table_strides_ptr + g)
-            src_table = _load_ptr(src_tables_ptr + g, tl.int32)
-            # _gather_block_tables_kernel, row pid
-            dst_row = _load_ptr(dst_tables_ptr + g, tl.int32) + pid * stride
-            num_blocks = tl.load(num_blocks_ptr + g * num_blocks_stride + req_state_idx)
-            src_row = src_table + req_state_idx * stride
-            num_null = 0
-            if MASK_SLIDING_WINDOW:
-                reach = tl.load(reach_ptr + g)
-                first_pos = tl.load(gather_computed_ptr + req_state_idx)
-                gblock_size = tl.load(block_sizes_ptr + g)
-                num_null = tl.where(reach > 0, tl.maximum(first_pos - reach, 0) // gblock_size, 0)
-            for i in tl.range(0, num_blocks, BLOCK):
-                offset = i + tl.arange(0, BLOCK)
-                block_ids = tl.load(
-                    src_row + offset, mask=(offset >= num_null) & (offset < num_blocks), other=0
-                )
-                tl.store(dst_row + offset, block_ids, mask=offset < num_blocks)
-            # _compute_slot_mappings_kernel, request pid, no context parallelism (positions as stored above)
-            kv_block_size = tl.load(block_sizes_ptr + g)
-            mapping_enabled = tl.load(mapping_enabled_ptr + g)
-            is_real_req = req_state_idx >= 0
-            for i in range(start, end, BLOCK):
-                offset = i + tl.arange(0, BLOCK)
-                positions = tl.where(offset < end, (num_computed + (offset - start)).to(tl.int64), 0)
-                block_indices = tl.where(mapping_enabled, positions // kv_block_size, 0)
-                block_offsets = positions % kv_block_size
-                block_numbers = tl.load(
-                    src_table + req_state_idx * stride + block_indices, mask=is_real_req, other=0
-                )
-                slot_ids = block_numbers * kv_block_size + block_offsets
-                slot_ids = tl.where(mapping_enabled & is_real_req, slot_ids, PAD_ID)
-                tl.store(slot_ptr + g * slot_stride + offset, slot_ids, mask=offset < end)
+        _request(
+            pid, words_ptr, R, pos_ptr, seq_lens_ptr, num_computed_ptr, input_ids_ptr, last_sampled_ptr,
+            prefill_len_ptr, draft_tokens_ptr, draft_tokens_stride, logits_indices_ptr, expanded_idx_ptr,
+            expanded_pos_ptr, src_tables_ptr, dst_tables_ptr, table_strides_ptr, num_blocks_ptr, num_blocks_stride,
+            gather_computed_ptr, reach_ptr, block_sizes_ptr, mapping_enabled_ptr, slot_ptr, slot_stride,
+            GROUPS, NUM_NEW, COMBINE_BLOCK, EXPAND_BLOCK, MASK_SLIDING_WINDOW, PAD_ID, BLOCK,
+        )  # fmt: skip
     elif pid == R:
-        # _prepare_pos_seq_lens_kernel's padding
-        for i in tl.range(R, max_num_reqs, BLOCK):
-            block = i + tl.arange(0, BLOCK)
-            tl.store(seq_lens_ptr + block, 0, mask=block < max_num_reqs)
-        # the three copies' destinations
-        for i in tl.range(0, R, BLOCK):
-            block = i + tl.arange(0, BLOCK)
-            tl.store(idx_ptr + block, tl.load(words_ptr + block, mask=block < R), mask=block < R)
-        for i in tl.range(0, R + 1, BLOCK):
-            block = i + tl.arange(0, BLOCK)
-            tl.store(
-                cu_ptr + block,
-                tl.load(words_ptr + R + block, mask=block < R + 1).to(tl.int32),
-                mask=block < R + 1,
-            )
-        for i in tl.range(0, Q, BLOCK):
-            block = i + tl.arange(0, BLOCK)
-            tl.store(
-                qsl_ptr + block,
-                tl.load(words_ptr + 2 * R + 1 + block, mask=block < Q).to(tl.int32),
-                mask=block < Q,
-            )
+        _tail(words_ptr, R, idx_ptr, cu_ptr, qsl_ptr, Q, seq_lens_ptr, max_num_reqs, BLOCK)
     elif pid < R + 1 + GROUPS:
-        # _compute_slot_mappings_kernel's padding, group pid - R - 1
-        g = pid - R - 1
-        actual_num_tokens = tl.load(words_ptr + 2 * R + 1 + R).to(tl.int32)
-        for i in range(actual_num_tokens, max_num_tokens, BLOCK):
-            offset = i + tl.arange(0, BLOCK)
-            tl.store(slot_ptr + g * slot_stride + offset, PAD_ID, mask=offset < max_num_tokens)
+        _slot_padding(pid - R - 1, words_ptr, R, slot_ptr, slot_stride, max_num_tokens, PAD_ID, BLOCK)
     else:
-        # _gather_block_tables_kernel's cleared rows R .. num_rows - 1
         k = pid - R - 1 - GROUPS
-        g = k % GROUPS
-        row = R + k // GROUPS
-        stride = tl.load(table_strides_ptr + g)
-        dst_row = _load_ptr(dst_tables_ptr + g, tl.int32) + row * stride
-        for i in tl.range(0, stride, BLOCK):
-            offset = i + tl.arange(0, BLOCK)
-            tl.store(dst_row + offset, 0, mask=offset < stride)
+        _cleared_row(k % GROUPS, R + k // GROUPS, dst_tables_ptr, table_strides_ptr, BLOCK)

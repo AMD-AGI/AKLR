@@ -389,3 +389,41 @@ _LAUNCH_CHECK = textwrap.dedent(
     print("LAUNCH_OK")
     """
 )
+
+
+@pytest.mark.parametrize("groups, mask", [(3, False), (4, True)])
+def test_the_launch_compiles_for_gfx950(groups, mask):
+    """Triton's front end types a kernel's branches as the interpreter does not (a name each branch gives another
+    type fails only here): the kernel through it for MI355X, as the launch types its arguments."""
+    import inspect
+
+    import triton
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    fn = input_prep._prep_kernel
+    names = list(inspect.signature(fn.fn).parameters)
+    i64 = {"words_ptr", "idx_ptr", "pos_ptr", "last_sampled_ptr", "draft_tokens_ptr", "logits_indices_ptr",
+           "expanded_idx_ptr", "table_strides_ptr", "slot_ptr"}  # fmt: skip
+    consts = dict(GROUPS=groups, NUM_NEW=1, COMBINE_BLOCK=8, EXPAND_BLOCK=8, MASK_SLIDING_WINDOW=mask, PAD_ID=-1,
+                  BLOCK=1024)  # fmt: skip
+    sig = {}
+    for n in names:
+        if n in consts:
+            sig[n] = "constexpr"
+        elif n in ("src_tables_ptr", "dst_tables_ptr"):
+            sig[n] = "*u64"
+        elif n == "mapping_enabled_ptr":
+            sig[n] = "*i1"
+        elif n.endswith("_ptr"):
+            sig[n] = "*i64" if n in i64 else "*i32"
+        else:
+            sig[n] = "i32"
+    src = ASTSource(fn=fn, signature=sig, constexprs={(names.index(k),): v for k, v in consts.items()})
+    try:
+        compiled = triton.compile(src, target=GPUTarget("hip", "gfx950", 64))
+    except Exception as e:
+        if "CompilationError" in type(e).__name__:
+            raise
+        pytest.skip(f"no HIP backend to compile with here: {type(e).__name__}")
+    assert "ttir" in compiled.asm
