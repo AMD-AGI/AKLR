@@ -225,6 +225,18 @@ computed, not what they are, so it has no contract and no `aklr validate`.
 - `AKLR_DISABLE=ergo_spec_counts@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_spec_counts.py`.
 
+## Ergo's FP32 lm_head at the draft's 6 and 48 rows on vLLM, a route with no op behind it
+
+`vllm/models/ergo/lm_head_rows.py` (0.35.0rc1.dev928). Ergo runs its lm_head with `head_dtype` float32, so vLLM's
+`LogitsProcessor._apply_head` projects with `torch.mm(..., out_dtype=torch.float32)` through the vocab-parallel
+[32768, 8192] bf16 shard the target and the DSpark draft share. ROCm's Tensile takes 86 to 90 us for it at 7 to 112
+rows, and 116 and 119 us at the draft's 6 and 48 rows (concurrency 1 and 8). The route hands those two row counts to
+the same torch.mm as 7 and 56 rows, zero rows below them, and returns the leading rows; any other row count or
+projection is vLLM's own.
+
+- `AKLR_DISABLE=ergo_lm_head_rows@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_lm_head_rows.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
