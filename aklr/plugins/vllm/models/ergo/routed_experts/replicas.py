@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The replicas of other ranks' experts a rank holds (each MoE layer's replica table: ``heat4.py``, read as
+"""The replicas of other ranks' experts a rank holds (each MoE layer's replica table: ``heat4.py``, or
+``heat4_relabel.py`` where ``ergo_expert_relabel`` renumbered the layer's experts (``rep_table``), read as
 ``balance.py`` reads it), and the route that makes them where vLLM prepares a MoE layer's experts for amd_kernels.
 
 vLLM hands each MoE layer's loaded experts to amd_kernels once (``AkrExperts.prepare``, from
@@ -25,8 +26,9 @@ import torch.distributed as dist
 
 from aklr.core.platform import env
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.ergo import expert_relabel as relabel
 from aklr.plugins.vllm.models.ergo.routed_experts import balance as b
-from aklr.plugins.vllm.models.ergo.routed_experts import heat4
+from aklr.plugins.vllm.models.ergo.routed_experts import heat4, heat4_relabel
 
 # vLLM's ROCm nightly 44d15cc4 with Ergo's AMD model
 _VERSIONS = ("0.35.0rc1.dev928",)
@@ -99,6 +101,26 @@ def balanced_on() -> bool:
     return not env.all_disabled() and _BALANCED not in env.disabled_contracts()
 
 
+def rep_table(moe, layer: int) -> tuple[int, ...] | None:
+    """MoE decoder layer ``layer``'s replica table in the numbers its experts were loaded under: ``heat4``'s for the
+    checkpoint's numbering; ``heat4_relabel``'s where ``ergo_expert_relabel`` renumbered the layer (its route's own
+    conditions: not disabled, no redundant experts, the layer in a whole placement), None if that placement is not the
+    one ``heat4_relabel`` was picked under: no replicas rather than replicas of the wrong experts."""
+    if not 1 <= layer <= len(heat4.REP_IDS):
+        return None
+    relabeled = (
+        relabel.ROUTE_ID not in env.disabled_contracts()
+        and not getattr(moe, "n_redundant_experts", 0)
+        and getattr(moe, "n_physical_experts", 256) == 256
+        and relabel.old_of_new(layer) is not None
+    )
+    if not relabeled:
+        return heat4.REP_IDS[layer - 1]
+    if relabel.table.LAYERS_MD5 != heat4_relabel.PLACEMENT_LAYERS_MD5:
+        return None
+    return heat4_relabel.REP_IDS[layer - 1]
+
+
 def agree(ready: bool, group) -> bool:
     """Whether every rank of ``group`` is ready: the same answer on every rank."""
     answers = [None] * dist.get_world_size(group)
@@ -127,11 +149,11 @@ def _prepare(cls, moe, experts, reason):
         and tp.ranks == list(range(b.RANKS))  # the broadcasts' communicator: the 8 ranks, global rank o owner o
         and akr.weights.w1.shape[0] == b.LOCAL
         and akr.offset == b.LOCAL * dist.get_rank()  # the balanced op's rank: its default-group rank
-        and 1 <= layer <= len(heat4.REP_IDS)
+        and (rep := rep_table(moe, layer)) is not None
         and balanced_on()
     )
     if agree(ready, group.cpu_group):
         _REPLICAS[akr.weights.w1.data_ptr()] = exchange(
-            akr.weights, akr.norm_scale, akr.offset // b.LOCAL, heat4.REP_IDS[layer - 1], tp.device_group
+            akr.weights, akr.norm_scale, akr.offset // b.LOCAL, rep, tp.device_group
         )
     return akr
