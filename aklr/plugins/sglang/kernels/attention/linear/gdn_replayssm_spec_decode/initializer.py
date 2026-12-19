@@ -12,16 +12,15 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue
 
 class CommitGdnReplayssmCircularInitializer(Initializer):
     """A group of inputs per step. A workload fixed in full is one step; any other names traces, a file a
-    line per step after its first, which says where the steps are from: [sequences, slots, rows, cursors],
-    the requests of a step and the sizes of the server's pools.
+    line per step after its first, which says where the steps are from: [sequences, slots, rows], the
+    requests of a step and the sizes of the server's pools.
 
         {"source": "..."}
-        [4, 10, 10, 10]
-        [48, 98, 98, 98]
+        [4, 10, 10]
+        [48, 98, 98]
 
     The requests' state slots are distinct ones of the lower half of the slots, the last request padding
-    where there are several; their track slots distinct ones of the upper half; their ring rows distinct,
-    each a row of the rings and of the cursors.
+    where there are several; their track slots distinct ones of the upper half; their ring rows distinct.
     A ring has up to ring_len // 4 records, a verify step's accepted tokens, from anywhere in it, and folds
     or not; a request accepted 1 to ring_len // 4 tokens and tracks one of them or none. The checkpoints,
     updates and keys are N(0, 1), an update or key split into its bf16 rounding and what that left; the
@@ -35,7 +34,7 @@ class CommitGdnReplayssmCircularInitializer(Initializer):
         fixed = ("layers", "v_heads", "k_heads", "ring_len", "value_dim", "key_dim")
         if not set(fixed) <= sizes.keys():
             raise ValueError(f"a workload fixes {', '.join(fixed)}: no trace has them")
-        steps = [] if workload.traces else [[sizes[n] for n in ("sequences", "slots", "rows", "cursors")]]
+        steps = [] if workload.traces else [[sizes[name] for name in ("sequences", "slots", "rows")]]
         for trace in workload.traces:
             lines = (Path(__file__).parent / trace).read_text().splitlines()
             steps += [json.loads(line) for line in lines[1:] if line.strip()]
@@ -54,7 +53,7 @@ class CommitGdnReplayssmCircularInitializer(Initializer):
             return torch.randperm(high, generator=generator, device=device)[:count]
 
         groups = []
-        for sequences, slots, rows, cursors in steps:
+        for sequences, slots, rows in steps:
             update = normal(layers, rows, v_heads, length, value_dim)
             key = normal(layers, rows, k_heads, length, key_dim)
             state_slots = distinct(slots // 2, sequences)
@@ -68,10 +67,10 @@ class CommitGdnReplayssmCircularInitializer(Initializer):
                 "d_residual_cache": update - update.to(torch.bfloat16),
                 "k_residual_cache": key - key.to(torch.bfloat16),
                 "state_batch_indices": state_slots,
-                "replay_indices": distinct(min(rows, cursors), sequences),
-                "write_pos": below(length // 4 + 1, cursors),
-                "cache_base": below(length, cursors),
-                "is_flush": below(2, cursors),
+                "replay_indices": distinct(rows, sequences),
+                "write_pos": below(length // 4 + 1, rows),
+                "cache_base": below(length, rows),
+                "is_flush": below(2, rows),
                 "accept_lens": 1 + below(length // 4, sequences),
                 "mamba_track_indices": slots // 2 + distinct(slots - slots // 2, sequences),
                 "mamba_steps_to_track": below(length // 4 + 1, sequences) - 1,

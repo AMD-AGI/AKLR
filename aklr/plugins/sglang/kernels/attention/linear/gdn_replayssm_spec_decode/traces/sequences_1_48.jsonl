@@ -1,9 +1,8 @@
-{"source": "the requests AKLR main measured its kernel 68919f889edc5a79 at, 4 to 48, among as many slots and rows as it had, twice the requests and 2; then one request, 4 requests among 34 slots, and the same with fewer cursors than rings: not a server's record"}
-[4, 10, 10, 10]
-[8, 18, 18, 18]
-[16, 34, 34, 34]
-[32, 66, 66, 66]
-[48, 98, 98, 98]
-[1, 4, 4, 4]
-[4, 34, 34, 34]
-[4, 34, 34, 10]
+{"source": "the requests AKLR main measured its kernel 68919f889edc5a79 at, 4 to 48, among as many slots and rows as it had, twice the requests and 2; then one request, and 4 requests among 34 slots: not a server's record"}
+[4, 10, 10]
+[8, 18, 18]
+[16, 34, 34]
+[32, 66, 66]
+[48, 98, 98]
+[1, 4, 4]
+[4, 34, 34]

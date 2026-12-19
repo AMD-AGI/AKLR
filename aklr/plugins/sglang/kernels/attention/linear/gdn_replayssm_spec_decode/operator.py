@@ -25,8 +25,7 @@ layers = Axis(name="layers", description="GDN layers")
 slots = Axis(
     name="slots", description="checkpoint slots: the requests' own and those their states are tracked in"
 )
-rows = Axis(name="rows", description="rows of the rings, as many as the server's pool has")
-cursors = Axis(name="cursors", description="rows of the rings' cursors, which the server may size otherwise")
+rows = Axis(name="rows", description="rows of the rings and of their cursors")
 sequences = Axis(name="sequences", description="requests committed, padding among them")
 v_heads = Axis(name="v_heads", description="value heads on this rank")
 k_heads = Axis(name="k_heads", description="key heads on this rank: a divisor of v_heads")
@@ -87,22 +86,18 @@ class CommitGdnReplayssmCircular(Operator):
             "state_batch_indices": Tensor(
                 shape=(sequences,), dtypes=INDEX, description="each request's checkpoint slot; -1 for padding"
             ),
-            "replay_indices": Tensor(
-                shape=(sequences,),
-                dtypes=INDEX,
-                description="each request's row of the rings and of the cursors",
-            ),
+            "replay_indices": Tensor(shape=(sequences,), dtypes=INDEX, description="each request's ring row"),
             "write_pos": Tensor(
-                shape=(cursors,),
+                shape=(rows,),
                 dtypes=INT32,
                 description="records in each ring, the step's accepted tokens among them",
                 mutable=True,
             ),
             "cache_base": Tensor(
-                shape=(cursors,), dtypes=INT32, description="where each ring's first record is", mutable=True
+                shape=(rows,), dtypes=INT32, description="where each ring's first record is", mutable=True
             ),
             "is_flush": Tensor(
-                shape=(cursors,), dtypes=(torch.int8,), description="whether each ring folds", mutable=True
+                shape=(rows,), dtypes=(torch.int8,), description="whether each ring folds", mutable=True
             ),
             "accept_lens": Tensor(
                 shape=(sequences,), dtypes=INT32, description="tokens the step accepted of each request"
