@@ -72,6 +72,33 @@ def test_the_call_goes_to_the_op_with_the_models_own_tensors(op):
     assert op[1][0][4] is cos_sin
 
 
+def test_the_speculators_slices_of_one_groups_row_are_one_mapping(op):
+    """DFlashSpeculator._precompute_context_kv hands a draft that names its KV cache layers one slice of its group's
+    row a layer, a new tensor each time."""
+    m, states, positions, _ = model()
+    rows = torch.arange(2 * 10).view(2, 10)  # _context_slot_mappings: [groups, max tokens]
+    slices = [rows[0][0:10] for _ in range(LAYERS)]
+    assert len({id(s) for s in slices}) == LAYERS
+    assert ROUTE(m, states, positions, slices) is None
+    ((args, _),) = op
+    assert torch.equal(args[6], rows[0][:7])
+
+
+@pytest.mark.parametrize(
+    "slices",
+    [
+        pytest.param(lambda rows: [rows[0][0:10]] * (LAYERS - 1) + [rows[1][0:10]], id="another group's row"),
+        pytest.param(lambda rows: [rows[0][0:10]] * (LAYERS - 1) + [rows[0][1:11]], id="another start"),
+        pytest.param(lambda rows: [rows[0][0:10]] * (LAYERS - 1) + [rows[0][0:9]], id="another length"),
+        pytest.param(lambda rows: [rows[0][0:10]] * (LAYERS - 1) + [None], id="a layer without one"),
+    ],
+)
+def test_slices_that_are_not_one_mapping_are_vllms(op, slices):
+    m, states, positions, _ = model()
+    rows = torch.arange(2 * 11).view(2, 11)
+    assert ROUTE(m, states, positions, slices(rows)) is FallbackReason.NO_WORKLOAD and not op
+
+
 @pytest.mark.parametrize(
     ("case", "reason"),
     [
@@ -114,9 +141,7 @@ def test_otherwise_vllms_own(op, case, reason):
 
 
 def test_a_call_the_dispatcher_declines_is_vllms(monkeypatch):
-    monkeypatch.setattr(
-        context_kv.api, "ergo_draft_context_kv", lambda *a, **k: FallbackReason.NO_WORKLOAD
-    )
+    monkeypatch.setattr(context_kv.api, "ergo_draft_context_kv", lambda *a, **k: FallbackReason.NO_WORKLOAD)
     m, states, positions, slots = model(rows=21)
     args = (m, states, positions, slots)
     assert ROUTE(*args) is FallbackReason.NO_WORKLOAD

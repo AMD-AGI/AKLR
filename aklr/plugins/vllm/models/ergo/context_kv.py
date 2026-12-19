@@ -39,12 +39,25 @@ _COS_SIN = "_aklr_context_cos_sin"
 
 
 def _slots(context_slot_mapping):
-    """The one slot mapping every layer shares, else None (a dummy run, or layers in groups of their own)."""
+    """The one slot mapping every layer shares, else None (a dummy run, or layers in groups of their own).
+
+    The speculator hands a draft whose model names its KV cache layers (DFlashQwen3ForCausalLM does) one slice of its
+    group's row a layer, a new tensor each: the layers share a mapping where every slice is the same memory (the same
+    data pointer, shape, strides, dtype and device), as vLLM's own shared_slot_mapping (models/common/ops/
+    draft_context_kv.py) tells it by data pointer and shape."""
     if isinstance(context_slot_mapping, torch.Tensor):
         return context_slot_mapping
     if isinstance(context_slot_mapping, (list, tuple)) and context_slot_mapping:
         first = context_slot_mapping[0]
-        if all(s is first for s in context_slot_mapping):
+        if isinstance(first, torch.Tensor) and all(
+            isinstance(s, torch.Tensor)
+            and s.data_ptr() == first.data_ptr()
+            and s.shape == first.shape
+            and s.stride() == first.stride()
+            and s.dtype == first.dtype
+            and s.device == first.device
+            for s in context_slot_mapping
+        ):
             return first
     return None
 
@@ -109,4 +122,3 @@ def _precompute_and_store_context_kv(self, context_states, context_positions, co
     if isinstance(out, FallbackReason):
         return out
     return None
-
