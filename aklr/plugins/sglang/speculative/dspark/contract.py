@@ -8,7 +8,12 @@
   ranks swap their bests themselves (``dspark_shard_argmax``);
 - the tail of the static greedy epilogue after that argmax (the verify tail, SGLang's
   ``DsparkVerifyEpilogue.run_static``): the fused accept tail, the block accept lengths' copy, the engram history
-  commit and the future relay's scatters, each output as SGLang's kernels write it."""
+  commit and the future relay's scatters, each output as SGLang's kernels write it;
+- the small copies and fills between DeepSeek-V4.1-Flash's DSpark step's graph replays (the step boundary), each
+  group SGLang launches one at a time in one launch: the step's results for the scheduler
+  (``GenerationBatchResult.copy_to_cpu``), a DSpark draft or verify graph's replay inputs and its attention
+  metadata's cache locations (``DecodeCudaGraphRunner.load_batch``), the step's simulated acceptance
+  (``begin_simulated_step``) and the next step's lengths and bonus tokens off the future relay (``FutureMap``)."""
 
 from __future__ import annotations
 
@@ -32,17 +37,29 @@ from aklr.core.contract.spec import (
     axis,
 )
 from aklr.plugins.sglang.speculative.dspark.baseline import (
+    RelayGatherBaseline,
+    ReplayInputsBaseline,
     ShardArgmaxBaseline,
+    SimulatedStepBaseline,
+    StepResultsBaseline,
     VerifyTailBaseline,
 )
 from aklr.plugins.sglang.speculative.dspark.reference import (
+    RelayGatherReference,
+    ReplayInputsReference,
     ShardArgmaxReference,
+    SimulatedStepReference,
+    StepResultsReference,
     VerifyTailReference,
 )
 
 __all__ = [
     "CONTRACTS",
+    "DSPARK_RELAY_GATHER",
+    "DSPARK_REPLAY_INPUTS",
     "DSPARK_SHARD_ARGMAX",
+    "DSPARK_SIMULATED_STEP",
+    "DSPARK_STEP_RESULTS",
     "DSPARK_VERIFY_TAIL",
 ]
 
@@ -238,4 +255,186 @@ DSPARK_VERIFY_TAIL = OpContract(
     baseline=VerifyTailBaseline(),
 )
 
-CONTRACTS = (DSPARK_SHARD_ARGMAX, DSPARK_VERIFY_TAIL)
+# --- the copies and fills between the step's graph replays ---------------------------------------------------
+
+# the kernels copy whatever the sizes: a schema serving one size serves them all
+_REQS = axis("Requests in the step.", 1, 65536, is_var=True, any_size=True)
+_TOKENS_OF_STEP = axis(
+    "Tokens of the step: every request's verified tokens.", 1, 1 << 24, is_var=True, any_size=True
+)
+_IDS = IntRangeDistribution(lo=0, hi=_INT32_MAX)
+
+
+def _ints(description: str, shape: tuple[str, ...], dtype: DTypeSpec, distribution) -> TensorSpec:
+    return TensorSpec(description=description, shape=shape, dtype=dtype, distribution=distribution)
+
+
+def _copied(description: str, shape: tuple[str, ...], dtype: DTypeSpec) -> TensorSpec:
+    return TensorSpec(description=description, shape=shape, dtype=dtype, error_bounds=_EXACT)
+
+
+DSPARK_STEP_RESULTS = OpContract(
+    contract_id="dspark_step_results@1.0",
+    description=(
+        "A speculative decode step's results copied for the scheduler, as SGLang's "
+        "GenerationBatchResult.copy_to_cpu copies them: next_token_ids_out = next_token_ids, accept_lens_out = "
+        "accept_lens, block_accept_lens_out = block_accept_lens. The outputs may be pinned host memory, by its device "
+        "address."
+    ),
+    op_type="dspark",
+    axes={"n_reqs": _REQS, "n_tokens": _TOKENS_OF_STEP},
+    inputs={
+        "next_token_ids": _ints("The tokens each request commits, then zeros.", ("n_tokens",), _I64, _IDS),
+        "accept_lens": _ints(
+            "Each request's committed tokens.", ("n_reqs",), _I32, IntRangeDistribution(lo=0, hi=64)
+        ),
+        "block_accept_lens": _ints(
+            "Each request's committed tokens, for the post-forward graph.",
+            ("n_reqs",),
+            _I32,
+            IntRangeDistribution(lo=0, hi=64),
+        ),
+    },
+    outputs={
+        "next_token_ids_out": _copied("next_token_ids' copy.", ("n_tokens",), _I64),
+        "accept_lens_out": _copied("accept_lens' copy.", ("n_reqs",), _I32),
+        "block_accept_lens_out": _copied("block_accept_lens' copy.", ("n_reqs",), _I32),
+    },
+    layout_variants=_ROW_MAJOR,
+    reference=StepResultsReference(),
+    baseline=StepResultsBaseline(),
+)
+
+DSPARK_REPLAY_INPUTS = OpContract(
+    contract_id="dspark_replay_inputs@1.0",
+    description=(
+        "A DSpark draft or target verify graph's replay inputs, as SGLang's DecodeCudaGraphRunner.load_batch writes "
+        "them on DeepSeek-V4's HIP radix attention backend: graph_<x> = <x> for each of the batch's input_ids, "
+        "positions, out_cache_loc, req_pool_indices and seq_lens (the graph's buffers); metadata_out_cache_loc = "
+        "out_cache_loc as int32, then zeros to n_graph_tokens (the graph's raw attention metadata reads the "
+        "graph's padded tokens, whose padding SGLang zeroes)."
+    ),
+    op_type="dspark",
+    axes={
+        "n_reqs": _REQS,
+        "n_tokens": _TOKENS_OF_STEP,
+        "n_graph_tokens": axis(
+            "The graph's tokens: the step's, padded to the captured batch.",
+            1,
+            1 << 24,
+            is_var=True,
+            any_size=True,
+        ),
+    },
+    constraints=("n_tokens <= n_graph_tokens",),
+    inputs={
+        "input_ids": _ints("The step's input token ids.", ("n_tokens",), _I64, _IDS),
+        "positions": _ints(
+            "Each token's position.", ("n_tokens",), _I64, IntRangeDistribution(lo=0, hi=1 << 20)
+        ),
+        "out_cache_loc": _ints("Each token's KV cache slot.", ("n_tokens",), _I64, _IDS),
+        "req_pool_indices": _ints(
+            "Each request's slot.", ("n_reqs",), _I64, IntRangeDistribution(lo=0, hi=65535, distinct=True)
+        ),
+        "seq_lens": _ints(
+            "Each request's length.", ("n_reqs",), _I64, IntRangeDistribution(lo=1, hi=1 << 20)
+        ),
+    },
+    outputs={
+        "graph_input_ids": _copied("The graph's input ids: input_ids.", ("n_tokens",), _I64),
+        "graph_positions": _copied("The graph's positions: positions.", ("n_tokens",), _I64),
+        "graph_out_cache_loc": _copied("The graph's cache slots: out_cache_loc.", ("n_tokens",), _I64),
+        "graph_req_pool_indices": _copied("The graph's request slots: req_pool_indices.", ("n_reqs",), _I64),
+        "graph_seq_lens": _copied("The graph's lengths: seq_lens.", ("n_reqs",), _I64),
+        "metadata_out_cache_loc": _copied(
+            "The graph's attention metadata's cache slots: out_cache_loc, then zeros.",
+            ("n_graph_tokens",),
+            _I32,
+        ),
+    },
+    layout_variants=_ROW_MAJOR,
+    reference=ReplayInputsReference(),
+    baseline=ReplayInputsBaseline(),
+)
+
+DSPARK_SIMULATED_STEP = OpContract(
+    contract_id="dspark_simulated_step@1.0",
+    description=(
+        "A DSpark verify step's simulated acceptance (SGLANG_SIMULATE_ACC_LEN), as SGLang's "
+        "TargetVerifyExecutor.begin_simulated_step fills it in: correct_len[0] = simulated_correct_len in place, "
+        "seed[0] = simulated_bonus_seed."
+    ),
+    op_type="dspark",
+    axes={},
+    inputs={
+        "correct_len": TensorSpec(
+            description="The verify executor's simulated correct length, every request's: written in place.",
+            shape=(1,),
+            dtype=_I64,
+            distribution=IntRangeDistribution(lo=0, hi=63),
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+        "simulated_correct_len": ScalarSpec(
+            description="The step's drawn accept length less one: the drafts every request accepts.",
+            dtype=DType.INT64,
+            interval=(0, 63),
+            default=3,
+        ),
+        "simulated_bonus_seed": ScalarSpec(
+            description="The step's drawn seed of the simulated bonus tokens.",
+            dtype=DType.INT32,
+            interval=(0, _INT32_MAX),
+            default=1,
+        ),
+    },
+    outputs={
+        "seed": _copied("The verify epilogue's simulated bonus seed.", (1,), _I32),
+    },
+    layout_variants=_ROW_MAJOR,
+    reference=SimulatedStepReference(),
+    baseline=SimulatedStepBaseline(),
+)
+
+DSPARK_RELAY_GATHER = OpContract(
+    contract_id="dspark_relay_gather@1.0",
+    description=(
+        "The next step's inputs off the future relay, as SGLang's FutureMap gathers them for a DSpark decode "
+        "(resolve_seq_lens_cpu without a host copy, then _resolve_spec_extras for a draft input of bonus tokens "
+        "alone): seq_lens = new_seq_lens[future_indices], bonus_tokens = output_tokens[future_indices]."
+    ),
+    op_type="dspark",
+    axes={
+        "n_reqs": _REQS,
+        "n_slots": axis("Request slots of the future relay.", 1, 1 << 24, is_var=True, any_size=True),
+    },
+    constraints=("n_reqs <= n_slots",),
+    inputs={
+        "future_indices": _ints(
+            "Each request's slot in the relay.",
+            ("n_reqs",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="n_slots - 1"),
+        ),
+        "new_seq_lens": _ints(
+            "The relay's lengths, by slot.", ("n_slots",), _I64, IntRangeDistribution(lo=1, hi=_INT32_MAX)
+        ),
+        "output_tokens": _ints("The relay's bonus tokens, by slot.", ("n_slots",), _I64, _IDS),
+    },
+    outputs={
+        "seq_lens": _copied("Each request's length.", ("n_reqs",), _I64),
+        "bonus_tokens": _copied("Each request's bonus token.", ("n_reqs",), _I64),
+    },
+    layout_variants=_ROW_MAJOR,
+    reference=RelayGatherReference(),
+    baseline=RelayGatherBaseline(),
+)
+
+CONTRACTS = (
+    DSPARK_SHARD_ARGMAX,
+    DSPARK_VERIFY_TAIL,
+    DSPARK_STEP_RESULTS,
+    DSPARK_REPLAY_INPUTS,
+    DSPARK_SIMULATED_STEP,
+    DSPARK_RELAY_GATHER,
+)

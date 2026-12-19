@@ -2209,6 +2209,61 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         )
         for simulated in (False, True)
     ),
+    # the copies and fills between its graph replays: 2 requests of 6 verified tokens, a graph padded to 3 requests,
+    # a future relay of 4 request slots
+    PointSpec(
+        contract_id="dspark_step_results@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12},
+        dtypes={
+            "next_token_ids": "int64",
+            "accept_lens": "int32",
+            "block_accept_lens": "int32",
+            "next_token_ids_out": "int64",
+            "accept_lens_out": "int32",
+            "block_accept_lens_out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_replay_inputs@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12, "n_graph_tokens": 18},
+        dtypes={
+            "input_ids": "int64",
+            "positions": "int64",
+            "out_cache_loc": "int64",
+            "req_pool_indices": "int64",
+            "seq_lens": "int64",
+            "metadata_out_cache_loc": "int32",
+            "graph_input_ids": "int64",
+            "graph_positions": "int64",
+            "graph_out_cache_loc": "int64",
+            "graph_req_pool_indices": "int64",
+            "graph_seq_lens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_simulated_step@1.0",
+        axes={},
+        dtypes={"correct_len": "int64", "seed": "int32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_relay_gather@1.0",
+        axes={"n_reqs": 2, "n_slots": 4},
+        dtypes={
+            "future_indices": "int64",
+            "new_seq_lens": "int64",
+            "output_tokens": "int64",
+            "seq_lens": "int64",
+            "bonus_tokens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4.1-Flash's DSpark step metadata shrunk: two requests of a verify (6 rows) and of a draft block (5),
     # four request slots of 600 positions (three pages), a full pool of 64 slots
     PointSpec(

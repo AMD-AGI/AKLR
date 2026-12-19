@@ -1,0 +1,325 @@
+{
+  "schema_version": 5,
+  "name": "dspark_step_results",
+  "contract_id": "dspark_step_results@1.0",
+  "description": "A speculative decode step's results copied for the scheduler, as SGLang's GenerationBatchResult.copy_to_cpu copies them: next_token_ids_out = next_token_ids, accept_lens_out = accept_lens, block_accept_lens_out = block_accept_lens. The outputs may be pinned host memory, by its device address.",
+  "op_type": "dspark",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests in the step."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of the step: every request's verified tokens."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "next_token_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The tokens each request commits, then zeros."
+    },
+    "accept_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 64,
+        "distinct": false
+      },
+      "description": "Each request's committed tokens."
+    },
+    "block_accept_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 64,
+        "distinct": false
+      },
+      "description": "Each request's committed tokens, for the post-forward graph."
+    }
+  },
+  "outputs": {
+    "next_token_ids_out": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "description": "next_token_ids' copy."
+    },
+    "accept_lens_out": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "accept_lens' copy."
+    },
+    "block_accept_lens_out": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "block_accept_lens' copy."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_tokens": 18
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_tokens": 36
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_tokens": 42
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 10,
+        "n_tokens": 60
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 12,
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 14,
+        "n_tokens": 84
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 18,
+        "n_tokens": 108
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 20,
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 22,
+        "n_tokens": 132
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 24,
+        "n_tokens": 144
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 26,
+        "n_tokens": 156
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 28,
+        "n_tokens": 168
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 30,
+        "n_tokens": 180
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_tokens": 192
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 40,
+        "n_tokens": 240
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 44,
+        "n_tokens": 264
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 48,
+        "n_tokens": 288
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 52,
+        "n_tokens": 312
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 56,
+        "n_tokens": 336
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 60,
+        "n_tokens": 360
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_tokens": 384
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 72,
+        "n_tokens": 432
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 80,
+        "n_tokens": 480
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 88,
+        "n_tokens": 528
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 96,
+        "n_tokens": 576
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 104,
+        "n_tokens": 624
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 112,
+        "n_tokens": 672
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 120,
+        "n_tokens": 720
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 128,
+        "n_tokens": 768
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "limou102",
+    "entry_point": "step_results.hip::run",
+    "sources": [
+      {
+        "path": "step_results.hip",
+        "content": "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n//\n// dspark_step_results@1.0 on gfx950: a DSpark decode step's results for the scheduler (SGLang's\n// GenerationBatchResult.copy_to_cpu copies next_token_ids, accept_lens and block_accept_lens one async_d2h at a\n// time) copied in one launch, a segment each; the outputs may be pinned host memory, by its device address.\n\n// Segments of one launch, a grid row each: dst[i] = i < n_src ? src[idx == nullptr ? i : idx[i]] : value for\n// i < n, of 4- or 8-byte integers (a 4-byte store keeps the low half, as torch's int64 -> int32 copy).\n#include <algorithm>\n#include <cstdint>\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#ifndef C10_HIP_KERNEL_LAUNCH_CHECK\n#define C10_HIP_KERNEL_LAUNCH_CHECK() C10_CUDA_KERNEL_LAUNCH_CHECK()\n#endif\n\nnamespace {\n\nconstexpr int THREADS = 256, MAX_BLOCKS = 64, MAX_SEGS = 8;\n\nstruct Seg {\n    const void *src; // nullptr: a fill of value\n    void *dst;\n    const int64_t *idx; // nullptr: a copy, else a gather\n    int64_t n, n_src, value;\n    int32_t src_bytes, dst_bytes;\n};\n\nstruct Params {\n    Seg seg[MAX_SEGS];\n};\n\n__device__ __forceinline__ int64_t load(const void *src, int32_t bytes, int64_t i) {\n    return bytes == 8 ? static_cast<const int64_t *>(src)[i]\n                      : static_cast<int64_t>(static_cast<const int32_t *>(src)[i]);\n}\n\n__global__ __launch_bounds__(THREADS) void copy_kernel(const Params p) {\n    const Seg &s = p.seg[blockIdx.y];\n    const int64_t step = static_cast<int64_t>(gridDim.x) * THREADS;\n    for (int64_t i = static_cast<int64_t>(blockIdx.x) * THREADS + threadIdx.x; i < s.n; i += step) {\n        const int64_t v = i < s.n_src ? load(s.src, s.src_bytes, s.idx == nullptr ? i : s.idx[i]) : s.value;\n        if (s.dst_bytes == 8)\n            static_cast<int64_t *>(s.dst)[i] = v;\n        else\n            static_cast<int32_t *>(s.dst)[i] = static_cast<int32_t>(v);\n    }\n}\n\nint32_t int_bytes(const at::Tensor &t) {\n    TORCH_CHECK(t.scalar_type() == at::kLong || t.scalar_type() == at::kInt, \"int32 or int64 only\");\n    TORCH_CHECK(t.is_contiguous(), \"contiguous only\");\n    return static_cast<int32_t>(t.element_size());\n}\n\nstruct Launch {\n    Params p{};\n    int nseg = 0;\n    int64_t most = 0;\n\n    // dst[i] = i < src.numel() ? src[i] : value for i < dst.numel(); a gather src[idx[i]] where idx is given\n    void add(const at::Tensor *src, at::Tensor &dst, const at::Tensor *idx, int64_t value) {\n        TORCH_CHECK(nseg < MAX_SEGS);\n        Seg &s = p.seg[nseg++];\n        s.dst = dst.data_ptr();\n        s.dst_bytes = int_bytes(dst);\n        s.n = dst.numel();\n        s.value = value;\n        if (src != nullptr) {\n            s.src = src->data_ptr();\n            s.src_bytes = int_bytes(*src);\n            s.n_src = idx != nullptr ? s.n : std::min(src->numel(), s.n);\n        }\n        if (idx != nullptr) {\n            TORCH_CHECK(idx->scalar_type() == at::kLong && idx->is_contiguous() && idx->numel() == s.n);\n            s.idx = idx->data_ptr<int64_t>();\n        }\n        most = std::max(most, s.n);\n    }\n\n    void run(const at::Tensor &like) {\n        if (most == 0) return;\n        const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(like.device());\n        const int blocks = static_cast<int>(std::min<int64_t>((most + THREADS - 1) / THREADS, MAX_BLOCKS));\n        hipStream_t stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA(like.device().index()).stream();\n        hipLaunchKernelGGL(copy_kernel, dim3(blocks, nseg), dim3(THREADS), 0, stream, p);\n        C10_HIP_KERNEL_LAUNCH_CHECK();\n    }\n};\n\nvoid check_same(const at::Tensor &a, const at::Tensor &b) {\n    TORCH_CHECK(a.scalar_type() == b.scalar_type() && a.numel() == b.numel(), \"a copy of the same dtype and size\");\n}\n\nvoid run(const at::Tensor &next_token_ids, const at::Tensor &accept_lens, const at::Tensor &block_accept_lens,\n         at::Tensor &next_token_ids_out, at::Tensor &accept_lens_out, at::Tensor &block_accept_lens_out) {\n    check_same(next_token_ids, next_token_ids_out);\n    check_same(accept_lens, accept_lens_out);\n    check_same(block_accept_lens, block_accept_lens_out);\n    Launch l;\n    l.add(&next_token_ids, next_token_ids_out, nullptr, 0);\n    l.add(&accept_lens, accept_lens_out, nullptr, 0);\n    l.add(&block_accept_lens, block_accept_lens_out, nullptr, 0);\n    l.run(next_token_ids);\n}\n\n} // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\n\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor next_token_ids, Tensor accept_lens, Tensor block_accept_lens, Tensor(a!) next_token_ids_out, \"\n          \"Tensor(b!) accept_lens_out, Tensor(c!) block_accept_lens_out) -> ()\");\n    m.impl(\"run\", at::kCUDA, &run);\n}\n"
+      }
+    ]
+  }
+}

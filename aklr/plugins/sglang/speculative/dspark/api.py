@@ -2,10 +2,11 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The ops of DSpark's verify step and their routes on SGLang 1.0.0, in sections after the ops: the verify logits
-kept on the TP ranks' shards and the static verify graph's tail."""
+kept on the TP ranks' shards, the static verify graph's tail, and the seams between the step's graph replays."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import sys
@@ -14,14 +15,24 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.models.deepseek_v41.api import serves_flash
 from aklr.plugins.sglang.speculative.dspark.contract import (
+    DSPARK_RELAY_GATHER,
+    DSPARK_REPLAY_INPUTS,
     DSPARK_SHARD_ARGMAX,
+    DSPARK_SIMULATED_STEP,
+    DSPARK_STEP_RESULTS,
     DSPARK_VERIFY_TAIL,
 )
 
 __all__ = [
+    "dspark_relay_gather",
+    "dspark_replay_inputs",
     "dspark_shard_argmax",
+    "dspark_simulated_step",
+    "dspark_step_results",
     "dspark_verify_tail",
+    "host_buffer",
     "settle",
     "shard_argmax",
 ]
@@ -65,6 +76,41 @@ def dspark_verify_tail(
     gated_commit_lens=None,
     block_accept_lens=None,
 ): ...
+
+
+@api(DSPARK_STEP_RESULTS)
+def dspark_step_results(
+    next_token_ids,
+    accept_lens,
+    block_accept_lens,
+    next_token_ids_out=None,
+    accept_lens_out=None,
+    block_accept_lens_out=None,
+): ...
+
+
+@api(DSPARK_REPLAY_INPUTS)
+def dspark_replay_inputs(
+    input_ids,
+    positions,
+    out_cache_loc,
+    req_pool_indices,
+    seq_lens,
+    metadata_out_cache_loc,
+    graph_input_ids=None,
+    graph_positions=None,
+    graph_out_cache_loc=None,
+    graph_req_pool_indices=None,
+    graph_seq_lens=None,
+): ...
+
+
+@api(DSPARK_SIMULATED_STEP)
+def dspark_simulated_step(correct_len, simulated_correct_len=3, simulated_bonus_seed=1, seed=None): ...
+
+
+@api(DSPARK_RELAY_GATHER)
+def dspark_relay_gather(future_indices, new_seq_lens, output_tokens, seq_lens=None, bonus_tokens=None): ...
 
 
 # --- verify logits --------------------------------------------------------------------------------------------
@@ -581,3 +627,660 @@ def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
         )
     _commit_draft_kv(self, io, kv_projected)
     return True
+
+
+# --- step boundary --------------------------------------------------------------------------------------------
+
+# The seams between SGLang 1.0.0's decode graph replays in DeepSeek-V4.1-Flash's DSpark step on ROCm, made shorter:
+# the events nothing waits on not recorded, the small copies and fills folded into single launches of this package's
+# ops.
+#
+# At one request a DSpark decode step is two graph replays (the draft, the target verify) and the eager work between
+# them. On MI355X every packet the forward stream runs between them costs the step a few microseconds whatever it
+# does (an event record about 4.8 us, a small copy about 4.3 us):
+#
+# - ``_publish_read_done`` records an event for the scheduler's write-after-read barrier after every replay. The
+#   barrier is off unless the device is CUDA, the memory pool is unified or ``SGLANG_ENABLE_WAR_BARRIER`` is set
+#   (``is_war_barrier_enabled``), and with it off the scheduler never reads the event: the step records none.
+# - ``FutureMap.publish`` records ``publish_ready`` right before ``copy_to_cpu`` records ``copy_done`` on the same
+#   stream, with only those copies between. The record waits for whoever asks: ``copy_done`` stands in for it where
+#   it comes first, else it is recorded then (later in the stream: a wait covers more, never less).
+# - ``copy_to_cpu`` copies the step's token ids and accept lengths to pinned host memory one tensor at a time, and
+#   every host tensor freed later records an event per stream that copied into it (torch's caching host allocator).
+#   ``dspark_step_results`` writes them into a slot of a ring of pinned buffers this module owns, by their device
+#   address, in one launch. A slot is written again only once nothing outside the ring refers to its tensors.
+# - ``load_batch`` copies the batch into a DSpark draft or target verify graph's buffers, then the graph's metadata
+#   copies the step's ``out_cache_loc`` twice more (``F.pad`` clones it even when nothing pads, then ``copy_``
+#   converts it into the captured metadata): the input copies are held until the metadata's, and
+#   ``dspark_replay_inputs`` does all of them in one launch.
+# - ``begin_simulated_step`` (``SGLANG_SIMULATE_ACC_LEN``) fills two scalars: ``dspark_simulated_step``, one launch.
+# - The next step's lengths and bonus tokens are two gathers off the future relay (``resolve_seq_lens_cpu``, then
+#   ``_resolve_spec_extras``): the first is held until the second, and ``dspark_relay_gather`` does both.
+#
+# Each seam serves only DeepSeek-V4.1-Flash's DSpark step: a process that built DeepSeek-V4.1-Flash
+# (models/deepseek_v41's ``serves_flash``) and a step whose speculative algorithm is DSpark (the batch's, the future
+# map's, or the server's where the call has neither). Where an op falls back, or the step is another, the seam runs
+# SGLang's code; a held copy or gather runs as SGLang issued it, on its stream, before anything that may read it.
+
+_RUNNER = "sglang.srt.model_executor.runner.decode_cuda_graph_runner.DecodeCudaGraphRunner"
+_RESULT = "sglang.srt.managers.utils.GenerationBatchResult"
+_FUTURE_MAP = "sglang.srt.managers.overlap_utils.FutureMap"
+_OVERLAP = "sglang.srt.managers.overlap_utils"
+_HIP_BACKEND = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
+_REGISTRY = "sglang.srt.model_executor.cuda_graph_buffer_registry"
+
+
+def _rocm() -> bool:
+    return bool(torch.version.hip)
+
+
+def _on_device(tensor) -> bool:
+    return isinstance(tensor, torch.Tensor) and tensor.is_cuda
+
+
+def _stream():
+    return torch.cuda.current_stream()
+
+
+def _dspark(spec_algorithm) -> bool:
+    """Whether a step of ``spec_algorithm`` is DeepSeek-V4.1-Flash's DSpark step: the process built
+    DeepSeek-V4.1-Flash (``models/deepseek_v41``'s model init) and the algorithm is DSpark."""
+    return serves_flash() and spec_algorithm is not None and spec_algorithm.is_dspark()
+
+
+def _dspark_server() -> bool:
+    """Whether the server's speculative algorithm is DSpark, as SGLang reads it (``get_spec()``)."""
+    from sglang.srt.runtime_context import get_spec
+    from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
+
+    return SpeculativeAlgorithm.from_string(get_spec().speculative_algorithm).is_dspark()
+
+
+# --- step boundary: work held back to run in one launch with the next -----------------------------------------
+
+
+class _Held:
+    """Work SGLang issued on ``stream``, run later: in one launch with the next where an op takes both, else by
+    ``run`` (as SGLang issued it, on its stream) before anything that may read it (``_flush``)."""
+
+    def __init__(self, issue):
+        self.stream = _stream()
+        self._issue = issue
+
+    def run(self) -> None:
+        if self.stream == _stream():
+            self._issue()
+        else:
+            with torch.cuda.stream(self.stream):
+                self._issue()
+
+
+class _Fill(_Held):
+    """``load_batch``'s copies of the batch into a graph's buffers, ``{slot: (buffer head, batch tensor)}``;
+    ``zero_padded``: the registry zeroes the cache slots' padding (``PaddingPolicy.ZERO``)."""
+
+    def __init__(self, copies: dict, zero_padded: bool, issue):
+        super().__init__(issue)
+        self.copies = copies
+        self.zero_padded = zero_padded
+
+
+class _Gather(_Held):
+    """``resolve_seq_lens_cpu``'s gather of the step's lengths off the future relay: ``out = lens[indices]``."""
+
+    def __init__(self, out, lens, indices):
+        super().__init__(lambda: torch.index_select(lens, 0, indices, out=out))
+        self.out, self.lens, self.indices = out, lens, indices
+
+
+_held: list[_Held] = []
+
+
+def _flush() -> None:
+    if _held:
+        _held.pop().run()
+
+
+# --- step boundary: the replays' shared-read event -----------------------------------------------------------
+
+
+def _records_no_read_done(runner) -> bool:
+    """Whether ``runner``'s replays record no shared-read-done event: a DSpark runner of DeepSeek-V4.1-Flash on ROCm
+    with the WAR barrier off. Decided at its first replay (the model is built and the barrier set by then)."""
+    off = vars(runner).get("aklr_records_no_read_done")
+    if off is None:
+        from sglang.srt.managers.utils import is_war_barrier_enabled
+
+        off = _rocm() and _dspark(runner.model_runner.spec_algorithm) and not is_war_barrier_enabled()
+        runner.aklr_records_no_read_done = off
+        if off:
+            _log_once(
+                "read_done",
+                "aklr: the WAR barrier is off, DSpark graph replays record no shared-read-done event",
+            )
+    return off
+
+
+@sglang_route(f"{_RUNNER}._publish_read_done", versions=_VERSIONS, around=True)
+def _publish_read_done(orig, self, in_graph):
+    if _records_no_read_done(self):
+        self.model_runner.shared_read_done_event = None
+        return None
+    return orig(self, in_graph)
+
+
+# --- step boundary: publish_ready, recorded when waited on ----------------------------------------------------
+
+
+class _DeferredEvent:
+    """``publish_ready``, the device event SGLang records, waits on, queries and synchronizes: its record waits for
+    whoever asks. ``copy_done`` recorded after it on the same stream stands in for it; otherwise the first wait,
+    query or synchronize records an event of its own on that stream then."""
+
+    def __init__(self):
+        self.pending = None  # the stream a record is held for
+        self.event = None  # the event that stands for the last record
+        self.own = None
+
+    def record(self, stream=None):
+        self.pending = torch.cuda.current_stream() if stream is None else stream
+        self.event = None
+
+    def stand_in(self, event) -> None:
+        if self.pending is not None and self.pending == torch.cuda.current_stream():
+            self.pending, self.event = None, event
+
+    def settled(self):
+        if self.pending is not None:
+            if self.own is None:
+                self.own = torch.cuda.Event()
+            self.own.record(self.pending)
+            self.pending, self.event = None, self.own
+        return self.event
+
+    def wait(self, stream=None):
+        event = self.settled()
+        if event is not None:
+            event.wait(stream)
+
+    def query(self) -> bool:
+        event = self.settled()
+        return event is None or event.query()
+
+    def synchronize(self):
+        event = self.settled()
+        if event is not None:
+            event.synchronize()
+
+
+_published: list = []
+
+
+def _stand_in(copy_done) -> None:
+    if _published:
+        event = _published[0].publish_ready
+        if isinstance(event, _DeferredEvent):
+            event.stand_in(copy_done)
+
+
+@sglang_route(f"{_FUTURE_MAP}.publish", versions=_VERSIONS, around=True)
+def _publish(orig, self, future_indices, new_seq_lens, confidence=None):
+    if _rocm() and not isinstance(self.publish_ready, _DeferredEvent):
+        if self.publish_ready is None and _dspark(self.spec_algo) and not self.needs_confidence_relay:
+            self.publish_ready = _DeferredEvent()
+            _published[:] = [self]
+            _log_once(
+                "publish", "aklr: publish_ready is recorded when first waited on, or copy_done stands in"
+            )
+    return orig(self, future_indices, new_seq_lens, confidence)
+
+
+# --- step boundary: the step's results for the scheduler ------------------------------------------------------
+
+
+class _CudaArray:
+    """A host buffer by its address, as a device array (``__cuda_array_interface__``); holds the buffer."""
+
+    def __init__(self, host: torch.Tensor):
+        self.host = host
+        self.__cuda_array_interface__ = {
+            "shape": (host.numel(),),
+            "typestr": "|u1",
+            "data": (host.data_ptr(), False),
+            "version": 3,
+        }
+
+
+def host_buffer(nbytes: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor] | None:
+    """``nbytes`` of pinned host memory, and the same memory as a tensor of ``device`` at its own address (ROCm maps
+    pinned host memory into the device's address space there); ``None`` where torch does not place it so."""
+    host = torch.empty(nbytes, dtype=torch.uint8, pin_memory=True)
+    try:
+        alias = torch.as_tensor(_CudaArray(host))
+    except (RuntimeError, TypeError, ValueError):
+        return None
+    if alias.data_ptr() != host.data_ptr() or alias.device != device:
+        return None
+    return host, alias
+
+
+class _HostRing:
+    """Pinned host slots the step's results are written to by device address, reused round robin. A slot is reused
+    only once its tensors are referred to by nothing but the ring (the result was processed and dropped); otherwise
+    it gets a new buffer and the old one lives on with whoever holds it."""
+
+    SLOTS = 64
+    BYTES = 8192  # the results of 128 requests of 6 verified tokens
+    ALIGN = 64
+
+    def __init__(self, device: torch.device):
+        self._device = device
+        self._bufs: list[torch.Tensor | None] = [None] * self.SLOTS
+        self._aliases: list[torch.Tensor | None] = [None] * self.SLOTS
+        self._views: list[list[torch.Tensor]] = [[] for _ in range(self.SLOTS)]
+        self._uses = [0] * self.SLOTS
+        self._pos = 0
+
+    def _idle(self, k: int) -> bool:
+        for view in self._views[k]:
+            # the list's, the loop's and getrefcount's argument
+            if sys.getrefcount(view) > 3:
+                return False
+        return torch._C._storage_Use_Count(self._bufs[k].untyped_storage()._cdata) <= self._uses[k]
+
+    def write(self, tensors: dict[str, torch.Tensor]) -> dict[str, torch.Tensor] | None:
+        """Host copies of ``tensors`` by name, written by ``dspark_step_results`` on the current stream; ``None``
+        where they do not fit a slot or the op falls back."""
+        offsets, end = [], 0
+        for t in tensors.values():
+            offsets.append(end)
+            end += -(-t.numel() * t.element_size() // self.ALIGN) * self.ALIGN
+        if end > self.BYTES:
+            return None
+        k = self._pos % self.SLOTS
+        if self._bufs[k] is None or not self._idle(k):
+            pinned = host_buffer(self.BYTES, self._device)
+            if pinned is None:
+                return None
+            (self._bufs[k], self._aliases[k]), self._views[k] = pinned, []
+        buf, alias = self._bufs[k], self._aliases[k]
+
+        def at(base, t, offset):
+            return base[offset : offset + t.numel() * t.element_size()].view(t.dtype).view(t.shape)
+
+        outputs = {f"{n}_out": at(alias, t, o) for (n, t), o in zip(tensors.items(), offsets)}
+        if isinstance(dspark_step_results(**tensors, **outputs), FallbackReason):
+            return None
+        self._pos += 1
+        views = {n: at(buf, t, o) for (n, t), o in zip(tensors.items(), offsets)}
+        self._views[k] = list(views.values())
+        # the buffer, its views and the storage object asked
+        self._uses[k] = torch._C._storage_Use_Count(buf.untyped_storage()._cdata)
+        return views
+
+
+_rings: dict[torch.device, _HostRing] = {}
+_RESULTS = ("next_token_ids", "accept_lens", "block_accept_lens")
+
+
+def _plain_result(result, return_logprob: bool, return_hidden_states: bool) -> bool:
+    """Whether ``copy_to_cpu`` copies only the step's ids and lengths."""
+    if return_logprob or getattr(result, "cap_lens", None) is not None:
+        return False
+    out = result.logits_output
+    if out is not None:
+        if return_hidden_states and out.hidden_states is not None:
+            return False
+        if getattr(out, "sampling_mask_output", None) is not None:
+            return False
+    return all(
+        getattr(result, name, None) is None
+        for name in (
+            "routed_experts_output",
+            "indexer_topk_output",
+            "kv_weight_version_record",
+            "expert_distribution_metrics",
+        )
+    )
+
+
+@sglang_route(f"{_RESULT}.copy_to_cpu", versions=_VERSIONS, around=True)
+def _copy_to_cpu(orig, self, return_logprob, return_hidden_states=True):
+    tensors = {name: getattr(self, name, None) for name in _RESULTS}
+    ids = tensors["next_token_ids"]
+    if (
+        not _rocm()
+        or not serves_flash()
+        or not _dspark_server()
+        or not all(_on_device(t) and t.device == ids.device for t in tensors.values())
+        or not _plain_result(self, return_logprob, return_hidden_states)
+        or dspark_step_results.fallback_reason(**tensors) is not None
+    ):
+        return orig(self, return_logprob, return_hidden_states)
+    ring = _rings.get(ids.device)
+    if ring is None:
+        ring = _rings[ids.device] = _HostRing(ids.device)
+    views = ring.write(tensors)
+    if views is None:
+        return orig(self, return_logprob, return_hidden_states)
+    _log_once(
+        "results", "aklr: copy_to_cpu writes the step's ids and lengths to pinned host memory in one launch"
+    )
+    stream = _stream()
+    for name, tensor in tensors.items():
+        # as SGLang's async_d2h: the sources live until the copy that reads them is done
+        tensor.record_stream(stream)
+        setattr(self, name, views[name])
+    self.copy_auxiliary_output_to_cpu()
+    self.copy_done.record()
+    _stand_in(self.copy_done)
+    return None
+
+
+# --- step boundary: a DSpark graph's replay inputs and metadata -----------------------------------------------
+
+_FILLED = ("input_ids", "positions", "out_cache_loc", "req_pool_indices", "seq_lens")
+_filling: list = []  # the runner whose load_batch holds its fill
+
+
+def _same_view(a, b) -> bool:
+    return (
+        a.data_ptr() == b.data_ptr()
+        and a.dtype == b.dtype
+        and a.shape == b.shape
+        and a.stride() == b.stride()
+    )
+
+
+def _span(t) -> tuple[int, int]:
+    return t.data_ptr(), t.data_ptr() + t.numel() * t.element_size()
+
+
+def _disjoint(call: dict) -> bool:
+    """Whether no output of ``dspark_replay_inputs``' call overlaps another tensor of it, but its own input in
+    place."""
+    for name in (*(f"graph_{n}" for n in _FILLED), "metadata_out_cache_loc"):
+        lo, hi = _span(call[name])
+        for other, t in call.items():
+            if other == name or (other == name.removeprefix("graph_") and _span(t) == (lo, hi)):
+                continue
+            start, stop = _span(t)
+            if start < hi and lo < stop:
+                return False
+    return True
+
+
+def _fill_of(runner, dsts, srcs, issue) -> _Fill | None:
+    """The copies as a fill to hold, ``issue`` issuing them: exactly the batch's ids, positions, cache slots, request
+    slots and lengths into the heads of their graph buffers."""
+    if len(dsts) != len(_FILLED):
+        return None
+    registry = runner.buffer_registry
+    slots = {}
+    for name in _FILLED:
+        try:
+            buffer = registry.get_slot(name).buffer
+        except KeyError:
+            return None
+        if buffer is None:
+            return None
+        slots[buffer.data_ptr()] = name
+    copies = {}
+    for dst, src in zip(dsts, srcs):
+        name = slots.get(dst.data_ptr())
+        if name is None or name in copies:
+            return None
+        copies[name] = (dst, src)
+    zero_padded = registry.get_slot("out_cache_loc").padding_policy.name == "ZERO"
+    return _Fill(copies, zero_padded, issue)
+
+
+@sglang_route(f"{_REGISTRY}._grouped_foreach_copy_", versions=_VERSIONS, around=True)
+def _grouped_foreach_copy(orig, dsts, srcs):
+    """A replay's input copies into the graph's buffers, held for the replay metadata copies that read them
+    (``_init_forward_metadata_out_graph``) while ``load_batch`` holds them."""
+    fill = _fill_of(_filling[0], dsts, srcs, lambda: orig(dsts, srcs)) if _filling and not _held else None
+    if fill is None:
+        return orig(dsts, srcs)
+    _held.append(fill)
+    return None
+
+
+def _replay_call(backend, forward_batch) -> tuple | None:
+    """The captured metadata of a DSpark draft or target verify graph's replay and ``dspark_replay_inputs``' call
+    writing it with the held fill: the step's ``out_cache_loc`` (SGLang's replay view carries the fill's source, or
+    the graph's buffer it filled), zero-padded to the graph's token count. ``None`` where the metadata is not the raw
+    one whose copies these are."""
+    held = _held[0] if _held else None
+    if (
+        not isinstance(held, _Fill)
+        or held.stream != _stream()
+        or not forward_batch.forward_mode.is_target_verify()
+    ):
+        return None
+    hip = sys.modules[_HIP_BACKEND]
+    bs = forward_batch.batch_size
+    block = backend.target_verify_num_draft_tokens
+    chosen = backend.cuda_graph_metadata_of_bucket_and_bs[hip._GraphBucket.TARGET_VERIFY].get(bs)
+    if backend._uses_dspark_draft_window():
+        if type(chosen) is not hip.DSV4RawDSparkDraftMetadata or chosen.block_size != block:
+            return None
+    elif type(chosen) is not hip.DSV4RawVerifyMetadata or forward_batch.ragged_verify_layout is not None:
+        return None
+    out_cache_loc = forward_batch.out_cache_loc
+    if out_cache_loc is None or out_cache_loc.dim() != 1 or out_cache_loc.numel() > block * bs:
+        return None
+    # the metadata's request slots and lengths are the graph's buffers the fill writes: SGLang copies them in place
+    if not (
+        _same_view(chosen.req_pool_indices, forward_batch.req_pool_indices[:bs])
+        and _same_view(chosen.seq_lens, forward_batch.seq_lens[:bs])
+    ):
+        return None
+    # SGLang's replay view carries the step's own out_cache_loc (build_replay_fb_view), the fill's source: the
+    # metadata takes it zero-padded to the graph's tokens (F.pad). Else the graph's buffer it fills, the graph's
+    # token count: the fill's slots, then the padding the registry zeroed
+    filled, source = held.copies["out_cache_loc"]
+    if not _same_view(out_cache_loc, source) and (
+        out_cache_loc.data_ptr() != filled.data_ptr()
+        or out_cache_loc.numel() != block * bs
+        or (filled.numel() < out_cache_loc.numel() and not held.zero_padded)
+    ):
+        return None
+    seq_lens_cpu = forward_batch.seq_lens_cpu
+    if seq_lens_cpu is not None:
+        assert seq_lens_cpu[:bs].max().item() <= backend.MAX_SEQ_LEN_FOR_CAPTURE
+    call = {name: src for name, (_, src) in held.copies.items()}
+    call |= {f"graph_{name}": dst for name, (dst, _) in held.copies.items()}
+    call["metadata_out_cache_loc"] = chosen.out_cache_loc
+    return (chosen, call) if _disjoint(call) else None
+
+
+@sglang_route(
+    f"{_HIP_BACKEND}.DeepseekV4HipRadixBackend.init_forward_metadata_out_graph",
+    versions=_VERSIONS,
+    around=True,
+)
+def _init_forward_metadata_out_graph(orig, self, forward_batch, in_capture=False):
+    replay = None if in_capture else _replay_call(self, forward_batch)
+    if replay is not None:
+        chosen, call = replay
+        if not isinstance(dspark_replay_inputs(**call), FallbackReason):
+            _held.clear()
+            _log_once("replay", "aklr: a DSpark graph's replay inputs and metadata copies run in one launch")
+            if type(chosen) is sys.modules[_HIP_BACKEND].DSV4RawVerifyMetadata:
+                chosen.extend_seq_lens = None
+            self.forward_metadata = chosen
+            self._refresh_fp4_prefill_workspace(forward_batch)
+            return None
+    _flush()
+    return orig(self, forward_batch, in_capture)
+
+
+@functools.cache
+def _holds_fill(runner) -> bool:
+    """Whether nothing ``load_batch`` runs between its input copies and the replay metadata prep reads the graph's
+    buffers: the runner's attention backend DeepseekV4HipRadixBackend (whose metadata prep runs the held copies
+    first, ``_init_forward_metadata_out_graph``); no metadata glue graph, two-batch overlap, LoRA, HiSparse or
+    Mamba checkpoints."""
+    if not _rocm():
+        return False
+    hip = getattr(sys.modules.get(_HIP_BACKEND), "DeepseekV4HipRadixBackend", None)
+    backend = getattr(runner, "attn_backend", None)
+    return (
+        hip is not None
+        and isinstance(backend, hip)
+        and type(backend).init_forward_metadata_out_graph is hip.init_forward_metadata_out_graph
+        and getattr(runner, "_metadata_glue", 1) is None
+        and getattr(runner, "enable_two_batch_overlap", True) is False
+        and getattr(runner.model_runner, "lora_manager", 1) is None
+        and getattr(runner.model_runner, "hisparse_coordinator", 1) is None
+        and getattr(runner, "_verify_checkpoint_ids", 1) is None
+    )
+
+
+@sglang_route(f"{_RUNNER}.load_batch", versions=_VERSIONS, around=True)
+def _load_batch(orig, self, forward_batch, pp_proxy_tensors=None):
+    if (
+        not _dspark(forward_batch.spec_algorithm)
+        or pp_proxy_tensors is not None
+        or forward_batch.input_embeds is not None
+        or not _holds_fill(self)
+    ):
+        return orig(self, forward_batch, pp_proxy_tensors)
+    _flush()
+    _filling[:] = [self]
+    try:
+        return orig(self, forward_batch, pp_proxy_tensors)
+    finally:
+        _filling.clear()
+        _flush()
+
+
+# --- step boundary: the simulated acceptance ------------------------------------------------------------------
+
+
+@sglang_route(f"{_VERIFY}.TargetVerifyExecutor.begin_simulated_step", versions=_VERSIONS, around=True)
+def _begin_simulated_step(orig, self):
+    epilogue = self.verify_epilogue
+    if not serves_flash() or self._simulated_correct_len is None or epilogue is None:
+        return orig(self)
+    call = {"correct_len": self._simulated_correct_len, "seed": epilogue.sim_seed_buf}
+    if dspark_simulated_step.fallback_reason(**call) is not None:
+        return orig(self)
+    # SGLang's draws, in its order
+    verify = sys.modules[_VERIFY]
+    rng = self._simulated_acc_len_rng
+    simulated_acc_len = verify.sample_simulated_acc_len(
+        self._simulate_acc_len, verify.SIMULATE_ACC_METHOD, self.gamma + 1, generator=rng
+    )
+    self._simulated_bonus_seed = int(torch.randint(0, 2**31, (1,), generator=rng))
+    taken = dspark_simulated_step(
+        **call, simulated_correct_len=simulated_acc_len - 1, simulated_bonus_seed=self._simulated_bonus_seed
+    )
+    if isinstance(taken, FallbackReason):
+        self._simulated_correct_len.fill_(simulated_acc_len - 1)
+        epilogue.sim_seed_buf.fill_(self._simulated_bonus_seed)
+    return None
+
+
+# --- step boundary: the next step's inputs off the future relay -----------------------------------------------
+
+
+def _plain_resolve(future_map, batch) -> bool:
+    """Whether the step's inputs resolve through SGLang's ``resolve_forward_inputs`` to the spec extras' gather of
+    the bonus tokens only."""
+    overlap = sys.modules[_OVERLAP]
+    scheduler = sys.modules.get("sglang.srt.managers.scheduler")
+    return (
+        not overlap._DEBUG_ASSERT
+        and scheduler is not None
+        and scheduler.Scheduler.resolve_forward_inputs is overlap.resolve_forward_inputs
+        and batch.enable_overlap
+        and not batch.spec_algorithm.is_none()
+        and batch.prefill_input_ids_cpu is None
+        and not future_map.need_topk
+        and not future_map.need_hidden_states
+    )
+
+
+@sglang_route(f"{_FUTURE_MAP}.resolve_seq_lens_cpu", versions=_VERSIONS, around=True)
+def _resolve_seq_lens_cpu(orig, self, batch, stream_ordered=False):
+    """The GPU-only gather of the step's sequence lengths, held for the bonus tokens' (``_resolve_spec_extras``
+    runs next): one launch for both."""
+    fi = getattr(batch.spec_info, "future_indices", None)
+    lens, tokens = self.new_seq_lens_buf, getattr(self, "output_tokens_buf", None)
+    if (
+        not stream_ordered
+        or not _dspark(self.spec_algo)
+        or self.needs_cpu_seq_lens
+        or _held
+        or not _on_device(fi)
+        or fi.shape[0] == 0
+        or tokens is None
+        or not _rocm()
+        or not _plain_resolve(self, batch)
+        or dspark_relay_gather.fallback_reason(future_indices=fi, new_seq_lens=lens, output_tokens=tokens)
+        is not None
+    ):
+        return orig(self, batch, stream_ordered)
+    seq_lens = torch.empty(fi.shape[0], dtype=lens.dtype, device=lens.device)
+    if self.publish_ready is not None:
+        self._publish_fresh = False
+    batch.seq_lens = seq_lens
+    batch.seq_lens_cpu = None
+    batch.seq_lens_sum = None
+    _held.append(_Gather(seq_lens, lens, fi))
+    return None
+
+
+@sglang_route(f"{_FUTURE_MAP}.flush_deferred_relay", versions=_VERSIONS, around=True)
+def _flush_deferred_relay(orig, self):
+    if self._deferred_relay is not None:
+        _flush()
+    return orig(self)
+
+
+def _bonus_tokens(future_map, batch) -> bool:
+    """``_resolve_spec_extras`` for a draft input that takes only its bonus tokens, in one launch with the held
+    gather of the lengths."""
+    held = _held[0] if _held else None
+    draft_input = batch.spec_info
+    indices = getattr(draft_input, "future_indices", None)
+    if (
+        not isinstance(held, _Gather)
+        or indices is not held.indices
+        or held.stream != _stream()
+        or getattr(draft_input, "future_dsa_topk_indices_available", True)
+        or future_map.takes_deferred_relay(batch)
+        or not _plain_resolve(future_map, batch)
+    ):
+        return False
+    future_map.flush_deferred_relay()
+    if not _held:  # the relay it flushed ran the gather
+        return False
+    tokens = future_map.output_tokens_buf
+    bonus = torch.empty(indices.shape[0], dtype=tokens.dtype, device=tokens.device)
+    gathered = dspark_relay_gather(
+        future_indices=indices,
+        new_seq_lens=held.lens,
+        output_tokens=tokens,
+        seq_lens=held.out,
+        bonus_tokens=bonus,
+    )
+    if isinstance(gathered, FallbackReason):
+        return False
+    _held.clear()
+    _log_once("relay", "aklr: the next step's lengths and bonus tokens are gathered in one launch")
+    # as SGLang's _resolve_spec_extras: the indices live until the gather that reads them is done
+    indices.record_stream(_stream())
+    draft_input.bonus_tokens = bonus
+    draft_input.dsa_topk_indices = None
+    return True
+
+
+@sglang_route(f"{_FUTURE_MAP}._resolve_spec_extras", versions=_VERSIONS, around=True)
+def _resolve_spec_extras(orig, self, batch):
+    if _held and _bonus_tokens(self, batch):
+        return None
+    _flush()
+    return orig(self, batch)

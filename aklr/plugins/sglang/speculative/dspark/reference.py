@@ -6,7 +6,11 @@ import torch
 from aklr.core.contract.reference import DistOpReference, OpReference
 
 __all__ = [
+    "RelayGatherReference",
+    "ReplayInputsReference",
     "ShardArgmaxReference",
+    "SimulatedStepReference",
+    "StepResultsReference",
     "VerifyTailReference",
 ]
 
@@ -94,3 +98,44 @@ class VerifyTailReference(OpReference):
             "relay_seq_lens": relay_seq_lens,
             "relay_tokens": relay_tokens,
         }
+
+
+class StepResultsReference(OpReference):
+    def reference(self, *, next_token_ids, accept_lens, block_accept_lens, **_):
+        """Each tensor's copy."""
+        return {
+            "next_token_ids_out": next_token_ids.clone(),
+            "accept_lens_out": accept_lens.clone(),
+            "block_accept_lens_out": block_accept_lens.clone(),
+        }
+
+
+class ReplayInputsReference(OpReference):
+    def reference(
+        self, *, input_ids, positions, out_cache_loc, req_pool_indices, seq_lens, metadata_out_cache_loc, **_
+    ):
+        """Each input's copy; the cache slots as int32, zero-padded to the graph's tokens."""
+        padding = metadata_out_cache_loc.shape[0] - out_cache_loc.shape[0]
+        return {
+            "graph_input_ids": input_ids.clone(),
+            "graph_positions": positions.clone(),
+            "graph_out_cache_loc": out_cache_loc.clone(),
+            "graph_req_pool_indices": req_pool_indices.clone(),
+            "graph_seq_lens": seq_lens.clone(),
+            "metadata_out_cache_loc": torch.nn.functional.pad(out_cache_loc, (0, padding)).to(torch.int32),
+        }
+
+
+class SimulatedStepReference(OpReference):
+    def reference(self, *, correct_len, simulated_correct_len=3, simulated_bonus_seed=1, **_):
+        """The drawn length and seed, one element each."""
+        return {
+            "correct_len": torch.full_like(correct_len, simulated_correct_len),
+            "seed": torch.full((1,), simulated_bonus_seed, dtype=torch.int32, device=correct_len.device),
+        }
+
+
+class RelayGatherReference(OpReference):
+    def reference(self, *, future_indices, new_seq_lens, output_tokens, **_):
+        """The relay's rows of the requests' slots."""
+        return {"seq_lens": new_seq_lens[future_indices], "bonus_tokens": output_tokens[future_indices]}
