@@ -12,7 +12,7 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.ergo import expert_relabel, expert_relabel_table
+from aklr.plugins.vllm.models.ergo import expert_relabel, expert_relabel_table, expert_relabel_table_blend075
 
 E, H, TOPK, RANKS = 256, 16, 8, 8
 
@@ -24,15 +24,22 @@ def test_the_route_is_declared_on_the_ergo_nightly():
     assert route.versions == ("0.35.0rc1.dev928",)
 
 
-def test_the_table_is_whole():
-    layers = expert_relabel_table.NEW_OF_OLD
+@pytest.mark.parametrize("placement", [expert_relabel_table, expert_relabel_table_blend075])
+def test_the_table_is_whole(placement):
+    layers = placement.NEW_OF_OLD
     assert sorted(layers) == list(range(1, 64))
     canon = json.dumps({str(k): list(layers[k]) for k in sorted(layers)}, separators=(",", ":")).encode()
-    assert hashlib.md5(canon).hexdigest() == expert_relabel_table.LAYERS_MD5
+    assert hashlib.md5(canon).hexdigest() == placement.LAYERS_MD5
+    orders = expert_relabel.whole(placement)
     for layer, new_of_old in layers.items():
         assert sorted(new_of_old) == list(range(E))
-        order = expert_relabel.old_of_new(layer)
-        assert [new_of_old[e] for e in order.tolist()] == list(range(E))
+        assert [new_of_old[e] for e in orders[layer].tolist()] == list(range(E))
+
+
+def test_the_served_table_is_the_decode_one():
+    assert expert_relabel_table.SOURCE_MD5 == "4fce33407b14fa0a387532c85d0ab855"
+    assert expert_relabel_table_blend075.SOURCE_MD5 == "06b9d99c93c43324a659bc795a124906"
+    assert expert_relabel.old_of_new(5).tolist() == expert_relabel.whole(expert_relabel_table)[5].tolist()
 
 
 class _Experts:

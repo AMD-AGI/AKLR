@@ -40,9 +40,12 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
+
+# the served placement (decode call rates); expert_relabel_table_blend075 is D27's candidate that also evens the
+# prefill routes (0.75 decode + 0.25 prefill): serving it is this import
 from aklr.plugins.vllm.models.ergo import expert_relabel_table as table
 
-__all__ = ["PER_EXPERT", "ROUTE_ID", "old_of_new"]
+__all__ = ["PER_EXPERT", "ROUTE_ID", "old_of_new", "whole"]
 
 ROUTE_ID = "ergo_expert_relabel@1.0"
 _MOE = "vllm.models.ergo.amd.moe.ErgoMoE"
@@ -66,13 +69,12 @@ _STACKED = ("up_proj", "down_proj")
 _LOGGER = logging.getLogger(__name__)
 
 
-@functools.cache
-def _table() -> dict[int, torch.Tensor] | None:
-    """Each MoE layer's old_of_new (the checkpoint's expert at each new number), or None for a table that is not
-    whole."""
-    layers = {k: list(v) for k, v in table.NEW_OF_OLD.items()}
+def whole(placement) -> dict[int, torch.Tensor] | None:
+    """A placement module's old_of_new for each MoE layer (the checkpoint's expert at each new number), or None for
+    one that is not whole."""
+    layers = {k: list(v) for k, v in placement.NEW_OF_OLD.items()}
     canon = json.dumps({str(k): layers[k] for k in sorted(layers)}, separators=(",", ":")).encode()
-    if hashlib.md5(canon).hexdigest() != table.LAYERS_MD5:
+    if hashlib.md5(canon).hexdigest() != placement.LAYERS_MD5:
         return None
     if any(sorted(v) != list(range(_EXPERTS)) for v in layers.values()):
         return None
@@ -82,6 +84,11 @@ def _table() -> dict[int, torch.Tensor] | None:
         inverse[torch.tensor(new_of_old)] = torch.arange(_EXPERTS)
         out[layer] = inverse
     return out
+
+
+@functools.cache
+def _table() -> dict[int, torch.Tensor] | None:
+    return whole(table)
 
 
 def old_of_new(layer: int) -> torch.Tensor | None:
