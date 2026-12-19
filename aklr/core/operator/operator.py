@@ -41,7 +41,7 @@ class Operator:
         for name, arg in cls.definition.inputs.items():
             value = call[name]
             if value is None:
-                if not arg.optional:
+                if not (arg.nullable if isinstance(arg, Scalar) else arg.optional):
                     return False
             elif isinstance(arg, Tensor):
                 if not isinstance(value, torch.Tensor) or value.dtype not in arg.dtypes:
@@ -276,7 +276,7 @@ def _input_from_json(name: str, data: Any, definition: Definition) -> Value:
     if isinstance(arg, Scalar) and isinstance(data, dict) and list(data) == ["scalar"]:
         value = _decode(arg.type, data["scalar"])
         if value is None:
-            allowed = arg.optional
+            allowed = arg.nullable
         else:
             # an int may be written for a float
             typed = isinstance(value, arg.type) or (arg.type is float and type(value) is int)

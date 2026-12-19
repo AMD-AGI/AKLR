@@ -67,6 +67,7 @@ def test_a_workload_is_read_from_json_and_written_back(operator):
         {"inputs": {"a": {"tensor": {"dtype": "float64"}}}},  # a dtype the definition has not
         {"inputs": {"a": {"tensor": {"dtype": 5}}}},
         {"inputs": {"negate": {"scalar": "yes"}}},  # a scalar of another type
+        {"inputs": {"negate": {"scalar": None}}},  # None for a scalar whose default is not
         {"inputs": {"c": {"scalar": 1}}},  # an input the definition has not
         {"operator": "fake.other@1"},
         {"operator": None},

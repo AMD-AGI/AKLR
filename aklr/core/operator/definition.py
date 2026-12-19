@@ -37,6 +37,11 @@ class Scalar:
     optional: bool = False
     default: object = None
 
+    @property
+    def nullable(self) -> bool:
+        """Whether it may be None: left out it is its default, so None is given only where that is it."""
+        return self.optional and self.default is None
+
 
 @dataclass(frozen=True, kw_only=True)
 class Definition:
