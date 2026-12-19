@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import torch
 import torch.distributed as dist
 
+from aklr.core.platform import env
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.ergo.routed_experts import balance as b
 from aklr.plugins.vllm.models.ergo.routed_experts import heat4
@@ -30,6 +31,7 @@ from aklr.plugins.vllm.models.ergo.routed_experts import heat4
 # vLLM's ROCm nightly 44d15cc4 with Ergo's AMD model
 _VERSIONS = ("0.35.0rc1.dev928",)
 _REPLICAS: dict[int, Replicas] = {}  # by the data pointer of the layer's w1
+_BALANCED = "ergo_routed_experts_balanced@1.0"  # the only op that reads the replicas
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,12 @@ def exchange(w, norm_scale, owner: int, rep_ids: tuple[int, ...], group) -> Repl
     return Replicas(owner, ids, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), torch.cat((norm_scale, norm)))
 
 
+def balanced_on() -> bool:
+    """Whether AKLR_DISABLE leaves ``ergo_routed_experts_balanced`` on: with it off no rank exchanges replicas, so
+    the layer's memory and its experts' calls are V1's."""
+    return not env.all_disabled() and _BALANCED not in env.disabled_contracts()
+
+
 def agree(ready: bool, group) -> bool:
     """Whether every rank of ``group`` is ready: the same answer on every rank."""
     answers = [None] * dist.get_world_size(group)
@@ -120,6 +128,7 @@ def _prepare(cls, moe, experts, reason):
         and akr.weights.w1.shape[0] == b.LOCAL
         and akr.offset == b.LOCAL * dist.get_rank()  # the balanced op's rank: its default-group rank
         and 1 <= layer <= len(heat4.REP_IDS)
+        and balanced_on()
     )
     if agree(ready, group.cpu_group):
         _REPLICAS[akr.weights.w1.data_ptr()] = exchange(

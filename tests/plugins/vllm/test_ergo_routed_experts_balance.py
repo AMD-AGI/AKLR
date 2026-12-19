@@ -7,8 +7,9 @@ once."""
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.plugins.vllm.models.ergo.routed_experts import balance as b
-from aklr.plugins.vllm.models.ergo.routed_experts import heat4
+from aklr.plugins.vllm.models.ergo.routed_experts import heat4, replicas
 
 
 def test_every_rank_holds_four_distinct_replicas_of_other_ranks_in_every_layer():
@@ -41,3 +42,16 @@ def test_the_assignment_reads_the_step_s_routes_alone():
     ids = torch.randint(0, b.EXPERTS, (56, 8), generator=torch.Generator().manual_seed(0), dtype=torch.int32)
     shuffled = ids[torch.randperm(56, generator=torch.Generator().manual_seed(1))]
     assert torch.equal(b.assign(ids, heat4.REP_IDS[0]), b.assign(shuffled, heat4.REP_IDS[0]))
+
+
+@pytest.mark.parametrize(
+    ("disable", "on"),
+    [("0", True), ("1", False), ("ergo_routed_experts_balanced@1.0", False), ("ergo_attn_wo@1.0", True)],
+)
+def test_no_rank_exchanges_replicas_where_aklr_disable_turns_the_balanced_op_off(monkeypatch, disable, on):
+    monkeypatch.setenv("AKLR_DISABLE", disable)
+    env.disable_envs_cache()  # AKLR_DISABLE read as set here, not as an earlier test cached it
+    try:
+        assert replicas.balanced_on() is on
+    finally:
+        env.enable_envs_cache()
