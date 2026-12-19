@@ -170,7 +170,10 @@
         "swiglu_alpha": 1.7020000219345093,
         "swiglu_beta": 1.0,
         "swiglu_limit": 7.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.066,
+      "microseconds": 225.0
     }
   ],
   "layout_variants": {
