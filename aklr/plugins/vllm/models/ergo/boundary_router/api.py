@@ -9,7 +9,8 @@ seven launches: ``AllReduceBoundary``'s fallback (the all-reduce, then the Trito
 ``residual_norm``), then in ``ErgoMoE._routing`` the gate GEMM, AITER's biased top-k, the routed
 scaling and the padding mask. Two routes make the stretch after the all-reduce one op call:
 
-- ``_layer`` replaces ``ErgoDecoderLayer.forward`` with the layer's own body, vLLM's calls in
+- ``_layer`` (through ``ergo.layer``'s route, which the prefill overlap shares) replaces
+  ``ErgoDecoderLayer.forward`` with the layer's own body, vLLM's calls in
   vLLM's order: the attention, the all-reduce of its partial where the attention boundary route
   left it unreduced (the stock fallback's own all-reduce), the op, then ``self.feed_forward`` and
   the FFN boundary as vLLM calls them;
@@ -189,9 +190,6 @@ def _verdict(layer, residual) -> FallbackReason | None:
     return _VERDICTS[key]
 
 
-@vllm_route(
-    f"{_MODEL}.ErgoModel.forward", f"{_MODEL}.ErgoDecoderLayer.forward", versions=_VERSIONS, group=_GROUP
-)
 def _layer(self, positions, residual, attention_input, next_norm, next_input=None):
     """An Ergo MoE layer of a step whose boundary router the op may serve: vLLM's attention as it
     is, the all-reduce of its partial as the stock boundary does it, the op, then vLLM's MoE block

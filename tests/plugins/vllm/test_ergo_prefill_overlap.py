@@ -20,7 +20,8 @@ from aklr.plugins.vllm.models.ergo import prefill_overlap
 
 MINE = [r for r in hook.routes() if r.route.__module__ == prefill_overlap.__name__]
 ROUTES = {r.callee.rsplit(".", 1)[-1]: r.route for r in MINE}
-LAYER, AUX = ROUTES["forward"], ROUTES["aux_stream"]
+# the layer's own body: ergo.layer's route hands it a step first
+LAYER, AUX = prefill_overlap._layer, ROUTES["aux_stream"]
 H, Q = 16, 4
 
 

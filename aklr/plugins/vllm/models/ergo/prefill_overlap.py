@@ -137,7 +137,6 @@ def _declines(layer, x: torch.Tensor) -> bool:
     )
 
 
-@vllm_route(f"{_MODEL}.ErgoModel.forward", f"{_MODEL}.ErgoDecoderLayer.forward", versions=(_ERGO_NIGHTLY,))
 def _layer(self, positions, residual, attention_input, next_norm, next_input=None):
     """vLLM's layer on a prefill step of at least MIN_ROWS rows: (the new residual, the next projection's input)."""
     from amd_kernels.norm import allreduce_residual_norm_blocker
