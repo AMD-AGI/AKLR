@@ -36,7 +36,7 @@ aklr/plugins/aiter/gemm/
 ├── baseline.py       引擎自己的实现
 ├── initializer.py    测试输入怎么生成
 ├── traces/           生成测试输入用的 trace 文件
-├── workloads/        真实服务里录到的 workload，供写 kernel 的人参考
+├── workloads/        这个算子会遇到的 workload，供写 kernel 的人参考，见 3.2
 ├── impls/gfx942/<编号>.json                     kernel
 └── results/gfx942/MI300X/<编号>.results.json    结果文件
 ```
@@ -209,6 +209,16 @@ class Sum(Operator):
 - 写出来的值必须是算子的接口允许的。没有写出来的维度或输入，表示任意值都可以。
 - 每个输入都写了，并且每个维度都是固定的大小，这样的 workload 不需要 trace。其余的 workload 必须写 `traces`，评测按 trace 生成测试输入。
 - trace 文件的格式由算子自己的 Initializer 决定。
+
+`workloads/` 里的文件列出这个算子在某个模型上会遇到的 workload，供写 kernel 的人参考。文件里有 `description` 和 `workloads` 两项，`description` 里写明来源。这些 workload 可以是真实服务里录到的，也可以是推导和枚举出来的：
+
+| 哪一类 | 例子 | 怎么写 |
+|---|---|---|
+| 由模型决定 | gemm 的 n、k；归一化的 eps | 按模型的配置推导，或者从服务里录一次。写成固定的大小或取值 |
+| 随流量变化，可以枚举 | gemm 的 m | 枚举成固定的大小，例如 1、2、4、…、16384 |
+| 随流量变化，枚举不了 | 两个枚举的大小之间的 m；attention 里每个请求的 KV 长度 | 写成范围，或者不写。这样的 workload 要写 `traces` |
+
+trace 是从枚举不了的那些量里抽出来的点，评测在这些点上测。这些点可以是真实服务里录到的，也可以是自己取的。
 
 ### 3.3 入口函数
 

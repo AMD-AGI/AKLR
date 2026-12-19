@@ -63,7 +63,7 @@ aiter/gemm/
 ├── reference.py
 ├── baseline.py
 ├── initializer.py
-├── workloads/glm53.json     这个函数在真实服务里录到的 workload，供写 kernel 的人参考
+├── workloads/glm53.json     这个函数在 GLM-5.3 上会遇到的 workload，供写 kernel 的人参考
 ├── traces/                  评测用的 trace
 ├── impls/gfx942/<编号>.json                   kernel
 └── results/gfx942/MI300X/<编号>.results.json  结果文件
