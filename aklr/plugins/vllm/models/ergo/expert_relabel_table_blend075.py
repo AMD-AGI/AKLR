@@ -3,7 +3,7 @@
 
 """ergo_expert_relabel's placement: for every MoE decoder layer of Ergo (1..63; 0 is dense), ``NEW_OF_OLD[layer][e]``
 is the number the layer's expert ``e`` (the checkpoint's) takes, so that EP rank r of 8 holds the new numbers
-32r..32r+31. A candidate, not served: learned by inference1's blend.py (LPT over 0.75 x the decode call rate + 0.25 x the prefill route share, all ten 12-17 captures). Generated from ergo_d27_table_blend075_all.json, whose md5 is ``SOURCE_MD5``.
+32r..32r+31. The served placement (D27, Kyle's 12-19 23:30): learned by inference1's blend.py (LPT over 0.75 x the decode call rate + 0.25 x the prefill route share, all ten 12-17 captures). Generated from ergo_d27_table_blend075_all.json, whose md5 is ``SOURCE_MD5``.
 ``LAYERS_MD5`` is the md5 of the layers as compact JSON (keys "1".."63" in order), which the route checks."""
 
 SOURCE_MD5 = "06b9d99c93c43324a659bc795a124906"

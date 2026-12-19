@@ -36,10 +36,14 @@ def test_the_table_is_whole(placement):
         assert [new_of_old[e] for e in orders[layer].tolist()] == list(range(E))
 
 
-def test_the_served_table_is_the_decode_one():
-    assert expert_relabel_table.SOURCE_MD5 == "4fce33407b14fa0a387532c85d0ab855"
+def test_the_served_table_evens_prefill_and_decode():
+    assert expert_relabel.table is expert_relabel_table_blend075
     assert expert_relabel_table_blend075.SOURCE_MD5 == "06b9d99c93c43324a659bc795a124906"
-    assert expert_relabel.old_of_new(5).tolist() == expert_relabel.whole(expert_relabel_table)[5].tolist()
+    assert expert_relabel_table.SOURCE_MD5 == "4fce33407b14fa0a387532c85d0ab855"
+    assert (
+        expert_relabel.old_of_new(5).tolist()
+        == expert_relabel.whole(expert_relabel_table_blend075)[5].tolist()
+    )
 
 
 class _Experts:
@@ -110,7 +114,7 @@ def test_every_per_expert_tensor_is_renumbered_alike(layer, rank):
     moe = _Moe(layer, rank)
     loaded = expert_relabel._load_weights(moe, iter(_checkpoint()))
     assert loaded == _Moe(layer, rank).load_weights(iter(_checkpoint()))
-    new_of_old = expert_relabel_table.NEW_OF_OLD[layer]
+    new_of_old = expert_relabel.table.NEW_OF_OLD[layer]
     order = torch.tensor([e for _, e in sorted((n, e) for e, n in enumerate(new_of_old))])
     # the gate's row n, the bias' n and the norm scale's row n are the checkpoint's expert at new number n
     assert torch.equal(moe.params["gate.weight"][:, 0].float(), order.float())
@@ -179,7 +183,7 @@ def test_the_renumbered_layer_routes_to_the_same_experts_and_computes_the_same()
         moe.params["router_bias"],
         moe.params["experts.routed_experts.expert_output_norm_scale"],
     )
-    new_of_old = torch.tensor(expert_relabel_table.NEW_OF_OLD[7])
+    new_of_old = torch.tensor(expert_relabel.table.NEW_OF_OLD[7])
     assert torch.equal(new_of_old[ids], new_ids)
     # one rank, the same slots in the same order: the same bits (ranks' bf16 partials group experts otherwise)
     assert torch.equal(out, new_out)

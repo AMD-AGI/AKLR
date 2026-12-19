@@ -6,7 +6,7 @@
 Ergo's MoE layers run expert-parallel on 8 ranks, rank r holding experts 32r..32r+31; a decode step's all-reduce at
 each layer's FFN boundary waits for the rank whose experts kernel read the most of its experts that step. The
 checkpoint's numbering puts experts that are often called together on one rank. This route gives each layer's 256
-experts the numbers of ``expert_relabel_table.NEW_OF_OLD`` as vLLM loads them (``ErgoMoE.load_weights``): the
+experts the numbers of the served placement's ``NEW_OF_OLD`` (``table``) as vLLM loads them (``ErgoMoE.load_weights``): the
 router's gate rows and bias and every per-expert tensor (the stacked MXFP4 up / down projections and their scales,
 the experts' output norm scales) are permuted alike along the expert dimension, so that the gate's column n is the
 expert that rank n // 32 holds as its expert n % 32. vLLM's expert map, amd_kernels and AKLR's experts ops see the
@@ -41,9 +41,9 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
 
-# the served placement (decode call rates); expert_relabel_table_blend075 is D27's candidate that also evens the
-# prefill routes (0.75 decode + 0.25 prefill): serving it is this import
-from aklr.plugins.vllm.models.ergo import expert_relabel_table as table
+# the served placement (D27, Kyle's 12-19 23:30): 0.75 of the decode call rates and 0.25 of the prefill route shares,
+# so that prefill steps' routes are even too; expert_relabel_table (decode call rates alone) is kept on file
+from aklr.plugins.vllm.models.ergo import expert_relabel_table_blend075 as table
 
 __all__ = ["PER_EXPERT", "ROUTE_ID", "old_of_new", "whole"]
 
