@@ -1,0 +1,232 @@
+{
+  "operator": "sglang.commit_gdn_replayssm_circular@1",
+  "description": "The commit of a verify step's GDN records at the sizes AKLR main measured, 36 GDN layers, 48 value and 16 key heads of 128 on a rank and rings of 16, for up to 48 requests: each request walks its few records from its checkpoint in FP32 registers, a program per 32 values of a head, where sglang's multiplies a whole ring's keys and updates; from AKLR main's triton kernel 68919f889edc5a79",
+  "authors": [
+    "ChengYao-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.commit_gdn_replayssm_circular@1",
+      "axes": {
+        "layers": {
+          "fixed": 36
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "k_heads": {
+          "fixed": 16
+        },
+        "ring_len": {
+          "fixed": 16
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "sequences": {
+          "range": [
+            1,
+            48
+          ]
+        }
+      },
+      "inputs": {
+        "checkpoint_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "d_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "g_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "d_residual_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_residual_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_batch_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "replay_indices": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "write_pos": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cache_base": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "is_flush": {
+          "tensor": {
+            "dtype": "int8"
+          }
+        },
+        "accept_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "mamba_track_indices": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "mamba_steps_to_track": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "null_block_id": {
+          "scalar": -1
+        }
+      },
+      "traces": [
+        "traces/sequences_1_48.jsonl"
+      ]
+    },
+    {
+      "operator": "sglang.commit_gdn_replayssm_circular@1",
+      "axes": {
+        "layers": {
+          "fixed": 36
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "k_heads": {
+          "fixed": 16
+        },
+        "ring_len": {
+          "fixed": 16
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "sequences": {
+          "range": [
+            1,
+            48
+          ]
+        }
+      },
+      "inputs": {
+        "checkpoint_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "d_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "g_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "d_residual_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_residual_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_batch_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "replay_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "write_pos": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cache_base": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "is_flush": {
+          "tensor": {
+            "dtype": "int8"
+          }
+        },
+        "accept_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "mamba_track_indices": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "mamba_steps_to_track": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "null_block_id": {
+          "scalar": -1
+        }
+      },
+      "traces": [
+        "traces/sequences_1_48.jsonl"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"Fold of the ReplaySSM spec ring into the BF16 checkpoints of all GDN layers, one launch, then the reset of\nthe cursors of the rings folded, a second.\n\nThe fold: one program per (32-wide value block, request, layer x value head). It loads its [32, key_dim] block\nof the checkpoint once into FP32 registers and walks the request's records in ring order, S = exp(g) S + d k^T\nwith a cache and its residual summed in FP32 (a rank-one update per record; a verify commits at most a few),\nstoring the track snapshot and the folded state when the walk passes their record counts, each rounded to\nBF16. Padding (state index -1) returns before reading its replay row; rows that neither fold nor track return\nafter reading their cursors. The track snapshot is held to the records the ring has.\n\nrun is called as sglang's commit_gdn_replayssm_circular is.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _fold(\n    h0, d_hi, d_lo, k_hi, k_lo, g_ring,\n    state_indices, replay_indices, write_pos, cache_base, is_flush, accept_lens, track_indices, track_steps,\n    s_state_layer, s_state_slot, s_d_layer, s_d_slot, s_k_layer, s_k_slot, s_g_layer, s_g_slot,\n    HV: tl.constexpr, GROUP: tl.constexpr, K: tl.constexpr, V: tl.constexpr, BV: tl.constexpr, L: tl.constexpr,\n):\n    i_v = tl.program_id(0)\n    i_n = tl.program_id(1)\n    i_lh = tl.program_id(2)\n    layer = (i_lh // HV).to(tl.int64)\n    hv = i_lh % HV\n    h = hv // GROUP\n    state_idx = tl.load(state_indices + i_n).to(tl.int64)\n    if state_idx < 0:\n        # padding: its replay row may be -1 too, so no cursor of it is read\n        return\n    replay = tl.load(replay_indices + i_n).to(tl.int64)\n    written = tl.load(write_pos + replay).to(tl.int32)\n    n_hist = tl.minimum(written, L)\n    fold = tl.load(is_flush + replay) != 0\n    track_idx = tl.load(track_indices + i_n).to(tl.int64)\n    track_step = tl.load(track_steps + i_n).to(tl.int32)\n    has_track = (track_idx >= 0) & (track_step >= 0)\n    n_acc = tl.load(accept_lens + i_n).to(tl.int32)\n    track_len = tl.where(has_track, tl.minimum(tl.maximum(written - n_acc + track_step + 1, 0), n_hist), -1)\n    if (not fold) and (not has_track):\n        return\n    n_fold = tl.where(fold, n_hist, -1)\n    n_walk = tl.maximum(n_fold, track_len)\n    base = tl.load(cache_base + replay).to(tl.int32)\n    o_k = tl.arange(0, K)\n    o_v = i_v * BV + tl.arange(0, BV)\n    st = h0 + layer * s_state_layer + hv * V * K + o_v[:, None] * K + o_k[None, :]\n    S = tl.load(st + state_idx * s_state_slot).to(tl.float32)\n    if track_len == 0:\n        tl.store(st + track_idx * s_state_slot, S.to(h0.dtype.element_ty))\n    if n_fold == 0:\n        tl.store(st + state_idx * s_state_slot, S.to(h0.dtype.element_ty))\n    gp = g_ring + layer * s_g_layer + replay * s_g_slot + hv * L\n    dbase = layer * s_d_layer + replay * s_d_slot + hv * L * V + o_v\n    kbase = layer * s_k_layer + replay * s_k_slot + h * L * K + o_k\n    for t in range(0, n_walk):\n        ph = (base + t) & (L - 1)\n        gt = tl.load(gp + ph).to(tl.float32)\n        dt = tl.load(d_hi + dbase + ph * V).to(tl.float32) + tl.load(d_lo + dbase + ph * V).to(tl.float32)\n        kt = tl.load(k_hi + kbase + ph * K).to(tl.float32) + tl.load(k_lo + kbase + ph * K).to(tl.float32)\n        S = S * tl.exp(gt) + dt[:, None] * kt[None, :]\n        if t + 1 == track_len:\n            tl.store(st + track_idx * s_state_slot, S.to(h0.dtype.element_ty))\n        if t + 1 == n_fold:\n            tl.store(st + state_idx * s_state_slot, S.to(h0.dtype.element_ty))\n\n\n@triton.jit\ndef _reset(\n    state_indices, replay_indices, write_pos, cache_base, is_flush, n_requests,\n    L: tl.constexpr, BLOCK: tl.constexpr,\n):\n    request = tl.arange(0, BLOCK)\n    live = request < n_requests\n    state_idx = tl.load(state_indices + request, mask=live, other=-1)\n    replay = tl.load(replay_indices + request, mask=live, other=0).to(tl.int64)\n    folds = live & (state_idx >= 0)\n    folds = folds & (tl.load(is_flush + replay, mask=folds, other=0) != 0)\n    written = tl.load(write_pos + replay, mask=folds, other=0).to(tl.int32)\n    base = tl.load(cache_base + replay, mask=folds, other=0).to(tl.int32)\n    tl.store(cache_base + replay, (base + written) & (L - 1), mask=folds)\n    tl.store(write_pos + replay, 0, mask=folds)\n    tl.store(is_flush + replay, 0, mask=folds)\n\n\ndef run(\n    checkpoint_state, d_cache, k_cache, g_cache, d_residual_cache, k_residual_cache,\n    state_batch_indices, replay_indices, write_pos, cache_base, is_flush, accept_lens,\n    mamba_track_indices=None, mamba_steps_to_track=None, null_block_id=-1,\n):\n    layers, _, heads, value_dim, key_dim = checkpoint_state.shape\n    requests, length, block_v = state_batch_indices.shape[0], g_cache.shape[-1], 32\n    _fold[(triton.cdiv(value_dim, block_v), requests, heads * layers)](\n        checkpoint_state, d_cache, d_residual_cache, k_cache, k_residual_cache, g_cache,\n        state_batch_indices, replay_indices, write_pos, cache_base, is_flush, accept_lens,\n        mamba_track_indices, mamba_steps_to_track,\n        checkpoint_state.stride(0), checkpoint_state.stride(1), d_cache.stride(0), d_cache.stride(1),\n        k_cache.stride(0), k_cache.stride(1), g_cache.stride(0), g_cache.stride(1),\n        HV=heads, GROUP=heads // k_cache.shape[2], K=key_dim, V=value_dim, BV=block_v, L=length,\n        num_warps=2,\n    )\n    _reset[(1,)](\n        state_batch_indices, replay_indices, write_pos, cache_base, is_flush, requests,\n        L=length, BLOCK=triton.next_power_of_2(requests),\n    )\n"
+  }
+}

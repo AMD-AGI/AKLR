@@ -15,6 +15,8 @@
 | SGLang 的函数 | 重点模型 | 算子 | 算子目录 |
 |---|---|---|---|
 | `sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd` | GLM-5.3 | `sglang.triton_sparse_mla_fwd@1` | `kernels/attention/dsa/triton_sparse_mla/` |
+| `sglang.kernels.ops.attention.dsv4.metadata_kernel.init_compression_metadata` | | `sglang.init_compression_metadata@1` | `kernels/attention/dsv4/metadata_kernel/` |
+| `sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular` | | `sglang.commit_gdn_replayssm_circular@1` | `kernels/attention/linear/gdn_replayssm_spec_decode/` |
 
 ## 2 `layers/`
 
