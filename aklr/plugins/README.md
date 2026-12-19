@@ -237,6 +237,19 @@ projection is vLLM's own.
 - `AKLR_DISABLE=ergo_lm_head_rows@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_lm_head_rows.py`.
 
+## Ergo's DSpark draft attention at one request on fewer workgroups on vLLM, a route with no op behind it
+
+`vllm/models/ergo/draft_attn_g.py` (0.35.0rc1.dev928). Ergo's AMD path runs each draft layer's attention as
+amd_kernels' `swa_draft_block_bf16kv`, which up to 8 requests launches its few-request main over as many workgroups as
+the GPU has CUs, each leaving a partial slot, and a combine that reads every slot of a request. A request's window
+holds at most 1025 chunk pairs, so at one request on an MI355X most waves of the 256 workgroups take none while the
+combine reads 256 slots. The route launches the same two kernels on 128 workgroups at one request: 15.4 to 15.6 us
+against 18.6 to 18.7 at 8k1k on one MI355X, 1.08 to 1.21x from 12k tokens to a full window. Any other request count
+or draft attention is amd_kernels' own.
+
+- `AKLR_DISABLE=ergo_draft_attn_g@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_draft_attn_g.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
