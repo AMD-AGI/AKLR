@@ -12,7 +12,7 @@ read at each step; the rules themselves are in the files it points to, and those
 
 | File | What you need from it |
 |---|---|
-| `AGENTS.md`, `tests/AGENTS.md` | protected code (`aklr/core/runtime/`), tests first, the seams tests are written at |
+| `AGENTS.md`, `tests/AGENTS.md` | protected code (`aklr/core/runtime/`), tests first; tests are fast, use the toy kernels in `tests/op_case.py` with mocks at the system boundary, and keep fixtures where they are used |
 | `docs/ops_tutorial.md` § 0 | contract, reference, baseline, api, schema; axis, scenario, workload (Point) |
 | `aklr/plugins/aiter/README.md` § Workflow, § The kernel section and ABI | export → fill → check → validate; what a kernel may not do |
 | `aklr/plugins/README.md` § Call flow, § Rules for routes | how a framework call reaches an op, and when it falls back |
