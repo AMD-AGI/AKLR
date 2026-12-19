@@ -26,6 +26,30 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="a16w4_shuffled",
     ),
+    # the same spread over EP8 by replicas: the 32 experts heat4's tables take and 4 replicas a rank
+    PointSpec(
+        contract_id="ergo_routed_experts_balanced@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 256, "inter_dim": 256, "n_experts": 32, "n_replicas": 4},
+        dtypes={
+            "x_codes": "float8_e4m3fn",
+            "x_scales": "float8_e8m0",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "rep_w1": "float4_e2m1",
+            "rep_w1_scale": "float8_e8m0",
+            "rep_w2": "float4_e2m1",
+            "rep_w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "rep_ids": "int32",
+            "norm_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 8},
+        layout_variant_name="a16w4_shuffled",
+    ),
     # the same on bf16 rows, which the op quantizes, at its fewest rows (a prefill step's)
     PointSpec(
         contract_id="ergo_routed_experts_bf16@1.0",
