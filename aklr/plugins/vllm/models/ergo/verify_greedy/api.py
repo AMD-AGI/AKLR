@@ -9,6 +9,8 @@ import weakref
 import numpy as np
 import torch
 import torch.distributed as dist
+import triton
+import triton.language as tl
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
@@ -232,6 +234,34 @@ def _verify(runner, hidden_states, input_batch):
     return output, num_sampled, num_rejected
 
 
+@triton.jit
+def _split_candidates(cand_ptr, s_row, s_block, s_pair, max_ptr, token_ptr, n_blocks, BLOCK: tl.constexpr):
+    """A verify row's candidates [blocks, (score, token)] as the rejection kernel reads them: the scores
+    float32 and contiguous, the tokens int64 (exact: a token id is an integer a float32 holds exactly)."""
+    row = tl.program_id(0).to(tl.int64)
+    cols = tl.arange(0, BLOCK)
+    mask = cols < n_blocks
+    base = cand_ptr + row * s_row + cols * s_block
+    tl.store(max_ptr + row * n_blocks + cols, tl.load(base, mask=mask), mask=mask)
+    tl.store(token_ptr + row * n_blocks + cols, tl.load(base + s_pair, mask=mask).to(tl.int64), mask=mask)
+
+
+@triton.jit
+def _bonus(max_ptr, token_ptr, n_blocks, cu_ptr, sampled_ptr, s_sampled, num_ptr, BLOCK: tl.constexpr):
+    """A request's token after its accepted drafts (torch's argmax of its row's block scores: the first
+    largest, the first NaN where there is one), written at sampled[req, accepted]; the count past it."""
+    req = tl.program_id(0)
+    after = tl.load(num_ptr + req)
+    row = tl.load(cu_ptr + req).to(tl.int64) + after
+    cols = tl.arange(0, BLOCK)
+    scores = tl.load(max_ptr + row * n_blocks + cols, mask=cols < n_blocks, other=float("-inf"))
+    first_nan = tl.min(tl.where(scores != scores, cols, BLOCK), axis=0)
+    best = tl.where(first_nan < n_blocks, first_nan, tl.argmax(scores, axis=0, tie_break_left=True))
+    token = tl.load(token_ptr + row * n_blocks + best)
+    tl.store(sampled_ptr + req.to(tl.int64) * s_sampled + after, token)
+    tl.store(num_ptr + req, after + 1)
+
+
 def greedy_verify(
     candidates,
     draft_sampled,
@@ -248,14 +278,21 @@ def greedy_verify(
     [rows, blocks, (score, token)] instead of their logits: vLLM's rejection kernel launched as rejection_sample
     launches it, the candidates standing in for its per-block statistics (a row's target argmax is the token of
     its first largest block); then the token after the accepted drafts, the bonus row's argmax or the rejected
-    row's, which the kernel already wrote (vLLM's resampling at temperature 0)."""
+    row's, which the kernel already wrote (vLLM's resampling at temperature 0). Around the rejection kernel, one
+    launch splits the candidates into the scores and tokens it reads, and one writes that token and the count
+    (torch's contiguous, long, argmax, gather, index, scatter_ and add, bit for bit; neither draws a random number)."""
     from vllm.triton_utils import triton
     from vllm.v1.worker.gpu.spec_decode.rejection_sampler_utils import _rejection_kernel
 
     num_reqs = cu_num_logits.shape[0] - 1
-    block_max = candidates[..., 0].contiguous()
-    block_token = candidates[..., 1].long()
-    n_blocks = block_max.shape[1]
+    n_rows, n_blocks = candidates.shape[0], candidates.shape[1]
+    # the candidates' scores and tokens apart, as the rejection kernel reads them: one launch
+    block_max = candidates.new_empty((n_rows, n_blocks))
+    block_token = candidates.new_empty((n_rows, n_blocks), dtype=torch.int64)
+    _split_candidates[(n_rows,)](
+        candidates, candidates.stride(0), candidates.stride(1), candidates.stride(2), block_max, block_token,
+        n_blocks, BLOCK=triton.next_power_of_2(n_blocks),
+    )  # fmt: skip
     sampled = draft_sampled.new_empty((num_reqs, num_steps + 1), dtype=torch.int64)
     num_sampled = sampled.new_empty(num_reqs, dtype=torch.int32)
     rejected_logsumexp = block_max.new_empty((2, num_reqs))
@@ -304,10 +341,11 @@ def greedy_verify(
         num_warps=1,
         draft_temp_ptr=draft_temperature,
     )
-    token = block_token.gather(1, block_max.argmax(dim=1, keepdim=True))[:, 0]
-    after = num_sampled.long()
-    sampled.scatter_(1, after[:, None], token[cu_num_logits[:num_reqs].long() + after][:, None])
-    num_sampled += 1
+    # the token after the accepted drafts, written past them, and its count: one launch
+    _bonus[(num_reqs,)](
+        block_max, block_token, n_blocks, cu_num_logits, sampled, sampled.stride(0), num_sampled,
+        BLOCK=triton.next_power_of_2(n_blocks),
+    )  # fmt: skip
     return sampled, num_sampled
 
 
