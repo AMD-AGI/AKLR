@@ -35,6 +35,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.baseline import (
     DsaIndexerNopeTailBaseline,
     DsaIndexerPrepareBaseline,
     DsaIndexerPrepareFp8Baseline,
+    DsaKpoolIndexerPrepareBaseline,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     FP8_MAX,
@@ -46,6 +47,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     DsaIndexerNopeTailReference,
     DsaIndexerPrepareFp8Reference,
     DsaIndexerPrepareReference,
+    DsaKpoolIndexerPrepareReference,
 )
 
 __all__ = [
@@ -54,6 +56,7 @@ __all__ = [
     "DSA_INDEXER_NOPE_TAIL",
     "DSA_INDEXER_PREPARE",
     "DSA_INDEXER_PREPARE_FP8",
+    "DSA_KPOOL_INDEXER_PREPARE",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -480,4 +483,99 @@ DSA_INDEXER_NOPE_TAIL = OpContract(
     baseline=DsaIndexerNopeTailBaseline(),
 )
 
-CONTRACTS = (DSA_INDEXER_PREPARE, DSA_INDEXER_KEY_PREPARE, DSA_INDEXER_PREPARE_FP8, DSA_INDEXER_NOPE_TAIL)
+# The K-pool indexer's key and gate score are bf16 values of float32 sums: another summation order
+# rounds a few of them to the next bf16 (2^-7 of a value at most), and a key's LayerNorm passes
+# such a step of its input on. sglang's own key at 96 rows and fewer is further off (its wk
+# projection there: up to 0.047 from the float32 sum's key at GLM-5.3-Flash's widths, MI355X),
+# so the key's bound takes that; at more rows it is within two bf16 steps, as a kernel is.
+_KPOOL_KEY_BOUND = ToleranceBound(absolute_tolerance=0.0625, relative_tolerance=2**-5)
+_KPOOL_SCORE_BOUND = ToleranceBound(absolute_tolerance=2**-7, relative_tolerance=2**-6)
+
+DSA_KPOOL_INDEXER_PREPARE = OpContract(
+    contract_id="dsa_kpool_indexer_prepare@1.0",
+    description=(
+        "sglang's K-pool DSA indexer before its tail write and its scores on one rank "
+        "(IndexerKPool._forward_cuda_target_verify on HIP, a model without RoPE in the indexer). "
+        "Each query head is a head of q_lora wq_b^T, rounded to bf16, then the Hadamard transform "
+        f"over its {HEAD_DIM} values (Sylvester order) times {HEAD_DIM}^-0.5, rounded to bf16, and "
+        "quantized to q_fp8 at a scale of "
+        f"2^ceil(log2(max(amax, {SCALE_FLOOR}) / {FP8_MAX:g})) of its values; its head weight is "
+        f"(x weights_proj^T) * n_heads^-0.5 times that scale times {HEAD_DIM}^-0.5, in float32. "
+        "Each token's key is LayerNorm(bf16(x wk^T)) (k_norm_weight, k_norm_bias, k_norm_eps) "
+        "rounded to bf16, and its gate score x compress_gate^T rounded to bf16: what the tail "
+        "write pools."
+    ),
+    op_type="dsa_indexer",
+    axes={
+        "n_tokens": _KEY_AXES["n_tokens"],
+        "model_dim": _KEY_AXES["model_dim"],
+        "q_lora_rank": axis("q_lora's width: wq_b's input.", 128, 16384),
+        "n_heads": axis("Indexer heads.", 1, 128),
+        "index_cols": derived_axis("wq_b's rows: the heads side by side.", f"n_heads * {HEAD_DIM}"),
+    },
+    inputs={
+        "x": _KEY_INPUTS["x"],
+        "q_lora": DSA_INDEXER_PREPARE.inputs["q_lora"],
+        "wq_b": DSA_INDEXER_PREPARE.inputs["wq_b"],
+        "wk": _KEY_INPUTS["wk"],
+        "compress_gate": TensorSpec(
+            description="index_kpool_compress_gate: the projection of a key's score in its pool.",
+            shape=(HEAD_DIM, "model_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+        "weights_proj": TensorSpec(
+            description=(
+                "weights_proj: each head's weight, a row per head. The model holds it in float32 "
+                "with its checkpoint's bf16 values: those values."
+            ),
+            shape=("n_heads", "model_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+        "k_norm_weight": TensorSpec(
+            description="k_norm's (LayerNorm) weight.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "k_norm_bias": TensorSpec(
+            description="k_norm's bias.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "k_norm_eps": _KEY_INPUTS["k_norm_eps"],
+    },
+    outputs={
+        "q_fp8": DSA_INDEXER_PREPARE.outputs["q_fp8"],
+        "head_weights": DSA_INDEXER_PREPARE.outputs["head_weights"],
+        "index_key": TensorSpec(
+            description="Each token's key after k_norm.",
+            shape=("n_tokens", HEAD_DIM),
+            dtype=_BF16,
+            error_bounds=_KPOOL_KEY_BOUND,
+        ),
+        "gate_score": TensorSpec(
+            description="Each token's score per key value, the compress gate's.",
+            shape=("n_tokens", HEAD_DIM),
+            dtype=_BF16,
+            error_bounds=_KPOOL_SCORE_BOUND,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=DsaKpoolIndexerPrepareReference(),
+    baseline=DsaKpoolIndexerPrepareBaseline(),
+)
+
+CONTRACTS = (
+    DSA_INDEXER_PREPARE,
+    DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_PREPARE_FP8,
+    DSA_INDEXER_NOPE_TAIL,
+    DSA_KPOOL_INDEXER_PREPARE,
+)
