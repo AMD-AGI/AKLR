@@ -25,7 +25,12 @@ class ErgoRoutedExpertsBalancedTrace(TraceOp, name="ergo_routed_experts_balanced
         for rows, captured in header["routes"].items():
             for ids, layer in zip(captured, header["layers"][rows], strict=True):
                 rep_ids = heat4.REP_IDS[layer - 1]
-                yield {"axes": {"n_tokens": int(rows)}, "topk": header["topk"], "ids": ids, "rep_ids": rep_ids}
+                yield {
+                    "axes": {"n_tokens": int(rows)},
+                    "topk": header["topk"],
+                    "ids": ids,
+                    "rep_ids": rep_ids,
+                }
 
     def work(self, call) -> int:
         """The experts the slowest rank reads once balance.assign has split the step: the group's time."""

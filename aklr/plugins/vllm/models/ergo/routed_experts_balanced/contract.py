@@ -13,7 +13,15 @@ from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import DType, IntRangeDistribution
-from aklr.core.contract.spec import DTypeSpec, LayoutVariant, LayoutVariantsSpec, TensorSpec, attr, axis, derived_axis
+from aklr.core.contract.spec import (
+    DTypeSpec,
+    LayoutVariant,
+    LayoutVariantsSpec,
+    TensorSpec,
+    attr,
+    axis,
+    derived_axis,
+)
 from aklr.plugins.vllm.models.ergo.routed_experts.contract import ERGO_ROUTED_EXPERTS
 from aklr.plugins.vllm.models.ergo.routed_experts_balanced.baseline import ErgoRoutedExpertsBalancedBaseline
 from aklr.plugins.vllm.models.ergo.routed_experts_balanced.reference import ErgoRoutedExpertsBalancedReference
@@ -51,8 +59,10 @@ ERGO_ROUTED_EXPERTS_BALANCED = OpContract(
         "Rank r's out is ergo_routed_experts@1.0's out over the routes to the experts assigned to r, each on r's copy: "
         "an own expert's weights, a replica's rep_ weights, norm_scale's row of the expert's slot (own 0 to 31, "
         "replicas 32 on); the other routes add nothing. Over the group, every route is summed once. "
-        "ergo_routed_experts@1.0: "
-        + ERGO_ROUTED_EXPERTS.description
+        "The caller calls the op only where every rank's dispatcher serves the call, agreed on the host at the "
+        "call's first step alone (one all_gather of the verdicts on the EP group's CPU side), else every rank runs "
+        "ergo_routed_experts@1.0 on its own experts; the op itself waits on no other rank. "
+        "ergo_routed_experts@1.0: " + ERGO_ROUTED_EXPERTS.description
     ),
     op_type="routed_experts_balanced",
     axes={

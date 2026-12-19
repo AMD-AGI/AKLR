@@ -41,7 +41,8 @@ class Replicas:
     """A layer's replicas on this rank, in its replica slots' order (``rep_ids``, the layer's replica table, on the
     device), laid out as amd_kernels holds the rank's own: w1 ``[n, I, H / 2]``, w1_scale ``[n * I, H / 32]``, w2
     ``[n, H, I / 2]``, w2_scale ``[n * H, I / 32]``; and norm_scale ``[balance.LOCAL + n, H]``, the output norm scales
-    of the rank's own experts, then of its replicas, as ``ergo_routed_experts_balanced`` reads them."""
+    of the rank's own experts, then of its replicas, as ``ergo_routed_experts_balanced`` reads them; cpu_group, the
+    EP group's CPU side, where the ranks agree on each call's verdict (None: this rank alone)."""
 
     owner: int
     rep_ids: torch.Tensor
@@ -50,6 +51,7 @@ class Replicas:
     w2: torch.Tensor
     w2_scale: torch.Tensor
     norm_scale: torch.Tensor
+    cpu_group: object = None
 
 
 def replicas_of(w) -> Replicas | None:
@@ -69,15 +71,17 @@ def _per_expert(w, norm_scale) -> tuple[torch.Tensor, ...]:
     )
 
 
-def exchange(w, norm_scale, owner: int, rep_ids: tuple[int, ...], group) -> Replicas:
+def exchange(w, norm_scale, owner: int, rep_ids: tuple[int, ...], group, cpu_group=None) -> Replicas:
     """Every rank of ``group`` (the 8 ranks, a rank's global rank its owner index) at once: each owner broadcasts its
     experts (owner ``o`` owns experts ``[32 * o, 32 * o + 32)``) that ``rep_ids`` gives other ranks, in the table's
-    order, and this rank (``owner``) returns the replicas its slots name."""
+    order, and this rank (``owner``) returns the replicas its slots name, with ``cpu_group`` (the group's CPU side) for
+    the verdicts."""
     n = len(rep_ids) // b.RANKS
     mine = _per_expert(w, norm_scale)
     out = [torch.empty((n, *t.shape[1:]), dtype=t.dtype, device=t.device) for t in mine]
     for o in range(b.RANKS):
-        held = [i for i, e in enumerate(rep_ids) if e // b.LOCAL == o and i // n != o]  # o's experts other ranks hold
+        # o's experts other ranks hold
+        held = [i for i, e in enumerate(rep_ids) if e // b.LOCAL == o and i // n != o]
         if not held:
             continue
         if o == owner:
@@ -92,7 +96,9 @@ def exchange(w, norm_scale, owner: int, rep_ids: tuple[int, ...], group) -> Repl
                     o_t[i % n] = buf[k]
     w1, s1, w2, s2, norm = out
     ids = torch.tensor(rep_ids, dtype=torch.int32, device=w.w1.device)
-    return Replicas(owner, ids, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), torch.cat((norm_scale, norm)))
+    return Replicas(
+        owner, ids, w1, s1.flatten(0, 1), w2, s2.flatten(0, 1), torch.cat((norm_scale, norm)), cpu_group
+    )
 
 
 def balanced_on() -> bool:
@@ -146,7 +152,8 @@ def _prepare(cls, moe, experts, reason):
     ready = (
         akr is not None
         and group.world_size == b.RANKS
-        and tp.ranks == list(range(b.RANKS))  # the broadcasts' communicator: the 8 ranks, global rank o owner o
+        # the broadcasts' communicator: the 8 ranks, global rank o owner o
+        and tp.ranks == list(range(b.RANKS))
         and akr.weights.w1.shape[0] == b.LOCAL
         and akr.offset == b.LOCAL * dist.get_rank()  # the balanced op's rank: its default-group rank
         and (rep := rep_table(moe, layer)) is not None
@@ -154,6 +161,6 @@ def _prepare(cls, moe, experts, reason):
     )
     if agree(ready, group.cpu_group):
         _REPLICAS[akr.weights.w1.data_ptr()] = exchange(
-            akr.weights, akr.norm_scale, akr.offset // b.LOCAL, rep, tp.device_group
+            akr.weights, akr.norm_scale, akr.offset // b.LOCAL, rep, tp.device_group, group.cpu_group
         )
     return akr
