@@ -53,8 +53,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # what AKLR_DISABLE names the route by
 ROUTE_ID = "ergo_prefill_overlap@1.0"
-# a step of fewer rows is vLLM's (p1_cumask.py: 8192 rows in 2 blocks gain 4%)
-MIN_ROWS = 8192
+# a step of fewer rows is vLLM's. p1_cumask.py: 8192 rows in 2 blocks gain 4% against amd_kernels' experts, but the
+# 4096-row blocks leave ergo_routed_experts_bf16's domain (8192 and up; its kernel is 0.88x amd_kernels' at 4096), so
+# on V1 the 8k-row steps of c1 / c2 / c8 would trade its 1.086x on the whole step for about 2% of the layer: vLLM's
+MIN_ROWS = 16384
 # a step of at least this many rows in 4 blocks, a smaller one in 2 (p1_cumask.py: 4 blocks lose to 2 at 8192 rows)
 FOUR_BLOCKS_ROWS = 16384
 # the boundaries' CUs (p1_cumask.py, 32768 rows: 80 / 96 / 112 of 256 -> 1.08 / 1.28 / 1.22x)
