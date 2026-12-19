@@ -19,9 +19,12 @@ rounds differently from the checkpoint's numbering (as another EP size would); i
 
 The table must be whole (each layer a permutation of the 256 experts) and its content must hash to ``LAYERS_MD5``,
 else no layer is renumbered; a layer the table has no entry for keeps the checkpoint's numbering (layers are
-independent). Every rank decides alike, from the same table and the layer's own modules. Loading permutes each
-per-expert tensor whole on the host (index_select: a [256, ...] copy, 4.3 GB for an MXFP4 projection, a layer at a
-time). A model with redundant experts (EPLB) or another expert count stays vLLM's.
+independent). Every rank decides alike, from the same table and the layer's own modules. The router's tensors are
+permuted whole (they are replicated); a stacked expert tensor gets only the rows of the rank's own experts gathered
+into an uninitialized [256, ...] tensor of its shape: vLLM's loader (RoutedExperts.load_weights on a fused tensor)
+unbinds it into per-expert views and copies the rank's own alone, so a 4.3 GB MXFP4 projection costs the rank's
+32 rows (and no more, the other rows' pages never touched). A model with redundant experts (EPLB) or another expert
+count stays vLLM's.
 ``AKLR_DISABLE=ergo_expert_relabel@1.0`` turns the route off."""
 
 from __future__ import annotations
@@ -58,6 +61,8 @@ PER_EXPERT = (
     "down_proj_scale",
     "experts.routed_experts.expert_output_norm_scale",
 )
+# the stacked per-expert tensors RoutedExperts.load_weights takes (ErgoMoE.load_weights hands it these names)
+_STACKED = ("up_proj", "down_proj")
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -94,14 +99,27 @@ def _layer_index(moe) -> int | None:
     return int(parts[i]) if i < len(parts) and parts[i].isdecimal() else None
 
 
+def _local_new_ids(moe) -> torch.Tensor | None:
+    """The new numbers of the experts this rank holds (vLLM's expert map: -1 where another rank's), or None where it
+    holds every one."""
+    expert_map = getattr(getattr(getattr(moe, "experts", None), "routed_experts", None), "_expert_map", None)
+    return None if expert_map is None else torch.nonzero(expert_map.cpu() >= 0).flatten()
+
+
 def _relabeled(
-    weights: Iterable[tuple[str, torch.Tensor]], order: torch.Tensor
+    weights: Iterable[tuple[str, torch.Tensor]], order: torch.Tensor, local: torch.Tensor | None
 ) -> Iterator[tuple[str, torch.Tensor]]:
     for name, weight in weights:
         if name in PER_EXPERT:
             if weight.shape[0] != _EXPERTS:
                 raise RuntimeError(f"aklr {ROUTE_ID}: {name} has {weight.shape[0]} experts, not {_EXPERTS}")
-            weight = weight.index_select(0, order)
+            if local is None or not name.startswith(_STACKED):
+                weight = weight.index_select(0, order)
+            else:
+                # the rank's experts only: vLLM's loader reads no other row of a stacked tensor
+                gathered = torch.empty_like(weight)
+                gathered[local] = weight.index_select(0, order[local])
+                weight = gathered
         yield name, weight
 
 
@@ -131,4 +149,4 @@ def _load_weights(self, weights):
             table.SOURCE_MD5[:8],
             table.LAYERS_MD5[:8],
         )
-    return original(_load_weights)(self, _relabeled(weights, order))
+    return original(_load_weights)(self, _relabeled(weights, order, _local_new_ids(self)))

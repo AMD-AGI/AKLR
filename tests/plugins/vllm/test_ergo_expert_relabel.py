@@ -36,24 +36,33 @@ def test_the_table_is_whole():
 
 
 class _Experts:
-    """vLLM's routed experts as far as loading goes: a rank keeps its 32 rows of a stacked tensor."""
+    """vLLM's routed experts as far as loading goes: a rank keeps its 32 rows of a stacked tensor (all 256 without
+    EP: no expert map)."""
 
-    def __init__(self, rank):
+    def __init__(self, rank, ep=True):
         self.rank, self.held = rank, {}
+        expert_map = torch.full((E,), -1, dtype=torch.int32)
+        expert_map[32 * rank : 32 * rank + 32] = torch.arange(32, dtype=torch.int32)
+        self.routed_experts = SimpleNamespace(_expert_map=expert_map if ep else None)
 
     def load_weights(self, weights):
         for name, weight in weights:
-            self.held[name] = weight[32 * self.rank : 32 * self.rank + 32].clone()
+            rows = (
+                slice(32 * self.rank, 32 * self.rank + 32)
+                if self.routed_experts._expert_map is not None
+                else slice(None)
+            )
+            self.held[name] = weight[rows].clone()
             yield name
 
 
 class _Moe:
     """vLLM's ErgoMoE.load_weights (0.35.0rc1.dev928) on stand-in modules."""
 
-    def __init__(self, layer, rank=0, redundant=0):
+    def __init__(self, layer, rank=0, redundant=0, ep=True):
         self.gate = SimpleNamespace(prefix=f"model.layers.{layer}.feed_forward.gate")
         self.n_redundant_experts, self.n_physical_experts = redundant, E + redundant
-        self.experts, self.params = _Experts(rank), {}
+        self.experts, self.params = _Experts(rank, ep), {}
 
     def load_weights(self, weights):
         loaded = set()
@@ -106,6 +115,25 @@ def test_every_per_expert_tensor_is_renumbered_alike(layer, rank):
         assert torch.equal(moe.experts.held[name].flatten(1)[:, 0].long(), mine)
     assert sorted(new_of_old[e] // 32 for e in mine.tolist()) == [rank] * 32
     assert torch.equal(moe.params["shared_up_proj.weight"], torch.full((H, H), 7.0))
+
+
+def test_without_ep_every_stacked_expert_is_renumbered():
+    moe = _Moe(9, ep=False)
+    expert_relabel._load_weights(moe, iter(_checkpoint()))
+    order = expert_relabel.old_of_new(9)
+    for name in ("up_proj", "up_proj_scale", "down_proj", "down_proj_scale"):
+        assert torch.equal(moe.experts.held[name].flatten(1)[:, 0].long(), order)
+
+
+def test_a_rank_gathers_its_own_experts_rows_alone(monkeypatch):
+    gathered = []
+    real = torch.Tensor.index_select
+    monkeypatch.setattr(
+        torch.Tensor, "index_select", lambda t, d, i: gathered.append(len(i)) or real(t, d, i)
+    )
+    expert_relabel._load_weights(_Moe(4, rank=3), iter(_checkpoint()))
+    # gate, bias and norm scale whole; the four stacked tensors the rank's 32 rows each
+    assert sorted(gathered) == [32] * 4 + [E] * 3
 
 
 def _layer_out(x, gate, bias, experts):
