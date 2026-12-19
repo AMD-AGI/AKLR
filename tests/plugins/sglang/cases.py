@@ -463,6 +463,47 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_index_heads": 4},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's block index, decode: four requests over a 4096-token table, 32 blocks a full one
+    PointSpec(
+        contract_id="minimax_decode_index_topk@1.0",
+        axes={"n_rows": 4, "head_dim": 128, "n_slots": 8192, "max_reqs": 6, "max_kv_len": 4096, "topk": 16},
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "seq_lens": "int64",
+            "slot_ids": "int64",
+            "out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # its prefill: 96 new tokens of three requests, the first a chunk of a 3000-token sequence
+    PointSpec(
+        contract_id="minimax_prefill_index_topk@1.0",
+        axes={
+            "n_tokens": 96,
+            "batch": 3,
+            "n_offsets": 4,
+            "head_dim": 128,
+            "n_slots": 8192,
+            "max_reqs": 5,
+            "max_kv_len": 3000,
+            "topk": 16,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "slot_ids": "int64",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "prefix_lens": "int32",
+            "out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent MoE shrunk: 32 routed experts of latent size 256 in their
     # gate-up-interleaved layout, as sglang holds them for aiter's a8w4 path
     PointSpec(
@@ -670,6 +711,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3 sparse prefill: two requests of 300 rows, the second after a 78-token prefix, three blocks a row
+    PointSpec(
+        contract_id="minimax_sparse_prefill@1.0",
+        axes={
+            "n_rows": 600,
+            "batch": 2,
+            "n_offsets": 3,
+            "n_q_heads": 2,
+            "n_kv_heads": 1,
+            "head_dim": 16,
+            "topk": 3,
+            "n_slots": 1024,
+            "n_reqs": 3,
+            "max_context": 512,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "v_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "slot_ids": "int64",
+            "topk_idx": "int32",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "prefix_lens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"fresh": False},
+        layout_variant_name="row_major",
+    ),
     # QSA sparse decode: four rows over compressed blocks of four tokens, two query heads a KV head
     PointSpec(
         contract_id="qsa_sparse_decode@1.0",
@@ -694,6 +765,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "output": "bfloat16",
         },
         attrs={"compress_ratio": 4},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's sparse decode attention: four rows over blocks of 16 positions, four query heads a KV head
+    PointSpec(
+        contract_id="minimax_sparse_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_q_heads": 8,
+            "n_kv_heads": 2,
+            "head_dim": 16,
+            "topk": 4,
+            "n_slots": 256,
+            "n_reqs": 3,
+            "max_context": 200,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "float8_e4m3fn",
+            "v_cache": "float8_e4m3fn",
+            "req_to_token": "int32",
+            "req_pool_indices": "int64",
+            "topk_indices": "int32",
+            "seq_lens": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"block_size": 16},
         layout_variant_name="row_major",
     ),
     PointSpec(
@@ -2382,6 +2479,27 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_weights": "float32",
             "topk_ids": "int32",
             "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's Gemma RMSNorm shrunk: 4 rows of 256, alone and after the residual add
+    PointSpec(
+        contract_id="gemma_rmsnorm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="gemma_fused_add_rmsnorm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={
+            "x": "bfloat16",
+            "residual": "bfloat16",
+            "weight": "bfloat16",
+            "normalized": "bfloat16",
+            "residual_out": "bfloat16",
         },
         attrs={},
         layout_variant_name="row_major",

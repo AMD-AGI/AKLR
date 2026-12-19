@@ -1,0 +1,98 @@
+{
+  "schema_version": 5,
+  "name": "gemma_rmsnorm_hidden_size6144",
+  "contract_id": "gemma_rmsnorm@1.0",
+  "description": "sglang's Gemma RMSNorm: out = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), the mean over the hidden axis, computed in float32 and rounded once.",
+  "op_type": "gemma_rmsnorm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The scale of each column less 1: the rows are scaled by 1 + weight."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by 1 + weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon Gemma RMSNorm for contiguous bf16 rows of 6144 on gfx950:\nout = x * rsqrt(mean(x**2) + epsilon) * (1 + weight), in float32 and rounded once.\nTuned for 16 rows (decode).\n\nsource: artemis src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep1/gemma_rmsnorm_bf16/decode_m16_res0.py\nsource_revision: ba9406591891172718623d9737770b1dfc93e0c7\n\"\"\"\n\nimport torch\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_store\n\n\n@gluon.jit\ndef _store_bf16(base, offsets, values):\n    buffer_store(values.to(gl.bfloat16), base, offsets, cache=\".wt\")\n\n\n@gluon.jit\ndef _plain_norm_6144(\n    hidden_ptr, weight_ptr, output_ptr, eps,\n    OUTPUT_TILE: gl.constexpr, TWIN_ACCUMULATORS: gl.constexpr,\n):\n    part = gl.program_id(0)\n    row = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    cols = gl.arange(0, 512, layout=layout)\n    output_cols = part * OUTPUT_TILE + gl.arange(0, OUTPUT_TILE, layout=layout)\n    output_offsets = row * 6144 + output_cols\n    weight = gl.load(weight_ptr + output_cols).to(gl.float32)\n\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [2, 1, 1], [64, 1, 1], [1, 1, 1], [0, 2, 1]\n    )\n    lhs_layout: gl.constexpr = gl.DotOperandLayout(0, dot_layout, 0)\n    rhs_layout: gl.constexpr = gl.DotOperandLayout(1, dot_layout, 0)\n    group_sums = gl.full((128, 1, 1), 0, gl.float32, dot_layout)\n    if TWIN_ACCUMULATORS:\n        other_sums = gl.full((128, 1, 1), 0, gl.float32, dot_layout)\n        for tile in gl.static_range(6):\n            values = gl.load(hidden_ptr + row * 6144 + tile * 1024 + cols)\n            other = gl.load(hidden_ptr + row * 6144 + tile * 1024 + 512 + cols)\n            lhs = gl.convert_layout(gl.reshape(values, (128, 1, 4)), lhs_layout)\n            rhs = gl.convert_layout(gl.reshape(values, (128, 4, 1)), rhs_layout)\n            other_lhs = gl.convert_layout(gl.reshape(other, (128, 1, 4)), lhs_layout)\n            other_rhs = gl.convert_layout(gl.reshape(other, (128, 4, 1)), rhs_layout)\n            group_sums = gl.dot_fma(lhs, rhs, group_sums)\n            other_sums = gl.dot_fma(other_lhs, other_rhs, other_sums)\n        group_sums += other_sums\n    else:\n        for tile in gl.static_range(12):\n            values = gl.load(hidden_ptr + row * 6144 + tile * 512 + cols)\n            lhs = gl.convert_layout(gl.reshape(values, (128, 1, 4)), lhs_layout)\n            rhs = gl.convert_layout(gl.reshape(values, (128, 4, 1)), rhs_layout)\n            group_sums = gl.dot_fma(lhs, rhs, group_sums)\n    variance = gl.sum(gl.reshape(group_sums, (128,)), 0) / 6144\n    inverse_rms = 1.0 / gl.sqrt(variance + eps)\n    values = gl.load(hidden_ptr + output_offsets).to(gl.float32)\n    # Fold Gemma's affine factor into one FP32 fused multiply-add.\n    result = gl.fma(values, weight, values) * inverse_rms\n    _store_bf16(output_ptr, output_offsets, result)\n\n\n@gluon.jit\ndef _residual_norm_6144(\n    hidden_ptr, residual_ptr, weight_ptr, output_ptr, residual_output_ptr, eps,\n):\n    row = gl.program_id(0)\n    part = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([8], [64], [4], [0])\n    cols = gl.arange(0, 2048, layout=layout)\n    offsets = row * 6144 + cols\n    output_cols = part * 2048 + cols\n    output_offsets = row * 6144 + output_cols\n    weight = gl.load(weight_ptr + output_cols).to(gl.float32)\n    first = part * 2048\n    second = gl.where(part == 2, 0, part + 1) * 2048\n    third = gl.where(part == 0, 2, part - 1) * 2048\n    # Keep prefetches in BF16 until both operands are available.\n    hidden0 = gl.load(hidden_ptr + offsets + first)\n    hidden1 = gl.load(hidden_ptr + offsets + second)\n    hidden2 = gl.load(hidden_ptr + offsets + third)\n    residual0 = gl.load(residual_ptr + offsets + first)\n    residual1 = gl.load(residual_ptr + offsets + second)\n    residual2 = gl.load(residual_ptr + offsets + third)\n    values0 = hidden0.to(gl.float32) + residual0.to(gl.float32)\n    values1 = hidden1.to(gl.float32) + residual1.to(gl.float32)\n    values2 = hidden2.to(gl.float32) + residual2.to(gl.float32)\n    # The separately rounded residual output must not feed normalization.\n    buffer_store(values0.to(gl.bfloat16), residual_output_ptr, output_offsets, cache=\".wt\")\n    squares = values0 * values0 + values1 * values1 + values2 * values2\n    variance = gl.sum(squares, 0) / 6144\n    inverse_rms = 1.0 / gl.sqrt(variance + eps)\n    weighted = gl.fma(values0, weight, values0)\n    buffer_store(\n        (weighted * inverse_rms).to(gl.bfloat16), output_ptr, output_offsets, cache=\".wt\"\n    )\n\n\ndef gemma_rmsnorm_bf16_gluon(\n    hidden: torch.Tensor,\n    norm_weight: torch.Tensor,\n    residual: torch.Tensor | None = None,\n    *,\n    eps: float = 1.0e-6,\n    output: torch.Tensor,\n    summed: torch.Tensor | None = None,\n) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:\n    \"\"\"Return fresh BF16 outputs, normalizing an unrounded FP32 residual sum.\"\"\"\n    if residual is not None:\n        return _stock_order_residual(hidden, norm_weight, residual, eps=eps, output=output, summed=summed)\n    assert hidden.ndim == 2 and hidden.shape[0] > 0 and hidden.shape[1] == 6144\n    rows, width = hidden.shape\n    assert norm_weight.shape == (width,) and eps > 0\n    tensors = (hidden, norm_weight) if residual is None else (hidden, norm_weight, residual)\n    assert all(t.is_cuda and t.dtype is torch.bfloat16 and t.is_contiguous() for t in tensors)\n    assert all(t.device == hidden.device for t in tensors)\n    assert residual is None or residual.shape == hidden.shape\n\n    if residual is None:\n        output_tile = 512 if rows == 8 else 1024\n        _plain_norm_6144[(6144 // output_tile, rows)](\n            hidden, norm_weight, output, eps,\n            OUTPUT_TILE=output_tile, TWIN_ACCUMULATORS=rows <= 16, num_warps=1,\n        )\n        return output\n\n    residual_output = summed\n    _residual_norm_6144[(rows, 3)](\n        hidden, residual, norm_weight, output, residual_output, eps, num_warps=4,\n    )\n    return output, residual_output\n\n\n# Diagnostic correction for the release's fused BF16 Gemma RMSNorm family on gfx950.\n#\n# The caller keeps the original runtime and catalog guards. All optimized paths return\n# two fresh BF16 tensors. The FP32 residual sum is normalized before BF16 conversion.\nimport torch\nfrom triton.experimental import gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _split_output(X, R, W, Y, S, eps):\n    row = gl.program_id(0)\n    part = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [4, 1], [1, 0])\n    blocks = gl.arange(0, 4, layout=gl.SliceLayout(1, layout))\n    lanes = gl.arange(0, 512, layout=gl.SliceLayout(0, layout))\n    cols = blocks[:, None] * 512 + lanes[None, :]\n    partials = ()\n    for tile in gl.static_range(3):\n        offset = row * 6144 + cols + tile * 2048\n        x = buffer_load(X, offset).to(gl.float32)\n        r = buffer_load(R, offset).to(gl.float32)\n        value = x + r\n        partials += (gl.sum(value * value, 1),)\n    # Stock combines 16 waves, of which 12 have valid inputs. Its XOR-8\n    # and XOR-4 stages give this specific order before the final 4-wave sum.\n    pairs = (partials[0] + partials[2]) + partials[1]\n    pairs = gl.convert_layout(pairs, gl.BlockedLayout([1], [64], [4], [0]))\n    total = gl.sum(pairs, 0)\n    inv = 1.0 / gl.sqrt(gl.div_rn(total, 6144.0) + eps)\n    col_out = cols + part * 2048\n    offset = row * 6144 + col_out\n    value = buffer_load(X, offset).to(gl.float32) + buffer_load(R, offset).to(gl.float32)\n    weight = buffer_load(W, col_out).to(gl.float32)\n    buffer_store(value.to(gl.bfloat16), S, offset, cache=\".wt\")\n    buffer_store((value * inv * (1.0 + weight)).to(gl.bfloat16), Y, offset, cache=\".wt\")\n\n\n@gluon.jit\ndef _row(X, R, W, Y, S, eps, rows: gl.constexpr, nw: gl.constexpr,\n         group: gl.constexpr, read_cache: gl.constexpr, write_cache: gl.constexpr):\n    row = gl.program_id(0)\n    if group > 1:\n        g = row % group\n        row = g * (rows // group) + gl.minimum(g, rows % group) + row // group\n    cols = gl.arange(0, 8192, layout=gl.BlockedLayout([8], [64], [nw], [0]))\n    valid = cols < 6144\n    w = buffer_load(W, cols, valid, other=0).to(gl.float32)\n    x = buffer_load(X + row * 6144, cols, valid, other=0, cache=read_cache).to(gl.float32)\n    r = buffer_load(R + row * 6144, cols, valid, other=0).to(gl.float32)\n    v = x + r\n    buffer_store(v.to(gl.bfloat16), S + row * 6144, cols, valid, cache=write_cache)\n    # Keep eight adjacent values per thread and reduce each stock 512-element\n    # wave independently. Padding the last four chunks to zero matches stock.\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [nw, 1], [1, 0])\n    chunks = gl.convert_layout(gl.reshape(v, (16, 512)), layout)\n    part = gl.sum(chunks * chunks, 1)\n    part = gl.convert_layout(part, gl.BlockedLayout([1], [64], [nw], [0]))\n    total = gl.sum(part, 0)\n    inv = 1.0 / gl.sqrt(gl.div_rn(total, 6144.0) + eps)\n    out = v * inv * (1.0 + w)\n    buffer_store(out.to(gl.bfloat16), Y + row * 6144, cols, valid, cache=write_cache)\n\n\ndef _stock_order_residual(hidden, norm_weight, residual=None, *, eps=1.0e-6, output, summed):\n    \"\"\"Entry point for the original residual-family specializations only.\"\"\"\n    rows, width = hidden.shape\n    assert width == 6144 and residual is not None and residual.shape == hidden.shape\n    assert rows in (2, 4, 8, 16, 32, 64, 128, 256) or 338 <= rows <= 1024 or 1536 <= rows <= 3966 or 4608 <= rows <= 16384\n    y, s = output, summed\n    if rows <= 64:\n        _split_output[(rows, 3)](hidden, residual, norm_weight, y, s, eps, num_warps=4)\n    else:\n        if rows <= 512 or 1536 <= rows <= 1792:\n            nw, group, ld, st = 4, 1, \"\", \".wt\"\n        elif rows <= 1024:\n            nw, group, ld, st = 4, 8, \"\", \".cs\"\n        elif rows <= 11264:\n            nw, group, ld, st = 16, 8, \"\", \".cs\"\n        else:\n            nw, group, ld, st = 4, 4, \".cg\", \".cs\"\n        _row[(rows,)](hidden, residual, norm_weight, y, s, eps, rows, nw, group, ld, st, num_warps=nw)\n    return y, s\n\n\ndef run(*, x, weight, epsilon, out):\n    gemma_rmsnorm_bf16_gluon(x, weight, eps=epsilon, output=out)\n"
+      }
+    ]
+  }
+}

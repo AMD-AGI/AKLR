@@ -319,6 +319,62 @@ class SparseTopkDistribution(Distribution):
         return bool(((tensor >= -1) & (tensor <= self.hi)).all())
 
 
+class BlockTopkDistribution(Distribution):
+    """Each decode row's selected KV blocks of a context of at most ``hi + 1`` blocks, as a radix
+    top-k leaves them: distinct blocks of [0, hi] in any order, then -1 for none. Drawn as long
+    contexts' rows: distinct blocks of the lower half of [0, hi], which any visible length of the
+    upper half makes valid, as many as the row holds, but every fourth row from row 1 fewer of
+    them (a context of fewer blocks); every 64th row (63, 127, ...), a short context's
+    (VisibleLengthDistribution draws it 0, 1, ..., 7 positions in turn), selects block 0 where
+    that length is not 0, else none. Bit-exact per seed (distinct keys)."""
+
+    kind: Literal["block_topk"] = "block_topk"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        return SparseTopkDistribution(hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        *batch, rows, k = shape
+        half = max(1, (self.hi + 1) // 2)
+        span = min(half, max(2 * k, _SPARSE_TOPK_SPAN))
+        width = min(k, span)
+        base = int(torch.randint(half - span + 1, (), generator=generator))
+        out = torch.full((math.prod(batch), rows, k), -1, dtype=torch.int64)
+        column = torch.arange(span)
+        for start in range(0, rows, _SPARSE_TOPK_ROWS):
+            stop = min(rows, start + _SPARSE_TOPK_ROWS)
+            # float draws tie, and a GPU topk orders tied draws differently call to call:
+            # the column in a key's low digits leaves no two keys of a row equal
+            draws = torch.randint(0, 2**62 // span, (out.shape[0], stop - start, span), generator=generator)
+            keys = draws.mul_(span).add_(column)
+            out[:, start:stop, :width] = keys.topk(width, dim=-1).indices + base
+        row = torch.arange(rows)
+        held = torch.full((out.shape[0], rows), width)
+        if width > 1:
+            fewer = torch.randint(1, width, (out.shape[0], rows), generator=generator)
+            held = torch.where(row % 4 == 1, fewer, held)
+        is_short = row % _SHORT_ROW_PERIOD == _SHORT_ROW_PERIOD - 1
+        short = (row // _SHORT_ROW_PERIOD % _SHORT_LENGTHS > 0).long()
+        held = torch.where(is_short, short, held)
+        out[..., 0] = torch.where(is_short, 0, out[..., 0])
+        out = torch.where(torch.arange(k) < held[..., None], out, -1)
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if not bool(((tensor >= -1) & (tensor <= self.hi)).all()):
+            return False
+        selected = tensor >= 0
+        # no block after a -1: a row's selected blocks come first
+        if bool((selected[..., 1:] & ~selected[..., :-1]).any()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
+
+
 class VisibleLengthDistribution(Distribution):
     """Each row's visible length of a context of at most ``hi`` positions: any of [0, hi]. Drawn as
     long contexts', uniform in the upper half [hi - hi // 2, hi], but every 64th row (63, 127, ...)
@@ -677,6 +733,52 @@ class PackedRequestRowsDistribution(Distribution):
         return bool(((tensor >= 0) & (tensor <= self._hi())).all())
 
 
+class PrefillBatchDistribution(Distribution):
+    """One field of a prefill batch of requests over a KV cache: ``cu_seqlens`` where each
+    request's new tokens start, then ``tokens``; ``prefix_lens`` its tokens cached before them;
+    ``seq_lens`` the two summed. Any batch whose sequences hold at most ``context`` tokens, each
+    request one new token or more. Drawn the same for every field of a shape, without the
+    generator, so the tensors of a call agree: the tokens split evenly among the requests (the
+    first ones a token more), the first request a chunk of a ``context``-token sequence (its
+    prefix cached), the others new prompts."""
+
+    kind: Literal["prefill_batch"] = "prefill_batch"
+    field: Literal["cu_seqlens", "seq_lens", "prefix_lens"]
+    tokens: str | int
+    context: str | int
+    expr_fields = ("tokens", "context")
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        batch = shape[-1] - 1 if self.field == "cu_seqlens" else shape[-1]
+        tokens, context = self.tokens, self.context
+        if not 1 <= batch <= tokens or -(-tokens // batch) > context:
+            raise ValueError(f"a {context}-token context cannot hold {tokens} new tokens of {batch} requests")
+        new = torch.full((batch,), tokens // batch)
+        new[: tokens % batch] += 1
+        prefix = torch.zeros(batch, dtype=torch.int64)
+        prefix[0] = context - new[0]
+        values = {
+            "cu_seqlens": torch.cat((new.new_zeros(1), new.cumsum(0))),
+            "seq_lens": prefix + new,
+            "prefix_lens": prefix,
+        }[self.field]
+        return values.expand(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if self.field == "cu_seqlens":
+            steps = tensor.diff(dim=-1)
+            return bool(
+                (tensor[..., 0] == 0).all() & (tensor[..., -1] == self.tokens).all() & (steps >= 1).all()
+            )
+        lo, hi = (1, self.context) if self.field == "seq_lens" else (0, self.context - 1)
+        return bool(((tensor >= lo) & (tensor <= hi)).all())
+
+
 _PAGE = 64  # KV slots a page (SGLang's --page-size)
 
 
@@ -812,6 +914,143 @@ class VerifyBatchDistribution(Distribution):
         }[self.field]
         ok = bool(((tensor >= 0) & (tensor <= hi)).all())
         if self.field == "req_pool_indices":
+            ok &= tensor.unique().numel() == tensor.numel()
+        return ok
+
+
+class SparsePrefillBatchDistribution(Distribution):
+    """One field of a block-sparse prefill batch over paged requests: ``requests`` requests whose
+    new rows, ``rows`` in all, lie packed in request order, each query row picking up to its
+    ``topk_idx`` width of the ``block``-token key blocks of its request's context.
+
+    ``slot_ids`` each request's row of ``req_to_token``, distinct, of ``slots``; ``cu_seqlens``
+    where each request's rows start, then ``rows``; ``prefix_lens`` the tokens each request had
+    cached before; ``seq_lens`` its context, prefix and new rows; ``req_to_token`` each request
+    row's KV slot per position (pages of 64 consecutive slots of a ``kv_slots`` pool);
+    ``topk_idx`` each query row's blocks (one list per KV head, the shape's first dimension), its
+    valid entries first, distinct, in any order, then -1. Any values in range. Drawn the same for
+    every field of a shape, without the generator, so the tensors of a call agree: the rows split
+    evenly (the first requests one more), the last request after a prefix of a quarter of its rows
+    and 3 more (no prefix where the context cannot hold it, nor in a ``fresh`` batch, whose
+    requests are all new), each request in pages of its own
+    spread over the pool; a row picks every block up to its own when they fit, else its own, the
+    first and the one before its own, then the best by a score of its request's blocks plus noise
+    of the row's own, as an indexer's top-k would, in a shuffled order."""
+
+    kind: Literal["sparse_prefill_batch"] = "sparse_prefill_batch"
+    field: Literal["slot_ids", "cu_seqlens", "seq_lens", "prefix_lens", "req_to_token", "topk_idx"]
+    requests: str | int
+    rows: str | int
+    context: str | int
+    kv_slots: str | int
+    slots: str | int
+    block: int = 128
+    fresh: bool = False
+    expr_fields = ("requests", "rows", "context", "kv_slots", "slots")
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def _lengths(self) -> tuple[list[int], list[int]]:
+        """Each request's new rows and prefix."""
+        if not 1 <= self.requests <= self.rows:
+            raise ValueError(f"{self.rows} rows of {self.requests} requests")
+        base, extra = divmod(self.rows, self.requests)
+        lengths = [base + (r < extra) for r in range(self.requests)]
+        prefix = 0 if self.fresh else max(min(lengths[-1] // 4 + 3, self.context - lengths[-1]), 0)
+        prefixes = [0] * (self.requests - 1) + [prefix]
+        if max(lengths) > self.context:
+            raise ValueError(f"a request of {max(lengths)} rows in a {self.context}-token context")
+        return lengths, prefixes
+
+    def _pages(self, contexts: list[int]) -> list:
+        """Each request's pages, in position order: the first of a fixed permutation of the pool's."""
+        import torch
+
+        per = [-(-c // _PAGE) for c in contexts]
+        n = self.kv_slots // _PAGE
+        if sum(per) > n:
+            raise ValueError(f"contexts of {sum(per)} pages in a pool of {n}")
+        order = torch.randperm(n, generator=torch.Generator().manual_seed(n), device="cpu")
+        return list(order[: sum(per)].split(per))
+
+    def _topk(self, width: int, lengths: list[int], prefixes: list[int]):
+        import torch
+
+        generator = torch.Generator().manual_seed(self.rows * 1009 + self.requests)
+        chunks = []
+        for length, prefix in zip(lengths, prefixes):
+            blocks = -(-(prefix + length) // self.block)
+            columns = torch.arange(blocks, device="cpu")
+            score = torch.randn(blocks, generator=generator, device="cpu")
+            for start in range(0, length, 512):
+                own = (
+                    torch.arange(prefix + start, prefix + min(start + 512, length), device="cpu")
+                    // self.block
+                )
+                own = own[:, None]
+                noisy = score + 0.5 * torch.randn(own.shape[0], blocks, generator=generator, device="cpu")
+                noisy = torch.where(columns <= own, noisy, -3e9)
+                for priority, picked in (
+                    (1e9, columns == own - 1),
+                    (2e9, columns == 0),
+                    (3e9, columns == own),
+                ):
+                    noisy = torch.where(picked, priority, noisy)
+                top, picked = noisy.topk(min(width, blocks), dim=-1)
+                picked = torch.where(top > -1e9, picked, -1)
+                order = torch.where(
+                    picked >= 0, torch.rand(picked.shape, generator=generator, device="cpu"), 2.0
+                ).argsort(-1)
+                row = torch.full((own.shape[0], width), -1, dtype=torch.int64, device="cpu")
+                row[:, : picked.shape[1]] = picked.gather(-1, order)
+                chunks.append(row)
+        return torch.cat(chunks)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        lengths, prefixes = self._lengths()
+        contexts = [p + n for p, n in zip(prefixes, lengths)]
+        slots = torch.randperm(self.slots, generator=torch.Generator().manual_seed(self.slots), device="cpu")
+        slots = slots[: self.requests]
+        if slots.numel() < self.requests:
+            raise ValueError(f"{self.requests} requests of {self.slots} request rows")
+        if self.field == "slot_ids":
+            out = slots
+        elif self.field == "cu_seqlens":
+            out = torch.tensor([0, *lengths], device="cpu").cumsum(0)
+        elif self.field == "seq_lens":
+            out = torch.tensor(contexts, device="cpu")
+        elif self.field == "prefix_lens":
+            out = torch.tensor(prefixes, device="cpu")
+        elif self.field == "req_to_token":
+            out = torch.zeros(shape, dtype=torch.int64, device="cpu")
+            for slot, context, pages in zip(slots.tolist(), contexts, self._pages(contexts)):
+                out[slot, :context] = (pages[:, None] * _PAGE + torch.arange(_PAGE, device="cpu")).flatten()[
+                    :context
+                ]
+        else:  # topk_idx
+            out = self._topk(shape[-1], lengths, prefixes).expand(shape)
+        if tuple(out.shape) != tuple(shape):
+            raise ValueError(f"{self.field} of shape {tuple(out.shape)}, not {tuple(shape)}")
+        # built on the host, returned where the generator draws (the call's device)
+        return out.to(torch_dtypes(dtype)[0]).to("cpu" if generator is None else generator.device)
+
+    def contains(self, tensor, dtype):
+        """Values in the pools' ranges; the requests' rows distinct, the offsets rising to ``rows``."""
+        if self.field == "cu_seqlens":
+            return bool((tensor[0] == 0) & (tensor[-1] == self.rows) & (tensor.diff() > 0).all())
+        if self.field == "topk_idx":
+            return bool(((tensor >= -1) & (tensor < -(-self.context // self.block))).all())
+        lo, hi = {
+            "slot_ids": (0, self.slots - 1),
+            "seq_lens": (1, self.context),
+            "prefix_lens": (0, self.context - 1),
+            "req_to_token": (0, self.kv_slots - 1),
+        }[self.field]
+        ok = bool(((tensor >= lo) & (tensor <= hi)).all())
+        if self.field == "slot_ids":
             ok &= tensor.unique().numel() == tensor.numel()
         return ok
 
@@ -971,6 +1210,7 @@ DistributionUnion = Annotated[
     | IntRangeDistribution
     | CausalTopkDistribution
     | SparseTopkDistribution
+    | BlockTopkDistribution
     | VisibleLengthDistribution
     | ExpertMaskDistribution
     | CuSeqlensDistribution
@@ -985,7 +1225,9 @@ DistributionUnion = Annotated[
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
-    | VerifyBatchDistribution,
+    | PrefillBatchDistribution
+    | VerifyBatchDistribution
+    | SparsePrefillBatchDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

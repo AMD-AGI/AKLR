@@ -4,6 +4,7 @@
 # Applies to BoundedCuSeqlensDistribution export additions.
 
 from ._distributions import (
+    BlockTopkDistribution,
     BoundedCuSeqlensDistribution,
     CausalTopkDistribution,
     CuSeqlensDistribution,
@@ -20,7 +21,9 @@ from ._distributions import (
     Mxfp8NopeRowsDistribution,
     PackedRequestRowsDistribution,
     PermutationDistribution,
+    PrefillBatchDistribution,
     SharedPageRowsDistribution,
+    SparsePrefillBatchDistribution,
     SparseTopkDistribution,
     TopkStaticPlanDistribution,
     VerifyBatchDistribution,
@@ -72,6 +75,7 @@ from ._workloads import (
 
 __all__ = [
     "DTYPE_TRAITS",
+    "BlockTopkDistribution",
     "BoundedCuSeqlensDistribution",
     "CausalTopkDistribution",
     "ColumnMajor",
@@ -97,9 +101,11 @@ __all__ = [
     "Mxfp8NopeRowsDistribution",
     "PackedRequestRowsDistribution",
     "PermutationDistribution",
+    "PrefillBatchDistribution",
     "Preshuffle",
     "RowMajor",
     "SharedPageRowsDistribution",
+    "SparsePrefillBatchDistribution",
     "SparseTopkDistribution",
     "SqnrBound",
     "StridedRows",

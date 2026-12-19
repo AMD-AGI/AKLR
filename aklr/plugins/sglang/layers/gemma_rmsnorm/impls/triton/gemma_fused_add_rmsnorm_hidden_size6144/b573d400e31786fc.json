@@ -1,0 +1,117 @@
+{
+  "schema_version": 5,
+  "name": "gemma_fused_add_rmsnorm_hidden_size6144",
+  "contract_id": "gemma_fused_add_rmsnorm@1.0",
+  "description": "sglang's Gemma RMSNorm after the residual add: s = x + residual in float32; residual_out = s rounded; normalized = s * rsqrt(mean(s**2) + epsilon) * (1 + weight), of s before its rounding.",
+  "op_type": "gemma_rmsnorm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's output."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual stream."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The scale of each column less 1: the rows are scaled by 1 + weight."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized sum, scaled by 1 + weight."
+    },
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "x + residual: the next residual stream."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon Gemma RMSNorm after the residual add, for contiguous bf16 rows of 6144 on gfx950:\ns = x + residual in float32, residual_out = bf16(s), and\nnormalized = s * rsqrt(mean(s**2) + epsilon) * (1 + weight) of the unrounded s.\nTuned for 64 rows (decode).\n\nsource: artemis src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep1/gemma_rmsnorm_bf16/decode_m64_res1.py\nsource_revision: ba9406591891172718623d9737770b1dfc93e0c7\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _split_output(X, R, W, Y, S, eps):\n    row = gl.program_id(0)\n    part = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [4, 1], [1, 0])\n    blocks = gl.arange(0, 4, layout=gl.SliceLayout(1, layout))\n    lanes = gl.arange(0, 512, layout=gl.SliceLayout(0, layout))\n    cols = blocks[:, None] * 512 + lanes[None, :]\n    partials = ()\n    for tile in gl.static_range(3):\n        offset = row * 6144 + cols + tile * 2048\n        x = buffer_load(X, offset).to(gl.float32)\n        r = buffer_load(R, offset).to(gl.float32)\n        value = x + r\n        partials += (gl.sum(value * value, 1),)\n    # Stock combines 16 waves, of which 12 have valid inputs. Its XOR-8\n    # and XOR-4 stages give this specific order before the final 4-wave sum.\n    pairs = (partials[0] + partials[2]) + partials[1]\n    pairs = gl.convert_layout(pairs, gl.BlockedLayout([1], [64], [4], [0]))\n    total = gl.sum(pairs, 0)\n    inv = 1.0 / gl.sqrt(gl.div_rn(total, 6144.0) + eps)\n    col_out = cols + part * 2048\n    offset = row * 6144 + col_out\n    value = buffer_load(X, offset).to(gl.float32) + buffer_load(R, offset).to(gl.float32)\n    weight = buffer_load(W, col_out).to(gl.float32)\n    buffer_store(value.to(gl.bfloat16), S, offset, cache=\".wt\")\n    buffer_store((value * inv * (1.0 + weight)).to(gl.bfloat16), Y, offset, cache=\".wt\")\n\n\n@gluon.jit\ndef _row(X, R, W, Y, S, eps, rows: gl.constexpr, nw: gl.constexpr,\n         group: gl.constexpr, read_cache: gl.constexpr, write_cache: gl.constexpr):\n    row = gl.program_id(0)\n    if group > 1:\n        g = row % group\n        row = g * (rows // group) + gl.minimum(g, rows % group) + row // group\n    cols = gl.arange(0, 8192, layout=gl.BlockedLayout([8], [64], [nw], [0]))\n    valid = cols < 6144\n    w = buffer_load(W, cols, valid, other=0).to(gl.float32)\n    x = buffer_load(X + row * 6144, cols, valid, other=0, cache=read_cache).to(gl.float32)\n    r = buffer_load(R + row * 6144, cols, valid, other=0).to(gl.float32)\n    v = x + r\n    buffer_store(v.to(gl.bfloat16), S + row * 6144, cols, valid, cache=write_cache)\n    # Keep eight adjacent values per thread and reduce each stock 512-element\n    # wave independently. Padding the last four chunks to zero matches stock.\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [nw, 1], [1, 0])\n    chunks = gl.convert_layout(gl.reshape(v, (16, 512)), layout)\n    part = gl.sum(chunks * chunks, 1)\n    part = gl.convert_layout(part, gl.BlockedLayout([1], [64], [nw], [0]))\n    total = gl.sum(part, 0)\n    inv = 1.0 / gl.sqrt(gl.div_rn(total, 6144.0) + eps)\n    out = v * inv * (1.0 + w)\n    buffer_store(out.to(gl.bfloat16), Y + row * 6144, cols, valid, cache=write_cache)\n\n\ndef gemma_rmsnorm_bf16_gluon(hidden, norm_weight, residual=None, *, eps=1.0e-6, output, summed=None):\n    \"\"\"Entry point for the original residual-family specializations only.\"\"\"\n    rows, width = hidden.shape\n    assert width == 6144 and residual is not None and residual.shape == hidden.shape\n    assert rows in (2, 4, 8, 16, 32, 64, 128, 256) or 338 <= rows <= 1024 or 1536 <= rows <= 3966 or 4608 <= rows <= 16384\n    y, s = output, summed\n    if rows <= 64:\n        _split_output[(rows, 3)](hidden, residual, norm_weight, y, s, eps, num_warps=4)\n    else:\n        if rows <= 512 or 1536 <= rows <= 1792:\n            nw, group, ld, st = 4, 1, \"\", \".wt\"\n        elif rows <= 1024:\n            nw, group, ld, st = 4, 8, \"\", \".cs\"\n        elif rows <= 11264:\n            nw, group, ld, st = 16, 8, \"\", \".cs\"\n        else:\n            nw, group, ld, st = 4, 4, \".cg\", \".cs\"\n        _row[(rows,)](hidden, residual, norm_weight, y, s, eps, rows, nw, group, ld, st, num_warps=nw)\n    return y, s\n\n\ndef run(*, x, residual, weight, epsilon, normalized, residual_out):\n    gemma_rmsnorm_bf16_gluon(x, weight, residual, eps=epsilon, output=normalized, summed=residual_out)\n"
+      }
+    ]
+  }
+}
