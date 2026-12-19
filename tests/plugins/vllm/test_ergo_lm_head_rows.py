@@ -3,7 +3,8 @@
 
 """Ergo's FP32 lm_head at the draft's 6 and 48 rows (CPU): those rows go to vLLM's torch.mm into float32 as 7 and 56,
 zero rows below them, and come back as the leading rows in the rows' shape; at any other row count the route
-declines and vLLM's projection runs; any projection vLLM makes otherwise is vLLM's own."""
+declines and vLLM's projection runs; any projection vLLM makes otherwise is vLLM's own. amd_kernels' lm_head method
+(a subclass of vLLM's unquantized one, as the daily recipe serves it) is taken while its weight is in rows."""
 
 import sys
 import types
@@ -23,7 +24,15 @@ from aklr.plugins.vllm.models.ergo import lm_head_rows
 VOCAB, HIDDEN = 64, 32
 
 
-class UnquantizedEmbeddingMethod:  # vLLM's, by name
+class UnquantizedEmbeddingMethod:  # vLLM's
+    pass
+
+
+class UnquantizedLinearMethod:  # vLLM's
+    pass
+
+
+class ErgoShuffledLmHeadMethod(UnquantizedEmbeddingMethod):  # amd_kernels' route ergo_lm_head's
     pass
 
 
@@ -33,8 +42,15 @@ def mm(monkeypatch):
     CPU lacks), its calls kept."""
     platforms = types.ModuleType("vllm.platforms")
     platforms.current_platform = SimpleNamespace(is_cuda_alike=lambda: True, device_type="cpu")
-    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    linear = types.ModuleType("vllm.model_executor.layers.linear")
+    linear.UnquantizedLinearMethod = UnquantizedLinearMethod
+    embedding = types.ModuleType("vllm.model_executor.layers.vocab_parallel_embedding")
+    embedding.UnquantizedEmbeddingMethod = UnquantizedEmbeddingMethod
+    for name in ("vllm", "vllm.model_executor", "vllm.model_executor.layers"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "vllm.platforms", platforms)
+    monkeypatch.setitem(sys.modules, linear.__name__, linear)
+    monkeypatch.setitem(sys.modules, embedding.__name__, embedding)
     calls = []
 
     def float32_mm(a, b, out_dtype=None):
@@ -67,6 +83,14 @@ def test_the_drafts_rows_go_to_torch_mm_padded_and_come_back_as_the_leading_rows
     assert logits.shape == (n, VOCAB) and torch.equal(logits, rows.float() @ lm_head.weight.float().t())
 
 
+@pytest.mark.parametrize("method", [ErgoShuffledLmHeadMethod, UnquantizedLinearMethod])
+def test_amd_kernels_lm_head_method_in_rows_and_a_linear_method_are_taken(mm, method):
+    processor, lm_head, rows = head(quant_method=method(), akr_shuffled=False)
+    logits = ROUTE(processor, lm_head, rows, None)
+    ((given, _),) = mm
+    assert given.shape == (7, HIDDEN) and torch.equal(logits, rows.float() @ lm_head.weight.float().t())
+
+
 @pytest.mark.parametrize("n", [7, 12, 56])
 def test_at_any_other_row_count_the_route_declines_and_vllms_projection_runs(mm, n):
     processor, lm_head, rows = head(n)
@@ -83,6 +107,11 @@ def test_at_any_other_row_count_the_route_declines_and_vllms_projection_runs(mm,
         ("a bias", {}, FallbackReason.OUT_OF_CONTRACT),
         ("a quantized lm_head", {"quant_method": object()}, FallbackReason.OUT_OF_CONTRACT),
         ("amd_kernels' permuted weight", {"akr_shuffled": True}, FallbackReason.OUT_OF_CONTRACT),
+        (
+            "amd_kernels' method, its weight permuted",
+            {"quant_method": ErgoShuffledLmHeadMethod(), "akr_shuffled": True},
+            FallbackReason.OUT_OF_CONTRACT,
+        ),
     ],
 )
 def test_otherwise_vllms_own(mm, monkeypatch, case, overrides, reason):

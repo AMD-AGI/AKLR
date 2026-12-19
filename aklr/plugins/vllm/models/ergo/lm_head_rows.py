@@ -11,7 +11,10 @@ and 119 us (inference1's measurement of the served torch.mm, 12-17). The route h
 same torch.mm with zero rows below them, 7 and 56 rows, and returns the leading rows: each row's logits still one
 float32 accumulation of its own dot products, by the kernel Tensile picks for the padded count. Every other row
 count, and any projection vLLM makes otherwise (another ``head_dtype``, a bias, a quantized lm_head, a weight
-amd_kernels permuted, a device vLLM does not take torch.mm on), is vLLM's own.
+amd_kernels permuted, a device vLLM does not take torch.mm on), is vLLM's own. The lm_head's quant method is judged
+as vLLM's ``_apply_head`` judges it, by isinstance: Ergo's daily recipe serves it with amd_kernels' route
+``ergo_lm_head``, whose ``ErgoShuffledLmHeadMethod`` subclasses ``UnquantizedEmbeddingMethod`` and, with an FP32
+head, leaves the weight in rows (``akr_shuffled`` False) for vLLM's torch.mm.
 ``AKLR_DISABLE=ergo_lm_head_rows@1.0`` turns the route off (it has no contract: the id names it for that alone)."""
 
 from __future__ import annotations
@@ -31,8 +34,6 @@ _LOGITS = "vllm.model_executor.layers.logits_processor.LogitsProcessor"
 _ERGO_NIGHTLY = "0.35.0rc1.dev928"
 # the rows torch.mm is given in their place, where it runs faster with the zero rows than without
 PADDED_ROWS = {6: 7, 48: 56}
-# the quant methods whose lm_head weight vLLM's FP32 head reads as it is
-_PLAIN = ("UnquantizedEmbeddingMethod", "UnquantizedLinearMethod")
 
 
 @vllm_route(f"{_LOGITS}._get_logits", f"{_LOGITS}._apply_head", versions=(_ERGO_NIGHTLY,))
@@ -40,13 +41,16 @@ def _apply_head(self, lm_head, hidden_states, embedding_bias):
     """vLLM's FP32 projection of the rows through the lm_head, at PADDED_ROWS' row counts with the padded count."""
     if ROUTE_ID in env.disabled_contracts():
         return FallbackReason.DISABLED
+    from vllm.model_executor.layers.linear import UnquantizedLinearMethod
+    from vllm.model_executor.layers.vocab_parallel_embedding import UnquantizedEmbeddingMethod
     from vllm.platforms import current_platform
 
     if (
         self.head_dtype != torch.float32
         or hidden_states.dtype != torch.bfloat16
         or embedding_bias is not None
-        or type(lm_head.quant_method).__name__ not in _PLAIN
+        # the quant methods whose weight vLLM's FP32 head reads as it is, subclasses included (vLLM's own test)
+        or not isinstance(lm_head.quant_method, (UnquantizedEmbeddingMethod, UnquantizedLinearMethod))
         or getattr(lm_head, "akr_shuffled", False)
         # where vLLM projects with torch.mm into float32 (else it casts both operands)
         or not current_platform.is_cuda_alike()
