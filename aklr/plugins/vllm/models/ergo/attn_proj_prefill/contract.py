@@ -8,7 +8,8 @@ and the shared expert's down projection (its 1024-wide shard to 8192).
 vLLM runs both on its stock GEMM (``rocm_unquantized_gemm``: AITER's tuned GEMM, hipBLASLt at prefill sizes); the
 wo after unpacking the weight it packed at load for its skinny kernel. ``gemm@1.0``, which AKLR's AITER provider
 serves, keys the rows exactly, so a prefill step's row count (any count up to the batched-token budget) never meets a
-workload: here the rows take any size within the contract's range."""
+workload: here the rows take any size within the contract's range, from 2107 (fewer, past vLLM's skinny routes
+at 512, stay on vLLM's GEMM)."""
 
 from __future__ import annotations
 
@@ -47,8 +48,10 @@ ERGO_ATTN_PROJ_PREFILL = OpContract(
     description="out = x @ weight^T: bf16 inputs, an fp32 sum, one bf16 rounding; prefill rows of any count.",
     op_type="attn_proj_prefill",
     axes={
-        "n_rows": axis("Rows of a prefill step past vLLM's skinny routes (512), up to its batched-token budget.", 513,
-                       32768, is_var=True, any_size=True),
+        # from 2107: an any_size schema serves the whole range once a workload qualifies, and its impls are measured
+        # from 2107 rows only (the forge's), so 513-2106 stay on vLLM's GEMM
+        "n_rows": axis("Rows of a prefill step from 2107 (fewer stay on vLLM's GEMM), up to its batched-token budget.",
+                       2107, 32768, is_var=True, any_size=True),
         "in_features": axis("Columns of x: the rank's query heads times the head size, or its shared-expert shard.",
                             128, 8192),
         "out_features": axis("Columns of out: the hidden size.", 1024, 16384),

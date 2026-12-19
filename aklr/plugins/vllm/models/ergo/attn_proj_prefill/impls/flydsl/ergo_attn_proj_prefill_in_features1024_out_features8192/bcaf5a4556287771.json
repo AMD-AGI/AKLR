@@ -7,7 +7,7 @@
   "axes": {
     "n_rows": {
       "type": "var",
-      "description": "Rows of a prefill step past vLLM's skinny routes (512), up to its batched-token budget."
+      "description": "Rows of a prefill step from 2107 (fewer stay on vLLM's GEMM), up to its batched-token budget."
     },
     "in_features": {
       "type": "const",

@@ -13,10 +13,13 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.contract.registry import ContractRegistry
+from aklr.core.contract.spec import PointSpec
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.ergo import attn_proj_prefill, attn_wo
 from aklr.plugins.vllm.models.ergo.attn_proj_prefill import api as proj_api
+from aklr.plugins.vllm.models.ergo.attn_proj_prefill.contract import ERGO_ATTN_PROJ_PREFILL
 from aklr.plugins.vllm.models.ergo.attn_wo import api as wo_api
 
 (SHARED,) = (d.route for d in hook.routes() if d.route.__module__ == proj_api.__name__)
@@ -148,3 +151,23 @@ def test_the_wo_up_to_512_rows_stays_on_ergo_attn_wo(vllm, monkeypatch):
     monkeypatch.setattr(wo_api, "ergo_attn_wo", lambda a, w, storage: ("attn_wo", storage))
     kernels, layer = wo_layer()
     assert WO(kernels, layer, torch.ones(512, 4)) == ("reduced", ("attn_wo", "ergo_vllm")) and not calls
+
+
+def _rows(n):
+    return PointSpec(
+        contract_id="ergo_attn_proj_prefill@1.0",
+        axes={"n_rows": n, "in_features": 1024, "out_features": 8192},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    )
+
+
+def test_the_contract_takes_rows_from_2107_where_its_impls_are_measured():
+    # an any_size schema serves the contract's whole range once a workload qualifies: the range starts at the fewest
+    # rows the committed impls measure, so 513-2106 stay on vLLM's GEMM
+    domain = ERGO_ATTN_PROJ_PREFILL.domain
+    assert not domain.contains(_rows(2106)) and domain.contains(_rows(2107)) and domain.contains(_rows(32768))
+    schemas, errors = ContractRegistry.default().read_schemas(attn_proj_prefill.__name__)
+    assert schemas and not errors
+    assert min(w.axes["n_rows"] for _, s in schemas for w in s.workloads) == 2107
