@@ -1,0 +1,238 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed128_inter_dim384",
+  "contract_id": "minimax_m3_mxfp4_moe@1.0",
+  "description": "vLLM's MiniMaxM3MoE.forward on one rank with the shared expert fused in, before the all-reduce: s = sigmoid(float32(hidden_states) @ router_weight.T); each token's topk routed experts are those of the largest s + correction_bias, a tie to the lower expert, weighted by their s over the sum of the token's chosen s, times routed_scaling_factor; expert n_routed (w1's and w2's last, the shared one) joins every token at weight 1. Each expert's MXFP4 weights (fp4 values at an e8m0 scale per 32): gate and up are the halves of x @ w1.T, g = min(gate, swiglu_limit), y = g * sigmoid(1.702 * g) * (clamp(up, -swiglu_limit, swiglu_limit) + 1) (gpt-oss's SwiGLU), y rounded to bf16, the expert's output y @ w2.T; from 256 rows (aiter's GPTOSS_SWIGLU_MXFP4_BF16_BOUND) both projections take their activations in MXFP4, as aiter quantizes them. out is the weighted sum over the token's experts: this rank's share, which vLLM's all-reduce sums over the ranks.",
+  "op_type": "block_sparse_moe",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "Hidden size."
+    },
+    "n_routed": {
+      "type": "const",
+      "value": 128,
+      "description": "Routed experts: the router's rows."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 384,
+      "description": "Expert intermediate size on this rank, as stored (padding included)."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 129,
+      "description": "Experts of w1 and w2: the routed ones, then the shared one."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 768,
+      "description": "w1 rows: gate rows, then up rows."
+    },
+    "model_blocks": {
+      "type": "const",
+      "value": 192,
+      "description": "w1 scale columns."
+    },
+    "inter_blocks": {
+      "type": "const",
+      "value": 12,
+      "description": "w2 scale columns."
+    }
+  },
+  "attrs": {
+    "topk": 4
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The MoE's input: post_attention_layernorm's output rows."
+    },
+    "router_weight": {
+      "shape": [
+        "n_routed",
+        "model_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "The gate (vLLM's gate.weight), one float32 row per routed expert."
+    },
+    "correction_bias": {
+      "shape": [
+        "n_routed"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 32
+      },
+      "description": "Added to the scores to choose the experts; never weighs them (e_score_correction_bias)."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate-up projection per expert, the shared one last: gate rows, then up rows."
+    },
+    "w1_scale": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -9,
+        "log2_hi": -3
+      },
+      "description": "Per 1 x 32 block of w1."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Down projection per expert, the shared one last."
+    },
+    "w2_scale": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -9,
+        "log2_hi": -3
+      },
+      "description": "Per 1 x 32 block of w2."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies the routed experts' weights, not the shared expert's: MiniMax-M3's."
+    },
+    "swiglu_limit": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The SwiGLU's clamp: gate at most this, up within +/- this. MiniMax-M3's."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "This rank's share of the MoE's output, before vLLM's all-reduce sums the ranks'."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 4
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0,
+        "swiglu_limit": 7.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w1_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          },
+          "w2_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w1_scale.ndim",
+            "expected_value": 3
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MiniMax-M3's MoE block on one TP8 rank at 4 rows: minimax_m3_mxfp4_moe@1.0, from the layer's bf16 rows\nto the rank's bf16 share.\n\nOne TP8 rank of MiniMax-M3 MXFP4 as vLLM 0.35 stores it: hidden 6144, 128 routed experts and the shared expert in\nthe last slot of w13 [129, 768, 6144] and w2 [129, 6144, 384] (the intermediate 384, unpadded), fp4 e2m1 values at\nan e8m0 scale per 32 in aiter's 16 x 16 preshuffle, the scales e8m0-shuffled (w2's 12 groups a row padded to 16).\n\n- Router: float32 logits of the bf16 rows against the float32 router; the experts ranked by sigmoid(logit) plus\n  the correction bias, the lower id first among equal scores; the top 4 weighted by their sigmoid over the sum of\n  the four, times 2.0.\n- Experts: for each route and for the shared expert, gate and up from w13 (gate rows first), the clamped SwiGLU\n  min(gate, 7) * sigmoid(1.702 min(gate, 7)) * (clamp(up, -7, 7) + 1), then w2.\n- The four routed contributions weighted and summed, the shared one added at weight 1, rounded to bf16 into\n  ``out``: this rank's share, before vLLM's all-reduce.\n\nThe rows and the SwiGLU output enter the projections as bf16, the fp4 weights decoded and scaled in registers\nin float32: no activation is quantized to fp4.\n\nThree launches, each call's scratch its own: the router with the shared expert's W13 partials; the routed W13 with\nthe activations; W2 combined over the slots. 24 ordered K256 W13 sums; bf16 on both sides of the SwiGLU; five\nseparately rounded W2 projections accumulated in slot order. W2's 512-wide tiles mask the 128 channels past 384.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language import extra\nfrom triton.language.core import range as loop_range\n\n\n@gluon.constexpr_function\ndef _nk_layout(k_per_thread, lanes_n, warps_n, num_warps):\n    \"\"\"N-major lanes/waves, with contiguous K values within each thread.\"\"\"\n    return gl.BlockedLayout(\n        [1, k_per_thread], [lanes_n, 64 // lanes_n],\n        [warps_n, num_warps // warps_n], [0, 1],\n    )\n\n\n@gluon.jit\ndef _uniform_u32(value: gl.constexpr):\n    \"\"\"A CTA-uniform integer, keeping expert bases in scalar registers.\"\"\"\n    layout: gl.constexpr = gl.SliceLayout(0, gl.BlockedLayout([1], [64], [gl.num_warps()], [0]))\n    return gl.full((), value, gl.uint32, layout)\n\n\n@gluon.jit\ndef _swiglu_bf16(gate, up) -> gl.tensor:\n    \"\"\"Own both BF16 boundaries and the reference FP32 operation order.\"\"\"\n    gate = gl.minimum(gate.to(gl.bfloat16).to(gl.float32), 7.0)\n    up = gl.clamp(up.to(gl.bfloat16).to(gl.float32), -7.0, 7.0)\n    scaled_gate = gate * 1.702\n    sigmoid = gl.div_rn(1.0, 1.0 + extra.libdevice.exp(-scaled_gate))\n    return (gate * sigmoid * (up + 1.0)).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _scale_offset(expert, row, group, ROWS: gl.constexpr, GROUPS: gl.constexpr) -> gl.tensor:\n    # AITER E8M0 shuffle over flattened [experts * rows, K / 32].\n    flat_row = expert.to(gl.uint32) * ROWS + row.to(gl.uint32)\n    group = group.to(gl.uint32)\n    return (\n        (((flat_row // 32 * (GROUPS // 8) + group // 8) * 4 + group % 4) * 16 + flat_row % 16) * 2\n        + group % 8 // 4\n    ) * 2 + flat_row % 32 // 16\n\n\n@gluon.jit\ndef _packed_offset(expert, row, column, ROWS: gl.constexpr, BYTES: gl.constexpr) -> gl.tensor:\n    # AITER shuffle_weight(layout=(16, 16)), indexed by logical FP4 element.\n    expert = expert.to(gl.uint32)\n    row = row.to(gl.uint32)\n    column = column.to(gl.uint32)\n    byte = column // 2\n    return (\n        expert * ROWS * BYTES\n        + row // 16 * (BYTES // 32) * 512\n        + byte // 32 * 512\n        + byte % 32 // 16 * 256\n        + row % 16 * 16\n        + byte % 16\n    )\n\n\n@gluon.jit\ndef _decode_e2m1(codes):\n    \"\"\"Software FP4 decode, including negative zero.\"\"\"\n    low = codes & 7\n    magnitude = gl.where(\n        low == 7, 6.0,\n        gl.where(low >= 4, low.to(gl.float32) - 2.0, low.to(gl.float32) * 0.5),\n    )\n    return gl.where(codes & 8 != 0, -magnitude, magnitude)\n\n\n@gluon.jit\ndef _fp4_codebook():\n    codes = gl.arange(0, 16, layout=gl.BlockedLayout([1], [64], [gl.num_warps()], [0]))\n    return _decode_e2m1(codes)\n\n\n@gluon.jit\ndef _make_pair_table(REPLICAS: gl.constexpr = 32):\n    \"\"\"Allocate signed BF16 pairs, replicated for lane-interleaved LDS reads.\"\"\"\n    table_codes = gl.arange(\n        0, 256 * REPLICAS, layout=gl.BlockedLayout([1], [64], [gl.num_warps()], [0])\n    ) // REPLICAS\n    lc, hc = table_codes & 15, table_codes >> 4\n    lo = _decode_e2m1(lc).to(gl.bfloat16).to(gl.uint16, bitcast=True).to(gl.uint32)\n    hi = _decode_e2m1(hc).to(gl.bfloat16).to(gl.uint16, bitcast=True).to(gl.uint32)\n    return gl.allocate_shared_memory(\n        gl.uint32, (256 * REPLICAS,), gl.SwizzledSharedLayout(1, 1, 1, [0]), lo | (hi << 16)\n    )\n\n\n@gluon.jit\ndef _lookup_bf16_pairs(\n    words, BN: gl.constexpr, BK: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n    table,\n):\n    REPLICAS: gl.constexpr = table.shape[0] // 256\n    unpack: gl.constexpr = gl.BlockedLayout(\n        [1, 2, 8], [LN, 64 // LN, 1], [WN, gl.num_warps() // WN, 1], [2, 0, 1]\n    )\n    words = gl.convert_layout(words, gl.SliceLayout(2, unpack))\n    byte = gl.arange(0, 8, layout=gl.SliceLayout(0, gl.SliceLayout(0, unpack)))\n    codes = ((words[:, :, None] >> (byte[None, :][None, :, :] * 8)) & 255).to(gl.int32)\n    layout: gl.constexpr = _nk_layout(16, LN, WN, gl.num_warps())\n    indexes = gl.convert_layout(codes.reshape((BN, BK // 2)), layout)\n    ni = gl.arange(0, BN, layout=gl.SliceLayout(1, layout))\n    ki = gl.arange(0, BK // 2, layout=gl.SliceLayout(0, layout))\n    lane = ni[:, None] % LN + (ki[None, :] // 16) % (64 // LN) * LN\n    keys = indexes * REPLICAS + lane % REPLICAS\n    packed = table.gather(keys.reshape((BN * BK // 2,)), 0)\n    packed = gl.convert_layout(packed.reshape((BN, BK // 2)), layout)\n    lo_value = (packed & 0xFFFF).to(gl.uint16).to(gl.bfloat16, bitcast=True)\n    hi_value = (packed >> 16).to(gl.uint16).to(gl.bfloat16, bitcast=True)\n    return gl.join(lo_value, hi_value).reshape((BN, BK))\n\n\n@gluon.jit\ndef _load_scales(scale_ptr, offset, USE_BUFFER: gl.constexpr = False):\n    \"\"\"Extract an E8M0 byte from its aligned four-byte shuffle cell.\"\"\"\n    if USE_BUFFER:\n        cell = gl.amd.cdna4.buffer_load(scale_ptr.to(gl.pointer_type(gl.uint32)), offset // 4)\n    else:\n        cell = gl.load(scale_ptr.to(gl.pointer_type(gl.uint32)) + offset // 4)\n    return ((cell >> ((offset % 4) * 8)) & 255).to(gl.uint8)\n\n\n@gluon.jit\ndef _scaled_group_dot(\n    words, hidden, scales, table,\n    BN: gl.constexpr, BK: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n):\n    \"\"\"Decode and dot each K32 group, then apply its scale in FP32.\n\n    Return [BN, BK / 32] so each caller retains its own reduction/rounding order.\n    Shared W13 deliberately uses a different, scale-before-MFMA path.\n    \"\"\"\n    weights = _lookup_bf16_pairs(words, BN, BK, LN, WN, table)\n    groups: gl.constexpr = BK // 32\n    acc_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64 // LN, LN, 1], [gl.num_warps() // WN, WN, 1], [2, 1, 0]\n    )\n    a = gl.convert_layout(\n        weights.reshape((BN, groups, 32)).permute((1, 0, 2)),\n        gl.DotOperandLayout(0, acc_layout, 0),\n    )\n    b = gl.convert_layout(hidden.reshape((groups, 32, 1)), gl.DotOperandLayout(1, acc_layout, 0))\n    acc = gl.dot_fma(a, b, gl.full((groups, BN, 1), 0.0, gl.float32, acc_layout))\n    return acc.reshape((groups, BN)).trans() * gl.exp2(scales.to(gl.float32) - 127.0)\n\n\n@gluon.jit\ndef _router_partial(x_ptr, router_ptr, logits_ptr, expert, router_part, ROWS: gl.constexpr):\n    router_layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [1, 4], [1, 0])\n    router_k = router_part * 2048 + gl.arange(0, 2048, layout=gl.SliceLayout(0, router_layout))\n    ROUTER_ROWS: gl.constexpr = 1 if ROWS == 1 else 2 if ROWS == 2 else 4 if ROWS <= 4 else 8\n    router_t = gl.arange(0, ROUTER_ROWS, layout=gl.SliceLayout(1, router_layout))\n    x = gl.load(\n        x_ptr + router_t[:, None] * 6144 + router_k[None, :],\n        (router_t[:, None] < ROWS) & (router_k[None, :] < 6144), other=0,\n    ).to(gl.float32)\n    w = gl.load(router_ptr + expert * 6144 + router_k, router_k < 6144, other=0)\n    logits = gl.sum(x * w[None, :], 1)\n    gl.store(logits_ptr + (router_t * 3 + router_part) * 128 + expert, logits, router_t < ROWS)\n\n\n@gluon.jit\ndef _shared_w13_partial(\n    x_ptr, weight_ptr, scale_ptr, shared_partial_ptr, tile, part,\n    ROWS: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n):\n    SPLITS: gl.constexpr = 6144 // BK\n    unpack: gl.constexpr = gl.BlockedLayout([1, 1, 16], [16, 4, 1], [1, 4, 1], [2, 1, 0])\n    words_layout: gl.constexpr = gl.SliceLayout(2, unpack)\n    layout: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [1, 4], [1, 0])\n    shared_expert = _uniform_u32(128)\n    n = tile * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, words_layout))\n    wk = part * BK + gl.arange(0, BK // 16, layout=gl.SliceLayout(0, words_layout)) * 16\n    nibble = gl.arange(0, 16, layout=gl.SliceLayout(0, gl.SliceLayout(0, unpack)))\n    offset = _packed_offset(shared_expert, n[:, None], wk[None, :], 768, 3072) // 8\n    words = gl.load(weight_ptr + offset).to(gl.uint64)\n    scale = gl.load(scale_ptr + _scale_offset(shared_expert, n[:, None], wk[None, :] // 32, 768, 192))\n    codes = ((words[:, :, None] >> (nibble[None, :][None, :, :] * 4)) & 15).to(gl.int32)\n    indexes = gl.convert_layout(codes.reshape((BN, BK)), layout)\n    magnitude = gl.convert_layout(\n        gl.gather(_fp4_codebook(), indexes.reshape((BN * BK,)), 0).reshape((BN, BK)), layout\n    )\n    expanded_scale, _ = gl.broadcast(gl.exp2(scale.to(gl.float32) - 127.0)[:, :, None], codes)\n    weights = (magnitude * gl.convert_layout(expanded_scale.reshape((BN, BK)), layout)).to(gl.bfloat16)\n    mfma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[4, 1]\n    )\n    hidden_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    token = gl.arange(0, 16, layout=gl.SliceLayout(1, hidden_layout))\n    k = part * BK + gl.arange(0, BK, layout=gl.SliceLayout(0, hidden_layout))\n    hidden = gl.load(x_ptr + (token[:, None] % ROWS) * 6144 + k[None, :])\n    a = gl.convert_layout(weights, gl.DotOperandLayout(0, mfma_layout, 8))\n    b = gl.convert_layout(hidden.trans(), gl.DotOperandLayout(1, mfma_layout, 8))\n    acc = gl.amd.cdna4.mfma(a, b, gl.full((BN, 16), 0.0, gl.float32, mfma_layout))\n    out_layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [4, 1], [0, 1])\n    acc = gl.convert_layout(acc, out_layout)\n    out_n = tile * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, out_layout))\n    out_t = gl.arange(0, 16, layout=gl.SliceLayout(0, out_layout))\n    partial_offset = (out_t[None, :] * SPLITS + part) * 768 + out_n[:, None]\n    gl.store(shared_partial_ptr + partial_offset, acc, out_t[None, :] < ROWS)\n\n\n@gluon.jit\ndef _router_shared_w13(\n    x_ptr, router_ptr, logits_ptr, weight_ptr, scale_ptr, shared_partial_ptr,\n    ROWS: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n):\n    pid = gl.program_id(0)\n    if pid >= (768 // BN) * (6144 // BK):\n        work = pid - (768 // BN) * (6144 // BK)\n        expert, router_part = work % 128, work // 128\n        _router_partial(x_ptr, router_ptr, logits_ptr, expert, router_part, ROWS)\n    else:\n        tile, part = pid % (768 // BN), pid // (768 // BN)\n        _shared_w13_partial(\n            x_ptr, weight_ptr, scale_ptr, shared_partial_ptr, tile, part, ROWS, BN, BK,\n        )\n\n\n@gluon.jit\ndef _first_maximum_expert(even_scores, odd_scores, maximum):\n    \"\"\"Form equality masks directly, then select the lowest matching expert.\"\"\"\n    expert, _parity, _even_mask, _all_mask = gl.inline_asm_elementwise(\n        \"\"\"\n        v_cmp_eq_f32_e64 $2, $6, $4\n        v_cmp_eq_f32_e64 $3, $6, $5\n        s_or_b64 $3, $2, $3\n        s_ff1_i32_b64 $0, $3\n        s_bitcmp1_b64 $2, $0\n        s_cselect_b32 $1, 0, 1\n        s_lshl_b32 $0, $0, 1\n        s_add_u32 $0, $0, $1\n        \"\"\", constraints=\"=&s,=&s,=&s,=&s,v,v,s,~{scc}\",\n        args=[even_scores, odd_scores, maximum],\n        dtype=(gl.int32, gl.int32, gl.uint64, gl.uint64), is_pure=True, pack=1,\n    )\n    return expert\n\n\n@gluon.jit\ndef _select_route_prefix(logits_ptr, bias_ptr, token, last_slot):\n    \"\"\"Select only the required prefix, breaking ties toward lower expert IDs.\"\"\"\n    router_layout: gl.constexpr = gl.BlockedLayout([2], [64], [gl.num_warps()], [0])\n    experts = gl.arange(0, 128, layout=router_layout)\n    logits = gl.full((128,), 0.0, gl.float32, router_layout)\n    for p in gl.static_range(3):\n        logits += gl.load(logits_ptr + (token * 3 + p) * 128 + experts)\n    sigmoid = 1.0 / (1.0 + gl.exp(-logits))\n    sigmoid = gl.where((sigmoid >= 0.0) & (sigmoid <= 1.0), sigmoid, 0.0)\n    corrected = sigmoid + gl.load(bias_ptr + experts)\n    available = gl.where((corrected > -1e30) & (corrected < 1e30), corrected, -1e30)\n    route_ids = ()\n    for route in gl.static_range(4):\n        expert = gl.full((), 0, gl.int32, gl.SliceLayout(0, router_layout))\n        if route <= last_slot:\n            maximum = gl.max(available, 0)\n            matches0, matches1 = gl.split(available.reshape((64, 2)))\n            winner = _first_maximum_expert(matches0, matches1, maximum)\n            winner_index = gl.full(\n                (1,), 0, gl.int32,\n                gl.SliceLayout(1, gl.BlockedLayout([1, 2], [64, 1], [gl.num_warps(), 1], [0, 1])),\n            )\n            expert = gl.sum(gl.gather(winner, winner_index, 0), 0)\n            available = gl.where(experts == expert, float(\"-inf\"), available)\n        route_ids += (expert,)\n    return route_ids, sigmoid\n\n\n@gluon.jit\ndef _store_routes(ids_ptr, weights_ptr, token, route_ids, sigmoid):\n    \"\"\"Normalize unbiased weights and publish them in routing-slot order.\"\"\"\n    router_layout: gl.constexpr = sigmoid.type.layout\n    raw_weights = ()\n    weight_sum = gl.full((), 0.0, gl.float32, gl.SliceLayout(0, router_layout))\n    for route in gl.static_range(4):\n        route_weight = gl.sum(\n            gl.gather(sigmoid, gl.full((1,), 0, gl.int32, router_layout) + route_ids[route], 0), 0\n        )\n        raw_weights += (route_weight,)\n        weight_sum += route_weight\n    for route in gl.static_range(4):\n        gl.store(ids_ptr + token * 4 + route, route_ids[route])\n        gl.store(weights_ptr + token * 4 + route, raw_weights[route] * (2.0 / (weight_sum + 1e-20)))\n\n\n@gluon.jit\ndef _finish_shared_activation(shared_partial_ptr, activation_ptr, work):\n    \"\"\"Accumulate the 24 shared K256 partitions in order, then activate.\"\"\"\n    token, tile = work // 3, work % 3\n    shared_layout: gl.constexpr = gl.BlockedLayout([1], [64], [gl.num_warps()], [0])\n    shared_n = tile * 128 + gl.arange(0, 128, layout=shared_layout)\n    shared_gate = gl.full((128,), 0.0, gl.float32, shared_layout)\n    shared_up = gl.full((128,), 0.0, gl.float32, shared_layout)\n    for part in gl.static_range(24):\n        base = (token * 24 + part) * 768\n        shared_gate += gl.load(shared_partial_ptr + base + shared_n)\n        shared_up += gl.load(shared_partial_ptr + base + 384 + shared_n)\n    shared_result = _swiglu_bf16(shared_gate, shared_up)\n    gl.store(activation_ptr + (token * 5 + 4) * 384 + shared_n, shared_result)\n\n\n@gluon.jit\ndef _routed_w13_tile(\n    x_ptr, logits_ptr, bias_ptr, ids_ptr, weights_ptr, weight_ptr, scale_ptr, activation_ptr,\n    token, slot, tile, BN: gl.constexpr, BK: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n):\n    \"\"\"Select one route, accumulate its paired gate/up tile, and activate.\"\"\"\n    table = _make_pair_table()\n    publish_routes = (slot == 0) & (tile == 0)\n    last_slot = gl.where(publish_routes, 3, slot)\n    route_ids, sigmoid = _select_route_prefix(logits_ptr, bias_ptr, token, last_slot)\n    if publish_routes:\n        _store_routes(ids_ptr, weights_ptr, token, route_ids, sigmoid)\n    expert = gl.where(\n        slot == 0, route_ids[0],\n        gl.where(slot == 1, route_ids[1], gl.where(slot == 2, route_ids[2], route_ids[3])),\n    )\n    # Keep the expert base uniform and the within-expert offsets 32-bit.\n    expert_weight_ptr = weight_ptr + expert.to(gl.uint64) * (768 * 6144 // 16)\n    word_layout: gl.constexpr = _nk_layout(2, LN, WN, gl.num_warps())\n    ni = gl.arange(0, BN, layout=gl.SliceLayout(1, word_layout))\n    n = tile * (BN // 2) + ni % (BN // 2) + ni // (BN // 2) * 384\n    word_local = gl.arange(0, BK // 16, layout=gl.SliceLayout(0, word_layout)) * 16\n    layout: gl.constexpr = _nk_layout(32, LN, WN, gl.num_warps())\n    kk = gl.arange(0, BK, layout=gl.SliceLayout(0, layout))\n    group_layout: gl.constexpr = _nk_layout(1, LN, WN, gl.num_warps())\n    gn_local = gl.arange(0, BN, layout=gl.SliceLayout(1, group_layout))\n    gn = tile * (BN // 2) + gn_local % (BN // 2) + gn_local // (BN // 2) * 384\n    gk = gl.arange(0, BK // 32, layout=gl.SliceLayout(0, group_layout))\n    acc = gl.full((BN,), 0.0, gl.float32, gl.SliceLayout(1, group_layout))\n    for chunk in loop_range(6144 // BK, num_stages=2, loop_unroll_factor=6):\n        offset = _packed_offset(\n            _uniform_u32(0), n[:, None], chunk * BK + word_local[None, :], 768, 3072,\n        ) // 8\n        words = gl.amd.cdna4.buffer_load(\n            expert_weight_ptr, gl.max_contiguous(gl.multiple_of(offset, [1, 2]), [1, 2])\n        ).to(gl.uint64)\n        x = gl.load(x_ptr + token * 6144 + chunk * BK + kk)\n        scales = _load_scales(\n            scale_ptr,\n            _scale_offset(expert, gn[:, None], chunk * (BK // 32) + gk[None, :], 768, 192),\n            True,\n        )\n        groups = _scaled_group_dot(words, x, scales, table, BN, BK, LN, WN)\n        partitions = gl.sum(groups.reshape((BN, BK // 256, 8)), 2)\n        for q in gl.static_range(BK // 256):\n            idx = gl.full((BN, 1), q, gl.int32, partitions.type.layout)\n            acc += gl.convert_layout(gl.sum(gl.gather(partitions, idx, 1), 1), acc.type.layout)\n    acc_layout: gl.constexpr = gl.BlockedLayout([1], [64], [gl.num_warps()], [0])\n    projected = gl.convert_layout(acc, acc_layout).reshape((2, BN // 2)).trans()\n    gate, up = gl.split(gl.convert_layout(\n        projected, gl.BlockedLayout([1, 2], [64, 1], [gl.num_warps(), 1], [0, 1])\n    ))\n    result = _swiglu_bf16(gate, up)\n    channels = tile * (BN // 2) + gl.arange(0, BN // 2, layout=result.type.layout)\n    gl.store(activation_ptr + (token * 5 + slot) * 384 + channels, result)\n\n\n@gluon.jit\ndef _routed_w13_activation(\n    x_ptr, logits_ptr, bias_ptr, ids_ptr, weights_ptr, weight_ptr, scale_ptr, shared_partial_ptr, activation_ptr,\n    ROWS: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n):\n    # Diagonal routed CTA order; shared activation CTAs occupy the tail.\n    pid = gl.program_id(0).to(gl.uint32)\n    TILES: gl.constexpr = 768 // BN\n    if pid >= ROWS * 4 * TILES:\n        work = pid - ROWS * 4 * TILES\n        _finish_shared_activation(shared_partial_ptr, activation_ptr, work)\n    else:\n        tile = pid % TILES\n        entry = (pid // TILES + tile) % (ROWS * 4)\n        token, slot = entry % ROWS, entry // ROWS\n        _routed_w13_tile(\n            x_ptr, logits_ptr, bias_ptr, ids_ptr, weights_ptr, weight_ptr, scale_ptr, activation_ptr,\n            token, slot, tile, BN, BK, LN, WN,\n        )\n\n\n@gluon.jit\ndef _w2_projection(\n    x_ptr, weight_ptr, scale_ptr, expert, token, slot, coordinates, table,\n    K: gl.constexpr, N: gl.constexpr, BN: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n    BK: gl.constexpr,\n):\n    \"\"\"Project one expert and round to BF16 before applying its route weight.\"\"\"\n    word_offset, word_valid, kk, scale_offset = coordinates\n    # The uniform expert base stays scalar; the shuffle offset stays 32-bit.\n    expert_ptr = weight_ptr + expert.to(gl.uint64) * (N * K // 16)\n    words = gl.load(\n        expert_ptr + gl.max_contiguous(gl.multiple_of(word_offset, [1, 2]), [1, 2]), word_valid, other=0,\n    ).to(gl.uint64)\n    x = gl.load(x_ptr + (token * 5 + slot) * K + kk, kk < K, other=0)\n    scales = _load_scales(scale_ptr, scale_offset + expert.to(gl.uint32) * (N * BK // 32))\n    groups = _scaled_group_dot(words, x, scales, table, BN, BK, LN, WN)\n    return gl.sum(groups, 1).to(gl.bfloat16).to(gl.float32)\n\n\n@gluon.jit\ndef _combine_w2(\n    x_ptr, ids_ptr, weight_ptr, scale_ptr, weights_ptr, output_ptr,\n    K: gl.constexpr, N: gl.constexpr, BN: gl.constexpr, LN: gl.constexpr, WN: gl.constexpr,\n    BK: gl.constexpr,\n):\n    # Five projections share their geometry, but retain separate BF16 rounding.\n    tile, token = gl.program_id(0), gl.program_id(1)\n    word_layout: gl.constexpr = _nk_layout(2, LN, WN, gl.num_warps())\n    n = tile * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, word_layout))\n    # K = 384 in a BK = 512 tile: the words and activations past K read as zeros\n    word_k = gl.arange(0, BK // 16, layout=gl.SliceLayout(0, word_layout)) * 16\n    layout: gl.constexpr = _nk_layout(32, LN, WN, gl.num_warps())\n    kk = gl.arange(0, BK, layout=gl.SliceLayout(0, layout))\n    out_layout: gl.constexpr = gl.SliceLayout(1, layout)\n    combined = gl.full((BN,), 0.0, gl.float32, out_layout)\n    group_layout: gl.constexpr = _nk_layout(1, LN, WN, gl.num_warps())\n    gn = tile * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, group_layout))\n    gk = gl.arange(0, BK // 32, layout=gl.SliceLayout(0, group_layout))\n    zero = _uniform_u32(0)\n    word_offset = _packed_offset(zero, n[:, None], word_k[None, :], N, K // 2) // 8\n    word_valid = (word_k[None, :] < K) & (n[:, None] >= 0)\n    scale_offset = _scale_offset(zero, gn[:, None], gk[None, :], N, BK // 32)\n    coordinates = (word_offset, word_valid, kk, scale_offset)\n    table = _make_pair_table()\n    route_ids = ()\n    route_weights = ()\n    for slot in gl.static_range(4):\n        route_ids += (gl.load(ids_ptr + token * 4 + slot),)\n        route_weights += (gl.load(weights_ptr + token * 4 + slot),)\n    for slot in gl.static_range(4):\n        result = _w2_projection(\n            x_ptr, weight_ptr, scale_ptr, route_ids[slot], token, slot, coordinates, table,\n            K, N, BN, LN, WN, BK,\n        )\n        combined += gl.convert_layout(result, out_layout) * route_weights[slot]\n    result = _w2_projection(\n        x_ptr, weight_ptr, scale_ptr, _uniform_u32(128), token, 4, coordinates, table,\n        K, N, BN, LN, WN, BK,\n    )\n    combined += gl.convert_layout(result, out_layout)\n    out_n = tile * BN + gl.arange(0, BN, layout=out_layout)\n    gl.store(output_ptr + token * N + out_n, combined.to(gl.bfloat16))\n\n\ndef m3_mxfp4_moe(\n    hidden: torch.Tensor,\n    router_weight: torch.Tensor,\n    correction_bias: torch.Tensor,\n    w13: torch.Tensor,\n    w2: torch.Tensor,\n    w13_scales: torch.Tensor,\n    w2_scales: torch.Tensor,\n    *,\n    out: torch.Tensor,\n) -> torch.Tensor:\n    \"\"\"Return the BF16 [M, 6144] TP-local routed plus shared-expert output.\"\"\"\n    assert hidden.ndim == 2 and hidden.shape[1] == 6144 and (0 < hidden.shape[0] <= 8)\n    assert hidden.dtype is torch.bfloat16 and hidden.is_contiguous()\n    assert router_weight.shape == (128, 6144) and router_weight.dtype is torch.float32\n    assert correction_bias.shape == (128,) and correction_bias.dtype is torch.float32\n    intermediate = 384\n    assert w13.shape == (129, 2 * intermediate, 3072) and w2.shape == (129, 6144, intermediate // 2)\n    assert w13_scales.shape == (129, 2 * intermediate, 192)\n    # vLLM pads the 12 scale groups of a w2 row to 16\n    assert w2_scales.shape == (129, 6144, 16)\n    tensors = (router_weight, correction_bias, w13, w2, w13_scales, w2_scales)\n    assert all((t.device == hidden.device and t.is_contiguous() for t in tensors))\n    fp4_dtype = getattr(torch, \"float4_e2m1fn_x2\", torch.uint8)\n    assert w13.dtype is w2.dtype is fp4_dtype\n    assert w13_scales.dtype is w2_scales.dtype is torch.uint8\n    w13_words = w13.view(torch.uint8).view(torch.int64)\n    w2_words = w2.view(torch.uint8).view(torch.int64)\n    rows = hidden.shape[0]\n    logits = torch.empty((rows, 3, 128), device=hidden.device, dtype=torch.float32)\n    ids = torch.empty((rows, 4), device=hidden.device, dtype=torch.int32)\n    weights = torch.empty((rows, 4), device=hidden.device, dtype=torch.float32)\n    activation = torch.empty((rows * 5, intermediate), device=hidden.device, dtype=torch.bfloat16)\n    output = out\n    shared_partial = torch.empty((rows, 24, 2 * intermediate), device=hidden.device, dtype=torch.float32)\n    shared_bn, shared_bk = 32, 256\n    routed_bn, routed_bk = 32, 1024\n    w2_bn = 32\n    # Stage 1: independent router and shared-expert W13 partitions.\n    _router_shared_w13[128 * 3 + (768 // shared_bn) * (6144 // shared_bk),](\n        hidden, router_weight, logits, w13_words, w13_scales,\n        shared_partial, rows, shared_bn, shared_bk, num_warps=4, waves_per_eu=8,\n    )\n    # Stage 2: routed W13 and all expert activation boundaries.\n    _routed_w13_activation[rows * 4 * (768 // routed_bn) + rows * 3,](\n        hidden, logits, correction_bias, ids, weights, w13_words, w13_scales,\n        shared_partial, activation, rows, routed_bn, routed_bk, 4, 8, num_warps=8,\n    )\n    # Stage 3: five separately rounded W2 projections, combined in slot order.\n    _combine_w2[6144 // w2_bn, rows](\n        activation, ids, w2_words, w2_scales, weights, output,\n        intermediate, 6144, w2_bn, 8, 4, 512, num_warps=4, waves_per_eu=8,\n    )\n    return output\n\n\ndef run(\n    *,\n    hidden_states,\n    router_weight,\n    correction_bias,\n    w1,\n    w1_scale,\n    w2,\n    w2_scale,\n    topk,\n    routed_scaling_factor,\n    swiglu_limit,\n    out_dtype,\n    out,\n):\n    \"\"\"minimax_m3_mxfp4_moe's call: the top 4, the routed scale 2.0 and the SwiGLU clamp 7 this kernel computes\n    with; the fp4 weights in torch's fp4 dtype and the e8m0 scales as bytes, views of the caller's tensors.\"\"\"\n    assert topk == 4 and routed_scaling_factor == 2.0 and swiglu_limit == 7.0\n    fp4 = getattr(torch, \"float4_e2m1fn_x2\", torch.uint8)\n    m3_mxfp4_moe(\n        hidden_states,\n        router_weight,\n        correction_bias,\n        w1.view(fp4),\n        w2.view(fp4),\n        w1_scale.view(torch.uint8),\n        w2_scale.view(torch.uint8),\n        out=out,\n    )\n"
+      }
+    ]
+  }
+}

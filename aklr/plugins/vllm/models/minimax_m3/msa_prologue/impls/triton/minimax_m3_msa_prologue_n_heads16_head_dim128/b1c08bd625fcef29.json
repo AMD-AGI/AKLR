@@ -1,0 +1,289 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_msa_prologue_n_heads16_head_dim128",
+  "contract_id": "minimax_m3_msa_prologue@1.0",
+  "description": "MiniMax-M3's MSA prologue (MiniMaxM3SparseAttention.forward's AITER path): row r of qkv holds n_heads query heads, then the key, the value, the index query and the index key, head_dim wide each. Each query head, the key, the index query and the index key is Gemma RMS-normed in float32 (x * rsqrt(mean(x^2) + eps) * (1 + weight), its own weight), then its first 64 features NeoX-rotated by the row's position p = positions[r]: features i and i + 32 (i < 32) by cos = cos_sin_cache[p, i] and sin = cos_sin_cache[p, 32 + i], the rest unrotated; each is rounded once to bf16. q and index_q take the queries; index_q is the bf16 index query in e4m3 at unit scale. The key and the value (qkv's, unnormed) go to the KV cache in e4m3, each its bf16 divided by its scale (k_scale, v_scale): slot s = slot_mapping[r] (vLLM's page-16 slot) is token t = s % 256 of block b = s // 256, t < 128; the key goes to kv_cache[b, 0], its bytes as [page, head_dim // 16, 16, 16], at [t // 16, d // 16, t % 16, d % 16], the value to kv_cache[b, 1], its bytes as [page, head_dim, 16], at [t // 16, d, t % 16]. The index key goes to index_k_cache[j // 128, j % 128] in e4m3 at unit scale, j = index_slot_mapping[r]. A negative slot writes nothing. An e4m3 conversion rounds to nearest even, and a magnitude above 464 becomes NaN (AITER's conversion does not saturate). Every other cache entry keeps its value.",
+  "op_type": "msa_prologue",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, padding rows included."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank: MiniMax-M3's 64 over the TP size."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Width of a query, key, value and index head."
+    },
+    "qkv_width": {
+      "type": "const",
+      "value": 2560,
+      "description": "A row of the fused projection: the query heads, the key, the value, the index query and the index key."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary table: positions it covers."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "128-token blocks of the KV cache, each a block of keys and one of values."
+    },
+    "n_index_blocks": {
+      "type": "var",
+      "description": "128-token blocks of the index cache."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "qkv": {
+      "shape": [
+        "n_tokens",
+        "qkv_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's fused projection: the query heads, the key, the value, the index query and key."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The query heads' norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The key's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "index_q_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index query's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "index_k_norm_weight": {
+      "shape": [
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index key's norm's weight: the Gemma RMSNorm scales by 1 + weight."
+    },
+    "cos_sin_cache": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary table: a position's 32 cosines, then its sines."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each row's position."
+    },
+    "slot_mapping": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "half_run_slots",
+        "hi": "n_blocks * 256 - 1",
+        "run": 128
+      },
+      "description": "Each row's KV-cache slot in 16-token pages (vLLM's page-16 slot mapping: a block's keys, then its values, are its pages); negative: none. Drawn distinct, among the key pages, as vLLM's are."
+    },
+    "index_slot_mapping": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_index_blocks * 128 - 1",
+        "distinct": true
+      },
+      "description": "Each row's index-cache slot (vLLM's index cache group); negative: none. Drawn distinct."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_blocks",
+        2,
+        128,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The KV cache (vLLM's, its blocks' keys then values, AITER's shuffled page-16 layout): a block's keys 16 tokens a page, 16 features at a time; its values 16 tokens a page, a feature's together."
+    },
+    "index_k_cache": {
+      "shape": [
+        "n_index_blocks",
+        128,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index keys, 128 tokens a block."
+    },
+    "k_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The key's quantization scale: the cache holds key / k_scale."
+    },
+    "v_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "The value's quantization scale: the cache holds value / v_scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The RMSNorms' epsilon (MiniMax-M3's rms_norm_eps)."
+    }
+  },
+  "outputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's query heads, normed and RoPE'd."
+    },
+    "index_q": {
+      "shape": [
+        "n_tokens",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each row's index query, normed and RoPE'd, in the index cache's e4m3."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_positions": 196608,
+        "n_blocks": 4608,
+        "n_index_blocks": 4608
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MiniMax-M3's MSA prologue at 1024 to 8192 prefill rows.\nOne TP4 rank of MiniMax-M3 (16 query heads, one KV head and one index head, 128 wide) on vLLM's AITER sparse\nattend: each query head, the key, the index query and the index key Gemma RMS-normed and NeoX-rotated (64 features),\nrounded to bf16; the key and the value written to the fp8 KV cache in AITER's shuffled page-16 layout at their static\nscales, the index key to the fp8 index cache and the index query to an fp8 buffer, both at unit scale (vLLM's\nindexer_kv_dtype fp8). An e4m3 conversion turns a magnitude above 464 into NaN, as AITER's does.\n\nPorted from artemis src/kernel_packs/gfx950/minimax_m3/tp4/sparse_attention_prologue/sparse_norm_rope_cache_prefill_m1024_8192.py (origin/main ba940659), its index cache and index query bf16 there.\n\nKernel notes: MI355 sparse attention prologue: one launch, no scratch or cross-call state.\n\nEach token has 16 query heads and four auxiliary heads (K, V, index Q/K).\nQueries use coalesced BF16 traffic; auxiliary workers insert directly into the\nnative page-16 FP8 K/V and block-128 BF16 index caches. _TUNING selects complete\nworker/layout recipes, keeping dispatch separate from normalization and RoPE.\nAll positions, slots, weights, and descales are loaded on every invocation.\n\nModification map:\n  _TUNING / _assign_worker: launch order and token striping.\n  _query_layouts / _transpose_queries: coalescing and native lane exchanges.\n  _sum_squares / _rope_pairs: FP32 math, then exactly one BF16 rounding.\n  _write_auxiliary / _store_kv: replay-live slots and native cache addressing.\n\"\"\"\nfrom typing import NamedTuple\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _unit_fp8(value):\n    \"\"\"An index query or key in vLLM's fp8 index cache: its bf16 value in e4m3 at unit scale, a magnitude above 464\n    NaN (e4m3fn does not saturate, as AITER's conversion).\"\"\"\n    value = value.to(gl.float32)\n    return gl.where(gl.abs(value) > 464.0, float(\"nan\"), value)\n\n\n_AUX_LAYOUT = gl.BlockedLayout([1, 1], [1, 64], [1, 1], [1, 0])\n_AUX_COMPUTE_LAYOUT = gl.BlockedLayout([1, 2], [4, 16], [1, 1], [1, 0])\n\n\nclass _Buffers(NamedTuple):\n    qkv: torch.Tensor\n    q_weight: torch.Tensor\n    k_weight: torch.Tensor\n    rope: torch.Tensor\n    positions: torch.Tensor\n    iq_weight: torch.Tensor | None\n    ik_weight: torch.Tensor | None\n    slots: torch.Tensor\n    index_slots: torch.Tensor | None\n    k_cache: torch.Tensor\n    v_cache: torch.Tensor\n    index_cache: torch.Tensor | None\n    q_out: torch.Tensor\n    iq_out: torch.Tensor | None\n    k_scale: torch.Tensor\n    v_scale: torch.Tensor\n\n\nclass _Tuning(NamedTuple):\n    \"\"\"Independent launch controls; query names select complete layout recipes.\n\n    workers: fused, paired (QQCC), query-first (QC), cache-first (CQ), or planes.\n    query: packed[-fma], direct, shuffle-in, lds, or shuffle-out. See _query_layouts.\n    aux_wave: whole-wave head reductions; otherwise four heads share a wave.\n    \"\"\"\n    max_tokens: int\n    workers: str\n    stripes: int\n    query: str\n    waves: int\n    scheduler: str = \"max-ilp\"\n    early_position: bool = False\n    grouped_offsets: bool = False\n    aux_wave: bool = False\n    stream_queries: bool = False\n    prefetch_wave: bool = False\n    temporal_index: bool = False\n\n\n_TUNING = (\n    _Tuning(1536, \"paired\", 2, \"packed\", 6, aux_wave=True, temporal_index=True),\n    _Tuning(2048, \"cache-first\", 16, \"packed-fma\", 6,\n            early_position=True, grouped_offsets=True),\n    _Tuning(4096, \"query-first\", 4, \"direct\", 6, early_position=True, aux_wave=True),\n    _Tuning(5632, \"fused\", 16, \"shuffle-in\", 0, early_position=True),\n    _Tuning(6656, \"fused\", 8, \"lds\", 8, grouped_offsets=True),\n    _Tuning(7680, \"planes\", 1, \"shuffle-in\", 7, \"\",\n            grouped_offsets=True, stream_queries=True),\n    _Tuning(32768, \"fused\", 1, \"shuffle-out\", 8, \"\",\n            grouped_offsets=True, stream_queries=True, prefetch_wave=True),\n)\n\n\n@gluon.jit\ndef _query_layouts(STYLE: gl.constexpr):\n    # Recipes (all compute with 16 lanes per head):\n    # packed[-fma]  -- two heads/register group, folded weight/RoPE factors.\n    # direct        -- one head/register group, identical I/O/compute layouts.\n    # lds           -- full-wave I/O with compiler-managed transposes.\n    # shuffle-in/out -- replace that transpose with packed native exchanges.\n    packed: gl.constexpr = STYLE == \"packed\" or STYLE == \"packed-fma\"\n    pack: gl.constexpr = 2 if packed else 1\n    lanes: gl.constexpr = 16 if packed or STYLE == \"direct\" else 64\n    memory: gl.constexpr = gl.BlockedLayout([pack, 2], [64 // lanes, lanes], [1, 1], [1, 0])\n    compute: gl.constexpr = gl.BlockedLayout([pack, 2], [4, 16], [1, 1], [1, 0])\n    return memory, compute\n\n\n@gluon.jit\ndef _quarters(x):\n    # Consecutive 32-column quarters: the first two form RoPE pairs; the\n    # last two pass through. Quarters must be register-local: whole-wave\n    # auxiliary heads instead use _rotate_wave for their cross-lane pair.\n    even, odd = gl.split(x.reshape((x.shape[0], 2, 2, 32)).permute((0, 3, 1, 2)))\n    x0, x2 = gl.split(even)\n    x1, x3 = gl.split(odd)\n    return x0, x1, x2, x3\n\n\n@gluon.jit\ndef _transpose_queries(x, destination: gl.constexpr):\n    # Split the two lane/register exchanges so CDNA4 can lower each to a\n    # native packed-BF16 permlane swap, without staging through LDS.\n    middle: gl.constexpr = gl.DistributedLinearLayout(\n        [[0, 1], [1, 0], [0, 64], [4, 0], [8, 0]],\n        [[0, 2], [0, 4], [0, 8], [0, 16], [0, 32], [2, 0]],\n        [], [], [16, 128])\n    x = gl.convert_layout(x, middle)\n    x = gl.inline_asm_elementwise(\"\", constraints=\"=v,0\", args=[x],\n                                  dtype=gl.bfloat16, is_pure=True, pack=2)\n    return gl.convert_layout(x, destination)\n\n\n@gluon.jit\ndef _sum_squares(x, CHAINED: gl.constexpr):\n    if CHAINED:\n        # Four register-local quarters accumulate with FP32 FMAs before the\n        # lane reduction. This shortens live ranges without narrowing values.\n        x0, x1, x2, x3 = _quarters(x)\n        partial = gl.fma(x0, x0, gl.fma(x2, x2, gl.fma(x1, x1, x3 * x3)))\n        return gl.convert_layout(gl.sum(partial, 1), gl.SliceLayout(1, x.type.layout))\n    return gl.sum(x * x, 1)\n\n\n@gluon.jit\ndef _rms_norm(x, weight, EPS: gl.constexpr, CHAINED: gl.constexpr = False):\n    norm = x * gl.rsqrt(_sum_squares(x, CHAINED)[:, None] / 128.0 + EPS)\n    # Packed queries defer the affine factor to the shared RoPE coefficients.\n    return norm if weight is None else norm * (1.0 + weight)\n\n\n@gluon.jit\ndef _projection_ptr(ptr, token, head, col, WIDTH: gl.constexpr, GROUPED: gl.constexpr):\n    # Grouping keeps head/column offsets together before pointer addition.\n    # Equivalent addresses, but different address-generation instruction order.\n    if GROUPED:\n        return ptr + token * WIDTH + (head[:, None] * 128 + col[None, :])\n    return ptr + token * WIDTH + head[:, None] * 128 + col[None, :]\n\n\n@gluon.jit\ndef _load_rope(io, token, col, ROPE_INDEX: gl.constexpr, position=None):\n    if position is None:\n        position = gl.load(io.positions + token)\n    position = position.to(ROPE_INDEX)\n    cosine = gl.load(io.rope + position * 64 + col).to(gl.float32)\n    sine = gl.load(io.rope + position * 64 + 32 + col).to(gl.float32)\n    return cosine, sine\n\n\n@gluon.jit\ndef _rope_pairs(norm, cosine, sine, EARLY_ROUND: gl.constexpr, weight=None):\n    heads: gl.constexpr = norm.shape[0]\n    n0, n1, n2, n3 = _quarters(norm)\n    cosine = gl.convert_layout(cosine, n0.type.layout)\n    sine = gl.convert_layout(sine, n0.type.layout)\n    if weight is None:\n        r0 = n0 * cosine - n1 * sine\n        r1 = n1 * cosine + n0 * sine\n    else:\n        # Factor weights into the coefficients once for all 16 query heads.\n        # Broadcast first to give the quarters a concrete head layout.\n        weight = weight + gl.full((heads, 128), 0, gl.float32, norm.type.layout)\n        w0, w1, w2, w3 = _quarters(weight)\n        w0 = gl.convert_layout(w0, n0.type.layout)\n        w1 = gl.convert_layout(w1, n0.type.layout)\n        w2 = gl.convert_layout(w2, n0.type.layout)\n        w3 = gl.convert_layout(w3, n0.type.layout)\n        r0 = n0 * (w0 * cosine) - n1 * (w1 * sine)\n        r1 = n1 * (w1 * cosine) + n0 * (w0 * sine)\n        n2, n3 = n2 * w2, n3 * w3\n    if EARLY_ROUND:\n        # All arithmetic is finished; narrowing before the join reduces\n        # live registers without moving the BF16 rounding boundary.\n        r0, r1 = r0.to(gl.bfloat16), r1.to(gl.bfloat16)\n        n2, n3 = n2.to(gl.bfloat16), n3.to(gl.bfloat16)\n    pairs = gl.join(gl.join(r0, n2), gl.join(r1, n3))\n    return pairs.permute((0, 2, 3, 1)).reshape((heads, 128)).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _rotate_wave(norm, cosine, sine, col):\n    partner = gl.inline_asm_elementwise(\n        \"s_nop 1\\nv_permlane32_swap_b32 $0, $0\", constraints=\"=v,0\",\n        args=[norm], dtype=gl.float32, is_pure=True, pack=1)\n    rotated = gl.where(col < 32, norm * cosine - partner * sine,\n                       norm * cosine + partner * sine)\n    return gl.where(col < 64, rotated, norm).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _load_slot(ptr, token, SLOT32: gl.constexpr):\n    slot = gl.load(ptr + token)\n    # Test the signed int64 sentinel before narrowing the address arithmetic.\n    valid = slot >= 0\n    return (slot.to(gl.int32) if SLOT32 else slot), valid\n\n\n@gluon.jit\ndef _fp8_range(value):\n    # Preserve E4M3FN overflow-to-NaN, including its finite tie at 464.\n    return gl.where(gl.abs(value) > 464.0, float(\"nan\"), value)\n\n\n@gluon.jit\ndef _store_index(io, token, slot, valid, result, head, col, TEMPORAL: gl.constexpr = False):\n    cols = head[:, None] * 0 + col[None, :]\n    result = _unit_fp8(result)\n    gl.store(io.iq_out + token * 128 + cols, result, head[:, None] == 2,\n             cache_modifier=\"\" if TEMPORAL else \".cs\")\n    gl.store(io.index_cache + slot * 128 + cols, result,\n             (head[:, None] == 3) & valid, cache_modifier=\"\" if TEMPORAL else \".cs\")\n\n\n@gluon.jit\ndef _store_kv(io, slot, valid, quant, head, col):\n    koff = col[None, :] // 16 * 256 + (slot & 15) * 16 + col[None, :] % 16\n    voff = col[None, :] * 16 + (slot & 15)\n    kp = io.k_cache + (slot >> 4) * 2048 + koff\n    vp = io.v_cache + (slot >> 4) * 2048 + voff\n    gl.store(kp + head[:, None] * 0, quant, (head[:, None] == 0) & valid)\n    gl.store(vp + head[:, None] * 0, quant, (head[:, None] == 1) & valid)\n\n\n@gluon.jit\ndef _write_queries(io, token, EPS: gl.constexpr, P: gl.constexpr,\n                   ROPE_INDEX: gl.constexpr, position=None):\n    memory: gl.constexpr = _query_layouts(P.query)[0]\n    compute: gl.constexpr = _query_layouts(P.query)[1]\n    fold_weight: gl.constexpr = P.query == \"packed\" or P.query == \"packed-fma\"\n    chained: gl.constexpr = P.query == \"packed-fma\"\n    head = gl.arange(0, 16, layout=gl.SliceLayout(1, memory))\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, memory))\n    if P.workers != \"fused\" and P.early_position:\n        position = gl.load(io.positions + token).to(ROPE_INDEX)\n    x = gl.load(_projection_ptr(io.qkv, token, head, col, 2560, P.grouped_offsets),\n                cache_modifier=\".cg\" if P.stream_queries else \"\")\n    if P.query == \"shuffle-in\":\n        x = _transpose_queries(x, compute).to(gl.float32)\n    else:\n        x = gl.convert_layout(x, compute).to(gl.float32)\n    cc = gl.arange(0, 128, layout=gl.SliceLayout(0, compute))\n    weight = gl.load(io.q_weight + cc).to(gl.float32)\n    norm = _rms_norm(x, None if fold_weight else weight[None, :], EPS, chained)\n    if P.workers != \"fused\":\n        rc = gl.arange(0, 32, layout=gl.SliceLayout(0, compute))\n    else:\n        n0, _, _, _ = _quarters(norm)\n        rc = gl.arange(0, 32, layout=gl.SliceLayout(0, n0.type.layout))\n    cosine, sine = _load_rope(io, token, rc, ROPE_INDEX, position)\n    result = _rope_pairs(norm, cosine[None, :], sine[None, :], P.workers == \"fused\",\n                         (1.0 + weight)[None, :] if fold_weight else None)\n    if P.query == \"shuffle-out\":\n        result = _transpose_queries(result, memory)\n    else:\n        result = gl.convert_layout(result, memory)\n    gl.store(_projection_ptr(io.q_out, token, head, col, 2048, P.grouped_offsets), result,\n             cache_modifier=\".cs\")\n    if P.workers == \"fused\":\n        # The table itself is BF16, so retaining coefficients in BF16 is\n        # lossless. Fused auxiliary work consumes them within this invocation.\n        return cosine.to(gl.bfloat16), sine.to(gl.bfloat16)\n\n\n@gluon.jit\ndef _write_auxiliary(io, token, raw, position, INDEX: gl.constexpr, EPS: gl.constexpr,\n                     P: gl.constexpr, SLOT32: gl.constexpr, ROPE_INDEX: gl.constexpr,\n                     rope=None):\n    compute: gl.constexpr = _AUX_LAYOUT if P.aux_wave else _AUX_COMPUTE_LAYOUT\n    head = gl.arange(0, 4 if INDEX else 2, layout=gl.SliceLayout(1, compute))\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, compute))\n    if P.workers != \"fused\":\n        position = gl.load(io.positions + token).to(ROPE_INDEX)\n    slot, valid = _load_slot(io.slots, token, SLOT32)\n    ks, vs = gl.load(io.k_scale), gl.load(io.v_scale)\n    if INDEX:\n        index_slot, index_valid = _load_slot(io.index_slots, token, SLOT32)\n    if raw is None:\n        raw = gl.load(_projection_ptr(io.qkv, token, head + 16, col, 2560, P.grouped_offsets))\n    value = gl.convert_layout(raw, compute).to(gl.float32)\n    wp = io.k_weight + head[:, None] * 0 + col[None, :]\n    if INDEX:\n        wp = gl.where(head[:, None] == 2, io.iq_weight + col[None, :], wp)\n        wp = gl.where(head[:, None] == 3, io.ik_weight + col[None, :], wp)\n    weight = gl.load(wp).to(gl.float32)\n    if not P.aux_wave:\n        rc = gl.arange(0, 32, layout=gl.SliceLayout(0, compute))\n        if rope is None:\n            cosine, sine = _load_rope(io, token, rc, ROPE_INDEX, position)\n        else:\n            cosine = gl.convert_layout(rope[0], rc.type.layout).to(gl.float32)\n            sine = gl.convert_layout(rope[1], rc.type.layout).to(gl.float32)\n        result = _rope_pairs(_rms_norm(value, weight, EPS), cosine[None, :], sine[None, :], True)\n    else:\n        cosine, sine = _load_rope(io, token, col % 32, ROPE_INDEX, position)\n        result = _rotate_wave(_rms_norm(value, weight, EPS), cosine[None, :],\n                               sine[None, :], col[None, :])\n    result = gl.convert_layout(result, _AUX_LAYOUT)\n    # Keep V in BF16 across normalization and layout conversion.\n    value = gl.convert_layout(raw, _AUX_LAYOUT).to(gl.float32)\n    head = gl.arange(0, 4 if INDEX else 2, layout=gl.SliceLayout(1, _AUX_LAYOUT))\n    col = gl.arange(0, 128, layout=gl.SliceLayout(0, _AUX_LAYOUT))\n    if INDEX and P.workers == \"fused\":\n        _store_index(io, token, index_slot, index_valid, result, head, col, P.temporal_index)\n    # K rounds through BF16; V bypasses normalization and RoPE.\n    quant = gl.where(head[:, None] == 1, value, result.to(gl.float32))\n    if (ks != 1.0) | (vs != 1.0):\n        quant = gl.div_rn(quant, gl.where(head[:, None] == 0, ks, vs))\n    _store_kv(io, slot, valid, _fp8_range(quant), head, col)\n    if INDEX and P.workers != \"fused\":\n        _store_index(io, token, index_slot, index_valid, result, head, col, P.temporal_index)\n\n\n@gluon.jit\ndef _assign_worker(M: gl.constexpr, P: gl.constexpr):\n    # Every recipe visits each token exactly once per required worker kind.\n    # Striping is a permutation, including uneven stripe lengths and tails.\n    pid = gl.program_id(0).to(gl.uint32)\n    if P.workers == \"planes\":\n        tid, query = pid, gl.program_id(1) == 0\n    elif P.workers == \"paired\":\n        tid, query = pid // 4 * 2 + pid % 2, pid // 2 % 2 == 0\n        if M % 2:\n            tail = pid >= 2 * (M // 2 * 2)\n            tid = gl.where(tail, pid // 2, tid)\n            query = gl.where(tail, pid % 2 == 0, query)\n    elif P.workers != \"fused\":\n        tid = pid // 2\n        query = pid % 2 == (1 if P.workers == \"cache-first\" else 0)\n    else:\n        tid, query = pid, True\n    stripe = tid % P.stripes\n    token = stripe * (M // P.stripes) + gl.minimum(stripe, M % P.stripes) + tid // P.stripes\n    return token, query\n\n\n@gluon.jit\ndef _prologue(io, M: gl.constexpr, INDEX: gl.constexpr, EPS: gl.constexpr,\n              P: gl.constexpr, SLOT32: gl.constexpr, ROPE_INDEX: gl.constexpr):\n    token, query = _assign_worker(M, P)\n    if P.workers != \"fused\":\n        if query:\n            _write_queries(io, token, EPS, P, ROPE_INDEX)\n        else:\n            _write_auxiliary(io, token, None, None, INDEX, EPS, P, SLOT32, ROPE_INDEX)\n    else:\n        # Prefetch auxiliary inputs across query work, then reuse its RoPE.\n        position = gl.load(io.positions + token) if P.early_position else None\n        memory: gl.constexpr = _AUX_LAYOUT if P.prefetch_wave else _AUX_COMPUTE_LAYOUT\n        head = gl.arange(0, 4 if INDEX else 2, layout=gl.SliceLayout(1, memory))\n        col = gl.arange(0, 128, layout=gl.SliceLayout(0, memory))\n        raw = gl.load(_projection_ptr(io.qkv, token, head + 16, col, 2560, P.grouped_offsets))\n        rope = _write_queries(io, token, EPS, P, ROPE_INDEX, position)\n        _write_auxiliary(io, token, raw, position, INDEX, EPS, P, SLOT32, ROPE_INDEX, rope)\n\n\ndef sparse_attention_prologue(\n    qkv: torch.Tensor,\n    q_norm_weight: torch.Tensor,\n    k_norm_weight: torch.Tensor,\n    cos_sin_cache: torch.Tensor,\n    positions: torch.Tensor,\n    num_heads: int,\n    num_kv_heads: int,\n    rotary_dim: int,\n    eps: float,\n    slot_mapping: torch.Tensor,\n    kv_cache_k: torch.Tensor,\n    kv_cache_v: torch.Tensor,\n    q_out: torch.Tensor,\n    kv_cache_dtype: str,\n    k_scale: torch.Tensor | None = None,\n    v_scale: torch.Tensor | None = None,\n    index_q_norm_weight: torch.Tensor | None = None,\n    index_k_norm_weight: torch.Tensor | None = None,\n    num_index_heads: int = 0,\n    index_cache: torch.Tensor | None = None,\n    index_q_out: torch.Tensor | None = None,\n    index_slot_mapping: torch.Tensor | None = None,\n    skip_index_branch: bool = False,\n) -> None:\n    \"\"\"Normalize/rotate packed BF16 heads and insert into preallocated caches.\"\"\"\n    if index_slot_mapping is None:\n        index_slot_mapping = slot_mapping\n    m = qkv.shape[0]\n    policy = next(p for p in _TUNING if m <= p.max_tokens)\n    index = not skip_index_branch\n    # Address width is metadata-only. Large-tier scheduling was tuned with\n    # int64 offsets; all narrower tiers still guard actual storage extents.\n    rope_index = gl.int32 if m <= 7680 and cos_sin_cache.numel() < 2**31 else gl.int64\n    slot32 = m <= 7680 and all(t.numel() < 2**31 for t in (kv_cache_k, kv_cache_v))\n    slot32 = slot32 and (not index or index_cache.numel() < 2**31)\n    io = _Buffers(\n        qkv, q_norm_weight, k_norm_weight, cos_sin_cache, positions,\n        index_q_norm_weight, index_k_norm_weight, slot_mapping, index_slot_mapping,\n        kv_cache_k, kv_cache_v, index_cache, q_out, index_q_out, k_scale, v_scale,\n    )\n    schedule = ([\"amdgpu-sched-strategy\", policy.scheduler],) if policy.scheduler else ()\n    grid = (m, 2) if policy.workers == \"planes\" else (m * (2 if policy.workers != \"fused\" else 1),)\n    _prologue[grid](\n        io, M=m, INDEX=index, EPS=eps, P=policy, SLOT32=slot32, ROPE_INDEX=rope_index,\n        num_warps=1, waves_per_eu=policy.waves, enable_fp_fusion=True,\n        llvm_fn_attrs=schedule,\n    )\n\n\ndef run(*, qkv, q_norm_weight, k_norm_weight, index_q_norm_weight, index_k_norm_weight, cos_sin_cache, positions,\n        slot_mapping, index_slot_mapping, kv_cache, index_k_cache, k_scale, v_scale, q, eps, index_q):\n    \"\"\"minimax_m3_msa_prologue's call: AITER's key and value views of kv_cache (16-token pages, a block's 8 value\n    pages after its 8 key pages); q and index_q are the caller's.\"\"\"\n    pages = kv_cache.shape[0] * 16\n    key_view = kv_cache.view(pages, 1, 8, 16, 16)\n    value_view = kv_cache.view(pages, 1, 1, 128, 16)[8:]\n    sparse_attention_prologue(\n        qkv, q_norm_weight, k_norm_weight, cos_sin_cache, positions, q.shape[1], 1, 64, eps, slot_mapping,\n        key_view, value_view, q, \"fp8\", k_scale, v_scale, index_q_norm_weight, index_k_norm_weight, 1,\n        index_k_cache, index_q, index_slot_mapping,\n    )\n"
+      }
+    ]
+  }
+}

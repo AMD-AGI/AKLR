@@ -588,6 +588,37 @@ class LeadingFiniteDistribution(Distribution):
         return bool(decoded.isfinite().all() & (padding == 0).all())
 
 
+class HalfRunSlotsDistribution(Distribution):
+    """Distinct integers in [0, hi], each in the first ``run`` of its ``2 * run``: the slots of
+    a cache whose blocks hold one side's ``run`` tokens and then the other's (a page-16 slot
+    mapping of a KV cache with keys and values in one block). Drawn as distinct slots of the
+    first halves, uniformly."""
+
+    kind: Literal["half_run_slots"] = "half_run_slots"
+    hi: str | int
+    run: int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=0, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        span = (self.hi + 1) // (2 * self.run) * self.run + min((self.hi + 1) % (2 * self.run), self.run)
+        if math.prod(shape) > span:
+            raise ValueError(f"{math.prod(shape)} distinct slots of {span}")
+        drawn = IntRangeDistribution(lo=0, hi=span - 1, distinct=True).sample(
+            (math.prod(shape),), DType.INT64, generator
+        )
+        slots = drawn // self.run * (2 * self.run) + drawn % self.run
+        return slots.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        flat = tensor.reshape(-1)
+        if not bool(((flat >= 0) & (flat <= self.hi) & (flat % (2 * self.run) < self.run)).all()):
+            return False
+        return flat.unique().numel() == flat.numel()
+
+
 class DrawnIntRangeDistribution(Distribution):
     """Integers in [lo, hi]; drawn uniformly in [draw_lo, draw_hi], the part of the range a
     benchmark times (a context's long rows, where every length up to the table's is valid)."""
@@ -820,6 +851,92 @@ class VerifyBatchDistribution(Distribution):
 _PAYLOAD_BYTES, _CODES, _SCALE_BYTES, _EXPONENTS = 576, 448, 8, 7
 
 
+class PagedStepRowsDistribution(Distribution):
+    """One field of a step's rows over paged requests, as vLLM's attention metadata holds them: ``rows`` rows over
+    ``requests`` requests, request b holding rows query_start[b] .. query_start[b + 1] - 1, its last tokens, and
+    the cache in ``n_blocks`` blocks of ``block_size`` tokens, each request's through its row of a ``max_blocks``
+    column block table.
+
+    ``query_start`` the requests' row boundaries, ``seq_lens`` each request's tokens, its rows included,
+    ``positions`` each row's position (seq_lens[b] - rows of b + its index in b), ``slot_mapping`` each row's cache
+    slot, block_table[b, p // block_size] * block_size + p % block_size, and ``block_table`` each request's block
+    of each column. Any values in range (slot -1: a row vLLM writes nowhere). Drawn the same for every field of a
+    shape, without the generator, so the tensors of a call agree: the rows split as evenly as they go, the first
+    requests one more, at most ``max_query_len`` a request; each request's context its share of the cache, at most
+    the table's columns, ending within its last 1024 tokens; its context blocks its own, of a fixed permutation of
+    the cache's, the columns past them any blocks."""
+
+    kind: Literal["paged_step_rows"] = "paged_step_rows"
+    field: Literal["query_start", "seq_lens", "positions", "slot_mapping", "block_table"]
+    requests: str | int
+    rows: str | int
+    max_query_len: str | int
+    block_size: str | int
+    n_blocks: str | int
+    max_blocks: str | int
+    expr_fields = ("requests", "rows", "max_query_len", "block_size", "n_blocks", "max_blocks")
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def _draw(self):
+        """(query_start, seq_lens, block_table) on the host, the same for every field."""
+        import torch
+
+        requests, rows, bs = self.requests, self.rows, self.block_size
+        if not requests <= rows <= requests * self.max_query_len:
+            raise ValueError(f"{rows} rows over {requests} requests of at most {self.max_query_len}")
+        context = min(self.max_blocks, self.n_blocks // requests)
+        if context * bs < self.max_query_len:
+            raise ValueError(f"{self.n_blocks} blocks of {bs} hold no context for {requests} requests")
+        counts = [rows // requests + (b < rows % requests) for b in range(requests)]
+        starts = torch.tensor([0, *counts], device="cpu").cumsum(0)
+        g = torch.Generator(device="cpu").manual_seed(self.n_blocks * 65537 + rows)
+        seq = [
+            int(torch.randint(max(n, context * bs - 1023), context * bs + 1, (1,), generator=g, device="cpu"))
+            for n in counts
+        ]
+        order = torch.randperm(self.n_blocks, generator=g, device="cpu")
+        table = order[torch.arange(requests * self.max_blocks, device="cpu") % self.n_blocks]
+        table = table.view(requests, self.max_blocks).clone()
+        table[:, :context] = order[: requests * context].view(requests, context)
+        return starts, torch.tensor(seq, device="cpu"), table
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        starts, seq, table = self._draw()
+        if self.field == "query_start":
+            out = starts
+        elif self.field == "seq_lens":
+            out = seq
+        elif self.field == "block_table":
+            out = table
+        else:
+            request = torch.repeat_interleave(torch.arange(self.requests, device="cpu"), starts.diff())
+            positions = seq[request] - starts[request + 1] + torch.arange(self.rows, device="cpu")
+            if self.field == "positions":
+                out = positions
+            else:
+                bs = self.block_size
+                out = table[request, positions // bs] * bs + positions % bs
+        if tuple(out.shape) != tuple(shape):
+            raise ValueError(f"{self.field} of shape {tuple(out.shape)}, not {tuple(shape)}")
+        return out.to(torch_dtypes(dtype)[0]).to("cpu" if generator is None else generator.device)
+
+    def contains(self, tensor, dtype):
+        """Values in range: rows and tokens of the table's columns, blocks and slots of the cache's."""
+        tokens = self.max_blocks * self.block_size
+        lo, hi = {
+            "query_start": (0, self.rows),
+            "seq_lens": (0, tokens),
+            "positions": (-tokens, tokens - 1),
+            "slot_mapping": (-1, self.n_blocks * self.block_size - 1),
+            "block_table": (0, self.n_blocks - 1),
+        }[self.field]
+        return bool(((tensor >= lo) & (tensor <= hi)).all())
+
+
 def _kv_cache_pages(shape: Sequence[int]) -> tuple[int, int]:
     if tuple(shape[-2:]) != (1, _PAYLOAD_BYTES + _SCALE_BYTES):
         raise ValueError(f"a kv cache of shape {tuple(shape)} is not (..., 1, 584)")
@@ -983,9 +1100,11 @@ DistributionUnion = Annotated[
     | DsaIndexKCacheDistribution
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
+    | HalfRunSlotsDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
-    | VerifyBatchDistribution,
+    | VerifyBatchDistribution
+    | PagedStepRowsDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

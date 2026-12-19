@@ -5,6 +5,22 @@
 
 from aklr.core.contract.spec import PointSpec
 
+# MiniMax-M3's MSA attention: bf16 queries and output, the fp8 index and KV caches, int32 tables
+_MSA_DTYPES = {
+    "q": "bfloat16",
+    "index_q": "float8_e4m3fn",
+    "index_k_cache": "float8_e4m3fn",
+    "k_cache": "float8_e4m3fn",
+    "v_cache": "float8_e4m3fn",
+    "index_block_table": "int32",
+    "block_table": "int32",
+    "seq_lens": "int32",
+    "k_scale": "float32",
+    "v_scale": "float32",
+    "out": "bfloat16",
+    "topk_ids": "int32",
+}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # Kimi-K3's attention residual shrunk: a layer folding the pending output into the prefix,
@@ -817,6 +833,138 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's MSA attention at TP4 (16 query heads, one KV and one index head), its tables shrunk to 4 blocks of
+    # 128 tokens: two requests of a speculative verify step (four rows each), then a prefill of two requests
+    PointSpec(
+        contract_id="minimax_m3_msa_decode@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 8,
+        },
+        dtypes=_MSA_DTYPES,
+        attrs={"query_len": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="minimax_m3_msa_prefill@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_starts": 3,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 4,
+        },
+        dtypes={**_MSA_DTYPES, "query_start": "int32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's dense attention at TP4 (16 query heads, one KV head) shrunk: three requests of a speculative
+    # verify step (ten rows, at most four a request) over 30 blocks of 16 tokens, a 64-column table, the fp8 query
+    PointSpec(
+        contract_id="minimax_m3_dense_attention@1.0",
+        axes={
+            "n_rows": 10,
+            "batch": 3,
+            "n_starts": 4,
+            "n_heads": 16,
+            "block_size": 16,
+            "n_blocks": 30,
+            "max_blocks": 64,
+            "n_positions": 1024,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "kv_cache": "float8_e4m3fn",
+            "slot_mapping": "int64",
+            "query_start_loc": "int32",
+            "seq_lens": "int32",
+            "block_table": "int32",
+            "q_scale": "float32",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"max_query_len": 4, "has_q_scale": True, "backend": "rocm_aiter_unified_attn"},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's MSA prologue at TP4 (16 query heads, one KV and one index head): six rows, a 64-position rotary
+    # table, three KV-cache blocks and two index blocks
+    PointSpec(
+        contract_id="minimax_m3_msa_prologue@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_heads": 16,
+            "head_dim": 128,
+            "n_positions": 64,
+            "n_blocks": 3,
+            "n_index_blocks": 2,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "index_q_norm_weight": "bfloat16",
+            "index_k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "slot_mapping": "int64",
+            "index_slot_mapping": "int64",
+            "kv_cache": "float8_e4m3fn",
+            "index_k_cache": "float8_e4m3fn",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "q": "bfloat16",
+            "index_q": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's MSA prologue at TP8 (8 query heads, one KV and one index head, as at TP4): six rows, a 64-position
+    # rotary table, three KV-cache blocks and two index blocks
+    PointSpec(
+        contract_id="minimax_m3_msa_prologue@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_heads": 8,
+            "head_dim": 128,
+            "n_positions": 64,
+            "n_blocks": 3,
+            "n_index_blocks": 2,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "index_q_norm_weight": "bfloat16",
+            "index_k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "slot_mapping": "int64",
+            "index_slot_mapping": "int64",
+            "kv_cache": "float8_e4m3fn",
+            "index_k_cache": "float8_e4m3fn",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "q": "bfloat16",
+            "index_q": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
     # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
     PointSpec(
@@ -887,5 +1035,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"gate_up": "bfloat16", "x_q": "float8_e4m3fn", "x_scale": "uint8"},
         attrs={},
         layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's MoE block shrunk: 4 tokens choosing 4 of 8 routed experts, the shared one in the ninth slot, as
+    # vLLM holds them for aiter
+    PointSpec(
+        contract_id="minimax_m3_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # the same at TP8's 384 per rank: w2's 12 scale columns, as e8m0_shuffle stores them, padded to 16
+    PointSpec(
+        contract_id="minimax_m3_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 384},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
     ),
 )
