@@ -60,8 +60,12 @@ def test_the_entry_point_is_the_plugins():
 
 
 def test_no_two_routes_take_one_callee():
-    callees = [declared.callee for declared in DECLARED]
-    assert callees and len(set(callees)) == len(callees)
+    """No vLLM release has two routes on one callee: install() hooks only a release's own routes, so routes on one
+    callee for releases apart (Muse Spark's draft fc on 0.35.0, Ergo's on its nightly) are never hooked together."""
+    assert DECLARED
+    for a, b in itertools.combinations(DECLARED, 2):
+        shared = set(a.versions) & set(b.versions)
+        assert a.callee != b.callee or not shared, (a.callee, sorted(shared))
 
 
 def installed_vllm():
