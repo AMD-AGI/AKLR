@@ -175,15 +175,7 @@ def _load_tensor(copies: dict, model, name: str, tensor: torch.Tensor) -> None:
 
 # SGLANG_AMD_MONO_DSV41_DRAFT_TAIL=1: the last stage's post + combine and the draft's last norm in one launch
 TAIL_KEY = "_aklr_draft_tail"  # aklr: the attribute AKLR's draft leaves
-
-
-def _draft_tail() -> bool:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
-
-    return flag("SGLANG_AMD_MONO_DSV41_DRAFT_TAIL", "1")  # aklr: on by default
-
-
-DRAFT_TAIL = _draft_tail()
+DRAFT_TAIL = True  # aklr: always on
 
 
 class _Draft:
@@ -214,7 +206,7 @@ class _Draft:
         # a stage's post folds into the next stage's K1, the last stage's into the head's
         # combine (``fused.post_combine``)
         pending, pre = (None, x, None, None), None
-        fuse = fused.enabled()
+        fuse = True  # aklr: always on
         for j, L in enumerate(self.stages):
             out = target._launch(
                 self.runner, L, plan, positions, forward_batch, pending, pre

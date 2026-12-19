@@ -87,11 +87,11 @@ def dspark_verify_tail(
 # op does not serve gathers the shards into the buffer itself, for SGLang's argmax.
 #
 # Taken only where SGLang's own code path is the plain one: a DSpark static verify graph with the fused accept tail at
-# every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which the DeepSeek-V4.1 monokernel's glue turns on) and no
-# ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no quantized or fp32 head, not gfx1250's
-# aiter head nor a megakernel's verify head), no logit scale, soft cap or bias; TP without DP attention; no worker that
-# defers the gather or keeps the shards itself; none of SGLang's observers of the verify logits. Anything else runs
-# SGLang's code.
+# every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which models/deepseek_v41's model init route turns on for
+# DeepSeek-V4.1-Flash) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no quantized
+# or fp32 head, not gfx1250's aiter head nor a megakernel's verify head), no logit scale, soft cap or bias; TP without
+# DP attention; no worker that defers the gather or keeps the shards itself; none of SGLang's observers of the verify
+# logits. Anything else runs SGLang's code.
 
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
 # SGLang's observers that read a step's verify logits after its accept
