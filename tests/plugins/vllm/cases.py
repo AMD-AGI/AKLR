@@ -863,6 +863,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"has_rope": True},
         layout_variant_name="ergo_vllm",
     ),
+    # Ergo's prefill projection shrunk: the contract's fewest rows (2107) of one 128-wide head into a 1024-wide hidden
+    PointSpec(
+        contract_id="ergo_attn_proj_prefill@1.0",
+        axes={"n_rows": 2107, "in_features": 128, "out_features": 1024},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Ergo's attention wo shrunk: fourteen rows of one 128-wide head into a 1024-wide hidden, wo packed as vLLM holds it
     PointSpec(
         contract_id="ergo_attn_wo@1.0",
