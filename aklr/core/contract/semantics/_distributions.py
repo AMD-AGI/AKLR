@@ -994,3 +994,40 @@ _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)
 def contains(distribution: Mapping[str, Any], tensor: Tensor, dtype: str) -> bool:
     """Whether every value of ``tensor`` (row-major layout) lies in ``distribution``."""
     return _DISTRIBUTION_ADAPTER.validate_python(distribution).contains(tensor, dtype)
+
+
+def moe_sorted_layout(
+    topk_ids: Tensor, topk_weights: Tensor, experts: int, block_m: int, length: int
+) -> dict:
+    """``topk_ids`` and ``topk_weights`` [rows, topk] as aiter's ``moe_sorting`` lays them out for a MoE's two GEMM
+    stages, in sorted buffers of ``length`` entries: ``sorted_ids`` each expert's entries ``slot << 24 | row`` in row
+    order, padded to whole blocks of ``block_m`` with ``topk << 24 | rows`` (an expert no row picks takes no block),
+    ``sorted_weights`` the entries' weights (0 on padding), ``sorted_expert_ids`` a block's expert, ``num_valid_ids``
+    [the padded entries, rows]. Entries past the padded ones are padding, blocks past them expert 0."""
+    import torch
+
+    rows, topk = topk_ids.shape
+    ids, weights = topk_ids.to(torch.int64).cpu(), topk_weights.float().cpu()
+    pad = (topk << 24) | rows
+    sorted_ids = torch.full((length,), pad, dtype=torch.int64)
+    sorted_weights = torch.zeros(length, dtype=torch.float32)
+    sorted_expert_ids = torch.zeros(length // block_m, dtype=torch.int64)
+    at = 0
+    for expert in range(experts):
+        row, slot = (ids == expert).nonzero(as_tuple=True)  # row-major: in row order
+        if not len(row):
+            continue
+        blocks = -(-len(row) // block_m)
+        if at + blocks * block_m > length:
+            raise ValueError(f"{length} sorted entries hold no more than {at} rows of the routes")
+        sorted_ids[at : at + len(row)] = (slot << 24) | row
+        sorted_weights[at : at + len(row)] = weights[row, slot]
+        sorted_expert_ids[at // block_m : at // block_m + blocks] = expert
+        at += blocks * block_m
+    device = topk_ids.device
+    return {
+        "sorted_ids": sorted_ids.to(torch.int32).to(device),
+        "sorted_weights": sorted_weights.to(device),
+        "sorted_expert_ids": sorted_expert_ids.to(torch.int32).to(device),
+        "num_valid_ids": torch.tensor([at, rows], dtype=torch.int32).to(device),
+    }

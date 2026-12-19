@@ -467,6 +467,53 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"ep_size": 2},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's decode glue front shrunk, a one-rank group (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="minimax_m3_glue_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "hidden_size": 256,
+            "n_experts": 16,
+            "topk": 4,
+            "sorted_len": 272,
+            "sorted_blocks": 17,
+        },
+        dtypes={
+            "part": "bfloat16",
+            "residual": "bfloat16",
+            "norm_weight": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "residual_out": "bfloat16",
+            "normed": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "topk_ids": "int32",
+            "topk_weights": "float32",
+            "sorted_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "moe_buf": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's post-MoE norm shrunk, a one-rank group
+    PointSpec(
+        contract_id="minimax_m3_post_moe_norm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={
+            "moe_out": "bfloat16",
+            "residual": "bfloat16",
+            "norm_weight": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "residual_out": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
         contract_id="muse_spark_moe_front@1.0",
