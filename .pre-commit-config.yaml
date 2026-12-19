@@ -46,3 +46,9 @@ repos:
         entry: python3 scripts/lint/check_license_header.py
         language: system
         types: [python]
+      - id: plugin-layout
+        name: the directories under aklr/plugins are laid out by the rules
+        entry: python3 scripts/lint/check_plugin_layout.py
+        language: system
+        pass_filenames: false
+        always_run: true  # a file deleted or renamed away changes the layout too

@@ -7,9 +7,9 @@ import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.sglang.kernels import sgl_kernel
-from aklr.plugins.sglang.kernels.sparse_mla.baseline import SparseMlaFwdBaseline
-from aklr.plugins.sglang.kernels.sparse_mla.initializer import SparseMlaFwdInitializer
-from aklr.plugins.sglang.kernels.sparse_mla.reference import SparseMlaFwdReference
+from aklr.plugins.sglang.kernels.attention.dsa.triton_sparse_mla.baseline import SparseMlaFwdBaseline
+from aklr.plugins.sglang.kernels.attention.dsa.triton_sparse_mla.initializer import SparseMlaFwdInitializer
+from aklr.plugins.sglang.kernels.attention.dsa.triton_sparse_mla.reference import SparseMlaFwdReference
 
 FP8 = (torch.float8_e4m3fn, torch.float8_e4m3fnuz)  # gfx950's fp8, and gfx942's
 

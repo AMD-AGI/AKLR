@@ -41,6 +41,16 @@ aklr/plugins/aiter/gemm/
 └── results/gfx942/MI300X/<编号>.results.json    结果文件
 ```
 
+算子目录里能有什么是固定的，每个模块都一样，由 lint 检查（见 [../plugins/README.md](../plugins/README.md) 第 2 节）：
+
+1. 有 `operator.py` 的目录是算子目录。从模块目录往下到它的每一层目录里都有 `__init__.py`。
+2. 算子目录里的文件只能是 `.py` 文件：`operator.py`、`reference.py`、`baseline.py`、`initializer.py`，模块要求的声明文件，以及这个目录里的算子共用的代码。
+3. 算子目录里的目录只能是 `impls/`、`results/`、`traces/`、`workloads/`。算子目录不放在另一个算子目录里面；`sglang/kernels/` 是例外，见它的 README。
+4. `traces/` 和 `workloads/` 里直接放 `.json` 或 `.jsonl` 文件，没有子目录。文件名由算子自己定。
+5. kernel 文件是 `impls/<架构>/<编号>.json`，结果文件是 `results/<架构>/<型号>/<编号>.results.json`。`impls/` 和 `results/` 下面没有别的目录和文件。
+6. 结果文件要有对应的 kernel 文件：同一个算子目录、同一种架构、同一个编号。
+7. kernel 的编号在整个仓库里不重复。
+
 ## 2 算子
 
 ### 2.1 组成

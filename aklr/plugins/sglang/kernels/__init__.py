@@ -4,6 +4,11 @@
 """sglang's kernel functions that AKLR serves. Each is a function under sglang.kernels.ops, and an operator
 serving it is that function: its inputs are the function's parameters. Which function an operator is, its
 own operator.py says, with sgl_kernel above the class; the Operator itself knows nothing of sglang.
+
+A directory here is a file of sglang's: the functions of sglang/kernels/ops/attention/dsa/triton_sparse_mla.py
+are served from attention/dsa/triton_sparse_mla/, an operator each. Lint holds the directories to that
+(scripts/lint/check_plugin_layout.py), by the targets as they are written; that a target is written as
+sglang defines the function, register checks.
 """
 
 import functools
@@ -47,11 +52,11 @@ def sgl_kernel(*, target: str, version: str) -> Callable[[T], T]:
 
 
 def declared() -> list[SglKernel]:
-    """The kernels declared in the operator.py of each directory here. One declared elsewhere is not among
-    them.
+    """The kernels declared in the operator.py of each directory here, at whatever depth. One declared
+    elsewhere is not among them.
     """
     return declare.gather(
-        __name__, "operator", "sglang", _declared, lambda kernel: kernel.operator.__module__
+        __name__, "operator", "sglang", _declared, lambda kernel: kernel.operator.__module__, nested=True
     )
 
 
@@ -88,13 +93,18 @@ def register() -> None:
 def _check(target: str, operator: type[Operator]) -> None:
     """Raises ValueError unless target is a public function under sglang.kernels.ops that the operator is:
     its parameters the operator's inputs, by name and in order, and one sglang may leave out left out at
-    the same value by both. So what sglang passes is handed to the operator as it is.
+    the same value by both. So what sglang passes is handed to the operator as it is. The target is the
+    function's own module and name, not those of a module that imports it: so a function has one target,
+    and its operator's directory is its file's.
     """
     if not target.startswith(NAMESPACE) or target.rpartition(".")[2].startswith("_"):
         raise ValueError(f"{operator.name}: {target} is not a public function under {NAMESPACE}")
     function = pkgutil.resolve_name(target)
     if not inspect.isfunction(function):
         raise ValueError(f"{target} is not a function")
+    defined_as = f"{function.__module__}.{function.__qualname__}"
+    if defined_as != target:
+        raise ValueError(f"{operator.name}: {target} is defined as {defined_as}: name it so")
     parameters = inspect.signature(function).parameters
     inputs = operator.definition.inputs
     if list(inputs) != list(parameters):

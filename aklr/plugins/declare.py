@@ -22,14 +22,22 @@ D = TypeVar("D")
 
 
 def gather(
-    package: str, file: str | None, engine: str, declared: Sequence[D], module_of: Callable[[D], str]
+    package: str,
+    file: str | None,
+    engine: str,
+    declared: Sequence[D],
+    module_of: Callable[[D], str],
+    *,
+    nested: bool = False,
 ) -> list[D]:
     """The declarations made in the directories of package, each in its <file>.py, which is imported for
-    it; without a file, in the directory's __init__.py. module_of gives the module a declaration was made
-    in: one made elsewhere is not among them. A file that makes none for the engine installed is logged.
+    it; without a file, in the directory's __init__.py. The directories right under package, or with nested
+    those at any depth. module_of gives the module a declaration was made in: one made elsewhere is not
+    among them. A file that makes none for the engine installed is logged.
     """
     found: list[D] = []
-    for module in pkgutil.iter_modules(sys.modules[package].__path__, f"{package}."):
+    walk = pkgutil.walk_packages if nested else pkgutil.iter_modules
+    for module in walk(sys.modules[package].__path__, f"{package}."):
         name = f"{module.name}.{file}" if file else module.name
         if not module.ispkg or importlib.util.find_spec(name) is None:
             continue
