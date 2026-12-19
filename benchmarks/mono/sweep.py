@@ -15,7 +15,7 @@ from mono.config import JOB_REASONS, MODES, SWEEP_ERROR
 
 
 def job_reason(reports: Path | None) -> str | None:
-    """Why the SaFE job failed outside its tests, as safe_gpu_job.py left it in its reports, or None."""
+    """Return the GPU job's failure reason from the sweep reports, if present."""
     for name in JOB_REASONS if reports else ():
         try:
             return (reports / name).read_text().strip() or None
@@ -70,9 +70,9 @@ def main(argv: list[str] | None = None) -> int:
         "--summarize",
         type=int,
         metavar="EXIT_CODE",
-        help="only summarize the results in --out, measured elsewhere (on SaFE) with this exit code",
+        help="only summarize the results in --out, measured by an earlier step with this exit code",
     )
-    parser.add_argument("--reports", type=Path, help="with --summarize: the SaFE job's reports (gpu-reports)")
+    parser.add_argument("--reports", type=Path, help="with --summarize: the GPU job's reports (gpu-reports)")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--work", type=Path, help="work directory; defaults to <out>/work")
     parser.add_argument("--run-id")

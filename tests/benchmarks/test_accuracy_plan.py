@@ -158,12 +158,21 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
     assert "no recipe" in failed[0]["error"]
 
 
-def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):
+@pytest.mark.parametrize(
+    ("actor", "ref", "code"),
+    [
+        ("mallory", "refs/heads/main", 1),
+        ("alice", "refs/heads/main", 0),
+        # A branch other than main is planned too; it never publishes. A tag is not a branch.
+        ("alice", "refs/heads/feature", 0),
+        ("alice", "refs/tags/v1", 1),
+    ],
+)
+def test_manual_runs_need_an_allowlisted_reviewer(tmp_path, actor, ref, code):
     allowlist = tmp_path / "allowlist.yaml"
     allowlist.write_text("reviewers: [alice]\n")
     argv = ["--commit", COMMIT, "--out", str(tmp_path / "plan"), "--allowlist", str(allowlist)]
-    assert plan.main([*argv, "--manual-actor", "mallory", "--manual-ref", "refs/heads/main"]) == 1
-    assert plan.main([*argv, "--manual-actor", "alice", "--manual-ref", "refs/heads/main"]) == 0
+    assert plan.main([*argv, "--manual-actor", actor, "--manual-ref", ref]) == code
 
 
 def run_pr(tmp_path, comments, out="plan"):
@@ -208,6 +217,20 @@ def accuracy_workflow():
     )
 
 
+def sweep_workflow():
+    """The jobs every GPU sweep CI calls: github and its event inputs are the caller's."""
+    return yaml.safe_load(
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/reusable-gpu-sweep.yaml").read_text()
+    )
+
+
+def benchmark_workflow():
+    """One group's sweep, which reusable-gpu-sweep.yaml calls per group."""
+    return yaml.safe_load(
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/reusable-gpu-benchmark.yaml").read_text()
+    )
+
+
 def test_a_labeled_pr_from_this_repository_starts_the_workflow_and_never_publishes():
     workflow = accuracy_workflow()
     assert workflow["name"] == "AKLR-accuracy-ci"
@@ -215,21 +238,57 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow_and_never_publish
         "branches": ["main"],
         "types": ["opened", "synchronize", "reopened", "labeled"],
     }
-    gate = workflow["jobs"]["plan"]["if"]
+    job = workflow["jobs"]["accuracy"]
+    gate = job["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("'ci:accuracy-mi355x'") == 2
     assert "vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true'" in gate
-    assert "needs.schedule-gate.outputs.due == 'true'" in gate
     assert workflow[True]["schedule"] == [{"cron": "47 * * * *"}]
-    cron = next(step for step in workflow["jobs"]["schedule-gate"]["steps"] if step.get("id") == "cron")
-    assert cron["env"]["SCHEDULE_CRON"] == "${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}"
-    assert (cron["env"]["SCHEDULE_DEFAULT"], cron["env"]["SCHEDULE_TICK_MINUTE"]) == ("47 4 * * *", "47")
-    resolve = next(step for step in workflow["jobs"]["plan"]["steps"] if step.get("id") == "resolve")
+    assert job["uses"] == "./.github/workflows/reusable-gpu-sweep.yaml" and "secrets" not in job
+    assert job["with"] == {
+        "package": "accuracy",
+        "schedule-cron": "${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}",
+        "schedule-default": "47 4 * * *",
+        "schedule-tick-minute": "47",
+        "max-parallel": 1,
+        "sweep-timeout-minutes": 1500,
+        "sweep-minutes": 1380,
+    }
+    shared = sweep_workflow()
+    assert "needs.schedule-gate.outputs.due == 'true'" in shared["jobs"]["plan"]["if"]
+    steps = shared["jobs"]["plan"]["steps"]
+    resolve = next(step for step in steps if step.get("id") == "resolve")
+    assert resolve["env"]["GPU_RUNNER"] == "${{ env.PACKAGE != 'mono' && 'aklr-safe' || '' }}"
     assert (
         '--mode "$MODE"' in resolve["run"] and '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
     )
-    publish = workflow["jobs"]["publish"]["if"]
-    assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
+    # A manual run's mode; scheduled and PR runs take the plan's default, auto.
+    assert resolve["env"]["MODE"] == "${{ github.event.inputs.mode }}"
+    assert workflow[True]["workflow_dispatch"]["inputs"]["mode"]["default"] == "auto"
+    sweep = shared["jobs"]["sweep"]
+    assert sweep["uses"] == "./.github/workflows/reusable-gpu-benchmark.yaml"
+    # aklr-gpu-<target> (aklr-gpu-mi355x for mi355x) runs each group in its framework's stack.json image.
+    assert (sweep["with"]["runner"], sweep["with"]["role"]) == (
+        "aklr-gpu-${{ matrix.target }}",
+        "${{ matrix.framework }}",
+    )
+    assert sweep["with"]["image"] == "${{ fromJSON(needs.plan.outputs.images)[matrix.framework] }}"
+    stack = next(step for step in shared["jobs"]["plan"]["steps"] if step.get("id") == "stack")
+    assert "image.ci_images()" in stack["run"]
+    # No runner setup secret reaches the GPU job.
+    assert "secrets" not in sweep and "secrets." not in str(benchmark_workflow())
+    benchmark = benchmark_workflow()["jobs"]["benchmark"]
+    assert benchmark["runs-on"] == "${{ inputs.runner }}"
+    assert benchmark["container"]["image"] == "${{ inputs.image }}"
+    assert benchmark["container"]["volumes"] == ["/mnt/hf_cache:/mnt/hf_cache:ro"]
+    # Artifact actions run in the job container: its RUNNER_TEMP, not runner.temp, the host's.
+    assert "runner.temp" not in str(benchmark)
+    run = next(step for step in benchmark["steps"] if step.get("id") == "sweep")
+    assert run["env"]["IMAGE"] == "${{ inputs.image }}" and '$image != "$IMAGE"' in run["run"]
+    publish = shared["jobs"]["publish"]
+    assert "github.ref == 'refs/heads/main'" in publish["if"] and "pull_request" not in publish["if"]
+    # Accuracy publishes as its own bot; e2e and mono share e2e-perf's.
+    assert publish["environment"] == "${{ inputs.package == 'accuracy' && 'accuracy' || 'e2e-perf' }}-bot"
 
 
 def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
@@ -237,7 +296,7 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
     assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('accuracy-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
-    assert "format('accuracy-refused-{0}', github.run_id)" in concurrency["group"]
+    assert "format('accuracy-branch-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 

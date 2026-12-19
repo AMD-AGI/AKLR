@@ -83,4 +83,10 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     group = workflow["concurrency"]["group"]
     assert "triggering_actor" not in group and "fromJSON" not in group
     assert "github.ref != 'refs/heads/main'" in group
-    assert "format('mono-refused-{0}', github.run_id)" in group
+    assert "format('mono-branch-{0}', github.run_id)" in group
+    job = workflow["jobs"]["mono"]
+    assert (
+        job["if"].count("'ci:mono-mi355x'") == 2 and "vars.AKLR_MONO_SCHEDULE_ENABLED == 'true'" in job["if"]
+    )
+    assert job["uses"] == "./.github/workflows/reusable-gpu-sweep.yaml"
+    assert (job["with"]["package"], job["with"]["sweep-minutes"]) == ("mono", 540)

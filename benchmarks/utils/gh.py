@@ -61,8 +61,9 @@ def refuse(message: str, title: str = "AgentX scope") -> NoReturn:
     raise ConfigError(message)
 
 
-def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX") -> None:
-    """Let only an allowlisted reviewer start a manual run of the named benchmark, and only from main."""
+def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX", branches: bool = False) -> None:
+    """Let only an allowlisted reviewer start a manual run of the named benchmark, and only from main, or with
+    branches from any branch."""
     if args.manual_actor is None:
         return
     allowlist = load_reviewers(args.allowlist)
@@ -73,7 +74,12 @@ def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX") -> None
             "or to add you to benchmarks/allowlist.yaml.",
             f"{name} scope",
         )
-    if args.manual_ref != "refs/heads/main":
+    if branches and not args.manual_ref.startswith("refs/heads/"):
+        refuse(
+            f"Manual {name} runs use a branch, not {args.manual_ref}; choose one under `Use workflow from`.",
+            f"{name} scope",
+        )
+    if not branches and args.manual_ref != "refs/heads/main":
         refuse(
             f"Manual {name} runs use main only, not {args.manual_ref}; choose main under `Use workflow from`.",
             f"{name} scope",

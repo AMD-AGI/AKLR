@@ -41,8 +41,8 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
     const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
     if (pr.state !== 'open' || pr.head.repo?.full_name !== repository ||
         pr.base.ref !== defaultBranch || !/^[0-9a-f]{40}$/.test(pr.head.sha) ||
-        !pr.labels.some(l => ['ci:gpu', 'ci:gpu-direct'].includes(l.name))) {
-      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu or ci:gpu-direct.');
+        !pr.labels.some(l => l.name === 'ci:gpu')) {
+      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu.');
     }
     sha = pr.head.sha;
   } else {
@@ -79,8 +79,10 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
     ...context.repo, run_id: runs[0].id, filter: 'latest', per_page: 100,
   });
-  for (const name of ['aiter-test', 'sglang-test', 'vllm-test']) {
-    if (!jobs.some(j => j.name === name && j.conclusion === 'success')) {
+  for (const caller of ['aiter-test', 'sglang-test', 'vllm-test']) {
+    // The caller's own job, or the job test of the reusable-gpu-test.yaml it calls: each one found must pass.
+    const gpuJobs = jobs.filter(j => j.name === caller || j.name === `${caller} / test`);
+    if (!gpuJobs.length || gpuJobs.some(j => j.conclusion !== 'success')) {
       throw new Error('Native GPU tests and validation must run and pass.');
     }
   }
